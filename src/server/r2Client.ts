@@ -19,8 +19,8 @@ export function privateR2Client(environment: NodeJS.ProcessEnv = process.env) {
 }
 
 /**
- * The bucket that holds only catalogue snapshots, so a key that reads it for a test run reads nothing of the players'.
- * Previews hold only its read-only key, as `SNAPSHOT_R2_*`, so no other bucket's client takes that key up.
+ * Holds only catalogue snapshots, so a key that reads it for a test run reads nothing of the players'; previews hold
+ * its read-only key alone, as `SNAPSHOT_R2_*`, which no other bucket's client takes up.
  */
 export function catalogueR2Client(environment: NodeJS.ProcessEnv = process.env) {
   if (environment.SNAPSHOT_R2_ACCESS_KEY_ID)
@@ -32,10 +32,10 @@ export function publicAssetsR2Client(environment: NodeJS.ProcessEnv = process.en
   return configuredClient(environment, 'ASSETS_R2', 'praetorium')
 }
 
-/** `praetorium-ci`'s public address. Objects there expire after 14 days, and nothing production runs reads them. */
+/** Objects there expire after 14 days, and nothing production runs reads them. */
 export const CI_OUTPUTS_BASE_URL = 'https://ci-assets.praetorium.gg'
 
-/** The bucket where CI shares a pull request's build outputs, so no pull request's code holds a key to what production serves. */
+/** A bucket of its own, so no pull request's code holds a key to what production serves. */
 export function ciOutputsR2Client(environment: NodeJS.ProcessEnv = process.env) {
   return configuredClient(environment, 'CI_OUTPUTS_R2', 'praetorium-ci')
 }
@@ -62,7 +62,6 @@ export function r2Objects({ client, base }: NonNullable<ReturnType<typeof config
   }
 }
 
-/** A local stack's on-disk objects, else the bucket `r2Client` configures, else null. */
 export function objectsIn(
   environment: NodeJS.ProcessEnv,
   r2Client: (environment: NodeJS.ProcessEnv) => ReturnType<typeof configuredClient>,

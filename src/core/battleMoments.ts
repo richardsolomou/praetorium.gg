@@ -3,12 +3,7 @@ import type { PlayerId, BattleMoment, Command, Refusal, PlayerState, BattleState
 import { PHASES } from './battlePhases'
 import { holdsSecondary } from './battleSecondaries'
 
-/**
- * The moment being played, or null outside play.
- *
- * Moments are ordered by `momentOrder`, so an action recorded late can be placed
- * against the moments since without storing a second clock.
- */
+/** Null outside play. */
 export function playedMoment(state: BattleState): BattleMoment | null {
   return state.status === 'playing' && state.round > 0 && state.activePlayerId
     ? { round: state.round, phase: state.phase, turn: state.activePlayerId }
@@ -23,12 +18,7 @@ export function momentOrder(
   return ((moment.round - 1) * 2 + turn) * PHASES.length + PHASES.indexOf(moment.phase)
 }
 
-/**
- * The earlier moments a missed action may name: this battle round and the one before.
- *
- * Bounded so a correction stays within what the table can still remember, and so the
- * usage limits, CP and card holdings it is judged against stay those of a recent turn.
- */
+/** This battle round and the one before, so the usage limits, CP and card holdings it is judged against stay those of a recent turn. */
 export function missedMoments(state: BattleState): BattleMoment[] {
   const now = playedMoment(state)
   if (!now || !state.firstPlayerId) return []

@@ -35,9 +35,8 @@ export async function reviewRosterSetup(source: RosterDraft, setup: RosterSetup)
     serverSave = { expectedVersion: loaded.updatedAt, operationId: crypto.randomUUID() }
   }
   const captured = structuredClone(source)
-  // A VS pick can still hold the catalogue choices it was saved with, which pricing reads beside it: a removed
-  // Detachment clears the Enhancement from both, and only a catalogue reading names the catalogue choice's key. An
-  // explicit empty selection holds none. The reading needs nothing the list's own pricing gives, so the two run together.
+  // A VS pick can still hold catalogue choices that pricing reads beside it: a removed Detachment clears the Enhancement
+  // from both, and only a catalogue reading names that choice's key.
   const holdsChoices = (pick: RosterDraft['picks'][number]) => Boolean(pick.vs && Object.values(pick.choices ?? {}).some(Boolean))
   const [before, catalogue] = await Promise.all([
     priceSetup(captured),

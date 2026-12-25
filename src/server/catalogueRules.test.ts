@@ -1,15 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { keywordRulesNamed, rulesNamed } from '../shared/catalogueRules'
-import { vsRosterData } from '../shared/vsDataLegality'
+import { testVsRoster } from './catalogue.fixtures'
 
 /** A rules version whose VS Data records one army rule and two Detachments' rules, one name held by two records. */
 const vsRoster = {
-  ...vsRosterData(
+  ...testVsRoster(
     {
-      release: 'test',
-      rulesVersion: { edition: '11th', update: 'test' },
-      unavailable: [],
-      points: [],
       definitions: {
         faction: { host: { name: 'Host', data: { formatVersion: 2, armyRules: ['host.oath'] } } },
         detachment: {
@@ -18,9 +14,7 @@ const vsRoster = {
         },
       },
     },
-    { books: { cat: 'host' }, detachments: {}, units: {}, enhancements: {} },
-    null,
-    () => undefined,
+    { books: { cat: 'host' } },
   ),
   abilities: {
     records: { byId: {}, bySheet: {} },
@@ -29,19 +23,17 @@ const vsRoster = {
 }
 
 describe('keyword rule definitions', () => {
-  it('names VS Data’s ability, with no text, for a keyword the catalogue omits', () => {
-    expect(rulesNamed({ keywords: ['Linked Fire'] }, ['Linked Fire'])).toEqual([{ name: 'Linked Fire', description: '' }])
-  })
-
-  it('answers a parameterized keyword by its name', () => {
-    expect(rulesNamed({ keywords: ['Sustained Hits'] }, ['Sustained Hits D3'])).toEqual([{ name: 'Sustained Hits', description: '' }])
-  })
-
-  it('finds a keyword no name matches by its plain rule', () => {
-    expect(rulesNamed({ keywords: ['Feel No Pain', 'Anti-'] }, ['Feel No Pain X+', 'Anti-FLY 3+'])).toEqual([
-      { name: 'Feel No Pain', description: '' },
-      { name: 'Anti', description: '' },
-    ])
+  it.each([
+    ['a keyword the catalogue omits', ['Linked Fire'], ['Linked Fire'], ['Linked Fire']],
+    ['a parameterized keyword', ['Sustained Hits'], ['Sustained Hits D3'], ['Sustained Hits']],
+    [
+      'a keyword no name matches, by its plain rule',
+      ['Feel No Pain', 'Anti-'],
+      ['Feel No Pain X+', 'Anti-FLY 3+'],
+      ['Feel No Pain', 'Anti'],
+    ],
+  ])('names VS Data’s ability, with no text, for %s', (_case, keywords, asked, named) => {
+    expect(rulesNamed({ keywords }, asked)).toEqual(named.map((name) => ({ name, description: '' })))
   })
 
   it('names a VS Data army rule record by its id, its apostrophes curly or not', () => {

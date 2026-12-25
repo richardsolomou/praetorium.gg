@@ -23,7 +23,7 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { GROUP_LEAGUE_PLAYERS_MIN, leagueFixtureOverdue } from '../../../core/groupLeague'
+import { GROUP_LEAGUE_PLAYERS_MIN, leagueFixtureOverdue, leagueFixtureUnfinished } from '../../../core/groupLeague'
 import { ClockLimitChoice, clockLimitLabel } from '../../components/ClockLimitChoice'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Problem } from '../../components/Problem'
@@ -59,7 +59,16 @@ import { DisclosureChevron } from '../../components/DisclosureChevron'
 type League = NonNullable<Awaited<ReturnType<typeof groupLeague>>>
 type Fixture = League['fixtures'][number]
 
-/** A group's round robin: an organizer's prompt to start one, the draft everyone can join, or the published fixtures and table. */
+const leagueRounds = (league: League) => [...new Set(league.fixtures.map((fixture) => fixture.round))].toSorted((a, b) => a - b)
+
+const playerNameIn = (league: League) => {
+  const players = new Map(league.players.map((player) => [player.userId, player]))
+  return (userId: string) => {
+    const player = players.get(userId)
+    return player ? <span style={nameColour({ id: userId, colour: player.colour })}>{player.name}</span> : 'A player'
+  }
+}
+
 export function GroupLeague({ group, viewerId, member }: { group: Group; viewerId: string | null; member: boolean }) {
   const { data: league } = useQuery(groupLeagueQuery(group.token))
   if (league === undefined) return null
@@ -79,7 +88,6 @@ export function GroupLeague({ group, viewerId, member }: { group: Group; viewerI
   )
 }
 
-/** Ended leagues stay readable, so a group can run one after another and look back on them. */
 function PastLeagues({ group }: { group: Group }) {
   const [opened, setOpened] = useState<string | null>(null)
   const { data: leagues } = useQuery(groupPastLeaguesQuery(group.token))
@@ -125,7 +133,6 @@ function PastLeagues({ group }: { group: Group }) {
   )
 }
 
-/** A league's table, each player's sealed list under their name, so who plays what reads beside how they are doing. */
 function LeagueTable({
   group,
   league,
@@ -161,7 +168,6 @@ function LeagueTable({
   )
 }
 
-/** A folded section's heading row, opened with the same chevron as every other disclosure. */
 const FOLD = 'flex min-h-12 cursor-pointer items-center gap-2 bleed-px-2 py-2 hover:bg-raised'
 
 function NoLeague({ group }: { group: Group }) {
@@ -177,6 +183,27 @@ function NoLeague({ group }: { group: Group }) {
       </Button>
       {starting ? <StartLeagueDialog group={group} open={starting} onClose={() => setStarting(false)} /> : null}
     </section>
+  )
+}
+
+function LeagueMenu({ children }: { children: ReactNode }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="More for the league" />}>
+        <EllipsisVertical />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-56">
+        {children}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+function ClockItem({ minutes, onClick }: { minutes: number | null; onClick: () => void }) {
+  return (
+    <DropdownMenuItem onClick={onClick}>
+      <Timer /> {minutes ? 'Change chess clock' : 'Set chess clock'}
+    </DropdownMenuItem>
   )
 }
 
@@ -201,24 +228,17 @@ function DraftLeague({ group, league, viewerId, member }: { group: Group; league
   const error = join.error ?? leave.error ?? draw.error
   const [clocking, setClocking] = useState(false)
   const menu = league.organizer ? (
-    <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="More for the league" />}>
-        <EllipsisVertical />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56">
-        <DropdownMenuItem onClick={() => setClocking(true)}>
-          <Timer /> {league.clockLimitMinutes ? 'Change chess clock' : 'Set chess clock'}
+    <LeagueMenu>
+      <ClockItem minutes={league.clockLimitMinutes} onClick={() => setClocking(true)} />
+      {ready ? (
+        <DropdownMenuItem disabled={pending} onClick={() => draw.mutate()}>
+          <Shuffle /> Draw again
         </DropdownMenuItem>
-        {ready ? (
-          <DropdownMenuItem disabled={pending} onClick={() => draw.mutate()}>
-            <Shuffle /> Draw again
-          </DropdownMenuItem>
-        ) : null}
-        <DropdownMenuItem variant="destructive" disabled={pending} onClick={() => (discard.reset(), setConfirming('discard'))}>
-          <Trash2 /> Discard league
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+      ) : null}
+      <DropdownMenuItem variant="destructive" disabled={pending} onClick={() => (discard.reset(), setConfirming('discard'))}>
+        <Trash2 /> Discard league
+      </DropdownMenuItem>
+    </LeagueMenu>
   ) : null
   const hint = [
     !league.organizer
@@ -260,7 +280,6 @@ function DraftLeague({ group, league, viewerId, member }: { group: Group; league
             ? `${formatList(league.players.map((player) => player.name))} ${count === 1 ? 'has joined' : 'have joined'}.`
             : 'Nobody has joined yet.'}
       </p>
-      {/* Laid out as a hidden-list game is: its players as ruled rows, then what the reader can do and what it waits on. */}
       <div className="phone-bleed border-y border-edge">
         {league.game && count ? (
           <LeagueSealing group={group} league={league} game={league.game} viewerId={viewerId} />
@@ -315,7 +334,7 @@ function PublishedLeague({ group, league, viewerId }: { group: Group; league: Le
   const [deadlineRound, setDeadlineRound] = useState<number | null>(null)
   const [clocking, setClocking] = useState(false)
   const [reordering, setReordering] = useState(false)
-  const rounds = [...new Set(league.fixtures.map((fixture) => fixture.round))].toSorted((a, b) => a - b)
+  const rounds = leagueRounds(league)
   const done = { onSettled: refresh, onSuccess: () => setConfirming(null) }
   const withdraw = useMutation({ mutationFn: () => leaveGroupLeague({ data: { token: group.token } }), ...done })
   const end = useMutation({ mutationFn: () => deleteGroupLeague({ data: { token: group.token } }), ...done })
@@ -325,38 +344,31 @@ function PublishedLeague({ group, league, viewerId }: { group: Group; league: Le
   const overdue = games.filter((fixture) => leagueFixtureOverdue(fixture.status, league.deadlines[fixture.round - 1] ?? null, now)).length
   const menu =
     league.organizer || playing ? (
-      <DropdownMenu>
-        <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="More for the league" />}>
-          <EllipsisVertical />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-56">
-          {league.organizer && !league.complete ? (
-            <>
-              <DropdownMenuItem onClick={() => setClocking(true)}>
-                <Timer /> {league.clockLimitMinutes ? 'Change chess clock' : 'Set chess clock'}
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => setReordering(true)}>
-                <ArrowUpDown /> Reorder rounds
-              </DropdownMenuItem>
-              {rounds.map((round) => (
-                <DropdownMenuItem key={round} onClick={() => setDeadlineRound(round)}>
-                  <CalendarClock /> {league.deadlines[round - 1] == null ? `Set round ${round} deadline` : `Change round ${round} deadline`}
-                </DropdownMenuItem>
-              ))}
-            </>
-          ) : null}
-          {playing ? (
-            <DropdownMenuItem variant="destructive" onClick={() => (withdraw.reset(), setConfirming('withdraw'))}>
-              <LogOut /> Withdraw from league
+      <LeagueMenu>
+        {league.organizer && !league.complete ? (
+          <>
+            <ClockItem minutes={league.clockLimitMinutes} onClick={() => setClocking(true)} />
+            <DropdownMenuItem onClick={() => setReordering(true)}>
+              <ArrowUpDown /> Reorder rounds
             </DropdownMenuItem>
-          ) : null}
-          {league.organizer ? (
-            <DropdownMenuItem variant="destructive" onClick={() => (end.reset(), setConfirming('end'))}>
-              <Trash2 /> End league
-            </DropdownMenuItem>
-          ) : null}
-        </DropdownMenuContent>
-      </DropdownMenu>
+            {rounds.map((round) => (
+              <DropdownMenuItem key={round} onClick={() => setDeadlineRound(round)}>
+                <CalendarClock /> {league.deadlines[round - 1] == null ? `Set round ${round} deadline` : `Change round ${round} deadline`}
+              </DropdownMenuItem>
+            ))}
+          </>
+        ) : null}
+        {playing ? (
+          <DropdownMenuItem variant="destructive" onClick={() => (withdraw.reset(), setConfirming('withdraw'))}>
+            <LogOut /> Withdraw from league
+          </DropdownMenuItem>
+        ) : null}
+        {league.organizer ? (
+          <DropdownMenuItem variant="destructive" onClick={() => (end.reset(), setConfirming('end'))}>
+            <Trash2 /> End league
+          </DropdownMenuItem>
+        ) : null}
+      </LeagueMenu>
     ) : null
   return (
     <section data-group-league className="space-y-6">
@@ -384,7 +396,11 @@ function PublishedLeague({ group, league, viewerId }: { group: Group; league: Le
           ) : null}
           {league.complete ? '.' : '. Play rounds in any order.'}
         </p>
-        <LeagueClock group={group} league={league} editable={false} />
+        {league.clockLimitMinutes ? (
+          <div data-league-clock className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-dim">
+            <span>{`Chess clock: ${clockLimitLabel(league.clockLimitMinutes)}.`}</span>
+          </div>
+        ) : null}
         {reordering ? (
           <ReorderRounds group={group} league={league} onClose={() => setReordering(false)} />
         ) : (
@@ -430,10 +446,7 @@ function PublishedLeague({ group, league, viewerId }: { group: Group; league: Le
   )
 }
 
-/**
- * A league with nothing left to play: who won, and for organizers the next league, which opens as a draft with the same
- * players so nobody has to join again.
- */
+/** The next league opens as a draft with the same players, so nobody has to join again. */
 function LeagueComplete({ group, league }: { group: Group; league: League }) {
   const refresh = useGroupRefresh(group.token)
   const [confirming, setConfirming] = useState(false)
@@ -479,32 +492,22 @@ function LeagueComplete({ group, league }: { group: Group; league: League }) {
   )
 }
 
-/**
- * Every round's fixtures with its deadline; a draft's are the organizer's preview. The current round and any round with
- * a game of the reader's still to play are open; the rest fold to their heading.
- */
+/** A draft's rounds are the organizer's preview. */
 function Rounds({ group, league, viewerId, now }: { group: Group; league: League; viewerId: string | null; now: number }) {
   const play = usePlayGroupGame(group.token, league.game?.token)
   const refresh = useGroupRefresh(group.token)
   const moment = useMoment()
-  const names = new Map(league.players.map((player) => [player.userId, player]))
-  const playerName = (userId: string) => {
-    const player = names.get(userId)
-    return player ? <span style={nameColour({ id: userId, colour: player.colour })}>{player.name}</span> : 'A player'
-  }
-  const rounds = [...new Set(league.fixtures.map((fixture) => fixture.round))].toSorted((a, b) => a - b)
+  const playerName = playerNameIn(league)
+  const rounds = leagueRounds(league)
   const unsealed = (userId: string | null) => Boolean(userId && league.game && !league.game.sealedIds.includes(userId))
-  const unsettled = (round: number) =>
-    league.fixtures.some((fixture) => fixture.round === round && (fixture.status === 'open' || fixture.status === 'playing'))
+  const unsettled = (round: number) => league.fixtures.some((fixture) => fixture.round === round && leagueFixtureUnfinished(fixture.status))
   // Rounds play in any order, so the earliest with a game still to finish is current and later unfinished ones wait.
   const current = league.published ? rounds.find(unsettled) : rounds[0]
   const gate = (round: number) => (!league.published ? 'pending' : round === current ? 'current' : unsettled(round) ? 'pending' : undefined)
   const yours = (round: number) =>
     league.fixtures.some(
       (fixture) =>
-        fixture.round === round &&
-        (fixture.status === 'open' || fixture.status === 'playing') &&
-        (fixture.aId === viewerId || fixture.bId === viewerId),
+        fixture.round === round && leagueFixtureUnfinished(fixture.status) && (fixture.aId === viewerId || fixture.bId === viewerId),
     )
   // Which rounds open is settled on arrival; a round finishing while it is read stays open rather than folding under the reader.
   const [opened] = useState(() => new Set(rounds.filter((round) => round === current || yours(round))))
@@ -563,17 +566,12 @@ function Rounds({ group, league, viewerId, now }: { group: Group; league: League
   )
 }
 
-/**
- * An organizer's edit of a published league's round order, laid out as the draft's review is: every round and its
- * pairings, rearranged here and saved as one change. A round with a game started or scored stays where it is, and no
- * round moves past it, so nothing already played changes round.
- */
+/** A round with a game started or scored stays put, and no round moves past it, so nothing already played changes round. */
 function ReorderRounds({ group, league, onClose }: { group: Group; league: League; onClose: () => void }) {
   const refresh = useGroupRefresh(group.token)
-  const rounds = [...new Set(league.fixtures.map((fixture) => fixture.round))].toSorted((a, b) => a - b)
+  const rounds = leagueRounds(league)
   const [order, setOrder] = useState(rounds)
-  // What the page read when the edit opened, kept with the order it edits even if the league refreshes meanwhile, so the
-  // server refuses a save that another organizer's reorder has overtaken.
+  // Kept from when the edit opened, so the server refuses a save that another organizer's reorder has overtaken.
   const [seen] = useState(() => rounds.map((round) => league.fixtures.find((fixture) => fixture.round === round)?.key ?? ''))
   const save = useMutation({
     mutationFn: () => reorderGroupLeagueRounds({ data: { token: group.token, order, seen } }),
@@ -581,11 +579,7 @@ function ReorderRounds({ group, league, onClose }: { group: Group; league: Leagu
     onSuccess: onClose,
   })
   const moment = useMoment()
-  const names = new Map(league.players.map((player) => [player.userId, player]))
-  const playerName = (userId: string) => {
-    const player = names.get(userId)
-    return player ? <span style={nameColour({ id: userId, colour: player.colour })}>{player.name}</span> : 'A player'
-  }
+  const playerName = playerNameIn(league)
   const started = (round: number) =>
     league.fixtures.some((fixture) => fixture.round === round && (fixture.status === 'playing' || fixture.status === 'finished'))
   const swappable = (at: number) => at >= 0 && at + 1 < order.length && !started(order[at]!) && !started(order[at + 1]!)
@@ -723,7 +717,7 @@ function FixtureRow({
   overdue: boolean
   pending: boolean
   onPlay: (opponentId: string) => void
-  /** How an organizer records a game played without tracking it here, or null for anyone else. */
+  /** Null for anyone but an organizer. */
   onScore: ((vp: [number, number], missionPackId: string | null) => Promise<unknown>) | null
 }) {
   const own = fixture.aId === viewerId || fixture.bId === viewerId
@@ -769,7 +763,7 @@ function FixtureRow({
       ) : fixture.key ? (
         <span className="shrink-0 text-sm text-faint">Not started</span>
       ) : null}
-      {onScore && fixture.bId && (status === 'open' || status === 'playing') ? (
+      {onScore && fixture.bId && leagueFixtureUnfinished(status) ? (
         <EnterScore
           title={`Round ${fixture.round}, game ${fixture.table} score`}
           label={`Enter score for round ${fixture.round}, game ${fixture.table}`}
@@ -779,25 +773,6 @@ function FixtureRow({
         />
       ) : null}
     </li>
-  )
-}
-
-/** The chess clock every fixture plays to, which only organizers set; a league without one leaves it to each table. */
-function LeagueClock({ group, league, editable = true }: { group: Group; league: League; editable?: boolean }) {
-  const [editing, setEditing] = useState(false)
-  const minutes = league.clockLimitMinutes
-  // A running league's organizer sets it from the fixtures' menu, so the line only reports a clock that's set.
-  if (!minutes && (!league.organizer || !editable)) return null
-  return (
-    <div data-league-clock className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-dim">
-      <span>{minutes ? `Chess clock: ${clockLimitLabel(minutes)}.` : 'Each table sets its own chess clock.'}</span>
-      {league.organizer && editable ? (
-        <Button variant="ghost" size="xs" onClick={() => setEditing(true)}>
-          <Timer /> {minutes ? 'Change' : 'Set chess clock'}
-        </Button>
-      ) : null}
-      {editing ? <ClockDialog group={group} minutes={minutes} onClose={() => setEditing(false)} /> : null}
-    </div>
   )
 }
 

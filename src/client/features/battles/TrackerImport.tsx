@@ -15,7 +15,6 @@ import { useCopyText } from '../../useCopyText'
 
 type Counts = { imported: number; joined: number; alreadyImported: number; unfinished: number; skipped: number }
 
-/** What a tracker's import answers: a refusal, or its games streaming in with the totals to follow. */
 export type TrackerImportStart<Details> =
   | { outcome: 'not-found' | 'unverified' }
   | { outcome: 'imported'; outcomes: readonly Promise<unknown>[]; counts: Promise<Counts>; details: Details }
@@ -26,9 +25,7 @@ export type TrackerImportProps<Linked, Details> = {
   picker: ReactNode
   onBusy: (busy: boolean) => void
   onDone: () => void
-  /** The account this player already linked on the tracker, if any. */
   account: { key: QueryKey; read: () => Promise<Linked | null>; notice: (linked: Linked) => ReactNode; switchLabel?: string }
-  /** What names the account to prove. */
   field: {
     id: string
     label: string
@@ -37,24 +34,20 @@ export type TrackerImportProps<Linked, Details> = {
     type?: 'url'
     placeholder?: string
     hint?: ReactNode
-    /** What to say under a value `valid` refuses. */
     invalidMessage?: string
   }
-  /** The code the account shows to prove it is this player's, and where on the tracker it goes. */
   proof: { code: (value: string) => Promise<{ code: string }>; steps: ReactNode; notice?: ReactNode }
   refusals: { unverified: ReactNode; notFound: (value: string) => ReactNode }
   progress: { label: string; noun: string; finding: string }
   /** Imports from the account `value` names, or from the linked one when null. */
   start: (value: string | null) => Promise<TrackerImportStart<Details>>
-  /** What the finished import adds to its telemetry beyond the counts. */
   telemetry?: (details: Details) => Record<string, boolean | number>
-  /** What the result says of this tracker's import after the counts. */
   resultNotes: (details: Details) => ReactNode
 }
 
 /**
- * Imports a player's finished games from another tracker. The first import links the tracker's
- * account once its profile shows a code; every later one is a single press.
+ * The first import links the tracker's account once its profile shows a code; every later one is a single
+ * press.
  */
 export function TrackerImport<Linked, Details>({
   source,
@@ -134,8 +127,8 @@ export function TrackerImport<Linked, Details>({
         <DialogBody>
           {picker}
           {linkedAccount.isLoadingError ? (
-            // Without knowing whether an account is linked, asking to prove one could link a second. A
-            // refetch failing later keeps the answer already read, and with it any code on screen.
+            // Asking to prove an account without knowing whether one is linked could link a second; a
+            // refetch failing later keeps the answer already read, and any code on screen.
             <>
               <Problem error={linkedAccount.error} />
               <Button
@@ -190,8 +183,8 @@ export function TrackerImport<Linked, Details>({
                     className="h-11"
                     aria-invalid={invalid || undefined}
                     aria-describedby={describedBy}
-                    // Editing starts the proof afresh, which must never drop an import still running or
-                    // leave a code request in flight for the link it replaced.
+                    // Editing starts the proof afresh, which must never drop a running import or leave a
+                    // code request in flight for the link it replaced.
                     disabled={code.isPending || run.isPending}
                     onBlur={() => setTouched(true)}
                     onChange={(event) => {
@@ -275,7 +268,6 @@ export function TrackerImport<Linked, Details>({
   )
 }
 
-/** What an import added and what it left out, then what the tracker's own import says. */
 function ImportResult({ counts, children }: { counts: Counts; children: ReactNode }) {
   const added = counts.imported + counts.joined
   const notes = [

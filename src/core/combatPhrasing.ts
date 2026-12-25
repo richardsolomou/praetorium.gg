@@ -1,9 +1,8 @@
 import { capitalised } from './text'
 
 /**
- * Some community transcriptions shorten printed rules, as in "This unit's melee attacks have +1 AP".
- * The compiler reads the printed phrasing, so each shorthand sentence it recognises is rewritten into
- * that phrasing first; any other sentence is left as it was.
+ * Rewrites the shorthand of some community transcriptions, as "This unit's melee attacks have +1 AP", into the printed phrasing the
+ * compiler reads; any other sentence is left as it was.
  */
 export function printedPhrasing(text: string) {
   return text
@@ -21,7 +20,6 @@ export function printedPhrasing(text: string) {
 
 const OFFENSIVE = /^(?:this|the|your) unit['’]s (?:(melee|ranged) )?attacks(?: that target (.+?))? (can|have) (.+?)\.?$/i
 
-/** A rule's words as printed, for reading who it reaches without compiling it. */
 export const printedRule = (text: string) => printedPhrasing(markedBullets(text))
 
 export const markedBullets = (text: string) => text.replaceAll(/(?:^|\n)\s*- /g, ' ■ ')

@@ -4,13 +4,13 @@ type RateWindow = { startedAt: number; requests: number }
 const RATE_WINDOW_MS = 60_000
 const RATE_BUCKET_MAX = 10_000
 
-/** A per-address limit of `limit` requests a minute; each limiter counts only its own requests. */
+/** Requests a minute; each limiter counts only its own requests. */
 export function fixedWindowRateLimit(error: string, limit: number) {
   const limited = fixedWindowLimit(error, limit)
   return (request: Request) => limited(clientAddress(request) || 'unknown')
 }
 
-/** A limit of `limit` requests a minute for each key, such as an account. */
+/** Requests a minute for each key, such as an account. */
 export function fixedWindowLimit(error: string, limit: number) {
   const rateWindows = new Map<string, RateWindow>()
   const rateLimitResponse = (retryAfter: number) =>

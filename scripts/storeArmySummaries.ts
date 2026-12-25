@@ -12,7 +12,6 @@ import { catalogueEditionId } from '../src/core/catalogueEdition'
 import { chunks } from '../src/core/collections'
 import { connect, databaseUrl } from '../src/db/database'
 import { AccountRepository } from '../src/server/accountRepository'
-import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
 import { ProductOperator } from '../src/server/productOperator'
 import { ProductRepository } from '../src/server/productRepository'
 import { currentFingerprint, playedFingerprint, priceRevision, pricingFingerprint } from '../src/server/pricingFingerprint'
@@ -22,21 +21,13 @@ import { RosterService } from '../src/server/services/rosterService'
 import { StandingsRefresh } from '../src/server/standingsRefresh'
 import { pickedArmies, publicRostersOn, type SummarisedArmy } from '../src/server/summarisedArmies'
 import { calculateRosterAssessment, savedRosterPriceInput } from '../src/shared/pricing'
-import { loadSnapshot } from './lib/catalogueSnapshotLoad'
+import { snapshotEditions } from './lib/snapshotEditions'
 
 /**
- * Checks the summaries of every public list on the current rules version or one before it, and of every army a finished
- * public battle fielded on any, which the server stores itself (`src/server/armySummaries.ts`). `--check` prices each list
- * here as the server does, under the fingerprint it is stored under (its pricing input, or a battle's army's log revision
- * and prices), stores nothing, and prints, per rules version, how many stored summaries differ from today's, are missing or
- * were priced from other input, and how many stored rows no list read here owns (extra), exiting non-zero unless the first
- * three are 0, and, with `--all`, extra and lists it could not store (a battle that changed while it was read) too. A list
- * on the current version is stored once Discover next reads it, so one saved or repriced since counts as not stored yet,
- * which fails only `--all`. Both print counts only, never a list, player or ID.
- *
- * `--all` takes every public list whatever its version, and without `--check` stores them, to verify the store and the
- * check on a throwaway copy of production. Never run it against production: it stores previews' lists too, which the
- * server never reads.
+ * Checks the army summaries the server stores (`src/server/armySummaries.ts`) and prints counts only. `--check` stores nothing
+ * and fails on a summary that differs, is missing or was priced from other input; `--check --all` also on extra rows and lists
+ * it could not store, and on lists merely saved since Discover last read them. `--all` alone stores every public list, previews'
+ * included, which the server never reads: never run it against production.
  *
  *   DATABASE_URL=… pnpm exec tsx scripts/storeArmySummaries.ts <catalogue directory> --check [--all]
  *   DATABASE_URL=<copy> pnpm exec tsx scripts/storeArmySummaries.ts <catalogue directory> --all
@@ -50,13 +41,7 @@ if (!given || positionals.length !== 1 || !(values.check || values.all))
   throw new Error('Usage: DATABASE_URL=… storeArmySummaries.ts <catalogue directory> --check [--all], or --all alone on a copy')
 const directory = path.resolve(given)
 
-// The loaders alone, not the app, whose start sends reminders and notices from whatever database it is pointed at.
-const { catalogue, rules } = loadSnapshot(directory)
-const editions = catalogueEditionLoaders(
-  directory,
-  () => catalogue,
-  () => rules,
-)
+const editions = snapshotEditions(directory)
 const database = connect(databaseUrl())
 const repository = new ProductRepository(new AccountRepository(database), new ProductOperator(database))
 const factions = async () => editions.battleFactions()

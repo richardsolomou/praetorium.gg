@@ -4,13 +4,12 @@ import { savedVersionsRead } from '../shared/vsDataBuild'
 import { completeStepsCooperatively } from './canonicalCatalogue'
 import { savedVersionSteps } from './catalogueIndex'
 
-/** The read under way: two at once would take turns, and a request in between would wait for a step of each. */
+/** Reads take turns: two at once would make a request in between wait for a step of each. */
 let reading: Promise<unknown> = Promise.resolve()
 
 /**
- * Reads the earlier rules versions pricing `list` needs, between other requests, before it is priced. Pricing reads one
- * nothing has read yet at once, which holds every other request, so this only saves them the wait: a list priced without
- * it, or while another read of the version is under way, prices the same.
+ * Reads the earlier rules versions `list` prices in, giving way between steps; pricing would otherwise read one
+ * synchronously, with the same result, and hold every other request.
  */
 export async function loadSavedVersions(
   loaded: LoadedCatalogue | null,
@@ -18,7 +17,6 @@ export async function loadSavedVersions(
 ) {
   if (!loaded) return
   const versions = savedVersionsRead(loaded, list, list.units)
-  // One already read has no step left, and waits for no other.
   const steps = savedVersionSteps(loaded, versions)
   if (steps.next().done) return
   const read = reading.then(() => completeStepsCooperatively(steps))

@@ -3,18 +3,13 @@ import { detachmentIds } from './savedRoster'
 
 export const LOCKED_ROSTER_MESSAGE = 'This roster is locked. Unlock it to change it, or keep your changes as a new roster.'
 
-/**
- * The refusal of a change written against an older read of a saved roster, a patch's or a save's, with what applying
- * it would risk. It never names the saved roster's new updatedAt, so an agent reads the roster again rather than
- * retrying with it.
- */
+/** Never names the roster's new updatedAt, so an agent reads the roster again rather than retrying with it. */
 export const staleRosterMessage = (change: string, risk: string) =>
   `The saved roster has changed since the read this ${change} was written against (its baseUpdatedAt), as when the player edits it in the app, so ${risk}. Nothing was applied: read the roster again with get_my_roster or check_roster, then write the ${change} against that read and its updatedAt.`
 
-/** An assistant's save refused because the roster was saved after the read it was written against. */
 export const STALE_SAVE_MESSAGE = staleRosterMessage('save', 'saving it would overwrite those changes')
 
-/** Everything a save can change on a roster apart from who can read it. */
+/** Leaves out who can read it. */
 export type RosterContent = {
   name: string
   automaticName: boolean
@@ -30,7 +25,6 @@ export type RosterContent = {
   borrowedDetachmentId?: string | null
 }
 
-/** The content of a stored row, whose structured fields are JSON. */
 export function storedRosterContent(row: {
   name: string
   automaticName: boolean
@@ -62,11 +56,8 @@ export function storedRosterContent(row: {
 }
 
 /**
- * Why a save may not replace a locked roster's content, or null when it may.
- *
- * A save that leaves the content as it is still applies, so a visibility change
- * travelling as a whole-roster save is not refused. An automatic name is derived
- * from the units, so it is not content of its own.
+ * Null when it may: unchanged content still applies, so a visibility change travelling as a whole-roster save is not
+ * refused, and an automatic name is not content of its own.
  */
 export function lockedRosterRefusal(current: (RosterContent & { locked?: boolean | null }) | null | undefined, next: RosterContent) {
   if (!current?.locked) return null

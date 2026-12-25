@@ -1,33 +1,29 @@
 import { describe, expect, it } from 'vitest'
+import {
+  DOCTRINES,
+  DRUGS,
+  OATH,
+  at,
+  choiceOf,
+  clockAt,
+  doctrineLimits,
+  doctrines,
+  drugLimits,
+  drugs,
+  heroicOathLimits,
+  limited,
+  oath,
+  oathLimits,
+  ownCommand,
+  use,
+} from './armyChoice.fixtures'
 import { armyChoiceFix, choicePickMoments } from './armyChoiceFix'
-import type { ChoiceClock, FrozenChoiceLimit } from './armyChoiceLimits'
 import type { ChoiceBattle } from './armyChoicePress'
-import type { ArmyChoiceUse, BattleMoment } from './battle'
-import type { BattleChoice, ChoiceSelection } from './battleChoices'
+import type { BattleMoment } from './battle'
+import type { ChoiceSelection } from './battleChoices'
 import { ALICE, BOB } from './battle.fixtures'
-import { PHASES, type Phase } from './battlePhases'
 
-const at = (round: number, turn = ALICE, phase: Phase = 'command'): BattleMoment => ({ round, phase, turn })
-const clockAt = (now: BattleMoment): ChoiceClock => ({
-  now,
-  order: (moment) => ((moment.round - 1) * 2 + (moment.turn === ALICE ? 0 : 1)) * PHASES.length + PHASES.indexOf(moment.phase),
-  own: (turn) => turn === ALICE,
-})
-const choiceOf = (rule: string, labels: string[]) =>
-  ({ rule: { name: rule }, options: labels.map((label) => ({ label, effects: [] })), armyWide: true, limit: 1 }) as unknown as BattleChoice
-const use = (rule: string, option: string, moment: BattleMoment, extra: Partial<ArmyChoiceUse> = {}): ArmyChoiceUse => ({
-  rule,
-  option,
-  ...moment,
-  ...extra,
-})
-const ownCommand = { moment: 'phase-start', phase: 'command', turn: 'your-turn' } as const
 const either = { moment: 'phase-start', phase: 'command', turn: 'either' } as const
-const limited = (rule: string, selection: ChoiceSelection): FrozenChoiceLimit[] => [{ rule, selection }]
-
-const DOCTRINES = 'Combat Doctrines'
-const doctrines = choiceOf(DOCTRINES, ['Assault', 'Devastator', 'Tactical'])
-const doctrineLimits = limited(DOCTRINES, { choose: 1, at: [ownCommand], repeat: 'once-per-battle', lasts: 'next-own-command-phase' })
 
 describe('correcting an army pick whose list froze its limits', () => {
   const tactical = use(DOCTRINES, 'Tactical', at(1))
@@ -89,17 +85,10 @@ describe('correcting an army pick whose list froze its limits', () => {
   })
 
   it('records a pick rolled or chosen as the player sets it', () => {
-    const DRUGS = 'Combat Drugs'
-    const drugs = choiceOf(DRUGS, ['Hypex', 'Serpentin'])
-    const limits = limited(DRUGS, {
-      choose: 1,
-      roll: { count: 2, spends: false, duplicates: 'no-effect' },
-      at: [ownCommand],
-      repeat: 'once-per-battle',
-      lasts: 'next-own-command-phase',
-    })
     const hypex = use(DRUGS, 'Hypex', at(1), { rolled: true })
-    expect(armyChoiceFix(limits, drugs, [hypex], clockAt(at(2)), { kind: 'change', use: hypex, option: 'Hypex', rolled: false })).toEqual({
+    expect(
+      armyChoiceFix(drugLimits, drugs, [hypex], clockAt(at(2)), { kind: 'change', use: hypex, option: 'Hypex', rolled: false }),
+    ).toEqual({
       sends: [{ option: 'Hypex', corrects: { round: 1, option: 'Hypex' }, rolled: false }],
     })
   })
@@ -158,29 +147,14 @@ describe('the moments a correction can name', () => {
   })
 })
 
-// Code Chivalric's Oath as fielding freezes it (`choiceSelectionOf`): a Deed held until completed and a Quality for the
-// battle, each chosen or rolled on its own before the battle. The option names are placeholders.
 describe('correcting a pick made of parts', () => {
-  const RULE = 'Code Chivalric'
-  const roll = { count: 1, spends: true, duplicates: 'no-effect' } as const
-  const oath = choiceOf(RULE, ['First Deed', 'Second Deed', 'First Quality', 'Second Quality'])
-  const limits = limited(RULE, {
-    choose: 2,
-    at: [{ moment: 'battle-formations' }],
-    repeat: 'free',
-    lasts: 'battle',
-    parts: [
-      { name: 'Deed', options: ['First Deed', 'Second Deed'], choose: 1, roll, lasts: 'until-completed' },
-      { name: 'Quality', options: ['First Quality', 'Second Quality'], choose: 1, roll, lasts: 'battle' },
-    ],
-  })
-  const deed = use(RULE, 'First Deed', at(1), { rolled: true })
+  const deed = use(OATH, 'First Deed', at(1), { rolled: true })
   const now = clockAt(at(3, ALICE, 'movement'))
 
   it('adds a forgotten Quality while the Deed stands, and no second Deed', () => {
     expect([
-      armyChoiceFix(limits, oath, [deed], now, { kind: 'add', option: 'First Quality', at: at(1), rolled: false }),
-      armyChoiceFix(limits, oath, [deed], now, { kind: 'add', option: 'Second Deed', at: at(1), rolled: false }).blocked,
+      armyChoiceFix(oathLimits, oath, [deed], now, { kind: 'add', option: 'First Quality', at: at(1), rolled: false }),
+      armyChoiceFix(oathLimits, oath, [deed], now, { kind: 'add', option: 'Second Deed', at: at(1), rolled: false }).blocked,
     ]).toEqual([{ sends: [{ option: 'First Quality', missed: at(1), rolled: false }] }, 'locked'])
   })
 
@@ -197,7 +171,7 @@ describe('correcting a pick made of parts', () => {
     })
     const cull = use(AGENDA, 'Cull', at(1), { completed: 2 })
     expect([
-      armyChoiceFix(limits, oath, [completed], now, { kind: 'reopen', use: completed }),
+      armyChoiceFix(oathLimits, oath, [completed], now, { kind: 'reopen', use: completed }),
       armyChoiceFix(agenda, contracts, [cull], now, { kind: 'reopen', use: cull }),
       // A Contract picked since the completion would be held off by the one put back.
       armyChoiceFix(agenda, contracts, [cull, use(AGENDA, 'Raid', at(3))], now, { kind: 'reopen', use: cull }).blocked,
@@ -218,23 +192,16 @@ describe('correcting a pick made of parts', () => {
     ])
   })
 
-  // Heroes of Legend, as fielding freezes VS Data's record of it, opens a new Oath at the start of each own turn once the
-  // Deed is completed, so a Quality picked from it relies on that completion.
+  // Heroes of Legend opens a new Oath once the Deed is completed, so a Quality picked from it relies on that completion.
   it('refuses to take back a Completed that an extra Quality relies on, and keeps a Deed never said rolled unsaid', () => {
-    const heroes = limited(RULE, {
-      ...limits[0]!.selection!,
-      at: [{ moment: 'battle-formations' }, { moment: 'turn-start', phase: null, turn: 'your-turn' }],
-      repeat: 'once-per-battle',
-      stacks: true,
-    })
     const completed = { ...deed, completed: 2 }
-    const quality = use(RULE, 'First Quality', at(1), { rolled: false })
-    const extra = use(RULE, 'Second Quality', at(3), { rolled: true })
-    const unsaid = use(RULE, 'First Deed', at(3), { completed: 3 })
+    const quality = use(OATH, 'First Quality', at(1), { rolled: false })
+    const extra = use(OATH, 'Second Quality', at(3), { rolled: true })
+    const unsaid = use(OATH, 'First Deed', at(3), { completed: 3 })
     expect([
-      armyChoiceFix(heroes, oath, [completed, quality, extra], now, { kind: 'reopen', use: completed }).blocked,
-      armyChoiceFix(heroes, oath, [completed, quality], now, { kind: 'reopen', use: completed }).blocked,
-      armyChoiceFix(heroes, oath, [unsaid], clockAt(at(3)), { kind: 'reopen', use: unsaid }).sends,
+      armyChoiceFix(heroicOathLimits, oath, [completed, quality, extra], now, { kind: 'reopen', use: completed }).blocked,
+      armyChoiceFix(heroicOathLimits, oath, [completed, quality], now, { kind: 'reopen', use: completed }).blocked,
+      armyChoiceFix(heroicOathLimits, oath, [unsaid], clockAt(at(3)), { kind: 'reopen', use: unsaid }).sends,
     ]).toEqual(['locked', undefined, [{ option: null, corrects: { round: 3, option: 'First Deed' } }, { option: 'First Deed' }]])
   })
 })
@@ -243,18 +210,16 @@ describe('correcting a pick made of parts', () => {
 describe('correcting a Gift a later round carried', () => {
   const RULE = 'Nurgle’s Gift (Aura)'
   const gifts = choiceOf(RULE, ['Rattlejoint', 'Skullsquirm', 'Scabrous'])
-  const limits: FrozenChoiceLimit[] = [
+  const limits = limited(
+    RULE,
     {
-      rule: RULE,
-      selection: {
-        choose: 1,
-        at: [{ moment: 'battle-formations' }, { moment: 'round-start', phase: null, turn: 'either' }],
-        repeat: 'free',
-        lasts: 'battle',
-      },
-      addedBy: ['Final Ingredient'],
+      choose: 1,
+      at: [{ moment: 'battle-formations' }, { moment: 'round-start', phase: null, turn: 'either' }],
+      repeat: 'free',
+      lasts: 'battle',
     },
-  ]
+    { addedBy: ['Final Ingredient'] },
+  )
   // Rattlejoint picked in round 1, then Final Ingredient adding Skullsquirm in round 2's Fight phase, Rattlejoint carried.
   const picked = use(RULE, 'Rattlejoint', at(1))
   const uses = [picked, use(RULE, 'Rattlejoint', at(2, ALICE, 'fight'), { carried: true }), use(RULE, 'Skullsquirm', at(2, ALICE, 'fight'))]

@@ -4,12 +4,13 @@ import { countLabel, formatList } from '../../text'
 import { groupBy } from '../../../core/collections'
 import type { FormatRule } from '../../../core/battle'
 import { blockingErrors } from '../../../core/rosterLegality'
-import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { UnavailableSelection } from '../../../core/rosterSelections'
 import { requestNativeHaptic } from '../../nativeBridge'
+import { useHeightVariable } from '../../useHeightVariable'
 import { advanceOnboarding } from '../onboarding/onboarding'
 
 type RosterError = {
@@ -80,17 +81,7 @@ export function RosterBuilderFooter({
   }, [loading, over])
   const footer = useRef<HTMLElement>(null)
   // Its height changes with its messages and the text size, and phone toasts stand on top of it.
-  useLayoutEffect(() => {
-    const element = footer.current
-    if (!element) return
-    const root = document.documentElement.style
-    const observer = new ResizeObserver(() => root.setProperty('--roster-footer-height', `${element.offsetHeight}px`))
-    observer.observe(element)
-    return () => {
-      observer.disconnect()
-      root.removeProperty('--roster-footer-height')
-    }
-  }, [])
+  useHeightVariable(footer, '--roster-footer-height')
   const blocking = blockingErrors(errors, waivedRules)
   const waived = groupBy(
     errors.filter((error) => !blocking.includes(error)),

@@ -73,10 +73,7 @@ async function factionPage([catalogueId, list, ...rest]: string[]) {
 }
 
 /**
- * The card for a reference page, by the page's own address, or null for any address that is not one.
- *
- * Each card is rebuilt from the same data and builder as the page's head, so nothing
- * in the address but its ids reaches the picture.
+ * Rebuilt from the same data and builder as the page's head, so nothing in the address but its ids reaches the picture.
  */
 async function referencePagePreview(path: string): Promise<LinkPreview | null> {
   const [area, ...rest] = path.split('/').filter(Boolean)

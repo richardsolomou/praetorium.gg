@@ -2,19 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Command } from '../core/battle'
 import { builtRoster } from '../core/battle.fixtures'
-import { user } from '../db/authSchema'
 import { freshDatabase } from '../db/testDatabase'
-import { AccountRepository } from './accountRepository'
-import { ProductOperator } from './productOperator'
-import { ProductRepository } from './productRepository'
-import { PraetoriumService } from './service'
-
-/** The status and words of a refusal the service throws as a `Response`. */
-const refusal = (pending: Promise<unknown>) =>
-  pending.then(
-    () => null,
-    async (thrown: Response) => ({ status: thrown.status, text: await thrown.text() }),
-  )
+import { refusal, seedAccounts, serviceOn } from './service.fixtures'
 
 describe.skipIf(!process.env.DATABASE_URL)('league scores, accounts and practice seats through the service', () => {
   let fresh: Awaited<ReturnType<typeof freshDatabase>>
@@ -25,26 +14,10 @@ describe.skipIf(!process.env.DATABASE_URL)('league scores, accounts and practice
 
   /** Olivia, Alice, Bob, Carol, Mallory and Practice hold accounts. */
   async function accounts() {
-    const operator = new ProductOperator(fresh.database)
-    const repository = new ProductRepository(new AccountRepository(fresh.database), operator)
-    const service = new PraetoriumService(
-      repository,
-      () => Date.now(),
-      () => 0,
-    )
+    const { operator, service } = serviceOn(fresh.database)
     const names = ['Olivia', 'Alice', 'Bob', 'Carol', 'Mallory', 'Practice'] as const
     const ids = Object.fromEntries(names.map((name) => [name, randomUUID()])) as Record<(typeof names)[number], string>
-    const now = new Date()
-    await fresh.database.insert(user).values(
-      Object.entries(ids).map(([name, id]) => ({
-        id,
-        name,
-        email: `${id}@example.com`,
-        emailVerified: true,
-        createdAt: now,
-        updatedAt: now,
-      })),
-    )
+    await seedAccounts(fresh.database, ids)
     return { service, operator, ids }
   }
 
@@ -224,7 +197,7 @@ describe.skipIf(!process.env.DATABASE_URL)('league scores, accounts and practice
     await service.playBothSides(token, ids.Alice)
     const names = async () => (await service.battleInvitation(invite, ids.Alice))!.sides.map((side) => side.map(({ name }) => name))
     expect(await names()).toEqual([['Alice'], ['Opponent']])
-    const army: Command = { ...builtRoster('Orks', ['Boyz']), playerId: ids.Practice } as Command
+    const army: Command = { ...builtRoster('Orks', ['Boyz']), playerId: ids.Practice }
     const { log } = await operator.battleForOperator(battleId)
     const { result } = await operator.submit({ battleId, userId: ids.Alice, expectedSeq: log.length, command: army, now: Date.now() })
     expect(result.outcome).toBe('appended')

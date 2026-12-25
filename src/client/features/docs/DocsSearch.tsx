@@ -29,7 +29,6 @@ export function DocsSearchField({ value, onChange, className }: { value: string;
   )
 }
 
-/** Pages and Common problems symptoms matching `query`, each linking to where it is answered. */
 export function DocsSearchResults({ query }: { query: string }) {
   const results = docsMatching(query)
   return (
@@ -66,7 +65,6 @@ export function DocsSearchResults({ query }: { query: string }) {
   )
 }
 
-/** Every area's list of fixes, for a reader who arrives with a problem rather than a task. */
 export function TroubleshootingLinks() {
   return (
     <ul aria-label="Troubleshooting" className="phone-bleed grid border-t border-edge sm:grid-cols-2 sm:gap-x-6">

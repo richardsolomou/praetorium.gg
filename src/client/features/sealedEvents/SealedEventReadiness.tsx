@@ -20,7 +20,7 @@ import { countLabel } from '../../text'
 import { entrantLabels } from '../../playerLabels'
 import { useMoment } from '../../dates'
 
-/** What the organizer still has to do before every roster can open, said to everyone so nobody wonders what the wait is. */
+/** Said to everyone, so nobody wonders what the wait is. */
 const ORGANIZER_STEPS: Partial<Record<SealedEventRevealCheck['step'], string>> = {
   places: 'let a player in',
   requests: 'answer the waiting requests',
@@ -28,12 +28,6 @@ const ORGANIZER_STEPS: Partial<Record<SealedEventRevealCheck['step'], string>> =
   teams: 'pair everyone into teams of two',
 }
 
-/**
- * The group's countdown to the reveal: how many rosters are sealed and who is still owed.
- *
- * Everyone sees the same panel; the entrant list below says each player's status, so this one counts.
- * Once every check passes, the next-action card offers the reveal to the organizer and anyone playing.
- */
 export function SealedEventReadiness({
   token,
   sealedEvent,
@@ -151,7 +145,7 @@ export function SealedEventReadiness({
   )
 }
 
-/** An organizer's nudge to the players still without a sealed list, spaced out so nobody hears about one deadline over and over. */
+/** Spaced out, so nobody hears about one deadline over and over. */
 export function RemindEntrants({ token, sealedEvent, viewerId }: { token: string; sealedEvent: SealedEvent; viewerId: string | null }) {
   const moment = useMoment()
   const refresh = useSealedEventRefresh(token)
@@ -186,7 +180,6 @@ export function RemindEntrants({ token, sealedEvent, viewerId }: { token: string
   )
 }
 
-/** The one confirmation before an event's rosters open, which cannot be undone. */
 export function RevealRostersDialog({
   sealedEvent,
   token,
@@ -235,7 +228,6 @@ export function RevealRostersDialog({
   )
 }
 
-/** What the organizer still has to do for one unmet check. */
 export function checkDetail(
   check: Exclude<SealedEventRevealCheck, { step: 'lists' | 'dispositions' | 'warlords' }>,
   format: SealedEvent['format'],

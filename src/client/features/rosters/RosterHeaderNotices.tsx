@@ -48,11 +48,9 @@ export function RosterHeaderNotices({
   onSetup: () => void
   onConvert?: () => void
   detachmentError?: string | null
-  /** When the list as opened was saved. */
   savedAt?: number
   /** What the line about a move off a retired rules version reads from the list as it is now. */
   conversion: Omit<LineContext, 'rulesVersion'>
-  /** Opens the card of the unit at a pick the move recorded. */
   onSelectUnit: (pick: number) => void
   /** Units whose item a translation put on a model the list never named, for their owner to check. */
   carrierChecks?: readonly { unit: string; check: CarrierCheck }[]
@@ -125,7 +123,6 @@ export function RosterHeaderNotices({
   )
 }
 
-/** A borrowed list, which its borrower can give back to the friend who lent it. */
 function LentBy({ rosterId, borrowerId, lender }: { rosterId: string; borrowerId: string; lender: { id: string; name: string } }) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()

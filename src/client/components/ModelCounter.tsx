@@ -26,12 +26,11 @@ export function ModelCounter({
   caption?: string
   maxAction?: boolean
   /**
-   * One row of a parent grid with three columns (caption, counter, Max), so stacked counters line up; below the width
-   * that needs, in a parent `@container`, the row wraps instead. The cap's reason is
-   * left to screen readers, as it would show on every finished pile and push the row out of line.
+   * One row of the parent's three-column grid, wrapping in a narrow parent `@container`; the cap's reason is left to
+   * screen readers so finished piles stay in line.
    */
   row?: boolean
-  /** Why More is disabled at `max`, shown while it is: the cap and what sets it. */
+  /** Why More is disabled at `max`: the cap and what sets it. */
   blocked: string
   onChange: (count: number) => void | Promise<unknown>
 }) {
@@ -141,7 +140,7 @@ export function ModelCounter({
       </span>
     )
   return caption ? (
-    // The bottom padding is the room the reason hangs into at the cap.
+    // The bottom padding is the room the cap's reason hangs into.
     <span className="flex min-w-0 flex-wrap items-center justify-between gap-2 pb-3.5 @[15rem]:flex-col @[15rem]:items-center @[15rem]:gap-1">
       <span className="inline-flex h-4 items-center gap-1 text-xs text-dim">
         <span>{caption}</span>

@@ -2,12 +2,12 @@ import { expect, it, vi } from 'vitest'
 import { vsRosterData } from '../shared/vsDataLegality'
 import { app } from './app'
 import { patrolPick } from '../core/combatPatrol'
-import { bookOf, onRoster, testVsRoster, vsRecord } from './catalogue.fixtures'
+import { bookOf, onRoster, testVsRoster } from './catalogue.fixtures'
 import { rosterSummary } from './rosterTools'
+import { record } from '../core/vsRecord.fixtures'
 
 vi.mock('./app', () => ({ app: vi.fn() }))
 
-const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
 // Wraithguard as VS Data fields them: each carries a wraithcannon, which an option swaps for a D-scythe.
 const book = {
   ...bookOf({ selectionEntries: [{ id: 'wraithguard', name: 'Wraithguard', type: 'unit' }] }),
@@ -145,10 +145,10 @@ const patrolBook = (datasheet: { profile?: object; unit?: object }) =>
     testVsRoster(
       {
         definitions: {
-          faction: { host: vsRecord('Host', {}) },
-          detachment: { 'host.strike': vsRecord('Strike', { faction: 'host' }) },
+          faction: { host: record('Host', {}) },
+          detachment: { 'host.strike': record('Strike', { faction: 'host' }) },
           'combat-patrol': {
-            'host.strike': vsRecord('Strike', {
+            'host.strike': record('Strike', {
               units: [
                 {
                   id: 'walker',

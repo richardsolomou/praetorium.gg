@@ -8,9 +8,8 @@ import { centrifugoEnvironment, centrifugoImage, centrifugoPort } from '../realt
 import { valkeyArguments, valkeyImage, valkeyPort } from '../valkey.ts'
 import { servedImages } from './imageMirror.ts'
 
-// Docker Hub throttles anonymous pulls from shared CI runners, so the stack pulls the same digests from mirrors without
-// that limit. Dokploy keeps the Docker Hub references in realtime.ts and valkey.ts; Centrifugo has no copy on public ECR.
-// CI's `SERVICE_IMAGES` swaps in GHCR copies of the same digests, made by scripts/mirrorImages.ts.
+// Mirrors without Docker Hub's anonymous pull limit serve the same digests; Centrifugo has no copy on public ECR. CI's
+// `SERVICE_IMAGES` swaps in GHCR copies made by scripts/mirrorImages.ts.
 export const serviceImages = {
   postgres: 'public.ecr.aws/docker/library/postgres:19.0-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f',
   centrifugo: `mirror.gcr.io/${centrifugoImage}`,
@@ -22,7 +21,6 @@ const execute = promisify(execFile)
 const STACK_LABEL = 'gg.praetorium.stack'
 
 export type LocalServices = {
-  /** Container name prefix; each service appends its own suffix. */
   name: string
   /** The worktree or test-stack directory that owns the containers. */
   owner: string
@@ -44,7 +42,6 @@ const docker = (args: string[], signal?: AbortSignal) => execute('docker', args,
 const containers = (services: Pick<LocalServices, 'name'>) =>
   [`${services.name}-postgres`, `${services.name}-centrifugo`, `${services.name}-valkey`] as const
 
-/** The variables the application reads to reach the stack's services. */
 export function servicesEnvironment(services: LocalServices) {
   return {
     DATABASE_URL: `postgres://postgres:${services.databasePassword}@127.0.0.1:${services.postgresPort}/praetorium`,
@@ -65,10 +62,7 @@ async function waitUntil(check: () => Promise<boolean>, what: string, signal: Ab
   throw new Error(`${what} did not become ready`)
 }
 
-/**
- * Starts Postgres, Centrifugo and Valkey in Docker on loopback ports and waits until each answers, returning their container
- * names. A failed start stops whatever it started.
- */
+/** A failed start stops whatever it started. */
 export async function startServices(services: LocalServices, signal: AbortSignal) {
   try {
     await docker(['version', '--format', '{{.Server.Version}}'], signal)
@@ -191,7 +185,7 @@ export async function restoreDatabase(services: Pick<LocalServices, 'name'>, fil
   if (status !== 0) throw new Error(`pg_restore exited with status ${status}`)
 }
 
-/** Stops and removes the stack's containers; a named volume keeps the database for the next start. */
+/** A named volume keeps the database for the next start. */
 export async function stopServices(services: Pick<LocalServices, 'name'>) {
   const { stdout } = await docker(['ps', '--all', '--quiet', ...containers(services).flatMap((name) => ['--filter', `name=^${name}$`])])
   const ids = stdout.trim().split('\n').filter(Boolean)
@@ -201,7 +195,6 @@ export async function stopServices(services: Pick<LocalServices, 'name'>) {
   await docker(['rm', '--force', '--volumes', ...ids])
 }
 
-/** Removes every container and volume whose owning directory `owned` accepts. */
 export async function removeServices(owned: (owner: string) => boolean) {
   const list = async (args: string[], field: string) =>
     (await docker([...args, '--filter', `label=${STACK_LABEL}`, '--format', `{{${field}}}\t{{.Label "${STACK_LABEL}"}}`])).stdout

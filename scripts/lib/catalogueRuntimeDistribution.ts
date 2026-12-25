@@ -27,7 +27,7 @@ export function packCatalogueRuntime(directory: string, output: string, archive:
   return { fingerprint: manifest.fingerprint, archiveSha256: hash('sha256', bytes) }
 }
 
-/** Where build outputs under `storePath` are shared by cache key; `off` keeps every build compiling for itself. */
+/** `off` keeps every build compiling for itself. */
 export function storeUrl(storePath: string, environment: NodeJS.ProcessEnv = process.env) {
   const value = environment.CATALOGUE_RUNTIME_STORE?.trim()
   if (value === 'off') return null
@@ -68,9 +68,8 @@ export function installRuntimeArchive(directory: string, output: string, bytes: 
 }
 
 /**
- * Reads an object from the store, asking past the mirror's CDN once when it answers 404: the CDN caches a miss for
- * hours, so a lookup made before an upload would otherwise hide the object. Objects never change once written, so a
- * cached hit is always current.
+ * The mirror's CDN caches a miss for hours, so a 404 is asked past it once; objects never change, so a cached hit is always
+ * current.
  */
 async function storeObject(url: string, init: RequestInit, timeoutMs?: number) {
   const response = await fetchWithRetry(url, init, { timeoutMs })
@@ -80,9 +79,8 @@ async function storeObject(url: string, init: RequestInit, timeoutMs?: number) {
 }
 
 /**
- * The bucket behind a public store address, read through its API when this job holds the bucket's key: the public
- * domain's first read of a new object can crawl at kilobytes a second from hera's Cloudflare edge for minutes on end,
- * while the API serves it in about a second.
+ * The public domain's first read of a new object can crawl for minutes from hera's Cloudflare edge, so a job holding the
+ * bucket's key reads its API.
  */
 function bucketObject(url: string) {
   for (const [base, client] of [
@@ -161,7 +159,6 @@ function configuredUploader(): Uploader | null {
   }
 }
 
-/** Keys name their inputs, so an object is written once and never replaced. */
 export async function uploadArchive(storePath: string, key: string, archive: Uint8Array, uploader = configuredUploader()) {
   if (!uploader) return 'skipped' as const
   const body = new Uint8Array(archive.byteLength)

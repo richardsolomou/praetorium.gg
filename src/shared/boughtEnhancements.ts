@@ -9,10 +9,9 @@ const byList = new WeakMap<LoadedCatalogue, Map<string, BoughtEnhancements | nul
 export type BoughtEnhancements = NonNullable<ReturnType<typeof boughtEnhancementsOf>>
 
 /**
- * Which Enhancements and Upgrades a list buys, the one authority every build of a pick asks (`buildPick`): on the current
- * rules version only one whose own Detachment is among those the list buys (`boughtDetachmentIds`), so one of a
- * Detachment it holds but doesn't buy, as a Titan army's, or doesn't hold at all, is neither built nor offered. Null where
- * the rules version holds no VS Data roster, which keeps every Enhancement its catalogue builds.
+ * The one authority every build of a pick asks (`buildPick`): only an Enhancement whose own
+ * Detachment the list buys is built or offered, and null, where the rules version holds no VS Data
+ * roster, keeps every one its catalogue builds.
  */
 export function boughtEnhancements(loaded: LoadedCatalogue, list: { catalogueId: string; detachmentIds: readonly string[] }) {
   // Asked for every pick a list builds, so read once per list's book and Detachments.
@@ -29,8 +28,8 @@ function boughtEnhancementsOf(loaded: LoadedCatalogue, list: { catalogueId: stri
   const allowedIn = new Map<VsRosterData, ReadonlySet<string>>()
   return {
     /**
-     * A catalogue option, chosen or spread, in `release`, the roster data of the release that builds the pick: one its
-     * frozen maps file as an Enhancement or Upgrade under some Detachment counts only under a bought one there.
+     * A catalogue option its release's frozen maps file under some Detachment counts only under a
+     * bought one there.
      */
     option: (release: VsRosterData, optionId: string) => {
       const filed = remember(
@@ -42,8 +41,8 @@ function boughtEnhancementsOf(loaded: LoadedCatalogue, list: { catalogueId: stri
       return !filed.has(optionId) || allowedIn.get(release)!.has(optionId)
     },
     /**
-     * A VS Data Enhancement or Upgrade in `release`, the roster data of the release that builds the pick: its record's
-     * Detachment there against the list's bought Detachments, read as that release's VS Data IDs.
+     * `release` is the roster data of the release that builds the pick, whose VS Data IDs the
+     * bought Detachments are read as.
      */
     vs: (release: VsRosterData, enhancement: string) => {
       const record = vsRosterDefinitions(release).get('enhancement', enhancement)
@@ -52,10 +51,7 @@ function boughtEnhancementsOf(loaded: LoadedCatalogue, list: { catalogueId: stri
   }
 }
 
-/**
- * A pick's catalogue choices and spreads as its list builds them in `release`, without an Enhancement or Upgrade it
- * doesn't buy there. A spread's count of none selects nothing, so it is kept as it is, as reading a saved pick does.
- */
+/** A spread's count of none selects nothing, so it is kept, as reading a saved pick does. */
 export function withBoughtChoices(bought: BoughtEnhancements | null, release: VsRosterData | undefined, pick: RosterPick): RosterPick {
   if (!bought || !release || (!pick.choices && !pick.spreads)) return pick
   const kept = (option: string, count = 1) => count === 0 || bought.option(release, option)
@@ -77,11 +73,7 @@ export function withBoughtChoices(bought: BoughtEnhancements | null, release: Vs
   }
 }
 
-/**
- * What an Enhancement or Upgrade a list doesn't buy needs, in the records' names: a VS Data one in the release that builds
- * its pick, or the one the current release's frozen maps file a catalogue option as. Null where the records name neither
- * it nor its Detachment.
- */
+/** In the records' names, or null where they name neither it nor its Detachment. */
 export function unboughtEnhancementNeeds(release: VsRosterData, item: { enhancement: string } | { option: string }): string | null {
   const definitions = vsRosterDefinitions(release)
   const needs = (name: string | undefined, detachments: readonly (string | undefined)[]) => {

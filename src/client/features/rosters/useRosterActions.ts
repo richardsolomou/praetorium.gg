@@ -28,7 +28,6 @@ import type { KeyedPick } from './rosterPicks'
 
 type Setup = Omit<RosterSetup, 'name'>
 
-/** What the roster's menus do to the list as a whole: copy, lock, archive, delete, share, and export it. */
 export function useRosterActions({
   savedId,
   fielded,
@@ -86,10 +85,8 @@ export function useRosterActions({
     onSuccess: (code) => setExchangeCode(code),
   })
 
-  // A saved list is copied on the server, which records where the copy came from; a fielded army is copied as shown,
-  // and a visitor's copy becomes the one list their device keeps. The copy opens before the lists refresh: its page reads
-  // the new list itself, and refreshing first would wait on every read of the list being left. The refresh is not awaited,
-  // so this mutation leaves the autosave scope at once and the copy's first edit saves without waiting on it.
+  // Copied on the server, which records where the copy came from, and opened before an unawaited refresh, so this
+  // mutation leaves the autosave scope at once and the copy's first edit saves without waiting on it.
   const duplicateRoster = useMutation({
     scope: { id: 'roster-autosave' },
     mutationFn: async () => {
@@ -118,7 +115,6 @@ export function useRosterActions({
   })
 
   // Queued behind the autosave, so the variant copies the row the page last sent.
-  // The list leaves its variant group but stays open here, so only the group menu changes.
   const splitVariant = useMutation({
     scope: { id: 'roster-autosave' },
     mutationFn: (id: string) => splitRosterVariant({ data: { id } }),

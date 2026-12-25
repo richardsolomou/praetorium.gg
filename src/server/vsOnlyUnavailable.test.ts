@@ -6,17 +6,33 @@ import { calculateRosterPrice, calculateRosterTotals, RETIRED_DATASHEET_NAME, SA
 import type { LoadedRules } from '../shared/rules'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
 import { inBook } from '../shared/vsDataPoints'
-import { gladiusList, intercessorSquad, spaceMarines, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
+import { gladiusList, intercessorSquad, pricedUnit, spaceMarines, vsOnlyCatalogue, vsOnlyLoaded, withEarlier } from './vsOnly.fixtures'
+import { record } from '../core/vsRecord.fixtures'
 
 const loaded = vsOnlyCatalogue()
 const list = { ...gladiusList, detachmentIds: [...gladiusList.detachmentIds], disposition: null }
 const priced = (units: RosterPick[]) => calculateRosterPrice({ ...list, units }, loaded, null)!
 
-describe('a saved pick VS Data cannot build, with no BSData definitions', () => {
-  const translated: RosterPick = { entryId: intercessorSquad.entryId, vs: vsFirstPickOf(loaded, gladiusList, intercessorSquad.entryId)! }
-  // Saved before VS Data, and never translated: its catalogue choices are all it holds.
-  const untranslated: RosterPick = { entryId: intercessorSquad.entryId, models: 10, choices: { 'saved-group': 'saved-option' } }
+const translated: RosterPick = { entryId: intercessorSquad.entryId, vs: vsFirstPickOf(loaded, gladiusList, intercessorSquad.entryId)! }
+// Saved before VS Data, and never translated, so nothing builds it: its catalogue choices are all it holds.
+const untranslated: RosterPick = { entryId: intercessorSquad.entryId, models: 10, choices: { 'saved-group': 'saved-option' } }
 
+/** A kept record of `pick` as last built, named `name`, at `points`, holding `enhancements`. */
+const keptAs = (pick: RosterPick, name: string, points: number, enhancements: string[] = []): FrozenPick => ({
+  key: frozenPickKey(pick),
+  rulesVersion: 'mfm-1-7',
+  capturedAt: 1,
+  name,
+  points,
+  models: 1,
+  wargear: [],
+  enhancements,
+  upgrades: [],
+  errors: [],
+  combat: null,
+})
+
+describe('a saved pick VS Data cannot build, with no BSData definitions', () => {
   it('is unavailable, named by the VS Data unit its datasheet is, and still counts at VS Data’s price for its saved size', () => {
     const { points, units, errors } = priced([translated, untranslated])
     expect(units.map((unit) => [unit.key, unit.name, unit.points])).toEqual([[0, 'Intercessor Squad', 85]])
@@ -32,19 +48,7 @@ describe('a saved pick VS Data cannot build, with no BSData definitions', () => 
   })
 
   it('counts one kept as last built at its kept points alone, even where VS Data still prices its datasheet', () => {
-    const frozen: FrozenPick = {
-      key: frozenPickKey(untranslated),
-      rulesVersion: 'mfm-1-7',
-      capturedAt: 1,
-      name: 'Intercessor Squad',
-      points: 160,
-      models: 10,
-      wargear: [],
-      enhancements: [],
-      upgrades: [],
-      errors: [],
-      combat: null,
-    }
+    const frozen = keptAs(untranslated, 'Intercessor Squad', 160)
     // Beside it, a squad of five saved with no record counts at VS Data's price, 85.
     expect(priced([translated, { ...untranslated, frozen }, { ...untranslated, models: 5 }]).points).toBe(85 + 160 + 85)
   })
@@ -161,7 +165,7 @@ describe('a saved pick VS Data cannot build, with no BSData definitions', () => 
 
   it('is named by the release it was saved in, as pricing reads it there', () => {
     const earlier = squadAs('Intercessor Squad of Old')
-    const kept = { ...loaded, vsRosterIn: (version: string) => (version === 'earlier' ? (earlier.vsRoster ?? null) : null) }
+    const kept = withEarlier(loaded, earlier)
     const { errors } = calculateRosterPrice({ ...list, units: [{ ...untranslated, rulesVersion: 'earlier' }] }, kept, null)!
     expect(errors.map((error) => error.entryName)).toEqual(['Intercessor Squad of Old'])
   })
@@ -173,31 +177,12 @@ describe('a saved pick VS Data cannot build, with no BSData definitions', () => 
   })
 })
 
-/** A kept record of `pick` as last built, named `name`, at `points`, holding `enhancements`. */
-const keptAs = (pick: RosterPick, name: string, points: number, enhancements: string[] = []): FrozenPick => ({
-  key: frozenPickKey(pick),
-  rulesVersion: 'mfm-1-7',
-  capturedAt: 1,
-  name,
-  points,
-  models: 1,
-  wargear: [],
-  enhancements,
-  upgrades: [],
-  errors: [],
-  combat: null,
-})
-
 describe('a saved pick nothing builds, beside the picks it joins', () => {
-  // Saved before VS Data, and never translated, so nothing builds it.
-  const unbuilt: RosterPick = { entryId: intercessorSquad.entryId, models: 10, choices: { 'saved-group': 'saved-option' } }
-  const host: RosterPick = { entryId: intercessorSquad.entryId, vs: vsFirstPickOf(loaded, gladiusList, intercessorSquad.entryId)! }
-
   it('is named in the list’s attachment checks as its saved change names it, never by its ID', () => {
     const { errors } = priced([
-      host,
-      { ...unbuilt, attachedTo: 0 },
-      { ...unbuilt, frozen: keptAs(unbuilt, 'Tomb Crawlers', 50), attachedTo: 0 },
+      translated,
+      { ...untranslated, attachedTo: 0 },
+      { ...untranslated, frozen: keptAs(untranslated, 'Tomb Crawlers', 50), attachedTo: 0 },
     ])
     const named = errors.filter((error) => !error.message.startsWith('this saved') && !error.message.startsWith('a saved'))
     expect(named.length).toBeGreaterThan(0)
@@ -205,20 +190,13 @@ describe('a saved pick nothing builds, beside the picks it joins', () => {
     expect(new Set(named.map((error) => error.entryName))).toEqual(new Set(['Intercessor Squad', 'Tomb Crawlers']))
   })
 
-  it('counts the Enhancements a kept joiner’s record holds towards its host’s one', () => {
-    const joiner = (enhancement: string) => ({ ...unbuilt, frozen: keptAs(unbuilt, 'Captain', 80, [enhancement]), attachedTo: 0 })
-    const { errors } = priced([host, joiner('Artificer Armour'), joiner('The Honour Vehement')])
-    expect(errors).toContainEqual({
-      entryId: intercessorSquad.entryId,
-      entryName: 'Intercessor Squad',
-      message: 'has 2 enhancements, but a unit, attached or not, can have only one',
-      waivable: true,
-    })
-  })
-
-  it('names a host nothing builds, holding two kept Enhancements, as its saved change names it', () => {
-    const joiner = (enhancement: string) => ({ ...unbuilt, frozen: keptAs(unbuilt, 'Captain', 80, [enhancement]), attachedTo: 0 })
-    const { errors } = priced([unbuilt, joiner('Artificer Armour'), joiner('The Honour Vehement')])
+  // A host nothing builds is named as its saved change names it.
+  it.each([
+    ['a host VS Data builds', translated],
+    ['a host nothing builds', untranslated],
+  ])('counts the Enhancements kept joiners’ records hold towards the one of %s', (_, joined) => {
+    const joiner = (enhancement: string) => ({ ...untranslated, frozen: keptAs(untranslated, 'Captain', 80, [enhancement]), attachedTo: 0 })
+    const { errors } = priced([joined, joiner('Artificer Armour'), joiner('The Honour Vehement')])
     expect(errors).toContainEqual({
       entryId: intercessorSquad.entryId,
       entryName: 'Intercessor Squad',
@@ -236,7 +214,7 @@ describe('a saved pick nothing builds, beside the picks it joins', () => {
       detachmentDetails: new Map(),
       importNames: { ...NO_IMPORT_NAMES, datasheetNames },
     } as Partial<LoadedRules> as LoadedRules
-    const units = [host, { entryId: 'retired-entry', attachedTo: 0 }]
+    const units = [translated, { entryId: 'retired-entry', attachedTo: 0 }]
     const { errors } = calculateRosterPrice({ ...list, units }, loaded, rules)!
     const named = errors.filter((error) => !error.message.startsWith('this saved') && !error.message.startsWith('a saved'))
     expect(named.map((error) => error.entryName)).toContain('Sagittarum Custodians')
@@ -244,7 +222,6 @@ describe('a saved pick nothing builds, beside the picks it joins', () => {
 })
 
 describe('a pick VS Data builds but prices at none of its sizes', () => {
-  const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
   const culexus = 'imperial-agents.culexus-assassin'
   const grenadiers = 'astra-militarum.death-korps-grenadier-squad'
   // Each fields one size and is priced only at another, so VS Data has no price for the pick as built.
@@ -274,14 +251,12 @@ describe('a pick VS Data builds but prices at none of its sizes', () => {
         {
           id: 'imperial-agents',
           detachments: [],
-          units: [{ id: culexus, name: 'Culexus Assassin', tiers: [{ copies: { from: 1 }, costs: [{ models: 2, points: 170 }] }] }],
+          units: [pricedUnit(culexus, 'Culexus Assassin', 2, 170)],
         },
         {
           id: 'astra-militarum',
           detachments: [],
-          units: [
-            { id: grenadiers, name: 'Death Korps Grenadier Squad', tiers: [{ copies: { from: 1 }, costs: [{ models: 5, points: 55 }] }] },
-          ],
+          units: [pricedUnit(grenadiers, 'Death Korps Grenadier Squad', 5, 55)],
         },
       ],
     }),

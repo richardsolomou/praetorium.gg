@@ -123,7 +123,10 @@ const objectiveSetupRecordSchema = z.object({
 })
 const terrainRecordSchema = z.object({ rulesVersion: z.object({ update: z.string() }), data: vsDataTerrainSchema })
 
-/** A record with words of its own to show: not one VS Data holds back as `{ "unresolved": … }`, nor one, such as a mission card, complete without its own text. */
+/**
+ * False for a record VS Data holds back as `{ "unresolved": … }` and for one, such as a mission card, complete without
+ * its own text.
+ */
 const hasSummary = (record: unknown) => typeof (record as { data?: { summary?: unknown } } | null)?.data?.summary === 'string'
 
 const MANIFEST = 'manifest.json'
@@ -137,7 +140,6 @@ const STRATAGEM_RULE_TYPES = new Set(['stratagem', 'core-stratagem'])
 const KEYWORD_KINDS: ReadonlySet<string> = new Set(KEYWORD_RECORD_KINDS)
 const IDENTITY = 'identity.json'
 
-/** The release's manifest, or null where the folder holds no VS Data catalogue release. */
 export function readVsDataManifest(directory: string): VsDataManifest | null {
   const file = path.join(directory, MANIFEST)
   if (!fs.existsSync(file)) return null
@@ -146,9 +148,8 @@ export function readVsDataManifest(directory: string): VsDataManifest | null {
 }
 
 /**
- * What is wrong with an unpacked VS Data catalogue release, as its own `verify` checks it: exactly the
- * files the manifest lists, each with its SHA-256, every record at the path its kind and ID give, and
- * categories and records in order. Like `verify`, it does not validate the records again.
+ * Checks what the release's own `verify` does: exactly the files the manifest lists, each with its SHA-256, records at
+ * the paths their kind and ID give, and categories and records in order.
  */
 export function vsDataReleaseErrors(directory: string): string[] {
   const errors: string[] = []
@@ -187,37 +188,37 @@ export function vsDataReleaseErrors(directory: string): string[] {
   return errors.sort()
 }
 
-/**
- * Refuses a VS Data release that fails verification, or that describes an MFM no rules version here
- * plays: its summaries would show on cards printing other rules.
- */
-export function checkVsDataRelease(directory: string, editions: readonly { id: string; name: string }[]) {
+function verifiedRulesVersion(directory: string) {
   const errors = vsDataReleaseErrors(directory)
   if (errors.length) throw new Error(`VS Data release failed verification:\n${errors.join('\n')}`)
-  const { rulesVersion } = readVsDataManifest(directory)!
+  return readVsDataManifest(directory)!.rulesVersion
+}
+
+const unplayedRelease = (rulesVersion: VsDataRulesVersion) =>
+  new Error(`VS Data release describes ${describe(rulesVersion)}, which no rules version plays`)
+
+/** A release describing an MFM no rules version here plays would show summaries on cards printing other rules. */
+export function checkVsDataRelease(directory: string, editions: readonly { id: string; name: string }[]) {
+  const rulesVersion = verifiedRulesVersion(directory)
   const edition = vsDataEdition(rulesVersion, editions)
-  if (!edition) throw new Error(`VS Data release describes ${describe(rulesVersion)}, which no rules version plays`)
+  if (!edition) throw unplayedRelease(rulesVersion)
   return edition
 }
 
 /**
- * The retired release line a pinned earlier VS Data release, once verified, is kept for: one describing an MFM no rules
- * version here plays any more, named by its tag (`rules-<line>-v<version>`), whose construction file alone keeps the
- * saved picks holding its VS IDs readable. Null where a rules version plays the release, which `checkVsDataRelease`
- * then matches; a release no tag names, or whose line a rules version names, is refused as that refuses it.
+ * A release for an MFM no rules version plays any more keeps the saved picks holding its VS IDs readable; null where
+ * one plays the release, and refused where no tag (`rules-<line>-v<version>`) names it or a rules version names its
+ * line.
  */
 export function retiredVsDataLine(directory: string, editions: readonly { id: string; name: string }[], release: string) {
-  const errors = vsDataReleaseErrors(directory)
-  if (errors.length) throw new Error(`VS Data release failed verification:\n${errors.join('\n')}`)
-  const { rulesVersion } = readVsDataManifest(directory)!
+  const rulesVersion = verifiedRulesVersion(directory)
   if (vsDataEdition(rulesVersion, editions)) return null
   const line = /^rules-([a-z0-9]+(?:-[a-z0-9]+)*)-v\d+\.\d+\.\d+$/.exec(release)?.[1]
-  if (!line || editions.some((edition) => edition.id === line))
-    throw new Error(`VS Data release describes ${describe(rulesVersion)}, which no rules version plays`)
+  if (!line || editions.some((edition) => edition.id === line)) throw unplayedRelease(rulesVersion)
   return line
 }
 
-/** A Stratagem record's typed facts, or none for any other record; the limit is read only from versioned facts. */
+/** The limit is read only from versioned facts. */
 function stratagemOf(
   { kind, id, data }: z.infer<typeof refSchema> & { data: Omit<z.infer<typeof recordSchema>['data'], 'summary'> },
   identity: readonly { kind: string; id: string; name?: string }[],
@@ -243,17 +244,16 @@ function stratagemOf(
 }
 
 /**
- * Each unit as a datasheet shows it: the release's own join, with its options worded and no field a datasheet does not
- * show, then each other unit the identity aliases to a BSData entry, as a Crucible datasheet has only its abilities, so a
- * datasheet finds its unit and that unit's abilities.
+ * The release's own join, with options worded and undisplayed fields dropped, then each other unit the identity aliases
+ * to a BSData entry, as a Crucible datasheet has only its abilities.
  */
 function servedUnits(release: OpenRelease, definitions: VsDataDefinitions) {
   const { units: joined, conditions, sharedAbilities } = joinUnits(release)
   const names = { model: (id: string) => release.nameOf('model', id), wargear: (id: string) => release.nameOf('wargear', id) }
   const units: Record<string, VsDataUnit> = {}
   for (const [id, { sizes, models, defaultModels, ...profiles }] of Object.entries(joined)) {
-    // Each option words its limits as agents read them (`vsOptionStatements`), which the served caps alone leave out, and
-    // still says each limit it shares in full, for a client older than `sharedLimits`.
+    // Limits are worded as agents read them (`vsOptionStatements`), and each shared one is still said in full for a
+    // client older than `sharedLimits`.
     const records = definitions.optionsOf(id)
     const { options: statements, shared } = vsOptionStatements(definitions, id)
     const { bases, transport } = profiles
@@ -267,8 +267,7 @@ function servedUnits(release: OpenRelease, definitions: VsDataDefinitions) {
       ...(defaultModels ? { defaultModels } : {}),
       ...(shared.length ? { sharedLimits: shared } : {}),
       ...profiles,
-      // A base in a form this reader does not know is shown as none, as one no official source prints is, which leaves the
-      // whole unit to its fallback.
+      // A base in an unknown form is shown as none, which leaves the whole unit to its fallback.
       ...(bases ? { bases: bases.map((base) => ({ ...base, size: vsDataBaseSizeSchema.safeParse(base.size).data ?? null })) } : {}),
       ...(transport ? { transport: vsDataUnitSchema.shape.transport.unwrap().parse(transport) } : {}),
     }
@@ -290,7 +289,6 @@ const coreRuleDataSchema = z.object({
   stratagem: refSchema.optional(),
 })
 
-/** Each rule of the release's rules documents, with what a page needs to place and address it. */
 function coreRulesOf(release: OpenRelease, identity: readonly Entry[]): VsDataCoreRule[] {
   const names = new Map(identity.flatMap((entry) => (entry.kind === 'core-rule' && entry.name ? [[entry.id, entry.name] as const] : [])))
   return release.records(['rules-reference'], 'core-rule').flatMap((record) => {
@@ -322,10 +320,7 @@ const detachmentDataSchema = z.object({
   enhancementsUnlisted: z.array(z.string()).default([]),
 })
 
-/**
- * Each Detachment the release's roster records list for its rules version, named, with what its build prints, then each
- * the identity marks absent from that build, which has no roster record.
- */
+/** Then each one the identity marks absent from that build, which has no roster record. */
 function detachmentsOf(release: OpenRelease, identity: readonly Entry[]): VsDataDetachment[] {
   const names = new Map(identity.flatMap((entry) => (entry.kind === 'detachment' && entry.name ? [[entry.id, entry.name] as const] : [])))
   const absent = identity.flatMap((entry) =>
@@ -342,8 +337,8 @@ function detachmentsOf(release: OpenRelease, identity: readonly Entry[]): VsData
 }
 
 /**
- * Each datasheet and ability the identity marks absent from this rules version, by BSData ids: the profile's where the
- * ability has a BSData alias, and otherwise its `abilityKey`, as several absent rows sharing one alias keep none.
+ * By BSData ids: the profile's alias, or the `abilityKey` where there is none, as several absent rows sharing one alias
+ * keep none.
  */
 function absentAbilitiesOf(identity: readonly Entry[]) {
   const bsdata = (aliases: readonly string[] | undefined) =>
@@ -355,7 +350,6 @@ function absentAbilitiesOf(identity: readonly Entry[]) {
   for (const entry of identity) {
     if (entry.kind !== 'ability' || !entry.absent) continue
     const own = bsdata(entry.aliases)
-    // A Detachment's rule is hidden under that Detachment, by the VS Data id it names it by.
     if (entry.name)
       for (const reference of entry.references ?? [])
         if (reference.kind === 'detachment') detachments.push([reference.id, abilityKey(entry.name)])
@@ -371,15 +365,14 @@ function absentAbilitiesOf(identity: readonly Entry[]) {
 const describe = ({ edition, update }: VsDataRulesVersion) => `${edition} ${update}`
 
 /**
- * Each record's effect blocks by `kind:id`, summarized or not, its rules named by the names the rules print, which is how
- * Praetorium finds them. A record whose facts are in the unversioned format has no typed blocks.
+ * Effect blocks by `kind:id`, naming rules by their printed names, which is how Praetorium finds them; a record in the
+ * unversioned format has no typed blocks.
  */
 const RECORD_FIELDS = new Set(['detail', 'stratagem', 'enhancement', 'award'])
 const keywordSchema = z.string().min(1)
 /**
- * The two conditions a record states only in its `detail`, which compaction otherwise drops: the Army Faction its rule
- * holds under alone (`armyFaction`, or `condition.armyFaction` as the Towering Example records state it), and the Faction
- * keyword it gives units in place of their own (`replace`'s keys, `replacementFactionKeyword`), as Cults of the Dark Gods.
+ * Stated only in a record's `detail`, which compaction otherwise drops: the Army Faction its rule holds under, in
+ * either of two shapes, and the Faction keyword it gives units in place of their own, as Cults of the Dark Gods.
  */
 function detailConditionsOf(detail: unknown) {
   if (!detail || typeof detail !== 'object') return {}
@@ -396,7 +389,7 @@ function detailConditionsOf(detail: unknown) {
   }
 }
 const carriesSchema = z.object({ kind: z.literal('carries'), wargear: z.array(z.string()) })
-/** A combat block with each `carries` condition naming its wargear beside their IDs, for a choice no loadout settles. */
+/** Names the wargear of each `carries` condition beside its IDs, for a choice no loadout settles. */
 function withWargearNames(value: unknown, nameOf: (id: string) => string | undefined): unknown {
   if (Array.isArray(value)) return value.map((item) => withWargearNames(item, nameOf))
   if (!value || typeof value !== 'object') return value
@@ -405,11 +398,10 @@ function withWargearNames(value: unknown, nameOf: (id: string) => string | undef
   return Object.fromEntries(Object.entries(value).map(([key, held]) => [key, withWargearNames(held, nameOf)]))
 }
 
-/** The members of an options block that name another rule, each entry by its reference. */
 const RULE_NAMING_OPTIONS = new Set(['picks', 'extraUses', 'overrides', 'restricts'])
 const optionsMembersSchema = z.record(z.string(), z.unknown())
 const namingRulesSchema = z.array(z.looseObject({ rule: refSchema }))
-/** A Stratagem's facts whose When VS Data types, its `after` too where it has one, as one an untriggered Battle-shock entry may take. */
+/** Such a When, with its `after`, is one an untriggered Battle-shock entry may take. */
 const typedWhenSchema = z.object({ when: z.object({ at: z.string().min(1), after: z.string().min(1).optional() }) })
 const targetedSchema = z.object({ target: z.record(z.string(), z.unknown()) })
 function effectsOf(released: readonly unknown[], update: string, identity: readonly Entry[]) {
@@ -424,24 +416,23 @@ function effectsOf(released: readonly unknown[], update: string, identity: reado
     const blocks: Record<string, unknown> = Object.fromEntries(
       EFFECT_BLOCKS.flatMap((block) => (block in facts.data.fields ? [[block, facts.data.fields[block]]] : [])),
     )
-    // A field Praetorium does not know is kept as a marker rather than dropped, so a rule that also states, say, a
-    // reserves block is not read as acting only outside a fight (`actsOutsideCombat`). `detail` is its summary's words,
-    // and `stratagem`, `enhancement` and `award` type the record itself, which other readers take, never an effect.
+    // An unknown field is kept as a marker, so a rule that also states, say, a reserves block is not read as acting
+    // only outside a fight (`actsOutsideCombat`); the skipped fields type the record itself, never an effect.
     const unread = Object.keys(facts.data.fields).filter(
       (field) => !RECORD_FIELDS.has(field) && !(EFFECT_BLOCKS as readonly string[]).includes(field),
     )
     if (unread.length) blocks.unread = unread
     Object.assign(blocks, detailConditionsOf(facts.data.fields.detail))
     const acts = EFFECT_BLOCKS.some((block) => !STATE_NO_EFFECT.has(block) && blocks[block] !== undefined)
-    // Whom a Stratagem can be used on, which its effects leave to it, so one without a combat block is offered to no other
-    // unit. A target on the enemy's side says nothing of the player's own units.
+    // A Stratagem without a combat block is offered only to these units; a target on the enemy's side says nothing of
+    // the player's own.
     const target = acts && !blocks.combat ? targetedSchema.safeParse(facts.data.fields.stratagem).data?.target : undefined
     if (target && !('unresolved' in target) && target.side !== 'enemy') blocks.stratagemTarget = target
     if (!Object.keys(blocks).length) continue
     const references = z.array(refSchema).optional().parse(blocks.references)
     if (references) blocks.references = [...new Set(references.flatMap((reference) => names.get(vsDataKey(reference)) ?? []))]
-    // A pick, an extra use, an override or a restriction names the rule whose options it is about as a reference does, so
-    // a reader matches it to that rule by name; one the identity names no rule for keeps its key, which matches none.
+    // Options name the rule they are about by name, as a reference does; one the identity names no rule for keeps its
+    // key, which matches none.
     const options = optionsMembersSchema.safeParse(blocks.options)
     if (options.success)
       blocks.options = Object.fromEntries(
@@ -456,17 +447,16 @@ function effectsOf(released: readonly unknown[], update: string, identity: reado
         }),
       )
     if (blocks.combat) blocks.combat = withWargearNames(blocks.combat, (id) => names.get(vsDataKey({ kind: 'wargear', id })))
-    // A Battle-shock entry may leave out its trigger only on a Stratagem whose When VS Data types, as it takes that When.
-    // A test for the unit the When names needs the event, its `after`, that names it.
+    // A Battle-shock entry may leave out its trigger only on a Stratagem whose When VS Data types; a test for the unit
+    // the When names needs the event, its `after`, that names it.
     const when = typedWhenSchema.safeParse(facts.data.fields.stratagem)
     const battleShockBlock = !when.success
       ? triggeredBattleShockBlock
       : when.data.when.after === undefined
         ? untriggeringBattleShockBlock
         : vsDataEffectBlocksSchema.shape.battleShock
-    // A block Praetorium cannot read, as one holding a field it does not know, is held back as VS Data holds back its own.
-    // An attachment block giving a role it cannot read stops the release instead: holding it back would drop a host or
-    // read it in the wrong role, where legality places a role only on a list of units alone.
+    // An unreadable block is held back as VS Data holds back its own, except an attachment block giving an unknown
+    // role, which stops the release: holding it back would drop a host or misread its role.
     for (const block of EFFECT_BLOCKS) {
       if (!(block in blocks)) continue
       const read = (block === 'battleShock' ? battleShockBlock : vsDataEffectBlocksSchema.shape[block]).safeParse(blocks[block])
@@ -483,20 +473,13 @@ function effectsOf(released: readonly unknown[], update: string, identity: reado
 }
 
 /**
- * Reduces a verified release to the one file Praetorium reads, `file`, so the snapshot does not carry thousands of
- * record files and the identity: each summary of the release's rules version, the aliases of every current entry a
- * summary is for or links to, each Stratagem's typed facts, the mission packs and the terrain records. The unpacked
- * release is removed.
+ * Reduces a verified release to the one file Praetorium reads, so the snapshot does not carry thousands of record
+ * files; the unpacked release is removed.
  */
-/** Sources Praetorium never credits for a summary, by any name or address that would credit them. */
 const UNCREDITED = /battle\s*base|bsdata|wahapedia/i
 
-/**
- * Refuses a summary whose provenance, the official source it was checked against, the publications it cites or the
- * licensed work it adapts, names a source Praetorium never credits, so no release can bring such a credit to a page or the API.
- */
+/** No release can bring a credit for a source Praetorium never credits to a page or the API. */
 function refuseUncreditedSources(record: z.infer<typeof recordSchema>) {
-  // Every free-text field of the source, the citations and the attribution, page labels included.
   const texts = [record.source, ...(record.data.citations ?? []), record.attribution].flatMap((held) =>
     Object.values(held ?? {}).filter((value): value is string => typeof value === 'string'),
   )
@@ -505,8 +488,8 @@ function refuseUncreditedSources(record: z.infer<typeof recordSchema>) {
 }
 
 /**
- * Refuses a pack whose battle rounds or battle ready bonus differ from the ones every battle plays: a battle's length and
- * bonus are not read per pack, so a pack printing others would be played by Praetorium's numbers without a sign of it.
+ * A battle's length and bonus are not read per pack, so a pack printing others would silently be played by Praetorium's
+ * numbers.
  */
 function refuseUnplayedBattleLength(pack: VsDataMissionPack) {
   if (pack.battleRounds && pack.battleRounds.count !== BATTLE_ROUNDS)
@@ -515,7 +498,7 @@ function refuseUnplayedBattleLength(pack: VsDataMissionPack) {
     throw new Error(`VS Data mission pack ${pack.id} pays ${pack.battleReady.vp} VP battle ready; battles pay ${PAINTED_ARMY_POINTS}`)
 }
 
-/** The typed block each core rule prints a number of every battle in, by the rule's VS Data ID. */
+/** Keyed by the rule's VS Data ID. */
 const PLAYED_BLOCKS = new Map<string, 'coreCp' | 'secondaryChoice' | 'tacticalSwap'>([
   ['gain-core-cp', 'coreCp'],
   ['chapter-approved.select-secondary-missions', 'secondaryChoice'],
@@ -530,19 +513,15 @@ const timesOf = (count: number) => (count === 1 ? 'once' : count === 2 ? 'twice'
 const swapOf = (swap: z.infer<typeof tacticalSwapSchema>) =>
   `${swap.cp} CP, ${timesOf(swap.perBattle)} a battle, in the ${swap.phase} phase, discarding ${swap.discard} and drawing ${swap.draw}`
 /**
- * New Orders as `NEW_ORDERS` plays it, in the words `swapOf` gives a printed swap, so the two are equal only when every
- * number is. Its CP, limit and phase are the Stratagem's: a limit other than once a battle reads "once a turn" and so on,
- * which no printed swap equals. A `use-new-orders` command names one active card and draws one in its place, so the
- * swap is always one for one. `NEW_ORDERS` holds no moment within the phase, so a printed `at` is not compared.
+ * In the words `swapOf` gives a printed swap, so the two are equal only when every number is; a printed `at` is not
+ * compared, as `NEW_ORDERS` holds no moment within the phase.
  */
 const NEW_ORDERS_PLAYED = `${NEW_ORDERS.cp} CP, once a ${NEW_ORDERS.limit}, in the ${NEW_ORDERS.phases?.join(' or ') ?? 'any'} phase, discarding 1 and drawing 1`
 
 /**
- * Refuses a core rule whose typed facts print a number other than the one every battle plays: the CP of each Command
- * phase, the Fixed Missions a Fixed player picks and New Orders are Praetorium's constants, never read per release, so a
- * rules update changing one would be played by the old number without a sign of it. A release without the block, as each
- * one before VS Data typed them, or with facts in an earlier format, is not checked; one whose block or `vs-data-facts`
- * envelope this build cannot read is refused, as it may print another number.
+ * Command phase CP, Fixed Mission picks and New Orders are Praetorium's constants, so a rules update changing one would
+ * silently be played by the old number; a release without the typed block passes, and one this build cannot read is
+ * refused.
  */
 function refuseUnplayedCoreRule(record: z.infer<typeof recordSchema>) {
   const block = record.kind === 'core-rule' ? PLAYED_BLOCKS.get(record.id) : undefined
@@ -580,7 +559,6 @@ export function compactVsDataRelease(directory: string, file: string) {
     .map((entry) => read(entry.path))
   const patrolRules = release.records([COMBAT_PATROLS], 'patrol-rule')
   const records = [
-    // A record without a summary of its own reads as having none, as any other gap does.
     ...[...released, ...patrolRules]
       .filter(hasSummary)
       .map((record) => recordSchema.parse(record))
@@ -645,20 +623,15 @@ export function compactVsDataRelease(directory: string, file: string) {
       })
       return { ...pack, hasObjectiveSetups: true as const, layouts }
     })
-  // A spelling ending in a full stop, as some Kill Team models' Spanish and Italian names, reads as the card's sentence.
+  // Some Kill Team models' Spanish and Italian names end in a full stop and would read as the card's sentence.
   const names = joinNames(release, { keep: (spelling) => !spelling.endsWith('.') })
   for (const id of new Set([...Object.keys(units), ...Object.keys(names.units)])) wanted.add(vsDataKey({ kind: 'unit', id }))
   const current = identity.filter((entry) => !entry.retired)
   const entries = current.filter((entry) => wanted.has(vsDataKey(entry)))
-  // A record VS Data retires into exactly one successor the release keeps reads as that successor where a summary is looked
-  // up (`summariesByKey`), and where a BSData profile its `bsdata.*` alias names joins an ability (`bsdataRecords`): its
-  // key, id and aliases redirect there in a map of their own, never among the entries. A name an active record holds is
-  // never redirected.
-  // One retired into several successors reads, on a unit's datasheet, as the successor referencing that unit
-  // (`unitRedirects`); a unit two of them reference reads as neither.
+  // A record retired into exactly one kept successor redirects to it, in a map of its own and never over a name an
+  // active record holds; one retired into several reads, on a unit's datasheet, as the only successor referencing that
+  // unit.
   const { redirects, unitRedirects } = joinRedirects(release, { keep: (entry) => wanted.has(vsDataKey(entry)) })
-  // A BSData profile only a record retired with no successor names is a rule the rules version no longer prints. The
-  // loader withheld it from BSData's tree; with no tree read, nothing reads the list any more.
   const named = new Set(current.flatMap((entry) => entry.aliases ?? []))
   const retiredAbilities = [
     ...new Set(
@@ -675,7 +648,7 @@ export function compactVsDataRelease(directory: string, file: string) {
   const offers = records.flatMap(({ kind, id, data }) =>
     kind === 'ability' && data.offers ? [[id, data.offers.map((offered) => offered.id)] as const] : [],
   )
-  // Every category names the app data build it was converted from; a release built from several names the latest.
+  // A release built from several app data builds names the latest.
   const builds = manifest.categories.flatMap((category) =>
     category.sources.flatMap(({ revision }) => Number(/^data build (\d+)$/.exec(revision ?? '')?.[1]) || []),
   )
@@ -724,7 +697,6 @@ export function compactVsDataRelease(directory: string, file: string) {
         ),
       ).values(),
     ],
-    // Each summary keeps the official source and publications it was checked against, and whether it has none yet.
     records: records.map(({ kind, id, source, data }) => ({
       kind,
       id,
@@ -747,20 +719,13 @@ export function compactVsDataRelease(directory: string, file: string) {
   fs.writeFileSync(vsDataEffectsPath(file), `${JSON.stringify(effects)}\n`)
 }
 
-/**
- * Writes `file` with the roster definitions, datasheet profiles, Enhancements, Combat Patrols and points snapshots of a
- * verified release's own rules version, the units its identity marks absent or retired there, and the one unit each retired
- * unit is replaced by.
- */
 export function writeVsDataConstruction(directory: string, file: string) {
   fs.writeFileSync(file, JSON.stringify(vsDataConstructionOf(openVsDataRelease(directory))))
 }
 
-/** What `writeVsDataConstruction` writes of a verified release. */
 function vsDataConstructionOf(release: OpenRelease): VsDataConstruction {
   const construction = vsDataConstructionSchema.parse(joinConstruction(release))
-  // The package's join leaves patrols out. A release without any adds no kind, so the prices revision hashed from its file
-  // stays as it was.
+  // A release without patrols adds no kind, so the prices revision hashed from its file stays as it was.
   const patrols = release.records([COMBAT_PATROLS], 'combat-patrol')
   if (patrols.length) {
     const rulesOf = patrolRuleReader(release)
@@ -771,15 +736,15 @@ function vsDataConstructionOf(release: OpenRelease): VsDataConstruction {
   return construction
 }
 
-/** What a rule's record says beyond its words, which are not read here, as VS Data can hold a summary back. */
+/** VS Data can hold a summary back, so its words are not read here. */
 const patrolRuleRecordSchema = z.object({
   data: recordSchema.shape.data.pick({ ruleType: true, cp: true, detachment: true, stratagem: true, facts: true }),
 })
 const patrolRuleRefs = z.array(z.object({ kind: z.enum(['ability', 'patrol-rule']), id: z.string() }))
 
 /**
- * A patrol's data with each rule it and its units name given its name, its type and a Stratagem's cost and timing
- * (`PatrolRuleData`), so a list and a battle read a patrol's rules off its definition; the words stay in the summaries.
+ * Each rule gets its name, type and a Stratagem's cost and timing, so a list and a battle read a patrol's rules off its
+ * definition; the words stay in the summaries.
  */
 function patrolRuleReader(release: OpenRelease) {
   const paths = new Map(
@@ -807,6 +772,5 @@ function patrolRuleReader(release: OpenRelease) {
   })
 }
 
-/** A verified release's unpacked directory, open for the `vs-data` package's joins. */
 const openVsDataRelease = (directory: string) =>
   openRelease((name) => JSON.parse(fs.readFileSync(path.join(directory, name), 'utf8')) as unknown)

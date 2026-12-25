@@ -12,7 +12,6 @@ type Unit = ComponentProps<typeof UnitCard>['unit'] & { choices: readonly { key:
 
 type Props = {
   picks: readonly KeyedPick[]
-  /** The priced units, in the same order as `picks`. */
   units: readonly (Unit | undefined)[]
   index: number
   /** Saves the whole attached unit the picked unit stands in, rather than the unit alone. */

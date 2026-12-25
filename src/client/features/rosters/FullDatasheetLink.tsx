@@ -6,9 +6,8 @@ import type { Datasheet } from '../../../contracts/catalogue'
 import { useNativeApp } from '../shell/useCompactChrome'
 
 /**
- * On the web the full datasheet opens in a new tab and leaves the roster open in this one. The installed app has no
- * tabs: a new window would load a fresh page and forget the history that the tab bar uses to return to the roster, so
- * it opens the sheet over the roster, and going back returns to the roster and its open pane.
+ * The installed app has no tabs, and a new window would lose the history its tab bar uses to return, so there the sheet
+ * opens over the roster.
  */
 export function FullDatasheetLink({ route }: { route: NonNullable<Datasheet['referenceRoute']> }) {
   const nativeApp = useNativeApp()

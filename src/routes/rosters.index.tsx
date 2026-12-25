@@ -56,8 +56,8 @@ function rostersSearch(search: Record<string, unknown>): RostersSearch {
     const sort = ROSTER_SORTS.find((known) => known !== 'updated-desc' && known === search.sort)
     return { view, ...text, ...facetSearch(search, DISCOVERY_FACETS), ...periodSearch(search), ...(sort ? { sort } : {}) }
   }
-  // An address from before tags naming the lists in no folder opens the untagged ones; one naming a folder opens the
-  // library, since folders are tags now.
+  // Folders are tags now: an old address naming no folder opens the untagged lists, and one naming a folder opens the
+  // library.
   const unfiled = searchFlag(search.unfiled)
   return {
     ...text,
@@ -70,7 +70,7 @@ function rostersSearch(search: Record<string, unknown>): RostersSearch {
 export const Route = createFileRoute('/rosters/')({
   pendingComponent: PageLoading,
   validateSearch: rostersSearch,
-  // Keyed by the tab alone, so a filter change keeps the page and its list refetches in place instead of blocking navigation.
+  // Keyed by the tab alone, so a filter change refetches in place instead of blocking navigation.
   loaderDeps: ({ search }) => ({ view: search.view }),
   loader: async ({ context, location }) => {
     const { view, sort, ...address } = rostersSearch(location.search)
@@ -85,7 +85,7 @@ export const Route = createFileRoute('/rosters/')({
       const factions = index?.factions ?? []
       const [{ chosenFactionsOf, discoverSources, discoveryFilter, playedFilter, tournamentFilter, trendingFilters }, { unitAddressing }] =
         await Promise.all([import('../client/features/rosters/discoveryFilters'), import('../client/features/rosters/unitAddress')])
-      // The address names units by slug; the filters read the IDs of the units the chosen factions offer, as the page does.
+      // The address names units by slug, and the filters read the IDs of the units the chosen factions offer.
       const units = address.unit
         ? await Promise.all(
             chosenFactionsOf(discoveryFilter(address, factions), factions).map((faction) =>
@@ -97,7 +97,7 @@ export const Route = createFileRoute('/rosters/')({
       if (view === 'discover') {
         const sources = discoverSources(search)
         await Promise.allSettled([
-          // Tournament cards name their disposition from these, so they arrive with the lists rather than after them.
+          // Tournament cards name their disposition from these, so they arrive with the lists.
           context.queryClient.query({ ...gameReferencesQuery(), staleTime: 'static' }),
           search.order === 'trending' &&
             context.queryClient.infiniteQuery({ ...trendingRostersQuery(trendingFilters(search, factions)), staleTime: 'static' }),
@@ -145,8 +145,8 @@ export const Route = createFileRoute('/rosters/')({
 
 function RosterLibraryRoute() {
   const { sent, guestDraft, sort, grouping, notices, rows } = Route.useLoaderData()
-  // The router passes on every key in the address, including a recovery reload's, which is dropped once the page renders.
-  // Read as a filter, it would draw the page one way on the server and another once dropped, before this part hydrates.
+  // The router passes on every key, including a recovery reload's, which read as a filter would draw the page one way
+  // on the server and another once dropped.
   const search = Route.useSearch({ select: rostersSearch, structuralSharing: true })
   return <RostersRoute search={search} guestDraft={guestDraft} sort={sort} grouping={grouping} notices={notices} rows={rows} sent={sent} />
 }

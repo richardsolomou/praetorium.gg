@@ -24,23 +24,13 @@ describe('localPublicObject', () => {
     expect(get).toHaveBeenCalledWith(`avatars/${hash}.webp`)
   })
 
-  it('does not expose audit objects', async () => {
-    const response = await localPublicObject(new Request('http://localhost/catalogue/combat-rule-judgments/v1/private.json'), bucket)
-    expect(response.status).toBe(404)
-    expect(get).not.toHaveBeenCalled()
-  })
-
-  it('does not read backups in the shared bucket', async () => {
-    const response = await localPublicObject(
-      new Request('http://localhost/praetoriumgg-postgres-prod-fc6ghi/backups/data/archive.tar'),
-      bucket,
-    )
+  it.each([
+    ['an audit object', 'catalogue/combat-rule-judgments/v1/private.json'],
+    ['a backup in the shared bucket', 'praetoriumgg-postgres-prod-fc6ghi/backups/data/archive.tar'],
+    ['a mutable pointer from an unapproved key', 'catalogue/snapshots/latest.zip'],
+  ])('does not serve %s', async (_case, key) => {
+    const response = await localPublicObject(new Request(`http://localhost/${key}`), bucket)
     expect([response.status, get.mock.calls.length]).toEqual([404, 0])
-  })
-
-  it('does not serve a mutable pointer from an unapproved key', async () => {
-    const response = await localPublicObject(new Request('http://localhost/catalogue/snapshots/latest.zip'), bucket)
-    expect(response.status).toBe(404)
   })
 
   it('uses a no-store policy for the current pointer', async () => {

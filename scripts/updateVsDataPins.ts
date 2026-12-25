@@ -1,7 +1,6 @@
-// Pins each rules version's summaries in catalogue/sources.json to VS Data's newest release of it within the pinned
-// release's MAJOR, by the digest GitHub records for the asset. Prints the releases it moved as a Markdown list, and
-// nothing when every pin is current. With `--held <file>`, writes there each pin and the newest release above its MAJOR
-// that it holds back, as `<pinned tag> <held tag>` lines.
+// Pins each rules version's summaries in catalogue/sources.json to VS Data's newest release within the pinned MAJOR, and prints
+// the releases it moved as a Markdown list. `--held <file>` writes the releases above a pin's MAJOR as `<pinned tag> <held tag>`
+// lines.
 import fs from 'node:fs'
 import { parseArgs } from 'node:util'
 import { z } from 'zod'
@@ -29,37 +28,26 @@ const newer = (a: number[], b: number[]) => {
   return false
 }
 
-/**
- * The newest of `tags` a pin at `pinned` moves to: its line's newest release with the same MAJOR, if newer than the pin.
- * A MAJOR release changes what a reader must understand, so the updater never crosses one, `0.x` included: a person
- * pins the first release of a new MAJOR by hand.
- */
-export function nextRelease(pinned: string, tags: readonly string[]): string | null {
+function newestRelease(pinned: string, tags: readonly string[], eligible: (version: number[], current: number[]) => boolean) {
   const current = versionOf(pinned)
   if (!current) return null
   let best: { tag: string; version: number[] } | null = null
   for (const tag of tags) {
     const version = versionOf(tag)
-    if (lineOf(tag) !== lineOf(pinned) || !version || version[0] !== current[0]) continue
-    if (newer(version, best?.version ?? current)) best = { tag, version }
-  }
-  return best?.tag ?? null
-}
-
-/** The newest of `tags` on a pin's line with a higher MAJOR than `pinned`, which the updater leaves to a person. */
-export function heldMajor(pinned: string, tags: readonly string[]): string | null {
-  const current = versionOf(pinned)
-  if (!current) return null
-  let best: { tag: string; version: number[] } | null = null
-  for (const tag of tags) {
-    const version = versionOf(tag)
-    if (lineOf(tag) !== lineOf(pinned) || !version || version[0]! <= current[0]!) continue
+    if (lineOf(tag) !== lineOf(pinned) || !version || !eligible(version, current)) continue
     if (!best || newer(version, best.version)) best = { tag, version }
   }
   return best?.tag ?? null
 }
 
-/** `<pinned tag> <held tag>` for each pin, the current and the earlier ones, that a release above its MAJOR waits on. */
+/** A MAJOR release, `0.x` included, changes what a reader must understand, so a person pins its first release by hand. */
+export const nextRelease = (pinned: string, tags: readonly string[]) =>
+  newestRelease(pinned, tags, (version, current) => version[0] === current[0] && newer(version, current))
+
+export const heldMajor = (pinned: string, tags: readonly string[]) =>
+  newestRelease(pinned, tags, (version, current) => version[0]! > current[0]!)
+
+/** `<pinned tag> <held tag>` for each pin, earlier ones included. */
 export function heldLines(summaries: Pin & { earlier: readonly Pin[] }, tags: readonly string[]) {
   return [summaries, ...summaries.earlier].flatMap((pin) => {
     const major = heldMajor(pin.release, tags)

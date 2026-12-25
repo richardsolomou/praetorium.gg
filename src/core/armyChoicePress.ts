@@ -17,12 +17,11 @@ import { type BattleChoice, type ChoicePart, type ChoiceSelection, savedBattleCh
 import { momentOrder } from './battleMoments'
 import { sameSide } from './battlePrimitives'
 
-/** What a battle, or a view of one, tells an army's picks about the moment: enough to build its `ChoiceClock`. */
 export type ChoiceBattle = Pick<BattleState, 'status' | 'round' | 'phase' | 'activePlayerId' | 'firstPlayerId'> & {
   players: readonly { id: PlayerId; side: number }[]
 }
 
-/** The clock `playerId`'s army reads its picks by, or null outside play, where nothing is pressed. */
+/** Null outside play, where nothing is pressed. */
 export function armyChoiceClock(battle: ChoiceBattle, playerId: PlayerId): ChoiceClock | null {
   if (battle.status !== 'playing' || battle.round < 1 || !battle.activePlayerId) return null
   return {
@@ -32,16 +31,11 @@ export function armyChoiceClock(battle: ChoiceBattle, playerId: PlayerId): Choic
   }
 }
 
-/** A press of an army's option: the `use-army-choice` fields it sends, and why the limits its list froze block it. */
 export type ArmyChoicePress = { change: ChoiceUseChange & { rolled?: boolean }; blocked?: ChoiceBlock }
 
 /**
- * What pressing `label` of the army's `choice` sends now, `rolled` or chosen where the rule has a dice alternative, and
- * why its limits block it. Pressing an option used this round takes it back. A rule fielded without limits presses as it
- * always has. A rule that allows one pick at a time replaces the round's in its own window, keeping any use at another of
- * the round's moments where the rule picks at several (as Blood Tithe) and the other rolled options beside a rolled one;
- * a completed use stays as the battle holds it, so it is neither kept nor replaced here. A rule that allows several,
- * builds up or gains picks from another rule never drops one: the authority says how many can stand.
+ * Pressing an option used this round takes it back; a one-pick rule replaces the round's pick in its own window only (as
+ * Blood Tithe picks at several), and a rule allowing several drops none, leaving the count to the authority.
  */
 export function armyChoicePress(
   limits: readonly FrozenChoiceLimit[] | undefined,
@@ -80,10 +74,8 @@ export function armyChoicePress(
 }
 
 /**
- * What pressing `label` of the army's `choice` on a unit's datasheet sends, and why the limits block it, as the panel
- * presses it (`armyChoicePress`), or null for a rule its list froze no limits for. The datasheet has no Choose / Rolled
- * switch, so the press is chosen unless the window's pick of the rule, or of the option's part, came rolled, as the
- * panel's switch follows that pick.
+ * The datasheet has no Choose / Rolled switch, so the press is chosen unless the window's pick came rolled; null for a rule
+ * with no frozen limits.
  */
 export function datasheetArmyPress(
   limits: readonly FrozenChoiceLimit[] | undefined,
@@ -106,8 +98,7 @@ export function datasheetArmyPress(
 }
 
 /**
- * Whether every option of the army's rule stays active with nothing to press: kept so by another rule, as Paragons of
- * Terror keeps every Dread ability, or by this one from the start. A rule whose picks made every option active still
+ * Kept so by another rule, as Paragons of Terror, or from the start; a rule whose picks made every option active still
  * presses, so the latest can be taken back.
  */
 export function armyPickFixed(limit: FrozenChoiceLimit, choice: BattleChoice) {
@@ -116,10 +107,8 @@ export function armyPickFixed(limit: FrozenChoiceLimit, choice: BattleChoice) {
 }
 
 /**
- * A press of a rule that doesn't stack where another adds a pick of it, as Nurgle's Gift with Final Ingredient, whose
- * round's uses are the whole active set: it puts one option on or takes it off, keeping every other active option beside
- * it, where one an earlier round picked carries over (`carriedOver`), and is checked as the battle checks it. Taking off
- * an option the rule still holds, as round 1's Gift for the battle, leaves it active, so it is blocked as held.
+ * For a rule another adds a pick of, as Nurgle's Gift with Final Ingredient, whose round's uses are the whole active set;
+ * taking off an option the rule still holds would leave it active, so it is blocked.
  */
 function setPress(
   limits: readonly FrozenChoiceLimit[] | undefined,
@@ -153,10 +142,7 @@ function setPress(
   return { change, ...(blocked ? { blocked } : {}) }
 }
 
-/**
- * How the army's pick of a rule in the pick window now open came, where it has one: rolled, chosen, or unsaid. Chosen and
- * rolled options never mix at one moment, so the Choose / Rolled switch follows the window's pick through its phases.
- */
+/** Chosen and rolled options never mix at one moment, so the Choose / Rolled switch follows the window's pick. */
 export function momentPickRolled(allUses: readonly ArmyChoiceUse[], rule: string, selection: ChoiceSelection, clock: ChoiceClock) {
   const inWindow = inChoiceWindow(selection, clock)
   const use = armyChoiceUsesOf(allUses, rule).find((each) => each.completed === undefined && inWindow(each))
@@ -164,9 +150,8 @@ export function momentPickRolled(allUses: readonly ArmyChoiceUse[], rule: string
 }
 
 /**
- * When the army's next pick of a rule that picks only in some battle rounds opens, as Harbingers of Dread in rounds 1, 2
- * and 4: null in a round it picks, or for a rule that may pick in any; 0 once no round is left. Only words for the player:
- * a pick recorded outside them is never refused, as it may be one recorded late.
+ * Null when a pick is open or the rule may pick any round, 0 when no round is left; only words for the player, as a pick
+ * outside these rounds may be one recorded late.
  */
 export function nextPickRound(selection: ChoiceSelection, round: number) {
   const rounds = selection.at.map((moment) => ('rounds' in moment ? moment.rounds : undefined))
@@ -176,9 +161,8 @@ export function nextPickRound(selection: ChoiceSelection, round: number) {
 }
 
 /**
- * What marks the army's pick of a rule that holds until it is completed, as a Murderous Agenda Contract, completed this
- * round: its latest use not yet completed, of `part` alone where only a part of the pick holds until then, as Code
- * Chivalric's Deed, named as its own option with its `rolled` unchanged, as validation requires.
+ * The latest use not yet completed, of `part` alone where only that part holds, sent as its own option with `rolled`
+ * unchanged, as validation requires.
  */
 export function armyChoiceCompletion(allUses: readonly ArmyChoiceUse[], rule: string, part?: ChoicePart) {
   const use = armyChoiceUsesOf(allUses, rule).findLast((each) => each.completed === undefined && (!part || inPart(part, each.option)))

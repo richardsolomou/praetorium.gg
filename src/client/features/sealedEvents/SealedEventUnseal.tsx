@@ -7,7 +7,6 @@ import { useSealedEventRefresh } from './sealedEvent'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { IconAction } from './SealedEventEntrants'
 
-/** An organizer's way to send one revealed roster back to its player, behind a confirmation that says what it costs. */
 export function UnsealRoster({
   token,
   eventToken,
@@ -19,7 +18,6 @@ export function UnsealRoster({
   eventToken: string
   userId: string
   label: string
-  /** Says what it does beside the icon, for a row with room to. */
   labelled?: boolean
 }) {
   const refresh = useSealedEventRefresh(token)

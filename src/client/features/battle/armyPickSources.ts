@@ -7,16 +7,11 @@ import { storedBattleToken } from '../../../contracts/battles'
 import { combatantDatasheetsQuery } from '../../queries'
 import type { Army } from '../../sides'
 
-/** A unit as a pick names it: the player's name for it beside its datasheet's. */
 const unitName = (unit: Pick<UnitState, 'name' | 'nickname'>) => (unit.nickname ? `${unit.nickname} (${unit.name})` : unit.name)
 
-/** What a unit's datasheet reads of another unit's combatant: the picks its abilities give, and its keywords. */
 type Combatant = { battleChoicePicks?: readonly BattleChoicePick[]; selected?: { keywords?: readonly string[] } } | null
 
-/**
- * Every unit of a fielded list as the battle froze it, read as the side panel reads them, so the panel, a datasheet and
- * the simulator share one answer.
- */
+/** Read through the side panel's own query, so the panel, a datasheet and the simulator share one answer. */
 export function armyCombatantsQuery(
   { roster, playerId, rosterSeq }: Pick<Army, 'roster' | 'playerId' | 'rosterSeq'>,
   token: string | undefined,
@@ -36,11 +31,7 @@ export function armyCombatantsQuery(
   })
 }
 
-/**
- * The army's units as the battle stands and the picks its units give others (`PickArmy`), read from every unit's priced
- * pick as the side panel reads them, through the same read, so the two share one answer. Null until it has loaded, and
- * `failed` once the read has failed.
- */
+/** Null until every unit's priced pick has loaded, and `failed` once the read has failed. */
 export function useArmyPickSources(
   army: Army,
   token: string | undefined,
@@ -56,10 +47,9 @@ export function useArmyPickSources(
 }
 
 /**
- * The pick each battle unit was fielded from, read without pricing the list, as where its rules version has left the
- * snapshot and only its frozen copy reads: setup's units follow the list's picks in order, so each takes the next pick
- * naming its datasheet, and one naming none matches no pick. A split unit's second half stands after them and was fielded
- * from the pick its first half was.
+ * The pick each battle unit was fielded from without pricing the list: setup's units follow the list's
+ * picks in order, so each takes the next pick naming its datasheet, and a split unit's second half stands
+ * after them, fielded from its first half's pick.
  */
 export function fieldedPlacement(
   units: readonly Pick<UnitState, 'key' | 'entryId' | 'splitFrom'>[],
@@ -78,10 +68,8 @@ export function fieldedPlacement(
 }
 
 /**
- * The army's units as the battle stands, each attached unit once (`unitChoiceKeys`), with the picks and keywords its
- * standing members' combatants give, and every unit's pick for a friendly unit it selects, a destroyed one's marked so. A
- * destroyed unit is a line too, marked so, as a pick given it still holds in its window.
- * A battle unit reads the combatant of the pick priced at the place it was fielded at, and none where they differ.
+ * A destroyed unit is a line too, marked so, as a pick given it still holds in its window; a battle unit
+ * reads the combatant priced at the place it was fielded at, and none where they differ.
  */
 export function armyPickSources(
   units: readonly UnitState[],

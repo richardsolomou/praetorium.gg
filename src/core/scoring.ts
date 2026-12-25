@@ -6,10 +6,7 @@ export type MissionAward = z.infer<typeof missionAwardSchema>
 
 export type AwardTrigger = MissionAward['trigger']
 
-/**
- * A card's awards, each once with every moment it can be claimed at. A card records one award per moment, so an
- * award scored at the end of the Command phase in some rounds and the end of the turn in another appears twice.
- */
+/** A card records one award per moment, so an award scored at different moments in different rounds appears twice. */
 export function awardsOnce(awards: readonly MissionAward[]) {
   const found = new Map<string, { award: MissionAward; triggers: AwardTrigger[] }>()
   for (const award of awards) {
@@ -52,15 +49,16 @@ export function momentsPassed(view: ScoringMoment): string[] {
   return view.endOfBattle ? ['end-of-phase', 'end-of-turn', 'end-of-battle'] : ['end-of-phase', 'end-of-turn']
 }
 
+const inItsRounds = ({ roundMin, roundMax }: AwardTrigger, round: number) =>
+  (roundMin === null || round >= roundMin) && (roundMax === null || round <= roundMax)
+
 export function dueNow(trigger: AwardTrigger, view: ScoringMoment, yourTurn: boolean): boolean {
   if (!trigger.timing || !momentsPassed(view).includes(trigger.timing === 'end-of-turn-or-final-round' ? 'end-of-turn' : trigger.timing))
     return false
   if (trigger.timing === 'end-of-phase' && trigger.phase && trigger.phase !== view.phase) return false
   if (trigger.playerTurn === 'your-turn' && !yourTurn) return false
   if (trigger.playerTurn === 'opponent-turn' && yourTurn) return false
-  if (trigger.roundMin !== null && view.round < trigger.roundMin) return false
-  if (trigger.roundMax !== null && view.round > trigger.roundMax) return false
-  return true
+  return inItsRounds(trigger, view.round)
 }
 
 export function cardsDueFromTheirTurn(
@@ -83,9 +81,7 @@ export function cardsDueFromTheirTurn(
         const trigger = award.trigger
         if (trigger.timing !== 'end-of-turn' && trigger.timing !== 'end-of-turn-or-final-round') return false
         if (trigger.playerTurn !== 'opponent-turn' && trigger.playerTurn !== 'either') return false
-        if (trigger.roundMin !== null && round < trigger.roundMin) return false
-        if (trigger.roundMax !== null && round > trigger.roundMax) return false
-        return true
+        return inItsRounds(trigger, round)
       }),
     )
     .filter((card) => card.awards.length > 0)
@@ -153,7 +149,5 @@ export function finalAwardTotal(
 
 function finalRoundPrimaryDue(trigger: AwardTrigger, view: ScoringMoment, yourTurn: boolean) {
   if (!trigger.timing || view.phase !== 'end' || !yourTurn) return false
-  if (trigger.roundMin !== null && view.round < trigger.roundMin) return false
-  if (trigger.roundMax !== null && view.round > trigger.roundMax) return false
-  return true
+  return inItsRounds(trigger, view.round)
 }

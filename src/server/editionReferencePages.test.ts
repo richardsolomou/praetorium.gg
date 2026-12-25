@@ -5,8 +5,8 @@ import { catalogueEditionLoaders } from './catalogueEditions'
 import { loadCatalogue } from './catalogueIndex'
 import { referenceDatasheetBySlug, referenceFactionDatasheets } from './referenceCatalogue'
 import { spaceMarines, VS_ONLY_RULES_VERSION, vsOnlySnapshot } from './vsOnly.fixtures'
+import { record } from '../core/vsRecord.fixtures'
 
-const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
 /** The Space Marines datasheet, whose saved entry ID the frozen names call "Damned Legionnaires [Legends]". */
 const own = { entryId: 'de04-7058-de9d-d8b8', unit: 'space-marines.damned-legionnaires' } as const
 /** The Legends unit of the same name, which Agents of the Imperium print and Space Marines may ally. */

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-/** A QR image of `text` while it is set, or `failed` when the text does not fit or the encoder cannot load. */
+/** `failed` when the text does not fit or the encoder cannot load. */
 export function useQrCode(text: string | null, width: number, errorCorrectionLevel: 'L' | 'M' = 'M', margin = 2) {
   const [image, setImage] = useState<{ text: string; data: string } | null>(null)
   const [failed, setFailed] = useState<string | null>(null)

@@ -1,13 +1,12 @@
-import type { EvaluationError, Selection } from '../core/roster'
+import type { Selection } from '../core/roster'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { vsDataBook } from './vsDataLegality'
 import { offeredDetachmentIds } from './vsDataOffers'
 import { keywordName } from '../core/text'
 
 /**
- * The stored Detachments a list buys: only those its book offers, so one the offer leaves out, as a Titan army holding a
- * Chaos Daemons Detachment, or one of another book entirely, stays stored for the player to remove, as one the catalogue
- * no longer has does.
+ * Only those its book offers; one the offer leaves out, as a Titan army holding a Chaos Daemons
+ * Detachment, stays stored for the player to remove, as one the catalogue no longer has does.
  */
 export function boughtDetachmentIds<T extends readonly string[]>(
   loaded: LoadedCatalogue,
@@ -20,12 +19,12 @@ export function boughtDetachmentIds<T extends readonly string[]>(
 }
 
 declare const fought: unique symbol
-/** A list holding only the Detachments it buys, as `foughtList` gives it, and any list spread from it. */
 export type FoughtList<T> = T & { readonly [fought]: true }
 
 /**
- * The list as its units fight: holding only the Detachments it buys (`boughtDetachmentIds`), so one it only holds gives
- * them no keyword, rule, Stratagem, attachment or characteristic. The same list where it buys every one it holds.
+ * Holding only the Detachments it buys (`boughtDetachmentIds`), so one it only holds gives its
+ * units no keyword, rule, Stratagem, attachment or characteristic; the same object where it buys
+ * every one it holds.
  */
 export function foughtList<T extends { catalogueId: string; detachmentIds: string[] }>(loaded: LoadedCatalogue, list: T): FoughtList<T> {
   const detachmentIds = boughtDetachmentIds(loaded, list.catalogueId, list.detachmentIds)
@@ -33,8 +32,8 @@ export function foughtList<T extends { catalogueId: string; detachmentIds: strin
 }
 
 /**
- * The stored Detachments as the catalogue holds them, whether the book offers them or not, and the roster selections that
- * hold them: the catalogue evaluates a list as it is stored, and only its costs and Enhancements read what it buys.
+ * Every stored Detachment, whether the book offers it or not: the catalogue evaluates a list as it
+ * is stored, and only its costs and Enhancements read what it buys.
  */
 export function rosterDetachments(loaded: LoadedCatalogue, catalogueId: string, detachmentIds: readonly string[]) {
   const detachment = loaded.detachments.get(catalogueId)
@@ -58,14 +57,9 @@ export function rosterDetachments(loaded: LoadedCatalogue, catalogueId: string, 
   return { chosen, selections }
 }
 
-/** A profile-backed roster can hold several detachments: the points budget limits them, not the wrapper's single-selection constraint. */
-export const isDetachmentWrapperLimit = (error: EvaluationError, chosen: number) =>
-  chosen > 1 && error.entryName.toLowerCase().includes('detachment') && error.limit?.max === 1
-
 /**
- * Each Detachment's partners that share its VS Data group, such as a second Space Marine Tacticus task force or Necron
- * Dynasty Detachment, named by that group as a keyword. Setup disables these partners, and VS Data's checker refuses a list holding
- * both.
+ * Each Detachment's partners in its VS Data group, named by a keyword, as a second Space Marine
+ * Tacticus task force; setup disables them, and VS Data's checker refuses a list holding both.
  */
 export function exclusiveDetachments(loaded: LoadedCatalogue, catalogueId: string) {
   const data = loaded.vsRoster

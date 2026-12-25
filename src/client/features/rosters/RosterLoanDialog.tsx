@@ -11,7 +11,6 @@ import { errorMessage } from '../../queryClient'
 import { Problem } from '../../components/Problem'
 import { nameColour } from '../../playerName'
 
-/** The owner chooses which friends may view a roster, field it in their own battles, and seal it for an event. */
 export function RosterLoanDialog({ rosterId, open, onClose }: { rosterId: string; open: boolean; onClose: () => void }) {
   const queryClient = useQueryClient()
   const friends = useQuery({ ...friendshipsQuery(), enabled: open })

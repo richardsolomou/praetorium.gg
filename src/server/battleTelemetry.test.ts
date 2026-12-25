@@ -56,8 +56,9 @@ vi.mock('./app', () => ({
 }))
 
 const appended = { result: { outcome: 'appended', seq: 1 } } as const
-const submitted = () => mocks.capture.mock.calls.find(([, event]) => event === 'battle_command_submitted')?.[2]
-const finishes = () => mocks.capture.mock.calls.filter(([, event]) => event === 'battle_finished').map(([, , properties]) => properties)
+const captured = (name: string) => mocks.capture.mock.calls.filter(([, event]) => event === name).map(([, , properties]) => properties)
+const submitted = () => captured('battle_command_submitted')[0]
+const finishes = () => captured('battle_finished')
 
 beforeEach(() => {
   mocks.capture.mockReset()
@@ -220,7 +221,7 @@ describe('the chess clock a battle holds', () => {
   ] satisfies [string, [string, Command][], object][])('reports a limit %s', async (_, setup, clock) => {
     await start(startedView(...setup))
 
-    expect(mocks.capture.mock.calls.find(([, event]) => event === 'battle_started')?.[2]).toMatchObject(clock)
+    expect(captured('battle_started')[0]).toMatchObject(clock)
   })
 
   it('reports it on a draft filling and on a finish too', async () => {
@@ -237,9 +238,8 @@ describe('the chess clock a battle holds', () => {
       'direct',
     )
 
-    const sent = (name: string) => mocks.capture.mock.calls.find(([, event]) => event === name)?.[2]
     for (const name of ['battle_created', 'battle_finished'])
-      expect(sent(name)).toMatchObject({ clock_limit_minutes: 90, clock_fixed: true })
+      expect(captured(name)[0]).toMatchObject({ clock_limit_minutes: 90, clock_fixed: true })
   })
 
   // Through the real SDK, so an untimed battle reaches PostHog as an explicit null and false, not as a missing property
@@ -346,7 +346,7 @@ it('counts the armies a battle begins with by the saved lists they were fielded 
     'direct',
   )
 
-  expect(mocks.capture.mock.calls.find(([, event]) => event === 'battle_started')?.[2]).toEqual({
+  expect(captured('battle_started')[0]).toEqual({
     battle_id: 'battle-id',
     player_count: 4,
     automated_seats: 0,
@@ -376,11 +376,10 @@ it('tells a battle begun before its armies from a manual one, and says when it d
       clockFixed: false,
       round: 1,
     }) as unknown as BattleView
-  const sent = (name: string) => mocks.capture.mock.calls.filter(([, event]) => event === name).map(([, , properties]) => properties)
   const begin: Command = { kind: 'begin-battle', firstPlayerId: 'player', missions: 'later' }
   const open = view({ manual: true, missionsLater: true }, [{ name: 'List', text: '' }, null])
   await captureBattleCommand('player', 'battle-id', begin, { ...appended, screen: { view: open } }, 1, 'direct')
-  expect(sent('battle_started')).toEqual([expect.objectContaining({ manual: true, missions_later: true, armies_missing: 1 })])
+  expect(captured('battle_started')).toEqual([expect.objectContaining({ manual: true, missions_later: true, armies_missing: 1 })])
 
   const list = { name: 'List', text: '' }
   const cards = { kind: 'set-prep' } as unknown as Command
@@ -394,7 +393,7 @@ it('tells a battle begun before its armies from a manual one, and says when it d
   )
   // Cards repaired in a battle that deals its missions already change nothing over.
   await captureBattleCommand('player', 'battle-id', cards, { ...appended, screen: { view: view({}, [list, list]) } }, 1, 'direct')
-  expect(sent('battle_missions_dealt')).toEqual([expect.objectContaining({ battle_id: 'battle-id', manual: false, round: 1 })])
+  expect(captured('battle_missions_dealt')).toEqual([expect.objectContaining({ battle_id: 'battle-id', manual: false, round: 1 })])
 })
 
 it('sends no army counts when any saved list cannot be read, so a failed read never looks like none', async () => {
@@ -418,7 +417,7 @@ it('sends no army counts when any saved list cannot be read, so a failed read ne
     'direct',
   )
 
-  const started = mocks.capture.mock.calls.find(([, event]) => event === 'battle_started')?.[2]
+  const started = captured('battle_started')[0]
   for (const count of ['saved_armies', 'variant_armies', 'armies_with_variants']) expect(started).not.toHaveProperty(count)
 })
 
@@ -427,7 +426,7 @@ it('says whether an attached list is a variant and how big its group is, without
 
   await captureBattleCommand('player', 'battle-id', command, appended, 1, 'direct')
 
-  expect(mocks.capture.mock.calls.find(([, event]) => event === 'battle_roster_attached')?.[2]).toEqual({
+  expect(captured('battle_roster_attached')[0]).toEqual({
     battle_id: 'battle-id',
     variant: false,
     has_variants: true,
@@ -450,7 +449,7 @@ it('says whether an attached list holds a custom unit', async () => {
 
   await captureBattleCommand('player', 'battle-id', command, appended, 1, 'direct')
 
-  expect(mocks.capture.mock.calls.find(([, event]) => event === 'battle_roster_attached')?.[2]).toMatchObject({ has_custom_units: true })
+  expect(captured('battle_roster_attached')[0]).toMatchObject({ has_custom_units: true })
 })
 
 it('says nothing of the variants of a list a friend lent', async () => {
@@ -462,7 +461,7 @@ it('says nothing of the variants of a list a friend lent', async () => {
 
   await captureBattleCommand('player', 'battle-id', command, appended, 1, 'direct')
 
-  expect(mocks.capture.mock.calls.find(([, event]) => event === 'battle_roster_attached')?.[2]).toEqual({
+  expect(captured('battle_roster_attached')[0]).toEqual({
     battle_id: 'battle-id',
     has_custom_units: false,
     has_combat_patrol: false,

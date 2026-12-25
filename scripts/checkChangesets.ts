@@ -3,8 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { RELEASE_AREAS, releaseChange } from '../src/core/releaseNotes.ts'
 import { RELEASE_PACKAGES } from './releaseTag.ts'
 
-// Changesets only fails on a bad file at release time, after the pull request that added it has merged. A changeset
-// may name only a package the release tags, or the release would fail on main.
+// Changesets fails on a bad file, or on a package the release doesn't tag, only at release time, after the pull request merged.
 const [appName, ...otherNames] = RELEASE_PACKAGES.map(
   ({ dir }) => (JSON.parse(readFileSync(`${dir}/package.json`, 'utf8')) as { name: string }).name,
 )

@@ -142,7 +142,7 @@ export function AdminUsersTable({
   search: string
   onSearch: (search: string) => void
   roles: AdminUser['role'][]
-  /** How many players each role would leave beside the search, or nothing while that is loading. */
+  /** Undefined while loading. */
   roleCounts: Record<AdminUser['role'], number> | undefined
   onRoles: (roles: AdminUser['role'][]) => void
   sorting: SortingState
@@ -341,7 +341,7 @@ function numeric(column: Column<typeof features, AdminUser>) {
 
 const ROLE_NAMES: Record<AdminUser['role'], string> = { admin: 'Administrator', user: 'Player' }
 
-/** Each role says how many players it would leave beside the search; one leaving none cannot be chosen, though a chosen one can always be taken off. */
+/** A role leaving nobody cannot be chosen, though a chosen one can always be taken off. */
 function RoleFilter({
   selected,
   counts,

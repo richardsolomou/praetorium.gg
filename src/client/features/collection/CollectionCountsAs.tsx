@@ -13,7 +13,6 @@ import { showsOptionalDatasheet, type SourceTaggedDatasheet, useHiddenDatasheetS
 
 type Sheet = SourceTaggedDatasheet & { id: string }
 
-/** The other datasheets a player says these models also count as, such as a magnetised kit's builds; nothing shows without any. */
 export function CollectionCountsAs({ saved, candidates }: { saved?: readonly string[]; candidates: readonly Sheet[] }) {
   if (!saved?.length) return null
   const names = candidates.filter((sheet) => saved.includes(sheet.id)).map((sheet) => sheet.name)
@@ -24,7 +23,6 @@ export function CollectionCountsAs({ saved, candidates }: { saved?: readonly str
   ) : null
 }
 
-/** Chooses what else one datasheet's models count as; the card menu opens it. */
 export function CountsAsDialog({
   datasheet,
   candidates,

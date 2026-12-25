@@ -6,7 +6,6 @@ import { BattleCard } from './BattleCard'
 import { SectionHeading } from '../../components/SectionHeading'
 import { createRowMenus } from '../../components/RowMenus'
 
-/** A battle row's menus: the right-click menu opens or deletes it, and the overflow button only deletes it. */
 const battleMenus = createRowMenus<{ battle: Battle; onDelete?: () => void }>(({ row: { battle, onDelete }, menu, Item }) => (
   <>
     {menu === 'context' ? (
@@ -23,11 +22,8 @@ const battleMenus = createRowMenus<{ battle: Battle; onDelete?: () => void }>(({
 ))
 
 /**
- * One heading's worth of battles, a card each (`BattleCard`).
- *
- * `title` is optional because a shelf that is already the whole of a named tab, or sits
- * under its page's own heading, would only repeat that name over itself; `name` then
- * still identifies the shelf.
+ * `title` is optional because a shelf under its page's own heading would repeat it; `name` then still
+ * identifies the shelf.
  */
 export function BattleShelf({
   title,
@@ -44,9 +40,7 @@ export function BattleShelf({
   battles: readonly Battle[]
   viewerId?: string
   onDelete?: (battle: Battle) => void
-  /** What the battle was played for, leading its footer, where a page holds battles of more than one kind. */
   label?: (battle: Battle) => string
-  /** Each battle as the larger plate a page leads with, with the way back into it. */
   lead?: boolean
   /** How many of the battles to draw, for a page that draws its first cards before the rest; the heading still counts them all. */
   limit?: number
@@ -72,7 +66,6 @@ export function BattleShelf({
                     <Button
                       variant="ghost"
                       size="icon-sm"
-                      // In the footer's corner, beside what the battle was played at.
                       className="absolute right-[calc(--spacing(1)+var(--card-bleed,0px))] bottom-0.5 z-[3] size-7 opacity-60 group-hover:opacity-100"
                       aria-label={`Actions for ${battle.players.join(' versus ')}`}
                     />

@@ -1,12 +1,10 @@
 import { useEffect } from 'react'
 
-/** As much of an element as finding a fragment's target needs. */
 type Element<T> = { tagName: string; open?: boolean; parentElement: T | null }
 
 /**
- * The element a fragment names, and every closed `<details>` from it outwards — the target
- * itself included — that has to open before it can be seen. Null for no fragment, or one
- * nothing on the page answers to.
+ * `closed` holds every closed `<details>` from the target outwards, itself included, that must open before it can be
+ * seen.
  */
 export function hashTarget<T extends Element<T>>(hash: string, byId: (id: string) => T | null): { target: T; closed: T[] } | null {
   const raw = hash.replace(/^#/, '')
@@ -26,10 +24,7 @@ export function hashTarget<T extends Element<T>>(hash: string, byId: (id: string
   return { target, closed }
 }
 
-/**
- * Opens every closed `<details>` a fragment points into and brings its target into view. A browser may or may not
- * open a closed `<details>` for a fragment by itself, so this does it either way.
- */
+/** A browser may or may not open a closed `<details>` for a fragment by itself. */
 export function revealHashTarget(hash: string) {
   const found = hashTarget<HTMLElement>(hash, (id) => document.getElementById(id))
   if (!found) return
@@ -37,7 +32,6 @@ export function revealHashTarget(hash: string) {
   found.target.scrollIntoView({ block: 'start' })
 }
 
-/** Reveals the address's fragment when the page loads and whenever the fragment changes. */
 export function useOpenHashTarget() {
   useEffect(() => {
     const reveal = () => revealHashTarget(window.location.hash)

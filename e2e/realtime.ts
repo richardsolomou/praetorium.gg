@@ -3,11 +3,7 @@ import type { Page } from '@playwright/test'
 type Publication = { channel: string; data: Record<string, unknown> }
 type Frame = { connect?: unknown; push?: { channel: string; pub?: { data: Record<string, unknown> } } }
 
-/**
- * Records what reaches a page over its realtime socket, so a test can tell a live update from a poll. Attach it before the
- * page opens anything: `connected` settles once the server accepts the connection, and `heard` lists the publications
- * received on matching channels.
- */
+/** Tells a live update from a poll; attach it before the page opens anything. */
 export function listen(page: Page) {
   const received: Publication[] = []
   let accepted!: () => void

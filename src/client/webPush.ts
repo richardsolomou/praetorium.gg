@@ -7,7 +7,7 @@ const WORKER = '/notice-worker.js'
 // A scope with no pages, so the notice worker never handles a navigation.
 const SCOPE = '/notice-worker/'
 
-/** Whether this browser can show notices pushed to it. The app shell has its own notifications. */
+/** The app shell has its own notifications. */
 export function supportsWebPush() {
   return (
     typeof window !== 'undefined' &&
@@ -32,7 +32,7 @@ function activated(registration: ServiceWorkerRegistration) {
 
 const base64url = (key: ArrayBuffer | null) => (key ? toBase64Url(new Uint8Array(key)) : '')
 
-/** This browser's subscription, if it has one; never asks for permission. */
+/** Never asks for permission. */
 export async function browserSubscription() {
   const registration = await navigator.serviceWorker.getRegistration(SCOPE)
   return (await registration?.pushManager.getSubscription()) ?? null
@@ -48,11 +48,7 @@ async function save(subscription: PushSubscription) {
   })
 }
 
-/**
- * Ask for permission, subscribe and bind this browser to the signed-in account.
- *
- * Only ever called from a player's tap, since browsers show their prompt only then.
- */
+/** Only ever called from a player's tap, since browsers show their prompt only then. */
 export async function turnOnWebPush(key: string, surface: 'home' | 'profile'): Promise<NotificationPermission> {
   const permission = await Notification.requestPermission()
   if (permission === 'granted') {
@@ -79,9 +75,8 @@ export async function turnOffWebPush() {
 }
 
 /**
- * Keep a subscribed browser bound to whoever is signed in, with its current endpoint,
- * since a browser may replace its subscription at any time. One made with a key this instance no longer holds is dropped,
- * since every push to it would be refused and never cleaned up.
+ * A browser may replace its subscription at any time, and one made with a key this instance no longer holds is dropped,
+ * since every push to it would be refused.
  */
 export async function syncThisBrowser(key: string) {
   const subscription = Notification.permission === 'granted' ? await browserSubscription() : null
@@ -91,10 +86,8 @@ export async function syncThisBrowser(key: string) {
 }
 
 /**
- * Stop this browser receiving the signed-out account's notices.
- *
- * Unlike an app device, the next account here has to choose notifications again.
- * Never throws, because signing out must not fail because the server could not be told.
+ * Never throws, because signing out must not fail because the server could not be told; unlike an app device, the next
+ * account here has to choose notifications again.
  */
 export async function forgetThisBrowser() {
   try {

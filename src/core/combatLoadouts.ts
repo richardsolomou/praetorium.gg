@@ -33,12 +33,8 @@ import { activeCombatRules, combatRuleDefences, combatRuleOptions, ruleInSequenc
 
 export type LoadoutOptimizationMode = 'combined' | CombatPhase
 
-/**
- * One option of a weapon choice, built the way the roster would build it from the current loadout:
- * taken outright (0), or given to one more (1) or one fewer (−1) model.
- */
+/** Built the way the roster would from the current loadout: taken outright (0), or given to one more (1) or one fewer (−1) model. */
 export type LoadoutOption = { group: string; entry: string; step: -1 | 0 | 1; carriers: CombatCarrier[] }
-/** A unit's current carriers, every weapon profile it could carry, and the legal options of each weapon choice. */
 export type LoadoutSpace = { carriers: CombatCarrier[]; weapons: Datasheet['profiles']; choices: LoadoutOption[][] }
 export const namespaceCarriers = (entries: readonly CombatCarrier[], prefix: string) =>
   entries.map((carrier) => ({
@@ -51,10 +47,7 @@ export const namespaceCarriers = (entries: readonly CombatCarrier[], prefix: str
     })),
   }))
 
-/**
- * An attached member's sheet with every profile ID it holds under the member's prefix, as `namespaceCarriers` gives its
- * carriers': its profiles, its `defence` lines and the lines it records for its pieces' bearers (`bearerLines`).
- */
+/** Prefixes every profile ID a sheet holds, as `namespaceCarriers` does its carriers'. */
 export function namespaceSheet<Sheet extends Datasheet>(sheet: Sheet, prefix: string): Sheet {
   const ids = (profiles: Datasheet['profiles']) => profiles.map((profile) => ({ ...profile, id: `${prefix}${profile.id}` }))
   return {
@@ -81,42 +74,37 @@ export function namespaceLoadoutSpace(space: LoadoutSpace, prefix: string): Load
 }
 export type LoadoutCandidate = {
   members: { pickIndex: number; pick: RosterPick; sheet: Datasheet; models: number; carriers: CombatCarrier[]; rules: CombatRule[] }[]
-  /** Optional wargear taken that costs no points and replaces nothing, which `compareLoadouts` prefers on a tie. */
+  /** Optional wargear that costs no points and replaces nothing, which `compareLoadouts` prefers on a tie. */
   freeAdditions?: number
-  /** What the members' wargear choices cost. */
   wargearPoints?: number
   /** Each member's weapon choices as taken, keyed by pick index and choice, for `loadoutChanges`. */
   wargear?: Record<string, string>
-  /** How many weapon choices differ from the loadout the player started from, which `compareLoadouts` keeps closest to. */
+  /** How many weapon choices differ from the player's starting loadout, which `compareLoadouts` keeps closest to. */
   changes?: number
 }
 export type LoadoutCandidates = { candidates: LoadoutCandidate[] }
-/**
- * A search's next candidates and its progress: states built, states found, and how many it estimates there are. A
- * `local` search holds only the loadouts near the requested one, because the unit allows too many to visit.
- */
+/** A `local` search holds only the loadouts near the requested one, because the unit allows too many to visit. */
 export type LoadoutBatch = LoadoutCandidates & { built: number; scheduled: number; estimated: number; done: boolean; local: boolean }
 export type OptimizedLoadout = {
   picks: { pickIndex: number; pick: RosterPick }[]
   preferences: Record<string, string>
-  /** The outcome as the simulator fields the loadout, each phase in its best attack order. */
+  /** As the simulator fields the loadout, each phase in its best attack order. */
   result: CombatResult
   /**
-   * The outcome `optimizeLoadout` ranked the loadout by, with weapons in the order of their characteristics, which `compareLoadouts` reads in
-   * place of `result`, so the best of several searches is the best of them searched as one. Never answered or stored.
+   * What `optimizeLoadout` ranked by, with weapons in the order of their characteristics, so the best of several searches is the best of
+   * them searched as one; never answered or stored.
    */
   ranking?: RankedOutcome
   freeAdditions?: number
   wargearPoints?: number
   changes?: number
 }
-/** The best of some candidates, and how many could not be estimated, with the first reason why. */
+/** `reason` is the first one a candidate could not be estimated for. */
 export type LoadoutOptimization = { best?: OptimizedLoadout; skipped: number; reason?: string }
 
 /**
- * The picks with each optimized member's wargear in place. A member keeps the size its loadout was scored at: spreads
- * on a pick that names no size grow the unit by the models they hold, so Purgators given four psycannons and no size
- * came back as nine models rather than five.
+ * A member keeps the size its loadout was scored at, since spreads on a pick that names no size would grow the unit by the models they
+ * hold.
  */
 export function applyOptimizedLoadout<T extends RosterPick>(picks: readonly T[], optimized: OptimizedLoadout['picks']): T[] {
   const updates = new Map(optimized.map((member) => [member.pickIndex, member.pick]))
@@ -137,11 +125,11 @@ export type LoadoutScore = Record<CombatPhase, CombatResult | null>
 
 export const isWeaponProfile = (profile: Datasheet['profiles'][number]) => weaponPhase(profile.type) !== null
 
-/** The datasheet with each weapon profile it could carry counted from the carriers that hold it. */
+/** Each weapon profile it could carry is counted from the carriers that hold it. */
 export function loadoutSheet(sheet: Datasheet, weapons: Datasheet['profiles'], carriers: readonly CombatCarrier[]): Datasheet {
   const held = (profile: Datasheet['profiles'][number]) => carriers.reduce((total, carrier) => total + carriedCount(carrier, profile), 0)
-  // The matchup's own profiles keep variants the every-weapon view can merge, and the order that picks each
-  // default mode; the view adds what the unit does not carry, in catalogue order between them.
+  // The matchup's own profiles keep variants the every-weapon view can merge and the order that picks each default mode; the view adds
+  // what the unit does not carry between them.
   const own = sheet.profiles.filter(isWeaponProfile)
   const profiles: Datasheet['profiles'] = []
   let next = 0
@@ -177,7 +165,6 @@ function outcomePriority(left: RankedOutcome, right: RankedOutcome): OutcomePrio
   return undefined
 }
 
-/** What `compareOutcomes` reads of a result. */
 export type RankedOutcome = Pick<CombatResult, OutcomePriority>
 
 /** Positive when `left` is the better attack: likelier to destroy the unit, then more models, then more wounds. */
@@ -187,19 +174,13 @@ export function compareOutcomes(left: RankedOutcome, right: RankedOutcome) {
 }
 
 /**
- * Positive when `left` is the better order of the same attacks: the better attack, then the one doing more past the
- * defender's last model. Every order destroys a unit of one model alike, so without the uncapped means its order, and
- * the uncapped figures the simulator shows against it, would follow whichever order was tried first.
- *
- * Each mean counts in whole steps of `SAME`, so orders apart by rounding alone tie, but for a pair either side of a step's
- * edge; and never only pairwise: two orders that each tie a third tie each other, so a search's pick never depends on
- * the order it meets them in.
+ * Positive when `left` is the better order of the same attacks, breaking ties by what it does past the last model; means count in whole
+ * steps of `SAME`, never compared pairwise, so two orders that each tie a third tie each other.
  */
 export function compareOrders(left: CombatResult, right: CombatResult) {
   for (const field of [...OUTCOME_PRIORITIES, 'uncappedKills', 'uncappedDamage'] as const) {
     const [mine, theirs] = [left[field], right[field]]
-    // Of orders of the same attacks, one leaves its uncapped means out where it is likelier to wipe the larger target, which
-    // hides what it does past the last model: it ranks above one showing them, as the likelier wipe does.
+    // An order leaves its uncapped means out where it is likelier to wipe the larger target, so it ranks above one showing them.
     if (mine === undefined || theirs === undefined) {
       if (mine !== theirs) return mine === undefined ? 1 : -1
       continue
@@ -210,26 +191,24 @@ export function compareOrders(left: CombatResult, right: CombatResult) {
   return 0
 }
 
-/** Orders of every length up to this are all tried; a longer one is built a weapon at a time. */
+/** Longer orders are built a weapon at a time. */
 export const EXHAUSTIVE_SEQUENCE = 3
 
-/** Every order of `keys`, in lexicographic order of their positions, so the first is `keys` itself. */
+/** In lexicographic order of their positions, so the first is `keys` itself. */
 export function permutations(keys: readonly string[]): string[][] {
   if (keys.length < 2) return [[...keys]]
   return keys.flatMap((key, at) => permutations(keys.toSpliced(at, 1)).map((rest) => [key, ...rest]))
 }
 
-/** `next` in each place among `placed`, from the last place to the first, so a tie keeps the order `placed` was built in. */
+/** From the last place to the first, so a tie keeps the order `placed` was built in. */
 export const insertions = (placed: readonly string[], next: string) =>
   placed.map((_, at) => placed.toSpliced(placed.length - at, 0, next)).concat([[next, ...placed]])
 
 /**
- * The order of `keys` that does most by `score`, found as `strongestWeaponPreferences` finds a phase's order: every
- * order of up to `EXHAUSTIVE_SEQUENCE`, else one key at a time where it does most, starting from the order given, which
- * `combatAttacks` sets by the weapons' characteristics. Orders compare by `compareOrders`; ties keep the earlier order.
- * Undefined when the first order `score` tries cannot be calculated.
+ * Every order of up to `EXHAUSTIVE_SEQUENCE`, else one key at a time where it does most; ties keep the earlier order, and undefined means
+ * the first order tried cannot be calculated.
  */
-export function bestAttackOrder(keys: readonly string[], score: (order: readonly string[]) => CombatResult | undefined) {
+function bestAttackOrder(keys: readonly string[], score: (order: readonly string[]) => CombatResult | undefined) {
   const strongest = (orders: readonly string[][]) => {
     let best: { order: string[]; result: CombatResult } | undefined
     for (const order of orders) {
@@ -251,10 +230,8 @@ export function bestAttackOrder(keys: readonly string[], score: (order: readonly
 }
 
 /**
- * Positive when `left` is the better loadout: the better attack, then on a tie the one taking more free optional
- * wargear, since a free addition never costs the unit anything the ranking can see. Among loadouts taking the same free
- * wargear the one changing fewer choices from the start wins, so a tie never strips wargear the player chose, then the
- * cheaper, so a tie that moves off the start never spends points; other ties keep the first.
+ * Positive when `left` is the better attack, then takes more free wargear, then changes fewer choices from the start, then is cheaper, so
+ * a tie never strips wargear the player chose or spends points.
  */
 export function compareLoadouts(left: RankedLoadout, right: RankedLoadout) {
   const free = left.freeAdditions ?? 0
@@ -268,20 +245,15 @@ export function compareLoadouts(left: RankedLoadout, right: RankedLoadout) {
 }
 type RankedLoadout = Pick<OptimizedLoadout, 'result' | 'ranking' | 'freeAdditions' | 'wargearPoints' | 'changes'>
 
-/** How many of the candidate's weapon choices differ from `start`'s, the loadout the search began from. */
 export function loadoutChanges(candidate: LoadoutCandidate, start: LoadoutCandidate) {
   const before = start.wargear ?? {}
   const after = candidate.wargear ?? {}
   return [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((key) => before[key] !== after[key]).length
 }
 
-/**
- * A weapon profile alone, on the `models` that carry it or on one model when none does. `best` marks the
- * strongest of one weapon's profiles, so a player knows which mode to use.
- */
+/** Alone, on the `models` that carry it or on one when none does; `best` marks the strongest of one weapon's profiles. */
 export type ProfileOdds = { phase: CombatPhase; result: CombatResult; models: number; best: boolean; bestBy?: OutcomePriority }
 
-/** Every weapon profile the unit could carry, resolved alone against the target. */
 export function loadoutProfileOdds(space: LoadoutSpace, scoring: LoadoutScoring) {
   const member = loadoutMember(scoring)
   const held = new Map(member.sheet.profiles.filter(isWeaponProfile).map((profile) => [profile.id, profile.count ?? 0]))
@@ -369,7 +341,6 @@ function loadoutMember(scoring: LoadoutScoring): CombatAttacker {
   return member
 }
 
-/** Scores carriers through the same attack plan and calculation as the matchup itself. */
 function loadoutScorer(space: LoadoutSpace, scoring: LoadoutScoring) {
   const results = new Map<string, CombatResult | null>()
   const calculate = (input: CombatInput | null) => {
@@ -411,19 +382,15 @@ function loadoutScorer(space: LoadoutSpace, scoring: LoadoutScoring) {
   }
 }
 
-/** What one option does to the attack, for the phases its choice affects. */
+/** For the phases its choice affects. */
 export type OptionEstimate = {
   step: LoadoutOption['step']
   phases: Partial<Record<CombatPhase, { result: CombatResult; best: boolean; bestBy?: OutcomePriority }>>
 }
 
-/** The editor names an option by its group and catalogue entry. */
 export const estimateKey = (group: string, entry: string) => `${group}|${entry}`
 
-/**
- * Each option's result for the phases its choice affects. A choice whose options all resolve alike
- * in a phase, such as a melee weapon when shooting, says nothing about that phase.
- */
+/** A choice whose options all resolve alike in a phase, such as a melee weapon when shooting, says nothing about that phase. */
 export function optionEstimates(
   choices: readonly (readonly (Omit<LoadoutOption, 'carriers'> & { score: LoadoutScore })[])[],
   now: LoadoutScore,
@@ -453,9 +420,8 @@ export function optionEstimates(
 }
 
 /**
- * Every option of every weapon choice, and every weapon profile alone, against the target. A phase whose
- * current carriers do not reproduce the matchup's own attack, `expected`, would compare a different unit,
- * so its options get no estimate.
+ * A phase whose current carriers do not reproduce the matchup's own attack, `expected`, would compare a different unit, so its options
+ * get no estimate.
  */
 export function loadoutOdds(space: LoadoutSpace, scoring: LoadoutScoring, expected: Record<CombatPhase, CombatInput | null>) {
   const scorer = loadoutScorer(space, scoring)
@@ -474,18 +440,11 @@ class SearchLimit extends Error {
   }
 }
 
-/**
- * The best of the candidates against the target. A candidate whose rules cannot be estimated is left out and counted,
- * so one unsupported loadout does not hide the others; work limits still end the search.
- */
 type Scored = { loadout: OptimizedLoadout; inputs: [CombatInput[], CombatAfterLosses[]]; ordered?: () => Scored['inputs'] }
 
-/** The outcomes one call keeps, as many as it may work out (`SearchLimit`). */
+/** As many as one call may work out (`SearchLimit`). */
 const MAX_OUTCOMES = 20_000
-/**
- * Outcomes a search's calls share, each kept by everything it was calculated from, so a caller of many small calls repeats
- * few. Such a caller keeps `outcomes` of them, as it holds them between calls.
- */
+/** Keyed by everything an outcome was calculated from, so a caller of many small calls repeats few. */
 export const loadoutMemo = (outcomes = MAX_OUTCOMES) => ({
   results: new RecentlyUsed<string, CombatResult>(outcomes),
   openings: combatOpenings(),
@@ -497,7 +456,7 @@ export function optimizeLoadout(
   mode: LoadoutOptimizationMode = 'combined',
   maxWork?: number,
   { results, openings } = loadoutMemo(),
-  /** Whether the best is calculated again as the simulator fields it; a caller that ranks many calls' bests needs none of them so. */
+  /** A caller that ranks many calls' bests needs none calculated again as the simulator fields it. */
   reported = true,
 ): LoadoutOptimization {
   if (mode === 'combined' && requested.sequenceError) throw new Error(requested.sequenceError)
@@ -521,9 +480,8 @@ export function optimizeLoadout(
     }
   }
   if (!best) return { skipped, reason }
-  // Ranking reads only capped outcomes in the order of the weapons' characteristics, so only the loadout reported pays for its uncapped means,
-  // calculated in each phase's best attack order as the simulator then fields it. It keeps the outcome it won by, so a
-  // caller comparing the best of several chunks picks what one chunk holding them all would.
+  // Only the loadout reported pays for its uncapped means and best attack order; it keeps the outcome it won by, so bests of several
+  // chunks compare as one chunk would.
   const { wipe, meanKills, meanDamage } = best.loadout.result
   const outcome = reported ? calculate(...(best.ordered?.() ?? best.inputs), true) : best.loadout.result
   return { best: { ...best.loadout, result: outcome, ranking: { wipe, meanKills, meanDamage } }, skipped, reason }
@@ -616,7 +574,7 @@ export function optimizeLoadout(
           inputs: [inputs, meleeAfterLosses],
         }
     }
-    // The order the matchup searched for the start's loadout is not this loadout's; the one reported gets its own.
+    // The order the matchup searched for the start's loadout is not this loadout's.
     search(withoutAttackOrder(scoring.preferences), new Set())
     if (top) {
       const found = top
@@ -629,7 +587,7 @@ export function optimizeLoadout(
           const order = bestAttackOrder(keys, (tried) => {
             try {
               const input = scenario({ ...preferences, [sequenceKey(phase)]: sequencePreference(tried) })[0][at]!
-              // With the uncapped means, which break ties between orders as the matchup's search breaks them.
+              // The uncapped means break ties between orders, as in the matchup's search.
               return calculateCombatSequence([input], maxWork)
             } catch {
               return undefined

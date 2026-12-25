@@ -38,7 +38,10 @@ export const rosterCombatantsSchema = z
     fielded,
     fieldedAt,
     battle: battleArmy,
-    /** Asks for the units with whether the battle's freeze of the army is still to come; a tab older than it reads them bare. */
+    /**
+     * Asks for the units with whether the battle's freeze of the army is still to come; a tab older
+     * than it reads them bare.
+     */
     freezeStatus: freezeStatus,
   })
   .overwrite(fieldedOrCurrentIds)
@@ -47,9 +50,9 @@ export const rosterCombatantsSchema = z
 const matchupSideSchema = datasheetSchema.safeExtend({
   pickIndex: z.int().min(0).max(99),
   battle: z.undefined().optional(),
-  /** The rule choices the player made, over each rule's own default. */
+  /** Over each rule's own default. */
   rules: combatRuleChoicesSchema,
 })
-/** Two units no battle holds, and the matchup's settings, for the server to load, pick weapons for and calculate in one go. */
+/** Two units no battle holds, for the server to load, pick weapons for and calculate in one go. */
 export const matchupEstimateSchema = matchupSettingsSchema.extend({ attacker: matchupSideSchema, defender: matchupSideSchema })
 export type MatchupEstimateRequest = z.input<typeof matchupEstimateSchema>

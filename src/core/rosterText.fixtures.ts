@@ -167,30 +167,6 @@ Piranhas (65 pts)
 
 `
 
-/** ListForge's WTC text names a faction by its keyword. */
-export const listForgeWtcKeyword = `+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-List Name: Sanitised list
-Factions Used: Legiones Daemonica
-Army Points: 685
-Army Enhancements (list on which model): The Endless Gift (on Great Unclean One)
-Disposition: Take and Hold
-Detachment(s): Daemonic Incursion
-+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-
-CHARACTERS:
-Be'lakor (390 pts)
-  • Betraying Shades
-  • The Blade of Shadows
-  • Warlord
-
-Great Unclean One (295 pts)
-  • Bileblade
-  • Bilesword
-  • Putrid vomit
-  • Enhancement: The Endless Gift
-
-`
-
 /** Warmind's own text, after importing Praetorium's Warmind layout of the list above and choosing both detachments and the disposition in Warmind. */
 export const warmind = `Sanitised list
 ──────────────────────────────

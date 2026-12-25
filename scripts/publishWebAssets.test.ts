@@ -8,13 +8,20 @@ const directories: string[] = []
 afterEach(async () => {
   await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })))
 })
-async function assets() {
+/** A build holding one chunk of `code`. */
+async function built(code: string) {
   const directory = await mkdtemp(path.join(tmpdir(), 'web-assets-'))
   directories.push(directory)
-  await writeFile(path.join(directory, 'index-abcdefgh.js'), 'export const ready = true')
+  await writeFile(path.join(directory, 'index-abcdefgh.js'), code)
+  return directory
+}
+async function assets() {
+  const directory = await built('export const ready = true')
   await writeFile(path.join(directory, 'index-abcdefgh.js.map'), 'private source')
   return directory
 }
+/** One chunk's code as an uploading build marks it with a PostHog ID of its own. */
+const chunk = (id: string) => `!function(){e._posthogChunkIds[n]="${id}"}();\nexport const ready = true\n//# chunkId=${id}`
 const headers = { 'cache-control': 'public, max-age=31536000, immutable', 'content-type': 'text/javascript' }
 const etag = (body: string) => `"${createHash('md5').update(body).digest('hex')}"`
 const urlOf = (url: Parameters<typeof fetch>[0]) => (url instanceof Request ? url.url : url.toString())
@@ -60,57 +67,43 @@ it('stops before overwriting an immutable name with different bytes', async () =
   expect(request.mock.calls.map(([, options]) => options?.method ?? 'GET')).toEqual(['HEAD', 'GET'])
 })
 it('keeps a stored asset whose code differs only in its PostHog chunk id', async () => {
-  const chunk = (id: string) => `!function(){e._posthogChunkIds[n]="${id}"}();\nexport const ready = true\n//# chunkId=${id}`
-  const directory = await mkdtemp(path.join(tmpdir(), 'web-assets-'))
-  directories.push(directory)
-  await writeFile(path.join(directory, 'index-abcdefgh.js'), chunk('11111111-1111-4111-8111-111111111111'))
+  const directory = await built(chunk('11111111-1111-4111-8111-111111111111'))
   const storedChunk = chunk('22222222-2222-4222-8222-222222222222')
   const { stored, request, publicRequest } = storage(new Map([['https://storage.test/web-assets/index-abcdefgh.js', storedChunk]]))
   await publishWebAssets([directory], { base: 'https://storage.test/', request }, publicRequest)
   expect(stored.get('https://storage.test/web-assets/index-abcdefgh.js')).toBe(storedChunk)
 })
 it('publishes the previous release copy when both releases built a chunk differing only in its PostHog chunk id', async () => {
-  const chunk = (id: string) => `!function(){e._posthogChunkIds[n]="${id}"}();\nexport const ready = true\n//# chunkId=${id}`
-  const [previous, current] = [await mkdtemp(path.join(tmpdir(), 'web-assets-')), await mkdtemp(path.join(tmpdir(), 'web-assets-'))]
-  directories.push(previous, current)
   const previousChunk = chunk('11111111-1111-4111-8111-111111111111')
-  await writeFile(path.join(previous, 'index-abcdefgh.js'), previousChunk)
-  await writeFile(path.join(current, 'index-abcdefgh.js'), chunk('22222222-2222-4222-8222-222222222222'))
+  const builds = [await built(previousChunk), await built(chunk('22222222-2222-4222-8222-222222222222'))]
   const { stored, request, publicRequest } = storage()
-  await publishWebAssets([previous, current], { base: 'https://storage.test/', request }, publicRequest)
+  await publishWebAssets(builds, { base: 'https://storage.test/', request }, publicRequest)
   expect(stored.get('https://storage.test/web-assets/index-abcdefgh.js')).toBe(previousChunk)
 })
 /** A chunk as Vite writes it after naming it: its lazy import preloads `deps`, listed once and picked by index. */
 const lazyChunk = (deps: string[]) =>
   `const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=${JSON.stringify(deps)})))=>i.map(i=>d[i]);\n` +
   `export const load = () => i(() => import("./lazy-abcdefgh.js"), __vite__mapDeps([${deps.map((_, index) => index).join(',')}]))`
-async function releases(previousDeps: string[], currentDeps: string[]) {
-  const [previous, current] = [await mkdtemp(path.join(tmpdir(), 'web-assets-')), await mkdtemp(path.join(tmpdir(), 'web-assets-'))]
-  directories.push(previous, current)
-  await writeFile(path.join(previous, 'index-abcdefgh.js'), lazyChunk(previousDeps))
-  await writeFile(path.join(current, 'index-abcdefgh.js'), lazyChunk(currentDeps))
-  return [previous, current]
-}
 it('publishes the previous release copy when only the scripts its lazy imports preload changed', async () => {
-  const builds = await releases(['assets/lazy-abcdefgh.js'], ['assets/lazy-abcdefgh.js', 'assets/added-abcdefgh.js'])
+  const builds = [
+    await built(lazyChunk(['assets/lazy-abcdefgh.js'])),
+    await built(lazyChunk(['assets/lazy-abcdefgh.js', 'assets/added-abcdefgh.js'])),
+  ]
   const { stored, request, publicRequest } = storage()
   await publishWebAssets(builds, { base: 'https://storage.test/', request }, publicRequest)
   expect(stored.get('https://storage.test/web-assets/index-abcdefgh.js')).toBe(lazyChunk(['assets/lazy-abcdefgh.js']))
 })
-it('stops when the stylesheets a chunk preloads changed under one name', async () => {
-  const builds = await releases(['assets/lazy-abcdefgh.js'], ['assets/lazy-abcdefgh.js', 'assets/lazy-abcdefgh.css'])
+it.each([
+  [
+    'the stylesheets a chunk preloads changed',
+    lazyChunk(['assets/lazy-abcdefgh.js']),
+    lazyChunk(['assets/lazy-abcdefgh.js', 'assets/lazy-abcdefgh.css']),
+  ],
+  ['two releases built different code', 'export const ready = true', 'export const ready = false'],
+])('stops when %s under one name', async (_, previous, current) => {
+  const builds = [await built(previous), await built(current)]
   const { request, publicRequest } = storage()
   await expect(publishWebAssets(builds, { base: 'https://storage.test/', request }, publicRequest)).rejects.toThrow(
-    'Web asset name collision',
-  )
-})
-it('stops when two releases built different code under one name', async () => {
-  const [previous, current] = [await mkdtemp(path.join(tmpdir(), 'web-assets-')), await mkdtemp(path.join(tmpdir(), 'web-assets-'))]
-  directories.push(previous, current)
-  await writeFile(path.join(previous, 'index-abcdefgh.js'), 'export const ready = true')
-  await writeFile(path.join(current, 'index-abcdefgh.js'), 'export const ready = false')
-  const { request, publicRequest } = storage()
-  await expect(publishWebAssets([previous, current], { base: 'https://storage.test/', request }, publicRequest)).rejects.toThrow(
     'Web asset name collision',
   )
 })
@@ -146,10 +139,18 @@ it('rejects a failed upload before declaring assets ready', async () => {
   const request = vi.fn<typeof fetch>(async (_url, options) => new Response(null, { status: options?.method === 'PUT' ? 403 : 404 }))
   await expect(publishWebAssets([await assets()], { base: 'https://storage.test/', request })).rejects.toThrow('Web asset upload failed')
 })
+/** The application's asset route: misses stay uncached, as a deploy requires, and `answer` serves every other request. */
+const hosted =
+  (answer: (url: string) => Response | Promise<Response>): typeof fetch =>
+  async (url) =>
+    urlOf(url).includes('deployment-probe-missing')
+      ? new Response(null, { status: 404, headers: { 'cache-control': 'no-store' } })
+      : answer(urlOf(url))
+
 it('rejects cacheable misses on the hosted asset route', async () => {
   const request: typeof fetch = async (url) =>
     new Response('export const ready = true', {
-      status: (url instanceof Request ? url.url : url.toString()).includes('deployment-probe-missing') ? 404 : 200,
+      status: urlOf(url).includes('deployment-probe-missing') ? 404 : 200,
       headers,
     })
   await expect(verifyWebAssetRoute([await assets()], 'https://app.test', request)).rejects.toThrow('Asset misses must remain uncached')
@@ -161,28 +162,20 @@ it('checks each hosted asset once with eight concurrent workers', async () => {
   let active = 0
   let peak = 0
   const checked: string[] = []
-  const request: typeof fetch = async (url) => {
-    const pathname = new URL(url instanceof Request ? url.url : url.toString()).pathname
-    if (pathname.includes('deployment-probe-missing')) return new Response(null, { status: 404, headers: { 'cache-control': 'no-store' } })
-    checked.push(pathname)
+  const request = hosted(async (url) => {
+    checked.push(new URL(url).pathname)
     peak = Math.max(peak, ++active)
     await new Promise((resolve) => setTimeout(resolve, 10))
     active--
     return new Response('export const ready = true', { headers })
-  }
+  })
   await verifyWebAssetRoute([directory, directory], 'https://app.test', request)
   expect({ peak, requests: checked.length, unique: new Set(checked).size }).toEqual({ peak: 8, requests: 8, unique: 8 })
 })
 
 it('accepts a hosted asset that is an earlier release copy of the same code', async () => {
-  const chunk = (id: string) => `!function(){e._posthogChunkIds[n]="${id}"}();\nexport const ready = true\n//# chunkId=${id}`
-  const directory = await mkdtemp(path.join(tmpdir(), 'web-assets-'))
-  directories.push(directory)
-  await writeFile(path.join(directory, 'index-abcdefgh.js'), chunk('11111111-1111-4111-8111-111111111111'))
-  const request: typeof fetch = async (url) =>
-    urlOf(url).includes('deployment-probe-missing')
-      ? new Response(null, { status: 404, headers: { 'cache-control': 'no-store' } })
-      : new Response(chunk('22222222-2222-4222-8222-222222222222'), { headers })
+  const directory = await built(chunk('11111111-1111-4111-8111-111111111111'))
+  const request = hosted(() => new Response(chunk('22222222-2222-4222-8222-222222222222'), { headers }))
   await expect(verifyWebAssetRoute([directory], 'https://app.test', request)).resolves.toBeUndefined()
 })
 
@@ -216,12 +209,10 @@ it('publishes compressed reference bytes unchanged as an immutable binary asset'
 
 it('retries a hosted asset read whose connection drops', async () => {
   let resets = 0
-  const request: typeof fetch = async (url) => {
-    if ((url instanceof Request ? url.url : url.toString()).includes('deployment-probe-missing'))
-      return new Response(null, { status: 404, headers: { 'cache-control': 'no-store' } })
+  const request = hosted(() => {
     if (resets++ < 2) throw new TypeError('fetch failed', { cause: new Error('read ECONNRESET') })
     return new Response('export const ready = true', { headers })
-  }
+  })
   await expect(verifyWebAssetRoute([await assets()], 'https://app.test', request, 1)).resolves.toBeUndefined()
 })
 
@@ -239,10 +230,6 @@ it('retries a hosted asset read that times out or meets a gateway error', async 
     },
     () => new Response(null, { status: 502 }),
   ]
-  const request: typeof fetch = async (url) => {
-    if (urlOf(url).includes('deployment-probe-missing'))
-      return new Response(null, { status: 404, headers: { 'cache-control': 'no-store' } })
-    return failures.shift()?.() ?? new Response('export const ready = true', { headers })
-  }
+  const request = hosted(() => failures.shift()?.() ?? new Response('export const ready = true', { headers }))
   await expect(verifyWebAssetRoute([await assets()], 'https://app.test', request, 1)).resolves.toBeUndefined()
 })

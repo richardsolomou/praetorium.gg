@@ -15,8 +15,9 @@ import { inBook } from './vsDataPoints'
 import { ARTICLE, vsKnownWargear, vsSpelling, withoutBsdataExtras, withoutCarried } from './wargearSpellings'
 
 /**
- * The frozen per-choice map, the allegiance each datasheet implies (`units.json`) and the BSData entries that are models
- * (`entry-names.json`), which turn a BSData pick, or a list spelled in BSData's names, into VS Data's.
+ * These turn a BSData pick, or a list spelled in BSData's names, into VS Data's: the per-choice
+ * map, the allegiance each datasheet implies (`units.json`) and the BSData entries that are models
+ * (`entry-names.json`).
  */
 export type ImportVsMaps = { options: LegacyOptions; allegiances: Readonly<Record<string, string>>; models: ReadonlySet<string> }
 
@@ -26,10 +27,7 @@ type List = { catalogueId: string; detachmentIds: readonly string[] }
 
 const knownOf = new WeakMap<VsDataDefinitions, Map<string, ReadonlySet<string>>>()
 
-/**
- * A priced unit's wargear as VS Data spells it, through the reviewed spellings against its VS Data unit's own wargear
- * for a catalogue pick, without its allegiance: what stays the same when a unit moves onto VS Data.
- */
+/** What stays the same when a unit moves onto VS Data; the allegiance is left out. */
 export function vsSpelledWargear(
   loaded: VsLoaded,
   catalogueId: string,
@@ -50,7 +48,8 @@ export function vsSpelledWargear(
   const named = allegiance && same(definitions?.get('allegiance', allegiance)?.name ?? allegiance)
   const wargear = new Map<string, number>()
   for (const piece of unit.wargear) {
-    // An allegiance is no wargear, though a VS pick's roster line names it beside its wargear, as BSData names a mark.
+    // An allegiance is no wargear, though a VS pick's roster line names it beside its wargear, as
+    // BSData names a mark.
     if (named && same(piece.name).endsWith(named)) continue
     const key = pick.vs ? wargearKey(piece.name).replace(ARTICLE, '') : vsSpelling(piece.name, known, id)
     wargear.set(key, (wargear.get(key) ?? 0) + piece.count)
@@ -62,7 +61,7 @@ export function vsSpelledWargear(
   return [...wargear].map(([key, count]) => `${count}x ${key}`).toSorted()
 }
 
-/** How many models of a `same` name the priced unit fields, a model a choice adds by that option's name. */
+/** By `same` name, a model a choice adds by that option's name. */
 export function pricedModelCount(unit: PricedUnit) {
   return (name: string) =>
     unit.models.reduce(
@@ -79,7 +78,6 @@ export function pricedModelCount(unit: PricedUnit) {
     )
 }
 
-/** How many models of each kind the priced unit fields, by `same` name. */
 function kindsOf(unit: PricedUnit) {
   const countOf = (choiceKey: string, optionId: string) =>
     unit.choices.find((choice) => choice.key === choiceKey)?.options.find((option) => option.id === optionId)?.count ?? 0
@@ -94,26 +92,12 @@ function kindsOf(unit: PricedUnit) {
   return kinds
 }
 
-/**
- * VS Data's model counts for a unit of `total` models: by name where they tell, counting `placed` (VS Data model → count,
- * which `placeModelKinds` reads through `models.json`), else its fixed models and its one variable model.
- */
-export function vsModels(
-  definitions: VsDataDefinitions,
-  unit: string,
-  named: ReadonlyMap<string, number>,
-  total: number,
-  placed: ReadonlyMap<string, number> = new Map(),
-) {
+/** By name where they tell, else its fixed models and its one variable model. */
+export function vsModels(definitions: VsDataDefinitions, unit: string, named: ReadonlyMap<string, number>, total: number) {
   const models = definitions.modelsOf(unit)
   const byName = new Map(models.map((model) => [same(model.name), model]))
   const counts: Record<string, number> = Object.fromEntries(models.map((model) => [model.id, 0]))
   let matched = 0
-  for (const [id, count] of placed) {
-    if (!(id in counts)) return null
-    counts[id]! += count
-    matched += count
-  }
   for (const [name, count] of named) {
     const model = byName.get(name)
     if (!model) continue
@@ -128,25 +112,7 @@ export function vsModels(
   return Object.fromEntries(bounds.map((model) => [model.id, model === variable[0] ? total - fixed : model.min]))
 }
 
-/**
- * A catalogue unit's model kinds (catalogue model ID → name and count) split for `vsModels`: those `models.json` places on
- * a VS Data model, by that model, and every other by its name.
- */
-export function placeModelKinds(
-  kinds: ReadonlyMap<string, { name: string; count: number }>,
-  frozen: Readonly<Record<string, string>> = {},
-) {
-  const named = new Map<string, number>()
-  const placed = new Map<string, number>()
-  for (const [id, { name, count }] of kinds) {
-    const model = frozen[id]
-    if (model) placed.set(model, (placed.get(model) ?? 0) + count)
-    else named.set(same(name), (named.get(same(name)) ?? 0) + count)
-  }
-  return { named, placed }
-}
-
-/** The model that holds a VS pick's Warlord: the unit's Character model, else its one model of a kind, as VS Data's checker reads it. */
+/** The unit's Character model, else its one model of a kind, as VS Data's checker reads it. */
 function vsWarlordModel(definitions: VsDataDefinitions, unit: string) {
   const kinds = definitions.modelsOf(unit)
   return (
@@ -156,7 +122,6 @@ function vsWarlordModel(definitions: VsDataDefinitions, unit: string) {
   )?.id
 }
 
-/** The Warlord model of a VS pick of `entryId` in a list of `catalogueId`. */
 export function vsWarlordOf(loaded: VsLoaded, catalogueId: string, entryId: string) {
   const definitions = vsDefinitionsOf(loaded)
   const unit = vsUnitIdOf(loaded, catalogueId, entryId)
@@ -164,13 +129,10 @@ export function vsWarlordOf(loaded: VsLoaded, catalogueId: string, entryId: stri
 }
 
 /**
- * Why an imported catalogue pick stays one rather than coming in as a VS pick, for the corpus tools to count:
- * `no-vs-data` where the import has no VS Data or frozen maps to read it by, `unbuilt` where pricing builds no unit of it,
- * `not-native` where the builder doesn't add its datasheet by VS Data, `unmapped` where the frozen per-choice map has no
- * entry for it, `unread` where the map can't read its choices or models, `refused` where VS Data's checker refuses what it
- * read, `enhancement` where its Enhancement is filed under no one VS Data Enhancement, `priced` where VS Data prices it to
- * other points, models, Enhancements or wargear than the catalogue, `list` where the list's picks never settle, and
- * `size` where the datasheet no longer fields its printed size.
+ * Why an imported pick stays a catalogue pick, for the corpus tools to count: `not-native` where
+ * the builder doesn't add its datasheet by VS Data, `priced` where VS Data prices it apart from the
+ * catalogue, `list` where the list's picks never settle, and `size` where the datasheet no longer
+ * fields its printed size.
  */
 export const IMPORT_FALLBACKS = [
   'no-vs-data',
@@ -187,8 +149,8 @@ export const IMPORT_FALLBACKS = [
 export type ImportFallback = (typeof IMPORT_FALLBACKS)[number]
 
 /**
- * A catalogue pick of a datasheet the builder adds by VS Data, read through the frozen maps, with the catalogue choices
- * that arm its tree less its Enhancement, which `vs` holds; or why the maps can't read it.
+ * Keeps the catalogue choices that arm its tree less its Enhancement, which `vs` holds; or says why
+ * the maps can't read it.
  */
 function translation<T extends RosterPick>(
   loaded: VsLoaded,
@@ -205,8 +167,8 @@ function translation<T extends RosterPick>(
   // An Enhancement or upgrade is read through the Enhancement map below, never the per-choice map.
   const special = new Set(unit.choices.flatMap((choice) => (choice.kind ? [choice.key] : [])))
   const choices = pick.choices && Object.fromEntries(Object.entries(pick.choices).filter(([key]) => !special.has(key)))
-  // A group saved fuller than the build fields, as one a specialist since joined, is read as the build fields it.
-  // With no catalogue tree there is no first fielding to read a group's held options against, so none is held.
+  // A group saved fuller than the build fields, as one a specialist since joined, is read as the
+  // build fields it.
   const read = legacyOptionSelections(entry, builtPickSelections({ ...pick, choices }, unit), () => 0, unit.choices)
   const models = read && vsModels(definitions, id, kindsOf(unit), unit.size.models)
   if (!read || !models) return { fallback: 'unread' }
@@ -219,8 +181,7 @@ function translation<T extends RosterPick>(
     if (!Object.keys(chosen).length) delete options[option]
   }
   if (vsUnitProblems(definitions, { unit: id, models, options }, vsArmyOf(loaded, list.catalogueId)).length) return { fallback: 'refused' }
-  // Each Enhancement or upgrade the unit holds is the one VS Data files under the list's Detachments; an option two of
-  // them file apart is no one Enhancement, as pricing reads it.
+  // An option two of the list's Detachments file apart is no one Enhancement, as pricing reads it.
   const detachments = list.detachmentIds.flatMap((detachment) => loaded.vsRoster?.detachments[detachment] ?? [])
   const specials = unit.choices.flatMap((choice) =>
     choice.kind
@@ -256,11 +217,9 @@ const facts = (loaded: VsLoaded, list: List, unit: PricedUnit | undefined, pick:
   ])
 
 /**
- * An import's picks as the builder would add them: each of a datasheet it adds by VS Data (`isVsNative`) in the list's
- * rules version as a VS pick, read through the frozen per-choice map, where VS Data's checker accepts it and it prices
- * to the same points, models, Enhancement and wargear as the catalogue pick; any other, and any whose printed size the
- * datasheet no longer fields (`keptSizes`, by pick), stays as the catalogue reads it. The picks themselves come back
- * where none comes in as a VS pick.
+ * A pick comes in as a VS pick only where VS Data's checker accepts it and it prices to the same
+ * points, models, Enhancement and wargear; one printed at a size no longer fielded (`keptSizes`)
+ * never does, and unchanged picks come back as the same array.
  */
 export function withImportedVsPicks<T extends RosterPick>(
   picks: (T & { vs?: VsPick })[],
@@ -272,7 +231,7 @@ export function withImportedVsPicks<T extends RosterPick>(
   keptSizes: ReadonlySet<number> = new Set(),
   fellBack?: (key: number, fallback: ImportFallback) => void,
 ): (T & { vs?: VsPick })[] {
-  // A listener only hears; one that fails can't change what the import reads.
+  // A listener that fails can't change what the import reads.
   const tell = (key: number, fallback: ImportFallback) => {
     try {
       fellBack?.(key, fallback)
@@ -308,7 +267,8 @@ export function withImportedVsPicks<T extends RosterPick>(
     from.forEach((pick, key) => {
       if (pick !== picks[key]) tell(key, fallback)
     })
-  // Copies count across the whole list, so a unit is kept as VS Data prices it beside the others it was read with.
+  // Copies count across the whole list, so a unit is kept as VS Data prices it beside the others it
+  // was read with.
   for (let round = 0; round < 3; round++) {
     if (next.every((pick, key) => pick === picks[key])) return picks
     const vsPriced = new Map(price(next)?.units.map((unit) => [unit.key, unit]))
@@ -327,25 +287,4 @@ export function withImportedVsPicks<T extends RosterPick>(
   }
   reverted(next, 'list')
   return picks
-}
-
-/**
- * The names of what VS Data's unit carries that none of its options takes away, parts of combined wargear included:
- * the equipment its card prints every model starting with, as a Solitaire's flip belt.
- */
-export function vsFixedWargearNames(definitions: VsDataDefinitions, unitId: string) {
-  const replaced = new Set(definitions.optionsOf(unitId).flatMap((option) => Object.keys(option.data.replaces ?? {})))
-  const held = [
-    ...definitions.modelsOf(unitId).flatMap((model) => Object.keys(model.data.wargear)),
-    ...Object.keys(definitions.get('unit', unitId)?.data.wargear ?? {}),
-  ]
-  const names: string[] = []
-  const named = (id: string) => {
-    const wargear = definitions.get('wargear', id)
-    if (!wargear) return
-    names.push(wargear.name)
-    for (const part of Object.keys(wargear.data.includes ?? {})) named(part)
-  }
-  for (const id of new Set(held)) if (!replaced.has(id)) named(id)
-  return names
 }

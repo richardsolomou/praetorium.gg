@@ -10,16 +10,14 @@ import { RuleSummaryText } from './RuleSummaryText'
 import { SectionHeading } from './SectionHeading'
 import { DatasheetUnit, invulnerableSaveScope, useVsDataUnit } from './UnitFromVsData'
 
-/** A save as a datasheet, a builder panel and a printed pack all show it. */
 export type ShownSave = {
   key: string
   model?: string
   value: string
   scope?: string | null
   summary?: RuleSummary
-  /** The save the datasheet prints where only a customisation for narrative play changed it, which marks it as changed. */
+  /** Set where only a narrative-play customisation changed the save, which marks it as changed. */
   customFrom?: string
-  /** The VS Data line a typed save is printed on. */
   line?: string
 }
 
@@ -33,8 +31,7 @@ const vsDataSaveShown = (save: VsDataInvulnerableSave): ShownSave => ({
 })
 
 /**
- * A unit's invulnerable saves: VS Data's typed ones, with the attacks and model each is for and its condition, and the
- * catalogue's figure where VS Data has none, named by model where the datasheet has several.
+ * VS Data's typed saves, and the catalogue's figure where it has none, named by model where the datasheet has several.
  */
 export function shownSaves(
   sheet: Pick<Datasheet, 'profiles' | 'bearerSaves' | 'customSaves'>,
@@ -69,14 +66,14 @@ export function shownSaves(
 }
 
 /**
- * The saves of the datasheet inside `DatasheetUnit`, the catalogue's figure showing until VS Data's load in its place, read
- * by the sheet's own VS Data unit where its entry names none.
+ * The catalogue's figure shows until VS Data's saves load; the sheet's own VS Data unit is read where its entry names
+ * none.
  */
 export function useInvulnerableSaves(sheet: Pick<Datasheet, 'id' | 'vsUnitId' | 'profiles' | 'bearerSaves' | 'customSaves'>) {
   return shownSaves(sheet, useTypedSaves(sheet))
 }
 
-/** VS Data's typed saves for the datasheet inside `DatasheetUnit`, by the sheet's own VS Data unit where its entry names none. */
+/** Reads the sheet's own VS Data unit where its entry names none. */
 export function useTypedSaves(sheet: Pick<Datasheet, 'id' | 'vsUnitId'>) {
   const [catalogueId = '', subject = ''] = useContext(DatasheetUnit)?.split('#') ?? []
   const entryId = subject && !subject.startsWith('@') ? subject : sheet.id
@@ -84,17 +81,14 @@ export function useTypedSaves(sheet: Pick<Datasheet, 'id' | 'vsUnitId'>) {
 }
 
 const LOOKS = {
-  // A datasheet page's saves run to a phone's edges, as its other tables do, their text kept on the gutter.
   datasheet: {
     list: 'phone-bleed grid border-t border-edge md:grid-cols-2 md:gap-x-6',
     save: 'border-b border-edge bleed-px-0 py-2.5',
     value: 'figure text-2xl leading-none font-semibold',
   },
-  // So do a pane's, to the edges of the pane or dialog that names its padding as `--gutter`.
   panel: { list: 'phone-bleed', save: 'border-b border-edge bleed-px-2 py-2', value: 'readout text-base' },
 }
 
-/** Each save with the model it is for, the attacks it is against and its condition, read the same wherever it shows. */
 export function InvulnerableSaves({
   saves,
   look = 'datasheet',
@@ -102,13 +96,9 @@ export function InvulnerableSaves({
 }: {
   saves: readonly ShownSave[]
   look?: keyof typeof LOOKS | 'print'
-  /**
-   * A save's value as a control, as customising a unit makes it, or null where it stays as it reads. With it, each save
-   * keeps its own row rather than sharing a table's cell, so each is the one save its control changes.
-   */
+  /** With it, each save keeps its own row so its control changes that save alone; null leaves a save as it reads. */
   figure?: (save: ShownSave) => ReactNode
 }) {
-  // A printed pack sets each save on one line at the pack's own size, as it does an ability.
   if (look === 'print')
     return (
       <div data-slot="invulnerable-saves">
@@ -169,7 +159,7 @@ export function InvulnerableSaves({
   )
 }
 
-/** The saves of the datasheet inside `DatasheetUnit`, for a view that has no other use for VS Data's unit. */
+/** For a view with no other use for VS Data's unit. */
 export function DatasheetSaves({
   sheet,
   look,
@@ -181,16 +171,13 @@ export function DatasheetSaves({
   return saves.length ? <InvulnerableSaves saves={saves} look={look} /> : null
 }
 
-/** The attacks a scope covers, as a column heading: "Against ranged attacks" reads as "Ranged". */
+/** "Against ranged attacks" reads as "Ranged". */
 const scopeHeading = (scope: string | null | undefined) => {
   const rest = (scope ?? 'All attacks').replace(/^against\s+/i, '').replace(/\s+attacks?$/i, '')
   return rest.charAt(0).toUpperCase() + rest.slice(1)
 }
 
-/**
- * Saves split by the attacks they cover, as a grid of models by attack, with models that save alike sharing a row; null
- * when there is nothing to cross, or a save carries a condition that needs its own words.
- */
+/** Null when there is nothing to cross, or a save carries a condition that needs its own words. */
 function saveTable(saves: readonly ShownSave[]) {
   if (saves.length < 2 || !saves.some((save) => save.scope) || saves.some((save) => save.summary)) return null
   const scopes = [...new Set(saves.map((save) => scopeHeading(save.scope)))]
@@ -206,10 +193,8 @@ function saveTable(saves: readonly ShownSave[]) {
   return { scopes, rows }
 }
 
-/** Read like the statline table beside it, so its figures sit at the same size. */
 function SaveTable({ table }: { table: NonNullable<ReturnType<typeof saveTable>> }) {
   return (
-    // On a phone the table runs to the page's or pane's edges, its first and last columns' text on the gutter.
     <div className="phone-bleed">
       <table className="w-full border-y border-edge text-left text-sm">
         <thead className="eyebrow border-b border-edge">

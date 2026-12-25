@@ -9,13 +9,10 @@ import { offlineContext, SYNC_PRODUCT_ACTIONS } from '../offlineContext'
 
 export const feedCursor = z.object({ at: z.number().int(), id: z.string() })
 
-/** How long a shared answer may outlive a change no signal names, such as a player's new display name on their lists. */
+/** Bounds how long a shared answer may outlive a change no signal names, such as a player's new display name on their lists. */
 const SHARED_ANSWER_SECONDS = 60
 
-/**
- * Reads every visitor shares, which public signals alone change, by procedure: the public scopes an answer depends on
- * for the given arguments, or nothing for arguments that read a player's own data.
- */
+/** The public scopes a shared answer depends on, by procedure; null for arguments that read a player's own data. */
 const SHARED_READS: Record<string, (args: unknown[]) => readonly SharedScope[] | null> = {
   battle_feed: ([query]) => (JSON.parse(String(query)).scope === 'public' ? ['battles'] : null),
   discover_rosters: ([query]) => (JSON.parse(String(query)).audience === 'public' ? ['rosters'] : null),
@@ -28,7 +25,6 @@ export class ProductClient {
   private readonly publish: (signals: Signals) => void | Promise<void>
   private readonly cache: SharedCache | null
 
-  /** `publish` receives what each committed call changed, for live clients to refetch; `cache` shares public reads. */
   constructor(database: AppDatabase, publish: (signals: Signals) => void = () => {}, cache: SharedCache | null = null) {
     this.database = database
     this.cache = cache
@@ -40,7 +36,7 @@ export class ProductClient {
       : publish
   }
 
-  /** Tells a player's live clients to read a scope again after a write the product store does not hold. */
+  /** For a write the product store does not hold. */
   async signalPlayer(userId: string, scope: ProductScope) {
     await this.publish({
       users: new Map([[userId, new Set([scope])]]),
@@ -83,8 +79,8 @@ export class ProductClient {
         try {
           return await callProduct(this.database, this.publish, name, arguments_, timing)
         } finally {
-          // `busy_ms` is all the work this process did meanwhile, this call's own included: a long call that was mostly
-          // busy waited for the thread, one with several attempts for other writes, and any other for the database.
+          // `busy_ms` counts all the process's work meanwhile: a long call that was mostly busy waited for the thread, one with
+          // several attempts for other writes, and any other for the database.
           describe({
             attempts: timing.attempts,
             begin_wait_ms: Math.round(timing.beginWaitMs),

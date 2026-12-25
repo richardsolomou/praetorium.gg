@@ -16,7 +16,6 @@ import type { CombatEntryPoint } from './useCombatOutcome'
 import { commandRerolled, phases, withoutCommandReroll } from './matchupModifiers'
 
 export type NamedSide = FocusFireSide & { name: string }
-/** Another unit attacking the same target, or why it can't attack yet. */
 export type JoiningAttacker = {
   side: NamedSide
   phases: AttackerPhases

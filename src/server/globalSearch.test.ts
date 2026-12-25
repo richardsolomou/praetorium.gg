@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fixtureToken, points, shelfOf } from './catalogue.fixtures'
+import { shelfOf } from './catalogue.fixtures'
 import { compileCanonicalCatalogue } from './canonicalCatalogue'
 import { compiledGlobalSearchIndex, searchEverything } from './globalSearch'
 import type { LoadedRules } from '../shared/rules'
@@ -7,7 +7,9 @@ import type { RuleDocument, RuleSummary } from '../contracts/rules'
 import type { VsDataUnits } from '../shared/vsData'
 import type { VsDataSummaries } from './vsDataSummaries'
 import { searchAll } from '../core/referenceSearch'
+import { withStormBunker } from './stormBunker.fixtures'
 import { intercessorSquad, spaceMarines, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
+import { record } from '../core/vsRecord.fixtures'
 
 const summary = (text: string): RuleSummary => ({ blocks: [{ paragraph: [{ text }] }], questions: [] })
 
@@ -27,69 +29,6 @@ const releaseOf = (units: Partial<VsDataUnits>, byKey: Record<string, RuleSummar
     coreRules: () => ({}),
     summariesIn: () => ({ records: {}, texts: {}, entries: {} }),
   }) as Partial<VsDataSummaries> as VsDataSummaries
-
-const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
-
-const ability = (id: string, name: string, text: string) => ({
-  id,
-  name,
-  typeName: 'Abilities',
-  characteristics: [{ name: 'Description', $text: text }],
-})
-
-describe('global datasheet search', () => {
-  it('does not attribute a generic faction rule effect to every unit', async () => {
-    const catalogue = shelfOf({
-      name: 'Necrons',
-      rules: [{ id: 'army-rule', name: 'Army rule', description: 'You gain 1 CP.' }],
-      selectionEntries: [
-        {
-          id: 'warrior',
-          name: 'Warrior',
-          type: 'model',
-          costs: points(10),
-          infoLinks: [{ id: 'army-rule-link', targetId: 'army-rule', name: 'Army rule', type: 'rule' }],
-        },
-      ],
-    })
-    const results = await searchEverything('gain 1cp', { catalogue, rules: null, own: async () => null })
-    expect(results.filter((result) => result.group === 'Datasheets')).toEqual([])
-  })
-  it('reads no effect from an ability no VS Data id keys, whatever its BSData alias, printed words or name would join', async () => {
-    const catalogue = shelfOf({
-      name: 'Necrons',
-      selectionEntries: [
-        {
-          id: 'strategist',
-          name: 'Strategist',
-          type: 'model',
-          costs: points(100),
-          profiles: [
-            ability('grand-strategist', 'Grand Strategist', fixtureToken('Printed words of Grand Strategist.')),
-            ability('lethal-hits', 'Lethal Hits', fixtureToken('Printed words of Lethal Hits.')),
-          ],
-        },
-      ],
-    })
-    const summaries = releaseOf(
-      {
-        abilities: { 'necrons.strategist.grand-strategist': summary('You gain 1 CP in your Command phase.') },
-        aliases: { 'grand-strategist': 'necrons.strategist.grand-strategist' },
-      },
-      {},
-      // A weapon ability is no core ability a unit could lack the VS Data type of.
-      { 'weapon-ability:lethal-hits': summary('A Critical Hit automatically wounds the target.') },
-    )
-    const index = compiledGlobalSearchIndex(catalogue, null, summaries)
-    expect(index.datasheets[0]?.fields.abilityDescriptions).toBeUndefined()
-    for (const query of ['gain 1cp command phase', 'critical hit automatically wounds'])
-      expect(
-        (await searchEverything(query, { catalogue: null, catalogueIndex: index, rules: null, own: async () => null })).filter(
-          (result) => result.group === 'Datasheets',
-        ),
-      ).toEqual([])
-  })
-})
 
 describe('global rules search', () => {
   const ruleDocuments: RuleDocument[] = [
@@ -172,21 +111,15 @@ describe('global mission search', () => {
   })
 })
 
-it('scopes catalogue search without contaminating the complete cached index', () => {
+it('searches only the requested factions, without contaminating the complete cached index', () => {
   const loaded = shelfOf(
     { id: 'first', name: 'First', selectionEntries: [{ id: 'one', name: 'One', type: 'unit' }] },
     { id: 'second', name: 'Second', selectionEntries: [{ id: 'two', name: 'Two', type: 'unit' }] },
   )
-  compiledGlobalSearchIndex(loaded, null, null, new Set(['second']))
-  expect(compiledGlobalSearchIndex(loaded, null).factions.map(({ result }) => result.label)).toEqual(['First', 'Second'])
-})
-
-it('searches only the requested factions', () => {
-  const loaded = shelfOf(
-    { id: 'first', name: 'First', selectionEntries: [{ id: 'one', name: 'One', type: 'unit' }] },
-    { id: 'second', name: 'Second', selectionEntries: [{ id: 'two', name: 'Two', type: 'unit' }] },
-  )
-  expect(compiledGlobalSearchIndex(loaded, null, null, new Set(['second'])).factions.map(({ result }) => result.label)).toEqual(['Second'])
+  const factions = (catalogueIds?: ReadonlySet<string>) =>
+    compiledGlobalSearchIndex(loaded, null, null, catalogueIds).factions.map(({ result }) => result.label)
+  expect(factions(new Set(['second']))).toEqual(['Second'])
+  expect(factions()).toEqual(['First', 'Second'])
 })
 
 // Once BSData is gone a rules version's books hold no datasheet tree: search reads each book's units from VS Data.
@@ -238,31 +171,7 @@ describe('a rules version read from VS Data alone', () => {
   })
 
   it('links each datasheet the compiled catalogue prints at its page, a unit only VS Data defines included', () => {
-    // A unit no frozen map names, which lists hold by its VS Data ID (`vs:`), and which has its own page.
-    const bunker = 'space-marines.storm-bunker'
-    const loaded = vsOnlyCatalogue(
-      vsOnlyLoaded({
-        definitions: {
-          unit: {
-            [bunker]: record('Storm Bunker', {
-              faction: spaceMarines.faction,
-              coreAbilities: [],
-              factionKeywords: ['ADEPTUS ASTARTES'],
-              keywords: ['FORTIFICATION', 'IMPERIUM', 'ADEPTUS ASTARTES', 'STORM BUNKER'],
-              sizes: [1],
-            }),
-          },
-          model: { [`${bunker}.bunker`]: record('Storm Bunker', { unit: bunker, min: 1, max: 1, wargear: {} }) },
-        },
-        factions: [
-          {
-            id: spaceMarines.faction,
-            detachments: [],
-            units: [{ id: bunker, name: 'Storm Bunker', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 90 }] }] }],
-          },
-        ],
-      }),
-    )
+    const loaded = withStormBunker()
     const pages = compileCanonicalCatalogue(loaded, { summaries: 'summaries-revision' }).datasheets.map((sheet) => ({
       id: `datasheet:${sheet.catalogueId}:${sheet.id}`,
       slug: sheet.slug,

@@ -15,6 +15,7 @@ import {
   signOut,
   chooseLibraryAction,
   PHONE,
+  serverDrawnPage,
   setupRow,
   buildFaction,
   openRosterShare,
@@ -94,8 +95,7 @@ test('email verification callbacks explain their result without an active sessio
 
 test('profile security settings reserve their content before hydration', async ({ browser, page }) => {
   await signUpThroughForm(page, uniqueName('Server Profile'))
-  const context = await browser.newContext({ javaScriptEnabled: false, storageState: await page.context().storageState() })
-  const serverPage = await context.newPage()
+  const serverPage = await serverDrawnPage(browser, page)
 
   await serverPage.goto('/profile')
 
@@ -103,7 +103,6 @@ test('profile security settings reserve their content before hydration', async (
   await expect(methods.getByLabel('Loading sign-in methods')).toBeVisible()
   await expect(methods.getByText('Password', { exact: true })).toHaveCount(0)
   await screenshot(serverPage, 'profile-loading-state.png', { fullPage: true })
-  await context.close()
 })
 
 test('profile lists sign-in methods and two-factor together without a notifications section', async ({ page }) => {
@@ -300,10 +299,8 @@ test('friends use the profile picture shown elsewhere', async ({ browser }) => {
 })
 
 test('a one-time link connects a new player after they create an account and accept', async ({ browser }) => {
-  const inviterContext = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] })
-  const recipientContext = await browser.newContext()
-  const inviter = await inviterContext.newPage()
-  const recipient = await recipientContext.newPage()
+  const inviter = await (await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] })).newPage()
+  const recipient = await (await browser.newContext()).newPage()
   const inviterName = uniqueName('Inviter')
   const recipientName = uniqueName('Recipient')
 
@@ -340,9 +337,6 @@ test('a one-time link connects a new player after they create an account and acc
   await expect(inviter.locator('section').filter({ hasText: 'Friends' }).filter({ hasText: recipientName })).toBeVisible()
   await recipient.goto(inviteUrl)
   await expect(recipient.getByRole('heading', { name: 'This invite link no longer works' })).toBeVisible()
-
-  await inviterContext.close()
-  await recipientContext.close()
 })
 
 test('a player can reject an incoming friend request', async ({ browser }) => {

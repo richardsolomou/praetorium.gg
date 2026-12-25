@@ -6,7 +6,10 @@ type Lines = VsProfilesIndex['lines'][string]
 type UnitStats = NonNullable<CustomUnit['units']>[string]
 type WeaponStats = NonNullable<CustomUnit['weapons']>[string]
 
-/** Each stat as a VS Data line prints it (`vsProfilesIndex`), so every reader takes a changed value as it takes VS Data's. */
+/**
+ * As a VS Data line prints each stat (`vsProfilesIndex`), so every reader takes a changed value as
+ * it takes VS Data's.
+ */
 const unitValues = (stats: UnitStats): VsStatValues => ({
   ...(stats.movement === undefined ? {} : { movement: `${stats.movement}"` }),
   ...(stats.toughness === undefined ? {} : { toughness: String(stats.toughness) }),
@@ -16,7 +19,8 @@ const unitValues = (stats: UnitStats): VsStatValues => ({
   ...(stats.objectiveControl === undefined ? {} : { 'objective-control': String(stats.objectiveControl) }),
 })
 
-// VS Data prints a weapon's skill under both kinds (`vsWeaponValues`), so a changed one replaces both.
+// VS Data prints a weapon's skill under both kinds (`vsWeaponValues`), so a changed one replaces
+// both.
 const weaponValues = (stats: WeaponStats, melee: boolean): VsStatValues => ({
   ...(stats.range === undefined || melee ? {} : { range: `${stats.range}"` }),
   ...(stats.attacks === undefined ? {} : { attacks: stats.attacks }),
@@ -37,7 +41,8 @@ function customised(lines: Lines, custom: CustomUnit): Lines | null {
     unit: lines.unit.map((line) => {
       const stats = Object.hasOwn(units, line.id) ? units[line.id]! : undefined
       if (!stats) return line
-      // The invulnerable save set is the line's only one, held against every attack; null takes away every save it prints.
+      // The invulnerable save set is the line's only one, held against every attack; null takes
+      // away every save it prints.
       const saves = stats.invulnerable === undefined ? line.saves : stats.invulnerable === null ? [] : [{ roll: stats.invulnerable }]
       return { ...line, values: { ...line.values, ...unitValues(stats) }, saves }
     }),
@@ -47,17 +52,15 @@ function customised(lines: Lines, custom: CustomUnit): Lines | null {
   }
 }
 
-/** The lines of `lines`, by VS Data ID, whose invulnerable save `custom` sets or takes away (`Datasheet.customSaves`). */
+/** By VS Data ID (`Datasheet.customSaves`). */
 export const customSaveLines = (custom: CustomUnit | undefined, lines: readonly { id: string }[]) =>
   lines.flatMap(({ id }) => (custom?.units && Object.hasOwn(custom.units, id) && custom.units[id]!.invulnerable !== undefined ? [id] : []))
 
 const customIndexes = new WeakMap<VsProfilesIndex, WeakMap<CustomUnit, VsProfilesIndex>>()
 
 /**
- * `index` with a custom unit's stat changes in place of the values VS Data prints on the lines they name, the one place
- * a card, a battle and the simulator take them from, so wargear and rules still change them on top. Each change names
- * its line by VS Data ID; one naming a line the index no longer holds changes nothing. The index itself where the pick
- * changes no stats.
+ * The one place a card, a battle and the simulator take a custom unit's stats from, so wargear and
+ * rules still change them on top; a change naming a line the index no longer holds does nothing.
  */
 export function withCustomLines(index: VsProfilesIndex | undefined, custom: CustomUnit | undefined): VsProfilesIndex | undefined {
   if (!index || !custom || !isCustomPick({ custom: { units: custom.units, weapons: custom.weapons } })) return index

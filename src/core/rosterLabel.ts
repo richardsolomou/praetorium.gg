@@ -1,20 +1,17 @@
-/** Derive automatic list names from their current detachment, size, and notable units. */
-
 import { ROSTER_NAME_MAX_LENGTH } from './battleFormat'
 
 export type LabelUnit = {
   name: string
   points: number
-  /** Whether this pick carries the Warlord toggle. */
   warlord?: boolean
 }
 
 type LabelInput = {
-  /** The faction as the interface names it, used only when no detachment is picked yet. */
+  /** Used only when no detachment is picked yet. */
   factionName?: string
   detachmentNames?: readonly string[]
   limit: number
-  /** The priced units, in roster order. Absent while a library row waits for its totals. */
+  /** In roster order; absent while a library row waits for its totals. */
   units?: readonly LabelUnit[]
 }
 
@@ -23,7 +20,7 @@ const ARTICLES = new Set(['the', 'a', 'an'])
 
 const EDGE_PUNCTUATION = /^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu
 
-/** Shorten descriptive character names, but keep names such as “The Silent King” intact after removing the article. */
+/** Names such as “The Silent King” stay whole after their article goes. */
 function keyword(name: string): string {
   const words = name
     .split(/\s+/)
@@ -36,10 +33,8 @@ function keyword(name: string): string {
 }
 
 /**
- * The detachments as a player writes them down: initials, run together.
- *
- * "Hypercrypt Legion" is HL and a Cursed Legion beside a Skyshroud Spearhead is
- * CLSS. One initial says nothing, so a single-word detachment keeps its word.
+ * "Hypercrypt Legion" is HL and a Cursed Legion beside a Skyshroud Spearhead CLSS; one initial says nothing, so a
+ * single-word detachment keeps its word.
  */
 function detachmentShorthand(names: readonly string[]): string {
   const initials = names
@@ -51,16 +46,9 @@ function detachmentShorthand(names: readonly string[]): string {
   return initials.length > 1 ? initials : names.join(' ')
 }
 
-/** Thousands read as 1K and 2K; anything else, including King of the Colosseum's 600, reads as itself. */
 const sizeShorthand = (limit: number) => (limit >= 1000 && limit % 1000 === 0 ? `${limit / 1000}K` : String(limit))
 
-/**
- * The models the list is built around: its centrepiece and whoever is leading it.
- *
- * The most expensive unit is what the list spent its points on, and the Warlord is
- * what it is trying to do with them. When they are the same model there is one name
- * to say, and saying it once is the honest answer rather than reaching for a third.
- */
+/** The most expensive unit and the Warlord, said once when they are the same model. */
 function noteworthy(units: readonly LabelUnit[]): string[] {
   const priciest = units.reduce<LabelUnit | undefined>((best, unit) => (unit.points > (best?.points ?? -1) ? unit : best), undefined)
   const warlord = units.find((unit) => unit.warlord)
@@ -72,12 +60,7 @@ function noteworthy(units: readonly LabelUnit[]): string[] {
   return named
 }
 
-/**
- * The label, at most `ROSTER_NAME_MAX_LENGTH` long.
- *
- * A list too long to say in full loses its second model before it loses letters, so
- * what survives is still a whole word rather than a truncated one.
- */
+/** A list too long to say drops its second model before it loses letters. */
 export function rosterLabel({ factionName, detachmentNames = [], limit, units = [] }: LabelInput): string {
   const head = [detachmentNames.length ? detachmentShorthand(detachmentNames) : factionName?.trim(), sizeShorthand(limit)]
     .filter(Boolean)

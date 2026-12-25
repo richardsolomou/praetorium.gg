@@ -38,21 +38,17 @@ export type CombatMatchupChoices = {
   /** Defence-group labels the player moved earlier in the allocation order. */
   allocation: readonly string[]
 }
-/** A matchup that leaves every weapon in. */
 export const noExclusions = (): Record<CombatPhase, string[]> => ({ ranged: [], melee: [] })
 export type CombatRequest = Record<CombatPhase, CombatInput | null> & {
   sequenceError?: string
   /** The melee attacks once shooting destroys members whose defences the rest of the unit shared. */
   meleeAfterLosses?: CombatAfterLosses[]
   /**
-   * The phases shooting carries into melee, where a rule used in one phase of the battle (`usedIn`) holds in that phase
-   * alone; else `ranged`, `melee` and `meleeAfterLosses` as each phase alone resolves them.
+   * The phases shooting carries into melee, only where a rule is used in one phase of the battle (`usedIn`) and so holds in that phase
+   * alone.
    */
   sequence?: { ranged: CombatInput; melee: CombatInput; meleeAfterLosses?: CombatAfterLosses[] }
-  /**
-   * Several attackers' attacks on one defender in order, each against what the earlier ones leave, as
-   * `calculateCombatSteps` takes them (`focusFireSteps`). Such a request is answered with them alone.
-   */
+  /** Several attackers' attacks on one defender in order (`focusFireSteps`); such a request is answered with them alone. */
   steps?: { inputs: CombatInput[]; afterLosses: (CombatAfterLosses[] | undefined)[] }
   /** Answers each phase alone with what every weapon does in it (`CombatResult.breakdown`). */
   breakdown?: boolean
@@ -63,10 +59,6 @@ export type CombatAnswer = Record<CombatPhase, CombatPhaseAnswer> & {
   steps?: ReturnType<typeof calculateCombatSteps>
 }
 
-/**
- * How one unit's attacks meet another: the defender's allocation order, both units' rule options, and the
- * calculation each phase makes once a set of situational adjustments is layered over them.
- */
 export function combatMatchup(attacker: CombatantSnapshot | null, defender: CombatantSnapshot | null, choices: CombatMatchupChoices) {
   const { matchup, afterLosses, afterLossesIn } = phasesWithLosses(attacker, defender, choices)
   // A rule used in one phase of the battle, as a once-per-battle save, holds in that phase alone once shooting leads into melee.
@@ -80,7 +72,6 @@ export function combatMatchup(attacker: CombatantSnapshot | null, defender: Comb
     const meleeAfterLosses = sequenced.afterLossesIn('melee', adjustments)
     return { ranged, melee, ...(meleeAfterLosses.length ? { meleeAfterLosses } : {}) }
   }
-  /** Both phases, with the melee attacks for each set of members shooting can destroy first. */
   const request = (adjustments: CombatAdjustments): CombatRequest => {
     const meleeAfterLosses = afterLossesIn('melee', adjustments)
     const sequence = sequenceIn(adjustments)
@@ -95,7 +86,7 @@ export function combatMatchup(attacker: CombatantSnapshot | null, defender: Comb
   return {
     ...matchup,
     afterLosses,
-    /** The matchup as a shoot-then-fight sequence applies its rules (`ruleInSequence`), where a rule is used in one phase. */
+    /** As a shoot-then-fight sequence applies its rules (`ruleInSequence`), where one is used in one phase. */
     sequenced: sequenced && { ...sequenced.matchup, afterLosses: sequenced.afterLosses },
     request,
   }
@@ -103,10 +94,7 @@ export function combatMatchup(attacker: CombatantSnapshot | null, defender: Comb
 
 type MatchupSides = ReturnType<typeof phaseMatchup> & { afterLosses: { units: string[]; matchup: ReturnType<typeof phaseMatchup> }[] }
 
-/**
- * The matchup's sides as a loadout search scores them against the defender's `keywords`, with the sides of the
- * sequence (`sequenced`) for a combined search where a rule is used in one phase.
- */
+/** `keywords` are the defender's. */
 export function loadoutSides(
   matchup: ReturnType<typeof combatMatchup>,
   keywords: readonly string[],
@@ -125,7 +113,7 @@ export function loadoutSides(
   return { ...sides(matchup), ...(matchup.sequenced ? { sequence: sides(matchup.sequenced) } : {}) }
 }
 
-/** A matchup's phases, with the defender once each set of its members an earlier phase can destroy is gone. */
+/** Adds the defender once each set of its members an earlier phase can destroy is gone. */
 function phasesWithLosses(attacker: CombatantSnapshot | null, defender: CombatantSnapshot | null, choices: CombatMatchupChoices) {
   const matchup = phaseMatchup(attacker, defender, choices)
   const afterLosses = defender
@@ -142,22 +130,18 @@ function phasesWithLosses(attacker: CombatantSnapshot | null, defender: Combatan
   return { matchup, afterLosses, afterLossesIn }
 }
 
-/** One attacker of a focus fire: the phase it attacks in, its situational adjustments and its weapon choices. */
 export type FocusFireAttack = {
   attacker: CombatantSnapshot
   phase: CombatPhase
   adjustments: CombatAdjustments
   preferences: Readonly<Record<string, string>>
-  /** Weapons left out of each phase; every weapon attacks without it. */
+  /** Every weapon attacks without it. */
   excluded?: Readonly<Record<CombatPhase, readonly string[]>>
 }
 
 /**
- * Each attacker's attacks on one defender as a sequence resolves them in order: every step's matchup, its calculation, and
- * its attacks once earlier steps destroy members whose defences the rest of the defender shared. Rules apply as a
- * shoot-then-fight sequence applies them (`ruleInSequence`), so a rule used in one phase of the battle holds in every
- * step of that phase alone. A `steps` request resolves the inputs in order. `allocation` is the defender's, as a
- * matchup's choices hold it, so every step meets its groups in one order.
+ * Rules apply as a sequence applies them (`ruleInSequence`), so one used in one phase holds in every step of that phase alone;
+ * `allocation` is the defender's, so every step meets its groups in one order.
  */
 export function focusFireSteps(defender: CombatantSnapshot, attacks: readonly FocusFireAttack[], allocation: readonly string[] = []) {
   const target = inSequence(defender)
@@ -171,7 +155,6 @@ export function focusFireSteps(defender: CombatantSnapshot, attacks: readonly Fo
 const usedInOnePhase = (unit: CombatMember | null) =>
   Boolean(unit && [unit, ...(unit.companions ?? [])].some((member) => member.rules?.some((rule) => rule.usedIn)))
 
-/** A unit with each rule used in one phase (`usedIn`) as the sequence applies it (`ruleInSequence`). */
 export function inSequence(unit: CombatantSnapshot | null): CombatantSnapshot | null {
   if (!unit) return null
   return {
@@ -181,29 +164,21 @@ export function inSequence(unit: CombatantSnapshot | null): CombatantSnapshot | 
   }
 }
 
-/** Whether a choice picks which weapon or weapon profile attacks, rather than how the unit shoots or what it has already spent. */
+/** Rather than how the unit shoots or what it has already spent. */
 export const weaponChoice = (key: string) => key !== SHOOTING_TYPE_KEY && !/:(?:group|one-shot)$/.test(key)
 
-/** The weapon a melee model fights with, from `combatPlan`, under its member's `attachedProfilePrefix` in an attached unit. */
+/** The weapon a melee model fights with, from `combatPlan`, under its member's `attachedProfilePrefix`. */
 const FOUGHT_WITH = /^(?:attached:\d+:)?melee:\d+:weapon$/
-/** The `attachedProfilePrefix` a choice's key carries, or none for the unit leading the attached group. */
+/** Empty for the unit leading the attached group. */
 const memberOf = (key: string) => /^attached:\d+:/.exec(key)?.[0] ?? ''
 
 /** Open choices making up to this many combinations are settled together, every combination scored. */
 export const JOINT_COMBINATIONS = 16
 
 /**
- * The given weapon choices, with each one left open set to the option that does most against the defender, and each
- * phase's weapons in the order that does most. A phase's open choices are settled together while they make up to
- * `JOINT_COMBINATIONS` combinations, each choice taken as the others reveal it, so the best score never depends on the
- * order the unit offers them; a tie keeps the combination the unit offers first. More are settled one at a time in that
- * order with the rest at their defaults, so a unit whose choices interact may not get its best combination, though a
- * weapon's mode is also scored as the weapon its model fights with. Each combination or option is scored in its best
- * order of up to three weapons, else in the order of their characteristics (`combatAttacks`). Up to three weapons then
- * attack in the best of every order; more are placed one at a time in that order, each where it does most among those
- * already placed, which may miss the best order but never depends on the order the unit lists them in. A tie keeps the
- * option the unit lists first: never one by name or ID, which differ between a unit's catalogue and VS Data builds. The
- * order is always the search's own: one among the given choices is dropped.
+ * Sets each open choice to the option that does most and each phase's weapons in the order that does most: exhaustively up to
+ * `JOINT_COMBINATIONS` and `EXHAUSTIVE_SEQUENCE`, else one at a time, which may miss the best. Ties keep the unit's listed order, never a
+ * name or ID, which differ between catalogue and VS Data builds, and a given attack order is dropped.
  */
 export async function strongestWeaponPreferences(
   attacker: CombatantSnapshot | null,
@@ -221,7 +196,6 @@ export async function strongestWeaponPreferences(
     candidate,
     matchup: phaseMatchup(attacker, defender, { ...choices, preferences: { ...preferences, ...candidate } }),
   })
-  /** The candidate, then in every other order of up to `EXHAUSTIVE_SEQUENCE` weapons it attacks with in the phase. */
   const inEveryOrder = (phase: CombatPhase, candidate: Record<string, string>, first = trial(candidate)): Group => {
     const keys = first.matchup.attacks?.[phase].sequence ?? []
     const orders = keys.length <= EXHAUSTIVE_SEQUENCE ? permutations(keys).slice(1) : []
@@ -236,10 +210,8 @@ export async function strongestWeaponPreferences(
     return new Map(asked.map(({ entry }, at) => [entry, answers[at]?.[phase]?.result]))
   }
   /**
-   * Keeps the trial that does most in the phase, the first of those tied for it. A group's other trials run only once
-   * its first resolves: they attack with the same weapons, so one too large to calculate is too large in every order.
-   * Trials that differ only in their order compare by `compareOrders`; those choosing between options by
-   * `compareOutcomes` alone, so a tie still keeps the option listed first.
+   * Keeps the first of the trials tied for the most. A group's other trials run only once its first resolves, since the same weapons too
+   * large to calculate once are too large in every order; only trials that differ in order alone compare by `compareOrders`.
    */
   const strongest = async (
     phase: CombatPhase,
@@ -265,10 +237,8 @@ export async function strongestWeaponPreferences(
     return best.entry.candidate
   }
   /**
-   * A weapon's mode is also what a model fights with: `melee:<at>:weapon` offers the mode chosen, and a weapon no model
-   * fights with shows no choice of mode. Beside the other choice's default, a mode would tie with its others or never be
-   * scored, so a mode is also scored as the weapon fought with, and a weapon fought with in each of its other modes. A
-   * choice already settled to an option it still offers is left alone.
+   * A mode ties with its others unless its model fights with that weapon, so each is also scored as the weapon fought with, leaving alone
+   * a settled choice that still offers its option.
    */
   const linked = (phase: CombatPhase, key: string, value: string, scored: typeof matchup) =>
     (scored.plans[phase]?.choices ?? [])
@@ -290,15 +260,13 @@ export async function strongestWeaponPreferences(
           .filter((option) => option.value !== value)
           .map((option) => ({ [key]: option.value, [choice.key]: option.value }))
       })
-  /** The first weapon choice of the phase that is still open, beside those the candidate takes. */
   const openIn = (phase: CombatPhase, scored: typeof matchup, candidate: Record<string, string> = {}) =>
     scored.plans[phase]?.choices.find(
       (choice) => !settled.has(choice.key) && !(choice.key in candidate) && choice.options.length > 1 && weaponChoice(choice.key),
     )
   /**
-   * The candidate with the choice taken. When it is a weapon's mode, the carrier fighting with that weapon keeps
-   * fighting with it, in the mode taken: `melee:<at>:weapon` offers a weapon by the profile of its mode. Another carrier
-   * offering the same profiles keeps its own pick, so models can split the weapons they share.
+   * The carrier fighting with a weapon whose mode is taken keeps fighting with it in that mode, while another carrier offering the same
+   * profiles keeps its own pick, so models can split the weapons they share.
    */
   const withMode = (candidate: Record<string, string>, choice: CombatWeaponChoice, value: string) => {
     const taken = { ...candidate, [choice.key]: value }
@@ -311,8 +279,8 @@ export async function strongestWeaponPreferences(
     return taken
   }
   /**
-   * Every combination of the phase's open choices, each choice taken as the options before it reveal it, such as a
-   * weapon's mode once a model fights with it; null past `JOINT_COMBINATIONS`.
+   * Each choice is taken as the options before it reveal it, such as a weapon's mode once a model fights with it; null past
+   * `JOINT_COMBINATIONS`.
    */
   const everyCombination = (phase: CombatPhase) => {
     const found: Trial[] = []
@@ -368,8 +336,8 @@ export async function strongestWeaponPreferences(
 }
 
 /**
- * The defender without the rules each set of its members shared, for every set an earlier phase can destroy while
- * another member survives. Members that share a name stay out: `combatUnitSequenceError` refuses their shared defences.
+ * For every set of members an earlier phase can destroy while another survives; those that share a name stay out, as
+ * `combatUnitSequenceError` refuses their shared defences.
  */
 function sharedDefenceLosses(defender: CombatantSnapshot, groups: readonly CombatTargetGroup[] | undefined) {
   if (!defender.companions?.length || !groups) return []
@@ -399,11 +367,8 @@ function sharedDefenceLosses(defender: CombatantSnapshot, groups: readonly Comba
   })
 }
 
-function phaseMatchup(
-  attacker: CombatantSnapshot | null,
-  defender: CombatantSnapshot | null,
-  { preferences, excluded, allocation }: CombatMatchupChoices,
-) {
+/** The defender's groups in the order attacks are allocated to them: Characters last, a wounded group first, then as the player chose. */
+function targetInOrder(defender: CombatantSnapshot | null, allocation: CombatMatchupChoices['allocation']) {
   const built = defender ? combatUnitTarget(defender) : null
   const position = (label: string) => (allocation.includes(label) ? allocation.indexOf(label) : allocation.length)
   const priority = (index: number) => {
@@ -427,6 +392,24 @@ function phaseMatchup(
           },
         }
       : built
+  return { order, labels, target }
+}
+
+const withExtraFeelNoPain = (defences: CombatInput['target'], extra: number | null) => ({
+  ...defences,
+  feelNoPain: extra && (!defences.feelNoPain || extra < defences.feelNoPain) ? extra : defences.feelNoPain,
+  groups: defences.groups.map((group) => ({
+    ...group,
+    ...(extra && group.feelNoPain !== undefined ? { feelNoPain: Math.min(group.feelNoPain ?? 7, extra) } : {}),
+  })),
+})
+
+function phaseMatchup(
+  attacker: CombatantSnapshot | null,
+  defender: CombatantSnapshot | null,
+  { preferences, excluded, allocation }: CombatMatchupChoices,
+) {
+  const { order, labels, target } = targetInOrder(defender, allocation)
   const attackRules = attacker?.rules ?? []
   const defenceRules = defender?.rules ?? []
   const attackerKeywords = attacker ? combatUnitKeywords(attacker) : []
@@ -440,17 +423,6 @@ function phaseMatchup(
   const ruleDefences = { ranged: unitDefences('ranged'), melee: unitDefences('melee') }
   const defencesIn = (phase: CombatPhase, adjustments: CombatAdjustments) =>
     ruleDefences[phase] ? adjustCombatTarget(ruleDefences[phase], adjustments.target ?? {}) : null
-  const withExtraFeelNoPain = (defences: CombatInput['target'], adjustments: CombatAdjustments) => {
-    const extra = adjustments.feelNoPain ?? null
-    return {
-      ...defences,
-      feelNoPain: extra && (!defences.feelNoPain || extra < defences.feelNoPain) ? extra : defences.feelNoPain,
-      groups: defences.groups.map((group) => ({
-        ...group,
-        ...(extra && group.feelNoPain !== undefined ? { feelNoPain: Math.min(group.feelNoPain ?? 7, extra) } : {}),
-      })),
-    }
-  }
   // Attached members scope their options to their own weapons, except single-die re-rolls, which the whole unit shares.
   const targetKeywords = defender ? combatUnitKeywords(defender) : []
   // An effect only some models' weapons take is no option of the whole unit's.
@@ -492,8 +464,8 @@ function phaseMatchup(
     const specific = adjustments[phase] ?? {}
     const extra = combineAttackAdjustments(shared, specific)
     const better = (field: 'hitReroll' | 'woundReroll') => bestReroll(base[field], extra[field])
-    // A save is the defender's roll, so its Command Re-roll is the defender's own and stacks with the attacker's.
-    // Settings saved before it moved hold it among the attacker's choices.
+    // A save's Command Re-roll is the defender's own and stacks with the attacker's; settings saved before it moved hold it among the
+    // attacker's choices.
     const attackerReroll = extra.commandReroll === 'save' ? undefined : extra.commandReroll
     const singleRerolls = [
       ...(base.singleRerolls ?? []),
@@ -539,7 +511,7 @@ function phaseMatchup(
     const defences = defencesIn(phase, adjustments)
     if (!attacks || attacker?.allocationRequired || attacker?.companions?.some((member) => member.allocationRequired) || !defences)
       return null
-    const phaseTarget = withExtraFeelNoPain(defences, adjustments)
+    const phaseTarget = withExtraFeelNoPain(defences, adjustments.feelNoPain ?? null)
     const resolvedOptions = options(phase, adjustments)
     return (
       combatAttackInput(attacks[phase], phaseTarget, resolvedOptions, weaponAdjustment(phase, adjustments)) ??
@@ -548,7 +520,7 @@ function phaseMatchup(
         : null)
     )
   }
-  /** The dice result each attacking profile needs, with and without the -1 a shooting type costs it. */
+  /** With and without the -1 a shooting type costs it. */
   const hitRolls = (phase: CombatPhase, adjustments: CombatAdjustments) => {
     const input = scenario(phase, adjustments)
     const profileIds = attacks?.[phase].base?.profileIds ?? []
@@ -562,7 +534,6 @@ function phaseMatchup(
       ]),
     )
   }
-  /** Each weapon of a phase's scenario by its place there: its name, how many attack, and the attached unit's member carrying it. */
   const weaponNames = (phase: CombatPhase) => {
     const attack = attacks?.[phase]
     const members = attacker ? [attacker, ...(attacker.companions ?? [])] : []
@@ -576,7 +547,7 @@ function phaseMatchup(
     const defences = defencesIn(phase, adjustments)
     return defences
       ? {
-          target: withExtraFeelNoPain(defences, adjustments),
+          target: withExtraFeelNoPain(defences, adjustments.feelNoPain ?? null),
           options: options(phase, adjustments),
           adjustment: weaponAdjustment(phase, adjustments),
         }
@@ -601,10 +572,7 @@ function phaseMatchup(
   }
 }
 
-/**
- * The options as Snap Shooting takes them, without those that change a Hit roll it makes on its own terms, so one that does
- * nothing leaves the calculation as it was and is told apart as such.
- */
+/** Drops the options that change a Hit roll Snap Shooting makes on its own terms, so one that does nothing is told apart. */
 function asSnapShooting({ commandReroll, singleRerolls, ...options }: CombatOptions, hitsOn: number): CombatOptions {
   const rerolls = singleRerolls?.filter((kind) => kind !== 'hit') ?? []
   return {

@@ -28,9 +28,7 @@ import { RosterLoanDialog } from './RosterLoanDialog'
 import { EnhancementText } from './PatrolRules'
 import { usePatrolRulesRead } from './usePatrolRulesRead'
 
-/**
- * A Combat Patrol: a fixed force, so its units open filled in and locked, and only its Enhancement is the player's to change.
- */
+/** A Combat Patrol is a fixed force: only its Enhancement is the player's to change. */
 export function PatrolRoster({
   prep,
   initial,

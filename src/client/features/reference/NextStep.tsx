@@ -2,10 +2,6 @@ import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { meQuery } from '../../queries'
 
-/**
- * The offer at the end of a reference page, for a reader who has read to the bottom: one action, and maybe a few
- * other places to go next. A visitor is told the action needs no account.
- */
 export function NextStep({
   title,
   description,

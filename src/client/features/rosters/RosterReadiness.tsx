@@ -54,14 +54,12 @@ export function RosterReadiness({
   const toWish = unwished.reduce((sum, row) => sum + row.short - row.wanted, 0)
   const nameOf = (entryId: string) => sheets.data?.get(entryId)?.name
   return (
-    // On a phone its rules run to the screen's edges with its text kept on the gutter, and the last shelf's rule, which
-    // reaches them too, is its top rule rather than a second one a few pixels below.
+    // On a phone the last shelf's rule reaches the screen's edges too and serves as this section's top rule, so it draws no second one.
     <Collapsible
       render={<section aria-label="Your collection" data-roster-readiness />}
       className="phone-bleed border-t border-edge bleed-px-0 pt-1.5 max-sm:border-t-0"
     >
-      {/* The whole row opens the section, since players tap the heading or the summary as often as the chevron. Its visible
-          text names the button, so the summary is read with it. */}
+      {/* The whole row opens the section, and its visible text names the button, so the summary is read with it. */}
       <h2 className={list ? 'eyebrow text-dim' : 'rubric'}>
         <CollapsibleTrigger className={`group flex w-full items-center gap-1 text-left hover:text-bone ${list ? 'py-0.5' : 'py-1.5'}`}>
           {/* The chevron keeps the footprint of the icon button it used to sit in, so the row lines up as before. */}
@@ -112,7 +110,6 @@ export function RosterReadiness({
   )
 }
 
-/** The bar's legend under it names every step left, so the summary only says how far the painting has got. */
 function summary(readiness: Readiness) {
   if (!readiness.short && !readiness.toBuild && !readiness.toPaint) return 'Ready to field'
   return `${readiness.painted} of ${countLabel(readiness.needed, 'model')} painted`
@@ -147,13 +144,14 @@ function Chip({ className, children }: { className: string; children: string }) 
   return <span className={`border px-1.5 py-0.5 text-xs whitespace-nowrap ${className}`}>{children}</span>
 }
 
-/** One line a datasheet: its name and the steps it has left, with the counts behind them a tap away. */
 function ReadinessRow({ row, nameOf }: { row: Row; nameOf: (entryId: string) => string | undefined }) {
   const steps = STEPS.filter((step) => row[step.key])
   return (
     <Collapsible render={<li data-readiness-unit={row.name} />}>
-      {/* The name keeps a readable width and the chips drop below it instead, so a long name with three steps never breaks
-          into a column of syllables on a narrow phone. */}
+      {/*
+       * The name keeps a readable width and the chips drop below it, so a long name never breaks into a column of
+       * syllables on a phone.
+       */}
       <CollapsibleTrigger className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 bleed-px-3 py-2 text-left text-sm hover:bg-raised">
         <DisclosureChevron className="-ml-1" />
         <span className="min-w-32 flex-1 font-semibold break-words text-bone">

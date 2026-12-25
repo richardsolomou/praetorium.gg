@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from './test'
-import { addUnit, playerPanel, practiceBattle, retryUntilVisible, seededRoster, signUp, startBattle, uniqueName } from './account'
+import { addUnit, openFieldedUnit, practiceBattle, retryUntilVisible, seededRoster, signUp, startBattle, uniqueName } from './account'
 
 const coldFervour = (datasheet: Locator) =>
   datasheet.getByRole('group', { name: 'Switches', exact: true }).getByRole('button', { name: 'Cold Fervour', exact: true })
@@ -48,14 +48,7 @@ test('an army-wide switch follows across units and survives a reload', async ({ 
   const army = page.locator('[data-army-roster]')
   const battleLoadout = army.locator('[data-army-loadout]')
   const inBattle = async (unit: string) => {
-    await retryUntilVisible(army, () =>
-      playerPanel(page, 0)
-        .getByRole('button', { name: `Units: ${roster}`, exact: true })
-        .click(),
-    )
-    const select = army.locator(`[data-army-list] [data-unit="${unit}"] button[aria-pressed]`).first()
-    await select.click()
-    await expect(select).toHaveAttribute('aria-pressed', 'true')
+    await openFieldedUnit(page, roster, unit)
     await expect(battleLoadout.locator('[data-slot="unit-profile"]')).toBeVisible()
   }
   await inBattle('Immortals')

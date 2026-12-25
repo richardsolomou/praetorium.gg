@@ -7,10 +7,9 @@ export function slug(text: string) {
 
 export const PROBLEMS = 'Common problems'
 
-/** A heading of a doc; `problem` marks a symptom listed under Common problems. */
+/** `problem` marks a symptom listed under Common problems. */
 export type Heading = { depth: 2 | 3; text: string; id: string; problem: boolean }
 
-/** The `##` and `###` headings of a doc, outside code blocks, in reading order. */
 export function headings(markdown: string): Heading[] {
   let fenced = false
   let section = ''

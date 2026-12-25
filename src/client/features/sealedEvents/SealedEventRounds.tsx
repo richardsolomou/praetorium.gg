@@ -38,10 +38,7 @@ export function forfeited(pairing: Pick<Pairing, 'aId' | 'bId'>, entries: readon
   return entries.some((entry) => entry.dropped && (entry.userId === pairing.aId || entry.userId === pairing.bId))
 }
 
-/**
- * The rounds still to pair and whether the latest has every table finished, from the battles the page has loaded. At a
- * team tournament a round is its teams' meetings, and a meeting still choosing its pairings holds the round open too.
- */
+/** At a team tournament a round is its teams' meetings, and one still choosing its pairings holds the round open too. */
 export function swissProgress(
   sealedEvent: Pick<SealedEvent, 'pairings' | 'rounds' | 'entries' | 'teams' | 'squadMatches'>,
   battles: readonly TableBattle[],
@@ -58,10 +55,6 @@ export function swissProgress(
   return { round, rounds: sealedEvent.rounds ?? 0, current, open, choosing, complete: open.length === 0 && choosing.length === 0 }
 }
 
-/**
- * Swiss rounds, latest first: who sits at which table, how each battle stands, and the organizer's button to pair the
- * next round once every table has finished.
- */
 export function SealedEventRounds({
   sealedEvent,
   token,
@@ -78,10 +71,7 @@ export function SealedEventRounds({
   sealedEvent: SealedEvent
   token: string
   battles: readonly TableBattle[]
-  /**
-   * The results read: each team meeting's result so far, every table, and whether that read was partial, which the rounds
-   * export needs together. Absent while loading.
-   */
+  /** Absent while loading. */
   results?: { meetings: readonly SwissMatch[]; tables: readonly SwissTable[] | null; partial: boolean } | null
   viewerId: string | null
   isOrganizer: boolean
@@ -175,9 +165,8 @@ export function SealedEventRounds({
   // Offered only once results carrying every table have loaded; a server from before the export answers none.
   const exportable = !sample && results?.tables != null && results.tables.length + teamByes.length > 0
   /**
-   * The file from one fresh read of the results, which carries its tables, who sits at them and the teams' byes together:
-   * the page's results poll more slowly than its battles, so a table that just finished would otherwise go out as still in
-   * progress, and a second read could straddle a withdrawal. Names are told apart within that read, not the page's.
+   * One fresh read carries the tables, who sits at them and the byes together, as the page's results poll more slowly than
+   * its battles and a second read could straddle a withdrawal.
    */
   const roundsCsv = async () => {
     const read = await sealedEventResults({ data: { token, eventToken: sealedEvent.eventToken } })
@@ -459,7 +448,6 @@ function TableRow({
   )
 }
 
-/** An organizer's way to reopen a table's finished battle, whether or not they played it, so its players can correct the result. */
 function ReopenTable({ token, eventToken, battleToken, table }: { token: string; eventToken: string; battleToken: string; table: number }) {
   const refresh = useSealedEventRefresh(token)
   const [confirming, setConfirming] = useState(false)
@@ -509,7 +497,6 @@ function ReopenTable({ token, eventToken, battleToken, table }: { token: string;
   )
 }
 
-/** A finished table's score as a figure, the losing side faded; otherwise how far its battle has got. */
 function BattleState({ battle, aId, bId }: { battle: TableBattle | undefined; aId: string; bId: string }) {
   if (battle?.status !== 'finished')
     return <span className="shrink-0 text-sm font-semibold text-bone">{battle?.status === 'playing' ? 'Playing' : 'Setting up'}</span>

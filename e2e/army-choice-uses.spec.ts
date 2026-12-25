@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from './test'
-import { addUnit, desktopContext, playerPanel, retryUntilVisible, seededRoster, setupBattle, signUp, uniqueName } from './account'
+import { addUnit, desktopContext, openFieldedUnit, playerPanel, seededRoster, setupBattle, signUp, uniqueName } from './account'
 
 const ARMY = 'Combat Doctrines for the army'
 /** A unit's own pick on its datasheet, named by the rule that gives it, as "Strategic Acumen, this unit only". */
@@ -13,16 +13,7 @@ const chip = (row: Locator, group: string, option: string) =>
 
 /** Opens a unit's datasheet from the Space Marines' Units list, and returns its In battle region. */
 async function datasheet(page: Page, roster: string, unit: string) {
-  const army = page.locator('[data-army-roster]')
-  await retryUntilVisible(army, () =>
-    playerPanel(page, 0)
-      .getByRole('button', { name: `Units: ${roster}`, exact: true })
-      .click(),
-  )
-  const select = army.locator(`[data-army-list] [data-unit="${unit}"] button[aria-pressed]`).first()
-  await select.click()
-  await expect(select).toHaveAttribute('aria-pressed', 'true')
-  return army.locator('[data-army-loadout]').getByRole('region', { name: 'In battle' })
+  return (await openFieldedUnit(page, roster, unit)).getByRole('region', { name: 'In battle' })
 }
 /** The army's row on a datasheet; a unit's own pick sits in a group of its own, named for the unit. */
 const armyRow = (sheet: Locator) => sheet.getByRole('group', { name: 'Combat Doctrines', exact: true })

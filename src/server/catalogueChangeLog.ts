@@ -15,7 +15,6 @@ type Routes = {
 const key = (catalogueId: string, id: string) => `${catalogueId}\0${id}`
 const routesCache = new WeakMap<ServingCatalogue, Routes>()
 
-/** Where each faction, datasheet and detachment the current data holds is read. */
 function routesOf(canonical: ServingCatalogue): Routes {
   return remember(routesCache, canonical, () => {
     const routes: Routes = { factions: new Map(), datasheets: new Map(), detachments: new Map() }
@@ -58,12 +57,8 @@ function linkOf(routes: Routes, catalogueId: string, change: CatalogueChange): R
 }
 
 /**
- * An update as the index lists it, its changes grouped by the armies that share them and each
- * linked to the page that now describes it, through the first of those armies that has one.
- *
- * Linked against the data the instance holds today rather than the data the change came
- * from, so a link always leads somewhere: something since removed or renamed out of its
- * address is shown without one, never with a guess at where it went.
+ * Linked against the data the instance holds today, so a link always leads somewhere, and something since removed or
+ * renamed is shown without one.
  */
 export function indexedUpdate(entry: CatalogueHistoryEntry, canonical: ServingCatalogue | null): IndexedUpdate {
   const routes = canonical ? routesOf(canonical) : null
@@ -89,9 +84,8 @@ const listedHistoryCache = new WeakMap<readonly CatalogueHistoryEntry[], Catalog
 const isAddition = (change: CatalogueChange) => change.kind.endsWith('-added')
 
 /**
- * The history, oldest first, as the updates pages list it. Rules versions are recorded under
- * qualified IDs so saved lists on them match, but two of their rows say nothing new: a version's
- * first row lists everything it holds as added, and the default version repeats its army's row.
+ * A version's first row lists everything it holds as added and the default version repeats its army's row, so neither
+ * is listed.
  */
 export function listedHistory(history: readonly CatalogueHistoryEntry[]): CatalogueHistoryEntry[] {
   return remember(listedHistoryCache, history, () => {
@@ -115,11 +109,7 @@ export function listedHistory(history: readonly CatalogueHistoryEntry[]): Catalo
   })
 }
 
-/**
- * The history as one faction's page lists it: every update that reached a faction the current
- * data files under this slug, holding only that faction's changes. A change set is cut after
- * the last faction it kept, so only that faction carries the count of what went unlisted.
- */
+/** A change set is cut after the last faction it kept, so only that faction carries the count of what went unlisted. */
 export function factionHistory(history: readonly CatalogueHistoryEntry[], canonical: ServingCatalogue, slug: string) {
   const slugs = routesOf(canonical).factions
   return history.flatMap((entry): CatalogueHistoryEntry[] => {
@@ -130,7 +120,6 @@ export function factionHistory(history: readonly CatalogueHistoryEntry[], canoni
   })
 }
 
-/** The page a reference link opens. */
 export const referencePath = (link: ReferenceLink) => `/factions/${link.faction}/${link.kind}s/${link.slug}`
 
 /** How many of its own changes a reference page lists before pointing at its faction's updates. */
@@ -139,7 +128,6 @@ const REFERENCE_CHANGES = 10
 type ReferenceChange = { recordedAt: number; change: CatalogueChange }
 const referenceHistoriesCache = new WeakMap<readonly CatalogueHistoryEntry[], WeakMap<ServingCatalogue, Map<string, ReferenceChange[]>>>()
 
-/** Every datasheet and detachment page's recorded changes, newest first, by the page's path. */
 function referenceHistories(history: readonly CatalogueHistoryEntry[], canonical: ServingCatalogue) {
   return remember(
     remember(referenceHistoriesCache, history, () => new WeakMap()),
@@ -164,20 +152,14 @@ function referenceHistories(history: readonly CatalogueHistoryEntry[], canonical
   )
 }
 
-/**
- * The changes the history recorded to the one datasheet or detachment the current data files at
- * `path`, newest first, linked the same way the index links them.
- */
 export function referenceHistory(history: readonly CatalogueHistoryEntry[], canonical: ServingCatalogue, path: string) {
   return referenceHistories(history, canonical).get(path) ?? []
 }
 
-/** The newest changes one reference page lists. */
 export function recentReferenceChanges(history: readonly CatalogueHistoryEntry[], canonical: ServingCatalogue | null, link: ReferenceLink) {
   return canonical ? referenceHistory(history, canonical, referencePath(link)).slice(0, REFERENCE_CHANGES) : []
 }
 
-/** When the history last recorded a change to each datasheet and detachment page the current data can address. */
 export function referencesLastUpdated(history: readonly CatalogueHistoryEntry[], canonical: ServingCatalogue) {
   const routes = routesOf(canonical)
   const updated = new Map<string, number>()
@@ -193,7 +175,6 @@ export function referencesLastUpdated(history: readonly CatalogueHistoryEntry[],
   return updated
 }
 
-/** When each faction the current data can address last had an update recorded, by its slug. */
 export function factionsLastUpdated(history: readonly CatalogueHistoryEntry[], canonical: ServingCatalogue) {
   const slugs = routesOf(canonical).factions
   const updated = new Map<string, number>()

@@ -40,7 +40,7 @@ const battlebaseEvent = z.object({
 })
 const side = z.object({ type: text.nullish(), fixedSecondaryMissionIds: z.array(text).max(8).nullish() }).nullish()
 
-/** The part of a BattleBase battle an import reads; BattleBase's "me" is whoever created the battle. */
+/** Only what an import reads; BattleBase's "me" is whoever created the battle. */
 export const battlebaseBattleSchema = z.object({
   id: text,
   createdAt: z.iso.datetime(),
@@ -69,10 +69,9 @@ export const battlebaseBattleSchema = z.object({
 
 export type BattlebaseBattle = z.infer<typeof battlebaseBattleSchema>
 
-/** An army ready to field: the roster, and the unit each BattleBase unit id became, where the catalogue rebuilt it. */
+/** `units` maps each BattleBase unit id to the unit it became, where the catalogue rebuilt it. */
 export type ImportedArmy = { roster: Roster; units: Readonly<Record<string, string>> }
 
-/** The mission pack the battle was played from, as this app holds it, when it holds it. */
 export type ImportPack = {
   id: string
   secondaries: readonly { key: string; name: string }[]
@@ -93,7 +92,7 @@ type BattlebaseSkip = 'unfinished' | 'not-a-player' | 'test-opponent' | 'unreada
 
 export const battlebaseLimit = (battle: BattlebaseBattle) => BATTLEBASE_SIZES[battle.battleSetupJson.battleSizeId ?? ''] ?? null
 
-/** One side's army as BattleBase recorded it: `creator` is the side of the player who opened the battle. */
+/** `creator` is the side of the player who opened the battle. */
 export function battlebaseArmy(battle: BattlebaseBattle, creator: boolean) {
   const sides = battle.battleSetupJson.playersAndFactions
   return creator
@@ -105,13 +104,12 @@ export function battlebaseArmy(battle: BattlebaseBattle, creator: boolean) {
       }
 }
 
-/** BattleBase's pack id spells the year `2026-27`; this app's spells it `2026-2027`. */
+/** BattleBase spells the year `2026-27`; this app `2026-2027`. */
 export function battlebasePack(battle: BattlebaseBattle, packIds: readonly string[]) {
   const pack = battle.battleSetupJson.missionPackId?.replace(/^mission-pack-/, '')
   return packIds.find((id) => pack && id.replace(/-20(\d\d)$/, '-$1') === pack) ?? null
 }
 
-/** The order a turn plays its phases in, counted from the start of the battle. */
 const position = (round: number, secondTurn: boolean, phase: Phase) =>
   ((round - 1) * 2 + (secondTurn ? 1 : 0)) * PHASES.length + PHASES.indexOf(phase)
 
@@ -139,8 +137,8 @@ const STATUS_EVENTS: Record<string, 'achieved' | 'discarded' | 'returned'> = {
 const KEY_MAX = 64
 
 /**
- * A mission card BattleBase names by id, as in `secondary-mission-chapter-approved-2026-27-assassination`:
- * the pack's own card when the pack is held here, and otherwise one named from the id.
+ * From an id like `secondary-mission-chapter-approved-2026-27-assassination`: the pack's own card when held here, otherwise one named
+ * from the id.
  */
 function missionCard(id: string, pack: ImportPack | null, kind: 'secondaries' | 'primaries'): Secondary {
   const bare = id
@@ -152,8 +150,8 @@ function missionCard(id: string, pack: ImportPack | null, kind: 'secondaries' | 
 }
 
 /**
- * A stratagem BattleBase names by id, as in `stratagem-dark-angels-wrath-of-the-rock-armour-of-contempt`:
- * the longest stratagem name the id ends with, and the side's detachment it names, if any.
+ * From an id like `stratagem-dark-angels-wrath-of-the-rock-armour-of-contempt`: the longest stratagem name it ends with, and any
+ * detachment of the side it names.
  */
 function stratagemOf(id: string, cp: number, names: readonly string[], detachments: readonly string[]): Stratagem {
   const bare = `-${id.replace(/^stratagem-/, '')}`
@@ -171,13 +169,8 @@ function stratagemOf(id: string, cp: number, names: readonly string[], detachmen
 }
 
 /**
- * A finished BattleBase battle as the commands that replay it as a guided battle.
- *
- * Every phase, card, stratagem, score, command point and destroyed unit is replayed when it
- * happened, by the side it happened to, and checked by the same rules as a live command
- * apart from the table's own prompts (`importedCommandRefusal`). Where this app's rules
- * would read a play differently, the points still land as a correction, so every total is
- * BattleBase's.
+ * Replays a finished battle as guided commands under the live rules apart from the table's prompts (`importedCommandRefusal`); where
+ * these rules read a play differently the points land as a correction, so every total is BattleBase's.
  */
 export function battlebaseBattleImport(
   battle: BattlebaseBattle,
@@ -291,7 +284,7 @@ export function battlebaseBattleImport(
         : seats.guestId
   if (!push({ kind: 'begin-battle', firstPlayerId, ...(attackerId ? { attackerId } : {}) }, firstTurn.timestamp)) return 'unreadable'
 
-  /** Plays on to a later moment of the battle, never back to an earlier one. */
+  /** Never back to an earlier moment. */
   const reach = (round: number, playerId: PlayerId, phase: Phase, when: number) => {
     const target = position(round, playerId !== state.firstPlayerId, phase)
     while (state.status === 'playing' && state.activePlayerId && !state.completionPending) {
@@ -300,21 +293,18 @@ export function battlebaseBattleImport(
     }
     if (state.completionPending && round > BATTLE_ROUNDS) push({ kind: 'settle-opponent-turn' }, when)
   }
-  /** BattleBase's running command points for each side, which this side's are brought back to after every change. */
+  /** BattleBase's running command points, which each side is brought back to after every change. */
   const ledger = new Map<PlayerId, number>([
     [seats.userId, 0],
     [seats.guestId, 0],
   ])
-  /**
-   * A gain BattleBase recorded is a gain here too. Anything left over is the command phase's own
-   * point, which guided play grants by itself and BattleBase records as a gain, so it is corrected.
-   */
+  /** What is left over is the command phase's own point, which guided play grants by itself and BattleBase records as a gain. */
   const settleCp = (playerId: PlayerId, when: number) => {
     const owed = Math.max(ledger.get(playerId)!, 0) - seat(playerId).cp
     if (owed > 0 && !push({ kind: 'adjust-cp', delta: owed, ...onBehalf(playerId) }, when)) correct(playerId, 'cp', owed, when)
     if (owed < 0) correct(playerId, 'cp', owed, when)
   }
-  /** Pays what BattleBase charged, out of what this side held; BattleBase lets a side go below zero. */
+  /** BattleBase lets a side go below zero. */
   const spendCp = (playerId: PlayerId, value: number, stratagemId: string | undefined, when: number) => {
     settleCp(playerId, when)
     ledger.set(playerId, ledger.get(playerId)! - value)
@@ -325,7 +315,7 @@ export function battlebaseBattleImport(
     else if (cost) push({ kind: 'adjust-cp', delta: -cost, ...onBehalf(playerId) }, when)
     settleCp(playerId, when)
   }
-  /** Points scored by card where BattleBase names one, and by category otherwise; a negative score is a correction. */
+  /** By card where BattleBase names one, else by category; a negative score is a correction. */
   const score = (playerId: PlayerId, category: 'primary' | 'secondary', value: number, missionId: string | undefined, when: number) => {
     const key = category === 'secondary' && missionId ? missionCard(missionId, pack, 'secondaries').key : null
     const recorded =

@@ -44,7 +44,6 @@ type RosterHeaderProps = {
   nameId?: string
   onNameChange?: ChangeEventHandler<HTMLInputElement>
   maxLength?: number
-  /** What an unnamed list is called. Shown as the title itself where nobody can type. */
   placeholder?: string
   faction?: PresentedFaction | null
   /** Whether the faction names its reference page, which a frozen army's rules version took with it when it retired. */
@@ -58,9 +57,7 @@ type RosterHeaderProps = {
   modelCount?: number
   detachments?: readonly PresentedDetachment[]
   disposition?: string | null
-  /** Every card the list's detachments offer, shown while it names none of them. */
   dispositions?: readonly string[]
-  /** The format restrictions this list is not playing, named beside it wherever it is read. */
   waivers?: readonly FormatRule[]
   /** The controls that change the faction, detachments, disposition and size, in place of the facts and their links. */
   setupBar?: ReactNode
@@ -97,8 +94,7 @@ export function RosterHeader({
   const { ref: metaRef, style: metaStyle } = useScrollEdges<HTMLSpanElement>('x')
   const hasPoints = points !== null && points !== undefined
   const cards = (disposition ? [disposition] : dispositions).map((id) => ({ id, offered: factionDisposition(faction, id) }))
-  // A played list can hold a card no Detachment of its faction offers any more: the pack names it, and one the pack doesn't
-  // name either is left out, never shown by its ID.
+  // A played list can hold a disposition its faction no longer offers: the pack names it, and one the pack doesn't name either is left out.
   const unoffered = Boolean(faction || !factionLoading) && cards.some(({ offered }) => !offered)
   const { data: references } = useQuery({ ...gameReferencesQuery(), enabled: unoffered })
   const shownDispositions = cards.flatMap(({ id, offered }) => {
@@ -110,11 +106,7 @@ export function RosterHeader({
     <header className={ROSTER_MASTHEAD}>
       {/* The actions sit beside the name at every width, and the facts take the next line. */}
       <div className="flex min-w-0 flex-wrap items-center gap-x-2">
-        {/*
-         * A placeholder is not a value: it neither prints nor reads as a title. So the
-         * field only holds one where somebody can replace it, and every other reading
-         * of this list — a shared roster, a printed sheet — is given the words.
-         */}
+        {/* A placeholder neither prints nor reads as a title, so only a field somebody can fill holds one. */}
         <Input
           id={nameId}
           value={onNameChange ? name : name || placeholder || ''}

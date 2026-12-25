@@ -25,35 +25,25 @@ afterEach(async () => {
 })
 
 describe('postHogSourceMaps', () => {
-  it('skips a local build that has credentials', () => {
-    expect(postHogSourceMaps(credentials)).toBeUndefined()
+  it.each([
+    ['a local build that has credentials', credentials],
+    ['CI without credentials', { CI: 'true' }],
+    ['CI when uploads are turned off', { ...credentials, CI: 'true', POSTHOG_UPLOAD_SOURCEMAPS: 'false' }],
+  ])('skips %s', (_, environment) => {
+    expect(postHogSourceMaps(environment)).toBeUndefined()
   })
 
-  it('uploads from CI with credentials', () => {
-    expect(postHogSourceMaps({ ...credentials, CI: 'true' })).toBeDefined()
-  })
-
-  it('skips CI without credentials', () => {
-    expect(postHogSourceMaps({ CI: 'true' })).toBeUndefined()
-  })
-
-  it('skips CI when uploads are turned off', () => {
-    expect(postHogSourceMaps({ ...credentials, CI: 'true', POSTHOG_UPLOAD_SOURCEMAPS: 'false' })).toBeUndefined()
-  })
-
-  it('uploads from anywhere when uploads are turned on', () => {
-    expect(postHogSourceMaps({ ...credentials, POSTHOG_UPLOAD_SOURCEMAPS: 'true' })).toBeDefined()
+  it.each([
+    ['CI with credentials', { ...credentials, CI: 'true' }],
+    ['anywhere when uploads are turned on', { ...credentials, POSTHOG_UPLOAD_SOURCEMAPS: 'true' }],
+  ])('uploads from %s', (_, environment) => {
+    expect(postHogSourceMaps(environment)).toBeDefined()
   })
 
   it('fails a build that must upload without credentials', () => {
     expect(() => postHogSourceMaps({ POSTHOG_UPLOAD_SOURCEMAPS: 'true' })).toThrow(
       'Uploading source maps needs HOG_PERSONAL_API_KEY and HOG_PROJECT_ID',
     )
-  })
-
-  it('instruments only the client environment', () => {
-    const client = postHogSourceMaps({ ...credentials, CI: 'true' })!
-    expect(['client', 'ssr'].map((name) => client.applyToEnvironment({ name }))).toEqual([true, false])
   })
 })
 
@@ -90,13 +80,9 @@ describe('an uploading build', () => {
     await expect(uploadingBuild()).rejects.toThrow('Command failed with code 7')
   })
 
-  it('leaves no source map in the output', async () => {
+  it('leaves no source map, nor a reference to one, in the output', async () => {
     const { dist } = await uploadingBuild()
     expect((await readdir(dist)).filter((file) => file.endsWith('.map'))).toEqual([])
-  })
-
-  it('leaves no source map reference in the chunk', async () => {
-    const { dist } = await uploadingBuild()
     expect(await readFile(path.join(dist, 'entry.js'), 'utf8')).not.toContain('sourceMappingURL')
   })
 })

@@ -7,12 +7,9 @@ import { shelvesOf } from '../../../unitGroups'
 import { halvesTogether } from '../armyUnits'
 
 /**
- * The army as this step asks about it: the units it is played as, deep strike first.
- *
- * A character and the unit he joined arrive together, so they are one row, kept on the
- * shelf the joined unit sits on. Which section it belongs in is decided by what the
- * whole unit can do rather than by the character's own datasheet, because deep strike
- * asks that every model in the unit has the ability. The second half of a split unit follows its first.
+ * A character and the unit he joined arrive together, so they are one row whose section is decided by the
+ * whole unit, as deep strike asks that every model has the ability; a split unit's second half follows its
+ * first.
  */
 export function reserveSections(units: Army['units']) {
   const attached = halvesTogether(attachedUnitList(units), (unit) => unit.host)

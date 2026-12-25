@@ -11,12 +11,10 @@ export const KIT_LETTERS = ['AB', 'CD', 'EF', 'GH']
 const LETTERS_IN_NAME = new RegExp(`\\b(?:${KIT_LETTERS.join('|')})\\b`, 'g')
 
 /**
- * A VS Data layout's geometry in the board frame. A saved battle names an objective by its terrain key (an area's ID, or
- * `group-<group>` for a marker footprints share), so each VS Data objective ID keeps the key it is saved under: a
- * `group-…` ID becomes that group on every host, and any other names the one host it is saved against.
+ * A saved battle names an objective by its terrain key, so each VS Data objective ID keeps the key it is saved under: a
+ * `group-…` ID becomes that group on every host, and any other names its one host.
  */
 export function vsDataGeometry(record: VsDataLayout): TerrainGeometry {
-  // `placeLayout` reads only the board, the footprints, their outlines and their parts, which the record carries whole.
   const placed = placeLayout(record as Parameters<typeof placeLayout>[0])
   const hosts = groupBy(
     placed.areas.flatMap((area) => (area.objective ? [{ area: area.id, ...area.objective }] : [])),
@@ -32,8 +30,8 @@ export function vsDataGeometry(record: VsDataLayout): TerrainGeometry {
     if (owner?.area !== area.id) return null
     return { position: round(mean(shared.map((host) => host.at))), group: null }
   }
-  // A publisher's map prints each length to one footprint and draws its pair turned half round; VS Data marks the pair's
-  // length approximate, but it is the printed one, so both are drawn as the card's.
+  // VS Data marks the pair's length approximate, but a publisher's map prints it once and draws the pair turned half
+  // round, so both are drawn as the card's.
   const printed = (area: PlacedArea) => (area.measurements ?? []).map(({ from, to }): TerrainMeasurement => ({ from, to, printed: true }))
   return {
     board: placed.board,
@@ -49,7 +47,7 @@ export function vsDataGeometry(record: VsDataLayout): TerrainGeometry {
       ),
       objective: objectiveOf(area),
       group: area.group,
-      // The pieces the publisher's card measures keep its distances; every other piece gets the ones its position gives.
+      // Pieces the publisher's card measures keep its distances.
       measurements: area.measurements?.length
         ? printed(area)
         : placementMeasurements(area, record.areas[index]!.footprint.rotation, placed.board),
@@ -58,7 +56,6 @@ export function vsDataGeometry(record: VsDataLayout): TerrainGeometry {
   }
 }
 
-/** A deployment map's zones and attacker territory, coloured as every Praetorium deployment is. */
 export function vsDataZones(record: VsDataDeploymentMap) {
   return {
     zones: record.zones.map((zone) => ({
@@ -73,10 +70,9 @@ export function vsDataZones(record: VsDataDeploymentMap) {
 }
 
 /**
- * How deep each deployment zone runs, as the publisher's maps print it. From each board corner inside a zone, along each
- * edge to where the zone leaves it, drawn an inch in; a zone that runs the whole edge has no depth there. And a straight
- * side running in from an edge to where the zone's boundary curves, as Search and Destroy's quarters stop at the centre
- * circle, is measured along itself. VS Data's zones are as deep as the lengths their maps print, so these are printed.
+ * How deep each zone runs, as the publisher's maps print it: along each edge from a corner inside the zone, and along a
+ * straight side that ends where the boundary curves, as in Search and Destroy; a zone that runs a whole edge has no
+ * depth there.
  */
 export function zoneDepths(zones: readonly { points: Point[] }[], board: TerrainGeometry['board']): TerrainMeasurement[] {
   const { width, height } = board
@@ -107,8 +103,6 @@ export function zoneDepths(zones: readonly { points: Point[] }[], board: Terrain
         [after, points[(index + 2) % points.length]!],
         [before, points[(index + points.length - 2) % points.length]!],
       ].flatMap(([end, beyond]) => {
-        // The side runs straight in from the edge (square to it), stops short of the board's other edges, and the zone's
-        // boundary turns off the board's axes where it stops.
         const square = near(point.x, 0) || near(point.x, width) ? near(end!.y, point.y) : near(end!.x, point.x)
         const curves = !near(beyond!.x, end!.x) && !near(beyond!.y, end!.y)
         return square && curves && !onEdge(end!) ? [{ from: point, to: end!, printed: true }] : []
@@ -118,11 +112,10 @@ export function zoneDepths(zones: readonly { points: Point[] }[], board: Terrain
   })
 }
 
-/** Where a zone leaves the board edge through `corner` along `axis`, heading by `step`; null when it runs the whole edge. */
+/** Null when the zone runs the whole edge. */
 function edgeEnd(points: Point[], axis: 'x' | 'y', corner: Point, step: number, length: number) {
   const other = axis === 'x' ? 'y' : 'x'
   const onLine = (point: Point) => near(point[other], corner[other])
-  // The zone leaves the edge at its nearest vertex on the edge whose boundary turns off it.
   const ends = points.flatMap((point, index) => {
     const before = points[(index + points.length - 1) % points.length]!
     const after = points[(index + 1) % points.length]!
@@ -137,8 +130,7 @@ function edgeEnd(points: Point[], axis: 'x' | 'y', corner: Point, step: number, 
 const EDGE = 0.01
 const near = (a: number, b: number) => Math.abs(a - b) < EDGE
 
-/** Names a footprint after its pieces, as "Ruin AB and Ruin corner". */
-// A part without walls is one VS Data placed but could not match to a kit piece, so the board draws nothing it could name.
+// A part without walls is one VS Data could not match to a kit piece, so there is nothing to name it by.
 function areaName(area: PlacedArea) {
   const names = [...new Set(area.parts.filter((part) => part.walls.length).map((part) => part.name))]
   if (!names.length) return 'Terrain area'
@@ -146,12 +138,12 @@ function areaName(area: PlacedArea) {
 }
 
 /**
- * The distances that put a footprint down: from the edges nearest one corner, and for a tilted piece a second corner
- * that pins its turn, each ending on the whole or quarter inch the printed maps give.
+ * From the edges nearest one corner, plus a second corner that pins a tilted piece's turn, each on the whole or quarter
+ * inch the printed maps give.
  */
 function placementMeasurements(area: PlacedArea, rotation: number, board: TerrainGeometry['board']): TerrainMeasurement[] {
-  // Only a footprint corner its outline reaches is a corner a player can measure to. The outline is traced from the map,
-  // so it may pass a few hundredths of an inch off the corner; the footprint's own corner is the exact one.
+  // Only a footprint corner its outline reaches can be measured to; the outline is traced and may miss it by hundredths
+  // of an inch, so the footprint's own corner is used.
   const corners = area.corners.filter(
     (corner) =>
       area.outline.some((point) => Math.hypot(point.x - corner.x, point.y - corner.y) <= 0.25) &&
@@ -162,8 +154,7 @@ function placementMeasurements(area: PlacedArea, rotation: number, board: Terrai
   )
   if (!corners.length) return []
 
-  // Each distance runs from the board edge nearest that coordinate, so a piece across the centre line measures its two
-  // halves from opposite edges, as the printed maps do.
+  // A piece across the centre line measures its two halves from opposite edges, as the printed maps do.
   const edge = { x: (x: number) => (x < board.width / 2 ? 0 : board.width), y: (y: number) => (y < board.height / 2 ? 0 : board.height) }
   const distance = (point: Point, along: 'x' | 'y') => Math.abs(point[along] - edge[along](point[along]))
   // The printed maps measure the corner whose distances sit on the inch grid, then the one nearer its edges.
@@ -179,8 +170,8 @@ function placementMeasurements(area: PlacedArea, rotation: number, board: Terrai
   ]
   const tilted = Math.abs((((rotation % 90) + 90) % 90) - 45) < 44.99
   if (tilted) {
-    // A second corner pins the turn. The printed maps give it the shortest whole inch to an edge, and only along a line
-    // at least 2″ from the anchor's, since a line closer to it barely moves as the piece turns.
+    // The printed maps give the second corner the shortest whole inch to an edge, only along a line at least 2″ from
+    // the anchor's, since a closer line barely moves as the piece turns.
     const second = corners
       .filter((corner) => corner !== anchor)
       .flatMap((point) => [
@@ -195,7 +186,6 @@ function placementMeasurements(area: PlacedArea, rotation: number, board: Terrai
       )[0]
     if (second) measured.push(second)
   }
-  // A traced corner can sit a little off the printed one, so each line ends on the printed distance.
   const printed = (point: Point, along: 'x' | 'y') => {
     const length = distance(point, along)
     const miss = gridMiss(length)
@@ -215,7 +205,7 @@ function placementMeasurements(area: PlacedArea, rotation: number, board: Terrai
   })
 }
 
-/** How far a distance misses the inch grid: whole inches within a tenth, then the quarter inches 11.5″ pieces print. */
+/** Whole inches within a tenth, then the quarter inches 11.5″ pieces print. */
 function gridMiss(value: number) {
   const whole = Math.abs(value - Math.round(value))
   if (whole <= 0.1) return whole

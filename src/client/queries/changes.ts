@@ -13,10 +13,7 @@ import { referenceStaleTime, SSR_STALE_TIME } from './shared'
 import { withTimeout } from '../abortSignals'
 import { catalogueChangesKey, rosterChangesKey, rosterConversionKey, savedRosterChangedIdsKey, savedRosterPlaysKey } from './queryKeys'
 
-/**
- * One page of data updates, every faction's or the one a slug names, from the newest or from
- * before a cursor the previous page gave.
- */
+/** Every faction's or one slug's, from the newest or before the previous page's cursor. */
 export const catalogueChangeLogQuery = (before?: string, faction?: string) =>
   queryOptions({
     queryKey: catalogueChangesKey(faction, before),
@@ -24,7 +21,6 @@ export const catalogueChangeLogQuery = (before?: string, faction?: string) =>
     staleTime: SSR_STALE_TIME,
   })
 
-/** The newest recorded changes to one datasheet or detachment page. */
 export const referenceChangesQuery = (link: ReferenceLink) => {
   const key = ['reference-changes', link.kind, link.faction, link.slug]
   type Changes = Awaited<ReturnType<typeof referenceChanges>>
@@ -47,21 +43,20 @@ export const referenceChangesQuery = (link: ReferenceLink) => {
   })
 }
 
-/** The cursor a data updates address carries, or none for anything that cannot be one. */
+/** Drops anything that cannot be a cursor. */
 export const historySearch = (search: Record<string, unknown>): { before?: string } =>
   typeof search.before === 'string' && /^[\w-]{1,4096}$/.test(search.before) ? { before: search.before } : {}
 
-/** The data updates since a saved list was last saved that reached something in it. */
+/** Since the list was last saved, and only those that reached something in it. */
 export const rosterChangesQuery = (id: string) =>
   queryOptions({ queryKey: rosterChangesKey(id), queryFn: () => rosterChanges({ data: { id } }), staleTime: SSR_STALE_TIME })
 
-/** What moving a list from a retired rules version changed, shown to its owner only. */
+/** What moving a list off a retired rules version changed, shown to its owner only. */
 export const rosterConversionQuery = (id: string) =>
   queryOptions({ queryKey: rosterConversionKey(id), queryFn: () => rosterConversion({ data: { id } }), staleTime: SSR_STALE_TIME })
 
 export const savedRosterChangedIdsQuery = () =>
   queryOptions({ queryKey: savedRosterChangedIdsKey(), queryFn: () => savedRosterChangedIds(), staleTime: SSR_STALE_TIME })
 
-/** How often each saved list has been played to the end, and how those battles went. */
 export const savedRosterPlaysQuery = () =>
   queryOptions({ queryKey: savedRosterPlaysKey(), queryFn: () => savedRosterPlays(), staleTime: SSR_STALE_TIME })

@@ -3,10 +3,10 @@ import { fetchWithRetry } from './fetch'
 
 const GRAPHQL_URL = 'https://api.github.com/graphql'
 
-/** Two thousand sponsors; a longer list fails the refresh rather than storing a truncated one. */
+/** A longer list fails the refresh rather than storing a truncated one. */
 const MAX_PAGES = 20
 
-/** How soon a player asking to check again may cost another GitHub request. */
+/** A player asking to check again costs another GitHub request at most this often. */
 const MIN_REFRESH_INTERVAL_MS = 30_000
 
 // The token's own sponsorships, so the maintainer is whoever owns `GITHUB_SPONSORS_TOKEN`.
@@ -42,7 +42,7 @@ export type GithubSponsor = { githubId: string; public: boolean }
 
 type Request = (input: string, init: RequestInit) => Promise<Response>
 
-/** Every user actively sponsoring the token's owner. An organization cannot link to a player, so it is left out. */
+/** An organization cannot link to a player, so it is left out. */
 export async function activeGithubSponsors(token: string, request: Request = fetchWithRetry): Promise<GithubSponsor[]> {
   const sponsors: GithubSponsor[] = []
   let after: string | null = null
@@ -70,12 +70,7 @@ export async function activeGithubSponsors(token: string, request: Request = fet
 
 export type GithubSponsorRefresh = { configured: boolean; refresh: () => Promise<void> }
 
-/**
- * Replaces the stored sponsor list with GitHub's, one request at a time per process.
- *
- * A failed request leaves the previous list in place, so an outage neither grants
- * nor removes a badge; the next refresh corrects it.
- */
+/** A failed request leaves the previous list in place, so an outage neither grants nor removes a badge. */
 export function githubSponsorRefresh(
   token: string | undefined,
   store: (sponsors: GithubSponsor[]) => Promise<void>,

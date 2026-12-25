@@ -7,19 +7,9 @@ import { builtRoster } from '../core/battle.fixtures'
 import { scoringMoment } from '../core/scoringDraft'
 import { user } from '../db/authSchema'
 import { freshDatabase } from '../db/testDatabase'
-import { AccountRepository } from './accountRepository'
 import type { Signals } from './product/runtime'
-import { ProductOperator } from './productOperator'
-import { ProductRepository } from './productRepository'
-import { PraetoriumService } from './service'
 import { foldHistory } from './services/battleHistory'
-
-/** The status and words of a refusal the service throws as a `Response`. */
-const refusal = (pending: Promise<unknown>) =>
-  pending.then(
-    () => null,
-    async (thrown: Response) => ({ status: thrown.status, text: await thrown.text() }),
-  )
+import { configure, refusal, seedAccounts, serviceOn } from './service.fixtures'
 
 describe.skipIf(!process.env.DATABASE_URL)('joining a battle through its link', () => {
   let fresh: Awaited<ReturnType<typeof freshDatabase>>
@@ -31,51 +21,22 @@ describe.skipIf(!process.env.DATABASE_URL)('joining a battle through its link', 
   /** Alice's 2000-point draft for two, with Bob, Carol and Dan holding accounts and Alice's accepted `friends` among them. */
   async function aliceDraft({ friends = ['Bob', 'Dan'] } = {}) {
     const signals: Signals[] = []
-    const operator = new ProductOperator(fresh.database, (one) => signals.push(one))
+    const { operator, repository, service, notices } = serviceOn(fresh.database, { publish: (one) => signals.push(one) })
     /** The scopes signalled to `userId` since the last call. */
     const signalledTo = (userId: string) => [...new Set(signals.splice(0).flatMap((one) => [...(one.users.get(userId) ?? [])]))]
-    const repository = new ProductRepository(new AccountRepository(fresh.database), operator)
-    const notices: unknown[] = []
-    const service = new PraetoriumService(
-      repository,
-      () => Date.now(),
-      () => 0,
-      { notify: (sent: readonly unknown[]) => void notices.push(...sent) },
-    )
     const ids = { Alice: randomUUID(), Bob: randomUUID(), Carol: randomUUID(), Dan: randomUUID() }
-    const now = new Date()
-    await fresh.database.insert(user).values(
-      Object.entries(ids).map(([name, id]) => ({
-        id,
-        name,
-        email: `${id}@example.com`,
-        emailVerified: true,
-        image: name === 'Alice' ? 'alice.png' : null,
-        createdAt: now,
-        updatedAt: now,
-      })),
-    )
+    await seedAccounts(fresh.database, ids)
+    await fresh.database.update(user).set({ image: 'alice.png' }).where(eq(user.id, ids.Alice))
     for (const name of friends) {
       await operator.requestFriend(ids.Alice, ids[name as keyof typeof ids], Date.now())
       await operator.acceptFriend(ids.Alice, ids[name as keyof typeof ids], Date.now())
-    }
-    const configure: Command = {
-      kind: 'configure-battle',
-      limit: 2000,
-      missionPackId: null,
-      terrainLayoutId: null,
-      twistId: null,
-      teamBattle: false,
-      playerCount: 2,
-      places: [1, 1],
-      clockLimitMinutes: null,
     }
     const { battle } = await operator.createBattle({
       id: randomUUID(),
       token: randomUUID(),
       userId: ids.Alice,
       draft: true,
-      initialCommands: [configure],
+      initialCommands: [configure({ places: [1, 1] })],
       now: Date.now(),
     })
     const send = async (by: string, command: Command) => {

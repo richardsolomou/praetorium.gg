@@ -2,13 +2,13 @@ import type { Stratagem } from './battle'
 
 type Timing = Pick<Stratagem, 'limit' | 'phases' | 'turn'>
 
-/** Timing the Game Datacards cards saved battles hold got wrong, by key: the timing it was given and what the card says. */
+/** Timing that Game Datacards cards in saved battles got wrong, by key, and what the card says. */
 const CORRECTIONS: { key: string; given: Partial<Timing>; card: Partial<Timing> }[] = [
-  // Usable once per battle, as the card says; the pinned card typed no limit, including in saved preparation.
+  // Usable once per battle, as the card says; the pinned card typed no limit.
   { key: '0f9b69bd-a7e0-5e3d-b3fc-d0440c30269c', given: { limit: 'phase' }, card: { limit: 'battle' } },
-  // Core rule 15.04 specifies Command; the pinned card tagged Charge, including in saved preparation.
+  // Core rule 15.04 specifies Command; the pinned card tagged Charge.
   { key: '55e8e302-c2a2-57fb-852d-a88fbb95f6c2', given: { phases: ['charge'] }, card: { phases: ['command'] } },
-  // Printed "End of your Movement phase."; the pinned card tagged Fight in either turn, including in saved preparation.
+  // Printed "End of your Movement phase."; the pinned card tagged Fight in either turn.
   { key: '67b709ee-a1f7-5fc8-a373-560628694a49', given: { phases: ['fight'] }, card: { phases: ['movement'], turn: 'your-turn' } },
 ]
 

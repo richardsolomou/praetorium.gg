@@ -29,6 +29,21 @@ const marines = (name: string, alive: number, ...extra: string[]): Passenger => 
   alive,
   keywords: ['Faction: Adeptus Astartes', 'Imperium', 'Infantry', ...extra],
 })
+const necrons = (name: string, alive: number, ...extra: string[]): Passenger => ({
+  name,
+  alive,
+  keywords: ['Faction: Necrons', 'Infantry', ...extra],
+})
+const DREADNOUGHT: Passenger = {
+  name: 'Redemptor Dreadnought',
+  alive: 1,
+  keywords: ['Faction: Adeptus Astartes', 'Vehicle', 'Dreadnought'],
+}
+const INQUISITOR: Passenger = {
+  name: 'Inquisitor',
+  alive: 1,
+  keywords: ['Faction: Agents of the Imperium', 'Infantry', 'Character'],
+}
 const loadIn = (printed: string, passengers: Passenger[], wargear?: { name: string; count: number }[]) =>
   transportLoad(transportRule(printed, wargear)!, passengers)
 const used = (load: ReturnType<typeof loadIn>) => (Array.isArray(load) ? load.map((pool) => pool.used) : load.message)
@@ -77,18 +92,13 @@ describe('transport loads', () => {
     expect(used(loadIn(RHINO, [marines('Intercessor Squad', 5, 'Tacticus')]))).toEqual([5])
   })
 
-  it('refuses a unit the rule excludes', () => {
-    expect(used(loadIn(RHINO, [marines('Terminator Squad', 5, 'Terminator')]))).toBe('this transport cannot carry Terminator Squad')
-  })
-
-  it('refuses a unit without the keywords it carries', () => {
-    const dreadnought = { name: 'Redemptor Dreadnought', alive: 1, keywords: ['Faction: Adeptus Astartes', 'Vehicle', 'Dreadnought'] }
-    expect(used(loadIn(RHINO, [dreadnought]))).toBe('this transport cannot carry Redemptor Dreadnought')
-  })
-
-  it('refuses a unit of another faction', () => {
-    const boyz = { name: 'Boyz', alive: 10, keywords: ['Faction: Orks', 'Infantry'] }
-    expect(used(loadIn(RHINO, [boyz]))).toBe('this transport cannot carry Boyz')
+  it.each([
+    ['the rule excludes', marines('Terminator Squad', 5, 'Terminator')],
+    ['without the keywords it carries', DREADNOUGHT],
+    ['of another faction', { name: 'Boyz', alive: 10, keywords: ['Faction: Orks', 'Infantry'] }],
+    ['whose datasheet prints no keywords', { name: 'Sentry Gun', alive: 1, keywords: [] }],
+  ])('refuses a unit %s', (_scenario, passenger) => {
+    expect(used(loadIn(RHINO, [passenger]))).toBe(`this transport cannot carry ${passenger.name}`)
   })
 
   it('counts the space a larger model takes', () => {
@@ -102,44 +112,34 @@ describe('transport loads', () => {
   })
 
   it('carries a unit in the allowance that names it', () => {
-    const dreadnought = { name: 'Redemptor Dreadnought', alive: 1, keywords: ['Faction: Adeptus Astartes', 'Vehicle', 'Dreadnought'] }
-    expect(used(loadIn(STORMRAVEN, [marines('Intercessor Squad', 5), dreadnought]))).toEqual([5, 1])
+    expect(used(loadIn(STORMRAVEN, [marines('Intercessor Squad', 5), DREADNOUGHT]))).toEqual([5, 1])
   })
 
   it('names every allowance when the passengers fit none of them', () => {
-    const dreadnoughts = { name: 'Brutalis Dreadnoughts', alive: 2, keywords: ['Faction: Adeptus Astartes', 'Vehicle', 'Dreadnought'] }
-    expect(used(loadIn(STORMRAVEN, [dreadnoughts]))).toBe(
+    expect(used(loadIn(STORMRAVEN, [{ ...DREADNOUGHT, alive: 2 }]))).toBe(
       'this transport can carry at most 12 Adeptus Astartes Infantry and 1 Dreadnought models',
     )
   })
 
   it('counts a capacity in units by unit, whatever its size', () => {
-    const warriors = { name: 'Necron Warriors', alive: 20, keywords: ['Faction: Necrons', 'Infantry', 'Necron Warriors'] }
-    expect(used(loadIn(NIGHT_SCYTHE, [warriors]))).toEqual([1])
+    expect(used(loadIn(NIGHT_SCYTHE, [necrons('Necron Warriors', 20)]))).toEqual([1])
   })
 
   it('counts a leader and the unit it joins as one unit', () => {
-    const warriors = { key: 'warriors', name: 'Necron Warriors', alive: 10, keywords: ['Faction: Necrons', 'Infantry'] }
-    const overlord = {
-      key: 'overlord',
-      attachedTo: 'warriors',
-      name: 'Overlord',
-      alive: 1,
-      keywords: ['Faction: Necrons', 'Infantry', 'Character'],
-    }
+    const warriors = { ...necrons('Necron Warriors', 10), key: 'warriors' }
+    const overlord = { ...necrons('Overlord', 1, 'Character'), key: 'overlord', attachedTo: 'warriors' }
     expect(used(loadIn(NIGHT_SCYTHE, [warriors, overlord]))).toEqual([1])
   })
 
   it('refuses a second unit beyond a capacity in units', () => {
-    const warriors = { name: 'Necron Warriors', alive: 10, keywords: ['Faction: Necrons', 'Infantry'] }
-    const immortals = { name: 'Immortals', alive: 5, keywords: ['Faction: Necrons', 'Infantry'] }
-    expect(used(loadIn(NIGHT_SCYTHE, [warriors, immortals]))).toBe('this transport can carry at most 1 unit')
+    expect(used(loadIn(NIGHT_SCYTHE, [necrons('Necron Warriors', 10), necrons('Immortals', 5)]))).toBe(
+      'this transport can carry at most 1 unit',
+    )
   })
 
   it('carries a character in its own allowance', () => {
-    const warriors = { name: 'Necron Warriors', alive: 10, keywords: ['Faction: Necrons', 'Infantry', 'Necron Warriors'] }
-    const overlord = { name: 'Overlord', alive: 1, keywords: ['Faction: Necrons', 'Infantry', 'Character'] }
-    expect(used(loadIn(GHOST_ARK, [warriors, overlord]))).toEqual([10, 1])
+    const warriors = necrons('Necron Warriors', 10, 'Necron Warriors')
+    expect(used(loadIn(GHOST_ARK, [warriors, necrons('Overlord', 1, 'Character')]))).toEqual([10, 1])
   })
 
   it.each([
@@ -200,30 +200,14 @@ describe('transport loads', () => {
     expect(used(loadIn(devilfish, [{ name: 'Strike Team', alive: 10, keywords: ["Faction: T'au Empire", 'Infantry'] }]))).toEqual([10])
   })
 
-  it('refuses a unit whose datasheet prints no keywords', () => {
-    expect(used(loadIn(RHINO, [{ name: 'Sentry Gun', alive: 1, keywords: [] }]))).toBe('this transport cannot carry Sentry Gun')
-  })
-
   it('carries a passenger that rides as another unit', () => {
     const scions = { name: 'Tempestus Scions', alive: 10, keywords: ['Faction: Astra Militarum', 'Infantry', 'Militarum Tempestus'] }
-    const inquisitor = {
-      name: 'Inquisitor',
-      alive: 1,
-      keywords: ['Faction: Agents of the Imperium', 'Infantry', 'Character'],
-      ridesAs: scions.keywords,
-    }
-    expect(used(loadIn(CHIMERA, [scions, inquisitor]))).toEqual([11])
+    expect(used(loadIn(CHIMERA, [scions, { ...INQUISITOR, ridesAs: scions.keywords }]))).toEqual([11])
   })
 
   it('counts the space a passenger that rides as another unit takes by its own keywords', () => {
     const bullgryns = { name: 'Bullgryn Squad', alive: 3, keywords: ['Faction: Astra Militarum', 'Infantry', 'Ogryn'] }
-    const inquisitor = {
-      name: 'Inquisitor',
-      alive: 1,
-      keywords: ['Faction: Agents of the Imperium', 'Infantry', 'Character'],
-      ridesAs: bullgryns.keywords,
-    }
-    expect(used(loadIn(CHIMERA, [bullgryns, inquisitor]))).toEqual([10])
+    expect(used(loadIn(CHIMERA, [bullgryns, { ...INQUISITOR, ridesAs: bullgryns.keywords }]))).toEqual([10])
   })
 
   it('counts the space an ability fixes over the space the transport prints', () => {

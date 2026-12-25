@@ -2,10 +2,8 @@ export const MCP_ACCOUNT_SCOPES = ['mcp:read', 'mcp:write', 'mcp:manage'] as con
 export type McpAccountScope = (typeof MCP_ACCOUNT_SCOPES)[number]
 
 /**
- * What the consent page's loader refuses with when a connection cannot go ahead but nothing is broken.
- *
- * TanStack Start flattens the thrown `Response` into a plain `Error` holding its body, so the
- * body is all the browser has to recognise the refusal by; it is named once here for both sides.
+ * TanStack Start flattens the thrown `Response` into a plain `Error` holding its body, so the body
+ * is all the browser has to recognise a refusal by.
  */
 export const MCP_CONSENT_REFUSALS = {
   expired: 'This authorization request has expired.',

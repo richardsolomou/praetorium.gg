@@ -210,10 +210,8 @@ function AccountOnboardingGuide({ userId }: { userId?: string }) {
   }, [focus, focusedStep])
 
   /*
-   * A prompt either points at the control it describes or, where it cannot, sits
-   * where the panel sits. Compact screens are the second case: a pane fills them,
-   * so a popup beside it has nowhere to go, and `lost` is the control never arriving.
-   * Either waits while a dialog hides its control, or it would point at nothing and cover the dialog.
+   * A compact screen has no room beside the control and a `lost` one never arrived, so both sit as a card, and either waits
+   * while a dialog hides its control or it would cover the dialog.
    */
   const placed = target ? (covered ? undefined : compact ? 'card' : 'anchor') : lost && lost === focus ? 'lost' : undefined
   const prompted = focusedStep ? placed : undefined

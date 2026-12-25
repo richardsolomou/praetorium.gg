@@ -20,7 +20,7 @@ import { referenceRecord } from './referenceService'
 
 export type DiscordOptions = Readonly<Record<string, string | number | undefined>>
 export type DiscordOutcome = 'answered' | 'ambiguous' | 'not_found' | 'invalid' | 'unavailable'
-/** Only an `answered` command shows in the channel; the rest is for whoever asked. Typed text is never repeated. */
+/** Only an `answered` command shows in the channel; the rest is for whoever asked, and typed text is never repeated. */
 export type DiscordAnswer = { outcome: DiscordOutcome; embed: DiscordEmbed } | { outcome: DiscordOutcome; text: string }
 
 const CHOICES_MAX = 25
@@ -44,7 +44,7 @@ async function namesFor(command: DiscordCommand) {
   return index ? { kind, names: discordNames(index, rules)[kind] } : null
 }
 
-/** The names offered while a player types, matched by name alone and never through the reference search. */
+/** Matched by name alone, never through the reference search. */
 export async function discordChoices(command: DiscordCommand, typed: string) {
   const held = await namesFor(command)
   if (!held) return []
@@ -54,7 +54,7 @@ export async function discordChoices(command: DiscordCommand, typed: string) {
     .map(({ label }) => ({ name: label, value: label }))
 }
 
-/** An absolute page address on `origin`, tagged as docs/development/telemetry.md's campaign links are. */
+/** Tagged as docs/development/telemetry.md's campaign links are. */
 function pageLink(origin: string, command: DiscordCommand, path: string) {
   const url = new URL(path, origin)
   url.searchParams.set('utm_source', 'discord')
@@ -118,7 +118,7 @@ const answered = (
   embed: pageEmbed({ title: page.title, url: links(page.path), blocks: page.blocks, attribution: page.attribution }),
 })
 
-// What an answer reads of a published record: nothing a schema here does not name can reach a channel.
+// Nothing a schema here does not name can reach a channel.
 const summarySchema = z.object({ text: z.string() }).nullish()
 const summarised = { name: z.string(), ruleSummary: summarySchema }
 const datasheetSchema = z.object({
@@ -166,7 +166,7 @@ const explained = ({ name, ruleSummary }: { name: string; ruleSummary?: { text: 
   `**${name}**: ${ruleSummary?.text ?? NO_SUMMARY}`
 const priced = ({ name, points }: { name: string; points: number | null }) => (points === null ? name : `${name}, ${points} pts`)
 
-/** Each price once, over the run of unit sizes it covers, with what it applies under. */
+/** Each price once, over the run of unit sizes it covers. */
 function pointsLines({ costs, points }: Datasheet) {
   if (!costs.length) return points === null ? [] : [`${points} pts`]
   const runs: { from: string; to: string; cost: string; when: string }[] = []
@@ -186,7 +186,9 @@ const UNNAMED_VALUES = new Set(['Range', 'Keywords'])
 const profileLine = ({ name, values }: Datasheet['profiles'][number], shown = true) =>
   line(shown && `**${name}**`, ...values.map((value) => (UNNAMED_VALUES.has(value.name) ? value.value : `${value.name} ${value.value}`)))
 
-/** The unit's own abilities first: its army's rules are long, and every datasheet of the army repeats them. */
+/**
+ * The unit's own abilities come first, since its army's rules are long and every datasheet of the army repeats them.
+ */
 function abilityLines({ abilities }: Datasheet) {
   const isArmyRule = ({ kind }: { kind: string }) => kind === 'faction'
   return [...abilities.filter((ability) => !isArmyRule(ability)), ...abilities.filter(isArmyRule)].map((ability) => {
@@ -269,7 +271,7 @@ function detachmentAnswer(detachment: Detachment, document: ReferenceDocument, f
 
 function ruleAnswer(document: ReferenceDocument, found: DiscordName, links: Links): DiscordAnswer {
   const { sections, attribution } = withRuleSummaries(document)
-  // A rule with no number, cost or summary has no section of its own, and a clarification's must not stand in for it.
+  // A clarification's section must not stand in for a rule with no number, cost or summary, which has none of its own.
   const rule = sections.find((section) => section.url === document.url)
   const others = sections.filter((section) => section !== rule)
   // A rule's own text is its number and cost; what it does is only ever its VS Data summary.
@@ -329,7 +331,6 @@ async function missionAnswer(you: DiscordName, opponent: DiscordName, links: Lin
       blocks: [
         { entries: [line(found.pack.name, `Deployments: ${found.deployments.map(({ name }) => name).join(', ')}`)] },
         primaryBlock('You', found.you),
-        // Both sides of a mirror play the one mission.
         ...(you.name === opponent.name ? [] : [primaryBlock('Opponent', found.opponent)]),
       ],
     },
@@ -381,7 +382,7 @@ async function layoutAnswer(
 const DICE_MAX = 100
 const DICE_LISTED = 10
 
-/** A dice expression to roll. The simulator's `diceExpression` stops at 10 dice, the most a weapon's odds are worked out for. */
+/** The simulator's `diceExpression` stops at 10 dice, the most a weapon's odds are worked out for. */
 function diceToRoll(typed: string) {
   const match = /^(\d{0,3})D([36])(?:\+(\d{1,2}))?$/i.exec(typed.replaceAll(/\s/g, ''))
   const dice = Number(match?.[1] || 1)

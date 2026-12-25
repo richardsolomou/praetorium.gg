@@ -15,15 +15,14 @@ import {
   unitSummarySchema,
 } from './referenceSchemas'
 
-/** Version 1's history, which version 2 starts from. */
+/** Version 2's history starts from this. */
 const VERSION_1 =
   'Read-only search and retrieval for the verified Warhammer 40,000 community reference used by Praetorium. Version 1.1.0 adds each rule summary’s optional source, citations and provisional marker, and grouped for a summary of several rules. Version 1.2.0 adds the optional record each summary, and each rule grouped in one, is in VS Data. Version 1.3.0 leaves every answer object open: a minor version only adds optional fields, so ignore properties you don’t know. It also deprecates textSources, which a later version removes, and names the datasheet and unit index fields answers already carried. Version 1.4.0 removes textSources: a rule with no VS Data summary carries no pointer in its place. Version 1.5.0 states a datasheet’s transport from VS Data and adds its optional transportRule, whether its card prints a transport rule. Version 1.6.0 deprecates provenance.definitions and provenance.datacards on datasheets and detachments, the upstream catalogue and datacard revisions a record was compiled from: version 1 keeps publishing them with the same values, and /api/reference/v2 drops them once the reference reads VS Data alone. Version 1.7.0 adds each keyword rule’s optional vsDataId, the VS Data army or Detachment rule record of its name.'
 
-/** What 1.9.0 and 2.1.0 each name: the fields answers already carried that the document left out, and what may be null. */
+/** 1.9.0 and 2.1.0 each name fields answers already carried that the document left out, and what may be null. */
 const namesServedFields = (version: string) =>
   `Version ${version} names the fields answers already carried: an Enhancement’s bearer, the vsDataId of a Detachment’s rules, Enhancements and Upgrades, a rule’s bsdataId, a datasheet’s modelKeywords and leadsBeside, and a granted ability’s models and condition. It states that a rule’s ruleSummary is null where VS Data has no summary, and a Stratagem’s cp null where VS Data does not publish it yet, and deprecates a datasheet’s wargearGroups, which no answer carries.`
 
-/** What 1.10.0 and 2.2.0 each add. */
 const enhancementSummaries = (version: string) =>
   `Version ${version} adds the optional ruleSummary of each Enhancement a unit index lists for a detachment it compares, as the detachment's own record gives it.`
 
@@ -570,13 +569,12 @@ const schemaRef = (name: string) => ({ $ref: `#/components/schemas/${name}` })
 const nullable = (schema: object) => ({ anyOf: [schema, { type: 'null' }] })
 const stringArray = () => ({ type: 'array', items: { type: 'string' } })
 
-/** What a rule an endpoint returns carries in place of its words: VS Data's summary, or null where it has none. */
+/** Rules text is never published, so a rule carries VS Data's summary, or null where it has none. */
 const ruleWords = { ruleSummary: nullable(schemaRef('RuleSummary')) }
 
-/** The VS Data record a detachment's rule is, whose summary its ruleSummary is. */
 const RECORD_ID = { type: 'string', description: 'The VS Data record of the rule, whose summary ruleSummary is.' }
 
-/** An answer object, open to properties it doesn't name, as every reference schema is (see `referenceSchemas.ts`). */
+/** Open to properties it doesn't name, as every reference schema is (see `referenceSchemas.ts`). */
 const objectSchema = (properties: Record<string, unknown>, required: string[]) => ({
   type: 'object',
   properties,
@@ -596,8 +594,8 @@ const recordSchema = (kind: ReferenceKind, data: object) =>
   )
 
 /**
- * A provenance source the reference no longer compiles from. It stays required in version 1, because dropping a required
- * field needs a new API path, so only /api/reference/v2 leaves it out.
+ * The reference no longer compiles from it, but dropping a required field needs a new API path, so only
+ * /api/reference/v2 leaves it out.
  */
 const deprecatedSource = (schema: object) => ({
   ...schema,
@@ -605,13 +603,11 @@ const deprecatedSource = (schema: object) => ({
   description: 'Deprecated in 1.6.0: an upstream source revision that /api/reference/v2 drops.',
 })
 
-/** Properties only version 1 publishes. */
 const version1 = (version: ReferenceApiVersion, properties: Record<string, unknown>) => (version === 1 ? properties : {})
 
 /** Every read answers Markdown for `format=markdown` as it does for `Accept: text/markdown`. */
 const FORMAT_PARAMETER = { name: 'format', in: 'query', schema: { type: 'string', enum: ['markdown'] } }
 
-/** Each path under the version's base, with the Markdown parameter. */
 const withFormat = <Operation extends { parameters?: object[] }>(base: string, paths: Record<string, { get: Operation }>) =>
   Object.fromEntries(
     Object.entries(paths).map(([path, { get }]) => [

@@ -4,11 +4,13 @@ import { reminderKey } from '../core/reminders'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { BsdataRecords } from './vsData'
 
-/** The kinds BSData printed a unit's own ability under, whichever VS Data prints it under: a Detachment's Upgrade showed as wargear. */
+/**
+ * The kinds BSData printed a unit's own ability under, whichever VS Data prints it under: a
+ * Detachment's Upgrade showed as wargear.
+ */
 const PROFILE_KINDS = ['datasheet', 'rule', 'wargear', 'upgrade'] as const
 
 const profilesByRecord = new WeakMap<BsdataRecords['byId'], ReadonlyMap<string, readonly string[]>>()
-/** The BSData profiles VS Data's aliases name each ability record by. */
 const aliasedProfiles = (byId: BsdataRecords['byId']) =>
   remember(profilesByRecord, byId, () => {
     const profiles = new Map<string, string[]>()
@@ -17,7 +19,6 @@ const aliasedProfiles = (byId: BsdataRecords['byId']) =>
   })
 
 const rowsBySheet = new WeakMap<BsdataRecords['bySheet'], ReadonlyMap<string, readonly (readonly [string, string])[]>>()
-/** Each datasheet's own frozen rows: the profile, and the record it is there. */
 const frozenRows = (bySheet: BsdataRecords['bySheet']) =>
   remember(rowsBySheet, bySheet, () => {
     const rows = new Map<string, (readonly [string, string])[]>()
@@ -28,17 +29,16 @@ const frozenRows = (bySheet: BsdataRecords['bySheet']) =>
     return rows
   })
 
-/** The rule a record is, whichever unit's or kind's it is: `damaged` for a unit's own record and the core ability alike. */
+/**
+ * Whichever unit's or kind's it is: `damaged` for a unit's own record and the core ability alike.
+ */
 const ruleOf = (record: string) => record.slice(Math.max(record.lastIndexOf('.'), record.indexOf(':')) + 1)
 
 /**
- * A pick's sheet with the alert keys its abilities had while datasheets came from BSData (`mergedKeys`), so an alert a
- * player saved then shows on its ability and fires for its unit. The alert keeps its key, so nothing saved is rewritten.
- *
- * An ability was keyed by its BSData profile's ID, which the frozen map and VS Data's aliases file under a record
- * (`BsdataRecords`): a datasheet's own row decides over an alias, as everywhere else. A core or army rule was keyed by its
- * name, and some moved between the two kinds, as Bondsman and Dark Pacts did; a Damaged bracket was a core rule named by
- * its wounds. A rule the sheet prints under that key itself keeps it.
+ * Adds the alert keys a pick's abilities had while datasheets came from BSData (`mergedKeys`), so a
+ * saved alert still shows and fires without being rewritten: by BSData profile ID, a datasheet's
+ * own row deciding over an alias, or for a core or army rule by name under either kind, unless a
+ * rule the sheet prints holds that key itself.
  */
 export function withSavedAlertKeys<Sheet extends Pick<Datasheet, 'abilities'>>(
   loaded: LoadedCatalogue,
@@ -50,7 +50,8 @@ export function withSavedAlertKeys<Sheet extends Pick<Datasheet, 'abilities'>>(
   const rows = frozenRows(records.bySheet).get(entryId) ?? []
   const aliased = aliasedProfiles(records.byId)
   const own = new Set(sheet.abilities.map((ability) => reminderKey(ability)))
-  // A datasheet several books share, as a Library Titan, is aliased as the unit it stands for outside this one.
+  // A datasheet several books share, as a Library Titan, is aliased as the unit it stands for
+  // outside this one.
   const unit = loaded.vsRoster?.units[entryId]
   const profilesOf = (id: string) => {
     const record = `ability:${id}`
@@ -76,7 +77,10 @@ export function withSavedAlertKeys<Sheet extends Pick<Datasheet, 'abilities'>>(
 }
 
 const optionsByEnhancement = new WeakMap<Readonly<Record<string, string>>, ReadonlyMap<string, readonly string[]>>()
-/** The option IDs a saved alert may key a VS Data Enhancement or Upgrade by, from the frozen `<Detachment>/<option>` map. */
+/**
+ * The option IDs a saved alert may key a VS Data Enhancement or Upgrade by, from the frozen
+ * `<Detachment>/<option>` map.
+ */
 export const savedEnhancementIds = (loaded: LoadedCatalogue, enhancement: string): readonly string[] => {
   const frozen = loaded.vsRoster?.enhancements
   if (!frozen) return []

@@ -36,7 +36,7 @@ export type IndexedResult = { search: string; result: GlobalSearchResult }
 export type IndexedDetachment = IndexedResult & {
   cards?: { kind: 'detachment rule' | 'enhancement' | 'upgrade' | 'stratagem'; name: string; description: string | null }[]
 }
-/** A rule of the rules documents, with what its summary says, which only the server searches. */
+/** Only the server searches `summary`. */
 export type IndexedRule = IndexedResult & { summary?: string | null }
 export type IndexedDatasheet = {
   targetId: string
@@ -67,8 +67,8 @@ export function searchReference(query: string, index: GlobalSearchIndex): Global
 }
 
 /**
- * Rules by their name or number, then rules whose summary mentions the query, matched as a card's effect is, as "towering" finds
- * Plunging Fire: a keyword is often named only in the rules that treat it differently.
+ * A keyword is often named only in the rules that treat it differently, so rules whose summary mentions the query follow
+ * those it names, as "towering" finds Plunging Fire.
  */
 function ruleResults(wanted: string, words: readonly string[], rules: readonly IndexedRule[]) {
   const named = rules.filter((entry) => entry.search.includes(wanted))
@@ -85,8 +85,8 @@ function ruleResults(wanted: string, words: readonly string[], rules: readonly I
 }
 
 /**
- * How closely a result's own name matches the query, lower first: the whole name, then whole words, then the start
- * of a word, then inside one ("cover" in "Recovery"); a match elsewhere, such as a rule number, comes last.
+ * Lower first: the whole name, whole words, the start of a word, inside one ("cover" in "Recovery"), then a match
+ * elsewhere, such as a rule number.
  */
 function nameRank(query: string, result: GlobalSearchResult) {
   const name = result.label.toLowerCase()
@@ -146,11 +146,11 @@ function detachmentResults(words: readonly string[], entries: IndexedDetachment[
 
 const cardTexts = new WeakMap<NonNullable<IndexedDetachment['cards']>[number], string>()
 
-/** A card's name and effect as one searched text, built once so its normalization is looked up rather than redone. */
+/** Built once so its normalization is looked up rather than redone. */
 const cardText = (card: NonNullable<IndexedDetachment['cards']>[number]) =>
   remember(cardTexts, card, () => `${card.name} ${card.description}`)
 
-/** Normalizes an index's searched text ahead of the first query, yielding between slices so it can run while idle. */
+/** Yields between slices so it can run while idle. */
 export function* prepareReferenceSearch(index: GlobalSearchIndex) {
   for (const [at, entry] of index.datasheets.entries()) {
     prepareDatasheetSearch(entry.fields)
@@ -188,15 +188,13 @@ function fuzzyDatasheetResults(datasheets: readonly IndexedDatasheet[], words: r
   return bestFirst([...found.values()])
 }
 
-/** The fewest characters global search answers. */
 export const SEARCH_MIN_LENGTH = 2
 
-/** Search offers a player's recently active battles, not every battle the account has played. */
 export const OWN_SEARCH_BATTLES = 50
 
 /**
- * The order of groups whose results are named alike for the query. Rules lead the reference groups: a word nothing is
- * named for, as "towering", is usually a keyword many datasheets carry and a few rules explain.
+ * For groups whose results are named alike: rules lead, as a word nothing is named for ("towering") is usually a keyword
+ * many datasheets carry and a few rules explain.
  */
 const SEARCH_GROUPS: GlobalSearchResult['group'][] = [
   'Pages',
@@ -212,7 +210,6 @@ const SEARCH_GROUPS: GlobalSearchResult['group'][] = [
 type SearchedRoster = { id: string; name: string; limit: number; catalogueId: string; detachmentIds: readonly string[] }
 type SearchedFaction = { id: string; displayName: string; detachments: readonly { id: string; name: string }[] }
 
-/** A player's rosters labelled as search shows them, and their most recent distinct battles. */
 export function ownSearchLists<B extends OwnSearchData['battles'][number]>(
   rosters: readonly SearchedRoster[],
   battles: readonly B[],
@@ -238,14 +235,13 @@ export function ownSearchLists<B extends OwnSearchData['battles'][number]>(
   }
 }
 
-/** Global search over a reference index and the player's own lists, in the order search shows them. */
 export function searchAll(query: string, index: GlobalSearchIndex, own: OwnSearchData | null) {
   return inSearchOrder(query, [...searchReference(query, index), ...searchOwn(query, own)])
 }
 
 /**
- * Results grouped as search shows them: a group with a result named like the query leads one whose results only
- * mention it, so searching "cover" opens on the Cover rules rather than every datasheet with a cover ability.
+ * A group with a result named like the query leads one that only mentions it, so "cover" opens on the Cover rules rather
+ * than every datasheet with a cover ability.
  */
 export function searchGroupsFor(query: string, results: readonly GlobalSearchResult[]) {
   const best = (group: GlobalSearchResult['group']) =>
@@ -271,9 +267,8 @@ function searchOwn(query: string, mine: OwnSearchData | null): GlobalSearchResul
 
   const results: GlobalSearchResult[] = []
   for (const roster of mine.rosters) {
-    // A list its owner never named is found by what it is called instead. The label
-    // here is the setup alone: pricing every list on a keystroke to reach its units
-    // would be paid by every search, and the units are searchable as datasheets.
+    // An unnamed list is found by its setup label alone, as pricing every list per keystroke to reach its units would cost
+    // every search.
     const name = roster.name || roster.label
     if (!matches(name)) continue
     results.push({

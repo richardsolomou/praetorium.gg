@@ -33,7 +33,6 @@ function releaseDays(notes: readonly ReleaseNote[]) {
 const featureCount = (releases: readonly ReleaseNote[]) => releases.reduce((total, release) => total + release.features.length, 0)
 const fixCount = (releases: readonly ReleaseNote[]) => releases.reduce((total, release) => total + release.fixes.length, 0)
 
-/** Each area wears the icon of the screen it lives on, so a reader finds their part of the app at a glance. */
 const AREA_ICONS: Record<ReleaseArea, LucideIcon> = {
   rosters: ScrollText,
   simulator: Calculator,
@@ -44,7 +43,7 @@ const AREA_ICONS: Record<ReleaseArea, LucideIcon> = {
   app: AppWindow,
 }
 
-/** How many of an area's fixes show before the rest fold away; one left over shows too, rather than a fold of one. */
+/** One left over shows too, rather than a fold of one. */
 const FIX_PEEK = 3
 
 const AREAS = Object.keys(RELEASE_AREAS) as ReleaseArea[]
@@ -52,7 +51,7 @@ const AREAS = Object.keys(RELEASE_AREAS) as ReleaseArea[]
 const areaLabel = (area: ReleaseArea | null) => (area ? RELEASE_AREAS[area] : 'Other')
 const areaIcon = (area: ReleaseArea | null, className: string) =>
   createElement(area ? AREA_ICONS[area] : CircleHelp, { className, 'aria-hidden': true })
-/** Sets `--area` to each area's hue, so its icon, markers and filter tint from it with `text-(--area)` and friends; whole class names, so Tailwind emits the tokens. */
+/** Whole class names, so Tailwind emits the tokens. */
 const AREA_HUES: Record<ReleaseArea, string> = {
   rosters: '[--area:var(--color-area-rosters)]',
   simulator: '[--area:var(--color-area-simulator)]',
@@ -64,7 +63,7 @@ const AREA_HUES: Record<ReleaseArea, string> = {
 }
 const areaHue = (area: ReleaseArea | null) => AREA_HUES[area ?? 'app']
 
-/** The releases with only the changes the reader asked to see: the picked areas (every area when none is picked), and fixes unless hidden. */
+/** No picked areas means every area. */
 function narrow(notes: readonly ReleaseNote[], picked: readonly ReleaseArea[], featuresOnly: boolean) {
   const shown = (change: ReleaseChange) => !picked.length || (change.area !== null && picked.includes(change.area))
   return notes
@@ -182,8 +181,8 @@ type Entry = { change: ReleaseChange; version: string; anchor: string | null }
 type AreaGroup = { area: ReleaseArea | null; features: Entry[]; fixes: Entry[] }
 
 /**
- * A day's changes under the part of the app they touch, in area order, features before fixes. The first entry a
- * release contributes carries its `release-<version>` anchor, so links to a release land on what it changed.
+ * The first entry a release contributes carries its `release-<version>` anchor, so links to a release land on what it
+ * changed.
  */
 function byArea(releases: readonly ReleaseNote[]) {
   const entries = (kind: 'features' | 'fixes', area: ReleaseArea | null) =>
@@ -203,7 +202,6 @@ function byArea(releases: readonly ReleaseNote[]) {
   return groups
 }
 
-/** One release day as a disclosure: the date as its heading, then each area it touched with its new features and fixes. */
 function Day({
   date,
   releases,
@@ -244,7 +242,6 @@ function Day({
   )
 }
 
-/** One area of a day: its new features in full, then its first few fixes with the rest behind a one-way reveal. */
 function Area({ area, features, fixes }: AreaGroup) {
   const peek = fixes.length > FIX_PEEK + 1 ? FIX_PEEK : fixes.length
   return (
@@ -269,7 +266,6 @@ function Area({ area, features, fixes }: AreaGroup) {
   )
 }
 
-/** Features read in bone at body size behind a `New` chip; fixes stay smaller and dim behind a gate nub. */
 function Changes({ entries, feature }: { entries: Entry[]; feature: boolean }) {
   if (!entries.length) return null
   return (
@@ -294,7 +290,6 @@ function Changes({ entries, feature }: { entries: Entry[]; feature: boolean }) {
   )
 }
 
-/** A count of features and fixes, its numbers set as figures so a day's size reads at a glance. */
 function Tally({ features, fixes }: { features: number; fixes: number }) {
   return (
     <>

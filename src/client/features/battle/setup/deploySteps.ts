@@ -41,7 +41,6 @@ export function deployStepsFor(table: readonly Side[]): DeployStep[] {
   return DEPLOY_STEPS.filter((step) => step !== 'moves' || unitsWith(table, 'scouts').length > 0)
 }
 
-/** One unit by its name, more by how many they are. */
 const named = (units: Fielded[]) => (units.length === 1 ? units[0]!.name : countLabel(units.length, 'unit'))
 
 /** What each step comes to for the whole table, in one line, as its row reads it. */
@@ -64,7 +63,6 @@ export function deployStepText(step: DeployStep, table: readonly Side[], placed:
   ].join(' · ')
 }
 
-/** What one side has of a step, as short as its tab on a phone needs: units placed, held back or making a move. */
 export function deployStepCount(step: DeployStep, side: Side, placed: ReadonlySet<string>) {
   if (step === 'moves') return String(unitsWith([side], 'scouts').length)
   const units = fielded([side])
@@ -77,10 +75,9 @@ const ticksSchema = z.record(z.string(), z.string())
 const ticksKey = (token: string) => `praetorium.deploy-steps.${token}`
 
 /**
- * The steps a player ticked off, kept on this device as the ticks on the Deploy list are: nothing the battle plays with
- * depends on them. A tick stands for the armies it was made for, so another list on the table asks again. Deployment also
- * ticks itself while every unit starting on the table is placed, unless the player took that tick back since the last one
- * went down.
+ * Kept on this device, as nothing the battle plays with depends on it; a tick stands for the armies it was
+ * made for, and deployment also ticks itself while every unit is placed, unless the player took that tick
+ * back since the last one went down.
  */
 export function useDeployTicks(token: string, table: readonly Side[]) {
   const ticks = parseStored(ticksSchema, useStoredValue(ticksKey(token))) ?? {}

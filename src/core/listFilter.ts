@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-/** One filter's choices: a row must carry one of `in` (every one of them when `all`), when there are any, and none of `out`. */
+/** A row must carry one of `in` (every one when `all`), when there are any, and none of `out`. */
 export type Facet = { in: string[]; out: string[]; all?: boolean }
 
 const MAX_FACET_VALUES = 40
@@ -36,9 +36,8 @@ const decoded = (text: string) => {
 }
 
 /**
- * Reads the address form: comma-separated, with `!` before an excluded value and a leading `*` when a row must carry every
- * chosen value, kept alone once the last choice is cleared. A link from before multiple choices is one value, and a lone number stays a number, or the router would
- * write it in quotes.
+ * Comma-separated, with `!` before an excluded value and a leading `*` for all-of; a lone number stays a number, or the
+ * router would write it in quotes.
  */
 export function parseFacet(raw: unknown): Facet | undefined {
   const text = typeof raw === 'number' ? String(raw) : raw
@@ -57,8 +56,7 @@ export type FacetAddress = string | number
 
 export function facetText(facet: Facet | undefined): FacetAddress | undefined {
   if (!facet || (!facet.in.length && !facet.out.length && !facet.all)) return undefined
-  // `encodeURIComponent` leaves `*` and `!` as they are, and a value starting with one would read as the every-value or the
-  // excluded mark, as a tag named `!GT` would.
+  // `encodeURIComponent` leaves `*` and `!`, so a tag named `!GT` would read as excluded.
   const encoded = (value: string) => encodeURIComponent(value).replaceAll('*', '%2A').replaceAll('!', '%21')
   const text = [...facet.in.map(encoded), ...facet.out.map((value) => `!${encoded(value)}`)].join(',')
   if (facet.all) return `*${text}`
@@ -82,7 +80,7 @@ export const periodFields = {
 }
 export type PeriodFilter = { period?: Period; from?: string; to?: string }
 
-/** The instants a period covers, `to` exclusive; calendar days are UTC so one link means the same battles to every reader. */
+/** `to` is exclusive; calendar days are UTC so one link means the same battles to every reader. */
 export function periodBounds({ period, from, to }: PeriodFilter, now: number): { from?: number; to?: number } {
   if (period) return { from: Math.floor(now / DAY_MS) * DAY_MS - PERIOD_DAYS[period] * DAY_MS }
   return {
@@ -115,10 +113,7 @@ export type ListFilterScope = (typeof LIST_FILTER_SCOPES)[number]
 const MAX_FILTERS_ADDRESSED = 32
 export const LIST_PREFERENCES_MAX_LENGTH = 64_000
 
-/**
- * Which filters a player keeps in a list's bar, null for the list's own choice. Rows, devices and older clients can still
- * carry the saved views the bar once offered; reading drops them.
- */
+/** Null for the list's own choice; rows, devices and older clients can still carry retired saved views, which reading drops. */
 export const listPreferencesSchema = z.object({
   pinned: z.array(z.string().max(64)).max(MAX_FILTERS_ADDRESSED).nullable().default(null),
 })

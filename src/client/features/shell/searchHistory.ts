@@ -43,7 +43,6 @@ export const rememberSearch = (result: GlobalSearchResult) => store(withRecentSe
 export const forgetSearch = (id: string) => store(withoutRecentSearch(stored(), id))
 export const clearRecentSearches = () => store([])
 
-/** This device's recently opened search results, newest first, kept current across tabs. */
 export function useRecentSearches() {
   const raw = useStoredValue(KEY)
   return useMemo(() => parseRecentSearches(raw), [raw])

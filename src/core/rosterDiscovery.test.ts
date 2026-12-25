@@ -57,16 +57,8 @@ const factions = [
 const indexed = new Map(factions.map((faction) => [faction.id, faction]))
 
 describe('roster discovery eligibility', () => {
-  it('lists a public roster', () => {
-    expect(ids([row('public', 1)])).toEqual(['public'])
-  })
-
-  it('leaves out a private roster', () => {
-    expect(ids([row('private', 1, { visibility: 'private' })])).toEqual([])
-  })
-
-  it('leaves out an unlisted roster', () => {
-    expect(ids([row('unlisted', 1, { visibility: 'unlisted' })])).toEqual([])
+  it('lists a public roster and neither a private nor an unlisted one', () => {
+    expect(ids(['public', 'private', 'unlisted'].map((visibility) => row(visibility, 1, { visibility })))).toEqual(['public'])
   })
 })
 

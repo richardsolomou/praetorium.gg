@@ -1,7 +1,6 @@
 import { mkdir, readFile, realpath, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { z } from 'zod'
-import { catalogueEditionLoaders } from '../src/server/catalogueEditions'
 import { runningLocalDevPreview } from './localDevPreview'
 import { fetchProductionRostersOverSsh, type RosterWriteOutcome, writeNormalisedRostersOverSsh } from './lib/productionRosterSsh'
 import {
@@ -13,7 +12,7 @@ import {
   rosterAuditBaselineSchema,
 } from './lib/productionRosters'
 import { isEntryPoint } from './lib/entryPoint.ts'
-import { loadSnapshot } from './lib/catalogueSnapshotLoad'
+import { snapshotEditions } from './lib/snapshotEditions'
 import { requiredEnv } from './lib/requiredEnv'
 import { replaceFile } from '../src/server/replaceFile'
 
@@ -27,15 +26,6 @@ async function writePrivateJson(file: string, value: unknown) {
 async function readSnapshot(file: string) {
   if ((await stat(file)).size > MAX_ROSTER_SNAPSHOT_BYTES) throw new Error('Roster snapshot exceeds 64 MiB')
   return productionRosterSnapshotSchema.parse(JSON.parse(await readFile(file, 'utf8')))
-}
-
-function loadEditions(directory: string) {
-  const { catalogue: base, rules } = loadSnapshot(directory)
-  return catalogueEditionLoaders(
-    directory,
-    () => base,
-    () => rules,
-  )
 }
 
 async function productionRostersMain(args: string[]) {
@@ -57,7 +47,7 @@ async function productionRostersMain(args: string[]) {
   const worktree = await realpath(process.cwd())
   const preview = await runningLocalDevPreview(worktree)
   const directory = path.resolve(catalogueDir ?? preview?.catalogueDir ?? process.env.CATALOGUE_DIR ?? 'catalogue-data')
-  const editions = loadEditions(directory)
+  const editions = snapshotEditions(directory)
   if (command === 'normalise') return normalise(snapshot, snapshotFile, directory, editions, apply)
   const results = auditProductionRosters(snapshot, editions.catalogueFor, editions.rulesFor)
   if (baselineFile && (await stat(baselineFile)).size > MAX_ROSTER_SNAPSHOT_BYTES) throw new Error('Baseline report exceeds 64 MiB')
@@ -86,7 +76,7 @@ async function normalise(
   snapshot: z.infer<typeof productionRosterSnapshotSchema>,
   snapshotFile: string,
   directory: string,
-  editions: ReturnType<typeof loadEditions>,
+  editions: ReturnType<typeof snapshotEditions>,
   apply: boolean,
 ) {
   const results = normaliseProductionRosters(snapshot, editions.catalogueFor, editions.rulesFor)

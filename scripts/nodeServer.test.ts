@@ -47,24 +47,21 @@ it.each([{ 'cache-control': 'private, no-store' }, { 'set-cookie': ['session=pri
   },
 )
 
-const forwarded = (headers: Record<string, string>) => {
-  const request = { headers: { ...headers } }
+it.each([
+  [
+    "Cloudflare's visitor ahead of the edge's own address",
+    { 'cf-connecting-ip': '203.0.113.7', 'x-forwarded-for': '198.51.100.20' },
+    '203.0.113.7',
+  ],
+  ['an IPv6 visitor', { 'cf-connecting-ip': '2001:db8::1' }, '2001:db8::1'],
+  ['the forwarded chain when Cloudflare names no visitor', { 'x-forwarded-for': '198.51.100.4' }, '198.51.100.4'],
+  [
+    'the forwarded chain when the visitor header is no address',
+    { 'cf-connecting-ip': 'not-an-address', 'x-forwarded-for': '198.51.100.4' },
+    '198.51.100.4',
+  ],
+])('forwards %s', (_, received, expected) => {
+  const request = { headers: { ...received } as Record<string, string> }
   forwardVisitor(request)
-  return request.headers['x-forwarded-for']
-}
-
-it("forwards Cloudflare's visitor address ahead of the edge's own", () => {
-  expect(forwarded({ 'cf-connecting-ip': '203.0.113.7', 'x-forwarded-for': '198.51.100.20' })).toBe('203.0.113.7')
-})
-
-it('keeps the forwarded chain when Cloudflare names no visitor', () => {
-  expect(forwarded({ 'x-forwarded-for': '198.51.100.4' })).toBe('198.51.100.4')
-})
-
-it('ignores a visitor header that is not an address', () => {
-  expect(forwarded({ 'cf-connecting-ip': 'not-an-address', 'x-forwarded-for': '198.51.100.4' })).toBe('198.51.100.4')
-})
-
-it('accepts an IPv6 visitor address', () => {
-  expect(forwarded({ 'cf-connecting-ip': '2001:db8::1' })).toBe('2001:db8::1')
+  expect(request.headers['x-forwarded-for']).toBe(expected)
 })

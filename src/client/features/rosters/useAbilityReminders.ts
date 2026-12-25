@@ -14,7 +14,6 @@ type Change = { save: AbilityReminder } | { remove: string }
 const applied = (settings: AbilityReminder[], change: Change) =>
   'save' in change ? withAbilityReminder(settings, change.save) : settings.filter((reminder) => reminder.key !== change.remove)
 
-/** The player's ability alerts: their account's once signed in, otherwise this browser's. */
 export function useAbilityReminders(visitor: boolean) {
   const account = useQuery({ ...abilityRemindersQuery(), enabled: !visitor })
   const stored = useStoredValue(VISITOR_REMINDERS_KEY)

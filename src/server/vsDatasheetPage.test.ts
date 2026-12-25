@@ -3,11 +3,11 @@ import { compileCanonicalCatalogue } from './canonicalCatalogue'
 import { vsRosterDefinitions } from '../shared/vsDataLegality'
 import { vsProfilesIndex } from '../shared/vsDataProfiles'
 import { frozenNameIn, legacyUnitIds } from './vsDataPoints'
-import { intercessorSquad, spaceMarines, VS_ONLY_RULES_VERSION, vsOnlyLoaded, vsOnlyProfiled } from './vsOnly.fixtures'
+import { intercessorSquad, pricedUnit, spaceMarines, VS_ONLY_RULES_VERSION, vsOnlyLoaded, vsOnlyProfiled } from './vsOnly.fixtures'
+import { record } from '../core/vsRecord.fixtures'
 
 // A datasheet page of a rules version VS Data alone defines prints its stat and weapon lines, keywords, wargear options and
 // what a transport carries from the unit's VS Data records.
-const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
 const squad = intercessorSquad.unit
 const wargear = (name: string) => `${squad}.${name}`
 const rhino = { entryId: 'efc9-2aff-c5b-6790', unit: 'space-marines.rhino' } as const
@@ -80,7 +80,7 @@ const released = vsOnlyLoaded({
     {
       id: spaceMarines.faction,
       detachments: [],
-      units: [{ id: rhino.unit, name: 'Rhino', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 75 }] }] }],
+      units: [pricedUnit(rhino.unit, 'Rhino', 1, 75)],
     },
   ],
 })

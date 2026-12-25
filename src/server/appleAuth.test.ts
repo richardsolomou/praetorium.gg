@@ -3,6 +3,27 @@ import { describe, expect, it, vi } from 'vitest'
 import { appleCredentials, appleNotificationResponse, generateAppleClientSecret, revokeAppleToken } from './appleAuth'
 import { configuredAuthProviderOptions, configuredAuthProviders } from './authProviders'
 
+const { privateKey: appleKey, publicKey: applePublicKey } = await generateKeyPair('RS256')
+
+/** Apple's signed notification of `type`, posted with whatever `key` the server trusts. */
+async function notified(type: string, key = applePublicKey) {
+  const payload = await new SignJWT({ events: { type, sub: 'apple-user', event_time: Math.floor(Date.now() / 1000) } })
+    .setProtectedHeader({ alg: 'RS256', kid: 'test' })
+    .setIssuer('https://appleid.apple.com')
+    .setAudience('gg.praetorium')
+    .setIssuedAt()
+    .setJti('event-id')
+    .sign(appleKey)
+  const deleted = vi.fn(async () => undefined)
+  const request = new Request('https://praetorium.gg/api/apple-notifications', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ payload }),
+  })
+  const { status } = await appleNotificationResponse(request, deleted, ['gg.praetorium'], key)
+  return { status, deleted: deleted.mock.calls }
+}
+
 describe('Apple authentication', () => {
   it('generates a current client secret from the release key', async () => {
     const { privateKey, publicKey } = await generateKeyPair('ES256', { extractable: true })
@@ -85,67 +106,15 @@ describe('Apple authentication', () => {
   })
 
   it('deletes the matching account for signed revocation notifications', async () => {
-    const { privateKey, publicKey } = await generateKeyPair('RS256')
-    const payload = await new SignJWT({
-      events: { type: 'consent-revoked', sub: 'apple-user', event_time: Math.floor(Date.now() / 1000) },
-    })
-      .setProtectedHeader({ alg: 'RS256', kid: 'test' })
-      .setIssuer('https://appleid.apple.com')
-      .setAudience('gg.praetorium')
-      .setIssuedAt()
-      .setJti('event-id')
-      .sign(privateKey)
-    const deleted = vi.fn(async () => undefined)
-
-    const response = await appleNotificationResponse(
-      new Request('https://praetorium.gg/api/apple-notifications', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ payload }),
-      }),
-      deleted,
-      ['gg.praetorium'],
-      publicKey,
-    )
-
-    expect(response.status).toBe(204)
-    expect(deleted).toHaveBeenCalledWith('apple-user')
+    expect(await notified('consent-revoked')).toEqual({ status: 204, deleted: [['apple-user']] })
   })
 
-  it('rejects unsigned notifications and acknowledges email relay changes', async () => {
-    const { privateKey, publicKey } = await generateKeyPair('RS256')
-    const { publicKey: unrelatedKey } = await generateKeyPair('RS256')
-    const relayPayload = await new SignJWT({
-      events: { type: 'email-disabled', sub: 'apple-user', event_time: Math.floor(Date.now() / 1000) },
-    })
-      .setProtectedHeader({ alg: 'RS256', kid: 'test' })
-      .setIssuer('https://appleid.apple.com')
-      .setAudience('gg.praetorium')
-      .setIssuedAt()
-      .setJti('event-id')
-      .sign(privateKey)
-    const deleted = vi.fn(async () => undefined)
-    const relayResponse = await appleNotificationResponse(
-      new Request('https://praetorium.gg/api/apple-notifications', {
-        method: 'POST',
-        body: JSON.stringify({ payload: relayPayload }),
-      }),
-      deleted,
-      ['gg.praetorium'],
-      publicKey,
-    )
-    const invalidResponse = await appleNotificationResponse(
-      new Request('https://praetorium.gg/api/apple-notifications', {
-        method: 'POST',
-        body: JSON.stringify({ payload: relayPayload }),
-      }),
-      deleted,
-      ['gg.praetorium'],
-      unrelatedKey,
-    )
+  it('acknowledges email relay changes', async () => {
+    expect(await notified('email-disabled')).toEqual({ status: 204, deleted: [] })
+  })
 
-    expect(relayResponse.status).toBe(204)
-    expect(deleted).not.toHaveBeenCalled()
-    expect(invalidResponse.status).toBe(400)
+  it('rejects a revocation another key signed', async () => {
+    const { publicKey } = await generateKeyPair('RS256')
+    expect(await notified('consent-revoked', publicKey)).toEqual({ status: 400, deleted: [] })
   })
 })

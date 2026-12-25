@@ -1,7 +1,7 @@
 import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
 import type { ProductDoc } from '../contracts/productDocs'
 
-/** Each player guide's closest doc; guides that have none lead to the docs index. */
+/** Guides without a doc lead to the docs index. */
 const GUIDE_DOCS: Record<string, ProductDoc['slug'] | null> = {
   '': null,
   'prepare-your-first-game': null,

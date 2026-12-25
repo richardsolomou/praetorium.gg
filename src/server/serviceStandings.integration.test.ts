@@ -65,9 +65,8 @@ function product() {
   const conceded = async (id: string, winner: string, loser: string, at: number, catalogueId = 'cat', unsaved = false) => {
     const roster = (name: string): Command => {
       const command = builtRoster(name, ['Plague Marines'])
-      if (command.kind !== 'attach-roster') throw new Error('Expected a roster.')
       const saved = unsaved ? {} : { id: `${id}-${name}` }
-      return { ...command, roster: { ...command.roster, ...saved, built: { ...command.roster.built!, catalogueId } } }
+      return { ...command, roster: { ...command.roster, ...saved, built: { ...command.roster.built, catalogueId } } }
     }
     ids.push(id)
     await operator.createBattle({ id, token: `${id}-token`, userId: winner, opponentIds: [loser], now: at })
@@ -199,7 +198,7 @@ describe.skipIf(!process.env.DATABASE_URL)('standings', () => {
       opponentIds: [ALICE],
       initialCommands: [
         builtRoster('Theirs', ['Plague Marines']),
-        { ...builtRoster('Ours', ['Plague Marines']), playerId: ALICE } as Command,
+        { ...builtRoster('Ours', ['Plague Marines']), playerId: ALICE },
         { kind: 'lock-sealed-event-rosters', sealedEventToken: 'event' },
         { kind: 'report-result', vp: { [ALICE]: 40, [BOB]: 90 } },
       ],

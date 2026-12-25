@@ -5,7 +5,6 @@ import { vsDataZones, type VsDataDeploymentMap, type VsDataLayout } from './vsDa
 /** The current Colosseum first, then the one it replaced. */
 export const COLOSSEUMS = ['king-of-the-colosseum-2', 'king-of-the-colosseum-1']
 
-/** The Colosseums from VS Data's terrain records, each with the deployment map its layout names. */
 export function kotcTerrain(records: readonly VsDataTerrain[]): { deployment: Deployment; layout: TerrainLayout }[] {
   return COLOSSEUMS.flatMap((id) => {
     const layout = records.find((record): record is VsDataLayout => record.kind === 'terrain-layout' && record.id === id)

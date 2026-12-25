@@ -1,16 +1,12 @@
 import { compareText } from './text'
 
 /**
- * Swiss rounds for a one-on-one tournament: who plays whom each round, and who leads.
- *
- * A win is worth 3 match points and a draw 1; a bye counts as a win with no victory points. Ties break on total
- * victory points, then strength of schedule: the match points of everyone a player has faced. An organizer can put
- * strength of schedule first.
- *
- * A dropped player is never paired again and keeps their results. Their unfinished table goes to the opponent as a bye.
+ * A win is 3 match points, a draw 1 and a bye a win with no victory points; ties break on victory points, then strength of
+ * schedule, or the other way round where the organizer says. A dropped player keeps their results but is never paired
+ * again.
  */
 
-/** One table of one round. `b` is null for a bye; `outcome` is null until the battle finishes. */
+/** `b` is null for a bye; `outcome` is null until the battle finishes. */
 export type SwissMatch = {
   round: number
   a: string
@@ -19,10 +15,7 @@ export type SwissMatch = {
   vp: readonly [number, number]
 }
 
-/**
- * A paired table as an export reports it: how far its battle got, `unavailable` when the read of the event's battles left
- * it out. Only a finished table has an outcome.
- */
+/** `unavailable` when the read of the event's battles left it out; only a finished table has an outcome. */
 export type SwissTable = Omit<SwissMatch, 'outcome'> & { table: number } & (
     | { status: 'finished'; outcome: 'a' | 'b' | 'draw' }
     | { status: 'playing' | 'setup' | 'not-started' | 'unavailable'; outcome: null }
@@ -36,7 +29,7 @@ type SwissRow = {
   lost: number
   points: number
   vp: number
-  /** Match points of every opponent faced, the second tiebreak. */
+  /** Match points of every opponent faced. */
   schedule: number
 }
 
@@ -94,8 +87,8 @@ export function swissStandings(
 }
 
 /**
- * Who an unfinished table a player dropped out of goes to as a bye: the other player, or nobody when both left. Null when
- * no drop settles the table; a finished result stands whoever drops later.
+ * The other player, or nobody when both left; null when no drop settles the table, as a finished result stands whoever
+ * drops later.
  */
 export function swissForfeit(match: Pick<SwissMatch, 'a' | 'b' | 'outcome'>, dropped: ReadonlySet<string>): { to: string | null } | null {
   if (match.b === null || match.outcome !== null) return null
@@ -104,7 +97,7 @@ export function swissForfeit(match: Pick<SwissMatch, 'a' | 'b' | 'outcome'>, dro
   return { to: aLeft && bLeft ? null : aLeft ? match.b : match.a }
 }
 
-/** Turns an unfinished table one side dropped out of into a bye for the other; one both left counts for neither. */
+/** One both left counts for neither. */
 function withForfeits(matches: readonly SwissMatch[], dropped: ReadonlySet<string>): SwissMatch[] {
   return matches.map((match) => {
     const to = swissForfeit(match, dropped)?.to
@@ -112,14 +105,12 @@ function withForfeits(matches: readonly SwissMatch[], dropped: ReadonlySet<strin
   })
 }
 
-/** A pair as one key, the same whichever order the two are named in. */
+/** The same whichever order the two are named in. */
 const pairKey = (one: string, other: string) => (one < other ? `${one}|${other}` : `${other}|${one}`)
 
 /**
- * The next round's tables. The first round is drawn at random; after it, players meet others on the same score,
- * top of the standings first, never someone they have already played when any other pairing allows it, and as few
- * rematches as possible when none does. With an odd number, the lowest-placed player who has not had a bye sits this
- * round out. `players` includes dropped players, whose results still count toward their opponents' schedules.
+ * Random for the first round, then down the standings with as few rematches as possible, the lowest-placed player without a
+ * bye sitting out an odd round; `players` includes dropped ones, whose results still count toward opponents' schedules.
  */
 export function swissPairings(
   players: readonly string[],
@@ -151,7 +142,7 @@ export function swissPairings(
   return [...pairs, ...(bye ? [[bye, null] as [string, null]] : [])]
 }
 
-/** The tables whose two players met in an earlier round, which a small field forces once every fresh pairing is used up. */
+/** A small field forces these once every fresh pairing is used up. */
 export function rematches<T extends { round: number; aId: string; bId: string | null }>(pairings: readonly T[]): Set<T> {
   const firstMet = new Map<string, number>()
   for (const pairing of pairings) {
@@ -163,14 +154,14 @@ export function rematches<T extends { round: number; aId: string; bId: string | 
 }
 
 /**
- * Whether a finished table's players may no longer reopen or undo its result: a later round was paired on it, so only
- * the tournament's organizers may correct it. Correcting it changes the standings, never a round already paired.
+ * A later round was paired on the result, so only organizers may correct it, which changes the standings but never a round
+ * already paired.
  */
 export function swissResultLocked(table: { isOrganizer: boolean; battleRound: number; latestPairedRound: number }) {
   return !table.isOrganizer && table.battleRound < table.latestPairedRound
 }
 
-/** Pairs down the standings with at most `allowed` repeat tables, backing up a step whenever the rest cannot fit. */
+/** Backs up a step whenever the rest cannot fit within `allowed` repeat tables. */
 function pairWithRematches(order: readonly string[], met: ReadonlySet<string>, allowed: number): [string, string][] | null {
   const [first, ...rest] = order
   if (first === undefined) return []
@@ -187,7 +178,7 @@ function pairWithRematches(order: readonly string[], met: ReadonlySet<string>, a
   return null
 }
 
-/** Mulberry32: a small generator whose sequence the seed alone decides. */
+/** Mulberry32: the seed alone decides the sequence. */
 export function seededRandom(seed: number) {
   let state = seed | 0
   return () => {

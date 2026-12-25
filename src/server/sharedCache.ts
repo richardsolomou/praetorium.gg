@@ -2,18 +2,16 @@ import { Redis } from 'ioredis'
 import { reportServerFailure } from './serverTelemetry'
 
 /**
- * Answers every server shares through Valkey until a scope they read is signalled or `ttlSeconds` pass.
- *
- * Each scope has a generation that a committed write bumps before its signal is published, and an answer is stored under
- * the generations read before it was computed, so a client refetching on that signal never reads an answer from before
- * the write. Valkey holds nothing else: when it fails, the answer is computed and the failure reported.
+ * Each scope has a generation a committed write bumps before its signal is published, and an answer is stored under the
+ * generations read before it was computed, so a client refetching on that signal never reads an answer from before the
+ * write; when Valkey fails, the answer is computed and the failure reported.
  */
 export class SharedCache {
   private readonly flights = new Map<string, Promise<unknown>>()
 
   /**
-   * Settles once the first connection attempt has, or has had `CONNECT_MS`, so commands sent at startup are not refused
-   * for want of one. A Valkey that accepts a connection and says nothing would otherwise hold every read and write.
+   * Commands sent at startup wait for the first connection attempt, but only `CONNECT_MS`, as a Valkey that accepts a
+   * connection and says nothing would hold every read and write.
    */
   private readonly connected: Promise<unknown>
 
@@ -48,7 +46,7 @@ export class SharedCache {
     return answer
   }
 
-  /** Makes every answer that read one of `scopes` unreachable; called once a write has committed, before its signals go out. */
+  /** Called once a write has committed, before its signals go out. */
   async invalidate(scopes: Iterable<string>) {
     const keys = [...scopes].map(scopeKey)
     if (keys.length === 0) return
@@ -68,17 +66,16 @@ export class SharedCache {
 const COMMAND_MS = 500
 const CONNECT_MS = 1_500
 /**
- * When ioredis gives up on a command itself, so a silent handshake is dropped and dialled again and no hung command is
- * kept. Longer than a start holds the thread for its catalogue, which would otherwise end a handshake that was answered.
+ * Drops a silent handshake or hung command, but only after longer than a start holds the thread for its catalogue,
+ * which would otherwise end a handshake that was answered.
  */
 const ABANDON_MS = 10_000
 /** How late a timer fires before the thread, and not Valkey, is what took the time. */
 const HELD_MS = 50
 
 /**
- * What `work` settles as, or a failure once Valkey has had `ms` for it. Not ioredis's `commandTimeout`: while a long
- * build holds the thread, an answer that arrived waits unread, and that timer fires before it is read. A timer that
- * fires late says the thread was held, so the wait starts once more and the loop reads what came in meanwhile.
+ * Not ioredis's `commandTimeout`, which fires before an answer that arrived while a long build held the thread is read;
+ * a timer that fires late says the thread was held, so the wait starts once more.
  */
 function within<T>(work: Promise<T>, ms = COMMAND_MS): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -94,10 +91,7 @@ function within<T>(work: Promise<T>, ms = COMMAND_MS): Promise<T> {
 
 const scopeKey = (scope: string) => `scope:${scope}`
 
-/**
- * A cache on the Valkey at `url`. While Valkey is unreachable a command fails at once rather than queueing, and the
- * client keeps reconnecting; each failed command is reported where it is sent.
- */
+/** A command fails at once rather than queueing while Valkey is unreachable, and the client keeps reconnecting. */
 export function sharedCacheAt(url: string, keyPrefix = '') {
   const valkey = new Redis(url, {
     keyPrefix,

@@ -15,9 +15,6 @@ const Conversation = lazy(() => import('./Conversation').then((module) => ({ def
 
 type Shown = SupportView | { kind: 'sent'; ticketId: string; screenshotLost: boolean; signedOutEmail: boolean }
 
-/**
- * Support over whichever page the player is on: a new message, the player's conversations, and each conversation.
- */
 export function SupportPanel({ request }: { request: { view: SupportView } }) {
   const [previousRequest, setPreviousRequest] = useState(request)
   const [open, setOpen] = useState(true)

@@ -8,6 +8,7 @@ import { vsCurrentOf } from '../../../../shared/vsCurrent'
 import { vsRosterData } from '../../../../shared/vsDataLegality'
 import { baseLabel, baseNeeds, carrierKinds, loadoutKinds, pickKinds, type BaseKind } from './baseNeeds'
 import type { LoadoutChoice, LoadoutModel } from './loadoutModel'
+import { record } from '../../../../core/vsRecord.fixtures'
 
 // Bases as VS Data's release records them for each unit, and model cards as the loadout builds them.
 const card = (name: string, models: number, fixed: LoadoutModel['fixed'] = []): LoadoutModel => ({
@@ -138,7 +139,6 @@ it('leaves counts out where a model could stand on lines of different sizes', ()
 
 it('keeps the wargear that tells apart models of one name on different sizes', () => {
   const unit = 'deathwatch.spectrus-kill-team'
-  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const infiltrator = (wargear: string) => `Kill Team Infiltrator with ${wargear}`
   const kinds = {
     sniper: {
@@ -291,7 +291,6 @@ it('shows every size without counts where a model stands on no line', () => {
  * can't split twelve on their own, the pane shows a card for each model.
  */
 function neurogaunts(fixed: boolean) {
-  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const exactly = (bySize: Record<number, number>) =>
     fixed ? { bySize: Object.entries(bySize).map(([size, count]) => ({ size: Number(size), min: count, max: count })) } : {}
   const claws = { wargear: { 'hive.brood.claws': 1 } }
@@ -391,7 +390,6 @@ it('counts a pick with model cards from its cards, before its datasheet loads', 
 })
 
 it('never counts a VS Data pick from the catalogue’s models', () => {
-  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const vsRoster = vsRosterData(
     {
       release: 'test',

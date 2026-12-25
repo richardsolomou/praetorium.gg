@@ -42,7 +42,6 @@ type Props = {
   /** Adds a datasheet, named for the notice that adding from Read switches to Edit. */
   onAdd: (entryId: string, name: string) => void
   onApplyLoadout: (picks: readonly RosterPick[], name: string) => void
-  /** The roster's own price request for other units, so a saved loadout shows what it would cost here. */
   priceLoadouts: (picks: readonly RosterPick[]) => ReturnType<typeof priceQuery>
   onPreview: (entryId: string, name: string) => void
   inRoster: Record<string, number>
@@ -52,7 +51,6 @@ type Props = {
   room: number | null
   battleSize: number
   pointsBudget: number | null
-  /** Which of the battle size's restrictions the roster has switched off. */
   waivedRules: readonly FormatRuleId[]
   onWaiveToggle: (rule: FormatRuleId) => void
   query: string
@@ -81,15 +79,7 @@ const FILTERS: { id: PickerFilter; label: string; hint: string; icon?: LucideIco
   { id: 'crucible', label: 'Crucible', hint: 'Show Crucible datasheets' },
 ]
 
-/**
- * The book, to pick from.
- *
- * Every row states what it costs before it is taken and how many of it the roster
- * already holds, because both are the questions being asked at this point. The
- * filters narrow by the reasons a datasheet is not a real option today: it does not
- * fit, you may not take another, or you do not own it. Legends and Crucible are the
- * exception, hidden until asked for, because most lists never want them.
- */
+/** Legends and Crucible datasheets are hidden until asked for, because most lists never want them. */
 export const Picker = memo(function Picker({
   enabled,
   catalogueId,
@@ -257,10 +247,8 @@ export const Picker = memo(function Picker({
             inputClassName="h-9"
           />
           {/*
-           * The restrictions the battle size imposes, switched off over the book they
-           * act on: unchecking one is what puts the datasheets it was hiding back in
-           * this list. What a list has switched off is said again under the roster,
-           * where the errors it is no longer being told about would have been.
+           * What a list has switched off is said again under the roster, where the errors it is no longer being told
+           * about would have been.
            */}
           <DropdownMenu>
             <DropdownMenuTrigger
@@ -473,10 +461,7 @@ export const Picker = memo(function Picker({
   )
 })
 
-/**
- * A unit at least a quarter of the faction's top finishes take, marked so the common choices stand out: bronze from a
- * quarter, silver from half, gold from three quarters.
- */
+/** Bronze from a quarter of the faction's top finishes, silver from half, gold from three quarters. */
 function commonInTopFinishes(counts: { lists: number; units: Record<string, number> } | null | undefined, entryId: string) {
   const lists = counts?.units[entryId] ?? 0
   if (!counts || !lists || lists * 4 < counts.lists) return null
@@ -486,7 +471,6 @@ function commonInTopFinishes(counts: { lists: number; units: Record<string, numb
 
 type PickerRowProps = {
   unit: UnitSummary
-  /** The roster's own limit where it has one, which can differ from the book's. */
   limit: number | null
   held: number
   /** How many of the faction's top tournament finishes field it, out of how many, when enough do to mark it. */
@@ -525,7 +509,6 @@ const PickerRow = memo(function PickerRow({
       data-picker-unit={unit.name}
       className="phone-bleed relative flex min-h-[3.1rem] flex-wrap items-center gap-1.5 border-b border-edge bleed-px-2.5 py-1.5 hover:bg-raised [contain:layout_style] [contain-intrinsic-size:auto_3.25rem] [content-visibility:auto]"
     >
-      {/* The row's minimum height fits the name and its roster count, so adding a unit's first copy, or removing its last, moves no row under the pointer. */}
       {/* Only the name is the button's text, so its name holds what it shows; its hit area covers the whole row, under the row's own controls. */}
       <div className="min-w-12 flex-1">
         <button

@@ -3,7 +3,6 @@ import { editionFamilyId } from './catalogueEdition'
 import { canonicalJson } from './text'
 import type { RosterPick } from './roster'
 
-/** A list's setup: its faction, size, detachments, disposition and the format rules it changes. */
 export type RosterSetup = {
   catalogueId: string
   detachmentIds: readonly string[]
@@ -22,17 +21,16 @@ export type RosterSetupChange = 'faction' | 'version' | 'size' | 'detachment' | 
 
 type RosterDifferences = {
   setup: RosterSetupChange[]
-  /** Detachment ids on one side only; `replaced` when the variant keeps none of its base's. */
+  /** `replaced` when the variant keeps none of its base's. */
   detachments: { added: string[]; removed: string[]; replaced: boolean }
   added: RosterUnitChange[]
   removed: RosterUnitChange[]
   /** Units of one datasheet on both sides whose models, wargear, Warlord, attachment or starting transport differ. */
   loadouts: number
-  /** The datasheets those changed loadouts are of, with how many of each. */
   changed: RosterUnitChange[]
 }
 
-/** Each value of `from` beyond as many times as `than` holds it, so a list holding a detachment twice gains one copy. */
+/** Counts copies, so a list holding a detachment twice gains one. */
 export function extraOf(from: readonly string[], than: readonly string[]) {
   const left = [...than]
   return from.filter((value) => {
@@ -44,20 +42,18 @@ export function extraOf(from: readonly string[], than: readonly string[]) {
 }
 
 /**
- * The datasheet a unit of a list is, the same however its book is written: by family, so a list moved to another rules
- * version keeps it, and blank for the list's own book, which a unit may name or leave out. The entry stays as saved, since
- * an older edition can reuse one datasheet's id for another.
+ * Keyed by book family, so a list moved to another rules version matches, and blank for the list's own book, which a unit
+ * may name or leave out; the entry stays as saved, since an older edition can reuse an id.
  */
 export function datasheetOf(pick: { entryId: string; catalogueId?: string }, listBook: string) {
   const book = pick.catalogueId ? editionFamilyId(pick.catalogueId) : ''
   return `${book === editionFamilyId(listBook) ? '' : book}:${pick.entryId}`
 }
 
-/** Units grouped by datasheet, each keyed by everything a player chose for it. */
+/** Each unit is keyed by everything a player chose for it. */
 function unitsOf(picks: readonly RosterPick[], listBook: string) {
   const datasheets = new Map<string, { unit: RosterUnitChange; keys: string[] }>()
-  // The nickname and note are the player's own words, not part of the loadout. The book is the datasheet's, part of its
-  // identity rather than its loadout. A rules-version stamp stays in: it can decide which loadout builds.
+  // Names, notes and the book are not part of a loadout, but a rules-version stamp is: it can decide which loadout builds.
   for (const { attachedTo, embarkedIn, nickname: _nickname, note: _note, catalogueId, ...pick } of picks) {
     const identity = datasheetOf({ entryId: pick.entryId, catalogueId }, listBook)
     // A position shifts whenever an earlier unit is added or removed, so a unit is compared by what it joins and rides in.
@@ -71,10 +67,7 @@ function unitsOf(picks: readonly RosterPick[], listBook: string) {
   return datasheets
 }
 
-/**
- * Two lists' units of one datasheet with every unit both sides hold alike taken out: what is left of `before` the later list
- * lacks and what is left of `after` the earlier one does, whether as changed loadouts or as units removed and added.
- */
+/** What is left once every unit both sides hold alike is taken out, whether changed loadouts or units removed and added. */
 export function unmatchedUnits<T>(before: readonly T[], after: readonly T[], keyOf: (unit: T) => string) {
   const removed = [...before]
   const added: T[] = []
@@ -86,33 +79,29 @@ export function unmatchedUnits<T>(before: readonly T[], after: readonly T[], key
   return { removed, added }
 }
 
-/** How a variant's setup differs from its base's, as the library's chips and the editor's comparison both name it. */
+/** Shared by the library's chips and the editor's comparison. */
 export function setupChanges(base: RosterSetup, variant: RosterSetup): RosterSetupChange[] {
   const setup: RosterSetupChange[] = []
   // The same faction in another rules version is a version change, whose units are still compared.
   if (base.catalogueId !== variant.catalogueId)
     setup.push(editionFamilyId(base.catalogueId) === editionFamilyId(variant.catalogueId) ? 'version' : 'faction')
   if (base.limit !== variant.limit || (base.pointsBudget ?? null) !== (variant.pointsBudget ?? null)) setup.push('size')
-  // A detachment saved twice counts twice toward its points, so detachments compare by how often each appears; rules apply
-  // by being present, so they compare as sets.
+  // A detachment saved twice counts twice toward its points, so detachments compare by count; rules apply by being present,
+  // so they compare as sets.
   if (
     !sameCounts(base.detachmentIds, variant.detachmentIds) ||
     (base.borrowedDetachmentId ?? null) !== (variant.borrowedDetachmentId ?? null)
   )
     setup.push('detachment')
   if (base.disposition !== variant.disposition) setup.push('disposition')
-  // A format rule applies by being present, so a rule saved twice is still the same rule.
   const sameRules = (left: readonly string[] = [], right: readonly string[] = []) => sameSet([...new Set(left)], [...new Set(right)])
   if (!sameRules(base.waivedRules, variant.waivedRules) || !sameRules(base.optionalRules, variant.optionalRules)) setup.push('rules')
   return setup
 }
 
 /**
- * How a variant differs from its base, independent of the order either lists its units.
- *
- * Within one datasheet, units whose choices match on both sides are unchanged, a
- * difference in count is units added or removed, and the rest are changed loadouts.
- * A different faction compares no units, since none of them can be the same.
+ * Independent of list order; within a datasheet a difference in count is units added or removed and the rest changed
+ * loadouts, and a different faction compares no units.
  */
 export function rosterDifferences(base: Compared, variant: Compared): RosterDifferences {
   const setup = setupChanges(base, variant)
@@ -143,7 +132,6 @@ export function rosterDifferences(base: Compared, variant: Compared): RosterDiff
   return { setup, detachments, added, removed, loadouts, changed: changedSheets }
 }
 
-/** Differences as a reader sees them, with each datasheet named and the base identified. */
 export type NamedRosterDifferences = Omit<RosterDifferences, 'added' | 'removed' | 'changed'> & {
   baseId: string
   baseName: string

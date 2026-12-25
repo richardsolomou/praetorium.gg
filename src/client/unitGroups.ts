@@ -1,6 +1,6 @@
 import type { UnitGroup } from '../core/unitGroups'
 
-/** The shelves a datasheet can sit on, in the order a roster is read. */
+/** In the order a roster is read. */
 export const GROUPS: { id: UnitGroup; plural: string }[] = [
   { id: 'epic-hero', plural: 'Epic heroes' },
   { id: 'character', plural: 'Characters' },
@@ -17,7 +17,7 @@ export const GROUPS: { id: UnitGroup; plural: string }[] = [
   { id: 'other', plural: 'Other datasheets' },
 ]
 
-/** Items on the shelves they sit on, in roster order and without empty shelves; an item with no group sits on the last. */
+/** Without empty shelves; an item with no group sits on the last. */
 export function shelvesOf<T>(items: readonly T[], groupOf: (item: T) => UnitGroup | null | undefined) {
   return GROUPS.flatMap(({ id, plural }) => {
     const units = items.filter((item) => (groupOf(item) ?? 'other') === id)

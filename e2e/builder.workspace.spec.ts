@@ -3,6 +3,7 @@ import { expectWorkSynced } from './storage'
 import { NATIVE_SHELL_SCRIPT } from './native.harness'
 import {
   seededRoster,
+  serverDrawnPage,
   signUp,
   waitForRosterSave,
   followLink,
@@ -33,17 +34,11 @@ test('the roster workspace reserves the desktop picker while its book loads', as
   await savedPage.getByLabel('Add a unit').fill('')
   await expect(savedPage.getByRole('button', { name: 'Add Lychguard', exact: true }).first()).toBeVisible()
 
-  const serverContext = await browser.newContext({
-    javaScriptEnabled: false,
-    storageState: await savedPage.context().storageState(),
-    viewport: { width: 1440, height: 900 },
-  })
-  const serverPage = await serverContext.newPage()
+  const serverPage = await serverDrawnPage(browser, savedPage, { viewport: { width: 1440, height: 900 } })
   await serverPage.goto(savedPage.url())
   await expect(serverPage.getByLabel('Add units')).toBeVisible()
   await expect(serverPage.getByLabel('Loading units')).toBeVisible()
   await expect(serverPage.getByRole('button', { name: 'Add Lychguard', exact: true })).toHaveCount(0)
-  await serverContext.close()
 
   const coldContext = await browser.newContext({
     storageState: await savedPage.context().storageState(),
@@ -164,8 +159,7 @@ test('the roster header fits its facts on a desktop, fades whichever end it hide
 })
 
 test('a unit screen keeps the tab bar beside it on the mobile web and in the native app', async ({ browser }) => {
-  const context = await browser.newContext({ viewport: { width: 364, height: 759 } })
-  const page = await context.newPage()
+  const page = await (await browser.newContext({ viewport: { width: 364, height: 759 } })).newPage()
   await openBuilder(page, 'Space Marines', 'Gladius Task Force')
   await addUnit(page, 'Intercessor Squad')
   await page.getByRole('dialog', { name: 'Add units' }).getByRole('button', { name: 'Close' }).click()
@@ -208,8 +202,6 @@ test('a unit screen keeps the tab bar beside it on the mobile web and in the nat
 
   await sections.getByRole('link', { name: 'Factions' }).click()
   await expect(page).toHaveURL('/factions')
-
-  await context.close()
 })
 
 test('the roster tab comes back to the unit it was left on, even after another unit moved', { tag: '@catalogue' }, async ({ browser }) => {
@@ -260,8 +252,6 @@ test('the roster tab comes back to the unit it was left on, even after another u
   await expect(page).toHaveURL(rosterUrl)
   await expect(loadout).toBeVisible()
   await expect(loadout).not.toHaveCSS('position', 'fixed')
-
-  await context.close()
 })
 
 test(

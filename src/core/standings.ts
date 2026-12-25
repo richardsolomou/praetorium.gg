@@ -1,5 +1,3 @@
-/** Standings rate players from finished battles; each faction table rates the seats that fielded it. */
-
 import type { BattleStatus } from './battle'
 import type { CatalogueEdition } from './catalogueEdition'
 import { isGuestSeat } from './newBattle'
@@ -9,7 +7,6 @@ import { DAY_MS } from './listFilter'
 import { z } from 'zod'
 import { ordinal, rate, rating, type Rating } from 'openskill'
 
-/** The catalogue army a seat brought, as the battle list already names it. */
 export type StandingFaction = {
   slug: string
   displayName: string
@@ -17,7 +14,6 @@ export type StandingFaction = {
   edition?: Pick<CatalogueEdition, 'id' | 'name' | 'status'> | null
 }
 
-/** One finished battle, as the battle list already summarizes it. */
 export type StandingBattle = {
   status: BattleStatus
   playerIds: readonly string[]
@@ -25,7 +21,7 @@ export type StandingBattle = {
   playerDetails?: readonly { id: string; name: string; image?: string | null; colour?: string | null }[]
   sides: readonly number[]
   scores: readonly number[]
-  /** The army each seat brought, when it was built from a catalogue. */
+  /** Null for a seat whose army was not built from a catalogue. */
   factions: readonly (StandingFaction | null)[]
   result: { concededBy: string | null; reason?: string } | null
   lastActivity: number
@@ -34,7 +30,7 @@ export type StandingBattle = {
   keptOff?: boolean
 }
 
-/** What administrators keep off the leaderboard: single battles, and every battle of some players. */
+/** Single battles, and every battle of some players. */
 export type KeptOff = { battleIds: ReadonlySet<string>; playerIds: ReadonlySet<string> }
 
 export const isKeptOff = ({ battleIds, playerIds }: KeptOff, battleId: string, seated: readonly string[]) =>
@@ -49,20 +45,16 @@ export type Standing = {
   won: number
   lost: number
   drawn: number
-  /** OpenSkill's conservative estimate on a scale where a newcomer starts at 1000. The order of the table. */
+  /** OpenSkill's conservative estimate on a scale where a newcomer starts at 1000, which orders the table. */
   rating: number
-  /** Victory points the player's side finished on, added up across their battles. */
   points: number
   lastPlayed: number
 }
 
-/** A player's overall rating as it stood after one of their counted battles. */
+/** After one of their counted battles. */
 export type RatingPoint = { at: number; rating: number }
 
-/**
- * The overall table and one per faction played, most played first, how far each counted
- * battle moved each seat's overall rating, and each player's overall rating after every one.
- */
+/** Most played first. */
 type StandingsTables<B extends StandingBattle = StandingBattle> = {
   overall: Standing[]
   factions: { faction: StandingFaction; rows: Standing[] }[]
@@ -80,7 +72,7 @@ export function battleOutcome(battle: Pick<StandingBattle, 'playerIds' | 'sides'
   return sideOutcome(totals, side, concededSide)
 }
 
-/** How a battle went for one player's side, or null when they have no seat in it. */
+/** Null when they have no seat in it. */
 export function playerOutcome(
   battle: Pick<StandingBattle, 'playerIds' | 'sides' | 'scores' | 'result'>,
   userId: string | null | undefined,
@@ -102,15 +94,14 @@ export function sideScore(battle: Pick<StandingBattle, 'sides' | 'scores'>, side
   return battle.sides.reduce((total, seat, index) => (seat === side ? total + (battle.scores[index] ?? 0) : total), 0)
 }
 
-/** The best score among the sides opposing `side`, 0 when none does. */
+/** 0 when no side opposes. */
 export function opponentScore(battle: StandingBattle, side: number) {
   return Math.max(0, ...[...new Set(battle.sides)].filter((other) => other !== side).map((other) => sideScore(battle, other)))
 }
 
 /**
- * Exclude practice, guest, and manually tracked battles entirely, including the account holders' side, and those an administrator
- * keeps off; all table shapes count together.
- * The host plays a guest's side unverified, so counting it would let anyone rate themselves against opponents they made up.
+ * Leaves out practice, guest and manually tracked battles entirely, the account holders' side included: the host plays a
+ * guest's side unverified, so anyone could rate themselves against made-up opponents.
  */
 export function counted<B extends StandingBattle>(battles: readonly B[], exclude: readonly string[]) {
   const excluded = new Set(exclude)
@@ -137,13 +128,12 @@ const BETA = 25 / 3
 const newcomerSigma = () => rating().sigma
 
 /**
- * How much a player's uncertainty grows per day since their last battle in a table, from none back to a newcomer's in
- * two years, so a player who has stopped playing drifts down it. Only the listed rating drifts: battles are rated
- * without it, since much of the history is imported and its gaps are not time away.
+ * Reaches a newcomer's uncertainty after two years away; only the listed rating drifts, as much of the history is imported
+ * and its gaps are not time away.
  */
 const idleVariancePerDay = () => newcomerSigma() ** 2 / 730
 
-/** A player's skill after `idleMs` without a battle, never growing less certain than a newcomer's. */
+/** Never less certain than a newcomer's. */
 function idle(skill: Rating, idleMs: number): Rating {
   const fresh = newcomerSigma()
   if (idleMs <= 0 || skill.sigma >= fresh) return skill
@@ -152,32 +142,23 @@ function idle(skill: Rating, idleMs: number): Rating {
 
 const mean = (values: readonly number[]) => values.reduce((total, value) => total + value, 0) / values.length
 
-/** The overall table's key. A faction table's key is its army's slug, which every rules version of the army shares. */
+/** A faction table's key is its army's slug instead. */
 export const OVERALL = ''
 
-/** The army a faction belongs to, which every rules version of it shares. */
+/** A slug every rules version of the army shares. */
 export const armyOf = (faction: StandingFaction) => routeSlug(faction.displayName)
 
-/** One player's place in one table as it stands: their skill and their record so far. */
 export type Rated = { skill: Rating; row: Standing }
 
 /**
- * Rate one counted battle, moving the entry `held` hands out for each seat in the overall table and, for a seat
- * that brought a catalogue army, that army's table. Returns how far it moved each seat's overall rating.
- *
- * A side is rated as one player of its allies' average skill, and each ally moves
- * as that player would: OpenSkill's own teams add their members up, which rates
- * two allies sharing one army's points as twice the player their lone opponent is.
- *
- * A faction rating moves only with the battles its player fielded that faction in,
- * but against everybody else's overall rating: rated only against each other, a
- * faction table's handful of games would measure its players against nothing.
+ * A side is rated as one player of its allies' average skill, since OpenSkill's teams add members up and would rate two
+ * allies as twice a lone opponent; a faction rating moves against everybody's overall rating, or its few games would
+ * measure against nothing.
  */
 export function rateBattle(battle: StandingBattle, held: (table: string, seat: number) => Rated): number[] {
   const sides = [...new Set(battle.sides)]
   const teams = sides.map((side) => battle.sides.flatMap((seated, seat) => (seated === side ? [seat] : [])))
   const rank = sides.map((side) => (battleOutcome(battle, side) === 'lost' ? 1 : 0))
-  /** Every seat's rating after this battle, had the seats come to it with these. */
   const rated = (skills: readonly Rating[]) => {
     const average = teams.map((team) => ({
       mu: mean(team.map((seat) => skills[seat]!.mu)),
@@ -210,9 +191,7 @@ export function rateBattle(battle: StandingBattle, held: (table: string, seat: n
   return after.map((skill, seat) => shownRating(skill) - shownRating(before[seat]!))
 }
 
-/**
- * Rate every finished battle in the order it finished, listing each player's rating as it stands at `now`.
- */
+/** `now` sets how far each listed rating has drifted. */
 export function standings<B extends StandingBattle>(
   battles: readonly B[],
   { exclude = [], now = 0 }: { exclude?: readonly string[]; now?: number } = {},
@@ -262,7 +241,6 @@ function entry(entries: Map<string, Rated>, battle: StandingBattle, seat: number
   return created
 }
 
-/** A player in a table before their first battle in it. */
 export function newcomer(id: string, name = '', image: string | null = null, colour: string | null = null): Rated {
   return { row: { id, name, image, colour, battles: 0, won: 0, lost: 0, drawn: 0, rating: 0, points: 0, lastPlayed: 0 }, skill: rating() }
 }
@@ -275,10 +253,9 @@ function record(row: Standing, battle: StandingBattle, seat: number) {
   row.lastPlayed = Math.max(row.lastPlayed, battle.lastActivity)
 }
 
-/** The rating a player sees. */
 export const shownRating = (skill: Rating) => Math.round(ordinal(skill, DISPLAY))
 
-/** The rating a table lists at `now` for a player who last played in it at `lastPlayed`; lower the longer they have not played. */
+/** Lower the longer they have not played. */
 export const currentRating = (skill: Rating, lastPlayed: number, now: number) => shownRating(idle(skill, now - lastPlayed))
 
 /** Rounded before sorting, so the printed rating is the one the order was taken from. */
@@ -299,17 +276,12 @@ export function compareStandings(one: Standing, other: Standing): number {
   )
 }
 
-/**
- * Wins as a share of battles played, a draw counting half rather than as a loss.
- *
- * Takes the counts rather than a whole row, so one player's record answers it the
- * same way a leaderboard row does.
- */
+/** A draw counts half rather than as a loss. */
 export function winRate(counts: { won: number; drawn: number; battles: number }): number {
   return counts.battles ? (counts.won + counts.drawn / 2) / counts.battles : 0
 }
 
-/** Victory points a battle, which compares players who have played different amounts where a total cannot. */
+/** Compares players who have played different amounts, where a total cannot. */
 export function averagePoints(counts: { points: number; battles: number }): number {
   return counts.battles ? counts.points / counts.battles : 0
 }

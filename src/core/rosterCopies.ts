@@ -4,19 +4,13 @@ import { currentCatalogueFamilyId, picksForRulesVersion } from './retiredCatalog
 import type { UnitLoadout } from './unitLoadouts'
 import { withoutUnitNotes } from './unitNotes'
 
-/**
- * Units copied from a list of `from` into a roster of `catalogueId`, without their owner's notes and moved to its rules
- * version as a conversion moves them.
- */
+/** Drops the owner's notes and moves the units to the roster's rules version as a conversion does. */
 export const copiedPicks = (picks: readonly RosterPick[], catalogueId: string, from?: string): RosterPick[] =>
   picksForRulesVersion(withoutUnitNotes(picks), catalogueId, from)
 
 /**
- * A loadout as new units of a roster, its own unit first, or nothing when the roster is another army's.
- * A joined unit's `attachedTo` is the position of the unit it joins within the result.
- *
- * Choices the destination does not offer stay in the pick, so the roster's own pricing reports
- * them for reselection rather than the copy dropping them unseen.
+ * The unit itself comes first and `attachedTo` is a position within the result; empty for another army's roster, while
+ * choices the destination lacks stay in the pick so its pricing reports them for reselection.
  */
 export function loadoutPicks(loadout: Pick<UnitLoadout, 'catalogueId' | 'pick' | 'joined'>, catalogueId: string): RosterPick[] | null {
   if (currentCatalogueFamilyId(loadout.catalogueId) !== currentCatalogueFamilyId(catalogueId)) return null
@@ -25,10 +19,8 @@ export function loadoutPicks(loadout: Pick<UnitLoadout, 'catalogueId' | 'pick' |
 }
 
 /**
- * A fielded army as the setup of a new roster, without its player's notes.
- *
- * It keeps the rules version it was fielded under, read against current IDs as every saved roster
- * is, so the builder reports what that version no longer allows and offers conversion itself.
+ * Without its player's notes, and on the rules version it was fielded under, so the builder reports what that version no
+ * longer allows and offers conversion itself.
  */
 export function copiedArmy<
   T extends { catalogueId: string; detachmentIds: readonly string[]; picks: readonly RosterPick[]; playedAt?: number },

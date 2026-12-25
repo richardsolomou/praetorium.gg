@@ -63,13 +63,13 @@ export function workspaceScreen(workspace: BattleWorkspace, viewerId: string): E
   return sharedWorkspaceScreen(workspace, viewerId, localRules()?.rules)
 }
 
-/** `workspaceScreen` once the rules it shows missions and scores from have loaded. */
+/** Loads the rules the screen shows missions and scores from. */
 async function screenOf(workspace: BattleWorkspace, viewerId: string) {
   await loadLocalRules()
   return workspaceScreen(workspace, viewerId)
 }
 
-/** A whole answer's screen, and what may come beside it, which stays out of the query cache. */
+/** `marks` and `workspace` stay out of the query cache. */
 type WholeRead = BattleScreen & Pick<Extract<AnsweredBattle, { screen: BattleScreen }>, 'marks' | 'workspace'>
 
 function answeredRead(answer: NonNullable<Awaited<ReturnType<typeof server.openBattle>>>): AnsweredBattle | null {
@@ -80,14 +80,12 @@ function answeredRead(answer: NonNullable<Awaited<ReturnType<typeof server.openB
   return { screen, marks, workspace }
 }
 
-/** A battle read from the service with a seat's history, that its reader has none to see, or null where there is none. */
+/** Null where there is no such battle. */
 type ReadBattle = { screen: BattleScreen; workspace?: BattleWorkspace } | 'unavailable' | null
 
 /**
- * Reads a battle from the service, and with it the history a seat's device keeps: only what changed since the confirmed
- * answer this page holds, where it holds one. Changes that don't add up are read again whole, once. A service from before
- * changes, or with them off, gives the history in a read of its own, asked for alongside where the device already
- * keeps the battle, as this account then sits in it.
+ * Asks only for what changed since the confirmed answer this page holds, rereading whole once if that doesn't add up;
+ * an older service gives the history in a read of its own.
  */
 async function readBattle(
   args: Parameters<typeof server.openBattle>[0],
@@ -117,14 +115,12 @@ async function readBattle(
   }
   const answer = await read()
   if (answer !== 'mismatched') return answer
-  // Asked from nothing, so it can only come whole.
   const again = await read()
   if (again === 'mismatched') throw new Error('The battle could not be read.')
   return again
 }
 
-/** A battle as its page shows it, or that its reader has none to see. */
-export type OpenedBattle = BattleScreen | { kind: 'unavailable' }
+type OpenedBattle = BattleScreen | { kind: 'unavailable' }
 
 export async function openBattle(args: Parameters<typeof server.openBattle>[0]): Promise<OpenedBattle | null> {
   const owner = localOwner()
@@ -157,21 +153,17 @@ export async function openBattle(args: Parameters<typeof server.openBattle>[0]):
 }
 
 /**
- * Per battle, the history the latest press on this page leaves once saved before its send, or null when it wasn't
- * saved. A press made while that one waits on its answer is saved against it (`saveWaitingPress`), so the saves follow
- * the order of the presses. Set before anything yields, so a press made next always finds the one ahead of it.
+ * Per battle, the history the latest press leaves once saved, or null when it wasn't, set before anything yields so the
+ * next press is saved against it (`saveWaitingPress`).
  */
 const ahead = new Map<string, Promise<BattleWorkspace | null>>()
 
-/** Per battle, how often the presses saved behind one were taken back, so a save still waiting on that chain is not made. */
+/** Counts how often the presses saved behind one were taken back, so a save still waiting on that chain is not made. */
 const breaks = new Map<string, number>()
 
 /**
- * Takes back a send once it is answered or abandoned. One that didn't land takes back the presses saved behind it in
- * the same write, so a window closed before the page drops them never syncs one against a history that never happened,
- * and presses made next are not saved against that history either. One that landed, given the history the service
- * answered with, saves the presses behind it again against that history (`rebaseBehind`), once its own save (`saving`) is
- * done.
+ * A send that didn't land also takes back the presses saved behind it in the same write, so a closed window never syncs
+ * one against a history that never happened; one that landed rebases them on the service's history (`rebaseBehind`).
  */
 async function settleSend(
   engine: SyncEngine,
@@ -192,11 +184,8 @@ async function settleSend(
 }
 
 /**
- * Takes back a press the service took and saves the presses saved behind it again, in order, against the history it
- * answered with, under the same operation IDs, so none keeps a card draw or a fielded list only this device worked
- * out. A press that no longer applies there, or would sit at another sequence, is taken back with the ones behind it, to
- * be saved at its own turn. In the chain of saves, so a press saved meanwhile is saved first and is saved again with
- * them, and one made next follows them.
+ * Saves the presses behind a landed one again, in order and under the same operation IDs, so none keeps a card draw or
+ * fielded list only this device worked out, and any that no longer applies is taken back with those behind it.
  */
 function rebaseBehind(
   engine: SyncEngine,
@@ -238,16 +227,16 @@ function rebaseBehind(
 }
 
 type Submission = Awaited<ReturnType<typeof server.submit>>
-/** What a press came to, and the battle as it now stands: whole, however the service sent it. */
+/** Whole, however the service sent it. */
 type Submitted = {
   result: Submission['result']
   screen: OpenedBattle | null
   /**
-   * The battle as the command itself left it, where `screen` is a newer one that landed first, or null where that could not
-   * be read. A later step of the same write goes only to this history (`useCommand`).
+   * The battle as the command itself left it where `screen` is a newer one, or null where unreadable; a later step of
+   * the same write goes only to this history (`useCommand`).
    */
   own?: BattleView | null
-  /** The command landed, but the battle it left could not be read, so whatever the page shows stays until it can be. */
+  /** The command landed but its battle could not be read, so the page keeps what it shows. */
   unread?: true
 }
 
@@ -255,8 +244,8 @@ export async function submit(args: Parameters<typeof server.submit>[0]): Promise
   const resource = `battle:${args.data.token}`
   // The presses saved so far, and the answers that rework them, which this one's save comes after.
   const before = ahead.get(resource) ?? Promise.resolve(null)
-  // A press saved while it waited on the one ahead of it carries that save's operation ID. Saved or not, the presses made
-  // from here are saved against the history this one leaves, so one that wasn't never leaves every press after it unsaved.
+  // Presses made from here are saved against the history this one leaves even if it isn't saved, so one failure never
+  // leaves every later press unsaved.
   const waiting = args.data.operationId
   let saved!: (workspace: BattleWorkspace | null) => void
   ahead.set(resource, new Promise((resolve) => (saved = resolve)))
@@ -269,10 +258,9 @@ export async function submit(args: Parameters<typeof server.submit>[0]): Promise
   }
 }
 
-/** The longest a press's save waits for its result to be drawn, as on a page too busy to draw. */
 const DRAWN_MS = 250
 
-/** Resolves once a press's result can have been drawn, or at once when the page hides or nothing draws it. */
+/** Resolves at once when the page hides or nothing draws the result. */
 function resultDrawn() {
   if (typeof document === 'undefined' || document.visibilityState === 'hidden') return Promise.resolve()
   return new Promise<void>((resolve) => {
@@ -296,7 +284,7 @@ async function submitPress(
   waiting: string | undefined,
   before: Promise<BattleWorkspace | null>,
   saved: (workspace: BattleWorkspace | null) => void,
-  /** Told of the press's save as it starts, which goes on after the answer. */
+  /** The save goes on after the answer. */
   started: (saving: Promise<unknown>) => void,
 ): Promise<Submitted> {
   const engine = localEngine()
@@ -307,7 +295,7 @@ async function submitPress(
     sent?.kind === 'attach-saved-roster' ? sent.rosterId : sent?.kind === 'attach-roster' && sent.roster.built ? sent.roster.id : undefined
   // An edit to the list this command fields that is still on the device, so the service holds the copy before it.
   const fieldedList = engine && fieldedId ? `roster:${fieldedId}` : null
-  // Commands this battle saved on the device go first, or this one overtakes them, and so does that edit.
+  // Commands this battle saved on the device, and that edit, go first, or this one overtakes them.
   if (engine && navigator.onLine && ((await hasSyncableChanges(resource)) || (fieldedList && (await hasSyncableChanges(fieldedList)))))
     await attemptLocalSync()
   if (!engine || !owner) {
@@ -317,23 +305,21 @@ async function submitPress(
   // Without its rules the device cannot record a command, but the saved history still follows the service's so play
   // can continue offline once they download.
   const playable = hasLocalConstruction()
-  // An edit that did not sync keeps the command on the device, which fields its own copy and syncs it after the edit.
-  // One the service turned back waits for the player's review, so neither copy is the list they mean to bring yet.
-  // One read of the queue, so an edit a running sync lands between two reads is never taken for a turned-back one.
+  // An unsynced edit keeps the command on the device behind it, and one the service turned back waits for review; both
+  // are read from one queue so an edit landing between reads is never taken for turned back.
   const queue = fieldedList ? await engine.storage.read() : undefined
   const edited = Boolean(queue?.operations.some((operation) => operation.resource === fieldedList))
   if (queue && fieldedList && edited && !hasSyncableWork(queue, fieldedList))
     throw new OfflineRefusal('Review this roster’s sync conflict before bringing it to a battle.')
   if (edited && !playable) throw new OfflineRefusal('Your latest changes to this roster have not synced yet. Try again once they have.')
-  // A service that never answers is treated like no connection, so the command is saved and synced later under the
-  // operation ID it was sent with. If it had landed after all, the service knows that ID and acknowledges the replay
-  // as the command it holds, never a second copy or a conflict.
+  // A service that never answers is treated as no connection: replaying the same operation ID acknowledges a command
+  // that landed after all.
   const operationId = waiting ?? crypto.randomUUID()
   const connected = !playable || (navigator.onLine && !edited && !(await hasSyncableChanges(resource)))
-  /** The history the service answered with, once it has: null for a press that didn't land, or whose history didn't come. */
+  /** Null for a press that didn't land, or whose history didn't come. */
   let answered: Promise<BattleWorkspace | null> | undefined
   let settled: (history: BattleWorkspace | null) => void = () => {}
-  /** Saves the press on the device beside its request, unless it is saved already or the answer comes first. Whether it is saved. */
+  /** Skipped when the press is saved already or the answer comes first; resolves whether it is saved. */
   const savePress = async (command: NonNullable<typeof sent>) => {
     const last = await before.catch(() => null)
     // A press saved behind the one ahead of it stays as saved when that one landed; otherwise it is saved again here.
@@ -342,8 +328,8 @@ async function submitPress(
       return true
     }
     await resultDrawn()
-    // Any copy saved while it waited goes, with those saved behind it, as it was made on a history this one doesn't follow;
-    // their own turns save them again.
+    // An earlier copy was made on a history this one doesn't follow, so it goes with those saved behind it, to be saved
+    // at their own turns.
     if (waiting) await engine.settleFrom(waiting)
     if (answered) {
       saved(await answered)
@@ -371,8 +357,8 @@ async function submitPress(
     landed = answer.result.outcome === 'appended'
     return answer
   } finally {
-    // Whatever answered it, the press is no longer waiting on the service; a lost connection queued it in its place. One
-    // that landed is taken back beside its answer (`submitSaved`).
+    // A lost connection queued the press in its place, and one that landed is taken back beside its answer
+    // (`submitSaved`).
     settled(null)
     if (!landed && (saving || waiting)) {
       await saving
@@ -382,12 +368,8 @@ async function submitPress(
 }
 
 /**
- * Saves a press made while the one ahead of it waits on its answer, against the history that one leaves, before it
- * waits in the page's queue (`useCommand`). Its expected sequence is the one after the press ahead, so a page closed
- * before either answer syncs both in order on the next launch (`SyncEngine.adopt`), and the second goes to review if
- * the first does not land. Gives the operation ID it is saved under, which its send uses without waiting for the save.
- * Not every press is saved: not one behind a press that wasn't, one the device can't show ahead of the service, or a
- * write that holds only elsewhere. Those are saved at their own turn, where they can be.
+ * Saves a press at the sequence after the one ahead of it, so a page closed before either answer syncs both in order
+ * (`SyncEngine.adopt`); presses the device can't show ahead of the service wait for their own turn.
  */
 export function saveWaitingPress(token: string, command: unknown, onlyAt?: number): { operationId: string; saving: Promise<void> } {
   const resource = `battle:${token}`
@@ -410,20 +392,14 @@ export function saveWaitingPress(token: string, command: unknown, onlyAt?: numbe
   return { operationId, saving: saved.then(() => {}) }
 }
 
-/** Takes back a press `saveWaitingPress` saved that the page dropped unsent, as one behind a refused press is. */
 export async function forgetWaitingPress(operationId: string) {
   await localEngine()?.settle(operationId)
 }
 
 /**
- * Saves a connected press on the device beside its request, as the command it would queue had the connection failed, so an
- * app closed before the answer syncs it on its next launch under the same operation ID (`SyncEngine.adopt`). The request
- * never waits for the save, which can take the device long: whichever of the two gets there keeps the press. A press
- * that draws cards or fields a list is saved with the cards drawn and the list fielded here, as offline, though the
- * screen still waits for the service's: if the service took it first, its copy stands when the next launch syncs, and
- * once it answers here, the presses saved behind it are saved again against its history (`settleSend`). A list is
- * fielded only from army rules already built here, and an army built from its faction alone is never saved, since only
- * the service builds one.
+ * So an app closed before the answer syncs the press on its next launch under the same operation ID
+ * (`SyncEngine.adopt`); the request never waits for the save, and an army built from its faction alone is never saved
+ * because only the service builds one.
  */
 async function saveBeforeAnswer(
   engine: SyncEngine,
@@ -466,7 +442,6 @@ async function saveBeforeAnswer(
   try {
     return (await engine.send(operation, next)) ? next : null
   } catch {
-    // A press the device can't save is still sent, as before.
     return null
   }
 }
@@ -487,13 +462,13 @@ async function submitSaved(
     connected: boolean
     playable: boolean
     operationId: string
-    /** The command's kind, which a mismatched answer is counted under. */
+    /** A mismatched answer is counted under this command kind. */
     asked: string
-    /** The press's save on the device, under way beside its request, and whether it was saved. */
+    /** Resolves whether the press was saved. */
     saving: Promise<boolean> | undefined
-    /** Called once the service answers, after which a save not yet begun has nothing left to keep. */
+    /** Lets a save not yet begun stop, since it has nothing left to keep. */
     answered: () => void
-    /** Called with the history a landed press's answer brought, or null, which the presses behind it are saved against. */
+    /** The presses behind are saved against `history`, or null when none came. */
     settled: (history: BattleWorkspace | null) => void
   },
 ): Promise<Submitted> {
@@ -513,8 +488,8 @@ async function submitSaved(
     answered()
     const { result } = answer
     const landed = result.outcome === 'appended'
-    // One that landed is taken back once its save is done, which neither its answer nor the next press waits for. One that
-    // didn't is taken back first, with the presses saved behind it, before the page hears of it.
+    // A landed press is taken back after its save without holding up the answer; one that didn't land is taken back
+    // first, before the page hears of it.
     const settle = async (history?: BattleWorkspace) => {
       settled((landed && history) || null)
       if (!saving) return
@@ -527,8 +502,8 @@ async function submitSaved(
       return { result, screen: null }
     }
     const whole = wholeAnswer(request, answer, asked)
-    // Changes that don't add up are read again whole before anything is decided from them. A result this device worked out
-    // stays on the screen meanwhile, and so does the next press's.
+    // Changes that don't add up are read again whole before anything is decided from them, while a result this device
+    // worked out stays on screen.
     const read =
       whole ??
       (await readBattle({ data: { token: args.data.token } }, ownerId, 'saved').catch((error: unknown) => {
@@ -544,8 +519,7 @@ async function submitSaved(
       read && read !== 'unavailable' && answersFor(read, ownerId) && !read.workspace
         ? await battleWorkspace({ data: { token: args.data.token } })
         : read
-    // Another tab can have changed who is signed in, so the answer is another player's. It holds what only they may see, so
-    // it is shown, as any answer is until this page reads who is signed in, and never saved with this account's work.
+    // Another tab changed who is signed in, so the answer is shown but never saved with this account's work.
     if (!complete || complete === 'unavailable' || !answersFor(complete, ownerId)) {
       forgetBattleAnswers(args.data.token)
       await settle()
@@ -604,10 +578,7 @@ async function submitSaved(
   return { result: { outcome: 'appended', seq: state.seq + 1 }, screen: workspaceScreen(next, ownerId) }
 }
 
-/**
- * The command as the device records it: a list it fields is priced, frozen and captured from the copy saved here, as the
- * service checks it again as it syncs. Throws when the device can't field it, as an army built from its faction alone.
- */
+/** The list is priced, frozen and captured from the copy saved here, and the service checks it again as it syncs. */
 async function fieldOnDevice(
   command: z.infer<typeof submitSchema>['command'],
   state: ReturnType<typeof localBattleState>,
@@ -628,9 +599,8 @@ async function fieldOnDevice(
     const priced = calculateRosterPrice(savedRosterPriceInput(capturedRoster), catalogue, selected.rules)
     const problem = priced && rosterUseError(priced, capturedRoster)
     if (!priced || problem) throw new Error(problem || 'Army data is unavailable.')
-    // A referee holds no seat, so every list they field is for a player, named or the seat they act from. It carries
-    // neither the referee's alerts nor the list's notes, which are owner-only; the service freezes the player's own alerts
-    // onto it as it syncs.
+    // A referee fields only for a player, so it carries neither the referee's alerts nor the list's owner-only notes;
+    // the service freezes the player's own alerts as it syncs.
     const forPlayer = refereeSeat(state, ownerId) !== null
     const patrol = fieldedPatrol(catalogue, capturedRoster)
     const fielded =
@@ -649,8 +619,8 @@ async function fieldOnDevice(
           capturedRoster.picks.map((pick) => pick.entryId),
         ),
       )
-    // The service freezes its CP gains and pick limits again as it syncs; frozen here too, the device's own fold offers and
-    // limits them while offline.
+    // The service freezes these again as it syncs; frozen here too, the device's own fold offers and limits them while
+    // offline.
     const withGains = withFrozenChoiceLimits(withFrozenCpGains(fielded, catalogue), catalogue)
     const roster = forPlayer ? rosterWithoutUnitNotes(withGains) : withGains
     return {
@@ -664,7 +634,6 @@ async function fieldOnDevice(
   return { command }
 }
 
-/** What a battle command saved on the device syncs as (`syncBattleCommand`), with the list it fields captured. */
 function battleInput(
   token: string,
   expectedSeq: number,
@@ -683,7 +652,7 @@ function battleInput(
   }
 }
 
-/** A card drawn on the device, which a command saved here keeps through every retry. */
+/** Kept with the command through every retry. */
 const deviceDraw = (limit: number) => Math.floor((crypto.getRandomValues(new Uint32Array(1))[0]! / 0x1_0000_0000) * limit)
 
 function appendOnDevice(
@@ -697,14 +666,12 @@ function appendOnDevice(
   return appendWithRules(workspace, sender, commandSchema.parse(submitted), rules, recordedAt, randomIndex)
 }
 
-/** Commands whose battlefield the rules check, against the terrain of the battle's own matchup. */
 const CHECKS_BATTLEFIELD = new Set<string>(['begin-battle', 'set-battlefield', 'set-deployment'])
 
-/** The rules on this device that `kind` is checked with, once they are read: moments after the page opens they still are. */
 const rulesFor = (state: ReturnType<typeof localBattleState>, kind: string) =>
   CHECKS_BATTLEFIELD.has(kind) ? battleRules(state) : loadLocalRules()
 
-/** The saved history a connected command can be shown from before the service answers, when it matches the screen at `seq`. */
+/** Null unless the saved history matches the screen at `seq`. */
 export async function savedBattleAt(token: string, seq: number) {
   const owner = localOwner()
   if (!navigator.onLine || !localEngine() || !owner) return null
@@ -715,8 +682,7 @@ export async function savedBattleAt(token: string, seq: number) {
 }
 
 /**
- * The battle after `command`, worked out on the device so it shows before the service answers. Only the service draws
- * cards and prices lists, and a command the device would refuse is left for the service to explain, so those give null.
+ * Null where only the service can say: it draws cards, prices lists, and explains a command the device would refuse.
  */
 export async function predictedBattle({ workspace, viewerId }: { workspace: BattleWorkspace; viewerId: string }, command: Command) {
   if (command.kind === 'attach-roster') return null
@@ -891,8 +857,7 @@ export async function createSealedEventBattle(
     args.data.allyId,
     args.data.secondOpponentId,
   )
-  // Each sealed list freezes its typed CP gains and pick limits on this device where it holds the list's army data, as the
-  // service does when the battle syncs, so the device's own fold offers them meanwhile.
+  // Frozen as the service does when the battle syncs, so the device's own fold offers these meanwhile.
   const initialCommands = await Promise.all(
     prepared.initialCommands.map(async (command) => {
       const construction =
@@ -923,15 +888,13 @@ export async function createSealedEventBattle(
   return { token: identifiers.battleToken }
 }
 
-/** When the service last found a feed's period too large to count, by account, feed and period. */
+/** Keyed by account, feed and period. */
 const uncounted = new Map<string, number>()
 const UNCOUNTED_MS = 60_000
 
 /**
- * Counts come only from the service, which knows nothing this device has not synced, so with battle work still waiting
- * the answer is null and the bar shows no numbers rather than refuse a value the device's own battles would find.
- * Whether a feed is too large to count depends on its period alone, so once it is, other filters in that period skip
- * the walk for a minute.
+ * Null while battle work waits to sync, since the service's counts would refuse values the device's own battles match;
+ * whether a feed is too large depends on its period alone, so other filters in that period skip the walk for a minute.
  */
 export async function battleFeedCounts(args: Parameters<typeof server.battleFeedCounts>[0]): ReturnType<typeof server.battleFeedCounts> {
   if (holdsBattleWork(await localEngine()?.storage.read())) return null

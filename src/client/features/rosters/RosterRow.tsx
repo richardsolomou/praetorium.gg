@@ -40,7 +40,6 @@ import { VARIANT_DRAG_TYPE } from './useVariantDetach'
 
 export type RosterRowLayout = 'card' | 'base' | 'variant'
 
-/** A row's checkbox while the library is choosing rosters to archive or unarchive together. */
 type RosterRowSelection = { checked: boolean; disabled: boolean; onCheckedChange: (checked: boolean) => void }
 
 /** A list on its own is a card; a base shares its card with its variants, which are the slim rows beneath it. */
@@ -57,21 +56,14 @@ const libraryRowFrame: Record<RosterRowLayout, string> = {
   variant: 'py-0.5 hover:bg-raised',
 }
 
-/** What a row's menus act on, drawn by `RosterActionItems` in whichever menu opened. */
 type RosterActionRow = Omit<ComponentProps<typeof RosterActionItems>, 'Item' | 'Separator'>
 
-/** The menus of a list of library rows, which each run of rows sits in. */
 export const rosterMenus = createRowMenus<RosterActionRow>(
   ({ row, Item, Separator }) => <RosterActionItems Item={Item} Separator={Separator} {...row} />,
   'w-max',
 )
 
-/**
- * One saved list in the library: what it is, what it costs, and what can be done to it.
- *
- * The actions are offered twice — an overflow button and a right-click menu — because
- * a library is read on a phone as well as a desktop. Both are drawn from one list.
- */
+/** The actions are drawn from one list in both an overflow button and a right-click menu, for phones and desktops. */
 export function RosterRow({
   roster,
   layout = 'card',
@@ -112,12 +104,10 @@ export function RosterRow({
   onDelete: () => void
   /** Priced with every other list in the library, so a row asks for nothing of its own. */
   points?: number | null
-  /** What an unnamed list is called, folded from its units beside its total. */
   label?: string
   dispositionName?: string
   factionLoading?: boolean
   pointsLoading?: boolean
-  /** Why the current army data says this list cannot be fielded, judged beside the totals. */
   problem?: RosterProblem | null
   updates?: RosterUpdates
   /** A visitor's list on this device, whose account-only actions ask them to sign up instead. */
@@ -129,9 +119,7 @@ export function RosterRow({
   onEditTags?: () => void
   /** The base a variant row belongs to, so dragging it out takes the variant alone. */
   variantOf?: string
-  /** A variant row's name as the Variants panel gives it: "Variant 2", or the list's own name once renamed. */
   variantHeading?: string
-  /** The names of the list's tags. */
   tags?: readonly string[]
 }) {
   const title = rosterTitle(roster, faction, label)
@@ -158,8 +146,7 @@ export function RosterRow({
           data-roster={title}
           data-variant={layout === 'variant' || undefined}
           data-selected={selection?.checked || undefined}
-          // A list on its own is a card; a base and its variants share the card their group draws. A card and a base reach
-          // the gutter inside a `phone-bleed`; a variant sits indented under its base.
+          // A card and a base reach the gutter inside a `phone-bleed`, while a variant sits indented under its base.
           className={
             layout === 'card'
               ? `relative flex items-center gap-1 overflow-hidden ${ROSTER_CARD_PX} ${libraryRowFrame[layout]} ${ROSTER_CARD}`
@@ -237,7 +224,6 @@ export function RosterRow({
   )
 }
 
-/** The actions themselves, in whichever menu asked for them. */
 function RosterActionItems({
   Item,
   Separator,
@@ -258,7 +244,6 @@ function RosterActionItems({
   Separator: RowMenuParts['Separator']
   roster: SavedRoster
   title: string
-  /** Whether the list shares a card with its variants, so it can be taken out to stand on its own. */
   grouped: boolean
   actions: RosterActions
   onShare: () => void
@@ -268,7 +253,6 @@ function RosterActionItems({
   onNeedsAccount?: (reason: AccountReason) => void
   onEditTags?: () => void
   onSelect?: () => void
-  /** Priced and fieldable under the current army data, so ready to take to the table. */
   legal: boolean
 }) {
   const firstBattle = useFirstBattle()

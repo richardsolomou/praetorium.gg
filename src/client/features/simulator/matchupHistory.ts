@@ -11,7 +11,6 @@ import { noExclusions } from '../../../core/combatMatchup'
 
 type Change = { remember: RecentMatchup } | { forget: string }
 
-/** A signed-in player's recent standalone pairings; guests keep none. */
 export function useMatchupHistory() {
   const me = useQuery(meQuery())
   const signedIn = Boolean(me.data)

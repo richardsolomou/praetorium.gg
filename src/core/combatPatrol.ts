@@ -4,24 +4,23 @@ import type { RosterPick } from './roster'
 import type { TextRoster } from './textRoster'
 import type { ModelBase } from './vsDataConstruction'
 
-/** One of a patrol's units, with the datasheet it prints where VS Data's release records one. */
+/** With the datasheet it prints where VS Data's release records one. */
 export type PatrolUnit = {
   id: string
   name: string
-  /** On the one unit that holds the Warlord. */
   warlord?: true
   /** Each kind of model with what one of them carries. */
   models: { name: string; count: number; wargear: { name: string; count: number }[]; wounds?: number; baseSize?: ModelBase }[]
   sheet?: Datasheet
 }
 
-/** A patrol a list can take, each Enhancement with the VS Data ID a list saves. */
+/** Each Enhancement carries the VS Data ID a list saves. */
 export type CombatPatrol = {
   /** The Detachment ID a list saves for it (`savedPatrolId`). */
   id: string
   name: string
   units: PatrolUnit[]
-  /** Each with the rule saying what it does (`PatrolRule`), where the release has one. */
+  /** `rule` says what it does (`PatrolRule`), where the release has one. */
   enhancements: { id: string; name: string; default?: true; rule?: string }[]
   /** Absent, as each Enhancement's rule and `stratagems` are, from a release that says nothing of what they do. */
   armyRules?: PatrolRule[]
@@ -29,19 +28,17 @@ export type CombatPatrol = {
   stratagems?: PatrolStratagem[]
 }
 
-/** A rule of a patrol, by the ID its summary is read by: matched play's own, or a patrol's marked as `patrolRuleId` does. */
+/** By the ID its summary is read by: matched play's own, or a patrol's marked as `patrolRuleId` does. */
 export type PatrolRule = { id: string; name: string }
 export type PatrolStratagem = Stratagem & { type: string | null }
 
 const PATROL_RULE = 'patrol-rule:'
 /**
- * The ID a rule only a patrol has is read by. Marked, so its summary is its patrol's part of the VS Data reads
- * (`vsDataPartOf`), which only a screen showing that patrol asks for, and never one of its faction's rules.
+ * Marked, so its summary is its patrol's part of the VS Data reads (`vsDataPartOf`), which only a screen showing that patrol asks for.
  */
 export const patrolRuleId = ({ kind, id }: { kind: string; id: string }) => (kind === 'patrol-rule' ? `${PATROL_RULE}${id}` : id)
 export const isPatrolRule = (id: string) => id.startsWith(PATROL_RULE)
 
-/** Every rule a patrol and its units name, by the ID each summary is read by. */
 export const patrolRuleIds = (patrol: CombatPatrol | null | undefined): string[] =>
   patrol
     ? [
@@ -56,37 +53,29 @@ export const patrolRuleIds = (patrol: CombatPatrol | null | undefined): string[]
 export const COMBAT_PATROL = 'Combat Patrol'
 
 const PATROL = 'combat-patrol:'
-/** The ID a list saves as its one Detachment: marked, so the list says it is a Combat Patrol wherever its IDs are read. */
+/** Marked, so the list says it is a Combat Patrol wherever its Detachment IDs are read. */
 export const savedPatrolId = (vsId: string) => `${PATROL}${vsId}`
 export const patrolVsId = (id: string) => id.slice(PATROL.length)
 
 type SavedList = { detachmentIds?: readonly string[] | null }
 
-/**
- * The patrol a list takes, or null for any other list. Its Detachment is the only thing that says so: a patrol has no
- * points, and a size of 0 already means no size to the code that reads one.
- */
+/** Only its Detachment says so: a patrol has no points, and a size of 0 already means no size to the code that reads one. */
 export const patrolIdOf = (list: SavedList | null | undefined): string | null =>
   list?.detachmentIds?.find((id) => id.startsWith(PATROL)) ?? null
 export const isPatrolList = (list: SavedList | null | undefined) => patrolIdOf(list) !== null
 
-/**
- * What a patrol list stores in the size every saved list must state. Nothing reads it, and an app from before Combat
- * Patrols takes such a list for one that fits no battle.
- */
+/** Fills the size every saved list must state; an app from before Combat Patrols takes such a list for one that fits no battle. */
 export const PATROL_LIMIT = 0
 
-/** The value a size filter or group files a list under: its points, or the patrols' own. */
 export const PATROL_SIZE_KEY = 'combat-patrol'
 export const listSizeKey = (list: SavedList & { limit: number }) => (isPatrolList(list) ? PATROL_SIZE_KEY : String(list.limit))
 
-/** The one entry a patrol list saves, which holds the Enhancement chosen: its units are the patrol's own. */
+/** Its one entry holds only the Enhancement chosen, since its units are the patrol's own. */
 export const patrolPick = (patrolId: string, enhancement?: string): RosterPick => ({
   entryId: patrolId,
   vs: { models: {}, options: {}, ...(enhancement ? { enhancement } : {}) },
 })
 
-/** What a list starts with: its patrol's one entry where it is a Combat Patrol, else nothing. */
 export const startingPicks = (list: SavedList): RosterPick[] => {
   const id = patrolIdOf(list)
   return id ? [patrolPick(id)] : []
@@ -94,13 +83,13 @@ export const startingPicks = (list: SavedList): RosterPick[] => {
 
 const defaultEnhancement = (patrol: CombatPatrol) => patrol.enhancements.find((each) => each.default) ?? patrol.enhancements[0]
 
-/** The Enhancement a list plays: the one it saved, else the one its patrol starts with. */
+/** The one it saved, else the one its patrol starts with. */
 export const patrolEnhancement = (patrol: CombatPatrol, picks: readonly Pick<RosterPick, 'vs'>[]) =>
   patrol.enhancements.find((each) => picks.some((pick) => pick.vs?.enhancement === each.id)) ?? defaultEnhancement(patrol)
 
 export const patrolModels = (unit: PatrolUnit) => unit.models.reduce((total, model) => total + model.count, 0)
 
-/** A patrol as its faction offers it. Every read of a faction carries these, so they say only how big it is (`listPatrol`). */
+/** Every read of a faction carries these, so they say only how big a patrol is. */
 export type OfferedPatrol = { id: string; name: string; units: number; models: number }
 export const offeredPatrol = ({ id, name, units }: CombatPatrol): OfferedPatrol => ({
   id,
@@ -109,7 +98,7 @@ export const offeredPatrol = ({ id, name, units }: CombatPatrol): OfferedPatrol 
   models: units.reduce((total, unit) => total + patrolModels(unit), 0),
 })
 
-/** A unit's wargear as its card lists it: each item with how many the whole unit has. */
+/** Each item with how many the whole unit has. */
 export function patrolWargear(unit: PatrolUnit) {
   const held = new Map<string, number>()
   for (const model of unit.models)
@@ -117,16 +106,13 @@ export function patrolWargear(unit: PatrolUnit) {
   return [...held].map(([name, count]) => ({ name, count }))
 }
 
-/** The wounds every model of the unit has, which its battle counts it by; none where they differ, which each line then says. */
+/** Empty where the models' wounds differ, which each line then says. */
 const sharedWounds = ({ models }: PatrolUnit): { wounds?: number } => {
   const wounds = models[0]?.wounds
   return wounds && models.every((model) => model.wounds === wounds) ? { wounds } : {}
 }
 
-/**
- * The patrol's units as a battle freezes them. Each is keyed by its place in the patrol and names no datasheet, since VS
- * Data keeps no unit's ID and many run past the length a battle's log holds.
- */
+/** Keyed by place and naming no datasheet, since VS Data keeps no unit's ID and many run past the length a battle's log holds. */
 const patrolUnits = (patrol: CombatPatrol): SubmittedUnit[] =>
   patrol.units.map((unit, at) => ({
     key: `${at}-patrol`,
@@ -154,10 +140,7 @@ const patrolUnits = (patrol: CombatPatrol): SubmittedUnit[] =>
     joined: [],
   }))
 
-/**
- * The patrol's unit a battle froze `unit` from: the one at its place, or the only one of its name once the patrol's units
- * have moved. A battle freezes no stat line but wounds, as for any other unit, so its datasheet is this one's.
- */
+/** The one at its place, or the only one of its name once the patrol's units have moved. */
 export function fieldedPatrolUnit(
   patrol: Pick<CombatPatrol, 'units'> | null | undefined,
   unit: Pick<SubmittedUnit, 'key' | 'name'>,
@@ -168,10 +151,7 @@ export function fieldedPatrolUnit(
   return named.length === 1 ? named[0] : undefined
 }
 
-/**
- * A Combat Patrol list as a battle fields it. It freezes no picks, which are what the simulator, a freeze and a copy of a
- * played army read units from: a patrol's units have no datasheet for any of them.
- */
+/** It freezes no picks, which readers take units from, since a patrol's units have no datasheet for any of them. */
 export function patrolSnapshot(
   saved: { id: string; name: string; catalogueId: string; picks: readonly RosterPick[] },
   patrol: CombatPatrol,
@@ -209,10 +189,7 @@ const oneLine = (value: string) => value.replace(/\s+/g, ' ').trim()
 const ENHANCEMENT_LINE = /^Enhancement: (.+)$/m
 const EXPORTED = /^Exported with Praetorium\.gg v/m
 
-/**
- * A Combat Patrol list as readable text, laid out as `toListText` lays out any other. It writes no points, and says it is
- * a Combat Patrol where another list says its size.
- */
+/** Laid out as `toListText` lays out any other, but it writes no points and says it is a Combat Patrol where another says its size. */
 export function patrolListText(
   list: { name: string; faction: string; picks: readonly Pick<RosterPick, 'vs'>[] },
   patrol: CombatPatrol,
@@ -234,7 +211,7 @@ export function patrolListText(
   return `${lines.join('\n')}\n`
 }
 
-/** `patrolListText` read back: its army, its patrol and its Enhancement, which say all a Combat Patrol list saves. */
+/** Reads `patrolListText` back. */
 export function fromPatrolListText(text: string): TextRoster | null {
   const file = text.replaceAll('\r', '')
   if (!EXPORTED.test(file)) return null

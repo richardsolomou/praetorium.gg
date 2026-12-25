@@ -6,19 +6,18 @@ import type { AppDatabase } from '../db/database'
 import { activeRosters, type FrozenPickNoticeRun, keptUnitsOf, type StoredRoster, tellOwnersOnce } from './frozenPickNotices'
 
 /**
- * A list `legalLists` read as legal: its save, so an edit since is never read as the data's doing, and its points, so a
- * list the points notice speaks for isn't told twice.
+ * The save, so an edit since is never read as the data's doing, and the points, so a list the points notice speaks for
+ * isn't told twice.
  */
 export type LegalListMark = { id: string; updatedAt: number; points: number }
 
 type PricedList = Parameters<typeof rosterUseError>[0] & { units: readonly { key: number }[] }
 
-/** What a run reads beside the database, as `frozenPickNotices` reads it, with the reasons a price gives. */
 export type NotLegalListRun = Omit<FrozenPickNoticeRun, 'price'> & { price: (roster: StoredRoster) => PricedList | null }
 
 const KIND = 'roster-not-legal'
 
-/** A list as its owner is served it and the editor prices it: its points, why it can't be fielded, and its units to reselect. */
+/** As its owner is served it and the editor prices it. */
 async function assessed(stored: StoredRoster, run: Pick<NotLegalListRun, 'serve' | 'price'>) {
   const roster = await run.serve(stored)
   const price = run.price({ ...roster, picks: roster.picks.map(withHeldVs) })
@@ -30,7 +29,7 @@ async function assessed(stored: StoredRoster, run: Pick<NotLegalListRun, 'serve'
   }
 }
 
-/** Each active list that is legal as the running code and data read it, for a later `notLegalListNotices` to compare with. */
+/** For a later `notLegalListNotices` to compare with. */
 export async function legalLists(database: AppDatabase, run: Pick<NotLegalListRun, 'serve' | 'price'>) {
   const legal: LegalListMark[] = []
   const counts = { notLegal: 0, unpriced: 0 }
@@ -43,7 +42,6 @@ export async function legalLists(database: AppDatabase, run: Pick<NotLegalListRu
   return { legal, counts }
 }
 
-/** One owner's notice: their lists by name, each with the reason the app gives for it. */
 function noticeOf(userId: string, lists: readonly { id: string; name: string; reason: string }[]): Notice {
   const named = lists
     .toSorted((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
@@ -59,12 +57,9 @@ function noticeOf(userId: string, lists: readonly { id: string; name: string; re
 }
 
 /**
- * Tells each owner, once, which of their active lists `legalBefore` read as legal are not legal now, when nothing else
- * says so: one `roster-not-legal` notice an owner naming each list's reason. A list saved since is left to the editor,
- * one with units to reselect to the reselect notice (`frozenPickNotices`), and one whose points moved to the points
- * notice. An owner who already holds one is skipped, so a rerun sends none; Praetorium keeps a notice up to 90 days and
- * 50 newer ones, so a rerun after that could tell them again. Without `send` it only counts. It sends in batches and
- * checks `stop` before each.
+ * A list saved since is left to the editor, one with units to reselect to `frozenPickNotices`, and one whose points
+ * moved to the points notice; an owner who already holds a notice is skipped, so a rerun sends none unless the kept
+ * notice has aged out (90 days, or 50 newer ones).
  */
 export async function notLegalListNotices(
   database: AppDatabase,

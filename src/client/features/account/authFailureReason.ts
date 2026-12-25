@@ -32,10 +32,7 @@ function callbackFailureReason(error: string): AuthFailureReason {
   return reason === 'error' ? 'other' : reason
 }
 
-/**
- * The `reason` on `account_authentication_failed`, from a better-auth client error, the fetch failure it rejected
- * with, or the `error` code an OAuth callback redirected with.
- */
+/** From a better-auth client error, the fetch failure it rejected with, or an OAuth callback's `error` code. */
 export function authFailureReason(failure: unknown): AuthFailureReason {
   if (typeof failure === 'string') return callbackFailureReason(failure)
   if (isFetchNetworkFailure(failure)) return 'network'
@@ -47,7 +44,6 @@ export function authFailureReason(failure: unknown): AuthFailureReason {
   return 'other'
 }
 
-/** Records `account_authentication_failed` for the attempt described by `context`. */
 export function captureAuthFailure(failure: unknown, context: { action: string; method: string; native?: true }) {
   posthog.capture('account_authentication_failed', { ...context, reason: authFailureReason(failure) })
 }

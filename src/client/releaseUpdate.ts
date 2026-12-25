@@ -13,19 +13,18 @@ export function newerRelease(current: string, latest: string) {
   return false
 }
 
-/** The deployed release this page's build predates, by the latest release check; a failed check counts as current. */
+/** A failed check counts as current. */
 export function staleBuildRelease(client: QueryClient, current = version) {
   const state = client.getQueryState(releaseQuery().queryKey)
   return state?.status === 'success' && newerRelease(current, state.data!.version) ? state.data!.version : null
 }
 
-/** The device engine file of the build this page loaded, which keeps the import map it opened with. */
 const pageDeviceEngine = () =>
   typeof document === 'undefined' ? null : deviceEngineFile(document.querySelector('script[type="importmap"]')?.textContent ?? undefined)
 
 /**
- * Whether this page must stop answering from its device engine: a newer release changed the engine's code, or either
- * side cannot name it, so the page's answers could differ from the server's.
+ * True when a newer release changed the engine's code or either side cannot name it, since the page's answers could
+ * then differ from the server's.
  */
 export function deviceEngineRetired(client: QueryClient, current = version, own = pageDeviceEngine()) {
   if (!staleBuildRelease(client, current)) return false
@@ -33,7 +32,7 @@ export function deviceEngineRetired(client: QueryClient, current = version, own 
   return !own || served !== own
 }
 
-/** Asks the server again, since a tab woken from sleep can meet the new release before its next scheduled check. */
+/** A tab woken from sleep can meet the new release before its next scheduled check. */
 export async function checkedStaleBuildRelease(client: QueryClient) {
   await client.query({ ...releaseQuery(), staleTime: 0 }).catch(() => {})
   return staleBuildRelease(client)

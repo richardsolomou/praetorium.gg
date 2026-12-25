@@ -5,10 +5,8 @@ import { readStoredValue, writeStoredValue } from '../../storedValue'
 type SpectatorInviteOffer = 'roster' | 'battle'
 
 /**
- * The first step a viewer without a seat has not taken yet, or nothing.
- *
- * An unknown account or progress offers nothing rather than flashing an invite at
- * someone who already plays, and an account that has been seated is left to watch.
+ * An unknown account or progress offers nothing, rather than flashing an invite at someone who already
+ * plays.
  */
 export function spectatorInviteOffer({
   seated,

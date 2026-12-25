@@ -3,7 +3,8 @@ import { olderCopyOf } from '../core/savedRoster'
 import { predatesEventHosts } from './savedSealedEvents'
 
 export const MAX_APP_SNAPSHOT_BYTES = 10_000_000
-// Library rows are cached one per roster, so a large library needs room beside its battles and sealed events.
+// Library rows are cached one per roster, so a large library needs room beside its battles and
+// sealed events.
 export const MAX_APP_SNAPSHOT_QUERIES = 1_000
 export const PUBLIC_APP_QUERIES = new Set(['public-battles', 'standings', 'catalogue-changes'])
 export const PUBLIC_REFERENCE_QUERIES = new Set([
@@ -80,13 +81,14 @@ export const APP_SNAPSHOT_QUERIES = new Set([
   'combat-patrol',
 ])
 
-/** Reads an editor opens a roster from, which say beside the roster whether it is a copy an older app left (`olderCopy`). */
+/** These say beside the roster whether it is a copy an older app left (`olderCopy`). */
 const ROSTER_READS = new Set(['roster-access', 'roster-bootstrap'])
-/** A roster read's answer that does not yet say whether its roster is an older app's copy. */
 export const unflaggedRosterRead = (key: readonly unknown[], data: unknown): data is { roster: unknown } =>
   ROSTER_READS.has(String(key[0])) && typeof data === 'object' && data !== null && 'roster' in data && !('olderCopy' in data)
 
-/** A roster read whose roster is a device copy, by its marks, saved by code that dropped the abilities a customisation takes away. */
+/**
+ * A device copy, by its marks, saved by code that dropped the abilities a customisation takes away.
+ */
 const deviceCopyWithoutRemoved = (key: readonly unknown[], data: unknown): data is { roster: object } =>
   ROSTER_READS.has(String(key[0])) &&
   typeof data === 'object' &&
@@ -115,7 +117,8 @@ export function parseAppSnapshot(value: unknown): AppSnapshot | null {
   const result = snapshotSchema.safeParse(value)
   if (!result.success) return null
   const snapshot = result.data
-  // Reference queries come from the download, and the others are retired; snapshots saved by earlier releases may still carry them.
+  // Reference queries come from the download, and the others are retired; snapshots saved by
+  // earlier releases may still carry them.
   snapshot.queries = snapshot.queries.filter(
     (query) => !PUBLIC_REFERENCE_QUERIES.has(String(query.key[0])) && !RETIRED_QUERIES.has(String(query.key[0])),
   )
@@ -134,9 +137,9 @@ export function parseAppSnapshot(value: unknown): AppSnapshot | null {
       !(query.key[0] === 'sealed-event' && query.key[2] !== 'results' && predatesEventHosts(query.data)) &&
       !(query.key[0] === 'sealed-events' && Array.isArray(query.data) && query.data.some(predatesEventHosts)),
   )
-  // This release saves every roster read with the flag (`captureAppSnapshot`), so one without it is an older release's,
-  // whose roster lacks the customisations the server kept: an editor opened on it saves as one opened on an older copy.
-  // One flagged as none of those can still hold a device copy a release before this left, without the abilities taken away.
+  // This release saves every roster read with the flag, so one without it is an older release's,
+  // whose roster lacks the customisations the server kept; a flagged one can still hold a device
+  // copy without the abilities taken away.
   snapshot.queries = snapshot.queries.map((query) => {
     if (unflaggedRosterRead(query.key, query.data)) return { ...query, data: { ...query.data, olderCopy: true } }
     return deviceCopyWithoutRemoved(query.key, query.data) ? { ...query, data: { ...query.data, olderCopy: 'removed' } } : query

@@ -6,7 +6,6 @@ import { escapeRegExp } from '../../core/text'
 type Props = {
   query: string
   reasons: readonly DatasheetSearchReason[] | undefined
-  /** Found by a name close to the query rather than by matching it. */
   fuzzy?: boolean
 }
 

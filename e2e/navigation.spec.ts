@@ -270,8 +270,6 @@ document.addEventListener('DOMContentLoaded', () => { document.documentElement.d
   expect((await morePage.boundingBox())?.x).toBeGreaterThanOrEqual(80)
   await expect(morePage.getByRole('link', { name: /^Leaderboard/ })).toBeVisible()
   await screenshot(page, 'native-navigation-tablet.png', { fullPage: true })
-
-  await context.close()
 })
 
 test('a signed-in player cannot return to the sign-in form', async ({ page }) => {
@@ -331,8 +329,7 @@ async function expectCanonical(page: Page, path: string) {
 }
 
 test('public reference data renders without client JavaScript', async ({ browser }) => {
-  const context = await browser.newContext({ javaScriptEnabled: false })
-  const page = await context.newPage()
+  const page = await (await browser.newContext({ javaScriptEnabled: false })).newPage()
 
   await page.goto('/sign-in?next=%2Ffactions')
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex')
@@ -427,8 +424,6 @@ test('public reference data renders without client JavaScript', async ({ browser
   await expect(page).toHaveTitle(/Movement Phase — Core Rules — Praetorium/)
   await expect(page.locator('meta[property="og:description"]')).toHaveAttribute('content', /Movement Phase from Core Rules/)
   await expectCanonical(page, '/rules/core-rules/movement-phase')
-
-  await context.close()
 })
 
 test('rule tooltips open on touch and hover', async ({ browser, page }) => {
@@ -588,9 +583,9 @@ test('the faction page shows its army rule in full when expanded', async ({ page
   await expect(page.getByRole('tooltip').locator('[data-rule-summary]')).toHaveText(/\S/)
 })
 
-test('opening faction datasheets does not render the route error boundary', async ({ page }) => {
-  await page.goto('/factions/dark-angels')
-  await page.evaluate(() => {
+/** Records on the document whether the error page is drawn, however briefly: a page can flash it and recover. */
+const watchForRouteError = (page: Page) =>
+  page.evaluate(() => {
     document.documentElement.dataset.routeErrorSeen = 'false'
     new MutationObserver((mutations) => {
       const changed = mutations.flatMap((mutation) => [mutation.target, ...mutation.addedNodes])
@@ -599,6 +594,10 @@ test('opening faction datasheets does not render the route error boundary', asyn
       }
     }).observe(document.body, { characterData: true, childList: true, subtree: true })
   })
+
+test('opening faction datasheets does not render the route error boundary', async ({ page }) => {
+  await page.goto('/factions/dark-angels')
+  await watchForRouteError(page)
 
   await page.getByRole('link', { name: /Datasheets/ }).click()
   await expect(page.getByLabel('Find a datasheet')).toBeVisible()
@@ -1248,8 +1247,7 @@ test('weapon profile modes use readable casing', async ({ page }) => {
 })
 
 test('a tab never opened before starts at its top', async ({ browser }) => {
-  const context = await browser.newContext({ viewport: PHONE })
-  const page = await context.newPage()
+  const page = await (await browser.newContext({ viewport: PHONE })).newPage()
   await page.goto('/factions/dark-angels/datasheets/deathwing-terminator-squad')
   // The router scrolls to the top once it hydrates, which would undo an earlier scroll.
   const search = page.getByPlaceholder('Search everything…')
@@ -1263,12 +1261,10 @@ test('a tab never opened before starts at its top', async ({ browser }) => {
   await page.getByRole('navigation', { name: 'Application sections' }).getByRole('link', { name: 'Battles' }).click()
   await expect(page).toHaveURL('/battles')
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
-  await context.close()
 })
 
 test('each application tab returns to where it was left', async ({ browser }) => {
-  const context = await browser.newContext({ viewport: PHONE })
-  const page = await context.newPage()
+  const page = await (await browser.newContext({ viewport: PHONE })).newPage()
   const sections = page.getByRole('navigation', { name: 'Application sections' })
 
   await page.goto('/factions/dark-angels/datasheets/deathwing-terminator-squad')
@@ -1301,8 +1297,6 @@ test('each application tab returns to where it was left', async ({ browser }) =>
   await sections.getByRole('link', { name: 'Battles' }).click()
   await sections.getByRole('link', { name: 'Factions' }).click()
   await expect(page).toHaveURL('/factions')
-
-  await context.close()
 })
 
 test('a link into another tab goes back up that tab', async ({ page }) => {
@@ -1367,12 +1361,15 @@ test.describe('data update anchors', () => {
   })
 })
 
+const leaveRostersTabOnDeletedRoster = (page: Page) =>
+  page.evaluate(() =>
+    sessionStorage.setItem('praetorium.native-tab:rosters', JSON.stringify({ href: '/rosters/deleted-roster', scrollY: 0, regions: {} })),
+  )
+
 test('a tab forgets a page that no longer exists', async ({ page }) => {
   await page.setViewportSize(PHONE)
   await page.goto('/')
-  await page.evaluate(() =>
-    sessionStorage.setItem('praetorium.native-tab:rosters', JSON.stringify({ href: '/rosters/deleted-roster', scrollY: 0, regions: {} })),
-  )
+  await leaveRostersTabOnDeletedRoster(page)
   const sections = page.getByRole('navigation', { name: 'Application sections' })
   await sections.getByRole('link', { name: 'Rosters' }).click()
   await expect(page.getByRole('heading', { name: 'No such roster' })).toBeVisible()
@@ -1385,17 +1382,8 @@ test('a tab forgets a page that no longer exists', async ({ page }) => {
 test('a roster that no longer exists stays missing when the reader returns to it', async ({ page }) => {
   await page.setViewportSize(PHONE)
   await page.goto('/')
-  await page.evaluate(() => {
-    sessionStorage.setItem('praetorium.native-tab:rosters', JSON.stringify({ href: '/rosters/deleted-roster', scrollY: 0, regions: {} }))
-    // The page recovers to the right heading, so the error page it flashed on the way back shows only while it lasts.
-    document.documentElement.dataset.routeErrorSeen = 'false'
-    new MutationObserver((mutations) => {
-      const changed = mutations.flatMap((mutation) => [mutation.target, ...mutation.addedNodes])
-      if (changed.some((node) => node.textContent?.includes('Something went wrong'))) {
-        document.documentElement.dataset.routeErrorSeen = 'true'
-      }
-    }).observe(document.body, { characterData: true, childList: true, subtree: true })
-  })
+  await leaveRostersTabOnDeletedRoster(page)
+  await watchForRouteError(page)
   const sections = page.getByRole('navigation', { name: 'Application sections' })
   await sections.getByRole('link', { name: 'Rosters' }).click()
   await expect(page.getByRole('heading', { name: 'No such roster' })).toBeVisible()

@@ -8,19 +8,19 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { GROUP_ADMIN_MAX, GROUP_DESCRIPTION_MAX_LENGTH, GROUP_NAME_MAX_LENGTH } from '../../../core/group'
 import type { SealedEventAdmission, SealedEventVisibility } from '../../../core/sealedEvent'
-import { Choice } from '../../components/Choice'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { AdminsField } from '../../components/AdminsField'
 import { Problem } from '../../components/Problem'
 import { createGroup, setGroupAdmins, updateGroup } from '../../functions'
 import { groupKey, groupsKey } from '../../queries'
+import { AccessFields } from '../sealedEvents/AccessFields'
 import type { Group } from './group'
 
 type Details = { name: string; description: string; visibility: SealedEventVisibility; admission: SealedEventAdmission }
 
 const SAVE = ['group-settings']
 
-/** Without a group the dialog creates one; with one, it edits it, and its owner also chooses admins from the members. */
+/** Without a group the dialog creates one. */
 export function GroupSettingsDialog({
   group,
   isOwner = false,
@@ -118,27 +118,11 @@ function SettingsForm({ group, isOwner, onClose }: { group: Group | null; isOwne
             />
           </div>
           <div data-onboarding="group-access" className="grid gap-4">
-            <Choice
-              label="Who can find it"
-              value={value.visibility}
-              columns={2}
-              options={[
-                { value: 'public', name: 'Public', detail: 'Listed on the groups page.' },
-                { value: 'private', name: 'Private link', detail: 'Only people you send it to.' },
-              ]}
+            <AccessFields
+              value={value}
+              listed="Listed on the groups page."
               disabled={disabled}
-              onChange={(visibility) => setValue({ ...value, visibility })}
-            />
-            <Choice
-              label="Who gets in"
-              value={value.admission}
-              columns={2}
-              options={[
-                { value: 'automatic', name: 'Anyone who joins' },
-                { value: 'approval', name: 'You approve' },
-              ]}
-              disabled={disabled}
-              onChange={(admission) => setValue({ ...value, admission })}
+              onChange={(access) => setValue({ ...value, ...access })}
             />
           </div>
           {group && isOwner ? (

@@ -7,8 +7,8 @@ import { unitIdsIn } from '../shared/cataloguePicker'
 import type { LoadedRules } from '../shared/rules'
 import { editionCatalogueId } from '../core/catalogueEdition'
 import { gladiusTaskForce, spaceMarines, VS_ONLY_RULES_VERSION, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
+import { record } from '../core/vsRecord.fixtures'
 
-const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
 /** The Blood Angels book a saved list holds, a chapter that takes the Space Marines' Detachments. */
 const bloodAngels = { catalogueId: '4ef9-15ce-e3e6-36de', faction: 'blood-angels' } as const
 const armour = `${gladiusTaskForce.id}.artificer-armour`

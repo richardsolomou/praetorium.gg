@@ -1,10 +1,9 @@
 import { setTimeout as delay } from 'node:timers/promises'
 
 /**
- * Whether another server answers this instance's public address. Nothing reaches a server that has not reported ready,
- * so during a deploy an answer there comes from the one it would replace. After a restart with no other server there is
- * none. Only an answer naming its revision counts, as each release's does: anything at the edge may answer for a dead
- * server. It asks more than once, since a server busy with a burst of pages can miss a single request.
+ * Nothing reaches a server that has not reported ready, so during a deploy an answer at the public address comes from
+ * the server this one would replace; only one naming its revision counts, since anything at the edge may answer for a
+ * dead server.
  */
 export async function anotherServerAnswers({
   address = process.env.APP_URL,
@@ -17,9 +16,7 @@ export async function anotherServerAnswers({
       const response = await request(new URL('/api/health', address), { cache: 'no-store', signal: AbortSignal.timeout(5_000) })
       await response.body?.cancel()
       if (response.ok && response.headers.has('x-praetorium-revision')) return true
-    } catch {
-      // No answer this time, or no address to ask.
-    }
+    } catch {}
   }
   return false
 }

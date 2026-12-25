@@ -10,7 +10,7 @@ import {
   chooseRosterAction,
   practiceBattle,
   desktopContext,
-  playerPanel,
+  openUnits,
 } from './account'
 import { annotateUnit, openUnitAnnotations, shot, closePicker } from './builder.harness'
 import { lastPathSegment } from './storage'
@@ -128,9 +128,7 @@ test(`the battle army window names units by their custom name and shows notes on
 
   const army = page.locator('[data-army-roster]')
   const squad = army.locator(`[data-unit="${SQUAD}"]`)
-  await playerPanel(page, 0)
-    .getByRole('button', { name: `Units: ${roster}` })
-    .click()
+  await openUnits(page, 0, roster)
   await expect(squad).toContainText(named('Rot Alpha'))
   await expect(squad).toContainText(ALPHA_NOTE)
   await shot(army, `unit-annotation-army.png`)
@@ -138,9 +136,7 @@ test(`the battle army window names units by their custom name and shows notes on
 
   const opponentTab = page.getByRole('tab', { name: 'Opponent' })
   if (await opponentTab.isVisible()) await opponentTab.click()
-  await playerPanel(page, 1)
-    .getByRole('button', { name: `Units: ${roster}` })
-    .click()
+  await openUnits(page, 1, roster)
   await expect(squad).toContainText(named('Rot Alpha'))
   await expect(squad).not.toContainText(ALPHA_NOTE)
 })

@@ -5,10 +5,7 @@ import type { KeywordRule } from '../../components/Keyword'
 import { RuleText, SummaryById } from '../../components/RuleText'
 import { DatasheetUnit } from '../../components/UnitFromVsData'
 
-/**
- * Whose records a unit's combat rules read: the unit's own abilities, each detachment's owner by detachment id, and the
- * catalogue whose rules version a rule's VS Data id is read in.
- */
+/** `catalogueId` is the book whose rules version a rule's VS Data id is read in. */
 export type CombatRuleOwners = {
   abilities: readonly Pick<Datasheet['abilities'][number], 'id' | 'kind' | 'source' | 'vsDataId'>[]
   detachments?: Readonly<Record<string, string>>
@@ -16,8 +13,8 @@ export type CombatRuleOwners = {
 }
 
 /**
- * Whether an ability is the unit's own record: its wargear and datasheet abilities, which the catalogue may name apart
- * from their entry, and a faction or core ability it was not granted; an upgrade is its detachment's.
+ * The unit's wargear and datasheet abilities, which the catalogue may name apart from their entry, and a
+ * faction or core ability it was not granted; an upgrade is its detachment's.
  */
 export const ownAbility = ({ kind, source }: Pick<Datasheet['abilities'][number], 'kind' | 'source'>) =>
   kind === 'wargear' || kind === 'datasheet' || (kind !== 'upgrade' && !source)
@@ -29,9 +26,8 @@ const ruleKind = (id: string) => {
 }
 
 /**
- * What finds a combat rule's summary as its datasheet finds it: the unit's own ability by its BSData id and name, an army
- * rule by its name, and a detachment rule by its name under the detachment. An enhancement or a granted ability, which
- * its detachment owns, and a Stratagem read by their words alone, as the unit around them would filter their records out.
+ * An enhancement or a granted ability, which its detachment owns, and a Stratagem read by their words
+ * alone, as the unit around them would filter their records out.
  */
 export function combatRuleLookup(
   { id, name }: Pick<CombatRule, 'id' | 'name'>,
@@ -46,10 +42,9 @@ export function combatRuleLookup(
 }
 
 /**
- * The VS Data record a combat rule's summary is, read by its id alone: the rule's own record, as a Detachment's or the
- * army's rules hold, the one its projection verified on the datasheet holding this copy of an ability, a Stratagem's by
- * its id, and one of the unit's own abilities whose datasheet holds the record, as a battle frozen before rules carried
- * theirs reads.
+ * By the rule's own record, the one its projection verified on the datasheet holding this copy, or, as a
+ * battle frozen before rules carried theirs reads, the unit's own ability whose datasheet holds the
+ * record.
  */
 export function combatRuleVsDataId(
   { id, vsDataId, summaryVsDataId }: Pick<CombatRule, 'id' | 'vsDataId' | 'summaryVsDataId'>,
@@ -79,8 +74,8 @@ export function CombatRuleSummary({
   const { owner, ...lookup } = combatRuleLookup(rule, owners)
   const text = <RuleText text={rule.description} rules={rules} className={className} fallback={NO_DESCRIPTION} {...lookup} />
   const worded = owner ? <DatasheetUnit.Provider value={owner}>{text}</DatasheetUnit.Provider> : text
-  // A rule is its VS Data record by its id where it has one; one VS Data publishes no summary for still reads as its
-  // words, or its owner's record of its name, do.
+  // A record VS Data publishes no summary for still reads as the rule's words, or its owner's record of its
+  // name.
   const vsDataId = combatRuleVsDataId(rule, owners)
   if (vsDataId && owners.catalogueId)
     return <SummaryById catalogueId={owners.catalogueId} id={vsDataId} className={className} fallback={worded} />

@@ -5,7 +5,6 @@ import { vsDataGeometry, vsDataZones } from './vsDataTerrain'
 
 const BOARD = { width: 44, height: 30 }
 
-/** The Combat Patrol battlefields: the pack's deployments and mission layouts, drawn from VS Data's terrain records. */
 export function combatPatrolTerrain(packs: readonly VsDataMissionPack[], records: readonly VsDataTerrain[]) {
   const pack = packs.find((candidate) => candidate.id === COMBAT_PATROL_PACK_ID)
   if (!pack) return { deployments: [], terrainLayouts: [] }

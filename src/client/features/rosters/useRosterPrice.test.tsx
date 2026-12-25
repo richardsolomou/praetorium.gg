@@ -28,30 +28,52 @@ function Builder({ picks, seen }: { picks: KeyedPick[]; seen: (price: Price) => 
   return null
 }
 
-it('names the pick each kept unit was priced from while the list reprices', () => {
-  // A catalogue pick, then one with a `vs` this device's VS Data may not read.
-  const priced: KeyedPick[] = [
-    { key: 0, entryId: 'stronghold', catalogueId: 'imperium' },
-    { key: 1, entryId: 'stronghold', catalogueId: 'imperium', vs },
-  ]
-  const client = new QueryClient()
-  client.setQueryData(setupPriceQuery(setup, positionedPicks(priced), true).queryKey, { units: [unit(0), unit(1)] } as never)
+/** The builder drawing a list, with the client's own answers to its prices. */
+function builder(client: QueryClient) {
   const root = createRoot(document.createElement('div'))
   let price: Price | null = null
-  const draw = (picks: KeyedPick[]) =>
-    act(() =>
-      root.render(
-        <QueryClientProvider client={client}>
-          <Builder picks={picks} seen={(shown) => (price = shown)} />
-        </QueryClientProvider>,
+  return {
+    price: () => price,
+    draw: (picks: KeyedPick[]) =>
+      act(async () =>
+        root.render(
+          <QueryClientProvider client={client}>
+            <Builder picks={picks} seen={(shown) => (price = shown)} />
+          </QueryClientProvider>,
+        ),
       ),
-    )
+    /** Waits until the request's answer, or its failure, lands. */
+    answered: async (done: (latest: Price | null) => boolean) => {
+      for (let wait = 0; wait < 20 && !done(price); wait++) await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+    },
+    unmount: () => act(() => root.unmount()),
+  }
+}
 
-  draw(priced)
-  const settled = price as Price | null
+const catalogued: KeyedPick[] = [
+  { key: 0, entryId: 'stronghold', catalogueId: 'imperium' },
+  { key: 1, entryId: 'stronghold', catalogueId: 'imperium' },
+]
+// Another datasheet, so no kept card stands in for it.
+const added: KeyedPick = { key: 2, entryId: 'bastion', catalogueId: 'imperium' }
+// As the app's client runs its queries, which leaves a query asking again on reconnecting only where it says so.
+const appClient = () => new QueryClient({ defaultOptions: { queries: { retry: false, networkMode: 'always' } } })
+/** Has the client hold a price for these two picks. */
+const hold = (client: QueryClient, priced: KeyedPick[]) =>
+  client.setQueryData(setupPriceQuery(setup, positionedPicks(priced), true).queryKey, { units: [unit(0), unit(1)] } as never)
+
+it('names the pick each kept unit was priced from while the list reprices', async () => {
+  // A catalogue pick, then one with a `vs` this device's VS Data may not read.
+  const priced: KeyedPick[] = [catalogued[0]!, { ...catalogued[1]!, vs }]
+  const client = new QueryClient()
+  hold(client, priced)
+  const { draw, price, unmount } = builder(client)
+
+  await draw(priced)
+  const settled = price()
   // A reselect gives the first pick a `vs`; its kept unit is still the one built from its catalogue choices.
-  draw([{ ...priced[0]!, vs }, priced[1]!])
-  const repricing = price as Price | null
+  await draw([{ ...priced[0]!, vs }, priced[1]!])
+  const repricing = price()
 
   expect({
     settled: settled?.pricedPicks,
@@ -60,97 +82,54 @@ it('names the pick each kept unit was priced from while the list reprices', () =
     settled: undefined,
     repricing: { pending: true, units: 2, pricedPicks: positionedPicks(priced) },
   })
-  act(() => root.unmount())
+  unmount()
 })
 
 it('keeps the last units with the total marked out of date when the price fails, and prices again on reconnecting', async () => {
-  const priced: KeyedPick[] = [
-    { key: 0, entryId: 'stronghold', catalogueId: 'imperium' },
-    { key: 1, entryId: 'stronghold', catalogueId: 'imperium' },
-  ]
-  // As the app's client runs its queries, which leaves a query asking again on reconnecting only where it says so.
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, networkMode: 'always' } } })
-  client.setQueryData(setupPriceQuery(setup, positionedPicks(priced), true).queryKey, { units: [unit(0), unit(1)] } as never)
-  const root = createRoot(document.createElement('div'))
-  let price: Price | null = null
-  const draw = (picks: KeyedPick[]) =>
-    act(async () =>
-      root.render(
-        <QueryClientProvider client={client}>
-          <Builder picks={picks} seen={(shown) => (price = shown)} />
-        </QueryClientProvider>,
-      ),
-    )
-  const shown = () => ({ units: price?.units.length, pending: price?.pricePending, outOfDate: price?.priceOutOfDate })
-  // Until the request's answer, or its failure, lands.
-  const answered = async (done: () => boolean) => {
-    for (let wait = 0; wait < 20 && !done(); wait++) await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
-  }
+  const client = appClient()
+  hold(client, catalogued)
+  const { draw, price, answered, unmount } = builder(client)
+  const shown = () => ({ units: price()?.units.length, pending: price()?.pricePending, outOfDate: price()?.priceOutOfDate })
 
-  await draw(priced)
+  await draw(catalogued)
   // Offline, before the rules download, the device can't price the list it was just given a unit in.
   mocks.price.mockRejectedValueOnce(new Error('Download this army for offline use first.'))
-  // Another datasheet, so no kept card stands in for it.
-  await draw([...priced, { key: 2, entryId: 'bastion', catalogueId: 'imperium' }])
-  await answered(() => Boolean(price?.priceFailed))
+  await draw([...catalogued, added])
+  await answered((latest) => Boolean(latest?.priceFailed))
   const failed = shown()
   mocks.price.mockResolvedValueOnce({ units: [unit(0), unit(1), unit(2)] })
   // Only the browser's event: a builder opened offline may never have told React Query it was offline.
   await act(async () => {
     window.dispatchEvent(new Event('online'))
   })
-  await answered(() => price?.pricePending === false)
+  await answered((latest) => latest?.pricePending === false)
   expect({ failed, reconnected: shown() }).toEqual({
     failed: { units: 2, pending: true, outOfDate: true },
     reconnected: { units: 3, pending: false, outOfDate: false },
   })
-  act(() => root.unmount())
+  unmount()
 })
 
 it('treats a price the service answers with nothing as failed, keeping the last units, or none where none were priced', async () => {
-  const priced: KeyedPick[] = [
-    { key: 0, entryId: 'stronghold', catalogueId: 'imperium' },
-    { key: 1, entryId: 'stronghold', catalogueId: 'imperium' },
-  ]
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, networkMode: 'always' } } })
-  client.setQueryData(setupPriceQuery(setup, positionedPicks(priced), true).queryKey, { units: [unit(0), unit(1)] } as never)
-  const root = createRoot(document.createElement('div'))
-  let price: Price | null = null
-  const draw = (picks: KeyedPick[]) =>
-    act(async () =>
-      root.render(
-        <QueryClientProvider client={client}>
-          <Builder picks={picks} seen={(shown) => (price = shown)} />
-        </QueryClientProvider>,
-      ),
-    )
-  const answered = async (done: () => boolean) => {
-    for (let wait = 0; wait < 20 && !done(); wait++) await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
-  }
-
-  await draw(priced)
+  const client = appClient()
+  hold(client, catalogued)
+  const last = builder(client)
+  await last.draw(catalogued)
   // As when the service holds no catalogue for the army: the request succeeds with no price.
   mocks.price.mockResolvedValueOnce(null)
-  await draw([...priced, { key: 2, entryId: 'bastion', catalogueId: 'imperium' }])
-  await answered(() => price?.priceOutOfDate === true)
-  // Read through a function: after the awaits the type checker would narrow price to its starting null.
-  const latest = () => price
-  const kept = { units: latest()?.units.length, outOfDate: latest()?.priceOutOfDate, failed: latest()?.priceFailed }
-  act(() => root.unmount())
+  await last.draw([...catalogued, added])
+  await last.answered((latest) => latest?.priceOutOfDate === true)
+  const kept = { units: last.price()?.units.length, outOfDate: last.price()?.priceOutOfDate, failed: last.price()?.priceFailed }
+  last.unmount()
   // A list opened with no price of its own to fall back on.
-  const fresh = createRoot(document.createElement('div'))
+  const fresh = builder(appClient())
   mocks.price.mockResolvedValueOnce(null)
-  await act(async () =>
-    fresh.render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, networkMode: 'always' } } })}>
-        <Builder picks={priced} seen={(shown) => (price = shown)} />
-      </QueryClientProvider>,
-    ),
-  )
-  await answered(() => price?.priced === null)
-  expect({ kept, never: { priced: latest()?.priced, outOfDate: latest()?.priceOutOfDate, failed: latest()?.priceFailed } }).toEqual({
+  await fresh.draw(catalogued)
+  await fresh.answered((latest) => latest?.priced === null)
+  const never = { priced: fresh.price()?.priced, outOfDate: fresh.price()?.priceOutOfDate, failed: fresh.price()?.priceFailed }
+  expect({ kept, never }).toEqual({
     kept: { units: 2, outOfDate: true, failed: true },
     never: { priced: null, outOfDate: false, failed: true },
   })
-  act(() => fresh.unmount())
+  fresh.unmount()
 })

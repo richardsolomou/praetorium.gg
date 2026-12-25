@@ -56,6 +56,16 @@ const input = () => ({
     copiedFromRosterId: null as string | null,
   },
 })
+/** What the creation of `input`'s roster reports. */
+const created = {
+  limit: 2000,
+  unit_count: 0,
+  has_custom_units: false,
+  has_combat_patrol: false,
+  source: 'editable',
+  visibility: 'private',
+  delivery: 'sync',
+}
 const invoke = syncRoster as unknown as (args: { data: ReturnType<typeof input> }) => Promise<unknown>
 
 beforeEach(() => {
@@ -72,21 +82,7 @@ it.each([
   const data = input()
   data.roster.picks = picks
   await invoke({ data })
-  expect(mocks.capture.mock.calls).toEqual([
-    [
-      'actor',
-      'roster_created',
-      {
-        limit: 2000,
-        unit_count: count,
-        has_custom_units: false,
-        has_combat_patrol: false,
-        source: 'editable',
-        visibility: 'private',
-        delivery: 'sync',
-      },
-    ],
-  ])
+  expect(mocks.capture.mock.calls).toEqual([['actor', 'roster_created', { ...created, unit_count: count }]])
 })
 
 it('captures a confirmed synced deletion without roster contents', async () => {
@@ -102,22 +98,7 @@ it.each([
   const data = input()
   Object.assign(data.roster, copied)
   await invoke({ data })
-  expect(mocks.capture.mock.calls).toEqual([
-    [
-      'actor',
-      'roster_created',
-      {
-        limit: 2000,
-        unit_count: 0,
-        has_custom_units: false,
-        has_combat_patrol: false,
-        source: 'editable',
-        visibility: 'private',
-        variant,
-        delivery: 'sync',
-      },
-    ],
-  ])
+  expect(mocks.capture.mock.calls).toEqual([['actor', 'roster_created', { ...created, variant }]])
 })
 
 it('does not repeat creation telemetry after a lost acknowledgement', async () => {
@@ -127,21 +108,7 @@ it('does not repeat creation telemetry after a lost acknowledgement', async () =
   const data = input()
   await invoke({ data })
   await invoke({ data })
-  expect(mocks.capture.mock.calls).toEqual([
-    [
-      'actor',
-      'roster_created',
-      {
-        limit: 2000,
-        unit_count: 0,
-        has_custom_units: false,
-        has_combat_patrol: false,
-        source: 'editable',
-        visibility: 'private',
-        delivery: 'sync',
-      },
-    ],
-  ])
+  expect(mocks.capture.mock.calls).toEqual([['actor', 'roster_created', created]])
 })
 
 it.each([

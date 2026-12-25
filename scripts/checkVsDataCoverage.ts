@@ -10,10 +10,8 @@ import { baselineShortfall } from './lib/baselines'
 import { catalogueDataDirectory } from './lib/catalogueFiles'
 
 /**
- * How many of the cards, awards, actions and twists each summarized rules version's VS Data mission packs hold show a
- * VS Data summary, and how many of the weapon abilities VS Data's own weapon profiles print in the current rules version
- * a datasheet's tooltip shows one for. A ratchet: a count may not fall below `catalogue/vs-data-coverage.json`, so a pin or a change that loses a record's join
- * fails rather than silently dropping what it read. Add `--write` to raise it, `--details` to list misses.
+ * A ratchet against `catalogue/vs-data-coverage.json`: a pin that loses a record's join fails instead of silently showing less.
+ * `--write` raises it, `--details` lists misses.
  */
 const baselineFile = path.resolve(import.meta.dirname, '..', 'catalogue', 'vs-data-coverage.json')
 const counts = z.record(z.string(), z.record(z.string(), z.number().int()))
@@ -23,9 +21,8 @@ const directory = catalogueDataDirectory()
 const summaries = completeSteps(vsDataSummariesSteps(directory, []))
 
 /**
- * Each weapon ability VS Data's weapon profiles print in the current rules version, by the record a tooltip reads it as
- * (`keywordRecordKey`), else by the keyword, and whether it shows a summary. A profile printing rules words among its
- * keywords shows none of them (`unreadableKeyword`).
+ * Keyed by the record a tooltip reads (`keywordRecordKey`), else the keyword; a profile printing rules words among its keywords
+ * shows none (`unreadableKeyword`).
  */
 function weaponKeywords(read: VsDataSummaries) {
   const abilities = read.abilities()
@@ -47,7 +44,6 @@ const MISSION_KINDS = {
   'mission-twist': 'mission twist',
 }
 
-/** Each mission record a rules version's mission packs name, as the mission pages show them, and whether it has a summary. */
 function missionJoins(edition: string) {
   const release = readVsDataRelease(directory, edition)
   if (!release) return []

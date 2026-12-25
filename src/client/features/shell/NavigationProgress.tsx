@@ -1,9 +1,6 @@
 import { useRouterState } from '@tanstack/react-router'
 
-/**
- * A Field Green runner drawn under the header while a page is on its way, so a tap on a slow connection is seen to have
- * landed. It waits out a quick load, then draws most of the way across once and holds there; it never loops.
- */
+/** Waits out a quick load, then draws most of the way across once and holds there. */
 export function NavigationProgress() {
   const pending = useRouterState({ select: (state) => state.status === 'pending' })
   return pending ? (

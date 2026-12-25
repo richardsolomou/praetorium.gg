@@ -19,9 +19,8 @@ export function rulesVersionStatus(faction: IndexedFaction): RulesVersionStatus 
 type ArmyFilter = Pick<RosterDiscoveryFilter, 'faction' | 'detachment' | 'rules'>
 
 /**
- * The saved IDs a page can hold for this filter, or null when no rules version in the index matches it. `factions` holds
- * each ID a list can be saved on beside the index entry it reads as, so a bare book ID the index leaves out is asked for
- * under the rules version it is filed under.
+ * Null when no rules version matches; `factions` keys each saveable ID to the index entry it reads as, so a bare book ID
+ * the index leaves out is asked for under the version it is filed under.
  */
 export function discoveryScope(filter: ArmyFilter, factions: ReadonlyMap<string, IndexedFaction>) {
   const inScope = ([id, faction]: readonly [string, IndexedFaction]) =>
@@ -36,10 +35,8 @@ export function discoveryScope(filter: ArmyFilter, factions: ReadonlyMap<string,
 }
 
 /**
- * The saved IDs of every faction and detachment whose name holds the whole search, for the product database, which
- * holds no names. A faction named under one rules version is found under all of them, as the Faction filter finds it,
- * and under its family's bare book ID: the index leaves out a base edition's bare IDs, which a list moved off a retired
- * rules version keeps (`listFaction`).
+ * A faction named under one rules version is found under all, including its family's bare book ID, which the index leaves
+ * out but a list moved off a retired version keeps (`listFaction`).
  */
 export function namedArmyIds(
   q: string,
@@ -59,10 +56,7 @@ export function namedArmyIds(
   }
 }
 
-/**
- * An Against filter's faction slugs as the families `PlayedArmy.against` holds, so it finds the faction under any rules
- * version. A slug the index does not know stays as it is and matches nothing.
- */
+/** As families, so a slug finds the faction under any rules version; an unknown slug stays as it is and matches nothing. */
 export function againstFamilies(facet: Facet, factions: readonly (IndexedFaction & { slug: string })[]): Facet {
   const family = (slug: string) => {
     const named = factions.find((faction) => faction.slug === slug)
@@ -71,10 +65,7 @@ export function againstFamilies(facet: Facet, factions: readonly (IndexedFaction
   return { in: facet.in.map(family), out: facet.out.map(family) }
 }
 
-/**
- * Whether a list takes the chosen detachments: any of them, or, asking for all, every one chosen from its own faction, as
- * a list is one faction's. A list whose faction has none of the chosen detachments takes none of them.
- */
+/** Asking for all means every one chosen from the list's own faction, as a list is one faction's. */
 export function takesDetachments(
   facet: Facet | undefined,
   roster: { catalogueId: string; detachmentIds: readonly string[] },
@@ -86,7 +77,7 @@ export function takesDetachments(
   return own.length > 0 && facetMatches({ ...facet, in: own }, roster.detachmentIds)
 }
 
-/** Whether a roster, read against current IDs, is inside the filter. */
+/** The roster must be read against current IDs. */
 export function inDiscoveryScope(
   roster: { catalogueId: string; familyId?: string; detachmentIds: readonly string[] },
   filter: ArmyFilter,
@@ -100,15 +91,13 @@ export function inDiscoveryScope(
   )
 }
 
-/** The facets a discovery tab can say how many of its lists fall under, keyed by the values its filters send. */
+/** Keyed by the values its filters send. */
 export const DISCOVERY_COUNT_FACETS = ['faction', 'detachment', 'rules', 'size', 'disposition', 'owner', 'result', 'against'] as const
 export type DiscoveryCounts = Partial<Record<(typeof DISCOVERY_COUNT_FACETS)[number], Record<string, number>>>
 
 /**
- * How many lists a tab holds under each value of each facet, over the whole tab rather than what its filters leave.
- *
- * Read against current IDs, as `inDiscoveryScope` reads them, so a count agrees with what choosing it finds: factions
- * by family, rules by status. `count` stands for that many identical lists.
+ * Over the whole tab rather than what its filters leave, read as `inDiscoveryScope` reads them so a count agrees with what
+ * choosing it finds; `count` stands for that many identical lists.
  */
 export function discoveryCounts(
   lists: Iterable<{
@@ -119,7 +108,6 @@ export function discoveryCounts(
     disposition: string | null
     ownerId?: string
     result?: string
-    /** The families of the factions it played against. */
     against?: readonly string[]
     count?: number
   }>,

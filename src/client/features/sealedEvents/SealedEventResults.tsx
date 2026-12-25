@@ -15,10 +15,8 @@ import { OUTLINE_TAG } from '../../components/rosterSetup'
 import { nameColour } from '../../playerName'
 
 /**
- * An event's table from its finished battles: in open play wins, then draws, then victory points; in Swiss rounds and
- * leagues match points, then victory points, then strength of schedule.
- *
- * Narrow columns let a phone show every one; anything narrower still scrolls inside the frame, as the leaderboard does.
+ * Open play orders by wins, draws, then victory points; Swiss rounds and leagues by match points, victory points, then
+ * strength of schedule.
  */
 export function SealedEventResults<
   Entry extends { userId: string; name: string; image: string | null; colour?: string | null; dropped?: boolean },
@@ -43,9 +41,7 @@ export function SealedEventResults<
   /** The sample tournament's made-up players, who have no profiles to open. */
   sample?: boolean
   title?: string
-  /** A line under each player's name, such as the list they play. */
   detail?: (userId: string) => ReactNode
-  /** What the reader can do from each player's row. */
   actions?: (userId: string) => ReactNode
 }) {
   const columns = FORMAT_COLUMNS[format]
@@ -186,7 +182,6 @@ export function SealedEventResults<
   )
 }
 
-/** Each column in the tint its outcome reads in elsewhere: wins green, losses rust, victory points as a score. */
 const COLUMNS = [
   { key: 'played', short: 'P', title: 'Played', tint: 'text-dim' },
   { key: 'won', short: 'W', title: 'Won', tint: 'text-achieved' },
@@ -208,9 +203,8 @@ const SWISS_COLUMNS = [
 ] as const
 
 /**
- * A league's games are played in any order, so how many results each player has is what makes their points comparable;
- * a bye counts from the start, so it counts here too. Strength of schedule stays out: once everyone has played
- * everyone, tied players have faced the same field.
+ * A league's games are played in any order, so each player's results are counted, byes included; strength of schedule stays
+ * out, since everyone faces the same field.
  */
 const LEAGUE_COLUMNS = [
   {

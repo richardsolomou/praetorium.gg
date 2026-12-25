@@ -15,21 +15,11 @@ import { usePatrolChoices } from './patrol'
 import type { BattleSetup } from './useBattleSetup'
 import { PatrolChoice } from './PatrolChoice'
 
-/** One side's cards, for a seat it names. */
 type PrepCommand = Extract<Command, { kind: 'set-prep' }> & { playerId: string }
 
 /**
- * A side's mission cards, and how they are recorded.
- *
- * How its secondaries are drawn is the one card decision a side actually makes. Everything else follows from what is
- * already on the table. The stratagems are every detachment the side fields plus the core ones every army has, and the
- * primary comes from this side's ordered disposition matchup — so neither is offered as a choice. A pack that gives
- * primaries by Detachment, as Combat Patrol, is the exception: the side plays the one of the patrol its list takes, or picks
- * its primary, and it deals no secondaries.
- *
- * A 2v1 side reads both armies because the pair share one pool and each ally brings
- * its own detachment. The pool and choices target the side captain, while any seated
- * player may record them from the device at the table.
+ * A 2v1 side reads both armies, as the pair share one pool and each ally brings its own detachment; the
+ * commands target the side captain, while any seated player may record them.
  */
 export function useSidePrep(setup: BattleSetup, side: Side) {
   const { view, references, patrol, byHand } = setup
@@ -39,23 +29,19 @@ export function useSidePrep(setup: BattleSetup, side: Side) {
   const tacticalOnly = isKotcLimit(view.settings.limit)
   const requests = side.armies.map((army) => armyRulesRequest(army.roster))
   const results = useArmyRules(side.armies.map((army) => army.roster))
-  // The cards and the mission text are the instance's rather than
-  // any one army's, so the first army to answer settles them for the side.
+  // The cards and mission text are the instance's rather than any one army's, so the first army to answer
+  // settles them.
   const rules = results.map((result) => result.data).find((data) => data) ?? null
   const stratagems = sideStratagems(
     results.map((result, at) => ({ detachments: requests[at]?.detachmentNames ?? [], stratagems: result.data?.stratagems ?? [] })),
     rules?.core ?? [],
   )
-  // An army with no list yet, or one whose list names no detachment, has nothing to
-  // contribute; every other army has to have answered before the pool is whole. What
-  // an arriving ally adds is written when it arrives, which is why the effect below
-  // compares the pool rather than firing once.
+  // An army with no list or no detachment has nothing to contribute; every other army has to have answered
+  // before the pool is whole.
   const pooled = results.every((result, at) => {
     const request = requests[at]
     return !request?.catalogueId || !request.detachmentNames.length || Boolean(result.data)
   })
-  // A pack that gives primaries by Detachment, as Combat Patrol, deals no secondaries, and its side picks its primary: the
-  // one it picked, or the only one its faction's Detachments print.
   const patrolChoices = usePatrolChoices(patrol, side)
   const picked = patrol?.primaries.find((card) => sameMissionId(card.key, captain.primaryCard?.key))
   const mission = recorded.mission ?? side.mission
@@ -65,11 +51,8 @@ export function useSidePrep(setup: BattleSetup, side: Side) {
     : primaryCards(references).find((card) => sameMissionId(card.key, mission?.id))
   const deck = patrol ? [] : secondaryCards(references)
   /**
-   * The cards that may be taken as fixed.
-   *
-   * The pack marks them with a symbol no source carries as a flag, but it prints a
-   * separate payout for fixed play on exactly those cards — so a card that says what
-   * it pays when fixed is a card that can be fixed, and one that says nothing cannot.
+   * No source flags the cards that may be taken as fixed, but the pack prints a separate payout for fixed
+   * play on exactly those cards.
    */
   const fixedCards = deck.filter((card) => card.awards.some((award) => award.mode === 'fixed'))
   const primary: Secondary | null = primaryCard ? { key: primaryCard.key, name: primaryCard.name, awards: primaryCard.awards } : null
@@ -77,9 +60,9 @@ export function useSidePrep(setup: BattleSetup, side: Side) {
   const chosen: Secondary[] = byHand
     ? recorded.fixed.flatMap((key) => deck.filter((card) => sameMissionId(card.key, key)).map(asSecondary))
     : captain.secondaries.map(asSecondary)
-  // A pack with no secondaries is recorded as a fixed hand of none, since a tactical one needs a deck. A side that left one
-  // for a pack that deals them still holds that empty hand and the primary it picked there, so it starts tactical again, as
-  // every side does. Any other empty fixed hand is a choice the deck has not caught up with yet, and is kept.
+  // A pack with no secondaries is recorded as a fixed hand of none, since a tactical one needs a deck; a
+  // side that left one for a pack that deals them still holds that empty hand, so it starts tactical again,
+  // while any other empty fixed hand is a choice the deck has not caught up with yet.
   const leftPatrol =
     !patrol &&
     storedMode === 'fixed' &&
@@ -95,8 +78,7 @@ export function useSidePrep(setup: BattleSetup, side: Side) {
       kind: 'set-prep',
       playerId: captain.id,
       stratagems,
-      // Tactical starts empty. Clamp fixed choices because older setup may hold more
-      // than the current rule accepts.
+      // Fixed choices are clamped because older setup may hold more than the current rule accepts.
       secondaries:
         nextMode === 'tactical' || patrol
           ? []
@@ -137,11 +119,9 @@ export function useSidePrep(setup: BattleSetup, side: Side) {
 }
 
 /**
- * Records what the armies settle before the battle begins, drawing nothing.
- *
- * What the armies bring is not a decision, so it is recorded as soon as it is known — and both the matchup and an ally's
- * list can settle later than the first army's stratagems do, so this stays live rather than firing once. A battle already
- * under way never records it by itself: there the cards deal its missions, which the table asks for.
+ * Stays live rather than firing once, as the matchup and an ally's list can settle after the first army's
+ * stratagems; a battle under way never records it by itself, since there the cards deal its missions,
+ * which the table asks for.
  */
 export function RecordPrep({ setup, side }: { setup: BattleSetup; side: Side }) {
   const { view, references, patrol, pending, packProblem } = setup
@@ -150,25 +130,21 @@ export function RecordPrep({ setup, side }: { setup: BattleSetup; side: Side }) 
   const armiesIn = view.players.every((player) => player.roster)
   const recorded = captain.stratagems.map((stratagem) => stratagem.key).join()
   const wanted = stratagems.map((stratagem) => stratagem.key).join()
-  // The write in flight. Effects re-run before it lands, and another side's write can
-  // land first, so without this the same write goes out twice. Once it settles, the
-  // screen it brings decides whether anything is still owed.
+  // The write in flight: effects re-run before it lands, and another side's write can land first, so
+  // without this the same write goes out twice.
   const sent = useRef<string | null>(null)
   useEffect(() => {
-    // The deck is part of what a write records, and it comes from the references rather
-    // than from this side's rules, so an unanswered references request is as much a
-    // reason to wait as an unanswered one for the stratagems: writing here without it
-    // sends an empty tactical deck, which is refused, which leaves this asking again.
+    // Writing before the references answer sends an empty tactical deck, which is refused, which leaves
+    // this asking again.
     if (rulesOwed || !references || pending) return
     // Without a pack the table scores by hand, so there are no cards to record.
     if (view.settings.missionPackId === null) return
-    // A pack the battle can't play, as Combat Patrol at King of the Colosseum, takes no write: its fixed hand of none is
-    // refused there, and the table is asked to choose another pack instead.
+    // The pack's fixed hand of none is refused where the battle can't play it, as Combat Patrol at King of
+    // the Colosseum, so the table is asked to choose another instead.
     if (packProblem) return
     // Written once every army is in, so a player still choosing a list is not racing these writes.
     if (!armiesIn) return
-    // Compared against what would be sent, so a pool already written is left alone
-    // and a pool an arriving ally changes is rewritten exactly once.
+    // Compared against what would be sent, so a pool an arriving ally changes is rewritten exactly once.
     const wrongStratagems = pooled && wanted.length > 0 && wanted !== recorded
     const wrongPrimary = primary?.key !== captain.primaryCard?.key
     // The deck follows the references the trigger list below holds; that list is chosen on purpose, as it says.
@@ -241,7 +217,6 @@ export function PickPrimary({
   )
 }
 
-/** How a side draws its secondaries, and the two it plays all battle where it fixes them. */
 export function SecondariesChoice({ setup, side }: { setup: BattleSetup; side: Side }) {
   const { captain, rules, requests, results, mode, tacticalOnly, fixedCards, chosen, save } = useSidePrep(setup, side)
   const { pending } = setup
@@ -251,9 +226,7 @@ export function SecondariesChoice({ setup, side }: { setup: BattleSetup; side: S
   if (!rules && !requests.some((request) => request.catalogueId))
     return <p className="text-sm text-dim">Secondaries open once this side’s army is chosen.</p>
 
-  // A request still in flight is not a missing pack, so the panel reserves its controls
-  // rather than telling the table the data is unavailable. Read as in-flight rather than
-  // pending, because a request this side never makes stays pending forever.
+  // Read as in-flight rather than pending, because a request this side never makes stays pending forever.
   if (!rules && results.some((result) => result.isFetching)) {
     return (
       <div data-secondary-deck-ready={deckReady} className="space-y-3" aria-label="Loading mission data">
@@ -272,11 +245,6 @@ export function SecondariesChoice({ setup, side }: { setup: BattleSetup; side: S
 
   return (
     <div data-secondary-deck-ready={deckReady} className="space-y-3">
-      {/*
-       * The two ways to play, each saying what it means rather than leaving a word to
-       * carry it. They are the same size and sit side by side because they are a real
-       * choice between two halves of the game, not a setting with a default.
-       */}
       <fieldset>
         <legend className="sr-only">Secondary play</legend>
         <div className="grid gap-2 sm:grid-cols-2">
@@ -323,13 +291,8 @@ export function SecondariesChoice({ setup, side }: { setup: BattleSetup; side: S
 }
 
 /**
- * The cards a fixed hand may hold, laid out whole.
- *
- * There are four of them, so nothing is windowed and nothing scrolls.
- *
- * The name opens the card and the toggle takes it — two controls rather than one, so
- * reading what a mission asks for is never a press that commits you to playing it.
- * These are held for the whole battle, which makes that the wrong press to guess at.
+ * The name opens the card and a separate toggle takes it, so reading a mission is never a press that
+ * commits you to it for the whole battle.
  */
 function SecondaryPicker({
   cards,
@@ -343,7 +306,6 @@ function SecondaryPicker({
   onToggle: (card: { key: string; name: string }) => void
 }) {
   return (
-    // A taken card is framed in green, so the hand reads before any button does.
     <ul className="runner gap-1.5">
       {cards.map((card) => {
         const held = chosen.some((entry) => sameMissionId(entry.key, card.key))
@@ -351,7 +313,6 @@ function SecondaryPicker({
           <li
             key={card.key}
             data-gate={held ? 'current' : 'pending'}
-            // Inside a `phone-bleed` side its rule runs to the screen's edges, its name and button where they were.
             className="phone-bleed flex min-h-11 items-center justify-between gap-2 border-b border-edge px-[calc(--spacing(1)+var(--phone-bleed,0px))] py-1.5"
           >
             <MissionName name={card.name} card={card} type="Secondary mission" mode="fixed" />

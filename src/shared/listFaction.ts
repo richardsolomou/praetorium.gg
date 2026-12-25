@@ -1,12 +1,9 @@
 import { editionCatalogueId } from '../core/catalogueEdition'
 
 /**
- * The faction index entry a saved list on `catalogueId` is filed under, so it reads, filters and groups as a list on the
- * index's own book does.
- *
- * The index lists only the books a player picks from, which leaves out each base edition's bare book IDs; a list moved
- * off a retired rules version keeps one. `found` is the server's own lookup of the list's exact book (`factionFor`), and
- * a bare book is filed under the entry that names the same book on the rules version `found` reads.
+ * The index lists only the books a player picks from, not each base edition's bare book IDs;
+ * `found` is the server's lookup of the list's exact book (`factionFor`), and a bare book is filed
+ * under the entry naming the same book on the rules version `found` reads.
  */
 export function listFaction<F extends { id: string }>(
   listed: ReadonlyMap<string, F>,

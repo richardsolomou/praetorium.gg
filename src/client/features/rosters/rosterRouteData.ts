@@ -54,9 +54,8 @@ export async function loadRoster(
     const olderCopy = value.olderCopy === undefined ? {} : { olderCopy: value.olderCopy }
     seed(rosterAccessQuery(id).queryKey, { roster, editable, variants, differences, lentBy, faction, ...olderCopy })
     seed(rosterChangesQuery(id).queryKey, changes)
-    // Keyed as the builder asks, so the editor opens on this answer; an owner's needs unit limits, which a price
-    // worked out on this device for unsynced edits can lack. The server prices the list as stored, so a list served
-    // translations is priced again with them.
+    // Keyed as the builder asks, so the editor opens on this answer, unless a price worked out on this device lacks an
+    // owner's unit limits or the list was served translations, which the server's price of the stored list ignores.
     if (price && (!editable || price.unitLimits) && !roster.picks.some((pick: RosterPick) => pick.translatedVs))
       seed(setupPriceQuery(roster, normalisePicks(roster.picks), editable).queryKey, price)
   }
@@ -80,8 +79,8 @@ export async function loadRoster(
   const patrolId = patrolIdOf(roster)
   // Sent with the page, so a Combat Patrol opens on its units; the screen says so where they can't be read.
   if (patrolId) await queryClient.query({ ...combatPatrolQuery(roster.catalogueId, patrolId), staleTime: 'static' }).catch(() => {})
-  // The editor asks for this list's picker once it renders; starting the build now hides most of a first build's
-  // seconds. A hovered link preloads this route too, and starts nothing the reader may never open.
+  // The editor asks for this picker once it renders, so starting now hides most of a first build's seconds; a hovered
+  // link preloads this route too, and starts nothing.
   if (editable && !preload && !patrolId)
     void preparePickerUnits({
       data: {

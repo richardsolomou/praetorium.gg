@@ -23,7 +23,6 @@ type GroupTable = NonNullable<QueryData<typeof groupStandingsQuery>>
 type League = NonNullable<QueryData<typeof groupLeagueQuery>>
 type Member = Group['members'][number]
 
-/** The overview shows the head of each list and links to its tab for the rest. */
 const STANDINGS_SHOWN = 3
 const RESULTS_SHOWN = 3
 
@@ -35,7 +34,6 @@ function AllLink({ children, onClick }: { children: ReactNode; onClick: () => vo
   )
 }
 
-/** How much the group plays and with what, before anyone's place in it. */
 export function GroupAtAGlance({ token, table }: { token: string; table: GroupTable }) {
   const { summary } = table
   if (!table.finished && !summary.live) return null
@@ -92,7 +90,7 @@ export function GroupAtAGlance({ token, table }: { token: string; table: GroupTa
   )
 }
 
-/** The head of the leaderboard, and the reader's own row when it falls below it. */
+/** Adds the reader's own row when it falls below the head. */
 export function StandingsSnapshot({ table, viewerId, onAll }: { table: GroupTable; viewerId: string | null; onAll: () => void }) {
   const rows = table.table.rows
   if (!rows.length) return null
@@ -139,7 +137,6 @@ function StandingRow({ row, place, form, you }: { row: Standing; place?: number;
   )
 }
 
-/** Latest results newest first, read left to right like a form guide. */
 function Form({ outcomes }: { outcomes: readonly BattleOutcome[] }) {
   if (!outcomes.length) return null
   return (
@@ -155,10 +152,8 @@ function Form({ outcomes }: { outcomes: readonly BattleOutcome[] }) {
   )
 }
 
-/** Won, drawn and lost, in the order every results table reads them. */
 const recordLabel = ({ won, drawn, lost }: { won: number; drawn: number; lost: number }) => `${won}–${drawn}–${lost}`
 
-/** A league still on in one line: a draft taking players or a running league's progress, with the way to its tab. */
 export function LeagueStatus({ league, now, onShow }: { league: League | null | undefined; now: number; onShow: (tab: GroupTab) => void }) {
   const moment = useMoment()
   // A finished league is history, so it has its result on the League tab rather than a line on what's on now.
@@ -200,7 +195,6 @@ export function LeagueStatus({ league, now, onShow }: { league: League | null | 
   )
 }
 
-/** The pairs of members who have played each other most, and how it stands between them. */
 export function HeadToHead({ summary, members }: { summary: GroupSummary; members: readonly Member[] }) {
   if (!summary.rivalries.length) return null
   const byId = new Map(members.map((member) => [member.userId, member]))
@@ -249,7 +243,6 @@ export function HeadToHead({ summary, members }: { summary: GroupSummary; member
   )
 }
 
-/** The latest finished battles as one line each; the Battles tab holds the full cards. */
 export function RecentResults({
   table,
   member,

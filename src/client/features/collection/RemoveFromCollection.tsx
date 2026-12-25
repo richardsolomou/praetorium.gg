@@ -4,7 +4,6 @@ import { useCollectionMutation } from '../../useCollection'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { countLabel } from '../../text'
 
-/** Removing a datasheet deletes its count and photos, so it is confirmed by naming what will be lost. */
 export function RemoveFromCollection({ datasheet, onClose }: { datasheet: { id: string; name: string } | null; onClose: () => void }) {
   const { data: counts } = useQuery(collectionCountsQuery())
   const { mutate: setOwned } = useCollectionMutation()

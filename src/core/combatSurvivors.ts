@@ -37,9 +37,8 @@ const survivorSheet = (unit: CombatMember, original: readonly CombatCarrier[], s
 }
 
 /**
- * The sheet without the characteristics only a piece of wargear no survivor holds changed. The catalogue writes a piece
- * such as Shieldvanes into the profile the unit's models share, so once the Tomb Blade carrying it falls the rest save as
- * printed. A value something else changed too stays as it reads, since nothing says what it is without the piece.
+ * The catalogue writes a piece such as Shieldvanes into the profile the unit's models share, so once its carrier falls the rest save as
+ * printed; a value something else changed too stays as it reads.
  */
 function withoutFallenPieces(
   sheet: Datasheet,
@@ -73,8 +72,8 @@ export function combatSurvivors(carriers: readonly CombatCarrier[], models: numb
   const total = carriers.reduce((sum, carrier) => sum + carrier.models, 0)
   if (models === total) return [...carriers]
   if (models < 1 || models > total || !carriers.length) return null
-  // Whether casualties took a unit-wide weapon is the player's call; wargear that is no weapon, as a Plasmacyte, stays.
-  // Without a sheet nothing says which pieces are weapons, so any piece counts as one.
+  // Whether casualties took a unit-wide weapon is the player's call, and without a sheet nothing says which pieces are weapons, so any
+  // piece counts as one.
   const armed = (carrier: CombatCarrier) =>
     sheet
       ? sheet.profiles.some((profile) => weaponPhase(profile.type) && carriedCount(carrier, profile) > 0)
@@ -97,9 +96,8 @@ export function combatSurvivors(carriers: readonly CombatCarrier[], models: numb
 }
 
 /**
- * What still stands of these carriers by a battle's model lines, where the lines are the ones these carriers make;
- * otherwise nothing. A line spanning carriers loses models from any of them, since they carry the same, unless those
- * carriers' models hold different abilities (`standingOn`).
+ * Undefined unless the battle's lines are the ones these carriers make; a line spanning carriers loses models from any of them, unless
+ * their models hold different abilities (`standingOn`).
  */
 export function lineSurvivors(
   carriers: readonly CombatCarrier[],
@@ -139,11 +137,8 @@ export function lineSurvivors(
 }
 
 /**
- * The carriers each line's standing models stand on. The line of the bearers of a piece no weapon is (`bearersApart`)
- * spans the carriers of its kind with the line of the rest. Where those carriers' models hold different abilities, the
- * carriers holding one the others lack are the piece's bearers, as the catalogue gives a Tomb Blade taking Shieldvanes a
- * selection of its own, so the bearers stand on them and the rest on the others. Undefined where those carriers hold more
- * models than the bearers' line and it lost models, since nothing then says whose bearers fell.
+ * A piece's bearers (`bearersApart`) stand on the carriers holding an ability the others on their line lack, as a Tomb Blade taking
+ * Shieldvanes is a selection of its own; undefined where nothing says whose bearers fell.
  */
 function standingOn(
   carriers: readonly CombatCarrier[],
@@ -166,13 +161,13 @@ function standingOn(
   return from
 }
 
-/** Whether every model of these carriers holds the same abilities, so whichever of them falls, the same ones are left. */
+/** Whichever of them falls, the same abilities are then left. */
 function abilitiesAlike(carriers: readonly CombatCarrier[]) {
   const ids = new Set(carriers.flatMap((carrier) => Object.keys(carrier.abilities ?? {})))
   return [...ids].every((id) => carriers.every((carrier) => (carrier.abilities?.[id] ?? 0) >= carrier.models))
 }
 
-/** Whether every model of this carrier holds an ability some model of the others on its line lacks. */
+/** Every model of this carrier holds an ability some model of the others on its line lacks. */
 const holdsMore = (carrier: CombatCarrier, line: readonly CombatCarrier[]) =>
   Object.entries(carrier.abilities ?? {}).some(
     ([id, held]) => held >= carrier.models && line.some((other) => (other.abilities?.[id] ?? 0) < other.models),

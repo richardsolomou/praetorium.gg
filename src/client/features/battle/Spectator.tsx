@@ -51,7 +51,6 @@ type Props = {
 
 const ignoreCommand = (_command: Command) => {}
 
-/** Counts one watch of a battle by a reader with no seat in it, whichever screen they watch it on. */
 export function useSpectated(view: BattleView, table: Side[]) {
   const captured = useRef(false)
   const watching = !takesPart(view)
@@ -125,7 +124,6 @@ export function Spectator({
   const { data: references } = useQuery(gameReferencesQuery())
   const deployment = deploymentFor(view.deploymentId, deployments)
   const missionPack = references?.packs.find((entry) => entry.id === view.settings.missionPackId)
-  // A pack whose sides pick their primaries by Detachment, as Combat Patrol, is listed apart from the others.
   const patrol = usePatrolPack(view.settings)
   const cardsByKey = useMemo(() => missionCardsByKey(references), [references])
   const referenceFor = (key: string) => cardsByKey.get(key)
@@ -142,10 +140,6 @@ export function Spectator({
         {combatSelection ? <BattleCombatDialog view={view} selection={combatSelection} onClose={() => setCombatSelection(null)} /> : null}
         <RoundSummary mark={roundSummary.mark} view={currentView} sides={liveTable} onClose={roundSummary.close} />
         <Scoreboard view={view} clock={clock} sides={table} />
-        {/*
-         * A finished game is when a reader is most likely to want their own, so it leads there and waits beside the facts
-         * while play goes on. On a phone it runs to the screen's edges, the scoreboard's rule just above it its top rule.
-         */}
         {currentView.status === 'finished' ? (
           <SpectatorInvite
             view={currentView}
@@ -204,7 +198,6 @@ export function Spectator({
                     : MANUAL_TRACKING_LIMITS}
               </p>
             ) : null}
-            {/* The battle as it ended, so stepping back through its log never takes the line away. */}
             <OffLeaderboardNote view={currentView} />
             {currentView.status === 'finished' ? null : (
               <SpectatorInvite view={currentView} className="phone-bleed border-t border-edge bleed-px-0 pt-3" />
@@ -294,7 +287,6 @@ function ReplayTimeline({
               )
             })}
           </div>
-          {/* Taller than the bars, so a round start stands out from the gaps between events. */}
           {roundStarts.map(({ round, position }) => (
             <span
               key={round}
@@ -363,7 +355,6 @@ function SpectatorSide({
   }
 
   return (
-    // On a phone the side's rule runs to the screen's edges, as the players' own panels' do, its contents kept on the gutter.
     <section className={cn('phone-bleed min-w-0 space-y-5 border-t-2 bleed-px-0 pt-3', colours.edge, className)}>
       <div className="space-y-3">
         {side.armies.map((army) => (
@@ -391,7 +382,6 @@ function SpectatorSide({
         <ManualScore side={side} actionable={false} pending={false} send={ignoreCommand} />
       ) : (
         <>
-          {/* Drawn like the players' own panels, so the same numbers read the same to a spectator. */}
           <dl className="phone-bleed grid grid-cols-2 divide-x divide-edge border-y border-edge">
             <div className="min-w-0 py-2.5 pr-3 max-sm:pl-(--phone-bleed)">
               <dt className="text-xs text-dim">Victory points</dt>
@@ -443,7 +433,6 @@ function SpectatorSide({
   )
 }
 
-/** The group a watched battle counts for, when that group is public. */
 function GroupLink({ token }: { token: string }) {
   const { data } = useQuery(battleGroupsQuery(token))
   if (!data?.current) return null

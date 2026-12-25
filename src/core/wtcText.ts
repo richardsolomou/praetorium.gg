@@ -19,11 +19,8 @@ const unitHeader = /^(.+?)\s+\((\d[\d,]*)\s*(?:pts?|points?)\)$/i
 const attachedHeading = /^Attached unit \d+:?$/i
 
 /**
- * The de facto WTC submission text: a "+ FACTION KEYWORD:" header, then units in either the
- * New Recruit tournament layout ("1x Unit (90 pts): wargear") or the official app's layout
- * ("Unit (90 pts)" over bulleted wargear).
- *
- * The header names a battle size only sometimes; points alone never choose one.
+ * A "+ FACTION KEYWORD:" header over units in New Recruit's tournament layout or the official app's; points alone never
+ * choose a battle size.
  */
 export function fromWtcText(input: string): TextRoster | null {
   const lines = input.replaceAll('\r', '').split('\n')
@@ -66,7 +63,6 @@ export function fromWtcText(input: string): TextRoster | null {
   }
 }
 
-/** "Strike Force (2000 point limit)", or "2000pts (Strike Force)", or "2000pts". */
 function battleSize(value: string | null) {
   const named = value?.match(/^(.+?)\s*\((\d[\d,]*) points? limit\)$/i)
   if (named) return { name: named[1]!, limit: printedNumber(named[2]!) }
@@ -75,12 +71,7 @@ function battleSize(value: string | null) {
   return null
 }
 
-/**
- * Units in the official app's layout under WTC section headings.
- *
- * An "Attached Unit 1" group lists its leaders before its bodyguard, which may also say
- * "Attached as: Bodyguard". An enhancement is a bullet priced "(+25 pts)".
- */
+/** An "Attached Unit 1" group lists its leaders before its bodyguard, which may also say "Attached as: Bodyguard". */
 function officialUnits(lines: readonly string[]) {
   const units: TextRosterUnit[] = []
   const unread: string[] = []

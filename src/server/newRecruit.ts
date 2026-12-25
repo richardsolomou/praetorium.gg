@@ -4,7 +4,6 @@ import { fetchWithRetry } from './fetch'
 /** New Recruit publishes no API; this is the call its own share page makes, which needs no account. */
 const endpoint = () => process.env.NEWRECRUIT_URL || 'https://www.newrecruit.eu'
 
-/** The list a New Recruit share link opens, or null when the link opens nothing. */
 export async function newRecruitShare(id: string) {
   const response = await fetchWithRetry(new URL('/api/rpc?m=open_share_link', endpoint()), {
     method: 'POST',

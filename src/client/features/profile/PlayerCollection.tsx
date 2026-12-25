@@ -66,10 +66,7 @@ export function PlayerCollection({
   )
 }
 
-/**
- * Each army lists its shelf, then what the player wants for it in a fold under the shelf, as the collection page does. A
- * visitor has no device choice to remember, so every fold starts open.
- */
+/** A visitor has no device choice to remember, so every fold starts open. */
 function CollectionArmies({
   groups,
   wishlist,
@@ -139,7 +136,6 @@ function CollectionArmies({
   )
 }
 
-/** An army's wanted datasheets under its shelf, read-only: each name, how many are on the shelf and how many more are wanted. */
 function Wishlist({
   army,
   catalogueId,
@@ -206,7 +202,6 @@ function Wishlist({
   )
 }
 
-/** Read-only counts in the collection page's caption-and-figure style, named for their datasheet. */
 function Counts({ counts, label }: { counts: Record<string, number>; label: string }) {
   return (
     <dl className="flex flex-wrap gap-x-4 gap-y-1">
@@ -222,7 +217,6 @@ function Counts({ counts, label }: { counts: Record<string, number>; label: stri
   )
 }
 
-/** A collection row's first photo, with how many there are, opening them all. */
 function EntryPhotos({ name, photoIds, onOpen }: { name: string; photoIds: readonly string[]; onOpen: (photoId: string) => void }) {
   const [first] = photoIds
   if (!first) return null

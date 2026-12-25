@@ -15,7 +15,6 @@ import { type Combatant, type CombatRoster, useCombatant } from './useCombatant'
 import { UnitBuffs } from './UnitBuffs'
 import type { JoiningAttacker } from './useFocusFire'
 
-/** What the matchup and its link read of a unit attacking after the first. */
 export type OtherAttackerReport = {
   shared: SessionSide | null
   remembered: SessionSide | null
@@ -36,7 +35,6 @@ const PHASE_CHOICES = [
 /** A small icon with a thumb's reach around it. */
 const TOUCH = 'max-sm:-mx-1 max-sm:-my-2 max-sm:size-11'
 
-/** Another unit attacking the same defender, chosen and equipped as the first is. */
 export function OtherAttacker({
   side,
   initial,
@@ -49,7 +47,6 @@ export function OtherAttacker({
   onEarlier,
   onRemove,
 }: {
-  /** Its heading, such as "Attacker 2". */
   side: string
   initial: SessionSide | null
   roster?: CombatRoster

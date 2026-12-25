@@ -14,24 +14,22 @@ import { attachmentIndexFor } from './vsBookAttachments'
 
 const attachmentCache = new WeakMap<
   LoadedCatalogue,
-  Map<string, Pick<PickerUnit, 'attachment' | 'attachmentLimits' | 'attachmentCategories' | 'unattachable' | 'vsUnit'>>
+  Map<string, Pick<PickerUnit, 'attachment' | 'attachmentLimits' | 'attachmentCategories' | 'vsUnit'>>
 >()
 
 function pickerAttachments(loaded: LoadedCatalogue, catalogueId: string, entryId: string) {
   return cachedIn(attachmentCache, loaded, `${catalogueId}:${entryId}`, () => {
-    // Read as a list of this book reads it (`attachmentIndexFor`), by its VS Data record alone.
     const party = attachmentPartyOf(entryId, attachmentIndexFor(loaded, catalogueId))
-    // Its VS Data unit, as the book names it, so a host name standing for another unit doesn't admit it (`hostUnits`).
+    // A host name standing for another unit then doesn't admit it (`hostUnits`).
     const vsUnit = loaded.vs?.saved.unit(catalogueId, entryId)
     return { ...party, ...(vsUnit ? { vsUnit } : {}) }
   })
 }
 
 /**
- * Search reads the keywords the chosen detachments grant, as Abhuman Auxiliaries makes Ratlings ABHUMAN: those their rules'
- * VS Data records give (`given`), and those a datasheet's VS Data unit grants under conditions the list meets (`met`), as
- * Prosecutors' BATTLELINE in Null Maiden Vigil. It leaves out those its unit grants only under conditions the list
- * doesn't meet (`unmet`), as Shadow Legion's SHADOW LEGION.
+ * `given` are the keywords the chosen Detachments' records grant, `met` those granted under
+ * conditions the list meets, as Prosecutors' BATTLELINE, and `unmet` those it doesn't, which search
+ * leaves out.
  */
 function pickerSearchFields(
   loaded: LoadedCatalogue,
@@ -55,7 +53,8 @@ export function pickerUnitsFor(
   detachmentIds: readonly string[] = [],
 ): PickerUnit[] {
   const names = rules?.factionNames
-  // The picker reads no list's units, so a keyword granted with a Warlord may yet be met and stays searchable.
+  // The picker reads no list's units, so a keyword granted with a Warlord may yet be met and stays
+  // searchable.
   const conditionalIn = conditionalKeywordsIn(loaded, { catalogueId, detachmentIds }, [], { warlordUnread: true })
   const given = detachmentKeywordsIn(loaded, { catalogueId, detachmentIds })
   const searched = new Map<string, ReturnType<typeof pickerSearchFields>>()
@@ -80,7 +79,7 @@ export function pickerUnitsFor(
     }))
 }
 
-/** The lists a faction's reference list and unpriced picker read. */
+/** A faction's reference list and unpriced picker read these. */
 const constructionLists = {
   cards: { factionCards: true, nonMatchedPlay: true },
   picker: { nonMatchedPlay: true },
@@ -88,26 +87,26 @@ const constructionLists = {
 
 export type ConstructionSummaries = Record<keyof typeof constructionLists, UnitSummary[]>
 
-/** What `pickerConstruction` prices for a book, for a compiled runtime to carry. */
+/** A compiled runtime carries this. */
 export function constructionSummaries(loaded: LoadedCatalogue, catalogueId: string): ConstructionSummaries {
   const { cards, picker } = constructionLists
   return { cards: unitSummaries(loaded, catalogueId, cards).get(), picker: unitSummaries(loaded, catalogueId, picker).get() }
 }
 
-/** Supplies what `constructionSummaries` returned for the same snapshot, so `pickerConstruction` need not price them again. */
+/** Saves `pickerConstruction` pricing a snapshot's `constructionSummaries` again. */
 export function seedConstructionSummaries(loaded: LoadedCatalogue, catalogueId: string, summaries: ConstructionSummaries) {
   const { cards, picker } = constructionLists
   seedUnitSummaries(loaded, catalogueId, cards, summaries.cards)
   seedUnitSummaries(loaded, catalogueId, picker, summaries.picker)
 }
 
-/** Prepares what a faction's unpriced picker and reference list read, a datasheet per step. */
+/** One datasheet per step. */
 export function* pickerConstruction(loaded: LoadedCatalogue, catalogueId: string): Steps<void> {
   yield* stepThrough(unitSummaries(loaded, catalogueId, constructionLists.cards))
   yield* pickerSteps(loaded, catalogueId)
 }
 
-/** Builds everything `pickerUnitsFor` reads for one roster's picker, a datasheet per step. */
+/** One datasheet per step. */
 export function* pickerSteps(
   loaded: LoadedCatalogue,
   catalogueId: string,
@@ -123,7 +122,7 @@ export function* pickerSteps(
   }
 }
 
-/** The books whose picker lists a datasheet, which are the rosters a reference page can add it to. */
+/** These are the rosters a reference page can add the datasheet to. */
 export function booksOffering(loaded: LoadedCatalogue, entryId: string, catalogueIds: readonly string[]) {
   return catalogueIds.filter(
     (catalogueId) =>

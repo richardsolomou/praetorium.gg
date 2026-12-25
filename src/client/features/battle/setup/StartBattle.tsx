@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -9,6 +9,7 @@ import { battleQuery } from '../../../queries'
 import { errorMessage } from '../../../queryClient'
 import { sideName, sideOf } from '../../../sides'
 import { useHydrated } from '../../../useClientValue'
+import { useHeightVariable } from '../../../useHeightVariable'
 import { PrebattleMoves } from './PrebattleUnits'
 import { SetupSideChoice } from './SetupSideChoice'
 import type { BattleSetup } from './useBattleSetup'
@@ -22,24 +23,13 @@ function startBlock(setup: BattleSetup): string | null {
   return null
 }
 
-/** Where the turn control sits once the battle runs: how much is in, and the one press that starts it. */
 export function StartBattle({ setup, className }: { setup: BattleSetup; className: string }) {
   const { items, left, standing } = setup
   const hydrated = useHydrated()
   const block = startBlock(setup)
   const section = useRef<HTMLElement>(null)
   // Phone toasts stand on top of it, as on the turn control.
-  useLayoutEffect(() => {
-    const element = section.current
-    if (!element) return
-    const root = document.documentElement.style
-    const observer = new ResizeObserver(() => root.setProperty('--turn-control-height', `${element.offsetHeight}px`))
-    observer.observe(element)
-    return () => {
-      observer.disconnect()
-      root.removeProperty('--turn-control-height')
-    }
-  }, [])
+  useHeightVariable(section, '--turn-control-height')
   return (
     <section
       ref={section}
@@ -80,7 +70,6 @@ export function StartBattle({ setup, className }: { setup: BattleSetup; classNam
   )
 }
 
-/** Who takes the first turn, asked as the battle starts, and how it will be scored from there. */
 export function StartDialog({ setup }: { setup: BattleSetup }) {
   const { view, table, standing, openCount, send } = setup
   const queryClient = useQueryClient()
@@ -88,7 +77,7 @@ export function StartDialog({ setup }: { setup: BattleSetup }) {
   const [chosen, setChosen] = useState<number | null>(null)
   /** Whether the start is sent and not yet shown or refused. */
   const [sent, setSent] = useState(false)
-  /** Whether this question is the one still open, which the start's answer closes and no other. */
+  /** Whether this question is still open, which only the start's own answer closes. */
   const asking = useRef(false)
   useEffect(() => {
     asking.current = setup.dialog === 'start'
@@ -111,7 +100,6 @@ export function StartDialog({ setup }: { setup: BattleSetup }) {
       setSent(true)
       let shown = false
       const begun = () => {
-        // Once, and only this question: the player may have opened another dialog before the start shows or is answered.
         if (shown) return
         shown = true
         setSent(false)
@@ -124,8 +112,8 @@ export function StartDialog({ setup }: { setup: BattleSetup }) {
           ...(view.attackerId ? { attackerId: view.attackerId } : {}),
           missions: dealt ? 'dealt' : 'later',
         },
-        // Closed once the battle shows it began, on this device or by the service. A start refused before that finds the question
-        // open; one refused after it goes back to setup, where the page says why.
+        // A start refused before the battle shows it began finds the question open; one refused after goes
+        // back to setup, where the page says why.
         { shown: begun, complete: (appended) => (appended ? begun() : setSent(false)) },
       )
     },

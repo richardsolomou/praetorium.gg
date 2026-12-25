@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { Textarea } from '@/components/ui/textarea'
+import { toggled } from '../../../../core/collections'
 import { CUSTOM_MODIFIER, type CustomUnit } from '../../../../core/customUnits'
 import { ConfirmDialog } from '../../../components/ConfirmDialog'
 import { ModifiedMark } from '../../../components/DatasheetProfiles'
@@ -25,10 +26,8 @@ export function CustomTag({ className = '' }: { className?: string }) {
 }
 
 /**
- * Customise mode, a state of the open pane apart from the unit's customisation: on for the unit whose menu turned it on,
- * off once the player presses Done, opens another unit or closes the pane, so a customised unit opens again as its readers
- * see it. `openKey` is the key of the unit the pane shows, if any; `takenIn` counts the takes-in that number the units
- * afresh (`usePicks`), after which the same key may name another unit, so one ends the mode too.
+ * A state of the open pane rather than the unit's customisation, so a customised unit opens again as its readers see it;
+ * `takenIn` counts the takes-in that number the units afresh, after which `openKey` may name another unit.
  */
 export function useCustomiseMode(openKey: number | undefined, takenIn = 0) {
   const [mode, setMode] = useState<{ key: number; takenIn: number } | null>(null)
@@ -49,12 +48,7 @@ const withPoints = (custom: CustomUnit, points: number): CustomUnit => {
   return points ? { ...rest, points } : rest
 }
 
-/**
- * The unit's points in the pane's header. While customising, they are a figure to tap, as the statline's are: it opens a
- * stepper that moves the total by 5 and takes a typed total, and the customisation keeps the difference from `printed`,
- * so a later change of models or wargear keeps its share. Outside the mode, points a customisation changes are marked as
- * a changed figure is, naming it in their tooltip.
- */
+/** The customisation keeps the difference from `printed`, so a later change of models or wargear keeps its share. */
 export function UnitPoints({
   points,
   printed,
@@ -62,19 +56,18 @@ export function UnitPoints({
   onChange,
   settled = true,
 }: {
-  /** What the unit costs, as priced. */
   points: number
   /**
-   * What it costs without its customisation's points, as priced (`printedPoints`). Absent where that isn't known, as for a
-   * unit nothing prices or a price saved by an earlier release, so its points read plainly and take no total.
+   * Its cost without the customisation's points (`printedPoints`), absent for a unit nothing prices or a price saved by
+   * an earlier release, whose points then read plainly.
    */
   printed?: number
   custom?: CustomUnit
   /** Given while customise mode is on and the list's price is its own, not an earlier one kept when pricing failed. */
   onChange?: (custom: CustomUnit) => void
   /**
-   * Whether the list's latest edit is priced. Until it is, `printed` can be from before a change of models or wargear, so
-   * the stepper doesn't open; once open, its own steps reprice nothing it reads.
+   * Until the list's latest edit is priced `printed` can be from before a change of models or wargear, so the stepper
+   * doesn't open; its own steps reprice nothing it reads.
    */
   settled?: boolean
 }) {
@@ -95,8 +88,8 @@ export function UnitPoints({
 const POINTS_FIGURE = 'figure ml-auto pl-3 text-2xl leading-none'
 
 /**
- * The points as a control, drawn only while they take a total, so whether its stepper is open never outlasts that: one
- * left open when a failed price takes the control away can't reopen by itself on a price from before another edit.
+ * Drawn only while the points take a total, so a stepper left open when a failed price takes it away can't reopen on a
+ * price from before another edit.
  */
 function PointsControl({
   printed,
@@ -149,9 +142,8 @@ function PointsControl({
 }
 
 /**
- * A total typed as any whole number the stored list takes, with minus and plus moving it by 5, as `ModelCounter` types a
- * count. A typed total saves as it becomes one; an entry that is no total the list takes, such as nothing yet, a minus
- * sign or more than 1000 from `printed`, keeps the total from before typing, and leaving the field shows it.
+ * A typed total saves as it becomes one, while an entry the list doesn't take keeps the total from before typing, and
+ * leaving the field shows it.
  */
 function PointsStepper({ total, printed, onChange }: { total: number; printed: number; onChange: (total: number) => void }) {
   const [draft, setDraft] = useState(String(total))
@@ -185,8 +177,7 @@ function PointsStepper({ total, printed, onChange }: { total: number; printed: n
         }}
         onChange={(event) => {
           setDraft(event.target.value)
-          // Each total on the way saves, so an entry that ends as none, such as 2.5, puts back the total from before typing
-          // rather than leaving the last one it passed through.
+          // Each total on the way saves, so an entry that ends as none, such as 2.5, puts back the total from before typing.
           const next = typedTotal(event.target.value, printed) ?? before.current
           if (next !== total) onChange(next)
         }}
@@ -207,19 +198,16 @@ function PointsStepper({ total, printed, onChange }: { total: number; printed: n
 type Ability = NonNullable<CustomUnit['abilities']>[number]
 
 /**
- * The abilities a player wrote, among the unit's own in its Abilities section: `cards` to list after them, and while
- * customising (`onChange`) `action`, the Add ability button for the section's heading. Outside the mode each named one
- * reads as text, marked as customised. In it each folds to a card of its name, words and simulator effects, whose Edit
- * opens it as a form until Close; a new one opens as a form, the focus in its name. Removing one moves the focus to the
- * next, else the one before, else Add ability.
+ * `action` is the Add ability button for the section's heading, given while customising (`onChange`), when removing an
+ * ability moves the focus to the next, else the one before, else Add ability.
  */
 export function useWrittenAbilities(written: { custom: CustomUnit; onChange?: (custom: CustomUnit) => void } | undefined): {
   action: ReactNode
   cards: ReactNode[]
 } {
   const id = useId()
-  // Where focus goes once the list has as many abilities as the press made: the change reaches here a render or more after
-  // the press, with the list's picks, and until then the field named can be the one going.
+  // The change arrives a render or more after the press, and until then the field named can be the one going, so focus
+  // waits for the count of abilities the press made.
   const focus = useRef<{ id: string; count: number } | null>(null)
   // The abilities open as a form, by position; the others read as cards, each with Edit.
   const [editing, setEditing] = useState<ReadonlySet<number>>(() => new Set())
@@ -258,12 +246,7 @@ export function useWrittenAbilities(written: { custom: CustomUnit; onChange?: (c
   }
   const editId = (position: number) => `${id}-edit-${position}`
   const toggle = (position: number, open: boolean) => {
-    setEditing((before) => {
-      const next = new Set(before)
-      if (open) next.add(position)
-      else next.delete(position)
-      return next
-    })
+    setEditing((before) => toggled(before, position, open))
     focus.current = { id: open ? nameId(position) : editId(position), count: abilities.length }
   }
   return {

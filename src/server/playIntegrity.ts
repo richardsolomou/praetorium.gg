@@ -11,7 +11,7 @@ const VERDICT_MS = 2 * 60 * 1000
 const serviceAccountSchema = z.object({ client_email: z.string().min(1), private_key: z.string().min(1) })
 export type PlayServiceAccount = z.infer<typeof serviceAccountSchema>
 
-/** The service account from `PLAY_INTEGRITY_SERVICE_ACCOUNT_BASE64`, its JSON key in base64, or a refusal naming the variable. */
+/** The JSON key in base64; the refusal names the variable. */
 export function playServiceAccount(value: string) {
   const parsed = serviceAccountSchema.safeParse(
     (() => {
@@ -39,19 +39,16 @@ const verdictSchema = z.object({
       certificateSha256Digest: z.array(z.string()).optional(),
     }),
     deviceIntegrity: z.object({ deviceRecognitionVerdict: z.array(z.string()).optional() }).optional(),
-    /** Present on a test response, which Play Console gives a license tester as set there, whatever the device. */
+    /** Play Console gives a license tester the response set there, whatever the device. */
     testingDetails: z.object({ isTestingResponse: z.boolean() }).optional(),
   }),
 })
 export type PlayVerdict = z.infer<typeof verdictSchema>
 
 /**
- * `verified` when Google's decoded verdict shows the request came from this package, signed by one of its certificates, as Play
- * installed it, on a device that meets device integrity, asking for exactly this request hash within the last two
- * minutes, and not a test response, which Play Console makes up for a license tester. Play licensing is not required:
- * the store build is free, and side-loaded copies already fail recognition. Any other verdict answers with the first check
- * it fails, ordered so the word names the cause: Google leaves the app unevaluated on a device it doesn't trust, and calls
- * an app signed with another certificate unrecognized.
+ * Answers with the first check that fails, ordered so the word names the cause: Google leaves the app unevaluated on a
+ * device it doesn't trust, and calls an app signed with another certificate unrecognized; Play licensing is not
+ * required, as the store build is free and side-loaded copies already fail recognition.
  */
 export function playVerdictOutcome(
   verdict: PlayVerdict,
@@ -80,7 +77,7 @@ export class PlayQuotaSpent extends Error {
   }
 }
 
-/** Why Google gave no verdict, without its answer's text, which can quote the token or the payload. */
+/** Never holds Google's answer text, which can quote the token or the payload. */
 export class PlayDecodeFailed extends Error {
   constructor(
     readonly reason: Exclude<NoVerdict, 'quota_spent'> | 'unreadable_token',
@@ -90,7 +87,7 @@ export class PlayDecodeFailed extends Error {
   }
 }
 
-/** Asks Google and reads the whole answer in the time allowed; one that never arrives is Google being unreachable. */
+/** An answer that never arrives in time is Google being unreachable. */
 async function askGoogle(url: string, init: RequestInit) {
   try {
     const response = await fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_MS) })
@@ -110,7 +107,7 @@ function readAnswer<T>(schema: z.ZodType<T>, { status, text }: { status: number;
 
 const accessTokenSchema = z.object({ access_token: z.string(), expires_in: z.number() })
 
-/** Decodes integrity tokens through Google's server API, with one cached access token per service account. */
+/** One cached access token per service account. */
 export function playIntegrityDecoder(account: PlayServiceAccount, packageName: string) {
   let cached: { token: string; expiresAt: number } | null = null
   const accessToken = async () => {
@@ -128,7 +125,7 @@ export function playIntegrityDecoder(account: PlayServiceAccount, packageName: s
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion }),
     })
-    // Too many token requests says nothing about the credential, and isn't the day's decode quota, which pauses Android.
+    // Says nothing about the credential, and isn't the day's decode quota, which pauses Android.
     const busy = answer.status === 429 || answer.status >= 500
     if (!answer.ok) throw new PlayDecodeFailed(busy ? 'google_unreachable' : 'credential_refused', answer.status)
     const body = readAnswer(accessTokenSchema, answer)

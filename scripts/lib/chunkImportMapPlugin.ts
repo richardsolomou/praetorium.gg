@@ -3,8 +3,8 @@ import type { Plugin } from 'vite'
 const ID = 'virtual:chunk-import-map'
 
 /**
- * Hands the client build's chunk import map to the server bundle, which writes it into every page. The client bundle
- * reads it as undefined: it cannot contain the map that names its own files.
+ * The server writes the map into every page; the client bundle reads undefined, since it cannot contain the map that names its
+ * own files.
  */
 export function chunkImportMapPlugin(): Plugin {
   let importMap: string | undefined

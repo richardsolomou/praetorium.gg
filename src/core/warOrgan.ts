@@ -10,12 +10,8 @@ const modelLine = /^(\d+)\s+(.+?)\s+with\s+(.+)$/i
 const enhancement = /^(.+?)\s*\[\+\d[\d,]*\s*points?\]$/i
 
 /**
- * WarOrgan's text: a title priced "[2000 points]", the faction, labelled setup lines, then units under headings.
- *
- * A heading names a role, as "Battleline", or an attached group, as "Attached Unit" or a name the player gave it, and
- * the text does not say which; a group lists its units alphabetically, so it does not say which is the bodyguard either.
- * Each heading's units are marked as one group for the importer to settle. A line joins a model's wargear with commas
- * and a last "and".
+ * A heading names a role or an attached group and the text does not say which, nor which unit is the bodyguard, so each
+ * heading's units become one group for the importer to settle.
  */
 export function fromWarOrganText(input: string): TextRoster | null {
   const lines = input.replaceAll('\r', '').split('\n')

@@ -1,35 +1,28 @@
 import { expect, it } from 'vitest'
 import type { Stratagem } from '../core/battle'
-import type { VsDataConstruction } from '../core/vsDataConstruction'
 import type { LoadedRules } from './rules'
 import { vsArmyRules, vsDetachmentPlayedStratagems, vsDetachmentRecord, withVsDetachmentRecord } from './detachmentRecords'
+import { record, releaseOf } from '../core/vsRecord.fixtures'
 
-const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
-const construction: VsDataConstruction = {
-  release: 'test',
-  rulesVersion: { edition: '11th', update: 'test' },
-  unavailable: [],
-  points: [],
-  definitions: {
-    faction: {
-      'space-marines': record('Space Marines', { armyRules: ['space-marines.oath-of-moment'] }),
-      'space-wolves': record('Space Wolves', { parent: 'space-marines', armyRules: ['space-wolves.curse-of-the-wulfen'] }),
-      'blood-angels': record('Blood Angels', { parent: 'space-marines' }),
-      aeldari: record('Aeldari', { armyRules: ['aeldari.battle-focus'] }),
-      'aeldari-2': record('Aeldari', {}),
-      'imperial-knights': record('Imperial Knights', { armyRules: ['imperial-knights.code-chivalric'] }),
-    },
-    detachment: {
-      'space-marines.gladius': record('Gladius Task Force', {
-        faction: 'space-marines',
-        rules: ['space-marines.gladius.combat-doctrines'],
-        enhancements: ['space-marines.gladius.artificer-armour'],
-        stratagems: ['space-marines.gladius.armour-of-contempt', 'space-marines.gladius.unlisted'],
-      }),
-    },
-    enhancement: { 'space-marines.gladius.artificer-armour': record('Artificer Armour', { detachment: 'space-marines.gladius' }) },
+const construction = releaseOf({
+  faction: {
+    'space-marines': record('Space Marines', { armyRules: ['space-marines.oath-of-moment'] }),
+    'space-wolves': record('Space Wolves', { parent: 'space-marines', armyRules: ['space-wolves.curse-of-the-wulfen'] }),
+    'blood-angels': record('Blood Angels', { parent: 'space-marines' }),
+    aeldari: record('Aeldari', { armyRules: ['aeldari.battle-focus'] }),
+    'aeldari-2': record('Aeldari', {}),
+    'imperial-knights': record('Imperial Knights', { armyRules: ['imperial-knights.code-chivalric'] }),
   },
-}
+  detachment: {
+    'space-marines.gladius': record('Gladius Task Force', {
+      faction: 'space-marines',
+      rules: ['space-marines.gladius.combat-doctrines'],
+      enhancements: ['space-marines.gladius.artificer-armour'],
+      stratagems: ['space-marines.gladius.armour-of-contempt', 'space-marines.gladius.unlisted'],
+    }),
+  },
+  enhancement: { 'space-marines.gladius.artificer-armour': record('Artificer Armour', { detachment: 'space-marines.gladius' }) },
+})
 const names: Record<string, string> = {
   'space-marines.oath-of-moment': 'Oath of Moment',
   'space-wolves.curse-of-the-wulfen': 'Curse of the Wulfen',

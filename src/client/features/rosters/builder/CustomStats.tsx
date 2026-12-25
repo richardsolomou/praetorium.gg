@@ -43,10 +43,8 @@ export const printedValue = (profile: Profile | undefined, kind: string) => {
 }
 
 /**
- * The unit's statline while its player customises it: each figure opens a stepper that sets it for this unit alone, its
- * invulnerable save in the saves below (`CustomSaves`). Lines that read alike change together, as the pane shows them as
- * one. Below, changes to lines the datasheet no longer prints (`available`, every line it could take) say they no longer
- * apply.
+ * Lines that read alike change together, as the pane shows them as one, and changes to lines the datasheet no longer
+ * prints (`available` holds every line) say they no longer apply.
  */
 export function CustomStatline({
   sheet,
@@ -130,11 +128,7 @@ export const StaleChanges = ({ what, count, onRemove }: { what: string; count: n
 /** A figure to tap while customising, as the model count is a figure to hover; Custom Gold, as the mode is. */
 export const TAPPABLE = 'underline decoration-custom/60 decoration-dotted underline-offset-4'
 
-/**
- * A figure the player can change for this unit: tapped, it opens its one stepper under it, and Escape closes the stepper
- * back onto it. The statline, each weapon's table and the saves share it, so one habit changes them all. A changed figure
- * says what the datasheet printed under it, and its stepper offers to go back to that, which stores nothing.
- */
+/** Going back to what the datasheet printed stores nothing, and Escape closes the stepper back onto the figure. */
 function FigureStepper<T>({
   name,
   label,
@@ -156,18 +150,15 @@ function FigureStepper<T>({
   value: string
   /** The stepper's choices, worst to best, `undefined` among them for what the datasheet prints. */
   options: readonly (readonly [T | undefined, string])[]
-  /** What the customisation stores, `undefined` where it leaves the figure as printed. */
   stored: T | undefined
   onChange: (next: T | undefined) => void
   className: string
   figureClassName?: string
   /** Whether the figure names itself above its value, as a statline's do; a save's row names it beside. */
   eyebrow?: boolean
-  /** `info` where something else, as an Enhancement, also changes the figure shown, which then reads as that change does. */
   tone?: 'custom' | 'info'
   /** Said under the stepper, about what it offers. */
   note?: ReactNode
-  /** What the datasheet prints, where its step's own words are too short to say it, as a starred save is. */
   printedAs?: string
   /** What changes the figure in place of its one stepper, as dice take more than one. */
   controls?: ReactNode
@@ -182,8 +173,7 @@ function FigureStepper<T>({
         render={
           <button
             type="button"
-            // Its figure from the top, as a button would centre it: a changed figure's cell is the taller for "was", and its
-            // name and value stay level with its neighbours'.
+            // Aligned from the top, as "was" makes a changed figure's cell taller than its neighbours'.
             aria-label={`Change ${label}, ${value}${was === undefined ? '' : `, was ${was}`}`}
             className={`flex min-w-0 flex-col justify-start outline-none hover:bg-raised focus-visible:ring-2 focus-visible:ring-primary aria-expanded:bg-raised ${changed && tone === 'custom' ? 'bg-custom/10' : ''} ${className}`}
           />
@@ -314,10 +304,8 @@ function DiceControls({
 }
 
 /**
- * The unit's invulnerable saves while its player customises it, as the pane shows them otherwise (`DatasheetSaves`), each
- * save of the unit's own lines a figure to tap that sets that line's save, as Invuln did beside the statline. A line
- * printing none has a row too, a dash to tap, so a save can be given to a unit that has none. A save its wargear gives its
- * bearers is no line's, so it stays as it reads; one an Enhancement also changes reads in Chart Blue, as outside the mode.
+ * A line printing none has a dash to tap, so a save can be given to a unit without one; a save wargear gives its bearers
+ * is no line's, so it stays as it reads.
  */
 export function CustomSaves({
   sheet,
@@ -348,8 +336,8 @@ export function CustomSaves({
   const groupOf = (save: ShownSave) =>
     groups.find(({ group, ids }) => (save.line ? ids.includes(save.line) : group.some((profile) => profile.id === save.key)))
   const named = groups.length > 1
-  // Each row with the line it sets and the profile it shows. A line's first row is keyed by the line, whatever save it
-  // shows, so a step from no save to one, or from typed saves to one, keeps the row and the stepper open in it.
+  // A line's first row is keyed by the line, whatever save it shows, so a step from no save to one keeps the row and the
+  // stepper open in it.
   const rows = groups.flatMap((entry) => {
     const shown = entry.group[0]!
     const own = saves.filter((save) => groupOf(save) === entry)
@@ -401,15 +389,11 @@ export function abilityEffects(ability: Ability): string[] {
   ]
 }
 
-/**
- * What the simulator applies for an ability the player wrote, as the simulator's own grants, and whether it reaches the
- * whole attached unit or this unit alone. One granting nothing is listed in the simulator as not calculated.
- */
+/** An ability granting nothing is listed in the simulator as not calculated. */
 export function AbilityGrants({ ability, onChange }: { ability: Ability; onChange: (ability: Ability) => void }) {
   const given = ability.grants ?? {}
-  // Behind one button until wanted, as most abilities a player writes are told at the table rather than simulated; one that
-  // already gives something shows its choices. Read from the ability each time as well as kept, since forms are kept by
-  // position: removing one above hands its form, and what it had wanted, to the ability below.
+  // Read from the ability each time as well as kept, since forms are kept by position: removing one above hands its
+  // state to the ability below.
   const [wanted, setShown] = useState(() => Object.keys(given).length > 0)
   const shown = wanted || Object.keys(given).length > 0
   // The button goes as it opens the choices, so the first of them takes the focus it held.

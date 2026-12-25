@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 
-/** Moves a complete staging directory into place, restoring the previous copy if the move fails. */
+/** Restores the previous copy if the move fails. */
 export function replaceDirectory(staging: string, target: string) {
   const previous = `${target}.previous-${randomUUID()}`
   if (fs.existsSync(target)) fs.renameSync(target, previous)

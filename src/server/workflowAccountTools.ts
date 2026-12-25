@@ -9,12 +9,12 @@ import { battlebaseCode } from './battlebase'
 import { collectionNamesOf } from './collectionUnits'
 import { importBattlebaseHistory, linkedBattlebaseAccount } from './battlebaseAccountImport'
 import { captureMutation, checkInSealedEventEntrant, inviteFriendToBattle } from './mutationTelemetry'
+import { battlePath } from './pagePaths'
 import { productActions } from './productActions'
 import { reopenTournamentTable, tournamentBattlefieldRules } from './tournamentTableActions'
 
 const publicChange = { destructive: true, public: true }
 const empty = z.object({})
-const battleUrl = (token: string) => `/battles/${encodeURIComponent(token)}`
 
 const dropNoShowsInput = forms.dropNoShowsSchema.extend({
   expectedUserIds: forms.addSealedEventEntrantsSchema.shape.userIds.describe('Exactly the organizer’s noShowIds from get_my_event.'),
@@ -37,7 +37,7 @@ export const workflowAccountTools = {
       return {
         drafts: drafts.map(({ token, playerDetails, settings }) => ({
           token,
-          url: battleUrl(token),
+          url: battlePath(token),
           size: settings.limit,
           missionPackId: settings.missionPackId,
           players: playerDetails.map(({ name }) => name),
@@ -169,7 +169,7 @@ export const workflowAccountTools = {
     forms.reopenSwissTableSchema,
     async (owner, data) => {
       await reopenTournamentTable(owner, data)
-      return { token: data.battleToken, url: battleUrl(data.battleToken) }
+      return { token: data.battleToken, url: battlePath(data.battleToken) }
     },
     publicChange,
   ),

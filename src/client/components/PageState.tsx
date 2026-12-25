@@ -2,7 +2,6 @@ import { CircleAlert, LoaderCircle, type LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { ComponentProps, ReactNode } from 'react'
 
-/** One full-page or in-panel state, so loading, empty and unavailable screens keep the same hierarchy. */
 export function PageState({
   title,
   explanation,
@@ -34,7 +33,6 @@ export function PageState({
   )
 }
 
-/** A page still on its way: a quiet spinner, since what it is loading is already in the address and the nav. */
 export function PageLoading() {
   return (
     <main className="grid w-full flex-1 place-items-center py-24">
@@ -45,7 +43,6 @@ export function PageLoading() {
   )
 }
 
-/** A page whose whole content is one state. */
 export function FullPageState(props: Omit<ComponentProps<typeof PageState>, 'className'>) {
   return (
     <main className="flex w-full">

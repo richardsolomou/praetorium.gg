@@ -23,7 +23,6 @@ export type PlannerUnit = {
 /** A priced unit of the roster, keyed by its pick's place in `picks`. */
 type PricedUnit = Parameters<typeof pickKinds>[0] & { key: number; name: string; entryId: string; size: { models: number } }
 
-/** The roster as its editor holds it: the picks in order and their price, if it is in. */
 export type PlannedRoster = {
   catalogueId: string
   detachmentIds: readonly string[]
@@ -39,8 +38,8 @@ const readStates = (results: readonly { data?: unknown; isPending: boolean; isEr
   }))
 
 /**
- * The roster's units with each model's base, as the roster builder counts them (`baseNeeds`): from the pick's model
- * cards, or, for a pick with nothing to choose whose bases depend on which models it fields, from its loadout's read.
+ * Counts bases as the roster builder does (`baseNeeds`): from the pick's model cards, or, for a pick with nothing to choose
+ * whose bases depend on the models it fields, from its loadout's read.
  */
 export function useRosterBases({ catalogueId, detachmentIds, picks, units: priced }: PlannedRoster) {
   const bookOf = useCallback((pick: number) => picks[pick]?.catalogueId ?? catalogueId, [picks, catalogueId])

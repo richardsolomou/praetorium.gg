@@ -22,13 +22,13 @@ export function useUnreadNotices(enabled = true) {
   return hydrated && data ? data.filter((notice) => !notice.read).length : 0
 }
 
-/** A notice's page as a router link, whose search the router reads apart from the path. */
+/** The router reads a link's search apart from its path. */
 function linkTo(path: string) {
   const url = new URL(path, 'https://praetorium.gg')
   return { to: url.pathname, search: Object.fromEntries(url.searchParams) }
 }
 
-/** Marks notices read at once on this device; the server's signal then refreshes every other one. */
+/** The server's signal then refreshes every other device. */
 function useMarkRead() {
   const queryClient = useQueryClient()
   const { queryKey } = noticesQuery()
@@ -45,7 +45,6 @@ function useMarkRead() {
   })
 }
 
-/** Every notice the player has, newest first, each linking to the page it is about. */
 /** `empty` and `className` let a page draw its own empty state and frame around the list the bell shows bare. */
 export function NoticeList({ onOpen, empty, className = '' }: { onOpen?: () => void; empty?: ReactNode; className?: string }) {
   const { data: notices, isPending, isError, refetch } = useQuery(noticesQuery())
@@ -106,8 +105,8 @@ export function NoticeList({ onOpen, empty, className = '' }: { onOpen?: () => v
 }
 
 /**
- * Marks read the notice a push opened, which its page carries as `notice`, and keeps the app's delivered pushes and
- * icon badge in step with the list, so reading a notice on any device clears it from the phone.
+ * A push opens its page with the notice as `notice`, and reading one on any device clears the delivered pushes and icon
+ * badge.
  */
 export function NoticeSync() {
   const { data: notices } = useQuery(noticesQuery())
@@ -142,7 +141,6 @@ export function MarkAllRead() {
   )
 }
 
-/** The bell beside the account control, with the unread count, opening the player's notices. */
 export function NotificationsButton({
   beside,
   className = '',

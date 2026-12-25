@@ -41,10 +41,10 @@ export const SEALED_EVENT_ENTRY_STATUSES = ['pending', 'accepted', 'rejected'] a
 export type SealedEventEntryStatus = (typeof SEALED_EVENT_ENTRY_STATUSES)[number]
 
 export const SEALED_EVENT_DEFAULT_ROSTER_LIMIT = 2_000
-/** The battle sizes a team event plays at; King of the Colosseum is a duel. */
+/** King of the Colosseum is a duel. */
 export const SEALED_EVENT_TEAM_ROSTER_LIMITS = GAME_SIZES.flatMap((size) => (isKotcLimit(size.limit) ? [] : [size.limit]))
 
-/** A 2v1 or 2v2 event, where entrants are seated into sides rather than playing duels. */
+/** Entrants are seated into sides rather than playing duels. */
 export const isTeamFormat = (format: TableShape | null | undefined) => format === '2v1' || format === '2v2'
 
 export function sealedEventTableShape(format: TableShape | null | undefined): TableShape {
@@ -54,8 +54,8 @@ export function sealedEventTableShape(format: TableShape | null | undefined): Ta
 const SEALED_EVENT_SIDE_SIZES: Record<TableShape, string> = { '1v1': '1,1', '2v1': '1,2', '2v2': '2,2' }
 
 /**
- * The two sides of a table, from the players at it. Null unless they make exactly one battle of the event's shape: with
- * more sides, who meets whom is only settled as battles start.
+ * Null unless the players make exactly one battle of the event's shape: with more sides, who meets whom is only settled as
+ * battles start.
  */
 export function eventTableSides<Player extends { userId: string; teamId: string | null }>(
   format: TableShape | null | undefined,
@@ -72,19 +72,16 @@ export function alliedSealedEventRosterLimit(rosterLimit: number) {
 }
 
 /**
- * An organizer's points per army at a team event, by seat; null plays an even share of the battle size. A 2v1 pair, and
- * doubles allies with `sharedPoints`, spend their pair's points between them in any split: 900 and 1,100 of 2,000.
- * Only older 2v1 events carry `allyPoints`, which their pair still spends twice over.
+ * Null plays an even share of the battle size; `sharedPoints` lets a pair split its total any way, as every 2v1 does, and
+ * only older 2v1 events carry `allyPoints`, which their pair still spends twice over.
  */
 export type SealedEventArmyPoints = { soloPoints: number | null; allyPoints: number | null; sharedPoints: boolean }
 
-/** What one army spends at a team event: the organizer's number for its seat, or an even share of the battle size. */
 export function sealedEventSeatPoints(event: { rosterLimit: number | null } & Partial<SealedEventArmyPoints>, solo: boolean) {
   if (event.rosterLimit === null) return null
   return solo ? (event.soloPoints ?? event.rosterLimit) : (event.allyPoints ?? alliedSealedEventRosterLimit(event.rosterLimit))
 }
 
-/** Why an organizer's points per army do not fit the event's format, or null. */
 export function sealedEventArmyPointsError(format: TableShape, points: Partial<SealedEventArmyPoints>): string | null {
   const given = [points.soloPoints, points.allyPoints].filter((value) => value !== null && value !== undefined)
   if (format === '1v1' && (given.length || points.sharedPoints)) return 'only a team event sets points per army'
@@ -93,13 +90,7 @@ export function sealedEventArmyPointsError(format: TableShape, points: Partial<S
   return null
 }
 
-/**
- * How a team shape spends its points, side against side: "1,750 vs 800 + 800", or "2,000 vs 2,000 shared" when allies
- * split their pair's points.
- *
- * A 1v1 splits nothing, so it has no phrasing here and each surface prints the size in
- * whatever density it has room for.
- */
+/** As "1,750 vs 800 + 800", or "2,000 vs 2,000 shared"; a 1v1 splits nothing, so it has no phrasing here. */
 export function sealedEventRosterSplit(event: { format: TableShape; rosterLimit: number } & Partial<SealedEventArmyPoints>) {
   const ally = sealedEventSeatPoints(event, false)!
   const pair = sealedEventPairShares(event)
@@ -110,11 +101,7 @@ export function sealedEventRosterSplit(event: { format: TableShape; rosterLimit:
   return null
 }
 
-/**
- * A duel's battle size, or the seat a team event gave an entrant, null until it seats them: a 2v1's solo player at the
- * event's size and its allies at half, and doubles players at half. A team event's lists are built at its size or
- * smaller, whatever their seat.
- */
+/** Null until a team event seats the entrant; a team event's lists may be built at its size or smaller, whatever their seat. */
 export function requiredSealedEventRosterLimit(
   format: TableShape | null,
   eventLimit: number | null,
@@ -127,7 +114,7 @@ export function requiredSealedEventRosterLimit(
   return null
 }
 
-/** What a seated entrant's army may spend at a team event, or null at a duel or before they have a seat. */
+/** Null at a duel or before they have a seat. */
 export function sealedEventEntryPoints(
   event: { format: TableShape | null; rosterLimit: number | null } & Partial<SealedEventArmyPoints>,
   entry: { requiredLimit: number | null; teamId: string | null },
@@ -141,7 +128,6 @@ export function sealedEventEntryPoints(
 type SeatedList = { limit: number; waivedRules?: readonly string[]; units: readonly { points: number }[] }
 
 /**
- * Why a sealed list cannot play its seat at a team event: built bigger than the event's size, or spending past its seat.
  * An ally who shares points passes `pair` with their partner's sealed list, or null before it, and spends what is left of
  * twice the seat's points.
  */
@@ -156,11 +142,10 @@ export function sealedEventSeatRefusal(
   return within ? null : 'over-points'
 }
 
-/** Whether an event's pairs spend their points between them: always at a 2v1, and at doubles when the organizer says. */
+/** Always at a 2v1, and at doubles when the organizer says. */
 export const sealedEventPairShares = (event: { format: TableShape | null; sharedPoints?: boolean }) =>
   event.format === '2v1' || (event.format === '2v2' && Boolean(event.sharedPoints))
 
-/** Whether a seated entrant splits their pair's points with an ally: an allied or doubles seat at an event that shares them. */
 export function sealedEventSharesPoints(
   event: { format: TableShape | null; rosterLimit: number | null; sharedPoints?: boolean },
   entry: { requiredLimit: number | null },
@@ -177,7 +162,6 @@ export const SEALED_EVENT_MEMBER_MIN = 2
 export type SealedEventEntryView = SealedEventRevealEntry & {
   /** Withdrew or was dropped from Swiss rounds after the reveal. */
   dropped: boolean
-  /** Arrived before the first round. */
   checkedIn: boolean
   name: string
   image: string | null
@@ -187,23 +171,22 @@ export type SealedEventEntryView = SealedEventRevealEntry & {
   sealedLimit: number | null
 }
 
-/** The fewest places each table shape can seat. */
 const SEALED_EVENT_SHAPE_PLACES: Record<TableShape, number> = { '1v1': 2, '2v1': 3, '2v2': 4 }
 
-/** The lowest player limit an event of this shape can have, never below its accepted entrants and even for doubles, whose teams are pairs. */
+/** Never below its accepted entrants, and even for doubles, whose teams are pairs. */
 export function sealedEventMinimumPlaces(format: TableShape | null, accepted = 0) {
   const shape = sealedEventTableShape(format)
   const needed = Math.max(SEALED_EVENT_SHAPE_PLACES[shape], accepted)
   return shape === '2v2' ? Math.ceil(needed / 2) * 2 : needed
 }
 
-/** Whether a player limit can seat an event of this shape; no limit seats any. */
+/** No limit seats any shape. */
 export function sealedEventPlacesSeat(format: TableShape | null, playerLimit: number | null, accepted = 0) {
   if (playerLimit === null) return true
   return playerLimit >= sealedEventMinimumPlaces(format, accepted) && (sealedEventTableShape(format) !== '2v2' || playerLimit % 2 === 0)
 }
 
-/** Whether an open event has room for another request, as the join command decides it. */
+/** As the join command decides it. */
 export function sealedEventRegistrationFull(
   sealedEvent: { admission: SealedEventAdmission; playerLimit: number | null },
   acceptedCount: number,
@@ -215,27 +198,23 @@ export function sealedEventRegistrationFull(
     : occupiedCount >= (sealedEvent.playerLimit ?? memberLimit)
 }
 
-/** The facts about an entry that reveal readiness reads; `requiredLimit` is the organizer's 2v1 assignment. */
+/** `requiredLimit` is the organizer's 2v1 assignment. */
 export type SealedEventRevealEntry = {
   userId: string
   status: SealedEventEntryStatus
   submitted: boolean
   requiredLimit: number | null
   teamId: string | null
-  /** Whether this entrant's team has sealed both lists without settling the one Force Disposition it plays. */
+  /** Both lists are sealed but the pair has not settled the one Force Disposition it plays. */
   dispositionOwed: boolean
-  /** Whether this entrant's team has sealed both lists without settling whose Warlord leads it. */
+  /** Both lists are sealed but the pair has not settled whose Warlord leads it. */
   warlordOwed: boolean
-  /** The team the entrant plays for at a team tournament. */
   squadId?: string | null
 }
 
 /**
- * Every structural condition an event's shape puts on reveal, each with the entrants still holding it up.
- *
- * The reveal command refuses unless every check is done, and the organizer reads the same checks as a
- * list. The command still inspects the sealed rosters themselves, so a done list can meet a Warlord refusal.
- * A player limit caps entry; it does not hold the reveal back.
+ * The reveal command refuses unless every check is done, and the organizer reads the same list; the command still inspects
+ * the sealed rosters, so a done list can meet a Warlord refusal.
  */
 export type SealedEventRevealCheck =
   | { step: 'places'; done: boolean; accepted: number }
@@ -243,7 +222,7 @@ export type SealedEventRevealCheck =
   /** `short` marks a size or pairing check that only more players can satisfy, whatever the organizer assigns. */
   | { step: 'sizes'; done: boolean; waiting: string[]; solo: number; allied: number; short: boolean }
   | { step: 'teams'; done: boolean; waiting: string[]; short: boolean }
-  /** A team tournament's players not yet on a full team, which they join themselves. */
+  /** Players join a full team themselves. */
   | { step: 'squads'; done: boolean; waiting: string[]; short: boolean; size: number }
   | { step: 'lists'; done: boolean; waiting: string[] }
   | { step: 'dispositions'; done: boolean; waiting: string[] }
@@ -308,8 +287,8 @@ export function sealedEventRevealChecklist(
 }
 
 /**
- * Where an event stands, from no players to a results table. Before the reveal it is the first reveal check still
- * holding the event up, so the page names the same step the reveal command would refuse on.
+ * Before the reveal it is the first check still holding the event up, so the page names the step the reveal command would
+ * refuse on.
  */
 export type SealedEventStage =
   | 'empty'
@@ -356,20 +335,18 @@ export function sealedEventStage(
   return STAGE_FOR_CHECK[held.step]
 }
 
-/** The most admins one sealed event can have beside its owner. */
+/** Not counting its owner. */
 export const SEALED_EVENT_ADMIN_MAX = 16
 
-/** Whether someone runs this sealed event: its owner, or an admin the owner chose. */
 export function isSealedEventOrganizer(sealedEvent: { ownerId: string }, adminIds: readonly string[], userId: string | null) {
   return userId !== null && (userId === sealedEvent.ownerId || adminIds.includes(userId))
 }
 
-/** Whether the event's roster deadline has passed, after which nobody else can seal. */
 export function sealedEventSealingClosed(event: { sealBy?: number | null }, now: number) {
   return event.sealBy != null && now > event.sealBy
 }
 
-/** The accepted entrants still in the event: once the roster deadline passes, those without a sealed list drop out. */
+/** Once the roster deadline passes, those without a sealed list drop out. */
 function sealedEventEligibleEntries<T extends { status: SealedEventEntryStatus; submitted: boolean }>(
   event: { sealBy?: number | null },
   entries: readonly T[],
@@ -379,10 +356,10 @@ function sealedEventEligibleEntries<T extends { status: SealedEventEntryStatus; 
   return entries.filter((entry) => entry.status === 'accepted' && (!closed || entry.submitted))
 }
 
-/** How long an event waits between seal reminders, so nobody hears about one deadline more than once a day. */
+/** Nobody hears about one deadline more than once a day. */
 export const SEALED_EVENT_REMINDER_COOLDOWN_MS = 24 * 60 * 60 * 1000
 
-/** Who a seal reminder reaches: accepted entrants without a sealed list, while the lists are hidden and sealing is open. */
+/** Only while the lists are hidden and sealing is open. */
 export function sealedEventReminderRecipients(
   event: { revealedAt: number | null; sealBy?: number | null },
   entries: readonly { userId: string; status: SealedEventEntryStatus; submitted: boolean }[],
@@ -397,8 +374,8 @@ export function mayRemindSealedEvent(remindedAt: number | null, now: number) {
 }
 
 /**
- * Who may open a ready event's lists: a tournament's organizer alone, since the reveal also closes entry; in a hidden-list
- * game anyone playing too, so a group need not wait for one person.
+ * A tournament's reveal also closes entry, so its organizer alone may; in a hidden-list game anyone playing may too, so a
+ * group need not wait for one person.
  */
 export function mayRevealSealedEvent(isOwner: boolean, entry: { status: SealedEventEntryStatus } | null, tournament: boolean) {
   return isOwner || (!tournament && entry?.status === 'accepted')
@@ -412,7 +389,7 @@ export function visibleSealedEventEntries<T extends SealedEventEntryView>(
   return entries.filter((entry) => entry.status === 'accepted' || organizer || entry.userId === viewerId)
 }
 
-/** Whether a sealed list is still the saved one. Its Force Disposition is chosen at sealing, so a card is no difference. */
+/** The Force Disposition is chosen at sealing, so a different card is no difference. */
 export function matchesSealedRoster(
   saved: {
     name: string
@@ -439,10 +416,7 @@ export function matchesSealedRoster(
   )
 }
 
-/**
- * Whether an entrant's list takes the table alone, so it seals the one Force Disposition it plays; a team event's pair
- * chooses theirs together from both lists instead.
- */
+/** Such a list seals the one Force Disposition it plays; a team event's pair chooses theirs together from both lists. */
 export function sealedEventPlaysAlone(
   event: { format: TableShape | null; rosterLimit: number | null },
   entry: { requiredLimit: number | null },
@@ -452,28 +426,21 @@ export function sealedEventPlaysAlone(
   return true
 }
 
-/** The facts about an entry that decide whether its reader is on the same side of the table. */
 export type SealedEventAllyEntry = Pick<SealedEventRevealEntry, 'userId' | 'status' | 'teamId'>
 
-/**
- * Before reveal, the two allies of a doubles team or a 2v1 pair may read each other’s sealed rosters; solo and 1v1
- * entrants cannot, nor can an ally nobody is paired with yet, who may still be given the solo seat.
- */
+/** Only the allies of a doubles team or 2v1 pair: an ally nobody is paired with yet may still be given the solo seat. */
 export function readsAlliedSealedEventRoster(format: TableShape | null, reader: SealedEventAllyEntry | null, sealed: SealedEventAllyEntry) {
   if (!reader || reader.userId === sealed.userId) return false
   if (reader.status !== 'accepted' || sealed.status !== 'accepted') return false
   return (format === '2v2' || format === '2v1') && reader.teamId !== null && reader.teamId === sealed.teamId
 }
 
-/** Before reveal, an entrant reads their own sealed roster and any ally's. */
+/** Their own sealed roster and any ally's. */
 export function readsSealedRoster(format: TableShape | null, reader: SealedEventAllyEntry | null, sealed: SealedEventAllyEntry) {
   return reader?.userId === sealed.userId || readsAlliedSealedEventRoster(format, reader, sealed)
 }
 
-/**
- * A fixed pair's sealed choices: the Force Disposition its lists offer and the card it plays, and the entrants whose
- * lists name a Warlord and whose leads it. Each is null while the pair still owes it.
- */
+/** Each choice is null while the pair still owes it. */
 type SealedEventTeam = {
   id: string
   userIds: string[]
@@ -486,12 +453,8 @@ type SealedEventTeam = {
 }
 
 /**
- * Every fixed pair in an event, with the one Force Disposition it plays and the one Warlord it fields.
- *
- * A pair chooses only once both lists are sealed, from every card either list's detachments offered
- * and from the Warlord each list names, so the choices are made before reveal shows them the other
- * side. A pick the sealed lists no longer offer counts for nothing, so replacing a list cannot leave
- * a card neither list brings.
+ * A pair chooses only once both lists are sealed, before reveal shows them the other side; a pick the sealed lists no
+ * longer offer counts for nothing, so replacing a list cannot leave a card neither brings.
  */
 export function sealedEventTeams(
   entries: readonly { userId: string; status: SealedEventEntryStatus; teamId: string | null; roster: Roster | null }[],
@@ -533,19 +496,15 @@ export function sealedEventWarlords(snapshots: readonly Roster[], legacy = false
   return { count: selected.length, eligible: selected.every((unit) => warlordEligible(unit, legacy)) }
 }
 
-/**
- * Whether a sealed list names the one eligible Warlord every list needs. Allies each bring their own and choose whose
- * leads their side, so a doubles list is held to the same rule as any other.
- */
+/** Allies each bring their own Warlord and choose whose leads, so a doubles list is held to the same rule as any other. */
 export function sealedEventWarlordValid(roster: Roster, legacy = false) {
   const selected = sealedEventWarlords([roster], legacy)
   return selected.eligible && selected.count === 1
 }
 
 /**
- * What an event lets a sealed list do beyond matched play: switch off one of its battle size's restrictions, or bring
- * Legends or Crucible datasheets or custom units. An event created before organizers chose this records none (null) and
- * keeps sealing whatever a list switches off; a new one starts from strict matched play.
+ * An event created before organizers chose this records none (null) and keeps sealing whatever a list switches off; a new
+ * one starts from strict matched play.
  */
 const LIST_CONTENT_ALLOWANCES = [...NON_MATCHED_PLAY_KINDS, 'custom-units'] as const
 const SEALED_EVENT_ALLOWANCES = [...FORMAT_RULE_IDS, ...LIST_CONTENT_ALLOWANCES] as const
@@ -554,8 +513,8 @@ export type SealedEventAllowanceOption = Omit<FormatRule, 'id'> & { id: SealedEv
 export const sealedEventAllowancesSchema = z.array(z.enum(SEALED_EVENT_ALLOWANCES)).max(SEALED_EVENT_ALLOWANCES.length)
 
 /**
- * A stored rule that no longer parses reads as strict matched play, never as allowing everything. An allowance only a
- * later version knows is left out alone, so an older server, as after a rollback, keeps the event's other house rules.
+ * One that no longer parses reads as strict matched play, never as allowing everything; an allowance only a later version
+ * knows is dropped alone, so an older server keeps the event's other house rules.
  */
 export function parseSealedEventAllowances(stored: string): SealedEventAllowance[] {
   try {
@@ -576,17 +535,17 @@ const LIST_CONTENT_OPTIONS = [
   { id: 'custom-units' as const, label: 'Custom units', hint: 'Units given their own points, stats or abilities' },
 ]
 
-/** Whether an allowance lets lists bring something, as Legends and custom units do, rather than switch a restriction off. */
+/** True for what lets lists bring something, as Legends and custom units, rather than switches a restriction off. */
 export const isNonMatchedPlayAllowance = (id: SealedEventAllowance) => LIST_CONTENT.has(id)
 
 /**
- * The allowances an organizer can choose for this rule, in reading order, described at the event's battle size, which
- * every list is built at or below. Allies choose whose Warlord leads, so a team event always needs one.
+ * In reading order, described at the event's battle size; allies choose whose Warlord leads, so a team event always needs
+ * one.
  */
 export function sealedEventAllowanceOptions(
   format: TableShape,
   rosterLimit: number,
-  /** The battle sizes the rules version records, which a restriction's description reads its allowance from. */
+  /** A restriction's description reads its allowance from these. */
   sizes?: readonly BattleSize[],
 ): SealedEventAllowanceOption[] {
   return [
@@ -595,7 +554,7 @@ export function sealedEventAllowanceOptions(
   ]
 }
 
-/** The given allowances this format and size offer, in reading order, so a rule never records one nobody can see. */
+/** So a rule never records an allowance nobody can see. */
 export function offeredSealedEventAllowances(
   format: TableShape,
   rosterLimit: number,
@@ -605,8 +564,8 @@ export function offeredSealedEventAllowances(
 }
 
 /**
- * What an event allows in effect: its recorded allowances, or for an older event every waiver but the Warlord a sealed
- * event always asked for, and the broken list rules and custom units it always refused.
+ * For an older event: every waiver but the Warlord a sealed event always asked for, and never broken list rules or custom
+ * units.
  */
 export function effectiveSealedEventAllowances(
   format: TableShape,
@@ -618,17 +577,14 @@ export function effectiveSealedEventAllowances(
   )
 }
 
-/** The Warlord rules this list switched off, which an event may allow it to go without. */
 export const waivedWarlordRules = (roster: Roster) => (roster.built?.waivedRules ?? []).filter((rule) => WARLORD_RULES.has(rule))
 
-/** Whether the event lets this list go without the Warlord a sealed event otherwise asks of every list. */
 export const sealedEventWarlordWaived = (roster: Roster, allowances: readonly string[] | null) =>
   allowances !== null && waivedWarlordRules(roster).some((rule) => allowances.includes(rule))
 
 /**
- * Why this event refuses a list it would otherwise seal, or null. An event refuses a custom unit or a list playing
- * without the list rules unless its organizer allowed them, one with no allowances recorded too; otherwise an event with
- * none recorded refuses nothing here.
+ * Custom units and lists playing without the list rules need the organizer's allowance even at an event with none recorded,
+ * which otherwise refuses nothing here.
  */
 export function sealedEventAllowanceRefusal(roster: Roster, allowances: readonly string[] | null): string | null {
   const built = roster.built
@@ -651,7 +607,7 @@ export function sealedEventAllowanceRefusal(roster: Roster, allowances: readonly
   return null
 }
 
-/** Explains why a roster's Warlords were refused at seal. Only call it after a refusal. */
+/** Only call it after a refusal. */
 export function sealedEventWarlordRefusal(roster: Roster) {
   const selected = sealedWarlords([roster])
   const ineligible = selected.find((unit) => !warlordEligible(unit))
@@ -660,11 +616,10 @@ export function sealedEventWarlordRefusal(roster: Roster) {
   return 'Choose a Warlord: this list has none'
 }
 
-/** What a roster card shows of a revealed list. */
 export type SealedEventArmy = {
   name: string
   catalogueId: string | null
-  /** Each detachment's id with the name it was sealed under, so a card names it without today's catalogue. */
+  /** Names are kept as sealed, so a card names them without today's catalogue. */
   detachments: { id: string; name: string }[]
   disposition: string | null
   pointsBudget: number | null
@@ -706,10 +661,7 @@ function sealedDetachments(built: BuiltRoster) {
   return (built.detachmentIds ?? []).map((id, index) => ({ id, name: names[index] ?? id }))
 }
 
-/**
- * An event's table shape and points, such as "Duel · 2,000 points" or "Duel · 750 points at Incursion" for its own
- * total, or null for an event that fixed neither.
- */
+/** As "Duel · 2,000 points", or "Duel · 750 points at Incursion" for its own total; null for an event that fixed neither. */
 export function sealedEventFormat(
   event: { format: TableShape | null; rosterLimit: number | null; pointsBudget?: number | null } & Partial<SealedEventArmyPoints>,
 ) {
@@ -725,8 +677,8 @@ export function sealedEventFormat(
 }
 
 /**
- * What an event is called. A tournament has the name its organizer gave it; a group's hidden-list game is nobody names, so
- * it reads as what is being played, after its group wherever the group is not already in view.
+ * Nobody names a group's hidden-list game, so it reads as what is being played, after its group wherever the group is not
+ * already in view.
  */
 export function sealedEventTitle(
   event: {
@@ -746,8 +698,8 @@ export function sealedEventTitle(
 type DatedEvent = { playsAt: number | null; createdAt: number }
 
 /**
- * Orders tournaments the way a player looks for them: those still ahead soonest first, then undated ones newest first,
- * then those played most recently first. A tournament stays ahead for a day after it starts, since it has no timezone.
+ * Those still ahead soonest first, then undated ones newest first, then past ones latest first; a tournament stays ahead
+ * for a day after it starts, since it has no timezone.
  */
 export function byTournamentDate(now: number) {
   const stage = ({ playsAt }: DatedEvent) => (playsAt === null ? 1 : now < playsAt + DAY_MS ? 0 : 2)
@@ -758,16 +710,16 @@ export function byTournamentDate(now: number) {
   }
 }
 
-/** The latest Swiss round paired, 0 before the first. */
+/** 0 before the first. */
 export const latestRound = (pairings: readonly { round: number }[]) => Math.max(0, ...pairings.map((pairing) => pairing.round))
 
 type SwissRounds = { pairings: readonly { round: number }[]; teams?: object | null; squadMatches?: readonly { round: number }[] }
 
-/** The latest Swiss round paired: of a team tournament's teams, whose players' tables come later, otherwise of players. */
+/** A team tournament pairs its teams first and their players' tables later, so its teams' rounds count. */
 export const swissRound = (sealedEvent: SwissRounds) =>
   latestRound(sealedEvent.teams ? (sealedEvent.squadMatches ?? []) : sealedEvent.pairings)
 
-/** A player's table in a Swiss round, the latest unless `round` names another. */
+/** The latest round unless `round` names another. */
 export function ownTable<T extends { round: number; aId: string; bId: string | null; battleToken: string | null }>(
   sealedEvent: Omit<SwissRounds, 'pairings'> & { pairings: readonly T[] },
   userId: string | null,

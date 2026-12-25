@@ -2,7 +2,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { verifyWebAssetRoute } from './publishWebAssets.ts'
 import { withoutBucketAssetRoute } from './lib/webAssetRouting.ts'
 import { isEntryPoint } from './lib/entryPoint.ts'
-import { type DokployApi, dokployWebApplication } from './lib/dokployWeb.ts'
+import { type DokployApi, dokployWebApplication, environmentText, httpsDomain } from './lib/dokployWeb.ts'
 import { requiredEnv } from './lib/requiredEnv.ts'
 import { STARTUP_BUDGET_MS } from './lib/startupBudget.ts'
 import { centrifugoEnvironment, centrifugoImage, centrifugoPort } from './realtime.ts'
@@ -33,7 +33,13 @@ export function nodeEnvironment(environment: NodeJS.ProcessEnv, target: 'staging
     ASSETS_R2_SECRET_ACCESS_KEY: requiredEnv('ASSETS_R2_SECRET_ACCESS_KEY', environment),
     PUBLIC_ASSETS_BASE_URL: 'https://s3.praetorium.gg',
   }
-  for (const name of [
+  const required = (name: string) => {
+    entries[name] = requiredEnv(name, environment)
+  }
+  const optional = (...names: string[]) => {
+    for (const name of names) if (environment[name]) required(name)
+  }
+  optional(
     'GOOGLE_CLIENT_ID',
     'GOOGLE_CLIENT_SECRET',
     'DISCORD_CLIENT_ID',
@@ -49,63 +55,49 @@ export function nodeEnvironment(environment: NodeJS.ProcessEnv, target: 'staging
     'VITE_POSTHOG_PROJECT_TOKEN',
     // Switches native provider sign-in off per app, for as long as the repository variable says so.
     'NATIVE_SOCIAL_SIGN_IN_OFF',
-  ]) {
-    if (environment[name]) entries[name] = requiredEnv(name, environment)
-  }
+  )
   // Tells the server a redeploy of the revision it runs from a restart (`serverStartRecord.ts`); a re-run keeps its run's ID.
   if (environment.GITHUB_RUN_ID) entries.DEPLOY_RUN = `${environment.GITHUB_RUN_ID}.${environment.GITHUB_RUN_ATTEMPT ?? 1}`
   if (target === 'production') {
-    entries.R2_ACCESS_KEY_ID = requiredEnv('R2_ACCESS_KEY_ID', environment)
-    entries.R2_SECRET_ACCESS_KEY = requiredEnv('R2_SECRET_ACCESS_KEY', environment)
+    required('R2_ACCESS_KEY_ID')
+    required('R2_SECRET_ACCESS_KEY')
     // The private bucket's key reaches nothing else, so snapshots and the live archive it publishes need their own.
     entries.SNAPSHOT_R2_ACCOUNT_ID = requiredEnv('R2_ACCOUNT_ID', environment)
-    entries.SNAPSHOT_R2_ACCESS_KEY_ID = requiredEnv('SNAPSHOT_R2_ACCESS_KEY_ID', environment)
-    entries.SNAPSHOT_R2_SECRET_ACCESS_KEY = requiredEnv('SNAPSHOT_R2_SECRET_ACCESS_KEY', environment)
+    required('SNAPSHOT_R2_ACCESS_KEY_ID')
+    required('SNAPSHOT_R2_SECRET_ACCESS_KEY')
     // Releases prepare this catalogue for their compiler before replicas change.
     entries.CATALOGUE_LIVE_ARCHIVE = 'production'
-    entries.APPLE_CLIENT_ID = requiredEnv('APPLE_CLIENT_ID', environment)
-    entries.APPLE_TEAM_ID = requiredEnv('APPLE_TEAM_ID', environment)
-    entries.APPLE_KEY_ID = requiredEnv('APPLE_KEY_ID', environment)
+    required('APPLE_CLIENT_ID')
+    required('APPLE_TEAM_ID')
+    required('APPLE_KEY_ID')
     entries.APPLE_PRIVATE_KEY_BASE64 = Buffer.from(environment.APPLE_PRIVATE_KEY ?? '', 'utf8').toString('base64')
     if (!entries.APPLE_PRIVATE_KEY_BASE64) throw new Error('APPLE_PRIVATE_KEY is required')
     // A GitHub OAuth app answers one callback URL, which is production's.
-    for (const name of ['GITHUB_CLIENT_ID', 'GITHUB_CLIENT_SECRET', 'GITHUB_SPONSORS_TOKEN']) {
-      if (environment[name]) entries[name] = requiredEnv(name, environment)
-    }
+    optional('GITHUB_CLIENT_ID', 'GITHUB_CLIENT_SECRET', 'GITHUB_SPONSORS_TOKEN')
     // Ko-fi posts payments to one webhook URL, which is production's.
-    if (environment.KOFI_VERIFICATION_TOKEN) entries.KOFI_VERIFICATION_TOKEN = requiredEnv('KOFI_VERIFICATION_TOKEN', environment)
+    optional('KOFI_VERIFICATION_TOKEN')
     // Previews' seeded players must not hand out roles in the real server.
-    for (const name of ['DISCORD_BOT_TOKEN', 'DISCORD_GUILD_ID', 'DISCORD_SUPPORTER_ROLE_ID']) {
-      if (environment[name]) entries[name] = requiredEnv(name, environment)
-    }
+    optional('DISCORD_BOT_TOKEN', 'DISCORD_GUILD_ID', 'DISCORD_SUPPORTER_ROLE_ID')
     // The rules bot's application posts to one address, which is production's.
-    if (environment.DISCORD_RULES_PUBLIC_KEY) entries.DISCORD_RULES_PUBLIC_KEY = requiredEnv('DISCORD_RULES_PUBLIC_KEY', environment)
+    optional('DISCORD_RULES_PUBLIC_KEY')
     // Android verifies app links only on production's domain.
-    if (environment.ANDROID_APP_CERTIFICATE_SHA256_FINGERPRINTS)
-      entries.ANDROID_APP_CERTIFICATE_SHA256_FINGERPRINTS = requiredEnv('ANDROID_APP_CERTIFICATE_SHA256_FINGERPRINTS', environment)
+    optional('ANDROID_APP_CERTIFICATE_SHA256_FINGERPRINTS')
     // Only the store builds attest themselves, and only to production, the host their https return belongs to.
-    for (const name of ['NATIVE_APP_ATTEST_ENVIRONMENT', 'PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER', 'PLAY_INTEGRITY_SERVICE_ACCOUNT_BASE64']) {
-      if (environment[name]) entries[name] = requiredEnv(name, environment)
-    }
+    optional('NATIVE_APP_ATTEST_ENVIRONMENT', 'PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER', 'PLAY_INTEGRITY_SERVICE_ACCOUNT_BASE64')
     // Only production's pages belong in search results.
-    if (environment.INDEXNOW_KEY) entries.INDEXNOW_KEY = requiredEnv('INDEXNOW_KEY', environment)
+    optional('INDEXNOW_KEY')
     // Only real uploads are worth screening.
-    if (environment.TYPESAFE_API_KEY) entries.TYPESAFE_API_KEY = requiredEnv('TYPESAFE_API_KEY', environment)
-    // Previews' seeded accounts must not prove themselves to the production Support inbox, email its players, or post
-    // as them.
-    for (const name of [
+    optional('TYPESAFE_API_KEY')
+    // Previews' seeded accounts must not reach the production Support inbox, email its players, or post as them.
+    optional(
       'POSTHOG_SUPPORT_IDENTITY_SECRET',
       'POSTHOG_SUPPORT_API_KEY',
       'SUPPORT_REPLY_WEBHOOK_SECRET',
       'SUPPORT_EMAIL_REPLY_SECRET',
       'SUPPORT_EMAIL_WORKER_SECRET',
-    ]) {
-      if (environment[name]) entries[name] = requiredEnv(name, environment)
-    }
+    )
   }
-  return Object.entries(entries)
-    .map(([name, value]) => `${name}=${value}`)
-    .join('\n')
+  return environmentText(entries)
 }
 
 type Domain = {
@@ -121,8 +113,8 @@ type Domain = {
 }
 
 export async function ensureWebHealthCheck(api: DokployApi, applicationId: string) {
-  // A replica busy with a burst of page renders misses probes while still serving, and with one replica a replacement
-  // is an outage until the new one warms its catalogue, so it is replaced only after about three minutes without an answer.
+  // A busy replica misses probes while still serving, and replacing the only one is an outage until its catalogue warms, so wait
+  // about three minutes.
   const healthCheckSwarm = {
     Test: ['CMD', 'node', '/app/scripts/healthcheck.ts'],
     Interval: 10_000_000_000,
@@ -152,17 +144,7 @@ export async function ensureWebDomain(api: DokployApi, applicationId: string, ho
   }
   let domains = await list()
   if (domains.length === 0) {
-    await api('domain.create', {
-      body: {
-        applicationId,
-        host,
-        path: '/',
-        port: 3000,
-        https: true,
-        certificateType: 'letsencrypt',
-        domainType: 'application',
-      },
-    })
+    await api('domain.create', { body: httpsDomain(applicationId, host, '/', 3000) })
     domains = await list()
   }
   if (
@@ -222,18 +204,13 @@ type Centrifugo = {
   dockerImage: string | null
 }
 
-/**
- * Keeps the Centrifugo service on the pinned image with the web server's secret and origin, and returns the address the web
- * server publishes to. It restarts only when either changed, so a web deploy leaves live connections alone.
- */
+/** Restarts only when the image, secret or origin changed, so a web deploy leaves live connections alone. */
 export async function ensureCentrifugo(api: DokployApi, applicationId: string, environmentId: string, secret: string, host: string) {
   const read = () => api<Centrifugo>('application.one', { query: { applicationId } })
   const current = await read()
   if (current?.applicationId !== applicationId || current.environmentId !== environmentId || current.name !== 'centrifugo')
     throw new Error('Unexpected Dokploy Centrifugo application')
-  const env = Object.entries(centrifugoEnvironment(secret, `https://${host}`))
-    .map(([name, value]) => `${name}=${value}`)
-    .join('\n')
+  const env = environmentText(centrifugoEnvironment(secret, `https://${host}`))
   if (current.dockerImage !== centrifugoImage || current.env !== env) {
     await api('application.saveDockerProvider', {
       body: { applicationId, dockerImage: centrifugoImage, username: null, password: null, registryUrl: null },
@@ -252,22 +229,12 @@ export async function ensureCentrifugo(api: DokployApi, applicationId: string, e
   if (!Array.isArray(domains)) throw new Error('Dokploy returned invalid domains')
   // Traefik ranks the longer path first, so `/connection` reaches Centrifugo on the web server's own origin.
   if (!domains.some((domain) => domain.host === host && domain.path === '/connection' && domain.port === centrifugoPort && domain.https))
-    await api('domain.create', {
-      body: {
-        applicationId,
-        host,
-        path: '/connection',
-        port: centrifugoPort,
-        https: true,
-        certificateType: 'letsencrypt',
-        domainType: 'application',
-      },
-    })
+    await api('domain.create', { body: httpsDomain(applicationId, host, '/connection', centrifugoPort) })
   return `http://${current.appName}:${centrifugoPort}/api`
 }
 
 // Every six hours, as the retention in `scripts/databaseBackupRetention.ts` expects; Dokploy keeps every dump it makes.
-export const DATABASE_BACKUP = { schedule: '0 */6 * * *', prefix: 'backups', customName: 'praetorium', bucket: 'praetorium-private' }
+const DATABASE_BACKUP = { schedule: '0 */6 * * *', prefix: 'backups', customName: 'praetorium', bucket: 'praetorium-private' }
 
 type Backup = {
   backupId: string
@@ -281,7 +248,7 @@ type Backup = {
   databaseType: string
 }
 
-/** Creates production's Dokploy Postgres backup to the private bucket, or refuses one that differs from it. */
+/** Refuses an existing backup that differs instead of changing it. */
 export async function ensureDatabaseBackup(api: DokployApi, postgresId: string, database: string) {
   const destinations = await api<{ destinationId: string; bucket: string }[]>('destination.all')
   const matching = Array.isArray(destinations) ? destinations.filter((destination) => destination.bucket === DATABASE_BACKUP.bucket) : []

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { useReferenceFaction } from './useReferenceFaction'
+import { ChipRow } from '../../../components/ChipRow'
 import { FactionReferenceLink } from '../../../components/FactionReferenceLink'
 import { useQuery } from '@tanstack/react-query'
 import { MessageSquareWarning } from 'lucide-react'
@@ -154,7 +155,12 @@ export function FactionDatasheet() {
                 catalogueId={faction.id}
                 summaries={sheet.abilitySummaries}
                 keywords={
-                  <UnitKeywords id="keyword-rules" className="min-w-0" sheet={sheet} heading={<h3 className={ROW_LABEL}>Keywords:</h3>} />
+                  <UnitKeywords
+                    id="keyword-rules"
+                    className="min-w-0"
+                    sheet={sheet}
+                    heading={<h3 className="eyebrow mr-1">Keywords:</h3>}
+                  />
                 }
               />
               <ProfileRules profiles={sheet.profiles} rules={sheet.keywordRules} />
@@ -185,18 +191,6 @@ type DisplayAbility = Datasheet['abilities'][number]
 type AbilityKind = DisplayAbility['kind']
 const noAnchorIds: readonly string[] = []
 
-const ROW_LABEL = 'eyebrow mr-1'
-
-/** A row of chips led by its label, as a printed datasheet lists CORE: and FACTION: abilities and its keywords. */
-function ChipRow({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex flex-wrap items-center gap-1">
-      <h3 className={ROW_LABEL}>{label}</h3>
-      {children}
-    </div>
-  )
-}
-
 /** The kinds that keep a section of their own after the Abilities block, as in the roster editor's datasheet. */
 const SEPARATE_ABILITY_KINDS = ['rule', 'upgrade', 'wargear'] as const
 
@@ -211,9 +205,8 @@ export function Abilities({
   rules: KeywordRule[]
   /** The catalogue whose rules version an ability the catalogue prints no text for is read in, by its VS Data id. */
   catalogueId?: string
-  /** Each ability's summary by its id, as the server found it with the sheet, so the page's HTML carries it. */
+  /** As the server found them with the sheet, so the page's HTML carries them. */
   summaries?: Readonly<Record<string, RuleSummary | null>>
-  /** The unit's keywords, listed after its abilities as on a printed datasheet. */
   keywords?: ReactNode
 }) {
   const cards = (found: DisplayAbility[]) => (
@@ -334,7 +327,6 @@ function ArmyRuleKeyword({ name, held }: { name: string; held: boolean }) {
   )
 }
 
-/** The end of a datasheet: this unit in a new or existing list, or the simulator and the tournament lists that take it. */
 function DatasheetNextStep({ faction, sheet }: { faction: NonNullable<ReturnType<typeof useReferenceFaction>>; sheet: Datasheet }) {
   const { data: winning } = useQuery(topFinishUnitListsQuery(faction.id, sheet.id))
   if (!faction.detachments.length && !faction.withoutDetachments) return null
@@ -373,7 +365,6 @@ function DatasheetNextStep({ faction, sheet }: { faction: NonNullable<ReturnType
 
 const SHOWN_LISTS = 5
 
-/** The faction's top tournament finishes that field this datasheet: how many, how they take it, and the newest few. */
 function TopFinishLists({
   faction,
   entryId,
@@ -439,7 +430,7 @@ function TopFinishLists({
   )
 }
 
-/** A unit's composition, loadout, options, base size and prices; all but the prices and base size come from VS Data. */
+/** All but the prices and base size come from VS Data. */
 function UnitConfiguration({ sheet, catalogueId }: { sheet: Datasheet; catalogueId: string }) {
   const unit = useVsDataUnit(catalogueId, sheet.id, true, sheet.vsUnitId)
   const composition = unit ? unitComposition(unit) : []
@@ -526,7 +517,6 @@ function PrintTheBases({ sheet }: { sheet: Datasheet }) {
   )
 }
 
-/** The newest points changes the data updates recorded to this datasheet, linking to the rest of its faction's. */
 function PointsChanges({ faction, slug }: { faction: { slug: string; displayName: string }; slug: string }) {
   const { data: changes } = useQuery(referenceChangesQuery({ kind: 'datasheet', faction: faction.slug, slug }))
   const { date } = useDateFormatting()

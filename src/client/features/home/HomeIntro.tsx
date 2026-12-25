@@ -2,10 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { ChevronRight } from 'lucide-react'
 import { buttonClass } from '../../components/buttonClass'
 
-/**
- * The reference a visitor can read right now, without a list or an account. A signed-in player is not shown this,
- * because its links are already in their navigation.
- */
+/** A signed-in player is not shown this, because its links are already in their navigation. */
 export function HomeIntro() {
   return (
     <section className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">

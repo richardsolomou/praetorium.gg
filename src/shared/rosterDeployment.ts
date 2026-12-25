@@ -3,7 +3,7 @@ import type { CoreAbility } from '../core/vsDataConstruction'
 import { abilityKey } from './vsDataAbilities'
 import { everyModelHas } from './vsDataCoreAbilities'
 
-/** An ability something gives a unit, with the core ability it is where VS Data types it, as a granted Deep Strike. */
+/** `core` is the core ability it is where VS Data types it, as a granted Deep Strike. */
 export type GrantedAbility = Pick<Datasheet['abilities'][number], 'name' | 'core'>
 
 type Deploying = 'deep-strike' | 'infiltrators' | 'scouts'
@@ -13,7 +13,7 @@ const NAMED: Record<Deploying, (name: string) => boolean> = {
   scouts: (name) => name.startsWith('scouts'),
 }
 
-/** The deployment abilities a granted ability is: the core ability VS Data types for it, else those its name reads as. */
+/** The core ability VS Data types for it, else those its name reads as. */
 export function grantedDeployment({ name, core }: GrantedAbility): Deploying[] {
   const named = name.toLocaleLowerCase()
   return (Object.keys(NAMED) as Deploying[]).filter((ability) => (core ? core.ability === ability : NAMED[ability](named)))
@@ -24,10 +24,8 @@ const kept = ({ own, removed = [] }: { own: readonly CoreAbility[]; removed?: re
   own.filter((held) => !removed.some((name) => abilityKey(name).startsWith(abilityKey(held.ability))))
 
 /**
- * A unit's deployment abilities and how it embarks, from the names of the abilities it holds. Where VS Data records the
- * datasheet's core abilities, they stand for its own Deep Strike, Infiltrators and Scouts, and only what its wargear,
- * Enhancements and leaders give it (`granted`) adds to them, by the core ability VS Data types for each, else by its
- * name; those something it takes removes (`removed`) go first, so a grant can still add one back.
+ * Where VS Data records the datasheet's core abilities (`own`), they stand for the names it prints,
+ * and only `granted` adds to them; `removed` go first, so a grant can still add one back.
  */
 export function deploymentRules(
   abilityNames: readonly string[],

@@ -45,7 +45,7 @@ export function combatUnitSequenceError(unit: CombatMember, groups?: CombatInput
   return undefined
 }
 
-/** The Feel No Pain other members give a group, leaving out grants limited to models with a keyword the group lacks. */
+/** Leaves out grants limited to models with a keyword the group lacks. */
 function grantedFeelNoPain(grants: readonly { unit: string; value: number; models?: string }[], keywords: readonly string[]) {
   const reaching = grants.filter((grant) => !grant.models || keywords.includes(grant.models))
   return reaching.length ? { feelNoPainSources: reaching.map(({ unit, value }) => ({ unit, value })) } : {}
@@ -59,7 +59,7 @@ export function combatUnitTarget(
   defender: CombatMember,
   phase?: CombatPhase,
   attackRules: readonly ActiveCombatRule[] = [],
-  /** The attacking unit's keywords, without which a defence against some attackers alone does not hold. */
+  /** Without them, a defence against some attackers alone does not hold. */
   attackerKeywords: readonly string[] = [],
 ) {
   const unit = withBearerEffects(defender)
@@ -140,9 +140,8 @@ export function combatUnitTarget(
 }
 
 /**
- * A unit's defences against no opponent's rules, as a readout shows them: its phase targets where both phases' groups
- * agree, so a held wargear's invulnerable save shows on its bearers, else the printed target. Its Feel No Pain is the
- * phases' common one, else the printed one, as the matchup's defender readout takes it.
+ * Against no opponent's rules, as a readout shows them: the phases' groups and Feel No Pain where both phases agree, else the printed
+ * ones.
  */
 export function combatUnitDefences(unit: CombatMember) {
   const printed = combatUnitTarget(unit)
@@ -153,12 +152,7 @@ export function combatUnitDefences(unit: CombatMember) {
   return { ...ranged, target: { ...ranged.target, feelNoPain } }
 }
 
-/**
- * A member's defending effects that reach only some of its models, as a wargear's bearer's or some models' by keyword:
- * each marks the carriers it reaches, a carrier only some of whose models hold it splits in two, an effect reaching every
- * model is one of the unit's and one reaching none is left out.
- */
-/** The defences an allocation group holds for itself; an effect limited to some models changing others stays the unit's. */
+/** Those an allocation group holds for itself; an effect limited to some models changing others stays the unit's. */
 const GROUP_DEFENCES = [
   'invulnerable',
   'save',
@@ -173,6 +167,10 @@ const GROUP_DEFENCES = [
   'damageDivisor',
 ] as const satisfies readonly (keyof CombatRuleEffect)[]
 
+/**
+ * An effect that reaches only some models marks the carriers it reaches, splitting one only some of whose models hold it; one reaching
+ * every model is the unit's, and one reaching none is left out.
+ */
 function limitedDefences(member: CombatMember) {
   const marks = new Map<string, string>()
   const effects = new Map<CombatRuleEffect, string>()
@@ -228,21 +226,15 @@ function limitedDefences(member: CombatMember) {
   return { rules, carriers, marks, effects }
 }
 
-/** The bearers a Wounds change split from its rule reaches: those whose line counts it already, or the others. */
+/** The bearers one half of a split Wounds change reaches: those whose line counts it already, or the others. */
 type WoundsScope = { printed: boolean; reaches: (carrier: CombatCarrier) => boolean }
 
 const changesWounds = (effect: CombatRuleEffect) => effect.wounds !== undefined || effect.unitStat?.kind === 'wounds'
 
 /**
- * A member's rules without the Wounds changes the catalogue already counts in its models' Wounds characteristic, and the
- * bearers each change split from its rule reaches (`scopes`). A change only a piece's bearers gain is counted on a bearer
- * whose own line credits the rule, or is the line the sheet records for the piece's bearers by ID (`bearerLines`), as
- * "Assault Terminator w/ Storm Shield"; where only some bearers stand on such a line, the change reaches the others
- * alone. Any other, and one for a bearer on no line the unit prints, is counted where the unit's lines credit it. A unit
- * from a battle frozen before bearers read their own line's credits counts a change any of its lines credit for every
- * bearer (`woundsCredits`), and one frozen before sheets held `bearerLines` one the freeze lists too (`frozenPrintedWounds`),
- * as that battle read it. Where another rule sets Wounds, which replaces that characteristic, an added Wounds stays as
- * `printedWounds`.
+ * Drops the Wounds changes the catalogue already counts, on the bearer's own line (`bearerLines` or a credit there) or else the unit's,
+ * splitting a change only some bearers' lines count (`scopes`). A battle frozen before lines recorded their bearers reads `woundsCredits`
+ * and `frozenPrintedWounds` instead, and where another rule sets Wounds an added change stays as `printedWounds`.
  */
 function withoutProjectedWounds(member: CombatMember) {
   const lines = defendingSheet(member.sheet).profiles.flatMap((profile) =>
@@ -254,8 +246,8 @@ function withoutProjectedWounds(member: CombatMember) {
     )
   const modifiers = creditsIn(lines)
   const units = datasheetProfilesByKind(defendingSheet(member.sheet)).unit
-  // Whether the line a bearer defends on counts the rule's change, found as its target finds it (`carrierModelProfiles`):
-  // by ID, else as the datasheet kept or names its model's; for one on no line the unit prints, the unit's lines.
+  // By the line the bearer defends on, found as its target finds it (`carrierModelProfiles`); for one on no line the unit prints, by the
+  // unit's lines.
   const countedOn = (rule: ActiveCombatRule, carrier: CombatCarrier) => {
     if (member.sheet.woundsCredits === 'unit' && combatRuleProjected(rule, modifiers)) return true
     const at = carrierModelProfiles(member.sheet.defence ? defendingCarrier(carrier) : carrier, units)
@@ -268,7 +260,7 @@ function withoutProjectedWounds(member: CombatMember) {
     heldBy && effects.filter(changesWounds).every((effect) => effect.bearerOnly)
       ? member.carriers.filter((carrier) => carrier.models > 0 && !carrier.unitWide && carrier.abilities?.[heldBy])
       : []
-  // Each rule's bearers whose line counts its change, or for a rule no fielded bearer holds, whether the unit's lines do.
+  // For a rule no fielded bearer holds, whether the unit's lines count it.
   const counts = new Map(
     (member.rules ?? []).map((rule) => {
       const frozen = member.sheet.frozenPrintedWounds

@@ -11,12 +11,13 @@ import { PageContent, PageHeader } from '../../components/Page'
 import { SearchField } from '../../components/SearchField'
 import { PlayerAvatar } from '../../components/PlayerAvatar'
 import { SignInRequired } from '../../components/SignInRequired'
-import { friendshipsQuery, meQuery, opponentsQuery, playerProfileQuery, playerSearchKey, playerSearchQuery } from '../../queries'
+import { friendshipsQuery, meQuery, playerProfileQuery, playerSearchKey, playerSearchQuery } from '../../queries'
 import { useSettled } from '../../useSettled'
 import { acceptFriend, rejectFriend, removeFriend, requestFriend } from '../../functions'
 import { PLAYER_SEARCH_MAX_LENGTH, PLAYER_SEARCH_MIN_LENGTH } from '../../../core/playerSearch'
 import type { OnboardingTarget } from '../../onboardingTargets'
 import { InviteQr, useFriendInvite } from './friendInvite'
+import { refreshFriends } from './refreshFriends'
 import { useNativeShare } from '../../nativeBridge'
 import { shareButtonLabel } from '../../useShareLink'
 import { Problem } from '../../components/Problem'
@@ -43,11 +44,7 @@ export function FriendsPage() {
   const { data: matches = [], isFetching } = useQuery({ ...search, placeholderData: keepPreviousData })
   const queryClient = useQueryClient()
   const refresh = async () => {
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: friendshipsQuery().queryKey }),
-      queryClient.invalidateQueries({ queryKey: opponentsQuery().queryKey }),
-      queryClient.invalidateQueries({ queryKey: playerSearchKey() }),
-    ])
+    await Promise.all([refreshFriends(queryClient), queryClient.invalidateQueries({ queryKey: playerSearchKey() })])
   }
   const request = useMutation({ mutationFn: (userId: string) => requestFriend({ data: { userId } }), onSuccess: refresh })
   const accept = useMutation({ mutationFn: (userId: string) => acceptFriend({ data: { userId } }), onSuccess: refresh })
@@ -59,9 +56,7 @@ export function FriendsPage() {
   if (!me) return <SignInRequired title="Your friends" explanation="Sign in to connect with the people you play against." />
   const typed = query.trim()
   const tooShort = typed.length < PLAYER_SEARCH_MIN_LENGTH
-  // Results from the last name searched stay up while the next one is answered, and
-  // `keepPreviousData` keeps them even once the query is disabled, so a name cut back
-  // below the minimum has to drop them here.
+  // `keepPreviousData` keeps results even once the query is disabled, so a name cut back below the minimum has to drop them here.
   const found = search.enabled && !tooShort ? matches : []
   // Judged from what is typed rather than what has settled, so the invitation does
   // not stay up for the length of a burst of typing.
@@ -213,7 +208,6 @@ function confirmationCopy({ kind, person }: Confirming) {
   }
 }
 
-/** A friend, what you have played against them, and the two things a player does with one. */
 function FriendCard({
   friend,
   viewerId,

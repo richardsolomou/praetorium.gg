@@ -321,7 +321,6 @@ export function AdminUserPanel({ user, current, onClose }: { user: AdminUser; cu
   )
 }
 
-/** Each change that asks first, with what it says and what it does written together. */
 function Confirmation({
   user,
   confirming,
@@ -632,7 +631,6 @@ function methodName(providerId: string) {
   return providerId === 'credential' ? 'Password' : (SOCIAL_AUTH_PROVIDER_NAMES[providerId as SocialAuthProvider] ?? providerId)
 }
 
-/** A device name readable at a glance; the full user agent stays out of the way. */
 function describeDevice(userAgent: string | null) {
   const agent = userAgent ?? ''
   const platform = /iPad/.test(agent)

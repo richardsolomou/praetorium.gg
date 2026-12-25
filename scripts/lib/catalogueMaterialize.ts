@@ -48,10 +48,7 @@ function selectIcons(directory: string, source: CatalogueSourceConfig['icons']) 
 
 /** Each pinned VS Data release, verified, as one file named for the rules version it describes. */
 /**
- * Each pinned VS Data release, verified and matched to the rules version it describes among those the checkout
- * configures, kept compact for each version `composition` builds; a build may leave some out, such as the versions only
- * the private store holds, and their releases are verified all the same. A build that composes a rules version no
- * pinned release describes fails.
+ * A build may leave some versions out, whose releases are verified all the same, but fails on one no pinned release describes.
  */
 async function materializeSummaries(
   source: ReleaseSource,
@@ -66,9 +63,8 @@ async function materializeSummaries(
   for (const [index, release] of releasesOf(source).entries()) {
     const unpacked = `${target}.release`
     await fetchReleaseInto(release, unpacked)
-    // An earlier release of a rules version no longer offered keeps only its construction file, under its line's name,
-    // so a saved pick holding its VS IDs still builds (`constructionIn`); with no summaries file and no composition
-    // entry, nothing lists or offers the version.
+    // A rules version no longer offered keeps only its construction file, so a saved pick holding its VS IDs still builds
+    // (`constructionIn`) while nothing lists the version.
     const retired = index > 0 ? retiredVsDataLine(unpacked, editions, release.release) : null
     if (retired) {
       const file = path.join(target, `${retired}.construction.json`)
@@ -88,9 +84,8 @@ async function materializeSummaries(
     writeVsDataConstruction(unpacked, path.join(target, `${edition}.construction.json`))
     compactVsDataRelease(unpacked, file)
   }
-  // Every rules version reads VS Data, so a build offers none without the release its roster loads from (`constructionIn`:
-  // a base version's `summaries` where it names one, any other's own). It builds one `defined-entries.json` lists nothing
-  // for yet, and its preview reads no datasheet of that version as a VS Data unit until that file lists its entries.
+  // Every rules version's roster loads from its release (`constructionIn`), so none is built without one; until
+  // `defined-entries.json` lists it, none of its datasheets reads as a VS Data unit.
   for (const entry of (composition ?? configured)?.editions ?? []) {
     const release = entry.base ? (entry.summaries ?? entry.edition.id) : entry.edition.id
     if (!fs.existsSync(path.join(target, `${release}.construction.json`)))
@@ -131,8 +126,8 @@ export async function materializeCatalogue(directory: string, sources = catalogu
       // One pin's archive names its revision; several are named together, so changing any one changes the revision.
       const pinned = name === 'summaries' ? releasesOf(sources.summaries!) : [source]
       const pins = pinned.length > 1 ? hash('sha256', JSON.stringify(pinned.map((release) => release.revision))) : source.revision
-      // Summaries are compacted here, so a change to compacting the same releases is a new revision too, which is what
-      // servers and browsers key their cached reads by.
+      // A change to how the same releases are compacted is a new revision too, since servers and browsers key their cached reads
+      // by it.
       const revision =
         name === 'summaries'
           ? hash(

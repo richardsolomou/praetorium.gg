@@ -1,8 +1,6 @@
 import { expect, it } from 'vitest'
 import { deploymentHost, serverEventContext } from './posthog'
 
-const event = (properties?: Record<string, unknown>) => ({ distinctId: 'player', event: 'roster_created', properties })
-
 it.each([
   ['https://praetorium.gg', 'praetorium.gg'],
   ['https://pr-722.praetorium.gg/', 'pr-722.praetorium.gg'],
@@ -15,17 +13,10 @@ it.each([undefined, '', 'not a url'])('names no deployment for %j', (url) => {
   expect(deploymentHost(url)).toBeUndefined()
 })
 
-it('labels a server event with the deployment host', () => {
-  expect(serverEventContext('pr-722.praetorium.gg')(event({ outcome: 'appended' }))?.properties).toEqual({
-    outcome: 'appended',
-    $host: 'pr-722.praetorium.gg',
-  })
-})
-
-it('labels a server event that has no properties', () => {
-  expect(serverEventContext('praetorium.gg')(event())?.properties).toEqual({ $host: 'praetorium.gg' })
-})
-
-it('leaves an event unlabelled when the deployment is unknown', () => {
-  expect(serverEventContext(undefined)(event({ outcome: 'appended' }))?.properties).toEqual({ outcome: 'appended' })
+it.each([
+  ['with the deployment host', 'pr-722.praetorium.gg', { outcome: 'appended' }, { outcome: 'appended', $host: 'pr-722.praetorium.gg' }],
+  ['that has no properties', 'praetorium.gg', undefined, { $host: 'praetorium.gg' }],
+  ['not at all when the deployment is unknown', undefined, { outcome: 'appended' }, { outcome: 'appended' }],
+])('labels a server event %s', (_case, host, properties, labelled) => {
+  expect(serverEventContext(host)({ distinctId: 'player', event: 'roster_created', properties })?.properties).toEqual(labelled)
 })

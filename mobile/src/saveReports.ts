@@ -2,8 +2,8 @@ export type SaveOperation = 'local_state_save' | 'app_snapshot_save' | 'offline_
 type SaveOutcome = 'saved' | 'refused'
 
 /**
- * Reports the first save of each kind to end each way, then stays quiet until the app starts again: a page saves on every
- * edit, and one landed save already tells a quiet phone that works from one that never saved.
+ * Once per kind and outcome per launch, since a page saves on every edit and one landed save already proves the phone
+ * saves.
  */
 export function firstSaveReports(send: (report: { operation: SaveOperation; outcome: SaveOutcome }) => void) {
   const sent = new Set<string>()

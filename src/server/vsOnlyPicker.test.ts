@@ -10,9 +10,17 @@ import { unitAddressing } from '../client/features/rosters/unitAddress'
 import { compiledGlobalSearchIndex } from './globalSearch'
 import { referenceFactionDatasheets } from './referenceCatalogue'
 import { vsReferenceSlugsIn } from './vsReferencePages'
-import { gladiusTaskForce, intercessorSquad, spaceMarines, VS_ONLY_RULES_VERSION, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
+import {
+  gladiusTaskForce,
+  intercessorSquad,
+  pricedUnit,
+  spaceMarines,
+  VS_ONLY_RULES_VERSION,
+  vsOnlyCatalogue,
+  vsOnlyLoaded,
+} from './vsOnly.fixtures'
+import { record } from '../core/vsRecord.fixtures'
 
-const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
 /** A second Space Marines Detachment, by the option ID saved lists hold it by and its VS Data record. */
 const phobos = { detachmentId: '395a-ed00-a55f-49da', id: 'space-marines.phobos-shadow-force' } as const
 /** The Exaction Squad, an ally the Space Marines book offered under its own datasheet, which the frozen maps keep. */
@@ -66,14 +74,14 @@ function catalogue() {
               { copies: { from: 2 }, costs: [{ models: 5, points: 95 }] },
             ],
           },
-          { id: reivers, name: 'Test Reivers', tiers: [{ copies: { from: 1 }, costs: [{ models: 5, points: 80 }] }] },
-          { id: hero, name: 'Test Hero', tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 100 }] }] },
+          pricedUnit(reivers, 'Test Reivers', 5, 80),
+          pricedUnit(hero, 'Test Hero', 1, 100),
         ],
       },
       {
         id: 'imperial-agents',
         detachments: [],
-        units: [{ id: exaction.unit, name: 'Exaction Squad', tiers: [{ copies: { from: 1 }, costs: [{ models: 10, points: 90 }] }] }],
+        units: [pricedUnit(exaction.unit, 'Exaction Squad', 10, 90)],
       },
     ],
   })
@@ -164,7 +172,7 @@ describe('the reference pages of a rules version read from VS Data alone', () =>
   const priced = (faction: string, id: string, name: string) => ({
     id: faction,
     detachments: [],
-    units: [{ id, name, tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 100 }] }] }],
+    units: [pricedUnit(id, name, 1, 100)],
   })
   const championRecords = unit(champion.unit, 'Emperor’s Champion', blackTemplars.faction, 'BLACK TEMPLARS')
   const rubricRecords = unit(rubrics.unit, 'Rubric Marines', thousandSons.faction, 'THOUSAND SONS')

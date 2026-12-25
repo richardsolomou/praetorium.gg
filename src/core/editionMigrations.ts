@@ -9,12 +9,10 @@ const migrations = Object.values(
       z.string(),
       z.object({
         from: z.array(z.string()).min(1),
-        /** The route slugs those versions were published under. Unread since every versioned reference address opens the
-         * base rules, but kept: the pricing fingerprint hashes this file, so dropping them would reprice every battle. */
+        /** Unread, since every versioned reference address opens the base rules. */
         slugs: z.array(z.string()),
         /** `null` is the current rules, which a roster follows through later releases of the same MFM version. */
         to: z.string().nullable(),
-        /** The books that fold; another book on these versions keeps its rules. */
         catalogueIds: z.array(z.string()).min(1),
         reason: z.string().min(1),
       }),
@@ -28,7 +26,6 @@ const migrationOf = (catalogueId: string) =>
       edition === catalogueEditionId(catalogueId) && migration.catalogueIds.includes(editionFamilyId(catalogueId)),
   )?.migration
 
-/** A saved ID on a folded rules version, read on the version it folded into; any other ID is kept. */
 export function migratedEditionId(catalogueId: string) {
   const migration = migrationOf(catalogueId)
   if (!migration) return catalogueId
@@ -36,13 +33,11 @@ export function migratedEditionId(catalogueId: string) {
   return migration.to ? editionCatalogueId(migration.to, book) : book
 }
 
-/** Whether a saved ID belongs to a book that folded into another rules version. */
 export const onFoldedEdition = (catalogueId: string) => Boolean(migrationOf(catalogueId))
 
 /**
- * A pick on a folded rules version: its allied book follows the roster, also a book the fold does not name, since the
- * list stored it under the roster's version (`picksForCatalogueEdition`). Its options keep their IDs, since a
- * retirement converts its saved lists (`scripts/convertRetiredRosters.ts`) before its fold.
+ * The allied book follows the roster even where the fold does not name it, as the list stored it under the roster's
+ * version; options keep their IDs, as a retirement converts its lists (`scripts/convertRetiredRosters.ts`) before its fold.
  */
 export function migratedEditionPick<T extends RosterPick>(pick: T, catalogueId: string): T {
   const migration = migrationOf(catalogueId)

@@ -5,7 +5,8 @@ import { calculateRosterPrice } from '../shared/pricing'
 import { rosterLoadoutDatasheets } from '../shared/rosterReads'
 import { vsCurrentOf } from '../shared/vsCurrent'
 import { textFactsOfVsData } from '../shared/vsDataEffects'
-import { shelfOf, testVsRoster, vsRecord as record } from './catalogue.fixtures'
+import { shelfOf, testVsRoster } from './catalogue.fixtures'
+import { record } from '../core/vsRecord.fixtures'
 
 // A Detachment rule that gives the units it names a keyword the catalogue's datasheets don't hold, as Abhuman Auxiliaries
 // gives Ratlings ABHUMAN, read by the rule's VS Data ID. Book 1's Forge gives it too, which a list of this book can only

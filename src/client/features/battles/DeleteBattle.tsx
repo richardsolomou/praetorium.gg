@@ -4,12 +4,6 @@ import { forgetBattle } from '../../queries'
 import { deleteBattle } from '../../functions'
 import type { Battle } from './battle'
 
-/**
- * The one question asked before a battle is deleted, wherever a shelf offers it.
- *
- * Every shelf that lets its owner delete opens this, so the warning and what the
- * confirmation actually does are written once.
- */
 export function DeleteBattleDialog({ battle, onClose }: { battle: Battle | null; onClose: () => void }) {
   const queryClient = useQueryClient()
   const remove = useMutation({

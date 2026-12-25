@@ -18,15 +18,11 @@ import { type CommandProblem, DOUBLE_TAP_MS, type SendCommand } from './useComma
 
 type Answer = Awaited<ReturnType<typeof sampleBattle>>
 
-/**
- * What the tracker remembers on this device about the sample battle, such as dismissed reminders and rounds already
- * summed up, stays in this page, so starting over or coming back starts the sample afresh.
- */
 const forgetSample = keepInPage((key) => key.endsWith(`.${SAMPLE_BATTLE_TOKEN}`) || key.endsWith(`:${SAMPLE_BATTLE_TOKEN}`))
 
 /**
- * The real tracker on a battle already under way, for anyone to try. The browser keeps the commands played and the
- * service folds them onto the sample's opening each time, storing nothing.
+ * The browser keeps the commands played and the service folds them onto the sample's opening each time,
+ * storing nothing.
  */
 export function BattleSample() {
   const opening = useQuery({
@@ -38,8 +34,8 @@ export function BattleSample() {
   const [played, setPlayed] = useState<Answer | null>(null)
   const [problem, setProblem] = useState<CommandProblem | null>(null)
   const [sending, setSending] = useState(0)
-  // Held briefly after each answer, as the tracker holds its controls: the next screen puts a control under the same
-  // finger, so a double tap would act twice.
+  // Held briefly after each answer: the next screen puts a control under the same finger, so a double tap
+  // would act twice.
   const [settling, setSettling] = useState(false)
   const settled = useRef<number>(undefined)
   useEffect(() => () => window.clearTimeout(settled.current), [])
@@ -49,10 +45,9 @@ export function BattleSample() {
   // One press can send several commands, so they go one at a time, each onto the commands the sample took before it.
   const accepted = useRef<Command[]>([])
   const queue = useRef(Promise.resolve())
-  // Moves on when a command fails or the game starts over: commands queued before then were meant for a battle that
-  // didn't happen, as the tracker's own queue drops them.
+  // Moves on when a command fails or the game starts over, dropping commands queued for a battle that
+  // didn't happen.
   const basis = useRef(0)
-  /** Queues the commands to play next, worked out from those the sample has taken by the time their turn comes. */
   const play = useCallback((commandsAfter: (taken: Command[]) => Command[], complete?: (appended: boolean) => void) => {
     const queuedOn = basis.current
     setSending((count) => count + 1)
@@ -60,7 +55,6 @@ export function BattleSample() {
       let appended = false
       const next = commandsAfter(accepted.current)
       if (queuedOn !== basis.current) {
-        // Dropped with the command that failed ahead of it.
       } else if (next.length > SAMPLE_COMMAND_LIMIT) {
         setProblem({ text: 'The sample battle can’t go any further. Start over to play it again.' })
         basis.current += 1

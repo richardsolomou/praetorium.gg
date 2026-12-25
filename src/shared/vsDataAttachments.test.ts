@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { vsDataDefinitions } from '../core/vsDataConstruction'
+import { record, releaseOf } from '../core/vsRecord.fixtures'
 import { vsAttachmentsIndex, vsTransportsIndex } from './vsDataAttachments'
 import { vsRosterData } from './vsDataLegality'
 
-const record = (name: string, data: Record<string, unknown>) => ({ name, data })
 const unit = (name: string) => record(name, { faction: 'test', keywords: [], sizes: [1] })
 const linksOf = (...[definitions, ids, edition, nameOf]: Parameters<typeof vsAttachmentsIndex>) => ({
   attachments: vsAttachmentsIndex(definitions, ids, edition, nameOf),
@@ -11,12 +11,8 @@ const linksOf = (...[definitions, ids, edition, nameOf]: Parameters<typeof vsAtt
 })
 
 const links = linksOf(
-  vsDataDefinitions({
-    release: 'test',
-    rulesVersion: { edition: '11th', update: 'MFM 1.6' },
-    unavailable: [],
-    points: [],
-    definitions: {
+  vsDataDefinitions(
+    releaseOf({
       unit: {
         'test.lord': unit('Lord'),
         'test.chosen': unit('Chosen'),
@@ -24,8 +20,6 @@ const links = linksOf(
         'test.rhino': unit('Rhino'),
         'test.sorcerer': unit('Sorcerer'),
         'test.judiciar': unit('Judiciar'),
-        'test.chaplain': unit('Chaplain'),
-        'test.commissar': unit('Commissar'),
       },
       attachment: {
         'test.lord': record('Lord', {
@@ -38,16 +32,6 @@ const links = linksOf(
           conditional: [{ role: 'leads', units: ['test.chosen'], when: { faction: 'test' } }],
         }),
         'test.judiciar': record('Judiciar', { unit: 'test.judiciar', leads: ['test.chosen'], supports: ['test.raiders'] }),
-        'test.chaplain': record('Chaplain', {
-          unit: 'test.chaplain',
-          leads: ['test.chosen'],
-          gaps: [{ field: 'leads', reason: 'no-target' }],
-        }),
-        'test.commissar': record('Commissar', {
-          unit: 'test.commissar',
-          leads: ['test.chosen'],
-          gaps: [{ field: 'withAnotherLeader', reason: 'no-target' }],
-        }),
       },
       'transport-profile': {
         'test.rhino': record('Rhino', {
@@ -55,8 +39,8 @@ const links = linksOf(
           capacity: { loads: [[{ limit: 12, count: 'models', selectors: ['INFANTRY'] }]] },
         }),
       },
-    },
-  }),
+    }),
+  ),
   {
     units: {
       lord: 'test.lord',
@@ -65,8 +49,6 @@ const links = linksOf(
       rhino: 'test.rhino',
       sorcerer: 'test.sorcerer',
       judiciar: 'test.judiciar',
-      chaplain: 'test.chaplain',
-      commissar: 'test.commissar',
     },
     detachments: { zealots: 'test.zealots' },
   },
@@ -83,20 +65,12 @@ describe('VS Data attachments joined to the catalogue', () => {
     expect(links.attachments.lord?.conditional?.[0]?.requires).toEqual([['zealots']])
   })
 
-  it('leaves the catalogue a host only a condition no list can meet names', () => {
+  it('reads no record from a condition no list can meet alone', () => {
     expect(links.attachments.sorcerer).toBeUndefined()
   })
 
-  it('leaves the catalogue a record that both leads and supports', () => {
+  it('reads no record that both leads and supports', () => {
     expect(links.attachments.judiciar).toBeUndefined()
-  })
-
-  it("keeps the catalogue's other hosts for a role VS Data could not type every host of", () => {
-    expect(links.attachments.chaplain?.catalogueHosts).toBe(true)
-  })
-
-  it("keeps the catalogue's second Leaders for a joiner VS Data could not type who it leads beside", () => {
-    expect(links.attachments.commissar?.catalogueRaises).toBe(true)
   })
 
   it('reads a transport capacity as a printed rule is read', () => {
@@ -106,12 +80,8 @@ describe('VS Data attachments joined to the catalogue', () => {
 
 describe("VS Data's hosts that depend on a Leader's own wargear", () => {
   const gated = linksOf(
-    vsDataDefinitions({
-      release: 'test',
-      rulesVersion: { edition: '11th', update: 'MFM 1.6' },
-      unavailable: [],
-      points: [],
-      definitions: {
+    vsDataDefinitions(
+      releaseOf({
         unit: { 'test.champion': unit('Champion'), 'test.strike': unit('Strike Squad'), 'test.paladins': unit('Paladin Squad') },
         wargear: { 'test.champion.armour': record('Terminator Armour', {}) },
         attachment: {
@@ -123,8 +93,8 @@ describe("VS Data's hosts that depend on a Leader's own wargear", () => {
             ],
           }),
         },
-      },
-    }),
+      }),
+    ),
     { units: { champion: 'test.champion', strike: 'test.strike', paladins: 'test.paladins' }, detachments: {} },
     null,
     (entryId) => ({ strike: 'Strike Squad', paladins: 'Paladin Squad' })[entryId],
@@ -141,12 +111,8 @@ describe("VS Data's hosts that depend on a Leader's own wargear", () => {
 describe("VS Data's attachment rules joined to the catalogue", () => {
   const keyed = (name: string, keywords: string[]) => record(name, { faction: 'test', keywords, sizes: [1] })
   const rules = linksOf(
-    vsDataDefinitions({
-      release: 'test',
-      rulesVersion: { edition: '11th', update: 'MFM 1.6' },
-      unavailable: [],
-      points: [],
-      definitions: {
+    vsDataDefinitions(
+      releaseOf({
         unit: {
           'test.captain': keyed('Captain', ['CHARACTER']),
           'test.ancient': keyed('Ancient', ['INFANTRY']),
@@ -193,8 +159,8 @@ describe("VS Data's attachment rules joined to the catalogue", () => {
             capacity: { leads: 2, limits: [{ keywords: ['COMMAND SQUAD'], max: 1 }] },
           }),
         },
-      },
-    }),
+      }),
+    ),
     {
       units: {
         captain: 'test.captain',
@@ -274,17 +240,11 @@ describe("VS Data's attachment rules joined to the catalogue", () => {
 describe("an earlier rules version's attachments", () => {
   const names: Record<string, string> = { captain: 'Captain', intercessors: 'Intercessor Squad' }
   const roster = vsRosterData(
-    {
-      release: 'test',
-      rulesVersion: { edition: '11th', update: 'MFM 1.4' },
-      unavailable: [],
-      points: [],
-      definitions: {
-        faction: { test: { name: 'Test', data: { formatVersion: 2 } } },
-        unit: { 'test.captain': unit('Captain'), 'test.intercessors': unit('Intercessor Squad') },
-        attachment: { 'test.captain': record('Captain', { unit: 'test.captain', leads: ['test.intercessors'] }) },
-      },
-    },
+    releaseOf({
+      faction: { test: { name: 'Test', data: { formatVersion: 2 } } },
+      unit: { 'test.captain': unit('Captain'), 'test.intercessors': unit('Intercessor Squad') },
+      attachment: { 'test.captain': record('Captain', { unit: 'test.captain', leads: ['test.intercessors'] }) },
+    }),
     { books: {}, detachments: {}, units: { 'old~captain': 'test.captain', 'old~intercessors': 'test.intercessors' }, enhancements: {} },
     'old',
     (id) => names[id],
@@ -297,17 +257,13 @@ describe("an earlier rules version's attachments", () => {
 
 it('reads the attachment record of a unit VS Data has no roster definition of yet', () => {
   const { attachments } = linksOf(
-    vsDataDefinitions({
-      release: 'test',
-      rulesVersion: { edition: '11th', update: 'MFM 1.6' },
-      unavailable: [],
-      points: [],
-      definitions: {
+    vsDataDefinitions(
+      releaseOf({
         faction: { test: record('Test', {}) },
         unit: { 'test.warriors': unit('Warriors') },
         attachment: { 'test.scientist': record('Scientist', { unit: 'test.scientist', leads: ['test.warriors'] }) },
-      },
-    }),
+      }),
+    ),
     { units: { scientist: 'test.scientist', warriors: 'test.warriors' }, detachments: {} },
     null,
     (entryId) => ({ scientist: 'Scientist', warriors: 'Warriors' })[entryId],

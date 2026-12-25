@@ -17,100 +17,88 @@ import { sealedEventRosterSharingSchema } from '../../contracts/sealedEventRoste
 import type { ProductOperator } from '../productOperator'
 import { forwarding, profileOf, type RepositoryBase } from './area'
 
-/** When an event is played and when its rosters must be sealed by, either unset. */
 export type SealedEventSchedule = { playsAt: number | null; sealBy: number | null }
+
+export type TournamentDetails = {
+  name: string
+  description: string
+  visibility: SealedEventVisibility
+  admission: SealedEventAdmission
+  playerLimit: number | null
+}
+
+export type EventRuleInput = {
+  format?: TableShape
+  rosterLimit?: number
+  allowances?: readonly SealedEventAllowance[]
+  rounds?: number | null
+  teams?: SquadRule | null
+  pointsBudget?: number | null
+  soloPoints?: number | null
+  allyPoints?: number | null
+  sharedPoints?: boolean
+}
+
+const teamChoiceResult = z.object({ outcome: z.enum(['chosen', 'missing', 'closed', 'not-offered']) })
 
 type Tournament = NonNullable<NonNullable<Awaited<ReturnType<ProductOperator['sealedEventByToken']>>>['tournament']>
 
-/** A tournament's own details; its host fields already address and date it, and each read names its admins its own way. */
+/** The host fields already address and date it, and each read names its admins its own way. */
 function tournamentDetails({ token: _token, createdAt: _createdAt, adminIds: _adminIds, ...details }: Tournament) {
   return details
 }
 
-/** Tournaments, hidden-list games and the sealed events they hold. */
 export function withSealedEvents<B extends RepositoryBase>(Base: B) {
   return class SealedEventRepository extends forwarding(['sealedEventNames', 'sealedEntrySources', 'outdatedSealedEventEntriesForRoster'])(
     Base,
   ) {
-    createTournament(input: {
-      id: string
-      token: string
-      eventId: string
-      eventToken: string
-      ownerId: string
-      name: string
-      description: string
-      visibility: SealedEventVisibility
-      admission: SealedEventAdmission
-      playerLimit: number | null
-      format?: TableShape
-      rosterLimit?: number
-      allowances?: readonly SealedEventAllowance[]
-      ownerPlays?: boolean
-      rounds?: number | null
-      teams?: SquadRule | null
-      pointsBudget?: number | null
-      soloPoints?: number | null
-      allyPoints?: number | null
-      sharedPoints?: boolean
-      schedule?: SealedEventSchedule
-      clockLimitMinutes?: number | null
-      now: number
-    }) {
+    createTournament(
+      input: TournamentDetails &
+        EventRuleInput & {
+          id: string
+          token: string
+          eventId: string
+          eventToken: string
+          ownerId: string
+          ownerPlays?: boolean
+          schedule?: SealedEventSchedule
+          clockLimitMinutes?: number | null
+          now: number
+        },
+    ) {
       return this.product.sealedEventCommand(
         { ...input, op: 'create', format: input.format ?? null, rosterLimit: input.rosterLimit ?? null },
         z.enum(['too-small', 'forbidden']).nullable(),
       )
     }
 
-    createHiddenListGame(input: {
-      eventId: string
-      eventToken: string
-      groupToken: string
-      timeZone?: string
-      ownerId: string
-      format?: TableShape
-      rosterLimit?: number
-      allowances?: readonly SealedEventAllowance[]
-      pointsBudget?: number | null
-      soloPoints?: number | null
-      allyPoints?: number | null
-      sharedPoints?: boolean
-      schedule?: SealedEventSchedule
-      clockLimitMinutes?: number | null
-      /** Starts the group's league with these lists to seal instead. */
-      league?: { id: string; seed: number }
-      now: number
-    }) {
+    createHiddenListGame(
+      input: Omit<EventRuleInput, 'rounds' | 'teams'> & {
+        eventId: string
+        eventToken: string
+        groupToken: string
+        timeZone?: string
+        ownerId: string
+        schedule?: SealedEventSchedule
+        clockLimitMinutes?: number | null
+        /** Starts the group's league with these lists to seal instead. */
+        league?: { id: string; seed: number }
+        now: number
+      },
+    ) {
       return this.product.sealedEventCommand(
         { ...input, op: 'create-hidden-list-game', format: input.format ?? null, rosterLimit: input.rosterLimit ?? null },
         z.literal('forbidden').nullable(),
       )
     }
 
-    /** Saves what is given: a tournament's details, the event's rule, its schedule and its chess clock, together or not at all. */
+    /** Saves what is given, together or not at all. */
     updateSealedEvent(
       token: string,
       ownerId: string,
       input: {
-        details?: {
-          name: string
-          description: string
-          visibility: SealedEventVisibility
-          admission: SealedEventAdmission
-          playerLimit: number | null
-        }
-        rule?: {
-          format: TableShape
-          rosterLimit: number
-          allowances?: readonly SealedEventAllowance[]
-          rounds?: number | null
-          teams?: SquadRule | null
-          pointsBudget?: number | null
-          soloPoints?: number | null
-          allyPoints?: number | null
-          sharedPoints?: boolean
-        }
+        details?: TournamentDetails
+        rule?: EventRuleInput & { format: TableShape; rosterLimit: number }
         schedule?: SealedEventSchedule
         clockLimitMinutes?: number | null
       },
@@ -214,10 +202,15 @@ export function withSealedEvents<B extends RepositoryBase>(Base: B) {
       )
     }
 
-    /** Who sits at a table and what they sealed, for working out which battlefields it can play on, to a reader who may open the event. */
+    /** Undefined to a reader a private group keeps its game from. */
+    private async readableEvent(token: string, eventToken: string | undefined, viewerId: string | null, lists = true) {
+      const record = await this.product.sealedEventByToken(token, eventToken, lists)
+      return record?.privateTo && !record.privateTo.includes(viewerId ?? '') ? undefined : record
+    }
+
     async sealedEventTable(token: string, eventToken: string | undefined, viewerId: string | null, round: number, table: number) {
-      const record = await this.product.sealedEventByToken(token, eventToken)
-      if (!record || (record.privateTo && !record.privateTo.includes(viewerId ?? ''))) return undefined
+      const record = await this.readableEvent(token, eventToken, viewerId)
+      if (!record) return undefined
       const { event, pairings, entries, organizerIds, teams } = record
       const pairing = pairings.find((candidate) => candidate.round === round && candidate.table === table)
       const picks = new Map(teams.map((team) => [team.teamId, team.disposition]))
@@ -301,8 +294,6 @@ export function withSealedEvents<B extends RepositoryBase>(Base: B) {
       })
     }
 
-    /** The saved list each of the player's sealed entries came from, by event and by host; never shown to anyone else. */
-
     async friendSealedEventRosters(viewerId: string) {
       const rows = await this.product.friendSealedEventRosters(viewerId)
       const owners = await this.accounts.profilesByIds(rows.map((row) => row.userId))
@@ -345,8 +336,8 @@ export function withSealedEvents<B extends RepositoryBase>(Base: B) {
     }
 
     async sealedEventByToken(token: string, viewerId: string | null = null, eventToken?: string, lists = true) {
-      const record = await this.product.sealedEventByToken(token, eventToken, lists)
-      if (!record || (record.privateTo && !record.privateTo.includes(viewerId ?? ''))) return undefined
+      const record = await this.readableEvent(token, eventToken, viewerId, lists)
+      if (!record) return undefined
       const { kind, tournament, group, event, organizerIds, entries, teams, teamWarlords, pairings, squadPicks } = record
       const profiles = await this.accounts.profilesByIds([
         ...(tournament ? [tournament.ownerId, ...tournament.adminIds] : []),
@@ -404,7 +395,6 @@ export function withSealedEvents<B extends RepositoryBase>(Base: B) {
         clockLimitMinutes: event.clockLimitMinutes,
         teams: event.teamSize === null ? null : { size: event.teamSize, scoring: event.teamScoring },
         squads: record.squads,
-        // Each meeting's picks as its two teams revealed them, and the reader's own team's choice still waiting on the other's.
         squadMatches: record.squadMatches.map((match) => {
           const picks = revealedSquadPicks(
             match,
@@ -561,14 +551,14 @@ export function withSealedEvents<B extends RepositoryBase>(Base: B) {
     setSealedEventTeamDisposition(token: string, ownerId: string, disposition: string, now: number, eventToken?: string) {
       return this.product.sealedEventCommand(
         { op: 'set-team-disposition', token, ownerId, disposition, now, eventToken: eventToken ?? '' },
-        z.union([z.object({ outcome: z.literal('chosen') }), z.object({ outcome: z.enum(['missing', 'closed', 'not-offered']) })]),
+        teamChoiceResult,
       )
     }
 
     setSealedEventTeamWarlord(token: string, ownerId: string, userId: string, now: number, eventToken?: string) {
       return this.product.sealedEventCommand(
         { op: 'set-team-warlord', token, ownerId, userId, now, eventToken: eventToken ?? '' },
-        z.union([z.object({ outcome: z.literal('chosen') }), z.object({ outcome: z.enum(['missing', 'closed', 'not-offered']) })]),
+        teamChoiceResult,
       )
     }
 
@@ -620,10 +610,9 @@ export function withSealedEvents<B extends RepositoryBase>(Base: B) {
       }
     }
 
-    /** Every accepted entrant's sealed list in one read, with whether the event has revealed them. */
     async sealedRosters(token: string, eventToken?: string, viewerId: string | null = null) {
-      const record = await this.product.sealedEventByToken(token, eventToken)
-      if (!record || (record.privateTo && !record.privateTo.includes(viewerId ?? ''))) return null
+      const record = await this.readableEvent(token, eventToken, viewerId)
+      if (!record) return null
       return {
         revealedAt: record.event.revealedAt,
         rosters: record.entries.flatMap((entry) =>

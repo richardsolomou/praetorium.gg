@@ -19,10 +19,10 @@ import {
 import { pointsBudgetError } from '../../../core/battle'
 import type { TableShape } from '../../../core/tableShape'
 import { AdminsField, type AdminPerson } from '../../components/AdminsField'
-import { Choice } from '../../components/Choice'
 import { ClockLimitChoice } from '../../components/ClockLimitChoice'
 import { inputMoment, momentFromInput } from '../../dates'
 import { friendshipsQuery } from '../../queries'
+import { AccessFields } from './AccessFields'
 import { SealedEventRuleFields, GROUP_ROSTER_RULE, ROSTER_RULE } from './SealedEventRuleFields'
 import { sealedEventAllowances } from './sealedEvent'
 import type { SquadRule } from '../../../core/squad'
@@ -48,14 +48,6 @@ export type SealedEventFormValue = {
   clockLimitMinutes: number | null
 }
 
-/**
- * Every setting in one form, so an organizer never looks in two places for one.
- *
- * What an event needs to start comes first: a tournament's name, the format and points, and whether the
- * organizer plays. A tournament's details, player limit, public listing and approval fold under More options,
- * whose summary names what they are set to, so the defaults never need reading. A group's hidden-list game has none of
- * those, so its form is the format, points and schedule alone.
- */
 export function SealedEventFormFields({
   idPrefix,
   value,
@@ -81,13 +73,11 @@ export function SealedEventFormFields({
   ruleLock: string | null
   /** Why the format and size can no longer change while points and house rules still can, or null. */
   shapeLock: string | null
-  /** Whether the form sets up a tournament rather than a group's hidden-list game. */
   tournament: boolean
   /** Whether the organizer enters as a player; omitted where their entry already stands on its own. */
   ownerPlays: boolean | undefined
-  /** Whether More options starts unfolded, as it does when editing a sealed event that already has them set. */
   optionsOpen: boolean
-  /** The owner's choice of admins, offered only to the owner of a sealed event that already exists. */
+  /** Offered only to the owner of a sealed event that already exists. */
   admins: AdminChoice | undefined
   disabled: boolean
   onChange: (value: SealedEventFormValue) => void
@@ -210,27 +200,11 @@ export function SealedEventFormFields({
                 </p>
               ) : null}
             </div>
-            <Choice
-              label="Who can find it"
-              value={value.visibility}
-              columns={2}
-              options={[
-                { value: 'public', name: 'Public', detail: 'Listed on the tournaments page.' },
-                { value: 'private', name: 'Private link', detail: 'Only people you send it to.' },
-              ]}
+            <AccessFields
+              value={value}
+              listed="Listed on the tournaments page."
               disabled={disabled}
-              onChange={(visibility) => onChange({ ...value, visibility })}
-            />
-            <Choice
-              label="Who gets in"
-              value={value.admission}
-              columns={2}
-              options={[
-                { value: 'automatic', name: 'Anyone who joins' },
-                { value: 'approval', name: 'You approve' },
-              ]}
-              disabled={disabled}
-              onChange={(admission) => onChange({ ...value, admission })}
+              onChange={(access) => onChange({ ...value, ...access })}
             />
             {admins ? <SealedEventAdminsField idPrefix={idPrefix} admins={admins} disabled={disabled} /> : null}
           </div>
@@ -240,7 +214,6 @@ export function SealedEventFormFields({
   )
 }
 
-/** Whether the form can be saved: a tournament's name and a limit that seats the chosen shape and everyone already in. */
 export function sealedEventFormValid(value: SealedEventFormValue, seated: number, limitFormat: TableShape | null, tournament: boolean) {
   return (
     (!tournament || (Boolean(value.name.trim()) && sealedEventPlacesSeat(limitFormat, value.playerLimit, seated))) &&
@@ -253,7 +226,6 @@ export function sealedEventFormValid(value: SealedEventFormValue, seated: number
 const scheduleProblem = ({ playsAt, sealBy }: Pick<SealedEventFormValue, 'playsAt' | 'sealBy'>) =>
   playsAt !== null && sealBy !== null && sealBy > playsAt ? 'Set the roster deadline before the date it’s played.' : null
 
-/** When the event is played and when rosters must be sealed by, both optional and open to change until the reveal. */
 function ScheduleFields({
   idPrefix,
   value,
@@ -306,7 +278,6 @@ function ScheduleFields({
 /** The admins being chosen: `known` names the ones already saved, so a friendship that has since ended still shows them. */
 type AdminChoice = { selected: string[]; known: readonly AdminPerson[]; onChange: (ids: string[]) => void }
 
-/** Friends the owner trusts to run the sealed event beside them: start events, change settings, and manage players. */
 function SealedEventAdminsField({ idPrefix, admins, disabled }: { idPrefix: string; admins: AdminChoice; disabled: boolean }) {
   const { data: friendships } = useQuery(friendshipsQuery())
   return (

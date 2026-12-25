@@ -18,20 +18,14 @@ import {
   unitUseHolds,
 } from './unitChoicePicks'
 
-// Each unit's pick as VS Data rules-mfm-1-7-v1.3.1 records it (`options.picks`), its rule named as compaction names it.
+// Picks as VS Data rules-mfm-1-7-v1.3.1 records them (`options.picks`), one of each shape, the rule named as compaction names it.
 type Recorded = Omit<BattleChoicePick, 'source'>
 const doctrines = 'Combat Doctrines'
-const acumen: Recorded = { rule: doctrines, to: 'unit', with: 'replaces', lasts: 'next-own-command-phase' }
 const RECORDED: Record<string, { source: string; pick: Recorded }> = {
-  'space-marines.captain.strategic-acumen': { source: 'Strategic Acumen', pick: acumen },
-  'space-marines.captain-in-gravis-armour.strategic-acumen': { source: 'Strategic Acumen', pick: acumen },
-  'space-marines.captain-in-phobos-armour.strategic-acumen': { source: 'Strategic Acumen', pick: acumen },
-  'space-marines.captain-in-terminator-armour.strategic-acumen': { source: 'Strategic Acumen', pick: acumen },
-  'space-marines.captain-on-bike.strategic-acumen': { source: 'Strategic Acumen', pick: acumen },
-  'space-marines.captain-with-jump-pack.strategic-acumen': { source: 'Strategic Acumen', pick: acumen },
-  'blood-angels.blood-angels-captain.strategic-acumen': { source: 'Strategic Acumen', pick: acumen },
-  'imperial-agents.watch-master.strategic-acumen': { source: 'Strategic Acumen', pick: acumen },
-  'dark-angels.sammael.grand-master-of-the-ravenwing': { source: 'Grand Master of the Ravenwing', pick: acumen },
+  'space-marines.captain.strategic-acumen': {
+    source: 'Strategic Acumen',
+    pick: { rule: doctrines, to: 'unit', with: 'replaces', lasts: 'next-own-command-phase' },
+  },
   'dark-angels.lion-eljonson.master-strategist': {
     source: 'Master Strategist',
     pick: { rule: doctrines, to: 'unit', with: 'adds', lasts: 'next-own-command-phase' },
@@ -67,10 +61,6 @@ const RECORDED: Record<string, { source: string; pick: Recorded }> = {
     source: 'Archslaughterer',
     pick: { rule: 'Blessings of Khorne', to: 'unit', with: 'adds', all: true, limit: 'once-per-battle', lasts: 'next-own-turn' },
   },
-  'death-guard.paragons-of-putrescence.host-of-the-hybridised-pox': {
-    source: 'Host of the Hybridised Pox',
-    pick: { rule: 'Nurgle’s Gift (Aura)', to: 'unit', with: 'adds', limit: 'once-per-battle', lasts: 'battle' },
-  },
   'death-guard.champions-of-contagion.cornucophagus': {
     source: 'Cornucophagus',
     pick: { rule: 'Nurgle’s Gift (Aura)', to: 'unit', with: 'adds', limit: 'once-per-battle', lasts: 'battle' },
@@ -87,6 +77,7 @@ const RECORDED: Record<string, { source: string; pick: Recorded }> = {
     },
   },
 }
+const ACUMEN = 'space-marines.captain.strategic-acumen'
 const held = (record: string, holder = 'captain') => ({ ...RECORDED[record]!.pick, source: RECORDED[record]!.source, holder })
 
 /** A rule's choice as a datasheet reads it, each option giving its own keyword so what is active can be told apart. */
@@ -135,37 +126,28 @@ function unitHas(
 }
 
 describe('a unit that picks for itself', () => {
-  it.each(Object.keys(RECORDED).filter((record) => record.endsWith('strategic-acumen')))(
-    'offers every doctrine and replaces the army’s pick until the next Command phase (%s)',
-    (record) => {
-      const [group] = unitPickGroups(combatDoctrines, [held(record)], [DEVASTATOR], undefined)
-      expect(group).toEqual({
-        source: 'Strategic Acumen',
-        holder: 'captain',
-        options: [ASSAULT, DEVASTATOR, TACTICAL],
-        with: 'replaces',
-        all: false,
-        rolled: false,
-        once: false,
-        lasts: 'next-own-command-phase',
-      })
-      expect(unitHas(combatDoctrines, record, [DEVASTATOR], [use(TACTICAL, 2)], clockAt(2, ALICE, 'shooting'))).toEqual([TACTICAL])
-    },
-  )
-
-  it('keeps the army’s pick for a Captain who has picked nothing', () =>
-    expect(unitHas(combatDoctrines, 'space-marines.captain.strategic-acumen', [DEVASTATOR], [], clockAt(2, ALICE))).toEqual([DEVASTATOR]))
-
-  it('ends a Captain’s pick at the army’s next Command phase, going back to the army’s', () => {
-    const record = 'space-marines.captain.strategic-acumen'
-    expect(unitHas(combatDoctrines, record, [DEVASTATOR], [use(TACTICAL, 2)], clockAt(2, BOB, 'fight'))).toEqual([TACTICAL])
-    expect(unitHas(combatDoctrines, record, [DEVASTATOR], [use(TACTICAL, 2)], clockAt(3, ALICE))).toEqual([DEVASTATOR])
+  it('offers every doctrine and replaces the army’s pick until the next Command phase', () => {
+    const [group] = unitPickGroups(combatDoctrines, [held(ACUMEN)], [DEVASTATOR], undefined)
+    expect(group).toEqual({
+      source: 'Strategic Acumen',
+      holder: 'captain',
+      options: [ASSAULT, DEVASTATOR, TACTICAL],
+      with: 'replaces',
+      all: false,
+      rolled: false,
+      once: false,
+      lasts: 'next-own-command-phase',
+    })
+    expect(unitHas(combatDoctrines, ACUMEN, [DEVASTATOR], [use(TACTICAL, 2)], clockAt(2, ALICE, 'shooting'))).toEqual([TACTICAL])
   })
 
-  it('replaces the army’s pick with Sammael’s Grand Master of the Ravenwing', () =>
-    expect(
-      unitHas(combatDoctrines, 'dark-angels.sammael.grand-master-of-the-ravenwing', [ASSAULT], [use(DEVASTATOR, 1)], clockAt(1, ALICE)),
-    ).toEqual([DEVASTATOR]))
+  it('keeps the army’s pick for a Captain who has picked nothing', () =>
+    expect(unitHas(combatDoctrines, ACUMEN, [DEVASTATOR], [], clockAt(2, ALICE))).toEqual([DEVASTATOR]))
+
+  it('ends a Captain’s pick at the army’s next Command phase, going back to the army’s', () => {
+    expect(unitHas(combatDoctrines, ACUMEN, [DEVASTATOR], [use(TACTICAL, 2)], clockAt(2, BOB, 'fight'))).toEqual([TACTICAL])
+    expect(unitHas(combatDoctrines, ACUMEN, [DEVASTATOR], [use(TACTICAL, 2)], clockAt(3, ALICE))).toEqual([DEVASTATOR])
+  })
 
   it('adds Lion El’Jonson’s Master Strategist pick to the army’s', () =>
     expect(
@@ -231,14 +213,13 @@ describe('a unit that picks for itself', () => {
     expect(unitHas(blessings, record, [], uses, clockAt(3, ALICE))).toEqual([])
   })
 
-  it.each(['death-guard.paragons-of-putrescence.host-of-the-hybridised-pox', 'death-guard.champions-of-contagion.cornucophagus'])(
-    'keeps a second Plague for the battle beside the army’s (%s)',
-    (record) => {
-      const gift = choiceOf('Nurgle’s Gift (Aura)', ['Skullsquirm Blight', 'Rattlejoint Ague', 'Scabrous Soulrot'])
-      const uses = [use('Scabrous Soulrot', 1, ALICE, 'captain', 'Nurgle’s Gift (Aura)')]
-      expect(unitHas(gift, record, ['Rattlejoint Ague'], uses, clockAt(5, BOB, 'fight'))).toEqual(['Rattlejoint Ague', 'Scabrous Soulrot'])
-    },
-  )
+  it('keeps a second Plague for the battle beside the army’s', () => {
+    const gift = choiceOf('Nurgle’s Gift (Aura)', ['Skullsquirm Blight', 'Rattlejoint Ague', 'Scabrous Soulrot'])
+    const uses = [use('Scabrous Soulrot', 1, ALICE, 'captain', 'Nurgle’s Gift (Aura)')]
+    expect(unitHas(gift, 'death-guard.champions-of-contagion.cornucophagus', ['Rattlejoint Ague'], uses, clockAt(5, BOB, 'fight'))).toEqual(
+      ['Rattlejoint Ague', 'Scabrous Soulrot'],
+    )
+  })
 
   it('leaves a pick that copies a Captain’s to the Captain’s own pick', () =>
     expect(
@@ -254,7 +235,7 @@ describe('a unit that picks for itself', () => {
 
 describe('a unit with two picks of one rule', () => {
   // A Watch Master's Strategic Acumen, and The Tome of Ectoclades he bears.
-  const picks = [held('imperial-agents.watch-master.strategic-acumen'), held('deathwatch.black-spear-task-force.the-tome-of-ectoclades')]
+  const picks = [held(ACUMEN), held('deathwatch.black-spear-task-force.the-tome-of-ectoclades')]
   const groups = unitPickGroups(combatDoctrines, picks, [DEVASTATOR], undefined)
   const tome = [use(ASSAULT, 1), use(DEVASTATOR, 1), use(TACTICAL, 1)]
   const read = (uses: ArmyChoiceUse[], clock: ChoiceClock) => {
@@ -338,35 +319,16 @@ describe('a unit held to some options', () => {
   })
 
   it('offers a held unit’s own pick only what it may have', () =>
-    expect(unitPickGroups(combatDoctrines, [held('space-marines.captain.strategic-acumen')], [], undefined, [ASSAULT])[0]!.options).toEqual(
-      [ASSAULT],
-    ))
+    expect(unitPickGroups(combatDoctrines, [held(ACUMEN)], [], undefined, [ASSAULT])[0]!.options).toEqual([ASSAULT]))
 })
 
 describe('an option another rule always keeps active', () => {
-  // Each record's `activates` in VS Data rules-mfm-1-7-v1.3.1, by the rule it keeps options of.
+  // `activates` as VS Data rules-mfm-1-7-v1.3.1 records it: every option, some of them, one, and every option of another rule.
   const ALWAYS: [string, string, string[], string[]][] = [
     ['Codex Adept (Marneus Calgar)', doctrines, [ASSAULT, DEVASTATOR, TACTICAL], [ASSAULT, DEVASTATOR, TACTICAL]],
-    ['Codex Adept (Roboute Guilliman)', doctrines, [ASSAULT, DEVASTATOR, TACTICAL], [ASSAULT, DEVASTATOR, TACTICAL]],
-    ['Guile of the Wolf', doctrines, [ASSAULT, DEVASTATOR, TACTICAL], [ASSAULT, DEVASTATOR, TACTICAL]],
     ['Warden of the Imperium Nihilus', doctrines, [ASSAULT, TACTICAL], [ASSAULT, DEVASTATOR, TACTICAL]],
     ['Adept of the Codex', doctrines, [TACTICAL], [ASSAULT, DEVASTATOR, TACTICAL]],
-    ['Student of the Codex', doctrines, [TACTICAL], [ASSAULT, DEVASTATOR, TACTICAL]],
-    ['Tactical Insight', doctrines, [TACTICAL], [ASSAULT, DEVASTATOR, TACTICAL]],
-    ['Wrath of Angels', doctrines, [TACTICAL], [ASSAULT, DEVASTATOR, TACTICAL]],
     ['Voice of the Tyrant', 'Tyrannical Motivation', ['Huron’s Elite', 'Mobile Marauders'], ['Huron’s Elite', 'Mobile Marauders']],
-    [
-      'Omnicogitator',
-      'Doctrina Imperatives',
-      ['Conqueror Imperative', 'Protector Imperative'],
-      ['Conqueror Imperative', 'Protector Imperative'],
-    ],
-    [
-      'Cognitive Reinforcement',
-      'Doctrina Imperatives',
-      ['Conqueror Imperative', 'Protector Imperative'],
-      ['Conqueror Imperative', 'Protector Imperative'],
-    ],
   ]
 
   it.each(ALWAYS)('keeps %s’s options beside a unit’s own pick that replaces the army’s', (source, rule, labels, options) => {

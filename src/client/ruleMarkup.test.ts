@@ -7,16 +7,32 @@ const text = (content: RuleInline[]): string =>
 const paragraphs = (markup: string) => parseRuleMarkup(markup).flatMap((block) => (block.kind === 'paragraph' ? [text(block.content)] : []))
 
 describe('reading a rule’s prose', () => {
-  it('breaks a paragraph where the source breaks a line', () => {
-    expect(paragraphs('The first thing.\n\nThe second thing.')).toEqual(['The first thing.', 'The second thing.'])
-  })
-
-  it('breaks a paragraph on one newline too, which is how the source writes them', () => {
-    expect(paragraphs('The first thing.\nThe second thing.')).toEqual(['The first thing.', 'The second thing.'])
-  })
-
-  it('keeps a line the source wrapped inside emphasis whole', () => {
-    expect(paragraphs('You <b>must make a\nroll</b> for it.')).toEqual(['You must make a roll for it.'])
+  it.each([
+    {
+      reads: 'a line break as a new paragraph',
+      source: 'The first thing.\n\nThe second thing.',
+      prose: ['The first thing.', 'The second thing.'],
+    },
+    {
+      reads: 'one newline as a new paragraph',
+      source: 'The first thing.\nThe second thing.',
+      prose: ['The first thing.', 'The second thing.'],
+    },
+    {
+      reads: 'a line wrapped inside emphasis whole',
+      source: 'You <b>must make a\nroll</b> for it.',
+      prose: ['You must make a roll for it.'],
+    },
+    { reads: 'words in angle brackets as printed', source: 'Make a <move type> move.', prose: ['Make a <move type> move.'] },
+    { reads: 'a tag it does not know as printed', source: 'A <span>plain</span> sentence.', prose: ['A <span>plain</span> sentence.'] },
+    { reads: 'a tag left open as closed', source: 'An <b>unfinished sentence.', prose: ['An unfinished sentence.'] },
+    {
+      reads: 'through a tag that only marks where a rule is written down',
+      source: 'One of: <appref><b>Leap to Defend</b></appref>: do it.',
+      prose: ['One of: Leap to Defend: do it.'],
+    },
+  ])('reads $reads', ({ source, prose }) => {
+    expect(paragraphs(source)).toEqual(prose)
   })
 
   it('reads emphasis as emphasis rather than as the tag around it', () => {
@@ -52,22 +68,6 @@ describe('reading a rule’s prose', () => {
         },
       ],
     })
-  })
-
-  it('leaves words in angle brackets as the words the rule prints', () => {
-    expect(paragraphs('Make a <move type> move.')).toEqual(['Make a <move type> move.'])
-  })
-
-  it('leaves a tag it does not read as the text around it', () => {
-    expect(paragraphs('A <span>plain</span> sentence.')).toEqual(['A <span>plain</span> sentence.'])
-  })
-
-  it('closes a tag the source left open rather than losing the rest of the rule', () => {
-    expect(paragraphs('An <b>unfinished sentence.')).toEqual(['An unfinished sentence.'])
-  })
-
-  it('reads through a tag that only marks where a rule is written down', () => {
-    expect(paragraphs('One of: <appref><b>Leap to Defend</b></appref>: do it.')).toEqual(['One of: Leap to Defend: do it.'])
   })
 
   it('reads nothing from nothing', () => {
@@ -109,18 +109,12 @@ describe('the Markdown the source mixes into its tags', () => {
     expect(block).toMatchObject({ content: [{}, { kind: 'keyword' }, {}, { kind: 'strong' }, {}] })
   })
 
-  it('leaves a marker the source hangs a footnote off as the character it printed', () => {
-    expect(paragraphs('* The unit limit for Battleline units is double.')).toEqual(['* The unit limit for Battleline units is double.'])
-  })
-
-  it('leaves a lone marker inside a sentence alone', () => {
-    expect(paragraphs('Both models here can move a ** of 6".')).toEqual(['Both models here can move a ** of 6".'])
-  })
-
-  it('leaves a marker that opens with three and closes with one alone', () => {
-    expect(paragraphs('**In addition, you can gain a maximum of 20VP per card.*')).toEqual([
-      '**In addition, you can gain a maximum of 20VP per card.*',
-    ])
+  it.each([
+    { marker: 'a footnote', source: '* The unit limit for Battleline units is double.' },
+    { marker: 'a lone marker inside a sentence', source: 'Both models here can move a ** of 6".' },
+    { marker: 'a marker that opens with two and closes with one', source: '**In addition, you can gain a maximum of 20VP per card.*' },
+  ])('leaves $marker as printed', ({ source }) => {
+    expect(paragraphs(source)).toEqual([source])
   })
 
   it('never pairs markers across the lines between them', () => {
@@ -143,12 +137,11 @@ describe('the Markdown the source mixes into its tags', () => {
     expect(blocks[1]).toMatchObject({ kind: 'list', items: [[{ content: [{ text: 'Must make one hazard roll.' }] }], [{}]] })
   })
 
-  it('reads a square the source runs into its words as a bullet', () => {
-    expect(parseRuleMarkup('Each player:\n\n■First, gain the VP.').map((block) => block.kind)).toEqual(['paragraph', 'list'])
-  })
-
-  it('reads a square followed by a tag as a bullet', () => {
-    expect(parseRuleMarkup('One of these:\n▫ <b>Remain stationary</b> (09.04)').map((block) => block.kind)).toEqual(['paragraph', 'list'])
+  it.each([
+    { square: 'run into its words', source: 'Each player:\n\n■First, gain the VP.' },
+    { square: 'followed by a tag', source: 'One of these:\n▫ <b>Remain stationary</b> (09.04)' },
+  ])('reads a square $square as a bullet', ({ source }) => {
+    expect(parseRuleMarkup(source).map((block) => block.kind)).toEqual(['paragraph', 'list'])
   })
 
   it('leaves a dash inside a sentence out of it', () => {
@@ -163,7 +156,7 @@ describe('a number one rule quotes in another', () => {
       kind: 'paragraph',
       content: [
         { kind: 'text', text: 'Units can shoot using assault shooting ' },
-        { kind: 'reference', code: '10.05', text: '(10.05)' },
+        { kind: 'reference', text: '(10.05)' },
         { kind: 'text', text: '.' },
       ],
     })
@@ -171,7 +164,7 @@ describe('a number one rule quotes in another', () => {
 
   it('marks a clarification’s longer number too', () => {
     const [block] = parseRuleMarkup('See rules sequencing (01.03.02).')
-    expect(block).toMatchObject({ content: [{}, { kind: 'reference', code: '01.03.02' }, {}] })
+    expect(block).toMatchObject({ content: [{}, { kind: 'reference', text: '(01.03.02)' }, {}] })
   })
 
   it('leaves a bracketed number that is not a rule alone', () => {

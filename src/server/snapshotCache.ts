@@ -2,9 +2,8 @@ import { getRequest, setResponseHeader } from '@tanstack/react-start/server'
 import { snapshotRevision } from './snapshotMemo'
 
 /**
- * Runs a reference read and caches its direct response for an hour with the snapshot's ETag; SSR documents follow
- * `sharedPageCache` instead. A failed read is never cached, and neither is one the snapshot changed under: its answer may
- * come from the old snapshot, so the new revision's ETag would vouch for it until the next change.
+ * A read the snapshot changed under is never cached, as its answer may come from the old snapshot and the new
+ * revision's ETag would vouch for it; SSR documents follow `sharedPageCache` instead.
  */
 export async function cacheUntilSnapshotChanges<T>(work: () => Promise<T>): Promise<T> {
   const revision = process.env.NODE_ENV === 'production' ? snapshotRevision() : undefined

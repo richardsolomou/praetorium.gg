@@ -2,8 +2,7 @@ import { readVsDataRelease } from '../src/server/vsDataSummaries'
 import { catalogueDataDirectory } from './lib/catalogueFiles'
 import { terrainLosses } from './lib/terrainLosses'
 
-// The guard on a VS Data pin that merges with no reviewer: the catalogue snapshot (`catalogue.yml`) publishes nothing,
-// and the browser-test build (`ci-browser-build.yml`) fails, when the release lost terrain.
+// A VS Data pin can merge with no reviewer, so a release that lost terrain fails the snapshot and the browser-test build here.
 const release = readVsDataRelease(catalogueDataDirectory())
 if (!release) throw new Error('the catalogue holds no VS Data release for the current rules')
 const layouts = release.terrain.filter((record) => record.kind === 'terrain-layout').length

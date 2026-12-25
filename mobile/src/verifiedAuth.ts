@@ -14,13 +14,12 @@ const ACTIONS = new Set(['link', 'sign-in'])
 /** iOS answers an authentication session on an https address only from 17.4; before it, only on a custom scheme. */
 const IOS_HTTPS_CALLBACK = [17, 4]
 
-/** What the page asks a verified shell for. The shell makes the PKCE pair itself, so the page never sees the verifier. */
+/** The shell makes the PKCE pair itself, so the page never sees the verifier. */
 export type VerifiedAuthRequest = Pick<NativeAuthRequest, 'action' | 'provider' | 'next' | 'requestSignUp'>
 
-/** What a verified start hands the shell: the provider's address, and the exchange that alone collects its answer. */
+/** The exchange (`id`, `token`) alone collects the provider's answer. */
 export type VerifiedAuthStart = { url: string; id: string; token: string; challenge: string; verifier: string }
 
-/** The device's half of a verified start: App Attest on iOS, Play Integrity on Android, and SHA-256. */
 export type VerifiedAuthDevice = {
   platform: NativeAuthPlatform
   randomBytes(count: number): Uint8Array
@@ -39,7 +38,7 @@ export type VerifiedAuthDevice = {
   }
 }
 
-/** A start that stopped for a known reason; the integrity module's own errors pass through as they are. */
+/** The integrity module's own errors pass through as they are. */
 export class VerifiedAuthFailed extends Error {
   constructor(
     readonly reason: Extract<NativeAuthEnding, 'app_refused' | 'app_check_unavailable' | 'app_check_failed' | 'network'>,
@@ -75,28 +74,22 @@ export function parseVerifiedAuthRequest(message: string): VerifiedAuthRequest |
   }
 }
 
-/** Whether this iOS version can receive the authentication session's answer on the https return address. */
-export function iosHasHttpsCallback(version: string | number) {
+function iosHasHttpsCallback(version: string | number) {
   const [major = 0, minor = 0] = String(version).split('.').map(Number)
   return major > IOS_HTTPS_CALLBACK[0]! || (major === IOS_HTTPS_CALLBACK[0] && minor >= IOS_HTTPS_CALLBACK[1]!)
 }
 
-/** The capability this shell tells the page: whether it can prove its starts and receive the verified return. */
 export function verifiedAuthCapability(device: { platform: string; version: string | number; appAttest: boolean; authTab: boolean }) {
   const verified =
     device.platform === 'ios' ? device.appAttest && iosHasHttpsCallback(device.version) : device.platform === 'android' && device.authTab
   return verified ? 'verified-auth' : 'verified-auth-unsupported'
 }
 
-/** The address the provider sends the browser back to, which only this app receives. */
 export function verifiedReturnUrl() {
   return new URL(NATIVE_AUTH_RETURN_PATH, APP_URL)
 }
 
-/**
- * Reads the address the browser returned on: success with the code collecting the exchange also takes, the server's
- * refusal, or not the return address at all.
- */
+/** Null when it is not the return address at all. */
 export function parseVerifiedReturn(value: string): { kind: 'success'; code: string } | { kind: 'error' } | null {
   try {
     const url = new URL(value)
@@ -109,7 +102,7 @@ export function parseVerifiedReturn(value: string): { kind: 'success'; code: str
   }
 }
 
-/** The exchange the shell's WebView collects once the return arrives, in the shape the custom-scheme flow delivers. */
+/** The same shape as the custom-scheme flow delivers. */
 export function verifiedAuthCallback(
   request: VerifiedAuthRequest,
   start: VerifiedAuthStart,
@@ -138,7 +131,7 @@ function hex(bytes: Uint8Array) {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
-/** Posts to a verified endpoint; a request that gets no answer is the network's failure, never the server's refusal. */
+/** A request that gets no answer is the network's failure, never the server's refusal. */
 async function ask<T>(device: VerifiedAuthDevice, step: 'nonce' | 'key' | 'start', body: Record<string, unknown>): Promise<T> {
   const response = await device.post(`/api/auth/native-auth-token/verified/${step}`, body).catch((cause: unknown) => {
     throw new VerifiedAuthFailed('network', `Verified sign-in got no answer (${step})`, { cause })
@@ -153,7 +146,6 @@ async function ask<T>(device: VerifiedAuthDevice, step: 'nonce' | 'key' | 'start
 const nonce = (device: VerifiedAuthDevice, purpose?: 'key') =>
   ask<{ nonce: string; cloudProjectNumber?: string }>(device, 'nonce', { platform: device.platform, ...(purpose ? { purpose } : {}) })
 
-/** The App Attest key this app proves its starts with, registering a new one with the server when it has none. */
 async function appAttestKey(device: VerifiedAuthDevice, appAttest: NonNullable<VerifiedAuthDevice['appAttest']>) {
   const stored = await appAttest.storedKey()
   if (stored) return stored
@@ -167,10 +159,7 @@ async function appAttestKey(device: VerifiedAuthDevice, appAttest: NonNullable<V
 
 let preparedCloudProject: string | null = null
 
-/**
- * A Play Integrity token for `requestHash`, preparing the provider once per process. Google expires a prepared provider,
- * so when one this process prepared earlier fails, it is prepared again and asked once more.
- */
+/** Google expires a prepared provider, so one prepared earlier that fails is prepared again and asked once more. */
 async function playIntegrityToken(playIntegrity: NonNullable<VerifiedAuthDevice['playIntegrity']>, project: string, requestHash: string) {
   const prepare = async () => {
     preparedCloudProject = null
@@ -202,8 +191,8 @@ async function startOnce(request: VerifiedAuthRequest, device: VerifiedAuthDevic
   let proof: Record<string, string>
   if (device.platform === 'ios') {
     if (!device.appAttest || !keyId) throw new VerifiedAuthFailed('app_refused', 'App Attest is unavailable')
-    // A reinstall keeps the stored key id but empties the Secure Enclave, so a key App Attest calls invalid counts as
-    // refused. Any other failure, such as a passing system one, keeps the key for the next try.
+    // A reinstall keeps the stored key id but empties the Secure Enclave, so only an invalid key counts as refused and
+    // any other failure keeps it.
     const assertion = await device.appAttest.generateAssertion(keyId, clientData).catch((error: unknown) => {
       if ((error as { code?: unknown } | null)?.code === 'ERR_APP_INTEGRITY_INVALID_KEY') {
         throw new VerifiedAuthFailed('app_refused', 'App Attest no longer holds its key')
@@ -222,9 +211,8 @@ async function startOnce(request: VerifiedAuthRequest, device: VerifiedAuthDevic
 }
 
 /**
- * Proves a provider start to the server and returns the provider's address. When a stored App Attest key fails, refused
- * by the server, which forgets it if its counter or record is lost, or gone from the Secure Enclave after a reinstall, the
- * shell drops the key and proves the start once more with a fresh one.
+ * A stored App Attest key can be refused by the server or gone after a reinstall, so the shell drops it and tries once
+ * more with a fresh one.
  */
 export async function startVerifiedAuth(request: VerifiedAuthRequest, device: VerifiedAuthDevice) {
   const hadKey = device.platform === 'ios' && Boolean(await device.appAttest?.storedKey())
@@ -237,7 +225,6 @@ export async function startVerifiedAuth(request: VerifiedAuthRequest, device: Ve
   }
 }
 
-/** Resets the Play Integrity provider this process prepared, for tests. */
 export function resetPreparedPlayIntegrity() {
   preparedCloudProject = null
 }

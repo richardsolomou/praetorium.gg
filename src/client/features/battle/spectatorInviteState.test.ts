@@ -9,32 +9,16 @@ const progress = (...completedTasks: OnboardingProgress['completedTasks']): Onbo
 const account = { id: 'viewer' }
 
 describe('spectator invite offer', () => {
-  it('invites a signed-out viewer to build an army', () => {
-    expect(spectatorInviteOffer({ seated: false, me: null, progress: undefined })).toBe('roster')
-  })
-
-  it('leaves a seated player to their battle', () => {
-    expect(spectatorInviteOffer({ seated: true, me: null, progress: undefined })).toBeNull()
-  })
-
-  it('waits for the account to load', () => {
-    expect(spectatorInviteOffer({ seated: false, me: undefined, progress: undefined })).toBeNull()
-  })
-
-  it('waits for a signed-in viewer’s progress to load', () => {
-    expect(spectatorInviteOffer({ seated: false, me: account, progress: undefined })).toBeNull()
-  })
-
-  it('invites an account without a roster to build an army', () => {
-    expect(spectatorInviteOffer({ seated: false, me: account, progress: progress() })).toBe('roster')
-  })
-
-  it('invites an account with a roster to start a battle', () => {
-    expect(spectatorInviteOffer({ seated: false, me: account, progress: progress('roster') })).toBe('battle')
-  })
-
-  it('leaves an account that has played a battle to watch', () => {
-    expect(spectatorInviteOffer({ seated: false, me: account, progress: progress('roster', 'battle') })).toBeNull()
+  it.each([
+    { viewer: 'a signed-out viewer', seated: false, me: null, done: undefined, offer: 'roster' },
+    { viewer: 'a seated player', seated: true, me: null, done: undefined, offer: null },
+    { viewer: 'a viewer whose account is loading', seated: false, me: undefined, done: undefined, offer: null },
+    { viewer: 'a signed-in viewer whose progress is loading', seated: false, me: account, done: undefined, offer: null },
+    { viewer: 'an account without a roster', seated: false, me: account, done: progress(), offer: 'roster' },
+    { viewer: 'an account with a roster', seated: false, me: account, done: progress('roster'), offer: 'battle' },
+    { viewer: 'an account that has played a battle', seated: false, me: account, done: progress('roster', 'battle'), offer: null },
+  ])('offers $viewer: $offer', ({ seated, me, done, offer }) => {
+    expect(spectatorInviteOffer({ seated, me, progress: done })).toBe(offer)
   })
 })
 

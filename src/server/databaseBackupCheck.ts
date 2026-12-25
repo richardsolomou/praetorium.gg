@@ -6,13 +6,12 @@ import { privateR2Client } from './r2Client.ts'
 const staleAfterHours = 13
 const hour = 60 * 60 * 1000
 
-/** When Dokploy took a dump, from the key it names it by: `<service>/backups/praetorium-2026-12-03T12-00-00-000Z.sql.gz`. */
+/** Dokploy names a dump `<service>/backups/praetorium-2026-12-03T12-00-00-000Z.sql.gz`. */
 export function databaseBackupTime(key: string) {
   const match = /\/backups\/praetorium-(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z\.sql\.gz$/.exec(key)
   return match ? Date.parse(`${match[1]}T${match[2]}:${match[3]}:${match[4]}.${match[5]}Z`) : null
 }
 
-/** Every key under `prefix` in the private bucket, through as many listing pages as it takes. */
 async function privateKeys(environment: NodeJS.ProcessEnv, prefix: string) {
   const r2 = privateR2Client(environment)
   if (!r2) throw new Error('R2 backup credentials are required')

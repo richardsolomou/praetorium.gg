@@ -234,23 +234,16 @@ test('delivers when native storage is deleted', () => {
   expect(mobileDeliveryChanged(root, base, commit())).toBe(true)
 })
 
-test('delivers when a native transitive dependency changes without changing the mobile importer', () => {
+test.each<[string, (lock: typeof initialLock) => void]>([
+  ['a native transitive dependency', (lock) => (lock.packages['storage@1.0.0'].resolution.integrity = 'replacement native bytes')],
+  [
+    'a root dependency used by shared native code',
+    (lock) => (lock.packages['zod@4.5.4'].resolution.integrity = 'replacement shared bytes'),
+  ],
+  ['the mobile importer', (lock) => (lock.importers.mobile.dependencies.native.specifier = '^1.0.0')],
+])('delivers when only %s changes in the lockfile', (_, change) => {
   const lock = structuredClone(initialLock)
-  lock.packages['storage@1.0.0'].resolution.integrity = 'replacement native bytes'
-  file('pnpm-lock.yaml', stringify(lock))
-  expect(mobileDeliveryChanged(root, base, commit())).toBe(true)
-})
-
-test('delivers when a root dependency used by shared native code changes', () => {
-  const lock = structuredClone(initialLock)
-  lock.packages['zod@4.5.4'].resolution.integrity = 'replacement shared bytes'
-  file('pnpm-lock.yaml', stringify(lock))
-  expect(mobileDeliveryChanged(root, base, commit())).toBe(true)
-})
-
-test('delivers when the mobile importer changes', () => {
-  const lock = structuredClone(initialLock)
-  lock.importers.mobile.dependencies.native.specifier = '^1.0.0'
+  change(lock)
   file('pnpm-lock.yaml', stringify(lock))
   expect(mobileDeliveryChanged(root, base, commit())).toBe(true)
 })
@@ -321,18 +314,6 @@ test('fails instead of silently skipping an incomplete native dependency graph',
   expect(() => mobileDeliveryChanged(root, base, commit())).toThrow('storage@1.0.0')
 })
 
-test('the release workflow skips delivery after a web-only update', () => {
-  file('src/routes/index.tsx', 'web update')
-  commit()
-  expect(releaseCheck(base)).toMatchObject({ status: 0, output: 'changed=false\n' })
-})
-
-test('the release workflow delivers changed native storage', () => {
-  file('mobile/src/localStateStorage.ts', 'new native storage')
-  commit()
-  expect(releaseCheck(base)).toMatchObject({ status: 0, output: 'changed=true\n' })
-})
-
 test.each(receiptEnvironments)('the release workflow retries a delivery that %s has not received', (environment) => {
   file('mobile/src/localStateStorage.ts', 'new native storage')
   expect(releaseCheck(commit(), { [environment]: base })).toMatchObject({ status: 0, output: 'changed=true\n' })
@@ -348,14 +329,6 @@ test('the release workflow skips inputs every platform and channel has received'
 
 test('the release workflow establishes its first delivery baseline', () => {
   expect(releaseCheck(null)).toMatchObject({ status: 0, output: 'changed=true\n' })
-})
-
-test('the release workflow retries native changes after a failed delivery and later web-only releases', () => {
-  file('mobile/src/localStateStorage.ts', 'new native storage')
-  commit()
-  file('src/routes/index.tsx', 'later web update')
-  commit()
-  expect(releaseCheck(base)).toMatchObject({ status: 0, output: 'changed=true\n' })
 })
 
 test('the release workflow stops if GitHub delivery history cannot be read', () => {

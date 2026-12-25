@@ -3,7 +3,6 @@ import type { SealedEventAdmission, SealedEventVisibility } from '../../core/sea
 import { z } from 'zod'
 import { forwarding, profileOf, type RepositoryBase } from './area'
 
-/** Groups, their members and their leagues. */
 export function withGroups<B extends RepositoryBase>(Base: B) {
   return class GroupRepository extends forwarding(['groupNames', 'claimLeagueDeadlineReminders', 'claimCompleteLeagues'])(Base) {
     createGroup(input: {

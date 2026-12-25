@@ -21,7 +21,6 @@ type Props = {
   send: SendCommand
   pending: boolean
   allowedIds?: string[]
-  /** The two dispositions these layouts are for, named the way the pack names them. */
   matchup?: string
   /** This table may play without a battlefield, so a cleared one stays cleared instead of the only layout coming back. */
   optional?: boolean
@@ -73,7 +72,6 @@ export function Battlefield({ view, send, pending, allowedIds, matchup, optional
   return (
     <section>
       <div className="flex flex-wrap items-start justify-between gap-3">
-        {/* Named like the panel above it, so the two questions the step asks look alike. */}
         <div className="min-w-0">
           <p className="text-sm font-medium text-dim">
             {kotc ? 'King of the Colosseum battlefields' : matchup ? `Layouts for ${matchup}` : 'Deployment and terrain layout'}
@@ -115,8 +113,8 @@ export function Battlefield({ view, send, pending, allowedIds, matchup, optional
       ) : !options.length ? (
         <p className="mt-3 text-sm text-dim">No combined battlefield layouts match these armies and mission.</p>
       ) : (
-        // A phone swipes between the layouts rather than scrolling past three full boards. Each matchup gets its own row,
-        // so the square Colosseums don't stretch to the height of the portrait Combat Patrol boards.
+        // Each matchup gets its own row, so the square Colosseums don't stretch to the height of the
+        // portrait Combat Patrol boards.
         [...groupBy(options, (option) => option.terrain.matchupId).values()].map((row) => (
           <div
             key={row[0]!.terrain.matchupId}
@@ -135,11 +133,8 @@ export function Battlefield({ view, send, pending, allowedIds, matchup, optional
                   key={terrain.id}
                   className={`flex h-full flex-col border bg-panel p-3 transition-colors max-sm:w-4/5 max-sm:shrink-0 max-sm:snap-start ${singleColosseum ? 'w-full max-w-md border-edge' : selected ? CHOSEN : 'border-edge hover:border-info'}`}
                 >
-                  {/*
-                   * The board opens the board, the way the mission pack pages do it. A third of a
-                   * column cannot hold the measurements the exact geometry carries, so this draws
-                   * the plain one and a press enlarges it.
-                   */}
+                  {/* A third of a column cannot hold the exact geometry's measurements, so this draws the
+                      plain board and a press enlarges it. */}
                   <button
                     type="button"
                     className="group flex w-full flex-1 flex-col text-left focus-visible:ring-2 focus-visible:ring-info focus-visible:outline-none"
@@ -236,9 +231,8 @@ function BattlefieldDialog({
 }
 
 /**
- * The layout a battle in setup chose, when the layout now pairs with another deployment than the one the battle recorded,
- * as after a published layout revision. Beginning checks the pair, so the table chooses the layout again; an organizer's
- * battlefield is theirs to set.
+ * A published layout revision can pair the chosen layout with another deployment than the battle recorded,
+ * and beginning checks the pair, so the table chooses again; an organizer's battlefield is theirs to set.
  */
 export function useUpdatedBattlefield(view: BattleView) {
   const { data: references } = useQuery(terrainReferencesQuery(battleMatchupIds(view)))
@@ -247,7 +241,6 @@ export function useUpdatedBattlefield(view: BattleView) {
   return terrain?.deploymentId && !sameMissionId(terrain.deploymentId, view.deploymentId) ? terrain : null
 }
 
-/** The three layout cards at their final geometry, while the pack is still being read. */
 function LayoutsLoading() {
   return (
     <div className="mt-3 grid gap-3 sm:grid-cols-3" aria-label="Loading battlefield layouts">

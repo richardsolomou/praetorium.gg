@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 
-/** A section's rubric with its count beside it: `detail` replaces the count readout at the right; `action` puts a control at the right. */
+/** `detail` replaces the count readout at the right. */
 export function SectionHeading({
   title,
   count,

@@ -1,6 +1,6 @@
 import { add } from './builder.harness'
 import { waitForOfflineApp } from './offline'
-import { expect, test } from './test'
+import { expect, test, type Page } from './test'
 import {
   createRoster,
   signUp,
@@ -16,6 +16,7 @@ import {
 import { battleLog, productOperator, savedWork, lastPathSegment, expectWorkSynced } from './storage'
 import { chooseCombatUnit } from './combat'
 import type { LocalState } from '../src/contracts/localState'
+import type { ProductOperator } from '../src/server/productOperator'
 
 // These tests sync while the offline download runs, so it starts after the pause a player's page takes.
 test.use({ actionTimeout: 15_000 })
@@ -91,6 +92,15 @@ test('a roster still waiting to sync opens in a new tab and a missing one shows 
   await expect(tab.getByRole('heading', { name: 'No such roster' })).toBeVisible()
 })
 
+/** Offline play refuses to continue from a saved history older than the screen, so it must catch up first; returns its length. */
+async function savedBattleCaughtUp(page: Page, operator: ProductOperator, token: string) {
+  const served = (await operator.battleByToken(token))!.log.length
+  await expect
+    .poll(async () => ((await savedWork(page))?.documents[`battle:${token}`]?.data as { log: unknown[] } | undefined)?.log.length)
+    .toBe(served)
+  return served
+}
+
 test('an offline practice battle and its commands survive reopening and sync together', async ({ page, context }) => {
   test.setTimeout(240_000)
   const { id: rosterId, userId, operator } = await savedArmy(page, 'Offline battle', { name: 'Flight army' })
@@ -101,11 +111,7 @@ test('an offline practice battle and its commands survive reopening and sync tog
   const url = await practiceBattle(page, 'Flight army', { opponentRoster: 'Plain marines' })
   const token = lastPathSegment(url)
   await waitForOfflineApp(page)
-  // Offline play refuses to continue from a saved history older than the screen, so it must catch up first.
-  const served = (await operator.battleByToken(token))!.log.length
-  await expect
-    .poll(async () => ((await savedWork(page))?.documents[`battle:${token}`]?.data as { log: unknown[] } | undefined)?.log.length)
-    .toBe(served)
+  const served = await savedBattleCaughtUp(page, operator, token)
   await context.setOffline(true)
   await startBattle(page)
   await advance(page)
@@ -144,11 +150,7 @@ test('a battle conflict awaiting review does not stop connected play', async ({ 
   await startBattle(page)
   await waitForOfflineApp(page)
   const otherDevice = await battleLog(page)
-  // Offline play refuses to continue from a saved history older than the screen, so it must catch up first.
-  const served = (await operator.battleByToken(token))!.log.length
-  await expect
-    .poll(async () => ((await savedWork(page))?.documents[`battle:${token}`]?.data as { log: unknown[] } | undefined)?.log.length)
-    .toBe(served)
+  await savedBattleCaughtUp(page, operator, token)
   await context.setOffline(true)
   await advance(page)
   await expect

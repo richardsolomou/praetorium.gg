@@ -78,10 +78,7 @@ function tryInstall(outDir: string, archive: Uint8Array, origin: string) {
   }
 }
 
-/**
- * Writes the offline reference into `outDir` from the first of: this machine's cache, the shared
- * store, a fresh build. Building it compiles every faction's reference and costs well over a minute.
- */
+/** Building it compiles every faction's reference and costs well over a minute. */
 export async function prepareReferenceBundle(
   outDir: string,
   key: string,

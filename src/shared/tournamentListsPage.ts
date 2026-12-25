@@ -21,7 +21,7 @@ import type { factionIndexFor } from './factionReferences'
 
 type Faction = ReturnType<typeof factionIndexFor>['factions'][number]
 
-/** What the Tournament lists tab reads of a published list. The server's own also holds its units' loadouts, which are never sent. */
+/** The server's own lists also hold their units' loadouts, which are never sent. */
 export type TournamentList = {
   id: string
   name: string
@@ -51,18 +51,17 @@ const readings = new WeakMap<readonly TournamentList[], Map<string, ReturnType<t
 const openings = new WeakMap<readonly TournamentList[], Map<string, TournamentListsPage>>()
 const NO_LISTS: readonly TournamentList[] = []
 
-/** What the filters, the search and the choices read of each list. */
 function readLists(lists: readonly TournamentList[], factions: readonly Faction[]) {
   const factionById = byId(factions)
   const families = factionFamilies(factions)
   const slugOfFamily = new Map(families.map(({ family, slug }) => [family, slug]))
-  // Faction choices are slugs of any rules version; a list carries every slug of its faction family.
+  // Faction choices are slugs of any rules version; a list carries every slug of its faction
+  // family.
   const slugsOfFamily = groupBy(factions, (faction) => editionFamilyId(faction.id))
-  // Which factions offer each Detachment, so one shared by several chapters is read among all of theirs.
+  // A Detachment several chapters share is read among all of theirs.
   const offeredBy = new Map<string, Set<string>>()
   for (const { slug, detachments } of families)
     for (const { name } of detachments) offeredBy.set(routeSlug(name), (offeredBy.get(routeSlug(name)) ?? new Set()).add(slug))
-  // Whose lists take each unit.
   const fieldedBy = new Map<string, Set<string>>()
   const read = lists.map((list) => {
     const family = listFamilyId(list)
@@ -105,7 +104,7 @@ type Tally = {
 }
 export type TournamentListsPage = {
   lists: ReturnType<typeof shownList>[] | null
-  /** The list the next page starts after, or null on the last. */
+  /** Null on the last page. */
   next: string | null
   checking: boolean
   total?: number
@@ -122,16 +121,14 @@ export type TournamentListsPage = {
   lines?: Tally
 }
 
-/** What a row shows of a list, without the units only the filters read. */
 function shownList({ datasheets: _datasheets, ...list }: TournamentList) {
   const { fielded: _fielded, ...shown } = list as typeof list & { fielded?: unknown }
   return shown
 }
 
 /**
- * One page of the Tournament lists tab, newest event first, as the server sends it and as a device that holds the lists
- * works it out itself. The first also says how many lists match, what each filter
- * choice would show and the choices themselves, counted over every list; `lists` is null before any has been checked.
+ * The server sends this, and a device that holds the lists works it out itself; only the first page
+ * carries the counts and choices, and `lists` is null before any has been checked.
  */
 export function tournamentListsPage(
   served: { lists: readonly TournamentList[] | null; checking: boolean },
@@ -139,7 +136,8 @@ export function tournamentListsPage(
   asked: TournamentListsAsked,
   now: number,
 ): TournamentListsPage {
-  // Most readers open the tab with nothing chosen, and counting every list takes tens of milliseconds.
+  // Most readers open the tab with nothing chosen, and counting every list takes tens of
+  // milliseconds.
   return served.lists && Object.values(asked).every((value) => value == null)
     ? cachedIn(openings, served.lists, `${index?.revision} ${served.checking}`, () => readPage(served, index, asked, now))
     : readPage(served, index, asked, now)
@@ -159,7 +157,8 @@ function readPage(
   // The period and search narrow what every count counts; the filters each count beside the others.
   const searched = read.filter((entry) => withinPeriod(entry.playedAt, bounds) && (!query || entry.text.includes(query)))
   const shown = searched.filter(({ facts }) => winningListMatches(facts, filters))
-  // An import can drop the list a page starts after; the pages then start over, and the reader skips those it holds.
+  // An import can drop the list a page starts after; the pages then start over, and the reader
+  // skips those it holds.
   const start = after ? shown.findIndex(({ list }) => list.id === after) + 1 : 0
   const sent = shown.slice(start, start + ROSTER_DISCOVERY_PAGE_SIZE).map(({ list }) => shownList(list))
   const page = {
@@ -172,11 +171,12 @@ function readPage(
   const countedUnder = (under: WinningFilters): Tally => ({
     counts: winningListCounts(countable, under),
     totals: winningListTotals(countable, under),
-    // Read only while no faction or Detachment is chosen, when a Detachment's share is of its own factions' lists.
+    // Read only while no faction or Detachment is chosen, when a Detachment's share is of its own
+    // factions' lists.
     offering: asked.faction?.in.length || facetActive(under.detachment) ? undefined : listsOffering(countable, under, offeredBy),
   })
   const lines = narrowing(filters)
-  // The choices follow the factions chosen, so they are what those lists take, once each, and an ID a link chose.
+  // The choices are what the chosen factions' lists take, and an ID a link chose.
   const offered = read.filter(({ facts }) => facetMatches(filters.faction, facts.faction))
   const chosenUnits = new Set([...(asked.unit?.in ?? []), ...(asked.unit?.out ?? [])])
   const units = new Map(
@@ -197,7 +197,8 @@ function readPage(
       detachments: [...detachments].map(([slug, name]) => [slug, name, [...(offeredBy.get(slug) ?? [])]]),
       units: [...units].map(([id, name]) => [id, name, [...(fieldedBy.get(id) ?? [])]]),
     },
-    // Counted once every list is checked and the factions are in, so a list still arriving never makes a choice nought.
+    // Counted once every list is checked and the factions are in, so a list still arriving never
+    // makes a choice nought.
     ...(lists && !checking && index ? { tally: countedUnder(filters), lines: lines === filters ? undefined : countedUnder(lines) } : {}),
   }
 }

@@ -25,12 +25,10 @@ type FriendSealedEventRoster = {
   ownerColour?: string | null
 }
 
-/** A friend's sealed list as the simulator links to it. */
 export const friendSealedEventSource = ({ sealedEventToken: token, eventToken, userId }: FriendSealedEventRoster) => ({
   sealedEvent: { token, eventToken, userId },
 })
 
-/** A friend's sealed list named by list, player and tournament. */
 export const friendSealedEventLabel = (entry: FriendSealedEventRoster) =>
   [entry.rosterName || 'Sealed roster', entry.ownerName, entry.sealedEventName].join(' · ')
 
@@ -43,10 +41,7 @@ type KnownRosters = {
   people: readonly ({ id: string } & RosterOwner)[]
 }
 
-/**
- * Whose roster a simulator side comes from: the player's own, a friend's listed or lent roster, a friend's sealed list,
- * whether or not its event is still on, or the player's own or a friend's list in a battle. A roster opened by someone else's link is unknown.
- */
+/** A roster opened by someone else's link is unknown. */
 export function rosterOwner(source: SimulatorRosterSource | undefined, known: KnownRosters): RosterOwner | undefined {
   if (!source) return undefined
   if ('sealedEvent' in source || 'battle' in source) {
@@ -59,12 +54,7 @@ export function rosterOwner(source: SimulatorRosterSource | undefined, known: Kn
   return known.friends.find(({ roster }) => roster.id === source.id)?.owner
 }
 
-/**
- * The rosters a simulator offers to pick from: the player's own, including archived ones,
- * the newest page of friends' public rosters as the roster library's Friends tab lists
- * them, rosters friends have lent the player, and friends' revealed sealed lists from events still on. Combat Patrols are
- * left out, as their units have no datasheet to calculate from.
- */
+/** Combat Patrols are left out, as their units have no datasheet to calculate from. */
 export function useSimulatorRosters(enabled = true) {
   const me = useQuery({ ...meQuery(), enabled })
   const signedIn = enabled && Boolean(me.data)
@@ -79,7 +69,6 @@ export function useSimulatorRosters(enabled = true) {
   return { me, saved, friendRosters, lentRosters, sealedEventRosters: sealedEvents.data ?? [] }
 }
 
-/** `rosterOwner` over the simulator's roster picker reads and the player's friends. */
 export function useRosterOwners() {
   const { me, saved, friendRosters, lentRosters } = useSimulatorRosters()
   const people = useQuery({ ...friendshipsQuery(), enabled: Boolean(me.data) })
@@ -92,7 +81,6 @@ export function useRosterOwners() {
   return (source: SimulatorRosterSource | undefined) => rosterOwner(source, known)
 }
 
-/** Players' faces side by side, overlapping when there is more than one, as a pair's are. */
 export function OwnerAvatars({ owners }: { owners: readonly RosterOwner[] }) {
   return (
     <span aria-hidden className="flex shrink-0 -space-x-1.5">
@@ -103,7 +91,6 @@ export function OwnerAvatars({ owners }: { owners: readonly RosterOwner[] }) {
   )
 }
 
-/** A player's face and name, for whoever a roster belongs to. */
 export function OwnerName({ owner, className = '' }: { owner: RosterOwner; className?: string }) {
   return (
     <span className={`inline-flex min-w-0 items-center gap-1.5 ${className}`}>

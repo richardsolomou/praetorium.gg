@@ -46,11 +46,18 @@ const history = (phases: number) => {
     ...phasesPlayed,
   )
 }
-const finalScore: Command = {
-  kind: 'score-settlement',
+const finalClaim = (claims: number[], delta: number, entry = delta) => ({
+  kind: 'score-settlement' as const,
   playerId: BOB,
-  scores: [{ category: 'primary', delta: 10, final: { claims: [0, 1], delta: 10 } }],
+  scores: [{ category: 'primary' as const, delta: entry, final: { claims, delta } }],
+})
+const finalScore = finalClaim([0, 1], 10)
+const secondSideFinalTurn = (finalAwards = awards) => {
+  const state = reduceBattle(PLAYERS, history(59))
+  state.players[1]!.primaryCard!.awards = finalAwards
+  return state
 }
+const refusalCode = (...args: Parameters<typeof commandRefusal>) => commandRefusal(...args)?.code ?? null
 
 it('does not offer final awards when the first side ends its fifth turn', () => {
   const state = reduceBattle(PLAYERS, history(53))
@@ -85,7 +92,7 @@ it('offers a late drawn secondary with a final-round fallback to the second side
 })
 
 it('refuses a final award before both final turns have ended', () => {
-  expect(commandRefusal(reduceBattle(PLAYERS, history(53)), ALICE, { ...finalScore, playerId: ALICE })?.code).toBe('invalid-settlement')
+  expect(refusalCode(reduceBattle(PLAYERS, history(53)), ALICE, { ...finalScore, playerId: ALICE })).toBe('invalid-settlement')
 })
 
 it('accepts a final award for the second side at its final end phase', () => {
@@ -101,19 +108,12 @@ it.each([
   { claims: [0, 0], delta: 10 },
   { claims: [0, 1.5], delta: 10 },
   { claims: [0, 101], delta: 10 },
-])('refuses an unsupported final claim %j', (final) => {
-  expect(
-    commandRefusal(reduceBattle(PLAYERS, history(59)), ALICE, { ...finalScore, scores: [{ category: 'primary', delta: 11, final }] })?.code,
-  ).toBe('invalid-settlement')
+])('refuses an unsupported final claim %j', ({ claims, delta }) => {
+  expect(refusalCode(secondSideFinalTurn(), ALICE, finalClaim(claims, delta, 11))).toBe('invalid-settlement')
 })
 
 it('refuses a final portion larger than the primary entry', () => {
-  expect(
-    commandRefusal(reduceBattle(PLAYERS, history(59)), ALICE, {
-      ...finalScore,
-      scores: [{ category: 'primary', delta: 5, final: { claims: [0, 1], delta: 10 } }],
-    })?.code,
-  ).toBe('invalid-settlement')
+  expect(refusalCode(secondSideFinalTurn(), ALICE, finalClaim([0, 1], 10, 5))).toBe('invalid-settlement')
 })
 
 it('does not treat an outstanding prior-turn settlement as final scoring', () => {
@@ -125,41 +125,28 @@ it('does not treat an outstanding prior-turn settlement as final scoring', () =>
     command: { kind: 'advance' } as const,
   }))
   const state = reduceBattle(PLAYERS, [...before, ...skipped])
-  expect(commandRefusal(state, ALICE, finalScore)?.code).toBe('invalid-settlement')
+  expect(refusalCode(state, ALICE, finalScore)).toBe('invalid-settlement')
 })
 
-it('permits a supported counted final claim only up to its source ceiling', () => {
-  const state = reduceBattle(PLAYERS, history(59))
-  state.players[1]!.primaryCard!.awards = [{ ...awards[1]!, vp: 2, per: 'each', max: 5 }]
-  expect(
-    commandRefusal(state, ALICE, { ...finalScore, scores: [{ category: 'primary', delta: 5, final: { claims: [3], delta: 5 } }] }),
-  ).toBeNull()
-})
-
-it('refuses an amount beyond a counted final award source ceiling', () => {
-  const state = reduceBattle(PLAYERS, history(59))
-  state.players[1]!.primaryCard!.awards = [{ ...awards[1]!, vp: 2, per: 'each', max: 5 }]
-  expect(
-    commandRefusal(state, ALICE, { ...finalScore, scores: [{ category: 'primary', delta: 6, final: { claims: [3], delta: 6 } }] })?.code,
-  ).toBe('invalid-settlement')
+it.each([
+  ['permits a counted final claim up to its source ceiling', 5, null],
+  ['refuses a counted final claim beyond its source ceiling', 6, 'invalid-settlement'],
+])('%s', (_, delta, code) => {
+  expect(refusalCode(secondSideFinalTurn([{ ...awards[1]!, vp: 2, per: 'each', max: 5 }]), ALICE, finalClaim([3], delta))).toBe(code)
 })
 
 it('refuses two alternatives in the same final payout group', () => {
-  const state = reduceBattle(PLAYERS, history(59))
-  state.players[1]!.primaryCard!.awards = [
+  const state = secondSideFinalTurn([
     { ...awards[1]!, group: 'tier' },
     { ...awards[1]!, vp: 5, group: 'tier' },
-  ]
-  expect(
-    commandRefusal(state, ALICE, { ...finalScore, scores: [{ category: 'primary', delta: 15, final: { claims: [1, 1], delta: 15 } }] })
-      ?.code,
-  ).toBe('invalid-settlement')
+  ])
+  expect(refusalCode(state, ALICE, finalClaim([1, 1], 15))).toBe('invalid-settlement')
 })
 
 it('refuses a second final award after recording the first', () => {
   const before = history(59)
   const state = reduceBattle(PLAYERS, [...before, { seq: before.length + 1, by: ALICE, at: 100, command: finalScore }])
-  expect(commandRefusal(state, ALICE, finalScore)?.code).toBe('invalid-settlement')
+  expect(refusalCode(state, ALICE, finalScore)).toBe('invalid-settlement')
 })
 
 it('reopens final scoring when its atomic settlement is undone', () => {
@@ -187,7 +174,7 @@ it('accepts the first side final award after the second side passes', () => {
 })
 
 it('refuses the second side award during the first side final settlement', () => {
-  expect(commandRefusal(reduceBattle(PLAYERS, history(60)), BOB, finalScore)?.code).toBe('invalid-settlement')
+  expect(refusalCode(reduceBattle(PLAYERS, history(60)), BOB, finalScore)).toBe('invalid-settlement')
 })
 
 it.each([
@@ -196,9 +183,7 @@ it.each([
   { ...awards[1]!, trigger: { ...awards[1]!.trigger, roundMin: 6 } },
   { ...awards[1]!, trigger: { ...awards[1]!.trigger, playerTurn: 'opponent-turn' } },
 ])('refuses a final claim outside its exact eligibility %j', (award) => {
-  const state = reduceBattle(PLAYERS, history(59))
-  state.players[1]!.primaryCard!.awards = [awards[0]!, award]
-  expect(commandRefusal(state, ALICE, finalScore)?.code).toBe('invalid-settlement')
+  expect(refusalCode(secondSideFinalTurn([awards[0]!, award]), ALICE, finalScore)).toBe('invalid-settlement')
 })
 
 it('completes the battle when the final side chooses zero without creating a score', () => {

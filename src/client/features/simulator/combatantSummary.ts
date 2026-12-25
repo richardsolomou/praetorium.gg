@@ -2,10 +2,7 @@ import { attachedUnit } from '../../../core/attachedUnits'
 import type { FieldedPoints } from '../../../core/combatPoints'
 import type { Combatant } from './useCombatant'
 
-/**
- * What the list pays for each unit fielded together, the main one first, at the size it was fielded; null when any has
- * no points, so nothing is worked out from a price that is missing.
- */
+/** The main unit first; null when any has no points, so nothing is worked out from a price that is missing. */
 export function combatantPoints({ snapshot, sheets, price, pickIndex, battleUnit }: Combatant): FieldedPoints[] | null {
   if (!snapshot) return null
   const members = [

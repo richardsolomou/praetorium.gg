@@ -1,8 +1,7 @@
 name: Catalogue publish
 
-# Publishes the snapshot catalogue.yml built as an inactive candidate and pins it on the branch it was built for.
-# A workflow_run job runs main's copy of this file on main's ref, so it alone holds the main-only key that writes the
-# catalogue bucket, and none of the branch's code runs here. Publication only adds objects named by their own hashes.
+# Publishes the candidate snapshot catalogue.yml built and pins it on its branch. A workflow_run job runs main's copy of this
+# file, so it alone holds the key that writes the catalogue bucket, and none of the branch's code runs here.
 on:
   workflow_run:
     workflows: [Catalogue snapshot]

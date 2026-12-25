@@ -10,6 +10,7 @@ import type { CanonicalCatalogue } from '../contracts/catalogue'
 import { points, shelfOf } from './catalogue.fixtures'
 import type { ReferenceCorpus } from './referenceCorpus'
 import { ruleSummaryFinder } from './referenceSummaries'
+import { record } from '../core/vsRecord.fixtures'
 
 // The Grenadier Squad's real ID, since the units the builder fields natively are the shipped ones. Skyclaws get one no
 // rules version has, so only the copy's own mark leaves it out.
@@ -19,7 +20,6 @@ const GRENADIERS = 'astra-militarum.death-korps-grenadier-squad'
 const WULFEN = 'space-wolves.wulfen-copy'
 // A copy VS Data marks exact that MFM 1.7 held out of the picker until the choice parity enrolled it, by its real ID.
 const SERVITORS = 'grey-knights.servitors'
-const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
 // A Legends copy VS Data marks not exact, as the fixture marks Skyclaws and the Grenadier Squad.
 const legends = (name: string) => record(name, { faction: 'space-wolves', keywords: ['INFANTRY'], sizes: [5], legends: true, exact: false })
 const rosterOf = (unavailable: string[] = []) => ({

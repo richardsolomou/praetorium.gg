@@ -6,12 +6,8 @@ import { routeSlug } from './slug'
 import { compareText, joinKey } from './text'
 
 /**
- * What one army-data update changed, between the reference data two snapshots state.
- *
- * Detachments use their catalogue and entry ids. Datasheets can also keep identity
- * across a book replacement when their faction and name match unambiguously. Points
- * rows use their model count and printed conditions; enhancements use their exact
- * name inside the detachment that offers them.
+ * Records pair by catalogue and entry id, datasheets also by an unambiguous faction and name across a book replacement;
+ * points rows pair by model count and printed conditions, enhancements by exact name within their detachment.
  */
 
 type PointsRow = {
@@ -22,14 +18,13 @@ type PointsRow = {
   detachment: string | null
   /** The army keyword of another army the unit is taken into at this cost. */
   allied?: string
-  /** The models the row prices the unit as, where a size costs by its mix of models. */
+  /** Set where a size costs by its mix of models. */
   mix?: string
-  /** The copies of the datasheet a row prices, such as "Your 3rd + Unit Costs". */
+  /** The printed copy tier, such as "Your 3rd + Unit Costs". */
   copies?: string
 }
 type PricedOption = { name: string; points: number | null }
 
-/** The part of a compiled reference catalogue a change set is read from. */
 export type ChangeSource = {
   datasheets: readonly {
     catalogueId: string
@@ -51,15 +46,15 @@ export type ChangeSource = {
   }[]
 }
 
-/** Points as the source prints them; null is a row or a price the source does not state. */
+/** Null is a row or a price the source does not state. */
 type Points = string | null
 
 export type PointsRowChange = {
-  /** The model count, named only when the datasheet prints more than one row. */
+  /** Named only when the datasheet prints more than one row. */
   models: string | null
   /** The keyword, faction or detachment a row applies under, when the source prints one. */
   condition: string | null
-  /** The other army, Detachment or army the unit is taken into that the row applies in, which a list must meet for it. */
+  /** The other army, Detachment or army the unit is taken into, which a list must meet for the row. */
   faction?: string
   detachment?: string
   allied?: string
@@ -139,11 +134,7 @@ const KIND_ORDER: CatalogueChange['kind'][] = [
 const key = (...parts: readonly (string | null)[]) => JSON.stringify(parts)
 const pointsOf = (value: number | null): Points => (value === null ? null : String(value))
 
-/**
- * Records keyed by their identity, with every record whose identity another shares set
- * aside: two different records claiming one identity cannot be paired with anything.
- * Exact repeats are one record said twice and collapse.
- */
+/** Records whose identity a different record shares are dropped, as they cannot be paired; exact repeats collapse to one. */
 function byIdentity<T>(records: readonly T[], identity: (record: T) => string, same: (record: T) => string) {
   const grouped = groupBy(records, identity)
   const unique = new Map<string, T>()
@@ -155,7 +146,7 @@ function byIdentity<T>(records: readonly T[], identity: (record: T) => string, s
   return { unique, ambiguous }
 }
 
-/** Each identity's distinct prices on both sides, compared only where both state exactly one. */
+/** Compared only where both sides state exactly one price. */
 function pricedChanges<T>(
   before: readonly T[],
   after: readonly T[],
@@ -201,7 +192,7 @@ const rowsOf = (sheet: Datasheet): PointsRow[] =>
       ? []
       : [{ models: '', cost: String(sheet.points), keyword: null, faction: null, detachment: null }]
 
-/** A copy tier as a short label, "Your 1st To 2nd Units Cost" as "1st–2nd unit"; an unfamiliar one as printed. */
+/** "Your 1st To 2nd Units Cost" becomes "1st–2nd unit"; an unfamiliar tier stays as printed. */
 function copiesLabel(copies: string | undefined) {
   if (!copies) return null
   const tier = /^your (\d+(?:st|nd|rd|th))(?: to (\d+(?:st|nd|rd|th)))?\s*(\+)?\s*units? costs?$/i.exec(copies.trim())
@@ -323,10 +314,7 @@ function compared<T extends { catalogueId: string; faction: string; id: string; 
   return found
 }
 
-/**
- * Every name a side shows, keyed by where the changes page files it: a datasheet or a
- * detachment in its faction, and an enhancement or upgrade in its faction's detachment.
- */
+/** Keyed by where the changes page files each name. */
 function namesIn(source: ChangeSource) {
   const names = new Set<string>()
   for (const sheet of source.datasheets) names.add(key(sheet.catalogueId, 'datasheet', sheet.name))
@@ -338,7 +326,7 @@ function namesIn(source: ChangeSource) {
   return names
 }
 
-/** Whether a removal leaves its name behind, or an addition brings a name that was already there. */
+/** A name that stays on the other side is a re-keyed record, not a real removal or addition. */
 function stillNamed(catalogueId: string, change: CatalogueChange, before: ReadonlySet<string>, after: ReadonlySet<string>) {
   const removed = change.kind.endsWith('-removed')
   if (!removed && !change.kind.endsWith('-added')) return false
@@ -352,7 +340,7 @@ function stillNamed(catalogueId: string, change: CatalogueChange, before: Readon
 const changeName = (change: CatalogueChange) => ('detachment' in change ? `${change.detachment}\0${change.name}` : change.name)
 const changeId = (change: CatalogueChange) => ('detachmentId' in change ? change.detachmentId : change.id)
 
-/** Compare only sections present in both snapshots, suppress names that remain, and emit changes in deterministic order. */
+/** Compares only sections present in both snapshots, in a deterministic order. */
 export function catalogueChanges(before: ChangeSource, after: ChangeSource, limit = CATALOGUE_CHANGE_LIMIT): CatalogueChangeSet {
   const stated = <T>(left: readonly T[], right: readonly T[]) => left.length > 0 && right.length > 0
   const beforeNames = namesIn(before)
@@ -416,11 +404,10 @@ export function catalogueChanges(before: ChangeSource, after: ChangeSource, limi
 
 export const isEmptyChangeSet = (changes: CatalogueChangeSet) => !changes.factions.length && !changes.omitted
 
-/** What a saved list holds that a data update can change. */
 export type ListContents = {
   catalogueId: string
   detachmentIds: readonly string[]
-  /** The names of its Detachments, where it was priced, which a points row for one Detachment is matched by. */
+  /** Points rows for one Detachment are matched by these names, known only where the list was priced. */
   detachments?: readonly string[]
   datasheets: readonly { id: string; models: number | null }[]
   enhancements: readonly string[]
@@ -433,10 +420,9 @@ type ListChange = { recordedAt: number; catalogueId: string; faction: string; ch
 /** Being there stands in for a value, so leaving and coming back fold like any other change. */
 const PRESENT = '\0present'
 
-/** One value moving for one item: a points row, a price, or whether the thing exists at all. */
 type Fact = {
   item: string
-  /** The change the fact is reported under; a datasheet's rows share one. */
+  /** A datasheet's rows share one. */
   group: string
   row: Pick<PointsRowChange, 'models' | 'condition' | 'faction' | 'detachment' | 'allied'> | null
   from: Points
@@ -476,7 +462,7 @@ function factsOf(entry: ListChange): Fact[] {
   }
 }
 
-/** A folded group as the one change it adds up to, named as its newest update names it. */
+/** Named as its newest update names it. */
 function netChange(group: readonly Fact[]): ListChange {
   const latest = group.reduce((newest, fact) => (fact.entry.recordedAt > newest.entry.recordedAt ? fact : newest)).entry
   const { change } = latest
@@ -504,15 +490,8 @@ function netChange(group: readonly Fact[]): ListChange {
 }
 
 /**
- * What the data updates recorded since a list was last saved changed about the things it
- * holds, as one net change per item: from the value the oldest update found to the value
- * the newest left. An item that ends where it started drops out, a removal undone by a
- * later return included, and so does one that ends merely added, since a list holding it
- * held it all along. The banner on a list and the library's count both read this.
- *
- * A datasheet is matched by its entry id in any faction of the same edition, since a list can field allies; a
- * detachment, and the enhancements it offers, only in the list's own book. An enhancement's
- * name is compared the way pricing joins it to the rules source.
+ * One net change per item, dropping any that ends where it started or merely added; datasheets match in any faction of the
+ * edition, as a list can field allies, detachments and enhancements only in the list's own book.
  */
 export function changesTouching(
   list: ListContents,
@@ -539,8 +518,6 @@ export function changesTouching(
   const detachments = new Set(list.detachmentIds)
   const detachmentKey = (name: string) => joinKey(canonicalDetachmentName(name))
   const detachmentNames = list.detachments && new Set(list.detachments.map(detachmentKey))
-  // A row for another army, or one taking the unit into it, prices it only where the list is not its own book's; one for
-  // a Detachment only where the list holds it.
   const meetsCondition = (row: Fact['row'], catalogueId: string) => {
     if ((row?.faction || row?.allied) && editionFamilyId(catalogueId) === editionFamilyId(list.catalogueId)) return false
     if (!row?.detachment) return true

@@ -9,10 +9,7 @@ import type { LoadedCatalogue } from '../../src/shared/catalogueIndex'
 import { currentFactionIdsOf } from '../../src/shared/factionReferences'
 import { completeSteps } from '../../src/shared/steps'
 
-/**
- * Where the simulator reads catalogues, VS Data and reference units from a snapshot a script loaded, so a script
- * fields reference units without starting the server or reaching its database.
- */
+/** Lets a script field reference units without starting the server or reaching its database. */
 export function snapshotCombatSource(directory: string, catalogue: LoadedCatalogue, rules: LoadedRules | null) {
   const editions = catalogueEditionLoaders(
     directory,
@@ -26,7 +23,6 @@ export function snapshotCombatSource(directory: string, catalogue: LoadedCatalog
       () => rules,
     ),
   )
-  // The server reads these through its app, which needs a database; the snapshot holds the same files.
   const summaries = completeSteps(vsDataSummariesSteps(directory, canonical?.ruleDocuments ?? rules?.ruleDocuments ?? []))
   const catalogues: CombatCatalogues = {
     catalogueFor: async (id) => editions.catalogueFor(id),

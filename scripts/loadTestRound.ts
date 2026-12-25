@@ -17,14 +17,9 @@ import { type LocalServices, servicesEnvironment, startServices, stopServices } 
 import { PREVIEW_ACCOUNTS } from './seedPreview'
 
 /*
- * Times the end of a busy round against a throwaway Postgres: every table reports its result, then opens its battle's
- * rating changes, while every player reads the standings, all through one in-process service as one server would serve
- * them. It measures the service and Postgres, not page rendering; signed-out page loads queue behind
- * `publicPageLoad` first, so every reader here is signed in.
- *
- * `tournament` reports Swiss tables through `reportTableResult` and reads `sealedEventResults`; `league` finishes a group
- * league's fixtures and reads `groupStandings` and `groupLeague`. Rounds before the timed one are seeded finished, so the
- * reads fold a table's worth of history. Prints one JSON line per scenario and operation.
+ * Times the end of a busy round against a throwaway Postgres: every table reports, then opens its rating changes, while every
+ * player reads the standings, over earlier rounds seeded finished. It measures the service and Postgres, not page rendering;
+ * every reader is signed in, since signed-out loads queue behind `publicPageLoad`.
  */
 const { values } = parseArgs({
   options: {
@@ -82,7 +77,6 @@ function snapshot(playerIndex: number): Roster {
   }
 }
 
-/** A table's battle: finished in a seeded round, still under way in the timed one. */
 function battleTail(aId: string, bId: string, table: number, round: number): Command[] {
   return [
     { kind: 'begin-battle', firstPlayerId: aId },

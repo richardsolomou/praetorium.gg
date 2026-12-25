@@ -3,14 +3,10 @@ import { combatSurvivors, validCombatSurvivors } from './combatSurvivors'
 import { vsAbilityId, vsBuiltUnit } from './vsDataBuild'
 import { vsAbilityBearers } from './vsDataRoster'
 import { vsDataDefinitions } from './vsDataConstruction'
+import { record, releaseOf } from './vsRecord.fixtures'
 
-const record = (name: string, data: Record<string, unknown>) => ({ name, data })
-const definitions = vsDataDefinitions({
-  release: 'test',
-  rulesVersion: { edition: '11th', update: 'test' },
-  unavailable: [],
-  points: [],
-  definitions: {
+const definitions = vsDataDefinitions(
+  releaseOf({
     unit: {
       squad: record('Squad', { faction: 'f', keywords: ['INFANTRY'], sizes: [5, 10] }),
       walker: record('Walker', { faction: 'f', keywords: ['VEHICLE'], sizes: [1, 2, 3] }),
@@ -53,8 +49,8 @@ const definitions = vsDataDefinitions({
       fist: record('Fist', {}),
       gun: record('Gun', {}),
     },
-  },
-})
+  }),
+)
 
 const squad = (options: Record<string, Record<string, number>> = {}) =>
   vsBuiltUnit(definitions, 'squad', { models: { 'squad.sergeant': 1, 'squad.trooper': 9 }, options })

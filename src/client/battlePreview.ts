@@ -9,12 +9,7 @@ import { clip, type LinkPreview } from './linkPreview'
 import { sides } from './sides'
 
 /**
- * A battle as its players, armies, stage and score, each player in the colour the battle page paints them.
- *
- * Read from the view the reader was given, so nothing `battleView` withholds from a
- * spectator can reach it, and only through the fields a spectator is shown: the
- * names, the score and where the battle has got to. `factionName` resolves a
- * catalogue army, and `factionMark` draws the faction it names for the picture; a pasted list has neither.
+ * Reads only the reader's own view and spectator-visible fields, so nothing `battleView` withholds can reach a preview.
  */
 export function battlePreview(
   view: BattleView,

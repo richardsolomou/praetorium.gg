@@ -9,10 +9,9 @@ import { plainDashes } from './text'
 
 type CombatRules = Parameters<typeof combatRuleSelections>[0]
 type FieldedMember = { selected: Datasheet; models: number; carriers: CombatCarrier[]; rules: CombatRules }
-/** A unit of a list as a combatant read answers it, with everything attached to it. */
 export type FieldedCombatant = FieldedMember & { companions: readonly FieldedMember[] }
 
-/** The unit at full strength with the selected rules active, as the simulator fields it. */
+/** At full strength with the selected rules active, as the simulator fields it. */
 export function combatantSnapshot(projection: FieldedCombatant, selection: ReturnType<typeof combatRuleSelections>): CombatantSnapshot {
   return {
     sheet: projection.selected,
@@ -37,7 +36,7 @@ export function combatantSnapshot(projection: FieldedCombatant, selection: Retur
   }
 }
 
-/** A unit as the simulator fields it, with its passive rules switched on. */
+/** With its passive rules switched on. */
 export function defaultSnapshot(projection: FieldedCombatant) {
   return combatantSnapshot(
     projection,
@@ -46,9 +45,8 @@ export function defaultSnapshot(projection: FieldedCombatant) {
 }
 
 /**
- * A unit no battle holds as the simulator's screen fields it, at full strength, with the rule choices the player made. The
- * screen and the server build it here alike, so an answer the server worked out ahead matches (`matchupInputs`). A unit
- * with a member that could not be loaded can't be calculated.
+ * Built alike by the screen and the server, so an answer worked out ahead matches (`matchupInputs`); a unit with a member that could not
+ * be loaded can't be calculated.
  */
 export function standaloneSnapshot(
   read: FieldedMember & {
@@ -84,13 +82,12 @@ export function standaloneSnapshot(
   } satisfies CombatantSnapshot
 }
 
-/** A printed characteristic as a number, where a dash is none of it, as an Aircraft's objective control. */
+/** A dash is none of it, as an Aircraft's objective control. */
 const printedValue = (value: string | undefined) => (plainDashes(value?.trim() ?? '') === '-' ? 0 : Number.parseInt(value ?? '', 10))
 
 /**
- * Every model's characteristic, summed over the unit and everything attached to it: Wounds as the simulator fields them,
- * with any its wargear and rules add, as a shield bearer's, and objective control as its lines print it. A unit the
- * simulator cannot field, as one with an invulnerable save it cannot read, counts its Wounds as its lines print them.
+ * Summed over everything attached: Wounds as the simulator fields them, with any its wargear and rules add, or as printed where it cannot
+ * field the unit, and objective control as printed.
  */
 export function unitTotal(snapshot: CombatantSnapshot, kind: 'wounds' | 'objective-control'): number | null {
   if (kind === 'wounds') {

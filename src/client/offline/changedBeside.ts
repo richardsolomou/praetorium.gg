@@ -7,9 +7,8 @@ const progress = queryResource(collectionProgressKey())
 const countsAs = queryResource(collectionCountsAsKey())
 
 /**
- * Documents an action changed on this device beside its own. The saved queue lists them, but an older installed mobile
- * shell reads the queue back with a schema that drops that list, so the actions that change other documents (see
- * `actionFunctions`) are named here too, read from fields every shell keeps.
+ * The saved queue lists these, but an older installed mobile shell reads it back with a schema that drops that list, so
+ * they are named from fields every shell keeps.
  */
 export function changedBeside(operation: LocalOperation): readonly string[] {
   if (operation.related) return operation.related

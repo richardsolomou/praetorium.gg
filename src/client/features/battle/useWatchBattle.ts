@@ -34,8 +34,8 @@ export function useWatchBattle(
     () => (available ? watchBattleReminders(view, missions, referenceFor, prompts) : []),
     [available, view, missions, referenceFor, prompts],
   )
-  // A watch holds no rules text, so each rule goes to it as its summary's plain text: an alert's as its dialog finds it,
-  // by the VS Data record an alert froze where it has one, its words blank or not.
+  // A watch holds no rules text, so each rule goes to it as its summary's plain text, an alert's by the VS
+  // Data record it froze where it has one.
   const built = view.players.find((player) => player.isViewer)?.roster?.built
   const reminderSummaries = useReminderSummaries(
     reminders.map((reminder) => ({ reminder, source: reminderSummarySource(reminder, built) })),

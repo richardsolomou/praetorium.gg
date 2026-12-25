@@ -1,7 +1,4 @@
-/**
- * The decisions a VS Data unit leaves to the player, and what is currently taken in each, read from VS Data's
- * definitions rather than from the built unit, because what a unit *may* take is a property of the data.
- */
+/** Read from VS Data's definitions rather than from the built unit, because what a unit *may* take is a property of the data. */
 
 import type { ModelKind } from './unitShape'
 import type { VsDataDefinitions } from './vsDataConstruction'
@@ -19,67 +16,51 @@ import {
 } from './vsDataRoster'
 import { vsFirstFielding, vsUnitOptions, vsUnitSize, vsWithChoice } from './vsDataUnit'
 
-/** A decision the data leaves to the player: one of these, in this slot. */
 export type UnitChoice = {
-  /** Path to the group holding the options, as a `/`-joined key the caller can round-trip. */
+  /** A `/`-joined path the caller can round-trip. */
   key: string
   name: string
   /** Empty when nothing is taken, which an optional group starts out as. */
   chosen: string
-  /** An enhancement is a choice a list may simply decline, so it needs a way to say no. */
+  /** An enhancement is a choice a list may simply decline. */
   optional: boolean
   /**
-   * Whether the group hangs off a model the squad need not include.
-   *
-   * Such a group insists on holding something only once its carrier is there, so
-   * emptying it is not a violation — it takes the carrier away with it. That is the
-   * difference between a sergeant who must pick one of his weapons and a heavy
-   * weapon the squad may simply go without.
+   * The group hangs off a model the squad need not include, so emptying it takes the carrier away instead of being a
+   * violation.
    */
   carried: boolean
-  /**
-   * How many selections the group may hold at once.
-   *
-   * One is an either-or: a captain's relic blade or his power sword. More than one
-   * is a squad dividing itself, and the two want different controls — a choice of
-   * one, against a count against each option.
-   */
+  /** One is an either-or; more is a squad dividing itself, which wants a count against each option. */
   room: number
-  /** How many selections the group must hold across its carriers, when it must hold some. */
+  /** Counted across the group's carriers. */
   least?: number
   /** Each model has multiple slots in this group, separate from its other equipment. */
   multiplePerModel?: true
   /**
-   * Its options replace only their own wargear, as each of a VS Data unit's options does, so it shares its models with
-   * no other choice: a press trades only between its own options.
+   * Its options replace only their own wargear, so a press trades only between them and shares its models with no other
+   * choice.
    */
   ownSlot?: true
-  /** Its option replaces nothing, as VS Data's "wargear" options do: what it gives comes on top of what the model holds. */
+  /** What it gives comes on top of what the model holds, as VS Data's "wargear" options do. */
   addsOnly?: true
-  /** The other choices each model may answer only one of with this one, as a Tempestus Scion's swap and its add-ons. */
+  /** Other choices each model may answer only one of with this one, as a Tempestus Scion's swap and its add-ons. */
   oneWith?: string[]
-  /** What the unit must take before a VS Data option is offered, in its reference words: "Only for a unit that takes Flamer." */
+  /** In VS Data's reference words: "Only for a unit that takes Flamer." */
   prerequisites?: string[]
-  /** The place on the model, or the role in the squad, a VS Data option's every choice fills, as Sponsons. */
+  /** The place on the model, or the role in the squad, every choice fills, as Sponsons. */
   slotLabel?: string
-  /** What each choice of a VS Data option takes away from its carrier, and what each piece of it costs. */
+  /** What each choice takes away from its carrier, and what each piece of it costs. */
   replaces?: { name: string; count: number; points: number }[]
-  /** A VS Data option's caps at the unit's size, by choice ID, with what one block allows where a cap grows with the unit. */
+  /** At the unit's size, by choice ID; `each` is what one block allows where a cap grows with the unit. */
   caps?: { choices: string[]; max: number; each: number; perModels?: number }[]
-  /** A VS Data option's limits on named wargear it shares with other options, at the unit's size. */
+  /** Limits on named wargear it shares with other options, at the unit's size. */
   joint?: { choices: string[]; max: number }[]
-  /** Whether each option brings its own required models, so taking one also sets the squad's size, as Jakhals' "8 chainblades" and "17 chainblades" do. */
+  /** Taking an option also sets the squad's size, as Jakhals' "8 chainblades" and "17 chainblades" do. */
   bundlesModels?: true
-  /** For such a choice, the option to hold at each size: the one closest to the weapons held now. */
+  /** The bundle to hold at each size: the one closest to the weapons held now. */
   bundleBySize?: Record<number, string>
   /**
-   * Whether the squad has to answer this one way for all of it.
-   *
-   * "All models in this unit can each have their gauss blaster replaced with 1 tesla
-   * carbine" is one decision taken once, not five taken separately, and the data says
-   * so by calling a squad holding both an error. A group with room for several is
-   * otherwise a squad dividing itself, so without this the pane offers a count against
-   * each option and only objects once the player has used it.
+   * "All models in this unit can each have…" is one decision, and the data calls a squad holding both an error, so without
+   * this the pane would offer counts and only object once used.
    */
   uniform: boolean
   /**
@@ -102,31 +83,24 @@ export type UnitChoice = {
     profile?: string | null
   }[]
   /**
-   * The specific model this choice belongs to, when it is not every model in the unit.
-   *
-   * `profile` is the unit profile the model shares with its siblings, which is what
-   * separates the kinds of model a datasheet names — a sergeant from the veterans he
-   * leads — from the per-loadout entries the catalogue splits each kind into.
+   * Null when the choice is every model's; `profile` is the unit profile the model shares with its siblings, which
+   * separates the kinds a datasheet names from the per-loadout entries the catalogue splits each into.
    */
   owner: { id: string; name: string; profile: string | null } | null
 }
 
-/** `required` marks a Warlord the data insists on: a unit that must be the army's Warlord whenever it is taken. */
+/** `required` marks a unit that must be the army's Warlord whenever it is taken. */
 export type UnitToggle = { key: string; name: string; selected: boolean; required?: true }
 
 export const hasWarlordToggle = (toggles: readonly Pick<UnitToggle, 'name' | 'selected'>[]) =>
   toggles.some((toggle) => toggle.name === 'Warlord' && toggle.selected)
 
-/** `warlordElsewhere`: another unit of the list holds the Warlord, which a VS pick's model that must hold it then yields. */
+/** Another unit of the list holds the Warlord, which a VS pick's model that must hold it then yields. */
 export type ChoiceOptions = { warlordElsewhere?: true }
 
 const MODEL_COUNT = /^\d+\s+models?$/i
 
-/**
- * A group that picks how many models the squad fields rather than what they carry.
- * Nearly every datasheet titles it "Unit composition"; Wolf Scouts names it after the
- * unit and says so only in its options, which are model counts and nothing else.
- */
+/** Read from the options too, as Wolf Scouts names the group after the unit and its options are model counts and nothing else. */
 export const isUnitCompositionChoice = ({ name, options }: { name: string; options: readonly { name?: string }[] }) =>
   name.trim().toLowerCase() === 'unit composition' ||
   (options.length > 0 && options.every((option) => MODEL_COUNT.test(option.name?.trim() ?? '')))
@@ -137,13 +111,13 @@ export const VS_UPGRADE = 'upgrade'
 export const VS_ALLEGIANCE = 'allegiance'
 
 /**
- * The roster a VS Data unit is offered in: its book and Detachments, and its units for the conditions that name a Warlord;
- * `warlordElsewhere` where another of its units, VS pick or not, holds the Warlord.
+ * `units` are read for the conditions that name a Warlord; `warlordElsewhere` is set where another unit, VS pick or not,
+ * holds it.
  */
 export type VsChoiceContext = {
   roster?: Pick<VsRoster, 'faction' | 'detachments' | 'grantingDetachments'> & { units?: VsRoster['units'] }
   warlordElsewhere?: boolean
-  /** Whether the list buys an Enhancement or Upgrade, where it decides that apart from the Detachments it holds. */
+  /** Given where the list decides this apart from the Detachments it holds. */
   offered?: (enhancement: string) => boolean
 }
 
@@ -156,10 +130,8 @@ const rosterOf = (context: VsChoiceContext): VsRoster => ({
 const wargearName = (definitions: VsDataDefinitions, id: string) => definitions.get('wargear', id)?.name ?? id
 
 /**
- * A unit as the builder first adds it: as its datasheet first fields it, with the allegiance `sworn` names where a
- * catalogue datasheet stands for one (one Soul Grinder datasheet per god) and the wargear that allegiance requires. A
- * required allegiance with one choice is taken; one with several is left for the player to choose, as the app asks,
- * rather than taking the first.
+ * `sworn` names the allegiance a catalogue datasheet stands for (one Soul Grinder datasheet per god); a required allegiance
+ * with several choices is left for the player, as the app asks, rather than taking the first.
  */
 export function vsFirstPick(definitions: VsDataDefinitions, unitId: string, context: VsChoiceContext = {}, sworn?: string): VsRosterUnit {
   const detachments = context.roster?.detachments ?? []
@@ -178,7 +150,7 @@ export function vsFirstPick(definitions: VsDataDefinitions, unitId: string, cont
   return { ...armed, allegiance }
 }
 
-/** Models whose count the player sets within the unit's size, when there are two or more of them to divide it between. */
+/** Only when there are two or more models to divide the unit's size between. */
 function freeModels(definitions: VsDataDefinitions, picked: VsRosterUnit) {
   const size = vsUnitSize(definitions, picked)
   const free = definitions
@@ -189,10 +161,8 @@ function freeModels(definitions: VsDataDefinitions, picked: VsRosterUnit) {
 }
 
 /**
- * A VS Data pick's decisions in the shape the builder draws a BSData unit's: the models it divides its size between, one
- * choice per open option with each of its wargear choices, then its Enhancement and allegiance. An option's choice can
- * reach, by trading the option's other choices for it, the most it holds once they are put down, so a full option still
- * swaps; within room, it can reach what the option's caps and groups leave it.
+ * In the shape the builder draws a BSData unit's; a choice's maximum counts the option's other choices it can trade for, so
+ * a full option still swaps.
  */
 export function vsUnitChoices(definitions: VsDataDefinitions, picked: VsRosterUnit, context: VsChoiceContext = {}): UnitChoice[] {
   const unit = definitions.get('unit', picked.unit)
@@ -335,8 +305,8 @@ export function vsUnitChoices(definitions: VsDataDefinitions, picked: VsRosterUn
 }
 
 /**
- * The models the roster's Detachments let hold the Warlord though they otherwise could not, and those it must be one of;
- * a faction whose rosters take no Detachment, as a Titan Legion's, names both itself.
+ * `granted` models may hold the Warlord though they otherwise could not, `required` ones must; a faction whose rosters take
+ * no Detachment, as a Titan Legion's, names both itself.
  */
 function warlordModels(definitions: VsDataDefinitions, roster: Pick<VsRoster, 'faction' | 'detachments'>) {
   const without = roster.detachments.length ? undefined : definitions.get('faction', roster.faction)?.data.withoutDetachments
@@ -348,10 +318,8 @@ function warlordModels(definitions: VsDataDefinitions, roster: Pick<VsRoster, 'f
 }
 
 /**
- * The unit with one option's choices set by a press, `counts` over the `current` it was pressed against. A uniform option
- * with substitutes holds its one main choice on every carrier that takes no substitute: taking a main choice whole keeps
- * the substitutes held, and any other press keeps the main choice filling what the substitutes leave. `army` is the
- * roster's VS Data faction, as `vsUnitOptions` reads it.
+ * A press sets `counts` over the `current` it was made against; a uniform option's one main choice fills every carrier that
+ * takes no substitute.
  */
 export function vsWithSpread(
   definitions: VsDataDefinitions,
@@ -382,8 +350,8 @@ export function vsWithSpread(
 }
 
 /**
- * The unit with every uniform option tied to `optionId` (its `uniformOptions`, as a sergeant's and the squad's) taking the
- * main choice it took, on every carrier that takes no substitute, or none where it took none.
+ * Options tied by `uniformOptions`, as a sergeant's and the squad's, take the same main choice on every carrier without a
+ * substitute.
  */
 function withTiedOptions(definitions: VsDataDefinitions, picked: VsRosterUnit, optionId: string, army?: string): VsRosterUnit {
   const tied = (definitions.get('unit', picked.unit)?.data.uniformOptions ?? []).filter((group) => group.includes(optionId)).flat()
@@ -404,7 +372,7 @@ function withTiedOptions(definitions: VsDataDefinitions, picked: VsRosterUnit, o
     }, picked)
 }
 
-/** The model a unit names as its Warlord: one the roster grants or requires, else its one leader, else its first model. */
+/** One the roster grants or requires, else its one leader, else its first model. */
 export function vsWarlordModel(
   definitions: VsDataDefinitions,
   unitId: string,
@@ -422,8 +390,8 @@ export function vsWarlordModel(
 }
 
 /**
- * A VS Data pick's Warlord, keyed by the model that holds it, offered to a CHARACTER of the roster's own book or a model
- * the roster grants the role.
+ * Keyed by the model that holds it, and offered to a CHARACTER of the roster's own book or a model the roster grants the
+ * role.
  */
 export function vsUnitToggles(definitions: VsDataDefinitions, picked: VsRosterUnit, context: VsChoiceContext = {}): UnitToggle[] {
   const unit = definitions.get('unit', picked.unit)
@@ -447,10 +415,8 @@ export function vsUnitToggles(definitions: VsDataDefinitions, picked: VsRosterUn
 }
 
 /**
- * A VS Data pick's kinds of model, each with the wargear it carries by default, less what its options replace, and a
- * row for each choice of the options it carries. An option no model carries joins the unit's one kind of model, or is
- * the unit's to answer below its models where it has several. `army` is the roster's VS Data faction, as `vsUnitOptions`
- * reads it.
+ * Default wargear is shown less what the taken options replace; an option no model carries joins the unit's one kind of
+ * model, or sits below its models where it has several.
  */
 export function vsModelKinds(definitions: VsDataDefinitions, picked: VsRosterUnit, army?: string): ModelKind[] {
   const unit = definitions.get('unit', picked.unit)

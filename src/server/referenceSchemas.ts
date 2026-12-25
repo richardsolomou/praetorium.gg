@@ -3,9 +3,8 @@ import { REFERENCE_KINDS } from '../contracts/reference'
 import { REFERENCE_EXCERPT_MAX_LENGTH, REFERENCE_RESULT_MAX } from './referenceSearch'
 
 /**
- * What the reference answers, shared by the MCP tools' output schemas and the OpenAPI document. Every object is loose,
- * so its JSON Schema allows properties it doesn't name: a minor version adds optional fields, and a client validating
- * a newer answer against the schema it already holds still accepts it.
+ * Every object is loose, because a minor version adds optional fields and a client validating against the schema it
+ * already holds must still accept them.
  */
 export const revisionsSchema = z.record(z.string(), z.string())
 const attributionSchema = z.array(z.string())
@@ -127,7 +126,6 @@ export const referenceSearchResponseSchema = z.looseObject({
   nextCursor: z.string().nullable(),
 })
 
-/** A detachment a unit index lists when no detachment is chosen, so an assistant can compare them before choosing. */
 export const unitIndexDetachmentSchema = z.looseObject({
   name: z.string(),
   points: z.number().nullable(),

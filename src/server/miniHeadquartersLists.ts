@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { hash } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -14,7 +14,7 @@ const PAUSE_MS = 1000
 /** Results and lists can be published after an event ends, so one without them is checked again until it is this old. */
 const SETTLED_DAYS = 14
 const MAX_PAGES = 20
-/** Marks an event whose every published list is held. A number, as releases that kept only the first places compare it with theirs. */
+/** A number, as releases that kept only the first places compare it with theirs. */
 const ALL_PLACINGS = 1_000_000
 
 export type Placing = { ranking: number; record: string; list: string }
@@ -30,7 +30,7 @@ export type MiniHeadquartersEvent = {
 }
 
 type CachedMiniHeadquartersEvent = MiniHeadquartersEvent & {
-  /** Places 5–10 of an event last read by a release that stored them apart. */
+  /** Written by a release that stored places 5–10 apart. */
   extraPlacings?: Placing[]
   placingLimit?: number
 }
@@ -47,15 +47,13 @@ const plain = (html: string) =>
     .replaceAll(/\s+/g, ' ')
     .trim()
 
-/** The date an event's address ends with, which is the day it was played once it has finished. */
+/** The date an event's address ends with is the day it was played once it has finished. */
 const slugDate = (slug: string) => slug.match(/(\d{4}-\d{2}-\d{2})$/)?.[1] ?? null
 
-/** Each event address on a page of finished tournaments. */
 export function listedEvents(html: string) {
   return [...new Set([...html.matchAll(/\/tournaments\/individual\/details\/([a-z0-9-]+)"/g)].map((match) => match[1]!))]
 }
 
-/** Every player's final ranking, name and record from an event's results page, and how many rounds it played. */
 export function eventResults(html: string, slug: string) {
   const name = plain(html.match(/<title>([\s\S]*?)<\/title>/)?.[1] ?? '').replace(/\s*\|\s*MiniHeadQuarters$/i, '')
   const rounds = new Set([...html.matchAll(new RegExp(`/results/${slug}/round/(\\d+)`, 'g'))].map((match) => match[1])).size
@@ -73,7 +71,7 @@ export function eventResults(html: string, slug: string) {
   return { name, rounds, players }
 }
 
-/** Each army list on an event's lists page, by the "player - faction" label it is shown under. */
+/** By the "player - faction" label each is shown under. */
 export function eventLists(html: string) {
   return html
     .split('<article')
@@ -87,13 +85,12 @@ export function eventLists(html: string) {
     })
 }
 
-/** A player's list, matched by the name that starts its label, since the label goes on to name the faction. */
+/** Matched by the start of the label, since it goes on to name the faction. */
 const listOf = (lists: readonly { label: string; text: string }[], player: string) =>
   lists.find(({ label }) => label === player || label.startsWith(`${player} - `))?.text
 
-/** A stable id in the shape 40k Stats' list ids take, so both sources share one cache and one address. */
-const listId = (slug: string, ranking: number) =>
-  createHash('sha256').update(`miniheadquarters ${slug} ${ranking}`).digest('hex').slice(0, 32)
+/** In the shape 40k Stats' list ids take, so both sources share one cache and one address. */
+const listId = (slug: string, ranking: number) => hash('sha256', `miniheadquarters ${slug} ${ranking}`).slice(0, 32)
 
 const daysBefore = (now: Date, days: number) => new Date(now.getTime() - days * 86_400_000).toISOString().slice(0, 10)
 
@@ -106,8 +103,8 @@ async function page(url: string) {
 }
 
 /**
- * Adds every list from finished events in the last six months, including the rest of an event cached with only its first places.
- * Player names only match a ranking to its list. A failed fetch still returns the cached events and the error.
+ * Covers the last six months, including the rest of an event cached with only its first places; player names only match
+ * a ranking to its list, and a failed fetch still returns the cached events and the error.
  */
 export async function miniHeadquartersEvents(
   directory: string,
@@ -141,7 +138,7 @@ async function fetchNewEvents(cache: string, writeList: (id: string, text: strin
   const slugs: string[] = []
   for (let number = 1; number <= MAX_PAGES; number++) {
     const found = listedEvents((await page(`${TOURNAMENTS}/?game_system=1&status=STATUS_ENDED&page_size=48&page=${number}`)) ?? '')
-    // Pages run roughly newest first, so the first page with nothing in the window is the last one worth reading.
+    // Pages run roughly newest first, so the first with nothing in the window is the last one worth reading.
     const dated = found.filter((slug) => {
       const date = slugDate(slug)
       return date && date >= since && date <= today

@@ -21,7 +21,7 @@ const homeWidgetSchema = z.object({
     .max(HOME_WIDGET_ITEMS),
 })
 
-/** What the home screen widget shows: the things waiting on the player, most pressing first, as home lists them. */
+/** The things waiting on the player, most pressing first, as home lists them. */
 export type HomeWidget = z.infer<typeof homeWidgetSchema>
 
 export function parseHomeWidget(value: unknown): HomeWidget | null {

@@ -11,7 +11,7 @@ import { DownloadRefused } from './downloadFailure'
 import { dataUrl } from '../imageFile'
 import { referenceJsonExpression } from '../../contracts/embeddedReference'
 
-/** An app file, fetched without cookies and abandoned after 30 seconds. */
+/** Fetched without cookies and abandoned after 30 seconds. */
 const fetchAsset = (url: string | URL, signal: AbortSignal, init: RequestInit = {}) =>
   fetch(url, { ...init, credentials: 'omit', signal: withTimeout(signal, 30_000) })
 
@@ -50,7 +50,6 @@ async function resource(url: string, signal: AbortSignal) {
   })
 }
 
-/** The offline application for a complete download, for the service worker or native shell to store. */
 export async function offlineApplication(data: OfflineReferenceData, version: OfflineAppVersion, signal: AbortSignal, origin: string) {
   const cssResponse = await fetchAsset(new URL(version.css, origin), signal)
   if (!cssResponse.ok) throw new DownloadRefused('The app styles could not be downloaded.')

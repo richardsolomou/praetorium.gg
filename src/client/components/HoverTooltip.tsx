@@ -2,7 +2,7 @@ import { lazy, type ReactNode, Suspense, useRef, useState } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 
-// Rendered only once a tooltip opens, so pages with tooltips but no rules text skip the Markdown renderer.
+// Lazy, so pages whose tooltips hold no rules text skip the Markdown renderer.
 const RuleText = lazy(() => import('./RuleText').then((module) => ({ default: module.RuleText })))
 
 /** Hover opens and closes the tooltip; a pinning press keeps it open until the reader presses outside or escapes. */
@@ -70,7 +70,6 @@ export function HoverTooltip({
   )
 }
 
-/** A tooltip's card: its title, the rule or words it explains, and a note under them. */
 export function TooltipCard({ title, body, note }: { title: string; body?: ReactNode; note?: string }) {
   return (
     <TooltipContent

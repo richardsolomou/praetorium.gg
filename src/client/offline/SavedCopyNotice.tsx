@@ -1,7 +1,7 @@
 import { Button } from '@/components/ui/button'
 import { useSavedCopy } from './reads'
 
-/** Says a list shows the copy saved on this device because the service did not answer, so a finished game is not read as live. */
+/** So a finished game is not read as live. */
 export function SavedCopyNotice({ queryKey, onRetry }: { queryKey: readonly unknown[]; onRetry: () => void }) {
   if (!useSavedCopy(queryKey)) return null
   return (

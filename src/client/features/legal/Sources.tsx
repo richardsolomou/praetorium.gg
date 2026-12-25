@@ -4,7 +4,6 @@ import { LegalLinks, LegalPage, LegalSection } from './LegalPage'
 
 const linkClass = 'text-info hover:text-parchment'
 
-/** The upstream work the pinned summaries adapt, as their records credit it: nothing where none does. */
 function SummaryCredits() {
   const { data: credits = [] } = useQuery(ruleSummaryCreditsQuery())
   return credits.map((credit) => (

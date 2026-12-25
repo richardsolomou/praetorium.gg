@@ -33,6 +33,7 @@ import { type AgentTools, READ_ONLY_TOOL, signedInPlayer } from './agentTools'
 import { app } from './app'
 import { shareBattleLink, startDraftBattle } from './mutationTelemetry'
 import { battleInvitePath } from '../core/notifications'
+import { battlePath } from './pagePaths'
 import { submitBattleCommand } from './battleSubmission'
 import { withReminderSummaries } from './servedVsData'
 import { productActions } from './productActions'
@@ -47,7 +48,6 @@ function commandShape(kind: Command['kind']) {
 
 const PLAYER = 'The seat this is for, a players[].id from get_my_battle; omit for your own seat.'
 
-/** A command kind as agents read it: the domain's fields with what each one means. */
 function command(kind: Command['kind'], description: string, fields: Record<string, string> = {}, shape = commandShape(kind)) {
   const described = Object.fromEntries(
     Object.entries(fields).map(([field, text]) => [field, (shape.shape[field] as z.ZodType).describe(text)]),
@@ -140,9 +140,8 @@ const useNewOrders = z
   )
 
 /**
- * The commands an agent records, each with what it means. Narrower than the site's
- * contract: rosters are fielded by id, and the mission cards and random draws the
- * page assembles from references are built here from the battle's own rules.
+ * Narrower than the site's contract: rosters are fielded by id, and the mission cards and random draws the page
+ * assembles from references are built here from the battle's own rules.
  */
 export const agentCommandSchema = z.discriminatedUnion('kind', [
   configureBattle,
@@ -302,7 +301,7 @@ export const agentCommandSchema = z.discriminatedUnion('kind', [
   }),
 ])
 
-/** The kinds this file builds; every other kind is the domain's own shape and passes through `commandSchema`. */
+/** Every other kind passes through `commandSchema`. */
 type Assembled = z.output<
   | typeof configureBattle
   | typeof attachSavedRoster
@@ -313,7 +312,6 @@ type Assembled = z.output<
 >
 type Submitted = z.infer<typeof submitSchema>['command']
 
-/** Every army on the seat's side, with the stratagems its detachments bring, and the core cards the snapshot holds. */
 export async function sidePool(view: BattleView, side: number) {
   const armies = await Promise.all(
     view.players
@@ -322,7 +320,7 @@ export async function sidePool(view: BattleView, side: number) {
         const built = roster!.built!
         const detachments = builtDetachments(built).map((detachment) => detachment.name)
         if (roster!.frozenRules) return { detachments, rules: frozenDetachmentRules(roster!.frozenRules) }
-        // Under current IDs as the browser's request reads them, so a saved retired book or Detachment ID plays the same pool.
+        // Under current IDs, so a saved retired book or Detachment ID plays the same pool as in the browser.
         const { catalogueId, detachmentIds } = currentBattleDetachmentIds(built)
         const data = await app().battleDetachmentDataFor(catalogueId)
         return { detachments, rules: data && selectedBattleDetachmentData(data, detachments, detachmentIds) }
@@ -335,7 +333,13 @@ export async function sidePool(view: BattleView, side: number) {
   )
 }
 
-/** The set-prep the battle page writes for a side, built from this battle's rules rather than a device's references. */
+function seatOf(state: BattleState, playerId: string) {
+  const seat = state.players.find((player) => player.id === playerId)
+  if (!seat) throw new Response('that player is not in this battle', { status: 400 })
+  return seat
+}
+
+/** Built from this battle's rules rather than a device's references. */
 async function missionCards(
   owner: string,
   token: string,
@@ -343,10 +347,9 @@ async function missionCards(
   rules: LoadedRules,
 ): Promise<Command> {
   const { screen, state } = await app().service.seatedBattle(token, owner, rules)
-  const seat = state.players.find((player) => player.id === (submitted.playerId ?? owner))
-  if (!seat) throw new Response('that player is not in this battle', { status: 400 })
+  const seat = seatOf(state, submitted.playerId ?? owner)
   const captain = sideCaptain(state, seat.side)
-  // Its sides pick their primaries on the battle page, and it deals no secondaries, so there is nothing to set here.
+  // A patrol's sides pick their primaries on the battle page and it deals no secondaries.
   const patrol = detachmentPackOf(state.settings, rules)
   if (patrol) throw new Response(`${patrol.name} deals no secondaries; each side picks its primary on the battle page`, { status: 400 })
   const missionId = screen.missions.find((entry) => entry.side === seat.side)?.mission?.id
@@ -374,7 +377,7 @@ async function missionCards(
   }
 }
 
-/** The one `set-prep` that deals both sides' missions, each playing its secondaries as recorded so far. */
+/** Each side plays its secondaries as recorded so far. */
 async function dealtMissions(owner: string, token: string, rules: LoadedRules): Promise<Command> {
   const { screen } = await app().service.seatedBattle(token, owner, rules)
   const { setup } = screen.view
@@ -397,7 +400,6 @@ async function dealtMissions(owner: string, token: string, rules: LoadedRules): 
   return { kind: 'set-prep', ...own!, deals: other! }
 }
 
-/** The site's command for what an agent sent, filling in what the page would. */
 export async function agentBattleCommand(owner: string, token: string, sent: object): Promise<Submitted> {
   const submitted = sent as Assembled
   if (submitted.kind === 'attach-saved-roster') return submitted
@@ -412,8 +414,8 @@ export async function agentBattleCommand(owner: string, token: string, sent: obj
   }
   if (submitted.kind === 'configure-battle') {
     const { settings } = (await app().service.seatedBattle(token, owner, rules)).state
-    // The same follow-on changes the setup page makes: a twist belongs to its pack, and a manual battle has no pack, twist or layout.
-    // One scored by hand only until its missions are in is no manual battle, and has none to turn off.
+    // As on the setup page, a twist belongs to its pack and a manual battle has no pack, twist or layout; one scored by
+    // hand only until its missions are in is no manual battle.
     const byHand = Boolean(settings.manual && !settings.missionsLater)
     const manual = submitted.manual ?? byHand
     const missionPackId = manual
@@ -454,9 +456,7 @@ export async function agentBattleCommand(owner: string, token: string, sent: obj
   }
   if (submitted.kind === 'draw-secondaries' || submitted.kind === 'use-new-orders') {
     const { state } = await app().service.seatedBattle(token, owner, rules)
-    const seat = state.players.find((player) => player.id === (submitted.playerId ?? owner))
-    if (!seat) throw new Response('that player is not in this battle', { status: 400 })
-    const captain = sideCaptain(state, seat.side)
+    const captain = sideCaptain(state, seatOf(state, submitted.playerId ?? owner).side)
     const deck = undrawnSecondaries(captain)
     if (submitted.kind === 'use-new-orders') {
       const replacement = deck[0]
@@ -481,7 +481,6 @@ export async function agentBattleCommand(owner: string, token: string, sent: obj
 
 const names = (view: BattleView) => new Map(view.players.map((player) => [player.id, player.name]))
 
-/** A setup step in the order the battle page and the rules set the table. */
 function setupSteps(
   view: BattleView,
   state: BattleState,
@@ -577,7 +576,6 @@ function setupSteps(
   ]
 }
 
-/** What the battlefield step offers: the layouts printed for this matchup, on a deployment the missions allow. */
 function battlefields(view: BattleView, rules: LoadedRules, missions: { mission: { deploymentIds: string[] } | null }[]) {
   const kotc = isKotcLimit(view.settings.limit)
   const dispositions = [...new Set(view.players.map((player) => player.side))].flatMap(
@@ -593,7 +591,6 @@ function battlefields(view: BattleView, rules: LoadedRules, missions: { mission:
   })
 }
 
-/** The battlefields and secondary cards the setup steps choose from. */
 function setupOptions(view: BattleView, rules: LoadedRules, missions: Parameters<typeof battlefields>[2]) {
   return {
     battlefields: battlefields(view, rules, missions),
@@ -605,7 +602,7 @@ function setupOptions(view: BattleView, rules: LoadedRules, missions: Parameters
   }
 }
 
-/** The steps settled once a battle begins, which one scored by hand until its missions are in no longer asks. */
+/** A battle scored by hand until its missions are in no longer asks these. */
 const BEGUN_STEPS: ReadonlySet<string> = new Set(['Reserves', 'Deploy', 'First turn'])
 
 /** Each probe's refusal, so the agent reads what the domain accepts now rather than guessing. */
@@ -613,10 +610,7 @@ function probes(state: BattleState, by: string, commands: Command[]) {
   return commands.map((probe) => ({ kind: probe.kind, refusal: validate(state, by, probe) }))
 }
 
-/**
- * What the battle expects next, read from the fold and `validate`, the same authority
- * that accepts or refuses each command; nothing here is stored.
- */
+/** Read from the fold and `validate`, the authority that accepts or refuses each command; nothing here is stored. */
 export function battleNext(
   owner: string,
   screen: { view: BattleView; missions: { side: number; mission: { id: string; name: string; deploymentIds: string[] } | null }[] },
@@ -725,7 +719,6 @@ export const REPORT_PAGING = `oldest first and ${REPORT_PAGE} entries a page: ea
 
 export const reportAfter = z.number().int().min(0).optional().describe('nextAfter from the previous page.')
 
-/** One page of a battle report after the seq a previous page ended on. */
 export function reportPage(report: readonly { seq: number; round: number; phase: string; by: string; text: string }[], after = 0) {
   const entries = report.filter((entry) => entry.seq > after)
   const page = entries.slice(0, REPORT_PAGE)
@@ -770,7 +763,7 @@ export function registerBattleTools(server: AgentTools, userId: string | null) {
             throw new Response('a battle played alone names nobody and takes its size from the lists', { status: 400 })
           const { token } = await startDraftBattle(owner(), data.missionPackId)
           await app().service.playBothSides(token, owner())
-          return { token, url: `/battles/${encodeURIComponent(token)}` }
+          return { token, url: battlePath(token) }
         }
         if (!data.opponentId && !data.opponentIds && !data.allyId && !data.groupToken) {
           // A draft's size follows its lists and its tracking is answered in setup, so nothing here would be kept.
@@ -778,10 +771,10 @@ export function registerBattleTools(server: AgentTools, userId: string | null) {
             throw new Response('a battle started alone takes its size from the lists; choose manual tracking in setup', { status: 400 })
           const { token } = await startDraftBattle(owner(), data.missionPackId)
           const { invite } = await shareBattleLink(owner(), token)
-          return { token, draft: true, url: `/battles/${encodeURIComponent(token)}`, joinUrl: battleInvitePath(invite) }
+          return { token, draft: true, url: battlePath(token), joinUrl: battleInvitePath(invite) }
         }
         const { token } = await productActions.createBattle(owner(), data)
-        return { token, url: `/battles/${encodeURIComponent(token)}` }
+        return { token, url: battlePath(token) }
       }),
   )
   server.registerTool(

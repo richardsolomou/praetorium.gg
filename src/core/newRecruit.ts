@@ -6,10 +6,10 @@ import { GAME_SIZES } from './battle'
 const unitHeader = /^(?:Char\d+:\s*)?(\d+)x\s+(.+?)\s+\(\d[\d,]*\s*(?:pts?|points?)\)(?::\s*(.*))?$/i
 const modelLine = /^[•*]\s*(\d+)x\s+([^:]+?)(?::\s*(.*))?$/
 
-/** A New Recruit link, which opens the list in New Recruit and carries none of it. */
+/** The link carries none of the list. */
 export const isNewRecruitLink = (input: string) => /^(?:https?:\/\/)?(?:[\w-]+\.)?newrecruit\.eu(?:[/?#]\S*)?$/i.test(input.trim())
 
-/** The list id of a New Recruit share link, as in `newrecruit.eu/app/list/Z6dRw`. */
+/** As in `newrecruit.eu/app/list/Z6dRw`. */
 export const newRecruitShareId = (input: string) =>
   /^(?:https?:\/\/)?(?:[\w-]+\.)?newrecruit\.eu\/app\/list\/([\w-]{1,32})\/?(?:[?#]\S*)?$/i.exec(input.trim())?.[1] ?? null
 
@@ -38,21 +38,15 @@ const shareNode: z.ZodType<ShareNode> = z.lazy(() =>
   }),
 )
 
-/** The part of a shared New Recruit list an import reads: BattleScribe's selection tree, which it is built on. */
+/** BattleScribe's selection tree, which New Recruit is built on. */
 export const newRecruitShareSchema = z.object({ name: z.string().max(200), totalCost: z.number().optional(), army: shareNode })
 
 export type NewRecruitShare = z.infer<typeof newRecruitShareSchema>
 
 /**
- * A shared New Recruit list as the list importer reads army text.
- *
- * The tree nests forces, then categories, then units. Inside a unit, a node with an amount and
- * choices beneath it is a model, a node with neither groups choices, and a leaf is a choice,
- * counted once when New Recruit leaves its amount out.
- *
- * `known` gives the catalogue's own name for a BattleScribe id, which reads a list New Recruit
- * shows in another language, and whether it is a model; New Recruit's label stands where the
- * catalogue has no such id.
+ * In a unit, a node with an amount and choices is a model, one with neither groups choices, and a leaf is a choice counted
+ * once without an amount; `known` names a BattleScribe id from the catalogue, which reads lists shown in other languages,
+ * else New Recruit's label stands.
  */
 export function fromNewRecruitShare(
   share: NewRecruitShare,
@@ -138,10 +132,8 @@ export function fromNewRecruitShare(
 }
 
 /**
- * The game system's own setup entries, by BattleScribe id since New Recruit translates their names.
- * The detachment entry differs by army: the remaining one named for detachments, or in another
- * language the first of the rest. The reference category holds rules reminders and Crusade's Order
- * of Battle its supply and requisition, not units.
+ * Keyed by BattleScribe id, since New Recruit translates the names; the reference category holds rules reminders and the
+ * Order of Battle Crusade supply and requisition, not units.
  */
 const SETUP = {
   configuration: '4ac9-fd30-1e3d-b249',
@@ -196,10 +188,7 @@ const sizeFor = (total: number | null) => (total === null ? null : (GAME_SIZES.f
 const appPoints = /^(.+?)\s+\(([\d,]+) Points\)$/i
 const detachmentPoints = /\s*\(\d+ Detachment Points?\)$/i
 
-/**
- * The official app's setup, which New Recruit can write over its own units, with or without its footer: the title, the
- * faction under any parent faction, the detachments priced in their own points, the disposition, and the battle size.
- */
+/** New Recruit can write the official app's header over its own units, with or without the app's footer. */
 function appSetup(lines: readonly string[]): Omit<TextRoster, 'units'> | null {
   const firstUnit = lines.findIndex((line) => unitHeader.test(line.trim()))
   const head = lines.slice(0, Math.max(0, firstUnit)).map((line) => line.trim())
@@ -224,7 +213,7 @@ function appSetup(lines: readonly string[]): Omit<TextRoster, 'units'> | null {
   }
 }
 
-/** The units of a New Recruit tournament layout: "2x Unit (90 pts): wargear", with its models as bullets beneath. */
+/** Units read "2x Unit (90 pts): wargear", with their models as bullets beneath. */
 export function newRecruitUnits(lines: readonly string[], native = false) {
   const units: TextRosterUnit[] = []
   let current: TextRosterUnit | null = null
@@ -301,7 +290,7 @@ function metadata(lines: readonly string[], name: string) {
 
 const relationName = (value: string) => value.trim().replace(/\[\d+\]$/, '')
 
-/** A unit's details, where "N with" counts what follows it for N models, as in "Plasmacyte, 3 with Skorpekh hyperphase weapons". */
+/** "N with" counts what follows it for N models, as in "Plasmacyte, 3 with Skorpekh hyperphase weapons". */
 function addDetails(unit: TextRosterUnit, details: string, defaultMultiplier: number) {
   let multiplier = defaultMultiplier
   for (const raw of details.split(/,(?![^()]*\))/)) {

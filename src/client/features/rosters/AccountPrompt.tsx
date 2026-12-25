@@ -6,7 +6,6 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, Dia
 import { AccountBenefits } from '../account/AccountBenefits'
 import { GUEST_PATH } from './guestDraft'
 
-/** What a visitor tried that needs an account, as the prompt's title and its telemetry name it. */
 export type AccountReason = 'another-roster' | 'variant' | 'loadout' | 'share' | 'lock' | 'archive' | 'lend' | 'battle'
 
 const TITLE: Record<AccountReason, string> = {
@@ -20,11 +19,7 @@ const TITLE: Record<AccountReason, string> = {
   battle: 'Start battles with an account',
 }
 
-/**
- * The one roster a visitor keeps on this device, and what a free account adds to it.
- *
- * Both links come back to the rosters page, which saves the device's roster to the new account.
- */
+/** The one roster a visitor keeps on this device; both links return to the rosters page, which saves it to the new account. */
 function AccountPrompt({ reason, onClose }: { reason: AccountReason | null; onClose: () => void }) {
   const seen = (action: 'create' | 'sign_in') => posthog.capture('guest_roster_account_prompt_followed', { reason, action })
   return (
@@ -62,7 +57,6 @@ function AccountPrompt({ reason, onClose }: { reason: AccountReason | null; onCl
   )
 }
 
-/** Asks a visitor to sign up for something an account does, with the prompt to render beside whatever asked. */
 export function useAccountPrompt() {
   const [reason, setReason] = useState<AccountReason | null>(null)
   const ask = useCallback((next: AccountReason) => {

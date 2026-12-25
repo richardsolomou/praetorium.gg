@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { commandRefusal, reduceBattle, type Command, type LoggedCommand } from './battle'
-import { ALICE, BOB, NAMES, PLAYERS, advance, attachedRoster, builtRoster, log, turns } from './battle.fixtures'
+import { advance, ALICE, attachedRoster, BOB, builtRoster, fold, log, NAMES, PLAYERS, setPrep, turns } from './battle.fixtures'
 import {
   openMissionSelections,
   missionUnitCandidates,
@@ -23,17 +23,7 @@ function history(extra: [string, Command][] = [], opening: [string, Command][] =
     ...opening,
     [ALICE, builtRoster('Alice', ['Squad', 'Second squad'])],
     [BOB, attachedRoster()],
-    [
-      ALICE,
-      {
-        kind: 'set-prep',
-        primary: { ...primary },
-        secondaries: [],
-        secondaryDeck: [{ ...guard }, { ...target }, { ...beacon }],
-        secondaryMode: 'tactical',
-        stratagems: [],
-      },
-    ],
+    [ALICE, setPrep({ primary: { ...primary }, secondaryDeck: [{ ...guard }, { ...target }, { ...beacon }], secondaryMode: 'tactical' })],
     [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
     ...extra,
   )
@@ -47,6 +37,11 @@ const condemn: Command = {
   occurrence: 4,
   selection: { kind: 'punishment', units: [enemy], fallback: false, qualified: true },
 }
+const condemning = (
+  units: { playerId: string; unitKey: string; rosterSeq: number }[],
+  facts: { fallback?: boolean; qualified?: boolean; unavailable?: true } = {},
+): Command => ({ ...condemn, selection: { kind: 'punishment', units, fallback: false, qualified: true, ...facts } })
+const noTarget = condemning([], { unavailable: true, qualified: false })
 const chooseBeacon: Command = {
   kind: 'select-mission',
   cardKey: beacon.key,
@@ -100,22 +95,6 @@ describe('source-backed mission selections', () => {
     })
   })
 
-  it('refuses a friendly unit as a condemned enemy', () => {
-    expect(
-      commandRefusal(state(), ALICE, { ...condemn, selection: { kind: 'punishment', units: [own], fallback: false, qualified: true } })
-        ?.code,
-    ).toBe('mission-selection-unit')
-  })
-
-  it('refuses an unknown enemy unit key from the current roster', () => {
-    expect(
-      commandRefusal(state(), ALICE, {
-        ...condemn,
-        selection: { kind: 'punishment', units: [{ ...enemy, unitKey: 'missing' }], fallback: false, qualified: true },
-      })?.code,
-    ).toBe('mission-selection-unit')
-  })
-
   // A unit in Deep Strike counts as on the table, so players never have to mark it as arrived to choose it.
   it.each([
     ['punishment', 'strategic-reserves', 'mission-selection-unit'],
@@ -126,7 +105,6 @@ describe('source-backed mission selections', () => {
     ['guards', 'embarked', 'mission-selection-unit'],
   ] as const)('judges a %s nomination for an attached unit in %s', (kind, formation, refusal) => {
     const army = attachedRoster({ marines: ['deep-strike'], lord: ['deep-strike'] })
-    if (army.kind !== 'attach-roster' || !army.roster.built) throw new Error('expected built roster')
     army.roster.built.units.push({
       key: 'u2',
       name: 'Rhino',
@@ -157,29 +135,17 @@ describe('source-backed mission selections', () => {
     expect(commandRefusal(reduceBattle(PLAYERS, entries), ALICE, command)?.code).toBe(refusal)
   })
 
-  it('refuses a choice without confirmation of the table qualification', () => {
-    expect(
-      commandRefusal(state(), ALICE, { ...condemn, selection: { kind: 'punishment', units: [enemy], fallback: false, qualified: false } })
-        ?.code,
-    ).toBe('mission-selection-facts')
-  })
-
-  it('refuses a duplicate group counted as two nominations', () => {
-    expect(
-      commandRefusal(state(), ALICE, {
-        ...condemn,
-        selection: { kind: 'punishment', units: [enemy, enemy], fallback: false, qualified: true },
-      })?.code,
-    ).toBe('mission-selection-count')
-  })
-
-  it('refuses a component entry instead of the attached group identity', () => {
-    expect(
-      commandRefusal(state(), ALICE, {
-        ...condemn,
-        selection: { kind: 'punishment', units: [{ ...enemy, unitKey: 'u1' }], fallback: false, qualified: true },
-      })?.code,
-    ).toBe('mission-selection-unit')
+  it.each([
+    ['a friendly unit as a condemned enemy', condemning([own]), 'mission-selection-unit'],
+    ['an unknown enemy unit key from the current roster', condemning([{ ...enemy, unitKey: 'missing' }]), 'mission-selection-unit'],
+    ['a component entry instead of the attached group identity', condemning([{ ...enemy, unitKey: 'u1' }]), 'mission-selection-unit'],
+    ['a no-target record while an enemy group remains on the battlefield', noTarget, 'mission-selection-unit'],
+    ['a choice without confirmation of the table qualification', condemning([enemy], { qualified: false }), 'mission-selection-facts'],
+    ['a duplicate group counted as two nominations', condemning([enemy, enemy]), 'mission-selection-count'],
+    ['a fallback without a target', condemning([], { fallback: true }), 'mission-selection-count'],
+    ['two fallback targets', condemning([enemy, enemy], { fallback: true }), 'mission-selection-count'],
+  ])('refuses %s', (_title, command, refusal) => {
+    expect(commandRefusal(state(), ALICE, command)?.code).toBe(refusal)
   })
 
   it('keeps a nominated unit on the battlefield when only its bodyguard dies', () => {
@@ -292,55 +258,15 @@ describe('source-backed mission selections', () => {
     ])
   })
 
-  it.each([0, 2])('refuses %i fallback targets', (count) => {
-    expect(
-      commandRefusal(state(), ALICE, {
-        ...condemn,
-        selection: { kind: 'punishment', units: Array.from({ length: count }, () => enemy), fallback: true, qualified: true },
-      })?.code,
-    ).toBe('mission-selection-count')
-  })
-
-  it('accepts exactly three distinct qualified enemy groups', () => {
+  it.each([
+    ['accepts exactly three distinct qualified enemy groups', 3, undefined],
+    ['refuses four otherwise valid enemy groups', 4, 'mission-selection-count'],
+  ])('%s', (_title, count, refusal) => {
+    const keys = Array.from({ length: count }, (_, index) => `u${index}`)
     const entries = history()
-    entries[1]!.command = builtRoster('Enemy', ['First', 'Second', 'Third'])
-    const battle = reduceBattle(PLAYERS, entries)
-    expect(
-      commandRefusal(battle, ALICE, {
-        ...condemn,
-        selection: {
-          kind: 'punishment',
-          units: [0, 1, 2].map((index) => ({ ...enemy, unitKey: `u${index}` })),
-          fallback: false,
-          qualified: true,
-        },
-      }),
-    ).toBeNull()
-  })
-
-  it('refuses four otherwise valid enemy groups', () => {
-    const entries = history()
-    entries[1]!.command = builtRoster('Enemy', ['First', 'Second', 'Third', 'Fourth'])
-    expect(
-      commandRefusal(reduceBattle(PLAYERS, entries), ALICE, {
-        ...condemn,
-        selection: {
-          kind: 'punishment',
-          units: [0, 1, 2, 3].map((index) => ({ ...enemy, unitKey: `u${index}` })),
-          fallback: false,
-          qualified: true,
-        },
-      })?.code,
-    ).toBe('mission-selection-count')
-  })
-
-  it('refuses a no-target record while an enemy group remains on the battlefield', () => {
-    expect(
-      commandRefusal(state(), ALICE, {
-        ...condemn,
-        selection: { kind: 'punishment', units: [], unavailable: true, fallback: false, qualified: false },
-      })?.code,
-    ).toBe('mission-selection-unit')
+    entries[1]!.command = builtRoster('Enemy', keys)
+    const command = condemning(keys.map((unitKey) => ({ ...enemy, unitKey })))
+    expect(commandRefusal(reduceBattle(PLAYERS, entries), ALICE, command)?.code).toBe(refusal)
   })
 
   it('allows a no-target record once the entire enemy group is destroyed', () => {
@@ -348,12 +274,7 @@ describe('source-backed mission selections', () => {
       [BOB, { kind: 'set-unit', unitKey: 'u0', destroyed: true }],
       [BOB, { kind: 'set-unit', unitKey: 'u1', destroyed: true }],
     )
-    expect(
-      commandRefusal(battle, ALICE, {
-        ...condemn,
-        selection: { kind: 'punishment', units: [], unavailable: true, fallback: false, qualified: false },
-      }),
-    ).toBeNull()
+    expect(commandRefusal(battle, ALICE, noTarget)).toBeNull()
   })
 
   it('refuses the original key after its roster is replaced', () => {
@@ -597,13 +518,7 @@ const relic = { key: 'relic', name: 'Extract Relic', selection: 'sensor-sweep' a
 const consecrate = { key: 'consecrate', name: 'Consecrate', selection: 'consecrate' as const }
 const smoke = { key: 'smoke', name: 'Smoke and Mirrors', selection: 'decoy' as const }
 type PreparedCard = { key: string; name: string; selection: MissionSelectionKind }
-const prepare = (card: PreparedCard): Command => ({
-  kind: 'set-prep',
-  primary: { ...card },
-  secondaries: [],
-  secondaryMode: 'fixed',
-  stratagems: [],
-})
+const prepare = (card: PreparedCard): Command => setPrep({ primary: { ...card } })
 const area = (key: string) => ({ key, name: `Ruin ${key.toUpperCase()}` })
 type SelectionCommand = Extract<Command, { kind: 'select-mission' }>
 const markers = (...keys: string[]): SelectionCommand => ({
@@ -621,16 +536,13 @@ const sweep = (key: string, occurrence: number, cardKey = relic.key): SelectionC
 
 /** Alice plays Locate and Deny against Bob's Extract Relic, and Bob takes the first turn. */
 const locateBattle = (...extra: [string, Command][]) =>
-  reduceBattle(
-    PLAYERS,
-    log(
-      [ALICE, builtRoster('Alice', ['Squad'])],
-      [BOB, builtRoster('Bob', ['Squad'])],
-      [ALICE, prepare(locate)],
-      [BOB, prepare(relic)],
-      [ALICE, { kind: 'begin-battle', firstPlayerId: BOB }],
-      ...extra,
-    ),
+  fold(
+    [ALICE, builtRoster('Alice', ['Squad'])],
+    [BOB, builtRoster('Bob', ['Squad'])],
+    [ALICE, prepare(locate)],
+    [BOB, prepare(relic)],
+    [ALICE, { kind: 'begin-battle', firstPlayerId: BOB }],
+    ...extra,
   )
 
 describe('Locate and Deny operation markers', () => {
@@ -768,14 +680,10 @@ describe('Sensor Sweep', () => {
     expect(commandRefusal(battle, ALICE, sweep('a', 13, locate.key))?.code).toBe('mission-selection-objective')
   })
 
-  it('refuses a sweep once only one operation marker remains', () => {
-    const battle = locateBattle([ALICE, markers('a', 'b')], ...turns(5, BOB), [BOB, sweep('a', 5)], [BOB, advance()], ...turns(5, ALICE))
-    expect(commandRefusal(battle, ALICE, sweep('b', 13, locate.key))?.code).toBe('mission-selection-count')
-  })
-
-  it('withdraws the sweep once only one operation marker remains', () => {
+  it('withdraws and refuses the sweep once only one operation marker remains', () => {
     const battle = locateBattle([ALICE, markers('a', 'b')], ...turns(5, BOB), [BOB, sweep('a', 5)], [BOB, advance()], ...turns(5, ALICE))
     expect(battleView({ token: 'test' }, NAMES, battle, ALICE).missionChoices).toEqual([])
+    expect(commandRefusal(battle, ALICE, sweep('b', 13, locate.key))?.code).toBe('mission-selection-count')
   })
 
   it('undoing a sweep restores the marker', () => {
@@ -822,15 +730,12 @@ describe('Consecrate', () => {
     },
   })
   const consecrateBattle = (...extra: [string, Command][]) =>
-    reduceBattle(
-      PLAYERS,
-      log(
-        [ALICE, builtRoster('Alice', ['Squad', 'Second squad'])],
-        [BOB, attachedRoster()],
-        [ALICE, prepare(consecrate)],
-        [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
-        ...extra,
-      ),
+    fold(
+      [ALICE, builtRoster('Alice', ['Squad', 'Second squad'])],
+      [BOB, attachedRoster()],
+      [ALICE, prepare(consecrate)],
+      [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
+      ...extra,
     )
   const atEnd = (...extra: [string, Command][]) => consecrateBattle(...turns(5, ALICE), ...extra)
 
@@ -891,13 +796,9 @@ describe('Consecrate', () => {
     ).toBe('mission-selection-objective')
   })
 
-  it('refuses an objective consecrated in an earlier turn', () => {
+  it('refuses an objective consecrated in an earlier turn and leaves it out of the choice', () => {
     const battle = atEnd([ALICE, consecration([['a', 'u0']])], [ALICE, advance()], ...turns(6, BOB), ...turns(5, ALICE))
     expect(commandRefusal(battle, ALICE, consecration([['a', 'u1']], 17))?.code).toBe('mission-selection-objective')
-  })
-
-  it('leaves already consecrated objectives out of the choice', () => {
-    const battle = atEnd([ALICE, consecration([['a', 'u0']])], [ALICE, advance()], ...turns(6, BOB), ...turns(5, ALICE))
     expect(battleView({ token: 'test' }, NAMES, battle, ALICE).missionChoices?.[0]?.marked).toEqual([objective('a')])
   })
 
@@ -954,15 +855,12 @@ describe('Smoke and Mirrors', () => {
     selection: { kind: 'decoy', targets: keys.map(objective), confirmed: true },
   })
   const smokeBattle = (...extra: [string, Command][]) =>
-    reduceBattle(
-      PLAYERS,
-      log(
-        [ALICE, builtRoster('Alice', ['Squad'])],
-        [BOB, attachedRoster()],
-        [ALICE, prepare(smoke)],
-        [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
-        ...extra,
-      ),
+    fold(
+      [ALICE, builtRoster('Alice', ['Squad'])],
+      [BOB, attachedRoster()],
+      [ALICE, prepare(smoke)],
+      [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
+      ...extra,
     )
   const atEnd = (...extra: [string, Command][]) => smokeBattle(...turns(5, ALICE), ...extra)
   const nextEnd = (...first: [string, Command][]) => atEnd(...first, [ALICE, advance()], ...turns(6, BOB), ...turns(5, ALICE))
@@ -1009,7 +907,7 @@ describe('marker actions', () => {
       [BOB, prepare(surveil)],
       [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
     ]
-    const battle = () => reduceBattle(PLAYERS, log(...steps))
+    const battle = () => fold(...steps)
     const select = (by: string, cardKey: string, selection: MissionSelection): Command => {
       const side = by === ALICE ? 0 : 1
       const due = openMissionSelections(battle(), battle().players[side]!).find((prompt) => prompt.cardKey === cardKey)

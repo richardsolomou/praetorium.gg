@@ -4,7 +4,6 @@ import { ChoiceMark } from './ArmyChoiceFields'
 
 const patrolFacts = ({ units, models }: OfferedPatrol) => `${countLabel(units, 'unit')} · ${countLabel(models, 'model')}`
 
-/** A faction's Combat Patrols to choose one from, in place of its Detachments at that size. */
 export function PatrolField({
   factionName,
   patrols,

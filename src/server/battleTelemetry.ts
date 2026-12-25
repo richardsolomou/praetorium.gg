@@ -12,7 +12,7 @@ const lifecycleEvents: Partial<Record<Command['kind'], string>> = {
   'reopen-battle': 'battle_reopened',
 }
 
-/** What kind of game this is, so a solo try-out is not read as a game played between people. */
+/** So a solo try-out is not read as a game played between people. */
 function gameKind(view: BattleView) {
   return {
     player_count: view.settings.playerCount,
@@ -33,9 +33,8 @@ function gameKind(view: BattleView) {
 }
 
 /**
- * The saved list behind a fielded army, or behind every army once the battle begins. Only a built list's id names its
- * source, since the server fielded it from that saved list; a pasted list's id is whatever the client sent. A sealed list
- * drops its id when sealed, so it counts as unsaved.
+ * Only a built list's id names its saved source, since a pasted list's id is whatever the client sent; a sealed list
+ * drops its id, so it counts as unsaved.
  */
 const savedSource = (roster: { id?: string; built?: unknown } | null | undefined) => (roster?.built ? roster.id : undefined)
 
@@ -69,9 +68,8 @@ export async function captureBattleCommand(
     ...(command.kind === 'set-unit-formation' ? { formation: command.formation } : {}),
     ...(command.kind === 'configure-battle' ? { clock_limit_minutes: command.clockLimitMinutes } : {}),
     ...('missed' in command && command.missed ? { missed: true } : {}),
-    // A CP an ability or rule gains, claimed from the prompt or menu row that names it.
     ...(command.kind === 'adjust-cp' && (command.ability || command.claim) && result.outcome === 'appended' ? { ability_cp: 1 } : {}),
-    // The embarks the list asked for; setup can still drop one that no longer fits.
+    // Setup can still drop an embark that no longer fits.
     ...(command.kind === 'attach-roster'
       ? { listed_embark_count: command.roster.built?.units.filter((unit) => unit.startsEmbarkedIn).length ?? 0 }
       : {}),
@@ -81,7 +79,7 @@ export async function captureBattleCommand(
   const event = lifecycleEvents[command.kind]
   if (!event && !finished && !filled && !dealt) return
   const kind = screen ? gameKind(screen.view) : {}
-  // A draft becomes a battle once its last army is chosen, which is when it counts as created.
+  // A draft becomes a battle once its last army is chosen.
   if (filled) captureWrite(userId, 'battle_created', delivery, { battle_id: battleId, draft: true, ...kind })
   if (dealt) captureWrite(userId, 'battle_missions_dealt', delivery, { battle_id: battleId, ...kind })
   if (event)
@@ -89,7 +87,7 @@ export async function captureBattleCommand(
       battle_id: battleId,
       ...kind,
       ...(await variantProperties(command, screen?.view)),
-      // Read from the fielded picks, so a pasted list, which has none, counts as having no custom unit.
+      // A pasted list has no fielded picks, so it counts as having no custom unit.
       ...(command.kind === 'attach-roster'
         ? {
             has_custom_units: (command.roster.built?.picks ?? []).some(isCustomPick),

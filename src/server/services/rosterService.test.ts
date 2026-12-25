@@ -25,19 +25,35 @@ const row = {
   updatedAt: 2,
 } as const
 
+/** The service on a repository that answers only what `repository` does, its clock at `now`. */
+const serviceWith = (repository: object, now = 0) => new RosterService(repository as unknown as RepositoryPort, () => now)
+
+const edit = {
+  id: 'roster-1',
+  name: 'Army',
+  catalogueId: 'faction',
+  detachmentIds: [],
+  disposition: null,
+  limit: 2000,
+  picks: [],
+  prep: null,
+  visibility: 'private',
+  source: 'editable',
+} as const
+
 it('builds a library summary from compact data without reading full rosters', async () => {
   const rostersByUser = vi.fn()
   const { picks: _picks, prep: _prep, tags: _tags, userId: _userId, ...fields } = row
-  const rosterSummariesByUser = vi.fn().mockResolvedValue([{ ...fields, unitCount: 2 }])
-  const service = new RosterService({ rostersByUser, rosterSummariesByUser } as unknown as RepositoryPort, () => 0)
-  expect(await service.savedRosterSummaries('user-1')).toMatchObject([{ id: 'roster-1', unitCount: 2, name: 'Army' }])
+  const rosterSummariesByUser = vi.fn().mockResolvedValue([{ ...fields, locked: false, unitCount: 2 }])
+  const service = serviceWith({ rostersByUser, rosterSummariesByUser })
+  expect(await service.savedRosterSummaries('user-1')).toMatchObject([{ id: 'roster-1', unitCount: 2, name: 'Army', locked: false }])
   expect(rostersByUser).not.toHaveBeenCalled()
 })
 
 it('loads a bounded roster page without reading the full library', async () => {
   const rostersByUser = vi.fn()
   const rostersByIds = vi.fn().mockResolvedValue([row])
-  const service = new RosterService({ rostersByUser, rostersByIds } as unknown as RepositoryPort, () => 0)
+  const service = serviceWith({ rostersByUser, rostersByIds })
   expect(await service.savedRostersByIds('user-1', ['roster-1'])).toMatchObject([{ id: 'roster-1', prep: null }])
   expect(rostersByIds).toHaveBeenCalledWith('user-1', ['roster-1'])
   expect(rostersByUser).not.toHaveBeenCalled()
@@ -45,24 +61,8 @@ it('loads a bounded roster page without reading the full library', async () => {
 
 it('reports the persisted version when the database advances it beyond the clock', async () => {
   const saveRoster = vi.fn().mockResolvedValue('updated')
-  const service = new RosterService(
-    { saveRoster, roster: vi.fn().mockResolvedValue({ ...row, updatedAt: 1_235 }) } as unknown as RepositoryPort,
-    () => 1_234,
-  )
-  const roster = {
-    id: 'roster-1',
-    name: 'Army',
-    catalogueId: 'faction',
-    detachmentIds: [],
-    disposition: null,
-    limit: 2000,
-    picks: [],
-    prep: null,
-    visibility: 'private',
-    source: 'editable',
-  } as const
-
-  const { updatedAt } = await service.saveRoster('user-1', roster)
+  const service = serviceWith({ saveRoster, roster: vi.fn().mockResolvedValue({ ...row, updatedAt: 1_235 }) }, 1_234)
+  const { updatedAt } = await service.saveRoster('user-1', edit)
 
   expect(updatedAt).toBe(1_235)
 })
@@ -82,8 +82,7 @@ describe('a record as last built that a save sends', () => {
     errors: [],
     combat: null,
   }
-  const storing = (picks: unknown[]) =>
-    new RosterService({ roster: vi.fn().mockResolvedValue({ ...row, picks: JSON.stringify(picks) }) } as unknown as RepositoryPort, () => 0)
+  const storing = (picks: unknown[]) => serviceWith({ roster: vi.fn().mockResolvedValue({ ...row, picks: JSON.stringify(picks) }) })
 
   it('is the one the roster stores for the pick, whatever the client sends or leaves out', async () => {
     const service = storing([{ ...pick, frozen }])
@@ -105,17 +104,14 @@ describe('a record as last built that a save sends', () => {
       if (new Set(ids).size !== ids.length || ids.length > 20) throw new Error('Invalid roster query')
       return ids.map((id) => ({ ...row, id, picks: JSON.stringify(id === 'roster-24' ? [{ ...pick, frozen }] : []) }))
     })
-    const service = new RosterService(
-      { rosterGroupByUser: vi.fn().mockResolvedValue(group), rostersByIds } as unknown as RepositoryPort,
-      () => 0,
-    )
+    const service = serviceWith({ rosterGroupByUser: vi.fn().mockResolvedValue(group), rostersByIds })
     const copied = { ...pick, frozen: { ...frozen, points: 5 } }
     expect(await service.withIssuedRecords('user-1', [copied], { baseRosterId: 'roster-0' })).toEqual([{ ...pick, frozen }])
   })
 
   it('is not looked for in the variant group when the list the variant copies holds none', async () => {
     const unread = () => Promise.reject(new Error('the variant group was read'))
-    const service = new RosterService({ rosterGroupByUser: unread, rostersByIds: unread } as unknown as RepositoryPort, () => 0)
+    const service = serviceWith({ rosterGroupByUser: unread, rostersByIds: unread })
     expect(await service.withIssuedRecords('user-1', [pick], { baseRosterId: 'roster-0' })).toEqual([pick])
   })
 
@@ -132,23 +128,16 @@ describe('unit notes on a shared roster', () => {
   const prep = (shareNotes?: boolean) =>
     JSON.stringify({ stratagems: [], secondaries: [], ...(shareNotes === undefined ? {} : { shareNotes }) })
   const read = async (saved: { picks: string; prep: string | null; visibility: 'private' | 'unlisted' | 'public' }, readerId: string) => {
-    const service = new RosterService({ roster: vi.fn().mockResolvedValue({ ...row, ...saved }) } as unknown as RepositoryPort, () => 0)
+    const service = serviceWith({ roster: vi.fn().mockResolvedValue({ ...row, ...saved }) })
     return (await service.rosterAccess('roster-1', readerId))?.roster.picks
   }
 
-  it('keeps notes from another reader of a public roster', async () => {
-    expect((await read({ picks, prep: prep(), visibility: 'public' }, 'user-2'))?.map((pick) => pick.note)).toEqual([undefined, undefined])
-  })
-
-  it('keeps notes from another reader of an unlisted roster with no preparation saved', async () => {
-    expect((await read({ picks, prep: null, visibility: 'unlisted' }, 'user-2'))?.map((pick) => pick.note)).toEqual([undefined, undefined])
-  })
-
-  it('keeps notes from another reader of a roster saved while its notes were shared', async () => {
-    expect((await read({ picks, prep: prep(true), visibility: 'unlisted' }, 'user-2'))?.map((pick) => pick.note)).toEqual([
-      undefined,
-      undefined,
-    ])
+  it.each([
+    ['another reader of a public roster', { prep: prep(), visibility: 'public' }],
+    ['another reader of an unlisted roster with no preparation saved', { prep: null, visibility: 'unlisted' }],
+    ['another reader of a roster saved while its notes were shared', { prep: prep(true), visibility: 'unlisted' }],
+  ] as const)('keeps notes from %s', async (_, saved) => {
+    expect((await read({ picks, ...saved }, 'user-2'))?.map((pick) => pick.note)).toEqual([undefined, undefined])
   })
 
   it('shows the owner their notes on a private roster', async () => {
@@ -162,24 +151,8 @@ describe('unit notes on a shared roster', () => {
     expect((await read({ picks, prep: prep(), visibility: 'public' }, 'user-2'))?.map((pick) => pick.nickname)).toEqual(['Alpha', 'Bravo'])
   })
 })
-const edit = {
-  id: 'roster-1',
-  name: 'Army',
-  catalogueId: 'faction',
-  detachmentIds: [],
-  disposition: null,
-  limit: 2000,
-  picks: [],
-  prep: null,
-  visibility: 'private',
-  source: 'editable',
-} as const
-
 it('explains that a locked roster refused a save', async () => {
-  const service = new RosterService(
-    { roster: vi.fn(), saveRoster: vi.fn().mockResolvedValue('locked') } as unknown as RepositoryPort,
-    () => 0,
-  )
+  const service = serviceWith({ roster: vi.fn(), saveRoster: vi.fn().mockResolvedValue('locked') })
   const refusal = await service.saveRoster('user-1', edit).catch((error: unknown) => error)
   expect(refusal instanceof Response && { status: refusal.status, message: await refusal.text() }).toEqual({
     status: 409,
@@ -187,65 +160,33 @@ it('explains that a locked roster refused a save', async () => {
   })
 })
 
-it('reports the version a lock change wrote', async () => {
-  const setRosterLocked = vi.fn().mockResolvedValue(true)
-  const service = new RosterService(
-    { setRosterLocked, roster: vi.fn().mockResolvedValue({ ...row, locked: true, updatedAt: 9 }) } as unknown as RepositoryPort,
-    () => 8,
-  )
-  expect(await service.setRosterLocked('user-1', 'roster-1', true)).toEqual({ updatedAt: 9 })
-  expect(setRosterLocked).toHaveBeenCalledWith('roster-1', 'user-1', true, 8)
-})
+describe.each([
+  { change: 'lock', write: 'setRosterLocked', written: { locked: true } },
+  { change: 'archive', write: 'setRosterArchived', written: { archived: true } },
+] as const)('a change to a roster’s $change', ({ write, written }) => {
+  it('reports the version it wrote', async () => {
+    const stored = vi.fn().mockResolvedValue(true)
+    const service = serviceWith({ [write]: stored, roster: vi.fn().mockResolvedValue({ ...row, ...written, updatedAt: 9 }) }, 8)
+    expect(await service[write]('user-1', 'roster-1', true)).toEqual({ updatedAt: 9 })
+    expect(stored).toHaveBeenCalledWith('roster-1', 'user-1', true, 8)
+  })
 
-it('refuses to lock a roster somebody else owns', async () => {
-  const service = new RosterService(
-    { roster: vi.fn(), setRosterLocked: vi.fn().mockResolvedValue(false) } as unknown as RepositoryPort,
-    () => 0,
-  )
-  const refusal = await service.setRosterLocked('user-2', 'roster-1', true).catch((error: unknown) => error)
-  expect(refusal instanceof Response && refusal.status).toBe(403)
-})
-
-it('reports the version an archive change wrote', async () => {
-  const setRosterArchived = vi.fn().mockResolvedValue(true)
-  const service = new RosterService(
-    { setRosterArchived, roster: vi.fn().mockResolvedValue({ ...row, archived: true, updatedAt: 9 }) } as unknown as RepositoryPort,
-    () => 8,
-  )
-  expect(await service.setRosterArchived('user-1', 'roster-1', true)).toEqual({ updatedAt: 9 })
-  expect(setRosterArchived).toHaveBeenCalledWith('roster-1', 'user-1', true, 8)
-})
-
-it('refuses to archive a roster somebody else owns', async () => {
-  const service = new RosterService(
-    { roster: vi.fn(), setRosterArchived: vi.fn().mockResolvedValue(false) } as unknown as RepositoryPort,
-    () => 0,
-  )
-  const refusal = await service.setRosterArchived('user-2', 'roster-1', true).catch((error: unknown) => error)
-  expect(refusal instanceof Response && refusal.status).toBe(403)
+  it('is refused on a roster somebody else owns', async () => {
+    const service = serviceWith({ roster: vi.fn(), [write]: vi.fn().mockResolvedValue(false) })
+    const refusal = await service[write]('user-2', 'roster-1', true).catch((error: unknown) => error)
+    expect(refusal instanceof Response && refusal.status).toBe(403)
+  })
 })
 
 it("never tells a borrower which list a lent variant was built from, nor the owner's answer to sharing it", async () => {
   const lent = { ...row, baseRosterId: 'base-1', sharingDeclined: true, locked: false, archived: false, ownerId: 'user-1', lentAt: 3 }
-  const service = new RosterService(
-    {
-      rostersLentTo: vi.fn().mockResolvedValue([lent]),
-      namesByIds: vi.fn().mockResolvedValue(new Map([['user-1', { id: 'user-1', name: 'Owner' }]])),
-    } as unknown as RepositoryPort,
-    () => 0,
-  )
+  const service = serviceWith({
+    rostersLentTo: vi.fn().mockResolvedValue([lent]),
+    namesByIds: vi.fn().mockResolvedValue(new Map([['user-1', { id: 'user-1', name: 'Owner' }]])),
+  })
   expect((await service.rostersLentTo('user-2')).map(({ summary }) => summary)).toMatchObject([
     { id: 'roster-1', baseRosterId: null, sharingDeclined: false },
   ])
-})
-
-it('reads a migrated library row as unlocked', async () => {
-  const { picks: _picks, prep: _prep, tags: _tags, userId: _userId, ...fields } = row
-  const service = new RosterService(
-    { rosterSummariesByUser: vi.fn().mockResolvedValue([{ ...fields, locked: false, unitCount: 0 }]) } as unknown as RepositoryPort,
-    () => 0,
-  )
-  expect((await service.savedRosterSummaries('user-1'))[0]?.locked).toBe(false)
 })
 
 describe('public roster discovery', () => {
@@ -270,7 +211,7 @@ describe('public roster discovery', () => {
   ) => {
     const discoverRosters = vi.fn().mockResolvedValue({ rows, nextCursor: { at: 2, id: 'roster-1' } })
     const profilesByIds = vi.fn().mockResolvedValue(names)
-    const service = new RosterService({ discoverRosters, profilesByIds } as unknown as RepositoryPort, () => 0)
+    const service = serviceWith({ discoverRosters, profilesByIds })
     return service.discoverRosters({
       audience: 'public',
       viewerId: null,
@@ -282,20 +223,14 @@ describe('public roster discovery', () => {
     })
   }
 
-  it('names the owner of a discovered roster', async () => {
-    expect((await discover([listed])).rosters.map((entry) => entry.owner.name)).toEqual(['Owner'])
+  it('shows the owner of a discovered roster by name and profile picture', async () => {
+    expect((await discover([listed])).rosters.map((entry) => entry.owner)).toMatchObject([
+      { name: 'Owner', image: 'https://example.com/owner.png' },
+    ])
   })
 
-  it('shows the owner of a discovered roster by their profile picture', async () => {
-    expect((await discover([listed])).rosters.map((entry) => entry.owner.image)).toEqual(['https://example.com/owner.png'])
-  })
-
-  it('leaves out a roster whose owner has no account', async () => {
-    expect((await discover([listed], new Map())).rosters).toEqual([])
-  })
-
-  it('keeps the next page cursor when a roster is left out', async () => {
-    expect((await discover([listed], new Map())).nextCursor).toEqual({ at: 2, id: 'roster-1' })
+  it('leaves out a roster whose owner has no account, and keeps the next page cursor', async () => {
+    expect(await discover([listed], new Map())).toMatchObject({ rosters: [], nextCursor: { at: 2, id: 'roster-1' } })
   })
 
   it('keeps unit notes and reminders out of a discovered roster summary', async () => {
@@ -309,17 +244,17 @@ describe('public roster discovery', () => {
 
   it('keeps the variant base out of a public profile roster', async () => {
     const publicRostersByUser = vi.fn().mockResolvedValue([listed])
-    const service = new RosterService({ publicRostersByUser } as unknown as RepositoryPort, () => 0)
+    const service = serviceWith({ publicRostersByUser })
     expect((await service.publicRosters('user-1')).summaries[0]!.baseRosterId).toBeNull()
   })
 
   it('keeps the variant base from another reader of a public roster', async () => {
-    const service = new RosterService({ roster: vi.fn().mockResolvedValue(listed) } as unknown as RepositoryPort, () => 0)
+    const service = serviceWith({ roster: vi.fn().mockResolvedValue(listed) })
     expect((await service.rosterAccess('roster-1', 'user-2'))?.roster.baseRosterId).toBeNull()
   })
 
   it('shows the owner their own variant base', async () => {
-    const service = new RosterService({ roster: vi.fn().mockResolvedValue(listed) } as unknown as RepositoryPort, () => 0)
+    const service = serviceWith({ roster: vi.fn().mockResolvedValue(listed) })
     expect((await service.rosterAccess('roster-1', 'user-1'))?.roster.baseRosterId).toBe('unlisted-base')
   })
 })
@@ -332,7 +267,7 @@ describe('the roster a copy came from', () => {
     const roster = vi.fn(async (id: string) => (id === 'copy' ? copy : stored))
     const usableRoster = vi.fn().mockResolvedValue(lentBy ? { roster: stored, lentBy } : null)
     const namesByIds = vi.fn().mockResolvedValue(new Map([['user-1', { id: 'user-1', name: 'Original owner' }]]))
-    return new RosterService({ roster, usableRoster, namesByIds } as unknown as RepositoryPort, () => 0)
+    return serviceWith({ roster, usableRoster, namesByIds })
   }
 
   it('opens a private roster read-only to a friend it is lent to, naming the lender', async () => {
@@ -355,7 +290,7 @@ describe('a roster under Saved', () => {
       .mockResolvedValue({ ...row, picks, prep: JSON.stringify({ stratagems: [], secondaries: [], shareNotes: true }), visibility })
     const usableRoster = vi.fn().mockResolvedValue(null)
     const profilesByIds = vi.fn().mockResolvedValue(new Map([['user-1', { id: 'user-1', name: 'Owner', image: null }]]))
-    return new RosterService({ roster, usableRoster, profilesByIds } as unknown as RepositoryPort, () => 0)
+    return serviceWith({ roster, usableRoster, profilesByIds })
   }
 
   it('refuses a roster its owner made private', async () => {
@@ -377,14 +312,14 @@ describe('a roster under Saved', () => {
 describe('saved unit loadouts', () => {
   const loadout = { id: '00000000-0000-4000-8000-000000000001', name: 'Plasma Captain', catalogueId: 'sm', pick: { entryId: 'captain' } }
   const refusal = async (outcome: string) => {
-    const service = new RosterService({ saveUnitLoadout: vi.fn().mockResolvedValue(outcome) } as unknown as RepositoryPort, () => 0)
+    const service = serviceWith({ saveUnitLoadout: vi.fn().mockResolvedValue(outcome) })
     const error = await service.saveUnitLoadout('user-1', loadout).catch((caught: unknown) => caught)
     return error instanceof Response && error.status
   }
 
   it('saves under the signed-in player only', async () => {
     const saveUnitLoadout = vi.fn().mockResolvedValue('saved')
-    await new RosterService({ saveUnitLoadout } as unknown as RepositoryPort, () => 5).saveUnitLoadout('user-1', loadout)
+    await serviceWith({ saveUnitLoadout }, 5).saveUnitLoadout('user-1', loadout)
     expect(saveUnitLoadout).toHaveBeenCalledWith(
       loadout.id,
       'user-1',
@@ -393,26 +328,19 @@ describe('saved unit loadouts', () => {
     )
   })
 
-  it('refuses a save once the library is full', async () => {
-    expect(await refusal('full')).toBe(409)
-  })
-
-  it('refuses a save over another player’s loadout', async () => {
-    expect(await refusal('refused')).toBe(403)
-  })
+  it.each([
+    ['once the library is full', 'full', 409],
+    ['over another player’s loadout', 'refused', 403],
+  ])('refuses a save %s', async (_, outcome, status) => expect(await refusal(outcome)).toBe(status))
 
   it('renames under the signed-in player only', async () => {
     const renameUnitLoadout = vi.fn().mockResolvedValue(true)
-    await new RosterService({ renameUnitLoadout } as unknown as RepositoryPort, () => 0).renameUnitLoadout(
-      'user-1',
-      loadout.id,
-      'Melta Captain',
-    )
+    await serviceWith({ renameUnitLoadout }).renameUnitLoadout('user-1', loadout.id, 'Melta Captain')
     expect(renameUnitLoadout).toHaveBeenCalledWith(loadout.id, 'user-1', 'Melta Captain')
   })
 
   it('refuses a rename of a loadout the player does not keep', async () => {
-    const service = new RosterService({ renameUnitLoadout: vi.fn().mockResolvedValue(false) } as unknown as RepositoryPort, () => 0)
+    const service = serviceWith({ renameUnitLoadout: vi.fn().mockResolvedValue(false) })
     const error = await service.renameUnitLoadout('user-1', loadout.id, 'Melta Captain').catch((caught: unknown) => caught)
     expect(error instanceof Response && error.status).toBe(404)
   })

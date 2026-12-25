@@ -27,7 +27,6 @@ const CLOCK_SKEW_MS = 5 * 60_000
 /** How close to the newest message the player must be for an arriving one to scroll into view. */
 const FOLLOW_PX = 160
 
-/** One feedback conversation in the support panel: the player's messages, the team's public replies, and a reply box. */
 export function Conversation({ ticketId, onBack }: { ticketId: string; onBack: () => void }) {
   const available = useSupportAvailable()
   const dates = useDateFormatting()
@@ -35,10 +34,8 @@ export function Conversation({ ticketId, onBack }: { ticketId: string; onBack: (
   const queryClient = useQueryClient()
   const list = useSupportTickets()
   const { refetch: rereadList } = list
-  // Support refuses to read a conversation this browser or account did not write, as when a reply email is opened elsewhere.
-  // Only a list read started after the refusal that holds every conversation it can read shows that: an older or failed one
-  // may predate a conversation just sent. A list read already in flight may too, and a refetch would join it, so it is
-  // cancelled first.
+  // Support also refuses a conversation this reader did not write, which only a list read started after the refusal can show, so
+  // a read already in flight is cancelled first.
   const [failed, setFailed] = useState(false)
   if (error && !failed) setFailed(true)
   const [reread, setReread] = useState(false)
@@ -141,8 +138,8 @@ function Thread({ ticketId, messages, status }: { ticketId: string; messages: Me
     send.isPending && send.variables
       ? { id: 'pending', content: send.variables.text, author_type: 'customer', created_at: send.variables.at, is_private: false }
       : undefined
-  // The reply stays pending until the thread has been reread, which by then already holds it as sent. Only a message
-  // from around the time of sending counts, allowing for this device's clock, so an earlier identical one does not.
+  // The reread thread already holds the reply, and only a message from around the time of sending counts, so an earlier identical
+  // one does not.
   const delivered =
     pending &&
     messages.some(
@@ -287,8 +284,8 @@ function Bubble({
           {continued ? null : <img src="/logo.svg" alt="" aria-hidden className="size-7 rounded-full border border-edge bg-sunken p-1" />}
         </span>
       ) : null}
-      {/* min-w-0 and wrap-anywhere let a long unbroken word, such as a link, wrap inside the bubble rather than widen it
-          past the dialog: break-words leaves the word's full width as the bubble's minimum. */}
+      {/* min-w-0 and wrap-anywhere let a long unbroken word wrap inside the bubble; break-words leaves the word's full width
+          as the bubble's minimum. */}
       <div className={cn('flex min-w-0 max-w-[85%] flex-col', mine ? 'items-end' : 'items-start')}>
         {continued ? null : (
           <p className="mb-1 flex items-baseline gap-2 text-xs">

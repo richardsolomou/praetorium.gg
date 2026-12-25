@@ -1,4 +1,4 @@
-import { createHash, createPrivateKey } from 'node:crypto'
+import { hash, createPrivateKey } from 'node:crypto'
 import { and, eq, lt } from 'drizzle-orm'
 import type { NativeAuthPlatform } from '../contracts/nativeAuth'
 import type { AppDatabase } from '../db/database'
@@ -20,7 +20,7 @@ const HOUR_MS = 60 * 60 * 1000
 const pacificHour = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hour: 'numeric', hourCycle: 'h23' })
 const pacificDate = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', year: 'numeric', month: 'numeric', day: 'numeric' })
 
-/** The next midnight in Pacific time, when Google resets a spent daily quota, as epoch milliseconds. */
+/** Google resets a spent daily quota at midnight Pacific time. */
 function nextPacificMidnight(now: number) {
   const part = (type: Intl.DateTimeFormatPartTypes) => Number(pacificDate.formatToParts(now).find((p) => p.type === type)!.value)
   const nextDay = Date.UTC(part('year'), part('month') - 1, part('day') + 1)
@@ -29,39 +29,33 @@ function nextPacificMidnight(now: number) {
   return Number(pacificHour.format(daylight)) === 0 ? daylight : nextDay + 8 * HOUR_MS
 }
 /**
- * Until when this process sends no token to Google. Anyone can spend the quota with tokens of the right shape, so while it
- * is spent `verifiedNative` says so and Android shells take the route they would without keys, instead of a start that
- * would fail.
+ * Anyone can spend the quota with tokens of the right shape, so while it is spent `verifiedNative` says so and Android
+ * shells take the route they would without keys.
  */
 let playQuotaPausedUntil = 0
 const playQuotaPaused = () => Date.now() < playQuotaPausedUntil
 
-/** Ends a pause on Play Integrity, for tests. */
 export function resetPlayQuotaPause() {
   playQuotaPausedUntil = 0
 }
 /**
- * The characters an integrity token may hold: base64 in either alphabet, and dots. Google documents a shape, a compact JWE,
- * only for Classic requests. The app makes Standard ones, whose token need not have it, so only Google says what is a token.
+ * Google documents a shape, a compact JWE, only for Classic requests, and the app makes Standard ones, so this drops
+ * only text no token could be.
  */
 const TOKEN_CHARACTERS = /^[\w.+/=-]+$/
 
-/** What a shell sends to prove a verified start came from it: an App Attest assertion, or a Play Integrity token. */
 export type NativeStartProof = { keyId?: string; assertion?: string; integrityToken?: string }
 
-/**
- * What proves a native sign-in start came from the real app. Each platform is on only when its configuration is
- * complete; with none, the verified path is off and the shell offers password sign-in.
- */
+/** Each platform is on only when its configuration is complete; with none, the shell offers password sign-in. */
 export type NativeAttestation = {
   platforms: ReadonlySet<NativeAuthPlatform>
   /** What the shell needs before it can ask for a proof, sent with the nonce: Play's cloud project number. */
   shellSettings: (platform: NativeAuthPlatform) => Record<string, string>
-  /** Keeps an iOS key whose attestation of `challenge` holds; false for any other. */
+  /** False for any key whose attestation of `challenge` does not hold. */
   registerKey: (input: { keyId: string; attestation: string; challenge: string }) => Promise<boolean>
   /**
-   * `verified` only when `proof` is the platform's proof of exactly `clientData`, spending what it must so it never counts
-   * twice, and otherwise why not.
+   * `verified` only when `proof` is the platform's proof of exactly `clientData`, spending what it must so it never
+   * counts twice.
    */
   verifyStart: (platform: NativeAuthPlatform, proof: NativeStartProof, clientData: string) => Promise<NativeProofOutcome>
 }
@@ -70,7 +64,7 @@ export type AppAttestKeys = {
   /** The key attested against `environment`; a key from Apple's other service is no key at all. */
   find: (keyId: string, environment: AppAttestEnvironment) => Promise<AttestedKey | null>
   save: (key: AttestedKey, environment: AppAttestEnvironment) => Promise<void>
-  /** Moves a key's counter from `from` to `to`, and says whether it did: false when another assertion moved it first. */
+  /** False when another assertion moved the counter first. */
   advance: (keyId: string, from: number, to: number) => Promise<boolean>
 }
 
@@ -111,10 +105,7 @@ const NOTHING: NativeAttestation = {
 
 type Log = (event: string, details?: Record<string, unknown>) => void
 
-/**
- * App Attest's settings: on when `NATIVE_APP_ATTEST_ENVIRONMENT` names Apple's service and `APPLE_TEAM_ID` is set. A
- * setting it cannot read leaves the app on password sign-in, which beats failing the whole site.
- */
+/** A setting it cannot read leaves the app on password sign-in, which beats failing the whole site. */
 function appAttestConfig(environment: NodeJS.ProcessEnv) {
   const service = environment.NATIVE_APP_ATTEST_ENVIRONMENT?.trim()
   if (!service) return null
@@ -128,10 +119,7 @@ function appAttestConfig(environment: NodeJS.ProcessEnv) {
   }
 }
 
-/**
- * Play Integrity's settings: on when `PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER`, `PLAY_INTEGRITY_SERVICE_ACCOUNT_BASE64` and
- * `ANDROID_APP_CERTIFICATE_SHA256_FINGERPRINTS` (the Play app-signing certificate among them) are all set and readable.
- */
+/** On when all three settings are set and readable, the Play app-signing certificate among the fingerprints. */
 function playIntegrityConfig(environment: NodeJS.ProcessEnv) {
   const project = environment.PLAY_INTEGRITY_CLOUD_PROJECT_NUMBER?.trim()
   const account = environment.PLAY_INTEGRITY_SERVICE_ACCOUNT_BASE64?.trim()
@@ -149,7 +137,7 @@ function playIntegrityConfig(environment: NodeJS.ProcessEnv) {
   }
 }
 
-/** The apps this deployment's configuration lets start a verified sign-in now, before any kill switch. */
+/** Before any kill switch. */
 export function verifiedNativePlatforms(environment: NodeJS.ProcessEnv): ReadonlySet<NativeAuthPlatform> {
   const ios = appAttestConfig(environment)
   const android = playIntegrityConfig(environment)
@@ -159,7 +147,6 @@ export function verifiedNativePlatforms(environment: NodeJS.ProcessEnv): Readonl
   ])
 }
 
-/** App Attest for the iOS app. */
 function appAttest(environment: NodeJS.ProcessEnv, keys: AppAttestKeys, log: Log) {
   const config = appAttestConfig(environment)
   if (!config) return null
@@ -186,7 +173,6 @@ function appAttest(environment: NodeJS.ProcessEnv, keys: AppAttestKeys, log: Log
   }
 }
 
-/** Play Integrity for the Android app. */
 function playIntegrity(environment: NodeJS.ProcessEnv, log: Log, decode?: (token: string) => Promise<PlayVerdict>) {
   const config = playIntegrityConfig(environment)
   if (!config) return null
@@ -199,23 +185,23 @@ function playIntegrity(environment: NodeJS.ProcessEnv, log: Log, decode?: (token
   return {
     project,
     verify: async (proof: NativeStartProof, clientData: string): Promise<NativeProofOutcome> => {
-      // Each decode spends Play's daily quota. What bounds that is the start's rate limit, single-use nonce and token length:
-      // a forged token can take any shape, so this drops only text that no token could be.
+      // Each decode spends Play's daily quota, which the start's rate limit, single-use nonce and token length bound; a
+      // forged token can take any shape, so this drops only text that no token could be.
       if (!proof.integrityToken || !TOKEN_CHARACTERS.test(proof.integrityToken)) return 'malformed_proof'
       if (playQuotaPaused()) return 'quota_spent'
-      const requestHash = createHash('sha256').update(clientData, 'utf8').digest('hex')
+      const requestHash = hash('sha256', clientData)
       const asked = Date.now()
       try {
         return playVerdictOutcome(await verdictOf(proof.integrityToken), { packageName: APP_ID, requestHash, certificates })
       } catch (error) {
         if (error instanceof PlayQuotaSpent) {
-          // Until the reset after the request: a pause that ended sooner would offer Android a start that fails again, and
-          // one timed from a late answer would skip a reset that already happened.
+          // Timed from the request: a pause that ended sooner would offer Android a start that fails again, and one
+          // timed from a late answer would skip a reset that already happened.
           playQuotaPausedUntil = Math.max(playQuotaPausedUntil, nextPacificMidnight(asked))
           log('native_play_integrity_quota_spent')
           return 'quota_spent'
         }
-        // The reason and status alone: an error's own message can quote the token or Google's answer.
+        // An error's own message can quote the token or Google's answer.
         const failed = error instanceof PlayDecodeFailed ? error : new PlayDecodeFailed('decode_error')
         log('native_play_integrity_failed', { reason: failed.reason, status: failed.status })
         return failed.reason
@@ -224,7 +210,6 @@ function playIntegrity(environment: NodeJS.ProcessEnv, log: Log, decode?: (token
   }
 }
 
-/** The attestation this deployment's configuration turns on; with none of it, nothing passes and the shells offer passwords. */
 export function nativeAttestation(
   environment: NodeJS.ProcessEnv,
   keys: AppAttestKeys,

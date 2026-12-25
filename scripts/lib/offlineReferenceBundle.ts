@@ -61,8 +61,8 @@ export function encodeOfflinePart(value: unknown, limit = MAX_REFERENCE_PART_BYT
 }
 
 /**
- * A reference part's queries under the names a download publishes them by: as one part, or a sliced query's answer
- * (`isSlicedQuery`) as numbered parts each near `QUERY_SLICE_BYTES`, sliced however small, so a device reads one form of it.
+ * A sliced query's answer (`isSlicedQuery`) is always numbered parts near `QUERY_SLICE_BYTES`, however small, so a device reads
+ * one form of it.
  */
 export function referenceParts(name: string, entries: ReferenceQuery[]): [string, ReferenceQuery[]][] {
   const [{ key, data }] = entries as [ReferenceQuery]
@@ -72,7 +72,6 @@ export function referenceParts(name: string, entries: ReferenceQuery[]): [string
   return sliceAnswer(answer, count).map((slice, at) => [`${name}/${at}`, [{ key, data: slice }]])
 }
 
-/** An edition's construction data with what it shares with the current rules replaced by references to it. */
 export function sharedEdition(source: OfflineConstructionSource, base: OfflineConstructionSource): OfflineConstructionSource {
   const idOf = (file: (typeof source.files)[number]) => ((file.catalogue ?? file.gameSystem) as { id: string }).id
   const ids = base.files.map(idOf)
@@ -91,16 +90,14 @@ export function sharedEdition(source: OfflineConstructionSource, base: OfflineCo
   }
 }
 
-/** The catalogue and rules the service reads a faction ID in, as `catalogueEditionLoaders` resolves them. */
 type DetachmentSources = {
   catalogueFor: (catalogueId: string) => LoadedCatalogue | null | undefined
   rulesFor: (catalogueId: string) => LoadedRules | null | undefined
 }
 
 /**
- * The Detachment details a download holds under a faction ID: each of its Detachments as the service answers it for that
- * ID, whichever faction's reference page publishes it, since the builder and the print pack read a list's Detachments under
- * the list's own ID. A Detachment the service has no details for has none here.
+ * Holds a list's Detachments under the list's own ID, whichever faction's page publishes them, since the builder and print pack
+ * read them there.
  */
 export function heldDetachmentDetails(
   versions: DetachmentSources,
@@ -116,9 +113,8 @@ export function heldDetachmentDetails(
 }
 
 /**
- * What a download holds for a battle faction no offered faction carries (not in `offered`), as a plain ID the current
- * rules version offers under its own: the service answers it, so the download holds its answer too, with its Detachments'
- * details, which a list saved on that plain ID opens by it.
+ * The service answers a battle faction's plain ID when no offered faction carries it, so the download does too, with the details
+ * a list saved on that ID opens.
  */
 export function unofferedFactionQueries<F extends { id: string; detachments: readonly { slug: string }[] }>(
   factions: readonly F[],
@@ -132,10 +128,8 @@ export function unofferedFactionQueries<F extends { id: string; detachments: rea
 }
 
 /**
- * A rules version's construction data as a device downloads it, which a device builds from VS Data alone as the service
- * does: its files are only the points cost type (`TREELESS_FILES`). That is version 2 of the format, which a release from
- * before refuses, asking the service for its lists, as it would build no Detachments for a book the rules version names
- * as its own (`mfm-1-7~<book>`).
+ * Built from VS Data alone, so its files are only the points cost type (`TREELESS_FILES`). Version 2 makes a release from before
+ * refuse it, as it would build no Detachments for a book the rules version names as its own (`mfm-1-7~<book>`).
  */
 export function constructionPart(selectedCatalogue: LoadedCatalogue, selectedRules: LoadedRules): OfflineConstructionSource {
   return {
@@ -145,9 +139,8 @@ export function constructionPart(selectedCatalogue: LoadedCatalogue, selectedRul
     files: [...TREELESS_FILES],
     ...(selectedCatalogue.keywords ? { keywords: [...selectedCatalogue.keywords] } : {}),
     ...(selectedCatalogue.baseSizes ? { baseSizes: { ...selectedCatalogue.baseSizes } } : {}),
-    // Nothing reads the field manual fork, but every release that accepts version 2, from v0.348.2 until this reader stopped
-    // checking (`isConstructionSource`, 24 Dec 2026), refuses a download without the part. It can go once no tab or saved
-    // app on one of those releases is left to download; earlier releases refuse version 2 with or without it.
+    // Nothing reads the field manual fork, but releases from v0.348.2 until this reader stopped checking
+    // (`isConstructionSource`, 24 Dec 2026) refuse a download without it; it can go once none is left to download.
     mfm: packRuntimeData(null),
     ...(selectedCatalogue.vsPoints ? { vsPoints: packRuntimeData(selectedCatalogue.vsPoints) } : {}),
     // A device reads the shells already decided, so it never decides one itself.
@@ -260,10 +253,9 @@ export async function writeReferenceBundle(outDir: string, directory: string, ru
     const answer = summaries!.summariesIn(file)
     if (Object.keys(answer.records).length) put(['rule-summary-records', file], answer)
   }
-  // Pasted army text in another language is read on the device too, so the names it may state travel with the download:
-  // every name BSData gave an entry of the current rules version, frozen, which New Recruit's translations are keyed by.
-  // Translated descriptions stay behind, as do entries BSData names with a
-  // notice of several sentences, and an earlier rules version's names, which would take the part past its size limit.
+  // Pasted army text in another language is read on the device too, so the names it may state travel, keyed by the frozen BSData
+  // names New Recruit translates; descriptions, names that are notices and earlier versions' names would take the part past its
+  // limit.
   const stateable = new Set([
     ...[legacyImportIds.datasheetNames, legacyImportIds.detachmentNames, legacyImportIds.entryNames]
       .flatMap((frozen) => [...frozen].flatMap(([key, names]) => (key.includes('~') ? [] : names)))

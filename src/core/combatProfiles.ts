@@ -11,17 +11,14 @@ import { joinKey } from './text'
 type Profile = ReturnType<typeof datasheetProfilesByKind>['profiles'][number]
 const value = (profile: Profile, kind: DatasheetCharacteristicKind) => profile.values.find((entry) => entry.kind === kind)?.value.trim()
 const integer = (text: string | undefined) => (text !== undefined && /^-?\d+\+?$/.test(text) ? Number(text.replace('+', '')) : null)
-/** A characteristic as combat reads it, or null for one it can't, which a VS Data line must not hand it (`vsStatLinesOf`). */
-export const combatInteger = integer
-/** The highest Toughness any of the datasheet's models has, or null when none prints a number. */
+/** Null when no model prints a number. */
 export function highestToughness(sheet: Datasheet) {
   const values = datasheetProfilesByKind(sheet).unit.flatMap((profile) => integer(value(profile, 'toughness')) ?? [])
   return values.length ? Math.max(...values) : null
 }
 
 /**
- * The roll a core ability row gives against every attack as a Feel No Pain: VS Data's typed one where the row holds it
- * (`core`), else the one its name prints, as on a sheet VS Data could not read or one a battle froze before rows held it;
+ * VS Data's typed roll where the row holds it (`core`), else the one its name prints, as on a sheet a battle froze before rows held it;
  * null for any other row.
  */
 export function feelNoPainRoll(ability: Pick<Datasheet['abilities'][number], 'kind' | 'name' | 'core'>): number | null {
@@ -35,9 +32,8 @@ export function feelNoPainRoll(ability: Pick<Datasheet['abilities'][number], 'ki
 }
 
 /**
- * The target as allocation groups (05.03) in datasheet order, with a label for each so a player can reorder them.
- * Carriers say how many models each profile has; they are only consulted when the profiles' defences differ.
- * Models holding different `splitKeywords` are separate groups, each listing the ones it holds.
+ * Allocation groups (05.03) in datasheet order; carriers count each profile's models only when the profiles' defences differ, and models
+ * holding different `splitKeywords` are separate groups.
  */
 export function combatTarget(
   sheet: Datasheet,
@@ -64,8 +60,8 @@ export function combatTarget(
   const defends = (at: number) => (['toughness', 'save', 'wounds'] as const).some((kind) => integer(value(profiles[at]!, kind)) !== null)
   const bystander = carriers.map((carrier, at) => !carrier.unitWide && carried[at]!.length > 0 && !carried[at]!.some(defends))
   const targets = models - carriers.reduce((total, carrier, at) => total + (bystander[at] ? carrier.models : 0), 0)
-  // A carrier's keywords, and those the sheet gives its model alone, as VS Data's Cadian Commander is the Officer of its
-  // squad, which a carrier VS Data builds does not hold itself.
+  // The sheet gives some models keywords of their own, as VS Data's Cadian Commander is its squad's Officer, which a carrier VS Data
+  // builds does not hold.
   const ownKeywords = (carrier: CombatCarrier) => [
     ...(carrier.keywords ?? []),
     ...(sheet.modelKeywords ?? []).flatMap((group) =>
@@ -135,7 +131,7 @@ export function combatTarget(
 
 const parsedWeapons = new RecentlyUsed<string, ReturnType<typeof parseWeapon>>(5_000)
 
-/** A weapon profile's characteristics and abilities, which depend on everything but how many are carried. */
+/** Everything but how many are carried. */
 const parsedWeapon = (profile: Profile, targetKeywords: readonly string[], phase: CombatPhase) =>
   remember(parsedWeapons, JSON.stringify([phase, targetKeywords, profile.name, profile.values]), () =>
     parseWeapon(profile, targetKeywords, phase),
@@ -254,7 +250,7 @@ function parseWeapon(profile: Profile, targetKeywords: readonly string[], phase:
   }
 }
 
-/** What a profile's keywords do that its calculated attacks leave out (`KEYWORD_EFFECTS_NOT_MODELLED`), each by its printed keyword. */
+/** Each by its printed keyword (`KEYWORD_EFFECTS_NOT_MODELLED`). */
 export const keywordEffectsNotModelled = (profile: Profile) =>
   splitWeaponKeywords(value(profile, 'keywords')).flatMap((keyword) => {
     const kind = combatKeyword(keyword)?.kind
@@ -262,8 +258,8 @@ export const keywordEffectsNotModelled = (profile: Profile) =>
     return effect ? [{ keyword, effect }] : []
   })
 
-// The Conversion that omits "successful", so a 4 a penalty would fail still crits: VS Data's variant record a line's keyword
-// reads, else the catalogue's printing, whose keyword rule text sheets hold as tokens, so its name identifies it.
+// The Conversion that omits "successful", so a 4 a penalty would fail still crits: by VS Data's variant record, else by the name of the
+// catalogue's keyword, whose rule text sheets hold as tokens.
 const CONVERSION_WITHOUT_SUCCESS = 'conversion-12-without-success'
 const conversionIgnoresFailure = (sheet: Datasheet, profile: Profile) =>
   profile.keywordRecords?.CONVERSION === CONVERSION_WITHOUT_SUCCESS ||
@@ -306,7 +302,7 @@ type ShootingType = keyof typeof SHOOTING_TYPES
 
 const has = (profile: Profile, keyword: string) =>
   splitWeaponKeywords(value(profile, 'keywords')).some((written) => combatKeyword(written)?.kind === keyword)
-/** Whether a profile may target this defender: a Hunter profile only one with a keyword it names. */
+/** A Hunter profile may target only a unit with a keyword it names. */
 const huntsTarget = (name: string, targetKeywords: readonly string[]) => {
   const hunted = hunterTargets(name)
   return !hunted || hunted.some((keyword) => targetKeywords.some((target) => normalized(target) === normalized(keyword)))
@@ -321,7 +317,7 @@ const canFire = (sheet: Datasheet, profile: Profile, type: ShootingType) => {
   return true
 }
 
-/** The weapon as it attacks under a shooting type, or null when that type cannot use it. */
+/** Null when that type cannot use the weapon. */
 export function weaponInShootingType<Weapon extends Pick<CombatWeapon, 'hitModifier' | 'conversion'>>(
   sheet: Datasheet,
   profile: Profile,
@@ -341,8 +337,8 @@ export function resolveShootingType(
   members: readonly { sheet: Datasheet; carriers: readonly CombatCarrier[] }[],
   targetKeywords: readonly string[],
   preferences: Readonly<Record<string, string>>,
-  /** Whether the unit's attacks are Snap Shooting, a type of its own that every weapon fires in. */
-  snapShooting = false,
+  /** A type of its own that every weapon fires in. */
+  snapShooting: boolean,
 ): { types: ShootingType[]; chosen: ShootingType } {
   if (snapShooting) return { types: ['normal'], chosen: 'normal' }
   const carried = members.flatMap(({ sheet, carriers }) =>
@@ -368,27 +364,16 @@ export const shootingTypeChoice = (types: readonly ShootingType[], chosen: Shoot
   options: types.map((type) => ({ value: type, label: SHOOTING_TYPES[type] })),
 })
 
-export function combatPlan(
-  sheet: Datasheet,
-  carriers: readonly CombatCarrier[],
-  targetKeywords: readonly string[],
-  phase: CombatPhase,
-  preferences: Readonly<Record<string, string>> = {},
-  excluded: ReadonlySet<string> = new Set(),
-  shootingType: ShootingType = 'normal',
-) {
-  const counts = new Map<string, number>()
-  const choices: CombatWeaponChoice[] = []
-  const errors: string[] = []
-  // A profile as a choice offers it, its Hunter targets written one way whichever source printed it.
-  const optionOf = (profile: Profile) => ({ value: profile.id, label: printedWeaponName(profile.name) })
-  const asOption = (entry: { profile: Profile } | undefined) => entry && optionOf(entry.profile)
-  const choose = (key: string, label: string, options: CombatWeaponChoice['options'], fallback = options[0]) => {
-    const selected = options.find((option) => option.value === preferences[key]) ?? fallback
-    if (selected && options.length > 1) choices.push({ key, label, options, value: selected.value })
-    return selected?.value
-  }
-  const selectedSheet = {
+type Choose = (
+  key: string,
+  label: string,
+  options: CombatWeaponChoice['options'],
+  fallback?: CombatWeaponChoice['options'][number],
+) => string | undefined
+
+/** The sheet whose weapons keep one of each set of alternative abilities, as the player chose. */
+function withChosenAbilities(sheet: Datasheet, targetKeywords: readonly string[], phase: CombatPhase, choose: Choose): Datasheet {
+  return {
     ...sheet,
     profiles: sheet.profiles.map((profile) => ({
       ...profile,
@@ -403,8 +388,7 @@ export function combatPlan(
         const omitted = new Set<string>()
         for (const [kind, alternatives] of groups) {
           if (alternatives.length < 2 || kind === 'close-quarters') continue
-          // Alternatives that differ only in which targets they reach, as Lethal Hits and Lethal Hits: Non-Monster/Vehicle
-          // against Infantry, do the same here and are no choice.
+          // Alternatives that differ only in which targets they reach do the same against this one and are no choice.
           const distinct = uniqueBy(alternatives, (word) => {
             const { target, ...effect } = combatKeyword(word)!
             return JSON.stringify(kind === 'anti' ? { ...effect, target } : effect)
@@ -420,16 +404,36 @@ export function combatPlan(
       }),
     })),
   }
-  const profiles = combatWeapons(selectedSheet, targetKeywords, phase)
+}
+
+export function combatPlan(
+  sheet: Datasheet,
+  carriers: readonly CombatCarrier[],
+  targetKeywords: readonly string[],
+  phase: CombatPhase,
+  preferences: Readonly<Record<string, string>> = {},
+  excluded: ReadonlySet<string> = new Set(),
+  shootingType: ShootingType = 'normal',
+) {
+  const counts = new Map<string, number>()
+  const choices: CombatWeaponChoice[] = []
+  const errors: string[] = []
+  // Its Hunter targets are written one way whichever source printed it.
+  const optionOf = (profile: Profile) => ({ value: profile.id, label: printedWeaponName(profile.name) })
+  const asOption = (entry: { profile: Profile } | undefined) => entry && optionOf(entry.profile)
+  const choose: Choose = (key, label, options, fallback = options[0]) => {
+    const selected = options.find((option) => option.value === preferences[key]) ?? fallback
+    if (selected && options.length > 1) choices.push({ key, label, options, value: selected.value })
+    return selected?.value
+  }
+  const profiles = combatWeapons(withChosenAbilities(sheet, targetKeywords, phase, choose), targetKeywords, phase)
   const unrestricted = namesMonsterOrVehicle(sheet.keywords)
   const accounted = new Map<string, number>()
   const idleModes = new Set<string>()
   for (const [at, carrier] of carriers.entries()) {
     const equipment = carrier.weapons.flatMap((piece) => {
-      // A weapon's modes are offered in the order its carrier holds them, and a profile the carrier does not list keeps
-      // its sheet order after those it does. Until the player or `strongestWeaponPreferences` picks one, it fires the
-      // first Hunter mode for this target, else its first mode. Never the first by name or ID: those differ between a
-      // unit's catalogue and VS Data builds, and its order of modes does not.
+      // In the order the carrier holds them, then sheet order, never by name or ID, which differ between a unit's catalogue and VS Data
+      // builds.
       const held = (id: string) => {
         const listed = piece.profileIds?.indexOf(id) ?? -1
         return listed < 0 ? (piece.profileIds?.length ?? 0) : listed

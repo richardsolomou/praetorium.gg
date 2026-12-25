@@ -1,11 +1,3 @@
-/**
- * The board as measurements rather than as pixels.
- *
- * Where a marker can sit without landing on a wall, where a measurement's label fits
- * without covering another, and which way round a deployment reads on a phone. None
- * of it draws anything, which is what makes it checkable.
- */
-
 import type { Point, TerrainGeometry } from '../../../../contracts/terrain'
 import { groupBy, uniqueBy } from '../../../../core/collections'
 import { objectiveTerrainMarkers, pointInPolygon, type BattlefieldObjective } from '../../../../shared/terrainObjectives'
@@ -25,8 +17,8 @@ const markerOffsets = Array.from({ length: 17 }, (_, x) => x - 8)
   .sort((left, right) => left.x * left.x + left.y * left.y - right.x * right.x - right.y * right.y)
 
 /**
- * Where footprints of one terrain area meet: the point of each shared edge nearest its middle that an objective marker
- * does not cover, or between centres for a footprint touching none.
+ * The point of each shared edge nearest its middle that no objective marker covers, or between centres for a footprint
+ * touching none.
  */
 export function terrainAreaJoins(geometry: TerrainGeometry) {
   const objectives = objectiveTerrainMarkers(geometry).map((objective) => objective.position)
@@ -58,10 +50,7 @@ export function terrainAreaJoins(geometry: TerrainGeometry) {
   return [...joins.values()]
 }
 
-/**
- * The runs of a footprint's outline that are the outline of its terrain area: every edge but the stretches along
- * another footprint of the area, `SHARED_EDGE` apart or overlapping it. A footprint that meets none is one closed run.
- */
+/** Every edge but the stretches along another footprint of the area; a footprint that meets none is one closed run. */
 export function areaOutlineRuns(footprint: Point[], others: Point[][]): Point[][] {
   const near = others.map((other) => ({ other, box: boundingBox(other) }))
   const nearBox = (point: Point, box: ReturnType<typeof boundingBox>) =>
@@ -205,9 +194,8 @@ export function battlefieldObjectives(geometry: TerrainGeometry | null, objectiv
 const centreRadius = 12
 
 /**
- * Names objectives the way players talk about them: a home in a deployment zone, the centre, an expansion nearer one
- * zone, and a flank as near to both. Use the layout's centre classification where it is supplied.
- * Left and right read from the viewer's zone facing the other.
+ * A home is in a deployment zone, an expansion nearer one zone and a flank as near to both; left and right read from the
+ * viewer's zone facing the other.
  */
 export function objectiveNames(
   zones: { player: string; points: Point[] }[],
@@ -331,8 +319,8 @@ export function publishedMeasurements(geometry: TerrainGeometry): Measurement[] 
 }
 
 /**
- * Whether a published distance was worked out from where the piece stands, because the layout's card does not print one:
- * the board dashes these. A layout with its own publisher page prints its distances or marks them approximate.
+ * The board dashes distances the layout's card does not print; a layout with its own publisher page prints its distances or
+ * marks them approximate.
  */
 export const isWorkedOut = (measurement: Measurement, publisherUrl?: string) =>
   !publisherUrl && !measurement.reference && !measurement.printed && !measurement.approximate
@@ -343,20 +331,14 @@ export function uniqueMeasurements(measurements: Measurement[]) {
   return uniqueBy(measurements, line)
 }
 
-/** The deployment zone edges that cross the board: the lines a mat prints. Territory boundaries are not printed. */
+/** Territory boundaries are left out, since a mat does not print them. */
 export function deploymentLines(deployment: { zones: { points: Point[] }[] }, board: TerrainGeometry['board']) {
   return deployment.zones.flatMap((zone) => territoryBoundary(zone.points, board))
 }
 
 /**
- * A placement order for the terrain and the fewest square-on distances that put down each piece in turn, each set at
- * one outer corner: either a distance on each axis to the nearest of the given printed deployment lines or the board
- * edge, or with `terrain` a straight distance from each of two corners of pieces already down, so every terrain distance
- * runs corner to corner. A tilted piece adds one distance to a line or edge at a second corner to set its angle.
- * No arrow runs along or through terrain already down or the piece being placed, since no ruler can lie there. A
- * distance read off the mat's edge ruler needs no clear path, and the board is wide enough that one edge on each axis
- * is always far enough for that, so every point keeps a distance on both axes.
- * Objective markers outside terrain come last; one inside terrain lands wherever its terrain does, so it gets none.
+ * The fewest distances that put down each piece in turn: no arrow runs along or through terrain already down, since no ruler
+ * can lie there, but one read off the mat's edge ruler needs no clear path, so every point keeps a distance on both axes.
  */
 export function placementMeasurements(
   geometry: TerrainGeometry,
@@ -434,9 +416,8 @@ export function placementMeasurements(
           .sort((left, right) => length([left]) - length([right]))[0]!,
     )
   /**
-   * Straight tape distances from two corners already down. Each alone leaves the point anywhere on a circle; two pin it,
-   * and the drawing shows which of the two crossings. Near-parallel pairs are left out: their circles cross too shallowly.
-   * So is any pair whose distances are not within a tenth of a whole or half inch, the only values printed.
+   * Near-parallel pairs are left out, as their circles cross too shallowly, and so is any pair not within a tenth of a whole
+   * or half inch, the only values printed.
    */
   const triangulations = (point: Point, anchors: Point[]) => {
     const near = anchors.filter((anchor) => {
@@ -519,8 +500,8 @@ export function placementMeasurements(
 }
 
 /**
- * A terrain area's four real corners: the outline points nearest the corners of the tightest rectangle around its
- * footprints. Outlines are hand-traced with wavy sides, so the tightest rectangle is what shows the piece's rotation.
+ * Outlines are hand-traced with wavy sides, so the corners come from the tightest rectangle round them, which shows the
+ * piece's rotation.
  */
 export function footprintCorners(footprints: Point[][]) {
   const points = footprints.flat()

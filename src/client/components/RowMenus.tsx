@@ -15,23 +15,18 @@ import { ContextMenu, ContextMenuContent, ContextMenuSeparator, ContextMenuTrigg
 import { DropdownMenu, DropdownMenuContent, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ContextMenuItem, DropdownMenuItem } from './Menu'
 
-/** What a row's actions are drawn with, and which of its menus asked for them. */
 export type RowMenuParts = {
   menu: 'context' | 'overflow'
   Item: typeof DropdownMenuItem | typeof ContextMenuItem
   Separator: typeof DropdownMenuSeparator | typeof ContextMenuSeparator
 }
 
-// The handle carries a row's payload untyped, as the menu parts it is passed to expect; `Trigger` only hands it a `Payload`.
+// Menu parts expect an untyped handle; `Trigger` only hands it a `Payload`.
 type Rows<Payload> = { handle: Menu.Handle<unknown>; rows: WeakMap<Element, Payload> }
 
 /**
- * A list's right-click menu and overflow menu, each mounted once for the whole list and showing the actions of the row
- * it opened on. A menu per row costs every visit to the page a pair of menu roots per row, though at most one menu is
- * ever open, and a phone feels that on each tab switch.
- *
- * `List` is the element the right-click menu listens on, `Row` registers what a row's menus show, and `Trigger` is a
- * row's overflow button.
+ * Mounted once per list rather than per row, since a pair of menu roots per row slows every visit and at most one menu
+ * is ever open.
  */
 export function createRowMenus<Payload>(Actions: ComponentType<{ row: Payload } & RowMenuParts>, contentClassName?: string) {
   const RowsContext = createContext<Rows<Payload> | null>(null)
@@ -44,8 +39,8 @@ export function createRowMenus<Payload>(Actions: ComponentType<{ row: Payload } 
   function List({ render, children }: { render: ReactElement; children: ReactNode }) {
     const [list] = useState<Rows<Payload>>(() => ({ handle: Menu.createHandle(), rows: new WeakMap() }))
     const [row, setRow] = useState<Payload | null>(null)
-    // Picked on the press, before the trigger opens on it: a long press opens from its own timer, with no event to read.
-    // A press outside every row disables the menu, so the browser's own menu shows there as it did before.
+    // Picked on the press, since a long press opens from its own timer; a press outside every row disables the menu so
+    // the browser's own shows.
     const pick = (target: EventTarget) => {
       let element = target instanceof Element ? target : null
       while (element && !list.rows.has(element)) element = element.parentElement
@@ -81,7 +76,6 @@ export function createRowMenus<Payload>(Actions: ComponentType<{ row: Payload } 
     )
   }
 
-  /** The row's element, `render`, carrying what its menus show. */
   function Row({ row, render, children }: { row: Payload; render: ReactElement<{ ref?: RefCallback<Element> }>; children: ReactNode }) {
     const { rows } = useRows()
     const ref: RefCallback<Element> = (element) => {
@@ -92,7 +86,6 @@ export function createRowMenus<Payload>(Actions: ComponentType<{ row: Payload } 
     return cloneElement(render, { ref }, children)
   }
 
-  /** A row's overflow button, opening the list's dropdown on this row's actions. */
   function Trigger({ row, ...props }: { row: Payload } & Omit<ComponentProps<typeof DropdownMenuTrigger>, 'handle' | 'payload'>) {
     const { handle } = useRows()
     return <DropdownMenuTrigger handle={handle} payload={row} {...props} />

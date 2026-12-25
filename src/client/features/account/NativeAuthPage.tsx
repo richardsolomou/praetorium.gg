@@ -34,13 +34,13 @@ function returnToApplication(
   window.location.replace(nativeAuthCallbackUrl({ action, next, provider, version: bridge }, exchange, challenge))
 }
 
-/** The request a native shell sent, or null when it lacks the challenge its answer is kept under. */
+/** Null when it lacks the challenge its answer is kept under. */
 function nativeAuthRequest({ action, bridge, challenge, next = '/rosters', provider }: NativeAuthSearch) {
   if (!action || !provider || !challenge || (bridge !== 2 && bridge !== 3)) return null
   return { action, bridge, challenge, next, provider }
 }
 
-/** What a browser shows at the verified return, which the app takes before it loads: nothing to collect, only a way back. */
+/** The app takes the verified return before it loads, so only a browser shows this. */
 export function NativeAuthReturnPage() {
   return (
     <main className="grid place-items-center p-6 text-center">

@@ -19,10 +19,7 @@ import { startupRemainingMs } from './lib/startupBudget.ts'
 
 const execFile = promisify(execFileCallback)
 
-/**
- * The status of one health request. Not `fetch`: it gives up on response headers after 300 s, and production
- * readiness can hold the first health request longer, which logged a server failure on every start.
- */
+/** Not `fetch`, which gives up on response headers after 300 s while production readiness can hold the first request longer. */
 function healthStatus(url: string, signal: AbortSignal) {
   return new Promise<number | undefined>((resolve, reject) => {
     get(url, { signal }, (response) => {
@@ -56,9 +53,8 @@ export function cacheAssetResponse(
 }
 
 /**
- * The edge in front of this server replaces `x-forwarded-for` with its own address, so PostHog (through the ingest
- * proxy), the reference rate limit and the crawler log would see one client. Cloudflare's `cf-connecting-ip` still names
- * the visitor; it goes first, and anything that is not an address is ignored.
+ * The edge replaces `x-forwarded-for` with its own address, which would make every visitor one client; Cloudflare's
+ * `cf-connecting-ip` still names the visitor, and anything that is not an address is ignored.
  */
 export function forwardVisitor(request: Pick<IncomingMessage, 'headers'>) {
   const visitor = request.headers['cf-connecting-ip']
@@ -83,8 +79,8 @@ async function serveLocalObject(request: IncomingMessage, response: ServerRespon
 }
 
 /**
- * Applies pending migrations before the application serves anything, so `app()` can open its pool synchronously. A
- * preview seeds its own empty database once.
+ * Runs before the application serves anything, so `app()` can open its pool synchronously; a preview seeds its own empty
+ * database once.
  */
 async function migrateAndSeed() {
   const started = performance.now()
@@ -105,7 +101,7 @@ async function migrateAndSeed() {
   }
 }
 
-/** Prints how long each stage before the application's own took; `src/server/startupTimings.ts` prints the application's. */
+/** `src/server/startupTimings.ts` prints the application's own stages. */
 function startupLaps() {
   let from = performance.now()
   return (stage: string) => {

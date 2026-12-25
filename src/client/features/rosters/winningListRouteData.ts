@@ -20,10 +20,7 @@ export const openedWinningList = ({ list, units }: Found) => ({
   source: 'editable' as const,
 })
 
-/**
- * Puts the price a list came with where the roster screen asks for it, so the screen opens on the list's units rather than
- * an outline of them. A list read from an older release has none, and the screen asks for its own.
- */
+/** A list read from an older release has no price, and the screen asks for its own. */
 export function seedWinningListPrice(queryClient: QueryClient, found: Found) {
   const opened = openedWinningList(found)
   const { queryKey } = setupPriceQuery(opened, normalisePicks(opened.picks))

@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { calculateCombat, calculateCombatSequence, calculateCombatSteps, hitRollNeeded, type CombatInput } from './combat'
+import {
+  calculateCombat,
+  calculateCombatSequence,
+  calculateCombatSteps,
+  DEFAULT_COMBAT_OPTIONS,
+  hitRollNeeded,
+  type CombatInput,
+} from './combat'
+import { flat, profileValues as values, weaponFixture } from './combat.fixtures'
 import { combatMatchup, noExclusions, resolveCombatRequest, strongestWeaponPreferences, type CombatantSnapshot } from './combatMatchup'
 import { combatAttacks, sequenceKey, sequencePreference } from './combatScenario'
 import { adjustCombatWeapon } from './combatAdjustments'
@@ -10,42 +18,10 @@ import { datasheetFixture } from './datasheet.fixtures'
 
 const phase = (name: CombatInput['options']['phase'], attacks = 2): CombatInput => ({
   target: { groups: [{ models: 5, toughness: 4, save: 4, invulnerable: null, wounds: 2 }], feelNoPain: null },
-  weapons: [
-    {
-      count: 5,
-      attacks: { dice: 0, sides: 6, bonus: attacks },
-      skill: 3,
-      strength: 4,
-      ap: -1,
-      damage: { dice: 0, sides: 6, bonus: 1 },
-      torrent: false,
-      lethal: false,
-      sustained: 0,
-      devastating: false,
-      criticalWound: 6,
-      twinLinked: false,
-      ignoresCover: false,
-      psychic: false,
-      blast: 0,
-      rapidFire: 0,
-      melta: 0,
-      heavy: false,
-      lance: false,
-    },
-  ],
-  options: {
-    phase: name,
-    cover: false,
-    halfRange: false,
-    heavy: false,
-    charged: false,
-    hitModifier: 0,
-    woundModifier: 0,
-    hitReroll: 'none',
-    woundReroll: 'none',
-    lethal: false,
-  },
+  weapons: [weaponFixture({ count: 5, attacks: flat(attacks), ap: -1 })],
+  options: { ...DEFAULT_COMBAT_OPTIONS, phase: name },
 })
+const choices = { preferences: {}, excluded: noExclusions(), allocation: [] }
 
 it('carries shooting into melee when both phases resolve', () => {
   const ranged = phase('ranged')
@@ -135,7 +111,6 @@ describe('the hit roll a weapon needs', () => {
 })
 
 describe('Fire Overwatch and Plunging Fire in a matchup', () => {
-  const values = (entries: Record<string, string>) => Object.entries(entries).map(([name, value]) => ({ name, value }))
   const armed = (keywords: string[], snapShooting?: number): CombatantSnapshot => ({
     sheet: datasheetFixture({
       keywords,
@@ -178,7 +153,7 @@ describe('Fire Overwatch and Plunging Fire in a matchup', () => {
     weapons: { ranged: { skill: 1, sustained: 1 } },
   }
   const matchup = (attacker: CombatantSnapshot, defender = target, preferences = {}) =>
-    combatMatchup(attacker, defender, { preferences, excluded: noExclusions(), allocation: [] })
+    combatMatchup(attacker, defender, { ...choices, preferences })
 
   it('gives no Plunging Fire where either unit is an AIRCRAFT unit', () => {
     const plunging = (attacker: string[], defender: string[]) =>
@@ -221,13 +196,12 @@ describe('Fire Overwatch and Plunging Fire in a matchup', () => {
 })
 
 describe("a datasheet's order of weapons", () => {
-  const values = (entries: Record<string, string>) => Object.entries(entries).map(([name, value]) => ({ name, value }))
-  const weapon = (id: string, name: string, damage: string) => ({
+  const weapon = (id: string, name: string, damage: string, stats: Record<string, string> = {}) => ({
     id,
     name,
     type: 'Ranged Weapons',
     count: 1,
-    values: values({ A: '1', BS: '2+', S: '8', AP: '0', D: damage }),
+    values: values({ A: '1', BS: '2+', S: '8', AP: '0', D: damage, ...stats }),
   })
   const unit = (profiles: Datasheet['profiles'], weapons: CombatantSnapshot['carriers'][number]['weapons']): CombatantSnapshot => ({
     sheet: datasheetFixture({
@@ -246,26 +220,32 @@ describe("a datasheet's order of weapons", () => {
       profiles,
       profiles.map((profile) => ({ name: profile.name, count: 1, profileIds: [profile.id] })),
     )
-  const target: CombatantSnapshot = {
+  /** Models at Toughness 4 with no save. */
+  const victims = (models: number, W: string): CombatantSnapshot => ({
     sheet: datasheetFixture({
       id: 'target',
       keywords: ['Infantry'],
-      profiles: [{ id: 'target', name: 'Target', type: 'Unit', values: values({ T: '4', Sv: '7+', W: '3' }) }],
+      profiles: [{ id: 'target', name: 'Target', type: 'Unit', values: values({ T: '4', Sv: '7+', W }) }],
     }),
-    models: 2,
+    models,
     carriers: [],
-  }
-  const choices = { preferences: {}, excluded: noExclusions(), allocation: [] }
-  const shooting = async (attacker: CombatantSnapshot) => {
-    const preferences = await strongestWeaponPreferences(attacker, target, choices, {}, async (requests) =>
-      requests.map((request) => resolveCombatRequest(request)),
-    )
-    return resolveCombatRequest(combatMatchup(attacker, target, { ...choices, preferences }).request({})).ranged?.result
+  })
+  /** What the attacker does with the order and modes the search settles on, and how many scenarios it scored. */
+  const settle = async (attacker: CombatantSnapshot, defender: CombatantSnapshot) => {
+    let scenarios = 0
+    const preferences = await strongestWeaponPreferences(attacker, defender, choices, {}, async (requests) => {
+      scenarios += requests.length
+      return requests.map((request) => resolveCombatRequest(request))
+    })
+    const matchup = combatMatchup(attacker, defender, { ...choices, preferences })
+    const { ranged, melee } = resolveCombatRequest(matchup.request({}))
+    return { scenarios, plans: matchup.plans, ranged: ranged?.result, melee: melee?.result }
   }
 
   it('never changes a fight, which attacks in the order that does most', async () => {
-    const listed = await shooting(guns([light, heavy]))
-    const reversed = await shooting(guns([heavy, light]))
+    const target = victims(2, '3')
+    const { ranged: listed } = await settle(guns([light, heavy]), target)
+    const { ranged: reversed } = await settle(guns([heavy, light]), target)
     const unsearched = resolveCombatRequest(combatMatchup(guns([light, heavy]), target, choices).request({})).ranged?.result
     expect(reversed).toEqual(listed)
     expect(listed!.meanDamage).toBeGreaterThan(unsearched!.meanDamage)
@@ -274,24 +254,16 @@ describe("a datasheet's order of weapons", () => {
   it('attacks one model in the order that does most past it, whichever the unit lists first', async () => {
     // Every order destroys one three-wound model alike, so only the uncapped figures, read as if more models stood behind
     // it, tell them apart: the 3-damage shot first wastes nothing, while after the 1-damage shot it loses a wound.
-    const one: CombatantSnapshot = { ...target, models: 1 }
-    const uncapped = (attacker: CombatantSnapshot, preferences: Record<string, string>) =>
-      resolveCombatRequest(combatMatchup(attacker, one, { ...choices, preferences }).request({})).ranged?.result?.uncappedDamage
-    const searched = async (attacker: CombatantSnapshot) =>
-      uncapped(
-        attacker,
-        await strongestWeaponPreferences(attacker, one, choices, {}, async (requests) =>
-          requests.map((request) => resolveCombatRequest(request)),
-        ),
-      )
+    const one = victims(1, '3')
     const attacker = guns([light, heavy])
-    const ranged = sequenceKey('ranged')
-    const inOrder = (order: string[]) => uncapped(attacker, { [ranged]: sequencePreference(order) })!
-    const lightFirst = inOrder(['a', 'b'])
+    const inOrder = (order: string[]) =>
+      resolveCombatRequest(
+        combatMatchup(attacker, one, { ...choices, preferences: { [sequenceKey('ranged')]: sequencePreference(order) } }).request({}),
+      ).ranged!.result!.uncappedDamage!
     const heavyFirst = inOrder(['b', 'a'])
-    expect(heavyFirst).toBeGreaterThan(lightFirst)
-    expect(await searched(attacker)).toBeCloseTo(heavyFirst, 9)
-    expect(await searched(guns([heavy, light]))).toBeCloseTo(heavyFirst, 9)
+    expect(heavyFirst).toBeGreaterThan(inOrder(['a', 'b']))
+    expect((await settle(attacker, one)).ranged!.uncappedDamage).toBeCloseTo(heavyFirst, 9)
+    expect((await settle(guns([heavy, light]), one)).ranged!.uncappedDamage).toBeCloseTo(heavyFirst, 9)
   })
 
   it('never changes a fight of four or more weapons, whose order is placed a weapon at a time', async () => {
@@ -304,24 +276,16 @@ describe("a datasheet's order of weapons", () => {
       gun('c', { A: '2', BS: '4+', S: '6', AP: '-3', D: '1' }),
       gun('d', { A: '3', BS: '3+', S: '4', AP: '-2', D: '1' }),
     ]
-    const five: CombatantSnapshot = { ...target, models: 5 }
-    const read = async (listed: Datasheet['profiles']) => {
-      const attacker = guns(listed)
-      const preferences = await strongestWeaponPreferences(attacker, five, choices, {}, async (requests) =>
-        requests.map((request) => resolveCombatRequest(request)),
-      )
-      const result = resolveCombatRequest(combatMatchup(attacker, five, { ...choices, preferences }).request({})).ranged?.result
-      return [result!.wipe, result!.meanKills, result!.meanDamage]
+    const read = async (profilesListed: Datasheet['profiles']) => {
+      const { ranged } = await settle(guns(profilesListed), victims(5, '3'))
+      return [ranged!.wipe, ranged!.meanKills, ranged!.meanDamage]
     }
     const listed = await read(profiles)
     const reversed = await read(profiles.toReversed())
     for (const [at, value] of listed.entries()) expect(reversed[at]).toBeCloseTo(value, 9)
   })
 
-  const mode = (id: string, attacks: string, damage: string) => ({
-    ...weapon(id, id, damage),
-    values: values({ A: attacks, BS: '2+', S: '8', AP: '0', D: damage }),
-  })
+  const mode = (id: string, attacks: string, damage: string) => weapon(id, id, damage, { A: attacks })
   // One two-wound model: any 2-damage wound destroys it, a 1-damage wound only with another. With the other launcher at
   // its first mode, the beta launcher does most with two 1-damage shots, yet with the alpha's two 2-damage shots its
   // single 2-damage shot does more.
@@ -341,19 +305,8 @@ describe("a datasheet's order of weapons", () => {
       weapons: [{ name: `${name} launcher`, count: 1, profileIds: modes.map(({ id }) => id) }],
     })),
   })
-  const twoWounds: CombatantSnapshot = {
-    ...target,
-    sheet: { ...target.sheet, profiles: [{ id: 'target', name: 'Target', type: 'Unit', values: values({ T: '4', Sv: '7+', W: '2' }) }] },
-    models: 1,
-  }
-
   it('settles choices that interact the same whichever carrier the unit lists first', async () => {
-    const destroys = async (attacker: CombatantSnapshot) => {
-      const preferences = await strongestWeaponPreferences(attacker, twoWounds, choices, {}, async (requests) =>
-        requests.map((request) => resolveCombatRequest(request)),
-      )
-      return resolveCombatRequest(combatMatchup(attacker, twoWounds, { ...choices, preferences }).request({})).ranged?.result?.wipe
-    }
+    const destroys = async (attacker: CombatantSnapshot) => (await settle(attacker, victims(1, '2'))).ranged?.wipe
     const best = 1 - (1 - (5 / 6) ** 2) ** 3
     expect(await destroys(squad([launchers.alpha, launchers.beta]))).toBeCloseTo(best, 9)
     expect(await destroys(squad([launchers.beta, launchers.alpha]))).toBeCloseTo(best, 9)
@@ -363,19 +316,11 @@ describe("a datasheet's order of weapons", () => {
     // Two identical modes that wound the target only on a 6, so they barely move what the launchers do.
     const sidearm = (name: string) => ({
       name,
-      modes: ['a', 'b'].map((at) => ({
-        ...weapon(`${name} ${at}`, `${name} ${at}`, '1'),
-        values: values({ A: '1', BS: '2+', S: '1', AP: '0', D: '1' }),
-      })),
+      modes: ['a', 'b'].map((at) => weapon(`${name} ${at}`, `${name} ${at}`, '1', { S: '1' })),
     })
     const search = async (attacker: CombatantSnapshot) => {
-      let scenarios = 0
-      const preferences = await strongestWeaponPreferences(attacker, twoWounds, choices, {}, async (requests) => {
-        scenarios += requests.length
-        return requests.map((request) => resolveCombatRequest(request))
-      })
-      const picked = combatMatchup(attacker, twoWounds, { ...choices, preferences }).plans.ranged?.active.map(({ profile }) => profile.id)
-      return { picked, scenarios }
+      const { plans, scenarios } = await settle(attacker, victims(1, '2'))
+      return { picked: plans.ranged?.active.map(({ profile }) => profile.id), scenarios }
     }
     // Four two-mode weapons make 16 combinations, every one scored, so the beta launcher listed first still keeps the
     // heavy mode that does most beside the alpha's twin shots.
@@ -422,12 +367,8 @@ describe("a datasheet's order of weapons", () => {
         { name: 'Hammer', count: 1, profileIds: ['blunt', 'smash'] },
       ],
     )
-    const fought = async (attacker: CombatantSnapshot) => {
-      const preferences = await strongestWeaponPreferences(attacker, target, choices, {}, async (requests) =>
-        requests.map((request) => resolveCombatRequest(request)),
-      )
-      return combatMatchup(attacker, target, { ...choices, preferences }).plans.melee?.active.map(({ profile }) => profile.id)
-    }
+    const fought = async (attacker: CombatantSnapshot) =>
+      (await settle(attacker, victims(2, '3'))).plans.melee?.active.map(({ profile }) => profile.id)
     // Attached to a leader, the fighter's choices carry its member's prefix and still link the mode to the weapon.
     const leader = unit([melee('fist', 'Fist', '1')], [{ name: 'Fist', count: 1, profileIds: ['fist'] }])
     expect(await fought(fighter)).toEqual(['smash'])
@@ -454,15 +395,7 @@ describe("a datasheet's order of weapons", () => {
         ],
       })),
     }
-    const lone: CombatantSnapshot = {
-      ...target,
-      sheet: { ...target.sheet, profiles: [{ id: 'target', name: 'Target', type: 'Unit', values: values({ T: '4', Sv: '7+', W: '3' }) }] },
-      models: 1,
-    }
-    const preferences = await strongestWeaponPreferences(pair, lone, choices, {}, async (requests) =>
-      requests.map((request) => resolveCombatRequest(request)),
-    )
-    const wipe = resolveCombatRequest(combatMatchup(pair, lone, { ...choices, preferences }).request({})).melee?.result?.wipe
-    expect(wipe).toBeCloseTo((25 / 36) * (15 / 36), 9)
+    const { melee: fight } = await settle(pair, victims(1, '3'))
+    expect(fight!.wipe).toBeCloseTo((25 / 36) * (15 / 36), 9)
   })
 })

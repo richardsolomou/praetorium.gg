@@ -4,7 +4,6 @@ import { useClientValue } from '../../useClientValue'
 
 const STATE_PREFIX = 'praetorium.workspace-state:'
 
-/** The setup a player has open and not yet saved. */
 export const SETUP_STATE = 'roster-setup'
 
 /** The stored text, unparsed, for rendering through `useSyncExternalStore`, which needs a value that compares equal. */
@@ -26,7 +25,6 @@ export function writeWorkspaceState(path: string, name: string, value: unknown) 
   writeSessionValue(`${STATE_PREFIX}${path}:${name}`, value === null ? null : JSON.stringify(value))
 }
 
-/** This tab's state for a workspace, read once the browser renders, and the setter that keeps it there. */
 export function useWorkspaceState<T>(path: string, name: string) {
   const stored = useClientValue(() => readStoredWorkspaceState(path, name), null)
   const restored = useMemo(() => parseWorkspaceState<T>(stored), [stored])

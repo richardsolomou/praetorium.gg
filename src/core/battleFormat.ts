@@ -4,28 +4,18 @@ import { battleCapacity } from './battleSeats'
 import { isGuestSeat, isPracticeSeat } from './newBattle'
 import { COMBAT_PATROL, isPatrolList, listSizeKey, PATROL_LIMIT, PATROL_SIZE_KEY } from './combatPatrol'
 
-/** How many detachments one roster may hold whatever its size says, and so how many names a pooled card may name. */
+/** Whatever its size says, so this also bounds how many names a pooled card may hold. */
 export const DETACHMENTS_MAX = 3
 export const ROSTER_NAME_MAX_LENGTH = 80
 
 const KOTC_LIMITS = [600] as const
-/**
- * Sizes King of the Colosseum was offered at before and is no longer built at.
- *
- * A size that stops being offered does not stop being played: rosters saved at it and
- * battles already running on it keep their construction rules, their datasheet caps and
- * their tactical-only secondaries, because dropping them would quietly rewrite a list
- * its owner cannot rebuild.
- */
+/** No longer offered, but saved rosters and running battles at this size keep its rules. */
 const RETIRED_KOTC_LIMITS = [500] as const
-/**
- * The Enhancements a King of the Colosseum roster may hold. No official source states it, so Praetorium follows Play On
- * Tabletop's guidance to play the format's construction by the Incursion rules, which allow 2.
- */
+/** No official source states it, so this follows Play On Tabletop's guidance to build by the Incursion rules, which allow 2. */
 export const KOTC_ENHANCEMENTS = 2
 export const DEFAULT_GAME_LIMIT = 2000
 
-/** The matched-play game sizes, smallest first; saved rosters and battle commands store these limits, so mission-pack size records never replace them. */
+/** Saved rosters and battle commands store these limits, so mission-pack size records never replace them. */
 export const GAME_SIZES = [
   ...KOTC_LIMITS.map((limit) => ({ name: 'King of the Colosseum', limit })),
   { name: 'Incursion', limit: 1000 },
@@ -35,22 +25,21 @@ export const GAME_SIZES = [
 
 export const isGameSize = (limit: number | null) => GAME_SIZES.some((size) => size.limit === limit)
 
-/** What a battle size allows, as a rules version's VS Data `battle-size` record states it. */
+/** As a rules version's VS Data `battle-size` record states it. */
 export type BattleSize = { points: number; detachmentPoints?: number; enhancements?: number }
 
-/** What a size allows where the list's rules version has no record of it, or the caller has none to read. */
+/** For a rules version with no record of the size, or a caller with none to read. */
 const UNRECORDED_SIZES: readonly BattleSize[] = [
   { points: 1000, detachmentPoints: 2 },
   { points: 2000, detachmentPoints: 3 },
   { points: 3000, detachmentPoints: 3 },
 ]
 
-/** The battle size a list of `limit` points is played at: its rules version's record, else the unrecorded allowances. */
 export const battleSizeOf = (limit: number, sizes: readonly BattleSize[] = []): BattleSize | undefined =>
   sizes.find((size) => size.points === limit) ?? UNRECORDED_SIZES.find((size) => size.points === limit)
 
 export const detachmentPointBudget = (limit: number, sizes?: readonly BattleSize[]) => battleSizeOf(limit, sizes)?.detachmentPoints ?? null
-/** The most Detachment points any battle size a list can be built at allows, for Detachments named without a size. */
+/** For Detachments named without a size. */
 export const largestDetachmentPointBudget = (sizes?: readonly BattleSize[]) => {
   const budgets = GAME_SIZES.flatMap((size) => detachmentPointBudget(size.limit, sizes) ?? [])
   return budgets.length ? Math.max(...budgets) : null
@@ -59,19 +48,15 @@ export const isKotcLimit = (limit: number | null): boolean =>
   limit !== null && [...KOTC_LIMITS, ...RETIRED_KOTC_LIMITS].some((candidate) => candidate === limit)
 
 /**
- * Bounds of a points budget agreed in place of a battle size's points total.
- *
- * The game system data offers this override inside its battle size with a 500-point
- * minimum and no maximum; the maximum is the saved roster contract's own bound.
+ * The game system data offers this override with a 500-point minimum and no maximum; the maximum is the saved roster contract's bound.
  */
 export const POINTS_BUDGET_MIN = 500
 export const POINTS_BUDGET_MAX = 10_000
 
-/** Points for one army in a team battle: any whole number up to the roster contract's bound. */
 export const validArmyPoints = (points: number) => Number.isInteger(points) && points >= 1 && points <= POINTS_BUDGET_MAX
 export const ARMY_POINTS_ERROR = `choose between 1 and ${POINTS_BUDGET_MAX.toLocaleString('en')} points per army`
 
-/** King of the Colosseum fixes its points total, so only the core battle sizes take a custom budget. */
+/** King of the Colosseum fixes its points total, so only the core sizes take a custom budget. */
 export const allowsPointsBudget = (limit: number | null): boolean => limit !== null && !isKotcLimit(limit) && isGameSize(limit)
 
 export function pointsBudgetError(limit: number, requested: number | null | undefined): string | null {
@@ -84,36 +69,30 @@ export function pointsBudgetError(limit: number, requested: number | null | unde
   return null
 }
 
-/** A budget equal to the battle size's own total is no custom budget at all. */
+/** A budget equal to the size's own total is no custom budget. */
 export const customPointsBudget = (limit: number, budget: number | null | undefined): number | null =>
   budget === null || budget === undefined || budget === limit ? null : budget
 
-/** What a roster may spend: its custom budget, or else its battle size's points total. */
 export const pointsBudgetOf = (roster: { limit: number; pointsBudget?: number | null }): number => roster.pointsBudget ?? roster.limit
 
 export const pointsLabel = (points: number): string => `${points.toLocaleString('en')} points`
 
-/** "2,000-point", as in a 2,000-point army. */
 export const pointsSize = (points: number): string => `${points.toLocaleString('en')}-point`
 
 export const battleSizeName = (limit: number): string => GAME_SIZES.find((size) => size.limit === limit)?.name ?? pointsLabel(limit)
 
-/** A standard size's name, or plain "Battle" for any other limit. */
 export const battleSizeTitle = (limit: number): string => GAME_SIZES.find((size) => size.limit === limit)?.name ?? 'Battle'
 
 export const battleSizeOptionLabel = (size: { name: string; limit: number }): string => `${size.name} · ${pointsLabel(size.limit)}`
 
-/** The battle size whose limits apply, and beside it any custom points budget. */
 export const battleSizeLabel = (limit: number, pointsBudget?: number | null): string =>
   pointsBudget === null || pointsBudget === undefined
     ? battleSizeName(limit)
     : `${battleSizeName(limit)} · ${pointsSize(pointsBudget)} budget`
 
-/** A list's size as its screens name it: a Combat Patrol's own, or `battleSizeLabel`'s. */
 export const listSizeLabel = (list: { limit: number; pointsBudget?: number | null; detachmentIds?: readonly string[] }): string =>
   isPatrolList(list) ? COMBAT_PATROL : battleSizeLabel(list.limit, list.pointsBudget)
 
-/** The sizes among these lists, smallest first, each with the `listSizeKey` a filter files it under. */
 export function listSizeChoices(
   lists: readonly { limit: number; detachmentIds?: readonly string[] }[],
 ): { value: string; label: string }[] {
@@ -123,7 +102,7 @@ export function listSizeChoices(
 
 const matchedPlaySizeChoices = () => GAME_SIZES.map((size) => ({ value: String(size.limit), label: battleSizeOptionLabel(size) }))
 
-/** Name every waivable format restriction here so legality and picker filtering read the same roster waiver. */
+/** Every waivable format restriction, so legality and picker filtering read the same waiver. */
 export const FORMAT_RULE_IDS = [
   'points-limit',
   'detachments',
@@ -141,13 +120,11 @@ export const FORMAT_RULE_IDS = [
 export type FormatRuleId = (typeof FORMAT_RULE_IDS)[number]
 export type FormatRule = { id: FormatRuleId; label: string; hint: string }
 
-/** Whether a rule still applies, given what the roster has waived. */
 export const enforces = (waived: readonly string[] | null | undefined, rule: FormatRuleId) => !waived?.includes(rule)
 
 export const detachmentLimit = (limit: number, waived: readonly string[] = []) =>
   isKotcLimit(limit) && enforces(waived, 'detachments') ? 1 : DETACHMENTS_MAX
 
-/** The format-specific cap for copies of one datasheet, before catalogue limits are applied. */
 export const formatDatasheetLimit = (limit: number, repeatable: boolean, waived: readonly string[] = []) =>
   isKotcLimit(limit) && enforces(waived, 'kotc-datasheet-copies') ? (repeatable ? 2 : 1) : null
 
@@ -157,7 +134,7 @@ const hasUnitKeyword = (keywords: readonly string[], wanted: string) =>
 export const kotcDatasheetRepeatable = (keywords: readonly string[]) =>
   hasUnitKeyword(keywords, 'battleline') || hasUnitKeyword(keywords, 'dedicated transport')
 
-/** What this battle size restricts, in the order a player reads it. */
+/** In the order a player reads them. */
 export function formatRules(limit: number | null, pointsBudget?: number | null, sizes?: readonly BattleSize[]): FormatRule[] {
   if (limit === null) return []
   const pointsLimit: FormatRule = {
@@ -203,14 +180,7 @@ export function formatRules(limit: number | null, pointsBudget?: number | null, 
       ]
 }
 
-/**
- * The restrictions a roster's own battle size imposes that it is not playing.
- *
- * The one answer to "is this list built to its format?", so the builder, the roster
- * chooser, a sealed event's sealing dialog and the opponent's view of an attached army all
- * say the same thing about the same list. Waivers a size does not impose are not
- * counted: an id kept from another size restricts nothing here.
- */
+/** A waiver kept from another size restricts nothing here, so it is not counted. */
 export const waivedFormatRules = (
   limit: number | null,
   waived: readonly string[] | undefined,
@@ -230,34 +200,17 @@ export function kotcUnitExclusions(
   ]
 }
 
-/**
- * The detachment points the borrowed-disposition optional rule gives a roster to spend.
- *
- * Homebrew, and deliberately not the format's own economy. King of the Colosseum sets no
- * detachment point limit at all — a roster takes any one detachment at any cost — and
- * spends detachment points instead as the bid that decides who picks the twist. This
- * budget exists only inside the optional rule, so a roster whose detachment already costs
- * this much has nothing to borrow with and is told so rather than shown an empty choice.
- */
+/** Homebrew within the optional rule alone: King of the Colosseum itself sets no detachment point limit. */
 export const BORROWED_DISPOSITION_BUDGET = 3
 
-/**
- * The homebrew a battle size can be played with, and the mirror of `FORMAT_RULE_IDS`.
- *
- * A format rule is played until a roster waives it; a optional rule is not played until a
- * roster picks it. Neither is ever inferred from the list in front of it, so nobody is
- * handed a rule their group did not agree to play, and a size that offers no homebrew
- * offers nothing to switch on.
- */
+/** The mirror of `FORMAT_RULE_IDS`: never played until a roster picks it, and never inferred from the list. */
 export const OPTIONAL_RULE_IDS = ['kotc-borrowed-disposition'] as const
 
 export type OptionalRuleId = (typeof OPTIONAL_RULE_IDS)[number]
 export type OptionalRule = { id: OptionalRuleId; label: string; hint: string }
 
-/** Whether a roster picked a optional rule, which is the only way one is played. */
 export const plays = (picked: readonly string[] | undefined, rule: OptionalRuleId) => Boolean(picked?.includes(rule))
 
-/** What homebrew this battle size offers, in the order a player reads it. */
 export function optionalRules(limit: number | null): OptionalRule[] {
   if (!isKotcLimit(limit)) return []
   return [
@@ -269,11 +222,10 @@ export function optionalRules(limit: number | null): OptionalRule[] {
   ]
 }
 
-/** The homebrew a roster is playing that its own battle size offers. */
 export const pickedOptionalRules = (limit: number | null, picked: readonly string[] | undefined): OptionalRule[] =>
   optionalRules(limit).filter((rule) => plays(picked, rule.id))
 
-/** A borrowed disposition requires an explicit optional-rule choice and a known price; it grants no rules, enhancements, or stratagems from that detachment. */
+/** It needs an explicit optional-rule choice and a known price, and grants no rules, enhancements or stratagems from that detachment. */
 export function borrowedDispositionError(
   limit: number | null,
   picked: readonly string[] | undefined,
@@ -312,15 +264,12 @@ type TableBuilt = {
 type TableArmies = { players: readonly { side: number; roster: { built?: TableBuilt } | null; units?: readonly { points: number }[] }[] }
 
 /**
- * Whether a built list may sit at this battle.
- *
- * The size is a ceiling, so an ally brings an Incursion list to a Strike Force table, and only a list that waives its
- * points limit may be built bigger. A duel in an older log, or at King of the Colosseum's fixed totals, plays lists built
- * at exactly its size.
+ * The size is a ceiling that only a waived points limit may pass; a duel in an older log, or at King of the Colosseum's fixed totals,
+ * plays lists built at exactly its size.
  */
 export function fitsBattleSize(settings: Pick<BattleSettings, 'limit' | 'teamBattle' | 'sizeFromSides'>, built: TableBuilt): boolean {
   const { limit, teamBattle } = settings
-  // A Combat Patrol has no points to measure against a size, so it plays only at the one its own lists make.
+  // A Combat Patrol has no points to measure, so it plays only at the size its own lists make.
   if (isPatrolList(built)) return !teamBattle && (limit === null || limit === PATROL_LIMIT)
   if (limit === null) return true
   if (limit === PATROL_LIMIT) return false
@@ -329,9 +278,8 @@ export function fitsBattleSize(settings: Pick<BattleSettings, 'limit' | 'teamBat
 }
 
 /**
- * The size an army fielded from its faction and Detachments alone is built at, as the table sets it: the battle's, or,
- * where the battle takes its size from the lists, the list either side already fielded, with that list's points
- * budget. Null until there is one to take, when the faction-only army itself names the size.
+ * The battle's size, or where that comes from the lists, the one either side already fielded; null until there is one, when the
+ * faction-only army names the size.
  */
 export function factionOnlyFormat(state: {
   settings: Pick<BattleSettings, 'limit' | 'sizeFromRosters'>
@@ -342,10 +290,7 @@ export function factionOnlyFormat(state: {
   return limit == null ? null : { limit, pointsBudget: built?.pointsBudget ?? null }
 }
 
-/**
- * Whether this battle may field an army from its faction and Detachments alone: a duel, not a team battle, between one
- * account and a place its creator plays. The one answer setup, the server and `begin-battle` all ask.
- */
+/** A duel between one account and a place its creator plays; setup, the server and `begin-battle` all ask this. */
 export const allowsFactionOnly = (state: {
   settings: Pick<BattleSettings, 'teamBattle'>
   players: readonly { id: string; automated: boolean }[]
@@ -355,45 +300,39 @@ export const allowsFactionOnly = (state: {
   state.players.filter(isPracticeSeat).length === 1 &&
   !state.players.some((player) => isGuestSeat(player.id))
 
-/** A faction-only army: a list built here with no saved ID and no units, which a saved list with no units never is. */
+/** Built here with no saved ID and no units, which a saved list with no units never is. */
 export const isFactionOnlyArmy = (army: { roster: { id?: string; built?: unknown } | null; units: readonly unknown[] }) =>
   Boolean(army.roster?.built) && !army.roster?.id && !army.units.length
 
-/**
- * A duel tracked on one device whose every army is a faction and Detachments alone. Without units it has no
- * Battlefield, Defender, Reserves or Deploy to settle, so setup, the rules, the agent tools and `begin-battle` all let
- * it start from its missions and first turn.
- */
+/** Without units it has no Battlefield, Defender, Reserves or Deploy to settle, so it may start from its missions and first turn. */
 export const rosterlessDuel = (state: {
   settings: Pick<BattleSettings, 'teamBattle'>
   players: readonly { id: string; automated: boolean; roster: { id?: string; built?: unknown } | null; units: readonly unknown[] }[]
 }): boolean => allowsFactionOnly(state) && state.players.every(isFactionOnlyArmy)
 
-/** How many armies a side brings: its places when the battle counts them, so an ally still to join counts, else who sits there. */
+/** Its places when the battle counts them, so an ally still to join counts. */
 const sideArmies = (state: TableArmies & { settings?: Pick<BattleSettings, 'places'> }, side: number) =>
   state.settings?.places?.[side] ?? sidePlayers(state, side).length
 
-/** An even share of the battle size for each army on a side, which a team battle plays unless the table sets its own. */
 export function evenArmyPoints(state: TableArmies & { settings: BattleSettings }, side: number): number | null {
   const armies = sideArmies(state, side)
   return state.settings.limit === null ? null : state.settings.limit / Math.max(1, armies)
 }
 
-/** What each army on a side may spend in a team battle. */
 export const armyPointsFor = (state: TableArmies & { settings: BattleSettings }, side: number): number | null =>
   state.settings.armyPoints?.[side] ?? evenArmyPoints(state, side)
 
 export const pointsSpent = (built: Pick<TableBuilt, 'units'>) => built.units?.reduce((total, unit) => total + unit.points, 0) ?? 0
 
-/** Whether a list spends no more than the points its army may, unless it waives its points limit. */
+/** A list that waives its points limit always fits. */
 export const withinArmyPoints = (built: Pick<TableBuilt, 'units' | 'waivedRules'>, points: number) =>
   !enforces(built.waivedRules, 'points-limit') || pointsSpent(built) <= points
 
-/** Whether allies who share their points spend no more than `total` between them; a list that waives its points limit is not counted. */
+/** A list that waives its points limit is not counted. */
 export const withinSharedArmyPoints = (armies: readonly Pick<TableBuilt, 'units' | 'waivedRules'>[], total: number) =>
   armies.reduce((spent, built) => spent + (enforces(built.waivedRules, 'points-limit') ? pointsSpent(built) : 0), 0) <= total
 
-/** What a side's armies may spend together when they share their points, or null when each army spends its own. */
+/** Null when each army spends its own. */
 export function sharedSidePoints(state: TableArmies & { settings: BattleSettings }, side: number): number | null {
   const armies = sideArmies(state, side)
   const points = armyPointsFor(state, side)
@@ -403,13 +342,7 @@ export function sharedSidePoints(state: TableArmies & { settings: BattleSettings
 
 type TeamArmyProblem = { code: 'over-army-points' | 'allies-mismatch'; side: number; message: string }
 
-/**
- * What stops a team battle's armies from playing, side by side.
- *
- * Each army spends no more than its side's points per army, unless it waives its points limit, and allies bring lists
- * saved to the same points total so neither half of a side is the bigger one. Allies who share their points may split
- * them any way, so only their total counts.
- */
+/** Allies must bring lists saved to the same points total unless they share their points, when only their total counts. */
 export function teamArmyProblems(state: TableArmies & { settings: BattleSettings }): TeamArmyProblem[] {
   if (!state.settings.teamBattle || state.settings.limit === null) return []
   return [0, 1].flatMap((side) => {
@@ -434,14 +367,10 @@ export function teamArmyProblems(state: TableArmies & { settings: BattleSettings
   })
 }
 
-/** Each built army's points allowance, which a duel's two lists agree on. */
 const sideAllowances = (state: TableArmies): number[] =>
   state.players.flatMap((player) => (player.roster?.built ? [pointsBudgetOf(player.roster.built)] : []))
 
-/**
- * What each side's lists add up to, by side, with an ally who has not joined or chosen yet counted at their partner's list. A side
- * with no list yet adds up to nothing.
- */
+/** An ally who has not joined or chosen yet counts at their partner's list. */
 export function sidePoints(state: TableArmies & { settings?: Pick<BattleSettings, 'places'> }): number[] {
   return [0, 1].map((side) => {
     const chosen = sidePlayers(state, side).flatMap((player) => (player.roster?.built ? [pointsBudgetOf(player.roster.built)] : []))
@@ -450,12 +379,11 @@ export function sidePoints(state: TableArmies & { settings?: Pick<BattleSettings
 }
 
 /**
- * Each side that may spend fewer points than the other, which plays short rather than being refused. A side counts its
- * lists up to what it may spend at this table, so allies' lists saved bigger than their share never read as more.
+ * It plays short rather than being refused; a side counts its lists only up to what it may spend, so bigger saved lists never read as
+ * more.
  */
 export function shortSides(state: TableArmies & { settings: BattleSettings }): { side: number; points: number; against: number }[] {
   const { limit, sizeFromSides, teamBattle } = state.settings
-  // A side nobody sits on yet has no lists to fall short with.
   const unseated = [0, 1].some((side) => !sidePlayers(state, side).length)
   if (!sizeFromSides || limit === null || unseated || state.players.some((player) => !player.roster?.built)) return []
   const allowance = (side: number) =>
@@ -470,8 +398,8 @@ export function shortSides(state: TableArmies & { settings: BattleSettings }): {
 type RosterFormat = { limit: number | null; problem: 'missing' | 'manual' | 'mismatch' | 'budget-mismatch' | 'unsupported' | null }
 
 /**
- * The battle size the bigger side's lists make: a lone list its own format, and allies the smallest size their lists
- * added together fit, so two Incursion lists make a Strike Force side. Known from the first list chosen.
+ * A lone list's own format, or for allies the smallest size their lists added together fit, so two Incursion lists make a Strike Force
+ * side.
  */
 function sideBattleFormat(state: TableArmies & { settings: BattleSettings }): RosterFormat {
   const chosen = state.players.flatMap((player) => (player.roster ? [player.roster] : []))
@@ -493,7 +421,7 @@ function sideBattleFormat(state: TableArmies & { settings: BattleSettings }): Ro
   return { limit, problem: null }
 }
 
-/** The battle size the armies' formats make; custom budgets never change it, they only have to agree. */
+/** Custom budgets never change it; they only have to agree. */
 export function rosterBattleFormat(state: TableArmies & { settings: BattleSettings }): RosterFormat {
   const lists = state.players.flatMap((player) => (player.roster?.built ? [player.roster.built] : []))
   const patrols = lists.filter(isPatrolList).length
@@ -506,7 +434,7 @@ export function rosterBattleFormat(state: TableArmies & { settings: BattleSettin
   if (patrols) return { limit: PATROL_LIMIT, problem: null }
   const limits = state.players.map((player) => player.roster!.built!.limit)
   if (state.settings.teamBattle) {
-    // The biggest list sets a team battle's size, which every other list may be built at or below.
+    // The biggest list sets a team battle's size.
     const limit = Math.max(...limits)
     return isKotcLimit(limit) ? { limit: null, problem: 'unsupported' } : { limit, problem: null }
   }
@@ -517,10 +445,9 @@ export function rosterBattleFormat(state: TableArmies & { settings: BattleSettin
   return pointsBudgetsAgree(state) ? { limit: size.limit, problem: null } : { limit: null, problem: 'budget-mismatch' }
 }
 
-/** Whether every built army at the table brings the same points allowance per side. */
 export const pointsBudgetsAgree = (state: TableArmies): boolean => new Set(sideAllowances(state)).size <= 1
 
-/** The points budget a duel plays to, when it is not the battle size's own total: the one both lists agree on, or the bigger list's. */
+/** Null when it is the battle size's own total; else the budget both lists agree on, or the bigger list's. */
 export function battlePointsBudget(state: TableArmies & { settings: BattleSettings }): number | null {
   const allowances = sideAllowances(state)
   if (state.settings.limit === null || state.settings.teamBattle || !allowances.length) return null
@@ -528,7 +455,7 @@ export function battlePointsBudget(state: TableArmies & { settings: BattleSettin
   return pointsBudgetsAgree(state) ? customPointsBudget(state.settings.limit, allowances[0]) : null
 }
 
-/** A team battle's points per army as a table says them, side by side: "1,750 vs 800 + 800", or "2,000 vs 2,000 shared". */
+/** "1,750 vs 800 + 800", or "2,000 vs 2,000 shared". */
 export function armyPointsText(state: TableArmies & { settings: BattleSettings }): string {
   return [0, 1]
     .map((side) => {
@@ -541,7 +468,6 @@ export function armyPointsText(state: TableArmies & { settings: BattleSettings }
     .join(' vs ')
 }
 
-/** A battle's size as its screens name it: its points, or its size beside the custom budget its armies agree on. */
 export function battleSizeText(state: TableArmies & { settings: BattleSettings }): string | null {
   if (state.settings.limit === PATROL_LIMIT && state.players.some((player) => isPatrolList(player.roster?.built))) return COMBAT_PATROL
   if (!state.settings.limit) return null

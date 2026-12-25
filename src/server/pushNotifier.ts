@@ -4,28 +4,27 @@ import { type Notice, type NoticeSubject, type StoredNotice, noticeMessage, noti
 import type { ProductRepository } from './productRepository'
 import { reportServerFailure } from './serverTelemetry'
 
-/** Told about a notice after its write has committed. Never awaited by the request that caused it. */
+/** Called after the notice's write has committed and never awaited by the request that caused it. */
 export type Notifier = { notify: (notices: readonly Notice[]) => void }
 
 /**
- * Campaign tags on the page a notification opens, so the pageview records which kind of notice brought the player back,
- * and the stored notice, which the page marks read.
+ * Tags the page so its pageview records which kind of notice brought the player back, and names the stored notice,
+ * which the page marks read.
  */
 export function campaignPath(path: string, kind: Notice['kind'], noticeId?: string, medium: 'push' | 'web-push' = 'push') {
   const notice = noticeId ? `&notice=${noticeId}` : ''
   return `${path}${path.includes('?') ? '&' : '?'}utm_source=praetorium-app&utm_medium=${medium}&utm_campaign=${kind}${notice}`
 }
 
-/** A notice with its stored id for each recipient it was kept for. */
+/** By recipient. */
 type IdentifiedNotice = Notice & { noticeIds?: Readonly<Record<string, string>> }
 
-/** An instance without a push service sends nothing, and nothing else changes. */
 export const silentNotifier: Notifier = { notify: () => {} }
 
-/** A notice with the name of its sealed event or group as it was when the notice was sent, which is what its recipient could read. */
+/** The name as it was when the notice was sent, which is what its recipient could read. */
 type NamedNotice = StoredNotice & { subjectName?: string }
 
-/** The name of each notice's sealed event or group as it is now; undefined for neither, or for one that has gone. */
+/** Undefined for a notice of neither, or for one that has gone. */
 async function subjectNames(repository: Pick<ProductRepository, 'sealedEventNames' | 'groupNames'>, notices: readonly NoticeSubject[]) {
   const [sealedEvents, groups] = await Promise.all([
     repository.sealedEventNames(notices.flatMap((notice) => ('sealedEventToken' in notice ? [notice.sealedEventToken] : []))),
@@ -40,7 +39,7 @@ async function subjectNames(repository: Pick<ProductRepository, 'sealedEventName
   )
 }
 
-/** Each notice's words and page, naming its actor as they are now; null once its sealed event or group has no name. */
+/** Names its actor as they are now; null once its sealed event or group has no name. */
 export async function describeNotices(repository: Pick<ProductRepository, 'namesByIds'>, notices: readonly NamedNotice[]) {
   const names = await repository.namesByIds(notices.map((notice) => notice.actorId))
   return notices.map((notice) =>
@@ -56,7 +55,6 @@ type NamingRepository = Pick<ProductRepository, 'namesByIds' | 'sealedEventNames
 
 type PushRepository = Pick<ProductRepository, 'pushTargets' | 'webPushTargets'> & NamingRepository
 
-/** Sends each notice to the recipient's app devices and browsers, through whichever senders this instance has. */
 export function pushNotifier(repository: PushRepository, senders: { app: PushSender | null; web: WebPushSender | null }) {
   async function deliver(notices: readonly IdentifiedNotice[]) {
     const addressed = notices.map((notice) => ({ notice, recipients: noticeRecipients(notice) })).filter((one) => one.recipients.length)
@@ -96,7 +94,7 @@ export function pushNotifier(repository: PushRepository, senders: { app: PushSen
     ])
   }
 
-  /** Delivers the notices, settling once every push is handed over; a failure is reported, never thrown. */
+  /** Settles once every push is handed over; a failure is reported, never thrown. */
   const send = (notices: readonly IdentifiedNotice[]) =>
     deliver(notices).catch((error: unknown) => reportServerFailure({ event: 'push_notice_failed', error }, 'warn'))
 
@@ -109,9 +107,8 @@ export function pushNotifier(repository: PushRepository, senders: { app: PushSen
 }
 
 /**
- * Keeps every notice in its recipients' lists, then hands it to push with its stored ids, so each device and the website
- * show the same notices and a push can be cleared once its notice is read. A notice that fails to store is still pushed.
- * The list keeps the sealed event's or group's name as it is now, so a recipient who later loses access never reads a newer one.
+ * Stored before it is pushed, so a push carries the ids that clear it once read anywhere; a notice that fails to store
+ * is still pushed, and the stored name is today's, so a recipient who later loses access never reads a newer one.
  */
 export function storingNotifier(
   repository: Pick<ProductRepository, 'storeNotices'> & NamingRepository,
@@ -130,7 +127,7 @@ export function storingNotifier(
   }
 }
 
-/** Keeps notices in their recipients' lists with their sealed event's or group's name as it is now; each one's ids by recipient. */
+/** Ids by recipient. */
 async function storeNamed(repository: Pick<ProductRepository, 'storeNotices'> & NamingRepository, notices: readonly Notice[], now: number) {
   const subjects = await subjectNames(repository, notices)
   return repository.storeNotices(
@@ -140,9 +137,8 @@ async function storeNamed(repository: Pick<ProductRepository, 'storeNotices'> & 
 }
 
 /**
- * Keeps and pushes notices as `storingNotifier` does, for a one-off run that waits for both (`scripts/frozenPickNotices.ts`):
- * a notice that fails to store throws rather than being pushed, so a run stops before anyone hears of it without it being
- * kept. Answers how many notices were kept for a recipient.
+ * For a one-off run (`scripts/frozenPickNotices.ts`): a notice that fails to store throws rather than being pushed, so
+ * nobody hears of one that was not kept.
  */
 export function storeThenPush(
   repository: Pick<ProductRepository, 'storeNotices'> & NamingRepository,

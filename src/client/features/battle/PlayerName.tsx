@@ -8,19 +8,10 @@ import { PlayerAvatar } from '../../components/PlayerAvatar'
 import { tint } from './battleTints'
 import { PlayerTint } from './battleColours'
 
-/** A side's colour, where its name is not on screen to carry it. */
 export function SideDot({ side }: { side: number }) {
   return <span aria-hidden className={`size-2 shrink-0 rounded-full ${tint(side).rail}`} />
 }
 
-/**
- * A player, pictured and named, and the way out to their profile.
- *
- * One picture at one size wherever a seat is named — the side panel during a battle
- * and the strip above setup — so a player is recognised the same way from the first
- * screen of a game to the last. A seat the table plays has no profile to go to, and a
- * guest's name says what they are instead.
- */
 export function PlayerName({ army, linked = true, badge }: { army: Army; linked?: boolean; badge?: ReactNode }) {
   const guest = isGuestSeat(army.playerId)
   // The sample battle's seats belong to no account either.
@@ -35,8 +26,7 @@ export function PlayerName({ army, linked = true, badge }: { army: Army; linked?
       </PlayerTint>
     </>
   )
-  // Unlinked where the card around it is already a control: a link inside a button is
-  // neither valid nor pressable, and the way out to a profile is on screen elsewhere.
+  // A link inside a button is neither valid nor pressable.
   if (!linked) return <span className="inline-flex min-w-0 items-center gap-1.5">{inner}</span>
   return (
     <Link to="/users/$userId" params={{ userId: army.playerId }} className="group inline-flex min-w-0 items-center gap-1.5">
@@ -45,7 +35,6 @@ export function PlayerName({ army, linked = true, badge }: { army: Army; linked?
   )
 }
 
-/** A side named the way `sideName` writes it, each player in their own colour. */
 export function SideNames({ side }: { side: { armies: readonly { playerId: string; playerName: string }[] } }) {
   return side.armies.map((army, at) => (
     <Fragment key={army.playerId}>
@@ -55,13 +44,6 @@ export function SideNames({ side }: { side: { armies: readonly { playerId: strin
   ))
 }
 
-/**
- * Everyone on a side, pictured and named, joined the way the side is named.
- *
- * Wherever a side is introduced rather than scored — above setup, and beside the
- * mission it plays — this is what introduces it, in the tint the side keeps for the
- * whole game.
- */
 export function SidePlayers({ side, linked = true, className = '' }: { side: Side; linked?: boolean; className?: string }) {
   return (
     <p

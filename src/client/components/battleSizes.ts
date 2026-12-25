@@ -3,8 +3,8 @@ import type { BattleSize } from '../../core/battleFormat'
 import { factionIndexQuery } from '../queries'
 
 /**
- * The battle sizes a rules version records, so a restriction's description says the allowance a list is checked against:
- * the version of the faction `catalogueId` names, else that of edition `editionId`, else the default one.
+ * Of the faction's rules version, else edition `editionId`, else the default one, so a restriction states the allowance
+ * its list is checked against.
  */
 export function useBattleSizes(catalogueId?: string | null, editionId?: string | null): readonly BattleSize[] | undefined {
   const { data } = useQuery(factionIndexQuery())

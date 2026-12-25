@@ -32,12 +32,11 @@ import {
   territoryBoundary,
 } from './terrainGeometry'
 
-/** What a detailed board measures terrain to; `published` is the layout diagram's own distances, which some layouts run to objective centres. */
+/** `published` is the layout diagram's own distances, which some layouts run to objective centres. */
 export type MeasurementSource = 'terrain' | 'lines' | 'published' | 'mat'
 
 const publishedOnly: MeasurementSource[] = ['published']
 
-/** One colour per measurement option, so the board shows which distance comes from which. */
 export const measurementColours = {
   terrain: {
     border: 'data-[pressed]:border-measure-terrain',
@@ -701,6 +700,17 @@ function TerrainMeasurements({
   )
 }
 
+/** A template's outline about its own centre, which a piece's position places. */
+function centredPoints({ points }: TerrainTemplate) {
+  const centre = polygonCentroid(points)
+  return points.map((point) => `${point.x - centre.x},${point.y - centre.y}`).join(' ')
+}
+
+function templateTransform({ position, rotation, mirror }: Pick<TerrainPiece, 'position' | 'rotation' | 'mirror'>) {
+  const scale = mirror === 'horizontal' ? '-1 1' : mirror === 'vertical' ? '1 -1' : '1 1'
+  return `translate(${position.x} ${position.y}) rotate(${rotation}) scale(${scale})`
+}
+
 function TerrainPieceShape({
   piece,
   pieces,
@@ -716,14 +726,11 @@ function TerrainPieceShape({
 }) {
   const template = templates.find((entry) => entry.id === piece.templateId)
   if (!template?.points.length) return null
-  const centre = polygonCentroid(template.points)
-  const points = template.points.map((point) => `${point.x - centre.x},${point.y - centre.y}`).join(' ')
-  const scale = piece.mirror === 'horizontal' ? '-1 1' : piece.mirror === 'vertical' ? '1 -1' : '1 1'
   const children = pieces.filter((candidate) => candidate.parentAreaId === piece.id)
   return (
-    <g transform={`translate(${piece.position.x} ${piece.position.y}) rotate(${piece.rotation}) scale(${scale})`}>
+    <g transform={templateTransform(piece)}>
       <polygon
-        points={points}
+        points={centredPoints(template)}
         fill={piece.type === 'area' ? undefined : `url(#${terrainPatternId})`}
         className={piece.type === 'area' ? 'fill-raised/90 stroke-parchment' : 'stroke-bone'}
         strokeWidth={piece.type === 'area' ? (detailed ? '.18' : '.25') : '.28'}
@@ -754,14 +761,10 @@ function TerrainTemplateFeature({
 }) {
   const template = templates.find((entry) => entry.id === feature.templateId)
   if (!template?.points.length) return null
-  const centre = polygonCentroid(template.points)
-  const points = template.points.map((point) => `${point.x - centre.x},${point.y - centre.y}`).join(' ')
-  const scale = feature.mirror === 'horizontal' ? '-1 1' : feature.mirror === 'vertical' ? '1 -1' : '1 1'
-
   return (
     <polygon
-      points={points}
-      transform={`translate(${feature.position.x} ${feature.position.y}) rotate(${feature.rotation}) scale(${scale})`}
+      points={centredPoints(template)}
+      transform={templateTransform(feature)}
       className="fill-bone/20 stroke-bone"
       strokeWidth=".2"
     />

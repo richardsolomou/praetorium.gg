@@ -43,7 +43,6 @@ export function LoadoutOddsStatus() {
   )
 }
 
-/** One phase's odds in the editor's compact form: destroyed chance and average wounds lost. */
 function Odds({
   phase,
   result,
@@ -93,7 +92,6 @@ function Odds({
 
 const noteClass = 'readout mt-0.5 flex flex-wrap gap-x-3 text-2xs font-normal normal-case tracking-normal'
 
-/** What each editor option would do against the defender, beside the option itself. */
 export function useOptionNote(): OptionNote | undefined {
   const odds = useContext(LoadoutOddsContext)
   if (!odds) return undefined
@@ -125,10 +123,7 @@ export function useOptionNote(): OptionNote | undefined {
   }
 }
 
-/**
- * Each weapon profile's odds alone, under its name in the loadout editor. Among one weapon's profiles,
- * the strongest is marked so a player knows which mode to use.
- */
+/** Only among one weapon's profiles is the strongest marked, so a player knows which mode to use. */
 export function useProfileNote(prefix = ''): ((weapon: { id: string; name: string }) => ReactNode) | null {
   const odds = useContext(LoadoutOddsContext)
   if (!odds) return null

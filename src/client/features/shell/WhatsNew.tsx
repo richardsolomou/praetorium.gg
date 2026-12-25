@@ -10,11 +10,7 @@ import { newerRelease } from '../../releaseUpdate'
 import { markReleaseSeen, NOTICE_INTERVAL, seenRelease, unseenReleases, useSeenRelease, useUnseenRelease } from './seenRelease'
 import { FloatingNotice } from '../../components/FloatingNotice'
 
-/**
- * Says what changed at most once a week, so a day of releases reads as one summary.
- *
- * A first visit has nothing to compare against, so it only records the version.
- */
+/** A first visit has nothing to compare against, so it only records the version. */
 export function WhatsNewNotice() {
   const seen = useSeenRelease()
   const [now] = useState(Date.now)
@@ -70,7 +66,7 @@ function Notice({ since, changes, releases }: { since: number; changes: readonly
 /** The shell cannot afford the page's markdown renderer, so the notice drops the emphasis and code markers instead. */
 const plainChange = (change: string) => change.replace(/\*\*|__|`/g, '')
 
-/** Marks a way into What's new while this build has changes the player has not looked at; pair it with `unseenLabel`. */
+/** Pair it with `unseenLabel`. */
 export function UnseenDot() {
   return <span aria-hidden data-whats-new-unseen className="size-1.5 shrink-0 rounded-full bg-parchment" />
 }

@@ -36,14 +36,7 @@ import { blocksText } from '../../../components/RuleSummaryText'
 import type { VsDataUnit } from '../../../../shared/vsData'
 import { sameWargear } from '../../../../core/wargearNames'
 
-/**
- * One kind of model in the unit, and everything it can carry.
- *
- * A datasheet is read a model at a time — this is the sergeant, this is what he
- * holds — so the wargear a kind of model may take belongs under its own heading
- * rather than in one list the whole squad shares. The count comes from the choices
- * the rows already point at, never from a second copy of the same number.
- */
+/** The count comes from the choices the rows already point at, never from a second copy of the same number. */
 export function ModelCard({
   model,
   choices,
@@ -73,14 +66,12 @@ export function ModelCard({
   weapons: WeaponProfileData[]
   abilities: Datasheet['abilities']
   rules: Datasheet['keywordRules']
-  /** The unit's wargear options as VS Data writes them, whose wording each row they offer shows above it. */
   unitOptions?: VsDataUnit['options']
   /** How many models the unit holds, which an option's caps per so many models are read at. */
   unitModels?: number
   models?: readonly LoadoutModel[]
   onChoose: (key: string, optionId: string) => void
   onSpread: (key: string, update: SpreadUpdate) => void
-  /** Whether the pick takes a change to a group's counts, so a press it would refuse is disabled. */
   takesSpread?: (updates: readonly (readonly [string, SpreadUpdate])[]) => boolean
   /** What presses made in turn change the unit's points by; undefined where unknown, as for a catalogue pick. */
   priceChange?: (presses: readonly WargearPress[]) => number | undefined
@@ -91,7 +82,6 @@ export function ModelCard({
   /** The pick's saved counts, which every press folds against. */
   saved?: Record<string, SpreadCounts>
   standing?: StandingWargear
-  /** The profiles of the copy of its weapon an Enhancement improves, where this card shows it (`improvedOnCard`). */
   improved?: readonly WeaponProfileData[]
 }) {
   const count = modelCount(model, choices)
@@ -104,12 +94,7 @@ export function ModelCard({
     return updates.length && lands ? () => updates.forEach(([key, update]) => onSpread(key, update)) : undefined
   }
 
-  /**
-   * How many of this card there are, where the card is one option of a group.
-   *
-   * The same two shapes a row has, for the same reason: a group with room for several
-   * divides itself, and one with room for one is answered rather than counted.
-   */
+  /** A group with room for several divides itself, and one with room for one is answered rather than counted. */
   const heading = () => {
     if (!stands) return null
     const { choice, option } = stands
@@ -218,11 +203,9 @@ export function ModelCard({
                 : pooled && spent
                   ? poolChangeUpdates(spent, choices)
                   : undefined
-          // What the row's press changes, or its own price where it is held or can't be pressed.
           const change = editable && presses ? priceChange?.(presses) : undefined
           const putDown = choice.optional ? '' : option.wholeSquad ? choice.options.find((candidate) => candidate.default)?.id : undefined
-          // Putting down an option the whole squad took hands every model back its ordinary
-          // loadout, a sergeant who took the same wargear beside them included.
+          // Hands every model back its ordinary loadout, a sergeant who took the same wargear beside them included.
           const putDownAll = (back: string) => {
             onSpread(choice.key, () => wholeSquadTakes(choice, back))
             if (!option.wholeSquad) return

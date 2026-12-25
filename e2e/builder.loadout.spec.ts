@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from './test'
 import {
   seededRoster,
   retryUntilVisible,
+  serverDrawnPage,
   signUp,
   waitForRosterSave,
   expectNoPageOverflow,
@@ -132,11 +133,9 @@ test('the filters narrow the book to what is worth taking', async ({ browser, pa
   await expect(lychguard).toBeVisible()
   await page.getByRole('button', { name: /Lychguard to favourite datasheets/ }).click()
   await expect(page.getByRole('button', { name: /Lychguard from favourite datasheets/ })).toHaveAttribute('aria-pressed', 'true')
-  const serverContext = await browser.newContext({ javaScriptEnabled: false, storageState: await page.context().storageState() })
-  const serverPage = await serverContext.newPage()
+  const serverPage = await serverDrawnPage(browser, page)
   await serverPage.goto('/factions/necrons/datasheets')
   await expect(serverPage.getByLabel('Loading favourite status for Lychguard')).toBeVisible()
-  await serverContext.close()
   // A favourite is not a claim to own the models.
   await expect(ownedFilter).toHaveAttribute('aria-disabled', 'true')
 

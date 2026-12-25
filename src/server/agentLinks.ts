@@ -11,7 +11,7 @@ export function absoluteAgentLinks<T>(value: T, origin: string): T {
   ) as T
 }
 
-/** JSON text rewritten by `transform`, keeping its indentation; text that is not JSON goes to `otherwise`. */
+/** Keeps the text's indentation; text that is not JSON goes to `otherwise`. */
 export function rewriteJsonText(text: string, transform: (value: unknown) => unknown, otherwise: (text: string) => string) {
   try {
     return JSON.stringify(transform(JSON.parse(text)), null, text.startsWith('{\n  ') || text.startsWith('[\n  ') ? 2 : undefined)

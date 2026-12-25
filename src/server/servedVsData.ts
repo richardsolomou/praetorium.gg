@@ -5,21 +5,19 @@ import { reminderSummary, ruleSummaryFinder, servedRuleSummary } from './referen
 import { unitsInBook } from '../shared/vsDataAbilities'
 import type { VsDataSummaries } from './vsDataSummaries'
 
-/** The pinned VS Data releases the current catalogue serves. */
 export const servedVsDataSummaries = () => app().vsDataSummaries()
 
-/** What `summaries` say of the units of a catalogue's rules version, as datasheets and combatants read it. */
+/** As datasheets and combatants read a catalogue's units. */
 export const vsDataUnitsOf = (summaries: VsDataSummaries | null, catalogueId: string) => {
   const units = summaries?.unitsIn(catalogueEditionId(catalogueId))
   return units && unitsInBook(units, catalogueId)
 }
 
-/** `vsDataUnitsOf` the summaries the current catalogue serves. */
 export const servedVsDataUnits = async (catalogueId: string) => vsDataUnitsOf(await servedVsDataSummaries(), catalogueId)
 
 /**
- * A battle with each alert of the seat's own roster carrying the summary its battle screen shows (`reminderSummary`),
- * naming its VS Data record; null where the screen shows none.
+ * Each alert of the seat's own roster carries the summary its battle screen shows (`reminderSummary`); null where the
+ * screen shows none.
  */
 export async function withReminderSummaries<T extends { view: BattleView }>(screen: T): Promise<T> {
   const { players } = screen.view

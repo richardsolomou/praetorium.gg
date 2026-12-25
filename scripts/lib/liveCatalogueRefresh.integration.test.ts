@@ -76,28 +76,38 @@ afterEach(() => {
   for (const directory of directories.splice(0)) fs.rmSync(directory, { recursive: true, force: true })
 })
 
-it('finds unchanged upstream sources unchanged after starting from the published catalogue', async () => {
+function holdCatalogueKeys() {
   vi.stubEnv('R2_ACCOUNT_ID', '0'.repeat(32))
   vi.stubEnv('R2_ACCESS_KEY_ID', 'key')
   vi.stubEnv('R2_SECRET_ACCESS_KEY', 'secret')
   vi.stubEnv('CATALOGUE_DIR', undefined)
+}
+function liveRoot() {
   const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-live-refresh-'))
   directories.push(parent)
-  const root = path.join(parent, compiler)
-  await refreshLiveCatalogue(root, prepareLiveRevision(root, compiler, { bootstrap: true, archive: { target: 'production', authoring } }))
+  return path.join(parent, compiler)
+}
+const startFromPublished = (root: string) =>
+  refreshLiveCatalogue(root, prepareLiveRevision(root, compiler, { bootstrap: true, archive: { target: 'production', authoring } }))
+/** The catalogue the checkout's own pins materialize, without the prices it records. */
+function writePinnedCatalogue(directory: string) {
+  fs.mkdirSync(directory, { recursive: true })
+  fs.writeFileSync(path.join(directory, 'revision.json'), JSON.stringify({ icons: catalogueSources.icons.revision }))
+  fs.writeFileSync(path.join(directory, 'composition.json'), JSON.stringify({ ...configured, baseSources: catalogueSources }))
+}
+
+it('finds unchanged upstream sources unchanged after starting from the published catalogue', async () => {
+  holdCatalogueKeys()
+  const root = liveRoot()
+  await startFromPublished(root)
 
   expect(await refreshLiveCatalogue(root, prepareLiveRevision(root, compiler))).toBe(false)
 })
 
 it('builds an unchanged catalogue again once the build leaves a source out, and checks it against the revocations', async () => {
-  vi.stubEnv('R2_ACCOUNT_ID', '0'.repeat(32))
-  vi.stubEnv('R2_ACCESS_KEY_ID', 'key')
-  vi.stubEnv('R2_SECRET_ACCESS_KEY', 'secret')
-  vi.stubEnv('CATALOGUE_DIR', undefined)
-  const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-live-refresh-'))
-  directories.push(parent)
-  const root = path.join(parent, compiler)
-  await refreshLiveCatalogue(root, prepareLiveRevision(root, compiler, { bootstrap: true, archive: { target: 'production', authoring } }))
+  holdCatalogueKeys()
+  const root = liveRoot()
+  await startFromPublished(root)
   vi.stubEnv('CATALOGUE_DISABLED_SOURCES', 'icons')
   // A build that still holds the source left out, so only the revocation check stands between it and the replica.
   materializeCatalogue.mockImplementationOnce(async (directory) => {
@@ -114,54 +124,40 @@ it('starts a preview from the pinned snapshot with only the read-only snapshot k
   vi.stubEnv('SNAPSHOT_R2_ACCESS_KEY_ID', 'key')
   vi.stubEnv('SNAPSHOT_R2_SECRET_ACCESS_KEY', 'secret')
   fetchPinnedSnapshot.mockImplementationOnce(async (directory) => {
-    fs.mkdirSync(directory, { recursive: true })
-    fs.writeFileSync(path.join(directory, 'revision.json'), JSON.stringify({ icons: catalogueSources.icons.revision }))
-    fs.writeFileSync(path.join(directory, 'composition.json'), JSON.stringify({ ...configured, baseSources: catalogueSources }))
+    writePinnedCatalogue(directory)
     writePrices(directory)
   })
-  const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-live-refresh-'))
-  directories.push(parent)
-  const root = path.join(parent, compiler)
+  const root = liveRoot()
 
   expect(await refreshLiveCatalogue(root, prepareLiveRevision(root, compiler, { bootstrap: true }))).toBe(true)
 })
 
 it('composes a published catalogue again when it records no prices revisions', async () => {
-  vi.stubEnv('R2_ACCOUNT_ID', '0'.repeat(32))
-  vi.stubEnv('R2_ACCESS_KEY_ID', 'key')
-  vi.stubEnv('R2_SECRET_ACCESS_KEY', 'secret')
-  vi.stubEnv('CATALOGUE_DIR', undefined)
+  holdCatalogueKeys()
   published.prices = false
   fetchPinnedSnapshot.mockImplementationOnce(async (directory) => {
-    fs.mkdirSync(directory, { recursive: true })
-    fs.writeFileSync(path.join(directory, 'revision.json'), JSON.stringify({ icons: catalogueSources.icons.revision }))
-    fs.writeFileSync(path.join(directory, 'composition.json'), JSON.stringify({ ...configured, baseSources: catalogueSources }))
+    writePinnedCatalogue(directory)
   })
   materializeCatalogue.mockImplementationOnce(async (directory) => {
-    fs.mkdirSync(directory, { recursive: true })
-    fs.writeFileSync(path.join(directory, 'revision.json'), JSON.stringify({ icons: catalogueSources.icons.revision }))
-    fs.writeFileSync(path.join(directory, 'composition.json'), JSON.stringify({ ...configured, baseSources: catalogueSources }))
+    writePinnedCatalogue(directory)
     writePrices(directory)
   })
-  const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-live-refresh-'))
-  directories.push(parent)
-  const root = path.join(parent, compiler)
-  await refreshLiveCatalogue(root, prepareLiveRevision(root, compiler, { bootstrap: true, archive: { target: 'production', authoring } }))
+  const root = liveRoot()
+  await startFromPublished(root)
   expect(materializeCatalogue).toHaveBeenCalledOnce()
 })
 
 it('follows upstream from a catalogue VS Data alone builds, as the snapshot without the BSData tree is', async () => {
   for (const name of ['R2_ACCOUNT_ID', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'SNAPSHOT_R2_ACCESS_KEY_ID']) vi.stubEnv(name, undefined)
   const prior = vsOnlySnapshot()
-  const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-live-refresh-'))
-  directories.push(prior, parent)
+  directories.push(prior)
   vi.stubEnv('CATALOGUE_DIR', prior)
   materializeCatalogue.mockImplementationOnce(async (directory) => {
     const next = vsOnlySnapshot()
     fs.cpSync(next, directory, { recursive: true })
     fs.rmSync(next, { recursive: true, force: true })
   })
-  const root = path.join(parent, compiler)
+  const root = liveRoot()
 
   expect(await refreshLiveCatalogue(root, prepareLiveRevision(root, compiler))).toBe(true)
 })

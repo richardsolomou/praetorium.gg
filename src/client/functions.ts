@@ -30,10 +30,7 @@ export * from '../server/functions'
 export { browserAgentToolCatalog, callBrowserAgentTool, prepareBrowserAgentTool } from '../server/functions/agentTools'
 export { mcpConnections, revokeMcpConnection } from '../server/functions/mcpConnections'
 
-/**
- * The device fallbacks load on first use, or once the page is idle, so a page's first load carries none of the offline engine.
- * Once loaded, each call goes straight through, with the same timing as a static import.
- */
+/** Loaded on first use or once idle, so a page's first load carries none of the offline engine. */
 function lazily<M>(load: () => Promise<M>) {
   let loaded: M | undefined
   const module = () => load().then((found) => (loaded = found))
@@ -46,7 +43,7 @@ type DeferrableKeys<M> = { [K in keyof M]: M[K] extends Deferrable ? K : never }
 const call = <M>(found: M, name: keyof M, args: unknown[]) => (found[name] as Deferrable)(...args)
 const idleLoads: (() => Promise<unknown>)[] = []
 
-/** Loads the device fallbacks after the first screen, so a connection lost later still finds them in memory. */
+/** After the first screen, so a connection lost later still finds them in memory. */
 export function loadOfflineFallbacks() {
   return Promise.all(idleLoads.map((load) => load()))
 }
@@ -89,7 +86,7 @@ export const saveRoster = rosters('saveRoster')
 export const copyRoster = rosters('copyRoster')
 const projectRosterState = rosters('projectLocalState')
 let projectedWork = false
-/** The account answers last taken from this device's store, which each `epoch` names anew. */
+/** Each `epoch` names the documents anew. */
 let projectedQueries: { epoch: string; documents: Map<string, unknown> } | undefined
 
 export function projectLocalState(state: LocalState) {
@@ -111,8 +108,7 @@ export function projectLocalState(state: LocalState) {
     if (!decided && (!previous || held?.data === undefined || held.isInvalidated))
       void client.invalidateQueries({ queryKey, exact: true }, { cancelRefetch: false })
   }
-  // Online account reads restore independently of the engine. A previously projected queue
-  // still needs one final pass after it empties to remove its optimistic rows.
+  // A previously projected queue needs one final pass after it empties to remove its optimistic rows.
   const hasWork = isOffline() || state.operations.length > 0
   if (hasWork || projectedWork) projectRosterState(state)
   projectedWork = hasWork
@@ -125,7 +121,6 @@ export const renameUnitLoadout = rosters('renameUnitLoadout')
 export const deleteUnitLoadout = rosters('deleteUnitLoadout')
 export const setRosterLocked = rosters('setRosterLocked')
 export const setRosterArchived = rosters('setRosterArchived')
-export const declineRosterSharing = rosters('declineRosterSharing')
 export const splitRosterVariant = rosters('splitRosterVariant')
 export const changeRosters = rosters('changeRosters')
 export const savedRosterLoadoutDatasheets = rosters('savedRosterLoadoutDatasheets')
@@ -213,50 +208,32 @@ export const me = (args?: Parameters<typeof server.me>[0]) => cachedRead(meKey()
 
 export const combatUnits = () => referenceRead(combatUnitsKey(), () => server.combatUnits())
 /**
- * The datasheets a collection can hold. A download saved before they had their own list holds the simulator's shelves,
- * which held every one of them while the service read a BSData tree, so it reads those.
+ * A download saved before collections had their own list holds the simulator's shelves, which held the same datasheets.
  */
 export const collectionUnits = () =>
   referenceRead(collectionUnitsKey(), () => server.collectionUnits(), undefined, undefined, combatUnitsKey())
 
 /** `perspective` is whose seat a result is read from when it is not the device owner's, as on a profile. */
-const filteredBattles = <T extends Parameters<typeof matchesBattle>[0] & { lastActivity: number }>(
+const battleFeed = <T extends Parameters<typeof matchesBattle>[0] & { lastActivity: number }>(
   key: unknown[],
-  filter: BattleFilter,
+  { filter, before }: { filter?: unknown; before?: unknown },
   online: () => Promise<{ battles: T[]; nextCursor: BattlesCursor | null }>,
   perspective?: string,
-) =>
-  filteredPage<T>(key, online, (battle, viewerId) =>
-    matchesBattle(battle, filter, perspective ?? viewerId, battle.lastActivity, Date.now()),
+) => {
+  const wanted = filter as BattleFilter | undefined
+  if (!battleFilterActive(wanted)) return cachedPage(key, before, online)
+  return filteredPage<T>(key, online, (battle, viewerId) =>
+    matchesBattle(battle, wanted, perspective ?? viewerId, battle.lastActivity, Date.now()),
   ) as ReturnType<typeof online>
+}
 export const publicBattles = (args: Parameters<typeof server.publicBattles>[0]) =>
-  battleFilterActive(args.data.filter as BattleFilter | undefined)
-    ? filteredBattles(publicBattlesKey(), args.data.filter as BattleFilter, () => server.publicBattles(args))
-    : cachedPage(publicBattlesKey(), args.data.before, () => server.publicBattles(args))
+  battleFeed(publicBattlesKey(), args.data, () => server.publicBattles(args))
 export const friendBattles = (args: Parameters<typeof server.friendBattles>[0]) =>
-  battleFilterActive(args.data.filter as BattleFilter | undefined)
-    ? filteredBattles(friendBattlesKey(), args.data.filter as BattleFilter, () => server.friendBattles(args))
-    : cachedPage(friendBattlesKey(), args.data.before, () => server.friendBattles(args))
+  battleFeed(friendBattlesKey(), args.data, () => server.friendBattles(args))
 export const listSealedEventBattles = (args: Parameters<typeof server.listSealedEventBattles>[0]) =>
-  battleFilterActive(args.data.filter as BattleFilter | undefined)
-    ? filteredBattles(sealedEventBattlesKey(args.data.token, args.data.eventToken), args.data.filter as BattleFilter, () =>
-        server.listSealedEventBattles(args),
-      )
-    : cachedPage(sealedEventBattlesKey(args.data.token, args.data.eventToken), args.data.before, () => server.listSealedEventBattles(args))
+  battleFeed(sealedEventBattlesKey(args.data.token, args.data.eventToken), args.data, () => server.listSealedEventBattles(args))
 export const playerBattles = (args: Parameters<typeof server.playerBattles>[0]) =>
-  battleFilterActive(args.data.filter as BattleFilter | undefined)
-    ? filteredBattles(
-        playerBattlesKey(args.data.userId),
-        args.data.filter as BattleFilter,
-        () => server.playerBattles(args),
-        args.data.userId,
-      )
-    : cachedPage(playerBattlesKey(args.data.userId), args.data.before, () => server.playerBattles(args))
-export const winningList = (args: Parameters<typeof server.winningList>[0]) => server.winningList(args)
-export const topFinishUnitCounts = (args: Parameters<typeof server.topFinishUnitCounts>[0]) => server.topFinishUnitCounts(args)
-export const tournamentListComparison = (args: Parameters<typeof server.tournamentListComparison>[0]) =>
-  server.tournamentListComparison(args)
-export const topFinishUnitLists = (args: Parameters<typeof server.topFinishUnitLists>[0]) => server.topFinishUnitLists(args)
+  battleFeed(playerBattlesKey(args.data.userId), args.data, () => server.playerBattles(args), args.data.userId)
 export const standings = () => cachedRead(standingsKey(), () => server.standings())
 export const playerRosters = (args: Parameters<typeof server.playerRosters>[0]) =>
   cachedRead(playerRostersKey(args.data.userId), () => server.playerRosters(args))

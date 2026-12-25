@@ -3,18 +3,16 @@ import { memo } from 'react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
-import { MAX_COLLECTION_MODELS } from '../../../core/collection'
 import type { FactionPresentation } from '../../components/FactionMark'
 import { FactionReferenceLink } from '../../components/FactionReferenceLink'
 import { DropdownMenuItem } from '../../components/Menu'
-import { ModelCounter } from '../../components/ModelCounter'
 import type { SourceTaggedDatasheet } from '../../datasheetSources'
-import { useCollectionWantedMutation } from '../../useCollection'
 import { CollectionCountsAs } from './CollectionCountsAs'
 import { CollectionEntryCounts, EntryCountsText } from './CollectionEntryCounts'
 import { CollectionPhoto, PhotoSquare } from './CollectionPhoto'
 import { ShelfLine } from './ShelfLine'
 import { useDrawnControls } from './useDrawnControls'
+import { WantedCounter } from './WantedCounter'
 import { WishToCollection } from './WishToCollection'
 
 export type Datasheet = SourceTaggedDatasheet & {
@@ -25,7 +23,7 @@ export type Datasheet = SourceTaggedDatasheet & {
   presentation?: FactionPresentation
 }
 
-/** What the player holds of one datasheet; a count is null while it is loading. */
+/** A count is null while it is loading. */
 type Holding = {
   models: number | null
   built: number | null
@@ -36,11 +34,8 @@ type Holding = {
 }
 
 /**
- * One datasheet on the player's shelf, beside a square of their photo. More of it the player wants is a word at the end of
- * its shelf line, its counter a tap away, so wanting more never changes the card's height.
- *
- * A row past the `first` ones starts without its controls: the same name, link, counts and height, at a fraction of the page.
- * It takes what it shows as props and is memoized, so a change to one datasheet redraws that row alone.
+ * Memoized on plain props, so a change to one datasheet redraws that row alone; a row past the `first` ones starts without
+ * its controls, at the same height.
  */
 export const CollectionEntry = memo(function CollectionEntry({
   sheet,
@@ -138,12 +133,7 @@ function EntryMenu({ name, onCountsAs, onRemove }: { name: string; onCountsAs: (
   )
 }
 
-/**
- * More of a datasheet the player already has, wanted apart from those on the shelf: "Want more" until they want some, then
- * how many. The counter and the move to the shelf open from it, as the same rows the army's wishlist shows.
- */
 function WantMore({ entryId, name, wanted, onShelf }: { entryId: string; name: string; wanted: number | null; onShelf: number | null }) {
-  const mutation = useCollectionWantedMutation()
   return (
     <Popover>
       <PopoverTrigger
@@ -167,15 +157,7 @@ function WantMore({ entryId, name, wanted, onShelf }: { entryId: string; name: s
         <PopoverTitle className="text-sm">{name} you want</PopoverTitle>
         <p className="text-xs text-dim">Counted apart from those on your shelf.</p>
         <div className="flex flex-wrap items-center gap-2">
-          <ModelCounter
-            count={wanted}
-            label={`wanted ${name}`}
-            inputLabel={`${name} models wanted`}
-            min={0}
-            max={MAX_COLLECTION_MODELS}
-            blocked={`Up to ${MAX_COLLECTION_MODELS.toLocaleString()} models`}
-            onChange={(next) => mutation.mutateAsync({ entryId, wanted: next })}
-          />
+          <WantedCounter entryId={entryId} wanted={wanted} label={`wanted ${name}`} inputLabel={`${name} models wanted`} />
           {wanted ? <WishToCollection entryId={entryId} name={name} wanted={wanted} onShelf={onShelf} labelled /> : null}
         </div>
       </PopoverContent>

@@ -14,9 +14,14 @@ export type DetachmentRulesDetail = {
   name: string
   points: number | null
   dispositions: string[]
-  /** Each card's `vsDataId` is the VS Data ability its summary is, where VS Data's aliases name the card. */
+  /**
+   * `vsDataId` is the VS Data ability a card's summary is, where VS Data's aliases name the card.
+   */
   rules: { name: string; description: string; vsDataId?: string }[]
-  /** The `abilityKey`s of the rules the rules version marks absent here, which the catalogue's own rules must not add back. */
+  /**
+   * The `abilityKey`s of the rules the rules version marks absent here, which the catalogue's own
+   * rules must not add back.
+   */
   absentRules?: string[]
   enhancements: {
     name: string
@@ -34,7 +39,9 @@ export type DetachmentRulesDetail = {
     type: string | null
     phases: string[]
     turn: string | null
-    /** Each phase with its own turn, where they differ; then it decides over `phases` and `turn`. */
+    /**
+     * Each phase with its own turn, where they differ; then it decides over `phases` and `turn`.
+     */
     windows?: StratagemWindow[]
   }[]
 }

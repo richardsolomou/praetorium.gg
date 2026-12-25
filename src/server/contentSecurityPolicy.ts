@@ -1,21 +1,17 @@
 /**
- * The Content Security Policy's sources by directive, which `middleware.ts` turns into the header. Add the sources the
- * application's own features load from here, so recipe updates to the middleware never conflict with them.
- *
- * `cspPlugin.ts` widens the header at runtime with what each deployment configures: where pictures are served from.
+ * The application's own sources are added here, so recipe updates to `middleware.ts` never conflict with them;
+ * `cspPlugin.ts` widens the header at runtime with where each deployment serves pictures from.
  */
 export const contentSecurityPolicy: Record<string, string[]> = {
   'default-src': ["'self'"],
-  // Start streams its hydration data as inline scripts, the root route adds chunk recovery, and every page starts with
-  // the chunk import map. A hash or nonce would switch 'unsafe-inline' off for Start's scripts, which carry neither.
+  // Start's inline scripts carry no hash or nonce, and adding one here would switch 'unsafe-inline' off for them.
   'script-src': ["'self'", "'unsafe-inline'"],
   'style-src': ["'self'", "'unsafe-inline'"],
   // Faction icons, images in support replies, and the hosted service's avatars, which a production copy carries into a
-  // development stack that serves its own uploads from elsewhere.
+  // development stack.
   'img-src': ["'self'", 'data:', 'https://cdn.jsdelivr.net', 'https://us-media.posthog.com', 'https://s3.praetorium.gg'],
   'font-src': ["'self'", 'data:'],
   'connect-src': ["'self'"],
-  // Combat calculations run in bundled workers.
   'worker-src': ["'self'", 'blob:'],
   'object-src': ["'none'"],
   'base-uri': ["'self'"],

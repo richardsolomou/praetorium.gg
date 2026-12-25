@@ -21,10 +21,7 @@ export function LiveRosterActivity({ keys, children }: { keys: string[]; childre
   return <LiveCounts.Provider value={counts}>{children}</LiveCounts.Provider>
 }
 
-/**
- * Where the counts sit among a card's actions: last and as wide whatever they say, so the buttons before them line up from
- * card to card; on a phone, at the start of the line with the buttons at its edge, as there is no room for all three.
- */
+/** Last and as wide whatever they say, so buttons line up from card to card; on a phone, at the start of the line. */
 export const ACTIVITY_COUNTS_SLOT = 'max-sm:order-first max-sm:mr-auto sm:min-w-24 sm:justify-end'
 
 export function RosterActivityCounts({ activity }: { activity?: RosterActivity }) {

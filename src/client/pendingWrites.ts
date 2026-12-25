@@ -4,13 +4,13 @@ import { forgetFrozenScreens } from './features/shell/frozenScreen'
 
 let held = 0
 
-/** Keeps automatic reloads waiting until `write` settles, for writes that do not run through React Query mutations. */
+/** For writes that do not run through React Query mutations. */
 export function holdingReload<T>(write: Promise<T>): Promise<T> {
   held++
   return write.finally(() => held--)
 }
 
-/** Holds reloads like `holdingReload` for a save, and drops the frozen copies of screens it may change. */
+/** Also drops the frozen copies of screens the save may change. */
 export function holdingSave<T>(write: Promise<T>): Promise<T> {
   forgetFrozenScreens()
   return holdingReload(write).finally(forgetFrozenScreens)
@@ -18,7 +18,7 @@ export function holdingSave<T>(write: Promise<T>): Promise<T> {
 
 const battleCommands = new Map<string, Promise<unknown>>()
 
-/** Holds reloads like `holdingReload`, and lets `battleCommandsSettled` wait for this battle's commands to finish. */
+/** `battleCommandsSettled` waits for this battle's commands to finish. */
 export function sendingBattleCommands<T>(token: string, write: Promise<T>): Promise<T> {
   const holding = holdingSave(write)
   const settled = holding.then(
@@ -36,16 +36,12 @@ export function sendingBattleCommands<T>(token: string, write: Promise<T>): Prom
 
 export const battleCommandsSettled = (token: string) => battleCommands.get(token)
 
-/** Whether any battle's commands are still queued or sending. */
 export const battleCommandsPending = () => battleCommands.size > 0
 
-/** Whether a reload now could drop a change this page has not finished sending or saving. */
+/** Whether a reload now could drop a change not finished sending or saving. */
 export const writesPending = (client: QueryClient) => held > 0 || client.isMutating() > 0
 
-/**
- * Server function writes post, so a stale page waits for them before it reloads, and frozen copies of screens are
- * dropped. A read that posts drops them too, so a copy shows less often but never one a save made stale.
- */
+/** A read that posts drops frozen copies too, so one shows less often but never one a save made stale. */
 export const pendingWriteMiddleware = createMiddleware({ type: 'function' }).client(({ method, next }) =>
   method === 'POST' ? holdingSave(next()) : next(),
 )

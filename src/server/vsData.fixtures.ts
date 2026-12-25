@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { hash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import type { VsDataMissionPack } from '../shared/vsData'
@@ -7,18 +7,18 @@ type FixtureRecord = {
   kind: string
   id: string
   aliases: string[]
-  /** A summary record's text; a record of another category gives its `data` instead. */
+  /** A record of another category gives its `data` instead. */
   summary?: string
   name?: string
   category?: string
   /** A summary record's further data, such as a Stratagem's typed fields, or another record's whole data. */
   data?: unknown
   attribution?: { credit: string; url: string; licence: string }
-  /** The entries the record's identity entry references, as an ability its unit. */
+  /** What the record's identity entry references, as an ability its unit. */
   references?: { kind: string; id: string }[]
 }
 
-/** The files of a VS Data catalogue release holding `records`, and identity `entries` without records, as an archive lays them out. */
+/** `entries` are identity entries without records. */
 export function vsDataReleaseFiles(
   records: FixtureRecord[],
   update = 'MFM 1.6',
@@ -72,7 +72,7 @@ export function vsDataReleaseFiles(
     `localisation/${language}.json`,
     JSON.stringify({ formatVersion: 1, language, rulesVersion, entries: named }),
   ])
-  const sha256 = (text: string) => createHash('sha256').update(text).digest('hex')
+  const sha256 = (text: string) => hash('sha256', text)
   const manifest = JSON.stringify({
     formatVersion: 1,
     release: '0.1.0',
@@ -110,7 +110,6 @@ export function writeFiles(directory: string, files: [string, string][]) {
   }
 }
 
-/** A mission pack with nothing in it but what a test gives. */
 export const missionPack = (parts: Partial<VsDataMissionPack> = {}): VsDataMissionPack => ({
   formatVersion: 1,
   id: 'test-pack',

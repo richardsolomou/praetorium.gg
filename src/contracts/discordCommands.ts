@@ -2,7 +2,7 @@
 const STRING = 3
 const INTEGER = 4
 
-/** The longest option value a command takes; Discord caps an autocomplete choice's name and value at the same length. */
+/** Discord caps an autocomplete choice's name and value at this length. */
 export const DISCORD_CHOICE_MAX = 100
 
 const named = (name: string, description: string) => ({
@@ -17,8 +17,8 @@ const named = (name: string, description: string) => ({
 const matchup = [named('you', 'Your force disposition'), named('opponent', 'Your opponent’s force disposition')]
 
 /**
- * The slash commands of the Discord rules bot, as `scripts/registerDiscordCommands.ts` registers them. The server answers
- * exactly these, so a changed option needs both a deploy and a new registration.
+ * `scripts/registerDiscordCommands.ts` registers these and the server answers exactly them, so a
+ * changed option needs both a deploy and a new registration.
  */
 const COMMANDS = [
   { name: 'unit', description: 'Look up a datasheet: stats, points, weapons and abilities', options: [named('name', 'The unit')] },
@@ -55,7 +55,10 @@ const COMMANDS = [
 
 export type DiscordCommand = (typeof COMMANDS)[number]['name']
 
-/** Every command works in servers that add the bot (0) and for accounts that add it (1), in servers, its own DMs and other DMs. */
+/**
+ * Every command works in servers that add the bot (0) and for accounts that add it (1), in servers,
+ * its own DMs and other DMs.
+ */
 export const DISCORD_COMMANDS = COMMANDS.map((command) => ({
   type: 1,
   ...command,

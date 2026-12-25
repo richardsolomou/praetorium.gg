@@ -2,10 +2,10 @@ import type { List, Nodes, Parents, Root } from 'mdast'
 import { fromMarkdown } from 'mdast-util-from-markdown'
 import { escapeHtml } from './escapeHtml'
 
-// PostHog Support stores each reply as CommonMark, escapes included (`275\.`), and the app renders it with react-markdown.
-// An email can't run React, so these read the same syntax tree into the two parts of an email.
+// The app renders a reply's CommonMark with react-markdown, but an email can't run React, so these read the same syntax
+// tree.
 
-/** Only web and mail links reach an email; anything else, such as `javascript:` or a path in the app, stays as text. */
+/** Anything but a web or mail link, such as `javascript:` or a path in the app, stays as text. */
 const safeUrl = (url: string) => (/^(?:https?:|mailto:)/i.test(url.trim()) ? url.trim() : undefined)
 
 const walk = (node: Nodes, visit: (node: Nodes) => void) => {
@@ -13,7 +13,7 @@ const walk = (node: Nodes, visit: (node: Nodes) => void) => {
   if ('children' in node) for (const child of node.children) walk(child, visit)
 }
 
-/** The reply's syntax tree, with each reference link or image (`[text][id]`) made an inline one with its definition's URL. */
+/** Each reference link or image (`[text][id]`) becomes an inline one with its definition's URL. */
 function parse(markdown: string): Root {
   // Untrimmed, so a reply that opens with an indented code block stays code, as the app shows it.
   const tree = fromMarkdown(markdown)
@@ -140,8 +140,8 @@ const text = (node: Nodes): string => {
   }
 }
 
-/** A reply's Markdown as email HTML: escaped throughout, with web and mail links only, and no markup of its own. */
+/** Escaped throughout, with web and mail links only. */
 export const markdownEmailHtml = (markdown: string) => html(parse(markdown))
 
-/** A reply's Markdown as it reads in plain text: no escapes or emphasis marks, links as `text (url)`, lists as lines. */
+/** No escapes or emphasis marks, links as `text (url)`, lists as lines. */
 export const markdownEmailText = (markdown: string) => text(parse(markdown)).trim()

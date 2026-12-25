@@ -1,27 +1,21 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { rosterSummary, unitOptionsFor } from '../src/server/rosterTools'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
+import { served } from './lib/servedSnapshot.fixtures'
 import { snapshotCombatSource } from './lib/snapshotCombatSource'
 import { bookNamed, firstPick, holdsVsData, unitNamed } from './lib/vsSnapshotPicks'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
 // check_roster and get_unit_options read catalogues and reference units through the app; here the snapshot serves them.
-const served = vi.hoisted(() => ({ source: null as ReturnType<typeof snapshotCombatSource> | null }))
-vi.mock('../src/server/app', () => ({
-  app: () => ({
-    catalogueFor: (id: string) => served.source!.catalogues.catalogueFor(id),
-    rulesFor: (id: string) => served.source!.catalogues.rulesFor(id),
-  }),
-}))
+vi.mock('../src/server/app', async () => ({ app: (await import('./lib/servedSnapshot.fixtures')).servedApp }))
 vi.mock('../src/server/referenceApi', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/server/referenceApi')>()),
-  activeReferenceCorpus: async () => served.source!.corpus,
-  currentFactionIds: () => served.source!.catalogues.currentFactionIds(),
+  ...(await import('./lib/servedSnapshot.fixtures')).servedReferences,
 }))
 vi.mock('../src/server/servedVsData', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/server/servedVsData')>()),
-  servedVsDataUnits: (id: string) => served.source!.catalogues.vsDataUnits(id),
+  ...(await import('./lib/servedSnapshot.fixtures')).servedUnits,
 }))
 
 type Options = { structuredContent: { units: { name: string; transport?: string }[] } }

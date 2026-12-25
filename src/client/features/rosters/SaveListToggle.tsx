@@ -7,10 +7,7 @@ import { discoverListKey, type DiscoverList } from '../../../core/rosterTrending
 import { meQuery } from '../../queries'
 import { useSavedLists } from '../../savedLists'
 
-/**
- * Saves someone else's list under Saved without copying it, or removes it again; a visitor is led to sign in first, as a
- * favourite's heart leads them.
- */
+/** A visitor is led to sign in first. */
 export function SaveListToggle({ list, name }: { list: DiscoverList; name: string }) {
   const { data: me } = useQuery(meQuery())
   const { saved, unknown, pendingKey, toggle } = useSavedLists(Boolean(me))

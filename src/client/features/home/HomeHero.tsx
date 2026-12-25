@@ -13,13 +13,8 @@ import { nameColour } from '../../playerName'
 import { pointsLabel } from '../../../core/battle'
 
 /**
- * The one full-bleed moment on the page, for somebody who has never been here.
- *
- * Its right-hand slot is a recent public battle rather than a decorative mark:
- * the player sees the product in use alongside the invitation to use it.
- * On a wide screen, when no public battle exists, the slot keeps its shape and
- * shows the logo, so the hero beside it does not change size. Stacked, the logo
- * would only be a box under the pitch, so a narrow screen leaves it out.
+ * Without a public battle a wide screen's slot shows the logo, so the hero beside it keeps its size; a narrow screen leaves
+ * it out.
  */
 export function HomeHero({ battle, guestDraft }: { battle?: Battle; guestDraft?: ReactNode }) {
   return (
@@ -33,11 +28,7 @@ export function HomeHero({ battle, guestDraft }: { battle?: Battle; guestDraft?:
           <p className="mt-5 max-w-xl font-rules text-base text-bone/85 sm:text-lg">
             A free Warhammer 40,000 army builder, combat simulator and battle tracker.
           </p>
-          {/*
-            The army library and builder need no account. Sign in stays here because a
-            signed-out player lands on this page, and offering them only sign-up is how
-            they end up with a second account.
-          */}
+          {/* Sign in stays here because offering a signed-out player only sign-up is how they end up with a second account. */}
           <div className="mt-6 grid grid-cols-2 gap-3 sm:mt-8 sm:flex sm:flex-wrap sm:items-center">
             <Link to="/rosters" search={{ view: 'discover' }} className={buttonClass({ size: 'lg', className: 'col-span-2' })}>
               Discover armies
@@ -73,13 +64,7 @@ export function HomeHero({ battle, guestDraft }: { battle?: Battle; guestDraft?:
   )
 }
 
-/**
- * One battle at the size the table reads it: each side's score in its own tint.
- *
- * The strip along the top is the two scores as shares of the whole, the same red
- * and green every number in a game is drawn in, so the card says who is ahead
- * before a word of it is read. An unscored table splits it evenly.
- */
+/** The strip along the top is the two scores as shares of the whole; an unscored table splits it evenly. */
 function HeroBattle({ battle }: { battle: Battle }) {
   const [ours, theirs] = summarySides(battle)
   const stage = battleStage(battle.status)
@@ -167,7 +152,6 @@ function HeroSide({ sideSummary, score, side }: { sideSummary?: SummarySide; sco
   )
 }
 
-/** The slot when nothing is being played, keeping a wide hero the same height either way. */
 function HeroMark() {
   return (
     <div className="hidden place-items-center rounded-3xl border-2 border-runner p-10 lg:grid" aria-hidden>

@@ -29,15 +29,12 @@ it('submits nothing for an unchanged sitemap', () => {
   expect(sitemapChanges(same, same)).toEqual([])
 })
 
-it('submits the address a sitemap escapes, unescaped', () => {
-  expect(sitemapChanges(sitemap(), sitemap('<url><loc>https://praetorium.gg/a?b=1&amp;c=2</loc></url>'))).toEqual([
-    'https://praetorium.gg/a?b=1&c=2',
-  ])
-})
-
-it('submits an address with an apostrophe the sitemap escapes, unescaped', () => {
-  expect(sitemapChanges(sitemap(), sitemap('<url><loc>https://praetorium.gg/factions/t&#39;au</loc></url>'))).toEqual([
-    "https://praetorium.gg/factions/t'au",
+it.each([
+  ['/a?b=1&amp;c=2', '/a?b=1&c=2'],
+  ['/factions/t&#39;au', "/factions/t'au"],
+])('submits the address a sitemap escapes as %s unescaped', (escaped, address) => {
+  expect(sitemapChanges(sitemap(), sitemap(`<url><loc>https://praetorium.gg${escaped}</loc></url>`))).toEqual([
+    `https://praetorium.gg${address}`,
   ])
 })
 

@@ -4,7 +4,7 @@ import type { BattleSince } from '../core/battleParts'
 import { battleFoldArgs } from '../core/offlineBattle'
 import { builtRoster, roster } from '../core/battle.fixtures'
 import { answerSince } from './battleAnswer'
-import { ANNA, BEN, CARA, DAN, REFEREE, groupTable, refereed } from './referee.fixtures'
+import { ANNA, BEN, CARA, DAN, REFEREE, groupTable, mustered, refereeSeq, refereed } from './referee.fixtures'
 
 /** The battle an organizer referees between `sides`, as each seat sits in it. */
 async function seated(sides: [string[], string[]]) {
@@ -46,8 +46,7 @@ it('lets the referee make each side’s choices between allies in doubles', asyn
     ],
     missionPackId: null,
   })
-  const opened = await service.screen(token, REFEREE)
-  let seq = opened.kind === 'battle' ? opened.view.seq : -1
+  let seq = await refereeSeq({ service, token })
   const send = async (command: Command) => (await service.submit(token, REFEREE, seq++, command)).result.outcome
   // Each list names its own Warlord and offers two cards, so each pair has both to settle between them.
   const list = (name: string, playerId: string) => {
@@ -78,10 +77,9 @@ it('lets the referee make each side’s choices between allies in doubles', asyn
 
 it('records the referee’s commands for both armies', async () => {
   const { service, token } = await refereed()
-  const opened = await service.screen(token, REFEREE)
-  const seq = opened.kind === 'battle' ? opened.view.seq : -1
+  const seq = await refereeSeq({ service, token })
   await service.submit(token, REFEREE, seq, roster('Ultramarines'))
-  await service.submit(token, REFEREE, seq + 1, { ...roster('Death Guard'), playerId: BEN } as Command)
+  await service.submit(token, REFEREE, seq + 1, { ...roster('Death Guard'), playerId: BEN })
   const screen = await service.screen(token, REFEREE)
   expect(screen.kind === 'battle' && screen.view.players.map((player) => [player.id, player.roster?.name])).toEqual([
     [ANNA, 'Ultramarines'],
@@ -127,12 +125,8 @@ it('keeps a player’s alerts, unit notes and freeze out of every answer to a pa
     command.roster.frozenCombat = { table: [], units: { u0: '{"secret":"freeze"}' } }
     return command
   }
-  const seqOf = async () => {
-    const screen = await service.screen(token, REFEREE)
-    return screen.kind === 'battle' ? screen.view.seq : -1
-  }
   const send = async (by: string, command: Command) => {
-    const answer = await service.submitWithWorkspace(token, by, await seqOf(), command)
+    const answer = await service.submitWithWorkspace(token, by, await refereeSeq({ service, token }), command)
     expect(answer.result).toMatchObject({ outcome: 'appended' })
     return answer
   }
@@ -179,11 +173,7 @@ it('keeps a player’s alerts, unit notes and freeze out of every answer to a pa
 })
 
 it('gives the referee the mission of the side they act from, so setup can finish', async () => {
-  const { service, token } = await refereed()
-  const opened = await service.screen(token, REFEREE)
-  const seq = opened.kind === 'battle' ? opened.view.seq : -1
-  await service.submit(token, REFEREE, seq, builtRoster('Ultramarines', ['Intercessors']))
-  await service.submit(token, REFEREE, seq + 1, { ...builtRoster('Death Guard', ['Plague Marines']), playerId: BEN } as Command)
+  const { service, token } = await mustered()
   const mission = { id: 'take-and-hold', name: 'Take and Hold', packId: null }
   const rules = { missions: new Map([['reconnaissance|reconnaissance', mission]]) } as never
   const screen = await service.screen(token, REFEREE, rules)
@@ -191,11 +181,7 @@ it('gives the referee the mission of the side they act from, so setup can finish
 })
 
 it('lets the referee begin the battle', async () => {
-  const { service, token } = await refereed()
-  const opened = await service.screen(token, REFEREE)
-  const seq = opened.kind === 'battle' ? opened.view.seq : -1
-  await service.submit(token, REFEREE, seq, builtRoster('Ultramarines', ['Intercessors']))
-  await service.submit(token, REFEREE, seq + 1, { ...builtRoster('Death Guard', ['Plague Marines']), playerId: BEN } as Command)
-  const { result } = await service.submit(token, REFEREE, seq + 2, { kind: 'begin-battle', firstPlayerId: BEN })
+  const { service, token, seq } = await mustered()
+  const { result } = await service.submit(token, REFEREE, seq, { kind: 'begin-battle', firstPlayerId: BEN })
   expect(result.outcome).toBe('appended')
 })

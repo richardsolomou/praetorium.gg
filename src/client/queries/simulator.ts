@@ -21,11 +21,8 @@ export const recentMatchupsQuery = () =>
   queryOptions({ queryKey: recentMatchupsKey(), queryFn: () => recentMatchups(), staleTime: SSR_STALE_TIME })
 
 /**
- * The combatant reads a device answered for a battle's army while the server could not, by query: the server answers it
- * as the battle froze it, so such an answer goes stale at once and is read again once the device reconnects. A server
- * answer can also say the battle's freeze of the army is still to come (`pending`), apart from the units it reads: such a
- * read goes stale at once too, and is read again every half minute until a server answer settles it. A device's answer in
- * between doesn't, since only the server knows.
+ * Reads of a battle's army that a server must still settle, by query: one a device answered in its place, or one it
+ * called `pending` on the battle's freeze, which stays until a server answer settles it since only the server knows.
  */
 const battleFallbacks = new Set<string>()
 const pendingFreezes = new Set<string>()
@@ -80,7 +77,7 @@ export const combatantDatasheetQuery = (
     refetchOnReconnect: true,
   })
 
-/** Several units of one list, read in a single request; `pickIndices` order the answer. */
+/** `pickIndices` order the answer. */
 export const combatantDatasheetsQuery = (data: Parameters<typeof combatantDatasheetsRead>[0]['data']) =>
   queryOptions({
     queryKey: ['combatant-datasheets', data],
@@ -110,7 +107,7 @@ export const combatLoadoutsQuery = ({
     staleTime: Infinity,
   })
 
-/** The VS pick each of a side's picks is offered as where it names its unit by entry alone (`vsOfferedPicksOf`). */
+/** `vsOfferedPicksOf`, for picks that name their unit by entry alone. */
 export const offeredPicksQuery = (side: {
   catalogueId: string
   detachmentIds: readonly string[]
@@ -123,7 +120,7 @@ export const offeredPicksQuery = (side: {
     staleTime: Infinity,
   })
 
-/** A matchup's weapon choices and result, worked out by the server while the units load. */
+/** Worked out by the server while the units load. */
 export const matchupEstimateQuery = (request: MatchupEstimateRequest) =>
   queryOptions({
     queryKey: ['matchup-estimate', request],

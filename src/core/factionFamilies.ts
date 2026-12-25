@@ -1,6 +1,6 @@
 import { editionFamilyId } from './catalogueEdition'
 
-/** One entry per faction, named by its current rules where it has them, whatever versions its lists use. */
+/** Named by its current rules where it has them, whatever versions its lists use. */
 export function factionFamilies<T extends { id: string; isDefault?: boolean }>(factions: readonly T[]) {
   const families = new Map<string, T>()
   for (const faction of factions) {

@@ -1,6 +1,5 @@
 import { forwarding, profileOf, type RepositoryBase } from './area'
 
-/** Friendships, friend invites and the matchups a player remembers. */
 export function withFriends<B extends RepositoryBase>(Base: B) {
   return class FriendRepository extends forwarding([
     'requestFriend',

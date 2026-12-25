@@ -32,7 +32,7 @@ export function captureBattleCreated(userId: string, data: z.output<typeof creat
   })
 }
 
-/** A refereed game is created whole, so it counts as created at once, tagged so refereed games can be counted apart. */
+/** A refereed game is created whole, so it counts as created at once, tagged so it can be counted apart. */
 export async function refereeGroupBattle(refereeId: string, data: z.output<typeof refereeBattleSchema>) {
   const result = await app().service.refereeBattle(refereeId, data)
   captureMutation(refereeId, 'battle_created', {
@@ -44,14 +44,14 @@ export async function refereeGroupBattle(refereeId: string, data: z.output<typeo
   return result
 }
 
-/** Starts a draft, or hands back the creator's untouched one; only a new draft is counted. */
+/** Hands back the creator's untouched draft when there is one; only a new draft is counted. */
 export async function startDraftBattle(userId: string, missionPackId: string | null) {
   const result = await app().service.startDraft(userId, missionPackId)
   if (!result.reused) captureMutation(userId, 'battle_draft_started', { battle_id: result.battleId })
   return result
 }
 
-/** Makes the link that fills a battle's open places, which a QR code can pass on without a share being recorded. */
+/** A QR code can pass the link on without a share being recorded. */
 export async function shareBattleLink(userId: string, token: string) {
   const { battleId, invite } = await app().service.shareBattle(token, userId)
   captureMutation(userId, 'battle_link_created', { battle_id: battleId })
@@ -76,14 +76,14 @@ export async function stopSharingBattleLink(userId: string, token: string) {
   return null
 }
 
-/** Removes a player before the battle starts; `practice` is a place the creator played themselves and gave back. */
+/** `practice` is a place the creator played themselves and gave back. */
 export async function removePlayerFromBattle(userId: string, token: string, playerId: string) {
   const { battleId, practice } = await app().service.removeBattlePlayer(token, userId, playerId)
   captureMutation(userId, 'battle_player_removed', { battle_id: battleId, practice })
   return null
 }
 
-/** Marks an entrant arrived, or not; `self` tells a player's own check-in from the organizer's. */
+/** `self` tells a player's own check-in from the organizer's. */
 export async function checkInSealedEventEntrant(userId: string, token: string, eventToken: string, entrantId: string, checkedIn: boolean) {
   await app().service.sealedEventService.checkIn(token, eventToken, userId, entrantId, checkedIn)
   captureMutation(userId, 'sealed_event_entrant_checked_in', { checked_in: checkedIn, self: entrantId === userId })

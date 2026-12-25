@@ -16,7 +16,6 @@ export function combatOutcomeEvent(answer: CombatAnswer, source: CombatEntryPoin
   return null
 }
 
-/** Calculates the matchup's estimate, and the same estimate without a Command Re-roll when one is spent, and reports how it went. */
 export function useCombatOutcome({
   scenarios,
   scenariosWithout,

@@ -1,11 +1,9 @@
 import type { KeyedPick } from '../rosterPicks'
 
-/** A unit taken off the list, with what putting it back needs to know. */
 export type RemovedUnit = {
   pick: KeyedPick
   /** The keys of the units above it, nearest first, so it returns to its place even once others have come or gone. */
   above: readonly number[]
-  /** The units removing it left standing alone. */
   joined: readonly number[]
   aboard: readonly number[]
 }
@@ -22,10 +20,7 @@ export function removedUnit(picks: readonly KeyedPick[], index: number): Removed
   }
 }
 
-/**
- * The list with a removed unit back in its place, joined and carried as it was. Links the player has since changed stay as
- * they are now, and one to a unit that has gone too is dropped.
- */
+/** Links the player has since changed stay as they are now, and one to a unit that has gone too is dropped. */
 export function withRemovedUnit(current: readonly KeyedPick[], { pick, above, joined, aboard }: RemovedUnit): KeyedPick[] {
   if (current.some(({ key }) => key === pick.key)) return [...current]
   const stands = (key: number | undefined) => key !== undefined && current.some((candidate) => candidate.key === key)

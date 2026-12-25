@@ -3,12 +3,7 @@ import { buttonClass } from './buttonClass'
 import { LogIn } from 'lucide-react'
 import { FullPageState } from './PageState'
 
-/**
- * What a signed-out visitor is shown instead of the thing they asked for.
- *
- * `next` carries where they were going, so an invite link survives the detour:
- * signing in lands them back in the battle rather than on the front page.
- */
+/** `next` carries where they were going, so an invite link survives signing in. */
 export function SignInRequired({ title, explanation, next }: { title: string; explanation: string; next?: string }) {
   return (
     <FullPageState

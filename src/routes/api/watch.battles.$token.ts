@@ -5,7 +5,7 @@ import { app } from '../../server/app'
 
 const headers = { 'Cache-Control': 'no-store' }
 
-/** The score and clock a watch polls while the phone is away, open to anyone who may watch the battle. */
+/** Polled by a watch while the phone is away, and open to anyone who may watch the battle. */
 export const Route = createFileRoute('/api/watch/battles/$token')({
   server: {
     handlers: {

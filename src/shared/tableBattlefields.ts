@@ -4,8 +4,8 @@ import { isKotcLimit } from '../core/battle'
 import { missionFor, type LoadedRules } from './rules'
 
 /**
- * The battlefields a table can play on: King of the Colosseum's own, or else the ones its two Force Dispositions decide.
- * Empty where the armies don't name exactly two.
+ * King of the Colosseum's own, or else the ones its two Force Dispositions decide; empty where the
+ * armies don't name exactly two.
  */
 export function tableBattlefields(
   rules: LoadedRules,

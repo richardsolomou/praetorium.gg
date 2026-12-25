@@ -18,7 +18,6 @@ import { listedEntriesOf, type ListedEntries } from './listedUnits'
 
 type DiscoverSource = 'community' | 'played' | 'tournament'
 
-/** Every filter Discover offers, read the way its three feeds read them: factions and opponents as families. */
 export const discoverCountsSchema = rosterDiscoveryFilterSchema.extend({
   source: facetSchema,
   result: facetSchema,
@@ -29,7 +28,6 @@ export const discoverCountsSchema = rosterDiscoveryFilterSchema.extend({
 })
 export type DiscoverCountsFilter = z.output<typeof discoverCountsSchema>
 
-/** What the Friends, Public and Played tabs count under: the filter each tab's own feed reads. */
 export const rosterViewCountsSchema = z.discriminatedUnion('view', [
   rosterDiscoveryFilterSchema.extend({ view: z.enum(['friends', 'public']) }),
   playedArmyFilterSchema.extend({ view: z.literal('played') }),
@@ -53,25 +51,22 @@ export const DISCOVER_COUNT_FACETS = [
 ] as const
 type CountFacet = (typeof DISCOVER_COUNT_FACETS)[number]
 export type DiscoverCounts = Partial<Record<CountFacet, Record<string, number>>> & {
-  /** How many lists each filter's counts are out of; a server from before shares sends none. */
+  /** A server from before shares sends none. */
   outOf?: Partial<Record<CountFacet, number>>
 }
 
-/** One list any of Discover's feeds could show, with what each filter reads from it. */
 export type DiscoverRow = {
   source: DiscoverSource
   catalogueId: string
   /** The family a history reader read for a list it keeps the stored book of (`listFamilyId`). */
   familyId?: string
   detachmentIds: readonly string[]
-  /** Its units, by the datasheet IDs it stores. */
   units: readonly FieldedUnit[]
   limit: number
   disposition: string | null
   points: number | null
   problem: string | null
   result?: string
-  /** Opposing faction families. */
   against?: readonly string[]
   /** A tournament list's `recordBand`. */
   record?: readonly string[]
@@ -83,10 +78,7 @@ export type DiscoverRow = {
   matches: (q: string) => boolean
 }
 
-/**
- * The filters a battle's army is read under only from its stored summary. One with no points has none yet, since no
- * summary is stored without them, so what it holds under these is unknown, not empty.
- */
+/** No summary is stored without points, so an army with none is unknown under these filters, not empty. */
 const PRICED_FACETS: ReadonlySet<CountFacet> = new Set(['unit', 'points', 'legality'])
 const unread = (row: DiscoverRow, facet: CountFacet) => row.source === 'played' && row.points === null && PRICED_FACETS.has(facet)
 
@@ -138,7 +130,7 @@ function valuesOf(
   }
 }
 
-/** Whether a row is inside one filter, reading detachments a faction at a time as the feeds do. */
+/** Reads detachments a faction at a time, as the feeds do. */
 function fits(
   row: DiscoverRow,
   facet: CountFacet,
@@ -151,15 +143,14 @@ function fits(
   return facet === 'detachment' ? takesDetachments(chosen, row, factions) : facetMatches(chosen, values)
 }
 
-/** The lists a search and period keep, as every feed reads them before its filters. */
 function searched<Row extends DiscoverRow>(rows: readonly Row[], filter: PeriodFilter & { q?: string }, now: number) {
   const bounds = periodBounds(filter, now)
   return rows.filter((row) => (row.playedAt === undefined || withinPeriod(row.playedAt, bounds)) && (!filter.q || row.matches(filter.q)))
 }
 
 /**
- * How many lists each value of each filter would leave, beside every other filter in use. A value of a filter asking for
- * any of its choices counts on its own; one asking for all of them counts with those already chosen.
+ * Counted beside every other filter in use: a value of an any-of filter counts on its own, one of an all-of filter with
+ * those already chosen.
  */
 export function discoverCounts(
   rows: readonly DiscoverRow[],
@@ -177,13 +168,13 @@ export function discoverCounts(
     unread,
   }
   const { counts, outOf } = countFacetsOutOf(read, counting)
-  // Asked for all of its Detachments, each faction's lists answer only to its own, so across factions the total holds the
-  // lists of one while the counts hold every faction's: no one total to share by.
+  // With all-of Detachments each faction's lists answer only to its own, so across factions there is no one total to share
+  // by.
   if (filter.detachment?.all && filter.detachment.in.length && filter.faction?.in.length !== 1) delete outOf.detachment
   return { ...counts, outOf }
 }
 
-/** The `discoverCounts` of all rows from those of separate slices of them, counted under one filter. */
+/** The slices must be counted under one filter. */
 export const addDiscoverCounts = (slices: readonly DiscoverCounts[]): DiscoverCounts => ({
   ...addFacetCounts(DISCOVER_COUNT_FACETS, slices),
   outOf: addTallies(slices.map(({ outOf = {} }) => outOf)),
@@ -191,7 +182,6 @@ export const addDiscoverCounts = (slices: readonly DiscoverCounts[]): DiscoverCo
 
 const VIEW_FACETS = ['faction', 'detachment', 'unit', 'rules', 'size', 'disposition', 'legality', 'points'] as const
 
-/** The filters each of the Friends, Public and Played tabs counts, as Discover counts them, with a friend's lists by whose they are. */
 const ROSTER_VIEW_COUNT_FACETS = {
   public: VIEW_FACETS,
   friends: [...VIEW_FACETS, 'owner'],
@@ -201,11 +191,8 @@ type ViewFacet = (typeof ROSTER_VIEW_COUNT_FACETS)[RosterViewCountsFilter['view'
 export type RosterViewCounts = Partial<Record<ViewFacet, Record<string, number>>>
 
 /**
- * How many lists each value of each filter of a Friends, Public or Played tab would leave beside its other filters, as
- * `discoverCounts` counts. Unlike Discover, a tab's own feed prices a battle's army that has no stored summary when a
- * filter needs it, so that army's price, legality and units are unknown here rather than none: a filter reading them has
- * no count, and while one is in use neither has any other. Most such armies wait for the summaries job, but one on a
- * version with no prices revision, or one that cannot be priced, is never stored, so it stays unknown for good.
+ * An army with no stored summary is unknown under price, legality and units here, though its tab's feed prices it on
+ * demand, so a filter reading them has no count and, while in use, neither has any other.
  */
 export function rosterViewCounts(
   rows: readonly (DiscoverRow & { ownerId?: string })[],
@@ -227,6 +214,6 @@ export function rosterViewCounts(
   })
 }
 
-/** The `rosterViewCounts` of all rows from those of separate slices of them, counted under one filter. */
+/** The slices must be counted under one filter. */
 export const addRosterViewCounts = (view: RosterViewCountsFilter['view'], slices: readonly RosterViewCounts[]): RosterViewCounts =>
   addFacetCounts<ViewFacet>(ROSTER_VIEW_COUNT_FACETS[view], slices)

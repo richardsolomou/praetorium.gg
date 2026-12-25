@@ -2,10 +2,9 @@ import { routeSlug } from './slug'
 import { remember } from './collections'
 import { printedKeyword } from './printedKeyword'
 
-/** A piece of wargear a unit carries, by name, with how many of it. */
 export type Wargear = { name: string; count: number }
 
-/** Whether two names describe the same piece of wargear, including a named mode or aura. */
+/** Including a named mode or aura. */
 export function sameWargear(one: string, other: string) {
   return wargearKey(one) === wargearKey(other)
 }
@@ -27,10 +26,8 @@ export const hunterTargets = (name: string) =>
     .map((keyword) => keyword.trim()) ?? null
 
 /**
- * A weapon profile's name with the targets of a Hunter profile written one way, as VS Data's lines and most catalogue
- * profiles print them, whichever way its source does: "Multi-melta (HUNTER:Monster/Vehicle)", "Choppa - Hunter (Hunter:
- * MONSTER/VEHICLE)" and "Chainfist - Hunter: Monster/Vehicle" read "Multi-melta HUNTER:Monster/Vehicle", and so on. A
- * profile's mode marker keeps one space after it, so "➤Multi-melta" and "➤ Melta Rifle" line up beside each other.
+ * Writes a Hunter profile's targets one way, as "Multi-melta HUNTER:Monster/Vehicle", whichever way its source does, and
+ * leaves one space after a mode marker so modes line up beside each other.
  */
 export const printedWeaponName = (name: string) => {
   const marked = name.replace(/^➤\s*/, '➤ ')
@@ -40,7 +37,6 @@ export const printedWeaponName = (name: string) => {
   return `${weapon} HUNTER:${targets.map(printedKeyword).join('/')}`
 }
 
-/** The shared name without a profile mode, aura label, or source marker. */
 export const wargearBaseName = (name: string, includeUnmarkedModes = false) => {
   const trimmed = name.trim()
   const marked = /^[^\p{L}\p{N}]+/u.test(trimmed)

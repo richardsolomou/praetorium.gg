@@ -9,8 +9,7 @@ import { copied } from './copying'
 export const SEALED_CLOCK_MARGIN_MS = 5 * 60_000
 
 /**
- * Saves each event this player takes part in, and every sealed list in it they may read. A sealed list only changes when
- * it is sealed again, so one this device read well after its `sealedAt` is that list and is not downloaded again.
+ * A sealed list only changes when it is sealed again, so one read well after its `sealedAt` is not downloaded again.
  */
 export async function prepareSealedEvents(
   client: QueryClient,

@@ -135,8 +135,8 @@ export function useLoadoutOptimizer(combatant: Combatant) {
               result: baseline,
             }
           : undefined
-      // The first search's first candidate is the current loadout, which says what wargear it already takes and which
-      // every tie is kept closest to.
+      // The current loadout, which says what wargear it already takes and which every tie is kept closest
+      // to.
       let start: LoadoutCandidate | undefined
       let startRanked = false
       let scored = false
@@ -180,7 +180,6 @@ export function useLoadoutOptimizer(combatant: Combatant) {
             throw new Error(controller.signal.aborted ? 'Optimization cancelled.' : 'Optimization failed. Try again.')
           },
         )
-      /** Scores every candidate a search sends while it is still searching, and returns the best of them. */
       const run = async (picks: RosterPick[], walk?: { seed: number; steps: number }) => {
         const response = await loadoutSearch(
           { catalogueId: combatant.catalogueId, detachmentIds: combatant.detachmentIds, picks, pickIndex: combatant.pickIndex, walk },
@@ -207,8 +206,7 @@ export function useLoadoutOptimizer(combatant: Combatant) {
           if (batch.error) throw new Error(batch.error)
           discovered += batch.candidates.length
           local = batch.local
-          // States found of those the unit's choices allow: finding one costs a projection, while expanding one is cheap
-          // and happens mostly at the end.
+          // Finding a state costs a projection, while expanding one is cheap and happens mostly at the end.
           const states = Math.max(batch.estimated ?? 0, batch.scheduled)
           if (!local) setProgress((previous) => Math.max(previous, Math.min(99, Math.floor((batch.scheduled / states) * 100))))
           if (discovered > MAX_CANDIDATES) throw new Error(SEARCH_CUT_SHORT)
@@ -226,8 +224,8 @@ export function useLoadoutOptimizer(combatant: Combatant) {
             const decoder = new TextDecoder()
             let buffer = ''
             while (current()) {
-              // A candidate in a full army carries every other unit's rules, so the page holds a bounded backlog and the
-              // search waits for scoring rather than the page holding the whole stream.
+              // A candidate in a full army carries every other unit's rules, so the search waits for
+              // scoring rather than the page holding the whole stream.
               while (space.candidates.length >= MAX_PENDING && current())
                 await new Promise<void>((resolve) => {
                   drained = resolve
@@ -256,8 +254,9 @@ export function useLoadoutOptimizer(combatant: Combatant) {
         const fold = (result: LoadoutOptimization) => {
           if (!startRanked) {
             startRanked = true
-            // The search tries every weapon mode, so when it fields the current wargear better than the modes set here,
-            // the baseline keeps only its result and the loop below takes the search's modes as an improvement.
+            // The search tries every weapon mode, so when it fields the current wargear better than the
+            // modes set here, the baseline keeps only its result and the loop below takes the search's
+            // modes as an improvement.
             const searched = result.best
             if (best && searched?.ranking && compareOutcomes(searched.result, best.result) <= 0)
               best = { ...best, ranking: searched.ranking }
@@ -274,8 +273,8 @@ export function useLoadoutOptimizer(combatant: Combatant) {
             improved = true
           }
         }
-        // Each worker takes the next loadout as soon as it is free, as one can cost many times another. Answers are read in
-        // the order the search found their loadouts, so which worker was quicker never decides between two that tie.
+        // Answers are read in the order the search found their loadouts, so which worker was quicker never
+        // decides between two that tie.
         const free = [...workers]
         const asked = new Set<Promise<void>>()
         const answers: (LoadoutOptimization | undefined)[] = []
@@ -328,7 +327,6 @@ export function useLoadoutOptimizer(combatant: Combatant) {
         await reading
         return { top, local }
       }
-      /** Moves to the best loadout near the current one until none near it is better, and says whether it was local. */
       const climb = async (walk?: { seed: number; steps: number }) => {
         // Searched as the simulator fields the unit, a custom one's abilities among its rules.
         const fielded = fieldedPicks(combatant.picks.positioned, combatant.picks.annotated)

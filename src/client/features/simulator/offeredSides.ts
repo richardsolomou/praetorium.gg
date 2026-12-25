@@ -10,18 +10,14 @@ import type { CombatRoster } from './useCombatant'
 type Named = { entryId: string; catalogueId?: string; models?: number; vs?: VsPick }
 
 /**
- * Whether the shelf fields a unit by VS Data while `pick` names it by its entry alone, as a link saved before VS picks,
- * the example matchup and a benchmark target do. Only a catalogue without the BSData tree offers such a pick a VS pick
- * (`vsOfferedPicksOf`), so the tree fields every other pick as it always has.
- *
- * A link saved before editions names a book by its bare family ID, while a catalogue without the tree shelves some books
- * only under their edition's ID, so a pick with no exact book reads its family's.
+ * Only a catalogue without the BSData tree offers an entry-only pick, as an old link, the example or a
+ * benchmark target makes, a VS pick (`vsOfferedPicksOf`); a link saved before editions names a book by its
+ * bare family ID, so a pick with no exact book reads its family's.
  */
 const offersVs = (index: CombatUnitIndex, catalogueId: string, pick: Named) => {
   if (pick.vs) return false
-  // A link naming a retired entry or a folded rules version is read under current IDs, as `offeredPicks` reads it. A
-  // catalogue without the tree can still shelve a unit by an ID a migration retired, as Captain on Bike [Legends] by its
-  // VS Data ID, so the unit answers to either.
+  // A link naming a retired entry or a folded rules version is read under current IDs, while a catalogue
+  // without the tree can still shelve a unit by an ID a migration retired, so the unit answers to either.
   const current = currentRosterIds({ catalogueId, detachmentIds: [], picks: [pick] })
   const { entryId, catalogueId: allied } = current.picks[0]!
   const id = allied ?? current.catalogueId
@@ -40,8 +36,8 @@ function withOffered<T extends Named & { choices?: unknown; spreads?: unknown }>
 }
 
 /**
- * Each standalone side with every pick the shelf fields by VS Data given the VS pick it is offered as. `pending` holds
- * while the shelf or an offer is still to come for a side that may need one, so the side mounts once, with its offers.
+ * `pending` holds while the shelf or an offer is still to come for a side that may need one, so the side
+ * mounts once, with its offers.
  */
 export function useOfferedSides(sides: readonly (SessionSide | null)[] | undefined, shelf: { data?: CombatUnitIndex; isPending: boolean }) {
   const index = shelf.data

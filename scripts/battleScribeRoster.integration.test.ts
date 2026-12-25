@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { battleScribeRoster, battleScribeRosterFile } from '../src/shared/battleScribeRoster'
+import { battleScribeRosterFile } from '../src/shared/battleScribeRoster'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { calculateRosterPrice } from '../src/shared/pricing'
 import { rosterLoadoutDatasheets } from '../src/shared/rosterReads'
@@ -25,7 +25,7 @@ describe.skipIf(!holdsVsData(directory))('a list as a BattleScribe roster file',
       return { entryId, vs: vsOfferedPickOf(loaded, { catalogueId, detachmentIds: [] }, entryId, models ? Number(models) : undefined)! }
     })
     const data = { name: 'Strike force', catalogueId, detachmentIds: [], disposition: null, limit: 2000, units }
-    return battleScribeRoster(data, loaded, rules, calculateRosterPrice(data, loaded, rules)!)
+    return battleScribeRosterFile(data, loaded, rules, calculateRosterPrice(data, loaded, rules)!).xml
   }
   /** The weapon names under each model selection, in order. */
   const modelWeapons = (xml: string) =>
@@ -87,7 +87,7 @@ describe.skipIf(!holdsVsData(directory))('a list as a BattleScribe roster file',
       limit: 2000,
       units: [{ entryId, vs: { models, options: {} } }],
     }
-    const xml = battleScribeRoster(data, loaded, rules, calculateRosterPrice(data, loaded, rules)!)
+    const xml = battleScribeRosterFile(data, loaded, rules, calculateRosterPrice(data, loaded, rules)!).xml
     // Each stat line with the model, or the unit, it sits on: a selection's own profiles come before the selections in it.
     const attribute = (tag: string, name: string) => new RegExp(`\\b${name}="([^"]*)"`).exec(tag)?.[1]
     const statlines = xml

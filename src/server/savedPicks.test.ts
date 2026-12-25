@@ -197,16 +197,12 @@ beforeAll(async () => {
 })
 
 describe('served saved records', () => {
-  it('give a roster last saved before the copy its translation', () => {
-    expect(servedRoster(roster(before)).picks[0]?.translatedVs).toEqual(fixture.vs)
-  })
-
-  it('give a roster last saved as the copy was taken its translation', () => {
-    expect(servedRoster(roster(copiedAt)).picks[0]?.translatedVs).toEqual(fixture.vs)
-  })
-
-  it('give a roster saved since the copy none', () => {
-    expect(servedRoster(roster(after)).picks[0]?.translatedVs).toBeUndefined()
+  it.each([
+    ['last saved before the copy its translation', before, fixture.vs],
+    ['last saved as the copy was taken its translation', copiedAt, fixture.vs],
+    ['saved since the copy none', after, undefined],
+  ])('give a roster %s', (_, savedAt, translated) => {
+    expect(servedRoster(roster(savedAt)).picks[0]?.translatedVs).toEqual(translated)
   })
 
   it('keep a translation out of the pick’s own vs', () => {
@@ -229,16 +225,12 @@ describe('served saved records', () => {
     expect(servedLoadout({ catalogueId: fixture.catalogueId, pick: fixture.pick, createdAt: after }).pick.translatedVs).toBeUndefined()
   })
 
-  it('give a list sealed before the copy its translation', () => {
-    expect(servedSealedRoster(sealed, before).built?.picks?.[0]?.translatedVs).toEqual(fixture.vs)
-  })
-
-  it('give a list sealed since the copy none', () => {
-    expect(servedSealedRoster(sealed, after).built?.picks?.[0]?.translatedVs).toBeUndefined()
-  })
-
-  it('give a list with no submission time none', () => {
-    expect(servedSealedRoster(sealed, null).built?.picks?.[0]?.translatedVs).toBeUndefined()
+  it.each([
+    ['sealed before the copy its translation', before, fixture.vs],
+    ['sealed since the copy none', after, undefined],
+    ['with no submission time none', null, undefined],
+  ])('give a list %s', (_, submittedAt, translated) => {
+    expect(servedSealedRoster(sealed, submittedAt).built?.picks?.[0]?.translatedVs).toEqual(translated)
   })
 
   it('give the owner’s roster its translation', async () => {
@@ -296,21 +288,13 @@ describe('a write to a list saved before the copy', () => {
     return { rosters: new RosterService(repository as unknown as RepositoryPort, () => after), kept, saveRoster, keepRosterTranslations }
   }
 
-  it('keeps its translations as its own when it is locked', async () => {
+  it.each<[string, (rosters: RosterService) => Promise<unknown>]>([
+    ['it is locked', (rosters) => rosters.setRosterLocked('user-1', 'roster-1', true)],
+    ['its visibility changes', (rosters) => rosters.setRosterVisibility('user-1', 'roster-1', 'public')],
+    ['it is archived', (rosters) => rosters.setRosterArchived('user-1', 'roster-1', true)],
+  ])('keeps its translations as its own when %s', async (_, change) => {
     const { rosters, kept } = writer()
-    await rosters.setRosterLocked('user-1', 'roster-1', true)
-    expect(kept()).toEqual(fixture.vs)
-  })
-
-  it('keeps its translations as its own when its visibility changes', async () => {
-    const { rosters, kept } = writer()
-    await rosters.setRosterVisibility('user-1', 'roster-1', 'public')
-    expect(kept()).toEqual(fixture.vs)
-  })
-
-  it('keeps its translations as its own when it is archived', async () => {
-    const { rosters, kept } = writer()
-    await rosters.setRosterArchived('user-1', 'roster-1', true)
+    await change(rosters)
     expect(kept()).toEqual(fixture.vs)
   })
 

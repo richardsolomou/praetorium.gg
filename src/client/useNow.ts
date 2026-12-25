@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 /** The longest delay a browser timer holds before it fires at once. */
 const MAX_TIMER = 2 ** 31 - 1
 
-/** The current time, read when the component mounts and again once `at` passes, so a deadline changes the page without a reload. */
+/** Read again once `at` passes, so a deadline changes the page without a reload. */
 export function useNow(at: number | null | readonly (number | null)[]) {
   const [now, setNow] = useState(() => Date.now())
   const deadlines =

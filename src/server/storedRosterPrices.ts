@@ -9,31 +9,24 @@ import { cachedRosterAssessmentsFor } from './rosterPrices'
 import type { RosterVerdict } from './rosterStatus'
 import { reportServerFailure } from './serverTelemetry'
 
-/** A saved roster to price, with whose it is. */
 export type OwnedPriceable = Parameters<typeof cachedRosterAssessmentsFor>[0][number] & { userId: string }
 type Assessment = Awaited<ReturnType<typeof cachedRosterAssessmentsFor>>[number]
 export type RosterPrice = { points: number | null; problem: RosterVerdict['problem'] }
 
 const versionOf = (roster: { updatedAt: Date | number }) => new Date(roster.updatedAt).getTime()
-/** What a stored price was priced from, which keeping a list's translations changes at the same version. */
+/** Keeping a list's translations changes its input at the same version. */
 const inputOf = (roster: OwnedPriceable) => pricingFingerprint(roster, null)
 
 /**
- * What a stored price answers under for a list on `catalogueId`: how an assessment is computed (`ASSESSMENT_VERSION`),
- * the prices revision of the rules version it prices on, after any fold, and that of every rules version, since a pick
- * kept in the earlier version it was saved in is priced there. A deploy or catalogue swap that leaves every version's
- * prices alone leaves the price answering. Null for a version the snapshot names no prices revision for, whose lists are
- * priced but never stored.
+ * Includes every rules version's prices revision, since a pick kept in the earlier version it was saved in is priced
+ * there; null for a version the snapshot names no prices revision for, whose lists are priced but never stored.
  */
 export function priceRevisionFor(catalogueId: string) {
   const prices = app().pricesRevision(catalogueId)
   return priceRevision(prices, prices && app().everyPricesRevision())
 }
 
-/**
- * The current price revision of every catalogue a list can price on, by that catalogue's ID: each the loaded snapshot
- * holds, since a list on a book a rules version overrides keeps its plain ID, and each the faction index names.
- */
+/** Keyed by catalogue ID, plain ones too, since a list on a book a rules version overrides keeps its plain ID. */
 export async function currentPriceRevisions(): Promise<PriceRevisions> {
   const factions = (await app().factionIndexFor())?.factions ?? []
   const loaded = app().catalogue()
@@ -46,7 +39,7 @@ export async function currentPriceRevisions(): Promise<PriceRevisions> {
   )
 }
 
-/** Each roster's stored price that answers for it, by position: one priced from its input at its version under its revision now. */
+/** By position, answering only for the roster's input at its version under its revision now. */
 async function storedPrices(rosters: readonly OwnedPriceable[], viewerId: string | null) {
   const held = new Map<string, StoredRosterPrice>()
   try {
@@ -73,8 +66,8 @@ async function storedPrices(rosters: readonly OwnedPriceable[], viewerId: string
 type Priced = { roster: OwnedPriceable; revision: string; price: RosterPrice }
 
 /**
- * Stores what these rosters priced as, each under the revision read before it was priced. A roster whose revision has
- * moved on since is left out, since its price may be the old prices', and the answer says whether any was.
+ * A roster whose revision has moved on since it was priced is left out, since its price may be the old prices', and the
+ * answer says whether any was.
  */
 async function writePrices(priced: readonly Priced[]) {
   const current = priced.filter(({ roster, revision }) => priceRevisionFor(roster.catalogueId) === revision)
@@ -93,10 +86,8 @@ async function writePrices(priced: readonly Priced[]) {
 }
 
 /**
- * Each roster's points and legality problem, by position: its stored price where one answers for it, else its assessment,
- * held by this server or priced now, which is then stored in the background. `assess` names a roster to assess whatever
- * is stored, for a reader that needs more than the price, such as each unit's loadout or what a data update changed;
- * every assessment comes back beside its price.
+ * By position, stored in the background when priced now; `assess` names a roster to assess whatever is stored, for a
+ * reader that needs each unit's loadout or what a data update changed.
  */
 export async function rosterPricesFor<R extends OwnedPriceable>(
   rosters: readonly R[],
@@ -118,24 +109,21 @@ export async function rosterPricesFor<R extends OwnedPriceable>(
     const revision = revisions[at]
     return stored[index] || !revision ? [] : [{ roster: rosters[index]!, revision, price: results[index]! }]
   })
-  // A read writing is a deliberate exception, as with army summaries: each row is derived on the server from the stored
-  // list it names, and the write keeps it only while that list is still its owner's at the version priced.
+  // A read writing is a deliberate exception, as with army summaries: each row derives from the stored list it names,
+  // and is kept only while that list is still its owner's at the version priced.
   if (unstored.length)
     void writePrices(unstored).catch((error: unknown) => reportServerFailure({ event: 'roster_prices_store_failed', error }, 'warn'))
   return results
 }
 
-/** Rosters one repricing batch reads and prices, and how long it pauses after each so requests are served in between. */
+/** Pauses after each batch so requests are served in between. */
 const REFILL_BATCH = 100
 const REFILL_PAUSE_MS = 100
 
 /**
- * Prices and stores every saved roster with no stored price at its version, or one whose rules version's prices have
- * moved since: public ones first, which Discover's points range reads, then the rest, a batch at a time. A start or
- * swap that leaves every version's prices alone prices nothing. Only rosters on a rules version the server already
- * holds are priced: one on a version that loads on demand, as the warm-ups leave it (`armySummariesFor`), waits for
- * whatever displays it, since loading a version takes seconds. It stops once a revision moves under it, since the run
- * that change starts begins again, and logs what it priced, what it skipped and how long it took.
+ * Public rosters go first, which Discover's points range reads; one on a version that loads on demand waits for
+ * whatever displays it, since loading a version takes seconds, and the run stops once a revision moves under it, since
+ * that change starts another.
  */
 export async function refillRosterPrices() {
   const startedAt = performance.now()

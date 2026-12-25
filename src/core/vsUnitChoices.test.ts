@@ -16,6 +16,7 @@ const squad = vsFirstFielding(definitions, 'host.squad')
 const choiceOf = (unit: typeof squad, key: string, roster?: { faction: string; detachments: string[] }, book = definitions) =>
   vsUnitChoices(book, unit, roster ? { roster } : {}).find((choice) => choice.key === key)
 const vanguard = { faction: 'host', detachments: ['host.vanguard'] }
+const rearguard = { faction: 'host', detachments: ['host.rearguard'] }
 // The same book with VS Data's prices for the squad's wargear and the Vanguard's Banner.
 const priced: typeof definitions = {
   ...definitions,
@@ -110,7 +111,7 @@ describe('vsUnitChoices', () => {
 
   it('offers an Enhancement only from the roster’s Detachments', () => {
     const captain = vsFirstFielding(definitions, 'host.captain')
-    expect(choiceOf(captain, VS_ENHANCEMENT, { faction: 'host', detachments: ['host.rearguard'] })).toBeUndefined()
+    expect(choiceOf(captain, VS_ENHANCEMENT, rearguard)).toBeUndefined()
   })
 
   it('draws the Enhancement a unit holds, priced by its Detachment', () => {
@@ -130,9 +131,7 @@ describe('vsUnitChoices', () => {
 
   it('offers an Enhancement to a unit it admits', () => {
     const captain = vsFirstFielding(definitions, 'host.captain')
-    expect(choiceOf(captain, VS_ENHANCEMENT, { faction: 'host', detachments: ['host.vanguard'] })?.options[0]?.id).toBe(
-      'host.vanguard.banner',
-    )
+    expect(choiceOf(captain, VS_ENHANCEMENT, vanguard)?.options[0]?.id).toBe('host.vanguard.banner')
   })
 
   it('marks an option that replaces nothing as one that only adds', () => {
@@ -144,7 +143,7 @@ describe('vsUnitChoices', () => {
   })
 
   it('requires an allegiance its Detachment requires', () => {
-    expect(choiceOf(squad, VS_ALLEGIANCE, { faction: 'host', detachments: ['host.vanguard'] })?.optional).toBe(false)
+    expect(choiceOf(squad, VS_ALLEGIANCE, vanguard)?.optional).toBe(false)
   })
 
   it('draws the allegiance a unit holds among those its Detachment offers', () => {
@@ -163,7 +162,7 @@ describe('vsUnitChoices', () => {
 
   it('keeps the allegiance a unit holds once its Detachment is gone, and lets it be put down', () => {
     const sworn = { ...squad, allegiance: 'host.vanguard.red' }
-    expect(choiceOf(sworn, VS_ALLEGIANCE, { faction: 'host', detachments: ['host.rearguard'] })).toMatchObject({
+    expect(choiceOf(sworn, VS_ALLEGIANCE, rearguard)).toMatchObject({
       optional: true,
       options: [offered('host.vanguard.red', 'Red', 1)],
     })
@@ -171,65 +170,45 @@ describe('vsUnitChoices', () => {
 })
 
 describe('vsUnitToggles', () => {
-  it('offers the Warlord to a CHARACTER of the roster’s book', () => {
-    const captain = vsFirstFielding(definitions, 'host.captain')
-    expect(vsUnitToggles(definitions, captain, { roster: { faction: 'host', detachments: [] } })).toHaveLength(1)
-  })
+  const toggles = (unit: string, detachments: string[] = [], warlordElsewhere?: boolean) =>
+    vsUnitToggles(definitions, vsFirstFielding(definitions, unit), {
+      roster: { faction: unit.split('.')[0]!, detachments },
+      ...(warlordElsewhere ? { warlordElsewhere } : {}),
+    })
 
-  it('offers the Warlord to the CHARACTER model of a unit that is not one', () => {
-    const command = vsFirstFielding(definitions, 'host.command')
-    expect(vsUnitToggles(definitions, command, { roster: { faction: 'host', detachments: [] } })[0]?.key).toBe('host.command.commander')
-  })
-
-  it('requires the Warlord a faction without Detachments names', () => {
-    const walker = vsFirstFielding(definitions, 'titans.walker')
-    expect(vsUnitToggles(definitions, walker, { roster: { faction: 'titans', detachments: [] } })[0]?.required).toBe(true)
-  })
-
-  it('requires the Warlord of a model VS Data says must hold it', () => {
-    const primarch = vsFirstFielding(definitions, 'host.primarch')
-    expect(vsUnitToggles(definitions, primarch, { roster: { faction: 'host', detachments: [] } })[0]?.required).toBe(true)
-  })
-
-  it('requires no Warlord of such a model beside another unit holding it', () => {
-    const primarch = vsFirstFielding(definitions, 'host.primarch')
-    const roster = { faction: 'host', detachments: [] }
-    expect(vsUnitToggles(definitions, primarch, { roster, warlordElsewhere: true })[0]?.required).toBeUndefined()
-  })
-
-  it('offers no Warlord to a CHARACTER whose models VS Data keeps from the role', () => {
-    const veterans = vsFirstFielding(definitions, 'host.veterans')
-    expect(vsUnitToggles(definitions, veterans, { roster: { faction: 'host', detachments: [] } })).toEqual([])
-  })
-
-  it('keys the Warlord by the unit’s CHARACTER model', () => {
-    const retinue = vsFirstFielding(definitions, 'host.retinue')
-    expect(vsUnitToggles(definitions, retinue, { roster: { faction: 'host', detachments: [] } })).toEqual([
-      { key: 'host.retinue.lord', name: 'Warlord', selected: false },
-    ])
+  it.each([
+    ['a CHARACTER of the roster’s book', 'host.captain', 'host.captain.captain'],
+    ['the CHARACTER model of a unit that is not one', 'host.command', 'host.command.commander'],
+    ['the CHARACTER model among a unit’s models', 'host.retinue', 'host.retinue.lord'],
+    ['the unit’s one leader when no model is a CHARACTER', 'host.pack', 'host.pack.leader'],
+  ])('offers the Warlord to %s', (_title, unit, model) => {
+    expect(toggles(unit)).toEqual([{ key: model, name: 'Warlord', selected: false }])
   })
 
   it('keys the Warlord by the model a Detachment grants it', () => {
-    const retinue = vsFirstFielding(definitions, 'host.retinue')
-    expect(vsUnitToggles(definitions, retinue, { roster: { faction: 'host', detachments: ['host.court'] } })).toEqual([
-      { key: 'host.retinue.herald', name: 'Warlord', selected: false },
-    ])
+    expect(toggles('host.retinue', ['host.court'])).toEqual([{ key: 'host.retinue.herald', name: 'Warlord', selected: false }])
   })
 
   it('keys and requires the Warlord by the model a Detachment requires', () => {
-    const retinue = vsFirstFielding(definitions, 'host.retinue')
-    expect(vsUnitToggles(definitions, retinue, { roster: { faction: 'host', detachments: ['host.conclave'] } })).toEqual([
+    expect(toggles('host.retinue', ['host.conclave'])).toEqual([
       { key: 'host.retinue.herald', name: 'Warlord', selected: false, required: true },
     ])
   })
 
-  it('keys the Warlord by the unit’s one leader when no model is a CHARACTER', () => {
-    const pack = vsFirstFielding(definitions, 'host.pack')
-    expect(vsUnitToggles(definitions, pack, { roster: { faction: 'host', detachments: [] } })[0]?.key).toBe('host.pack.leader')
+  it('requires the Warlord a faction without Detachments names', () => {
+    expect(toggles('titans.walker')[0]?.required).toBe(true)
   })
 
-  it('offers no Warlord to a unit without CHARACTER', () => {
-    expect(vsUnitToggles(definitions, squad, { roster: { faction: 'host', detachments: [] } })).toEqual([])
+  it('requires the Warlord of a model VS Data says must hold it, unless another unit holds it', () => {
+    expect(toggles('host.primarch')[0]?.required).toBe(true)
+    expect(toggles('host.primarch', [], true)[0]?.required).toBeUndefined()
+  })
+
+  it.each([
+    ['a CHARACTER whose models VS Data keeps from the role', 'host.veterans'],
+    ['a unit without CHARACTER', 'host.squad'],
+  ])('offers no Warlord to %s', (_title, unit) => {
+    expect(toggles(unit)).toEqual([])
   })
 })
 
@@ -289,18 +268,16 @@ describe('uniform options tied together', () => {
 
 describe('vsFirstPick', () => {
   it('leaves a required allegiance of several for the player to choose', () => {
-    expect(
-      vsFirstPick(definitions, 'host.squad', { roster: { faction: 'host', detachments: ['host.vanguard'] } }).allegiance,
-    ).toBeUndefined()
+    expect(vsFirstPick(definitions, 'host.squad', { roster: vanguard }).allegiance).toBeUndefined()
   })
 
   it('takes the one allegiance it must, outside the Detachment that asks another, with the wargear it requires', () => {
     const sworn = vsFirstPick(definitions, 'host.oathsworn')
     expect(sworn.allegiance).toBe('host.vanguard.red')
     expect(sworn.options?.['host.oathsworn.blade']).toEqual({ 'host.pistol': 2 })
-    const rearguard = vsFirstPick(definitions, 'host.oathsworn', { roster: { faction: 'host', detachments: ['host.rearguard'] } })
-    expect(rearguard.allegiance).toBe('host.vanguard.blue')
-    expect(rearguard.options?.['host.oathsworn.blade']).toEqual({ 'host.sword': 2 })
+    const swornInRearguard = vsFirstPick(definitions, 'host.oathsworn', { roster: rearguard })
+    expect(swornInRearguard.allegiance).toBe('host.vanguard.blue')
+    expect(swornInRearguard.options?.['host.oathsworn.blade']).toEqual({ 'host.sword': 2 })
   })
 
   it('takes no allegiance its datasheet does not offer', () => {

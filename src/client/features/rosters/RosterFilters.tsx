@@ -1,4 +1,5 @@
 import type { FilterDimension } from '../../components/FilterBar'
+import { ungrouped } from '../../components/SearchableSelect'
 import { countBy, groupBy } from '../../../core/collections'
 import { ROSTER_POINTS_BANDS } from '../../../core/rosterDiscovery'
 import { ArrowDownUp, Rows3 } from 'lucide-react'
@@ -65,7 +66,6 @@ export function DiscoverSortMenu({ trending, onChange }: { trending: boolean; on
   )
 }
 
-/** The order a roster list is shown in, for the library and the friends' and public rosters alike. */
 export function RosterSortMenu({ value, onChange }: { value: RosterSort; onChange: (sort: RosterSort) => void }) {
   const label = SORT_GROUPS.flatMap((group) => group.items).find((item) => item.value === value)?.label ?? ''
   return (
@@ -100,7 +100,6 @@ const GROUPINGS: { label: string; value: RosterGrouping }[] = [
   { label: 'By play', value: 'play' },
 ]
 
-/** What a roster list is gathered under, each group keeping the chosen sort. */
 export function RosterGroupMenu({ value, onChange }: { value: RosterGrouping; onChange: (grouping: RosterGrouping) => void }) {
   const label = GROUPINGS.find((item) => item.value === value)?.label ?? ''
   return (
@@ -125,7 +124,7 @@ export function RosterGroupMenu({ value, onChange }: { value: RosterGrouping; on
 export const ROSTER_POINTS_DIMENSION: FilterDimension = {
   key: 'points',
   label: 'Points',
-  groups: [{ label: '', items: ROSTER_POINTS_BANDS.map(({ label, value }) => ({ label, value })) }],
+  groups: ungrouped(ROSTER_POINTS_BANDS.map(({ label, value }) => ({ label, value }))),
 }
 
 /** The filters that need a roster's price, on every roster list. */
@@ -134,16 +133,11 @@ export const ROSTER_ASSESSMENT_DIMENSIONS: FilterDimension[] = [
     key: 'legality',
     label: 'Legality',
     pinned: true,
-    groups: [
-      {
-        label: '',
-        items: [
-          { label: 'Legal', value: 'legal' },
-          { label: 'Over the points limit', value: 'over-limit' },
-          { label: 'Not legal', value: 'not-legal' },
-        ],
-      },
-    ],
+    groups: ungrouped([
+      { label: 'Legal', value: 'legal' },
+      { label: 'Over the points limit', value: 'over-limit' },
+      { label: 'Not legal', value: 'not-legal' },
+    ]),
   },
   ROSTER_POINTS_DIMENSION,
 ]
@@ -153,10 +147,24 @@ type FilterableFaction = Parameters<typeof factionSelectGroups>[0][number] & {
   detachments: readonly { id: string; name: string }[]
 }
 
+/** Lists are filed under the faction `factionOf` gives now, so one saved on an older book still finds its faction. */
+export function rosterArmyDimensions<R extends { catalogueId: string; detachmentIds: readonly string[] }>(
+  rosters: readonly R[],
+  factionOf: (roster: R) => { id: string } | undefined,
+  factions: readonly FilterableFaction[],
+  favourites: ReadonlySet<string>,
+): FilterDimension[] {
+  const filed = rosters.map((roster) => ({
+    catalogueId: factionOf(roster)?.id ?? roster.catalogueId,
+    detachmentIds: roster.detachmentIds,
+  }))
+  return [rosterFactionDimension(filed, factions, favourites), rosterDetachmentDimension(filed, factions)]
+}
+
 /** The factions `rosters` are built for, each saying how many, chosen by slug. */
-export function rosterFactionDimension<T extends FilterableFaction>(
+function rosterFactionDimension(
   rosters: readonly { catalogueId: string }[],
-  factions: readonly T[],
+  factions: readonly FilterableFaction[],
   favourites: ReadonlySet<string>,
 ): FilterDimension {
   const perFaction = countBy(rosters, (roster) => roster.catalogueId)
@@ -178,11 +186,8 @@ export function rosterFactionDimension<T extends FilterableFaction>(
   }
 }
 
-/**
- * The detachments `rosters` use, each saying how many, under the faction heading Discover shows them under. Chapters
- * share their base book's detachment IDs, so a detachment goes under the faction most of the lists using it are for.
- */
-export function rosterDetachmentDimension(
+/** Chapters share their base book's detachment IDs, so a detachment goes under the faction most of the lists using it are for. */
+function rosterDetachmentDimension(
   rosters: readonly { catalogueId: string; detachmentIds: readonly string[] }[],
   factions: readonly FilterableFaction[],
 ): FilterDimension {
@@ -225,5 +230,4 @@ export function rosterDetachmentDimension(
 /** The heading, after every faction's, for detachments that no faction offers any more. */
 const OTHER_DETACHMENTS = 'Other'
 
-/** Why a filter value or tag chip that counts its lists beside the other filters cannot be chosen. */
 export const NO_MATCHES_BESIDE_FILTERS = 'No lists match this beside your other filters.'

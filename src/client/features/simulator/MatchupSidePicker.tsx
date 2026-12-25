@@ -14,19 +14,16 @@ import { useRosterSearch } from './rosterSearch'
 import { LevelLink, RosterUnits } from './SideUnitPicker'
 import type { CombatRoster } from './useCombatant'
 
-/** A side fielding one unit: a datasheet, or one unit of a roster with that roster's detachments and gear. */
 export type UnitChoice =
   | { kind: 'datasheet'; catalogueId: string; entryId: string; name: string }
   | { kind: 'roster'; key: string; pickIndex: number; name: string }
 
-/** The single unit before one is chosen. */
 export const SINGLE_UNIT = 'unit'
 const UNIT_PREFIX = 'unit:'
 export const unitChoiceId = (choice: UnitChoice) => UNIT_PREFIX + JSON.stringify(choice)
 export const parseUnitChoice = (id: string): UnitChoice | null =>
   id.startsWith(UNIT_PREFIX) ? (JSON.parse(id.slice(UNIT_PREFIX.length)) as UnitChoice) : null
 
-/** What a side can field one unit from: every datasheet and the rosters this player can open. */
 export type UnitSources = {
   catalogue: ComponentProps<typeof UnitPicker>['index']
   loadRoster: (key: string) => Promise<CombatRoster | null>
@@ -37,11 +34,8 @@ export type UnitSources = {
 type Level = { kind: 'list' } | { kind: 'datasheets' } | { kind: 'roster'; key: string }
 
 /**
- * One side of a matchup: a single choice such as a unit or benchmark targets, or any number of rosters fought together.
- *
- * A single choice shows as a select; once a side holds rosters each is listed with a way to remove it and to add another.
- * With `units`, choosing "Single unit" lists every datasheet and choosing a roster lists its units, each a level down in
- * the same list, and each listed roster opens its units too, so a side can field one unit as readily as a whole roster.
+ * With `units`, "Single unit" lists every datasheet and each listed roster opens its units, so a side can
+ * field one unit as readily as a whole roster.
  */
 export function MatchupSidePicker({
   ariaLabel,
@@ -63,7 +57,6 @@ export function MatchupSidePicker({
   single: (id: string) => boolean
   loading?: boolean
   units?: UnitSources
-  /** The choice that opens the datasheet level. */
   unitId: string
   /** Also searches other players' rosters, leaving out these listed ones. */
   searchListed?: ReadonlySet<string>

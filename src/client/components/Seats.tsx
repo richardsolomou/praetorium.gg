@@ -4,10 +4,8 @@ import type { Seat } from '../seats'
 import { PlayerAvatar } from './PlayerAvatar'
 import { SearchableSelect, type SearchableGroup, type SearchableOption } from './SearchableSelect'
 
-/** A player who may fill a seat. */
 type SeatCandidate = { id: string; name: string; image: string | null }
 
-/** A candidate as a row in a seat's list: their disambiguated name and their picture. */
 export function seatOption(candidate: SeatCandidate, labels: ReadonlyMap<string, string>): SearchableOption {
   return {
     label: labels.get(candidate.id) ?? candidate.name,
@@ -16,19 +14,12 @@ export function seatOption(candidate: SeatCandidate, labels: ReadonlyMap<string,
   }
 }
 
-/** What to call whoever is in a seat, or nothing while it is empty. */
 export function seatLabel(id: string | null, labels: ReadonlyMap<string, string>, candidates: readonly SeatCandidate[]) {
   if (!id) return null
   return labels.get(id) ?? candidates.find((candidate) => candidate.id === id)?.name ?? 'Player'
 }
 
-/**
- * One row per seat a shape asks for.
- *
- * The caller says who may fill a seat, because that differs by surface — friends
- * when opening a battle by hand, entrants assigned a matching roster
- * size in a sealed event. Who is already sitting somewhere is this component's business.
- */
+/** The caller says who may fill a seat, because that differs by surface; who already sits somewhere is decided here. */
 export function SeatRows({
   idPrefix,
   seats,
@@ -47,7 +38,6 @@ export function SeatRows({
   return (
     <div data-onboarding={onboarding} className="space-y-2">
       {seats.map((seat) => {
-        // Nobody sits in two chairs, so a player picked elsewhere is not offered here.
         const taken = new Set(seats.filter((other) => other.id !== seat.id).map(seatedIn))
         return (
           <div key={seat.id}>
@@ -71,7 +61,6 @@ export function SeatRows({
   )
 }
 
-/** The two sides the filled seats add up to, so nobody has to work out a 2v1 from three dropdowns. */
 export function SeatMatchup({ seats, labelFor }: { seats: readonly Seat[]; labelFor: (seat: Seat) => string | null }) {
   const yours = ['You', ...seats.filter((seat) => seat.side === 'yours').map((seat) => labelFor(seat) ?? 'Choose ally')]
   const theirs = seats.filter((seat) => seat.side === 'theirs').map((seat) => labelFor(seat) ?? 'Choose opponent')

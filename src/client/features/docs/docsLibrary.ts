@@ -10,7 +10,6 @@ export function body(doc: ProductDoc) {
   return bodies[`./content/${doc.slug}.md`] ?? ''
 }
 
-/** What each area of the docs covers, and the screen it explains. */
 export const AREAS: Record<
   (typeof DOC_SECTIONS)[number],
   { icon: LucideIcon; summary: string; action?: { to: LinkProps['to']; label: string } }
@@ -56,7 +55,6 @@ export const AREAS: Record<
   },
 }
 
-/** Whether a doc is an area's list of fixes rather than a topic. */
 export function troubleshooting(doc: ProductDoc) {
   return headings(body(doc)).some((heading) => heading.problem)
 }
@@ -65,7 +63,6 @@ export function bySection() {
   return DOC_SECTIONS.map((section) => ({ section, docs: PRODUCT_DOCS.filter((doc) => doc.section === section) }))
 }
 
-/** Pages and the symptoms listed under Common problems, which the index filter searches. */
 const SEARCHABLE = PRODUCT_DOCS.flatMap((doc) => [
   { key: doc.slug, doc, text: doc.title, detail: doc.description, hash: undefined as string | undefined },
   ...headings(body(doc))

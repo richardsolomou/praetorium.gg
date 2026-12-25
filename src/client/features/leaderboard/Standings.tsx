@@ -3,24 +3,17 @@ import type { Standing, StandingFaction } from '../../../core/standings'
 import { averagePoints, winRate } from '../../../core/standings'
 import { PlayerAvatar } from '../../components/PlayerAvatar'
 import { RankFigure } from '../../components/RankFigure'
-import { SearchableSelect } from '../../components/SearchableSelect'
+import { SearchableSelect, ungrouped } from '../../components/SearchableSelect'
 import { percentLabel } from '../../text'
 import { SectionHeading } from '../../components/SectionHeading'
 import { nameColour } from '../../playerName'
 
-/** One table of players: everybody, or everybody who has fielded one faction. */
+/** A null `faction` is everybody. */
 export type StandingsTable = { faction: StandingFaction | null; players: number; rows: readonly Standing[] }
 
 /**
- * A table of players, best first. Every name opens the player it belongs to.
- *
- * `Rating` is what the order is taken from, so a reader can check the ranking
- * against the row instead of trusting it. The record beside it is the context:
- * what the rating was earned from, and the points a battle the player scores.
- * A phone scrolls the table sideways rather than dropping columns.
- *
- * Players without enough battles to rank follow under their own heading, with
- * neither a place nor a rating: a number there would read as a rank it is not.
+ * Players without enough battles to rank follow under their own heading with neither a place nor a rating, which would read
+ * as a rank it is not.
  */
 export function Standings({
   table,
@@ -115,29 +108,17 @@ const RECORD_CELL = 'readout px-3 py-2.5 text-right text-bone/85'
 /** The value standing for the table with no faction filter on it. */
 const EVERYONE = 'everyone'
 
-/**
- * Which table to read: everybody, or everybody who has fielded one faction.
- *
- * Choosing navigates rather than holding the answer in state, so a faction's table
- * keeps an address somebody can send. A searchable list rather than a row of chips
- * because a busy instance has played dozens of factions, and dozens of chips is a
- * wall to read rather than a choice to make.
- */
+/** A searchable list, because a busy instance has played dozens of factions. */
 export function FactionFilter({ factions, selected }: { factions: readonly StandingFaction[]; selected?: string }) {
   const navigate = useNavigate()
   if (!factions.length) return null
   return (
     <SearchableSelect
       ariaLabel="Faction"
-      groups={[
-        {
-          label: '',
-          items: [
-            { label: 'Everyone', value: EVERYONE },
-            ...factions.map((faction) => ({ label: faction.displayName, value: faction.slug, faction })),
-          ],
-        },
-      ]}
+      groups={ungrouped([
+        { label: 'Everyone', value: EVERYONE },
+        ...factions.map((faction) => ({ label: faction.displayName, value: faction.slug, faction })),
+      ])}
       value={selected ?? EVERYONE}
       onValueChange={(chosen) => {
         void navigate({ to: '/leaderboard', search: { faction: chosen === EVERYONE ? undefined : chosen } })

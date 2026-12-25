@@ -2,13 +2,11 @@ import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 're
 import { cn } from '@/lib/utils'
 import { useWindowRows } from '../../components/useVirtualRows'
 
-/** A row's height before it is drawn, near what a wide screen shows; a phone's rows wrap to half as tall again. */
 const ROW_HEIGHT = 136
 
 /**
- * The heights rows had when their list was last left, at one screen width. Back puts the page at the scroll it was left
- * at, so a list opened again must be laid out as it was: with every row above the screen at `ROW_HEIGHT`, that scroll is
- * several rows further down.
+ * Heights when their list was last left, at one screen width: Back restores the scroll, so rows above must be laid out
+ * as they were rather than at `ROW_HEIGHT`.
  */
 const left = { width: 0, heights: new Map<string, number>() }
 
@@ -65,8 +63,7 @@ export function VirtualRosterRows<T>({
           data-index={item.index}
           data-roster-row={item.key}
           ref={virtualizer.measureElement}
-          // One ruled stack, as `card-stack` draws one: each card after the first lies over the rule above. The row is a
-          // flow root so the card's margin stays inside it, and the height the virtualizer measures is the height it takes.
+          // The row is a flow root so the card's margin stays inside it, and the height the virtualizer measures is the height it takes.
           className={cn(item.index && 'flow-root [&>*]:-mt-px')}
         >
           {children(rows[item.index]!)}

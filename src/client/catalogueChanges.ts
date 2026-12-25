@@ -5,8 +5,7 @@ import { countLabel } from './text'
 const shown = (points: readonly (string | null)[]) => points.filter((price) => price !== null).join(' / ') || '—'
 
 /**
- * Each size and condition a datasheet's change moved, as one line apiece. A size priced several
- * ways the change could not tell apart lists every price on each side rather than pairing them.
+ * A size priced several ways the change could not tell apart lists every price on each side rather than pairing them.
  */
 export function pointsRows(rows: readonly PointsRowChange[]) {
   return [...groupBy(rows, (row) => JSON.stringify([row.models, row.condition])).values()].map((same) => {
@@ -21,7 +20,6 @@ export function pointsRows(rows: readonly PointsRowChange[]) {
   })
 }
 
-/** What happened to the thing a change names, without its name: `80 → 90 pts`, `Removed`. */
 export function changeDetail(change: CatalogueChange) {
   switch (change.kind) {
     case 'datasheet-points':
@@ -39,7 +37,6 @@ export function changeDetail(change: CatalogueChange) {
   }
 }
 
-/** The whole change in one line, as a list names it: `Intercessor Squad 80 → 90 pts`. */
 export function changeLine(change: CatalogueChange) {
   const name = 'detachment' in change ? `${change.name} (${change.detachment})` : change.name
   const detail = changeDetail(change)
@@ -56,7 +53,7 @@ export function changeSection(change: CatalogueChange): ChangeSection {
   return 'detachment' in change && change.upgrade ? 'Upgrades' : 'Enhancements'
 }
 
-export const CHANGE_OUTCOMES = ['repriced', 'removed', 'added'] as const
+const CHANGE_OUTCOMES = ['repriced', 'removed', 'added'] as const
 
 export type ChangeOutcome = (typeof CHANGE_OUTCOMES)[number]
 
@@ -68,10 +65,7 @@ const TALLY_PARTS = 3
 
 const counted = (count: number, section: ChangeSection) => countLabel(count, section.slice(0, -1).toLowerCase())
 
-/**
- * An update's changes counted by section and outcome, `2 datasheets added · 1 upgrade added`,
- * or by section alone when that would run long, `38 datasheets · 17 detachments changed`.
- */
+/** Reads as `2 datasheets added · 1 upgrade added`, or `38 datasheets · 17 detachments changed` when that runs long. */
 export function changeTally(changes: readonly CatalogueChange[]) {
   const inSection = (section: ChangeSection) => changes.filter((change) => changeSection(change) === section)
   const parts = CHANGE_SECTIONS.flatMap((section) =>

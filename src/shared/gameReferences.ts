@@ -45,7 +45,7 @@ function buildGameReferences(rules: BattleReadRules) {
   }
 }
 
-/** A secondary's URL segment: its name slug, or its source key where another card's name shares that slug. */
+/** Its name slug, or its source key where another card's name shares that slug. */
 function secondarySlug(secondaries: readonly { key: string; name: string }[], card: { key: string; name: string }) {
   const slug = routeSlug(card.name)
   return secondaries.some((other) => other !== card && routeSlug(other.name) === slug) ? card.key : slug
@@ -58,11 +58,9 @@ export const gameReferencesFor = (rules: BattleReadRules) => remember(cache, rul
 type MatchupPack<Mission> = { missions: readonly Mission[] }
 type MatchupMission = { matchups: readonly (readonly ({ id: string } | undefined)[])[] }
 
-/** The primary mission the `you` disposition plays against `opponent` in this pack. */
 export const matchupMission = <Mission extends MatchupMission>(pack: MatchupPack<Mission>, you: string, opponent: string) =>
   pack.missions.find((mission) => mission.matchups.some((pair) => pair[0]?.id === you && pair[1]?.id === opponent))
 
-/** Each pack's primary mission for this disposition against every opponent disposition. */
 export function dispositionMatchups<Disposition extends { id: string }, Pack extends MatchupPack<MatchupMission>>(
   references: { dispositions: readonly Disposition[]; packs: readonly Pack[] },
   dispositionId: string,

@@ -3,9 +3,9 @@ import type { BattleFilter } from '../../core/battleFilter'
 import type { PlayerProfileFilter } from './battles'
 
 export const meKey = () => ['me']
-/** The rule summaries a page was sent with, by VS Data id, or `kind:id` for a core rule, in one rules version. */
+/** By VS Data id, or `kind:id` for a core rule. */
 export const sentRulesKey = (edition: string | null) => ['sent-rules', edition]
-/** Where the live channels stood as the server began rendering this page; only the page itself carries it. */
+/** Where the live channels stood as the server began rendering; only the page itself carries it. */
 export const livePositionsKey = () => ['live-positions']
 export const onboardingKey = () => ['onboarding']
 export const favouriteFactionsKey = () => ['favourite-factions']
@@ -16,14 +16,12 @@ export const abilityRemindersKey = () => ['ability-reminders']
 export const battleChoicesKey = (scope: string) => ['battle-choices', scope]
 export const localWorkKey = () => ['local-work']
 export const unitLoadoutsKey = () => ['unit-loadouts']
-/** Discover lists the player keeps under Saved, as their sources show them now. */
 export const savedListsKey = () => ['saved-lists']
 export const savedListKeysKey = () => ['saved-list-keys']
-/** The player's deployment plans for a roster on a planned layout, the layout it was last planned on, and one plan. */
 export const deploymentPlansKey = (rosterId: string, layoutId: string) => ['deployment-plans', rosterId, layoutId]
 export const lastPlannedLayoutKey = (rosterId: string) => ['deployment-plans', 'last', rosterId]
 export const deploymentPlanKey = (id: string) => ['deployment-plan', id]
-/** A roster's units fingerprint as the planner read it on opening, kept apart from the plan reads a save refreshes. */
+/** The fingerprint as the planner read it on opening, kept apart from the plan reads a save refreshes. */
 export const deploymentPlanUnitsKey = (rosterId: string) => ['deployment-plan-units', rosterId]
 export const rosterAccessKey = (id: string) => ['roster-access', id]
 export const rosterBootstrapKey = (id: string) => ['roster-bootstrap', id]
@@ -57,9 +55,9 @@ export const collectionCountsAsKey = () => ['collection-counts-as']
 export const fieldedDatasheetsKey = () => ['fielded-datasheets']
 export const wishlistSuggestionsKey = () => ['wishlist-suggestions']
 export const ownRosterSuggestionsKey = () => ['own-roster-suggestions']
-/** Every administration read sits under one key, so an administrator's change refreshes all of them. */
+/** One key, so an administrator's change refreshes every administration read. */
 export const adminKey = () => ['admin']
-/** Every Support read sits under one key, so a change of identity resets all of them. */
+/** One key, so a change of identity resets every Support read. */
 export const supportKey = () => ['support']
 export const supportTicketsKey = () => ['support', 'tickets']
 /** Without a conversation, every conversation's messages. */

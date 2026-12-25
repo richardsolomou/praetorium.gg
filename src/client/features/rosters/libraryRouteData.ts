@@ -18,14 +18,8 @@ import { FIRST_FRAME_LOCALE } from '../../useClientValue'
 const LIBRARY_BUDGET_MS = 500
 
 /**
- * Sends a player's library with the page, so its rows are in the first frame, and says whether it did. Only a page the
- * server draws reads it here: a move within the app shows the page at once, which reads its own library through the
- * device's copy.
- *
- * It is sent whole or not at all, since the page draws either the rows or their placeholders. The books the index leaves out
- * and the first rows' points follow within the same budget, the points in the order a library with no filter or grouping
- * shows its rows; any other row asks for its own.
- * Nothing is put in the cache before it has arrived: a query left pending there would hold the streamed page open.
+ * Only a page the server draws reads the library here, whole or not at all and within the budget; nothing goes in the
+ * cache before it has arrived, since a query left pending there would hold the streamed page open.
  */
 export async function loadLibrary(queryClient: QueryClient, sort: RosterSort) {
   if (!import.meta.env.SSR) return false

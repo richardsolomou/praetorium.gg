@@ -4,9 +4,8 @@ import { onFoldedEdition } from './editionMigrations'
 import { currentCatalogueId, currentRosterIds, retiredPick, withCurrentFamily } from './retiredCatalogueIds'
 
 /**
- * The one reader of history: battle logs and digests, sealed snapshots, hidden-list games, and winning-list verdicts an
- * earlier catalogue revision imported. Each keeps the IDs it was saved with, so it reads through the edition folds, the
- * retired-ID map and the roster migrations, in that order, where a read of current data takes the IDs it stores.
+ * History keeps the IDs it was saved with, so it reads through the edition folds, the retired-ID map and the roster
+ * migrations, in that order, where current data takes the IDs it stores.
  */
 
 type RosterIds = Parameters<typeof currentRosterIds>[0]
@@ -14,20 +13,17 @@ type RosterIds = Parameters<typeof currentRosterIds>[0]
 const namedBooks = new Set(Object.keys(rawBookNames.names))
 
 /**
- * A frozen book: a book of a retired rules version no fold covers, whose qualified ID `catalogue/legacy-ids/book-names.json`
- * names. That file also names plain book IDs, which are no rules version's own.
+ * A book of a retired rules version no fold covers; `book-names.json` also names plain book IDs, which are no rules
+ * version's own.
  */
 export const frozenBook = (catalogueId: string) =>
   catalogueEditionId(catalogueId) !== null && namedBooks.has(catalogueId) && !onFoldedEdition(catalogueId)
 
-/** A history list's book, Detachments, borrowed Detachment and picks' mapped fields, as the maps read them today. */
 export function historyList<T extends RosterIds>(list: T): T {
   const read = currentRosterIds(list)
   if (!frozenBook(read.catalogueId)) return read
-  // `currentPick` reads an ID qualified by its rules version as that version's own. A frozen version has no served
-  // catalogue of its own, so its own datasheet IDs can be read nowhere, and the retired-ID map's keys are dead IDs no
-  // served version uses: reading a frozen list's picks through that map is the one read that names them, and it cannot
-  // move a served version's own ID. The roster migrations, whose keys are live, stay out.
+  // A frozen version has no served catalogue, so only the retired-ID map, whose keys are dead IDs, can name its picks; the
+  // roster migrations, whose keys are live, stay out.
   return {
     ...read,
     ...(read.picks ? { picks: read.picks.map(retiredPick) } : {}),
@@ -36,10 +32,8 @@ export function historyList<T extends RosterIds>(list: T): T {
 }
 
 /**
- * A battle seat's copy (`copiedArmy`'s book and Detachments) as the history reader reads it today. A digest stored before
- * a fold or a retired-ID map holds the IDs its fold gave then, so every reader of a stored digest's copy reads it here. A
- * frozen book keeps its book as stored, which only that rules version knows; its `familyId` is read through the
- * retired-book map (`withCurrentFamily`), and the faction readers group by it.
+ * A stored digest holds the IDs its folds gave then, so every reader of its copy reads it here; a frozen book keeps its
+ * book, and readers group it by `familyId`.
  */
 export function historyCopy<T extends { catalogueId: string; detachmentIds: readonly string[] }>(copied: T): T & { familyId: string } {
   const read = historyList({ catalogueId: copied.catalogueId, detachmentIds: copied.detachmentIds })
@@ -51,21 +45,17 @@ export function historyCopy<T extends { catalogueId: string; detachmentIds: read
   }
 }
 
-/** The faction family of a book a battle fielded, as the history reader reads it today. */
 export const historyFamilyId = (catalogueId: string) => historyCopy({ catalogueId, detachmentIds: [] }).familyId
 
-/** The datasheets a battle seat fielded (its digest's `fielded`), as the history reader reads them under its book. */
 export const historyDatasheets = (catalogueId: string, fielded: readonly string[]) =>
   historyList({ catalogueId, detachmentIds: [], picks: fielded.map((entryId) => ({ entryId })) }).picks.map(({ entryId }) => entryId)
 
-/** The faction an ID names in `factionsById`, or the one it names through the retired-book map. */
 export const historyFactionOf = <T>(catalogueId: string, factionsById: ReadonlyMap<string, T>) =>
   factionsById.get(catalogueId) ?? factionsById.get(currentCatalogueId(catalogueId))
 
 /**
- * The battle faction, with its Detachments, a history seat fielded: by its book, else by its copy, which reads a book on
- * a rules version folded since as the current one, else, for a frozen book alone, by its family. A folded book with no
- * copy (a sealed entry) names none, as before this reader.
+ * By its book, else its copy, else for a frozen book alone its family; a folded book with no copy (a sealed entry) names
+ * none.
  */
 export function historyFaction<T>(
   seat: { built: { catalogueId: string } | null; copied: { catalogueId: string; detachmentIds: readonly string[] } | null },
@@ -81,10 +71,8 @@ export function historyFaction<T>(
 }
 
 /**
- * A stored player preference (a favourite faction or Detachment, a remembered simulator side) on the faction it names
- * today: read by the history reader, then on its family, books of its picks included. These name a faction rather than a
- * rules version, so one saved under a retired, folded or earlier default version's ID reads as the faction the app serves
- * now; the server keeps one saved on a version it still serves beside the default (`preferenceIds`).
+ * A preference names a faction, not a rules version, so one saved under a retired, folded or earlier default version reads
+ * as the faction served now; the server keeps those on a version it still serves (`preferenceIds`).
  */
 export function currentFactionIds<T extends RosterIds>(stored: T): T {
   const read = historyList(stored)

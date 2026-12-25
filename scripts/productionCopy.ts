@@ -14,9 +14,8 @@ import { runningLocalDevPreview } from './localDevPreview'
 import { PREVIEW_PASSWORD } from './seedPreview'
 
 /**
- * Tables whose rows are secrets: sessions, sign-in credentials and tokens, two-factor secrets, signing keys and OAuth
- * clients. Then the tables whose rows point at those, as the MCP grants, since the restore adds foreign keys once the
- * data is in and fails on a row whose reference stayed behind.
+ * Tables of secrets, then the tables whose rows point at those, since the restore adds foreign keys once the data is in and
+ * fails on a row whose reference stayed behind.
  */
 export const LEFT_OUT_TABLES = [
   'session',
@@ -37,10 +36,8 @@ export const LEFT_OUT_TABLES = [
 ]
 
 /**
- * Runs on the production host. It waits out a deploy of the production web service and prints the state it settles in,
- * then finds the Postgres service the web service's `DATABASE_URL` names and either dumps it without the rows of the
- * tables its third argument lists (`dump`) or runs the SQL in that argument (`query`), on stdout. A dump never carries a
- * secret table's rows off the host.
+ * Waits out a deploy, then dumps the Postgres the web service's `DATABASE_URL` names (`dump`) or runs SQL on it (`query`); a
+ * secret table's rows never leave the host.
  */
 const hostScript = String.raw`
 import base64, json, shlex, subprocess, sys, time
@@ -79,7 +76,6 @@ else:
 sys.exit(subprocess.run(["docker", "exec", "-i", containers[0], "sh", "-c", command], input=given).returncode)
 `
 
-/** Runs `hostScript` over SSH, writing its stdout to `file` and passing its wait and state lines to the console. */
 export async function overProductionSsh(mode: 'dump' | 'query', argument: string, file: string) {
   const host = process.env.PRODUCTION_SSH_HOST ?? 'hera'
   const webService = process.env.PRODUCTION_WEB_SERVICE ?? 'praetoriumgg-web-ecmusg'
@@ -116,11 +112,8 @@ export async function overProductionSsh(mode: 'dump' | 'query', argument: string
   if ((await exited) !== 0) throw new Error(`Production ${mode} failed: ${failure.trim() || 'ssh exited early'}`)
 }
 
-/**
- * Replaces this worktree's running development database with the dump, migrates it to this branch, and gives every
- * account the preview password, so any player can be signed in as by their email.
- */
-export async function loadProductionCopy(file: string) {
+/** Every account gets the preview password, so any player can be signed in as by their email. */
+async function loadProductionCopy(file: string) {
   const preview = await runningLocalDevPreview(await realpath(process.cwd()))
   if (!preview?.ready) throw new Error('Start this worktree with just dev before copying production into it')
   const { DATABASE_URL: url } = z

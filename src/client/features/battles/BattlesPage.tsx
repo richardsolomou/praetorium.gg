@@ -210,7 +210,6 @@ export function BattlesPage({ view: asked, search, order }: { view: BattlesView;
   )
 }
 
-/** A titled shelf whose cards run to a phone's edges, under a heading that stays on the gutter. */
 function TitledShelf({
   title,
   battles,

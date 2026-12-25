@@ -9,7 +9,6 @@ import { FactionMark } from '../../components/FactionMark'
 import { combatantDatasheetQuery, factionIndexQuery } from '../../queries'
 import { type BenchmarkTarget, type CombatUnitIndex, MAX_BENCHMARK_MODELS } from './benchmarks'
 
-/** The benchmark set laid out as the units it fields, each opening its own size, order and removal. */
 export function BenchmarkTargets({
   targets,
   index,

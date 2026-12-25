@@ -8,8 +8,8 @@ import { vsDataGeometry, type VsDataLayout } from '../../src/server/vsDataTerrai
 import type { VsDataMissionPack, VsDataSummariesFile } from '../../src/shared/vsData'
 
 /**
- * Pieces whose card prints no distance to them, nor to the piece opposite, each looked up on its page
- * (richardsolomou/vs-data-tools#559). They draw worked-out ones.
+ * Their cards print no distance to them or the piece opposite, each looked up on its page (richardsolomou/vs-data-tools#559), so
+ * they draw worked-out ones.
  */
 const UNMEASURED = new Set([
   'chapter-approved-2026-2027.disruption-disruption-layout-a area-4',
@@ -21,14 +21,12 @@ const UNMEASURED = new Set([
   'chapter-approved-2026-2027.reconnaissance-reconnaissance-layout-b area-3',
 ])
 
-/** A card prints whole inches, so its distance can end this far from where the piece was traced; further is another place. */
+/** A card prints whole inches, so its distance can end this far from the traced piece. */
 const WHOLE_INCH_MISS = 0.5
 
 /**
- * Everything a release's terrain is missing that a player would notice, one line each: a battlefield, a piece, a kit
- * letter, an objective setup, or a distance that puts a piece down. The loaders leave out what they cannot read, so what
- * should be there comes from the mission packs, the matchups their dispositions make and the pieces their other layouts
- * place.
+ * The loaders leave out what they cannot read, so what should be there comes from the mission packs, their matchups and the
+ * pieces their other layouts place.
  */
 export function terrainLosses({ missionPacks, terrain }: Pick<VsDataSummariesFile, 'missionPacks' | 'terrain'>): string[] {
   const missions = missionTerrain(missionPacks, terrain)
@@ -74,7 +72,7 @@ export function terrainLosses({ missionPacks, terrain }: Pick<VsDataSummariesFil
 
 const isChapterApproved = (pack: VsDataMissionPack) => pack.dispositions.length > 0
 
-/** The layouts a pack should list and does not: A, B and C, for each pair of force dispositions where it has them. */
+/** A, B and C for each pair of force dispositions. */
 function unlistedLayouts(pack: VsDataMissionPack) {
   const names = new Set(pack.layouts.map((layout) => layout.name))
   const variants = ['A', 'B', 'C']
@@ -93,7 +91,7 @@ function unlistedLayouts(pack: VsDataMissionPack) {
   return expected.filter((either) => !either.some((name) => names.has(name))).map(([name]) => `${pack.id}: no layout is named ${name}`)
 }
 
-/** The pieces a layout places fewer of than most of its pack's layouts, which are all set with one kit. */
+/** A pack's layouts are all set with one kit. */
 function missingPieces(layouts: TerrainLayout[]) {
   const kits = layouts.flatMap(({ id, geometry }) =>
     geometry
@@ -118,7 +116,6 @@ function missingPieces(layouts: TerrainLayout[]) {
   })
 }
 
-/** What a piece's card distances lost: all of them, or one that ends off the piece it measures. */
 function cardDistanceLosses(id: string, area: TerrainGeometry['areas'][number]) {
   const printed = area.measurements.filter((measurement) => measurement.printed)
   if (!printed.length) return UNMEASURED.has(`${id} ${area.id}`) ? [] : [`${id}: no card distance places ${area.id} (${area.name})`]

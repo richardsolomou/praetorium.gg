@@ -19,7 +19,6 @@ const focusOnMount = (field: HTMLElement | null) => field?.focus()
 
 export type SharedPhoto = { photoId: string; owner: { id: string; name: string } }
 
-/** A player's photo at full size, which its owner and administrators can remove and other signed-in players can report. */
 export function PhotoViewer({
   entryId,
   name,

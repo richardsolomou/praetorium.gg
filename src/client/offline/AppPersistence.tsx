@@ -48,9 +48,8 @@ import { isSignalled } from '../productSignals'
 export const RECENT_ANSWER_MS = 60_000
 
 /**
- * Whether a refresh of saved screens asks for this query again. A roster price depends only on its key, which holds
- * every input, so asking again repeats the costliest read for the same answer. What live updates cover is marked stale by
- * them when it changed or when they cannot tell (`useLiveProduct`), so a connection that lost nothing repeats nothing.
+ * A roster price's key holds every input, so asking again repeats the costliest read, and what live updates cover is
+ * marked stale by them (`useLiveProduct`).
  */
 export function refreshesSavedQuery({ queryKey, state }: { queryKey: readonly unknown[]; state: { dataUpdatedAt: number } }, now: number) {
   const family = String(queryKey[0])
@@ -63,12 +62,10 @@ export function refreshesSavedQuery({ queryKey, state }: { queryKey: readonly un
   )
 }
 
-/** How soon a changed screen joins the saved copy of the app's screens, once changes pause. */
 const SNAPSHOT_MS = 250
 /**
- * How long a battle's own changes wait to join it. Every tap changes them, and saving copies every screen the app holds,
- * so one save covers a run of taps. The battle itself is saved apart from this (`rememberBattle`), and leaving or hiding
- * the page saves at once.
+ * Every tap changes a battle and saving copies every screen, so one save covers a run of taps; the battle itself is
+ * saved apart (`rememberBattle`), and leaving or hiding the page saves at once.
  */
 const BATTLE_SNAPSHOT_MS = 3_000
 const BATTLE_SCREENS = new Set(['battle', 'battles', 'report'])
@@ -109,7 +106,7 @@ export function AppPersistence() {
         event.type === 'observerOptionsUpdated'
       )
         return
-      // Never put off by the next tap, so a battle played without a pause is still saved.
+      // Not a debounce, so a battle played without a pause is still saved.
       if (BATTLE_SCREENS.has(String(event.query.queryKey[0]))) {
         timer ??= setTimeout(save, BATTLE_SNAPSHOT_MS)
         return
@@ -176,7 +173,6 @@ export function AppPersistence() {
             : [client.query({ ...standingsQuery(), staleTime: Infinity })]),
         ])
       } catch {
-        // Saved data remains available when the service cannot be reached.
       } finally {
         refreshing = false
         if (active) save()

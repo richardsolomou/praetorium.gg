@@ -133,22 +133,13 @@ describe('2v1 sealed event battles', () => {
 
 describe('doubles sealed event battles', () => {
   const doubles: SealedEventBattleSetup = {
-    token: 'tournament',
-    eventToken: 'event',
-    format: '2v2',
-    rosterLimit: 2_000,
-    soloPoints: null,
-    allyPoints: null,
-    sharedPoints: false,
-    rounds: null,
-    paired: false,
-    revealedAt: 1,
-    entries: [
+    ...trial([
       entrant('a', 1_000, 'take-and-hold', 'one', 'take-and-hold'),
       entrant('b', 1_000, 'purge-the-foe', 'one', 'take-and-hold'),
       entrant('c', 1_000, 'take-and-hold', 'two', 'purge-the-foe'),
       entrant('d', 1_000, 'purge-the-foe', 'two', 'purge-the-foe'),
-    ],
+    ]),
+    format: '2v2',
   }
 
   it('seals both teams’ cards into the sealed event lock', () => {

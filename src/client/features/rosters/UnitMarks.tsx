@@ -14,7 +14,6 @@ function Tag({ mark }: { mark: keyof typeof TAG }) {
   return <span className={cn('rounded-sm px-1.5 text-3xs font-bold', TAG[mark])}>{TAG_NAME[mark]}</span>
 }
 
-/** A mark's tag and, for a changed loadout, its old and new values, after the unit's name where a row holds several. */
 function MarkLine({ name, mark }: { name?: string; mark: UnitMarkView }) {
   return (
     <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 px-2 pt-1.5 text-xs">
@@ -33,10 +32,9 @@ function MarkLine({ name, mark }: { name?: string; mark: UnitMarkView }) {
   )
 }
 
-/** A roster card marked against the list it is compared with: its bar, its tag, and a changed loadout's old and new values. */
 export function MarkedUnit({ mark, children }: { mark: UnitMarkView | undefined; children: ReactNode }) {
-  // Always the same wrapper, so a mark arriving or leaving restyles the card rather than rebuilding it, which would drop
-  // keyboard focus; positioned, as the card is, for the lines a joined unit hangs from.
+  // Always the same wrapper, so a mark arriving or leaving doesn't rebuild the card and drop keyboard focus; positioned
+  // for the lines a joined unit hangs from.
   return (
     <div data-unit-mark={mark?.mark} className={cn('relative', mark && ['rounded-md border-l-3 pl-1', BAR[mark.mark]])}>
       {mark ? <MarkLine mark={mark} /> : null}
@@ -45,10 +43,7 @@ export function MarkedUnit({ mark, children }: { mark: UnitMarkView | undefined;
   )
 }
 
-/**
- * A list row of units drawn together, such as a leader and its bodyguard, with each marked one named beside its own tag.
- * The bar takes their mark when they share one, and reads as changed when they differ.
- */
+/** The bar takes the units' mark when they share one, and reads as changed when they differ. */
 export function MarkedRow({
   members,
   children,
@@ -70,7 +65,6 @@ export function MarkedRow({
   )
 }
 
-/** A unit only the list it is compared with has, struck through on the shelf it sat on. */
 export function RemovedUnit({ unit }: { unit: RemovedUnitView }) {
   return (
     <div data-unit-mark="removed" className={cn('flex justify-between gap-3 rounded-md border-l-3 px-3 py-2', BAR.removed)}>

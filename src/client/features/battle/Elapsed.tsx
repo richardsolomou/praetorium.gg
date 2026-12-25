@@ -15,12 +15,10 @@ export const useSecond = () => useSyncExternalStore(everySecond, second, () => n
 
 type Props = { clock: BattleClock; match: ClockMatch; className?: string }
 
-/** The time a side, round or phase has taken, counting up while the battle is in it. */
 export function Elapsed({ clock, match, className = '' }: Props) {
   return <Readout running={runsIn(clock, match)} ms={(now) => clockMs(clock, now, match)} format={formatDuration} className={className} />
 }
 
-/** The time a side has left under the table's limit, counting down while it holds the clock and past zero once it runs out. */
 export function Remaining({ clock, side, className = '' }: { clock: BattleClock; side: number; className?: string }) {
   return (
     <Readout running={runsIn(clock, { side })} ms={(now) => remainingMs(clock, now, side) ?? 0} format={timeLeft} className={className} />
@@ -62,7 +60,6 @@ function Readout({ running, ms, format, className }: ReadoutProps) {
   )
 }
 
-/** The first frame holds a placeholder of the same width. */
 function Ticking({ ms, format, className }: Omit<ReadoutProps, 'running'>) {
   const now = useSecond()
   return <span className={cn('readout', className)}>{now === null ? '–:––' : format(ms(now))}</span>

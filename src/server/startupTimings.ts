@@ -1,9 +1,8 @@
 import type { Steps } from '../shared/steps'
 
 /**
- * Prints how long each stage of a start took and when it ran, until the server has first answered ready, so a slow
- * start shows where its time went. Stages overlap: one prints how long it held the thread when that is known, else only
- * how long it lasted. A preview or a development server starts the same way but prints nothing outside production mode.
+ * Stages overlap, so one prints how long it held the thread when that is known, else only how long it lasted; a preview
+ * or a development server prints nothing.
  */
 export function startupTimings({
   enabled = process.env.NODE_ENV === 'production' && !process.env.VITEST,

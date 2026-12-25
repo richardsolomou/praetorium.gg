@@ -61,6 +61,45 @@ function authFor(
   })
 }
 
+/** Posts as the site's own page does: JSON from its origin. */
+const pagePost = (auth: ReturnType<typeof authFor>, endpoint: string, body: unknown, headers: Record<string, string> = {}) =>
+  auth.handler(
+    new Request(`https://praetorium.gg/api/auth${endpoint}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: 'https://praetorium.gg', ...headers },
+      body: JSON.stringify(body),
+    }),
+  )
+
+const sessionCookie = (response: Response) =>
+  response.headers
+    .getSetCookie()
+    .find((value) => value.includes('session_token='))
+    ?.split(';')[0]
+
+const pkce = () => {
+  const verifier = randomBytes(32).toString('base64url')
+  return { verifier, challenge: createHash('sha256').update(verifier).digest('base64url') }
+}
+
+/** GitHub answering a sign-in with this verified player, once `redeemed` settles. Undo it with `vi.unstubAllGlobals()`. */
+function stubGithub(player: { id: number; login: string; name: string; email: string }, redeemed = async () => {}) {
+  vi.stubGlobal('fetch', async (input: string | URL | Request) => {
+    const url = new URL(input instanceof Request ? input.url : input)
+    if (url.pathname === '/login/oauth/access_token') {
+      await redeemed()
+      return Response.json({ access_token: 'github-test-token', token_type: 'bearer' })
+    }
+    if (url.pathname === '/user') return Response.json({ ...player, avatar_url: null })
+    if (url.pathname === '/user/emails') return Response.json([{ email: player.email, primary: true, verified: true }])
+    throw new Error(`Unexpected OAuth request: ${url.origin}${url.pathname}`)
+  })
+}
+
+/** GitHub sends a browser holding no cookies back with a code. */
+const githubReturns = (auth: ReturnType<typeof authFor>, state: string) =>
+  auth.handler(new Request(`https://praetorium.gg/api/auth/callback/github?state=${encodeURIComponent(state)}&code=github-test-code`))
+
 it('signs up, creates an ordinary account, and signs out', async () => {
   const auth = authFor({ APP_URL: 'https://praetorium.gg', AUTH_RATE_LIMIT: 'off' })
   const created = await auth.api.signUpEmail({
@@ -216,18 +255,15 @@ it('links a provider the native shell asked for only once the shell, signed in, 
     throw new Error(`Unexpected OAuth request: ${url.pathname}`)
   })
   try {
-    const verifier = randomBytes(32).toString('base64url')
-    const challenge = createHash('sha256').update(verifier).digest('base64url')
-    const post = (endpoint: string, body: unknown, headers: Record<string, string> = {}) =>
-      auth.handler(
-        new Request(`https://praetorium.gg/api/auth${endpoint}`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', origin: 'https://praetorium.gg', ...headers },
-          body: JSON.stringify(body),
-        }),
-      )
+    const { verifier, challenge } = pkce()
     // The browser the shell opens holds no session.
-    const started = await post('/native-auth-token/start', { action: 'link', bridge: 3, challenge, provider: 'discord', next: '/profile' })
+    const started = await pagePost(auth, '/native-auth-token/start', {
+      action: 'link',
+      bridge: 3,
+      challenge,
+      provider: 'discord',
+      next: '/profile',
+    })
     const { url } = (await started.json()) as { url: string }
     const state = new URL(url).searchParams.get('state')!
     const callback = await auth.handler(
@@ -236,9 +272,9 @@ it('links a provider the native shell asked for only once the shell, signed in, 
     const landing = new URL(callback.headers.get('location')!)
     const proof = Object.fromEntries(new URLSearchParams(landing.hash.slice(1)))
     const proven = await linked()
-    const signedOut = await post('/native-auth-token/exchange', { ...proof, verifier })
+    const signedOut = await pagePost(auth, '/native-auth-token/exchange', { ...proof, verifier })
     const refused = await linked()
-    const redeemed = await post('/native-auth-token/exchange', { ...proof, verifier }, { cookie })
+    const redeemed = await pagePost(auth, '/native-auth-token/exchange', { ...proof, verifier }, { cookie })
     expect([landing.pathname, proven, signedOut.status, refused, redeemed.status, await linked()]).toEqual([
       '/native-auth',
       ['credential'],
@@ -335,8 +371,7 @@ it.each([false, true])('authorizes an MCP client with consent and resource-bound
   })
   const cookie = signup.headers.get('set-cookie')?.split(';')[0]
   if (!cookie) throw new Error('Missing session cookie')
-  const verifier = randomBytes(32).toString('base64url')
-  const challenge = createHash('sha256').update(verifier).digest('base64url')
+  const { verifier, challenge } = pkce()
   const authorizeUrl = new URL('https://praetorium.gg/api/auth/oauth2/authorize')
   for (const [key, value] of Object.entries({
     client_id: clientId,
@@ -422,17 +457,11 @@ it.each([false, true])('authorizes an MCP client with consent and resource-bound
   const loginUrl = signedOutAuthorize.headers.get('location')
   if (!loginUrl) throw new Error('Missing login redirect')
   expect(new URL(loginUrl, 'https://praetorium.gg').pathname).toBe('/sign-in')
-  const login = await auth.handler(
-    new Request('https://praetorium.gg/api/auth/sign-in/email', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Origin: 'https://praetorium.gg' },
-      body: JSON.stringify({
-        email,
-        password: 'password1234',
-        oauth_query: new URL(loginUrl, 'https://praetorium.gg').search.slice(1),
-      }),
-    }),
-  )
+  const login = await pagePost(auth, '/sign-in/email', {
+    email,
+    password: 'password1234',
+    oauth_query: new URL(loginUrl, 'https://praetorium.gg').search.slice(1),
+  })
   expect(login.status).toBe(200)
   expect(await login.json()).toMatchObject({ url: expect.stringContaining('/mcp-consent?') })
   const signedInCookie = login.headers.get('set-cookie')?.split(';')[0]
@@ -650,10 +679,7 @@ function productWithRosters(rosters: Map<string, number>) {
     productStats: async (ids: readonly string[]) => {
       if (ids.length > 100) throw new Error('Invalid product stats query')
       return new Map(
-        ids.map((id) => [
-          id,
-          { userId: id, rosterCount: rosters.get(id) ?? 0, battleCount: 0, sealedEventCount: 0, friendCount: 0, practiceOpponent: false },
-        ]),
+        ids.map((id) => [id, { userId: id, rosterCount: rosters.get(id) ?? 0, battleCount: 0, sealedEventCount: 0, friendCount: 0 }]),
       )
     },
   }
@@ -928,26 +954,11 @@ it('signs a linked sponsor into the existing player account with GitHub', async 
   const accounts = new AccountRepository(local.database)
   await accounts.replaceGithubSponsors([{ githubId: '9011', public: true }])
   const auth = authFor(githubEnvironment)
-  const start = await auth.handler(
-    new Request('https://praetorium.gg/api/auth/sign-in/social', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Origin: 'https://praetorium.gg' },
-      body: JSON.stringify({ provider: 'github', callbackURL: '/profile' }),
-    }),
-  )
+  const start = await pagePost(auth, '/sign-in/social', { provider: 'github', callbackURL: '/profile' })
   const { url } = (await start.json()) as { url: string }
   const state = new URL(url).searchParams.get('state')
   if (!state) throw new Error('Missing OAuth state')
-  vi.stubGlobal('fetch', async (input: string | URL | Request) => {
-    const requestUrl = new URL(input instanceof Request ? input.url : input)
-    if (requestUrl.pathname === '/login/oauth/access_token')
-      return Response.json({ access_token: 'github-test-token', token_type: 'bearer' })
-    if (requestUrl.pathname === '/user')
-      return Response.json({ id: 9011, login: 'sponsor', name: 'Sponsor', email: 'github-returning@example.com', avatar_url: null })
-    if (requestUrl.pathname === '/user/emails')
-      return Response.json([{ email: 'github-returning@example.com', primary: true, verified: true }])
-    throw new Error(`Unexpected OAuth request: ${requestUrl.origin}${requestUrl.pathname}`)
-  })
+  stubGithub({ id: 9011, login: 'sponsor', name: 'Sponsor', email: 'github-returning@example.com' })
   try {
     const callback = await auth.handler(
       new Request(`https://praetorium.gg/api/auth/callback/github?state=${encodeURIComponent(state)}&code=github-test-code`, {
@@ -955,10 +966,7 @@ it('signs a linked sponsor into the existing player account with GitHub', async 
       }),
     )
     expect(new URL(callback.headers.get('location') ?? '/', 'https://praetorium.gg').searchParams.get('error')).toBeNull()
-    const cookie = callback.headers
-      .getSetCookie()
-      .find((value) => value.includes('session_token='))
-      ?.split(';')[0]
+    const cookie = sessionCookie(callback)
     const signedIn = cookie ? await auth.api.getSession({ headers: new Headers({ cookie }) }) : null
     expect([callback.status, signedIn?.user.id, await accounts.githubSponsorship(userId)]).toEqual([302, userId, 'public'])
   } finally {
@@ -969,33 +977,11 @@ it('signs a linked sponsor into the existing player account with GitHub', async 
 it('signs the native shell in through a proof, and never the browser it opened', async () => {
   const events: AuthEvent[] = []
   const auth = authFor(githubEnvironment, [], events)
-  vi.stubGlobal('fetch', async (input: string | URL | Request) => {
-    const requestUrl = new URL(input instanceof Request ? input.url : input)
-    if (requestUrl.pathname === '/login/oauth/access_token')
-      return Response.json({ access_token: 'github-test-token', token_type: 'bearer' })
-    if (requestUrl.pathname === '/user')
-      return Response.json({ id: 9077, login: 'native', name: 'Native', email: 'native-state@example.com', avatar_url: null })
-    if (requestUrl.pathname === '/user/emails') return Response.json([{ email: 'native-state@example.com', primary: true, verified: true }])
-    throw new Error(`Unexpected OAuth request: ${requestUrl.origin}${requestUrl.pathname}`)
-  })
+  stubGithub({ id: 9077, login: 'native', name: 'Native', email: 'native-state@example.com' })
   try {
-    const verifier = randomBytes(32).toString('base64url')
-    const challenge = createHash('sha256').update(verifier).digest('base64url')
-    const post = (endpoint: string, body: unknown) =>
-      auth.handler(
-        new Request(`https://praetorium.gg/api/auth${endpoint}`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', origin: 'https://praetorium.gg' },
-          body: JSON.stringify(body),
-        }),
-      )
-    const sessionCookie = (response: Response) =>
-      response.headers
-        .getSetCookie()
-        .find((value) => value.includes('session_token='))
-        ?.split(';')[0]
+    const { verifier, challenge } = pkce()
     const signIn = async () => {
-      const started = await post('/native-auth-token/start', {
+      const started = await pagePost(auth, '/native-auth-token/start', {
         action: 'sign-in',
         bridge: 3,
         challenge,
@@ -1004,11 +990,9 @@ it('signs the native shell in through a proof, and never the browser it opened',
         requestSignUp: true,
       })
       const state = new URL(((await started.json()) as { url: string }).url).searchParams.get('state')!
-      const callback = await auth.handler(
-        new Request(`https://praetorium.gg/api/auth/callback/github?state=${encodeURIComponent(state)}&code=github-test-code`),
-      )
+      const callback = await githubReturns(auth, state)
       const landing = new URL(callback.headers.get('location')!)
-      const exchanged = await post('/native-auth-token/exchange', {
+      const exchanged = await pagePost(auth, '/native-auth-token/exchange', {
         ...Object.fromEntries(new URLSearchParams(landing.hash.slice(1))),
         verifier,
       })
@@ -1029,38 +1013,29 @@ it('signs the native shell in through a proof, and never the browser it opened',
 
 it('refuses native sign-in in the app it is switched off for, when it starts and when the WebView collects it', async () => {
   const auth = authFor({ ...githubEnvironment, NATIVE_SOCIAL_SIGN_IN_OFF: 'ios' })
-  vi.stubGlobal('fetch', async (input: string | URL | Request) => {
-    const requestUrl = new URL(input instanceof Request ? input.url : input)
-    if (requestUrl.pathname === '/login/oauth/access_token')
-      return Response.json({ access_token: 'github-test-token', token_type: 'bearer' })
-    if (requestUrl.pathname === '/user')
-      return Response.json({ id: 9079, login: 'switched', name: 'Switched', email: 'native-off@example.com', avatar_url: null })
-    if (requestUrl.pathname === '/user/emails') return Response.json([{ email: 'native-off@example.com', primary: true, verified: true }])
-    throw new Error(`Unexpected OAuth request: ${requestUrl.origin}${requestUrl.pathname}`)
-  })
+  stubGithub({ id: 9079, login: 'switched', name: 'Switched', email: 'native-off@example.com' })
   try {
-    const verifier = randomBytes(32).toString('base64url')
-    const challenge = createHash('sha256').update(verifier).digest('base64url')
+    const { verifier, challenge } = pkce()
     const iPhone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148'
     const android = 'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36'
-    const post = (endpoint: string, body: unknown, userAgent: string) =>
-      auth.handler(
-        new Request(`https://praetorium.gg/api/auth${endpoint}`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', origin: 'https://praetorium.gg', 'user-agent': userAgent },
-          body: JSON.stringify(body),
-        }),
-      )
     const start = { action: 'sign-in', bridge: 3, challenge, provider: 'github', next: '/rosters', requestSignUp: true }
-    const refusedStart = await post('/native-auth-token/start', start, iPhone)
-    const started = await post('/native-auth-token/start', start, android)
+    const refusedStart = await pagePost(auth, '/native-auth-token/start', start, { 'user-agent': iPhone })
+    const started = await pagePost(auth, '/native-auth-token/start', start, { 'user-agent': android })
     const state = new URL(((await started.json()) as { url: string }).url).searchParams.get('state')!
-    const callback = await auth.handler(
-      new Request(`https://praetorium.gg/api/auth/callback/github?state=${encodeURIComponent(state)}&code=github-test-code`),
-    )
+    const callback = await githubReturns(auth, state)
     const proof = Object.fromEntries(new URLSearchParams(new URL(callback.headers.get('location')!).hash.slice(1)))
-    const refusedExchange = await post('/native-auth-token/exchange', { ...proof, verifier }, `${iPhone} PraetoriumNative/1.5.1`)
-    const exchanged = await post('/native-auth-token/exchange', { ...proof, verifier }, `${android} PraetoriumNative/1.5.1`)
+    const refusedExchange = await pagePost(
+      auth,
+      '/native-auth-token/exchange',
+      { ...proof, verifier },
+      { 'user-agent': `${iPhone} PraetoriumNative/1.5.1` },
+    )
+    const exchanged = await pagePost(
+      auth,
+      '/native-auth-token/exchange',
+      { ...proof, verifier },
+      { 'user-agent': `${android} PraetoriumNative/1.5.1` },
+    )
     expect([refusedStart.status, started.status, refusedExchange.status, exchanged.status]).toEqual([403, 200, 400, 200])
   } finally {
     vi.unstubAllGlobals()
@@ -1096,19 +1071,9 @@ const verifiedNonce = async (auth: ReturnType<typeof authFor>, platform: NativeA
 it('signs the native shell in only through a start the app proves, and gives the browser nothing to collect', async () => {
   const events: AuthEvent[] = []
   const auth = authFor(githubEnvironment, [], events, undefined, fakeAttestation())
-  vi.stubGlobal('fetch', async (input: string | URL | Request) => {
-    const requestUrl = new URL(input instanceof Request ? input.url : input)
-    if (requestUrl.pathname === '/login/oauth/access_token')
-      return Response.json({ access_token: 'github-test-token', token_type: 'bearer' })
-    if (requestUrl.pathname === '/user')
-      return Response.json({ id: 9080, login: 'verified', name: 'Verified', email: 'native-verified@example.com', avatar_url: null })
-    if (requestUrl.pathname === '/user/emails')
-      return Response.json([{ email: 'native-verified@example.com', primary: true, verified: true }])
-    throw new Error(`Unexpected OAuth request: ${requestUrl.origin}${requestUrl.pathname}`)
-  })
+  stubGithub({ id: 9080, login: 'verified', name: 'Verified', email: 'native-verified@example.com' })
   try {
-    const verifier = randomBytes(32).toString('base64url')
-    const challenge = createHash('sha256').update(verifier).digest('base64url')
+    const { verifier, challenge } = pkce()
     const start = {
       platform: 'ios' as const,
       action: 'sign-in' as const,
@@ -1136,17 +1101,8 @@ it('signs the native shell in only through a start the app proves, and gives the
     const { url, id, token } = (await started.json()) as { url: string; id: string; token: string }
 
     const state = new URL(url).searchParams.get('state')!
-    const callback = await auth.handler(
-      new Request(`https://praetorium.gg/api/auth/callback/github?state=${encodeURIComponent(state)}&code=github-test-code`),
-    )
-    const exchange = (body: Record<string, string>) =>
-      auth.handler(
-        new Request('https://praetorium.gg/api/auth/native-auth-token/exchange', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', origin: 'https://praetorium.gg' },
-          body: JSON.stringify(body),
-        }),
-      )
+    const callback = await githubReturns(auth, state)
+    const exchange = (body: Record<string, string>) => pagePost(auth, '/native-auth-token/exchange', body)
     const returned = new URL(callback.headers.get('location')!)
     const code = returned.searchParams.get('code') ?? ''
     const wrongVerifier = await exchange({ id, token, verifier: randomBytes(32).toString('base64url'), code })
@@ -1155,10 +1111,7 @@ it('signs the native shell in only through a start the app proves, and gives the
     const withoutCode = await exchange({ id, token, verifier })
     const wrongCode = await exchange({ id, token, verifier, code: randomBytes(32).toString('base64url') })
     const exchanged = await exchange({ id, token, verifier, code })
-    const cookie = exchanged.headers
-      .getSetCookie()
-      .find((value) => value.includes('session_token='))
-      ?.split(';')[0]
+    const cookie = sessionCookie(exchanged)
     const shell = cookie ? await auth.api.getSession({ headers: new Headers({ cookie }) }) : null
     // The page spends the exchange after a sign-in, and may ask twice.
     for (const _attempt of [1, 2]) {
@@ -1411,9 +1364,7 @@ it.each<{ answers: string; token?: () => Response; user?: object; emails?: objec
       nonce: String(await verifiedNonce(auth, 'android')),
     })
     const state = new URL(((await started.json()) as { url: string }).url).searchParams.get('state')!
-    const callback = await auth.handler(
-      new Request(`https://praetorium.gg/api/auth/callback/github?state=${encodeURIComponent(state)}&code=github-test-code`),
-    )
+    const callback = await githubReturns(auth, state)
     const returned = new URL(callback.headers.get('location')!)
     expect([returned.pathname, returned.searchParams.get('error'), returned.searchParams.has('code')]).toEqual([
       '/native-auth/return',
@@ -1458,9 +1409,7 @@ it.each<{ after: string; id: number; token?: string; change?: (userId: string) =
     })
     const start = (await started.json()) as { url: string; id: string; token: string }
     const state = new URL(start.url).searchParams.get('state')!
-    const callback = await auth.handler(
-      new Request(`https://praetorium.gg/api/auth/callback/github?state=${encodeURIComponent(state)}&code=github-test-code`),
-    )
+    const callback = await githubReturns(auth, state)
     const code = new URL(callback.headers.get('location')!).searchParams.get('code')
     const [player] = await local.database.select({ id: user.id }).from(user).where(eq(user.email, email))
     await change?.(player!.id)
@@ -1509,32 +1458,15 @@ it('answers a native callback the browser repeats with the answer it already gav
   const asked = new Promise<void>((resolve) => (markAsked = resolve))
   const released = new Promise<void>((resolve) => (release = resolve))
   let redeemed = 0
-  vi.stubGlobal('fetch', async (input: string | URL | Request) => {
-    const requestUrl = new URL(input instanceof Request ? input.url : input)
-    if (requestUrl.pathname === '/login/oauth/access_token') {
-      redeemed += 1
-      if (redeemed > 1) throw new Error('The code was already redeemed')
-      markAsked()
-      await released
-      return Response.json({ access_token: 'github-test-token', token_type: 'bearer' })
-    }
-    if (requestUrl.pathname === '/user')
-      return Response.json({ id: 9078, login: 'repeat', name: 'Repeat', email: 'native-repeat@example.com', avatar_url: null })
-    if (requestUrl.pathname === '/user/emails')
-      return Response.json([{ email: 'native-repeat@example.com', primary: true, verified: true }])
-    throw new Error(`Unexpected OAuth request: ${requestUrl.origin}${requestUrl.pathname}`)
+  stubGithub({ id: 9078, login: 'repeat', name: 'Repeat', email: 'native-repeat@example.com' }, async () => {
+    redeemed += 1
+    if (redeemed > 1) throw new Error('The code was already redeemed')
+    markAsked()
+    await released
   })
   try {
     const verifier = randomBytes(32).toString('base64url')
-    const post = (endpoint: string, body: unknown) =>
-      auth.handler(
-        new Request(`https://praetorium.gg/api/auth${endpoint}`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', origin: 'https://praetorium.gg' },
-          body: JSON.stringify(body),
-        }),
-      )
-    const started = await post('/native-auth-token/start', {
+    const started = await pagePost(auth, '/native-auth-token/start', {
       action: 'sign-in',
       bridge: 3,
       challenge: createHash('sha256').update(verifier).digest('base64url'),
@@ -1553,14 +1485,11 @@ it('answers a native callback the browser repeats with the answer it already gav
     setTimeout(release, 600)
     const [first, overlapping] = await Promise.all([firstCall, overlappingCall])
     const repeated = await answer()
-    const exchanged = await post('/native-auth-token/exchange', {
+    const exchanged = await pagePost(auth, '/native-auth-token/exchange', {
       ...Object.fromEntries(new URLSearchParams(new URL(repeated, 'https://praetorium.gg').hash.slice(1))),
       verifier,
     })
-    const cookie = exchanged.headers
-      .getSetCookie()
-      .find((value) => value.includes('session_token='))
-      ?.split(';')[0]
+    const cookie = sessionCookie(exchanged)
     const shell = cookie ? await auth.api.getSession({ headers: new Headers({ cookie }) }) : null
     expect({
       overlapping,
@@ -1597,21 +1526,14 @@ it('signs the native shell in from an identity token a provider posts back', asy
     throw new Error(`Unexpected OAuth request: ${url.href}`)
   })
   try {
-    const verifier = randomBytes(32).toString('base64url')
-    const json = { 'content-type': 'application/json', origin: 'https://praetorium.gg' }
-    const started = await auth.handler(
-      new Request('https://praetorium.gg/api/auth/native-auth-token/start', {
-        method: 'POST',
-        headers: json,
-        body: JSON.stringify({
-          action: 'sign-in',
-          bridge: 3,
-          challenge: createHash('sha256').update(verifier).digest('base64url'),
-          provider: 'google',
-          next: '/rosters',
-        }),
-      }),
-    )
+    const { verifier, challenge } = pkce()
+    const started = await pagePost(auth, '/native-auth-token/start', {
+      action: 'sign-in',
+      bridge: 3,
+      challenge,
+      provider: 'google',
+      next: '/rosters',
+    })
     const state = new URL(((await started.json()) as { url: string }).url).searchParams.get('state')!
     // A provider that posts its answer, as Apple does, is sent on to the same address as a read.
     const posted = await auth.handler(
@@ -1623,17 +1545,8 @@ it('signs the native shell in from an identity token a provider posts back', asy
     )
     const callback = await auth.handler(new Request(posted.headers.get('location')!))
     const proof = Object.fromEntries(new URLSearchParams(new URL(callback.headers.get('location')!).hash.slice(1)))
-    const exchanged = await auth.handler(
-      new Request('https://praetorium.gg/api/auth/native-auth-token/exchange', {
-        method: 'POST',
-        headers: json,
-        body: JSON.stringify({ ...proof, verifier }),
-      }),
-    )
-    const cookie = exchanged.headers
-      .getSetCookie()
-      .find((value) => value.includes('session_token='))!
-      .split(';')[0]!
+    const exchanged = await pagePost(auth, '/native-auth-token/exchange', { ...proof, verifier })
+    const cookie = sessionCookie(exchanged)!
     expect((await auth.api.getSession({ headers: new Headers({ cookie }) }))?.user.email).toBe('native-google@example.test')
   } finally {
     vi.unstubAllGlobals()
@@ -1642,17 +1555,9 @@ it('signs the native shell in from an identity token a provider posts back', asy
 
 it('refuses a sign-in on the site whose callback lost its state cookie', async () => {
   const auth = authFor(githubEnvironment)
-  const start = await auth.handler(
-    new Request('https://praetorium.gg/api/auth/sign-in/social', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Origin: 'https://praetorium.gg' },
-      body: JSON.stringify({ provider: 'github', callbackURL: '/rosters', errorCallbackURL: '/rosters' }),
-    }),
-  )
+  const start = await pagePost(auth, '/sign-in/social', { provider: 'github', callbackURL: '/rosters', errorCallbackURL: '/rosters' })
   const state = new URL(((await start.json()) as { url: string }).url).searchParams.get('state')!
-  const callback = await auth.handler(
-    new Request(`https://praetorium.gg/api/auth/callback/github?state=${encodeURIComponent(state)}&code=github-test-code`),
-  )
+  const callback = await githubReturns(auth, state)
   expect(new URL(callback.headers.get('location')!, 'https://praetorium.gg').searchParams.get('error')).toBe('state_mismatch')
 })
 
@@ -1895,13 +1800,7 @@ it.each(['github', 'google'])('captures actual %s account creation once, then si
   })
   try {
     for (let visit = 0; visit < 2; visit++) {
-      const start = await auth.handler(
-        new Request('https://praetorium.gg/api/auth/sign-in/social', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Origin: 'https://praetorium.gg' },
-          body: JSON.stringify({ provider, callbackURL: '/rosters', requestSignUp: true }),
-        }),
-      )
+      const start = await pagePost(auth, '/sign-in/social', { provider, callbackURL: '/rosters', requestSignUp: true })
       const { url } = (await start.json()) as { url: string }
       const state = new URL(url).searchParams.get('state')!
       const callback = await auth.handler(

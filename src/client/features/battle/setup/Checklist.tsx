@@ -20,7 +20,6 @@ import { type DeployStep, deployStepText, isDeployStep, placedKey, placedSchema 
 import type { SetupItem } from './setupItems'
 import type { BattleSetup } from './useBattleSetup'
 
-/** One part of the battle: its answer once it is in, else what it brings, and the press that fills it in or changes it. */
 function Row({
   id,
   side,
@@ -38,17 +37,13 @@ function Row({
   children,
 }: {
   id: string
-  /** Whose side it is, for a part a wide screen keeps on that side's card. */
   side?: number
   title: string
   done: boolean
   next?: boolean
-  /** Done and out of the way under what is left: one line, struck through. */
   settled?: boolean
-  /** Ticks it off, or takes the tick back, for a part only the player knows is done. */
   onTick?: () => void
   value?: ReactNode
-  /** What was set on it, under its answer. */
   detail?: ReactNode
   brings?: ReactNode
   /** The word at the row's end; without `onPress` the row only reads. */
@@ -103,7 +98,6 @@ function Row({
       ) : null}
     </>
   )
-  // On a phone the row runs to the screen's edges, its ring and words on the gutter.
   const row = cn(
     'flex w-full min-w-0 items-center gap-3 bleed-px-2 py-2 text-left',
     settled ? 'min-h-11' : 'min-h-15',
@@ -151,7 +145,6 @@ function Row({
   )
 }
 
-/** What the battle plays by, on one line: already answered, so it is neither ticked nor as tall as a part to fill in. */
 function SettingRow({
   id,
   title,
@@ -196,7 +189,6 @@ function SettingRow({
   )
 }
 
-/** How a place's army is headed: yours and theirs in a duel, by its player or its place in any other. */
 function armyTitle(setup: BattleSetup, army: Army, side: Side) {
   if (army.isViewer) return 'Your army'
   if (!setup.view.settings.teamBattle && !setup.view.refereeing && setup.table.some((candidate) => candidate.isViewer)) return 'Their army'
@@ -277,7 +269,6 @@ function ItemRow({ setup, item, settled = false }: { setup: BattleSetup; item: S
           title="Their army"
           brings="Mission cards are dealt once both armies are in"
           action="Choose"
-          // Their army needs them first, so its press asks who they are.
           onPress={setup.readOnly ? undefined : () => setup.openDialog('opponent')}
         />
       )
@@ -299,7 +290,6 @@ function ItemRow({ setup, item, settled = false }: { setup: BattleSetup; item: S
         }
         // What opens holds more than the list, which a sealed one never changes.
         action={item.done ? 'Open' : 'Choose'}
-        // An army that is in opens everything about it; one still to come opens the lists it can be.
         onPress={
           setup.readOnly
             ? undefined
@@ -361,7 +351,6 @@ function ItemRow({ setup, item, settled = false }: { setup: BattleSetup; item: S
   )
 }
 
-/** The battle size as its row reads it: the one chosen, or the one the armies set. */
 function sizeName({ view }: BattleSetup) {
   const { limit } = view.settings
   if (limit === null) return 'Set by the armies'
@@ -370,7 +359,6 @@ function sizeName({ view }: BattleSetup) {
   return budget === null ? battleSizeOptionLabel({ name: battleSizeTitle(limit), limit }) : battleSizeLabel(limit, budget)
 }
 
-/** What the battle plays by, each already answered by its default and never something left to do. */
 function DefaultRows({ setup }: { setup: BattleSetup }) {
   const { view, table, openCount } = setup
   const { data: groups } = useQuery(battleGroupsQuery(view.token))
@@ -422,11 +410,7 @@ function DefaultRows({ setup }: { setup: BattleSetup }) {
   )
 }
 
-/**
- * The battle's setup as a to-do list. What is left comes first and what is in moves under it, struck through and still open
- * to change, so the next part is always at the top; what the battle plays by has a list of its own. A wide screen leaves
- * each side's players and armies to that side's card.
- */
+/** What is left comes first and what is in moves under it, so the next part is always at the top. */
 export function SetupChecklist({ setup }: { setup: BattleSetup }) {
   // A reader with no seat sees both sides' cards at every width, so the list holds only what the table shares.
   const items = setup.readOnly ? setup.items.filter((item) => item.side === undefined) : setup.items
@@ -455,7 +439,6 @@ export function SetupChecklist({ setup }: { setup: BattleSetup }) {
         </ul>
       ) : (
         <>
-          {/* One run of rows, so a part keeps its row as it moves down. */}
           <ul className="phone-bleed mt-1 border-t border-edge">
             {[
               ...items.filter((item) => !item.done).map((item) => <ItemRow key={item.id} setup={setup} item={item} />),
@@ -485,12 +468,10 @@ export function SetupChecklist({ setup }: { setup: BattleSetup }) {
   )
 }
 
-/** What a battle under way still misses, which it says plainly and lists until the last of it is in. */
 export function StillToSetUp({ setup }: { setup: BattleSetup }) {
   const { items, byHand } = setup
   const parts = items.filter((item) => item.kind !== 'missions')
   const missions = items.find((item) => item.kind === 'missions')
-  // The offer to deal says itself what it is for, so this counts what it lists.
   const missing = parts.length
   const armies = parts.filter((item) => item.side !== undefined)
   const deals = missions && !setup.readOnly
@@ -532,7 +513,6 @@ export function StillToSetUp({ setup }: { setup: BattleSetup }) {
           </ul>
         </div>
       ) : null}
-      {/* Playing no mission pack is a choice, so changing it is offered without asking for it. */}
       {byHand && setup.standing.missionPack === 'none' && setup.standing.maySetMissionPack && !setup.readOnly ? (
         <ul className="phone-bleed border-t border-edge">
           <Row id="pack" done title="Mission pack" value="None. Scored by hand" action="Change" onPress={() => setup.openDialog('pack')} />
@@ -550,7 +530,6 @@ function armyLabel(setup: BattleSetup, item: SetupItem) {
   return title.startsWith('Your') || title.startsWith('Their') ? title.toLowerCase() : title
 }
 
-/** What is still missing, on a phone's other tabs, and the way to the tab that lists it. */
 export function NotSetUpLine({ setup, onOpen }: { setup: BattleSetup; onOpen: () => void }) {
   if (setup.settingUp || !setup.left) return null
   return (

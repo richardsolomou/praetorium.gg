@@ -2,8 +2,8 @@ import { withTimeout } from '../abortSignals'
 import { isOffline } from './reads'
 
 /**
- * How long a read waits for the server when the device has no downloaded rules to answer with instead: a slow answer
- * still beats the error it would otherwise become, and a cold rules version takes seconds on a busy server.
+ * Used when the device has no downloaded rules to answer with, since a cold rules version takes seconds on a busy
+ * server.
  */
 export const SERVER_ONLY_TIMEOUT_MS = 30_000
 

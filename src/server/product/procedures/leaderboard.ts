@@ -3,14 +3,13 @@ import { z } from 'zod'
 import { HAND_POINTS, NEW_ACCOUNT_MS, ONE_SIDED_BATTLES, QUICK_CLIMB_RATING, SHORT_GAME_MS } from '../../../core/leaderboardCheck'
 import { battleImports, battleResults, ratingSteps } from '../../../db/schema'
 import { SenderError, t, type Context, procedure, readProcedure } from '../runtime'
-import { battleCards, nowMs, recheckAchievements, replayRatingsFrom, signalBattle, touchAdmin, touchPublic, validId } from '.'
+import { battleCards, recheckAchievements, replayRatingsFrom, signalBattle, touchAdmin, touchPublic, validId } from '.'
 
 const exclusionKind = z.enum(['battle', 'player'])
 type ExclusionKind = z.infer<typeof exclusionKind>
 
 export const exclusionKey = (kind: ExclusionKind, subjectId: string) => JSON.stringify([kind, subjectId])
 
-/** Whether an administrator keeps this battle, or one of the players seated in it, off the leaderboard. */
 export async function battleOffLeaderboard(ctx: Context, battleId: string, seated: readonly string[]) {
   const keys = [exclusionKey('battle', battleId), ...seated.map((id) => exclusionKey('player', id))]
   return (await ctx.db.leaderboardExclusions.key.filterAny(keys)).length > 0
@@ -19,8 +18,8 @@ export async function battleOffLeaderboard(ctx: Context, battleId: string, seate
 export const leaderboardExclusionsHeld = readProcedure({}, async (tx) => await tx.db.leaderboardExclusions.iter())
 
 /**
- * What is kept off the leaderboard changed: ratings replay from the first battle it touches, and its players' medals,
- * which count the battles the leaderboard does, are checked again.
+ * Ratings replay from the first battle it touches, and its players' medals, which count the battles the leaderboard does, are
+ * checked again.
  */
 async function rankedBattlesChanged(ctx: Context, kind: ExclusionKind, subjectId: string) {
   const battleIds = kind === 'battle' ? [subjectId] : (await ctx.db.battleUsers.userId.filter(subjectId)).map((seat) => seat.battleId)
@@ -50,7 +49,7 @@ export const keepOffLeaderboard = procedure({ kind: t.string(), subjectId: t.str
   const { kind, subjectId } = exclusionInput(input)
   const key = exclusionKey(kind, subjectId)
   if (await tx.db.leaderboardExclusions.key.find(key)) return
-  await tx.db.leaderboardExclusions.insert({ key, kind, subjectId, excludedBy: input.adminId, excludedAt: nowMs(tx) })
+  await tx.db.leaderboardExclusions.insert({ key, kind, subjectId, excludedBy: input.adminId, excludedAt: tx.now })
   await rankedBattlesChanged(tx, kind, subjectId)
 })
 
@@ -71,7 +70,7 @@ export const reviewLeaderboardBattle = procedure(
       battleId,
       reasons: [...new Set([...(known?.reasons ?? []), ...reasons])],
       reviewedBy: adminId,
-      reviewedAt: nowMs(tx),
+      reviewedAt: tx.now,
     }
     if (known) await tx.db.leaderboardReviews.battleId.update(row)
     else await tx.db.leaderboardReviews.insert(row)
@@ -83,15 +82,14 @@ export const dropLeaderboardReview = procedure({ battleId: t.string() }, async (
   if (await tx.db.leaderboardReviews.battleId.delete(battleId)) touchAdmin(tx)
 })
 
-/** Battles as a list reads them, by ID, skipping deleted ones. */
 export const battleCardsForOperator = readProcedure({ battleIds: t.array(t.string()) }, async (tx, { battleIds }) => {
   if (battleIds.length > 500) throw new SenderError('Too many battles')
   return await battleCards(tx, battleIds)
 })
 
 /**
- * What the leaderboard check judges. Every query starts from the battles that moved an overall rating, which are the
- * ones the leaderboard counts, and keeps only what could pass a threshold, so no log is read and few results are.
+ * Every query starts from the battles that moved an overall rating and keeps only what could pass a threshold, so no log is read
+ * and few results are.
  */
 export const leaderboardCheckFacts = readProcedure({}, async (tx) => {
   const [battles, pairRows, climbRows] = await Promise.all([

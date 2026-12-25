@@ -7,7 +7,7 @@ import type { RosterPick } from './roster'
 export type CombatMetric = 'meanDamage' | 'meanKills' | 'uncappedDamage' | 'uncappedKills' | 'wipe'
 export type RosterCombatSummary = Record<CombatPhase | 'combined', { result?: Pick<CombatResult, CombatMetric>; error?: string }>
 
-/** The units a roster fields in a comparison: each pick that is not attached to another, with its attached units. */
+/** Leaves out attached picks, which are fielded with the unit they joined. */
 export function rosterCombatIndices(picks: readonly RosterPick[]) {
   for (const [index, pick] of picks.entries()) {
     if (pick.attachedTo !== undefined && (!picks[pick.attachedTo] || picks[attachmentHost(picks, index)]!.attachedTo !== undefined))
@@ -16,7 +16,7 @@ export function rosterCombatIndices(picks: readonly RosterPick[]) {
   return picks.flatMap((pick, index) => (pick.attachedTo === undefined ? [index] : []))
 }
 
-/** One pairing's request under `adjustments`, default conditions unless given, with why each phase it cannot request is unavailable. */
+/** Default conditions unless given, and why each phase it cannot request is unavailable. */
 export function rosterCombatRequest(
   attacker: CombatantSnapshot | null,
   defender: CombatantSnapshot | null,
@@ -69,10 +69,7 @@ export function summarizeRosterCombat(answer: CombatAnswer, unavailable: Partial
   return { ranged: phase('ranged'), melee: phase('melee'), combined: phase('combined') }
 }
 
-/**
- * The calculated pairings with the largest result, or none while any of them is unfinished, since it might be larger.
- * A result without `metric` counts as nothing done.
- */
+/** None while any pairing is unfinished, since it might be larger; a result without `metric` counts as nothing done. */
 export function bestRosterMatches<Metric extends string = CombatMetric>(
   results: ({ result?: Readonly<Partial<Record<NoInfer<Metric>, number>>>; error?: string } | undefined)[],
   metric: Metric,

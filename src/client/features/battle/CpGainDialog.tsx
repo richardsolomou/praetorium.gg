@@ -12,7 +12,7 @@ import type { SendCommand } from './useCommand'
 /** Skipping a gain lasts the battle round it came in, or the rest of the battle for a player who doesn't mark losses. */
 export type CpGainSkip = 'round' | 'battle'
 
-/** Our own words for what a gain asks of its holder; the ability's rules text is never copied. */
+/** Our own wording: the ability's rules text is never copied. */
 const CONDITION_HINTS: Record<CpGainCondition, string> = {
   'on-battlefield': 'Available while this unit is on the battlefield.',
   warlord: 'Available while this unit is your Warlord.',
@@ -21,10 +21,8 @@ const CONDITION_HINTS: Record<CpGainCondition, string> = {
 const rollHint = ({ min, dice, bonus }: CpGainRoll) =>
   `Roll ${dice ? `${dice}D6` : 'a D6'} first: a ${min}+ gains the CP.${bonus ? ` Its rule says when to add ${bonus}.` : ''}`
 
-/** The dismissal key a side's typed CP gain is skipped under, kept with the battle's reminder dismissals. */
 export const cpGainDismissalKey = (side: number, ability: string) => `cp-gain|${side}|${ability}`
 
-/** Asks whether to take the 1 CP a unit's ability gains now that its moment has come, recorded as an `adjust-cp` naming it. */
 export function CpGainDialog({
   side,
   due,
@@ -37,7 +35,6 @@ export function CpGainDialog({
   side: Side
   due: DueCpGain
   moment: string
-  /** The side that gains the CP, named when the viewer plays more than one. */
   sideName?: string
   pending: boolean
   send: SendCommand

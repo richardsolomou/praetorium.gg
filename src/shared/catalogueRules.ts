@@ -1,6 +1,6 @@
-import { normalizeRuleReference, ruleReferenceKeys } from '../core/ruleReference'
+import { bracketedRuleReferences, normalizeRuleReference, ruleReferenceKeys } from '../core/ruleReference'
 import type { LoadedCatalogue } from './catalogueIndex'
-import { referencesIn } from './textFacts'
+import { withoutText } from '../core/sourceText'
 import { remember } from '../core/collections'
 import { keywordRecordKey } from '../core/datasheet'
 import type { TextFacts } from '../core/textFacts'
@@ -8,18 +8,34 @@ import { vsDefinitionsOf } from './vsDataBuild'
 
 type RuleSource = Pick<LoadedCatalogue, 'keywords' | 'vsRoster'>
 
-/** A rule the glossary names, and the VS Data army or Detachment rule record it is where only one has its name. */
+/** `vsDataId` is set only where one record has the name. */
 export type NamedRuleText = { name: string; description: string; vsDataId?: string }
 
 /**
- * The rules texts name, and the rules the VS Data records `records` reference (`references`): a caller passes a record
- * for a text whose words it does not hold, so the record names its rules instead.
+ * `records` are for a text whose words the caller does not hold, so its record names its rules
+ * (`references`) instead.
  */
 export function rulesReferencedIn(loaded: RuleSource, texts: readonly (string | null)[], records: readonly (TextFacts | undefined)[] = []) {
-  return rulesNamed(loaded, [...referencesIn(texts), ...records.flatMap((facts) => facts?.references ?? [])])
+  return rulesNamed(loaded, [
+    ...texts.flatMap((text) => (text ? referencedRuleNames(withoutText(text)) : [])),
+    ...records.flatMap((facts) => facts?.references ?? []),
+  ])
 }
 
-/** A rule a glossary can name, in the order it was found, with the VS Data record it is where only one has its name. */
+/** In bold, between carets, or in brackets. */
+function referencedRuleNames(text: string): string[] {
+  return [
+    ...[...text.matchAll(/\*\*(.*?)\*\*|\^\^(.*?)\^\^/g)].flatMap((match) => {
+      const name = (match[1] ?? match[2] ?? '').replaceAll(/\*\*|\^\^/g, '')
+      return name ? [name] : []
+    }),
+    ...bracketedRuleReferences(text).filter((name): name is string => Boolean(name)),
+  ]
+}
+
+/**
+ * `order` is the order it was found in, and `vsDataId` is set only where one record has the name.
+ */
 type NamedRule = { name: string; order: number; vsDataId?: string }
 type RuleNameIndex = {
   byName: Map<string, NamedRule[]>
@@ -29,10 +45,8 @@ type RuleNameIndex = {
 const ruleNameIndexCache = new WeakMap<RuleSource, RuleNameIndex>()
 
 /**
- * The VS Data core or weapon keyword a name is (`keywordRecordKey`), as `Anti-FLY 3+` and `Scouts 6"` are Anti and
- * Scouts, among the rules version's keywords, or null. Only their names reach the catalogue, so a record is known by the
- * slug of its name, whatever its kind. A name that stars its value or qualifies it in brackets is the keyword it
- * qualifies, as `Feel No Pain 4+*` is Feel No Pain and `Conversion (Thunderkyn)` is Conversion.
+ * `Anti-FLY 3+` is Anti, `Feel No Pain 4+*` Feel No Pain and `Conversion (Thunderkyn)` Conversion;
+ * only the keywords' names reach the catalogue, so a record is known by the slug of its name.
  */
 function keywordOf(loaded: Pick<RuleSource, 'keywords'>) {
   const slugs = new Set((loaded.keywords ?? []).map((name) => keywordRecordKey(name, () => true)?.replace(/^[^:]*:/, '')).filter(Boolean))
@@ -48,15 +62,11 @@ function keywordOf(loaded: Pick<RuleSource, 'keywords'>) {
     )
 }
 
-/** A rule name's key (`normalizeRuleReference`) with its apostrophes plain, as VS Data writes `Nurgle’s Gift (Aura)`. */
+/** Apostrophes are made plain, as VS Data writes `Nurgle’s Gift (Aura)`. */
 const ruleKey = (name: string) => normalizeRuleReference(plainApostrophes(name))
 const plainApostrophes = (name: string) => name.replaceAll(/[‘’]/g, "'")
 
-/**
- * The army and Detachment rule records of the rules version's VS Data release, by name: each army rule its factions
- * list, each rule its Detachments list, and each `shared.*` rule it gives several factions' units. A name several
- * records hold, as two factions' rules may share one, stands for none of them.
- */
+/** A name several records hold, as two factions' rules may share one, stands for none of them. */
 function vsRuleRecords(loaded: RuleSource) {
   const definitions = vsDefinitionsOf(loaded)
   const links = loaded.vsRoster?.abilities
@@ -79,9 +89,8 @@ function vsRuleRecords(loaded: RuleSource) {
 }
 
 /**
- * Every rule a glossary can name: VS Data's weapon and core abilities and its army and Detachment rule records, whose
- * summaries say what they do, each by its name alone with no words to carry. `plainOf` finds the rules named a keyword
- * itself, with no value, by the record it is.
+ * By name alone, with no words to carry; `plainOf` finds the rules named a keyword itself, with no
+ * value.
  */
 function ruleNameIndex(loaded: RuleSource): RuleNameIndex {
   return remember(ruleNameIndexCache, loaded, () => {
@@ -95,7 +104,7 @@ function ruleNameIndex(loaded: RuleSource): RuleNameIndex {
       order: order++,
       ...(vsDataId ? { vsDataId } : {}),
     })
-    // A keyword goes by VS Data's name for it, as `Anti-` is Anti.
+    // `Anti-` is Anti.
     for (const name of loaded.keywords ?? []) {
       const plain = name.replace(/-$/, '')
       const key = ruleKey(plain)
@@ -103,7 +112,7 @@ function ruleNameIndex(loaded: RuleSource): RuleNameIndex {
       const keyword = keywordFor(name)
       if (keyword) plainOf.set(keyword, index.get(key)!)
     }
-    // A name several records hold names none: with no words of its own either, it has nothing to show, so it stays out.
+    // A name several records hold has no words of its own to show either, so it stays out.
     for (const [key, { name, ids }] of records) {
       if (ids.size !== 1) continue
       const vsDataId = [...ids][0]!
@@ -116,8 +125,8 @@ function ruleNameIndex(loaded: RuleSource): RuleNameIndex {
 }
 
 /**
- * The rules `names` name: by name, and a name none matches by the plain rule of the VS Data core or weapon keyword it
- * is, as `Feel No Pain X+` is Feel No Pain, never a valued rule of it. A rule whose copies word it differently is none.
+ * A name none matches falls to the plain rule of the keyword it is, as `Feel No Pain X+`, never a
+ * valued one.
  */
 export function rulesNamed(loaded: RuleSource, names: readonly string[]): NamedRuleText[] {
   const { byName, plainOf, keywordFor } = ruleNameIndex(loaded)
@@ -131,9 +140,8 @@ export function rulesNamed(loaded: RuleSource, names: readonly string[]): NamedR
 }
 
 /**
- * The plain rule of each VS Data core or weapon keyword `names` are, as a `Damaged: 1-6 Wounds Remaining` row is Damaged
- * and a `Feel No Pain 5+*` row Feel No Pain: for ability rows with no words, whose VS Data record need not reference the
- * keyword the row itself is.
+ * For ability rows with no words, whose VS Data record need not reference the keyword the row
+ * itself is, as `Damaged: 1-6 Wounds Remaining`.
  */
 export function keywordRulesNamed(loaded: RuleSource, names: readonly string[]): NamedRuleText[] {
   const { plainOf, keywordFor } = ruleNameIndex(loaded)
@@ -147,7 +155,7 @@ export function keywordRulesNamed(loaded: RuleSource, names: readonly string[]):
   )
 }
 
-/** Matched rules in index order, none with words of its own. */
+/** In index order. */
 const namedTexts = (matched: ReadonlySet<NamedRule>): NamedRuleText[] =>
   [...matched]
     .toSorted((left, right) => left.order - right.order)

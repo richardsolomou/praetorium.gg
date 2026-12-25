@@ -1,5 +1,5 @@
 import { expect, test } from './test'
-import { currentTotp, retryUntilVisible, signUp } from './account'
+import { enableAuthenticator, retryUntilVisible, signUp } from './account'
 import { capture, docsScreenshots } from './docsScreenshots'
 
 docsScreenshots()
@@ -21,14 +21,7 @@ test('account and app screenshots', async ({ page, request }) => {
   await setup.getByRole('button', { name: 'Continue' }).click()
   const uri = await setup.locator('code').textContent()
   if (!uri) throw new Error('The authenticator URI was not rendered.')
-  // Verifying replaces the session; holding the response keeps the old session's revocation from reading as a sign-out.
-  await page.route('**/api/auth/two-factor/verify-totp', async (route) => {
-    const response = await request.fetch(route.request(), { headers: await route.request().allHeaders() })
-    await new Promise((resolve) => setTimeout(resolve, 2_000))
-    await route.fulfill({ response })
-  })
-  await setup.getByLabel('Authenticator code').fill(currentTotp(uri))
-  await setup.getByRole('button', { name: 'Verify and enable' }).click()
+  await enableAuthenticator(page, request, uri)
   const copy = setup.getByRole('button', { name: 'Copy recovery codes' })
   await expect(copy).toBeVisible()
   await capture('account-recovery-codes', setup, copy)

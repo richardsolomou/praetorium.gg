@@ -5,16 +5,9 @@ import { PlayerAvatar } from '../../components/PlayerAvatar'
 import { SectionHeading } from '../../components/SectionHeading'
 import { nameColour } from '../../playerName'
 
-/** How much of the leaderboard a visitor needs to see that people here are winning and losing. */
 const TOP = 5
 
-/**
- * The head of the leaderboard, for somebody deciding whether anybody plays here.
- *
- * The same `standings` rows the leaderboard ranks, cut short rather than re-ranked,
- * with the rating the order comes from and the wins behind it. Absent until somebody
- * is ranked, because an empty table is the opposite of the point.
- */
+/** Absent until somebody is ranked. */
 export function HomeLeaders({ rows }: { rows: readonly Standing[] }) {
   if (!rows.length) return null
   return (

@@ -8,10 +8,8 @@ import { holdPress } from './holdRepeat'
 import { useMediaQuery } from '../useMediaQuery'
 
 /**
- * Minus, the number, plus, each held to repeat; given choices, the number also picks a count directly.
- *
- * A disabled button fires no hover or tap, so why More is disabled is said next to it, placed so that reaching the cap
- * moves neither the stepper nor what sits around it.
+ * A disabled button fires no hover or tap, so why More is disabled is written next to it, placed so reaching the cap
+ * moves nothing.
  */
 export function Stepper({
   label,
@@ -34,19 +32,16 @@ export function Stepper({
   loading?: boolean
   onAdd?: () => void
   onRemove?: () => void
-  /** Why More is disabled, shown while it is: the cap and what sets it. */
+  /** Why More is disabled: the cap and what sets it. */
   blocked?: string | null
-  /**
-   * Says the reason before the stepper, taking width from the flexible text it ends a row after, rather than hanging
-   * it under the stepper, for rows packed too tightly to leave room below.
-   */
+  /** Says the reason before the stepper instead of under it, for rows packed too tightly to leave room below. */
   reasonBeside?: boolean
   choices?: readonly number[]
   onChoose?: (count: number) => void
   format?: (count: number) => string
   /** 44px targets, for a stepper pressed one-handed at the table. */
   touch?: boolean
-  /** Room for a value of four letters, such as "None", which a phone's native picker would clip. */
+  /** Room for a four-letter value such as "None", which a phone's native picker would clip. */
   wide?: boolean
 }) {
   const reasonId = useId()
@@ -114,7 +109,7 @@ export function Stepper({
   )
 }
 
-/** Below, it hangs under its positioned counter, right-aligned to More, taking no space, so its row needs room under it. */
+/** Hangs under its positioned counter, taking no space, so its row needs room under it. */
 export function BlockedReason({ id, beside = false, children }: { id: string; beside?: boolean; children: string }) {
   return (
     <span
@@ -137,7 +132,6 @@ export function CountButton({
   label: string
   decrease?: boolean
   touch?: boolean
-  /** Holding the button keeps stepping until it is released or the step runs out. */
   repeat?: boolean
   onClick?: () => void
   describedBy?: string
@@ -158,7 +152,7 @@ export function CountButton({
         return true
       })
   }
-  // Neutral either way: the sign says which way it steps, and colour stays for what a count means.
+  // Neutral either way, since colour is kept for what a count means.
   const color = 'text-bone hover:bg-raised'
   return (
     <Button

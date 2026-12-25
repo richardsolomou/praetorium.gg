@@ -1,14 +1,10 @@
-/** Why a worker gave no answer: it threw, sent one that could not be read, or stayed silent past its deadline. */
 export class WorkerFailure extends Error {
   constructor(readonly reason: 'error' | 'unreadable' | 'timeout') {
     super(`The worker gave no answer (${reason}).`)
   }
 }
 
-/**
- * Posts `message` and settles with the worker's next answer, rejecting with a `WorkerFailure`, or with `signal`'s
- * reason once it aborts. The worker's handlers are cleared when it settles, so it can be asked again.
- */
+/** The worker's handlers are cleared when it settles, so it can be asked again. */
 export function workerAnswer<T>(
   worker: Worker,
   message: unknown,

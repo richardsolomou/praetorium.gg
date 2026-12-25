@@ -10,7 +10,6 @@ import { Problem } from '../../components/Problem'
 import { SettingRow } from '../../components/SettingRow'
 import { keptOffText } from './AdminBattleRow'
 
-/** Whether a player's battles count for the leaderboard, with the button that changes it. */
 export function AdminPlayerRanking({
   player,
   keptOff,

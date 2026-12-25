@@ -19,7 +19,7 @@ export const removeAbilityReminder = createServerFn({ method: 'POST' })
   .validator(removeAbilityReminderSchema)
   .handler(({ data }) => signedInAction(productActions.removeAbilityReminder, data))
 
-/** What each unit of a roster holds for alerts; a complete roster is too large for a query string, so this read uses POST. */
+/** A complete roster is too large for a query string, so this read uses POST. */
 export const reminderAbilities = createServerFn({ method: 'POST' })
   .validator(reminderAbilitiesSchema)
   .handler(({ data }) =>

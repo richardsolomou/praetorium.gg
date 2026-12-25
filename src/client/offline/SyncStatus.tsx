@@ -13,6 +13,7 @@ import { localWorkQuery } from './reads'
 import { LOCAL_SAVE_FAILED_EVENT, LOCAL_STATE_EVENT } from './localStorage'
 import { saveRoster } from '../functions'
 import type { LocalRoster } from './localRuntime'
+import type { LocalOperation } from '../../contracts/localState'
 import { acknowledgedSince, discardLocalResource } from './syncEngine'
 import { invalidateSyncedQueries } from '../productSignals'
 import { downloadFile } from '../downloadFile'
@@ -21,7 +22,7 @@ import { countLabel } from '../text'
 import { forgetFrozenScreens } from '../features/shell/frozenScreen'
 import { useScreenHydrated } from '../features/shell/ScreenHydration'
 
-/** Opens the sync dialog; a `'sign-out'` detail asks before signing out with local changes. */
+/** A `'sign-out'` detail asks before signing out with local changes. */
 export const OPEN_SYNC_EVENT = 'praetorium-open-sync'
 
 export function SyncStatus() {
@@ -33,8 +34,8 @@ export function SyncStatus() {
   const [problem, setProblem] = useState<string | null>(null)
   const [open, setOpen] = useState(false)
   const screenHydrated = useScreenHydrated()
-  // Battle filters read the same work, so an answer this early could reach that screen before it hydrates. A dialog opened
-  // by then still lists the work rather than call it synced.
+  // Waits for hydration because battle filters read the same work; a dialog opened by then still lists it rather than
+  // calling it synced.
   const { data: state } = useQuery({ ...localWorkQuery(), enabled: Boolean(me) && (screenHydrated || open) })
   const [discard, setDiscard] = useState<string | null>(null)
   const [discardProblem, setDiscardProblem] = useState<string | null>(null)
@@ -237,42 +238,17 @@ export function SyncStatus() {
             ) : null}
             {problem || syncFeedback ? <output className="block text-sm text-dim">{problem || syncFeedback}</output> : null}
             {!operations.length ? <p className="text-sm text-dim">All changes have synced.</p> : null}
-            {groups.map((resource) => {
-              const group = operations.filter((operation) => operation.resource === resource)
-              const failed = group.find((operation) => operation.status !== 'pending')
-              const document = state?.documents[resource]?.data as { name?: string; battle?: { token: string } } | null
-              const title =
-                document?.name ||
-                (resource.startsWith('battle:')
-                  ? 'Battle'
-                  : resource.startsWith('sealed-event:')
-                    ? 'Tournament'
-                    : resource.startsWith('query:')
-                      ? 'Preferences'
-                      : 'Saved action')
-              return (
-                <div key={resource} className="space-y-2 border border-edge p-3">
-                  <p className="text-sm font-semibold">
-                    {title} · {failed ? 'Needs review' : 'Waiting to sync'}
-                  </p>
-                  <p className="text-sm text-dim">
-                    {failed?.message || `${countLabel(group.length, 'saved action')} waiting for a connection.`}
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    {failed && resource.startsWith('roster:') && document ? (
-                      <Button size="sm" variant="outline" disabled={busy} onClick={() => void keepCopy(resource)}>
-                        Keep as a new roster
-                      </Button>
-                    ) : null}
-                    {failed ? (
-                      <Button size="sm" variant="outline" onClick={() => setDiscard(resource)}>
-                        Use server version
-                      </Button>
-                    ) : null}
-                  </div>
-                </div>
-              )
-            })}
+            {groups.map((resource) => (
+              <SavedChange
+                key={resource}
+                resource={resource}
+                operations={operations.filter((operation) => operation.resource === resource)}
+                document={state?.documents[resource]?.data as { name?: string } | null | undefined}
+                busy={busy}
+                onKeepCopy={() => void keepCopy(resource)}
+                onDiscard={() => setDiscard(resource)}
+              />
+            ))}
             {operations.length ? (
               <div className="flex flex-wrap gap-2">
                 <Button
@@ -320,5 +296,46 @@ export function SyncStatus() {
         {online ? null : <p className="text-sm text-dim">Reconnect to discard: the server’s version has to load first.</p>}
       </ConfirmDialog>
     </>
+  )
+}
+
+const RESOURCE_TITLES = { 'battle:': 'Battle', 'sealed-event:': 'Tournament', 'query:': 'Preferences' }
+
+function SavedChange({
+  resource,
+  operations,
+  document,
+  busy,
+  onKeepCopy,
+  onDiscard,
+}: {
+  resource: string
+  operations: readonly LocalOperation[]
+  document: { name?: string } | null | undefined
+  busy: boolean
+  onKeepCopy: () => void
+  onDiscard: () => void
+}) {
+  const failed = operations.find((operation) => operation.status !== 'pending')
+  const title = document?.name || (Object.entries(RESOURCE_TITLES).find(([prefix]) => resource.startsWith(prefix))?.[1] ?? 'Saved action')
+  return (
+    <div className="space-y-2 border border-edge p-3">
+      <p className="text-sm font-semibold">
+        {title} · {failed ? 'Needs review' : 'Waiting to sync'}
+      </p>
+      <p className="text-sm text-dim">{failed?.message || `${countLabel(operations.length, 'saved action')} waiting for a connection.`}</p>
+      <div className="flex flex-wrap gap-2">
+        {failed && resource.startsWith('roster:') && document ? (
+          <Button size="sm" variant="outline" disabled={busy} onClick={onKeepCopy}>
+            Keep as a new roster
+          </Button>
+        ) : null}
+        {failed ? (
+          <Button size="sm" variant="outline" onClick={onDiscard}>
+            Use server version
+          </Button>
+        ) : null}
+      </div>
+    </div>
   )
 }

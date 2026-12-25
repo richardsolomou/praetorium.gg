@@ -8,7 +8,7 @@ function checkTarget(host: string, webService: string) {
   if (!/^[a-z][a-z0-9-]+$/.test(webService)) throw new Error('Invalid production web service')
 }
 
-/** The remote script's output, with any failure, so writes made before it are still reported. */
+/** Returns the output beside any failure, so writes made before it are still reported. */
 function runOverSsh(host: string, webService: string, script: string) {
   return new Promise<{ stdout: string; failure: string | null }>((resolve) => {
     const child = execFile(
@@ -24,7 +24,6 @@ function runOverSsh(host: string, webService: string, script: string) {
   })
 }
 
-/** Reads every saved roster in the production web container, through its own `DATABASE_URL`. */
 export const productionRosterReader = String.raw`
 const env = process.env;
 const sql = require('postgres').default(env.DATABASE_URL, { max: 1, onnotice: false });
@@ -44,7 +43,6 @@ const sql = require('postgres').default(env.DATABASE_URL, { max: 1, onnotice: fa
 })().catch(error => { console.error(error.message); process.exitCode = 1; }).finally(() => sql.end({ timeout: 5 }));
 `
 
-/** Runs `program` with Node in the production web container, given `input` on stdin. */
 function inProductionWebContainer(program: string, input: string) {
   return `
 import base64, json, subprocess, sys
@@ -70,11 +68,8 @@ export async function fetchProductionRostersOverSsh(host: string, webService: st
 }
 
 /**
- * Runs inside the production web container on its own `DATABASE_URL`. Each roster is re-read and rewritten only while it
- * still holds the version just read and is unlocked, so an edit made since the snapshot, or racing this write, wins and
- * the roster is skipped. The write keeps every other field and stores one millisecond later, as a save would, so data
- * updates since the player last saved still reach the list. A roster already holding the rewrite reports itself current,
- * so a rerun is harmless.
+ * Writes a roster only while it is unlocked and still at the version just read, so a player's own edit wins. The save time moves
+ * by one millisecond, so data updates since the player last saved still reach the list; a rerun is harmless.
  */
 export const normalisedRosterWriter = String.raw`
 const fs = require('node:fs');

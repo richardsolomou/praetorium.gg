@@ -29,7 +29,7 @@ import {
   DialogTitle,
 } from '../../components/Dialog'
 import { SettingRow } from '../../components/SettingRow'
-import { PageState } from '../../components/PageState'
+import { LoadFailed } from '../../components/LoadFailed'
 import { Problem } from '../../components/Problem'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { useCopyText } from '../../useCopyText'
@@ -79,15 +79,10 @@ export function AccountSecurity({ me, preferences }: { me: AccountIdentity; pref
   if (methodsResult.isError) {
     return (
       <div className="grid gap-6">
-        <PageState
-          headingLevel={2}
+        <LoadFailed
           title="Could not load sign-in methods"
           explanation="Your security settings could not be loaded. Try again."
-          action={
-            <Button variant="outline" onClick={() => void methodsResult.refetch()} disabled={methodsResult.isFetching}>
-              Try again
-            </Button>
-          }
+          result={methodsResult}
         />
         {preferences}
       </div>
@@ -409,10 +404,15 @@ function DeleteAccountForm({ hasPassword }: { hasPassword: boolean }) {
   })
 
   return (
-    <form
-      className="contents"
-      onSubmit={async (event) => {
-        event.preventDefault()
+    <AccountForm
+      destructive
+      error={error}
+      busy={busy}
+      blocked={!confirmed || (hasPassword && !password)}
+      cancel="Keep account"
+      submit="Permanently delete account"
+      submitting="Deleting…"
+      onSubmit={async () => {
         const result = await run(() => authClient.deleteUser(hasPassword ? { password } : {}))
         if (result.error) {
           posthog.captureException(result.error, { operation: 'account_delete' })
@@ -423,44 +423,31 @@ function DeleteAccountForm({ hasPassword }: { hasPassword: boolean }) {
         window.location.assign('/')
       }}
     >
-      <DialogBody>
-        {hasPassword ? (
-          <PasswordField
-            id="delete-account-password"
-            label="Confirm your password"
-            value={password}
-            onChange={setPassword}
-            autoComplete="current-password"
-          />
-        ) : (
-          <p className="text-sm text-dim">Your recent Apple, Google, Discord or GitHub sign-in confirms this request.</p>
-        )}
-        <label className="flex items-start gap-3 text-sm text-dim">
-          <input
-            type="checkbox"
-            className="mt-0.5 size-4 accent-destructive"
-            checked={confirmed}
-            onChange={(event) => setConfirmed(event.target.checked)}
-          />
-          <span>I understand that my account and its battles cannot be recovered.</span>
-        </label>
-        {error ? <Problem>{error}</Problem> : null}
-      </DialogBody>
-      <DialogFooter>
-        <DialogClose render={<Button variant="outline" />}>Keep account</DialogClose>
-        <Button type="submit" variant="destructive" disabled={busy || !confirmed || (hasPassword && !password)}>
-          {busy ? 'Deleting…' : 'Permanently delete account'}
-        </Button>
-      </DialogFooter>
-    </form>
+      {hasPassword ? (
+        <PasswordField
+          id="delete-account-password"
+          label="Confirm your password"
+          value={password}
+          onChange={setPassword}
+          autoComplete="current-password"
+        />
+      ) : (
+        <p className="text-sm text-dim">Your recent Apple, Google, Discord or GitHub sign-in confirms this request.</p>
+      )}
+      <label className="flex items-start gap-3 text-sm text-dim">
+        <input
+          type="checkbox"
+          className="mt-0.5 size-4 accent-destructive"
+          checked={confirmed}
+          onChange={(event) => setConfirmed(event.target.checked)}
+        />
+        <span>I understand that my account and its battles cannot be recovered.</span>
+      </label>
+    </AccountForm>
   )
 }
 
-/**
- * When an app last reached Praetorium for this player, in the reader's own terms
- * once the page is live. Apps connected before uses were recorded read as not used
- * until their next call.
- */
+/** Apps connected before uses were recorded read as not used until their next call. */
 function LastUsed({ at }: { at: Date | null }) {
   const hydrated = useHydrated()
   const { date } = useDateFormatting()
@@ -479,7 +466,6 @@ function MethodRow({
   name: string
   linked: boolean
   available: boolean
-  /** Why an action beside the row is unavailable. */
   note?: string
   action: ReactNode
 }) {
@@ -517,16 +503,62 @@ function AccountDialog({
   )
 }
 
+function AccountForm({
+  onSubmit,
+  error,
+  busy,
+  blocked,
+  cancel = 'Cancel',
+  submit,
+  submitting,
+  destructive = false,
+  children,
+}: {
+  onSubmit: () => Promise<void>
+  error: string | undefined
+  busy: boolean
+  blocked: boolean
+  cancel?: string
+  submit: string
+  submitting: string
+  destructive?: boolean
+  children: ReactNode
+}) {
+  return (
+    <form
+      className="contents"
+      onSubmit={(event) => {
+        event.preventDefault()
+        void onSubmit()
+      }}
+    >
+      <DialogBody>
+        {children}
+        {error ? <Problem>{error}</Problem> : null}
+      </DialogBody>
+      <DialogFooter>
+        <DialogClose render={<Button variant="outline" />}>{cancel}</DialogClose>
+        <Button type="submit" variant={destructive ? 'destructive' : 'default'} disabled={busy || blocked}>
+          {busy ? submitting : submit}
+        </Button>
+      </DialogFooter>
+    </form>
+  )
+}
+
 function CreatePasswordForm({ onDone }: { onDone: () => void | Promise<void> }) {
   const [password, setPassword] = useState('')
   const { busy, error, run } = useAuthAction({
     failureMessage: () => `The password was not created. Use at least ${PASSWORD_MIN_LENGTH} characters and try again.`,
   })
   return (
-    <form
-      className="contents"
-      onSubmit={async (event) => {
-        event.preventDefault()
+    <AccountForm
+      error={error}
+      busy={busy}
+      blocked={password.length < PASSWORD_MIN_LENGTH}
+      submit="Create password"
+      submitting="Creating…"
+      onSubmit={async () => {
         await run(async () => {
           await setOwnPassword({ data: { password } })
           await onDone()
@@ -534,24 +566,15 @@ function CreatePasswordForm({ onDone }: { onDone: () => void | Promise<void> }) 
         })
       }}
     >
-      <DialogBody>
-        <PasswordField
-          id="create-password"
-          label="New password"
-          value={password}
-          onChange={setPassword}
-          minLength={PASSWORD_MIN_LENGTH}
-          autoComplete="new-password"
-        />
-        {error ? <Problem>{error}</Problem> : null}
-      </DialogBody>
-      <DialogFooter>
-        <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
-        <Button type="submit" disabled={busy || password.length < PASSWORD_MIN_LENGTH}>
-          {busy ? 'Creating…' : 'Create password'}
-        </Button>
-      </DialogFooter>
-    </form>
+      <PasswordField
+        id="create-password"
+        label="New password"
+        value={password}
+        onChange={setPassword}
+        minLength={PASSWORD_MIN_LENGTH}
+        autoComplete="new-password"
+      />
+    </AccountForm>
   )
 }
 
@@ -562,42 +585,36 @@ function ChangePasswordForm({ onDone }: { onDone: () => void }) {
     failureMessage: () => `The password was not changed. Check the current password and use at least ${PASSWORD_MIN_LENGTH} characters.`,
   })
   return (
-    <form
-      className="contents"
-      onSubmit={async (event) => {
-        event.preventDefault()
+    <AccountForm
+      error={error}
+      busy={busy}
+      blocked={newPassword.length < PASSWORD_MIN_LENGTH}
+      submit="Change password"
+      submitting="Changing…"
+      onSubmit={async () => {
         const result = await run(() => authClient.changePassword({ currentPassword, newPassword, revokeOtherSessions: true }))
         if (result.error) return
         posthog.capture('password_changed')
         onDone()
       }}
     >
-      <DialogBody>
-        <p className="text-sm text-dim">Changing your password signs out every other device.</p>
-        <PasswordField
-          id="current-password"
-          label="Current password"
-          value={currentPassword}
-          onChange={setCurrentPassword}
-          autoComplete="current-password"
-        />
-        <PasswordField
-          id="new-password"
-          label="New password"
-          value={newPassword}
-          onChange={setNewPassword}
-          minLength={PASSWORD_MIN_LENGTH}
-          autoComplete="new-password"
-        />
-        {error ? <Problem>{error}</Problem> : null}
-      </DialogBody>
-      <DialogFooter>
-        <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
-        <Button type="submit" disabled={busy || newPassword.length < PASSWORD_MIN_LENGTH}>
-          {busy ? 'Changing…' : 'Change password'}
-        </Button>
-      </DialogFooter>
-    </form>
+      <p className="text-sm text-dim">Changing your password signs out every other device.</p>
+      <PasswordField
+        id="current-password"
+        label="Current password"
+        value={currentPassword}
+        onChange={setCurrentPassword}
+        autoComplete="current-password"
+      />
+      <PasswordField
+        id="new-password"
+        label="New password"
+        value={newPassword}
+        onChange={setNewPassword}
+        minLength={PASSWORD_MIN_LENGTH}
+        autoComplete="new-password"
+      />
+    </AccountForm>
   )
 }
 
@@ -711,10 +728,13 @@ function TwoFactorSetupForm({ onDone }: { onDone: () => void | Promise<void> }) 
 
   if (!totpURI) {
     return (
-      <form
-        className="contents"
-        onSubmit={async (event) => {
-          event.preventDefault()
+      <AccountForm
+        error={start.error}
+        busy={start.busy}
+        blocked={!password}
+        submit="Continue"
+        submitting="Starting…"
+        onSubmit={async () => {
           await start.run(async () => {
             const result = await authClient.twoFactor.enable({ password, method: 'totp' })
             if (result.error || !result.data || result.data.method !== 'totp') return { error: result.error ?? result }
@@ -725,67 +745,52 @@ function TwoFactorSetupForm({ onDone }: { onDone: () => void | Promise<void> }) 
           })
         }}
       >
-        <DialogBody>
-          <PasswordField
-            id="two-factor-password"
-            label="Confirm your password"
-            value={password}
-            onChange={setPassword}
-            autoComplete="current-password"
-          />
-          {start.error ? <Problem>{start.error}</Problem> : null}
-        </DialogBody>
-        <DialogFooter>
-          <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
-          <Button type="submit" disabled={start.busy || !password}>
-            {start.busy ? 'Starting…' : 'Continue'}
-          </Button>
-        </DialogFooter>
-      </form>
+        <PasswordField
+          id="two-factor-password"
+          label="Confirm your password"
+          value={password}
+          onChange={setPassword}
+          autoComplete="current-password"
+        />
+      </AccountForm>
     )
   }
 
   return (
-    <form
-      className="contents"
-      onSubmit={async (event) => {
-        event.preventDefault()
+    <AccountForm
+      error={verify.error}
+      busy={verify.busy}
+      blocked={!code.trim()}
+      submit="Verify and enable"
+      submitting="Verifying…"
+      onSubmit={async () => {
         const result = await verify.run(() => authClient.twoFactor.verifyTotp({ code: code.replaceAll(/\s/g, '') }))
         if (result.error) return
         posthog.capture('two_factor_enabled')
         setVerified(true)
       }}
     >
-      <DialogBody>
-        <p className="text-sm text-dim">Scan this QR code in your authenticator app, then enter its current code.</p>
-        {qrCode ? <img src={qrCode} alt="Authenticator setup QR code" className="mx-auto size-60 border border-edge bg-white p-2" /> : null}
-        <details className="text-sm text-dim">
-          <summary className="flex cursor-pointer list-none items-center gap-1.5 [&::-webkit-details-marker]:hidden">
-            <DisclosureChevron />
-            Cannot scan the QR code?
-          </summary>
-          <code className="mt-2 block break-all bg-sunken p-2 text-xs">{totpURI}</code>
-        </details>
-        <div className="space-y-2">
-          <Label htmlFor="two-factor-setup-code">Authenticator code</Label>
-          <Input
-            id="two-factor-setup-code"
-            value={code}
-            onChange={(event) => setCode(event.target.value)}
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            required
-          />
-        </div>
-        {verify.error ? <Problem>{verify.error}</Problem> : null}
-      </DialogBody>
-      <DialogFooter>
-        <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
-        <Button type="submit" disabled={verify.busy || !code.trim()}>
-          {verify.busy ? 'Verifying…' : 'Verify and enable'}
-        </Button>
-      </DialogFooter>
-    </form>
+      <p className="text-sm text-dim">Scan this QR code in your authenticator app, then enter its current code.</p>
+      {qrCode ? <img src={qrCode} alt="Authenticator setup QR code" className="mx-auto size-60 border border-edge bg-white p-2" /> : null}
+      <details className="text-sm text-dim">
+        <summary className="flex cursor-pointer list-none items-center gap-1.5 [&::-webkit-details-marker]:hidden">
+          <DisclosureChevron />
+          Cannot scan the QR code?
+        </summary>
+        <code className="mt-2 block break-all bg-sunken p-2 text-xs">{totpURI}</code>
+      </details>
+      <div className="space-y-2">
+        <Label htmlFor="two-factor-setup-code">Authenticator code</Label>
+        <Input
+          id="two-factor-setup-code"
+          value={code}
+          onChange={(event) => setCode(event.target.value)}
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          required
+        />
+      </div>
+    </AccountForm>
   )
 }
 
@@ -795,10 +800,15 @@ function DisableTwoFactorForm({ onDone }: { onDone: () => void | Promise<void> }
     failureMessage: () => 'Two-factor authentication is still on. Check your password and try again.',
   })
   return (
-    <form
-      className="contents"
-      onSubmit={async (event) => {
-        event.preventDefault()
+    <AccountForm
+      destructive
+      error={error}
+      busy={busy}
+      blocked={!password}
+      cancel="Keep two-factor"
+      submit="Turn off two-factor authentication"
+      submitting="Turning off…"
+      onSubmit={async () => {
         await run(async () => {
           const result = await authClient.twoFactor.disable({ password })
           if (result.error) return result
@@ -808,23 +818,14 @@ function DisableTwoFactorForm({ onDone }: { onDone: () => void | Promise<void> }
         })
       }}
     >
-      <DialogBody>
-        <p className="text-sm text-dim">Your account returns to password-only sign-in and unused recovery codes stop working.</p>
-        <PasswordField
-          id="disable-two-factor-password"
-          label="Confirm your password"
-          value={password}
-          onChange={setPassword}
-          autoComplete="current-password"
-        />
-        {error ? <Problem>{error}</Problem> : null}
-      </DialogBody>
-      <DialogFooter>
-        <DialogClose render={<Button variant="outline" />}>Keep two-factor</DialogClose>
-        <Button type="submit" variant="destructive" disabled={busy || !password}>
-          {busy ? 'Turning off…' : 'Turn off two-factor authentication'}
-        </Button>
-      </DialogFooter>
-    </form>
+      <p className="text-sm text-dim">Your account returns to password-only sign-in and unused recovery codes stop working.</p>
+      <PasswordField
+        id="disable-two-factor-password"
+        label="Confirm your password"
+        value={password}
+        onChange={setPassword}
+        autoComplete="current-password"
+      />
+    </AccountForm>
   )
 }

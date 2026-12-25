@@ -146,20 +146,21 @@ describe('datasheet unit costs summary', () => {
     ...condition,
   })
 
-  it('states a single model in the singular', () => {
-    expect(unitCostsSummary([cost('1', '60')])).toBe('1 model for 60 pts')
-  })
-
-  it('lists several unit sizes smallest first', () => {
-    expect(unitCostsSummary([cost('10', '210'), cost('5', '105')])).toBe('5 models for 105 pts, 10 models for 210 pts')
-  })
-
-  it('leaves out a cost that depends on a detachment', () => {
-    expect(unitCostsSummary([cost('5', '105'), cost('5', '90', { detachment: 'Gladius' })])).toBe('5 models for 105 pts')
-  })
-
-  it('states nothing when every cost has a condition', () => {
-    expect(unitCostsSummary([cost('1', '60', { keyword: 'Epic Hero' })])).toBeNull()
+  it.each([
+    { states: 'a single model in the singular', costs: [cost('1', '60')], summary: '1 model for 60 pts' },
+    {
+      states: 'several unit sizes smallest first',
+      costs: [cost('10', '210'), cost('5', '105')],
+      summary: '5 models for 105 pts, 10 models for 210 pts',
+    },
+    {
+      states: 'no cost that depends on a detachment',
+      costs: [cost('5', '105'), cost('5', '90', { detachment: 'Gladius' })],
+      summary: '5 models for 105 pts',
+    },
+    { states: 'nothing when every cost has a condition', costs: [cost('1', '60', { keyword: 'Epic Hero' })], summary: null },
+  ])('states $states', ({ costs, summary }) => {
+    expect(unitCostsSummary(costs)).toBe(summary)
   })
 })
 
@@ -172,28 +173,15 @@ describe('datasheet points', () => {
     detachment,
   })
 
-  it('states one unit size as one figure', () => {
-    expect(datasheetPoints({ points: 80, costs: [cost('1', '80')] })).toBe('80 pts')
-  })
-
-  it('states several unit sizes as the range they span', () => {
-    expect(datasheetPoints({ points: 80, costs: [cost('10', '160'), cost('5', '80')] })).toBe('80–160 pts')
-  })
-
-  it('leaves out a cost that depends on a detachment', () => {
-    expect(datasheetPoints({ points: 80, costs: [cost('5', '80'), cost('5', '60', 'Gladius')] })).toBe('80 pts')
-  })
-
-  it("falls back to the sheet's points when it prints no sizes", () => {
-    expect(datasheetPoints({ points: 55, costs: [] })).toBe('55 pts')
-  })
-
-  it('states nothing when every cost has a condition', () => {
-    expect(datasheetPoints({ points: null, costs: [cost('5', '60', 'Gladius')] })).toBeNull()
-  })
-
-  it('states nothing for a cost that is not a number', () => {
-    expect(datasheetPoints({ points: 80, costs: [cost('5', '80'), cost('10', 'varies')] })).toBeNull()
+  it.each([
+    { states: 'one unit size as one figure', points: 80, costs: [cost('1', '80')], stated: '80 pts' },
+    { states: 'several unit sizes as the range they span', points: 80, costs: [cost('10', '160'), cost('5', '80')], stated: '80–160 pts' },
+    { states: 'no cost that depends on a detachment', points: 80, costs: [cost('5', '80'), cost('5', '60', 'Gladius')], stated: '80 pts' },
+    { states: 'the sheet’s points when it prints no sizes', points: 55, costs: [], stated: '55 pts' },
+    { states: 'nothing when every cost has a condition', points: null, costs: [cost('5', '60', 'Gladius')], stated: null },
+    { states: 'nothing for a cost that is not a number', points: 80, costs: [cost('5', '80'), cost('10', 'varies')], stated: null },
+  ])('states $states', ({ points, costs, stated }) => {
+    expect(datasheetPoints({ points, costs })).toBe(stated)
   })
 })
 
@@ -298,22 +286,21 @@ describe('datasheet abilities', () => {
   })
 })
 
-describe('the keywords something in the list added to a weapon', () => {
-  it('names a keyword added to a blank printed characteristic', () => {
-    expect(addedKeywords({ value: 'Lethal Hits', baseValue: '' })).toEqual(['Lethal Hits'])
-  })
-
-  it('names what the printed profile does not have', () => {
-    expect(addedKeywords({ value: 'Lethal Hits, Assault', baseValue: 'Lethal Hits' })).toEqual(['Assault'])
-  })
-
-  it('names nothing on an unmodified profile', () => {
-    expect(addedKeywords({ value: 'Lethal Hits' })).toEqual([])
-  })
-
-  it('reads a non-breaking space as the separator the catalogue joined with', () => {
-    expect(addedKeywords({ value: 'Lethal Hits,\u00a0Assault', baseValue: 'Lethal Hits' })).toEqual(['Assault'])
-  })
+it.each([
+  { names: 'a keyword added to a blank printed characteristic', printed: { value: 'Lethal Hits', baseValue: '' }, added: ['Lethal Hits'] },
+  {
+    names: 'only what the printed profile does not have',
+    printed: { value: 'Lethal Hits, Assault', baseValue: 'Lethal Hits' },
+    added: ['Assault'],
+  },
+  { names: 'nothing on an unmodified profile', printed: { value: 'Lethal Hits' }, added: [] },
+  {
+    names: 'a keyword the catalogue joined with a non-breaking space',
+    printed: { value: 'Lethal Hits,\u00a0Assault', baseValue: 'Lethal Hits' },
+    added: ['Assault'],
+  },
+])('names $names among the keywords the list added to a weapon', ({ printed, added }) => {
+  expect(addedKeywords(printed)).toEqual(added)
 })
 
 it('keeps weapons with different attack types or carried counts in separate profile groups', () => {
@@ -335,12 +322,11 @@ it('keeps weapons with different attack types or carried counts in separate prof
 describe('weapon profile mode labels', () => {
   const profile = (name: string) => ({ id: name, name, type: 'Melee Weapons', values: [] })
 
-  it('capitalizes a lowercase source mode', () => {
-    expect(weaponProfileMode(profile('➤ Spear of the Void Dragon - strike'))).toBe('Strike')
-  })
-
-  it('preserves source modes that already have deliberate casing', () => {
-    expect(weaponProfileMode(profile('➤ Blaster - FOCUSED'))).toBe('FOCUSED')
+  it.each([
+    { does: 'capitalizes a lowercase source mode', name: '➤ Spear of the Void Dragon - strike', mode: 'Strike' },
+    { does: 'preserves a source mode with deliberate casing', name: '➤ Blaster - FOCUSED', mode: 'FOCUSED' },
+  ])('$does', ({ name, mode }) => {
+    expect(weaponProfileMode(profile(name))).toBe(mode)
   })
 
   it.each([

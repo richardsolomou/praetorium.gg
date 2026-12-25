@@ -5,12 +5,9 @@ import { requireSameOrigin } from '../../../server/origins'
 import { combatLoadoutSchema } from '../../../contracts/schemas'
 import { boundedText } from '../../../server/boundedBody'
 
-/**
- * Searches this instance runs at once. Each holds up to its retained-key limit in memory and shares the event loop
- * with every other request; devices with the download search for themselves.
- */
+/** Each search holds up to its retained-key limit in memory and shares the event loop with every other request. */
 const MAX_SEARCHES = 2
-/** The most a saved roster's picks may hold, which bounds a loadout drawn from one. */
+/** Fits the most a saved roster's picks may hold. */
 const MAX_BODY_BYTES = 1_000_000
 let searches = 0
 

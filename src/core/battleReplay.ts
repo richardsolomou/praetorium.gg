@@ -32,13 +32,11 @@ export function battleLogThroughSeq(log: readonly LoggedCommand[], seq: number):
   return log.filter((entry) => entry.seq <= seq)
 }
 
-/** The battle as one logged command left it. */
 type BattleMomentRead = { state: BattleState; clock: BattleClock; report: ReportEntry[] }
 
 /**
- * What `draw` makes of the battle as each command of `seqs` left it, by seq, from one walk of the log. Each reads as a fold
- * of the log up to that command would, so an action undone only later still stands. The walk goes on from what `draw` is
- * handed, so a drawing keeps none of it. `previous` is the drawing of the moment before.
+ * Each moment reads as a fold of the log up to that command, so an action undone only later still stands; `draw` is handed the live fold
+ * and must keep none of it.
  */
 export function drawMoments<T>(
   players: readonly { id: PlayerId; name: string; side: number; automated: boolean }[],

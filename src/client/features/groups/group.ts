@@ -7,11 +7,10 @@ import { useStartBattle } from '../battles/useStartBattle'
 
 export type Group = NonNullable<Awaited<ReturnType<typeof openGroup>>>
 
-/** Names a player by their group membership, including one who has since left. */
+/** Names a player who has since left too. */
 export const memberNameOf = (group: Pick<Group, 'members'>) => (userId: string) =>
   group.members.find((member) => member.userId === userId)?.name ?? 'A former member'
 
-/** A complete league's outcome as a headline: who won it, or who shares first place. */
 export function leagueOutcome(league: { winnerIds: readonly string[]; players: readonly { userId: string; name: string }[] }) {
   const names = formatList(league.winnerIds.map((id) => league.players.find((player) => player.userId === id)?.name ?? 'A former member'))
   if (league.winnerIds.length > 1) return `${names} share first place`
@@ -34,10 +33,7 @@ export function useGroupRefresh(token: string) {
     ])
 }
 
-/**
- * Starts a battle between members, counted for the group from the start and, for a league fixture, linked to it; then opens
- * it. A league that sealed lists, named by `sealedLists`, plays its fixtures with them.
- */
+/** A league that sealed lists, named by `sealedLists`, plays its fixtures with them. */
 export function usePlayGroupGame(token: string, sealedLists: string | null = null) {
   const { defaultMissionPackId, openBattle } = useStartBattle()
   return useMutation({
@@ -51,7 +47,6 @@ export function usePlayGroupGame(token: string, sealedLists: string | null = nul
   })
 }
 
-/** An organizer seats other members on both sides and referees their game, which then opens on their device. */
 export function useRefereeGroupGame(token: string) {
   const { defaultMissionPackId, openBattle } = useStartBattle()
   return useMutation({

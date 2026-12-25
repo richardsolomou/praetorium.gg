@@ -3,14 +3,12 @@ import { battleOutcome, sideScore, type StandingBattle } from './standings'
 /** The battle feed's largest page; an event with more battles than this shows a partial table. */
 export const SEALED_EVENT_RESULTS_BATTLE_LIMIT = 500
 
-/** One entrant's line in an event's results: finished battles only, with the victory points their side finished on. */
+/** Finished battles only, with the victory points their side finished on. */
 type SealedEventResult = { userId: string; played: number; won: number; drawn: number; lost: number; points: number }
 
 /**
- * An event's results table and who has met whom, from the battles started in it.
- *
- * Wins rank first, then draws, then victory points. A started battle already counts as a meeting,
- * so nobody is pointed at an opponent they are still playing.
+ * Wins rank first, then draws, then victory points; a started battle already counts as a meeting, so nobody is pointed at
+ * an opponent they are still playing.
  */
 export function sealedEventResults(entrantIds: readonly string[], battles: readonly StandingBattle[]) {
   const rows = new Map(

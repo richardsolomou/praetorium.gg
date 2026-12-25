@@ -1,4 +1,4 @@
-import { count, eq, inArray, max, sql } from 'drizzle-orm'
+import { count, eq, inArray, max } from 'drizzle-orm'
 import { z } from 'zod'
 import {
   discoverListSchema,
@@ -17,6 +17,7 @@ import type * as schema from '../../../db/schema'
 import { battles, eventBattles, groupBattles, hiddenListGames } from '../../../db/schema'
 import { SenderError, t, type Context, type ProductScope, type PublicScope, type RowOf, procedure, readProcedure } from '../runtime'
 import {
+  battleChangesRevision,
   battleInvitees,
   battleState,
   clearSquads,
@@ -24,13 +25,13 @@ import {
   deleteRosterPlans,
   dropCollectionPhoto,
   dropScoringDrafts,
+  eventEntry,
   eventPoints,
   exclusionKey,
   friendshipBetween,
   groupMemberRows,
   holdToSide,
   newBattle,
-  nowMs,
   pairingFinished,
   pairingViews,
   practiceChanged,
@@ -53,10 +54,13 @@ export function validId(value: string) {
   return idInput.safeParse(value).success
 }
 
-/** The last row of the page before, newest first. */
+export async function userDeleted(ctx: Context, userId: string) {
+  const [deleted] = await ctx.sql.select({ id: deletedUser.id }).from(deletedUser).where(eq(deletedUser.id, userId)).limit(1)
+  return deleted !== undefined
+}
+
 export const pageCursorInput = z.strictObject({ at: z.number().int().nonnegative(), id: z.string().max(MAX_ID_LENGTH) }).nullable()
 
-/** Parses caller JSON against `inputSchema`, refusing malformed or invalid input with `message`. */
 export function decodePayload<S extends z.ZodType>(inputSchema: S, text: string, message: string): z.output<S> {
   let value: unknown
   try {
@@ -71,8 +75,8 @@ export function decodePayload<S extends z.ZodType>(inputSchema: S, text: string,
 
 export const ROSTER_LOANS_PER_ROSTER = 100
 
-/** Scopes whose writes can change a player's medals. Battles move them through their stored results instead. */
-export const ACHIEVEMENT_SCOPES = new Set<ProductScope>([
+/** Scopes whose writes can change a player's medals; battles move them through their stored results instead. */
+const ACHIEVEMENT_SCOPES = new Set<ProductScope>([
   'rosters',
   'collection',
   'favourites',
@@ -99,7 +103,6 @@ export async function touchPublic(ctx: Context, scope: PublicScope) {
   await bumpRevision(ctx, scope)
 }
 
-/** Counts one more change to `scope`, which only ever goes up. */
 export async function bumpRevision(ctx: Context, scope: string) {
   const current = await ctx.db.publicRevisions.scope.find(scope)
   if (current) await ctx.db.publicRevisions.scope.update({ ...current, revision: current.revision + 1n })
@@ -107,19 +110,16 @@ export async function bumpRevision(ctx: Context, scope: string) {
 }
 
 /**
- * The revision that counts every time the account on another tracker under `key`, an
- * `externalPlayerKey`, is linked or unlinked; kept apart from the public scopes by its prefix.
+ * Counts each link and unlink of the account under `key`, an `externalPlayerKey`; its prefix keeps it apart from the public
+ * scopes.
  */
 export const externalRevisionScope = (key: string) => `external-account:${key}`
 
-/**
- * The revision that counts every time the account `userId` holds on `source` changes, linked,
- * replaced or taken by someone else, so a proof shown before then never links in its place.
- */
+/** Counts each change to the account `userId` holds on `source`, so a proof shown before one never links in its place. */
 export const externalUserRevisionScope = (source: ImportSource, userId: string) => `external-user:${JSON.stringify([source, userId])}`
 
-export const engagementKey = z.string().regex(/^[0-9a-f]{64}$/)
-export const engagementWindow = BigInt(ROSTER_ENGAGEMENT_WINDOW)
+const engagementKey = z.string().regex(/^[0-9a-f]{64}$/)
+const engagementWindow = BigInt(ROSTER_ENGAGEMENT_WINDOW)
 
 export const recordRosterEngagement = procedure(
   { listKey: t.string(), reader: t.string(), list: t.string(), kept: t.bool() },
@@ -127,7 +127,7 @@ export const recordRosterEngagement = procedure(
     if (!engagementKey.safeParse(listKey).success || !engagementKey.safeParse(reader).success || list.length > 400)
       throw new SenderError('Invalid roster engagement')
     decodePayload(discoverListSchema, list, 'Invalid discovery list')
-    const at = nowMs(ctx)
+    const at = ctx.now
     const key = JSON.stringify([listKey, reader, kept])
     const held = await ctx.db.rosterEngagement.key.find(key)
     if (held) await ctx.db.rosterEngagement.key.update({ ...held, at })
@@ -140,9 +140,8 @@ export const deleteRosterEngagement = procedure({ reader: t.string() }, async (c
   if (await ctx.db.rosterEngagement.reader.delete(reader)) await touchPublic(ctx, 'discover-activity')
 })
 
-/** Deletes engagement older than the window; the web server calls it hourly. */
 export const expireRosterEngagement = procedure({}, async (ctx) => {
-  const cutoff = nowMs(ctx) - engagementWindow
+  const cutoff = ctx.now - engagementWindow
   const expired = (await ctx.db.rosterEngagement.iter()).filter((row) => row.at <= cutoff)
   for (const row of expired) await ctx.db.rosterEngagement.key.delete(row.key)
   if (expired.length) await touchPublic(ctx, 'discover-activity')
@@ -151,7 +150,7 @@ export const expireRosterEngagement = procedure({}, async (ctx) => {
 export const rosterEngagementCounts = readProcedure({ keys: t.array(t.string()) }, async (tx, { keys }) => {
   if (keys.length > ROSTER_ACTIVITY_BATCH_SIZE || keys.some((key) => !engagementKey.safeParse(key).success))
     throw new SenderError('Invalid roster engagement keys')
-  const cutoff = nowMs(tx) - engagementWindow
+  const cutoff = tx.now - engagementWindow
   const counts: ({ keeps: number; opens: number } | null)[] = []
   for (const key of keys) {
     let keeps = 0
@@ -168,7 +167,7 @@ export const rosterEngagementCounts = readProcedure({ keys: t.array(t.string()) 
 
 export const rankedRosterActivity = readProcedure({ before: t.string() }, async (tx, { before }) => {
   const cursor = decodePayload(trendingCursor.nullable(), before, 'Invalid roster activity cursor')
-  const at = nowMs(tx)
+  const at = tx.now
   const asOf = cursor ? Math.min(cursor.asOf, safeNumber(at)) : safeNumber(at)
   // The table holds little beyond the window, as expired rows are deleted hourly, so a scan costs about what a range would.
   const since = BigInt(asOf) - engagementWindow
@@ -180,8 +179,8 @@ export const rankedRosterActivity = readProcedure({ before: t.string() }, async 
 })
 
 /**
- * Tells a battle's open screens what changed. `seq` is the command an append ends the log on, so a screen already holding
- * it skips the refetch; a change without one (a deleted command or battle) always refetches.
+ * `seq` is the command an append ends the log on, so a screen already holding it skips the refetch; a change without one always
+ * refetches.
  */
 export function signalBattle(ctx: Context, battleId: string, change: 'log' | 'drafts' | 'rules', seq?: number) {
   ctx.signals.battles.set(battleId, (ctx.signals.battles.get(battleId) ?? new Set()).add(change))
@@ -195,8 +194,7 @@ export async function touchBattle(ctx: Context, battleId: string) {
   await touchPublic(ctx, 'battles')
   // Allocated inside the serializable transaction, not from a sequence, so revisions commit in order without gaps and a
   // `battleChanges` reader that has read up to revision n never sees a smaller one commit later; concurrent writers retry.
-  const revision =
-    BigInt((await ctx.sql.execute<{ value: string }>(sql`select coalesce(max(revision), 0) as value from battle_changes`))[0]!.value) + 1n
+  const revision = (await battleChangesRevision(ctx)) + 1n
   await ctx.db.battleChanges.battleId.delete(battleId)
   await ctx.db.battleChanges.insert({ battleId, revision })
   resummarize(ctx, battleId)
@@ -211,7 +209,7 @@ export async function touchFriends(ctx: Context, leftId: string, rightId: string
   await touchProduct(ctx, rightId, 'friends', 'onboarding')
 }
 
-export type RosterLoan = RowOf<typeof schema.rosterLoans>
+type RosterLoan = RowOf<typeof schema.rosterLoans>
 
 export async function endLoan(ctx: Context, loan: RosterLoan) {
   await ctx.db.rosterLoans.key.delete(loan.key)
@@ -234,11 +232,10 @@ export async function activeLoan(ctx: Context, rosterId: string, borrowerId: str
 }
 
 export type SealedEventRow = RowOf<typeof schema.sealedEvents>
-export type TournamentRow = RowOf<typeof schema.tournaments>
-export type HiddenListGameRow = RowOf<typeof schema.hiddenListGames>
+type TournamentRow = RowOf<typeof schema.tournaments>
+type HiddenListGameRow = RowOf<typeof schema.hiddenListGames>
 export type GroupRow = RowOf<typeof schema.groups>
 
-/** Who runs a sealed event and on what terms: a tournament, or the group whose game it is. */
 export type EventHost =
   | { kind: 'tournament'; tournament: TournamentRow; event: SealedEventRow }
   | { kind: 'group'; game: HiddenListGameRow; group: GroupRow; event: SealedEventRow }
@@ -247,7 +244,7 @@ export async function hostOfEvent(ctx: Context, event: SealedEventRow) {
   return (await hostsOf(ctx, [event])).get(event.id)
 }
 
-/** Who hosts each of these events, by event; one whose host is gone is left out. */
+/** An event whose host is gone is left out. */
 export async function hostsOf(ctx: Context, events: readonly SealedEventRow[]) {
   const tournaments = new Map(
     (await ctx.db.tournaments.eventId.filterAny(events.map((event) => event.id))).map((row) => [row.eventId, row]),
@@ -267,12 +264,12 @@ export async function hostsOf(ctx: Context, events: readonly SealedEventRow[]) {
   return hosts
 }
 
-/** The event a tournament's token or an event's own token names; a hidden-list game's address is its event's token. */
+/** `token` is a tournament's or an event's own; a hidden-list game's address is its event's token. */
 export async function eventHost(ctx: Context, token: string) {
   return (await eventHosts(ctx, [token])).get(token)
 }
 
-/** `eventHost` of each of these tokens, by token; one that names nothing is left out. */
+/** A token that names nothing is left out. */
 export async function eventHosts(ctx: Context, tokens: readonly string[]) {
   const wanted = [...new Set(tokens)]
   const tournaments = new Map((await ctx.db.tournaments.token.filterAny(wanted)).map((row) => [row.token, row.eventId]))
@@ -290,10 +287,7 @@ export async function eventHosts(ctx: Context, tokens: readonly string[]) {
   )
 }
 
-/**
- * The event a command or read names. One queued before each event had its own host may name its old league, now its
- * group, beside the event's own token.
- */
+/** A command queued before each event had its own host may name its old league, now its group, beside the event's own token. */
 export async function namedHost(ctx: Context, token: string, eventToken: string) {
   if (!eventToken) return eventHost(ctx, token)
   const event = await ctx.db.sealedEvents.token.find(eventToken)
@@ -308,7 +302,6 @@ export async function tournamentAdminIds(ctx: Context, tournamentId: string) {
   return (await ctx.db.tournamentAdmins.tournamentId.filter(tournamentId)).map((row) => row.userId)
 }
 
-/** Everyone who runs an event: a tournament's owner and admins, or the organizers of the group whose game it is. */
 export async function hostOrganizerIds(ctx: Context, host: EventHost) {
   if (host.kind === 'tournament') return [host.tournament.ownerId, ...(await tournamentAdminIds(ctx, host.tournament.id))]
   return groupOrganizerIds(ctx, host.group)
@@ -319,14 +312,13 @@ export async function groupOrganizerIds(ctx: Context, group: GroupRow) {
   return members.filter((member) => isGroupOrganizer(group, members, member.userId)).map((member) => member.userId)
 }
 
-/** A tournament's own entry rules; a hidden-list game lets its group's members in outright, with no limit beyond the group's. */
+/** A hidden-list game lets its group's members in outright, with no limit beyond the group's. */
 export function hostEntryRules(host: EventHost) {
   return host.kind === 'tournament'
     ? { admission: host.tournament.admission as SealedEventAdmission, playerLimit: host.tournament.playerLimit ?? null }
     : { admission: 'automatic' as const, playerLimit: null }
 }
 
-/** What an event is called wherever it is named on its own, as `sealedEventTitle` reads it. */
 export function eventTitle(host: EventHost) {
   return sealedEventTitle({
     tournament: host.kind === 'tournament' ? host.tournament : null,
@@ -350,10 +342,7 @@ export async function touchEventById(ctx: Context, eventId: string) {
   if (host) await touchEvent(ctx, host)
 }
 
-/**
- * Drops the army summaries a battle's seats keep (every seat's, or one player's), when the battle or seat goes or stops
- * being one anyone may watch, so a summary never outlives what it was read from.
- */
+/** Runs when the battle or seat goes or stops being one anyone may watch, so a summary never outlives what it was read from. */
 export async function dropBattleSummaries(ctx: Context, battleId: string, userId?: string) {
   for (const row of await ctx.db.armySummaries.battleId.filter(battleId))
     if (userId === undefined || row.userId === userId) await ctx.db.armySummaries.key.delete(row.key)
@@ -369,11 +358,11 @@ export async function deleteBattle(ctx: Context, battleId: string) {
   touchAdmin(ctx)
   if (eventBattle) await touchEventById(ctx, eventBattle.eventId)
   await dropScoringDrafts(ctx, battleId)
-  for (const row of await ctx.db.commands.battleId.filter(battleId)) await ctx.db.commands.key.delete(row.key)
+  await ctx.db.commands.battleId.delete(battleId)
   await dropBattleSummaries(ctx, battleId)
   signalBattle(ctx, battleId, 'log')
   for (const seat of seats) await ctx.db.battleUsers.key.delete(seat.key)
-  for (const row of await ctx.db.guestSeats.battleId.filter(battleId)) await ctx.db.guestSeats.seatId.delete(row.seatId)
+  await ctx.db.guestSeats.battleId.delete(battleId)
   // A deleted table battle frees its pairing, so the two players can start it again.
   if (eventBattle)
     for (const pairing of await ctx.db.roundPairings.eventId.filter(eventBattle.eventId))
@@ -383,28 +372,28 @@ export async function deleteBattle(ctx: Context, battleId: string) {
   await ctx.db.battleImports.battleId.delete(battleId)
   await ctx.db.leaderboardExclusions.key.delete(exclusionKey('battle', battleId))
   await ctx.db.leaderboardReviews.battleId.delete(battleId)
-  for (const row of await ctx.db.importedSeats.battleId.filter(battleId)) await ctx.db.importedSeats.key.delete(row.key)
+  await ctx.db.importedSeats.battleId.delete(battleId)
   await ctx.db.battleDrafts.battleId.delete(battleId)
   await ctx.db.battleInvites.battleId.delete(battleId)
   await ctx.db.battles.id.delete(battleId)
 }
 
-/** Removes an event and its host with everything sealed, chosen and paired in it; its battles stay. */
+/** The event's battles stay. */
 export async function deleteHost(ctx: Context, host: EventHost) {
   await touchEvent(ctx, host)
   const eventId = host.event.id
-  for (const row of await ctx.db.sealedEventRosterSharing.eventId.filter(eventId)) await ctx.db.sealedEventRosterSharing.key.delete(row.key)
-  for (const row of await ctx.db.sealedEventEntries.eventId.filter(eventId)) await ctx.db.sealedEventEntries.key.delete(row.key)
+  await ctx.db.sealedEventRosterSharing.eventId.delete(eventId)
+  await ctx.db.sealedEventEntries.eventId.delete(eventId)
   await clearTeamPicks(ctx, eventId)
-  for (const row of await ctx.db.eventBattles.eventId.filter(eventId)) await ctx.db.eventBattles.battleId.delete(row.battleId)
-  for (const row of await ctx.db.roundPairings.eventId.filter(eventId)) await ctx.db.roundPairings.key.delete(row.key)
+  await ctx.db.eventBattles.eventId.delete(eventId)
+  await ctx.db.roundPairings.eventId.delete(eventId)
   await clearSquads(ctx, eventId)
   await ctx.db.sealedEvents.id.delete(eventId)
   if (host.kind === 'group') {
     await ctx.db.hiddenListGames.eventId.delete(eventId)
     return
   }
-  for (const row of await ctx.db.tournamentAdmins.tournamentId.filter(host.tournament.id)) await ctx.db.tournamentAdmins.key.delete(row.key)
+  await ctx.db.tournamentAdmins.tournamentId.delete(host.tournament.id)
   await ctx.db.tournaments.id.delete(host.tournament.id)
 }
 
@@ -419,7 +408,6 @@ export async function touchGroup(ctx: Context, groupId: string) {
 export const GROUP_MEMBERS_ONLY = 'every player must be a member of the group'
 export const SWISS_RESULT_LOCKED = 'a later round is paired on this result, so only the organizer can reopen it'
 
-/** A Swiss table's round, the latest round paired in its event, and who runs that event, or null for any other battle. */
 export async function swissTable(ctx: Context, battleId: string) {
   const link = await ctx.db.eventBattles.battleId.find(battleId)
   if (!link) return null
@@ -439,11 +427,13 @@ export async function swissTable(ctx: Context, battleId: string) {
   }
 }
 
+export const groupMemberKey = (groupId: string, userId: string) => JSON.stringify([groupId, userId])
+
 export async function isGroupMember(ctx: Context, groupId: string, userId: string) {
-  return (await ctx.db.groupMembers.key.find(JSON.stringify([groupId, userId])))?.status === 'accepted'
+  return (await ctx.db.groupMembers.key.find(groupMemberKey(groupId, userId)))?.status === 'accepted'
 }
 
-/** A group's hidden-list games, newest first; a league's sealed lists are its own, never one of these. */
+/** Newest first; a league's sealed lists are its own, never one of these. */
 export async function hiddenListGameHosts(ctx: Context, group: GroupRow) {
   const games = (await ctx.db.hiddenListGames.groupId.filter(group.id)).filter((game) => game.leagueId === undefined)
   const events = new Map((await ctx.db.sealedEvents.id.filterAny(games.map((game) => game.eventId))).map((event) => [event.id, event]))
@@ -457,7 +447,6 @@ export async function hiddenListGameHosts(ctx: Context, group: GroupRow) {
   )
 }
 
-/** The game holding a league's sealed lists, if the league seals them. */
 export async function leagueGameHost(ctx: Context, group: GroupRow, leagueId: string) {
   const game = (await ctx.db.hiddenListGames.groupId.filter(group.id)).find((row) => row.leagueId === leagueId)
   const event = game && (await ctx.db.sealedEvents.id.find(game.eventId))
@@ -473,7 +462,6 @@ export async function gamePastAt(ctx: Context, host: GameHost) {
   return (await gamesPastAt(ctx, [host])).get(host.event.id) ?? null
 }
 
-/** When each of these games moved or moves to Past, by event, null for one with no such time. */
 export async function gamesPastAt(ctx: Context, hosts: readonly GameHost[]) {
   const leagueIds = hosts.flatMap(({ game }) => game.leagueId ?? [])
   const running = new Set((await ctx.db.groupLeagues.id.filterAny(leagueIds)).map((league) => league.id))
@@ -498,10 +486,10 @@ export async function gamesPastAt(ctx: Context, hosts: readonly GameHost[]) {
 }
 
 export async function pastHiddenListGame(ctx: Context, host: EventHost) {
-  return host.kind === 'group' && !hiddenListGameOpen({ pastAt: await gamePastAt(ctx, host) }, safeNumber(nowMs(ctx)))
+  return host.kind === 'group' && !hiddenListGameOpen({ pastAt: await gamePastAt(ctx, host) }, safeNumber(ctx.now))
 }
 
-/** How many battles each of these groups has, counted as `groupBattleIds` lists them, and when the latest began; one without any is left out. */
+/** Counts battles as `groupBattleIds` lists them; a group without any is left out. */
 export async function groupActivities(ctx: Context, groupIds: readonly string[]) {
   const played = ctx.sql
     .select({ groupId: groupBattles.groupId, battleId: groupBattles.battleId })
@@ -524,11 +512,10 @@ export async function groupActivities(ctx: Context, groupIds: readonly string[])
 }
 
 /** Battles that count for a group: those tagged for it, and those its games started. */
-export async function groupBattleIds(ctx: Context, groupId: string) {
+async function groupBattleIds(ctx: Context, groupId: string) {
   return (await battleIdsByGroup(ctx, [groupId])).get(groupId)!
 }
 
-/** `groupBattleIds` of each of these groups. */
 export async function battleIdsByGroup(ctx: Context, groupIds: readonly string[]) {
   const [tagged, games] = await Promise.all([
     ctx.db.groupBattles.groupId.filterAny(groupIds),
@@ -553,7 +540,7 @@ export async function groupBattlesRevision(ctx: Context, groupId: string) {
   return `${ids.size}:${latest}`
 }
 
-/** Groups every seat belongs to, none of them a guest or practice opponent: the groups this battle may count for. */
+/** The groups this battle may count for: those every seat belongs to, so none with a guest or practice opponent. */
 export async function battleGroupIds(ctx: Context, seats: readonly { id: string; automated: boolean }[]) {
   if (seats.some((seat) => seat.automated || isGuestSeat(seat.id))) return []
   const [first, ...rest] = seats
@@ -572,7 +559,7 @@ export async function battleGroupIds(ctx: Context, seats: readonly { id: string;
   return groupIds
 }
 
-/** The group a league fixture's battle counts for, its league's whether that still runs or has ended; null for any other battle. */
+/** An ended league's fixture still counts for its group. */
 export async function fixtureGroupId(ctx: Context, battleId: string) {
   const link = await ctx.db.eventBattles.battleId.find(battleId)
   if (!link) return null
@@ -580,10 +567,7 @@ export async function fixtureGroupId(ctx: Context, battleId: string) {
   return league?.groupId ?? null
 }
 
-/**
- * Whether a command would take a league fixture out of its league's group, by choosing another, none, or undoing the choice
- * that put it there. A fixture moved out before this was refused plays on, and can only go back.
- */
+/** Covers undoing the choice that put the fixture there; one moved out before this was refused plays on, and can only go back. */
 export async function movesFixture(ctx: Context, battleId: string, state: BattleState, command: Command) {
   const undone = command.kind === 'undo' && state.undoable?.kind === 'set-battle-group'
   if (command.kind !== 'set-battle-group' && !undone) return false
@@ -611,8 +595,8 @@ export async function deleteGroup(ctx: Context, group: GroupRow) {
     await ctx.db.pastGroupLeagues.id.delete(past.id)
   }
   await touchGroup(ctx, group.id)
-  for (const row of await ctx.db.groupMembers.groupId.filter(group.id)) await ctx.db.groupMembers.key.delete(row.key)
-  for (const row of await ctx.db.groupBattles.groupId.filter(group.id)) await ctx.db.groupBattles.battleId.delete(row.battleId)
+  await ctx.db.groupMembers.groupId.delete(group.id)
+  await ctx.db.groupBattles.groupId.delete(group.id)
   await ctx.db.groups.id.delete(group.id)
 }
 
@@ -627,9 +611,9 @@ export async function leaguePlayers(ctx: Context, leagueId: string) {
   return (await ctx.db.groupLeaguePlayers.leagueId.filter(leagueId)).sort(byJoined)
 }
 
-export async function deleteLeagueFixtures(ctx: Context, leagueId: string) {
-  for (const row of await ctx.db.eventBattles.eventId.filter(leagueId)) await ctx.db.eventBattles.battleId.delete(row.battleId)
-  for (const row of await ctx.db.roundPairings.eventId.filter(leagueId)) await ctx.db.roundPairings.key.delete(row.key)
+async function deleteLeagueFixtures(ctx: Context, leagueId: string) {
+  await ctx.db.eventBattles.eventId.delete(leagueId)
+  await ctx.db.roundPairings.eventId.delete(leagueId)
 }
 
 /** A published league that ends is kept with its fixtures so its table can still be read; a draft has nothing to keep. */
@@ -639,10 +623,10 @@ export async function endLeague(ctx: Context, league: LeagueRow) {
     id: league.id,
     groupId: league.groupId,
     publishedAt: league.publishedAt,
-    endedAt: nowMs(ctx),
+    endedAt: ctx.now,
     players: JSON.stringify((await leaguePlayers(ctx, league.id)).map((row) => ({ userId: row.userId, withdrawn: row.withdrawn }))),
   })
-  for (const row of await ctx.db.groupLeaguePlayers.leagueId.filter(league.id)) await ctx.db.groupLeaguePlayers.key.delete(row.key)
+  await ctx.db.groupLeaguePlayers.leagueId.delete(league.id)
   await ctx.db.groupLeagues.id.delete(league.id)
 }
 
@@ -651,14 +635,14 @@ export async function deleteLeague(ctx: Context, league: LeagueRow) {
   const group = await ctx.db.groups.id.find(league.groupId)
   const game = group && (await leagueGameHost(ctx, group, league.id))
   if (game) await deleteHost(ctx, game)
-  for (const row of await ctx.db.groupLeaguePlayers.leagueId.filter(league.id)) await ctx.db.groupLeaguePlayers.key.delete(row.key)
+  await ctx.db.groupLeaguePlayers.leagueId.delete(league.id)
   await deleteLeagueFixtures(ctx, league.id)
   await ctx.db.groupLeagues.id.delete(league.id)
 }
 
 /**
- * Takes a player out of their group's league: out of a draft altogether, or withdrawn from a published one, whose
- * unfinished fixtures become void. A battle still being played leaves its fixture and counts for the group alone.
+ * Deletes a draft's player but marks a published league's withdrawn, voiding their unfinished fixtures, whose battles then count
+ * for the group alone.
  */
 export async function leaveLeague(ctx: Context, groupId: string, userId: string) {
   const league = await ctx.db.groupLeagues.groupId.find(groupId)
@@ -688,7 +672,7 @@ export async function leaveLeague(ctx: Context, groupId: string, userId: string)
 export async function leaveHiddenListGames(ctx: Context, group: GroupRow, userId: string) {
   for (const host of await hiddenListGameHosts(ctx, group)) {
     const { event } = host
-    const entry = await ctx.db.sealedEventEntries.key.find(JSON.stringify([event.id, userId]))
+    const entry = await eventEntry(ctx, event.id, userId)
     if (!entry || event.revealedAt !== undefined) continue
     await holdToSide(ctx, event, entry)
     if (entry.teamId) await clearTeamPicks(ctx, event.id, new Set([entry.teamId]))
@@ -699,7 +683,6 @@ export async function leaveHiddenListGames(ctx: Context, group: GroupRow, userId
 
 export const NOT_A_FIXTURE = 'this battle is not an open fixture of the league'
 
-/** The open fixture a new battle plays: its two players only, both still in the league, counted for its group. */
 export async function openFixture(
   ctx: Context,
   key: string,
@@ -736,16 +719,20 @@ export async function leagueGameView(ctx: Context, group: GroupRow, leagueId: st
     rosterLimit: event.rosterLimit ?? null,
     pointsBudget: event.pointsBudget ?? null,
     revealedAt: event.revealedAt ?? null,
-    sealedIds: (await sealedEventEntriesFor(ctx, event.id)).flatMap((entry) =>
-      entry.status === 'accepted' && entry.rosterSnapshot !== undefined ? [entry.userId] : [],
-    ),
+    sealedIds: await sealedEventPlayerIds(ctx, event.id),
   }
+}
+
+export async function sealedEventPlayerIds(ctx: Context, eventId: string) {
+  return (await sealedEventEntriesFor(ctx, eventId)).flatMap((entry) =>
+    entry.status === 'accepted' && entry.rosterSnapshot !== undefined ? [entry.userId] : [],
+  )
 }
 
 export const leagueRounds = (json: string | undefined) => (json === undefined ? [] : (JSON.parse(json) as (number | null)[]))
 export const leagueDeadlines = (league: LeagueRow) => leagueRounds(league.deadlines)
 
-/** A group's league as every reader sees it; a draft's fixtures are drawn from its seed by whoever reads it. */
+/** A draft's fixtures are drawn from its seed by whoever reads it. */
 export async function leagueRecord(ctx: Context, group: GroupRow) {
   const league = await ctx.db.groupLeagues.groupId.find(group.id)
   if (!league) return null
@@ -773,13 +760,13 @@ export const deleteUserData = procedure({ userId: t.string() }, async (ctx, { us
     await ctx.db.groupMembers.key.delete(row.key)
     await touchGroup(ctx, row.groupId)
   }
-  for (const row of await ctx.db.groupLeaguePlayers.userId.filter(userId)) await ctx.db.groupLeaguePlayers.key.delete(row.key)
+  await ctx.db.groupLeaguePlayers.userId.delete(userId)
   for (const row of await ctx.db.tournamentAdmins.userId.filter(userId)) {
     const tournament = await ctx.db.tournaments.id.find(row.tournamentId)
     if (tournament) await touchEventById(ctx, tournament.eventId)
     await ctx.db.tournamentAdmins.key.delete(row.key)
   }
-  for (const row of await ctx.db.userOnboardingTasks.userId.filter(userId)) await ctx.db.userOnboardingTasks.key.delete(row.key)
+  await ctx.db.userOnboardingTasks.userId.delete(userId)
   for (const row of await ctx.db.externalAccounts.userId.filter(userId)) {
     await ctx.db.externalAccounts.key.delete(row.key)
     // A code still in the freed account's bio, shown while this player held it, proves nothing more.
@@ -801,21 +788,21 @@ export const deleteUserData = procedure({ userId: t.string() }, async (ctx, { us
   for (const row of await ctx.db.leaderboardReviews.reviewedBy.filter(userId))
     await ctx.db.leaderboardReviews.battleId.update({ ...row, reviewedBy: undefined })
   await ctx.db.pushPreferences.userId.delete(userId)
-  for (const row of await ctx.db.notices.userId.filter(userId)) await ctx.db.notices.id.delete(row.id)
+  await ctx.db.notices.userId.delete(userId)
   await ctx.db.playerDefaults.userId.delete(userId)
   await ctx.db.rosterFolders.userId.delete(userId)
   await ctx.db.rosterTags.userId.delete(userId)
-  for (const row of await ctx.db.listFilterPreferences.userId.filter(userId)) await ctx.db.listFilterPreferences.id.delete(row.id)
-  for (const row of await ctx.db.battleChoices.userId.filter(userId)) await ctx.db.battleChoices.key.delete(row.key)
-  for (const row of await ctx.db.sealedEventRosterSharing.userId.filter(userId)) await ctx.db.sealedEventRosterSharing.key.delete(row.key)
+  await ctx.db.listFilterPreferences.userId.delete(userId)
+  await ctx.db.battleChoices.userId.delete(userId)
+  await ctx.db.sealedEventRosterSharing.userId.delete(userId)
   await touchPublic(ctx, 'collection')
-  for (const row of await ctx.db.pushTokens.userId.filter(userId)) await ctx.db.pushTokens.token.delete(row.token)
+  await ctx.db.pushTokens.userId.delete(userId)
   const feed = await ctx.db.calendarFeeds.userId.find(userId)
   if (feed) await ctx.db.calendarFeeds.token.delete(feed.token)
-  for (const row of await ctx.db.webPushSubscriptions.userId.filter(userId)) await ctx.db.webPushSubscriptions.endpoint.delete(row.endpoint)
-  for (const row of await ctx.db.rosterPointsMarks.userId.filter(userId)) await ctx.db.rosterPointsMarks.rosterId.delete(row.rosterId)
-  for (const row of await ctx.db.rosterConversions.userId.filter(userId)) await ctx.db.rosterConversions.rosterId.delete(row.rosterId)
-  for (const row of await ctx.db.armySummaries.userId.filter(userId)) await ctx.db.armySummaries.key.delete(row.key)
+  await ctx.db.webPushSubscriptions.userId.delete(userId)
+  await ctx.db.rosterPointsMarks.userId.delete(userId)
+  await ctx.db.rosterConversions.userId.delete(userId)
+  await ctx.db.armySummaries.userId.delete(userId)
   await ctx.db.rosterPrices.userId.delete(userId)
   for (const row of await ctx.db.friendships.requesterId.filter(userId)) {
     await touchFriends(ctx, row.requesterId, row.addresseeId)
@@ -853,25 +840,25 @@ export const deleteUserData = procedure({ userId: t.string() }, async (ctx, { us
   for (const eventId of affectedEvents) await touchEventById(ctx, eventId)
   for (const row of await ctx.db.collectionPhotos.userId.filter(userId)) await dropCollectionPhoto(ctx, row)
   for (const row of await ctx.db.collectionPhotoLikes.userId.filter(userId)) await setLike(ctx, row.photoId, userId, false, 0n)
-  for (const row of await ctx.db.collection.userId.filter(userId)) await ctx.db.collection.key.delete(row.key)
-  for (const row of await ctx.db.collectionWishes.userId.filter(userId)) await ctx.db.collectionWishes.key.delete(row.key)
-  for (const row of await ctx.db.collectionStock.userId.filter(userId)) await ctx.db.collectionStock.key.delete(row.key)
-  for (const row of await ctx.db.favouriteFactions.userId.filter(userId)) await ctx.db.favouriteFactions.key.delete(row.key)
-  for (const row of await ctx.db.favouriteDetachments.userId.filter(userId)) await ctx.db.favouriteDetachments.key.delete(row.key)
-  for (const row of await ctx.db.favouriteDatasheets.userId.filter(userId)) await ctx.db.favouriteDatasheets.key.delete(row.key)
-  for (const row of await ctx.db.savedLists.userId.filter(userId)) await ctx.db.savedLists.key.delete(row.key)
+  await ctx.db.collection.userId.delete(userId)
+  await ctx.db.collectionWishes.userId.delete(userId)
+  await ctx.db.collectionStock.userId.delete(userId)
+  await ctx.db.favouriteFactions.userId.delete(userId)
+  await ctx.db.favouriteDetachments.userId.delete(userId)
+  await ctx.db.favouriteDatasheets.userId.delete(userId)
+  await ctx.db.savedLists.userId.delete(userId)
   await ctx.db.deploymentPlans.userId.delete(userId)
-  for (const row of await ctx.db.unitLoadouts.userId.filter(userId)) await ctx.db.unitLoadouts.id.delete(row.id)
-  for (const row of await ctx.db.recentMatchups.userId.filter(userId)) await ctx.db.recentMatchups.key.delete(row.key)
-  for (const row of await ctx.db.abilityReminders.userId.filter(userId)) await ctx.db.abilityReminders.key.delete(row.key)
+  await ctx.db.unitLoadouts.userId.delete(userId)
+  await ctx.db.recentMatchups.userId.delete(userId)
+  await ctx.db.abilityReminders.userId.delete(userId)
   if (await ctx.db.practiceOpponents.userId.delete(userId)) {
     await practiceChanged(ctx, userId)
     await touchPublic(ctx, 'opponents')
     touchAdmin(ctx)
   }
-  for (const row of await ctx.db.syncReceipts.owner.filter(userId)) await ctx.db.syncReceipts.id.delete(row.id)
-  for (const row of await ctx.db.rosterSync.userId.filter(userId)) await ctx.db.rosterSync.id.delete(row.id)
-  for (const row of await ctx.db.earnedAchievements.userId.filter(userId)) await ctx.db.earnedAchievements.key.delete(row.key)
+  await ctx.db.syncReceipts.owner.delete(userId)
+  await ctx.db.rosterSync.userId.delete(userId)
+  await ctx.db.earnedAchievements.userId.delete(userId)
   await ctx.db.achievementChecks.userId.delete(userId)
 })
 

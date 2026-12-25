@@ -13,10 +13,6 @@ import type { DetachmentPrimary } from '../../../../shared/rulesCards'
 import { factionQuery, gameReferencesQuery } from '../../../queries'
 import type { Side } from '../../../sides'
 
-/**
- * The pack a battle plays whose primaries go by Detachment, as Combat Patrol's: each side picks its own primary
- * from it rather than taking one from a pairing of Force Dispositions.
- */
 export function usePatrolPack(settings: Pick<BattleView['settings'], 'manual' | 'missionPackId'>) {
   const { data: references } = useQuery(gameReferencesQuery())
   // A reference download published before Detachment packs carries none, which reads as no such pack.
@@ -27,7 +23,6 @@ export function usePatrolPack(settings: Pick<BattleView['settings'], 'manual' | 
 export const patrolPlayable = (settings: Parameters<typeof battleCapacity>[0] & Pick<BattleView['settings'], 'limit'>) =>
   battleCapacity(settings) === 2 && !isKotcLimit(settings.limit)
 
-/** Every name a side's armies' factions answer to, as a slug: none for a side with no list. */
 function useSideFactions(side: Side) {
   const rosters = side.armies.map((army) => army.roster)
   return useQueries({
@@ -44,15 +39,12 @@ function useSideFactions(side: Side) {
   })
 }
 
-/**
- * The primaries a side picks its own from: those of its army's faction's Detachments. A side with no faction, as a guest's
- * or one with no list, or whose faction has none in the pack, picks from every faction's, grouped by faction.
- */
+/** A side with no faction, or whose faction has none in the pack, picks from every faction's. */
 export function usePatrolChoices(pack: { primaries: readonly DetachmentPrimary[] } | undefined, side: Side) {
   const factions = useSideFactions(side)
   const primaries = pack?.primaries ?? []
-  // VS Data names some factions as their books do, as Adeptus Astartes for Space Marines, so each is read under the
-  // name the catalogue gives it too.
+  // VS Data names some factions as their books do, as Adeptus Astartes for Space Marines, so each is also
+  // read under the catalogue's name.
   const own = primaries.filter((primary) =>
     [vsFactionName(primary), catalogueFactionName(vsFactionName(primary))].some((name) => factions.includes(routeSlug(name))),
   )

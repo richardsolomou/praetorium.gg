@@ -4,18 +4,14 @@ import { z } from 'zod'
 import { isEntryPoint } from './lib/entryPoint.ts'
 import { stepOutput } from './lib/stepOutput.ts'
 
-/**
- * Prints which version each store holds and in which state. It only reads: no store version, release or edit is created
- * or changed.
- */
+/** Only reads: no store version, release or edit is created or changed. */
 
 const packageName = 'gg.praetorium'
 /** The Google Play tracks this app uses: Fastlane uploads to `internal` and `alpha`, the closed test. */
 const playTracks = ['production', 'alpha', 'internal']
 
 /**
- * The states in which EAS finds the version and Apple takes every listing field. While a version waits for review Apple
- * takes only some of them. EAS never looks for one in READY_FOR_REVIEW, and when it finds none it writes to the live
+ * EAS finds a version, and Apple takes every listing field, only in these states. When EAS finds none it writes to the live
  * version, which Apple refuses.
  */
 const editableStates = new Set(['PREPARE_FOR_SUBMISSION', 'DEVELOPER_REJECTED', 'REJECTED', 'METADATA_REJECTED', 'INVALID_BINARY'])
@@ -28,10 +24,7 @@ function token(header: object, claims: object, key: Parameters<typeof sign>[2]) 
 
 class QuotaError extends Error {}
 
-/**
- * Reads one JSON answer, or nothing from an empty one. A failure names only the address, the status and
- * whether a quota refused it, so nothing else from an answer reaches the public log.
- */
+/** A failure names only the address, the status and whether a quota refused it, so nothing else reaches the public log. */
 async function json(url: URL, init: RequestInit) {
   const response = await fetch(url, { ...init, signal: AbortSignal.timeout(30_000) })
   // Google also answers 403 when a quota is used up, so say which it was.
@@ -54,7 +47,7 @@ const appStoreVersions = z.object({
   included: z.array(z.object({ type: z.string(), id: z.string(), attributes: z.object({ version: z.string() }) })).default([]),
 })
 
-/** The iOS versions that still matter, newest first: the live one and any after it. */
+/** The live one and any after it. */
 async function iosVersions() {
   const env = z
     .object({ APP_STORE_CONNECT_KEY_PATH: z.string(), APP_STORE_CONNECT_KEY_ID: z.string(), APP_STORE_CONNECT_ISSUER_ID: z.string() })
@@ -101,9 +94,8 @@ const playReleases = z.object({
 })
 
 /**
- * The releases on each track in `playTracks`, read without opening an edit, which would end one that is open. A track
- * that cannot be read says so in its row, so it never hides the others, and fails the step. Only a used-up quota is a
- * mere warning: several deliveries within an hour reach the one Google keeps for this call.
+ * Read without opening an edit, which would end one that is open. An unreadable track says so in its row and fails the step; a
+ * used-up quota only warns, since several deliveries within an hour reach it.
  */
 async function androidReleases() {
   const account = z
@@ -157,7 +149,6 @@ async function androidReleases() {
   return tracks.flat()
 }
 
-/** Prints a table, on the run's summary page too. */
 function report(title: string, columns: string[], rows: string[][]) {
   const line = (cells: string[]) => `| ${cells.join(' | ')} |\n`
   const table = `### ${title}\n\n${line(columns)}${line(columns.map(() => '---'))}${rows.map(line).join('')}\n`

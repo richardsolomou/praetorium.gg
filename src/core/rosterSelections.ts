@@ -2,10 +2,7 @@ import type { RosterPick, VsPick } from './roster'
 
 type OfferedChoice = { key: string; room?: number; chosen?: string; options?: readonly { id: string }[] }
 
-/**
- * Whether a saved selection sits under an either-or option the player switched away from.
- * The builder keeps it so that switching back restores it; building the unit never reaches it.
- */
+/** The builder keeps these so that switching back restores them; building the unit never reaches them. */
 function rememberedUnderAnotherOption(key: string, offered: readonly OfferedChoice[]) {
   return offered.some(
     (choice) =>
@@ -20,12 +17,6 @@ export function unavailableRosterSelections(
     choices: readonly OfferedChoice[]
     toggles: readonly { key: string }[]
   }[],
-  resolveOption?: (pickIndex: number, key: string, optionId: string) => { key: string; optionId: string } | null,
-  /**
-   * Whether the unit fields a saved choice's option where the choice put it, though it no longer offers the choice: a
-   * group left with one option it must take, as the Thunderhawk's Hellstrike missile battery, is no choice to make.
-   */
-  fielded?: (pickIndex: number, key: string, optionId: string) => boolean,
 ): UnavailableSelection[] {
   const byKey = new Map(units.map((unit) => [unit.key, unit]))
   return picks.flatMap((pick, pickIndex) => {
@@ -40,16 +31,11 @@ export function unavailableRosterSelections(
     if (!unit) return [problem('datasheet')]
     const choices = new Map(unit.choices.map((choice) => [choice.key, new Set(choice.options?.map((option) => option.id))]))
     const toggles = new Set(unit.toggles.map((toggle) => toggle.key))
-    const hasOption = (key: string, optionId: string) => {
-      const resolved = resolveOption?.(pickIndex, key, optionId)
-      return choices.get(resolved?.key ?? key)?.has(resolved?.optionId ?? optionId)
-    }
+    const hasOption = (key: string, optionId: string) => choices.get(key)?.has(optionId)
     const applied = <V>(entries: Record<string, V> | undefined) =>
       Object.entries(entries ?? {}).filter(([key]) => !rememberedUnderAnotherOption(key, unit.choices))
     return [
-      ...applied(pick.choices).flatMap(([key, id]) =>
-        id === '' || hasOption(key, id) || (!choices.has(key) && fielded?.(pickIndex, key, id)) ? [] : [problem('choice', key, id)],
-      ),
+      ...applied(pick.choices).flatMap(([key, id]) => (id === '' || hasOption(key, id) ? [] : [problem('choice', key, id)])),
       ...applied(pick.spreads).flatMap(([key, counts]) =>
         Object.entries(counts).flatMap(([id, count]) => (count === 0 || hasOption(key, id) ? [] : [problem('spread', key, id)])),
       ),
@@ -59,8 +45,8 @@ export function unavailableRosterSelections(
 }
 
 /**
- * A saved selection the build no longer offers: a datasheet, a choice, a spread or a toggle, or a VS pick whose VS Data
- * loadout no longer reads, with the loadout resetting it takes, or none where its datasheet is now a catalogue pick.
+ * A datasheet, choice, spread or toggle, or a VS pick whose loadout no longer reads, with the loadout resetting it takes,
+ * or none where its datasheet is now a catalogue pick.
  */
 export type UnavailableSelection = {
   pickIndex: number
@@ -71,11 +57,7 @@ export type UnavailableSelection = {
   vs?: VsPick
 }
 
-/**
- * A pick without the selections reported unavailable at its position, leaving every
- * other remembered choice alone. A report for another datasheet changes nothing, so a
- * list reordered since the report cannot lose the wrong unit's choices.
- */
+/** A report for another datasheet changes nothing, so a list reordered since cannot lose the wrong unit's choices. */
 export function withoutUnavailableSelections<T extends Pick<RosterPick, 'entryId' | 'choices' | 'spreads' | 'toggles' | 'vs'>>(
   pick: T,
   pickIndex: number,
@@ -113,12 +95,8 @@ export function withoutUnavailableSelections<T extends Pick<RosterPick, 'entryId
 type BuiltChoice = { key: string; chosen: string; room: number; options: readonly { id: string; count: number }[] }
 
 /**
- * A saved pick's selections rewritten to what the app builds from it.
- *
- * Only a group the build offers under the same key is compared, so selections
- * remembered under an either-or option the player switched away from stay for when
- * they switch back. A group saved both as a choice and as counts keeps the counts,
- * which the build applies last. A pick that already agrees is returned unchanged.
+ * Compares only groups the build offers under the same key, keeping selections remembered under an option switched away
+ * from; a group saved both ways keeps the counts, which the build applies last.
  */
 export function builtPickSelections<T extends Pick<RosterPick, 'choices' | 'spreads'>>(
   pick: T,

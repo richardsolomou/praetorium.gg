@@ -11,8 +11,8 @@ import type { LoadoutBatch } from '../../core/combatLoadouts'
 import { nextTask } from '../../shared/nextTask'
 
 /**
- * The download the worker reads construction data from, by absolute address because an inline worker resolves
- * relative ones against its `blob:` URL; `id` names the download, so a page starts a new worker when it changes.
+ * Addresses are absolute because an inline worker resolves relative ones against its `blob:` URL; a new `id` makes a
+ * page start a new worker.
  */
 export type ConstructionWorkerSource = { id: string; parts: OfflineReferenceVersion['construction'] }
 
@@ -29,7 +29,7 @@ export type ConstructionWorkerAnswer =
   | { id: number; error: string }
   | { prepared: string[] }
   | { unprepared: string[] }
-  /** Milliseconds a rules version's construction data took to load and build, sent once per cold build. */
+  /** Milliseconds to load and build a rules version's construction data, sent once per cold build. */
   | { built: number; catalogueId?: string }
   | { unavailable: string }
 
@@ -44,7 +44,7 @@ class Unavailable extends Error {}
 
 const post = (answer: ConstructionWorkerAnswer) => self.postMessage(answer)
 
-/** Decodes each part once; a part the device has not stored is read from the service while connected. */
+/** A part the device has not stored is read from the service while connected. */
 function part(asset: string, limit: number) {
   let decoded = parts.get(asset)
   if (!decoded) {
@@ -83,8 +83,8 @@ async function construction(catalogueId?: string) {
 }
 
 /**
- * Loads the part of each earlier rules version a read's picks were saved in, which the current rules read them by; one
- * the device cannot load leaves its picks on their catalogue choices.
+ * Picks saved in earlier rules versions are read by those versions' parts; one the device cannot load leaves its picks
+ * on their catalogue choices.
  */
 async function savedVersions(data: unknown) {
   const versions = new Set([...JSON.stringify(data ?? null).matchAll(/"rulesVersion":"([^"]+)"/g)].map((match) => match[1]!))
@@ -95,7 +95,7 @@ const failed = (error: unknown) => {
   if (error instanceof Unavailable) post({ unavailable: error.message })
 }
 
-/** Builds a rules version's construction data and, for `units`, prepares a faction's picker a datasheet per step. */
+/** With `units`, also prepares a faction's picker a datasheet per step. */
 async function prepare({ catalogueId, units, keys }: Extract<ConstructionWorkerRequest, { kind: 'prepare' }>) {
   try {
     const { catalogue } = await construction(catalogueId)
@@ -126,7 +126,6 @@ async function read({ id, name, data, catalogueId }: Extract<ConstructionWorkerR
   post({ id, value, ...(event ? { event: { ...event, properties: { ...event.properties, duration_ms } } } : {}) })
 }
 
-/** Sends a loadout search's next batch of candidates, as the page asks for them. */
 async function next(id: number) {
   const running = searches.get(id)
   if (!running) throw new Error('The loadout search has not started.')

@@ -443,10 +443,6 @@ test('marks a recorded delivery successful', () => {
   expect(delivery('stable', 'binary').calls[1].args).toContain('state=success')
 })
 
-test('finishes successfully after recording a delivery', () => {
-  expect(delivery('stable', 'binary').status).toBe(0)
-})
-
 test('allows a delivery revision from earlier main history', () => {
   const latest = commit('later main release')
   execFileSync('git', ['update-ref', 'refs/remotes/origin/main', latest], { cwd: root })

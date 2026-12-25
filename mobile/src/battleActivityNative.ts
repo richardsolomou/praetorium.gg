@@ -15,19 +15,17 @@ const liveActivities = requireOptionalNativeModule<BattleActivityModule>('Praeto
 const ANDROID_CHANNEL = 'battle'
 const ANDROID_NOTIFICATION = 'battle'
 
-/** Whether this device can show a battle on its Lock Screen: Live Activities allowed on iOS, notifications on Android. */
 export async function battleActivityEnabled() {
   if (Platform.OS === 'android') return (await Notifications.getPermissionsAsync()).status === Notifications.PermissionStatus.GRANTED
   return liveActivities?.isEnabled() ?? false
 }
 
-/** Hears the iOS Live Activities setting change; Android's permission is read again whenever the application returns. */
+/** Android's permission is read again whenever the application returns. */
 export function subscribeBattleActivityEnabled(listener: (enabled: boolean) => void) {
   const subscription = liveActivities?.addListener('enabledChanged', ({ enabled }) => listener(enabled))
   return () => subscription?.remove()
 }
 
-/** Shows the battle the phone follows on the Lock Screen, ending it once the battle finishes or the phone stops following it. */
 export async function showBattleActivity(snapshot: WatchBattle | null) {
   const activity = battleActivity(snapshot)
   const ended = !activity || activity.state.finished

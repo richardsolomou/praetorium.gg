@@ -15,7 +15,7 @@ type Feed = {
   fetchNextPage: () => unknown
 }
 
-/** The next page of a battle feed; a filtered feed walks a bounded stretch per page, so it says it searches further. */
+/** A filtered feed walks a bounded stretch per page, so it says it searches further. */
 export function MoreBattles({ feed, filtered, order }: { feed: Feed; filtered: boolean; order?: BattleOrder }) {
   if (!feed.hasNextPage) return null
   return (
@@ -25,7 +25,6 @@ export function MoreBattles({ feed, filtered, order }: { feed: Feed; filtered: b
   )
 }
 
-/** One filtered battle feed as a single shelf, for a page whose battles are one section of it rather than the whole page. */
 export function BattleFeedList({
   name,
   battles,
@@ -43,7 +42,6 @@ export function BattleFeedList({
   order?: BattleOrder
   viewerId?: string
   label?: (battle: Battle) => string
-  /** What an unfiltered feed with no battles says. */
   empty: ReactNode
 }) {
   const more = <MoreBattles feed={feed} filtered={filtered} order={order} />
@@ -61,7 +59,6 @@ export function BattleFeedList({
     )
   return (
     <div className={updatingClass(feed.isPlaceholderData)}>
-      {/* A page's feed sits in its column, so the cards run to a phone's edges. */}
       <div className="phone-bleed">
         <BattleShelf name={name} battles={battles} viewerId={viewerId} label={label} />
       </div>

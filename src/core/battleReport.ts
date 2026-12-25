@@ -1,13 +1,4 @@
-/**
- * A readable account of the battle, in the words a player would use about it.
- *
- * The log is already a complete record of the game, so this is a rendering of it
- * rather than anything new: nothing is stored to make a report possible. Undone
- * commands are absent, because they did not happen.
- *
- * Kept apart from `battle.ts` because none of it decides anything. Every sentence
- * here is English about a command the domain has already accepted and applied.
- */
+/** A rendering of the log in a player's words, which decides nothing; undone commands are absent, because they did not happen. */
 
 import { type AdvanceTime, type AdvanceTimes, advanceTimes } from './battleClock'
 import { sidePlayers } from './battlePrimitives'
@@ -30,7 +21,6 @@ import {
 import { playedSeatNames, playedSeatPlace } from './newBattle'
 import { capitalised, formatList } from './text'
 
-/** One thing that happened, in the words a player would use about it. */
 export type ReportEntry = {
   seq: number
   at: number
@@ -41,9 +31,9 @@ export type ReportEntry = {
   text: string
   /** How long the phase this entry ends took, and the turn when it ends that too. */
   elapsed?: AdvanceTime
-  /** The end of `text` that names the earlier moment an action recorded late belongs to. */
+  /** The end of `text` naming the earlier moment an action recorded late belongs to. */
   missed?: string
-  /** The stratagem `text` names, and the army that holds it, so a reader can open the card. */
+  /** The stratagem `text` names and the army that holds it, so a reader can open the card. */
   stratagem?: { key: string; name: string; playerId: PlayerId }
 }
 
@@ -52,12 +42,12 @@ type BattleReportReferences = {
 }
 
 /**
- * What each line calls each seat, as the battle stood when its command was given: a player by name, and a seat its
- * creator plays by the army it has then (`playedSeatName`), never by the automated account behind it.
+ * As the battle stood when the command was given: a seat its creator plays goes by its army then (`playedSeatName`), never by the
+ * automated account.
  */
 type SeatNames = {
   named: Map<PlayerId, string>
-  /** What a line by `by` done for a seat its creator plays calls that seat before it has an army: where it sits beside `by`. */
+  /** Before it has an army, by where it sits beside `by`. */
   unarmed: (targetId: PlayerId, by: PlayerId) => string | undefined
 }
 
@@ -77,7 +67,6 @@ function seatNames(players: readonly { id: PlayerId; name: string; automated?: b
   }
 }
 
-/** Each seat, `automated` where its creator plays it, which the fold reads as the live battle does. */
 type ReportSeats = readonly { id: PlayerId; name: string; automated?: boolean }[]
 
 export function battleReport(
@@ -86,7 +75,7 @@ export function battleReport(
   playerIds: readonly PlayerId[] = players.map((player) => player.id),
   playerSides?: readonly number[],
   references?: BattleReportReferences | null,
-  /** What each phase advance closed, where the caller has already walked this log's clock. */
+  /** Passed where the caller has already walked this log's clock. */
   elapsed: AdvanceTimes = advanceTimes(playerIds, log, playerSides),
 ): ReportEntry[] {
   const state = emptyBattle(
@@ -99,7 +88,7 @@ export function battleReport(
   return report.entries
 }
 
-/** Writes the report of the battle `state` folds, told of each command as it folds. Its last entry can still grow. */
+/** Told of each command as `state` folds it; its last entry can still grow. */
 export function reportWriter(
   players: ReportSeats,
   state: BattleState,
@@ -112,7 +101,7 @@ export function reportWriter(
   let current = seatNames(players, state)
 
   const write = ({ entry, before, army }: BattleStep) => {
-    // A line names each seat as it stood when the command was given, so the list a command brings names nobody before it.
+    // The seats before the command, so a list it brings names nobody yet.
     const names = current
     current = seatNames(players, state)
     const described = describe(entry.command, state, before, entry.by, army, names, deployments)
@@ -162,6 +151,9 @@ function usedStratagem(command: Command, player: PlayerState | undefined) {
   return key && name ? { key, name } : null
 }
 
+const secondaryIn = (player: PlayerState | undefined, key: string) =>
+  player?.secondaries.find((secondary) => secondary.key === key)?.name ?? 'a secondary'
+
 function describe(
   command: Command,
   after: BattleState,
@@ -172,19 +164,18 @@ function describe(
   deployments: ReadonlyMap<string, string>,
 ): string | null {
   const who = named.get(by) ?? 'Someone'
-  // Setting the table can be done for someone else, so a line names the army it changed.
   const targetId = commandTarget(command, by)
   const targetName = unarmed(targetId, by) ?? named.get(targetId) ?? 'another player'
   const whose = targetId === by ? 'their' : `${targetName}’s`
   const forTarget = targetId === by ? '' : ` for ${targetName}`
+  const unitName = (key: string) => player?.units.find((unit) => unit.key === key)?.name ?? 'a unit'
+  const secondaryName = (key: string) => secondaryIn(player, key)
 
   switch (command.kind) {
     case 'configure-battle':
       if (before.byHand)
         return `${who} ${command.missionPackId ? `changes the missions${command.twistId ? ', with a mission twist' : ''}` : 'plays without a mission pack'}`
-      // The twist is named by its pack's own id, which this file has no way to read
-      // back into a name — `src/core` holds no game data. The log records that one is
-      // in play; the battle facts name it from the pack.
+      // The log holds only the twist's pack id, which `src/core` has no game data to name.
       return `${who} ${command.limit === null ? 'sets up a battle sized by its rosters' : `sets a ${pointsSize(command.limit)} battle`}${command.twistId ? ' with a mission twist' : ''}${command.manual ? ', tracked manually' : ''}`
     case 'reset-setup':
       return `${who} resets battle setup`
@@ -205,8 +196,7 @@ function describe(
       return `${who} brought ${command.roster.name}${detachment && !command.roster.name.includes(detachment) ? ` (${detachment})` : ''}${forTarget}`
     }
     case 'detach-roster':
-      // The list is gone from the fold by the time this is written, so the line names
-      // whose seat was emptied rather than what used to be in it.
+      // The list is already gone from the fold, so the line names the seat.
       return `${who} took ${whose} army off the table`
     case 'lock-sealed-event-rosters':
       return 'The rosters are sealed for this battle'
@@ -235,7 +225,7 @@ function describe(
     case 'fix-clock':
       return command.minutes ? `Each side has ${command.minutes} minutes on the chess clock` : 'The chess clock has no limit'
     case 'deploy-unit': {
-      const unit = player?.units.find((candidate) => candidate.key === command.unitKey)?.name ?? 'a unit'
+      const unit = unitName(command.unitKey)
       if (targetId === by) return command.deployed ? `${who} put ${unit} on the table` : `${who} held ${unit} in reserve`
       return command.deployed ? `${who} puts ${whose} ${unit} on the table` : `${who} holds ${whose} ${unit} in reserve`
     }
@@ -248,13 +238,13 @@ function describe(
       return `${who} splits ${whose} ${name}: ${first} start in ${transport}, ${(unit?.models ?? first) - first} in the other half`
     }
     case 'pick-unit-grant': {
-      const unit = player?.units.find((candidate) => candidate.key === command.unitKey)?.name ?? 'a unit'
+      const unit = unitName(command.unitKey)
       return command.picked
         ? `${who} picks ${whose} ${unit} for ${command.rule}`
         : `${who} takes back ${command.rule} from ${whose} ${unit}`
     }
     case 'set-unit-formation': {
-      const unit = player?.units.find((candidate) => candidate.key === command.unitKey)?.name ?? 'a unit'
+      const unit = unitName(command.unitKey)
       if (command.formation === 'embarked') {
         const transport = transportLabel(player?.units ?? [], command.transportKey ?? '') ?? 'a transport'
         return `${who} embarks ${whose} ${unit} in ${transport}`
@@ -263,8 +253,7 @@ function describe(
       return `${who} places ${whose} ${unit} in ${titled(command.formation)}`
     }
     case 'use-army-choice': {
-      const unit =
-        command.unitKey === undefined ? null : (player?.units.find((candidate) => candidate.key === command.unitKey)?.name ?? 'a unit')
+      const unit = command.unitKey === undefined ? null : unitName(command.unitKey)
       const usedBy = unit ? `${whose} ${unit}` : `${whose} army`
       const kept = command.alongside ?? []
       const how = command.rolled === undefined ? '' : command.rolled ? ' (rolled)' : ' (chosen)'
@@ -312,9 +301,6 @@ function describe(
       return `${who} ends the ${before.phase} phase${forTarget}`
     }
     case 'adjust-cp': {
-      // A gain claimed from an ability that gains CP at a fixed moment (`dueAbilityCpGains`), or from a rule a roll, an event
-      // or a choice decides (`claim`), names it. A gain exempt from the round's additional-CP limit says so, before any
-      // late-recording note.
       const credited = command.ability ?? command.claim
       const from = command.delta > 0 && credited ? ` from ${credited}` : command.exempt ? ' (exempt)' : ''
       if (targetId === by)
@@ -326,7 +312,7 @@ function describe(
     case 'resolve-tactical-hand': {
       const keys = command.keys ?? []
       if (!keys.length) return null
-      const names = keys.map((key) => player?.secondaries.find((candidate) => candidate.key === key)?.name ?? 'a secondary')
+      const names = keys.map(secondaryName)
       return `${who} discards ${names.join(' and ')}${command.gainCp ? ' and gains 1 CP' : ''}${forTarget}`
     }
     case 'use-stratagem': {
@@ -336,8 +322,8 @@ function describe(
         : `${who} uses a stratagem${forTarget}`
     }
     case 'use-new-orders': {
-      const discarded = player?.secondaries.find((secondary) => secondary.key === command.secondaryKey)?.name ?? 'a secondary'
-      const drawn = player?.secondaries.find((secondary) => secondary.key === command.secondary.key)?.name ?? 'a secondary'
+      const discarded = secondaryName(command.secondaryKey)
+      const drawn = secondaryName(command.secondary.key)
       const stratagem = player?.stratagems.find((candidate) => candidate.key === command.stratagemKey)
       return `${who} uses ${targetId === by ? '' : `${whose} `}${stratagem?.name ?? 'New Orders'} for ${command.cp ?? stratagem?.cp ?? 1} CP, discarding ${discarded} and drawing ${drawn}`
     }
@@ -348,8 +334,7 @@ function describe(
     case 'score-settlement': {
       const scores = command.scores.map((score) => {
         if (score.category === 'primary') return `${score.delta} primary VP`
-        const secondary = player?.secondaries.find((candidate) => candidate.key === score.key)
-        return `${score.delta} VP on ${secondary?.name ?? 'a secondary'}`
+        return `${score.delta} VP on ${secondaryName(score.key)}`
       })
       return `${who} settles ${scores.join(', ')}${forTarget}`
     }
@@ -367,14 +352,10 @@ function describe(
       return `${who} requests the next phase${forTarget}`
     case 'cancel-advance':
       return `${who} cancels the phase advance${forTarget}`
-    case 'score-secondary': {
-      const secondary = player?.secondaries.find((candidate) => candidate.key === command.key)
-      return `${who} scores ${command.delta} on ${secondary?.name ?? 'a secondary'}${forTarget}`
-    }
+    case 'score-secondary':
+      return `${who} scores ${command.delta} on ${secondaryName(command.key)}${forTarget}`
     case 'set-secondary-status': {
-      const secondary = player?.secondaries.find((candidate) => candidate.key === command.key)
-      const name = secondary?.name ?? 'a secondary'
-      // Putting a card back is not giving up on it: it goes back in the deck to be drawn again, not to the bin.
+      const name = secondaryName(command.key)
       if (command.status === 'returned') return `${who} puts ${name} back in the deck${forTarget}`
       return `${who} marks ${name} ${command.status}${forTarget}`
     }
@@ -434,9 +415,9 @@ function drawDescription(
   player: PlayerState | undefined,
 ): string {
   const drawn = command.kind === 'draw-secondary' ? [command.secondary] : command.secondaries
-  const names = drawn.map((card) => player?.secondaries.find((secondary) => secondary.key === card.key)?.name ?? 'a secondary')
+  const names = drawn.map((card) => secondaryIn(player, card.key))
   return `${command.kind === 'draw-secondaries' && command.selected ? 'selects' : 'draws'} ${names.join(' and ')}`
 }
 
-/** A slug the data never gave a printed name, put into the case a sentence needs. */
+/** For a slug the data never gave a printed name. */
 const titled = (slug: string) => slug.split('-').map(capitalised).join(' ')

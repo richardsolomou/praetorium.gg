@@ -16,10 +16,8 @@ test("a signed-in player's battles page lists their own, their friends' or every
   browser,
 }) => {
   test.setTimeout(180_000)
-  const hostContext = await browser.newContext()
-  const guestContext = await browser.newContext()
-  const host = await hostContext.newPage()
-  const guest = await guestContext.newPage()
+  const host = await (await browser.newContext()).newPage()
+  const guest = await (await browser.newContext()).newPage()
   // A battle is listed once every army is in; until then it is its players' draft.
   await signUp(guest, uniqueName('Watched guest'))
   const guestRoster = await seededRoster(guest, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Watched guest list' })
@@ -76,8 +74,6 @@ test("a signed-in player's battles page lists their own, their friends' or every
   await expect(scoreboard(host)).toContainText('wins by concession')
   await visitor.goto('/battles')
   await expect(watchedByVisitor).toBeVisible()
-  await hostContext.close()
-  await guestContext.close()
 })
 
 test('a visitor follows a battle still being set up without its controls', async ({ page }) => {

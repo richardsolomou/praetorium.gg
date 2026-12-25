@@ -24,10 +24,7 @@ import { NextStep } from '../NextStep'
 import { ContinueGuestDraft } from '../../rosters/ContinueGuestDraft'
 import { DisclosureChevron } from '../../../components/DisclosureChevron'
 
-/**
- * One figure of the faction's reference, a cell of the ruled strip under the header. On a phone the strip runs to the
- * screen's edges, so the outer side of the first and last cells takes the bleed to keep their text on the gutter.
- */
+/** On a phone the strip runs to the screen's edges, so its end cells take the bleed to keep their text on the gutter. */
 const STAT_LINK =
   'flex min-h-16 flex-col justify-between gap-1.5 px-2 py-2.5 transition-colors hover:bg-raised max-sm:first:pl-(--phone-bleed) max-sm:last:pr-(--phone-bleed) sm:flex-row sm:items-center sm:gap-3 sm:px-4 sm:py-3'
 
@@ -182,10 +179,7 @@ export function FactionPage({ catalogueId }: { catalogueId: string }) {
   )
 }
 
-/**
- * A faction's army rules, each read by the VS Data record it is (`vsDataId`), as a chapter plays its parent faction's;
- * a rule an older answer names no record for is read as the faction's own, the record its faction holds of the name.
- */
+/** A rule an older answer names no `vsDataId` for is read as the faction's own, by its name. */
 export function FactionAbilities({
   faction,
   rules,

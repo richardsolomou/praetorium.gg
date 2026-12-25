@@ -3,7 +3,7 @@ import { PRODUCT_DOCS, type ProductDoc } from '../contracts/productDocs'
 import { DocPage } from '../client/features/docs/DocsPage'
 import { docPreview, referencePageHead } from '../client/linkPreview'
 
-/** Every slug that left `PRODUCT_DOCS`, mapped to the page that covers it now, so links shared before still land. */
+/** Every slug that left `PRODUCT_DOCS`, so links shared before still land. */
 export const MOVED: Record<string, ProductDoc['slug']> = {
   clubs: 'groups',
   'run-a-league': 'run-a-tournament',

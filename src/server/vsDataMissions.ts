@@ -7,8 +7,8 @@ import type { Mission, MissionCard } from '../shared/rulesCards'
 import { isUnresolved, type VsDataAward, type VsDataMissionPack, type VsDataWindow } from '../shared/vsData'
 
 /**
- * The cards Praetorium tracks a selection for, by their VS Data ID: what each asks a player to record beyond
- * its score. Checked against the card's summary when added; a card changing meaning takes a new ID.
+ * What each card asks a player to record beyond its score, by VS Data ID; checked against the card's summary when
+ * added, and a card changing meaning takes a new ID.
  */
 const SELECTIONS: Record<string, MissionSelectionKind> = {
   'chapter-approved-2026-2027.punishment': 'punishment',
@@ -43,7 +43,7 @@ function triggerOf(window: VsDataWindow): AwardTrigger {
 }
 
 /**
- * One award per window it can be claimed in, which is how a battle log records a card's payouts. The tiers of an
+ * One award per window it can be claimed in, which is how a battle log records a card's payouts; tiers of an
  * `exclusive` group played the same way are alternatives to each other.
  */
 function awardsOf(card: { id: string; awards: readonly VsDataAward[] }, secondary: boolean): MissionAward[] {
@@ -59,7 +59,6 @@ function awardsOf(card: { id: string; awards: readonly VsDataAward[] }, secondar
               max: award.max ?? null,
               mode,
               group: award.exclusive ? `${card.id}:${award.exclusive}:${mode}` : null,
-              // Shown as its VS Data summary, by ID.
               id: award.id,
               criteria: null,
               trigger: triggerOf(window),
@@ -89,9 +88,8 @@ function replacementOf(replacement: NonNullable<VsDataMissionPack['twists'][numb
 }
 
 /**
- * Every card, limit and twist of a VS Data mission pack as the battle rules read them, by VS Data ID: players read
- * each one's summary by that ID. A pairing's dispositions are keyed by their name's slug, which battle logs and
- * detachments use.
+ * Players read each card's summary by its VS Data ID; a pairing's dispositions are keyed by their name's slug, which
+ * battle logs and detachments use.
  */
 export function vsDataMissions(packs: readonly VsDataMissionPack[], actions: readonly { id: string; name: string }[]) {
   const primaries: MissionCard[] = []
@@ -100,7 +98,7 @@ export function vsDataMissions(packs: readonly VsDataMissionPack[], actions: rea
   const missionTwists = new Map<string, MissionTwist[]>()
   const fixedSecondaryCaps = new Map<string, number>()
   const dispositions = new Map<string, string>()
-  // A pack states when each card's action starts, by the action's ID, an alias of it, or its name.
+  // By the action's ID, an alias of it, or its name.
   const actionsOf = (pack: VsDataMissionPack, card: string): MissionAction[] =>
     actions
       .filter(({ id }) => id.startsWith(`${card}.`))
@@ -118,8 +116,8 @@ export function vsDataMissions(packs: readonly VsDataMissionPack[], actions: rea
       })
   const cap = (value: VsDataMissionPack['caps']['primary'], field: 'perRound' | 'perBattle') =>
     isUnresolved(value) ? null : (value[field] ?? null)
-  // A pack without dispositions, as Combat Patrol is, gives each army the primary of its Detachment: the reference lists its
-  // primaries by Detachment, and a battle on it has each side pick its own, with the pack's caps and deployments.
+  // A pack without dispositions, as Combat Patrol is, gives each army the primary of its Detachment, so each side picks
+  // its own.
   const detachmentPacks = packs
     .filter((pack) => !pack.dispositions.length && pack.primaries.some((primary) => primary.detachment))
     .map((pack) => ({

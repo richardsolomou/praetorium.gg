@@ -2,7 +2,6 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { sourceStrings } from '../../src/core/sourceText'
 
-/** Words as compared: markup and spacing never hide a sentence that came from a source file. */
 export const normal = (text: string) =>
   text
     .replace(/<[^>]+>/g, ' ')
@@ -12,10 +11,7 @@ export const normal = (text: string) =>
     .replace(/\s+/g, ' ')
     .trim()
 
-/**
- * A Chinese or Japanese sentence, whose words no space parts: one with a full stop, or one longer than any name, as the
- * longest the community files give runs to fewer than 30 characters.
- */
+/** No space parts the words: a sentence has a full stop or is longer than any name, which runs to fewer than 30 characters. */
 const unspacedSentence = (words: string) =>
   /[。．｡]/.test(words) || (words.match(/[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}]/gu)?.length ?? 0) > 40
 
@@ -39,9 +35,8 @@ function runsOf(text: string) {
 }
 
 /**
- * Whether VS Data wrote a text: every run of words in it is in the snapshot's pinned releases (`summaries/`), whose wording
- * VS Data checks against the official text before it publishes. A page prints a summary in pieces, split at its links, so
- * a text is compared by its runs of words rather than whole.
+ * VS Data checks its wording against the official text before publishing. A page splits a summary at its links, so a text is
+ * compared by its runs of words.
  */
 export function vsDataWording(root: string) {
   const held = new Set<string>()
@@ -52,10 +47,7 @@ export function vsDataWording(root: string) {
   return (text: string) => runsOf(text).every((run) => held.has(run))
 }
 
-/**
- * Each string in a value, and each line of it, as an answer could leak a source sentence
- * through either. Attribution credits a source rather than quoting it, so it is not read.
- */
+/** Attribution credits a source rather than quoting it, so it is not read. */
 export function stringsIn(value: unknown, found: string[] = []): string[] {
   if (typeof value === 'string') {
     found.push(value, ...value.split('\n'))
@@ -70,7 +62,7 @@ export function stringsIn(value: unknown, found: string[] = []): string[] {
   return found
 }
 
-/** What `read` finds in each value held under one of these keys, however deep, in JSON held as text too. */
+/** Reads JSON held as text too. */
 function textsUnder(keys: ReadonlySet<string>, value: unknown, read: (entry: unknown) => string[], found = new Set<string>()): Set<string> {
   if (typeof value === 'string' && (value.startsWith('{') || value.startsWith('[')))
     try {
@@ -90,14 +82,14 @@ function textsUnder(keys: ReadonlySet<string>, value: unknown, read: (entry: unk
 
 const NAMES = new Set(['name', 'title'])
 /**
- * The names and titles an answer gives, which Praetorium publishes even where one reads like a sentence. Only the text
- * itself is one: an object held as a `name` can hold rules words beside it.
+ * Praetorium publishes names even where one reads like a sentence, but an object held as a `name` can hold rules words beside
+ * it.
  */
 export const namesIn = (value: unknown) => textsUnder(NAMES, value, (entry) => (typeof entry === 'string' ? stringsIn(entry) : []))
 
 const COMPOSED = new Set(['wargearOptions', 'loadout', 'transport', 'baseSizes'])
-/** The datasheet lines Praetorium words itself from VS Data's typed records, as `vsDataUnitLines.ts` does, so no release holds them. */
+/** Worded from VS Data's typed records (`vsDataUnitLines.ts`), so no release holds them. */
 export const composedIn = (value: unknown) => textsUnder(COMPOSED, value, (entry) => stringsIn(entry))
 
-/** How official datasheets word wargear, loadouts and transports, which Praetorium's own lines never do. */
+/** Praetorium's own lines never use this wording. */
 export const OFFICIAL_DATASHEET_WORDING = /\b(?:equipped with|be replaced|replaced with|transport capacity|this (?:model|unit))\b/i

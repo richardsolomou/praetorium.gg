@@ -3,11 +3,11 @@ import { vsFirstPick } from '../core/unitChoices'
 import { vsUnitProblems } from '../core/vsDataUnit'
 import { vsDefinitionsOf } from '../shared/vsDataBuild'
 import { vsOnlyLoaded } from './vsOnly.fixtures'
+import { record } from '../core/vsRecord.fixtures'
 
 const unit = 'chaos-daemons.test-engine'
 const model = `${unit}.engine`
 const id = (name: string) => `${unit}.${name}`
-const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
 const option = (name: string, choices: string[], min = 0) =>
   record(name, { unit, carrier: model, choose: { min, max: 1 }, choices: choices.map(id) })
 

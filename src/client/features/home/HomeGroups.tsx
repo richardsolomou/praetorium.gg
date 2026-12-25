@@ -6,7 +6,6 @@ import { SectionHeading } from '../../components/SectionHeading'
 import { useDateFormatting, useMoment } from '../../dates'
 import { countLabel } from '../../text'
 
-/** A group the player belongs to or has asked to join. */
 export type HomeGroup = {
   token: string
   name: string
@@ -17,18 +16,13 @@ export type HomeGroup = {
   place?: { place: number; of: number } | null
 }
 
-/** A tournament the player has entered that is still ahead of them or being played. */
 export type HomeTournament = { token: string; name: string; playsAt: number | null; status: { label: string; tint: string } }
 
-/**
- * How many lines the panel shows, as many as the rosters and opponents beside it. Separate from `HOME_GROUPS_SHOWN`,
- * which sets how many groups the page loads and the server accepts.
- */
+/** Separate from `HOME_GROUPS_SHOWN`, which sets how many groups the page loads and the server accepts. */
 const EVENTS_SHOWN = 3
 /** How many of the panel's lines tournaments may take while there are groups to show too. */
 const TOURNAMENTS_SHOWN = 2
 
-/** Where the player plays organised games, one line each, with how lively each group is and where each tournament entry stands. */
 export function HomeGroups({ groups, tournaments }: { groups: readonly HomeGroup[]; tournaments: readonly HomeTournament[] }) {
   const { date } = useDateFormatting()
   const moment = useMoment()

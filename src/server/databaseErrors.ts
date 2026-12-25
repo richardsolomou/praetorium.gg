@@ -2,16 +2,14 @@ import { DrizzleQueryError } from 'drizzle-orm'
 import { PostgresError } from 'postgres'
 
 /**
- * The fields of a Postgres error that name what broke without the data it broke on. `detail` (`Key (email)=(…)`,
- * `Failing row contains (…)`), `where`, `hint` and the driver's `parameters` can hold a row, so they stay behind; `query`
- * is the statement's text with its values as placeholders.
+ * `detail` (`Key (email)=(…)`), `where`, `hint` and the driver's `parameters` can hold a row, so they stay behind;
+ * `query` is the statement's text with its values as placeholders.
  */
 const POSTGRES_FIELDS = ['code', 'severity', 'constraint_name', 'table_name', 'column_name', 'schema_name', 'routine', 'query'] as const
 
 /**
- * `error` as it may be logged, captured, or sent to the browser: a failed query keeps its SQL, SQLSTATE, and constraint,
- * but not the values it was sent with, which are a player's own data. An error that wraps one, as a cause or as one of
- * an `AggregateError`'s errors, comes back as a copy that wraps the cleaned one; any other error comes back as it is.
+ * A failed query keeps its SQL, SQLSTATE and constraint but not the values it was sent with, which are a player's own
+ * data; an error that wraps one comes back as a copy wrapping the cleaned one.
  */
 export function withoutBoundValues(error: unknown, cleaned = new Map<unknown, unknown>()): unknown {
   if (!(error instanceof Error)) return error
@@ -29,9 +27,8 @@ export function withoutBoundValues(error: unknown, cleaned = new Map<unknown, un
 }
 
 /**
- * One message of an exception as PostHog received it, for an error that skipped `withoutBoundValues`: Drizzle's params
- * are cut, and a Postgres message, whose SQLSTATE PostHog does not carry, has every quoted part masked, a constraint's
- * name included.
+ * For an error that skipped `withoutBoundValues`: PostHog does not carry a Postgres message's SQLSTATE, so every quoted
+ * part is masked, a constraint's name included.
  */
 export function withoutValuesInMessage(type: unknown, message: string) {
   const cut = message.replace(/\nparams: [\s\S]*$/, '')
@@ -66,15 +63,14 @@ function withCleanParts(error: Error, cleaned: Map<unknown, unknown>) {
 const dataException = (code: string | undefined) => code?.startsWith('22') ?? false
 
 /**
- * Postgres quotes a rejected value without escaping its quotes, and where it sits differs between messages (`for type
- * uuid: "…"`, `value "…" is out of range`), so everything from the first quote to the last is masked.
+ * Postgres does not escape a rejected value's quotes, and where it sits differs between messages, so everything from
+ * the first quote to the last is masked.
  */
 const withoutQuotedValue = (message: string) => message.replace(/"[\s\S]*"/, '"…"')
 
 /**
- * A plain error named like `error` with `message`, whose stack keeps only the original's frames. The original message
- * is cut off the stack first, since a bound value in it can hold lines shaped like frames; a stack that does not
- * repeat it keeps none.
+ * The original message is cut off the stack first, since a bound value in it can hold lines shaped like frames; a stack
+ * that does not repeat it keeps none.
  */
 function copyOf(error: Error, message: string, cause?: unknown, cleaned: Error = new Error(message)) {
   cleaned.name = error.name

@@ -37,9 +37,8 @@ import { fieldedPatrol } from '../shared/combatPatrols'
 import { rosterProblems } from '../core/rosterLegality'
 
 /**
- * A battle may field a roster a friend lent; a sealed event entry is sealed from the entrant's own rosters, without alerts,
- * which its battles field as they stand. A referee fielding one of their lists `for` a player freezes that player's
- * alerts onto it and leaves the list's notes out, since both are owner-only and the seat is the player's.
+ * A sealed event entry is sealed without alerts; a referee fielding a list `for` a player freezes that player's alerts
+ * onto it and leaves the list's notes out, since both are owner-only and the seat is the player's.
  */
 export async function rosterForUse(userId: string, rosterId: string, options: { lent?: boolean; sealing?: boolean; for?: string } = {}) {
   const usable = await app().service.rosterService.usableRoster(userId, rosterId)
@@ -48,24 +47,18 @@ export async function rosterForUse(userId: string, rosterId: string, options: { 
   }
   const { roster: saved, lentBy } = usable
   if (options.sealing && isPatrolList(saved)) throw new Response(PATROL_EVENT_REFUSAL, { status: 409 })
-  // The player fielding a list brings their own alerts, a borrowed list included.
   const settings = options.sealing ? [] : await app().repository.abilityRemindersByUser(options.for ?? userId)
   const frozen = await frozenRoster(saved, settings, options)
   return { saved, snapshot: { ...(options.for ? rosterWithoutUnitNotes(frozen) : frozen), ...(lentBy ? { lentBy } : {}) } }
 }
 
-/**
- * The army a place its creator plays brings when the table knows only its faction and Detachments: fielded as a saved list
- * with no units would be, named after its faction, and saved nowhere, so the battle's log holds the only copy.
- */
+/** Fielded as a saved list with no units would be and saved nowhere, so the battle's log holds the only copy. */
 export async function factionOnlyArmy(army: {
   catalogueId: string
   detachmentIds: readonly string[]
   limit: number
   pointsBudget: number | null
 }) {
-  // The one army-wide count it can still break, as King of the Colosseum's single Detachment, which `frozenRoster` skips
-  // with the checks that need units.
   if (army.detachmentIds.length > detachmentLimit(army.limit))
     throw new Response(`${ROSTER_NOT_USABLE}: it takes more Detachments than this battle size allows`, { status: 409 })
   const list = { ...army, id: '', name: '', disposition: null, picks: [], waivedRules: [] }
@@ -78,9 +71,8 @@ type UsableRoster = Parameters<typeof rosterSnapshot>[0] &
   Parameters<typeof rosterProblems>[1]
 
 /**
- * A list priced, checked, and frozen the way a battle fields it, whoever holds it, with its player's alerts. A sealed
- * list's points answer to its event instead, where allies who share points may spend past their own saved total, and a
- * faction-only army skips the checks that need units and takes its faction's name (`factionOnlyArmy`).
+ * A sealed list's points answer to its event, where allies who share points may spend past their own saved total; a
+ * faction-only army skips the checks that need units (`factionOnlyArmy`).
  */
 async function frozenRoster(
   saved: UsableRoster,
@@ -95,9 +87,8 @@ async function frozenRoster(
   // A sealed list is copied out as readable text, so it is priced as an export prices it, with its units' models by kind.
   const priced = (options.sealing ? calculateRosterExportPrice : calculateRosterPrice)(savedRosterPriceInput(saved), catalogue, rules)
   if (!priced) throw new Response('army data is not available', { status: 409 })
-  // An army known by its faction alone has no units to answer what asks for them, as a Warlord or two Infantry units do;
-  // its faction, Detachments and points still answer theirs: VS Data's Detachment checks, and pricing's own Detachment
-  // and points errors.
+  // An army known by its faction alone answers only for its Detachments and points, as it has no units for the other
+  // checks.
   const checked = options.factionOnly ? { ...priced, errors: vsDataDetachmentErrors(catalogue.vsRoster, saved) ?? [] } : priced
   const problem = rosterProblems(checked, saved).find(({ kind }) => !options.sealing || kind !== 'over-limit')
   if (problem) throw new Response(`${ROSTER_NOT_USABLE}: ${problem.message}`, { status: 409 })
@@ -120,16 +111,14 @@ async function frozenRoster(
     // A sealed list keeps what its readable copy writes, which no battle reads.
     options.sealing ? sealedTextFacts(saved, priced, catalogue) : undefined,
   )
-  // A sealed list is shown as sealed, so it takes its freeze only when a battle fields it (`freezeFieldedRoster`).
+  // A sealed list takes its freeze only when a battle fields it (`freezeFieldedRoster`).
   if (options.sealing) return snapshot
-  // Freezing what the simulator reads takes most of fielding and holds the thread, so the append marks the list `pending`
-  // and it freezes once the player has their answer, from this same catalogue (`freezeFieldedLater`).
-  // One swapped in meanwhile leaves the freeze to what the server then serves, checked as any later freeze is.
+  // Freezing takes most of fielding and holds the thread, so the append marks the list `pending` and it freezes after
+  // the player has their answer, from this same catalogue unless one was swapped in meanwhile.
   if (app().catalogueGeneration === catalogueGeneration) holdFielded(saved.catalogueId, { catalogue, rules, vsDataSummaries })
   return withFrozenPicks(snapshot, catalogue)
 }
 
-/** How long fielding's catalogue is kept for the freeze that follows it, which starts as soon as the list is appended. */
 const FIELDED_HELD_MS = 60_000
 
 type FieldedFrom = { catalogue: LoadedCatalogue; rules: LoadedRules | null; vsDataSummaries: () => Promise<VsDataSummaries | null> }
@@ -137,9 +126,8 @@ const fieldedFrom = new Map<string, FieldedFrom>()
 const fieldedKey = (catalogueId: string, revision: string) => JSON.stringify([catalogueId, revision])
 
 /**
- * Keeps what a list was fielded from until its freeze has run, so a catalogue swapped in between, or a rules version that
- * retires with it, never changes what the simulator reads of the army. It is the catalogue the server already holds, so it
- * takes memory of its own only after a swap, and then for a minute at most.
+ * Kept until the freeze has run, so a catalogue swapped in between never changes what the simulator reads of the army;
+ * it takes memory of its own only after a swap, for a minute at most.
  */
 function holdFielded(catalogueId: string, held: FieldedFrom) {
   const key = fieldedKey(catalogueId, held.catalogue.revision)
@@ -150,8 +138,8 @@ function holdFielded(catalogueId: string, held: FieldedFrom) {
 }
 
 /**
- * A fielded list with its units' typed CP gains and its army's pick limits, which the battle's rules read from the first
- * command on, so every path that fields a list freezes them before it is appended, whatever the combat freeze does.
+ * The battle's rules read these from the first command on, so every path that fields a list freezes them before it is
+ * appended, whatever the combat freeze does.
  */
 function withFrozenPicks<T extends Roster>(snapshot: T, catalogue: LoadedCatalogue) {
   // Both read the records the same picks hold, which cost more to find than the rest of fielding a list.
@@ -162,10 +150,8 @@ function withFrozenPicks<T extends Roster>(snapshot: T, catalogue: LoadedCatalog
 }
 
 /**
- * A fielded list with its units' typed CP gains (`withFrozenCpGains`), its army's pick limits (`withFrozenChoiceLimits`),
- * and what the simulator reads of its units frozen into it (`frozenCombatIn`), with VS Data's saves as the simulator's read
- * joins them, so its battle reads them as fielded once the catalogue moves on. It freezes the picks the fold plays (`fieldedPicks`). A list it can't freeze whole fields
- * without one, which the battle read takes from the catalogue, and the failure is logged.
+ * Freezes the picks the fold plays (`fieldedPicks`) with VS Data's saves as the simulator's read joins them; a list it
+ * can't freeze whole fields without one, and the battle read takes it from the catalogue.
  */
 export async function withFrozenCombat<T extends Roster>(snapshot: T, catalogue: LoadedCatalogue, rules: LoadedRules | null): Promise<T> {
   const list = withFrozenPicks(snapshot, catalogue)
@@ -174,9 +160,8 @@ export async function withFrozenCombat<T extends Roster>(snapshot: T, catalogue:
 }
 
 /**
- * What the simulator reads of a built list's units, frozen as fielding freezes it (`frozenCombatIn`, within its limits) or
- * off the click (`frozenCombatInTurns`, without its unit cap, giving way to other work between steps), with the VS Data
- * `summaries` the catalogue is served with; null for a list it can't freeze whole, which is logged.
+ * `frozenCombatInTurns` runs off the click, without the unit cap and giving way between steps; null for a list it can't
+ * freeze whole, which is logged.
  */
 async function frozenCombatOf(
   built: NonNullable<Roster['built']>,
@@ -210,11 +195,7 @@ async function frozenCombatOf(
   })
 }
 
-/**
- * Freezes, off the player's click, the armies a battle fielded without a freeze and marked `pending` in its freeze cache (the
- * one at `rosterSeq`, or every one), into the cache the simulator's battle read joins (`storeCombatFreeze`). Each army
- * freezes on its own (`freezeFieldedArmy`): one that fails is logged, stays pending for the sweep, and leaves the others.
- */
+/** Each army freezes on its own, so one that fails is logged, stays `pending` for the sweep, and leaves the others. */
 export async function freezeFieldedLater(battleId: string, rosterSeq?: number, stopping?: AbortSignal) {
   const { repository } = app()
   const pending = (await repository.pendingCombatFreezes({ battleId })).filter(
@@ -233,11 +214,9 @@ export async function freezeFieldedLater(battleId: string, rosterSeq?: number, s
 }
 
 /**
- * Freezes one army fielded without a freeze. It reads the catalogue, the rules and VS Data it was fielded from while this
- * server still holds them (`holdFielded`), else the ones it serves now, from one catalogue generation, and freezes only on the revision the list was fielded on, so it never freezes a later catalogue. A worker that serves
- * another revision, as one replica can during a rolling deploy, or whose catalogue refreshed mid-freeze, puts the army off
- * (`deferCombatFreeze`), which refuses it only once that has gone on for a day. A list that can't be frozen whole is
- * refused for good at once, and keeps reading the catalogue, as before.
+ * Freezes only on the revision the list was fielded on, so never from a later catalogue; a worker on another revision,
+ * as during a rolling deploy, defers it (`deferCombatFreeze`) for up to a day, and a list that can't be frozen whole is
+ * refused for good.
  */
 async function freezeFieldedArmy(battleId: string, seq: number, command: Command | undefined, stopping?: AbortSignal) {
   const { catalogueGeneration, catalogueFor, rulesFor, vsDataSummaries, repository } = app()
@@ -266,7 +245,6 @@ async function freezeFieldedArmy(battleId: string, seq: number, command: Command
     console.error({ event: 'combat_freeze_refused', catalogueId: built.catalogueId, when: 'background', error: stored })
 }
 
-/** A fielded list with its freeze, loading the catalogue and rules its rules version reads: every battle a sealed list fields. */
 export async function freezeFieldedRoster(roster: Roster): Promise<Roster> {
   const catalogueId = roster.built?.catalogueId
   if (!catalogueId) return roster
@@ -275,8 +253,8 @@ export async function freezeFieldedRoster(roster: Roster): Promise<Roster> {
 }
 
 /**
- * A revealed sealed list with each unit's book as the current rules name it where it was sealed before books were frozen
- * (`withAlliedBooks`), so its readable copy still reads its allied units back; a list whose rules are gone keeps none.
+ * A list sealed before books were frozen gains each unit's book (`withAlliedBooks`), so its readable copy still reads
+ * its allied units back; a list whose rules are gone gains none.
  */
 export async function withCurrentAlliedBooks(roster: Roster): Promise<Roster> {
   if (!roster.built || !sealedWithoutBooks(roster)) return roster
@@ -284,13 +262,12 @@ export async function withCurrentAlliedBooks(roster: Roster): Promise<Roster> {
   return catalogue ? withAlliedBooks(roster, catalogue) : roster
 }
 
-/** Whether a list's catalogue ID names a rules version the snapshot no longer holds. */
 export const unheldRulesVersion = async (catalogueId: string) =>
   Boolean(catalogueEditionId(catalogueId)) && !(await app().catalogueFor(catalogueId))
 
 /**
- * A sealed list as a battle fields it: with its player's alerts, and with the model lines a list sealed before
- * units were split into them lacks. A list the catalogue no longer prices into its sealed units gains neither.
+ * Adds the player's alerts, and the model lines a list sealed before units were split into them lacks, unless the
+ * catalogue no longer prices it into its sealed units.
  */
 export async function fieldedSealedList(roster: Roster, userId: string): Promise<Roster> {
   // An older sealed list carries the alerts it was sealed with, which never field.

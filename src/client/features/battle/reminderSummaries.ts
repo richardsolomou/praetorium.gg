@@ -3,7 +3,6 @@ import type { BuiltRoster } from '../../../core/battle'
 import type { RosterReminder } from '../../../core/reminders'
 import { datasheetUnit, useSourcedRuleSummaries, useVsDataSummaries } from '../../components/UnitFromVsData'
 
-/** Where an alert's rule finds its summary from the battle's frozen list, which `ReminderDialog` reads it through. */
 export type ReminderSummarySource = {
   owner: string | null
   abilityId?: string
@@ -13,11 +12,10 @@ export type ReminderSummarySource = {
 }
 
 /**
- * An alert's rule as its datasheet reads it: through the unit it alerts for, or any unit of the army for an army rule, and
- * by the ability's id in its key, a BSData id VS Data may alias it by or a VS Data id itself. A text that joins no VS Data
- * record of its own, as Keep Huntin'! does, finds its summary only this way. A Detachment rule, Enhancement or upgrade is
- * its detachment's record, which no unit reaches, so one frozen without its record shows by its name alone. An alert a
- * battle froze with its VS Data record (`vsDataId`) reads by that record instead (`reminderRuleSummary`).
+ * An alert's rule is found through the unit it alerts for, or any unit for an army rule, by the ability's
+ * id in its key, as a text that joins no VS Data record of its own (Keep Huntin'!) is found only this way;
+ * no unit reaches a Detachment rule, Enhancement or upgrade, so one frozen without its record shows by its
+ * name alone.
  */
 export function reminderSummarySource(
   reminder: Pick<RosterReminder, 'key' | 'unit' | 'vsDataId'>,
@@ -38,10 +36,9 @@ export function reminderSummarySource(
 type Summary = RuleSummary | null | undefined
 
 /**
- * An alert's rule summary as the phone's dialog and the watch both read it; undefined while asked for, null where none,
- * when the alert shows by its name alone. One frozen with its VS Data record reads that record's summary alone, in the
- * list's rules version and then the current one (`useVsDataSummaries`), whatever its words, blank ones included. One
- * frozen without a record, as every alert before records were frozen, reads as its unit and name find it (`sourced`).
+ * Undefined while asked for, null where none; an alert frozen with its VS Data record reads that record's
+ * summary alone, in the list's rules version and then the current one, whatever its words, and one without
+ * reads as its unit and name find it (`sourced`).
  */
 export function reminderRuleSummary(
   source: Pick<ReminderSummarySource, 'vsDataId'>,
@@ -51,9 +48,8 @@ export function reminderRuleSummary(
   return source.vsDataId ? byId(source.vsDataId) : sourced()
 }
 
-/** Each alert's rule summary by `reminderRuleSummary`, given the source `reminderSummarySource` finds for it. */
 export function useReminderSummaries(rules: readonly { reminder: RosterReminder; source: ReminderSummarySource }[]): Summary[] {
-  // An alert without a record reads as before; one with its record never by its name, so it asks nothing by name.
+  // An alert with its record is never found by its name, so it asks nothing by name.
   const unrecorded = rules.flatMap(({ reminder, source }, at) =>
     source.vsDataId
       ? []

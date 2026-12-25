@@ -42,7 +42,7 @@ type PricedRoster = {
   edition?: Pick<CatalogueEdition, 'id' | 'name' | 'status'>
   revision: string
   strategicReserveFactsComplete?: boolean
-  /** What an unnamed list is called, frozen here: a battle keeps the name it was fielded under. */
+  /** Frozen here: a battle keeps the name it was fielded under. */
   label: string
   detachment: string | null
   detachments: readonly { name: string; points: number | null }[]
@@ -50,7 +50,7 @@ type PricedRoster = {
   disposition: string | null | undefined
   dispositions: readonly string[]
   units: readonly {
-    /** The position of the pick this was priced from, since a pick that cannot be built has no unit. */
+    /** A pick position, since a pick that cannot be built has no unit. */
     key: number
     entryId: string
     name: string
@@ -59,13 +59,10 @@ type PricedRoster = {
     keywords: readonly string[]
     toggles: readonly { name: string; selected: boolean }[]
     size: { models: number; resizable: boolean }
-    /** Whether it is a Legends or Crucible copy, record first, or null for a matched-play one. */
+    /** Null for a matched-play unit. */
     nonMatchedPlay?: NonMatchedPlayKind | null
     modelLines?: readonly ModelLine[]
-    /**
-     * Its fielded models' wounds as its datasheet holding its wargear reads them, null where each model line names its
-     * own; absent where its printed lines decide.
-     */
+    /** Null where each model line names its own, absent where its printed lines decide. */
     wounds?: number | null
     attachment: Attachment | null
     wargear: readonly { name: string; count: number }[]
@@ -90,20 +87,17 @@ type UnitDetails = readonly {
   splitsUnit?: SplitsUnit
 }[]
 
-/** What a sealed list keeps for its readable copy (`sealedRosterText`), which a battle never reads. */
+/** Kept for a sealed list's readable copy (`sealedRosterText`), which a battle never reads. */
 export type SealedTextFacts = {
-  /** The Detachment a valid borrow takes its Force Disposition from. */
   borrowedDetachment?: string
-  /** Each unit's, by the position of the pick it was priced from; every unit names its book, its army's own as null. */
+  /** By pick position; every unit names its book, its army's own as null. */
   units: ReadonlyMap<number, { joinRole?: JoinRole; alliedFaction: string | null; allegiance?: string; kindLines?: KindLine[] }>
 }
 
-/** A list as a battle fields it; one frozen for sealing also keeps what its readable copy writes (`SealedTextFacts`). */
 export function rosterSnapshot(saved: SavedRoster, priced: PricedRoster, details: UnitDetails, sealed?: SealedTextFacts): Roster {
   const pointsBudget = customPointsBudget(saved.limit, saved.pointsBudget)
   return {
-    // A list nobody named is fielded under the label it had when it was fielded. The
-    // log and the seat then keep saying that, whatever the library later folds.
+    // The log and the seat then keep the label it was fielded under, whatever the library later folds.
     name: saved.name || priced.label,
     id: saved.id,
     reminders: saved.reminders && frozenReminders(saved.reminders, priced.units),
@@ -133,9 +127,7 @@ export function rosterSnapshot(saved: SavedRoster, priced: PricedRoster, details
       disposition: priced.disposition ?? null,
       dispositions: [...priced.dispositions],
       detachmentIds: [...saved.detachmentIds],
-      // Carried into the battle so the snapshot is priced under the rules it was
-      // built under: a waiver left behind would report the roster as illegal on the
-      // one screen where nothing can be done about it.
+      // A waiver left behind would report the roster as illegal on the one screen where nothing can be done about it.
       waivedRules: [...saved.waivedRules],
       picks: saved.picks.map((pick) => ({ ...pick })),
       printedDefaults: true,
@@ -145,7 +137,7 @@ export function rosterSnapshot(saved: SavedRoster, priced: PricedRoster, details
   }
 }
 
-/** Alerts named by pick position, renamed to the position of the unit each pick was priced into. */
+/** Pick positions become positions among the priced units. */
 export function frozenReminders(reminders: readonly RosterReminder[], units: readonly { key: number }[]): RosterReminder[] {
   return reminders.flatMap((reminder) => {
     const unitIndex = reminder.unit?.index
@@ -161,12 +153,7 @@ export function frozenReminders(reminders: readonly RosterReminder[], units: rea
   })
 }
 
-/**
- * The units a battle fields from these picks, keyed as its log will name them.
- *
- * The builder reads its own list through this too, so the embarks it offers are
- * judged on the army setup will be handed.
- */
+/** The builder reads its own list through this too, so the embarks it offers are judged on the army setup will be handed. */
 export function frozenUnits(
   picks: readonly RosterPick[],
   units: PricedRoster['units'],
@@ -174,21 +161,19 @@ export function frozenUnits(
   sealed?: SealedTextFacts['units'],
 ): SubmittedUnit[] {
   const keyedPicks = picks.map((pick, key) => ({ ...pick, key }))
-  // Both spaces of the same army: what each pick was priced into, under the player's name for it, and what the
-  // snapshot calls it. A pick the catalogue could not build has neither.
+  // A pick the catalogue could not build has neither.
   const unitsByPick = picks.map((pick, at) => {
     const unit = units.find((candidate) => candidate.key === at)
     return unit && { ...unit, name: nicknamedUnit(unit.name, pick.nickname) }
   })
   const keysByPick = new Map(units.map((unit, index) => [unit.key, `${index}-${unit.entryId}`]))
-  // What a character joined, in the keys the snapshot names units by.
   const hostsByPick = new Map(
     picks.flatMap((pick, at) => {
       const host = pick.attachedTo === undefined ? undefined : keysByPick.get(pick.attachedTo)
       return host === undefined ? [] : [[at, host] as const]
     }),
   )
-  // Where each unit the list starts embarked rides, kept on the unit a character joined.
+  // Kept on the unit a character joined.
   const transportsByPick = new Map(
     picks.flatMap((pick, at) => {
       const transport = pick.attachedTo === undefined && pick.embarkedIn !== undefined ? keysByPick.get(pick.embarkedIn) : undefined

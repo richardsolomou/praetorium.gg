@@ -6,9 +6,10 @@ import { buttonClass } from '../../components/buttonClass'
 import { PageContent, PageHeader } from '../../components/Page'
 import { PageState } from '../../components/PageState'
 import { PlayerAvatar } from '../../components/PlayerAvatar'
-import { friendInviteQuery, friendshipsQuery, meQuery, opponentsQuery } from '../../queries'
+import { friendInviteQuery, meQuery } from '../../queries'
 import { acceptFriendInvite } from '../../functions'
 import { Problem } from '../../components/Problem'
+import { refreshFriends } from './refreshFriends'
 
 export function FriendInvitePage({ token }: { token: string }) {
   const { data: invite } = useQuery(friendInviteQuery(token))
@@ -19,10 +20,7 @@ export function FriendInvitePage({ token }: { token: string }) {
     mutationFn: () => acceptFriendInvite({ data: { token } }),
     onSuccess: async () => {
       queryClient.setQueryData(friendInviteQuery(token).queryKey, null)
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: friendshipsQuery().queryKey }),
-        queryClient.invalidateQueries({ queryKey: opponentsQuery().queryKey }),
-      ])
+      await refreshFriends(queryClient)
       await navigate({ to: '/friends', replace: true })
     },
   })

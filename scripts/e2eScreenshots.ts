@@ -1,10 +1,6 @@
 /**
- * Replaces browser-test screenshot baselines with the images a CI run took.
- *
- * Font rendering differs between machines, so a baseline taken locally fails on the runner.
- * `tsx scripts/e2eScreenshots.ts <run id>` downloads the run's JSON reports and failed results,
- * and for each screenshot comparison whose final attempt failed, copies the image the runner took
- * to the baseline path the comparison expected.
+ * `tsx scripts/e2eScreenshots.ts <run id>` replaces screenshot baselines with the images a CI run's failed comparisons took,
+ * since fonts render differently on this machine.
  */
 import { execFileSync } from 'node:child_process'
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs'
@@ -20,7 +16,6 @@ execFileSync('gh', ['run', 'download', run, '--pattern', 'e2e-report-*', '--patt
 })
 
 const files = readdirSync(downloads, { recursive: true, encoding: 'utf8' }).map((file) => path.join(downloads, file))
-/** A runner's output path, found in the downloads by its test's output directory and file name. */
 const downloaded = (runnerPath: string) => {
   const suffix = path.join(path.basename(path.dirname(runnerPath)), path.basename(runnerPath))
   return files.find((file) => file.endsWith(path.sep + suffix))

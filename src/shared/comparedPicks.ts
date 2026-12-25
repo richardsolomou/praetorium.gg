@@ -4,7 +4,7 @@ import { hasWarlordToggle } from '../core/unitChoices'
 import type { UnitGroup } from '../core/unitGroups'
 import type { ComparedPick } from '../core/variantComparison'
 
-/** What the comparison reads of a priced unit: the shape the roster price gives each one, keyed by its pick's position. */
+/** `key` is its pick's position. */
 type PricedUnit = {
   key: number
   name: string
@@ -18,13 +18,13 @@ type PricedUnit = {
 }
 
 /**
- * Each unit a priced list fields, named as the roster names it, for comparing it with the other lists of its group; null when
- * the price does not build every pick. The server reads saved lists this way and the editor its unsaved one, so both agree.
+ * Null when the price does not build every pick; the server reads saved lists this way and the
+ * editor its unsaved one, so both agree.
  */
 export function comparedPicks(
   picks: readonly RosterPick[],
   units: readonly PricedUnit[],
-  /** The list's own book, which a unit may name or leave out. */
+  /** A unit may name it or leave it out. */
   listBook: string,
 ): ComparedPick[] | null {
   const built = new Map(units.map((unit) => [unit.key, unit]))
@@ -33,7 +33,8 @@ export function comparedPicks(
   return picks.map((pick, position) => {
     const unit = built.get(position)!
     return {
-      // Keyed as the chips key it, so a converted ally or a unit naming the list's own book reads as the same datasheet.
+      // Keyed as the chips key it, so a converted ally or a unit naming the list's own book reads
+      // as the same datasheet.
       datasheet: datasheetOf(pick, listBook),
       name: unit.name,
       group: unit.group,

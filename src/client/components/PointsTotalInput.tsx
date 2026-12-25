@@ -1,10 +1,7 @@
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 
-/**
- * A battle size's own points total, typed beside the size it plays under. Empty plays the size's full points, which the
- * placeholder shows, so the size needs no separate custom entry.
- */
+/** Empty plays the size's full points, which the placeholder shows. */
 export function PointsTotalInput({
   id,
   limit,
@@ -39,7 +36,6 @@ export function PointsTotalInput({
   )
 }
 
-/** The problem with a typed points total, shown under its row; the box beside the size names what it is for. */
 export function PointsTotalError({ id, error }: { id: string; error: string | null }) {
   if (!error) return null
   return (

@@ -10,15 +10,12 @@ const section = /^[A-Z][A-Z -]*[A-Z](?: ·{2,} [\d,]+)?$/
 const dottedUnit = /^(.+?)(?: \((\d+) models?\))? ·{2,} [\d,]+(\s+★ Warlord)?$/
 const pricedUnit = /^(.+?) \([\d,]+ points\)(?: \[(\d+) models?\])?$/
 
-/** A Warscribe share link names its detachments and wargear by Warscribe's private ids, so only its text export can be read. */
+/** The link names its contents by Warscribe's private ids, so only its text export can be read. */
 export const isWarscribeLink = (input: string) => /^(?:https?:\/\/)?(?:[\w-]+\.)?warscribe\.app(?:[/?#]\S*)?$/i.test(input.trim())
 
 /**
- * Warscribe's text exports.
- *
- * It now writes the official app's layout ("GW") and a WTC layout ("Compact"), both over a "Data: v995" footer, and can wrap
- * either in a code block for Discord. Older versions sign a footer "App: v2026.10.02 | Data: v995" and also wrote a framed
- * layout of dotted price lines and a bulleted one, whose units print a size and put a loadout on one comma-separated line.
+ * Reads the official app's layout ("GW") and a WTC one ("Compact"), perhaps in a Discord code block, and the framed and
+ * bulleted layouts older versions wrote.
  */
 export function fromWarscribeText(input: string): TextRoster | null {
   if (!/Created with Warscribe/i.test(input)) return null
@@ -57,9 +54,8 @@ function fromCompact(lines: readonly string[]) {
 }
 
 /**
- * Each kind of model in a unit heads its wargear with a counted line, which says the size outright. A squad's line can name
- * a model the catalogue spells differently, but a lone model's can be the option that fields it, so only the former is dropped.
- * Without such lines the models are alike, and one holding two of a weapon shows as uneven counts.
+ * A counted line heads each kind of model; a squad's can name a model the catalogue spells differently, so it is dropped,
+ * but a lone model's can be the option that fields it, so it is kept.
  */
 function fromGw(lines: readonly string[]): TextRoster | null {
   const parsed = fromBattleBaseText(lines.join('\n'))
@@ -118,7 +114,7 @@ function fromBulleted(lines: readonly string[]): TextRoster | null {
   })
 }
 
-/** Reads units from a layout whose header gives the name, then the model count when above one, then a Warlord mark. */
+/** The header gives the name, then the model count when above one, then a Warlord mark. */
 function withUnits(lines: readonly string[], unitLine: RegExp, setup: Omit<TextRoster, 'units'>): TextRoster | null {
   const units: TextRosterUnit[] = []
   const unread: string[] = []

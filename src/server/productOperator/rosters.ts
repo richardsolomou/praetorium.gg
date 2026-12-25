@@ -180,7 +180,6 @@ export function withRosters<B extends ProductBase>(Base: B) {
       return this.read('discoverable_rosters_by_ids', [ids], z.array(rosterRow).max(ROSTER_DISCOVERY_MAX_PAGE_SIZE))
     }
 
-    /** The base first, then its variants in the order they were made. */
     async rosterGroupByUser(userId: string, baseRosterId: string) {
       return this.read(
         'roster_group_by_user',
@@ -248,7 +247,7 @@ export function withRosters<B extends ProductBase>(Base: B) {
       return this.read('set_roster_archived', [id, userId, archived, now], z.boolean())
     }
 
-    /** Stores `picks` over the roster's picks while they are still `read` at version `updatedAt`; false when they moved on. */
+    /** Stores nothing once the roster has moved on from `read`. */
     async keepRosterTranslations(id: string, userId: string, picks: readonly unknown[], read: { picks: string; updatedAt: number }) {
       return this.read('keep_roster_translations', [id, userId, JSON.stringify(picks), read.picks, read.updatedAt], z.boolean())
     }
@@ -261,7 +260,7 @@ export function withRosters<B extends ProductBase>(Base: B) {
       return this.read('split_roster_variant', [id, userId, now], z.boolean())
     }
 
-    /** Each roster's new version, or null when one is not the player's and none changed. */
+    /** Null, with nothing changed, when one roster is not the player's. */
     async changeRosters(ids: readonly string[], userId: string, action: RosterBatchAction, now: number) {
       return this.read(
         'change_rosters',
@@ -318,7 +317,7 @@ export function withRosters<B extends ProductBase>(Base: B) {
       )
     }
 
-    /** The stored summaries of these lists, each only under its own owner. */
+    /** Each summary is found only under its own owner. */
     async armySummaries(lookups: readonly ArmySummaryLookup[]) {
       if (!lookups.length) return []
       return this.read('look_up_army_summaries', [JSON.stringify(lookups)], z.array(armySummaryRow))
@@ -332,7 +331,7 @@ export function withRosters<B extends ProductBase>(Base: B) {
       if (rows.length) await this.call('store_army_summaries', [JSON.stringify(rows)])
     }
 
-    /** The stored prices of these rosters priced at their current version, whatever revision they were priced under. */
+    /** Prices whose roster version is current, whatever revision they were priced under. */
     async rosterPrices(lookup: RosterPriceLookup) {
       if (!lookup.ids.length) return []
       return this.read('look_up_roster_prices', [JSON.stringify(lookup)], z.array(storedRosterPriceSchema).max(ROSTER_PRICES_MAX))
@@ -342,12 +341,10 @@ export function withRosters<B extends ProductBase>(Base: B) {
       if (rows.length) await this.call('store_roster_prices', [JSON.stringify(rows)])
     }
 
-    /** How many stored prices of deleted rosters it deleted. */
     async deleteOrphanRosterPrices() {
       return this.read('delete_orphan_roster_prices', [], z.number().int().nonnegative())
     }
 
-    /** A page of rosters with no stored price at their version, or one priced under a revision that has moved since. */
     async unpricedRosters(query: UnpricedRostersQuery) {
       return this.read(
         'unpriced_rosters',

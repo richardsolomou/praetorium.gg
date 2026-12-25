@@ -1,16 +1,13 @@
 import type { CombatResult } from './combat'
 
-/** One member of a defending unit: what the list pays for it, and the models it was fielded with. */
+/** What the list pays for one member, and the models it was fielded with. */
 export type FieldedPoints = { points: number; models: number }
 
-/** Wounds lost for every 100 points of what attacks. */
 export const damagePerHundredPoints = (result: Pick<CombatResult, 'meanDamage'>, points: number) => (result.meanDamage * 100) / points
 
 /**
- * The mean points of the defender's models destroyed. Each member's points are shared equally between the models it was
- * fielded with, so a squad already below strength is worth less, and a wounded model still standing is worth all of its
- * share. `kills` is the exact chance of each number of models destroyed, in the order the `groups` fall; `members` names
- * the member each group's models belong to.
+ * Each member's points are shared equally between the models it was fielded with, and a wounded model still standing is worth all of its
+ * share; `kills` is the exact chance of each number destroyed, in the order the `groups` fall, and `members` names each group's member.
  */
 export function pointsRemoved(
   { kills }: Pick<CombatResult, 'kills'>,

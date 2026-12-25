@@ -47,31 +47,34 @@ export type FilterDimension = {
   key: string
   label: string
   groups: SearchableGroup[]
-  /** Shown in the bar until the player chooses otherwise; the rest wait in Customise. */
+  /** The rest wait in Customise. */
   pinned?: boolean
   /** A row can carry several of its values, so choosing several can ask for all of them rather than any. */
   multiple?: boolean
-  /** Why no row could carry this value beside `others` as well, when asking for all of them. */
   refuse?: (value: string, others: readonly string[]) => string | null
-  /** Why this value cannot be chosen however the others are matched, such as when no list has it beside the other filters. */
   unavailable?: (value: string) => string | null
-  /** A button beside each value `offers` it for that refines it, as a unit's loadout refines the unit. */
   edit?: { label: (option: SearchableOption) => string; onEdit: (value: string) => void; offers: (value: string) => boolean }
-  /** For a filter over published lists: how much of them takes each value, null where they are too few to say. */
+  /** Null where the lists are too few to say. */
   shares?: FilterShares
 }
 /** `lists` is how many every share is of, where they share one total. */
 export type FilterShares = { of: (count: number, value: string) => number | null; note: string; lists?: number }
+
+type FacetProps = {
+  dimension: FilterDimension
+  facet: Facet | undefined
+  onPressStart: (facet: Facet | undefined) => void
+  onChange: (facet: Facet | undefined) => void
+}
+type PeriodProps = { label: string; value: PeriodFilter; onChange: (next: PeriodFilter) => void }
 
 const SEARCHABLE_FROM = 8
 const SEARCH_SETTLE_MS = 250
 const PERIOD_LABEL: Record<Period, string> = { '7d': 'Last 7 days', '30d': 'Last 30 days', '90d': 'Last 90 days', '1y': 'Last year' }
 
 /**
- * What this player keeps in the bar, per list.
- *
- * Browser storage is what renders, so a visitor and an offline page work the same. A signed-in player's account is the
- * authority over it: its copy replaces this device's, and a list the account has never heard of takes this device's.
+ * Browser storage renders, so visitors and offline pages work alike, but a signed-in account's copy replaces it and a
+ * list the account lacks takes this device's.
  */
 function usePreferences(scope: ListFilterScope) {
   const key = filterPreferencesKey(scope)
@@ -130,9 +133,8 @@ function periodLabel({ period, from, to }: PeriodFilter) {
 }
 
 /**
- * A filter whose choices each say how many rows they would leave beside the other filters, a choice leaving none refused
- * with `refusal`. While the count is unknown no choice says a number, rather than one that may be wrong. `shares`
- * adds how much of the lists each is, in the order the choices already have: ranking them would read as advice.
+ * No choice says a number while the count is unknown, and `shares` never reorder the choices, since ranking them would
+ * read as advice.
  */
 export function countedDimension(
   dimension: FilterDimension,
@@ -152,11 +154,8 @@ export function countedDimension(
 }
 
 /**
- * The search, filters and sort every battle and roster list narrows by.
- *
- * Inline rather than in a dialog, so what is narrowing the list stays on screen beside it. A phone keeps only the filters
- * in use inline and gathers the rest in a sheet, so the list itself starts on the first screen. Excluded values use the
- * struck line form, the same as a discarded mission card, so "not this" never reads as a selection.
+ * Inline rather than in a dialog so what narrows the list stays in view; a phone keeps only the filters in use inline
+ * and gathers the rest in a sheet.
  */
 export function FilterBar({
   scope,
@@ -176,7 +175,6 @@ export function FilterBar({
   updating = false,
   onboarding,
 }: {
-  /** Which list's preferences these are; different tabs offer different filters. */
   scope: ListFilterScope
   label: string
   query: string
@@ -184,24 +182,22 @@ export function FilterBar({
   placeholder: string
   maxQueryLength: number
   dimensions: FilterDimension[]
-  /** Every facet the list applies, which Clear filters empties. */
   value: Record<string, Facet | undefined>
-  /** A choice is being pressed down, so a list can have its rows ready by the time `onChange` says it was chosen. A scroll starts the same way. */
+  /** Lets a list ready its rows before `onChange`; a scroll starts with the same event. */
   onPressStart?: (key: string, facet: Facet | undefined) => void
   onChange: (key: string, facet: Facet | undefined) => void
-  period?: { label: string; value: PeriodFilter; onChange: (next: PeriodFilter) => void }
-  /** Empties the search, the filters and the period; anything else the list keeps, such as its sort, stays. */
+  period?: PeriodProps
+  /** Leaves anything else the list keeps, such as its sort. */
   onClear: () => void
   sort?: ReactNode
   summary?: ReactNode
-  /** The list still shows what it held before the last change. Only announced: a word in the row would push the list down. */
+  /** Only announced, since a word in the row would push the list down. */
   updating?: boolean
-  /** The guide step that points at these filters, where a page has one. */
   onboarding?: OnboardingTarget
 }) {
   const [preferences, save] = usePreferences(scope)
   const periodActive = Boolean(period && periodLabel(period.value))
-  // Every facet the list applies counts, even one this view offers no pill for, such as a shared link's result on Public.
+  // Counts facets this view offers no pill for, such as a shared link's result on Public.
   const active = Boolean(query) || periodActive || Object.values(value).some(facetActive)
   const isPinned = (dimension: FilterDimension) => preferences.pinned?.includes(dimension.key) ?? Boolean(dimension.pinned)
   // A filter in use always shows, or a shared link could narrow the list with nothing on screen to say so.
@@ -211,6 +207,12 @@ export function FilterBar({
   const pinnable = dimensions.filter((dimension) => optionsOf(dimension.groups).length)
   const periodPinned = period ? (preferences.pinned?.includes('period') ?? true) : false
   const inUse = shown.filter((dimension) => facetActive(value[dimension.key])).length + Number(periodActive)
+  const facetProps = (dimension: FilterDimension): FacetProps => ({
+    dimension,
+    facet: value[dimension.key],
+    onPressStart: (facet) => onPressStart?.(dimension.key, facet),
+    onChange: (facet) => onChange(dimension.key, facet),
+  })
   const togglePin = (key: string, on: boolean) => {
     const current = preferences.pinned ?? [
       ...dimensions.filter((dimension) => dimension.pinned).map((dimension) => dimension.key),
@@ -229,15 +231,7 @@ export function FilterBar({
           label={`Search ${label.toLowerCase()}s`}
           maxLength={maxQueryLength}
         />
-        <FilterSheet
-          dimensions={pinnable}
-          value={value}
-          onPressStart={onPressStart}
-          onChange={onChange}
-          period={period}
-          inUse={inUse}
-          onClear={onClear}
-        />
+        <FilterSheet facets={pinnable.map(facetProps)} period={period} inUse={inUse} onClear={onClear} />
         <DropdownMenu>
           <DropdownMenuTrigger render={<Button variant="outline" className="max-sm:hidden" aria-label="Customise filters" />}>
             <SlidersHorizontal />
@@ -272,13 +266,7 @@ export function FilterBar({
       <output className="sr-only">{updating ? 'Updating…' : ''}</output>
       <div className={cn('flex flex-wrap items-center gap-1.5', !inUse && !active && !summary && 'max-sm:hidden')}>
         {shown.map((dimension) => (
-          <FacetPill
-            key={dimension.key}
-            dimension={dimension}
-            facet={value[dimension.key]}
-            onPressStart={(facet) => onPressStart?.(dimension.key, facet)}
-            onChange={(facet) => onChange(dimension.key, facet)}
-          />
+          <FacetPill key={dimension.key} {...facetProps(dimension)} />
         ))}
         {period && (periodPinned || periodActive) ? <PeriodPill {...period} /> : null}
         {active ? (
@@ -292,10 +280,10 @@ export function FilterBar({
   )
 }
 
-/** A list dimmed while `updating`, after a moment, so an answer that comes at once never flickers. */
+/** Delayed, so an answer that comes at once never flickers. */
 export const updatingClass = (updating: boolean) => cn('transition-opacity duration-150', updating && 'opacity-60 delay-200')
 
-/** Holds each keystroke here, so typing never re-reads the list or rewrites the address per letter. */
+/** Holds each keystroke so typing never re-reads the list or rewrites the address per letter. */
 function SettledSearch({
   value,
   onChange,
@@ -339,54 +327,40 @@ const pillClass = (on: boolean) =>
     on ? 'border-parchment/60 bg-parchment/12 text-bone' : 'border-runner text-dim hover:border-runner-hi hover:text-bone',
   )
 
-function FacetPill({
-  dimension,
-  facet,
-  onPressStart,
-  onChange,
+/** `chosen` is null for a filter not in use, which a phone keeps out of the bar. */
+function Pill({
+  filter,
+  label,
+  name,
+  chosen,
+  contentClass,
+  onClear,
+  children,
 }: {
-  dimension: FilterDimension
-  facet: Facet | undefined
-  onPressStart: (facet: Facet | undefined) => void
-  onChange: (facet: Facet | undefined) => void
+  filter: string
+  label: string
+  name: string
+  chosen: ReactNode
+  contentClass: string
+  onClear: () => void
+  children: ReactNode
 }) {
-  const on = facetActive(facet)
-  const options = optionsOf(dimension.groups)
-  const labelOf = (value: string) => options.find((option) => option.value === value)?.label ?? value
-  const first = on ? (facet.in[0] ?? facet.out[0]!) : null
-  const count = on ? facet.in.length + facet.out.length : 0
-  const more = count > 1 ? ` ${facet?.all ? 'with' : 'or'} ${count - 1} more` : ''
-  const name = first === null ? dimension.label : `${dimension.label}: ${labelOf(first)}${more}`
+  const on = chosen !== null
   return (
-    <span className={cn('inline-flex', !on && 'max-sm:hidden')} data-filter={dimension.key}>
+    <span className={cn('inline-flex', !on && 'max-sm:hidden')} data-filter={filter}>
       <Popover>
         <PopoverTrigger
           render={<button type="button" aria-label={name} className={cn(pillClass(on), on ? 'rounded-l-lg border-r-0' : 'rounded-lg')} />}
         >
-          <span className={cn('shrink-0 whitespace-nowrap', on && 'text-dim')}>{dimension.label}</span>
-          {first !== null ? (
-            <span className={cn('truncate', facet?.in[0] === undefined && 'text-discarded line-through')}>
-              {labelOf(first)}
-              <MoreChosen facet={facet!} count={count} />
-            </span>
-          ) : (
-            <ChevronDown className="size-3.5 shrink-0" aria-hidden />
-          )}
+          <span className={cn('shrink-0 whitespace-nowrap', on && 'text-dim')}>{label}</span>
+          {chosen ?? <ChevronDown className="size-3.5 shrink-0" aria-hidden />}
         </PopoverTrigger>
-        <PopoverContent
-          align="start"
-          className="max-h-[min(26rem,var(--available-height))] w-max min-w-72 max-w-[min(32rem,calc(100vw-1.5rem))] gap-2 overflow-y-auto"
-        >
-          <FacetChoices dimension={dimension} facet={facet} onPressStart={onPressStart} onChange={onChange} />
+        <PopoverContent align="start" className={contentClass}>
+          {children}
         </PopoverContent>
       </Popover>
       {on ? (
-        <button
-          type="button"
-          aria-label={`Clear ${dimension.label}`}
-          onClick={() => onChange(undefined)}
-          className={cn(pillClass(true), 'rounded-r-lg px-1.5 hover:text-bone')}
-        >
+        <button type="button" aria-label={`Clear ${label}`} onClick={onClear} className={cn(pillClass(true), 'rounded-r-lg px-1.5')}>
           <X className="size-3.5" aria-hidden />
         </button>
       ) : null}
@@ -394,24 +368,50 @@ function FacetPill({
   )
 }
 
-/**
- * Every filter on a phone, each opening the same choices its pill would. It replaces Customise there: with the whole
- * set one press away, nothing needs pinning.
- */
+/** The first choice stands for the rest, struck through where the facet only leaves values out. */
+function facetHead(dimension: FilterDimension, facet: Facet | undefined) {
+  if (!facetActive(facet)) return null
+  const first = facet.in[0] ?? facet.out[0]!
+  return {
+    label: optionsOf(dimension.groups).find((option) => option.value === first)?.label ?? first,
+    count: facet.in.length + facet.out.length,
+    all: facet.all === true,
+    className: facet.in[0] === undefined && 'text-discarded line-through',
+  }
+}
+
+function FacetPill({ dimension, facet, onPressStart, onChange }: FacetProps) {
+  const head = facetHead(dimension, facet)
+  const more = head && head.count > 1 ? ` ${head.all ? 'with' : 'or'} ${head.count - 1} more` : ''
+  return (
+    <Pill
+      filter={dimension.key}
+      label={dimension.label}
+      name={head ? `${dimension.label}: ${head.label}${more}` : dimension.label}
+      chosen={
+        head && (
+          <span className={cn('truncate', head.className)}>
+            {head.label}
+            <MoreChosen {...head} />
+          </span>
+        )
+      }
+      contentClass="max-h-[min(26rem,var(--available-height))] w-max min-w-72 max-w-[min(32rem,calc(100vw-1.5rem))] gap-2 overflow-y-auto"
+      onClear={() => onChange(undefined)}
+    >
+      <FacetChoices dimension={dimension} facet={facet} onPressStart={onPressStart} onChange={onChange} />
+    </Pill>
+  )
+}
+
 function FilterSheet({
-  dimensions,
-  value,
-  onPressStart,
-  onChange,
+  facets,
   period,
   inUse,
   onClear,
 }: {
-  dimensions: FilterDimension[]
-  value: Record<string, Facet | undefined>
-  onPressStart?: (key: string, facet: Facet | undefined) => void
-  onChange: (key: string, facet: Facet | undefined) => void
-  period?: { label: string; value: PeriodFilter; onChange: (next: PeriodFilter) => void }
+  facets: FacetProps[]
+  period?: PeriodProps
   inUse: number
   onClear: () => void
 }) {
@@ -432,21 +432,11 @@ function FilterSheet({
             </Button>
           ) : null}
         </DrawerHeader>
-        {/* Its rules run to the drawer's edges, each filter's text kept on the drawer's padding. */}
         <div className="min-h-0 flex-1 overflow-y-auto px-(--gutter) py-2 [--gutter:--spacing(4)]">
           <div className="phone-bleed divide-y divide-edge">
-            {dimensions.map((dimension) => (
-              <SheetSection
-                key={dimension.key}
-                label={dimension.label}
-                chosen={<FacetSummary dimension={dimension} facet={value[dimension.key]} />}
-              >
-                <FacetChoices
-                  dimension={dimension}
-                  facet={value[dimension.key]}
-                  onPressStart={(facet) => onPressStart?.(dimension.key, facet)}
-                  onChange={(facet) => onChange(dimension.key, facet)}
-                />
+            {facets.map((facet) => (
+              <SheetSection key={facet.dimension.key} label={facet.dimension.label} chosen={<FacetSummary {...facet} />}>
+                <FacetChoices {...facet} />
               </SheetSection>
             ))}
             {period ? (
@@ -477,43 +467,27 @@ function SheetSection({ label, chosen, children }: { label: string; chosen: Reac
   )
 }
 
-/** The first choice in a filter and how many more, struck through when it rules a value out. */
-function FacetSummary({ dimension, facet }: { dimension: FilterDimension; facet: Facet | undefined }) {
-  if (!facetActive(facet)) return null
-  const first = facet.in[0] ?? facet.out[0]!
-  const count = facet.in.length + facet.out.length
-  return (
+function FacetSummary({ dimension, facet }: Pick<FacetProps, 'dimension' | 'facet'>) {
+  const head = facetHead(dimension, facet)
+  return head ? (
     <>
-      <span className={cn(facet.in[0] === undefined && 'text-discarded line-through')}>
-        {optionsOf(dimension.groups).find((option) => option.value === first)?.label ?? first}
-      </span>
-      <MoreChosen facet={facet} count={count} />
+      <span className={cn(head.className)}>{head.label}</span>
+      <MoreChosen {...head} />
     </>
-  )
+  ) : null
 }
 
-/** How many more choices a filter holds, joined with `&` when a row must carry every one. */
-function MoreChosen({ facet, count }: { facet: Facet; count: number }) {
+function MoreChosen({ all, count }: { all: boolean; count: number }) {
   return count > 1 ? (
     <span className="readout ml-1 text-dim">
-      {facet.all ? '&' : '+'}
+      {all ? '&' : '+'}
       {count - 1}
     </span>
   ) : null
 }
 
-/** Pressing a row chooses it and the ban beside it rules it out; choosing several means any of them, or all of them where a row can carry several. */
-function FacetChoices({
-  dimension,
-  facet,
-  onPressStart,
-  onChange,
-}: {
-  dimension: FilterDimension
-  facet: Facet | undefined
-  onPressStart: (facet: Facet | undefined) => void
-  onChange: (facet: Facet | undefined) => void
-}) {
+/** Choosing several means any of them, or all of them where a row can carry several. */
+function FacetChoices({ dimension, facet, onPressStart, onChange }: FacetProps) {
   const [typed, setTyped] = useState('')
   const included = facet?.in ?? []
   const excluded = facet?.out ?? []
@@ -527,12 +501,12 @@ function FacetChoices({
     facetOf(without(included, value), excluded.includes(value) ? without(excluded, value) : [...excluded, value])
   const refusalOf = (value: string, nextAll = all) => (nextAll ? (dimension.refuse?.(value, without(included, value)) ?? null) : null)
   const allRefused = included.some((value) => refusalOf(value, true))
-  // What was already chosen leads, read once as the choices open, so pressing a row never moves it out from under the pointer.
+  // Read once as the choices open, so pressing a row never moves it out from under the pointer.
   const [held] = useState(() => new Set([...included, ...excluded]))
-  // What is ruled out is no part of the lists the shares are of, so it says only its count.
+  // Excluded values are no part of the lists the shares are of.
   const shareOf = (option: SearchableOption) =>
     excluded.includes(option.value) ? null : (dimension.shares?.of(Number(option.detail), option.value) ?? null)
-  // Bars compare the choices with each other: among dozens of factions even the most taken is a sliver of the whole.
+  // Bars compare the choices with each other, since the most taken faction is still a sliver of the whole.
   const longest = Math.max(0, ...optionsOf(dimension.groups).map((option) => shareOf(option) ?? 0))
   const seen = new Set<string>()
   const groups = [{ label: 'Selected', items: optionsOf(dimension.groups).filter((option) => held.has(option.value)) }, ...dimension.groups]
@@ -558,7 +532,7 @@ function FacetChoices({
         />
       ) : null}
       {dimension.multiple ? (
-        // Always drawn and kept once the last value is cleared, so choosing never moves the list or forgets the choice.
+        // Always drawn, so choosing never moves the list or forgets the choice.
         <ToggleGroup
           value={[all ? 'all' : 'any']}
           onValueChange={(value) => {
@@ -577,7 +551,6 @@ function FacetChoices({
           </ToggleGroupItem>
         </ToggleGroup>
       ) : null}
-      {/* Wraps to the width the choices take rather than widening them. */}
       {dimension.shares ? <p className="w-0 min-w-full px-1 text-2xs text-faint">{dimension.shares.note}</p> : null}
       {groups.map((group) => (
         <div key={group.label || 'all'}>
@@ -607,7 +580,6 @@ function FacetChoices({
   )
 }
 
-/** A choice's tick box: chosen, not, or chosen for only some of what it applies to. */
 export function ChoiceBox({ state }: { state: 'on' | 'off' | 'some' }) {
   return (
     <span
@@ -622,7 +594,7 @@ export function ChoiceBox({ state }: { state: 'on' | 'off' | 'some' }) {
   )
 }
 
-/** A row of choices: the choice itself, then any buttons beside it. A name that wraps keeps its box beside its first line. */
+/** A name that wraps keeps its box beside its first line. */
 export const CHOICE_ROW = 'flex items-stretch rounded-md hover:bg-raised'
 export const CHOICE = 'flex min-h-9 min-w-0 flex-1 items-start gap-2 px-1.5 py-2 text-left text-sm'
 export const CHOICE_SIDE_BUTTON = 'flex w-9 shrink-0 items-start justify-center pt-2.5 text-faint hover:text-bone'
@@ -641,13 +613,10 @@ function FacetRow({
   edit,
 }: {
   option: SearchableOption
-  /** How much of the lists counted takes it, beside its count. */
   share: number | null
-  /** The largest share among the choices, which fills the bar. */
   longest: number
   included: boolean
   excluded: boolean
-  /** Why it cannot be chosen; it stays readable, with the reason a tap away. */
   refusal: string | null
   onIncludeStart: () => void
   onInclude: () => void
@@ -663,7 +632,6 @@ function FacetRow({
       {option.faction ? <FactionMark faction={option.faction} size="sm" /> : option.icon}
       <span className="relative min-w-0 flex-1">
         <span className={cn('block break-words', excluded && 'text-discarded line-through')}>{option.content ?? option.label}</span>
-        {/* Drawn in the row's own padding, so a share makes no row taller. */}
         {share ? (
           <span aria-hidden className="absolute inset-x-0 -bottom-1 block h-0.5 bg-edge">
             <span className="block h-full bg-info" style={{ width: `${(share / longest) * 100}%` }} />
@@ -674,11 +642,10 @@ function FacetRow({
       {share === null ? null : <span className="readout w-9 shrink-0 text-right text-xs leading-5 text-bone">{shareLabel(share)}</span>}
     </>
   )
-  const rowClass = CHOICE
   return (
     <li className={CHOICE_ROW}>
       {refusal ? (
-        // Its reason waits behind a tap, so a refused value never moves the rows below it; a screen reader hears it.
+        // Behind a tap, so a refused value never moves the rows below it.
         <Tooltip open={explaining} onOpenChange={setExplaining}>
           <TooltipTrigger
             closeOnClick={false}
@@ -690,7 +657,7 @@ function FacetRow({
                 aria-label={option.label}
                 aria-describedby={reasonId}
                 onClick={() => setExplaining(true)}
-                className={cn(rowClass, 'cursor-not-allowed opacity-60')}
+                className={cn(CHOICE, 'cursor-not-allowed opacity-60')}
               />
             }
           >
@@ -704,7 +671,7 @@ function FacetRow({
           </TooltipContent>
         </Tooltip>
       ) : (
-        <button type="button" aria-pressed={included} onPointerDown={onIncludeStart} onClick={onInclude} className={rowClass}>
+        <button type="button" aria-pressed={included} onPointerDown={onIncludeStart} onClick={onInclude} className={CHOICE}>
           {choice}
         </button>
       )}
@@ -733,42 +700,23 @@ function FacetRow({
   )
 }
 
-function PeriodPill({ label, value, onChange }: { label: string; value: PeriodFilter; onChange: (next: PeriodFilter) => void }) {
+function PeriodPill({ label, value, onChange }: PeriodProps) {
   const chosen = periodLabel(value)
   return (
-    <span className={cn('inline-flex', !chosen && 'max-sm:hidden')} data-filter="period">
-      <Popover>
-        <PopoverTrigger
-          render={
-            <button
-              type="button"
-              aria-label={chosen ? `${label}: ${chosen}` : label}
-              className={cn(pillClass(Boolean(chosen)), chosen ? 'rounded-l-lg border-r-0' : 'rounded-lg')}
-            />
-          }
-        >
-          <span className={cn('shrink-0 whitespace-nowrap', chosen && 'text-dim')}>{label}</span>
-          {chosen ? <span className="truncate">{chosen}</span> : <ChevronDown className="size-3.5 shrink-0" aria-hidden />}
-        </PopoverTrigger>
-        <PopoverContent align="start" className="w-64 max-w-[calc(100vw-1.5rem)]">
-          <PeriodChoices label={label} value={value} onChange={onChange} />
-        </PopoverContent>
-      </Popover>
-      {chosen ? (
-        <button
-          type="button"
-          aria-label={`Clear ${label}`}
-          onClick={() => onChange({})}
-          className={cn(pillClass(true), 'rounded-r-lg px-1.5')}
-        >
-          <X className="size-3.5" aria-hidden />
-        </button>
-      ) : null}
-    </span>
+    <Pill
+      filter="period"
+      label={label}
+      name={chosen ? `${label}: ${chosen}` : label}
+      chosen={chosen && <span className="truncate">{chosen}</span>}
+      contentClass="w-64 max-w-[calc(100vw-1.5rem)]"
+      onClear={() => onChange({})}
+    >
+      <PeriodChoices label={label} value={value} onChange={onChange} />
+    </Pill>
   )
 }
 
-function PeriodChoices({ label, value, onChange }: { label: string; value: PeriodFilter; onChange: (next: PeriodFilter) => void }) {
+function PeriodChoices({ label, value, onChange }: PeriodProps) {
   return (
     <>
       <ul className="grid grid-cols-1 gap-px">
@@ -787,26 +735,18 @@ function PeriodChoices({ label, value, onChange }: { label: string; value: Perio
         ))}
       </ul>
       <div className="grid grid-cols-2 gap-2 border-t border-edge pt-2">
-        <div>
-          <Label className="eyebrow block">From</Label>
-          <Input
-            type="date"
-            aria-label={`${label} from`}
-            value={value.from ?? ''}
-            onChange={(event) => onChange({ from: event.target.value || undefined, to: value.to })}
-            className="mt-1 px-1.5"
-          />
-        </div>
-        <div>
-          <Label className="eyebrow block">To</Label>
-          <Input
-            type="date"
-            aria-label={`${label} to`}
-            value={value.to ?? ''}
-            onChange={(event) => onChange({ from: value.from, to: event.target.value || undefined })}
-            className="mt-1 px-1.5"
-          />
-        </div>
+        {(['from', 'to'] as const).map((edge) => (
+          <div key={edge}>
+            <Label className="eyebrow block">{edge === 'from' ? 'From' : 'To'}</Label>
+            <Input
+              type="date"
+              aria-label={`${label} ${edge}`}
+              value={value[edge] ?? ''}
+              onChange={(event) => onChange({ from: value.from, to: value.to, [edge]: event.target.value || undefined })}
+              className="mt-1 px-1.5"
+            />
+          </div>
+        ))}
       </div>
     </>
   )

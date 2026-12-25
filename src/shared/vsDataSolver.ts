@@ -1,29 +1,27 @@
 import type { Counts, VsDataDefinitions } from '../core/vsDataConstruction'
 import { same } from './vsDataModelNames'
-import { leaves } from './wargearSpellings'
+import { add, leaves } from './wargearSpellings'
 
 /**
- * The fewest VS Data selections that give a unit a target of named items, which saved-pick translation and imports read
- * a unit's wargear into. Items are keyed as `leaves` keys them.
+ * Saved-pick translation and imports read a unit's wargear through this; items are keyed as
+ * `leaves` keys them.
  */
 export type Bag = Map<string, number>
 export type Selections = Record<string, Counts>
 export type Move = { option: string; choice: string; sign: number; most: number; change: Bag }
 
-/** The most selections one connected part of a unit's wargear may take, and the search steps it may spend finding them. */
+/**
+ * The most selections one connected part of a unit's wargear may take, and the search steps it may
+ * spend finding them.
+ */
 const MOST = 24
 const STEPS = 400_000
 /**
- * How many equally few answers a part keeps, in option then wargear ID order, and a unit combines (squared): past either,
- * the pick is ambiguous, since a dropped answer could be as good as a kept one.
+ * How many equally few answers a part keeps, and a unit combines (squared): past either the pick is
+ * ambiguous, since a dropped answer could be as good as a kept one.
  */
 export const KEPT = 64
 
-export const add = (bag: Bag, key: string, n: number) => {
-  const next = (bag.get(key) ?? 0) + n
-  if (next) bag.set(key, next)
-  else bag.delete(key)
-}
 export const byId = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
 export const sorted = (selections: Selections) =>
   JSON.stringify(
@@ -48,23 +46,7 @@ export const joined = (...all: Selections[]) => {
   return into
 }
 
-/** What a VS Data unit carries with these model counts and selections, as named items. */
-export function vsBag(definitions: VsDataDefinitions, unit: string, models: Counts, selections: Selections) {
-  const bag: Bag = new Map()
-  for (const model of definitions.modelsOf(unit))
-    for (const [id, n] of Object.entries(model.data.wargear)) leaves(definitions, id, n * (models[model.id] ?? 0), bag)
-  for (const [id, n] of Object.entries(definitions.get('unit', unit)?.data.wargear ?? {})) leaves(definitions, id, n, bag)
-  for (const [optionId, chosen] of Object.entries(selections)) {
-    const replaces = definitions.get('roster-option', optionId)?.data.replaces ?? {}
-    for (const [choice, n] of Object.entries(chosen)) {
-      leaves(definitions, choice, n, bag)
-      for (const [id, m] of Object.entries(replaces)) leaves(definitions, id, -m * n, bag)
-    }
-  }
-  return bag
-}
-
-/** Each item a VS Data unit carries by the kind of model carrying it, models named alike as one kind, `''` for the unit. */
+/** Models named alike are one kind, and `''` is the unit. */
 export function vsByKind(definitions: VsDataDefinitions, unit: string, models: Counts, selections: Selections) {
   const kinds = new Map<string, Bag>()
   const into = (kind: string) => kinds.get(kind) ?? kinds.set(kind, new Map()).get(kind)!
@@ -83,7 +65,7 @@ export function vsByKind(definitions: VsDataDefinitions, unit: string, models: C
   return kinds
 }
 
-/** What each kind of model carries (`vsByKind`), in one string that is equal exactly where two answers arm the models alike. */
+/** One string, equal exactly where two answers arm the models alike. */
 export const armedAs = (kinds: ReadonlyMap<string, Bag>) =>
   JSON.stringify(
     [...kinds]
@@ -93,8 +75,8 @@ export const armedAs = (kinds: ReadonlyMap<string, Bag>) =>
   )
 
 /**
- * Of equally few valid selections, the first in `sorted` order where each arms every kind of model alike, so which is
- * taken changes nothing the unit fields; undefined where two arm a kind differently.
+ * Undefined where two arm a kind of model differently, so which is taken never changes what the
+ * unit fields.
  */
 export function alikeFirst(
   definitions: VsDataDefinitions,
@@ -110,7 +92,7 @@ export function alikeFirst(
     : undefined
 }
 
-/** Each selection the unit can make, or take back from its defaults, in option, wargear and direction order. */
+/** In option, wargear and direction order. */
 export function movesOf(definitions: VsDataDefinitions, unit: string, defaults: Selections): Move[] {
   const changeOf = (optionId: string, choice: string, sign: number) => {
     const change: Bag = new Map()
@@ -132,13 +114,11 @@ export function movesOf(definitions: VsDataDefinitions, unit: string, defaults: 
     .filter(({ change }) => change.size)
 }
 
-/**
- * The fewest selections giving `target`, solved for each part of the wargear no selection connects to another, as `solve`
- * gives them for each part.
- */
+/** Solved for each part of the wargear no selection connects to another. */
 export function partsOf(all: readonly Move[], target: ReadonlyMap<string, number>) {
   let moves = all
-  // A move that changes an item the target leaves alone, or the other way, needs another move to undo it.
+  // A move that changes an item the target leaves alone, or the other way, needs another move to
+  // undo it.
   for (let before = -1; before !== moves.length;) {
     before = moves.length
     const kept = moves
@@ -171,9 +151,8 @@ export function partsOf(all: readonly Move[], target: ReadonlyMap<string, number
 }
 
 /**
- * Every equally few multiset of `moves` giving `target`, by size from the fewest, up to two sizes, and whether `KEPT`
- * cut a size short. No sizes where some item no move changes the way it needs, so none ever can; null where the steps
- * or `MOST` run out first.
+ * By size from the fewest, up to two sizes, and whether `KEPT` cut one short; empty where some item
+ * can never reach the target, and null where the steps or `MOST` run out first.
  */
 export function solve(moves: readonly Move[], target: ReadonlyMap<string, number>) {
   const reach = (from: number, sign: number) => {
