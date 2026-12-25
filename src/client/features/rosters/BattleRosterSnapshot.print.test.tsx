@@ -6,7 +6,12 @@ import { expect, it, vi } from 'vitest'
 import type { Roster } from '../../../core/battle'
 import { BattleRosterSnapshot } from './BattleRosterSnapshot'
 
-const seen = vi.hoisted(() => ({ ready: [] as boolean[], answer: (_patrol: object | null) => {} }))
+const seen = vi.hoisted(() => ({
+  ready: [] as boolean[],
+  answer: (_patrol: object | null) => {},
+  asked: [] as string[],
+  answerRules: (_part: object) => {},
+}))
 
 vi.mock('../../queries', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../queries')>()),
@@ -16,6 +21,17 @@ vi.mock('../../queries', async (importOriginal) => ({
     queryFn: () =>
       new Promise((resolve) => {
         seen.answer = resolve
+      }),
+  }),
+}))
+vi.mock('../../queries/references', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../queries/references')>()),
+  ruleUnitsPartQuery: (_edition: string | null, part: string) => ({
+    queryKey: ['rule-units', part],
+    queryFn: () =>
+      new Promise((resolve) => {
+        seen.asked.push(part)
+        seen.answerRules = resolve
       }),
   }),
 }))
@@ -33,8 +49,8 @@ vi.mock('./PatrolForce', () => ({ ChosenEnhancement: () => null, frozenForce: ()
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-// A print taken before the patrol's own read answers would leave its datasheets out.
-it.each([{ units: [] }, null])('prints a fielded Combat Patrol once its patrol is read (%j)', async (patrol) => {
+/** A fielded Combat Patrol asked to print, whose reads a test answers. */
+async function printed() {
   seen.ready.length = 0
   const roster = {
     name: 'Strike',
@@ -54,8 +70,25 @@ it.each([{ units: [] }, null])('prints a fielded Combat Patrol once its patrol i
       </QueryClientProvider>,
     )
   })
+  return () => act(() => root.unmount())
+}
+
+// A print taken before the patrol's own read answers would leave its datasheets out.
+it.each([{ units: [], enhancements: [] }, null])('prints a fielded Combat Patrol once its patrol is read (%j)', async (patrol) => {
+  const unmount = await printed()
   expect(seen.ready.at(-1)).toBe(false)
   await act(async () => seen.answer(patrol))
   await vi.waitFor(() => expect(seen.ready.at(-1)).toBe(true))
-  act(() => root.unmount())
+  unmount()
+})
+
+it('prints it only once what its rules do is read too', async () => {
+  const unmount = await printed()
+  const id = 'patrol-rule:host.strike.advance'
+  await act(async () => seen.answer({ units: [], enhancements: [], armyRules: [{ id, name: 'Advance' }] }))
+  await vi.waitFor(() => expect(seen.asked).toEqual(['patrol-rule:host.strike']))
+  expect(seen.ready.at(-1)).toBe(false)
+  await act(async () => seen.answerRules({ units: {}, aliases: {}, abilities: { [id]: { blocks: [], questions: [] } } }))
+  await vi.waitFor(() => expect(seen.ready.at(-1)).toBe(true))
+  unmount()
 })

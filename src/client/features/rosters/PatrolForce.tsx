@@ -11,6 +11,7 @@ import { Section } from './builder/Section'
 import { UnitCard } from './builder/UnitCard'
 import { PatrolDatasheet } from './PatrolDatasheet'
 import { PatrolPrintSheets } from './PatrolPrintSheets'
+import { EnhancementText, patrolDetachmentRules, PatrolRules } from './PatrolRules'
 import { RosterBody, RosterUnits } from './RosterPresentation'
 
 type Piece = { name: string; count: number }
@@ -61,14 +62,17 @@ const basesOf = ({ models, patrolUnit }: ForceUnit) =>
     models,
   )
 
-/** A Combat Patrol's Enhancement over its units, which nobody can change, beside the models of the one opened. */
+/** A Combat Patrol's Enhancement over its units, which nobody can change, and its rules, beside the models of the one opened. */
 export function PatrolForce({
   catalogueId,
   units,
+  patrol,
   enhancement,
 }: {
   catalogueId: string
   units: readonly ForceUnit[]
+  /** The patrol as its book has it now, whose rules are shown; absent once it no longer does. */
+  patrol: CombatPatrol | null | undefined
   enhancement: ReactNode
 }) {
   const [open, setOpen] = useState<string | null>(null)
@@ -106,6 +110,7 @@ export function PatrolForce({
             ))}
           </div>
         </Section>
+        {patrol ? <PatrolRules catalogueId={catalogueId} patrol={patrol} /> : null}
         <PatrolPrintSheets catalogueId={catalogueId} units={units} />
       </RosterUnits>
       <Pane
@@ -128,6 +133,7 @@ export function PatrolForce({
             key={unit.key}
             catalogueId={catalogueId}
             sheet={sheet}
+            detachmentRules={patrolDetachmentRules(patrol)}
             models={
               carriedApart(unit.kinds, sheet)
                 ? unit.kinds.map((kind) => (
@@ -175,6 +181,9 @@ const Pieces = ({ wargear }: { wargear: readonly Piece[] }) => (
   </ul>
 )
 
-export const ChosenEnhancement = ({ name }: { name: string | undefined }) => (
-  <p className="py-1 text-sm font-semibold text-achieved">{name ?? 'None'}</p>
+export const ChosenEnhancement = ({ catalogueId, name, rule }: { catalogueId: string; name: string | undefined; rule?: string }) => (
+  <div className="py-1">
+    <p className="text-sm font-semibold text-achieved">{name ?? 'None'}</p>
+    <EnhancementText catalogueId={catalogueId} rule={rule} />
+  </div>
 )

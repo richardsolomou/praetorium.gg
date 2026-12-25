@@ -1,10 +1,12 @@
 import { uniqueBy } from '../core/collections'
+import { patrolIdOf } from '../core/combatPatrol'
 import { canonicalDetachmentName } from '../core/detachmentName'
 import { currentStratagemId } from '../core/legacyStratagemIds'
 import { routeSlug } from '../core/slug'
 import { joinKey } from '../core/text'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { rulesNamed } from './catalogueRules'
+import { combatPatrolsFor } from './combatPatrols'
 import { vsDetachmentPlayedStratagems } from './detachmentRecords'
 import { rulesFaction, type LoadedRules } from './rules'
 import { selectedDetachmentRules } from './selectedDetachmentRules'
@@ -20,6 +22,8 @@ export type BattleDetachmentData = {
    * (`vsDetachmentPlayedStratagems`), wherever the rules file it.
    */
   records: Record<string, Recorded>
+  /** The Stratagems of each Combat Patrol the book offers, by the Detachment ID its list saves; none where VS Data gives none. */
+  patrols: Record<string, Recorded>
   live: NonNullable<ReturnType<LoadedRules['byDetachment']['get']>>
   details: NonNullable<ReturnType<LoadedRules['detachmentDetails']['get']>>
   core: LoadedRules['core']
@@ -54,6 +58,21 @@ export function battleDetachmentData(
   return {
     options: Object.fromEntries(options.map((option) => [option.id, option.name])),
     records,
+    patrols: Object.fromEntries(
+      combatPatrolsFor(loaded, catalogueId).flatMap(({ id, stratagems }) =>
+        stratagems
+          ? [
+              [
+                id,
+                {
+                  stratagems: stratagems.map(({ type: _type, ...card }) => card),
+                  written: stratagems.map(({ key, type }) => ({ id: key, type })),
+                },
+              ] as const,
+            ]
+          : [],
+      ),
+    ),
     live: rules.byDetachment.get(rulesId) ?? new Map(),
     details,
     core: rules.core,
@@ -75,7 +94,11 @@ export function battleDetachmentData(
  */
 export function selectedBattleDetachmentData(data: BattleDetachmentData, names: readonly string[], detachmentIds?: readonly string[]) {
   const options = boughtOptionIds(data, names, detachmentIds)
+  const patrolId = patrolIdOf({ detachmentIds })
+  const patrol = patrolId !== null && Object.hasOwn(data.patrols, patrolId) ? data.patrols[patrolId] : undefined
   const selected = names.map((name, at) => {
+    // A Combat Patrol is a list's one Detachment, and no option of the book, so its name never reads another's cards.
+    if (patrol) return { live: patrol.stratagems, written: patrol.written }
     const carded = selectedDetachmentRules([name], data.live, data.details)
     const record = recordOf(data, options[at])
     if (!record) return carded

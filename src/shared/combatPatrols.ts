@@ -1,8 +1,11 @@
 import type { Roster } from '../core/battle'
 import { cachedIn } from '../core/collections'
-import { type CombatPatrol, type PatrolUnit, patrolIdOf, patrolSnapshot, savedPatrolId } from '../core/combatPatrol'
+import { type CombatPatrol, type PatrolUnit, patrolIdOf, patrolRuleId, patrolSnapshot, savedPatrolId } from '../core/combatPatrol'
+import type { CombatPatrolData } from '../core/vsDataConstruction'
 import type { LoadedCatalogue } from './catalogueIndex'
 import { patrolUnitsOf } from './patrolDatasheets'
+import { cardOf } from './stratagemCard'
+import { vsDataStratagemSchema } from './vsData'
 import { vsDefinitionsOf } from './vsDataBuild'
 import type { VsLoaded } from './vsLoaded'
 
@@ -20,10 +23,33 @@ export function combatPatrolsFor(loaded: VsLoaded, catalogueId: string): CombatP
       const enhancements = data.enhancements.flatMap((each) => (each.id ? [{ ...each, id: each.id }] : []))
       if (enhancements.length !== data.enhancements.length) return []
       const units = cachedIn(patrolUnits, loaded, id, () => patrolUnitsOf(data.units, loaded.keywords ?? []))
-      return [{ id: savedPatrolId(id), name, units, enhancements }]
+      return [{ id: savedPatrolId(id), name, units, ...patrolRulesOf(data.rules ?? [], enhancements) }]
     })
   const own = of(faction)
   return own.length ? own : of(definitions.get('faction', faction)?.data.parent)
+}
+
+/** A patrol's Enhancements with the rule each is, and its other rules, each part only where the release has any. */
+function patrolRulesOf(rules: NonNullable<CombatPatrolData['rules']>, enhancements: CombatPatrol['enhancements']) {
+  const typed = (ruleType: string) =>
+    rules.flatMap((rule) => (rule.name && rule.ruleType === ruleType ? [{ id: patrolRuleId(rule), vsId: rule.id, name: rule.name }] : []))
+  const named = (ruleType: string) => typed(ruleType).map(({ id, name }) => ({ id, name }))
+  const ofEnhancement = new Map(typed('enhancement').map(({ id, vsId }) => [vsId, id]))
+  const armyRules = named('army-rule')
+  const detachmentRules = named('detachment-rule')
+  const stratagems = rules.flatMap((rule) => {
+    const stratagem = vsDataStratagemSchema.safeParse(rule.stratagem)
+    return stratagem.success ? [{ ...cardOf(stratagem.data), key: patrolRuleId(rule) }] : []
+  })
+  return {
+    enhancements: enhancements.map((each) => {
+      const rule = ofEnhancement.get(each.id)
+      return rule ? { ...each, rule } : each
+    }),
+    ...(armyRules.length ? { armyRules } : {}),
+    ...(detachmentRules.length ? { detachmentRules } : {}),
+    ...(stratagems.length ? { stratagems } : {}),
+  }
 }
 const patrolUnits = new WeakMap<VsLoaded, Map<string, PatrolUnit[]>>()
 

@@ -1,3 +1,4 @@
+import { isPatrolRule } from '../core/combatPatrol'
 import type { VsDataUnits } from './vsData'
 
 /**
@@ -10,8 +11,8 @@ export const VS_DATA_INDEX = 'index'
 /** Units read for whose each is: the index holds only their ids, which name the part holding the unit; the whole holds them all. */
 export type VsDataUnitIndex = Omit<VsDataUnits, 'units'> & { units: Record<string, { id: string } | VsDataUnits['units'][string]> }
 
-/** The part holding a unit or ability, by its VS Data id. */
-export const vsDataPartOf = (id: string) => id.split('.', 1)[0]!
+/** The part holding a unit or ability, by its VS Data id: its faction's, or its Combat Patrol's for a patrol's own rule. */
+export const vsDataPartOf = (id: string) => id.split('.', isPatrolRule(id) ? 2 : 1).join('.')
 
 const only = <T>(record: Record<string, T>, keep: (key: string, value: T) => boolean) =>
   Object.fromEntries(Object.entries(record).filter(([key, value]) => keep(key, value)))

@@ -7,6 +7,7 @@ import { DatasheetSaves } from '../../components/InvulnerableSaves'
 import { DatasheetUnit, datasheetUnit } from '../../components/UnitFromVsData'
 import { primaryUnitProfile } from '../../datasheet'
 import { DatasheetPanel } from './builder/DatasheetPanel'
+import type { DetachmentRule } from './builder/useDetachmentRules'
 import { type StandingWargear, standingMark } from './builder/LoadoutControls'
 
 /**
@@ -18,6 +19,7 @@ export function PatrolDatasheet({
   sheet,
   models,
   standing,
+  detachmentRules,
   embedded = false,
 }: {
   catalogueId: string
@@ -26,6 +28,8 @@ export function PatrolDatasheet({
   models?: ReactNode
   /** What a battle knows of its models still standing. */
   standing?: StandingWargear
+  /** Its patrol's Detachment rules, listed as any other list's are on its units. */
+  detachmentRules?: readonly DetachmentRule[]
   /** Drawn inside a dialog that scrolls on its own. */
   embedded?: boolean
 }) {
@@ -55,6 +59,7 @@ export function PatrolDatasheet({
         pickIndex={null}
         embedded
         providedSheet={sheet}
+        detachmentRules={detachmentRules}
       />
     </div>
   )

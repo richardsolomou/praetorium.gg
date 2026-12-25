@@ -199,7 +199,7 @@ const ENTRIES = 'phone-bleed grid border-t border-edge md:grid-cols-2 md:gap-x-6
 const ENTRY = 'border-b border-edge bleed-px-0 py-4'
 
 /** What a card costs, as the figure a roster prices it with and its unit beside it. */
-function Cost({ value, unit }: { value: number; unit: string }) {
+export function Cost({ value, unit }: { value: number; unit: string }) {
   return (
     <span className="shrink-0 whitespace-nowrap">
       <span className="figure text-xl leading-none text-bone">{value}</span>

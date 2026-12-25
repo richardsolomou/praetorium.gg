@@ -24,6 +24,8 @@ import { usePrintWhenReady } from './usePrintWhenReady'
 import { useRosterActions } from './useRosterActions'
 import { useRosterAutosave } from './useRosterAutosave'
 import { RosterLoanDialog } from './RosterLoanDialog'
+import { EnhancementText } from './PatrolRules'
+import { usePatrolRulesRead } from './usePatrolRulesRead'
 
 /**
  * A Combat Patrol: a fixed force, so its units open filled in and locked, and only its Enhancement is the player's to change.
@@ -95,7 +97,8 @@ export function PatrolRoster({
     applied,
     saveDraft: () => save.mutateAsync(),
   })
-  usePrintWhenReady(print && Boolean(patrol))
+  const rulesRead = usePatrolRulesRead(setup.catalogueId, patrol)
+  usePrintWhenReady(print && Boolean(patrol) && rulesRead)
   if (!faction) return <RosterOutline editable={false} guest={Boolean(guest)} />
   const enhancement = patrol && patrolEnhancement(patrol, picks)
   const ownsSaved = Boolean(savedId) && !fielded && ((editable && !guest) || locked)
@@ -154,11 +157,12 @@ export function PatrolRoster({
         <PatrolForce
           catalogueId={setup.catalogueId}
           units={patrolForce(patrol)}
+          patrol={patrol}
           enhancement={
             editable ? (
-              <EnhancementChoice patrol={patrol} chosen={enhancement?.id} onChoose={choose} />
+              <EnhancementChoice catalogueId={setup.catalogueId} patrol={patrol} chosen={enhancement?.id} onChoose={choose} />
             ) : (
-              <ChosenEnhancement name={enhancement?.name} />
+              <ChosenEnhancement catalogueId={setup.catalogueId} name={enhancement?.name} rule={enhancement?.rule} />
             )
           }
         />
@@ -250,28 +254,49 @@ const noop = () => {}
 const UNREAD_ROWS = [0, 1, 2, 3]
 
 function EnhancementChoice({
+  catalogueId,
   patrol,
   chosen,
   onChoose,
 }: {
+  catalogueId: string
   patrol: CombatPatrol
   chosen: string | undefined
   onChoose: (id: string) => void
 }) {
+  const taken = patrol.enhancements.find((each) => each.id === chosen)
   return (
-    <fieldset aria-label="Enhancement" className="phone-bleed grid sm:grid-cols-2 sm:gap-x-4">
-      {patrol.enhancements.map((each) => (
-        <button
-          key={each.id}
-          type="button"
-          aria-pressed={each.id === chosen}
-          onClick={() => onChoose(each.id)}
-          className={`flex min-h-12 items-center gap-3 border-b border-edge bleed-px-2 text-left text-sm font-medium text-bone transition-colors ${each.id === chosen ? 'bg-parchment/6' : 'hover:bg-raised'}`}
-        >
-          <ChoiceMark chosen={each.id === chosen} />
-          {each.name}
-        </button>
-      ))}
-    </fieldset>
+    <>
+      {/* Paper has no choice to make, so it holds the one taken. */}
+      {taken?.rule ? (
+        <div className="hidden print:block">
+          <ChosenEnhancement catalogueId={catalogueId} name={taken.name} rule={taken.rule} />
+        </div>
+      ) : null}
+      <fieldset aria-label="Enhancement" className={`phone-bleed grid sm:grid-cols-2 sm:gap-x-4 ${taken?.rule ? 'print:hidden' : ''}`}>
+        {patrol.enhancements.map((each) => (
+          <div
+            key={each.id}
+            className={`relative border-b border-edge bleed-px-2 transition-colors ${each.id === chosen ? 'bg-parchment/6' : 'hover:bg-raised'}`}
+          >
+            {/* The press covers the row; the text over it lets one through, except on the rules it links. */}
+            <button
+              type="button"
+              aria-pressed={each.id === chosen}
+              onClick={() => onChoose(each.id)}
+              className="flex min-h-12 w-full items-center gap-3 text-left text-sm font-medium text-bone after:absolute after:inset-0"
+            >
+              <ChoiceMark chosen={each.id === chosen} />
+              {each.name}
+            </button>
+            {each.rule ? (
+              <div className="pointer-events-none relative -mt-2 pb-3 pl-7 [&_a]:pointer-events-auto [&_button]:pointer-events-auto">
+                <EnhancementText catalogueId={catalogueId} rule={each.rule} />
+              </div>
+            ) : null}
+          </div>
+        ))}
+      </fieldset>
+    </>
   )
 }

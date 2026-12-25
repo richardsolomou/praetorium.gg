@@ -1,4 +1,4 @@
-import type { PatrolUnit } from '../core/combatPatrol'
+import { patrolRuleId, type PatrolUnit } from '../core/combatPatrol'
 import { groupBy, uniqueBy } from '../core/collections'
 import { coreAbilityName } from '../core/coreAbilityName'
 import type { Datasheet } from '../core/datasheet'
@@ -59,13 +59,20 @@ function patrolSheet(unit: UnitData, units: readonly UnitData[], glossary: reado
     ],
     ...(modelKeywords.length ? { modelKeywords } : {}),
     profiles: [...lines, ...weaponProfiles(unit, glossary)],
-    abilities: (unit.coreAbilities ?? []).flatMap((typed): Datasheet['abilities'] => {
-      // Named as `vsUnitSheet` names it, which prints a Damaged ability apart from the core ones.
-      if (typed.ability === 'damaged')
-        return [{ id: 'core-ability:damaged', name: `Damaged: 1-${typed.wounds} Wounds Remaining`, description: null, kind: 'datasheet' }]
-      const name = !typed.models && coreAbilityName(typed)
-      return name ? [{ id: `core-ability:${typed.ability}`, name, description: null, kind: 'core' }] : []
-    }),
+    abilities: [
+      ...(unit.coreAbilities ?? []).flatMap((typed): Datasheet['abilities'] => {
+        // Named as `vsUnitSheet` names it, which prints a Damaged ability apart from the core ones.
+        if (typed.ability === 'damaged')
+          return [{ id: 'core-ability:damaged', name: `Damaged: 1-${typed.wounds} Wounds Remaining`, description: null, kind: 'datasheet' }]
+        const name = !typed.models && coreAbilityName(typed)
+        return name ? [{ id: `core-ability:${typed.ability}`, name, description: null, kind: 'core' }] : []
+      }),
+      ...(unit.abilities ?? []).flatMap((rule) =>
+        rule.name
+          ? [{ id: patrolRuleId(rule), name: rule.name, description: null, kind: 'datasheet' as const, vsDataId: patrolRuleId(rule) }]
+          : [],
+      ),
+    ],
     composition: [],
     loadout: null,
     wargearOptions: [],

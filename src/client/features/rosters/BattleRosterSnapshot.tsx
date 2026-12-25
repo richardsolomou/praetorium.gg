@@ -11,6 +11,7 @@ import { NO_PREP } from './rosterDraft'
 import { ChosenEnhancement, frozenForce, PatrolForce } from './PatrolForce'
 import { isPatrolList, patrolIdOf } from '../../../core/combatPatrol'
 import { RosterBody, RosterHeader, RosterShell, RosterUnits } from './RosterPresentation'
+import { usePatrolRulesRead } from './usePatrolRulesRead'
 import { usePrintWhenReady } from './usePrintWhenReady'
 
 /**
@@ -42,8 +43,10 @@ export function BattleRosterSnapshot({
   const retiredFaction = frozen ? { ...frozenFaction(frozen), edition } : undefined
   const faction = retiredFaction ?? factionResult.data
   const reading = rosterReading(roster)
-  // A patrol prints with its datasheets, so once both reads answered.
-  const patrolReady = isPatrolList(built) && !factionResult.isLoading && !patrolResult.isLoading
+  const patrol = patrolResult.data
+  const rulesRead = usePatrolRulesRead(built?.catalogueId ?? '', patrol)
+  // A patrol prints with its datasheets and rules, so once every read answered.
+  const patrolReady = isPatrolList(built) && !factionResult.isLoading && !patrolResult.isLoading && rulesRead
   usePrintWhenReady(Boolean(print) && (reading.kind === 'text' || patrolReady))
 
   if (built && isPatrolList(built))
@@ -63,8 +66,16 @@ export function BattleRosterSnapshot({
           />
           <PatrolForce
             catalogueId={built.catalogueId}
-            units={frozenForce(built.units, patrolResult.data)}
-            enhancement={<ChosenEnhancement name={built.patrolEnhancement} />}
+            units={frozenForce(built.units, patrol)}
+            patrol={patrol}
+            enhancement={
+              <ChosenEnhancement
+                catalogueId={built.catalogueId}
+                name={built.patrolEnhancement}
+                // The battle keeps only the name, which finds what the Enhancement does in the patrol as it is now.
+                rule={patrol?.enhancements.find(({ name }) => name === built.patrolEnhancement)?.rule}
+              />
+            }
           />
         </RosterShell>
       </main>
