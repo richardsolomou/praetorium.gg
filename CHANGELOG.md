@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.368.1 (2026-12-25)
+
+### Patch Changes
+
+- 4e44194: [rosters] On Tournament lists, the lists for a choice you make inside a filter show sooner after you pick it.
+
 ## 0.368.0 (2026-12-25)
 
 ### Minor Changes
