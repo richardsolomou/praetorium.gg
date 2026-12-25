@@ -18,7 +18,7 @@ import { completeSteps, type Steps } from './steps'
 import { migratedDatasheetIds } from '../core/retiredCatalogueIds'
 import type { VsAttachment } from '../core/attach'
 import { vsAttachmentHosts, vsAttachmentsIndex } from './vsDataAttachments'
-import { datasheetOf, idsIn, inBook, retiredUnitKeys, VS_ONLY_ENTRY, type VsDataIds } from './vsDataPoints'
+import { bookKey, bookOfKey, datasheetOf, idsIn, inBook, retiredUnitKeys, VS_ONLY_ENTRY, type VsDataIds } from './vsDataPoints'
 
 /**
  * A rules version's VS Data roster definitions, and the IDs its saved lists hold read as VS Data's: each
@@ -173,15 +173,18 @@ export function* vsRosterDataSteps(
     else if (entryId.includes('/')) units[entryId] = null
   }
   // A unit no catalogue datasheet stands for is held under its own ID, which is how a saved pick names it.
-  // One that only some books' own keys stand a datasheet for keeps its ID everywhere, since a list of any book may hold it,
-  // as Damned Legionnaires [Legends], which a Space Marines list takes beside the Space Marines unit of its name.
-  const mapped = new Set(Object.entries(units).flatMap(([key, id]) => (key.includes('/') ? [] : [id])))
+  const mapped = new Set(Object.values(units))
   // One lists added by that ID before a datasheet stood for it keeps it, which a roster migration reads as the datasheet:
   // BSData can hide that datasheet, as Captain on Bike [Legends]'s, so the ID is the one the picker can offer.
   for (const unit of definitions.all('unit')) {
     const entryId = `${VS_ONLY_ENTRY}${unit.id}`
     if (!mapped.has(unit.id) || migratedDatasheetIds.has(entryId)) units[entryId] = unit.id
   }
+  // A unit only some books' own keys stand a datasheet for keeps its ID in those books, where a list may hold it from before
+  // they did, as Damned Legionnaires [Legends]; their pickers offer it by the datasheet alone.
+  const plain = new Set(Object.entries(units).flatMap(([key, id]) => (key.includes('/') ? [] : [id])))
+  for (const [key, id] of Object.entries(units))
+    if (id && key.includes('/') && !plain.has(id)) units[bookKey(bookOfKey(key)!, `${VS_ONLY_ENTRY}${id}`)] = id
   const books = Object.fromEntries(idsIn(ids.books, edition))
   alliedUnits(definitions, units, books)
   // A datasheet only another rules version's keys map, which no name of this one stands for, as a codex replaced.

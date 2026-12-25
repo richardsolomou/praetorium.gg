@@ -34,17 +34,15 @@ describe.skipIf(!holdsVsData(directory))('lists saved with Damned Legionnaires',
 
   const listOf = (book: string) => {
     const catalogueId = loaded.factions.find((faction) => faction.name === book)!.id
-    return { catalogueId, detachmentIds: [loaded.detachments.get(catalogueId)!.options[0]!.id], disposition: null, limit: 2000 }
+    // The Titans take no Detachment.
+    const detachmentIds = (loaded.detachments.get(catalogueId)?.options ?? []).slice(0, 1).map((option) => option.id)
+    return { catalogueId, detachmentIds, disposition: null, limit: 2000 }
   }
   /** The one unit a saved list opens with, as its editor prices it, and what the list's checks say of it. */
   const opened = (book: string, pick: RosterPick) => {
     const served = servedRoster({ ...listOf(book), picks: [pick], updatedAt: 1 })
     const roster = { ...served, picks: served.picks.map(withHeldVs) }
-    const price = calculateRosterPrice(
-      savedRosterPriceInput(roster as unknown as Parameters<typeof savedRosterPriceInput>[0]),
-      loaded,
-      rules,
-    )
+    const price = calculateRosterPrice(savedRosterPriceInput(roster), loaded, rules)
     return {
       unit: price?.units[0]?.vsUnit ?? null,
       points: price?.points,
