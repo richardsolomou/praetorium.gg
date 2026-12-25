@@ -37,7 +37,8 @@ async function json(url: URL, init: RequestInit) {
   // Google also answers 403 when a quota is used up, so say which it was.
   if (!response.ok) {
     const refusal = `${url.origin}${url.pathname} answered HTTP ${response.status}`
-    throw /quota/i.test(await response.text()) ? new QuotaError(`${refusal} for a used-up quota`) : new Error(refusal)
+    if (/quota/i.test(await response.text())) throw new QuotaError(`${refusal} for a used-up quota`)
+    throw new Error(refusal)
   }
   const body = (await response.text()).trim()
   return body ? (JSON.parse(body) as unknown) : undefined
