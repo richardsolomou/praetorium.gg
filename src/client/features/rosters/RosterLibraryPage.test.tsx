@@ -228,23 +228,41 @@ describe('grouping', () => {
       listed('Lost', { catalogueId: 'gone' }),
       listed('Lost · 2', { catalogueId: 'gone', baseRosterId: 'Lost', automaticName: true, createdAt: 2 }),
     ]
+    // As the server answers: an entry for every list, with no plays for one never played; either side of eight weeks.
     held.plays = [
       { id: 'Awakened', plays: { lastPlayedAt: Date.now() - DAY_MS } },
-      { id: 'Hold', plays: { lastPlayedAt: Date.now() - 7 * DAY_MS } },
-      { id: 'Bare', plays: { lastPlayedAt: Date.now() - 365 * DAY_MS } },
+      { id: 'Hold', plays: { lastPlayedAt: Date.now() - 55 * DAY_MS } },
+      { id: 'Bare', plays: { lastPlayedAt: Date.now() - 57 * DAY_MS } },
+      { id: 'Lost', plays: null },
+      { id: 'Lost · 2', plays: null },
     ]
   })
+  /** Each group's heading, with its count, and the lists drawn beneath it. */
+  const grouped = () =>
+    [...container.querySelectorAll('h3 > button')].map((heading) => {
+      const group = heading.parentElement?.parentElement
+      const lists = [...(group?.querySelectorAll('[data-roster]') ?? [])].map((row) => row.getAttribute('data-roster'))
+      return `${heading.textContent?.trim()}: ${lists.toSorted().join(', ')}`
+    })
 
-  it.each<{ grouping: RosterGrouping; headings: string[] }>([
-    { grouping: 'faction', headings: ['Necrons2', 'Votann1', 'Unknown faction2'] },
+  it.each<{ grouping: RosterGrouping; groups: string[] }>([
+    { grouping: 'faction', groups: ['Necrons2: Awakened, Bare', 'Votann1: Hold', 'Unknown faction2: Lost, Lost · 2'] },
     {
       grouping: 'detachment',
-      headings: ['Necrons · Awakened Dynasty1', 'Necrons · No detachment1', 'Votann · No detachment1', 'Unknown faction · No detachment2'],
+      groups: [
+        'Necrons · Awakened Dynasty1: Awakened',
+        'Necrons · No detachment1: Bare',
+        'Votann · No detachment1: Hold',
+        'Unknown faction · No detachment2: Lost, Lost · 2',
+      ],
     },
-    { grouping: 'play', headings: ['Not played yet2', 'Played in the last 8 weeks2', 'Played before1'] },
-  ])('by $grouping heads each group with its name and lists, in order', async ({ grouping, headings }) => {
+    {
+      grouping: 'play',
+      groups: ['Not played yet2: Lost, Lost · 2', 'Played in the last 8 weeks2: Awakened, Hold', 'Played before1: Bare'],
+    },
+  ])('by $grouping heads each group with its name and lists, in order', async ({ grouping, groups }) => {
     await open({ grouping })
-    await settled(() => expect(texts('h3 > button')).toEqual(headings))
+    await settled(() => expect(grouped()).toEqual(groups))
   })
 })
 
