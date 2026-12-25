@@ -1,3 +1,4 @@
+import { offeredPatrol } from '../core/combatPatrol'
 import { combatPatrolsFor } from './combatPatrols'
 import { vsDataWithoutDetachments, vsRosterDefinitions } from './vsDataLegality'
 import { battleSizesOf } from './vsDataBuild'
@@ -81,9 +82,8 @@ function factionSummary(loaded: LoadedCatalogue, rules: LoadedRules | null | und
   const listed = unitIdsIn(loaded, faction.id, { factionCards: true, nonMatchedPlay: true })
   const listedAs = listedAsIn(loaded, faction.id)
   const datasheets = listed.filter((id) => isReferenceDatasheet(loaded, faction.id, id) && !listedAs.has(id)).length
-  const patrols = combatPatrolsFor(loaded, faction.id)
+  const patrols = combatPatrolsFor(loaded, faction.id).map(offeredPatrol)
   return {
-    patrols,
     summary: {
       id: faction.id,
       slug: loaded.edition ? faction.id : slugId,
@@ -102,7 +102,7 @@ function factionSummary(loaded: LoadedCatalogue, rules: LoadedRules | null | und
           ? (rules.factionIcons.get(slugId) ?? null)
           : `/api/faction-icons/${slugId}`
         : null,
-      ...(patrols.length ? { patrolNames: patrols.map(({ id, name, units }) => ({ id, name, units: units.length })) } : {}),
+      ...(patrols.length ? { patrols } : {}),
       references: faction.references.map((reference) => ({
         ...reference,
         datasheets,
@@ -187,14 +187,13 @@ function buildFactions(loaded: LoadedCatalogue, rules: LoadedRules | null | unde
     factions: loaded.factions
       .filter((faction) => !catalogueIds || catalogueIds.has(faction.id))
       .map((faction) => {
-        const { summary, detachments, referenceDetachments, patrols } = factionSummary(loaded, rules, faction)
+        const { summary, detachments, referenceDetachments } = factionSummary(loaded, rules, faction)
         const rulesId = rulesFaction(rules, routeSlug(faction.name))
         const exclusive = exclusiveDetachments(loaded, faction.id)
         // A faction that takes no Detachment plays its own dispositions.
         const without = vsDataWithoutDetachments(loaded.vsRoster, faction.id)
         return {
           ...summary,
-          ...(patrols.length ? { patrols } : {}),
           armyRules: factionArmyRules(loaded, faction.id),
           referenceDetachmentIds: referenceDetachments.map((detachment) => detachment.id),
           ...battleSizesFor(loaded),

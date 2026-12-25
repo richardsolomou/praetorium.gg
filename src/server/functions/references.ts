@@ -29,10 +29,12 @@ import { NO_RULE_SUMMARIES } from '../vsDataSummaries'
 import { vsDataPart } from '../../shared/vsDataParts'
 import { selectedBattleDetachmentData } from '../../shared/battleDetachmentData'
 import { detachmentReference } from '../../shared/detachmentReference'
+import { listPatrol } from '../../shared/combatPatrols'
 import { referenceDatasheetBySlug, referenceFactionDatasheets, referenceRuleIndex, referenceRuleSection } from '../referenceCatalogue'
 import { referenceDatasheetHome } from '../referenceApi'
 import {
   combatLoadoutSchema,
+  combatPatrolSchema,
   offeredPicksSchema,
   datasheetOfferedBySchema,
   datasheetSchema,
@@ -320,6 +322,16 @@ export const detachmentRules = createServerFn({ method: 'GET' })
     snapshotRpc(async () => {
       const selected = await app().battleDetachmentDataFor(data.catalogueId)
       return selected ? selectedBattleDetachmentData(selected, data.detachmentNames, data.detachmentIds) : null
+    }),
+  )
+
+/** One Combat Patrol whole, with its units and Enhancements, for a list or an army that takes it; null once its book has it no more. */
+export const combatPatrol = createServerFn({ method: 'GET' })
+  .validator(combatPatrolSchema)
+  .handler(({ data: { catalogueId, patrolId } }) =>
+    snapshotRpc(async () => {
+      const loaded = await app().catalogueFor(catalogueId)
+      return loaded && listPatrol(loaded, { catalogueId, detachmentIds: [patrolId] })
     }),
   )
 

@@ -3,10 +3,11 @@ import { useRouterState } from '@tanstack/react-router'
 import { type ComponentProps, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { ROSTER_NAME_MAX_LENGTH } from '../../../core/battle'
-import { type CombatPatrol, patrolEnhancement, patrolIdOf, patrolModels, patrolPick, startingPicks } from '../../../core/combatPatrol'
+import { type CombatPatrol, patrolEnhancement, patrolIdOf, patrolPick, startingPicks } from '../../../core/combatPatrol'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
+import { Problem } from '../../components/Problem'
 import { errorMessage } from '../../queryClient'
-import { factionIndexQuery, factionQuery, meQuery } from '../../queries'
+import { combatPatrolQuery, factionIndexQuery, factionQuery, meQuery } from '../../queries'
 import { useOrigin } from '../../useOrigin'
 import { useAccountPrompt } from './AccountPrompt'
 import { ChoiceMark } from './ArmyChoiceFields'
@@ -15,7 +16,7 @@ import { ChosenEnhancement, PatrolForce, patrolForce } from './PatrolForce'
 import { RosterActionsMenu } from './RosterActionsMenu'
 import { RosterExchangeDialog } from './RosterExchangeDialog'
 import { RosterExportDialog } from './RosterExportDialog'
-import { RosterBody, RosterHeader, RosterOutline, RosterShell, RosterUnits } from './RosterPresentation'
+import { RosterBody, RosterHeader, RosterOutline, RosterShell, RosterUnits, RosterUnitSkeleton } from './RosterPresentation'
 import { type RosterSetup, RosterSetupDialog } from './RosterSetupDialog'
 import { RosterShareDialog } from './RosterShareDialog'
 import { rosterSetupOf } from './rosterDraft'
@@ -70,8 +71,11 @@ export function PatrolRoster({
       setPicks(initial.picks)
     },
   })
-  const patrol = faction?.patrols?.find((candidate) => candidate.id === patrolIdOf(setup))
-  const label = patrol?.name ?? ''
+  const patrolId = patrolIdOf(setup)
+  const { data: patrol, error: unread } = useQuery(combatPatrolQuery(setup.catalogueId, patrolId))
+  // The faction names and counts the patrol, so the header stands while its units are read.
+  const offered = faction?.patrols?.find(({ id }) => id === patrolId)
+  const label = offered?.name ?? ''
   const shownName = name.trim() || label
   const actions = useRosterActions({
     savedId,
@@ -107,9 +111,9 @@ export function PatrolRoster({
         placeholder={label}
         faction={faction}
         limit={setup.limit}
-        unitCount={patrol?.units.length}
-        modelCount={patrol?.units.reduce((total, each) => total + patrolModels(each), 0)}
-        detachments={patrol ? [{ id: patrol.id, name: patrol.name }] : []}
+        unitCount={offered?.units}
+        modelCount={offered?.models}
+        detachments={offered ? [offered] : []}
         actions={
           <RosterActionsMenu
             fixed
@@ -120,7 +124,7 @@ export function PatrolRoster({
             savedId={savedId}
             saving={saving}
             building
-            hasUnits={Boolean(patrol)}
+            hasUnits={Boolean(offered)}
             frozen
             pricing={false}
             hasAttachedUnits={false}
@@ -160,10 +164,16 @@ export function PatrolRoster({
       ) : (
         <RosterBody>
           <RosterUnits>
-            <p className="py-4 text-sm text-dim">
-              This Combat Patrol is no longer in the army data.
-              {editable ? ' Choose another with Edit roster setup.' : ''}
-            </p>
+            {patrol === null ? (
+              <p className="py-4 text-sm text-dim">
+                This Combat Patrol is no longer in the army data.
+                {editable ? ' Choose another with Edit roster setup.' : ''}
+              </p>
+            ) : unread ? (
+              <Problem error={unread} className="py-4" />
+            ) : (
+              <RosterUnitSkeleton rows={UNREAD_ROWS} layout="cards" />
+            )}
           </RosterUnits>
         </RosterBody>
       )}
@@ -236,6 +246,7 @@ export function PatrolRoster({
 }
 
 const noop = () => {}
+const UNREAD_ROWS = [0, 1, 2, 3]
 
 function EnhancementChoice({
   patrol,

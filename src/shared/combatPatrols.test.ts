@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { patrolListText, patrolPick } from '../core/combatPatrol'
 import { bookOf, onRoster, testVsRoster, vsRecord } from '../server/catalogue.fixtures'
 import { combatPatrolsFor, fieldedPatrol, listPatrol } from './combatPatrols'
+import { factionIndexFor, factionsFor } from './factionReferences'
 import { calculateRosterPrice, savedRosterPriceInput } from './pricing'
 import { importRosterFile, pricedRosterExport } from './rosterFiles'
 
@@ -67,6 +68,13 @@ describe('Combat Patrols', () => {
   // A list saves the Enhancement by its ID alone, so an ID made up from a name could not go live.
   it('offers no patrol while VS Data gives one of its Enhancements no ID', () => {
     expect(combatPatrolsFor(loadedAs('marines', [chosen[0]!, { name: 'Ward' }]), 'cat')).toEqual([])
+  })
+
+  // Reference pages and the app's start read every faction, so a patrol's units there would grow each of them.
+  it('counts a patrol’s units in the faction reads, which every page shares, and leaves the units out', () => {
+    const loaded = loadedAs('marines')
+    const counts = [{ id, name: 'Strike Patrol', units: 2, models: 6 }]
+    expect([factionsFor(loaded, null).factions[0]?.patrols, factionIndexFor(loaded, null).factions[0]?.patrols]).toEqual([counts, counts])
   })
 
   it('prices a patrol at nothing and legal, and one its book no longer offers as a problem to fix', () => {

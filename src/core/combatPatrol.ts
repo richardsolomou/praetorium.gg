@@ -59,6 +59,15 @@ export const patrolEnhancement = (patrol: CombatPatrol, picks: readonly Pick<Ros
 
 export const patrolModels = (unit: CombatPatrol['units'][number]) => unit.models.reduce((total, model) => total + model.count, 0)
 
+/** A patrol as its faction offers it. Every read of a faction carries these, so they say only how big it is (`listPatrol`). */
+export type OfferedPatrol = { id: string; name: string; units: number; models: number }
+export const offeredPatrol = ({ id, name, units }: CombatPatrol): OfferedPatrol => ({
+  id,
+  name,
+  units: units.length,
+  models: units.reduce((total, unit) => total + patrolModels(unit), 0),
+})
+
 /** A unit's wargear as its card lists it: each item with how many the whole unit has. */
 export function patrolWargear(unit: CombatPatrol['units'][number]) {
   const held = new Map<string, number>()

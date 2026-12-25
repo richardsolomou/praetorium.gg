@@ -1,12 +1,8 @@
-import { type CombatPatrol, patrolModels } from '../../../core/combatPatrol'
+import type { OfferedPatrol } from '../../../core/combatPatrol'
 import { countLabel } from '../../text'
 import { ChoiceMark } from './ArmyChoiceFields'
 
-const patrolFacts = (patrol: CombatPatrol) =>
-  `${countLabel(patrol.units.length, 'unit')} · ${countLabel(
-    patrol.units.reduce((total, unit) => total + patrolModels(unit), 0),
-    'model',
-  )}`
+const patrolFacts = ({ units, models }: OfferedPatrol) => `${countLabel(units, 'unit')} · ${countLabel(models, 'model')}`
 
 /** A faction's Combat Patrols to choose one from, in place of its Detachments at that size. */
 export function PatrolField({
@@ -16,9 +12,9 @@ export function PatrolField({
   onChoose,
 }: {
   factionName?: string
-  patrols: readonly CombatPatrol[] | undefined
+  patrols: readonly OfferedPatrol[] | undefined
   chosenId: string | undefined
-  onChoose: (patrol: CombatPatrol) => void
+  onChoose: (patrol: OfferedPatrol) => void
 }) {
   return (
     <fieldset>

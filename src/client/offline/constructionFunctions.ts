@@ -146,6 +146,7 @@ export const offeredPicks = read('offeredPicks', (args) => server.offeredPicks(a
 export const unitBattleDetails = read('unitBattleDetails', (args) => server.unitBattleDetails(args))
 export const reminderAbilities = read('reminderAbilities', (args) => server.reminderAbilities(args))
 export const detachmentRules = read('detachmentRules', (args) => server.detachmentRules(args))
+export const combatPatrol = read('combatPatrol', (args) => server.combatPatrol(args))
 export const exportRoster = read('exportRoster', (args) => server.exportRoster(args))
 export const importRoster = async (args: Parameters<typeof server.importRoster>[0]) => {
   if (listForgeShareCode(args.data.file)) return server.importRoster(args)
