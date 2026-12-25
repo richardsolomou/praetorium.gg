@@ -74,5 +74,6 @@ it('keeps what it holds and reports the failure when a page changes shape', asyn
 
   expect(ofFirst(after)).toEqual(ofFirst(before))
   expect(after.failure).toBeInstanceOf(Error)
-  expect(() => listhammerRows(factionPage([]))).toThrow()
+  expect(() => listhammerRows(factionPage([{ renamed: true }]))).toThrow()
+  expect(listhammerRows(factionPage([row('good', '2026-12-19'), { renamed: true }]))).toHaveLength(1)
 })

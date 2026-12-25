@@ -145,11 +145,11 @@ function ComparisonNote({ data, isError, lists }: { data: Comparison | undefined
     )
   return data.lists ? (
     <span>
-      Not compared: only {countLabel(data.lists, 'published tournament list')} for {lists} {data.lists === 1 ? 'is' : 'are'} legal today,
-      and {COMPARED_LISTS_MIN} are needed to show a spread.
+      Not compared: only {countLabel(data.lists, 'published top finish', 'published top finishes')} for {lists}{' '}
+      {data.lists === 1 ? 'is' : 'are'} legal today, and {COMPARED_LISTS_MIN} are needed to show a spread.
     </span>
   ) : (
-    <span>Not compared: no published tournament list for {lists} is legal today.</span>
+    <span>Not compared: no published top finish for {lists} is legal today.</span>
   )
 }
 

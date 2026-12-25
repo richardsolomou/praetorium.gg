@@ -18,7 +18,7 @@ Choose **List stats** from the roster's ⋮ menu to see what the list is made of
 
 - The line runs from the lowest list to the highest, and the blue part is the middle half of them. The white mark is your roster.
 - "More than most" means that at least three in four of the lists have fewer.
-- The lists are top finishes that are legal at today's points, places 1–10 in larger events and 1–4 in smaller ones. They show what players took. They aren't a target, and nothing here says a figure is good or bad.
+- The lists are top finishes that are legal at today's points: lists that went undefeated or lost one game, with at least three wins, at tournaments of 16 or more players. They show what players took. They aren't a target, and nothing here says a figure is good or bad.
 - With fewer than ten such lists, nothing is compared. A roster with points left to spend has lower totals than a full list for that reason alone.
 
 Below that, each line names the units behind it:

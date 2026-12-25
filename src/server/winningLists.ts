@@ -12,6 +12,7 @@ import { withCurrentFamily } from '../core/retiredCatalogueIds'
 import { historyList } from '../core/historyIds'
 import { rosterUseProblem } from '../core/rosterLegality'
 import { TOURNAMENT_LIST_WINDOW_DAYS } from '../core/tournamentDiscovery'
+import { foldedText } from '../core/text'
 import { isTopFinish, recordLabel, recordRank } from '../core/tournamentRecord'
 import { saveRosterSchema } from '../contracts/schemas'
 import { version as release } from '../../package.json'
@@ -235,37 +236,26 @@ export async function refreshWinningLists(directory: string, objects?: WinningLi
   ])
   if (!fresh) await writeWhole(listhammerFile(directory), JSON.stringify(listhammer.pages))
   const snapshots = await readJson(listhammerSnapshotsFile(directory), z.object({ events }))
-  const all = await withDuplicatesMarked(
-    directory,
-    [
-      ...placings,
-      ...events.parse(french.events),
-      ...events.parse(listhammerEvents(listhammer.pages.lists)),
-      ...(snapshots?.events ?? []),
-    ].filter(inWindow),
-  )
+  const all = await withDuplicatesMarked(directory, [
+    ...placings,
+    ...[...events.parse(french.events), ...events.parse(listhammerEvents(listhammer.pages.lists)), ...(snapshots?.events ?? [])].filter(
+      inWindow,
+    ),
+  ])
   await writeWhole(eventsFile(directory), JSON.stringify(all.toSorted((left, right) => right.date.localeCompare(left.date))))
   if (objects && options.publish) await publishWinningListsSource(directory, objects)
   if (french.failure) throw french.failure
   if (listhammer.failure) throw listhammer.failure
 }
 
-/** How many times each word appears in a list, whatever the punctuation and spacing its site kept. */
-const wordCounts = (text: string) =>
-  countBy(
-    text
-      .normalize('NFKC')
-      .toLowerCase()
-      .match(/[\p{L}\p{N}]+/gu) ?? [],
-    (word) => word,
-  )
+/** How many times each word appears in a list, whatever the punctuation, accents and spacing its site kept. */
+const wordCounts = (text: string) => countBy(foldedText(text).match(/[\p{L}\p{N}]+/gu) ?? [], (word) => word)
+/** The share of words two texts of one list keep in common at least, as sites trim and re-encode what players paste. */
 const SAME_LIST = 0.9
-/** Whether two texts are one list, read by the share of words they have in common: sites trim and re-encode what players paste. */
-function sameList(left: ReadonlyMap<string, number>, right: ReadonlyMap<string, number>) {
+function sharedWords(left: ReadonlyMap<string, number>, right: ReadonlyMap<string, number>) {
   const total = (words: ReadonlyMap<string, number>) => [...words.values()].reduce((sum, count) => sum + count, 0)
   const shared = [...left].reduce((sum, [word, count]) => sum + Math.min(count, right.get(word) ?? 0), 0)
-  const both = total(left) + total(right)
-  return both > 0 && (2 * shared) / both >= SAME_LIST
+  return (2 * shared) / Math.max(1, total(left) + total(right))
 }
 
 /**
@@ -289,10 +279,10 @@ async function withDuplicatesMarked(directory: string, all: Events): Promise<Eve
       for (const player of earlier.flatMap(({ players }) => players))
         if (!player.duplicateOf) candidates.push({ ...player, words: await wordsOf(player.list) })
     const players = []
-    for (const { duplicateOf: _duplicateOf, ...player } of event.players) {
+    for (const player of event.players) {
       const sameRecord = candidates.filter(({ record }) => recordLabel(record) === recordLabel(player.record))
       const words = sameRecord.length ? await wordsOf(player.list) : new Map<string, number>()
-      const counterpart = sameRecord.find((candidate) => sameList(candidate.words, words))
+      const counterpart = sameRecord.find((candidate) => sharedWords(candidate.words, words) >= SAME_LIST)
       players.push(counterpart && counterpart.list !== player.list ? { ...player, duplicateOf: counterpart.list } : player)
     }
     const marked = { ...event, players }
@@ -439,8 +429,11 @@ export async function importableLists(
   // A cache written in an older shape fails the strict schema and is read as empty, so every list is imported again.
   const finished = await readJson(verdictsFile(directory), verdicts)
   const checking = await readJson(checkingFile(directory), verdicts)
-  const known: Record<string, Verdict> =
-    finished?.revision === revision ? finished.lists : checking?.revision === revision ? checking.lists : {}
+  // Both can be under this revision: an import of lists added since the last finished one, cut short by a restart.
+  const known: Record<string, Verdict> = {
+    ...(finished?.revision === revision ? finished.lists : {}),
+    ...(checking?.revision === revision ? checking.lists : {}),
+  }
   if (finished?.revision !== revision && Object.keys(known).length) progress(placedLists(cached, known))
   let imported = 0
   for (const { list, duplicateOf } of cached.flatMap((event) => event.players)) {
@@ -457,7 +450,7 @@ export async function importableLists(
     }
     await sleep(PAUSE_PER_IMPORT * took)
   }
-  if (imported > 0 || finished?.revision !== revision) {
+  if (imported > 0 || checking || finished?.revision !== revision) {
     await writeWhole(verdictsFile(directory), JSON.stringify({ revision, lists: known }))
   }
   await fs.rm(checkingFile(directory), { force: true })
@@ -494,14 +487,6 @@ export function matchingLists(
   return factionLists(lists, catalogueId, includeNoLongerLegal).filter(
     (list) => (!detachmentId || list.detachmentIds.includes(detachmentId)) && (!battleSize || list.limit === battleSize),
   )
-}
-
-/**
- * The published lists a roster is compared with: the faction's top finishes at that battle size, but only those legal today, since a list over its points holds more than a roster can.
- */
-const comparedLists = (lists: readonly WinningList[], catalogueId: string, battleSize: number) => {
-  const family = editionFamilyId(catalogueId)
-  return lists.filter((list) => !list.problem && list.limit === battleSize && listFamilyId(list) === family)
 }
 
 /** Every datasheet the lists field with how many lists field it, most first, and the unit sizes taken, most common first. */
@@ -682,7 +667,7 @@ export function winningListsStore(
     comparison: async (catalogueId: string, battleSize: number) => {
       read()
       if (!shown?.complete) return null
-      const lists = comparedLists(shown.topFinishes, catalogueId, battleSize)
+      const lists = matchingLists(shown.topFinishes, catalogueId, { battleSize })
       if (lists.length < COMPARED_LISTS_MIN) return { lists: lists.length, waiting: 0, spreads: null }
       const known = await measured(lists.map(({ id }) => id))
       const waiting = lists.filter(({ id }) => !known.has(id)).length
@@ -697,9 +682,13 @@ export function winningListsStore(
       return shown?.complete ? unitLists(shown.topFinishes, catalogueId, listed) : null
     },
     refresh: async () => {
-      await refreshWinningLists(directory, objects)
-      version++
-      read()
+      try {
+        await refreshWinningLists(directory, objects)
+      } finally {
+        // A site that failed leaves the others' new lists on disk, which are worth showing while it is reported.
+        version++
+        read()
+      }
     },
     /**
      * One placing with the units it imports as, the draft save_roster takes and its army text, as imported under the

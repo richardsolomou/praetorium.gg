@@ -138,6 +138,90 @@ it('adds the lists only Listhammer has and keeps the existing link for one two s
   }
 })
 
+/** One 40k Stats event, no Mini Headquarters events, and what each Listhammer page answers. */
+function serveSites(id: string, listhammerPage: () => Response) {
+  const pages: string[] = []
+  const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    const requested = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url)
+    if (requested.pathname.endsWith('/topfour.json')) {
+      const date = new Date().toISOString().slice(0, 10)
+      return Response.json([{ eventId: 'gt', name: 'GT', date, players: [{ record: 'W5 L0 D0', list: id }] }])
+    }
+    if (requested.host === 'miniheadquarters.com') return new Response('<html></html>')
+    if (requested.host === 'listhammer.info') {
+      pages.push(requested.pathname)
+      return listhammerPage()
+    }
+    return new Response('Roster text')
+  })
+  return { pages, restore: () => fetch.mockRestore() }
+}
+
+it('shows what the other sites added when a Listhammer page can’t be read, and still reports it', async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'winning-lists-'))
+  const id = '79bd96d67c746de718c92002c798f0ce'
+  const { id: _, record: __, event: ___, ...verdict } = list(id, 'x', [])
+  await fs.writeFile(path.join(directory, 'tournament-events.json'), '[]')
+  await fs.writeFile(path.join(directory, 'verdicts.json'), JSON.stringify({ revision: 'r', lists: { [id]: verdict } }))
+  const store = winningListsStore(
+    directory,
+    () => loadedCatalogue('r'),
+    (error) => {
+      throw error
+    },
+  )
+  await store.prepare()
+  const sites = serveSites(id, () => new Response('<html>Redesigned</html>'))
+  try {
+    expect(store.lists().lists).toEqual([])
+    await expect(store.refresh()).rejects.toThrow('Listhammer')
+    await vi.waitFor(() => expect(store.lists().lists?.map((found) => found.id)).toEqual([id]))
+  } finally {
+    sites.restore()
+  }
+})
+
+it('publishes the lists for a server to pull, which then leaves Listhammer alone', async () => {
+  const remote = new Map<string, Uint8Array>()
+  const objects = {
+    get: async (key: string) => remote.get(key) ?? null,
+    put: async (key: string, value: Uint8Array) => {
+      remote.set(key, value)
+    },
+  }
+  const [publisher, server] = await Promise.all(['a', 'b'].map((name) => fs.mkdtemp(path.join(os.tmpdir(), `winning-lists-${name}-`))))
+  const sites = serveSites('79bd96d67c746de718c92002c798f0ce', () => new Response(factionPage([])))
+  try {
+    await refreshWinningLists(publisher!, objects, { publish: true })
+    const read = sites.pages.length
+    await refreshWinningLists(server!, objects)
+    expect(read).toBeGreaterThan(0)
+    expect(sites.pages).toHaveLength(read)
+    await refreshWinningLists(publisher!, objects, { publish: true })
+    expect(sites.pages).toHaveLength(2 * read)
+    const index = await fs.readFile(path.join(server!, 'tournament-events.json'), 'utf8')
+    expect(index).toBe(await fs.readFile(path.join(publisher!, 'tournament-events.json'), 'utf8'))
+  } finally {
+    sites.restore()
+  }
+})
+
+it('carries on an import of added lists that a restart cut short', async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'winning-lists-'))
+  const [finished, added] = ['79bd96d67c746de718c92002c798f0ce', '0123456789abcdef0123456789abcdef'] as const
+  const { id: _, record: __, event: ___, ...verdict } = list(finished, 'x', [])
+  const players = [finished, added].map((id) => ({ record: 'W5 L0 D0', list: id }))
+  await fs.writeFile(
+    path.join(directory, 'tournament-events.json'),
+    JSON.stringify([{ eventId: 'gt', name: 'gt', date: '2026-11-14', players }]),
+  )
+  await fs.writeFile(path.join(directory, 'verdicts.json'), JSON.stringify({ revision: 'r', lists: { [finished]: verdict } }))
+  await fs.writeFile(path.join(directory, 'verdicts-checking.json'), JSON.stringify({ revision: 'r', lists: { [added]: verdict } }))
+
+  await importableLists(directory, 'r')
+  expect((await finishedLists(directory))?.lists.map(({ id }) => id).toSorted()).toEqual([added, finished])
+})
+
 it('keeps lists no longer legal when asked for them', () => {
   const lists = [list('a', '470a-6daa-9014-12df', []), list('b', '470a-6daa-9014-12df', [], { problem: 'over-limit' })]
 

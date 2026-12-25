@@ -14,7 +14,7 @@ The picker shows every datasheet your faction and detachments allow, as the offi
 
 A filter that would leave no units beside your search and the other filters is greyed out, and tapping it says why. A filter that's on can always be turned off.
 
-![The unit picker with its search box, filter chips and Space Marines characters.](screenshot:build-an-army-picker 'The filter row: Points fit, Unit limit, favourites, collection, top four, Legends and Crucible')
+![The unit picker with its search box, filter chips and Space Marines characters.](screenshot:build-an-army-picker 'The filter row: Points fit, Unit limit, favourites, collection, top finishes, Legends and Crucible')
 
 ## Legends and Crucible
 

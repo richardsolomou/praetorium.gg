@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { z } from 'zod'
+import { groupBy } from '../core/collections'
 import { fetchWithRetry } from './fetch'
 import { MINI_HEADQUARTERS_RESULTS } from './miniHeadquartersLists'
 
@@ -93,11 +94,17 @@ function nuxtData(html: string): unknown {
   return read(0, 0)
 }
 
-/** The lists a faction page shows, newest event first. A page in another shape is an error, never an empty faction. */
+/**
+ * The lists a faction page shows, newest event first. A page in another shape, or whose every row is, is an error rather
+ * than an empty faction; one odd row costs only itself.
+ */
 export function listhammerRows(html: string): Row[] {
   const page = z.object({ data: z.record(z.string(), z.unknown()) }).parse(nuxtData(html))
   const recent = Object.entries(page.data).find(([key]) => key.startsWith('recentLists-40k-'))?.[1]
-  return z.object({ result: z.array(row).min(1) }).parse(recent).result
+  const { result } = z.object({ result: z.array(z.unknown()) }).parse(recent)
+  const rows = result.flatMap((entry) => row.safeParse(entry).data ?? [])
+  if (result.length && !rows.length) throw new Error('Listhammer page holds lists in a shape this cannot read')
+  return rows
 }
 
 /** An event's own address where its ID says which platform ran it, so the same event from another source is recognised. */
@@ -127,8 +134,8 @@ export async function listhammerLists(
       const response = await fetchWithRetry(`${LISTHAMMER}/factions/${faction}`, { headers: HEADERS })
       if (!response.ok) throw new Error(`Listhammer answered ${response.status} for ${faction}`)
       const rows = listhammerRows(await response.text())
-      const oldest = rows.map(({ startDate }) => startDate).toSorted()[0]!
-      for (const [id, entry] of lists) if (entry.faction === faction && entry.event.date > oldest) lists.delete(id)
+      const oldest = rows.map(({ startDate }) => startDate).toSorted()[0]
+      for (const [id, entry] of lists) if (oldest && entry.faction === faction && entry.event.date > oldest) lists.delete(id)
       for (const found of rows) {
         const text = found.listText.trim()
         if (!text || !played(found)) continue
@@ -149,7 +156,7 @@ export async function listhammerLists(
         })
       }
     } catch (error) {
-      failure ??= error
+      failure ??= new Error(`Listhammer's ${faction} page could not be read`, { cause: error })
     }
     await sleep(PAUSE_MS)
   }
@@ -158,12 +165,9 @@ export async function listhammerLists(
 }
 
 /** The held lists as the events they were played at, naming no player. */
-export function listhammerEvents(lists: readonly HeldList[]) {
-  const events = new Map<string, HeldList['event'] & { source: 'listhammer'; players: { record: string; list: string }[] }>()
-  for (const { event, record, list } of lists) {
-    const found = events.get(event.eventId) ?? { ...event, source: 'listhammer' as const, players: [] }
-    found.players.push({ record, list })
-    events.set(event.eventId, found)
-  }
-  return [...events.values()]
-}
+export const listhammerEvents = (lists: readonly HeldList[]) =>
+  [...groupBy(lists, ({ event }) => event.eventId).values()].map((held) => ({
+    ...held[0]!.event,
+    source: 'listhammer' as const,
+    players: held.map(({ record, list }) => ({ record, list })),
+  }))
