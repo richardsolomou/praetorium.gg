@@ -17,7 +17,7 @@ import { tallyOf } from '../../../core/facetCounts'
 import { PageContent, PageHeader } from '../../components/Page'
 import { PageState } from '../../components/PageState'
 import { ungrouped } from '../../components/SearchableSelect'
-import { copyPlayedArmy, copyRoster, recordDiscoveryCopy, recordDiscoveryOpen, winningList } from '../../functions'
+import { copyPlayedArmy, copyRoster, recordDiscoveryCopy, recordDiscoveryOpen } from '../../functions'
 import { toast } from 'sonner'
 import { useFavouriteFactions } from '../../favouriteFactions'
 import {
@@ -84,7 +84,7 @@ import {
   trendingFilters,
 } from './discoveryFilters'
 import { PLACING_GROUPS, PLAYERS_GROUPS, WinningListCard, type WinningList } from './WinningListsPage'
-import { openWinningImport } from './winningListImport'
+import { useDuplicateWinningList } from './duplicateWinningList'
 import { TournamentListSources } from './TournamentListSources'
 import { BLED_ROWS, DiscoveredRosterSkeleton, MoreLists, SCREEN_ROWS } from './DiscoveredRosterSkeleton'
 import { MostTaken } from './MostTaken'
@@ -556,7 +556,7 @@ export function RosterDiscoveryPage({
               copying={copyPlayed.isPending ? copyPlayed.variables : null}
               onDuplicate={(entry) => (another ? another() : duplicate.mutate(entry))}
               onCopy={(army) => (another ? another() : copyPlayed.mutate(army))}
-              beforeImport={another}
+              beforeDuplicate={another}
             />
           ) : played ? (
             <PlayedArmies
@@ -724,7 +724,7 @@ function DiscoverResults({
   copying,
   onDuplicate,
   onCopy,
-  beforeImport,
+  beforeDuplicate,
 }: {
   search: DiscoverSearch
   factions: IndexedFactions
@@ -737,19 +737,15 @@ function DiscoverResults({
   copying: PlayedArmy | null
   onDuplicate: (entry: Discovered) => void
   onCopy: (army: PlayedArmy) => void
-  beforeImport?: () => void
+  beforeDuplicate?: () => void
 }) {
-  const navigate = useNavigate()
   const sources = discoverSources(search)
   const trending = search.order === 'trending'
   const open = (list: DiscoverList) => {
     posthog.capture('roster_discovery_opened', { source: list.source, order: trending ? 'trending' : 'recent' })
     void recordDiscoveryOpen({ data: list }).catch(() => undefined)
   }
-  const importing = useMutation({
-    mutationFn: async (list: WinningList) =>
-      openWinningImport(navigate, list, (await winningList({ data: { id: list.id } })).text, { ...search, view: 'discover' }),
-  })
+  const duplicateWinning = useDuplicateWinningList()
   const communityPages = sources.community ? (community.data?.pages ?? []) : []
   const battlePages = sources.played ? (battles.data?.pages ?? []) : []
   const tournamentPages = sources.tournament ? (tournament.data?.pages ?? []) : []
@@ -854,7 +850,7 @@ function DiscoverResults({
           </Button>
         </div>
       ))}
-      {importing.isError ? <Problem>Could not open that list: {errorMessage(importing.error)}</Problem> : null}
+      {duplicateWinning.isError ? <Problem>Could not duplicate that list: {errorMessage(duplicateWinning.error)}</Problem> : null}
       {pending || (!filled && !ordered.length && !next.isFetchNextPageError) ? (
         <div aria-busy="true" className={BLED_ROWS}>
           <output className="sr-only">Loading lists…</output>
@@ -901,9 +897,9 @@ function DiscoverResults({
                     list={row.list}
                     faction={rowFactions.factionOf(row.list.catalogueId)}
                     dispositionName={row.list.disposition ? dispositionName(row.list.disposition) : undefined}
-                    opening={importing.isPending && importing.variables.id === row.list.id}
-                    disabled={importing.isPending}
-                    onImport={() => (beforeImport ? beforeImport() : importing.mutate(row.list))}
+                    duplicating={duplicateWinning.isPending && duplicateWinning.variables.id === row.list.id}
+                    disabled={duplicateWinning.isPending}
+                    onDuplicate={() => (beforeDuplicate ? beforeDuplicate() : duplicateWinning.mutate(row.list))}
                     discoverySearch={search}
                     onOpen={() => open({ source: 'tournament', id: row.list.id })}
                     activity={row.activity}
@@ -1012,7 +1008,6 @@ function SavedLists({
   onDuplicate: (entry: Discovered) => void
   onCopy: (army: PlayedArmy) => void
 }) {
-  const navigate = useNavigate()
   const result = useInfiniteQuery({ ...savedListsQuery(), enabled: signedIn })
   const { remove, pendingKey } = useSavedLists(signedIn)
   const rows = result.data?.pages.flatMap((page) => page.rows) ?? []
@@ -1029,10 +1024,7 @@ function SavedLists({
     ),
   )
   const open = () => posthog.capture('roster_discovery_opened', { source: 'saved' })
-  const importing = useMutation({
-    mutationFn: async (list: WinningList) =>
-      openWinningImport(navigate, list, (await winningList({ data: { id: list.id } })).text, { view: 'saved' }),
-  })
+  const duplicateWinning = useDuplicateWinningList()
   const sectionRef = useRef<HTMLElement>(null)
   const rowsRef = useRef<HTMLDivElement>(null)
   useFocusAfterRemoval(
@@ -1050,7 +1042,7 @@ function SavedLists({
           Lists you saved, as their owners keep them now. Saving makes no copy; duplicate one to change it.
         </p>
       </div>
-      {importing.isError ? <Problem>Could not open that list: {errorMessage(importing.error)}</Problem> : null}
+      {duplicateWinning.isError ? <Problem>Could not duplicate that list: {errorMessage(duplicateWinning.error)}</Problem> : null}
       {!signedIn ? (
         <PageState
           headingLevel={2}
@@ -1123,9 +1115,9 @@ function SavedLists({
                       list={row.list}
                       faction={rowFactions.factionOf(row.list.catalogueId)}
                       dispositionName={row.list.disposition ? dispositionName(row.list.disposition) : undefined}
-                      opening={importing.isPending && importing.variables.id === row.list.id}
-                      disabled={importing.isPending}
-                      onImport={() => importing.mutate(row.list)}
+                      duplicating={duplicateWinning.isPending && duplicateWinning.variables.id === row.list.id}
+                      disabled={duplicateWinning.isPending}
+                      onDuplicate={() => duplicateWinning.mutate(row.list)}
                       discoverySearch={{}}
                       fromSaved
                       onOpen={open}

@@ -54,7 +54,7 @@ export function useNewRoster(reference?: RosterReference) {
     void navigate({ to: '/rosters/$id', params: { id: guest.id }, search: add ? { add } : {} })
   }
   /** A visitor's imported list, kept on this device as their one roster and opened in the builder. */
-  const keepImported = (imported: MatchedImport, winningId?: string) => {
+  const keepImported = (imported: MatchedImport) => {
     const guest = guestDraftOf({
       ...EMPTY_SETUP,
       ...importedSetup(imported, EMPTY_SETUP.limit),
@@ -63,7 +63,7 @@ export function useNewRoster(reference?: RosterReference) {
       source: imported.source,
     })
     if (!writeGuestDraft(guest)) return setRefused(true)
-    void navigate({ to: '/rosters/$id', params: { id: guest.id }, state: winningId ? { discoverySource: 'tournament' } : {} })
+    void navigate({ to: '/rosters/$id', params: { id: guest.id } })
     toast.success('Roster draft imported', { description: imported.name })
   }
   return {

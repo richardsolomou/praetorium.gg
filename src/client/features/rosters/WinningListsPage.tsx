@@ -1,5 +1,5 @@
 import { GuideHelp } from '../onboarding/GuideHelp'
-import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { useEffect, useMemo, useRef } from 'react'
 import { Copy, ExternalLink, Trophy } from 'lucide-react'
@@ -16,7 +16,6 @@ import { ungrouped } from '../../components/SearchableSelect'
 import { countedDimension, FilterBar, type FilterDimension, updatingClass } from '../../components/FilterBar'
 import { NoFilterMatches } from '../../components/NoFilterMatches'
 import { useFavouriteFactions } from '../../favouriteFactions'
-import { winningList } from '../../functions'
 import { factionIndexQuery, gameReferencesQuery, meQuery, type QueryData, tournamentListsQuery } from '../../queries'
 import { errorMessage } from '../../queryClient'
 import { facetsOf, periodSearch } from '../../searchParams'
@@ -46,7 +45,7 @@ import {
 import { SectionHeading } from '../../components/SectionHeading'
 import { RosterViews } from './RosterViews'
 import { TournamentListSources } from './TournamentListSources'
-import { openWinningImport } from './winningListImport'
+import { useDuplicateWinningList } from './duplicateWinningList'
 import type { DiscoverSearch, WinningSearch } from './rosterSearch'
 import { WINNING_FACETS } from '../../../core/winningListCounts'
 import { NO_MATCHES_BESIDE_FILTERS } from './RosterFilters'
@@ -94,7 +93,7 @@ function tournamentChoices(first: FirstPage | undefined, factionGroups: ReturnTy
   return { detachmentChoices: named(first?.choices?.detachments), unitChoices: named(first?.choices?.units) }
 }
 
-/** Tournament lists that import into a roster with nothing to fix, legal today or not, each opening the import review. */
+/** Tournament lists that import into a roster with nothing to fix, legal today or not, each ready to duplicate. */
 export function WinningListsPage({ search }: { search: WinningSearch }) {
   const navigate = useNavigate()
   const { data: me } = useQuery(meQuery())
@@ -208,9 +207,7 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
   const draft = useClientValue(peekGuestDraft, null)
   const account = useAccountPrompt()
   const another = !me && draft ? () => account.ask('another-roster') : undefined
-  const open = useMutation({
-    mutationFn: async (list: WinningList) => openWinningImport(navigate, list, (await winningList({ data: { id: list.id } })).text, search),
-  })
+  const duplicate = useDuplicateWinningList()
 
   return (
     <main className="w-full">
@@ -259,7 +256,7 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
             onChange={chooseFacet}
           />
         </div>
-        {open.isError ? <Problem>Could not open that list: {errorMessage(open.error)}</Problem> : null}
+        {duplicate.isError ? <Problem>Could not duplicate that list: {errorMessage(duplicate.error)}</Problem> : null}
         {create.saveError ? <Problem>{create.saveError}</Problem> : null}
         <section ref={results} data-onboarding="discover-results">
           <SectionHeading title="Tournament lists" count={lists ? total : undefined} className="mb-1" />
@@ -298,9 +295,9 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
                   // By its own book, else its family's where the index leaves that rules version out.
                   factionOf={(list) => factionById.get(list.catalogueId) ?? factionById.get(listFamilyId(list))}
                   dispositionName={(id) => references?.dispositions.find((entry) => entry.id === id)?.name}
-                  openingId={open.isPending ? open.variables?.id : undefined}
-                  disabled={open.isPending}
-                  onImport={(list) => (another ? another() : open.mutate(list))}
+                  duplicatingId={duplicate.isPending ? duplicate.variables.id : undefined}
+                  disabled={duplicate.isPending}
+                  onDuplicate={(list) => (another ? another() : duplicate.mutate(list))}
                   restoreIndex={scroll.restoreIndex}
                   onRestored={scroll.finishRestore}
                 />
@@ -336,18 +333,18 @@ function WinningListRows({
   shown,
   factionOf,
   dispositionName,
-  openingId,
+  duplicatingId,
   disabled,
-  onImport,
+  onDuplicate,
   restoreIndex,
   onRestored,
 }: {
   shown: readonly WinningList[]
   factionOf: (list: WinningList) => RosterSummaryFaction | undefined
   dispositionName: (id: string) => string | undefined
-  openingId?: string
+  duplicatingId?: string
   disabled: boolean
-  onImport: (list: WinningList) => void
+  onDuplicate: (list: WinningList) => void
   restoreIndex?: number
   onRestored?: () => void
 }) {
@@ -358,9 +355,9 @@ function WinningListRows({
           list={list}
           faction={factionOf(list)}
           dispositionName={list.disposition ? dispositionName(list.disposition) : undefined}
-          opening={openingId === list.id}
+          duplicating={duplicatingId === list.id}
           disabled={disabled}
-          onImport={() => onImport(list)}
+          onDuplicate={() => onDuplicate(list)}
         />
       )}
     </VirtualRosterRows>
@@ -371,9 +368,9 @@ export function WinningListCard({
   list,
   faction,
   dispositionName,
-  opening,
+  duplicating,
   disabled,
-  onImport,
+  onDuplicate,
   discoverySearch,
   fromSaved,
   onOpen,
@@ -382,9 +379,9 @@ export function WinningListCard({
   list: WinningList
   faction?: RosterSummaryFaction
   dispositionName?: string
-  opening: boolean
+  duplicating: boolean
   disabled: boolean
-  onImport: () => void
+  onDuplicate: () => void
   discoverySearch?: DiscoverSearch
   /** Opened from Saved, so the list's page leads back there. */
   fromSaved?: boolean
@@ -434,8 +431,8 @@ export function WinningListCard({
         ) : null}
         <span className={ROSTER_ROW_ACTIONS}>
           <SaveListToggle list={{ source: 'tournament', id: list.id }} name={title} />
-          <Button variant="ghost" size="sm" disabled={disabled} onClick={onImport} aria-label={`Duplicate ${title}`}>
-            <Copy /> {opening ? 'Opening…' : 'Duplicate'}
+          <Button variant="ghost" size="sm" disabled={disabled} onClick={onDuplicate} aria-label={`Duplicate ${title}`}>
+            <Copy /> {duplicating ? 'Duplicating…' : 'Duplicate'}
           </Button>
           {discoverySearch && activity !== null ? <RosterActivityCounts activity={activity} /> : null}
         </span>

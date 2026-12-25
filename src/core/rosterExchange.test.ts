@@ -1,7 +1,7 @@
+import { deflateSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import {
   decodeImportLinkText,
-  encodeImportLinkText,
   decodeRosterExchange,
   encodeRosterExchange,
   isRosterExchangeCode,
@@ -208,7 +208,7 @@ describe('roster exchange codes', () => {
 
 describe('decodeImportLinkText', () => {
   it('reads the text an "Open in" link compresses', async () => {
-    expect(await decodeImportLinkText(await encodeImportLinkText("T'au Empire (2000 points)\n• Kroot – Carnívoros"))).toBe(
+    expect(await decodeImportLinkText(deflateSync("T'au Empire (2000 points)\n• Kroot – Carnívoros").toString('base64url'))).toBe(
       "T'au Empire (2000 points)\n• Kroot – Carnívoros",
     )
   })
