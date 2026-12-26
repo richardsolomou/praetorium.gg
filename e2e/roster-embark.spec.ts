@@ -249,7 +249,8 @@ test('embarks wait while a squad’s new size is priced, and unbroken custom nam
   await expect(offer).toBeDisabled()
   await expect(squad.getByRole('button', { name: 'Remove', exact: true })).toBeDisabled()
   releasePricing()
-  await expect(offer).toBeEnabled()
+  // Its new size may leave the Rhino too full, which the control then opens a menu to say.
+  await expect(page.getByRole('button', { name: /^Embark in (Rhino|transport): Hellblaster Squad$/ })).toBeEnabled()
   await expect(page.locator('[data-roster-builder]')).toHaveAttribute('data-saving', 'false')
   await page.unroute('**/_serverFn/**')
 
