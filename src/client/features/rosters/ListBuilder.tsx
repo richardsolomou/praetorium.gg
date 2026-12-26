@@ -56,7 +56,7 @@ import { Problem } from '../../components/Problem'
 import { armyAvailability } from './armyAvailability'
 import { RosterPrintPack, type RosterPrintInput } from './RosterPrintPack'
 import { PlanReservesDialog } from './PlanReservesDialog'
-import { entryPlanOf, pickStart, type Ride } from './builder/startModel'
+import { embarkCards, entryPlanOf, pickStart, type Ride } from './builder/startModel'
 import { PhaseSheetDialog } from './PhaseSheetDialog'
 import { PhaseSheetPrint } from './PhaseSheetPrint'
 import { RosterStatsDialog } from './RosterStatsDialog'
@@ -606,7 +606,13 @@ function PointsListBuilder({
         : null,
     [attachCandidates, pickerFilters, held, limitUnlocks, unitLimits, room],
   )
-  const cardRelationships = useCardRelationships(picks, pickUnits, attachDiscovery, starts?.tags ?? null)
+  const reserveLimit = priced?.strategicReserveFactsComplete ? strategicReserveLimit(budget) : undefined
+  // Judged as the Plan reserves dialog judges it, and only for a player editing the list.
+  const embarks = useMemo(
+    () => (building && planned ? embarkCards(planned.units, reserveLimit, planned.cardOf) : null),
+    [building, planned, reserveLimit],
+  )
+  const cardRelationships = useCardRelationships(picks, pickUnits, attachDiscovery, starts?.tags ?? null, embarks)
   const listFrozen = Boolean(frozen)
   const pricedMenu = useCallback(
     (entryId: string) => ({
@@ -1129,6 +1135,8 @@ function PointsListBuilder({
                 onCustomise={customise}
                 onRemoveCustom={removeCustom}
                 onAttach={attach}
+                onStartIn={startIn}
+                startsPending={startsPending}
                 onChooseUnit={openPicker}
                 onReselect={pricePending ? undefined : edit.reselect}
                 canReselect={edit.canReselect}
@@ -1362,7 +1370,7 @@ function PointsListBuilder({
           <PlanReservesDialog
             units={planned.units}
             cardOf={planned.cardOf}
-            reserveLimit={priced?.strategicReserveFactsComplete ? strategicReserveLimit(budget) : undefined}
+            reserveLimit={reserveLimit}
             busy={startsPending}
             onStart={(row, start) => startIn(row.card, pickStart(planned.units, start, planned.cardOf))}
             // A visitor's list is only on their device, so nobody else can open it.

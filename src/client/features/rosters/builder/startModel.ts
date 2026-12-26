@@ -5,6 +5,7 @@ import {
   plannedStartRefusals,
   strategicReservePoints,
   type SubmittedUnit,
+  transportAboard,
   transportLabel,
   type UnitState,
 } from '../../../../core/battle'
@@ -13,8 +14,11 @@ import { inertUnits, type PlannedStart } from '../../../../core/startingPlan'
 import { shelvesOf } from '../../../unitGroups'
 import type { KeyedPick } from '../rosterPicks'
 
-/** What a planned unit's card shows; a unit starting on the battlefield shows nothing. `planned` tells a plan from where a battle has it. */
-export type StartTag = { label: string; name?: string; planned?: true }
+/**
+ * What a planned unit's card shows; a unit starting on the battlefield shows nothing. `planned` tells a plan from where a battle has it,
+ * and `passenger` is the card whose planned embark it shows, an attached unit's by its bodyguard.
+ */
+export type StartTag = { label: string; name?: string; planned?: true; passenger?: number }
 
 /** The transport a unit starts in, by its card. */
 export type Ride = { transport: number; name: string }
@@ -56,7 +60,9 @@ export function startTags(submitted: readonly SubmittedUnit[], cardOf: CardOf = 
   const tags = new Map<number, StartTag>()
   for (const { host, joined } of attachedUnitList(fielded)) {
     const tag = tagOf(fielded, host.plannedStart ?? { formation: host.formation, transportKey: host.embarkedIn })
-    if (tag) for (const unit of [host, ...joined]) tags.set(card(unit), host.plannedStart ? { ...tag, planned: true } : tag)
+    if (!tag) continue
+    const passenger = host.plannedStart?.formation === 'embarked' ? { passenger: card(host) } : {}
+    for (const unit of [host, ...joined]) tags.set(card(unit), host.plannedStart ? { ...tag, planned: true, ...passenger } : tag)
   }
   return tags
 }
@@ -99,8 +105,8 @@ export function startedList(submitted: readonly SubmittedUnit[], cardOf: CardOf 
   }
 }
 
-/** `value` tells one choice from another in the row's select; a null `start` is the battlefield. */
-type StartChoice = { value: string; label: string; start: PlannedStart | null; reason: string | null }
+/** `value` tells one choice from another in the row's select; a null `start` is the battlefield, and `ride` the transport it embarks in. */
+type StartChoice = { value: string; label: string; start: PlannedStart | null; reason: string | null; ride?: Ride }
 export type StartRow = { unitKey: string; card: number; name: string; value: string; choices: StartChoice[] }
 
 const valueOf = (start: PlannedStart | null | undefined) =>
@@ -132,7 +138,18 @@ export function startRows(submitted: readonly SubmittedUnit[], strategicReserveL
         const value = valueOf(start)
         if (refused?.code === 'transport-ineligible' && value !== held) return []
         const tag = tagOf(fielded, start)
-        return tag ? [{ value, label: startTagText(tag), start, reason: refused?.message ?? null }] : []
+        const transport = transports.find((unit) => unit.key === start.transportKey)
+        return tag
+          ? [
+              {
+                value,
+                label: startTagText(tag),
+                start,
+                reason: refused?.message ?? null,
+                ...(transport ? { ride: { transport: card(transport), name: named(fielded, transport) } } : {}),
+              },
+            ]
+          : []
       })
       return {
         unitKey: host.key,
@@ -145,7 +162,63 @@ export function startRows(submitted: readonly SubmittedUnit[], strategicReserveL
         choices: [{ value: 'battlefield', label: 'Battlefield', start: null, reason: null }, ...choices],
       }
     })
-  return { rows, reservePoints: strategicReservePoints(planned.units) }
+  return {
+    rows,
+    reservePoints: strategicReservePoints(planned.units),
+    /** By a transport's card, how full the plan leaves it, where its capacity is known. */
+    loads: new Map(
+      transports.map((transport) => [
+        card(transport),
+        transportAboard(
+          transport,
+          planned.units.filter((unit) => unit.embarkedIn === transport.key),
+        ),
+      ]),
+    ),
+  }
+}
+
+/** A unit and a transport it may ride in, by their cards; `reason` says why the transport can't take it now. */
+export type EmbarkChoice = Ride & { passenger: number; unit: string; load: string | null; reason: string | null }
+
+/** What a card says and offers of transports beside its start tag: a unit's to board, and a transport's load and who may join it. */
+export type EmbarkCard = { carries: string[]; canBoard: EmbarkChoice[]; canCarry: EmbarkChoice[] }
+
+export const NO_EMBARK: EmbarkCard = { carries: [], canBoard: [], canCarry: [] }
+
+const roomFirst = (choices: readonly EmbarkChoice[]) =>
+  choices.toSorted((left, right) => Number(left.reason !== null) - Number(right.reason !== null))
+
+/** The dialog's embarks as the cards offer them: a unit aboard one transport is offered no other until it is taken out. */
+export function embarkCards(submitted: readonly SubmittedUnit[], strategicReserveLimit?: number, cardOf?: CardOf) {
+  const cards = new Map<number, EmbarkCard>()
+  if (!submitted.some(canTransport)) return cards
+  const { rows, loads } = startRows(submitted, strategicReserveLimit, cardOf)
+  const at = (key: number) => {
+    const known = cards.get(key)
+    if (known) return known
+    const fresh: EmbarkCard = { carries: [], canBoard: [], canCarry: [] }
+    cards.set(key, fresh)
+    return fresh
+  }
+  for (const row of rows) {
+    const rides = row.choices.flatMap(({ value, ride, reason }) => (ride ? [{ value, ride, reason }] : []))
+    const held = rides.find(({ value }) => value === row.value)
+    if (held) {
+      at(held.ride.transport).carries.push(row.name)
+      continue
+    }
+    for (const { ride, reason } of rides) {
+      const choice = { ...ride, passenger: row.card, unit: row.name, load: loads.get(ride.transport) ?? null, reason }
+      at(row.card).canBoard.push(choice)
+      at(ride.transport).canCarry.push(choice)
+    }
+  }
+  for (const card of cards.values()) {
+    card.canBoard = roomFirst(card.canBoard)
+    card.canCarry = roomFirst(card.canCarry)
+  }
+  return cards
 }
 
 /** Where a dialog's choice starts a unit, by the session keys a pick holds. */
