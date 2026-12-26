@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.380.0 (2026-12-26)
+
+### Minor Changes
+
+- 4032e81: [app] What's new is one page again, day by day, with short lines and the fixes tucked away
+
 ## 0.379.1 (2026-12-26)
 
 ### Patch Changes
