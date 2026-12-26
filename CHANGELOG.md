@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.383.1 (2026-12-26)
+
+### Patch Changes
+
+- d1139db: [assistant] Asking an assistant to compare big units no longer slows Praetorium down for everyone else.
+
 ## 0.383.0 (2026-12-26)
 
 ### Minor Changes
