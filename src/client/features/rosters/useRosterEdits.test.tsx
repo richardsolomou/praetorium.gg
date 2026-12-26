@@ -112,7 +112,7 @@ it('waits for a price that names only these picks before saying where units star
 
   draw(priceOf([unit(0, 'Intercessors', 5, ['Infantry']), unit(1, 'Rhino', 1, ['Vehicle'], true)]))
   expect(crashes).toEqual([])
-  expect((starts as Starts)?.tags.get(0)).toEqual({ label: 'Embarked in', name: 'Rhino' })
+  expect((starts as Starts)?.tags.get(0)).toEqual({ label: 'Embarked in', name: 'Rhino', planned: true })
   expect(captureException).toHaveBeenCalledTimes(1)
   act(() => root.unmount())
 })
