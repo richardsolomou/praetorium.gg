@@ -1,5 +1,5 @@
 import { reduceBattle, commandArmy, undrawnSecondaries, validate, type Command, type LoggedCommand } from './battle'
-import { rosterWithoutPlan } from './startingPlan'
+import { planReader, rosterWithoutPlan } from './startingPlan'
 import { rosterWithoutUnitNotes } from './unitNotes'
 import { canonicalJson } from './text'
 
@@ -20,11 +20,13 @@ export function visibleBattleLog(players: Players, log: readonly LoggedCommand[]
     if (entry.command.kind !== 'attach-roster') return entry
     // What the simulator froze of an army stays on the server, which answers it through the battle read.
     const { frozenCombat: _combat, ...roster } = entry.command.roster
-    if (commandArmy(state, entry.by, entry.command)?.id === viewerId) return { ...entry, command: { ...entry.command, roster } }
+    const army = commandArmy(state, entry.by, entry.command)
+    if (army?.id === viewerId) return { ...entry, command: { ...entry.command, roster } }
     const command = structuredClone({ ...entry.command, roster })
     delete command.roster.reminders
     delete command.roster.remindersEnabled
-    command.roster = rosterWithoutPlan(rosterWithoutUnitNotes(command.roster))
+    const readsPlan = army !== undefined && planReader(state, army.id, entry.by, roster) === viewerId
+    command.roster = rosterWithoutUnitNotes(readsPlan ? command.roster : rosterWithoutPlan(command.roster))
     return { ...entry, command }
   })
 }

@@ -17,16 +17,22 @@ import { record } from '../core/vsRecord.fixtures'
 vi.mock('./app', () => ({ app: vi.fn() }))
 
 type Visibility = 'public' | 'unlisted' | 'private'
+type Table = Pick<Awaited<ReturnType<typeof refereed>>, 'service' | 'token'>
 
 /**
  * A battle the referee set up between Anna and Ben, where `owner` saved the list with `visibility` and a note on its
  * unit. The battle and its seats are the service's own; only the saved list and the catalogue are stand-ins.
  */
-async function withList(owner: string, visibility: Visibility, planned: Pick<RosterPick, 'startsIn'> = {}) {
-  const { service, token } = await refereed()
+async function withList(
+  owner: string,
+  visibility: Visibility,
+  planned: Pick<RosterPick, 'startsIn'> = {},
+  { table = refereed(), lender = null }: { table?: Promise<Table>; lender?: string | null } = {},
+) {
+  const { service, token } = await table
   const { saved, catalogue, rules } = sealedEventRosterFixture('released')
   const list = { ...saved, visibility, picks: saved.picks.map((pick) => ({ ...pick, ...planned, note: 'Owner note' })) }
-  service.rosterService.usableRoster = (async (userId: string) => (userId === owner ? { roster: list, lentBy: null } : null)) as never
+  service.rosterService.usableRoster = (async (userId: string) => (userId === owner ? { roster: list, lentBy: lender } : null)) as never
   vi.mocked(app).mockReturnValue({
     service,
     repository: {
@@ -93,6 +99,28 @@ it('keeps where a player’s units start to the seat they field them for', async
 })
 
 const PRACTICE = 'practice'
+
+it('keeps where units start on a player’s own list for a place nobody plays, never on a borrowed one or for another player', async () => {
+  const seats = [ALICE, BOB, PRACTICE].map((id, side) => ({ id, name: id, side, automated: id === PRACTICE }))
+  const history = { battle: { id: 'battle', token: 'token', createdAt: 0 }, players: seats, log: [] }
+  const repository = { battleHistoryByToken: async () => structuredClone(history) } as unknown as RepositoryPort
+  const service = new PraetoriumService(
+    repository,
+    () => 0,
+    () => 0,
+  )
+  const planned = async (playerId: string, lender: string | null = null) => {
+    const table = Promise.resolve({ service, token: 'token' })
+    const field = await withList(ALICE, 'private', { startsIn: 'strategic-reserves' }, { table, lender })
+    return JSON.stringify(await field(ALICE, playerId)).includes('"plannedStart"')
+  }
+  expect([await planned(ALICE), await planned(PRACTICE), await planned(PRACTICE, BOB), await planned(BOB)]).toEqual([
+    true,
+    true,
+    false,
+    false,
+  ])
+})
 
 /**
  * A duel at `limit` points whose first seat started it, after `before`, with a book of one unit and three Detachments

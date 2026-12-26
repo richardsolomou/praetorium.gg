@@ -154,7 +154,7 @@ export type BattleView = {
     /** The seq of the command that fielded `roster`, which names that attachment where its time may not. */
     rosterSeq?: number | null
     units: UnitState[]
-    /** The units its starting plan placed, once used; only on the viewer's own army. */
+    /** The units its starting plan placed, once used; only for whoever reads that plan. */
     planPlaced?: string[]
     /** The split units as fielded, by which a reader finds a half's name, wargear and sizes; absent where none is split. */
     splitOriginals?: SubmittedUnit[]
@@ -235,7 +235,7 @@ export function saysOffLeaderboard(
 
 /**
  * The only place visibility is decided: every route and server function reads a battle through here, and only personal reminders, unit
- * notes and starting plans are held back, from a referee too.
+ * notes and starting plans are held back, from a referee too. `planReader` says who reads a plan.
  */
 
 export function battleView(
@@ -312,6 +312,8 @@ export function battleView(
     players: state.players.map((player) => {
       const resources = sideCaptain(state, player.side)
       const units = battleUnitCounts(player.units)
+      const own = player.id === viewerId
+      const readsPlan = (player.planReader ?? player.id) === viewerId
       // A battle scored by hand plays no cards, so those chosen for later show only in `setup`, or an older screen would deal or score
       // them.
       const cards = state.settings.missionsLater ? { ...resources, secondaries: [], secondaryDeck: null } : resources
@@ -321,7 +323,7 @@ export function battleView(
         name: named.get(player.id) ?? 'Unknown',
         image: players.find((identity) => identity.id === player.id)?.image ?? null,
         colour: players.find((identity) => identity.id === player.id)?.colour ?? null,
-        isViewer: player.id === viewerId,
+        isViewer: own,
         automated: automated.has(player.id),
         isActive: sameSide(state, state.activePlayerId, player.id),
         disposition: sideDisposition(state, player.side),
@@ -349,11 +351,11 @@ export function battleView(
           secondary: resources.secondaryByRound[round] ?? 0,
           total: (resources.primaryByRound[round] ?? 0) + (resources.secondaryByRound[round] ?? 0),
         })),
-        roster: viewRoster(player.roster, player.units, player.id === viewerId),
+        roster: viewRoster(player.roster, player.units, own),
         rosterSeq: player.rosterSeq,
-        units: player.id === viewerId ? player.units : readerUnits(player.units),
-        ...(player.id === viewerId && player.planPlaced ? { planPlaced: player.planPlaced } : {}),
-        ...splitOriginals(player, player.id === viewerId),
+        units: readerUnits(player.units, own, readsPlan),
+        ...(readsPlan && player.planPlaced ? { planPlaced: player.planPlaced } : {}),
+        ...splitOriginals(player, own, readsPlan),
         unitCount: units.total,
         standing: units.standing,
         deployed: units.deployed,
@@ -406,14 +408,16 @@ export function battleView(
   }
 }
 
-const readerUnits = <T extends SubmittedUnit>(units: readonly T[]) => withoutUnitNotes(unitsWithoutPlan(units))
+function readerUnits<T extends SubmittedUnit>(units: T[], own: boolean, readsPlan: boolean): T[] {
+  const planned = readsPlan ? units : unitsWithoutPlan(units)
+  return own ? planned : withoutUnitNotes(planned)
+}
 
-/** With the notes and starting plan only their owner reads. */
-function splitOriginals({ roster, units }: Pick<BattleState['players'][number], 'roster' | 'units'>, own: boolean) {
+function splitOriginals({ roster, units }: Pick<BattleState['players'][number], 'roster' | 'units'>, own: boolean, readsPlan: boolean) {
   const split = new Set(units.flatMap((unit) => unit.splitFrom?.key ?? []))
   if (!split.size) return {}
   const originals = (roster?.built?.units ?? []).filter((unit) => split.has(unit.key))
-  return { splitOriginals: own ? originals : readerUnits(originals) }
+  return { splitOriginals: readerUnits(originals, own, readsPlan) }
 }
 
 /** The frozen units travel once as the player's `units`, and what the simulator froze only through its own battle read. */

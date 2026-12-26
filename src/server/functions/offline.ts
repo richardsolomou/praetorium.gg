@@ -261,8 +261,8 @@ export const syncBattleCommand = createServerFn({ method: 'POST' })
             )
           // The append weighs its freeze against the battle's (`withinBattleFreeze`), once its place in the log is settled.
           const planned = await withFrozenCombat(fielded, catalogue, rosterRules)
-          const ownSeat = (command.playerId ?? player.id) === player.id
-          const frozen = ownSeat || owned.startingPlanShown ? planned : rosterWithoutPlan(planned)
+          const readsPlan = !fieldedFor && (await instance.service.readsFieldedPlan(data.token, player.id, command.playerId))
+          const frozen = readsPlan || owned.startingPlanShown ? planned : rosterWithoutPlan(planned)
           command = { ...command, roster: fieldedFor ? rosterWithoutUnitNotes(frozen) : frozen }
         }
         const fingerprint = hash('sha256', JSON.stringify(data))

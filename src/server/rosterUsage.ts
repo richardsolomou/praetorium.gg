@@ -39,13 +39,13 @@ import { rosterProblems } from '../core/rosterLegality'
 
 /**
  * A sealed event entry is sealed without alerts; a referee fielding a list `for` a player freezes that player's alerts
- * onto it and leaves the list's notes out, since both are owner-only and the seat is the player's. A list fielded for any
- * other seat keeps where its units start to its owner, unless they show it.
+ * onto it and leaves the list's notes out, since both are owner-only and the seat is the player's. `hidesPlan` leaves out where
+ * the units start, unless the list's owner shows it, for an army whose plan somebody else would read.
  */
 export async function rosterForUse(
   userId: string,
   rosterId: string,
-  options: { lent?: boolean; sealing?: boolean; for?: string; seat?: string } = {},
+  options: { lent?: boolean; sealing?: boolean; for?: string; hidesPlan?: boolean } = {},
 ) {
   const usable = await app().service.rosterService.usableRoster(userId, rosterId)
   if (!usable || (usable.lentBy && !options.lent)) {
@@ -55,7 +55,7 @@ export async function rosterForUse(
   if (options.sealing && isPatrolList(saved)) throw new Response(PATROL_EVENT_REFUSAL, { status: 409 })
   const settings = options.sealing ? [] : await app().repository.abilityRemindersByUser(options.for ?? userId)
   const planned = await frozenRoster(saved, settings, options)
-  const frozen = (options.seat ?? userId) === userId || saved.startingPlanShown ? planned : rosterWithoutPlan(planned)
+  const frozen = (options.hidesPlan || lentBy) && !saved.startingPlanShown ? rosterWithoutPlan(planned) : planned
   return { saved, snapshot: { ...(options.for ? rosterWithoutUnitNotes(frozen) : frozen), ...(lentBy ? { lentBy } : {}) } }
 }
 

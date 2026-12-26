@@ -616,6 +616,7 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
       .array(plannedStartSchema.and(z.object({ unitKey: id })))
       .min(1)
       .max(200),
+    playerId: id.optional(),
   }),
   z.object({
     kind: z.literal('split-unit'),

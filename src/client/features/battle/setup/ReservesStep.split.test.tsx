@@ -40,11 +40,12 @@ const combatant = (abilities: string[]) => ({
   selected: datasheetFixture({ abilities: abilities.map((name) => ({ id: name, name, description: null, kind: 'datasheet' })) }),
 })
 
-const viewOf = (commands: Command[], viewer = ALICE) =>
+/** `practice` plays Bob's place from Alice's device. */
+const viewOf = (commands: Command[], viewer = ALICE, practice = false) =>
   battleView(
     { token: 'sample' },
     NAMES,
-    reduceBattle(PLAYERS, log(...commands.map((command) => [ALICE, command] as [string, Command]))),
+    reduceBattle(PLAYERS, log(...commands.map((command) => [ALICE, command] as [string, Command])), undefined, practice ? [BOB] : []),
     viewer,
   )
 
@@ -52,9 +53,9 @@ let sent: Command[]
 let host: HTMLElement
 let root: ReturnType<typeof createRoot>
 
-function Setup({ start = army(), viewer }: { start?: Command; viewer?: string }) {
+function Setup({ start = army(), viewer, practice }: { start?: Command; viewer?: string; practice?: boolean }) {
   const [commands, setCommands] = useState<Command[]>([start])
-  const view = viewOf(commands, viewer)
+  const view = viewOf(commands, viewer, practice)
   const send = (command: Command) => {
     sent.push(command)
     setCommands((current) => [...current, command])
@@ -307,4 +308,16 @@ it('offers a starting plan to its own player alone, places it with one press, an
   // Moved since by its player, who needs no word of it.
   await press(`Start ${SQUAD} in Strategic reserves`)
   expect(host.textContent).not.toContain('your plan puts it')
+})
+
+it('offers the plan of the list a player brought for the other side, and places it on that army', async () => {
+  const planned = army()
+  const other = planned.roster.built!.units[2]!
+  other.plannedStart = { formation: 'strategic-reserves' }
+  await mount(<Setup start={{ ...planned, playerId: BOB }} practice />)
+  await press('Use starting plan')
+  expect(sent).toEqual([
+    { kind: 'use-starting-plan', placements: [{ unitKey: other.key, formation: 'strategic-reserves' }], playerId: BOB },
+  ])
+  expect(button('Use starting plan')).toBeUndefined()
 })

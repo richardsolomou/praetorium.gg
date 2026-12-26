@@ -56,6 +56,7 @@ import { battleLogThroughSeq, battleTimeline, drawMoments, type ReplayPoint } fr
 import { compactSentFrames, type SentFrame, sentFrame } from '../core/replayFrames'
 import type { WebPushSubscription } from '../core/notifications'
 import { refuse } from '../core/battlePrimitives'
+import { planReader } from '../core/startingPlan'
 import { REPLAY_BATCH_SIZE } from '../contracts/battles'
 import { type BattleMissionRules, type BattleReadRules, type LoadedRules } from '../shared/rules'
 import type { Mission } from '../shared/rulesCards'
@@ -359,6 +360,13 @@ export class PraetoriumService {
     const actor = await this.actingSeat(history, userId)
     const player = playerId ?? actor
     return actor && player && isSeated(history, player) ? player : null
+  }
+
+  /** Whether a list of the sender's own, fielded for that place, keeps where its units start: they alone will read it (`planReader`). */
+  async readsFieldedPlan(token: string, userId: string, playerId = userId) {
+    if (playerId === userId) return true
+    const history = await mustFindBattle(this.repository, token)
+    return planReader({ refereeId: refereeIdIn(history), players: history.players }, playerId, userId, {}) === userId
   }
 
   /**

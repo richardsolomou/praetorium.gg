@@ -1,5 +1,6 @@
-import type { Roster, SubmittedUnit } from './battle'
+import type { PlayerId, Roster, SubmittedUnit } from './battle'
 import { withStoredCopies } from './customUnits'
+import { isPracticeSeat } from './newBattle'
 
 export const RESERVE_STARTS = ['strategic-reserves', 'deep-strike'] as const
 export type ReserveStart = (typeof RESERVE_STARTS)[number]
@@ -17,6 +18,27 @@ export type PlannedStart = { formation: 'embarked'; transportKey: string } | { f
  * with, so an empty one starts everybody on the battlefield.
  */
 export type EntryPlan = Record<string, PlannedStart>
+
+/**
+ * Who reads and uses the plan of an army `by` fielded: the player it is for or, at a place nobody plays, the seated player who brought
+ * their own roster there. A borrowed roster's plan stays its owner's, and a guest's place its guest's, who may still claim it. A
+ * referee's commands are logged as the opener's, so in a refereed battle the log can't say who brought a roster and the place alone counts.
+ */
+export function planReader(
+  table: { refereeId: PlayerId | null; players: readonly { id: PlayerId; automated: boolean }[] },
+  seatId: PlayerId,
+  by: PlayerId,
+  roster: Pick<Roster, 'lentBy'>,
+): PlayerId {
+  const seat = table.players.find((player) => player.id === seatId)
+  const brought =
+    seat !== undefined &&
+    isPracticeSeat(seat) &&
+    roster.lentBy === undefined &&
+    table.refereeId === null &&
+    table.players.some((player) => player.id === by)
+  return brought ? by : seatId
+}
 
 type PlannedPick = { embarkedIn?: number; startsIn?: ReserveStart; attachedTo?: number }
 

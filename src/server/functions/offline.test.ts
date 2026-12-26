@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => ({
   hasBattleOperation: vi.fn(),
   // A seated player, not a referee, syncs these lists.
   refereeFieldsFor: async () => null,
+  readsFieldedPlan: async () => true,
   ownRoster: vi.fn(),
   submitWithWorkspace: vi.fn(),
   battleWorkspace: vi.fn(),

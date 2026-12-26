@@ -133,12 +133,12 @@ function ArmySetup({ army, multiple, moves }: { army: Army; multiple: boolean; m
 }
 
 /**
- * The army's own player alone is sent its plan, so nobody else learns there is one. It is used whole before the first-turn roll; what it
+ * Only whoever brought the army's roster is sent its plan (`planReader`), so nobody else learns there is one. It is used whole before the first-turn roll; what it
  * can't place stays on the battlefield, with why, for as long as that holds.
  */
 function StartingPlan({ army, units, moves }: { army: Army; units: AttachedUnit<Army['units'][number]>[]; moves: Moves }) {
   const { view, busy } = moves
-  const player = army.isViewer ? view.players.find((candidate) => candidate.id === army.playerId) : undefined
+  const player = view.players.find((candidate) => candidate.id === army.playerId)
   if (!player || view.status !== 'setup' || view.firstPlayerId !== null) return null
   const used = player.planPlaced
   const { placements, refused } = plannedPlacements(view, player)
@@ -152,7 +152,13 @@ function StartingPlan({ army, units, moves }: { army: Army; units: AttachedUnit<
         <SetupNote>
           <span className="flex flex-wrap items-center justify-between gap-2">
             <span className="min-w-0 flex-1 basis-44">Your roster has a starting plan. Only you can see it.</span>
-            <Button size="sm" disabled={busy} onClick={() => moves.move(row, { kind: 'use-starting-plan', placements })}>
+            <Button
+              size="sm"
+              disabled={busy}
+              onClick={() =>
+                moves.move(row, { kind: 'use-starting-plan', placements, ...(army.isViewer ? {} : { playerId: army.playerId }) })
+              }
+            >
               Use starting plan
             </Button>
           </span>

@@ -16,7 +16,7 @@ import { commandSchema } from '../../core/commands'
 import { createBattleSchema, rosterContentSchema, submitSchema } from '../../contracts/schemas'
 import { localBattleState } from '../../core/offlineBattle'
 import { refereeSeat, type Command } from '../../core/battle'
-import { rosterWithoutPlan, withInertPlan } from '../../core/startingPlan'
+import { planReader, rosterWithoutPlan, withInertPlan } from '../../core/startingPlan'
 import { rosterWithoutUnitNotes } from '../../core/unitNotes'
 import { battleLogThroughSeq } from '../../core/battleReplay'
 import { rosterSnapshot } from '../../core/rosterSnapshot'
@@ -623,8 +623,9 @@ async function fieldOnDevice(
     // The service freezes these again as it syncs; frozen here too, the device's own fold offers and limits them while
     // offline.
     const withGains = withFrozenChoiceLimits(withFrozenCpGains(fielded, catalogue), catalogue)
-    const ownSeat = (command.playerId ?? ownerId) === ownerId && !forPlayer
-    const planned = ownSeat || capturedRoster.startingPlanShown ? withGains : rosterWithoutPlan(withGains)
+    // Only the player's own rosters are saved here.
+    const readsPlan = !forPlayer && planReader(state, command.playerId ?? ownerId, ownerId, {}) === ownerId
+    const planned = readsPlan || capturedRoster.startingPlanShown ? withGains : rosterWithoutPlan(withGains)
     const roster = forPlayer ? rosterWithoutUnitNotes(planned) : planned
     return {
       capturedRoster,

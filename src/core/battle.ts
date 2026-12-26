@@ -14,7 +14,7 @@ import type { RosterReminder } from './reminders'
 import type { PrintedTransport } from './transport'
 import type { CatalogueEdition } from './catalogueEdition'
 import type { FrozenArmyRules, FrozenCombat } from './commands'
-import type { PlannedStart } from './startingPlan'
+import { planReader, type PlannedStart } from './startingPlan'
 import type { ChoiceBlock, FrozenChoiceLimit } from './armyChoiceLimits'
 import type { MissionSelection, MissionSelectionKind } from './missionSelections'
 import {
@@ -557,10 +557,11 @@ export type Command =
   | ({ kind: 'deploy-unit'; unitKey: string; deployed: boolean } & OnBehalfOf)
   | ({ kind: 'set-unit-formation'; unitKey: string; formation: UnitFormation; transportKey?: string } & OnBehalfOf)
   /**
-   * Places the units of the sender's own army where its starting plan has them. It holds the accepted placements themselves, so a reader
-   * never sent the plan folds the same battle; a planned unit that didn't fit is told to its player alone, never here.
+   * Places the units of an army where its starting plan has them, sent by whoever reads that plan (`planReader`). It holds the accepted
+   * placements themselves, so a reader never sent the plan folds the same battle; a planned unit that didn't fit is told to that player
+   * alone, never here.
    */
-  | { kind: 'use-starting-plan'; placements: Placement[] }
+  | ({ kind: 'use-starting-plan'; placements: Placement[] } & OnBehalfOf)
   /** Splits a unit by the rule of a transport, the first half starting in it; null rejoins the halves. */
   | ({ kind: 'split-unit'; unitKey: string; split: UnitSplit | null } & OnBehalfOf)
   /** Picks a unit, and every unit attached to it, for a rule's deployment ability. */
@@ -768,6 +769,7 @@ export type RefusalCode =
   | 'not-enough-cp'
   | 'not-seated'
   | 'not-tactical'
+  | 'not-your-plan'
   | 'not-your-turn'
   | 'nothing-discarded'
   | 'nothing-to-acknowledge'
@@ -865,6 +867,8 @@ export type PlayerState = {
   units: UnitState[]
   /** The units the starting plan placed, once it is used. */
   planPlaced?: string[]
+  /** Who reads the fielded list's starting plan (`planReader`). */
+  planReader?: PlayerId
   stratagems: Stratagem[]
   uses: StratagemUse[]
   secondaries: Secondary[]
@@ -1589,6 +1593,8 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
     case 'use-starting-plan': {
       if (state.status !== 'setup' || state.firstPlayerId)
         return refuse('battle-started', 'the starting plan is used before the first-turn roll')
+      if ((player.planReader ?? player.id) !== by)
+        return refuse('not-your-plan', 'only the player who brought that army uses its starting plan')
       return startingPlanRefusal(state, player, command.placements)
     }
     case 'split-unit': {
@@ -1998,6 +2004,7 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
         fieldedAt: at,
       }
       player.rosterSeq = seq
+      player.planReader = planReader(state, player.id, by, command.roster)
       // A replaced list is a different army, so nothing about the old one survives.
       const fielded = fieldedUnits(command.roster.built?.units ?? [])
       // A list corrected mid-battle has already deployed, so where it starts no longer applies.

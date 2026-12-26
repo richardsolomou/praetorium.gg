@@ -6,7 +6,7 @@ import { screenChanges } from './battleParts'
 import { battleReport } from './battleReport'
 import { battleView } from './battleView'
 import { commandSchema } from './commands'
-import { sameLoggedCommand, visibleBattleLog } from './offlineBattle'
+import { localBattleState, sameLoggedCommand, visibleBattleLog } from './offlineBattle'
 import { type EntryPlan, type PlannedStart, withEntryPlan, withInertPlan } from './startingPlan'
 
 const SQUAD = 'u0'
@@ -161,6 +161,75 @@ describe('a plan nobody but its player may read', () => {
     const told = [text(battleReport(NAMES, used)), battleDigest(reduceBattle(PLAYERS, used), used), used.at(-1)]
     expect(told[0]).toContain('Alice uses their starting plan: Terminators in Deep Strike')
     expect(JSON.stringify(told)).not.toContain(RHINO)
+  })
+})
+
+describe('an army one player fields for the other side', () => {
+  const PRACTICE = 'practice'
+  const CAROL = 'carol'
+  /** Alice and her ally Carol against one place, for which Alice fields her planned list, its unit carrying a note. */
+  function played(seatId = PRACTICE, { lent = false, refereed = false, automated = true } = {}) {
+    const seats = [
+      { id: ALICE, name: 'Alice', side: 0, automated: false },
+      { id: CAROL, name: 'Carol', side: 0, automated: false },
+      { id: seatId, name: 'Other', side: 1, automated },
+    ]
+    const command = army()
+    command.roster.built!.units[2]!.note = 'Hold back'
+    if (lent) command.roster.lentBy = { id: CAROL, name: 'Carol' }
+    const appointed: [string, Command][] = refereed ? [[ALICE, { kind: 'appoint-referee', refereeId: 'referee' }]] : []
+    const history = log(...appointed, [ALICE, { ...command, playerId: seatId }])
+    return { seats, seatId, history }
+  }
+  const seatOf = ({ seats, seatId }: ReturnType<typeof played>, history: LoggedCommand[], viewerId: string) =>
+    battleView({ token: 't' }, seats, localBattleState(seats, history), viewerId).players.find(({ id }) => id === seatId)!
+  const readers = (table: ReturnType<typeof played>, history = table.history) =>
+    [ALICE, CAROL, table.seatId, 'referee', 'spectator'].filter((viewerId) => {
+      const screen = JSON.stringify(seatOf(table, history, viewerId)).includes('plannedStart')
+      expect(JSON.stringify(visibleBattleLog(table.seats, history, viewerId)).includes('plannedStart')).toBe(screen)
+      return screen
+    })
+  /** `history` with Alice using the plan her own screen shows her. */
+  const using = (table: ReturnType<typeof played>): Command => {
+    const state = localBattleState(table.seats, table.history)
+    const { placements } = plannedPlacements(state, state.players[2]!)
+    return { kind: 'use-starting-plan', placements, playerId: table.seatId }
+  }
+
+  it('shows the plan at a place nobody plays to the player who brought the list, and to nobody else', () => {
+    const table = played()
+    expect(readers(table)).toEqual([ALICE])
+    // Its notes and the rest of that army read as they did.
+    expect(JSON.stringify(seatOf(table, table.history, ALICE))).not.toContain('Hold back')
+    const used = append(table.history, ALICE, using(table))
+    expect(readers(table, used)).toEqual([ALICE])
+    expect(readers(table, append(used, ALICE, { kind: 'undo', target: used.length }))).toEqual([ALICE])
+    expect([ALICE, CAROL].map((viewerId) => seatOf(table, used, viewerId).planPlaced)).toEqual([[SQUAD, TERMINATORS], undefined])
+    const units = (viewerId: string) =>
+      localBattleState(table.seats, visibleBattleLog(table.seats, used, viewerId)).players[2]!.units.map(
+        ({ plannedStart: _plan, note: _note, ...unit }) => unit,
+      )
+    expect(units(CAROL)).toEqual(units(ALICE))
+    expect(units(CAROL)[0]).toMatchObject({ formation: 'embarked', embarkedIn: RHINO })
+  })
+
+  it('lets nobody else use it', () => {
+    const table = played()
+    const state = localBattleState(table.seats, table.history)
+    expect([ALICE, CAROL].map((by) => commandRefusal(state, by, using(table))?.code ?? null)).toEqual([null, 'not-your-plan'])
+  })
+
+  it.each([
+    ['a borrowed list', played(PRACTICE, { lent: true })],
+    ['a list in a refereed battle, whose log names the opener for its referee', played(PRACTICE, { refereed: true })],
+    ['a list for a guest, who may still claim the place', played('guest:battle:1')],
+  ])('keeps the plan of %s from its sender', (_list, table) => {
+    expect(readers(table)).not.toContain(ALICE)
+    expect(commandRefusal(localBattleState(table.seats, table.history), ALICE, using(table))?.code).toBe('not-your-plan')
+  })
+
+  it('leaves the plan of a player’s own place to them, whoever sent the list', () => {
+    expect(readers(played(BOB, { automated: false }))).toEqual([BOB])
   })
 })
 
