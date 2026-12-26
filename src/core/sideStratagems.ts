@@ -1,5 +1,5 @@
-import type { Stratagem } from './battle'
-import { STRATAGEMS_MAX } from './battle'
+import type { Stratagem } from './battleStratagems'
+import { STRATAGEMS_MAX } from './battleStratagems'
 import { uniqueBy } from './collections'
 
 /**

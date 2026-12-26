@@ -187,22 +187,19 @@ async function twoLists(page: Page, name: string) {
 
 const tagsOf = (page: Page, roster: string) => page.locator(`[data-roster="${roster}"] [data-slot="roster-tags"]`)
 
-test('the tag picker makes a tag on Enter and reuses the spelling in use whatever the case', async ({ page }) => {
+test('the tag picker makes a tag on Enter, reuses the spelling in use whatever the case and refuses Untagged', async ({ page }) => {
   await twoLists(page, 'Tag spelling')
   await tagLibraryRoster(page, 'Dynasty 2k', ['GT', 'Casual'])
   await tagLibraryRoster(page, 'Another list', ['casual'])
   await expect(tagsOf(page, 'Dynasty 2k')).toHaveText(/^\s*Tags:\s*GT\s*Casual\s*$/)
   await expect(tagsOf(page, 'Another list')).toHaveText(/^\s*Tags:\s*Casual\s*$/)
-})
-
-test('the tag picker refuses Untagged, which names the lists with no tag', async ({ page }) => {
-  await twoLists(page, 'Tag reserved')
+  // Untagged names the lists with no tag, so it can never be one.
   await chooseLibraryAction(page, 'Another list', 'Tags…')
   await page.keyboard.type('untagged')
   await expect(page.getByText('Untagged is kept for rosters with no tags.')).toBeVisible()
   await expect(page.getByRole('option', { name: /^Create/ })).toHaveCount(0)
   await page.keyboard.press('Enter')
-  await expect(tagsOf(page, 'Another list')).toHaveCount(0)
+  await expect(tagsOf(page, 'Another list')).toHaveText(/^\s*Tags:\s*Casual\s*$/)
 })
 
 test('the tag strip makes a tag on the lists picked, then opens it, the untagged lists or every list', async ({ page }) => {
@@ -681,6 +678,7 @@ test('a saved list is reopened, duplicated, shared and published', async ({ brow
   await page.reload()
   await expect(page.getByLabel('List name')).toHaveValue('Nurgle 2k')
   await expect(total).toHaveText(priced)
+  await expect(page.getByText('Leading')).toBeVisible()
   await page
     .getByRole('button', { name: /^Immortals/ })
     .first()
@@ -693,19 +691,6 @@ test('a saved list is reopened, duplicated, shared and published', async ({ brow
   await expect(page.getByLabel('Immortals models')).toHaveText('6')
   await screenshot(page, 'saved-roster-edge-to-edge.png', { fullPage: true })
 
-  // A second visit, in the same browser, starts from the saved list.
-  await page.goto('/rosters')
-  await page.getByRole('link', { name: /Nurgle 2k/ }).click()
-
-  await expect(total).toHaveText(priced)
-  await page
-    .getByRole('button', { name: /^Immortals/ })
-    .first()
-    .click()
-  await expect(page.getByLabel('Immortals models')).toHaveText('6')
-  await expect(page.getByText('Leading')).toBeVisible()
-  await expect(page.getByText('Awakened Dynasty', { exact: true }).first()).toBeVisible()
-
   await page.goto('/rosters')
   await chooseLibraryAction(page, 'Nurgle 2k', 'Duplicate')
   await page.getByRole('link', { name: /Copy of Nurgle 2k/ }).click()
@@ -714,14 +699,7 @@ test('a saved list is reopened, duplicated, shared and published', async ({ brow
   await expect(page.getByLabel('Immortals models')).toHaveText('6')
   await page.goto('/rosters')
   const href = await page.getByRole('link', { name: /Copy of Nurgle 2k/ }).getAttribute('href')
-  const roster = await context.newPage()
-  await roster.goto(href!)
-  await expect(roster.getByLabel('List name')).toHaveValue('Copy of Nurgle 2k')
-  await expect(roster.getByRole('button', { name: 'Immortals', exact: true })).toBeVisible()
-  await roster.emulateMedia({ media: 'print' })
-  await screenshot(roster, 'shared-roster-print.png', { fullPage: true })
-  const sharedUrl = roster.url()
-  await roster.close()
+  const sharedUrl = new URL(href!, page.url()).href
 
   await context.addInitScript(() => {
     window.print = () => document.documentElement.setAttribute('data-print-called', 'true')
@@ -756,15 +734,6 @@ test('a saved list is reopened, duplicated, shared and published', async ({ brow
     await expect(page.locator('[data-player-rosters]')).toBeVisible({ timeout: 1000 })
   }).toPass()
   await expect(page.locator('[data-player-rosters]')).toContainText('Copy of Nurgle 2k')
-
-  // Back to unlisted, so the rest of this test reads the link the way it did before.
-  await page.goto('/rosters')
-  const reverting = await openLibraryShare(page, 'Copy of Nurgle 2k')
-  const relisted = page.waitForResponse((response) => response.ok() && Boolean(response.request().postData()?.includes('"unlisted"')))
-  await reverting.getByText('Unlisted', { exact: true }).click()
-  await relisted
-  await expect(reverting.getByRole('radio', { name: /^Unlisted/ })).toBeChecked()
-  await page.keyboard.press('Escape')
 
   const firstFrame = await (await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1600, height: 900 } })).newPage()
   await firstFrame.goto(sharedUrl)

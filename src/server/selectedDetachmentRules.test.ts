@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { Stratagem } from '../core/battle'
+import type { Stratagem } from '../core/battleStratagems'
 import type { DetachmentRulesDetail } from './rulesFactions'
 import { selectedDetachmentRules } from '../shared/selectedDetachmentRules'
 

@@ -1,4 +1,4 @@
-import type { Stratagem } from '../core/battle'
+import type { Stratagem } from '../core/battleStratagems'
 import { detachmentNamed } from './factionReferences'
 import type { DetachmentRulesDetail } from '../contracts/factions'
 

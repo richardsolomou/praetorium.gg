@@ -1,4 +1,4 @@
-import { expect, test, type Locator } from './test'
+import { expect, screenHydrated, test, type Locator } from './test'
 import { rewind, PHONE } from './account'
 import { screenshot } from './screenshots'
 import { recordEvents } from './telemetry.harness'
@@ -28,6 +28,8 @@ test('a long battle report does not extend the page past its footer', async ({ p
   await page.goto('/battles/preview-tournament-battle-duel')
   const report = page.locator('[data-battle-report-scroll]')
   await expect(report).toBeVisible()
+  // Rows added before React holds the page would not match what the server drew.
+  await screenHydrated(page)
 
   await report.evaluate((element) => {
     const list = element.querySelector('ol')!

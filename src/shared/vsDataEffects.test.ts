@@ -12,7 +12,8 @@ import { combatWeapons } from '../core/combatProfiles'
 import { combatRuleProfiles, combatRuleSelections, combatRuleWeapons, type CombatRule } from '../core/combatRules'
 import { datasheetFixture } from '../core/datasheet.fixtures'
 import { combatReadingFor } from '../core/combatReading'
-import { actsOutsideCombat, textFactsOfVsData, vsDataEffectBlocksSchema } from './vsDataEffects'
+import { actsOutsideCombat, textFactsOfVsData } from './vsDataEffects'
+import { vsDataEffectBlocksSchema } from './vsDataEffectBlocks'
 
 const reroll = { role: 'attacker', attacks: ['melee'], rolls: { hitReroll: 'ones' } }
 /** A combat block whose one reading holds in an own and an aura context. */

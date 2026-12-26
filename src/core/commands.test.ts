@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { FIXED_SECONDARIES, SECONDARIES_MAX, SETUP_STEP_MAX } from './battle'
+import { SECONDARIES_MAX, SETUP_STEP_MAX } from './battle'
+import { FIXED_SECONDARIES } from './battlePrep'
 import { ARMY_CHOICE_ALONGSIDE_MAX, commandSchema, missionAwardSchema, rosterPickSchema } from './commands'
 import { UNIT_NICKNAME_MAX_LENGTH, UNIT_NOTE_MAX_LENGTH } from './unitNotes'
 

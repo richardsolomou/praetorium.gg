@@ -1,4 +1,6 @@
-import { type ClaimCpGain, FIXED_SECONDARIES, pointsSpent, type DueCpGain, type EventCpGain } from '../core/battle'
+import { pointsSpent } from '../core/battle'
+import type { ClaimCpGain, DueCpGain, EventCpGain } from '../core/battleCp'
+import { FIXED_SECONDARIES } from '../core/battlePrep'
 import type { BattleView } from '../core/battleView'
 
 type ViewPlayer = BattleView['players'][number]

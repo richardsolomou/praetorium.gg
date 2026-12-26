@@ -2,7 +2,6 @@ import { z } from 'zod'
 import {
   asSecondary,
   builtDetachments,
-  FIXED_SECONDARIES,
   isKotcLimit,
   missionsOpen,
   MAX_EXEMPT_CP,
@@ -16,6 +15,7 @@ import {
   type BattleState,
   type Command,
 } from '../core/battle'
+import { FIXED_SECONDARIES } from '../core/battlePrep'
 import type { BattleView } from '../core/battleView'
 import { scoringDueFromTheirTurn } from '../core/battleSecondaries'
 import { commandSchema, idSchema, rosterLimitSchema, ruleIdSchema } from '../core/commands'

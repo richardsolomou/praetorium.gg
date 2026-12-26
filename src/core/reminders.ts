@@ -1,7 +1,8 @@
 import { groupBy } from './collections'
 import { capitalised, plainQuotes } from './text'
 import { z } from 'zod'
-import type { Phase, Stratagem, StratagemWindow, TurnScope } from './battle'
+import type { Phase, StratagemWindow, TurnScope } from './battle'
+import type { Stratagem } from './battleStratagems'
 // From the phases module, not the fold's, so the fold can read `reminderDue` without a cycle at load.
 import { TURN_SCOPES } from './battlePhases'
 import { routeSlug } from './slug'

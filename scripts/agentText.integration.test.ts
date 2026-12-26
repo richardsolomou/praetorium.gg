@@ -40,13 +40,6 @@ const leadingWords = (text: string) =>
       '',
     )
 
-/** Whether a value or anything in it names upstream rules text by the `textSources` field 1.4.0 removed. */
-function hasPointers(value: unknown): boolean {
-  if (Array.isArray(value)) return value.some(hasPointers)
-  if (!value || typeof value !== 'object') return false
-  return 'textSources' in value || Object.values(value).some(hasPointers)
-}
-
 describe.skipIf(!exists)('what agents get from Praetorium', () => {
   const answers: { name: string; value: unknown }[] = []
   /** A search only what one published section's VS Data summary says answers, and that section with its summary. */
@@ -126,6 +119,9 @@ describe.skipIf(!exists)('what agents get from Praetorium', () => {
     for (const document of corpus.documents) {
       await call('get_reference', { id: document.id })
       await call('get_reference_record', { id: document.id })
+    }
+    // The API answers with the record `get_reference_record` does, so one of each kind shows it adds nothing.
+    for (const document of new Map(corpus.documents.map((entry) => [entry.kind, entry])).values()) {
       const api = await referenceRecordResponse(
         new Request(`https://praetorium.gg/api/reference/v1/records/${encodeURIComponent(document.id)}`),
         document.id,
@@ -178,10 +174,8 @@ describe.skipIf(!exists)('what agents get from Praetorium', () => {
   })
 
   it('points no answer at upstream rules text', { timeout: 120_000 }, () => {
-    // Text content mirrors the structured answer as JSON or Markdown, so a pointer there counts as well.
-    const pointing = answers.flatMap(({ name, value }) =>
-      hasPointers(value) || stringsIn(value).some((text) => text.includes('textSources')) ? [name] : [],
-    )
+    // The field 1.4.0 removed, as a key or in text content, which mirrors the structured answer as JSON or Markdown.
+    const pointing = answers.flatMap(({ name, value }) => (JSON.stringify(value).includes('textSources') ? [name] : []))
     expect(pointing.slice(0, 20)).toEqual([])
   })
 })

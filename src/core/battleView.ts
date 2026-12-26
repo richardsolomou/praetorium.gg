@@ -8,12 +8,6 @@ import {
   sideDisposition,
   sideDispositionChoices,
   sideWarlord,
-  dueAbilityCpGains,
-  type DueCpGain,
-  claimAbilityCpGains,
-  type ClaimCpGain,
-  eventAbilityCpGains,
-  type EventCpGain,
   sideWarlordChoices,
   sidePaintedPoints,
   type PlayerId,
@@ -27,9 +21,6 @@ import {
   type SecondaryStatus,
   type Phase,
   sideCaptain,
-  NEW_ORDERS,
-  newOrdersRefusal,
-  type StratagemLimit,
   splitOriginKey,
   type SubmittedUnit,
   type UnitState,
@@ -42,6 +33,8 @@ import {
   refereeSeat,
   type Refusal,
 } from './battle'
+import { dueAbilityCpGains, type DueCpGain, claimAbilityCpGains, type ClaimCpGain, eventAbilityCpGains, type EventCpGain } from './battleCp'
+import { NEW_ORDERS, newOrdersRefusal, type StratagemLimit } from './battleStratagems'
 import { battleUnitCounts } from './attachedUnits'
 import { battleSetupStanding, type BattleSetupStanding, type SetupMission } from './battleSetup'
 import { isPracticeSeat, playedSeatName } from './newBattle'

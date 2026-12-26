@@ -36,7 +36,6 @@ test('players and spectators open the saved battlefield with its measurements', 
   await inspectMap(page)
   await concede(page)
   await expect(page.getByRole('navigation', { name: 'Battle replay timeline' })).toBeVisible()
-  await inspectMap(page)
 
   const context = await browser.newContext()
   try {

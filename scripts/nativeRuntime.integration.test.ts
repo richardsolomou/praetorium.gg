@@ -39,13 +39,16 @@ test('keeps the native runtime stable across checkout paths and without the web 
   expect(nativeRuntime(root, 'android')).toEqual(nativeRuntime(repository, 'android'))
 })
 
-test.each(['mobile/App.tsx', 'mobile/src/navigation.ts', 'mobile/watch/Tests/BattleSessionTests.swift', 'mobile/watch/.build/probe.swift'])(
-  'keeps the installed native runtime for %s edits',
-  (file) => {
+test('keeps the installed native runtime for JavaScript, Watch test and Watch build edits', () => {
+  for (const file of [
+    'mobile/App.tsx',
+    'mobile/src/navigation.ts',
+    'mobile/watch/Tests/BattleSessionTests.swift',
+    'mobile/watch/.build/probe.swift',
+  ])
     append(file)
-    expect(nativeRuntime(root, 'ios')).toEqual(baseline)
-  },
-)
+  expect(nativeRuntime(root, 'ios')).toEqual(baseline)
+})
 
 test.each(['mobile/watch/WatchStore.swift', 'mobile/modules/praetorium-web-swipe/ios/PraetoriumWebSwipeModule.swift'])(
   'changes the native runtime for %s edits',

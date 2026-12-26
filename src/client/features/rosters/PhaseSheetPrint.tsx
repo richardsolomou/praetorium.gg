@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { Stratagem } from '../../../core/battle'
+import type { Stratagem } from '../../../core/battleStratagems'
 import { currentStratagemId } from '../../../core/legacyStratagemIds'
 import type { PhaseSheet, SheetEntry } from '../../../core/phaseSheet'
 import { TURN_LABELS } from '../../../core/reminders'

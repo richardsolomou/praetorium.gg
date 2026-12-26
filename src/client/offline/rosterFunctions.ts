@@ -288,17 +288,17 @@ export async function saveRoster(
   } as RosterInput & { id: string; baseRosterId: string | null; copiedFromRosterId: string | null }
   const resource = `roster:${input.id}`
   let previous = await localDocument<LocalRoster | null>(resource)
-  // A server-rendered roster reaches this device's storage in the background, and an edit that beats it must build on
-  // the opened version instead of saving a new roster.
+  // The page a server drew is not saved on this device, so its first edit must build on the version it opened, rather
+  // than saving a new roster or building on an older copy, which the service would turn back as a conflict.
+  const drawn = localClient()?.getQueryState<Awaited<ReturnType<typeof rosterAccess>>>(rosterAccessKey(input.id))
   const opened =
-    previous === undefined && args.data.id
-      ? localClient()?.getQueryData<Awaited<ReturnType<typeof rosterAccess>>>(rosterAccessKey(input.id))
-      : undefined
+    (previous === undefined && args.data.id) || (input.id === unsavedDrawnRoster && !drawn?.isInvalidated) ? drawn?.data : undefined
   if (opened?.editable) {
     // A read restored from an older app's snapshot lacks the customisations, so it is kept without the mark.
     await rememberDocument(resource, opened.olderCopy ? opened.roster : downloaded(opened.roster), opened.roster.updatedAt, owner, null)
     previous = await localDocument<LocalRoster | null>(resource)
   }
+  if (input.id === unsavedDrawnRoster) unsavedDrawnRoster = undefined
   if (previous === null) throw new Error(DELETED_ROSTER_MESSAGE)
   if (previous) {
     const marks = previous as { customUnits?: true; removedAbilities?: true; combatPatrols?: true }
@@ -427,6 +427,8 @@ function overlaySummaries(
 let serverDrawnRoster =
   typeof location === 'undefined' || offlineData() ? undefined : /^\/rosters\/([^/]+)\/?$/.exec(location.pathname)?.[1]
 let awaitingHydration = false
+/** Until its first save, after which the page's copy can carry a device time in place of the service's version. */
+let unsavedDrawnRoster = serverDrawnRoster
 
 /**
  * The device's copy holds edits and lacks prices the server's page drew, so projecting it before the page reads the

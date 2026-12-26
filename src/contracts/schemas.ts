@@ -27,8 +27,8 @@ import {
   pointsBudgetError,
   ROSTER_NAME_MAX_LENGTH,
   SECONDARIES_MAX,
-  STRATAGEMS_MAX,
 } from '../core/battle'
+import { STRATAGEMS_MAX } from '../core/battleStratagems'
 import { clockLimitMinutes, ruleIdSchema } from '../core/commands'
 import { abilityReminderSchema, rosterReminderSchema, ROSTER_REMINDERS_MAX } from '../core/reminders'
 import { scoringDraftSchema } from '../core/scoringDraft'

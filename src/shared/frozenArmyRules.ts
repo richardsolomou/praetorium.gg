@@ -1,4 +1,4 @@
-import type { Stratagem } from '../core/battle'
+import type { Stratagem } from '../core/battleStratagems'
 import { catalogueEditionId, editionCatalogueId } from '../core/catalogueEdition'
 import { commandSchema, type FrozenArmyRules, rosterSnapshotOrNull } from '../core/commands'
 import { currentStratagemId } from '../core/legacyStratagemIds'

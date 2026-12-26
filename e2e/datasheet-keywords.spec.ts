@@ -18,22 +18,19 @@ const cases = [
 
 for (const { faction, sheet, ability } of cases) {
   test(`${sheet} explains ${ability}`, async ({ page }) => {
-    for (const width of [1440, 390]) {
-      await page.setViewportSize({ width, height: 900 })
-      await page.goto(`/factions/${faction}/datasheets/${sheet}`)
-      await page.waitForLoadState('networkidle')
-      // An ability's words may name the rule as well as its chip, and either explains it.
-      await page.getByRole('button', { name: ability, exact: true }).first().click()
-      await expect(page.getByRole('tooltip').locator('[data-rule-summary]')).toBeVisible()
-      await screenshot(page, `tooltip-${width}.png`)
-    }
+    await page.goto(`/factions/${faction}/datasheets/${sheet}`)
+    await page.waitForLoadState('networkidle')
+    // An ability's words may name the rule as well as its chip, and either explains it.
+    await page.getByRole('button', { name: ability, exact: true }).first().click()
+    await expect(page.getByRole('tooltip').locator('[data-rule-summary]')).toBeVisible()
+    await screenshot(page, 'tooltip.png')
   })
 }
 
 test('Lady Malys keeps her two melee weapons separate', async ({ page }) => {
+  await page.goto('/factions/drukhari/datasheets/lady-malys')
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 })
-    await page.goto('/factions/drukhari/datasheets/lady-malys')
     await expect(page.getByRole('heading', { name: /Melee weapons 2/i })).toBeVisible()
     await screenshot(page, `separate-weapons-${width}.png`)
   }

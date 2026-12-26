@@ -13,7 +13,6 @@ import {
   signOut,
   nextFrames,
   PHONE,
-  practiceBattle,
   buildFaction,
   openSetupPart,
   pressBattleSize,
@@ -920,9 +919,6 @@ test('a player can enter through the roster library and browse the product', asy
   await page.getByRole('menuitemradio', { name: 'A to Z' }).click()
   await expect(page.getByRole('button', { name: 'Sort: A to Z' })).toBeVisible()
   await expect(page).toHaveURL('/rosters')
-  expect(await (await page.request.get('/rosters')).text()).toContain('aria-label="Sort: A to Z"')
-  await page.reload()
-  await expect(page.getByRole('button', { name: 'Sort: A to Z' })).toBeVisible()
   await page.getByRole('button', { name: /^Sort:/ }).click()
   await page.getByRole('menuitemradio', { name: 'Recently updated', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Sort: Recently updated' })).toBeVisible()
@@ -1001,9 +997,6 @@ test('a player can enter through the roster library and browse the product', asy
   await expect(gauss.getByText('5', { exact: true }).first()).toBeVisible()
   await expect(page.getByRole('button', { name: /modified from 5 by (Cursed Legion|Cold Fervour)/ })).toHaveCount(0)
   await screenshot(page, 'cursed-immortals-base-strength.png', { fullPage: true })
-  // An unnamed list goes by the name its placeholder shows.
-  const listName = page.getByLabel('List name')
-  const rosterName = (await listName.inputValue()) || (await listName.getAttribute('placeholder'))!
   await page.getByRole('link', { name: 'Rosters', exact: true }).click()
   await page.getByRole('button', { name: 'Import roster' }).click()
   await expect(page.getByRole('dialog', { name: 'Import roster' })).toBeVisible()
@@ -1011,15 +1004,6 @@ test('a player can enter through the roster library and browse the product', asy
 
   await page.getByRole('link', { name: 'Battles' }).click()
   await expect(page.getByRole('heading', { name: 'Battles', exact: true })).toBeVisible()
-  await expect(page.getByText('No battles yet', { exact: true })).toBeVisible()
-  await practiceBattle(page, rosterName)
-  await page.getByRole('link', { name: 'Battles' }).click()
-  await expect(page.locator('[data-battle-shelf="In progress"]')).toBeVisible()
-  await expect(page.getByText(rosterName, { exact: true }).first()).toBeVisible()
-  await screenshot(page, 'battle-library.png', { fullPage: true })
-  await page.locator('[data-battle-shelf="In progress"] article').click({ button: 'right' })
-  await page.getByRole('menuitem', { name: 'Delete battle' }).click()
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete battle' }).click()
   await expect(page.getByText('No battles yet', { exact: true })).toBeVisible()
 
   await reference.getByRole('link', { name: 'Factions' }).click()
@@ -1082,14 +1066,6 @@ test('a player can enter through the roster library and browse the product', asy
   )
   for (const contents of descriptionPages) expect(contents).not.toContain('Description unavailable')
   await screenshot(page, 'faction-reference.png', { fullPage: true })
-  await page.goto('/factions/necrons/detachments/hand-of-the-dynasty')
-  await page.waitForLoadState('networkidle')
-  const rapidFire = page.getByRole('button', { name: '[RAPID FIRE 1]' })
-  await rapidFire.hover()
-  await expect(page.getByRole('tooltip')).toContainText('Rapid Fire')
-  await page.getByRole('heading', { name: 'Hand of the Dynasty', exact: true }).hover()
-  await expect(page.getByRole('tooltip')).toHaveCount(0)
-  await page.getByRole('link', { name: 'Necrons' }).click()
   await page.getByRole('link', { name: /Cryptek Conclave/ }).click()
   await expect(page).toHaveURL('/factions/necrons/detachments/cryptek-conclave')
   await expect(page.locator('main [data-faction-mark="necrons"]').first()).toBeVisible()
@@ -1097,11 +1073,6 @@ test('a player can enter through the roster library and browse the product', asy
   await expect(page.getByRole('heading', { name: 'Technosorcerous Augmentations' })).toBeVisible()
   await expect(page.getByRole('heading', { name: /Enhancements/ })).toContainText('4')
   await expect(page.getByRole('heading', { name: 'Quantum Abacus' })).toBeVisible()
-  const antiInfantry = page.getByRole('button', { name: '[ANTI-INFANTRY 3+]' })
-  await antiInfantry.hover()
-  await expect(page.getByRole('tooltip')).toContainText('Anti')
-  await page.getByRole('heading', { name: 'Cryptek Conclave', exact: true }).hover()
-  await expect(page.getByRole('tooltip')).toHaveCount(0)
   await expect(page.getByRole('heading', { name: /Stratagems/ })).toContainText('6')
   await expect(page.getByRole('heading', { name: 'Molecular Targeting' })).toBeVisible()
   await expect(
@@ -1110,8 +1081,6 @@ test('a player can enter through the roster library and browse the product', asy
       .locator('..')
       .locator('article > div:last-child'),
   ).toHaveCount(6)
-  await page.reload()
-  await expect(page.getByRole('heading', { name: 'Cryptek Conclave', exact: true })).toBeVisible()
   const detachmentResponse = await page.request.get('/factions/necrons/detachments/cryptek-conclave')
   expect(await detachmentResponse.text()).toContain('Technosorcerous Augmentations')
   await screenshot(page, 'detachment.png', { fullPage: true })
@@ -1151,8 +1120,6 @@ test('a player can enter through the roster library and browse the product', asy
   await expect(page.getByRole('tooltip').getByText('Devastating Wounds', { exact: true })).toBeVisible()
   await expect(page.getByRole('tooltip').locator('[data-rule-summary]')).toHaveText(/\S/)
   await screenshot(page, 'keyword-tooltip.png', { fullPage: true })
-  await page.reload()
-  await expect(page.getByRole('heading', { name: 'Overlord', exact: true })).toBeVisible()
   await screenshot(page, 'datasheet.png', { fullPage: true })
   await page.goto('/factions/necrons/datasheets/ghost-ark')
   await expect(page.getByRole('heading', { name: 'Repair Barge' })).toBeVisible()

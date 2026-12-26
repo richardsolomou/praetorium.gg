@@ -2,10 +2,14 @@ import { expect, test } from './test'
 import { refuseWrites, retryUntilVisible } from './account'
 import { screenshot } from './screenshots'
 
-for (const token of ['preview-casual-strike-force', 'preview-tournament-battle-duel']) {
+// The finished battle opens the same dialog as the running one, so only one of them is read on a phone too.
+for (const [token, widths] of [
+  ['preview-casual-strike-force', [1440, 390]],
+  ['preview-tournament-battle-duel', [1440]],
+] as const) {
   test(`spectators inspect army loadouts in ${token}`, async ({ page }) => {
     await page.goto(`/battles/${token}`)
-    for (const width of [1440, 390]) {
+    for (const width of widths) {
       await page.setViewportSize({ width, height: 900 })
       await expect(page.getByRole('link', { name: /^Roster: / }).first()).toHaveAttribute('href', new RegExp(`\\?battle=${token}$`))
       const open = page.getByRole('button', { name: /^Units: / }).first()

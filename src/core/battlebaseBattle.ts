@@ -12,11 +12,9 @@ import {
   type Roster,
   type Secondary,
   type SecondaryMode,
-  STRATAGEM_CP_MAX,
-  STRATAGEMS_MAX,
-  type Stratagem,
-  SECONDARY_DECK_MAX,
 } from './battle'
+import { STRATAGEM_CP_MAX, STRATAGEMS_MAX, type Stratagem } from './battleStratagems'
+import { SECONDARY_DECK_MAX } from './battlePrep'
 import { BATTLEBASE_SIZES, titled } from './battlebaseRoster'
 import { PROFILE_NAME_MAX_LENGTH } from './profileName'
 import { routeSlug } from './slug'

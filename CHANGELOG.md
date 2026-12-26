@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.375.3 (2026-12-26)
+
+### Patch Changes
+
+- a1083b0: [rosters] Editing a list right after opening it no longer reports a sync conflict when you last changed that list on another device.
+
 ## 0.375.2 (2026-12-26)
 
 ### Patch Changes

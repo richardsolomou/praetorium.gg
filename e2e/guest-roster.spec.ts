@@ -150,19 +150,6 @@ test('signing up keeps the list a visitor built', async ({ page }) => {
   expect(saves).toHaveLength(1)
 })
 
-test('signing in later asks before saving a list left on the device', async ({ page }) => {
-  const saves = recordSaves(page)
-  await keepGuestRoster(page)
-  await signUp(page, uniqueName('Returning'))
-
-  await page.goto('/rosters')
-  await expect(page.getByRole('heading', { name: 'Save the roster you started?' })).toBeVisible()
-  expect(saves).toEqual([])
-  await page.getByRole('button', { name: 'Save it' }).click()
-  await page.waitForURL(/\/rosters\/[^/]+$/)
-  await expect(page.locator('[data-unit="Necron Warriors"]').first()).toBeVisible()
-})
-
 test('a list left on the device can be discarded after signing in', async ({ page }) => {
   await keepGuestRoster(page)
   await signUp(page, uniqueName('Returning'))

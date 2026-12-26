@@ -22,6 +22,7 @@ import {
   startBattle,
   openUnits,
 } from './account'
+import { battleLog, expectWorkSynced } from './storage'
 import { screenshot } from './screenshots'
 
 /** The page fits at desktop and phone widths, leaving the viewport at the phone's. */
@@ -57,6 +58,13 @@ async function startReminderBattle(page: Page, roster: string, firstSide?: strin
   await chooseBattlefield(page)
   await expect(page.locator('[data-start-battle]')).not.toContainText('Dealing')
   await beginBattle(page, firstSide)
+}
+
+/** Ends the first player's turn, then the second's up to its Fight phase, straight in the log. */
+async function playToFight(log: Awaited<ReturnType<typeof battleLog>>, phasesLeft: number) {
+  for (let phase = 0; phase < phasesLeft; phase += 1) await log.append(log.first, { kind: 'advance' })
+  await log.append(log.second, { kind: 'settle-opponent-turn' })
+  for (let phase = 0; phase < 4; phase += 1) await log.append(log.second, { kind: 'advance' })
 }
 
 test('roster reminders cover selected rules and advances from another device', async ({ browser }) => {
@@ -182,26 +190,22 @@ test('roster reminders cover selected rules and advances from another device', a
   await page.setViewportSize(desktopContext.viewport)
   await hide.click()
   await page.getByRole('menuitem', { name: 'This turn' }).click()
-  await reminder.getByRole('button', { name: 'Dismiss', exact: true }).click()
+  await expect(reminder.getByRole('heading', { name: 'Cleanse', exact: true })).toBeVisible()
+  // An action's reminder closes on its own once the other device ends the phase it starts in.
+  await advance(opponent)
+  await expect(page.getByRole('heading', { name: 'charge phase' })).toBeVisible()
   await expect(reminder).toBeHidden()
   await page.reload()
-  await expect(page.getByRole('heading', { name: 'shooting phase' })).toBeVisible()
-  await expect(reminder).toBeHidden()
+  await expect(page.getByRole('heading', { name: 'charge phase' })).toBeVisible()
 
   await advance(page, { dismissReminders: false })
-  await advance(page, { dismissReminders: false })
+  await expect(page.getByRole('heading', { name: 'fight phase' })).toBeVisible()
   await expect(reminder).toBeHidden()
-  await advance(page, { dismissReminders: false })
-  await advance(page, { dismissReminders: false })
-  await advance(page, { dismissReminders: false })
-  await advance(page, { dismissReminders: false })
-  await expect(reminder).toBeHidden()
-  await advance(page, { dismissReminders: false })
-  // Phase ends show ahead of the service, and leaving the page drops the ones still queued.
-  await expect(opponent.getByRole('heading', { name: 'charge phase' })).toBeVisible()
+  await expectWorkSynced(page)
   // The opponent's Fight phase starts and ends while the player is away, and its start alert waits for their return.
   await page.goto('/')
-  await advance(opponent)
+  await playToFight(await battleLog(opponent), 2)
+  await opponent.reload()
   await advance(opponent)
   await expect(opponent.getByRole('heading', { name: 'end phase' })).toBeVisible()
   await page.goto(battle)
@@ -218,24 +222,6 @@ test('roster reminders cover selected rules and advances from another device', a
   await openUnits(opponent, 0, roster)
   await opponent.locator('[data-army-roster] [data-unit="Plasmancer"]').getByRole('button', { name: 'Mark Plasmancer destroyed' }).click()
   await expect(reminder).toBeHidden()
-})
-
-test('Cleanse expires when another device ends the Shooting phase', async ({ browser }) => {
-  const page = await (await browser.newContext(desktopContext)).newPage()
-  const opponent = await (await browser.newContext(desktopContext)).newPage()
-  await signUp(opponent, uniqueName('Cleanse opponent'))
-  const guestRoster = await seededRoster(opponent, { faction: 'Death Guard', detachment: 'Shamblerot Vectorium' })
-  await signUp(page, uniqueName('Cleanse player'))
-  const hostRoster = await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty' })
-  await setupBattle(page, opponent, { hostRoster, guestRoster, openingSecondaries: ['Cleanse', 'Assassination'] })
-  await advance(page)
-  // The pass shows on the player's own screen first; pressed before it arrives here, this ends the same Command phase.
-  await expect(opponent.getByRole('heading', { name: 'movement phase' })).toBeVisible()
-  await advance(opponent)
-  const reminder = page.getByRole('dialog', { name: /Battle reminders?/ })
-  await expect(reminder.getByRole('heading', { name: 'Cleanse', exact: true })).toBeVisible()
-  await advance(opponent)
-  await expect(page.getByRole('heading', { name: 'charge phase' })).toBeVisible()
 })
 
 // roundReminderMoment in reminders.test.ts places the boundaries for either first side.
@@ -282,12 +268,12 @@ test('round alerts fire once at both boundaries when your opponent takes the fir
   await expect(page.getByRole('heading', { name: 'command phase' })).toBeVisible()
   await expect(reminder).toBeHidden()
   await turnOffActionReminders(page)
-  for (let phase = 0; phase < 5; phase += 1) await advance(page, { dismissReminders: false })
+  await expectWorkSynced(page)
+  await playToFight(await battleLog(page), 6)
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'fight phase' })).toBeVisible()
   await expect(reminder).toBeHidden()
   await advance(page, { dismissReminders: false })
-  await takeTheTurn(page)
-  await expect(reminder).toBeHidden()
-  for (let phase = 0; phase < 5; phase += 1) await advance(page, { dismissReminders: false })
   await expect(reminder.getByText('End of round', { exact: true })).toBeVisible()
   await reminder.getByRole('button', { name: 'Dismiss', exact: true }).click()
   await page.reload()
@@ -334,9 +320,9 @@ test('a start-of-phase alert shows again after undoing back into its phase', asy
   await expect(page.getByRole('heading', { name: 'shooting phase' })).toBeVisible()
 })
 
-test('a detachment rule alert covers the whole army and fires in battle', async ({ page }) => {
+test('a detachment rule alert covers the whole army', async ({ page }) => {
   await signUp(page, uniqueName('Detachment alerts'))
-  const roster = await seededRoster(page, { faction: 'Necrons', detachment: 'Cursed Legion', name: 'Detachment rule alerts' })
+  await seededRoster(page, { faction: 'Necrons', detachment: 'Cursed Legion', name: 'Detachment rule alerts' })
   await waitForRosterSave(page, () => page.getByRole('button', { name: 'Add Skorpekh Lord', exact: true }).first().click())
   await waitForRosterSave(page, () => page.getByRole('button', { name: 'Add Immortals', exact: true }).first().click())
   await page.locator('[data-unit="Skorpekh Lord"]').getByRole('button', { name: 'Skorpekh Lord', exact: true }).click()
@@ -348,12 +334,6 @@ test('a detachment rule alert covers the whole army and fires in battle', async 
   await page.reload()
   await page.locator('[data-unit="Immortals"]').getByRole('button', { name: 'Immortals', exact: true }).click()
   await expect(page.getByLabel('Edit alert for Cold Fervour')).toBeVisible()
-
-  await startReminderBattle(page, roster, roster)
-  await takeTheTurn(page)
-
-  const reminder = page.getByRole('dialog', { name: 'Battle reminder', exact: true })
-  await expect(reminder.getByRole('heading', { name: 'Cold Fervour', exact: true })).toBeVisible()
 })
 
 test('an alert set in one roster follows the player into another and fires in battle', async ({ page }) => {

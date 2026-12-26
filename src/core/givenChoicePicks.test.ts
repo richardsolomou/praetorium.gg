@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ChoiceClock } from './armyChoiceLimits'
-import type { ArmyChoiceUse, BattleMoment, PlayerId, StratagemLimit } from './battle'
+import type { ArmyChoiceUse, BattleMoment, PlayerId } from './battle'
+import type { StratagemLimit } from './battleStratagems'
 import type { BattleChoice, BattleChoicePick, StratagemChoicePick } from './battleChoices'
 import { PHASES, type Phase } from './battlePhases'
 import type { CombatRule } from './combatRules'

@@ -1,4 +1,6 @@
-import { COMMAND_PHASE_CP, FIXED_SECONDARIES, NEW_ORDERS, PAINTED_ARMY_POINTS } from '../core/battle'
+import { COMMAND_PHASE_CP, PAINTED_ARMY_POINTS } from '../core/battle'
+import { FIXED_SECONDARIES } from '../core/battlePrep'
+import { NEW_ORDERS } from '../core/battleStratagems'
 import { BATTLE_ROUNDS } from '../core/battlePhases'
 import { KEYWORD_RECORD_KINDS } from '../core/datasheet'
 import { summaryBlocks } from '../core/summaryMarkdown'
@@ -13,15 +15,15 @@ import {
 import { abilityKey } from '../shared/vsDataAbilities'
 import { statedOption, vsOptionStatements } from '../shared/vsDataOptionLimits'
 import { servedOptions } from '../shared/vsDataServedOptions'
+import { STATE_NO_EFFECT } from '../shared/vsDataEffects'
 import {
   EFFECT_BLOCKS,
-  STATE_NO_EFFECT,
   triggeredBattleShockBlock,
   untriggeringBattleShockBlock,
   type VsDataEffectsFile,
   vsDataEffectBlocksSchema,
   vsDataEffectsPath,
-} from '../shared/vsDataEffects'
+} from '../shared/vsDataEffectBlocks'
 import { hash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'

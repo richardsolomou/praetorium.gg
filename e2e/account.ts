@@ -454,13 +454,8 @@ export async function chooseBattleSize(setup: Locator, size: RegExp) {
   }).toPass({ timeout: 30_000 })
 }
 
-export async function createRoster(
-  page: Page,
-  { faction, detachment, name, size }: { faction: string; detachment: string; name?: string; size?: RegExp },
-) {
+export async function createRoster(page: Page, { faction, detachment, name }: { faction: string; detachment: string; name?: string }) {
   await page.goto('/rosters/new')
-  // A 2v1 ally brings half the battle size, so the size is a choice rather than the default.
-  if (size) await pressBattleSize(page, size)
   await buildFaction(page, faction)
   await pressDetachments(page, detachment)
   if (await page.getByRole('button', { name: /^Force disposition: / }).count()) {

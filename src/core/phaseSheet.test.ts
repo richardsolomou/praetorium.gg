@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { Stratagem } from './battle'
+import type { Stratagem } from './battleStratagems'
 import type { CombatRule, CombatRuleChoice } from './combatRules'
 import type { Datasheet } from './datasheet'
 import { datasheetFixture } from './datasheet.fixtures'
