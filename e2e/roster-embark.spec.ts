@@ -267,4 +267,8 @@ test('embarks wait while a squad’s new size is priced, and unbroken custom nam
   await expectNoHorizontalOverflow(squad)
   await expectNoHorizontalOverflow(rhino)
   await shot(rhino, 'roster-embark-long-name.png')
+  // The Rhino has no room for the bigger squad, so its card opens the menu that says so.
+  await page.getByRole('button', { name: 'Embark in transport: Hellblaster Squad', exact: true }).click()
+  await expect(page.getByRole('menu')).toContainText('This transport can carry at most 12 models.')
+  await expectNoHorizontalOverflow(page.getByRole('menu'))
 })
