@@ -697,7 +697,6 @@ export function withSealedEvents<B extends RepositoryBase>(Base: B) {
           userId: entry.userId,
           requiredLimit: entry.requiredLimit,
           snapshot: entry.rosterSnapshot,
-          startingPlan: entry.startingPlan,
           teamId: entry.teamId,
           teamDisposition: (entry.teamId && picks.get(entry.teamId)) ?? null,
           teamWarlord: (entry.teamId && warlords.get(entry.teamId)) ?? null,
@@ -719,7 +718,6 @@ export function withSealedEvents<B extends RepositoryBase>(Base: B) {
           expectedEntries: entries.map((entry) => ({
             userId: entry.userId,
             snapshot: entry.rosterSnapshot!,
-            startingPlan: entry.startingPlan,
           })),
           ...(pairing ? { pairingKey: pairing.key } : {}),
           ...(input.fixtureKey ? { fixtureKey: input.fixtureKey } : {}),

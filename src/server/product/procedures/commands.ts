@@ -1108,7 +1108,7 @@ async function chooseForTeam(
   return { outcome: 'chosen' }
 }
 
-/** Told to nobody else, since only the player may know they changed it. */
+/** Told to its player and the allies who may read the plan alone, since nobody else may know it changed. */
 async function setStartingPlan({ tx, value, host, event, ownerId }: SealedEventCommand) {
   const { plan } = sealedEventCommandInput(z.object({ plan: entryPlanSchema }), value)
   const entry = await eventEntry(tx, event.id, ownerId)
@@ -1117,7 +1117,14 @@ async function setStartingPlan({ tx, value, host, event, ownerId }: SealedEventC
   const named = Object.entries(plan).flatMap(([key, start]) => [key, ...(start.formation === 'embarked' ? [start.transportKey] : [])])
   if (named.some((key) => !units.has(key))) return 'unknown-unit'
   await tx.db.sealedEventEntries.key.update({ ...entry, startingPlan: JSON.stringify(plan) })
-  await touchProduct(tx, ownerId, 'sealed-events')
+  const format = (event.format ?? null) as TableShape | null
+  const seated = (row: SealedEventEntryRow) => ({
+    userId: row.userId,
+    status: row.status as SealedEventEntryStatus,
+    teamId: row.teamId ?? null,
+  })
+  for (const row of await sealedEventEntriesFor(tx, event.id))
+    if (readsSealedRoster(format, seated(row), seated(entry))) await touchProduct(tx, row.userId, 'sealed-events')
   return 'saved'
 }
 
@@ -1234,9 +1241,7 @@ async function createEventBattle({ tx, value, host, event, ownerId, leagueId }: 
       opponentIds: z.array(idInput).min(1).max(3),
       initialCommands: z.array(commandSchema).max(1_000),
       now: sealedEventTimeInput,
-      expectedEntries: z
-        .array(z.object({ userId: idInput, snapshot: z.string().max(1_000_000), startingPlan: z.string().max(100_000).nullish() }))
-        .max(128),
+      expectedEntries: z.array(z.object({ userId: idInput, snapshot: z.string().max(1_000_000) })).max(128),
       pairingKey: z
         .string()
         .max(MAX_ID_LENGTH * 2)
@@ -1296,13 +1301,12 @@ async function createEventBattle({ tx, value, host, event, ownerId, leagueId }: 
   )
     return false
   if (seatIds.some((id) => !entries.some((entry) => entry.userId === id))) return false
-  // A plan its player changed since the server read the lists is taken as it stands now, and stays this battle's
-  // whatever they change next.
+  // Each list is taken with its entry's plan as it stands now, which stays this battle's whatever the player changes next.
+  const plans = new Map(entries.map((entry) => [entry.userId, entry.startingPlan]))
   const planned = initialCommands.map((command) => {
-    const at = command.kind === 'attach-roster' ? entries.findIndex((entry) => entry.userId === command.playerId) : -1
-    const plan = entries[at]?.startingPlan
-    if (command.kind !== 'attach-roster' || !plan || plan === input.expectedEntries[at]?.startingPlan) return command
-    return { ...command, roster: withEntryPlan(command.roster, entryPlanSchema.parse(JSON.parse(plan))) }
+    if (command.kind !== 'attach-roster') return command
+    const plan = plans.get(command.playerId!)
+    return { ...command, roster: withEntryPlan(command.roster, plan ? entryPlanSchema.parse(JSON.parse(plan)) : null) }
   })
   const seats = [
     { id: input.userId, side: 0 },

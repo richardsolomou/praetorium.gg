@@ -52,7 +52,7 @@ const build = (sealedEvent: SealedEventBattleSetup, userId: string, opponentId: 
 const lock = (prepared: ReturnType<typeof build>) =>
   prepared.initialCommands.find((command) => command.kind === 'lock-sealed-event-rosters')
 
-it('fields each army with where its player plans to start it, a list from before plans starting nobody by itself', () => {
+it('fields each army with the plan it was sealed with, a list from before plans starting nobody by itself', () => {
   const squad = { name: 'Squad', points: 100, models: 5 }
   const snapshot = JSON.stringify({
     name: 'Army',
@@ -72,15 +72,13 @@ it('fields each army with where its player plans to start it, a list from before
   } satisfies Roster)
   const entries = [
     { ...entrant('one', 2_000, 'take-and-hold'), snapshot },
-    { ...entrant('two', 2_000, 'take-and-hold'), snapshot, startingPlan: '{"ride":{"formation":"strategic-reserves"}}' },
+    { ...entrant('two', 2_000, 'take-and-hold'), snapshot },
   ]
   const armies = build({ ...trial(entries), format: '1v1' }, 'one', 'two').initialCommands.flatMap((command) =>
     command.kind === 'attach-roster' ? [command.roster.built!] : [],
   )
-  expect(armies.map((built) => built.units.map(({ plannedStart }) => plannedStart))).toEqual([
-    [{ formation: 'embarked', transportKey: 'ride' }, undefined],
-    [undefined, { formation: 'strategic-reserves' }],
-  ])
+  const planned = [{ formation: 'embarked', transportKey: 'ride' }, undefined]
+  expect(armies.map((built) => built.units.map(({ plannedStart }) => plannedStart))).toEqual([planned, planned])
   expect(JSON.stringify(armies)).not.toMatch(/startsEmbarkedIn|embarkedIn/)
 })
 

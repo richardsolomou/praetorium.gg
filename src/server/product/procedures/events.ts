@@ -869,14 +869,17 @@ async function playsOneBattle(tx: Context, host: EventHost) {
 }
 
 async function playsOnInLeague(tx: Context, leagueId: string, userId: string) {
-  const withdrawn = new Set((await leaguePlayers(tx, leagueId)).flatMap((row) => (row.withdrawn ? [row.userId] : [])))
-  if (withdrawn.has(userId)) return false
-  const fixtures = await roundPairings(tx, leagueId)
-  const finishes = await finishesOf(
-    tx,
-    fixtures.flatMap(({ battleId }) => battleId ?? []),
-  )
-  return leagueEnd(fixtures, withdrawn, finishes) === null
+  const players = await leaguePlayers(tx, leagueId)
+  return players.some((row) => row.userId === userId && !row.withdrawn) && (await leagueUnfinished(tx, leagueId, players))
+}
+
+/** Whether a fixture between two players who are still in it is unfinished, unlike `leagueEnd`, which reads one nobody played as no league. */
+async function leagueUnfinished(tx: Context, leagueId: string, players: Awaited<ReturnType<typeof leaguePlayers>>) {
+  const withdrawn = new Set(players.flatMap((row) => (row.withdrawn ? [row.userId] : [])))
+  for (const pairing of await roundPairings(tx, leagueId))
+    if (pairing.bId !== undefined && !withdrawn.has(pairing.aId) && !withdrawn.has(pairing.bId) && !(await pairingFinished(tx, pairing)))
+      return true
+  return false
 }
 
 /** The entrant read the allies' lists and may face them next, so a list stays sealed only among the allies who could read it. */
@@ -1420,11 +1423,8 @@ async function reorderLeagueRounds(tx: Context, group: GroupRow, league: LeagueR
 async function startNextLeague(tx: Context, group: GroupRow, league: LeagueRow | null, input: GroupInput<'league-next'>) {
   if (league?.publishedAt === undefined) return 'missing'
   const rows = await leaguePlayers(tx, league.id)
-  const withdrawn = new Set(rows.filter((row) => row.withdrawn).map((row) => row.userId))
   // Only a complete league moves on, so a stale page cannot end one whose last game has been reopened.
-  for (const pairing of await roundPairings(tx, league.id))
-    if (pairing.bId !== undefined && !withdrawn.has(pairing.aId) && !withdrawn.has(pairing.bId) && !(await pairingFinished(tx, pairing)))
-      return 'unfinished'
+  if (await leagueUnfinished(tx, league.id, rows)) return 'unfinished'
   // The next league opens as a draft, so nothing is played until an organizer reviews and publishes its draw.
   const players = []
   for (const row of rows) if (!row.withdrawn && (await isGroupMember(tx, group.id, row.userId))) players.push(row)
