@@ -1,5 +1,4 @@
 import { expect, test, type Page } from './test'
-import manifest from '../package.json' with { type: 'json' }
 import { expectNoHorizontalOverflow } from './builder.harness'
 import { screenshot } from './screenshots'
 import { STORIES } from '../src/client/features/changes/stories'
@@ -23,10 +22,12 @@ test('release and data update pages share navigation and preserve history', { ta
   await expect(page.locator(`[id="${STORIES[0].doc.section}"]`)).toBeInViewport()
 
   // Discord announcements link each release, and the log once had a page of its own. A folded fix opens to be seen.
+  await page.goBack()
+  const folded = (await page.locator('main details:not([open]) li[id]').last().getAttribute('id'))!
   await page.goto('about:blank')
-  await page.goto(`/whats-new/all#release-${manifest.version}`)
-  await expect(page).toHaveURL(`/whats-new#release-${manifest.version}`)
-  await expect(page.locator(`[id="release-${manifest.version}"]`)).toBeInViewport()
+  await page.goto(`/whats-new/all#${folded}`)
+  await expect(page).toHaveURL(`/whats-new#${folded}`)
+  await expect(page.locator(`[id="${folded}"]`)).toBeInViewport()
 
   // The page holds its fragment's target in view as its layout settles, which can move the link out from under a pointer
   // click between Playwright scrolling it into view and clicking it.

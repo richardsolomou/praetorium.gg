@@ -21,17 +21,22 @@ export function varied(rows: readonly Row[]) {
     .map(({ row }) => row)
 }
 
-/** The releases by day, newest first, with each day's stories in place of the lines that open with their titles. */
+const tells = (story: Story, change: ReleaseChange) => change.text.startsWith(story.title)
+
+/**
+ * The releases by day, newest first, with each day's stories in place of the lines that open with their titles. A story
+ * shows on the day its line shipped, since the pull request holding it can merge later than the date it names.
+ */
 export function releaseDays(notes: readonly ReleaseNote[], stories: readonly Story[]): Day[] {
+  const shippedOn = (story: Story) => notes.find((note) => note.features.some((change) => tells(story, change)))?.date ?? story.date
   const dates = [...new Set(notes.flatMap(({ date }) => (date ? [date] : [])))]
   return dates.map((date) => {
     const releases = notes.filter((note) => note.date === date)
     const rows = (kind: 'features' | 'fixes') =>
       releases.flatMap((release) => release[kind].map((change): Row => ({ change, version: release.version })))
     const features = rows('features')
-    const pictured = stories.filter((story) => story.date === date)
-    const tells = (story: Story, row: Row) => row.change.text.startsWith(story.title)
-    const lines = varied(features.filter((row) => !pictured.some((story) => tells(story, row))))
+    const pictured = stories.filter((story) => shippedOn(story) === date)
+    const lines = varied(features.filter(({ change }) => !pictured.some((story) => tells(story, change))))
     const room = pictured.length ? SHOWN - 1 : SHOWN
     // One left over shows too, rather than a fold of one.
     const cut = lines.length === room + 1 ? lines.length : room
@@ -44,7 +49,7 @@ export function releaseDays(notes: readonly ReleaseNote[], stories: readonly Sto
     const place = (each: Row): Row => ({ ...each, ...anchor(each.version) })
     return {
       date,
-      stories: pictured.map((story) => ({ story, ...anchor(features.find((row) => tells(story, row))?.version) })),
+      stories: pictured.map((story) => ({ story, ...anchor(features.find(({ change }) => tells(story, change))?.version) })),
       shown: lines.slice(0, cut).map(place),
       more: lines.slice(cut).map(place),
       fixes: rows('fixes').map(place),

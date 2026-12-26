@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { type ReactNode, useEffect, useState } from 'react'
+import { AppWindow, Calculator, Gavel, type LucideIcon, ScrollText, Sparkles, Swords, Users } from 'lucide-react'
+import { createElement, type ReactNode, useEffect, useState } from 'react'
 import Markdown, { type Components } from 'react-markdown'
-import { RELEASE_AREAS } from '../../../core/releaseNotes'
+import { RELEASE_AREAS, type ReleaseArea } from '../../../core/releaseNotes'
 import { countLabel } from '../../../core/text'
 import { DisclosureChevron } from '../../components/DisclosureChevron'
 import { PageContent, PageHeader } from '../../components/Page'
@@ -31,7 +32,8 @@ export function WhatsNewPage() {
   useOpenHashTarget()
   useEffect(() => markStoriesSeen(), [])
   const days = releaseDays(notes ?? [], STORIES)
-  const earlier = STORIES.filter(({ date }) => !days.some((day) => day.date === date))
+  const placed = new Set(days.flatMap((day) => day.stories.map(({ story }) => story.slug)))
+  const earlier = STORIES.filter(({ slug }) => !placed.has(slug))
   return (
     <main className="w-full">
       <PageHeader title="What's new">
@@ -63,13 +65,14 @@ const DayHeading = ({ children }: { children: ReactNode }) => <h2 className="mb-
 const DAY = 86_400_000
 const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'long', timeZone: 'UTC' })
 
-/** The server doesn't know the reader's day, so its frame shows the date. */
+/** Counted in the reader's own days. The server doesn't know them, so its frame shows the date. */
 function DayName({ date }: { date: string }) {
   const { day } = useDateFormatting()
   const hydrated = useHydrated()
   const [now] = useState(Date.now)
   const at = Date.parse(date)
-  const ago = hydrated ? Math.floor(now / DAY) - at / DAY : Infinity
+  const here = new Date(now)
+  const ago = hydrated ? (Date.UTC(here.getFullYear(), here.getMonth(), here.getDate()) - at) / DAY : Infinity
   const name = ago <= 0 ? 'Today' : ago === 1 ? 'Yesterday' : ago < 7 ? weekday.format(at) : day(date)
   return <time dateTime={date}>{name}</time>
 }
@@ -115,6 +118,24 @@ const inline: Components = {
   code: ({ children }) => <code className="rounded-sm bg-raised px-1 py-px text-[0.9em]">{children}</code>,
 }
 
+const AREA_ICONS: Record<ReleaseArea, LucideIcon> = {
+  rosters: ScrollText,
+  simulator: Calculator,
+  battles: Swords,
+  events: Users,
+  reference: Gavel,
+  assistant: Sparkles,
+  app: AppWindow,
+}
+
+/** The shape tells the area as well as the colour does. */
+function AreaIcon({ area }: { area: ReleaseArea | null }) {
+  return createElement(area ? AREA_ICONS[area] : AppWindow, {
+    className: 'size-4 shrink-0 translate-y-0.5 text-(--area)',
+    'aria-hidden': true,
+  })
+}
+
 function Rows({ rows, quiet }: { rows: readonly Row[]; quiet?: boolean }) {
   if (!rows.length) return null
   return (
@@ -125,11 +146,7 @@ function Rows({ rows, quiet }: { rows: readonly Row[]; quiet?: boolean }) {
           id={anchor}
           className={`flex scroll-mt-header items-baseline gap-3 leading-snug ${areaHue(area)} ${quiet ? 'py-1.5 text-sm text-dim' : 'py-2.5 text-bone'}`}
         >
-          <span
-            className="size-2 shrink-0 -translate-y-px rounded-full bg-(--area)"
-            title={area ? RELEASE_AREAS[area] : undefined}
-            aria-hidden
-          />
+          <AreaIcon area={area} />
           <span>
             {area ? <span className="sr-only">{RELEASE_AREAS[area]}: </span> : null}
             <Markdown allowedElements={['strong', 'em', 'code']} unwrapDisallowed components={inline}>

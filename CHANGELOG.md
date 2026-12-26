@@ -505,7 +505,7 @@
 
 ### Minor Changes
 
-- 6220933: [simulator] The simulator has Fire Overwatch, with the unit hitting only on 6s
+- 6220933: [simulator] The simulator has Fire Overwatch, hitting on 6s or on a unit's own better roll
 - 6220933: [simulator] The simulator has Plunging Fire, for units shooting from high ground
 
 ### Patch Changes
@@ -660,7 +660,7 @@
 
 ### Minor Changes
 
-- ab10e9d: [rosters] List stats compares your roster's wounds, speed and durability with tournament lists of the same faction
+- ab10e9d: [rosters] List stats compares a roster's units, models, wounds and objective control with tournament lists of the same faction
 - ab10e9d: [rosters] Phase sheet lists a roster's abilities and Stratagems by phase, to read or print before a game
 - 4ecf91a: [simulator] Simulator results include the wounds dealt per 100 points
 - 4ecf91a: [simulator] The simulator takes up to six attacking units against one target and shows each one's share of the damage
@@ -2093,7 +2093,7 @@
 
 ### Minor Changes
 
-- 4513936: [assistant] AI assistants can read part of a long page, and their answers are no longer cut off
+- 4513936: [assistant] AI assistants can read part of a long record, which used to be cut off
 
 ## 0.330.7 (2026-12-15)
 
@@ -2165,13 +2165,13 @@
 
 ### Minor Changes
 
-- 3a5add8: [app] Supporters on GitHub and Ko-fi get the Supporter role on our Discord server
+- 3a5add8: [app] Public supporters on GitHub and Ko-fi get the Supporter role on our Discord server
 
 ## 0.328.0 (2026-12-14)
 
 ### Minor Changes
 
-- c744631: [app] Ko-fi supporters who have connected Discord there get the supporter badge
+- c744631: [app] Public Ko-fi supporters who have connected Discord there get the supporter badge
 
 ## 0.327.7 (2026-12-14)
 

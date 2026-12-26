@@ -14,7 +14,7 @@ Links last an hour and work once. Request a new one.
 
 ### "An account already uses this email."
 
-Sign in with your password, then [link the provider](/docs/account-security#sign-in-methods). Not your account? **Forgot password?** takes it over and removes every other way in.
+Sign in with your password, then [link the provider](/docs/account-security#sign-in-methods). If you never made that account, **Forgot password?** takes it over and removes every other way in.
 
 ### "Could not sign in with this provider. Try again."
 

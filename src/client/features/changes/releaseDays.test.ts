@@ -26,6 +26,12 @@ it('shows a story in place of the line that opens with its title, and folds what
   ])
 })
 
+it('shows a story on the day its line shipped, whatever date it names', () => {
+  const notes = [note('2.0.0', '2026-12-25', [change('Play Combat Patrol')]), note('1.9.0', '2026-12-24', [change('a')])]
+  const days = releaseDays(notes, [story('Play Combat Patrol', '2026-12-24')])
+  expect(days.map((day) => day.stories.length)).toEqual([1, 0])
+})
+
 it('lets every area be seen before one area’s second line', () => {
   const features = [change('r1'), change('r2'), change('r3'), change('r4'), change('b1', 'battles'), change('s1', 'simulator')]
   expect(texts(releaseDays([note('1.0.0', '2026-12-25', features)], [])[0]!.shown)).toEqual(['r1', 'b1', 's1', 'r2'])
