@@ -31,11 +31,12 @@ export function useSeenStory() {
   return seenStory(useStoredValue(SEEN_KEY))
 }
 
-/** Taking a story down leaves the others as they were, read or not. */
-export function unseenStories<S extends { slug: string; date: string }>(
+/** Taking a story down leaves the others as they were, read or not. One written for an old feature is never news. */
+export function unseenStories<S extends { slug: string; date: string; addedLater?: true }>(
   seen: { at: number; story?: string; stories?: readonly string[] },
-  stories: readonly S[],
+  every: readonly S[],
 ) {
+  const stories = every.filter(({ addedLater }) => !addedLater)
   if (seen.stories) return stories.filter(({ slug }) => !seen.stories!.includes(slug))
   const newest = stories.findIndex(({ slug }) => slug === seen.story)
   if (newest !== -1) return stories.slice(0, newest)

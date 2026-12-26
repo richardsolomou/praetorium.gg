@@ -19,6 +19,12 @@ it.each([
   expect(unseenStories({ at, ...seen }, stories).map(({ slug }) => slug)).toEqual(unseen)
 })
 
+it('never counts a story written for an old feature as unseen', () => {
+  const written = { slug: 'old-feature', date: '2026-12-21', addedLater: true as const }
+  expect(unseenStories({ at, stories: ['second', 'first'] }, [written, ...stories]).map(({ slug }) => slug)).toEqual(['third'])
+  expect(unseenStories({ at }, [written])).toEqual([])
+})
+
 it('still reads what a browser stored before there were stories', () => {
   expect(seenStory('{"version":"0.376.2","at":5}')).toEqual({ version: '0.376.2', at: 5 })
 })

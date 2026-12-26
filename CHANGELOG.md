@@ -748,7 +748,7 @@
 
 ### Patch Changes
 
-- 2f34da5: [rosters] You can now customise a unit for a narrative game, with points added or taken away and abilities you write, and it shows as Custom wherever the list appears.
+- 2f34da5: [rosters] Customise units for narrative games, with points you change and abilities you write, marked Custom wherever the list appears.
 
 ## 0.352.1 (2026-12-23)
 
@@ -2156,7 +2156,7 @@
 
 ### Minor Changes
 
-- 08c5db0: [rosters] Deployments can be planned on a mission's terrain from the roster editor's menu
+- 08c5db0: [rosters] Plan your deployment on the mission's terrain, from the roster editor's menu
 
 ## 0.329.2 (2026-12-15)
 

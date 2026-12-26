@@ -14,7 +14,7 @@ import { useHydrated } from '../../useClientValue'
 import { SCREENSHOT_SCALE } from '../docs/screenshotSizes'
 import { markStoriesSeen } from '../shell/seenStories'
 import { areaHue } from './areaHue'
-import { type Day, releaseDays, type Row } from './releaseDays'
+import { type Day, earlierMonths, releaseDays, type Row } from './releaseDays'
 import sizes from './screenshots/sizes.json'
 import { STORIES, type Story } from './stories'
 import { UpdatesNavigation } from './UpdatesNavigation'
@@ -32,8 +32,6 @@ export function WhatsNewPage() {
   useOpenHashTarget()
   useEffect(() => markStoriesSeen(), [])
   const days = releaseDays(notes ?? [], STORIES)
-  const placed = new Set(days.flatMap((day) => day.stories.map(({ story }) => story.slug)))
-  const earlier = STORIES.filter(({ slug }) => !placed.has(slug))
   return (
     <main className="w-full">
       <PageHeader title="What's new">
@@ -44,16 +42,14 @@ export function WhatsNewPage() {
           {days.map((day) => (
             <DaySection key={day.date} day={day} />
           ))}
-          {earlier.length ? (
-            <section>
-              <DayHeading>Earlier</DayHeading>
-              <div className="space-y-3">
-                {earlier.map((story) => (
-                  <StoryCard key={story.slug} story={story} />
-                ))}
-              </div>
+          {earlierMonths(days, STORIES).map(({ month, stories }) => (
+            <section key={month}>
+              <DayHeading>
+                <time dateTime={month}>{monthName.format(Date.parse(month))}</time>
+              </DayHeading>
+              <Cards stories={stories.map((story) => ({ story }))} />
             </section>
-          ) : null}
+          ))}
         </div>
       </PageContent>
     </main>
@@ -63,6 +59,8 @@ export function WhatsNewPage() {
 const DayHeading = ({ children }: { children: ReactNode }) => <h2 className="mb-2.5 text-2xl leading-tight text-bone">{children}</h2>
 
 const DAY = 86_400_000
+/** In English, as the page is, so the server and the browser agree. */
+const monthName = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'long', timeZone: 'UTC' })
 
 /**
@@ -80,19 +78,26 @@ function DayName({ date }: { date: string }) {
   return <time dateTime={date}>{name}</time>
 }
 
+/** The first is the largest. */
+function Cards({ stories }: { stories: Day['stories'] }) {
+  return (
+    <div className="space-y-3">
+      {stories.map((each, index) => (
+        <StoryCard key={each.story.slug} {...each} lead={index === 0} />
+      ))}
+    </div>
+  )
+}
+
 function DaySection({ day: { date, stories, shown, more, fixes } }: { day: Day }) {
-  const [lead, ...others] = stories
   return (
     <section>
       <DayHeading>
         <DayName date={date} />
       </DayHeading>
-      {lead ? (
-        <div className="mb-1 space-y-3">
-          <StoryCard {...lead} lead />
-          {others.map((each) => (
-            <StoryCard key={each.story.slug} {...each} />
-          ))}
+      {stories.length ? (
+        <div className="mb-1">
+          <Cards stories={stories} />
         </div>
       ) : null}
       <Rows rows={shown} />

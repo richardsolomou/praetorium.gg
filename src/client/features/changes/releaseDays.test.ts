@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { ReleaseArea, ReleaseNote } from '../../../core/releaseNotes'
-import { releaseDays } from './releaseDays'
+import { earlierMonths, releaseDays } from './releaseDays'
 import type { Story } from './stories'
 
 const change = (text: string, area: ReleaseArea = 'rosters') => ({ area, text })
@@ -47,5 +47,20 @@ it('gives each release one place to land, its story included', () => {
     'release-2.0.0',
     undefined,
     ['release-1.9.0', undefined],
+  ])
+})
+
+it('takes the line a story tells out of the fixes too', () => {
+  const notes = [note('1.9.0', '2026-12-25', [], [change('Customise units for narrative games'), change('x')])]
+  const [day] = releaseDays(notes, [story('Customise units', '2026-12-25')])
+  expect([day!.stories.length, day!.stories[0]!.anchor, texts(day!.fixes)]).toEqual([1, 'release-1.9.0', ['x']])
+})
+
+it('keeps the stories older than the listed days under their months', () => {
+  const stories = [story('a', '2026-12-25'), story('b', '2026-12-01'), story('c', '2026-11-20'), story('d', '2026-11-02')]
+  const days = releaseDays([note('1.0.0', '2026-12-25', [change('a')])], stories)
+  expect(earlierMonths(days, stories).map(({ month, stories: found }) => [month, found.map(({ slug }) => slug)])).toEqual([
+    ['2026-12', ['b']],
+    ['2026-11', ['c', 'd']],
   ])
 })
