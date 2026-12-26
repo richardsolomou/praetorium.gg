@@ -2,6 +2,7 @@ import { hash, randomUUID } from 'node:crypto'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { DEPLOYMENT_PLANS_MAX } from '../contracts/deploymentPlans'
+import { picksSchema } from '../contracts/schemas'
 import { deploymentPlans } from '../db/schema'
 import { freshDatabase } from '../db/testDatabase'
 import { callProduct } from './product/dispatch'
@@ -210,15 +211,17 @@ describe.skipIf(!process.env.DATABASE_URL)('deployment plan store', () => {
     const [own, theirs] = [plan(rosterId), plan(rosterId)]
     await store.saveDeploymentPlan(owner, own)
     await store.saveDeploymentPlan(reader, theirs)
-    // As a release from before stored it, of the picks with their embark.
-    const earlier = hash('sha256', embarked, 'base64url')
+    await saveRoster(store, owner, rosterId, { picks: embarked })
+    // As a release from before stored it, of the picks as the roster's row holds them, their embark included.
+    const stored = picksSchema.parse(JSON.parse((await store.roster(rosterId))!.picks))
+    expect(stored[0]).toMatchObject({ embarkedIn: 1 })
+    const earlier = hash('sha256', JSON.stringify(stored), 'base64url')
     for (const { id } of [own, theirs])
       await fresh.database.update(deploymentPlans).set({ rosterUnits: earlier }).where(eq(deploymentPlans.id, id))
     const changed = async (userId: string, { id }: { id: string }) => [
       (await store.deploymentPlansByRoster(userId, rosterId, 'layout-a'))[0]?.unitsChanged,
       (await store.deploymentPlan(id, userId))?.unitsChanged,
     ]
-    await saveRoster(store, owner, rosterId, { picks: embarked })
     expect([await changed(owner, own), await changed(reader, theirs)]).toEqual([
       [false, false],
       [true, true],
