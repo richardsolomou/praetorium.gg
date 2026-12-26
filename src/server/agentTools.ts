@@ -137,11 +137,38 @@ function withArgumentNames<Shape extends z.ZodRawShape>(name: string, schema: z.
   }
   return schema.superRefine(
     (_input, context) => {
-      const wrong = [...new Set(context.issues.flatMap((issue) => (issue.path?.length ? [String(issue.path[0])] : [])))]
-      context.addIssue({ code: 'custom', message: wrong.length ? `${takes()} Check ${wrong.join(', ')}.` : takes() })
+      const names = [...new Set(context.issues.flatMap((issue) => (issue.path?.length ? [String(issue.path[0])] : [])))]
+      const inside = [...new Set(context.issues.flatMap((issue) => insideUnion(issue, [])))]
+      const shown = inside.slice(0, MAX_FIELDS_SHOWN)
+      const more = inside.length > shown.length ? `; and ${inside.length - shown.length} more` : ''
+      const fields = shown.length ? ` At ${shown.join('; ')}${more}.` : ''
+      context.addIssue({ code: 'custom', message: names.length ? `${takes()} Check ${names.join(', ')}.${fields}` : takes() })
     },
     { when: (payload) => payload.issues.length > 0 },
   )
+}
+
+const MAX_FIELDS_SHOWN = 3
+
+/**
+ * Zod refuses a union with only "Invalid input" at the argument whenever each branch failed outright, which a roster
+ * object missing one field does, as the id-or-link branch fails too. The branch whose type the input matched is the
+ * one the caller meant, so its own issues name the field. A union with no such branch, or several, adds nothing at the
+ * argument and only its path inside a branch.
+ * Messages are Zod's and the schemas' own, which name fields and expected types, never the values sent.
+ */
+function insideUnion(issue: z.core.$ZodRawIssue | z.core.$ZodIssue, path: PropertyKey[]): string[] {
+  if (issue.code !== 'invalid_union') return []
+  // A branch failed only at its root, such as a string or a literal given an object or a number, is one the input never
+  // took the shape of.
+  const meant = issue.errors.filter((branch) => branch.some((inner) => inner.path.length > 0))
+  if (meant.length !== 1) return []
+  const at = [...path, ...(issue.path ?? [])]
+  return meant[0]!.flatMap((inner) => {
+    const nested = insideUnion(inner, at)
+    if (nested.length) return nested
+    return [`${[...at, ...inner.path].map(String).join('.')}: ${inner.message.replace(/^Invalid input: /, '')}`]
+  })
 }
 
 const toolInputSchema = (schema: z.ZodType) => z.toJSONSchema(schema, { io: 'input', target: 'draft-07', unrepresentable: 'any' })
