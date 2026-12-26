@@ -42,5 +42,5 @@ it('builds the first edit of a page the server drew on the version it drew, over
   configureLocalRuntime(client, () => {})
 
   await saveRoster({ data: { ...draft, limit: 1000 } })
-  expect(state.documents['roster:army']!.serverVersion).toBe(2)
+  expect(state.documents['roster:army'].serverVersion).toBe(2)
 })
