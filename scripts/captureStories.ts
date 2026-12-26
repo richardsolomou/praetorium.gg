@@ -49,12 +49,15 @@ const STORY_FRAMES: Record<string, (page: Page, origin: string) => Promise<Locat
       ['Terminator Squad', 'Deep strike'],
       ['Redemptor Dreadnought', 'Strategic reserves'],
     ]) {
+      if (start!.startsWith('Embarked in')) {
+        await dialog.getByRole('button', { name: `${start!.replace('Embarked', 'Embark')}: ${unit}`, exact: true }).click()
+        await dialog.getByRole('group', { name: start, exact: true }).waitFor()
+        continue
+      }
       const move = { name: `Move ${unit}`, exact: true }
       await dialog.getByRole('button', move).click()
       await page.getByRole('menuitemradio', { name: start, exact: true }).click()
-      await expect(
-        dialog.getByRole('region', { name: start!.replace('Embarked in', 'In'), exact: true }).getByRole('button', move),
-      ).toBeFocused()
+      await expect(dialog.getByRole('region', { name: start, exact: true }).getByRole('button', move)).toBeFocused()
     }
     // It fills a phone's screen, so one as tall as its choices leaves no gap under them.
     await page.setViewportSize({ width: 520, height: 612 })

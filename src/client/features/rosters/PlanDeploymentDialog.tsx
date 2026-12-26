@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight, MapPinned } from 'lucide-react'
-import { type ReactNode, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import type { Deployment, TerrainLayout } from '../../../contracts/terrain'
 import { dispositionMatchups, matchupMission } from '../../../shared/gameReferences'
@@ -32,7 +32,7 @@ type PlannedUnits = ReturnType<typeof usePlannedUnits>
 
 /** The matchup rows of the force disposition reference, as buttons. */
 const MATCHUP_ROW =
-  'grid min-h-11 w-full grid-cols-[minmax(0,10rem)_minmax(0,1fr)] items-center gap-3 bleed-px-2 py-2 text-left transition-colors hover:bg-raised sm:grid-cols-[12rem_minmax(0,1fr)]'
+  'grid min-h-11 w-full grid-cols-[minmax(0,10rem)_minmax(0,1fr)] items-center gap-3 bleed-px-2 py-2 text-left transition-colors hover:bg-raised focus-visible:-outline-offset-2 sm:grid-cols-[12rem_minmax(0,1fr)]'
 
 /** A pairing the player plays, as a card naming the opponent's disposition and the primary mission it gives. */
 const MATCHUP_CARD =
@@ -62,6 +62,8 @@ export function PlanDeploymentDialog({
   const settled = disposition ?? (dispositions?.length === 1 ? dispositions[0] : undefined)
   const [chosen, setStep] = useState<Step | null>(null)
   const { data } = useQuery(gameReferencesQuery())
+  const loading = !data || !plans.ready
+  const slow = useSlow(loading)
   const rosterUnits = usePlannedUnits(plans.rosterId, synced)
   // Until the player picks, the planner opens where the roster was last planned, while that pairing still exists.
   const last = plans.ready && data ? plans.last() : null
@@ -104,7 +106,8 @@ export function PlanDeploymentDialog({
   let narrow = false
   // The lists start under the header's own rule rather than drawing a second one; cards and the board keep the padding.
   let flush = true
-  if (!data || !plans.ready)
+  if (loading) {
+    narrow = true
     body = (
       <PageState
         className="min-h-64"
@@ -115,7 +118,7 @@ export function PlanDeploymentDialog({
         icon={MapPinned}
       />
     )
-  else if (!step.you) {
+  } else if (!step.you) {
     narrow = true
     body = (
       <div className="phone-bleed divide-y divide-edge border-b border-edge">
@@ -154,6 +157,8 @@ export function PlanDeploymentDialog({
   } else if (!layout) {
     title = `${nameOf(step.you)} vs ${nameOf(step.opponent)}`
     description = mission ? `${mission.name} · choose a terrain layout.` : 'Choose a terrain layout.'
+    // A plan it reopens on takes the board's size while its layout loads.
+    fill = Boolean(step.layoutId) && terrain.isPending
     body = terrain.isPending ? (
       <PageState
         className="min-h-64"
@@ -225,6 +230,8 @@ export function PlanDeploymentDialog({
     )
   }
 
+  // Its first step's size isn't known until then, and a dialog that opened at another would jump to it.
+  if (loading && !slow) return null
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
       <DialogContent size={narrow ? 'md' : 'lg'} fill={fill}>
@@ -239,10 +246,21 @@ export function PlanDeploymentDialog({
             <DialogDescription>{description}</DialogDescription>
           </div>
         </DialogHeader>
-        {fill ? body : <DialogBody className={layout || !flush ? undefined : 'pt-0'}>{body}</DialogBody>}
+        {fill && layout ? body : <DialogBody className={layout || !flush ? undefined : 'pt-0'}>{body}</DialogBody>}
       </DialogContent>
     </Dialog>
   )
+}
+
+/** Whether something has been loading long enough that the player should see it is. */
+function useSlow(loading: boolean) {
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    if (!loading) return
+    const timer = setTimeout(() => setSlow(true), 500)
+    return () => clearTimeout(timer)
+  }, [loading])
+  return slow
 }
 
 /** Opens with the roster's newest saved plan, showing placements only while the board draws the battlefield they were placed on. */
