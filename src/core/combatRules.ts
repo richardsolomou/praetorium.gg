@@ -1315,8 +1315,8 @@ function zeroDamageOf(rules: readonly ActiveCombatRule[], member: number): NonNu
       if (!zeroDamage) return []
       const limits = [zeroDamage.when, zeroDamage.per, modelKeywords, excludedModelKeywords, carries]
       const use = JSON.stringify([activeKey(rule), ...limits, ...(bearerOnly ? [member, rule.source] : [])])
-      // Wargear gives each model holding it a use of its own.
-      return [{ use, ...zeroDamage, ...(bearerOnly && rule.heldBy ? { perModel: true as const } : {}) }]
+      // VS Data marks a rule of "this model" so wherever the unit can hold other models, and each of its bearers has a use of its own.
+      return [{ use, ...zeroDamage, ...(bearerOnly ? { perModel: true as const } : {}) }]
     }),
   )
   return uniqueBy(uses, ({ use }) => use)

@@ -506,8 +506,8 @@ describe('a leader’s bearer-only effect', () => {
       effects: [{ role: 'defender' as const, phases: ['ranged' as const], zeroDamage, ...own }],
     })
     const { groups } = combatUnitTarget(attached([ward('Shared', {}), ward('Personal', { bearerOnly: true })]), 'ranged').target!
-    const [squad, leader] = groups.map((group) => group.zeroDamage!.map(({ use }) => use))
-    expect(leader).toEqual([...squad!, expect.stringContaining('Personal')])
+    const [squad, leader] = groups.map((group) => group.zeroDamage)
+    expect(leader).toEqual([...squad!, { ...zeroDamage, use: expect.stringContaining('Personal'), perModel: true }])
   })
 })
 

@@ -920,6 +920,16 @@ describe('attacks changed to Damage 0', () => {
     expect(calculateCombat(scenario('allocated')).meanDamage).toBe(0)
   })
 
+  it('leave out the uncapped means of a lone model, whose use the models imagined beside it may not share', () => {
+    const facing = (models: number) =>
+      calculateCombat(
+        input({ group: { models, wounds: 1, ...zeroing('failed-save') }, weapon: { torrent: true, strength: 8, attacks: flat(4) } }),
+      )
+    expect(facing(1).uncappedKills).toBeUndefined()
+    // A unit of several shares its one use however many models it has: four attacks wound 10/3 times, and at least once all but 1/6⁴ of the time.
+    expect(facing(2).uncappedKills).toBeCloseTo(10 / 3 - (1 - 1 / 6 ** 4))
+  })
+
   it('leave mortal wounds alone', () => {
     const outcomes = [{ min: 1, max: 6, damage: flat(2) }]
     const scenario = input({ group: zeroing('allocated'), mortalWounds: [{ timing: 'before', rolls: 1, outcomes }] })

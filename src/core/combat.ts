@@ -1671,6 +1671,13 @@ function uncappedMeans(inputs: readonly CombatInput[], capped: CombatResult, max
   const models = targetModels(inputs[0]!.target)
   const reach = inputs.reduce((total, input) => total + mostKills(input, models), 0)
   if (reach <= models) return { uncappedKills: capped.meanKills, uncappedDamage: capped.meanDamage }
+  // Nothing says whether a lone model's change of an attack's Damage to 0 is its own or its unit's, and the models imagined beside it would
+  // each have one of their own in the first case.
+  const zeroes = (input: CombatInput) => {
+    const { allocated, saved } = zeroDamageUses(input)
+    return allocated > 0 || saved.length > 0
+  }
+  if (models === 1 && inputs.some(zeroes)) return undefined
   const extended = Math.min(MAX_COMBAT_MODELS, reach)
   const inflated = inputs.map((input) => ({
     ...input,
