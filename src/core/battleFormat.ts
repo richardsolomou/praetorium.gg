@@ -445,7 +445,7 @@ export function rosterBattleFormat(state: TableArmies & { settings: BattleSettin
   return pointsBudgetsAgree(state) ? { limit: size.limit, problem: null } : { limit: null, problem: 'budget-mismatch' }
 }
 
-const pointsBudgetsAgree = (state: TableArmies): boolean => new Set(sideAllowances(state)).size <= 1
+export const pointsBudgetsAgree = (state: TableArmies): boolean => new Set(sideAllowances(state)).size <= 1
 
 /** Null when it is the battle size's own total; else the budget both lists agree on, or the bigger list's. */
 export function battlePointsBudget(state: TableArmies & { settings: BattleSettings }): number | null {
