@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.375.2 (2026-12-26)
+
+### Patch Changes
+
+- f88441f: [rosters] New Recruit links with a Captain or Lieutenant no longer warn about a combined weapon choice when every weapon was imported.
+
 ## 0.375.1 (2026-12-26)
 
 ### Patch Changes
