@@ -124,6 +124,8 @@ const headerLayout = (page: Page) =>
     const words = document.createTreeWalker(header.querySelector('[data-slot="roster-setup-bar"]')!, NodeFilter.SHOW_TEXT)
     const facts: { text: string; x: number; y: number }[] = []
     while (words.nextNode()) {
+      // Read has a dot where Edit has an icon.
+      if (words.currentNode.textContent === '·') continue
       const range = document.createRange()
       range.selectNodeContents(words.currentNode)
       const { x, y } = range.getBoundingClientRect()

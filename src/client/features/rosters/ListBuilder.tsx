@@ -846,8 +846,10 @@ function PointsListBuilder({
       />
     ) : null
   const hasUnits = positioned.length > 0
+  // An older battle's copy holds its units without the picks they were built from.
+  const showsUnits = frozen ? frozen.units.length > 0 : hasUnits
   const listBar =
-    hasUnits || (variantMenu && variants.length > 1) ? (
+    showsUnits || (variantMenu && variants.length > 1) ? (
       <RosterListBar
         units={fieldedUnitCount}
         models={
@@ -860,8 +862,9 @@ function PointsListBuilder({
         onStats={frozen ? undefined : () => setOverview('stats')}
         statsDisabled={!hasUnits || pricePending || priceLoading}
         variantMenu={variantMenu}
+        layout={layout}
         display={
-          hasUnits ? (
+          showsUnits ? (
             <RosterDisplayMenu
               layout={layout}
               compactLoadout={compactLoadout}
@@ -908,7 +911,11 @@ function PointsListBuilder({
           disposition={frozen ? disposition : priced?.disposition}
           dispositions={frozen ? undefined : priced?.dispositions}
           setupBar={
-            frozen || !editable ? undefined : building ? setupBar : faction ? <RosterReadBar setup={setup} faction={faction} /> : undefined
+            frozen || !editable ? undefined : building ? (
+              setupBar
+            ) : faction ? (
+              <RosterReadBar setup={{ ...setup, name: listName }} faction={faction} />
+            ) : undefined
           }
           setupSwipes
           actions={

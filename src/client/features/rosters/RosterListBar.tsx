@@ -3,6 +3,7 @@ import { posthog } from 'posthog-js'
 import { createContext, type ReactNode, useContext } from 'react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { cn } from '@/lib/utils'
 import { DropdownMenuCheckboxItem, MenuSection } from '../../components/Menu'
 import { countLabel } from '../../text'
 import type { ShelfArrangement } from './builder/shelves'
@@ -21,6 +22,7 @@ export function RosterListBar({
   statsDisabled,
   variantMenu,
   display,
+  layout,
 }: {
   units: number
   /** Absent until the list is priced. */
@@ -31,6 +33,7 @@ export function RosterListBar({
   /** Drawn here only on a phone, where the header has no room for it beside the roster's name. */
   variantMenu: ReactNode
   display: ReactNode
+  layout: RosterLayout
 }) {
   const counts = (
     <>
@@ -44,7 +47,11 @@ export function RosterListBar({
     </>
   )
   return (
-    <div data-slot="roster-list-bar" className="flex min-h-11 flex-wrap items-center gap-x-1 text-xs text-dim">
+    <div
+      data-slot="roster-list-bar"
+      // A shelf of cards starts with room of its own, which the bar sits partly in; a list's shelf has none.
+      className={cn('flex min-h-9 flex-wrap items-center gap-x-1 text-xs text-dim', layout === 'cards' && '-mb-2')}
+    >
       {onStats ? (
         <button
           type="button"

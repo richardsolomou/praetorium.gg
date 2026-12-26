@@ -106,7 +106,8 @@ export function RosterHeader({
   })
 
   return (
-    <header className={ROSTER_MASTHEAD}>
+    // The swiped line keeps a full tap's height, which already leaves room above and below it on a phone.
+    <header className={cn(ROSTER_MASTHEAD, setupBar && setupSwipes && 'max-sm:pb-1')}>
       {/* The actions sit beside the name at every width, and the facts take the next line. */}
       <div className="flex min-w-0 flex-wrap items-center gap-x-2">
         {/* A placeholder neither prints nor reads as a title, so only a field somebody can fill holds one. */}
@@ -131,7 +132,7 @@ export function RosterHeader({
         ) : null}
 
         {faction || factionLoading || limit !== undefined ? (
-          <div className="mt-1 flex min-w-0 basis-full items-center gap-2 text-xs text-dim">
+          <div className={cn('mt-1 flex min-w-0 basis-full items-center gap-2 text-xs text-dim', setupBar && setupSwipes && 'max-sm:mt-0')}>
             <span
               ref={metaRef}
               style={metaStyle}
@@ -359,7 +360,7 @@ export function RosterOutline({
 }) {
   return (
     <RosterShell busy>
-      <header className={ROSTER_MASTHEAD}>
+      <header className={cn(ROSTER_MASTHEAD, editable && 'max-sm:pb-1')}>
         <div className="flex items-center justify-between gap-2">
           <output className={`${ROSTER_NAME} flex min-w-0 items-center gap-2 text-dim max-[360px]:text-lg`}>
             <LoaderCircle className="size-4 shrink-0 animate-spin" aria-hidden />
@@ -374,7 +375,7 @@ export function RosterOutline({
         </div>
         <div
           aria-hidden
-          className={cn('mt-1 flex min-w-0 items-center gap-2 overflow-hidden', editable ? 'min-h-9 sm:min-h-7' : 'min-h-5')}
+          className={cn('mt-1 flex min-w-0 items-center gap-2 overflow-hidden', editable ? 'min-h-9 max-sm:mt-0 sm:min-h-7' : 'min-h-5')}
         >
           <Skeleton className="size-5 shrink-0" />
           <TextPlaceholder className="w-12 shrink-0 text-xs" />
@@ -409,7 +410,7 @@ export function RosterOutline({
           </div>
         ) : null}
         <RosterUnits>
-          <div aria-hidden className="flex h-11 items-center">
+          <div aria-hidden className={cn('flex h-9 items-center', layout === 'cards' && '-mb-2')}>
             <TextPlaceholder className="w-28 text-xs" />
           </div>
           <RosterUnitSkeleton rows={[0, 1, 2, 3]} layout={layout} />

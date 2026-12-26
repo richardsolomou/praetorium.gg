@@ -60,6 +60,7 @@ type DismissDetails = { cancel: () => void; allowPropagation: () => void }
 const UNDO_TOAST = 'roster-setup-undo'
 const PART =
   'flex min-h-9 min-w-0 items-center gap-1.5 rounded-md px-1.5 text-left text-xs text-bone outline-none hover:bg-raised focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset aria-expanded:bg-raised sm:min-h-7'
+const CHOOSE_DETACHMENTS = 'Choose detachments'
 /** One line that a phone swipes and a wider screen wraps. */
 const BAR = 'flex items-center gap-x-1 text-xs text-dim max-sm:shrink-0 max-sm:*:shrink-0 sm:-ml-1.5 sm:min-w-0 sm:flex-wrap'
 const CHOICE = 'flex min-h-11 min-w-0 flex-1 items-center gap-3 bleed-px-1.5 py-1.5 text-left hover:bg-raised disabled:opacity-60'
@@ -219,7 +220,7 @@ export function RosterSetupBar({
         {...opener('detachments')}
         label="Detachments"
         value={
-          selected.map((detachment) => detachment.name).join(' + ') || (faction.withoutDetachments ? 'No detachment' : 'Choose detachments')
+          selected.map((detachment) => detachment.name).join(' + ') || (faction.withoutDetachments ? 'No detachment' : CHOOSE_DETACHMENTS)
         }
         onboarding="setup-detachments"
         className={cn(!setup.detachmentIds.length && !faction.withoutDetachments && 'font-semibold text-parchment')}
@@ -352,8 +353,8 @@ export function RosterSetupBar({
 }
 
 /**
- * The same facts while reading, as links to their rules. Each takes the box its picker has in Edit, chevron included, so
- * switching modes moves nothing.
+ * The same facts while reading, as links to their rules. Each takes the box its picker has in Edit, with a dot where the
+ * chevron was, so switching modes moves nothing.
  */
 export function RosterReadBar({ setup, faction }: { setup: RosterSetup; faction: RosterSetupFaction }) {
   const { selected } = detachmentChoice(faction, setup)
@@ -390,7 +391,17 @@ export function RosterReadBar({ setup, faction }: { setup: RosterSetup; faction:
               )}
             </span>
           ))}
-          {selected.length ? null : <span className="text-dim">No detachment</span>}
+          {selected.length ? null : faction.withoutDetachments ? (
+            <span className="text-dim">No detachment</span>
+          ) : (
+            // As wide as the prompt Edit has here, so what follows stays put.
+            <span className="grid text-dim *:[grid-area:1/1]">
+              <span className="invisible font-semibold" aria-hidden>
+                {CHOOSE_DETACHMENTS}
+              </span>
+              <span>No detachment</span>
+            </span>
+          )}
         </span>
       </ReadPart>
       {choosesDisposition ? (
@@ -404,17 +415,21 @@ export function RosterReadBar({ setup, faction }: { setup: RosterSetup; faction:
       ) : chosenDisposition ? (
         <OnlyDisposition disposition={chosenDisposition} />
       ) : null}
-      <ReadPart>
+      <ReadPart last>
         <span className="min-w-0 text-dim">{listSizeLabel(setup)}</span>
       </ReadPart>
     </div>
   )
 }
 
-const ReadPart = ({ children }: { children: ReactNode }) => (
+const ReadPart = ({ last = false, children }: { last?: boolean; children: ReactNode }) => (
   <span className={cn(PART, 'hover:bg-transparent')}>
     {children}
-    <span className="size-3.5 shrink-0 print:hidden" aria-hidden />
+    {last ? null : (
+      <span className="grid size-3.5 shrink-0 place-items-center text-faint" aria-hidden>
+        ·
+      </span>
+    )}
   </span>
 )
 
