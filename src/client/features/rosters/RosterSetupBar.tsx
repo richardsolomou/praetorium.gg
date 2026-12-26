@@ -425,11 +425,10 @@ export function RosterReadBar({ setup, faction }: { setup: RosterSetup; faction:
 const ReadPart = ({ last = false, children }: { last?: boolean; children: ReactNode }) => (
   <span className={cn(PART, 'hover:bg-transparent')}>
     {children}
-    {last ? null : (
-      <span className="grid size-3.5 shrink-0 place-items-center text-faint" aria-hidden>
-        ·
-      </span>
-    )}
+    {/* The last keeps the room without the dot, so it wraps where Edit's does. */}
+    <span className="grid size-3.5 shrink-0 place-items-center text-faint" aria-hidden>
+      {last ? null : '·'}
+    </span>
   </span>
 )
 
