@@ -1,4 +1,4 @@
-import { ChevronRight, FoldVertical, Group, List, SlidersHorizontal } from 'lucide-react'
+import { FoldVertical, Group, List, SlidersHorizontal } from 'lucide-react'
 import { posthog } from 'posthog-js'
 import { createContext, type ReactNode, useContext } from 'react'
 import { Button } from '@/components/ui/button'
@@ -18,8 +18,6 @@ export const ListBarSlot = () => useContext(ListBar)
 export function RosterListBar({
   units,
   models,
-  onStats,
-  statsDisabled,
   variantMenu,
   display,
   layout,
@@ -27,49 +25,26 @@ export function RosterListBar({
   units: number
   /** Absent until the list is priced. */
   models?: number
-  /** Absent on a list a battle or tournament froze, as the stats read the current data. */
-  onStats?: () => void
-  statsDisabled?: boolean
   /** Drawn here only on a phone, where the header has no room for it beside the roster's name. */
   variantMenu: ReactNode
   display: ReactNode
   layout: RosterLayout
 }) {
-  const counts = (
-    <>
-      <span>{countLabel(units, 'unit')}</span>
-      {models === undefined ? null : (
-        <>
-          <span aria-hidden>·</span>
-          <span>{countLabel(models, 'model')}</span>
-        </>
-      )}
-    </>
-  )
   return (
     <div
       data-slot="roster-list-bar"
       // A shelf of cards starts with room of its own, which the bar sits partly in; a list's shelf has none.
       className={cn('flex min-h-9 flex-wrap items-center gap-x-1 text-xs text-dim', layout === 'cards' && '-mb-2')}
     >
-      {onStats ? (
-        <button
-          type="button"
-          title="List stats"
-          disabled={statsDisabled}
-          onClick={() => {
-            posthog.capture('roster_stats_opened')
-            onStats()
-          }}
-          className="-ml-1.5 flex min-h-9 items-center gap-1.5 rounded-md px-1.5 outline-none hover:bg-raised hover:text-bone focus-visible:ring-2 focus-visible:ring-primary"
-        >
-          {counts}
-          <span className="sr-only">List stats</span>
-          <ChevronRight className="size-3.5 text-faint print:hidden" aria-hidden />
-        </button>
-      ) : (
-        <span className="flex items-center gap-1.5">{counts}</span>
-      )}
+      <span className="flex items-center gap-1.5">
+        <span>{countLabel(units, 'unit')}</span>
+        {models === undefined ? null : (
+          <>
+            <span aria-hidden>·</span>
+            <span>{countLabel(models, 'model')}</span>
+          </>
+        )}
+      </span>
       <span className="ml-auto flex items-center gap-1" data-print-hide>
         <span className="contents sm:hidden">{variantMenu}</span>
         {display}

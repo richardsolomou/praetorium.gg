@@ -2,6 +2,7 @@ import {
   Archive,
   ArchiveRestore,
   Calculator,
+  ChartNoAxesColumn,
   Copy,
   Download,
   EllipsisVertical,
@@ -57,6 +58,7 @@ export function RosterActionsMenu({
   onTestTargets,
   onPlanDeployment,
   onPhaseSheet,
+  onStats,
   onReadOnlyMode,
 }: {
   /** A fixed force, as a Combat Patrol, whose units have no Edit and Read modes. */
@@ -87,6 +89,7 @@ export function RosterActionsMenu({
   onTestTargets: () => void
   onPlanDeployment: () => void
   onPhaseSheet: () => void
+  onStats: () => void
   onReadOnlyMode: (next: boolean) => void
 }) {
   const battle = useNewBattle()
@@ -131,11 +134,16 @@ export function RosterActionsMenu({
       <MapPinned /> Plan deployment
     </DropdownMenuItem>
   ) : null
-  // Reads the current data, so a list a battle or tournament froze has none.
-  const phaseItem = !frozen ? (
-    <DropdownMenuItem disabled={!hasUnits || pricing} onClick={chosen('roster_phase_sheet_opened', onPhaseSheet)}>
-      <ListOrdered /> Phase sheet
-    </DropdownMenuItem>
+  // Both read the current data, so a list a battle or tournament froze offers neither.
+  const readItems = !frozen ? (
+    <>
+      <DropdownMenuItem disabled={!hasUnits || pricing} onClick={chosen('roster_phase_sheet_opened', onPhaseSheet)}>
+        <ListOrdered /> Phase sheet
+      </DropdownMenuItem>
+      <DropdownMenuItem disabled={!hasUnits || pricing} onClick={chosen('roster_stats_opened', onStats)}>
+        <ChartNoAxesColumn /> List stats
+      </DropdownMenuItem>
+    </>
   ) : null
 
   const canTrack = ownsSaved || guest
@@ -155,7 +163,7 @@ export function RosterActionsMenu({
         ) : null}
         {testTargets}
         {planItem}
-        {phaseItem}
+        {readItems}
       </MenuSection>
     ) : null
 

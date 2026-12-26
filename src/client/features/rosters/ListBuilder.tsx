@@ -859,8 +859,6 @@ function PointsListBuilder({
               ? units.reduce((count, unit) => count + unit.size.models, 0)
               : undefined
         }
-        onStats={frozen ? undefined : () => setOverview('stats')}
-        statsDisabled={!hasUnits || pricePending || priceLoading}
         variantMenu={variantMenu}
         layout={layout}
         display={
@@ -951,6 +949,7 @@ function PointsListBuilder({
                 onTestTargets={() => openCombat(0, true)}
                 onPlanDeployment={() => setPlanning(true)}
                 onPhaseSheet={() => setOverview('phases')}
+                onStats={() => setOverview('stats')}
                 onReadOnlyMode={setReadOnlyMode}
               />
             </>

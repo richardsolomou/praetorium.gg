@@ -142,6 +142,7 @@ export function PatrolRoster({
             onTestTargets={noop}
             onPlanDeployment={noop}
             onPhaseSheet={noop}
+            onStats={noop}
             onReadOnlyMode={noop}
           />
         }
