@@ -20,6 +20,14 @@ export const STORIES_MAX = 24
 /** Newest first. CONTRIBUTING.md says what earns a story. */
 export const STORIES: readonly Story[] = [
   {
+    slug: 'plan-reserves',
+    date: '2026-12-26',
+    area: 'rosters',
+    title: 'Plan your reserves before the game',
+    summary: 'Choose which units start embarked or in reserves, then place them all at once at the table.',
+    doc: { slug: 'set-up-a-unit', section: 'plan-reserves-and-embarked-units' },
+  },
+  {
     slug: 'combat-patrol',
     date: '2026-12-25',
     area: 'rosters',

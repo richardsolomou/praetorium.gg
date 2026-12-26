@@ -1,6 +1,7 @@
 {
   "combat-patrol": [988, 892],
   "damage-breakdown": [928, 704],
+  "plan-reserves": [1040, 1120],
   "start-a-battle": [1040, 736],
   "tournament-lists": [988, 470]
 }
