@@ -1,5 +1,13 @@
 # praetorium
 
+## 0.383.2 (2026-12-26)
+
+### Patch Changes
+
+- 1f15110: [rosters] Plan deployment opens at the right size instead of shrinking as it loads.
+- 09bed23: [rosters] The dots between a roster's faction, detachment and size sit level with the words in Read mode.
+- 1f15110: [rosters] Plan reserves shows units under the transport they start in, so a Rhino in reserves shows who is inside.
+
 ## 0.383.1 (2026-12-26)
 
 ### Patch Changes
