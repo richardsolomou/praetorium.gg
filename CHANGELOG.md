@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.381.0 (2026-12-26)
+
+### Minor Changes
+
+- c279d72: [app] What's new now goes back to October, with pictures of the biggest additions since then.
+
 ## 0.380.0 (2026-12-26)
 
 ### Minor Changes
