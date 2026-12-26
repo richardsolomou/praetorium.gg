@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.375.1 (2026-12-26)
+
+### Patch Changes
+
+- 8a3e63f: [assistant] When an assistant sends a roster to check or compare with one field wrong, the refusal now names that field and what it expects, so it can fix the roster in one try.
+
 ## 0.375.0 (2026-12-26)
 
 ### Minor Changes
