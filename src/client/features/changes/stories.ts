@@ -13,6 +13,8 @@ export type Story = {
   summary: string
   /** The section of the docs that explains it. */
   doc: { slug: ProductDoc['slug']; section: string }
+  /** Written long after the feature shipped, so it is on the page without being announced as new. */
+  addedLater?: true
 }
 
 /** Remove the oldest story and its screenshot to add one past this, so the page never grows back into a log. */
@@ -59,5 +61,95 @@ export const STORIES: readonly Story[] = [
     title: 'See where the damage goes',
     summary: 'Follow each weapon from attacks to damage.',
     doc: { slug: 'read-the-results', section: 'see-where-each-weapon-s-attacks-stop' },
+  },
+  {
+    slug: 'customise-units',
+    date: '2026-12-23',
+    area: 'rosters',
+    title: 'Customise units for narrative games',
+    summary: 'Change any figure on the datasheet, and add or take away abilities.',
+    doc: { slug: 'set-up-a-unit', section: 'customise-a-unit' },
+    addedLater: true,
+  },
+  {
+    slug: 'plan-deployment',
+    date: '2026-12-15',
+    area: 'rosters',
+    title: "Plan your deployment on the mission's terrain",
+    summary: 'Place your units on the board before the game, and save the plan.',
+    doc: { slug: 'set-up-the-table', section: 'plan-a-deployment' },
+    addedLater: true,
+  },
+  {
+    slug: 'threats',
+    date: '2026-11-14',
+    area: 'battles',
+    title: 'See how far each enemy unit can reach',
+    summary: 'Move plus longest range, for every unit your opponent has left.',
+    doc: { slug: 'play-the-game', section: 'threats' },
+    addedLater: true,
+  },
+  {
+    slug: 'stream-overlay',
+    date: '2026-11-14',
+    area: 'battles',
+    title: 'Show the score on your stream',
+    summary: 'A live overlay with both scores, for your streaming software.',
+    doc: { slug: 'after-the-game', section: 'show-the-score-on-a-stream' },
+    addedLater: true,
+  },
+  {
+    slug: 'achievements',
+    date: '2026-10-29',
+    area: 'app',
+    title: 'Earn medals on your profile',
+    summary: 'For battles, lists, painted models and time with your group.',
+    doc: { slug: 'after-the-game', section: 'achievements' },
+    addedLater: true,
+  },
+  {
+    slug: 'import-battles',
+    date: '2026-10-29',
+    area: 'battles',
+    title: 'Import your games from other apps',
+    summary: 'Bring in finished games from BattleBase or Best Coast Pairings.',
+    doc: { slug: 'import-battles', section: 'import-your-games' },
+    addedLater: true,
+  },
+  {
+    slug: 'leagues',
+    date: '2026-10-27',
+    area: 'events',
+    title: 'Run a league in your group',
+    summary: 'Everyone plays everyone once, with a table that follows the results.',
+    doc: { slug: 'groups', section: 'leagues' },
+    addedLater: true,
+  },
+  {
+    slug: 'swiss-tournaments',
+    date: '2026-10-25',
+    area: 'events',
+    title: 'Run a Swiss tournament',
+    summary: 'Players on the same score meet each round, and the standings follow.',
+    doc: { slug: 'run-a-tournament', section: 'swiss-rounds' },
+    addedLater: true,
+  },
+  {
+    slug: 'compare-rosters',
+    date: '2026-10-12',
+    area: 'simulator',
+    title: 'Test a whole roster against another',
+    summary: 'See how every unit does against every target, in one table.',
+    doc: { slug: 'compare-rosters', section: 'read-the-table' },
+    addedLater: true,
+  },
+  {
+    slug: 'collection',
+    date: '2026-10-11',
+    area: 'app',
+    title: 'Keep track of your models',
+    summary: 'Count what you own, what is built and what is painted.',
+    doc: { slug: 'copy-and-share', section: 'your-collection' },
+    addedLater: true,
   },
 ]

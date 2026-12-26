@@ -2,6 +2,7 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { chromium, expect, type Locator, type Page } from '@playwright/test'
 import { SCREENSHOT_SCALE, screenshotSizesJson } from '../src/client/features/docs/screenshotSizes'
 import { isEntryPoint } from './lib/entryPoint'
+import { PREVIEW_EMAIL, PREVIEW_PASSWORD } from './seedPreview'
 
 const DIRECTORY = 'src/client/features/changes/screenshots'
 
@@ -11,6 +12,15 @@ const press = (button: Locator, arrived: () => Promise<unknown>) =>
     await button.click({ timeout: 5_000 })
     await arrived()
   }).toPass({ timeout: 60_000 })
+
+/** The seeded player, whose groups, tournaments and battles name only sample players. */
+async function signIn(page: Page, origin: string) {
+  const data = { email: PREVIEW_EMAIL, password: PREVIEW_PASSWORD }
+  const signedIn = await page.request.post(`${origin}/api/auth/sign-in/email`, { data, headers: { origin } })
+  if (!signedIn.ok()) throw new Error(`Signing in failed with HTTP ${signedIn.status()}; run the preview seed first`)
+}
+
+const SEEDED_ROSTER = '/rosters/preview-necrons-cursed-skyshroud'
 
 /** Each story's one part of a screen, by slug. Keep a step only while its screen looks as the story says. */
 const STORY_FRAMES: Record<string, (page: Page, origin: string) => Promise<Locator>> = {
@@ -82,6 +92,110 @@ const STORY_FRAMES: Record<string, (page: Page, origin: string) => Promise<Locat
     const weapons = page.getByRole('region', { name: 'Shooting by weapon', exact: true })
     await press(breakdown, () => weapons.waitFor({ timeout: 5_000 }))
     return weapons
+  },
+  'customise-units': async (page, origin) => {
+    await signIn(page, origin)
+    await page.goto(`${origin}${SEEDED_ROSTER}`)
+    const pane = page.getByRole('complementary', { name: 'Loadout', exact: true })
+    await press(page.getByRole('button', { name: 'Unit actions for Skorpekh Lord', exact: true }), async () => {
+      await page.getByRole('menuitem', { name: 'Customise unit', exact: true }).click({ timeout: 5_000 })
+      await pane.getByRole('button', { name: 'Done', exact: true }).waitFor({ timeout: 5_000 })
+    })
+    // It fills a phone's screen, so this one ends after the first weapons.
+    await page.setViewportSize({ width: 520, height: 700 })
+    return pane
+  },
+  'plan-deployment': async (page, origin) => {
+    await signIn(page, origin)
+    await page.goto(`${origin}${SEEDED_ROSTER}`)
+    const dialog = page.getByRole('dialog')
+    await press(page.getByRole('button', { name: 'Roster actions', exact: true }), async () => {
+      await page.getByRole('menuitem', { name: 'Plan deployment', exact: true }).click({ timeout: 5_000 })
+      await dialog.waitFor({ timeout: 5_000 })
+    })
+    await dialog.getByRole('button', { name: /^vs Take and Hold/ }).click()
+    await dialog.getByRole('button', { name: /^Plan on terrain layout A/ }).click()
+    await dialog.getByRole('button', { name: 'Place all', exact: true }).click()
+    return dialog
+      .locator('svg[viewBox]')
+      .filter({ has: page.locator('pattern, g') })
+      .first()
+  },
+  threats: async (page, origin) => {
+    await signIn(page, origin)
+    await page.goto(`${origin}/tournaments/preview-tournament-swiss`)
+    const minimize = page.getByRole('button', { name: 'Minimize dialog', exact: true })
+    await press(page.getByText('Resume battle', { exact: true }).first(), () => minimize.waitFor({ timeout: 15_000 }))
+    await minimize.click()
+    await page
+      .getByRole('tab', { name: 'Opponent' })
+      .or(page.getByRole('button', { name: 'Opponent', exact: true }))
+      .first()
+      .click()
+    await page.getByRole('button', { name: /^Threats from/ }).click()
+    return page.locator('[data-army-threats] table')
+  },
+  'stream-overlay': async (page, origin) => {
+    await page.goto(`${origin}/battles/preview-public-live/overlay`)
+    // It has no background of its own, for a stream to show through.
+    await page.locator('body').evaluate((body) => (body.style.background = 'var(--color-void)'))
+    return page.locator('main')
+  },
+  achievements: async (page, origin) => {
+    await signIn(page, origin)
+    const session = (await (await page.request.get(`${origin}/api/auth/get-session`)).json()) as { user: { id: string } }
+    await page.goto(`${origin}/users/${session.user.id}?tab=achievements`)
+    // Tall enough for every badge, so neither the header nor the tab bar covers one.
+    await page.setViewportSize({ width: 520, height: 3000 })
+    const badges = page
+      .locator('ul')
+      .filter({ has: page.locator('[data-achievement]') })
+      .last()
+    await badges.waitFor()
+    await badges.evaluate((list) => Object.assign((list as HTMLElement).style, { maxHeight: '480px', overflow: 'hidden' }))
+    return badges
+  },
+  'import-battles': async (page, origin) => {
+    await signIn(page, origin)
+    await page.goto(`${origin}/battles`)
+    const dialog = page.getByRole('dialog', { name: 'Import battles', exact: true })
+    await press(page.getByRole('button', { name: 'Import battles', exact: true }).first(), () => dialog.waitFor({ timeout: 5_000 }))
+    return dialog.getByRole('group', { name: 'Where did you play?', exact: true })
+  },
+  leagues: async (page, origin) => {
+    await signIn(page, origin)
+    await page.goto(`${origin}/groups/preview-group?tab=league`)
+    return page
+      .locator('section')
+      .filter({ has: page.getByRole('heading', { name: 'League table', exact: true }) })
+      .last()
+  },
+  'swiss-tournaments': async (page, origin) => {
+    await signIn(page, origin)
+    await page.goto(`${origin}/tournaments/preview-tournament-swiss`)
+    return page.getByText('Round 2', { exact: true }).last().locator('xpath=ancestor::*[.//text()="Bye"][1]')
+  },
+  collection: async (page, origin) => {
+    await signIn(page, origin)
+    await page.goto(`${origin}/collection`)
+    const army = page.getByRole('region', { name: 'Astra Militarum', exact: true })
+    for (const count of ['built Cadian Castellan', 'painted Cadian Castellan', 'built Lord Solar Leontus']) {
+      const all = army.getByRole('button', { name: `Max ${count} models`, exact: true })
+      await expect(async () => {
+        if (await all.isEnabled()) await all.click({ timeout: 5_000 })
+        await expect(all).toBeDisabled({ timeout: 2_000 })
+      }).toPass({ timeout: 60_000 })
+    }
+    return army
+  },
+  'compare-rosters': async (page, origin) => {
+    await signIn(page, origin)
+    await page.goto(`${origin}/tournaments/preview-tournament-swiss`)
+    const table = page.getByRole('region', { name: 'All unit matchups', exact: true })
+    await press(page.getByRole('button', { name: 'Simulate against AshenOrk', exact: true }), () => table.waitFor({ timeout: 15_000 }))
+    await page.getByText(/matchups · Complete$/).waitFor()
+    await page.setViewportSize({ width: 520, height: 800 })
+    return table
   },
 }
 
