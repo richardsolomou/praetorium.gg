@@ -47,7 +47,7 @@ ListForge's **Simple Text** leaves out your wargear, so pick another of its text
 
 Put each unit on its own line, with its models in brackets, under a battle size line:
 
-```
+```text
 Strike Force – 2000 Points
 
 CHARACTERS

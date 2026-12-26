@@ -2,10 +2,10 @@ Points and datasheets change often. Your lists, games and links are safe.
 
 ## Your rosters
 
-- An update never deletes a roster, removes a unit or swaps one for another.
+- An update never deletes a roster, removes a unit, or swaps one unit or option for another.
 - Renamed units and options move to their new name.
 - Something that left the game stays in your roster, marked, until you replace it.
-- **Reselect this unit's options** means Praetorium couldn't carry its options over. It keeps its points until you pick again.
+- **Reselect this unit's options** means Praetorium couldn't carry its options over. It keeps its points, models and wargear until you pick again.
 - Every roster uses the [latest rules](/docs/change-setup#rules-versions).
 
 You're told when an update changes your points or makes a list no longer legal.
@@ -29,7 +29,7 @@ Community sources, listed on [Sources](/sources). If one goes away, Praetorium m
 
 ## AI assistants
 
-Tools your assistant uses aren't removed without notice in [What's new](/whats-new).
+Tools your assistant uses, and their options, aren't removed without notice in [What's new](/whats-new).
 
 ## Keeping up
 

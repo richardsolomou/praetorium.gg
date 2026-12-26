@@ -1,4 +1,4 @@
-- **To another Praetorium player:** send an exchange code. It keeps everything but your notes.
+- **To another Praetorium player:** send an exchange code. It keeps the list itself, not your notes or who can see it.
 - **To an organizer or another app:** export it as text.
 
 ## Exchange codes and QR links
@@ -8,7 +8,7 @@
 
 ![The Exchange code dialog with its QR code and the code text.](screenshot:import-a-roster-exchange-code 'Copy the code, or scan it')
 
-They get their own copy. Yours doesn't change.
+They get their own copy, open to whoever their **Roster visibility** allows. Yours doesn't change.
 
 ## Exporting a list
 

@@ -12,7 +12,7 @@ An assistant needs your permission to use your rosters, battles or events.
 - **Change:** also create, edit and delete your rosters, change who can see them, create, play and delete battles, join events and seal lists, and send us feedback as you.
 - **Manage:** also run your groups and tournaments, invite players, edit your collection, lend or lock rosters, and import BattleBase games.
 
-It follows the same rules as you do on the site, so it can't see a list that's still sealed.
+It sees only what you can see on the site. Before a reveal, that's your own sealed list and your teammate's.
 
 ## Revoke access
 

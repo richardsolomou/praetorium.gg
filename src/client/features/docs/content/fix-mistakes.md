@@ -16,6 +16,9 @@ You can keep playing offline once you've opened the battle. It syncs when you re
 
 ## End the battle
 
-The battle ends after round five is scored. To stop early, choose **Battle options**, then **Concede battle**.
+The battle ends after round five is scored. To stop early, open **Battle options**:
+
+- **Concede battle:** pick who concedes. Their side loses, whatever the score.
+- **End practice battle:** stops a practice battle at the current score.
 
 Whoever created the battle can delete it. That removes it for everyone, for good.

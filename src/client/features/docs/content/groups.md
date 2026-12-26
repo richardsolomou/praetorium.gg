@@ -38,6 +38,8 @@ Everyone picks a list in secret, then all lists open together.
 
 After the reveal, **Simulate** sets your list against another player's.
 
+Starting a new hidden-list game closes the last one. You can finish its battles under way, but not start more.
+
 ## Leagues
 
 In a league, everyone plays everyone once.
