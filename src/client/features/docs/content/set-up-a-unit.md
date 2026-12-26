@@ -55,6 +55,7 @@ Plan which units start in a transport, in deep strike or in strategic reserves.
 
 1. In the roster's **⋮** menu, choose **Plan reserves**.
 2. Press **Move** beside a unit and pick where it starts. The rest start on the battlefield.
+3. To put a unit in a transport, press **Embark**. It then starts wherever its transport does.
 
 You can also embark a unit from its card.
 

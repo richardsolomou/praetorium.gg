@@ -163,6 +163,8 @@ test('a roster’s plan stays its owner’s, places nobody by itself, and is use
   }
   expect(await opened()).toBe(0)
   await planStart(page, 'Rhino', 'Strategic reserves')
+  // Its passengers go with it, under it.
+  await expect(startGroup(startGroup(dialog, 'Strategic reserves'), 'Embarked in Rhino')).toContainText(SQUAD)
   await waitForRosterSave(page, () => shown.click(), 'startingPlanShown')
   expect(await opened()).toBe(3)
   await expect(reader.locator('[data-unit-carries]')).toHaveCount(0)
@@ -277,8 +279,8 @@ test('embarks wait while a squad’s new size is priced, and unbroken custom nam
   await page.keyboard.press('Escape')
   await chooseRosterAction(page, 'Plan reserves')
   const dialog = page.getByRole('dialog', { name: 'Plan reserves', exact: true })
-  await dialog.getByRole('button', { name: 'Move Hellblaster Squad', exact: true }).click()
-  await expect(page.getByRole('menuitemradio', { name: /^Embarked in W+ · Rhino$/ })).toBeDisabled()
+  await dialog.getByRole('button', { name: 'Embark in transport: Hellblaster Squad', exact: true }).click()
+  await expect(page.getByRole('menuitem', { name: /^Embark Hellblaster Squad in W+ · Rhino$/ })).toBeDisabled()
   await expectNoHorizontalOverflow(page.getByRole('menu'))
   await page.keyboard.press('Escape')
   await expectNoHorizontalOverflow(dialog)

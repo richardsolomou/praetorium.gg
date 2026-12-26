@@ -265,12 +265,27 @@ export async function openRosterShare(page: Page) {
 
 /** The units the Plan reserves dialog shows with a start, by the name its menu gives that start. */
 export const startGroup = (dialog: Locator, start: string) =>
-  dialog.getByRole('region', { name: start.replace(/^Embarked in /, 'In '), exact: true })
+  dialog.getByRole(start.startsWith('Embarked in ') ? 'group' : 'region', { name: start, exact: true })
 
 /** Plans where a unit starts, by the names the Plan reserves dialog gives both, and leaves the dialog open. */
 export async function planStart(page: Page, unit: string, start: string) {
   const dialog = page.getByRole('dialog', { name: 'Plan reserves', exact: true })
   if (!(await dialog.isVisible())) await chooseRosterAction(page, 'Plan reserves')
+  const transport = start.startsWith('Embarked in ') ? start.slice('Embarked in '.length) : null
+  if (transport !== null) {
+    // One press where a single transport can take the unit, and a menu where there is a choice.
+    const only = dialog.getByRole('button', { name: `Embark in ${transport}: ${unit}`, exact: true })
+    const several = dialog.getByRole('button', { name: `Embark in transport: ${unit}`, exact: true })
+    await expect(only.or(several)).toBeVisible()
+    if (await only.isVisible()) await waitForRosterSave(page, () => only.click(), 'startingPlans')
+    else {
+      const choice = page.getByRole('menuitem', { name: `Embark ${unit} in ${transport}`, exact: true })
+      await retryUntilVisible(choice, () => several.click())
+      await waitForRosterSave(page, () => choice.click(), 'startingPlans')
+    }
+    await expect(startGroup(dialog, start).getByRole('button', { name: `Remove ${unit} from ${transport}`, exact: true })).toBeFocused()
+    return dialog
+  }
   const move = { name: `Move ${unit}`, exact: true }
   const choice = page.getByRole('menuitemradio', { name: start, exact: true })
   await retryUntilVisible(choice, () => dialog.getByRole('button', move).click())

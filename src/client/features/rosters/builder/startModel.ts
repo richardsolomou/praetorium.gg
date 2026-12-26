@@ -125,8 +125,17 @@ export type StartRow = {
 /** How full the plan leaves a transport, in the places its rule counts. */
 type Load = { label: string; used: number; capacity: number }
 
-/** The units that share a start; `points` adds up theirs, and `load` is its transport's, null where the capacity is unknown. */
-export type StartGroup = { value: string; formation: UnitFormation; label: string; points: number; load: Load | null; rows: StartRow[] }
+/** A unit standing in a start of its own, with those that start inside it; `load` is null where it carries nobody or its capacity is unknown. */
+export type StartEntry = { row: StartRow; load: Load | null; aboard: StartRow[] }
+
+/** The units that share a start; `points` adds up theirs and their passengers'. */
+export type StartGroup = {
+  formation: Exclude<UnitFormation, 'embarked'>
+  label: string
+  points: number
+  count: number
+  entries: StartEntry[]
+}
 
 const loadOf = (transport: UnitState, passengers: readonly UnitState[]): Load | null => {
   const label = transportAboard(transport, passengers)
@@ -141,22 +150,43 @@ const loadOf = (transport: UnitState, passengers: readonly UnitState[]): Load | 
 
 const RESERVES = ['deep-strike', 'strategic-reserves'] as const
 
-/** Transports first, in the order their own rows come, then reserves, and the battlefield last; a start no unit has is left out. */
+/**
+ * Reserves first and the battlefield last; a start no unit has is left out. A passenger starts wherever its transport does, so it stands
+ * under it. One planned into something that can't carry it from there, such as a unit no longer in the list's transports, stands alone.
+ */
 function startGroups(fielded: readonly UnitState[], rows: readonly StartRow[], loadAboard: (transportKey: string) => Load | null) {
-  const group = (value: string, formation: UnitFormation, label: string, load: Load | null = null): StartGroup[] => {
-    const starting = rows.filter((row) => row.value === value)
-    if (!starting.length) return []
-    return [{ value, formation, label, load, points: starting.reduce((total, row) => total + row.points, 0), rows: starting }]
+  const rideOf = (row: StartRow) => {
+    const start = row.choices.find((choice) => choice.value === row.value)?.start
+    return start?.formation === 'embarked' ? attachedHostKey(fielded, start.transportKey) : undefined
   }
-  const transports = [...new Set([...rows.map((row) => row.unitKey), ...fielded.map((unit) => unit.key)])]
-  return [
-    ...transports.flatMap((key) =>
-      group(valueOf({ formation: 'embarked', transportKey: key }), 'embarked', `In ${transportLabel(fielded, key)}`, loadAboard(key)),
-    ),
-    ...RESERVES.flatMap((formation) => group(formation, formation, RESERVE_LABELS[formation])),
-    ...group('battlefield', 'battlefield', 'Battlefield'),
-  ]
+  const standing = new Set(rows.filter((row) => rideOf(row) === undefined).map((row) => row.unitKey))
+  const carrierOf = (row: StartRow) => {
+    const ride = rideOf(row)
+    return ride !== undefined && standing.has(ride) ? ride : undefined
+  }
+  const entries = rows
+    .filter((row) => carrierOf(row) === undefined)
+    .map((row): StartEntry => {
+      const aboard = rows.filter((other) => carrierOf(other) === row.unitKey)
+      return { row, aboard, load: aboard.length ? loadAboard(row.unitKey) : null }
+    })
+  return [...RESERVES, 'battlefield' as const].flatMap((formation): StartGroup[] => {
+    const starting = entries.filter(({ row }) => (rideOf(row) === undefined ? row.value : 'battlefield') === formation)
+    if (!starting.length) return []
+    const units = starting.flatMap(({ row, aboard }) => [row, ...aboard])
+    return [
+      {
+        formation,
+        label: formation === 'battlefield' ? 'Battlefield' : RESERVE_LABELS[formation],
+        points: units.reduce((total, row) => total + row.points, 0),
+        count: units.length,
+        entries: starting,
+      },
+    ]
+  })
 }
+
+const attachedHostKey = (fielded: readonly UnitState[], key: string) => fielded.find((unit) => unit.key === key)?.attachedTo ?? key
 
 const valueOf = (start: PlannedStart | null | undefined) =>
   start ? (start.formation === 'embarked' ? `embarked:${start.transportKey}` : start.formation) : 'battlefield'
@@ -246,9 +276,12 @@ const roomFirst = (choices: readonly EmbarkChoice[]) =>
 
 /** The dialog's embarks as the cards offer them: a unit aboard one transport is offered no other until it is taken out. */
 export function embarkCards(submitted: readonly SubmittedUnit[], strategicReserveLimit?: number, cardOf?: CardOf) {
+  if (!submitted.some(canTransport)) return new Map<number, EmbarkCard>()
+  return embarkOffers(startRows(submitted, strategicReserveLimit, cardOf))
+}
+
+export function embarkOffers({ rows, loads }: Pick<ReturnType<typeof startRows>, 'rows' | 'loads'>) {
   const cards = new Map<number, EmbarkCard>()
-  if (!submitted.some(canTransport)) return cards
-  const { rows, loads } = startRows(submitted, strategicReserveLimit, cardOf)
   const at = (key: number) => {
     const known = cards.get(key)
     if (known) return known
