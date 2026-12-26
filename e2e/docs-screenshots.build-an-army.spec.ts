@@ -1,5 +1,5 @@
 import { expect, test } from './test'
-import { signUp, renameRoster, addUnit, buildFaction, openSetupPart } from './account'
+import { signUp, renameRoster, addUnit, buildFaction, openSetupPart, retryUntilVisible } from './account'
 import { capture, docsScreenshots } from './docsScreenshots'
 
 docsScreenshots()
@@ -7,7 +7,6 @@ docsScreenshots()
 test('build an army screenshots', async ({ page }) => {
   await signUp(page, 'Docs player')
   await page.goto('/rosters/new')
-  await capture('build-an-army-new', page.locator('main'), page.getByRole('button', { name: 'Build Space Marines', exact: true }))
   await buildFaction(page, 'Space Marines')
   const setup = await openSetupPart(page, 'Detachments')
   const gladius = setup.getByRole('button', { name: 'Select Gladius Task Force', exact: true })
@@ -49,4 +48,17 @@ test('build an army screenshots', async ({ page }) => {
   await expect(loadout).toBeHidden()
   const footer = page.locator('footer').filter({ hasText: 'must be attached to a Bodyguard unit' })
   await capture('build-an-army-validation', footer, footer.locator('ul'))
+})
+
+test('combat patrol screenshot', async ({ page }) => {
+  await page.setViewportSize({ width: 520, height: 1600 })
+  await page.goto('/rosters/new')
+  await retryUntilVisible(page.getByText('1 Combat Patrol', { exact: true }).first(), async () => {
+    await page.getByText('Strike Force', { exact: true }).first().click()
+    await page.getByText('Combat Patrol', { exact: true }).first().click()
+  })
+  await page.getByRole('button', { name: 'Build Necrons', exact: true }).first().click()
+  const units = page.locator('[data-slot="roster-units"] section').filter({ has: page.getByRole('heading', { name: /^Units/ }) })
+  await expect(units).toContainText('Necron Warriors')
+  await capture('combat-patrol-list', units, undefined, { padded: true })
 })

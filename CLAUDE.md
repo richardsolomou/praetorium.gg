@@ -36,7 +36,7 @@ The application is built from RAS recipes. `ras-recipes.json` records each recip
 
 - Add a test only when it guards behavior that could realistically break. CI time is limited: no tests that restate the implementation, can't fail, or duplicate existing coverage.
 - Explain non-obvious code in a comment and the reason for a change in the commit.
-- Explain player-facing behavior in the in-app docs (`src/client/features/docs/content`).
+- Keep the in-app docs (`src/client/features/docs/content`) true when player-facing behavior changes, and as short as [interface](docs/development/interface.md#voice-and-copy) asks: most changes need no new sentence.
 - Guides hold only constraints that span files and that code can't express.
 
 ## Local preview

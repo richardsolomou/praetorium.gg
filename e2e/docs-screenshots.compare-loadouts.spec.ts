@@ -63,6 +63,9 @@ test('compare loadouts in the unit simulator', async ({ page }) => {
   const summary = page.locator('[data-results-summary]')
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
   await capture('compare-loadouts-breakdown', summary, summary.getByRole('region', { name: 'Combined distributions', exact: true }))
+  await capture('compare-loadouts-weapons', summary.getByRole('region', { name: 'Shooting by weapon', exact: true }), undefined, {
+    padded: true,
+  })
   await closeCombatBreakdown(page)
 })
 

@@ -5,6 +5,7 @@
 ## Voice and copy
 
 - Copy names the player's task and outcome, never implementation terms. Player docs describe how Praetorium works and where its checks stop, not play advice.
+- Player docs are for a player mid-task on a phone. A section opens with what they get, then the steps, and stays under about 80 words, with a picture where one replaces a sentence. Leave out what the screen already says, exceptions few players meet and how things work inside. When a change needs a new sentence, cut one, and add no sentence for a change the screen explains itself.
 - Marketing keeps licensing and attribution and makes no unsupported competitor comparisons.
 - Wherever both AI assistants appear, ChatGPT comes before Claude, in copy, buttons and lists, since more players recognise it.
 
