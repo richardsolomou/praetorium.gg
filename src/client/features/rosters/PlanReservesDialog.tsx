@@ -135,7 +135,7 @@ type OnMove = (row: StartRow, choice: Choice) => void
 type Moves = { offers: ReadonlyMap<number, EmbarkCard>; busy: boolean; onMove: OnMove; onEmbark: (choice: EmbarkChoice) => void }
 
 /** One width for every row's button, so the buttons and the points beside them line up down the whole list. */
-const ACTION = 'w-20'
+const ACTION = 'w-18'
 
 function StartSection({ group, ...moves }: { group: StartGroup } & Moves) {
   const { formation, label, points, count, entries } = group
