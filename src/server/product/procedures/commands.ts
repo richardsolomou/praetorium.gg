@@ -8,6 +8,7 @@ import {
   alliedSealedEventRosterLimit,
   mayRemindSealedEvent,
   mayRevealSealedEvent,
+  readsSealedRoster,
   requiredSealedEventRosterLimit,
   SEALED_EVENT_ADMIN_MAX,
   SEALED_EVENT_MEMBER_MAX,
