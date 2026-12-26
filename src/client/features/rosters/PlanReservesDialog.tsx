@@ -219,8 +219,6 @@ function UnitLine({ row, children }: { row: StartRow; children: ReactNode }) {
 }
 
 function UnitName({ row }: { row: StartRow }) {
-  // Why the plan can't start it there, such as a transport its new size no longer fits.
-  const problem = row.choices.find(({ value }) => value === row.value)?.reason
   return (
     <span className="min-w-0 flex-1 basis-32 wrap-anywhere">
       <span className="block text-[1.0625rem] leading-snug font-semibold text-bone">
@@ -228,7 +226,6 @@ function UnitName({ row }: { row: StartRow }) {
         <ModelCount models={row.models} />
       </span>
       {row.joined ? <span className="block text-xs text-dim">{row.joined}</span> : null}
-      {problem ? <span className="block text-xs text-discarded">{asSentence(problem)}</span> : null}
     </span>
   )
 }
