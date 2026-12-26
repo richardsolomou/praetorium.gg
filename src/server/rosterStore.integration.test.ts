@@ -890,6 +890,10 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
       now: input.now + 2,
     })
     expect(await stored()).toEqual([true, [2, null, 'strategic-reserves']])
+    // One that says outright it can't read them is an older app's too.
+    const unread = { ...older, startingPlans: false, picks: JSON.stringify(plain) }
+    expect(await store.saveRoster({ ...unread, now: input.now + 2 })).toBe('updated')
+    expect(await stored()).toEqual([true, [null, null, 'strategic-reserves']])
     // This app's own save clears both.
     await store.saveRoster({ ...input, startingPlanShown: false, picks: JSON.stringify(plain), now: input.now + 3 })
     expect(await stored()).toEqual([false, [null, null, null]])

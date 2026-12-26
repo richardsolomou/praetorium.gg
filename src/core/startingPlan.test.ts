@@ -16,7 +16,7 @@ import { battleView } from './battleView'
 import { commandSchema } from './commands'
 import { localBattleState, sameLoggedCommand, visibleBattleLog } from './offlineBattle'
 import type { RosterPick } from './roster'
-import { type EntryPlan, picksKeepingStarts, type PlannedStart, withEntryPlan, withInertPlan } from './startingPlan'
+import { type EntryPlan, picksKeepingStarts, planReader, type PlannedStart, withEntryPlan, withInertPlan } from './startingPlan'
 
 const SQUAD = 'u0'
 const RHINO = 'rhino'
@@ -88,6 +88,32 @@ describe('using a starting plan', () => {
     expect(standing(append(used, ALICE, { kind: 'undo', target: used.length }))).toEqual(standing(history))
     const moved = append(used, ALICE, { kind: 'set-unit-formation', unitKey: TERMINATORS, formation: 'battlefield' })
     expect(standing(moved)[TERMINATORS]).toBe('battlefield')
+  })
+
+  it('places an ally’s own army in a team battle, never the first player’s of their side', () => {
+    const seats = [ALICE, 'carol', BOB].map((id, at) => ({ id, name: id, side: at === 2 ? 1 : 0, automated: false }))
+    // Both allies field the same units, so the wrong army would take the placements too.
+    const history = log([ALICE, army({})], ['carol', army()])
+    const placed = (at: number, now = history) => localBattleState(seats, now).players[at]!.units.map((unit) => unit.formation)
+    const state = localBattleState(seats, history)
+    const command: Command = { kind: 'use-starting-plan', placements: plannedPlacements(state, state.players[1]!).placements }
+    expect(commandRefusal(state, 'carol', command)).toBeNull()
+    const used = append(history, 'carol', command)
+    expect(placed(1, used)).toEqual(['embarked', 'embarked', 'deep-strike', 'battlefield', 'battlefield'])
+    expect(placed(0, used)).toEqual(placed(0))
+  })
+
+  it('is forgotten with its list, and ready again with the next one', () => {
+    const used = append(fielded(), ALICE, usePlan(fielded()))
+    const placedOn = (history: LoggedCommand[]) => viewOf(history, ALICE).players[0]!.planPlaced
+    expect(placedOn(used)).toEqual([SQUAD, TERMINATORS])
+    const taken = append(used, ALICE, { kind: 'detach-roster' })
+    expect(placedOn(taken)).toBeUndefined()
+    for (const again of [append(taken, ALICE, army()), append(used, ALICE, army())]) {
+      expect(placedOn(again)).toBeUndefined()
+      expect(refusalOf(again, usePlan(again))).toBeNull()
+      expect(standing(append(again, ALICE, usePlan(again)))[SQUAD]).toBe(`in ${RHINO}`)
+    }
   })
 
   it('leaves on the battlefield, with why, a unit its transport has no room for', () => {
@@ -246,6 +272,9 @@ describe('an army one player fields for the other side', () => {
     const table = played()
     const state = localBattleState(table.seats, table.history)
     expect([ALICE, CAROL].map((by) => commandRefusal(state, by, using(table))?.code ?? null)).toEqual([null, 'not-your-plan'])
+    // Nor its sender once they have no seat, as nobody then plays the list.
+    const alone = { refereeId: null, players: [{ id: PRACTICE, automated: true }] }
+    expect(planReader(alone, PRACTICE, ALICE, {})).toBe(PRACTICE)
   })
 
   it.each([
@@ -281,6 +310,10 @@ describe('a list from before plans', () => {
     const history = log([ALICE, { ...command, roster: withInertPlan(command.roster) }])
     expect(standing(history)[SQUAD]).toBe('battlefield')
     expect(planOf(history).placements).toEqual([{ unitKey: SQUAD, ...EMBARKED }])
+    // A unit planned since keeps that start over the embark it was sealed with.
+    const planned = army()
+    planned.roster.built!.units[2]!.startsEmbarkedIn = RHINO
+    expect(withInertPlan(planned.roster).built!.units).toEqual(army().roster.built!.units)
   })
 
   it('takes an event entry’s plan whole, an empty one starting everybody on the battlefield', () => {

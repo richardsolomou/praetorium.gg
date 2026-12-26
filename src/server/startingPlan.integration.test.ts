@@ -310,6 +310,8 @@ describe.skipIf(!process.env.DATABASE_URL)('where a list starts its units', () =
     await plan({})
     expect((await read()).plan).toEqual({})
     expect(await repository.unsealSealedEventRoster(token, owner, owner)).toBe('unsealed')
+    // Without a list there is nothing to plan.
+    expect(await plan({})).toBe('closed')
     expect((await seal(owner)).outcome).toBe('sealed')
     expect(await read()).toMatchObject({ plan: null, planning: 'open' })
   })

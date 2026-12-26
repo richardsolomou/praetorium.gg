@@ -132,3 +132,15 @@ it('tells where a sealed list starts its units to its player and their ally alon
   const changed = { ride: { formation: 'strategic-reserves' } }
   expect(await plansRead(1, JSON.stringify(changed))).toEqual({ owner: changed, ally: changed, ...revealed })
 })
+
+it('reports a changed plan as saved only once it is, and otherwise says why', async () => {
+  const answers = ['saved', 'unknown-unit', 'closed', 'missing', 'forbidden']
+  const setSealedStartingPlan = async () => answers.shift()
+  const service = new SealedEventService({ setSealedStartingPlan } as unknown as RepositoryPort, () => 1, { notify: () => {} })
+  const save = () =>
+    service.setStartingPlan('game', 'owner', {}, 'event').then(
+      () => 'saved',
+      (refused: Response) => refused.status,
+    )
+  expect([await save(), await save(), await save(), await save(), await save()]).toEqual(['saved', 400, 409, 409, 409])
+})
