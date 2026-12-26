@@ -21,7 +21,7 @@ function screenshot(slug: string) {
 export function WhatsNewPage() {
   const navigate = useNavigate()
   useEffect(() => markStoriesSeen(), [])
-  // Discord announcements linked each release here while this page was the log.
+  // Discord announcements link each release here, and the log is on All changes.
   useEffect(() => {
     const hash = window.location.hash.slice(1)
     if (hash.startsWith('release-')) void navigate({ to: '/whats-new/all', hash, replace: true })

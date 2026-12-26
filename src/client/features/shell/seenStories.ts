@@ -23,13 +23,14 @@ export function useSeenStory() {
   return seenStory(useStoredValue(SEEN_KEY))
 }
 
-/** An acknowledged story that has since left the page is older than all of them. */
-export function unseenStories<S extends { slug: string }>(seen: string | undefined, stories: readonly S[]) {
-  const at = stories.findIndex((story) => story.slug === seen)
-  return at === -1 ? stories : stories.slice(0, at)
+/** Once the acknowledged story has left the page, the day it was acknowledged says which ones came after. */
+export function unseenStories<S extends { slug: string; date: string }>(seen: { story?: string; at: number }, stories: readonly S[]) {
+  if (seen.story === undefined) return stories
+  const known = stories.findIndex((story) => story.slug === seen.story)
+  return known === -1 ? stories.filter((story) => Date.parse(story.date) > seen.at) : stories.slice(0, known)
 }
 
 export function useUnseenStory() {
   const seen = useSeenStory()
-  return seen !== null && unseenStories(seen.story, STORIES).length > 0
+  return seen !== null && unseenStories(seen, STORIES).length > 0
 }

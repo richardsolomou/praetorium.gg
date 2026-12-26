@@ -24,7 +24,7 @@ test('release and data update pages share navigation and preserve history', { ta
   await expect(page).toHaveURL(`/docs/${STORIES[0].doc.slug}#${STORIES[0].doc.section}`)
   await expect(page.locator(`[id="${STORIES[0].doc.section}"]`)).toBeInViewport()
 
-  // Discord announcements linked releases on What's new while it was the log.
+  // Discord announcements link releases on What's new, and the log is on All changes.
   await page.goto('about:blank')
   await page.goto(`/whats-new#release-${manifest.version}`)
   await expect(page).toHaveURL(`/whats-new/all#release-${manifest.version}`)

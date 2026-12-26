@@ -19,7 +19,7 @@ export function WhatsNewNotice() {
   }, [])
   const { data: latest } = useQuery(releaseQuery())
   if (seen === null || now - seen.at < NOTICE_INTERVAL || (latest && newerRelease(version, latest.version))) return null
-  const [newest] = unseenStories(seen.story, STORIES)
+  const [newest] = unseenStories(seen, STORIES)
   return newest ? <Notice story={newest.slug} title={newest.title} /> : null
 }
 
