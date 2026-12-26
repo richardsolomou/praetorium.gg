@@ -202,7 +202,7 @@ export function UnitCard({
       ) : null}
       <div data-onboarding="roster-unit-card" className="flex items-start gap-2.5 py-2.5">
         <div className="pointer-events-none min-w-0 flex-1 text-left">
-          <span className="block text-[1.0625rem] leading-snug font-semibold text-bone">
+          <span className="block text-[1.0625rem] leading-snug font-semibold wrap-anywhere text-bone">
             {roles.map((row) => (
               <span key={row.label} className={`${TAG} mr-1.5 align-[0.1em]`}>
                 {row.label}
