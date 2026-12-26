@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { joinableUnits } from '../src/core/attachmentOptions'
-import { fieldedUnits, startingEmbarkRefusals } from '../src/core/battle'
+import { fieldedUnits, plannedStartRefusals } from '../src/core/battle'
 import { frozenUnits } from '../src/core/rosterSnapshot'
 import type { RosterPick } from '../src/core/roster'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
@@ -79,7 +79,7 @@ describe.skipIf(!holdsVsData(directory))('Bridgehead Strike with a Tempestor Pri
       ),
     )
     const key = (name: string) => fielded.find((unit) => unit.name === name)!.key
-    expect(startingEmbarkRefusals(fielded, key('Tempestus Scions'))(key('Chimera'))).toBeNull()
+    expect(plannedStartRefusals(fielded, key('Tempestus Scions'))({ formation: 'embarked', transportKey: key('Chimera') })).toBeNull()
   })
 
   it('refuses to simulate Inquisitor Coteaz leading Tempestus Scions without a Tempestus Warlord', () => {

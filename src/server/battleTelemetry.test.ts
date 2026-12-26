@@ -266,7 +266,13 @@ it('marks an action recorded against an earlier phase', async () => {
 })
 
 it('counts the units an attached list starts embarked, without naming them', async () => {
-  const units = [{ key: 'u0', startsEmbarkedIn: 'u2' }, { key: 'u1', startsEmbarkedIn: 'u2' }, { key: 'u2' }]
+  const embarked = { formation: 'embarked', transportKey: 'u2' }
+  const reserved = { formation: 'deep-strike' }
+  const units = [
+    { key: 'u0', plannedStart: embarked },
+    { key: 'u1', plannedStart: embarked },
+    { key: 'u2', plannedStart: reserved },
+  ]
   const command = { kind: 'attach-roster', roster: { built: { units } } } as unknown as Command
 
   await captureBattleCommand('player', 'battle-id', command, appended, 1, 'sync')

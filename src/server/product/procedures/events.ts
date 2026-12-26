@@ -266,7 +266,7 @@ async function eventRecord(ctx: Context, host: EventHost, lists: boolean) {
         ? sealedEventEntriesFor(ctx, event.id)
         : ctx.db.sealedEntryHeaders.eventId
             .filter(event.id)
-            .then((rows) => rows.sort(byJoined).map((row) => ({ ...row, rosterSnapshot: undefined }))),
+            .then((rows) => rows.sort(byJoined).map((row) => ({ ...row, rosterSnapshot: undefined, startingPlan: undefined }))),
       ctx.db.sealedEventTeams.eventId.filter(event.id),
       ctx.db.sealedEventTeamWarlords.eventId.filter(event.id),
       roundPairings(ctx, event.id).then((rows) => pairingViews(ctx, rows)),
@@ -776,7 +776,7 @@ export const sealedEventRosters = readProcedure(
     const entry = await eventEntry(tx, event.id, userId)
     if (!entry || entry.status !== 'accepted' || entry.rosterSnapshot === undefined) return null
     const reader = readerId ? await eventEntry(tx, event.id, readerId) : undefined
-    return { event, entry, reader: reader ?? null }
+    return { event, entry, reader: reader ?? null, planOpen: readerId === userId && (await startingPlanOpen(tx, host, entry)) }
   },
 )
 
@@ -831,7 +831,24 @@ export async function admitWaiting(
   return admitted
 }
 
-export const UNSEALED = { rosterId: undefined, rosterName: undefined, rosterSnapshot: undefined, submittedAt: undefined }
+export const UNSEALED = {
+  rosterId: undefined,
+  rosterName: undefined,
+  rosterSnapshot: undefined,
+  submittedAt: undefined,
+  startingPlan: undefined,
+}
+
+/** Whether a player may still plan where their revealed list's units start, which their first battle with it settles. */
+export async function startingPlanOpen(tx: Context, host: EventHost, entry: SealedEventEntryRow) {
+  const { event } = host
+  if (event.revealedAt === undefined || entry.status !== 'accepted' || entry.rosterSnapshot === undefined) return false
+  if (entry.droppedAt !== undefined || (await pastHiddenListGame(tx, host))) return false
+  const leagueId = host.kind === 'group' ? host.game.leagueId : undefined
+  const battles = await tx.db.eventBattles.eventId.filterAny([event.id, ...(leagueId === undefined ? [] : [leagueId])])
+  const seats = await tx.db.battleUsers.battleId.filterAny(battles.map(({ battleId }) => battleId))
+  return !seats.some((seat) => seat.userId === entry.userId)
+}
 
 /** The entrant read the allies' lists and may face them next, so a list stays sealed only among the allies who could read it. */
 export async function unsealAllies(ctx: Context, entry: SealedEventEntryRow, cleared: Partial<SealedEventEntryRow>) {

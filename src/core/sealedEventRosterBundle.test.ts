@@ -177,7 +177,6 @@ describe('sealedEvent roster bundle', () => {
         'BATTLELINE',
         '',
         'Legionaries (180 Points)',
-        '  • Embarked in: Chaos Rhino (2)',
         '  • Leader: Chaos Lord',
         '  • Mark of Khorne',
         '  • 1x Balefire tome',
@@ -233,7 +232,8 @@ describe('sealedEvent roster bundle', () => {
       units: [
         { name: 'Chaos Lord', warlord: true, attachedToEntry: 3 },
         { name: 'Cultist Firebrand', attachedToEntry: 1 },
-        { name: 'Legionaries', embarkTarget: 5 },
+        // Where it starts stays its player's own, in a list sealed before plans too.
+        { name: 'Legionaries', embarkTarget: undefined },
         { name: 'Chaos Rhino', entry: 4 },
         { name: 'Chaos Rhino', entry: 5, nickname: 'Second Wind' },
         { name: 'Daemon Prince', allegiance: 'Khorne' },

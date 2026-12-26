@@ -1,13 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  type Command,
-  fieldedUnits,
-  reduceBattle,
-  startingEmbarkRefusals,
-  startingEmbarks,
-  type SubmittedUnit,
-  type UnitState,
-} from './battle'
+import { type Command, fieldedUnits, reduceBattle, startingEmbarks } from './battle'
 import { ALICE, PLAYERS, attachedRoster, builtRoster, log, started } from './battle.fixtures'
 
 type Built = NonNullable<Extract<Command, { kind: 'attach-roster' }>['roster']['built']>
@@ -94,53 +86,5 @@ describe('starting embarks', () => {
       ),
     )
     expect([state.players[0]?.units[0]?.formation, state.players[0]?.units[0]?.embarkedIn]).toEqual(['strategic-reserves', undefined])
-  })
-})
-
-describe('starting embarks after an edit', () => {
-  /** Two five-model squads starting in a ten-model Rhino. */
-  const squads = (edit: (units: SubmittedUnit[]) => void) => {
-    const command = rosterWithRhino(10, { u0: 'rhino', u1: 'rhino' })
-    const units = structuredClone(command.roster.built.units)
-    edit(units)
-    return fieldedUnits(units)
-  }
-  const refused = (units: UnitState[]) => units.flatMap((unit) => (unit.startingEmbarkRefused ? [unit.key] : []))
-
-  it.each([
-    ['first', 0],
-    ['second', 1],
-  ])('disembarks the %s squad when it grows', (_place, index) => {
-    const army = squads((units) => (units[index]!.models = 6))
-    expect(refused(startingEmbarks(army, [`u${index}`]))).toEqual([`u${index}`])
-  })
-
-  it('disembarks the unit a character joins when it no longer fits', () => {
-    const army = squads((units) => units.push({ key: 'lord', name: 'Captain', points: 80, models: 1, attachedTo: 'u0' }))
-    expect(refused(startingEmbarks(army, ['lord']))).toEqual(['u0'])
-  })
-
-  it('judges in list order when the transport itself changes', () => {
-    const army = squads((units) => (units[2]!.transportRule = 'This model has a transport capacity of 8 INFANTRY models.'))
-    expect(refused(startingEmbarks(army, ['rhino']))).toEqual(['u1'])
-  })
-})
-
-describe('starting embark refusal', () => {
-  const units = (capacity: number, embarks: Record<string, string>) => {
-    const command = rosterWithRhino(capacity, embarks)
-    return fieldedUnits(command.roster.built.units)
-  }
-
-  it('counts the units already starting aboard', () => {
-    expect(startingEmbarkRefusals(units(8, { u0: 'rhino' }), 'u1')('rhino')?.message).toBe('this transport can carry at most 8 models')
-  })
-
-  it('does not count the unit being asked about against itself', () => {
-    expect(startingEmbarkRefusals(units(5, { u0: 'rhino' }), 'u0')('rhino')).toBeNull()
-  })
-
-  it('refuses a transport as a passenger', () => {
-    expect(startingEmbarkRefusals(units(10, {}), 'rhino')('rhino')?.message).toBe('a transport cannot embark in another transport')
   })
 })

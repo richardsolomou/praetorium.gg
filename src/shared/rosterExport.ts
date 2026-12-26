@@ -4,6 +4,7 @@ import { attachmentRows } from '../core/attachmentRows'
 import type { NonMatchedPlayKind } from '../core/name'
 import { hasWarlordToggle, type UnitToggle } from '../core/unitChoices'
 import { textNickname } from '../core/textRoster'
+import { picksWithoutPlan } from '../core/startingPlan'
 import { nicknamedUnit } from '../core/unitNotes'
 import { battleScribeRosterFile } from './battleScribeRoster'
 import { customTextParts, type ListTextRoster, readableWargear, sectionOf, toListText } from '../core/listText'
@@ -64,7 +65,8 @@ export const pricedDispositionNames = (
  * Null where its army data is unavailable; only the readable text prices each unit's models by kind
  * (`calculateRosterExportPrice`).
  */
-export function pricedRosterExport(data: ExportRosterInput, loaded: LoadedCatalogue, rules: LoadedRules | null) {
+export function pricedRosterExport(sent: ExportRosterInput, loaded: LoadedCatalogue, rules: LoadedRules | null) {
+  const data = sent.startingPlanShown ? sent : { ...sent, units: picksWithoutPlan(sent.units) }
   const priced = (data.format === 'ros' ? calculateRosterPrice : calculateRosterExportPrice)(data, loaded, rules)
   if (!priced) return null
   const disposition = priced.disposition ?? null
@@ -148,6 +150,7 @@ function listTextRoster(
       attachedTo: placeOf(pick?.attachedTo),
       ...(joinRole ? { joinRole } : {}),
       embarkedIn: placeOf(pick?.embarkedIn),
+      ...(pick?.startsIn ? { startsIn: pick.startsIn } : {}),
       ...(alliedFaction ? { alliedFaction } : {}),
       ...(priced.nonMatchedPlay ? { nonMatchedPlay: priced.nonMatchedPlay } : {}),
       enhancements: unit.enhancements,

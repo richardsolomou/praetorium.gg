@@ -164,7 +164,7 @@ describe.skipIf(!process.env.DATABASE_URL)('deployment plan store', () => {
     expect(await store.deploymentPlan(own.id, leaving)).toBeNull()
   })
 
-  it('marks a plan stale once its roster’s units change, and never for a lock, rename or note', async () => {
+  it('marks a plan stale once its roster’s units change, and never for a lock, rename, note or where units start', async () => {
     const store = new ProductOperator(fresh.database)
     const [owner, reader] = [randomUUID(), randomUUID()]
     const rosterId = await roster(store, owner)
@@ -180,6 +180,10 @@ describe.skipIf(!process.env.DATABASE_URL)('deployment plan store', () => {
     expect(await changed()).toEqual([false, false])
     // Readers read the fingerprint, so the owner's notes stay out of it.
     await saveRoster(store, owner, rosterId, { picks: '[{"entryId":"a","note":"Hold the ruins"},{"entryId":"b"}]' })
+    expect(await changed()).toEqual([false, false])
+    expect(await store.deploymentPlanUnits(rosterId)).toBe(twoUnits)
+    // Nor can a reader tell from it that the owner changed where units start.
+    await saveRoster(store, owner, rosterId, { picks: '[{"entryId":"a","embarkedIn":1},{"entryId":"b"}]' })
     expect(await changed()).toEqual([false, false])
     expect(await store.deploymentPlanUnits(rosterId)).toBe(twoUnits)
 

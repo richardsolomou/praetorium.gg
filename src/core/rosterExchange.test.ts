@@ -70,9 +70,13 @@ describe('roster exchange codes', () => {
     ])
   })
 
-  it('carries the transport a unit starts in', async () => {
-    const embarked = { ...roster, picks: roster.picks.map((pick, at) => (at === 0 ? { ...pick, embarkedIn: 2 } : pick)) }
-    expect((await decodeRosterExchange(await encodeRosterExchange(embarked))).picks[0]?.embarkedIn).toBe(2)
+  it('carries where units start only for a sender who shows it', async () => {
+    const starts = [{ embarkedIn: 2 }, {}, { startsIn: 'strategic-reserves' as const }]
+    const planned = { ...roster, picks: roster.picks.map((pick, at) => ({ ...pick, ...starts[at] })) }
+    const decoded = async (startingPlanShown?: boolean) =>
+      decodeRosterExchange(await encodeRosterExchange({ ...planned, startingPlanShown }))
+    expect(await decoded()).toEqual(roster)
+    expect((await decoded(true)).picks).toEqual(planned.picks)
   })
 
   it('encodes the same roster to the same code', async () => {

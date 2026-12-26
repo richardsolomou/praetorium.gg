@@ -1,4 +1,5 @@
 import { reduceBattle, commandArmy, undrawnSecondaries, validate, type Command, type LoggedCommand } from './battle'
+import { rosterWithoutPlan } from './startingPlan'
 import { rosterWithoutUnitNotes } from './unitNotes'
 import { canonicalJson } from './text'
 
@@ -23,14 +24,14 @@ export function visibleBattleLog(players: Players, log: readonly LoggedCommand[]
     const command = structuredClone({ ...entry.command, roster })
     delete command.roster.reminders
     delete command.roster.remindersEnabled
-    command.roster = rosterWithoutUnitNotes(command.roster)
+    command.roster = rosterWithoutPlan(rosterWithoutUnitNotes(command.roster))
     return { ...entry, command }
   })
 }
 
 /**
- * Ignores what the service adds from its own reads (freezes, pick limits, splits, alerts) and each side's own waivers and
- * notes, so a lost attach answer replays as the command it landed as while a list whose units, picks or points changed
+ * Ignores what the service adds from its own reads (freezes, pick limits, splits, alerts) and each side's own waivers,
+ * notes and starting plan, so a lost attach answer replays as the command it landed as while a list whose units, picks or points changed
  * still differs.
  */
 export function sameLoggedCommand(logged: Command, replayed: Command) {
@@ -39,7 +40,12 @@ export function sameLoggedCommand(logged: Command, replayed: Command) {
 
 function withoutServiceFreeze(command: Command) {
   if (command.kind !== 'attach-roster') return command
-  const { frozenCombat: _combat, reminders: _reminders, remindersEnabled: _enabled, ...roster } = rosterWithoutUnitNotes(command.roster)
+  const {
+    frozenCombat: _combat,
+    reminders: _reminders,
+    remindersEnabled: _enabled,
+    ...roster
+  } = rosterWithoutPlan(rosterWithoutUnitNotes(command.roster))
   if (!roster.built) return { ...command, roster }
   const { waivedRules: _waived, choiceLimits: _limits, ...built } = roster.built
   const units = built.units.map(({ splitsUnit: _splits, ...unit }) => unit)

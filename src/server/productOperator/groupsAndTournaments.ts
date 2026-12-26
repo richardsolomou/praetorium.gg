@@ -93,6 +93,7 @@ const sealedEventEntry = z.object({
   droppedAt: z.number().int().nullable(),
   checkedInAt: z.number().int().nullable(),
   squadId: orNull(z.string()),
+  startingPlan: orNull(z.string()),
 })
 const sealedEventRecord = z.object({
   ...eventHost,
@@ -141,7 +142,12 @@ const visibleSealedEvent = z.object({
   pastAt: z.number().int().nullable(),
 })
 const sealedEventCandidate = z.object({ token: z.string(), name: z.string(), event: sealedEvent, entries: z.array(sealedEventEntry) })
-const sealedEventRoster = z.object({ event: sealedEvent, entry: sealedEventEntry, reader: sealedEventEntry.nullable() })
+const sealedEventRoster = z.object({
+  event: sealedEvent,
+  entry: sealedEventEntry,
+  reader: sealedEventEntry.nullable(),
+  planOpen: z.boolean(),
+})
 const friendSealedEventRoster = z.object({
   hostToken: z.string(),
   hostName: z.string(),

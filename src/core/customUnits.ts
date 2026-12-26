@@ -128,20 +128,22 @@ export function pricedCustom(custom: CustomUnit | undefined): CustomUnit | undef
   return isCustomPick({ custom: priced }) ? priced : undefined
 }
 
-type StoredPick = { entryId: string; catalogueId?: string; custom?: CustomUnit }
+type MatchedPick = { entryId: string; catalogueId?: string }
+type StoredPick = MatchedPick & { custom?: CustomUnit }
 
 /**
- * The nth pick of one `entryId` and book family matches the nth stored one, so swapping two copies of a datasheet moves the
- * customisation with the position; not `frozenPickKey`, which ignores `vs` and so tells no VS pick's copies apart.
+ * For a save from a client that can't read part of a pick, which gets it back from the stored copy. The nth pick of one `entryId` and book
+ * family matches the nth stored one, so swapping two copies of a datasheet moves what is kept with the position; not `frozenPickKey`,
+ * which ignores `vs` and so tells no VS pick's copies apart.
  */
-function withStoredCustom(
+export function withStoredCopies<T extends MatchedPick>(
   picks: string,
   stored: string,
   listCatalogueId: string,
-  merged: (sent: CustomUnit | undefined, stored: CustomUnit | undefined) => CustomUnit | undefined,
+  merged: (sent: T, stored: T | undefined) => T,
 ) {
   const list = editionFamilyId(listCatalogueId)
-  const copyKey = (pick: StoredPick, copies: Map<string, number>) => {
+  const copyKey = (pick: MatchedPick, copies: Map<string, number>) => {
     const book = pick.catalogueId ? editionFamilyId(pick.catalogueId) : null
     const datasheet = JSON.stringify([pick.entryId, book === list ? null : book])
     const copy = copies.get(datasheet) ?? 0
@@ -149,20 +151,22 @@ function withStoredCustom(
     return `${datasheet}#${copy}`
   }
   const storedCopies = new Map<string, number>()
-  const kept = new Map<string, CustomUnit>()
-  for (const pick of JSON.parse(stored) as StoredPick[]) {
-    const key = copyKey(pick, storedCopies)
-    if (pick.custom) kept.set(key, pick.custom)
-  }
+  const kept = new Map((JSON.parse(stored) as T[]).map((pick) => [copyKey(pick, storedCopies), pick]))
   const sentCopies = new Map<string, number>()
-  return JSON.stringify(
-    (JSON.parse(picks) as StoredPick[]).map((pick) => {
-      const { custom: sent, ...rest } = pick
-      const custom = merged(sent, kept.get(copyKey(pick, sentCopies)))
-      return custom ? { ...rest, custom } : rest
-    }),
-  )
+  return JSON.stringify((JSON.parse(picks) as T[]).map((pick) => merged(pick, kept.get(copyKey(pick, sentCopies)))))
 }
+
+const withStoredCustom = (
+  picks: string,
+  stored: string,
+  listCatalogueId: string,
+  merged: (sent: CustomUnit | undefined, stored: CustomUnit | undefined) => CustomUnit | undefined,
+) =>
+  withStoredCopies<StoredPick>(picks, stored, listCatalogueId, (pick, own) => {
+    const { custom: sent, ...rest } = pick
+    const custom = merged(sent, own?.custom)
+    return custom ? { ...rest, custom } : rest
+  })
 
 /**
  * For a save from a client that can't read customisations: each pick keeps its stored copy's, and whatever the save sent in

@@ -13,6 +13,7 @@ import {
 import { detachmentIdSchema, idSchema as id, rosterLimitSchema, rosterPickSchema } from './commands'
 import { sentRosterIds } from './retiredCatalogueIds'
 import type { RosterPick } from './roster'
+import { picksWithoutPlan } from './startingPlan'
 import { withoutUnitNotes } from './unitNotes'
 import { isPatrolList } from './combatPatrol'
 import { changesWeaponRows, isCustomPick, removesAbilities } from './customUnits'
@@ -55,7 +56,7 @@ const payloadSchema = z.object({
 })
 const exchangeSchema = payloadSchema.refine((payload) => !pointsBudgetError(payload.limit, payload.pointsBudget))
 
-/** Owner, visibility, preparation, reminders and unit notes are never part of it. */
+/** Owner, visibility, preparation, reminders and unit notes are never part of it, nor where units start unless the sender shows it. */
 export type RosterExchange = z.infer<typeof payloadSchema>
 
 type RosterExchangeProblem = 'malformed' | 'oversized' | 'unsupported-version'
@@ -93,6 +94,8 @@ export async function encodeRosterExchange(roster: {
   waivedRules?: readonly string[]
   optionalRules?: readonly string[]
   picks: readonly RosterPick[]
+  /** Whether the code says where units start, as the roster's owner shows it. */
+  startingPlanShown?: boolean | null
 }) {
   const pointsBudget = customPointsBudget(roster.limit, roster.pointsBudget)
   const payload = exchangeSchema.parse({
@@ -106,7 +109,7 @@ export async function encodeRosterExchange(roster: {
     points: roster.points ?? null,
     waivedRules: roster.waivedRules ?? [],
     optionalRules: roster.optionalRules ?? [],
-    picks: withoutUnitNotes(roster.picks),
+    picks: withoutUnitNotes(roster.startingPlanShown ? roster.picks : picksWithoutPlan(roster.picks)),
   })
   const compressed = await transform(new TextEncoder().encode(JSON.stringify(payload)), new CompressionStream('deflate-raw'))
   const version = isPatrolList(payload)

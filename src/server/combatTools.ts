@@ -38,6 +38,7 @@ import {
 import { unquotedLabel } from '../core/combatReading'
 import { combatUnitKeywords, type CombatMember } from '../core/combatUnit'
 import type { RosterPick } from '../core/roster'
+import { picksWithoutPlan } from '../core/startingPlan'
 import { PATROL_SIMULATOR_REFUSAL } from '../core/rosterUse'
 import { MODEL_LINES_MAX, rosterPickSchema, vsPickSchema } from '../core/commands'
 import { DETACHMENTS_MAX, detachmentPointBudget, detachmentPointsError, largestDetachmentPointBudget } from '../core/battleFormat'
@@ -679,7 +680,7 @@ async function namedFielding(corpus: ReferenceCorpus, side: SideInput, catalogue
 function refuseSavedLoadouts({ loaded, rules, catalogueId, detachmentIds, picks, members }: SideFielding) {
   // Renumbered among the fielded units, each still attached to its own host.
   const fielded = members.map((index) => {
-    const { attachedTo, embarkedIn: _embarkedIn, ...pick } = picks[index]!
+    const { attachedTo, ...pick } = picksWithoutPlan([picks[index]!])[0]!
     const host = attachedTo === undefined ? -1 : members.indexOf(attachedTo)
     return host < 0 ? pick : { ...pick, attachedTo: host }
   })

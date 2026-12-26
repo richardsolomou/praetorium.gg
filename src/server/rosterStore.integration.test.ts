@@ -15,7 +15,7 @@ import { LOCKED_ROSTER_MESSAGE } from '../core/rosterLock'
 import { eq, sql } from 'drizzle-orm'
 import { rosterPrices, rosters } from '../db/schema'
 import { pricingFingerprint } from './pricingFingerprint'
-import { rosterFromRow } from './rosterPersistence'
+import { readerRosterFromRow, rosterFromRow } from './rosterPersistence'
 import { rosterSave } from './rosterSave.fixtures'
 import { encodeSimulatorState, simulatorPairing } from '../contracts/simulatorState'
 
@@ -863,6 +863,76 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     // This app puts the squad's back.
     expect(await store.saveRoster({ ...input, picks: picks(), now: input.now + 4 })).toBe('updated')
     expect(await stored()).toEqual([null, null])
+  })
+
+  it('keeps where units start in reserves, and who sees it, through saves from an app that can’t read either', async () => {
+    const planned = [
+      { entryId: 'squad', startsIn: 'strategic-reserves' },
+      { entryId: 'squad' },
+      { entryId: 'rhino', startsIn: 'strategic-reserves' },
+    ]
+    const input = { ...lockedInput(randomUUID()), startingPlans: true, startingPlanShown: true, picks: JSON.stringify(planned) }
+    await store.saveRoster(input)
+    const { startingPlans: _reads, startingPlanShown: _shown, ...older } = input
+    const stored = async () => {
+      const row = (await store.roster(input.id))!
+      return [row.startingPlanShown, (JSON.parse(row.picks) as RosterPick[]).map((pick) => pick.startsIn ?? pick.embarkedIn ?? null)]
+    }
+    // Its own units, dropped of what it can't read and with one more added.
+    const plain = [{ entryId: 'squad' }, { entryId: 'squad' }, { entryId: 'rhino' }]
+    await store.saveRoster({ ...older, picks: JSON.stringify([...plain, { entryId: 'captain' }]), now: input.now + 1 })
+    expect(await stored()).toEqual([true, ['strategic-reserves', null, 'strategic-reserves', null]])
+    // It can embark a unit or join it to another, and each starts in one place only.
+    await store.saveRoster({
+      ...older,
+      picks: JSON.stringify([{ entryId: 'squad', embarkedIn: 2 }, ...plain.slice(1)]),
+      now: input.now + 2,
+    })
+    expect(await stored()).toEqual([true, [2, null, 'strategic-reserves']])
+    // This app's own save clears both.
+    await store.saveRoster({ ...input, startingPlanShown: false, picks: JSON.stringify(plain), now: input.now + 3 })
+    expect(await stored()).toEqual([false, [null, null, null]])
+  })
+
+  it('answers where units start to the roster’s owner alone until they show it', async () => {
+    const [userId, reader, borrower] = [randomUUID(), randomUUID(), randomUUID()]
+    const service = new RosterService(new ProductRepository(new AccountRepository(fresh.database), store), Date.now)
+    const picks = [
+      { entryId: 'squad', embarkedIn: 1 },
+      { entryId: 'rhino', startsIn: 'strategic-reserves' },
+    ]
+    const input = { ...lockedInput(userId), startingPlans: true, visibility: 'public' as const, picks: JSON.stringify(picks) }
+    await store.saveRoster(input)
+    const starts = async (viewer: string | null) => {
+      const access = await service.rosterAccess(input.id, viewer)
+      return access?.roster.picks.map((pick) => pick.startsIn ?? pick.embarkedIn ?? null)
+    }
+    const read = async () => Promise.all([starts(userId), starts(reader), starts(null)])
+    const [plan, none] = [
+      [1, 'strategic-reserves'],
+      [null, null],
+    ]
+    expect(await read()).toEqual([plan, none, none])
+
+    // A change to the plan alone tells a reader nothing but that the roster was edited.
+    const told = async () => {
+      const { updatedAt: _edited, ...roster } = (await service.rosterAccess(input.id, reader))!.roster
+      return { roster, units: await service.deploymentPlanUnits(reader, input.id) }
+    }
+    const before = await told()
+    await store.saveRoster({ ...input, picks: '[{"entryId":"squad"},{"entryId":"rhino"}]', now: input.now + 1 })
+    expect(await told()).toEqual(before)
+
+    // Lent rather than published, the friend fields it without the plan too.
+    await store.saveRoster({ ...input, visibility: 'private', now: input.now + 2 })
+    await store.requestFriend(userId, borrower, input.now)
+    await store.acceptFriend(userId, borrower, input.now)
+    await store.lendRoster(input.id, userId, borrower, input.now)
+    const lent = (await store.usableRoster(input.id, borrower))!
+    expect([await starts(reader), readerRosterFromRow(lent.roster).picks.map((pick) => pick.startsIn ?? null)]).toEqual([undefined, none])
+
+    await store.saveRoster({ ...input, startingPlanShown: true, now: input.now + 3 })
+    expect(await read()).toEqual([plan, plan, plan])
   })
 
   it("keeps each unit's customisation through a device's queued save that can't read it, past a locked list's check", async () => {

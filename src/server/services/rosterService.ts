@@ -171,6 +171,10 @@ export class RosterService {
       customUnits?: true
       /** Sent by code that reads Combat Patrol lists; without it the product database keeps what a stored one fields. */
       combatPatrols?: true
+      /** Sent by code that reads a pick's `startsIn`; without it the product database keeps each unit's stored one. */
+      startingPlans?: true
+      /** Whether readers see where its units start; without it the stored choice stays. */
+      startingPlanShown?: boolean | null
       /** The updatedAt of the read this save was written against; a roster saved since is refused and left as it is. */
       expectedUpdatedAt?: number
     },
@@ -465,7 +469,7 @@ export class RosterService {
       summary: summaries[index]!,
       owner: owners.get(row.ownerId)!,
       lentAt: row.lentAt,
-      priceable: rosterFromRow({ ...row, userId: row.ownerId, prep: null, tags: '[]', copiedFromRosterId: null }),
+      priceable: rosterFromRow({ ...row, userId: row.ownerId, prep: null, tags: '[]', copiedFromRosterId: null, startingPlanShown: false }),
     }))
   }
 

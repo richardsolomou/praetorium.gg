@@ -237,6 +237,13 @@ function describe(
       const transport = transportLabel(player?.units ?? [], command.split.transportKey) ?? 'a transport'
       return `${who} splits ${whose} ${name}: ${first} start in ${transport}, ${(unit?.models ?? first) - first} in the other half`
     }
+    case 'use-starting-plan': {
+      const placed = command.placements.map(({ unitKey, formation, transportKey }) => {
+        const place = formation === 'embarked' ? (transportLabel(player?.units ?? [], transportKey) ?? 'a transport') : titled(formation)
+        return `${unitName(unitKey)} in ${place}`
+      })
+      return `${who} uses ${whose} starting plan: ${formatList(placed)}`
+    }
     case 'pick-unit-grant': {
       const unit = unitName(command.unitKey)
       return command.picked

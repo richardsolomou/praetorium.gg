@@ -1,6 +1,7 @@
 import { detachmentLimit, fieldedPicks, type Command, type Roster } from '../core/battle'
 import { catalogueEditionId } from '../core/catalogueEdition'
 import { frozenReminders, rosterSnapshot } from '../core/rosterSnapshot'
+import { rosterWithoutPlan } from '../core/startingPlan'
 import { rosterWithoutUnitNotes } from '../core/unitNotes'
 import { splittablePicks } from '../core/unitSplit'
 import type { AbilityReminder } from '../core/reminders'
@@ -38,9 +39,14 @@ import { rosterProblems } from '../core/rosterLegality'
 
 /**
  * A sealed event entry is sealed without alerts; a referee fielding a list `for` a player freezes that player's alerts
- * onto it and leaves the list's notes out, since both are owner-only and the seat is the player's.
+ * onto it and leaves the list's notes out, since both are owner-only and the seat is the player's. A list fielded for any
+ * other seat keeps where its units start to its owner, unless they show it.
  */
-export async function rosterForUse(userId: string, rosterId: string, options: { lent?: boolean; sealing?: boolean; for?: string } = {}) {
+export async function rosterForUse(
+  userId: string,
+  rosterId: string,
+  options: { lent?: boolean; sealing?: boolean; for?: string; seat?: string } = {},
+) {
   const usable = await app().service.rosterService.usableRoster(userId, rosterId)
   if (!usable || (usable.lentBy && !options.lent)) {
     throw new Response(options.lent ? 'this roster is not yours or lent to you' : 'you do not own this roster', { status: 403 })
@@ -48,7 +54,8 @@ export async function rosterForUse(userId: string, rosterId: string, options: { 
   const { roster: saved, lentBy } = usable
   if (options.sealing && isPatrolList(saved)) throw new Response(PATROL_EVENT_REFUSAL, { status: 409 })
   const settings = options.sealing ? [] : await app().repository.abilityRemindersByUser(options.for ?? userId)
-  const frozen = await frozenRoster(saved, settings, options)
+  const planned = await frozenRoster(saved, settings, options)
+  const frozen = (options.seat ?? userId) === userId || saved.startingPlanShown ? planned : rosterWithoutPlan(planned)
   return { saved, snapshot: { ...(options.for ? rosterWithoutUnitNotes(frozen) : frozen), ...(lentBy ? { lentBy } : {}) } }
 }
 

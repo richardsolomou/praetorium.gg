@@ -69,9 +69,10 @@ export async function captureBattleCommand(
     ...(command.kind === 'configure-battle' ? { clock_limit_minutes: command.clockLimitMinutes } : {}),
     ...('missed' in command && command.missed ? { missed: true } : {}),
     ...(command.kind === 'adjust-cp' && (command.ability || command.claim) && result.outcome === 'appended' ? { ability_cp: 1 } : {}),
-    // Setup can still drop an embark that no longer fits.
+    ...(command.kind === 'use-starting-plan' ? { placed_count: command.placements.length } : {}),
+    // Setup can still leave out one that no longer fits, or its player never use the plan.
     ...(command.kind === 'attach-roster'
-      ? { listed_embark_count: command.roster.built?.units.filter((unit) => unit.startsEmbarkedIn).length ?? 0 }
+      ? { listed_embark_count: command.roster.built?.units.filter((unit) => unit.plannedStart?.formation === 'embarked').length ?? 0 }
       : {}),
     duration_ms: Math.round(duration),
   })

@@ -5,6 +5,7 @@ import { offlineActions } from '../offlineActions'
 import { offlineContext } from '../offlineContext'
 import { commandSchema, idSchema } from '../../core/commands'
 import { rosterSnapshot } from '../../core/rosterSnapshot'
+import { rosterWithoutPlan } from '../../core/startingPlan'
 import { rosterWithoutUnitNotes } from '../../core/unitNotes'
 import { fieldingReminders } from '../../shared/reminderAbilities'
 import { rosterUseError } from '../../core/rosterLegality'
@@ -259,7 +260,9 @@ export const syncBattleCommand = createServerFn({ method: 'POST' })
               ),
             )
           // The append weighs its freeze against the battle's (`withinBattleFreeze`), once its place in the log is settled.
-          const frozen = await withFrozenCombat(fielded, catalogue, rosterRules)
+          const planned = await withFrozenCombat(fielded, catalogue, rosterRules)
+          const ownSeat = (command.playerId ?? player.id) === player.id
+          const frozen = ownSeat || owned.startingPlanShown ? planned : rosterWithoutPlan(planned)
           command = { ...command, roster: fieldedFor ? rosterWithoutUnitNotes(frozen) : frozen }
         }
         const fingerprint = hash('sha256', JSON.stringify(data))

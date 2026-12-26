@@ -2,6 +2,7 @@ import { FORMAT_RULE_IDS, OPTIONAL_RULE_IDS, type FormatRuleId, type OptionalRul
 import { picksSchema, savedPrepSchema } from '../contracts/schemas'
 import type { ProductOperator } from './productOperator'
 import { flooredPicks } from '../core/printedDefaults'
+import { picksWithoutPlan } from '../core/startingPlan'
 import { withoutUnitNotes } from '../core/unitNotes'
 import { detachmentIds } from '../core/savedRoster'
 
@@ -68,16 +69,17 @@ export function rosterFromRow(row: NonNullable<Awaited<ReturnType<ProductOperato
     archived: row.archived,
     visibility: row.visibility,
     source: row.source,
+    startingPlanShown: row.startingPlanShown,
   }
 }
 
 /**
- * Without unit notes, and with neither its variant base nor the list it was copied from, either of which can be a list
- * the reader may not open.
+ * Without unit notes, nor where units start unless its owner shows that, and with neither its variant base nor the list it
+ * was copied from, either of which can be a list the reader may not open.
  */
 export function readerRosterFromRow(row: NonNullable<Awaited<ReturnType<ProductOperator['roster']>>>) {
   const roster = { ...rosterFromRow(row), baseRosterId: null, copiedFromRosterId: null }
-  return { ...roster, picks: withoutUnitNotes(roster.picks) }
+  return { ...roster, picks: withoutUnitNotes(roster.startingPlanShown ? roster.picks : picksWithoutPlan(roster.picks)) }
 }
 
 export function optionalRulesFrom(value: string | null): OptionalRuleId[] {

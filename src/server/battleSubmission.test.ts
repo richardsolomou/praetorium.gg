@@ -5,6 +5,7 @@ import { submitBattleCommand, submittedBattleCommand } from './battleSubmission'
 import { ANNA, BEN, REFEREE, begun, refereed } from './referee.fixtures'
 import { ALICE, BOB, log } from '../core/battle.fixtures'
 import type { Command } from '../core/battle'
+import type { RosterPick } from '../core/roster'
 import { type VsRosterData } from '../shared/vsDataLegality'
 import { bookOf, detachmentWrapper, testVsRoster } from './catalogue.fixtures'
 import type { RepositoryPort } from './productRepository'
@@ -21,10 +22,10 @@ type Visibility = 'public' | 'unlisted' | 'private'
  * A battle the referee set up between Anna and Ben, where `owner` saved the list with `visibility` and a note on its
  * unit. The battle and its seats are the service's own; only the saved list and the catalogue are stand-ins.
  */
-async function withList(owner: string, visibility: Visibility) {
+async function withList(owner: string, visibility: Visibility, planned: Pick<RosterPick, 'startsIn'> = {}) {
   const { service, token } = await refereed()
   const { saved, catalogue, rules } = sealedEventRosterFixture('released')
-  const list = { ...saved, visibility, picks: saved.picks.map((pick) => ({ ...pick, note: 'Owner note' })) }
+  const list = { ...saved, visibility, picks: saved.picks.map((pick) => ({ ...pick, ...planned, note: 'Owner note' })) }
   service.rosterService.usableRoster = (async (userId: string) => (userId === owner ? { roster: list, lentBy: null } : null)) as never
   vi.mocked(app).mockReturnValue({
     service,
@@ -81,6 +82,14 @@ it('leaves the referee’s notes off a list they field for a player, as a player
   const forPlayer = await (await withList(REFEREE, 'private'))(REFEREE, BEN)
   const own = await (await withList(BEN, 'private'))(BEN, BEN)
   expect([JSON.stringify(forPlayer).includes('Owner note'), JSON.stringify(own).includes('Owner note')]).toEqual([false, true])
+})
+
+it('keeps where a player’s units start to the seat they field them for', async () => {
+  const planned = async (sender: string, playerId?: string) => {
+    const field = await withList(sender, 'private', { startsIn: 'strategic-reserves' })
+    return JSON.stringify(await field(sender, playerId)).includes('"plannedStart"')
+  }
+  expect([await planned(BEN, BEN), await planned(REFEREE, BEN)]).toEqual([true, false])
 })
 
 const PRACTICE = 'practice'

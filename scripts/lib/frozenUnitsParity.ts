@@ -47,7 +47,7 @@ function frozenListUnits(saved: SavedList, editions: FrozenEditions): FrozenUnit
     saved.picks.map((pick) => pick.entryId),
   )
   return frozenUnits(saved.picks, priced.units, details).map(
-    ({ entryId, models, wounds, modelLines, wargear, attachedTo, startsEmbarkedIn, transportCapacity }) => ({
+    ({ entryId, models, wounds, modelLines, wargear, attachedTo, plannedStart, transportCapacity }) => ({
       entryId,
       models,
       wounds,
@@ -56,7 +56,7 @@ function frozenListUnits(saved: SavedList, editions: FrozenEditions): FrozenUnit
       lineWounds: modelLines?.map((line) => line.wounds ?? null),
       wargear,
       attachedTo,
-      startsEmbarkedIn,
+      startsEmbarkedIn: plannedStart?.transportKey,
       transportCapacity,
       vsUnit: entryId === undefined ? undefined : fieldedVsUnitOf(loaded, saved.catalogueId, entryId),
     }),

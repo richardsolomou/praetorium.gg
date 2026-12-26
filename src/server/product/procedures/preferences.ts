@@ -35,6 +35,8 @@ import { discoverListKey, discoverListSchema } from '../../../core/rosterTrendin
 import { SAVED_LISTS_MAX } from '../../../core/savedLists'
 import { DEPLOYMENT_PLANS_MAX, deploymentPlanSaveSchema } from '../../../contracts/deploymentPlans'
 import { picksSchema } from '../../../contracts/schemas'
+import type { RosterPick } from '../../../core/roster'
+import { picksWithoutPlan } from '../../../core/startingPlan'
 import { withoutUnitNotes } from '../../../core/unitNotes'
 import { SenderError, t, type Context, procedure, readProcedure } from '../runtime'
 import {
@@ -130,13 +132,20 @@ export const unsaveList = procedure({ userId: t.string(), listKey: t.string() },
   return removed
 })
 
-/** Hashed without the owner's unit notes, since readers of a shared roster read this and could confirm a guess at one. */
-const rosterUnits = (picks: string) => hash('sha256', JSON.stringify(withoutUnitNotes(picksSchema.parse(JSON.parse(picks)))), 'base64url')
+const hashedUnits = (picks: readonly RosterPick[]) => hash('sha256', JSON.stringify(withoutUnitNotes(picks)), 'base64url')
+
+/**
+ * Hashed without the owner's unit notes and starting plan, since readers of a shared roster read this and could confirm a guess at one, or
+ * tell that the plan moved.
+ */
+const rosterUnits = (picks: string) => hashedUnits(picksWithoutPlan(picksSchema.parse(JSON.parse(picks))))
 
 /** True once the roster is gone. */
-const unitsChangedOf = (roster: { picks: string } | null) => {
+const unitsChangedOf = (roster: { picks: string; userId: string } | null, readerId: string) => {
   const units = roster ? rosterUnits(roster.picks) : null
-  return (plan: { rosterUnits: string }) => plan.rosterUnits !== units
+  // Plans saved before the starting plan left the hash hold it with the plan, which only the roster's owner may be told still matches.
+  const earlier = roster?.userId === readerId ? hashedUnits(picksSchema.parse(JSON.parse(roster.picks))) : null
+  return (plan: { rosterUnits: string }) => plan.rosterUnits !== units && plan.rosterUnits !== earlier
 }
 
 /** Null for a plan saved before fingerprints were. */
@@ -149,7 +158,7 @@ export const deploymentPlansByRoster = readProcedure(
       (plan) => plan.rosterId === rosterId && plan.layoutId === layoutId,
     )
     if (!plans.length) return []
-    const unitsChanged = unitsChangedOf(await tx.db.rosters.id.find(rosterId))
+    const unitsChanged = unitsChangedOf(await tx.db.rosters.id.find(rosterId), userId)
     return plans
       .toSorted((left, right) => Number(right.savedAt - left.savedAt) || left.id.localeCompare(right.id))
       .map((plan) => ({
@@ -183,7 +192,7 @@ export const deploymentPlanOf = readProcedure({ id: t.string(), userId: t.string
   const plan = await tx.db.deploymentPlans.id.find(id)
   if (plan?.userId !== userId) return null
   const { rosterId, layoutId, name, side, savedAt, placements } = plan
-  const unitsChanged = unitsChangedOf(await tx.db.rosters.id.find(rosterId))(plan)
+  const unitsChanged = unitsChangedOf(await tx.db.rosters.id.find(rosterId), userId)(plan)
   const layoutFingerprint = layoutFingerprintOf(plan)
   return { id, rosterId, layoutId, layoutFingerprint, name, side, savedAt, unitsChanged, placements: JSON.parse(placements) as unknown }
 })

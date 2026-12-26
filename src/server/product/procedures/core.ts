@@ -454,7 +454,15 @@ export async function leagueGameHost(ctx: Context, group: GroupRow, leagueId: st
 }
 
 /** Operations on a league's sealed lists; joining, revealing and playing go through the league itself. */
-export const LEAGUE_GAME_OPERATIONS = new Set(['update', 'submit', 'unseal', 'share-roster', 'dismiss-roster-sharing', 'create-battle'])
+export const LEAGUE_GAME_OPERATIONS = new Set([
+  'update',
+  'submit',
+  'unseal',
+  'share-roster',
+  'dismiss-roster-sharing',
+  'create-battle',
+  'set-starting-plan',
+])
 
 type GameHost = Extract<EventHost, { kind: 'group' }>
 

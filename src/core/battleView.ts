@@ -38,6 +38,7 @@ import { NEW_ORDERS, newOrdersRefusal, type StratagemLimit } from './battleStrat
 import { battleUnitCounts } from './attachedUnits'
 import { battleSetupStanding, type BattleSetupStanding, type SetupMission } from './battleSetup'
 import { isPracticeSeat, playedSeatName } from './newBattle'
+import { picksWithoutPlan, unitsWithoutPlan } from './startingPlan'
 import { withoutUnitNotes } from './unitNotes'
 import {
   markedObjectives,
@@ -153,6 +154,8 @@ export type BattleView = {
     /** The seq of the command that fielded `roster`, which names that attachment where its time may not. */
     rosterSeq?: number | null
     units: UnitState[]
+    /** The units its starting plan placed, once used; only on the viewer's own army. */
+    planPlaced?: string[]
     /** The split units as fielded, by which a reader finds a half's name, wargear and sizes; absent where none is split. */
     splitOriginals?: SubmittedUnit[]
     standing: number
@@ -231,8 +234,8 @@ export function saysOffLeaderboard(
 }
 
 /**
- * The only place visibility is decided: every route and server function reads a battle through here, and only personal reminders and unit
- * notes are held back, from a referee too.
+ * The only place visibility is decided: every route and server function reads a battle through here, and only personal reminders, unit
+ * notes and starting plans are held back, from a referee too.
  */
 
 export function battleView(
@@ -348,7 +351,8 @@ export function battleView(
         })),
         roster: viewRoster(player.roster, player.units, player.id === viewerId),
         rosterSeq: player.rosterSeq,
-        units: player.id === viewerId ? player.units : withoutUnitNotes(player.units),
+        units: player.id === viewerId ? player.units : readerUnits(player.units),
+        ...(player.id === viewerId && player.planPlaced ? { planPlaced: player.planPlaced } : {}),
         ...splitOriginals(player, player.id === viewerId),
         unitCount: units.total,
         standing: units.standing,
@@ -402,12 +406,14 @@ export function battleView(
   }
 }
 
-/** With the notes only their owner reads. */
+const readerUnits = <T extends SubmittedUnit>(units: readonly T[]) => withoutUnitNotes(unitsWithoutPlan(units))
+
+/** With the notes and starting plan only their owner reads. */
 function splitOriginals({ roster, units }: Pick<BattleState['players'][number], 'roster' | 'units'>, own: boolean) {
   const split = new Set(units.flatMap((unit) => unit.splitFrom?.key ?? []))
   if (!split.size) return {}
   const originals = (roster?.built?.units ?? []).filter((unit) => split.has(unit.key))
-  return { splitOriginals: own ? originals : withoutUnitNotes(originals) }
+  return { splitOriginals: own ? originals : readerUnits(originals) }
 }
 
 /** The frozen units travel once as the player's `units`, and what the simulator froze only through its own battle read. */
@@ -432,5 +438,9 @@ function viewRoster(roster: Roster | null, units: readonly UnitState[], own: boo
     : {}
   if (!roster.built) return { ...visible, ...privateFields }
   const { units: _frozen, picks, ...built } = roster.built
-  return { ...visible, ...privateFields, built: { ...built, ...(picks ? { picks: own ? picks : withoutUnitNotes(picks) } : {}) } }
+  return {
+    ...visible,
+    ...privateFields,
+    built: { ...built, ...(picks ? { picks: own ? picks : withoutUnitNotes(picksWithoutPlan(picks)) } : {}) },
+  }
 }
