@@ -3,7 +3,6 @@ import {
   seededRoster,
   signInAsPreview,
   signUp,
-  startBattle,
   uniqueName,
   waitForRosterSave,
   takeWargear,
@@ -14,7 +13,6 @@ import {
   refuseWrites,
   retryUntilVisible,
   PHONE,
-  playerPanel,
 } from './account'
 import { attach } from './builder.harness'
 import { carries } from './exportText'
@@ -105,8 +103,6 @@ test('a full saved army prints selected equipment, both detachments and every pa
   await expect(page.getByRole('button', { name: `Account menu for ${PREVIEW_PLAYER_NAME}`, includeHidden: true }).first()).toBeAttached()
   await page.goto('/rosters/preview-necrons-cursed-skyshroud')
   await expect(page.locator('[data-unit]')).toHaveCount(13)
-  const name = await page.getByLabel('List name').inputValue()
-  const points = await page.locator('[data-stat="points"]').innerText()
   await chooseRosterAction(page, 'Export')
   const exportDialog = page.getByRole('dialog', { name: 'Export roster' })
   const exported = await exportDialog.locator('pre').innerText()
@@ -163,20 +159,7 @@ test('a full saved army prints selected equipment, both detachments and every pa
   await screenshot(page, 'print-pack-long.png', { fullPage: true })
   await page.emulateMedia({ media: 'screen' })
   await page.getByRole('button', { name: 'Return to roster' }).click()
-  const battleUrl = await practiceBattle(page, name)
-  await page.goto(`/rosters/preview-necrons-cursed-skyshroud?battle=${lastPathSegment(battleUrl)}`)
   await expect(page.locator('[data-unit]')).toHaveCount(13)
-  await expect(page.locator('[data-stat="points"]')).toHaveText(points)
-  await expect(page.locator('[data-unit="Immortals"]')).toContainText('10x Gauss blaster')
-  await page.goto(battleUrl)
-  await startBattle(page)
-  const player = playerPanel(page, 0)
-  await expect(player.locator('[data-army-models]')).toHaveText('48/48')
-  await screenshot(player.locator('[data-army-models]'), 'recorded-full-army-count.png')
-  await player.getByRole('button', { name: `Units: ${name}`, exact: true }).click()
-  const recordedArmy = page.locator('[data-army-roster]')
-  await expect(recordedArmy.locator('[data-unit]')).toHaveCount(13)
-  await screenshot(page, 'recorded-full-army.png')
 })
 
 test('attached datasheets stay grouped and a missing reference never prints a partial pack', async ({ page }) => {

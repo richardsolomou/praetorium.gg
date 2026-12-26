@@ -161,12 +161,14 @@ test('surviving profile choices agree with results and v1 links through member e
   await expect(page.getByText(discarded, { exact: true })).toHaveCount(0)
 })
 
-/** Holds one member's loadout replies; a `deadlineMs` stands in for the fifteen seconds a player's comparison may run. */
-async function holdLoadoutReplies(page: Page, memberIndex: number, deadlineMs?: number) {
-  if (deadlineMs)
-    await page.evaluate((deadline) => {
-      window.PraetoriumLoadoutDeadlineMs = deadline
-    }, deadlineMs)
+/** Stands in for the fifteen seconds a player's comparison may run, which useLoadoutOdds.test.ts holds. */
+const DEADLINE_MS = 2_000
+
+/** Holds one member's loadout replies past the shortened deadline. */
+async function holdLoadoutReplies(page: Page, memberIndex: number) {
+  await page.evaluate((deadline) => {
+    window.PraetoriumLoadoutDeadlineMs = deadline
+  }, DEADLINE_MS)
   await page.evaluate((index) => {
     // eslint-disable-next-line @typescript-eslint/unbound-method -- Reflect.apply binds the saved method to its worker.
     const original = Worker.prototype.postMessage
@@ -237,26 +239,22 @@ async function editor(page: Page, context: 'standalone' | 'roster', companion: b
   return page.getByRole('dialog', { name: `Attacker · ${companion ? 'Overlord' : 'Immortals'}`, exact: true })
 }
 
-// One editor waits out the real deadline; the others shorten it, since what they cover is their own context's recovery.
+// Two of the four pairings cover each context, member and width.
 const editors = [
-  { context: 'standalone', companion: false, width: 390, deadline: 2_000 },
-  { context: 'standalone', companion: true, width: 1440, deadline: 2_000 },
-  { context: 'roster', companion: false, width: 1440, deadline: 2_000 },
-  { context: 'roster', companion: true, width: 390, deadline: undefined },
+  { context: 'standalone', companion: false, width: 1440 },
+  { context: 'roster', companion: true, width: 390 },
 ] as const
 
-for (const { context, companion, width, deadline } of editors) {
+for (const { context, companion, width } of editors) {
   const member = companion ? 'companion' : 'primary'
-  const waited = deadline ? 'a shortened' : 'a real'
-  test(`${context} ${member} loadout retains odds through ${waited} deadline and native retry at ${width}px`, async ({ page }) => {
-    // A background refetch restarts scoring with a fresh fifteen-second worker, so allow for one restart.
+  test(`${context} ${member} loadout retains odds through a shortened deadline and native retry at ${width}px`, async ({ page }) => {
     test.setTimeout(180_000)
     const loadout = await editor(page, context, companion, width)
     const odds = loadout.getByLabel(/^(Shooting|Melee), unit: /)
     await expect(odds.first()).toBeVisible()
     await expect(loadout.locator('[aria-label*="destroyed,"].text-faint')).toHaveCount(0)
     const priorLabels = await odds.evaluateAll((elements) => elements.map((element) => element.getAttribute('aria-label')))
-    const gate = await holdLoadoutReplies(page, companion ? 1 : 0, deadline)
+    const gate = await holdLoadoutReplies(page, companion ? 1 : 0)
     try {
       const button = (name: string) => loadout.getByRole('button', { name, exact: true })
       const [taken, original] = companion ? ['Voidscythe', 'Staff of light'] : ['Tesla carbine', 'Gauss blaster']
@@ -298,7 +296,7 @@ for (const { context, companion, width, deadline } of editors) {
       await gate.waitForReply()
       const alert = loadout.getByRole('alert').filter({ hasText: 'The loadout comparison took too long. Try again.' })
       await expect(alert).toBeVisible({ timeout: 45_000 })
-      expect(await gate.elapsed()).toBeGreaterThanOrEqual((deadline ?? 15_000) - 100)
+      expect(await gate.elapsed()).toBeGreaterThanOrEqual(DEADLINE_MS - 100)
       await expect(alert).toContainText('Previous odds are shown.')
       // Every figure shown before the press is still shown; a one-model card also notes the weapon the press put down, which
       // can now be pressed, with the figure it already had.

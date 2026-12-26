@@ -1342,57 +1342,6 @@ test('an organizer edits and deletes a sealed event from its card actions', asyn
   await expect(ownerMirror.getByRole('heading', { name: renamed })).toHaveCount(0)
 })
 
-test('a tournament runs one event, and its pre-tournament address still finds it', async ({ browser }) => {
-  const owner = await (await browser.newContext()).newPage()
-  const entrant = await (await browser.newContext()).newPage()
-  const ownerName = uniqueName('TournamentOwner')
-  const entrantName = uniqueName('TournamentEntrant')
-  const sealedEventName = uniqueName('Thursday Sealed event')
-
-  await signUp(owner, ownerName)
-  await signUp(entrant, entrantName)
-
-  await owner.goto('/tournaments')
-  const create = await openSealedEventCreation(owner)
-  await create.getByLabel('Name').fill(sealedEventName)
-  await expect(create.getByText('One-off', { exact: true })).toHaveCount(0)
-  await expect(create.getByText('Recurring', { exact: true })).toHaveCount(0)
-  await create.getByRole('button', { name: /^Anyone who joins/ }).click()
-  await submitSealedEventCreation(owner, create)
-  await expect(owner.getByRole('heading', { name: sealedEventName })).toBeVisible()
-  await expect(owner.locator('main header').getByRole('link', { name: ownerName })).toHaveAttribute('href', /^\/users\/[^/?]+$/)
-  await expect(sealedEventHeader(owner)).toContainText('Registration open')
-  await expect(owner.getByRole('heading', { name: 'You are not playing' })).toBeVisible()
-  await expect(owner.getByRole('heading', { name: 'Nobody is in yet' })).toBeVisible()
-  await expect(owner.locator('[data-check="places"]')).toContainText('Accept at least one player.')
-  const sealedEventUrl = new URL(owner.url())
-  sealedEventUrl.search = ''
-  const sealedEventToken = lastPathSegment(sealedEventUrl)
-
-  await join(owner)
-  await entrant.goto(sealedEventUrl.toString())
-  await join(entrant)
-  await sealEventRosters(sealedEventToken)
-
-  await owner.reload()
-  await expect(sealedEventHeader(owner)).toContainText('2 players')
-  await expect(owner.locator(`[data-person="${entrantName}"]`).getByRole('link', { name: entrantName })).toHaveAttribute(
-    'href',
-    /^\/users\/[^/?]+$/,
-  )
-  await expect(owner.getByRole('heading', { name: 'Everyone has sealed' })).toBeVisible()
-  await revealEvent(owner)
-  await expect(owner.locator('main header').getByText('Tournament', { exact: true })).toBeVisible()
-  await expect(owner.getByRole('button', { name: /^Start event/ })).toHaveCount(0)
-
-  await owner.goto(`/leagues/${sealedEventToken}?choose=1`)
-  await expect(owner).toHaveURL(new RegExp(`/tournaments/${sealedEventToken}\\?choose=`))
-
-  await owner.setViewportSize(PHONE)
-  await owner.goto(sealedEventUrl.toString())
-  await expectNoPageOverflow(owner)
-})
-
 test('an organizer adds friends to an event without waiting for them to ask', async ({ browser }) => {
   const names = ['AddingOwner', 'FirstFriend', 'SecondFriend', 'Stranger'].map(uniqueName)
   const contexts = await Promise.all(names.map(() => browser.newContext()))

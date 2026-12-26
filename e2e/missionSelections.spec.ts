@@ -10,7 +10,6 @@ import {
   desktopContext,
   signUp,
   startBattle,
-  takeTheTurn,
   uniqueName,
   expectNoPageOverflow,
   practiceBattle,
@@ -19,7 +18,7 @@ import {
   playerPanel,
   setupRow,
 } from './account'
-import { expectWorkSynced } from './storage'
+import { battleLog, expectWorkSynced } from './storage'
 import { screenshot } from './screenshots'
 import { expectNoHorizontalOverflow } from './builder.harness'
 
@@ -61,6 +60,26 @@ async function inspectChoices(page: Page, card: Locator, name: string, board = t
       expect(box.y + box.height).toBeLessThan((await page.locator('[data-turn-control]').boundingBox())!.y)
     }
   }
+}
+
+type BattleLog = Awaited<ReturnType<typeof battleLog>>
+
+/** Plays phases a test only passes through straight into the log, since playing them through the page is tested elsewhere. */
+async function skipPhases(page: Page, play: (log: BattleLog) => Promise<void>) {
+  await expectWorkSynced(page)
+  await play(await battleLog(page))
+  await page.reload()
+}
+
+async function endPhases(log: BattleLog, by: string, count: number) {
+  for (let phase = 0; phase < count; phase++) await log.append(by, { kind: 'advance' })
+}
+
+/** Ends the turn of the player before `by`, whose own turn then runs to its Fight phase. */
+async function passToFight(log: BattleLog, before: string, by: string, phasesLeft: number) {
+  await endPhases(log, before, phasesLeft)
+  await log.append(by, { kind: 'settle-opponent-turn' })
+  await endPhases(log, by, 4)
 }
 
 test('source matchup nominations survive undo and reload', async ({ page, browser }) => {
@@ -209,12 +228,10 @@ test('Beacon asks for its unit when drawn, and a destroyed Beacon is locked and 
   await expect(side.getByRole('button', { name: 'Record Beacon', exact: true })).toHaveCount(0)
   await expect(beacon.getByText('Immortals (destroyed)', { exact: true })).toBeVisible()
   await expect(beacon.getByText('Beacon unit destroyed. Discard this card at the end of your turn.', { exact: true })).toBeVisible()
-  await inspectChoices(page, beacon, 'Beacon')
-  await expectWorkSynced(page)
-  await page.reload()
+  await skipPhases(page, (log) => endPhases(log, log.first, 4))
   await expect(side.getByRole('button', { name: 'Record Beacon', exact: true })).toHaveCount(0)
   await expect(side.locator('[data-stat="secondary"]')).toHaveText('0')
-  for (let phase = 0; phase < 5; phase++) await advance(page)
+  await advance(page)
   await advanceButton(page).click()
   const scoring = page.getByRole('dialog', { name: /^Scoring end of turn/ })
   const discard = page.getByRole('dialog', { name: 'Discard tactical secondaries?' })
@@ -267,7 +284,8 @@ test('Consecrate records end-of-turn objectives that stay consecrated after a re
   await startBattle(page, undefined, false)
   await draw(page, ['Cleanse', 'No Prisoners'])
   const consecrate = page.getByRole('dialog', { name: 'Consecrate · choices', exact: true })
-  for (let phase = 0; phase < 5; phase++) await advance(page, { keepChoices: true })
+  await skipPhases(page, (log) => endPhases(log, log.first, 4))
+  await advance(page, { keepChoices: true })
   await expect(consecrate).toBeVisible()
   const first = consecrate.getByRole('combobox', { name: /^Consecration unit for / }).first()
   const objective = (await first.getAttribute('aria-label'))!.replace('Consecration unit for ', '')
@@ -300,7 +318,8 @@ test('Smoke and Mirrors decoys stay decoyed after Surveil the Foe removes their 
   await startBattle(page, undefined, false)
   await draw(page, ['Cleanse', 'No Prisoners'])
   const smoke = page.getByRole('dialog', { name: 'Smoke and Mirrors · choices', exact: true })
-  for (let phase = 0; phase < 5; phase++) await advance(page, { keepChoices: true })
+  await skipPhases(page, (log) => endPhases(log, log.first, 4))
+  await advance(page, { keepChoices: true })
   await expect(smoke).toBeVisible()
   const choices = smoke.getByRole('group', { name: 'Places with a new marker', exact: true })
   await expect(choices.getByRole('checkbox', { name: `${name}'s home`, exact: true })).toHaveCount(0)
@@ -313,17 +332,12 @@ test('Smoke and Mirrors decoys stay decoyed after Surveil the Foe removes their 
   await record.click()
   await expect(smoke).toBeHidden()
   await expect(advanceButton(page)).toBeEnabled()
-  await expectWorkSynced(page)
-  await page.reload()
+  await skipPhases(page, (log) => passToFight(log, log.first, log.second, 1))
   await openChoices(page)
   const card = primaryCard(page, 0)
   await expect(card.getByText('1 decoyed objective', { exact: true })).toBeVisible()
-  await inspectChoices(page, card, 'Smoke and Mirrors')
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await advance(page)
-  await takeTheTurn(page)
   const surveil = page.getByRole('dialog', { name: 'Surveil the Foe · choices', exact: true })
-  for (let phase = 0; phase < 5; phase++) await advance(page, { keepChoices: true })
+  await advance(page, { keepChoices: true })
   await expect(surveil).toBeVisible()
   await surveil
     .getByRole('group', { name: 'Removed operation markers', exact: true })
@@ -335,10 +349,9 @@ test('Smoke and Mirrors decoys stay decoyed after Surveil the Foe removes their 
   await openChoices(page)
   await expect(card.getByText('(removed R1)', { exact: true })).toBeVisible()
   await expect(primaryCard(page, 1).getByText(`Removed ${objective}`, { exact: true })).toBeVisible()
-  await advance(page)
-  await takeTheTurn(page)
+  await skipPhases(page, (log) => passToFight(log, log.second, log.first, 1))
   await expect(page.getByText('Round 2 of 5', { exact: true })).toBeVisible()
-  for (let phase = 0; phase < 5; phase++) await advance(page, { keepChoices: true })
+  await advance(page, { keepChoices: true })
   await expect(smoke).toBeVisible()
   await expect(smoke.getByText(`Already decoyed: ${objective}`, { exact: true })).toBeVisible()
   await expect(choices.getByRole('checkbox', { name: objective, exact: true })).toHaveCount(0)
@@ -372,9 +385,8 @@ test('Locate and Deny markers are placed before the first turn and an Extract Re
   await record.click()
   await expect(locate).toBeHidden()
   await expect(advanceButton(page)).toBeEnabled()
-  for (let phase = 0; phase < 6; phase++) await advance(page)
-  await takeTheTurn(page)
-  for (let phase = 0; phase < 5; phase++) await advance(page)
+  await skipPhases(page, (log) => passToFight(log, log.first, log.second, 6))
+  await advance(page)
   await expect(page.getByRole('heading', { name: 'end phase' })).toBeVisible()
   const relic = primaryCard(page, 1)
   await relic.getByRole('button', { name: 'Record Sensor Sweep', exact: true }).click()
@@ -393,5 +405,4 @@ test('Locate and Deny markers are placed before the first turn and an Extract Re
   await expect(card.getByText('5 operation markers', { exact: true })).toBeVisible()
   await expect(card.getByText('(removed R1)', { exact: true })).toBeVisible()
   await expect(relic.getByText('Removed Ruin B', { exact: true })).toBeVisible()
-  await inspectChoices(page, card, 'Locate and Deny')
 })

@@ -5,6 +5,7 @@ import {
   chooseBattlefield,
   createBattle,
   createRoster,
+  seededRoster,
   closeSetup,
   openArmy,
   openSetup,
@@ -30,11 +31,11 @@ test('battle setup stays shared and does not wait for the other device', async (
   await signUp(alice, aliceName)
   const aliceRoster = await createRoster(alice, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Alice army' })
   await addUnit(alice, 'Immortals')
-  const incursionRoster = await createRoster(alice, {
+  const incursionRoster = await seededRoster(alice, {
     faction: 'Necrons',
     detachment: 'Canoptek Court',
     name: 'Alice Incursion army',
-    size: /Incursion/,
+    limit: 1000,
   })
   const url = await createBattle(alice, { opponent: bob })
   const initialResponse = await alice.request.get(url)
@@ -193,11 +194,11 @@ test('both devices settle mandatory tactical cards without racing', async ({ bro
   const bobName = uniqueName('Bob')
 
   await signUp(bob, bobName)
-  const bobRoster = await createRoster(bob, {
+  const bobRoster = await seededRoster(bob, {
     faction: 'Death Guard',
     detachment: 'Shamblerot Vectorium',
     name: 'Bob KOTC army',
-    size: /King of the Colosseum/,
+    limit: 600,
   })
   for (const unit of ['Plague Marines', 'Lord of Virulence']) {
     await addUnit(bob, unit)
@@ -205,11 +206,11 @@ test('both devices settle mandatory tactical cards without racing', async ({ bro
   await bob.locator('[data-unit="Lord of Virulence"]').getByRole('button', { name: 'Lord of Virulence', exact: true }).click()
   await makeWarlord(bob, 'Lord of Virulence')
   await signUp(alice, aliceName)
-  const aliceRoster = await createRoster(alice, {
+  const aliceRoster = await seededRoster(alice, {
     faction: 'Necrons',
     detachment: 'Awakened Dynasty',
     name: 'Alice KOTC army',
-    size: /King of the Colosseum/,
+    limit: 600,
   })
   for (const unit of ['Immortals', 'Overlord']) {
     await addUnit(alice, unit)

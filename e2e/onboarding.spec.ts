@@ -42,9 +42,8 @@ async function army(page: Page, name?: string) {
   return created
 }
 
-async function practiceBattleGuide(page: Page, name: string, width: number) {
+async function practiceBattleGuide(page: Page, name: string) {
   await page.goto('/battles')
-  await page.setViewportSize({ width, height: 900 })
   await launch(page, '/battles', 'Battle guide')
   await expect(prompt(page)).toContainText('Open a table')
   await createBattle(page)
@@ -74,7 +73,7 @@ async function practiceBattleGuide(page: Page, name: string, width: number) {
   await expect(prompt(page)).toContainText('Read the battle back')
   await prompt(page).getByRole('button', { name: 'Finish tour' }).click()
   await expect(prompt(page)).toBeHidden()
-  await screenshot(page, 'battle-help-' + width + '.png')
+  await screenshot(page, 'battle-help.png')
 }
 
 test(`the simulator guide finishes and stays closed after a reload`, async ({ page }) => {
@@ -143,7 +142,9 @@ test('the practice battle guide follows setup into live play', async ({ page }) 
   await page.setViewportSize({ width: 1440, height: 900 })
   await signUpThroughForm(page, uniqueName('Battle Guide'))
   const name = await army(page)
-  for (const width of [1440, 390]) await practiceBattleGuide(page, name, width)
+  // A phone moves the live steps' anchors behind its tabs, which a desktop shows all at once.
+  await page.setViewportSize({ width: 390, height: 900 })
+  await practiceBattleGuide(page, name)
 })
 
 test('the first-army guide stops after adding a unit', async ({ page }) => {
