@@ -26,7 +26,7 @@ In a squad where each model takes either a weapon swap or one piece of wargear, 
 
 Pick enhancements and detachment **Unit upgrades** in their own section below the loadout. **No enhancement** or **No upgrade** clears them. An Enhancement your Detachment gives the unit, such as a C'tan's binding in Pantheon of Woe, shows there too, with its points and rule, and can't be changed. An Enhancement that improves one of the unit's weapons, such as Plasma Accelerator Rifle, gives that weapon its own line with the better numbers, and any other copy keeps its printed line. In **Edit**, the better numbers are in the weapon's own box, which says how many of its copies are improved.
 
-To see more of a unit at once, press the fold button above its loadout (under **⋯** on a phone when the unit's name is long), or tick **Compact loadouts** under **Display** in the roster's menu. Each weapon is then tagged **Ranged** or **Melee**, and its profiles fold away until you press **Profile**. The choice is saved on this device for every roster.
+To see more of a unit at once, press the fold button above its loadout (under **⋯** on a phone when the unit's name is long), or tick **Compact loadouts** under **Display** above the roster's units, a sliders button on a phone. Each weapon is then tagged **Ranged** or **Melee**, and its profiles fold away until you press **Profile**. The choice is saved on this device for every roster.
 
 Some units, whose wargear Praetorium doesn't yet read from the current datasheets, count each option instead. If a plus is disabled there, its label says why: **Max 2** means that option is at its cap, and **Group full: 3/3** means the group's other options have used the room.
 
@@ -80,9 +80,9 @@ Units at their copy limit are greyed out with the reason. A Leader may stand on 
 
 To undo it, use **Remove** on the card showing **Leading** or **Supporting**, or **Detach** on the Bodyguard. A joined unit's menu (**⋮** or right-click) also has **Detach from unit**.
 
-An attached unit sits on its Bodyguard's shelf, which counts it as one unit. To put each card back on its role shelf, untick **Group attached units** under **Display** in the roster's menu. That's saved on this device for every roster.
+An attached unit sits on its Bodyguard's shelf, which counts it as one unit. To put each card back on its role shelf, untick **Group attached units** under **Display** above the roster's units. That's saved on this device for every roster.
 
-To read a long list at a glance, tick **Show as list** under **Display** in the roster's menu. Each unit, or each attached unit, takes one line: its model count, name, any enhancement or upgrade, the transport it starts in, and its points. Choose a name to open its loadout. Open the row's **⋮** menu or right-click for the same actions as the unit card. When a row shows attached units, the menu names the unit each action affects. Untick **Show as list** to see wargear or attach and embark units. The choice is saved on this device for every roster.
+To read a long list at a glance, tick **Show as list** under **Display** above the roster's units. Each unit, or each attached unit, takes one line: its model count, name, any enhancement or upgrade, the transport it starts in, and its points. Choose a name to open its loadout. Open the row's **⋮** menu or right-click for the same actions as the unit card. When a row shows attached units, the menu names the unit each action affects. Untick **Show as list** to see wargear or attach and embark units. The choice is saved on this device for every roster.
 
 Supported unit-wide weapon grants appear on the attached unit's weapon profiles automatically, including Alpha Warrior's **Sustained Hits 1**. Detaching the source removes its grant from the Bodyguard's profiles.
 

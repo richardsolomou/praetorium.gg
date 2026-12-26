@@ -2,16 +2,11 @@ import {
   Archive,
   ArchiveRestore,
   Calculator,
-  ChartNoAxesColumn,
   Copy,
   Download,
   EllipsisVertical,
-  FoldVertical,
   GitBranchPlus,
-  Group,
-  List,
   ListOrdered,
-  HandHelping,
   Lock,
   LockOpen,
   MapPinned,
@@ -20,7 +15,6 @@ import {
   Share2,
   Swords,
   Trash2,
-  Unlink,
 } from 'lucide-react'
 import { posthog } from 'posthog-js'
 import type { ReactNode } from 'react'
@@ -31,11 +25,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import type { RosterVisibility } from '../../../core/savedRoster'
 import type { DiscoverList } from '../../../core/rosterTrending'
 import { useNewBattle } from '../battles/NewBattle'
-import { DropdownMenuCheckboxItem, DropdownMenuItem, MenuSection } from '../../components/Menu'
+import { DropdownMenuItem, MenuSection } from '../../components/Menu'
 import type { AccountReason } from './AccountPrompt'
-import type { ShelfArrangement } from './builder/shelves'
 import { peekGuestDraft } from './guestDraft'
-import { keepCompactLoadout, keepRosterArrangement, keepRosterLayout, type RosterLayout } from './rosterArrangement'
 import type { RosterActions } from './useRosterActions'
 import { VisibilityTag } from './VisibilityTag'
 
@@ -51,29 +43,23 @@ export function RosterActionsMenu({
   hasUnits,
   frozen,
   pricing,
-  hasAttachedUnits,
-  arrangement,
-  layout,
-  compactLoadout,
   ownsSaved,
   discoverySource,
   archived,
   visibility,
   variantCount,
-  actions: { take, duplicateRoster, splitVariant, createVariant, lockRoster, archiveRoster },
+  actions: { take, duplicateRoster, createVariant, lockRoster, archiveRoster },
   variantMenu,
   saveToggle,
   onAsk,
   onShare,
-  onLend,
   onDelete,
   onTestTargets,
   onPlanDeployment,
   onPhaseSheet,
-  onStats,
   onReadOnlyMode,
 }: {
-  /** A fixed force, as a Combat Patrol, whose units have no Edit and Read modes or display choices. */
+  /** A fixed force, as a Combat Patrol, whose units have no Edit and Read modes. */
   fixed?: boolean
   editable: boolean
   locked: boolean
@@ -86,10 +72,6 @@ export function RosterActionsMenu({
   frozen: boolean
   /** The price is still being worked out, so nothing that reads it can start yet. */
   pricing: boolean
-  hasAttachedUnits: boolean
-  arrangement: ShelfArrangement
-  layout: RosterLayout
-  compactLoadout: boolean
   ownsSaved: boolean
   discoverySource?: DiscoverList['source']
   archived?: boolean
@@ -101,21 +83,13 @@ export function RosterActionsMenu({
   saveToggle?: ReactNode
   onAsk: (reason: AccountReason) => void
   onShare: () => void
-  onLend: () => void
   onDelete: () => void
   onTestTargets: () => void
   onPlanDeployment: () => void
   onPhaseSheet: () => void
-  onStats: () => void
   onReadOnlyMode: (next: boolean) => void
 }) {
   const battle = useNewBattle()
-  const splitItem =
-    savedId && variantCount > 1 ? (
-      <DropdownMenuItem disabled={splitVariant.isPending} onClick={() => splitVariant.mutate(savedId)}>
-        <Unlink /> Make its own roster
-      </DropdownMenuItem>
-    ) : null
   const shareItem = (
     <DropdownMenuItem onClick={onShare}>
       <Share2 /> Share…
@@ -128,49 +102,8 @@ export function RosterActionsMenu({
     </DropdownMenuItem>
   )
 
-  const displaySection =
-    hasUnits && !fixed ? (
-      <MenuSection label="Display">
-        <DropdownMenuCheckboxItem
-          checked={layout === 'list'}
-          closeOnClick
-          onCheckedChange={(checked) => {
-            const next = checked ? 'list' : 'cards'
-            keepRosterLayout(next)
-            posthog.capture('roster_layout_changed', { layout: next })
-          }}
-        >
-          <List /> Show as list
-        </DropdownMenuCheckboxItem>
-        <DropdownMenuCheckboxItem
-          checked={compactLoadout}
-          closeOnClick
-          onCheckedChange={(checked) => {
-            keepCompactLoadout(checked)
-            posthog.capture('roster_loadout_compact_changed', { compact: checked })
-          }}
-        >
-          <FoldVertical /> Compact loadouts
-        </DropdownMenuCheckboxItem>
-        {hasAttachedUnits ? (
-          <DropdownMenuCheckboxItem
-            checked={arrangement === 'attached'}
-            closeOnClick
-            onCheckedChange={(checked) => {
-              const next = checked ? 'attached' : 'role'
-              keepRosterArrangement(next)
-              posthog.capture('roster_arrangement_changed', { arrangement: next })
-            }}
-          >
-            <Group /> Group attached units
-          </DropdownMenuCheckboxItem>
-        ) : null}
-      </MenuSection>
-    ) : null
-
-  const manageSection = ownsSaved ? (
+  const manageItems = ownsSaved ? (
     <>
-      <DropdownMenuSeparator />
       <DropdownMenuItem disabled={archiveRoster.isPending} onClick={() => archiveRoster.mutate(!archived)}>
         {archived ? (
           <>
@@ -198,16 +131,11 @@ export function RosterActionsMenu({
       <MapPinned /> Plan deployment
     </DropdownMenuItem>
   ) : null
-  // Both read the current data, so a list a battle or tournament froze offers neither.
-  const readItems = !frozen ? (
-    <>
-      <DropdownMenuItem disabled={!hasUnits || pricing} onClick={chosen('roster_phase_sheet_opened', onPhaseSheet)}>
-        <ListOrdered /> Phase sheet
-      </DropdownMenuItem>
-      <DropdownMenuItem disabled={!hasUnits || pricing} onClick={chosen('roster_stats_opened', onStats)}>
-        <ChartNoAxesColumn /> List stats
-      </DropdownMenuItem>
-    </>
+  // Reads the current data, so a list a battle or tournament froze has none.
+  const phaseItem = !frozen ? (
+    <DropdownMenuItem disabled={!hasUnits || pricing} onClick={chosen('roster_phase_sheet_opened', onPhaseSheet)}>
+      <ListOrdered /> Phase sheet
+    </DropdownMenuItem>
   ) : null
 
   const canTrack = ownsSaved || guest
@@ -227,28 +155,38 @@ export function RosterActionsMenu({
         ) : null}
         {testTargets}
         {planItem}
-        {readItems}
+        {phaseItem}
       </MenuSection>
     ) : null
 
   // The reader's own saved list. A visitor is offered the same, so they find out what signing up adds.
   const own = editable ? Boolean(savedId) && !guest : locked
   const offered = own || (editable && guest)
-  const lendItem = offered ? (
-    <DropdownMenuItem onClick={own ? onLend : () => onAsk('lend')}>
-      <HandHelping /> Lend to a friend
+  const busy = editable && saving
+  const lockItem = offered ? (
+    <DropdownMenuItem disabled={own && (lockRoster.isPending || busy)} onClick={() => (own ? lockRoster.mutate(!locked) : onAsk('lock'))}>
+      {locked ? (
+        <>
+          <LockOpen /> Unlock roster
+        </>
+      ) : (
+        <>
+          <Lock /> Lock roster
+        </>
+      )}
     </DropdownMenuItem>
   ) : null
-  const busy = editable && saving
   const copyItems = offered ? (
     <>
-      <DropdownMenuItem
-        disabled={own && (busy || createVariant.isPending)}
-        onClick={() => (own ? createVariant.mutate(savedId) : onAsk('variant'))}
-      >
-        <GitBranchPlus /> Create variant
-      </DropdownMenuItem>
-      {splitItem}
+      {/* Once the list has variants, their own menu makes the next. */}
+      {variantCount > 1 ? null : (
+        <DropdownMenuItem
+          disabled={own && (busy || createVariant.isPending)}
+          onClick={() => (own ? createVariant.mutate(savedId) : onAsk('variant'))}
+        >
+          <GitBranchPlus /> Create variant
+        </DropdownMenuItem>
+      )}
       <DropdownMenuItem
         disabled={own && (busy || duplicateRoster.isPending)}
         onClick={() => (own ? duplicateRoster.mutate() : onAsk('another-roster'))}
@@ -267,7 +205,8 @@ export function RosterActionsMenu({
 
   return (
     <>
-      {editable || locked ? variantMenu : null}
+      {/* A phone has it above the list instead, so the roster's name keeps its room. */}
+      <span className="contents max-sm:hidden">{variantMenu}</span>
       {!editable ? (
         saveToggle
       ) : fixed ? null : (
@@ -312,32 +251,14 @@ export function RosterActionsMenu({
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-max">
           {playSection}
-          {editable ? (
-            offered ? (
-              <MenuSection label="Edit">
-                <DropdownMenuItem
-                  disabled={own && (saving || lockRoster.isPending)}
-                  onClick={() => (own ? lockRoster.mutate(true) : onAsk('lock'))}
-                >
-                  <Lock /> Lock roster
-                </DropdownMenuItem>
-              </MenuSection>
-            ) : null
-          ) : locked ? (
-            <MenuSection label="Edit">
-              <DropdownMenuItem disabled={lockRoster.isPending} onClick={() => lockRoster.mutate(false)}>
-                <LockOpen /> Unlock roster
-              </DropdownMenuItem>
-            </MenuSection>
-          ) : null}
-          <MenuSection label="Share">
+          <MenuSection label="Share and copy">
             {shareItem}
             {exportItem}
-            {lendItem}
+            {copyItems}
           </MenuSection>
-          {copyItems ? <MenuSection label="Copy">{copyItems}</MenuSection> : null}
-          {displaySection}
-          {manageSection}
+          {lockItem || manageItems ? <DropdownMenuSeparator /> : null}
+          {lockItem}
+          {manageItems}
         </DropdownMenuContent>
       </DropdownMenu>
     </>

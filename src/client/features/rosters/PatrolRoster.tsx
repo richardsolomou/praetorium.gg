@@ -130,10 +130,6 @@ export function PatrolRoster({
             hasUnits={Boolean(offered)}
             frozen
             pricing={false}
-            hasAttachedUnits={false}
-            arrangement="role"
-            layout="cards"
-            compactLoadout={false}
             ownsSaved={ownsSaved}
             archived={initial.archived}
             visibility={setup.visibility}
@@ -142,12 +138,10 @@ export function PatrolRoster({
             variantMenu={null}
             onAsk={account.ask}
             onShare={() => setSharing(true)}
-            onLend={() => setLending(true)}
             onDelete={() => setDeleting(true)}
             onTestTargets={noop}
             onPlanDeployment={noop}
             onPhaseSheet={noop}
-            onStats={noop}
             onReadOnlyMode={noop}
           />
         }
@@ -227,6 +221,7 @@ export function PatrolRoster({
         exchanging={actions.exchange.isPending}
         onPrint={() => window.print()}
         printDisabled={false}
+        onLend={editable && guest ? () => account.ask('lend') : savedId && (editable || locked) ? () => setLending(true) : undefined}
       />
       <RosterExchangeDialog exchange={actions.exchangeCode} onClose={actions.closeExchange} />
       <RosterExportDialog exported={actions.exportText} onClose={actions.closeExport} />

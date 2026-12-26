@@ -61,6 +61,8 @@ type RosterHeaderProps = {
   waivers?: readonly FormatRule[]
   /** The controls that change the faction, detachments, disposition and size, in place of the facts and their links. */
   setupBar?: ReactNode
+  /** Whether a phone keeps the setup bar on one line that swipes, rather than wrapping it. */
+  setupSwipes?: boolean
   actions?: ReactNode
   children?: ReactNode
 }
@@ -88,6 +90,7 @@ export function RosterHeader({
   dispositions = NO_DISPOSITIONS,
   waivers = NO_WAIVERS,
   setupBar,
+  setupSwipes = false,
   actions,
   children,
 }: RosterHeaderProps) {
@@ -135,7 +138,11 @@ export function RosterHeader({
               data-slot="roster-meta"
               className={cn(
                 'flex min-w-0 flex-1 items-center gap-2',
-                setupBar ? 'flex-wrap gap-y-0.5' : 'overflow-x-auto whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+                !setupBar
+                  ? 'overflow-x-auto whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'
+                  : setupSwipes
+                    ? 'max-sm:-ml-1.5 max-sm:overflow-x-auto max-sm:whitespace-nowrap max-sm:[scrollbar-width:none] sm:flex-wrap sm:gap-y-0.5 max-sm:[&::-webkit-scrollbar]:hidden'
+                    : 'flex-wrap gap-y-0.5',
               )}
             >
               {setupBar}
@@ -365,7 +372,10 @@ export function RosterOutline({
             </div>
           ) : null}
         </div>
-        <div aria-hidden className="mt-1 flex min-h-5 min-w-0 items-center gap-2 overflow-hidden">
+        <div
+          aria-hidden
+          className={cn('mt-1 flex min-w-0 items-center gap-2 overflow-hidden', editable ? 'min-h-9 sm:min-h-7' : 'min-h-5')}
+        >
           <Skeleton className="size-5 shrink-0" />
           <TextPlaceholder className="w-12 shrink-0 text-xs" />
           <TextPlaceholder className="w-20 shrink-0 text-xs" />
@@ -399,6 +409,9 @@ export function RosterOutline({
           </div>
         ) : null}
         <RosterUnits>
+          <div aria-hidden className="flex h-11 items-center">
+            <TextPlaceholder className="w-28 text-xs" />
+          </div>
           <RosterUnitSkeleton rows={[0, 1, 2, 3]} layout={layout} />
         </RosterUnits>
         <div

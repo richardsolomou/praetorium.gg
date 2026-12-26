@@ -16,6 +16,7 @@ import { Section } from './builder/Section'
 import { frozenAttaches, rosterShelves, type ShelfArrangement, unitRoleRows } from './builder/shelves'
 import { type AttachChoice, UnitCard } from './builder/UnitCard'
 import type { FrozenRoster } from './ListBuilder'
+import { ListBarSlot } from './RosterListBar'
 import { RosterUnitSkeleton, RosterUnits } from './RosterPresentation'
 import type { RosterLayout } from './rosterArrangement'
 import { RosterReadiness } from './RosterReadiness'
@@ -393,6 +394,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
 
   return (
     <RosterUnits onboarding="roster-list" touchGuard>
+      <ListBarSlot />
       {/* A list emptied while comparing still shows, struck through, what the list compared with holds. */}
       {cards.length || marks?.removed.length ? (
         <>

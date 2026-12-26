@@ -12,7 +12,7 @@ Detachment problems appear under the roster header with **Review setup**.
 
 ## List stats
 
-Choose **List stats** from the roster's ⋮ menu to see what the list is made of.
+Press the unit and model counts above a roster's units to open **List stats** and see what the list is made of.
 
 **Units**, **Models**, **Wounds** and **Objective control** add up the whole list, with what its wargear, Enhancements and detachments give it. An attached unit counts as one unit. Each is set beside published tournament lists of your faction at the same battle size:
 

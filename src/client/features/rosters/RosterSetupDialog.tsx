@@ -47,6 +47,8 @@ import { ChoiceMark, DetachmentsField, detachmentChoice, FactionField } from './
 type Detachment = {
   id: string
   slug: string
+  /** Its reference page where another faction's holds it; null for one that has no page. */
+  referenceRoute?: { catalogueId: string; slug: string } | null
   name: string
   points: number | null
   dispositions: readonly { id: string; name: string }[]

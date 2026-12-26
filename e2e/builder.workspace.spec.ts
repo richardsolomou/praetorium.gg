@@ -1,4 +1,4 @@
-import { expect, test } from './test'
+import { expect, type Page, test } from './test'
 import { expectWorkSynced } from './storage'
 import { NATIVE_SHELL_SCRIPT } from './native.harness'
 import {
@@ -118,7 +118,21 @@ test('an edit made just before leaving the roster still saves', async ({ page })
   await expect(page.getByText('After leaving').first()).toBeVisible()
 })
 
-test('the roster header fits its facts on a desktop, fades whichever end it hides on a phone, and opens its force disposition', async ({
+/** How tall the roster's header is, and where each word of its setup sits. */
+const headerLayout = (page: Page) =>
+  page.locator('[data-roster-builder] header').evaluate((header) => {
+    const words = document.createTreeWalker(header.querySelector('[data-slot="roster-setup-bar"]')!, NodeFilter.SHOW_TEXT)
+    const facts: { text: string; x: number; y: number }[] = []
+    while (words.nextNode()) {
+      const range = document.createRange()
+      range.selectNodeContents(words.currentNode)
+      const { x, y } = range.getBoundingClientRect()
+      facts.push({ text: words.currentNode.textContent!, x: Math.round(x), y: Math.round(y) })
+    }
+    return { height: Math.round(header.getBoundingClientRect().height), facts }
+  })
+
+test('the roster header fits its facts on a desktop, fades whichever end it hides on a phone, and stays put between Edit and Read', async ({
   page,
 }) => {
   await openBuilder(page)
@@ -137,9 +151,17 @@ test('the roster header fits its facts on a desktop, fades whichever end it hide
   await add(page, 'Necron Warriors')
   await add(page, 'Immortals')
   await page.setViewportSize(PHONE)
-  // While editing, the facts are the controls that change them, wrapped so each is in reach.
-  await expectNoHorizontalOverflow(meta)
-  await mode.getByRole('button', { name: 'Read', exact: true }).click()
+  // While editing, the same line holds the controls that change the facts, and Read puts its links exactly where they were.
+  await expect.poll(() => fadedEdges(meta)).toEqual({ start: false, end: true })
+  for (const viewport of [{ width: 1440, height: 900 }, PHONE]) {
+    await page.setViewportSize(viewport)
+    const editing = await headerLayout(page)
+    expect(editing.facts.map(({ text }) => text)).toContain('Take and Hold')
+    await mode.getByRole('button', { name: 'Read', exact: true }).click()
+    await expect(meta.getByRole('link', { name: 'Awakened Dynasty', exact: true })).toBeVisible()
+    expect(await headerLayout(page)).toEqual(editing)
+    if (viewport !== PHONE) await mode.getByRole('button', { name: 'Edit', exact: true }).click()
+  }
   await expect.poll(() => meta.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true)
   await expect.poll(() => fadedEdges(meta)).toEqual({ start: false, end: true })
   await meta.evaluate((node) => node.scrollTo({ left: node.scrollWidth }))
@@ -544,7 +566,7 @@ test('the compact roster offers card actions for every unit in an attachment', a
   await addUnit(page, 'Overlord')
   await waitForRosterSave(page, () => attach(page, 'Overlord', 'Immortals'))
   await page.setViewportSize(PHONE)
-  await page.getByRole('button', { name: 'Roster actions' }).click()
+  await page.getByRole('button', { name: 'Display', exact: true }).click()
   const listLayout = page.getByRole('menuitemcheckbox', { name: 'Show as list' })
   await expect(listLayout).toHaveAttribute('aria-checked', 'false')
   await listLayout.click()

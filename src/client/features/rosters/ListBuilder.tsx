@@ -73,6 +73,8 @@ import { useRosterActions } from './useRosterActions'
 import { useRosterEdits } from './useRosterEdits'
 import { toast } from 'sonner'
 import { RosterActionsMenu } from './RosterActionsMenu'
+import { ListBar, RosterDisplayMenu, RosterListBar } from './RosterListBar'
+import { RosterReadBar } from './RosterSetupBar'
 import { PlanDeploymentDialog } from './PlanDeploymentDialog'
 import { useDeploymentPlans } from './useDeploymentPlans'
 import { RosterHeaderNotices } from './RosterHeaderNotices'
@@ -412,6 +414,7 @@ function PointsListBuilder({
     exchanging: exchange.isPending || !positioned.length,
     onPrint: frozenReference ? () => window.print() : preparePrint,
     printDisabled: !frozenReference && (!priced || pricePending || priceLoading),
+    onLend: editable && guest ? () => account.ask('lend') : savedId && (editable || locked) ? () => setLending(true) : undefined,
   }
   const rosterLoading = !frozen && priceLoading && picks.length > 0
   // The pencils beside a unit's size and loadout switch to Edit, and so does adding a unit.
@@ -823,20 +826,52 @@ function PointsListBuilder({
     disposition: variantDisposition ? { id: variantDisposition.id, name: variantDisposition.name } : null,
   }
   const openOther = (target: string, against: string) => variantCompare.seed(target, against)
-  const variantMenu = savedId ? (
-    <RosterVariantMenu
-      open={savedId}
-      variants={variants}
-      comparison={variantCompare.comparison}
-      status={variantCompare.status}
-      comparing={variantCompare.comparing}
-      against={variantCompare.against}
-      hold={saving}
-      onOpenChange={variantCompare.setListing}
-      onToggle={variantCompare.comparing ? variantCompare.stop : variantCompare.start}
-      onOpenOther={openOther}
-    />
-  ) : null
+  const variantMenu =
+    savedId && (editable || locked) ? (
+      <RosterVariantMenu
+        open={savedId}
+        variants={variants}
+        comparison={variantCompare.comparison}
+        status={variantCompare.status}
+        comparing={variantCompare.comparing}
+        against={variantCompare.against}
+        hold={saving}
+        onOpenChange={variantCompare.setListing}
+        onToggle={variantCompare.comparing ? variantCompare.stop : variantCompare.start}
+        onOpenOther={openOther}
+        onCreate={() => actions.createVariant.mutate(savedId)}
+        creating={actions.createVariant.isPending}
+        onSplit={() => actions.splitVariant.mutate(savedId)}
+        splitting={actions.splitVariant.isPending}
+      />
+    ) : null
+  const hasUnits = positioned.length > 0
+  const listBar =
+    hasUnits || (variantMenu && variants.length > 1) ? (
+      <RosterListBar
+        units={fieldedUnitCount}
+        models={
+          frozen
+            ? frozen.units.reduce((count, unit) => count + unit.models, 0)
+            : priced
+              ? units.reduce((count, unit) => count + unit.size.models, 0)
+              : undefined
+        }
+        onStats={frozen ? undefined : () => setOverview('stats')}
+        statsDisabled={!hasUnits || pricePending || priceLoading}
+        variantMenu={variantMenu}
+        display={
+          hasUnits ? (
+            <RosterDisplayMenu
+              layout={layout}
+              compactLoadout={compactLoadout}
+              arrangement={arrangement}
+              hasAttachedUnits={cards.some((card) => card.attachedTo !== undefined)}
+            />
+          ) : null
+        }
+      />
+    ) : null
   // While comparing, the unit pane holds the Variants panel until a unit is chosen; a phone puts it away to read the roster.
   const variantsShown =
     variantCompare.comparing &&
@@ -869,18 +904,13 @@ function PointsListBuilder({
           factionLoading={!retiredFaction && factionLoading}
           limit={limit}
           pointsBudget={pointsBudget}
-          unitCount={fieldedUnitCount}
-          modelCount={
-            frozen
-              ? frozen.units.reduce((count, unit) => count + unit.models, 0)
-              : priced
-                ? units.reduce((count, unit) => count + unit.size.models, 0)
-                : undefined
-          }
           detachments={frozen ? frozen.detachments : readRoster.detachments}
           disposition={frozen ? disposition : priced?.disposition}
           dispositions={frozen ? undefined : priced?.dispositions}
-          setupBar={building && !frozen ? setupBar : undefined}
+          setupBar={
+            frozen || !editable ? undefined : building ? setupBar : faction ? <RosterReadBar setup={setup} faction={faction} /> : undefined
+          }
+          setupSwipes
           actions={
             <>
               <GuideHelp task="roster-editor">Roster guide</GuideHelp>
@@ -892,13 +922,9 @@ function PointsListBuilder({
                 savedId={savedId}
                 saving={saving}
                 building={building}
-                hasUnits={positioned.length > 0}
+                hasUnits={hasUnits}
                 frozen={Boolean(frozen)}
                 pricing={pricePending || priceLoading}
-                hasAttachedUnits={cards.some((card) => card.attachedTo !== undefined)}
-                arrangement={arrangement}
-                layout={layout}
-                compactLoadout={compactLoadout}
                 ownsSaved={ownsSaved}
                 discoverySource={discoverySource}
                 archived={initial.archived}
@@ -914,12 +940,10 @@ function PointsListBuilder({
                 }
                 onAsk={account.ask}
                 onShare={() => setSharing(true)}
-                onLend={() => setLending(true)}
                 onDelete={() => setDeleting(true)}
                 onTestTargets={() => openCombat(0, true)}
                 onPlanDeployment={() => setPlanning(true)}
                 onPhaseSheet={() => setOverview('phases')}
-                onStats={() => setOverview('stats')}
                 onReadOnlyMode={setReadOnlyMode}
               />
             </>
@@ -1039,43 +1063,45 @@ function PointsListBuilder({
           ) : null}
 
           <PricedMenu value={pricedMenu}>
-            <RosterUnitShelves
-              cards={cards}
-              arrangement={arrangement}
-              layout={layout}
-              frozen={frozen}
-              frozenEmbarks={frozenEmbarks}
-              picks={picks}
-              checks={checks}
-              units={units}
-              catalogueId={catalogueId}
-              factions={factionIndex?.factions}
-              relationships={cardRelationships}
-              selected={selected}
-              loadoutAvailable={loadoutAvailable}
-              editable={editable}
-              building={building}
-              loading={rosterLoading}
-              priceFailed={!frozen && priceUnanswered}
-              onRetryPrice={() => void retryPrice()}
-              showReadiness={Boolean(me && !frozen && !guest && !print)}
-              reminderCounts={reminders.countsByUnit}
-              onSelect={selectUnit}
-              onRemove={drop}
-              onDuplicate={duplicate}
-              onSaveLoadout={guest ? askForLoadoutAccount : me ? openSaveLoadout : undefined}
-              onSaveAttachedUnit={guest ? askForLoadoutAccount : me ? openSaveAttachedUnit : undefined}
-              onDetach={detach}
-              onReport={reportUnit}
-              onCustomise={customise}
-              onRemoveCustom={removeCustom}
-              onAttach={attach}
-              onEmbark={embark}
-              onChooseUnit={openPicker}
-              onReselect={pricePending ? undefined : edit.reselect}
-              canReselect={edit.canReselect}
-              marks={variantCompare.marks}
-            />
+            <ListBar value={listBar}>
+              <RosterUnitShelves
+                cards={cards}
+                arrangement={arrangement}
+                layout={layout}
+                frozen={frozen}
+                frozenEmbarks={frozenEmbarks}
+                picks={picks}
+                checks={checks}
+                units={units}
+                catalogueId={catalogueId}
+                factions={factionIndex?.factions}
+                relationships={cardRelationships}
+                selected={selected}
+                loadoutAvailable={loadoutAvailable}
+                editable={editable}
+                building={building}
+                loading={rosterLoading}
+                priceFailed={!frozen && priceUnanswered}
+                onRetryPrice={() => void retryPrice()}
+                showReadiness={Boolean(me && !frozen && !guest && !print)}
+                reminderCounts={reminders.countsByUnit}
+                onSelect={selectUnit}
+                onRemove={drop}
+                onDuplicate={duplicate}
+                onSaveLoadout={guest ? askForLoadoutAccount : me ? openSaveLoadout : undefined}
+                onSaveAttachedUnit={guest ? askForLoadoutAccount : me ? openSaveAttachedUnit : undefined}
+                onDetach={detach}
+                onReport={reportUnit}
+                onCustomise={customise}
+                onRemoveCustom={removeCustom}
+                onAttach={attach}
+                onEmbark={embark}
+                onChooseUnit={openPicker}
+                onReselect={pricePending ? undefined : edit.reselect}
+                canReselect={edit.canReselect}
+                marks={variantCompare.marks}
+              />
+            </ListBar>
           </PricedMenu>
 
           {loadoutAvailable ? (
