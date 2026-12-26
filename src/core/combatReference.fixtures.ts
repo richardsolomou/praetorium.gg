@@ -119,6 +119,16 @@ export function attackSequence({ target, weapons, options, mortalWounds = [] }: 
   const left = singleRerollCounts(options)
   // Likewise the phase's one change of a failed roll to an unmodified 6.
   let six = true
+  // And its changes of an attack's Damage to 0, a use for fewer groups before one for more.
+  const holding = (use: string) => target.groups.filter((group) => group.zeroDamage?.some((held) => held.use === use)).length
+  const zeroes = new Map(target.groups.flatMap((group) => (group.zeroDamage ?? []).map(({ use, attacks }) => [use, attacks] as const)))
+  const zeroed = (allocated: boolean) => {
+    const [use] = (target.groups[current]!.zeroDamage ?? [])
+      .filter((held) => (held.when === 'allocated') === allocated && zeroes.get(held.use)! > 0)
+      .toSorted((a, b) => holding(a.use) - holding(b.use))
+    if (use) zeroes.set(use.use, zeroes.get(use.use)! - 1)
+    return Boolean(use)
+  }
   for (const weapon of weapons) {
     if (killed === models) return { damage, killed }
     const defending = toughness()
@@ -175,6 +185,7 @@ export function attackSequence({ target, weapons, options, mortalWounds = [] }: 
       if (result.spent) left.wound--
       if (!result.success) return
       if (weapon.successfulCriticalWound && result.value >= weapon.successfulCriticalWound) result.critical = true
+      if (zeroed(true)) return
       if (weapon.devastating && result.critical) inflict(true)
       else saves.push(result.critical)
     }
@@ -235,6 +246,7 @@ export function attackSequence({ target, weapons, options, mortalWounds = [] }: 
     for (const save of rolls) {
       if (killed === models) return { damage, killed }
       if (saveSucceeds(save.value, save.critical, target.groups[current]!, weapon)) continue
+      if (zeroed(false)) continue
       inflict()
     }
   }

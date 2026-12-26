@@ -5,6 +5,7 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useState, type Dispa
 import { Button } from '@/components/ui/button'
 import type { CombatPhase } from '../../../core/combat'
 import { combatMatchup, noExclusions, type CombatantSnapshot, type CombatRequest } from '../../../core/combatMatchup'
+import { sameDefences } from '../../../core/combatUnit'
 import { combineWeaponAdjustments, type CombatAdjustments } from '../../../core/combatAdjustments'
 import { CombatResults } from './CombatResults'
 import { LoadoutOddsContext, LoadoutOptimizationContext } from './LoadoutOdds'
@@ -44,7 +45,7 @@ function useDefences(matchup: CombatMatchupView, adjustments: CombatAdjustments)
     [matchup, adjustments],
   )
   const configuredDefences = useMemo(
-    () => (ranged && melee && JSON.stringify(ranged.groups) === JSON.stringify(melee.groups) ? { target: ranged, labels } : undefined),
+    () => (ranged && melee && sameDefences(ranged, melee) ? { target: ranged, labels } : undefined),
     [ranged, melee, labels],
   )
   const printed = ranged?.feelNoPain === melee?.feelNoPain ? ranged?.feelNoPain : target?.target?.feelNoPain

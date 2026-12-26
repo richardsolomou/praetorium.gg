@@ -257,6 +257,21 @@ it('gives an attached unit one set of single-die re-rolls however many members f
   )
 })
 
+it('says which attacks the defender’s rules change to Damage 0', () => {
+  const rules = [
+    {
+      name: 'Ward',
+      effects: [{ role: 'defender' as const, phases: ['ranged' as const], zeroDamage: { when: 'failed-save' as const, attacks: 2 } }],
+    },
+  ]
+  const matchup = combatMatchup(unit, { ...unit, rules }, { preferences: {}, excluded: { ranged: [], melee: [] }, allocation: [] })
+  const { phaseSummary } = matchupModifiers(matchup, {}, matchup.request({}))
+  expect([phaseSummary('ranged'), phaseSummary('melee')]).toEqual([
+    ['First 2 failed saves do 0 damage from rules', 'No manual overrides'],
+    ['No manual overrides'],
+  ])
+})
+
 it('shows the roll Fire Overwatch hits on, and why modifiers to it do nothing', () => {
   const attacker = (keywords: string[], snapShooting?: number, weapons = ['Gun']): CombatantSnapshot => ({
     ...unit,

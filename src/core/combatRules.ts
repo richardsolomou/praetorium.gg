@@ -10,6 +10,7 @@ import {
   printedArmourPenetration,
   rerollRank,
   type CombatInput,
+  type CombatTargetGroup,
   type CombatOptions,
   type CombatWeapon,
   type CombatPhase,
@@ -211,6 +212,8 @@ export type CombatRuleEffect = {
   afterDestroyed?: { min?: number; when: 'after-attacker' | 'with-unit' }
   damageReroll?: 'ones' | 'any'
   damageReduction?: number
+  /** On a defender's effect: the Damage of up to `attacks` attacks a phase becomes 0, from the moment `when` allows. */
+  zeroDamage?: { when: 'allocated' | 'saving-throw' | 'failed-save'; attacks: number }
   /**
    * A characteristic set, or one no roll reads changed, as a Move bonus, which only a datasheet shows; a set Toughness or Wounds applies
    * before `toughness` and `wounds` add to it.
@@ -1236,6 +1239,8 @@ export function combatRuleDefences(
   reaches: (effect: CombatRuleEffect, group: number) => boolean = () => true,
   /** Needed by an effect against some attackers alone. */
   attackerKeywords: readonly string[] = [],
+  /** The defending member's place in an attached unit, which keeps a bearer's own uses apart from its namesake's. */
+  member = 0,
 ): CombatInput['target'] {
   // A defence against some weapons alone, as a 4+ invulnerable save against Psychic attacks, is left out, since the unit's defences hold
   // for every weapon of the attack.
@@ -1264,10 +1269,12 @@ export function combatRuleDefences(
           initial,
         )
       const limited = effects.length > everywhere.flatMap((rule) => rule.effects).length
+      const zeroDamage = zeroDamageOf(own, member)
       const woundsSet = effects.some((effect) => effect.unitStat?.kind === 'wounds' && effect.unitStat.set !== undefined)
       return {
         ...group,
         ...(limited ? unitDefences(own, { ...printed, ...definedOf(group) }) : {}),
+        ...(zeroDamage.length ? { zeroDamage } : {}),
         invulnerable: bestRoll(group.invulnerable),
         save: Math.max(
           2,
@@ -1296,6 +1303,23 @@ export function combatRuleDefences(
     ...unit,
     ...saveRerollOf(everywhere, target.saveReroll),
   }
+}
+
+/**
+ * Each rule's changes of an attack's Damage to 0. Groups the same rule covers name the same `use`, as do the members of an attached unit
+ * that share it, so its count is spent once between them.
+ */
+function zeroDamageOf(rules: readonly ActiveCombatRule[], member: number): NonNullable<CombatTargetGroup['zeroDamage']> {
+  const uses = rules.flatMap((rule) =>
+    rule.effects.flatMap(({ zeroDamage, bearerOnly, modelKeywords, excludedModelKeywords, carries }) => {
+      if (!zeroDamage) return []
+      const limits = [zeroDamage.when, modelKeywords, excludedModelKeywords, carries]
+      const use = JSON.stringify([activeKey(rule), ...limits, ...(bearerOnly ? [member, rule.source] : [])])
+      // Wargear gives each model holding it a use of its own.
+      return [{ use, ...zeroDamage, ...(bearerOnly && rule.heldBy ? { perModel: true as const } : {}) }]
+    }),
+  )
+  return uniqueBy(uses, ({ use }) => use)
 }
 
 /** The last effect setting it wins, before any addition. */

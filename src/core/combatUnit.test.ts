@@ -498,6 +498,17 @@ describe('a leader’s bearer-only effect', () => {
     ])
     expect(combatUnitTarget(squad, 'ranged').target?.groups.map((group) => group.damageReduction)).toEqual([0, 1])
   })
+  it('spends a change of Damage to 0 the whole unit shares once, and the leader’s own on the leader alone', () => {
+    const zeroDamage = { when: 'failed-save' as const, attacks: 1 }
+    const ward = (name: string, own: { bearerOnly?: true }) => ({
+      name,
+      source: 'Leader',
+      effects: [{ role: 'defender' as const, phases: ['ranged' as const], zeroDamage, ...own }],
+    })
+    const { groups } = combatUnitTarget(attached([ward('Shared', {}), ward('Personal', { bearerOnly: true })]), 'ranged').target!
+    const [squad, leader] = groups.map((group) => group.zeroDamage!.map(({ use }) => use))
+    expect(leader).toEqual([...squad!, expect.stringContaining('Personal')])
+  })
 })
 
 describe('a change for every so many models in the attacking unit', () => {
