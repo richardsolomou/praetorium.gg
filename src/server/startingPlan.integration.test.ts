@@ -8,7 +8,7 @@ import { roundPairings, sealedEventEntries, sealedEvents } from '../db/schema'
 import { freshDatabase } from '../db/testDatabase'
 import { buildSealedEventBattle } from '../shared/sealedEventBattle'
 import { AccountRepository } from './accountRepository'
-import type { Signals } from './product/runtime'
+import { inTransaction, type Signals } from './product/runtime'
 import { ProductOperator } from './productOperator'
 import { ProductRepository } from './productRepository'
 import { rosterSave } from './rosterSave.fixtures'
@@ -291,6 +291,18 @@ describe.skipIf(!process.env.DATABASE_URL)('where a list starts its units', () =
     expect((await read()).planning).toBe('open')
     await repository.leaveGroupLeague(hostToken, ids[2]!)
     expect([(await read(owner)).planning, await plan(RESERVES)]).toEqual([null, 'closed'])
+  })
+
+  it('leaves the plan and the sealed list out of the entries a scan of many events reads', async () => {
+    const { ids, owner, eventId, plan, kept } = await revealedEvent({ rounds: null })
+    expect(await plan(RESERVES)).toBe('saved')
+    expect(await kept(owner)).toEqual([JSON.stringify(RESERVES)])
+    const { value: headers } = await inTransaction(fresh.database, (tx) => tx.db.sealedEntryHeaders.eventId.filter(eventId))
+    expect(headers.map(({ userId }) => userId).toSorted()).toEqual(ids.toSorted())
+    for (const header of headers) {
+      expect(header).not.toHaveProperty('startingPlan')
+      expect(header).not.toHaveProperty('rosterSnapshot')
+    }
   })
 
   it('forgets the plan with the list it was made for', async () => {
