@@ -7,7 +7,7 @@ export type Story = {
   /** The day it shipped, whose section of the page shows it. */
   date: string
   area: ReleaseArea
-  /** The same words as its changeset, whose line on the page it replaces. */
+  /** The words its changeset opens with, whose line on the page it replaces. */
   title: string
   /** One line. How the feature works belongs in the docs, which are kept current when it changes. */
   summary: string

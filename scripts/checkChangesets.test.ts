@@ -37,5 +37,5 @@ it('refuses a changeset for a package the release cannot tag', () => {
 it('refuses an app changeset too long to be one line on What’s new', () => {
   const release = "'praetorium.gg': minor"
   expect(checkChangeset(release, '[rosters] Undo a deleted unit')).toBe('')
-  expect(checkChangeset(release, `[rosters] ${'word '.repeat(16)}`)).toContain('from 16 words to 15 at most')
+  expect(checkChangeset(release, `[rosters] ${'word '.repeat(23)}`)).toContain('from 23 words to 22 at most')
 })

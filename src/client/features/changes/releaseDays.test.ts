@@ -13,9 +13,9 @@ const note = (version: string, date: string, features: ReleaseNote['features'], 
 const story = (title: string, date: string) => ({ slug: title, title, date, area: 'rosters', summary: '' }) as unknown as Story
 const texts = (rows: readonly { change: { text: string } }[]) => rows.map((row) => row.change.text)
 
-it('shows a story in place of the line it is titled after, and folds what is past the day’s few lines', () => {
+it('shows a story in place of the line that opens with its title, and folds what is past the day’s few lines', () => {
   const notes = [
-    note('2.0.0', '2026-12-25', [change('a'), change('Play Combat Patrol'), change('b')], [change('fixed')]),
+    note('2.0.0', '2026-12-25', [change('a'), change('Play Combat Patrol: your patrol opens filled in'), change('b')], [change('fixed')]),
     note('1.9.0', '2026-12-25', [change('c'), change('d'), change('e')]),
     note('1.8.0', '2026-12-24', [change('older')]),
   ]

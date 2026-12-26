@@ -21,7 +21,7 @@ export function varied(rows: readonly Row[]) {
     .map(({ row }) => row)
 }
 
-/** The releases by day, newest first, with each day's stories in place of the lines they are titled after. */
+/** The releases by day, newest first, with each day's stories in place of the lines that open with their titles. */
 export function releaseDays(notes: readonly ReleaseNote[], stories: readonly Story[]): Day[] {
   const dates = [...new Set(notes.flatMap(({ date }) => (date ? [date] : [])))]
   return dates.map((date) => {
@@ -30,8 +30,8 @@ export function releaseDays(notes: readonly ReleaseNote[], stories: readonly Sto
       releases.flatMap((release) => release[kind].map((change): Row => ({ change, version: release.version })))
     const features = rows('features')
     const pictured = stories.filter((story) => story.date === date)
-    const titles = new Set(pictured.map(({ title }) => title))
-    const lines = varied(features.filter(({ change }) => !titles.has(change.text)))
+    const tells = (story: Story, row: Row) => row.change.text.startsWith(story.title)
+    const lines = varied(features.filter((row) => !pictured.some((story) => tells(story, row))))
     const room = pictured.length ? SHOWN - 1 : SHOWN
     // One left over shows too, rather than a fold of one.
     const cut = lines.length === room + 1 ? lines.length : room
@@ -44,7 +44,7 @@ export function releaseDays(notes: readonly ReleaseNote[], stories: readonly Sto
     const place = (each: Row): Row => ({ ...each, ...anchor(each.version) })
     return {
       date,
-      stories: pictured.map((story) => ({ story, ...anchor(features.find(({ change }) => change.text === story.title)?.version) })),
+      stories: pictured.map((story) => ({ story, ...anchor(features.find((row) => tells(story, row))?.version) })),
       shown: lines.slice(0, cut).map(place),
       more: lines.slice(cut).map(place),
       fixes: rows('fixes').map(place),
