@@ -1,3 +1,4 @@
+import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import { z } from 'zod'
 import { READ_ONLY_TOOL, structured, toolError, type AgentTools } from './agentTools'
 import {
@@ -19,6 +20,7 @@ import {
   type Combatant,
   type PhaseOutcome,
 } from './combatTools'
+import type { ReferenceCorpus } from './referenceCorpus'
 import { NO_PRIVATE_READER, type PrivateRosterReader } from './rosterSources'
 
 export const MAX_COMPARED_ATTACKERS = 6
@@ -57,6 +59,25 @@ type BuiltSide =
   | { combatant: Combatant; excluded: ReturnType<typeof excludedWeapons>; reasons?: undefined }
   | { reasons: string[]; combatant?: undefined }
 
+async function builtSide(
+  corpus: ReferenceCorpus,
+  side: SideInput,
+  role: 'attacker' | 'defender',
+  roster: Parameters<typeof combatant>[4],
+  unread: ReturnType<typeof toolError> | undefined,
+): Promise<BuiltSide> {
+  if (unread) return { reasons: [textOf(unread)] }
+  if (role === 'defender' && side.excludedWeapons)
+    return { reasons: ["Only the attacker's weapons attack, so leave excludedWeapons off the defender."] }
+  try {
+    const built = await combatant(corpus, side, role, undefined, roster)
+    return { combatant: built, excluded: excludedWeapons(built.snapshot, side.excludedWeapons) }
+  } catch (error) {
+    if (error instanceof CombatRefusal) return { reasons: [...new Set(error.reasons)] }
+    throw error
+  }
+}
+
 /**
  * Every side is built once, attackers then defenders, from its saved roster's rules version, so one that cannot be
  * built is reported once rather than in every pair; null while reference data is unavailable.
@@ -75,22 +96,12 @@ async function comparedSides(input: CompareUnitsInput, reader: PrivateRosterRead
   })
   const corpora = await rosterCorpora(rosters)
   if (!corpora) return null
-  const settled = await Promise.allSettled(
-    sides.map(async (side, at): Promise<BuiltSide> => {
-      const attacking = at < input.attackers.length
-      const read = readOf(side)
-      if (read?.error) return { reasons: [textOf(read.error)] }
-      if (!attacking && side.excludedWeapons)
-        return { reasons: ["Only the attacker's weapons attack, so leave excludedWeapons off the defender."] }
-      const built = await combatant(corpora[at]!, side, attacking ? 'attacker' : 'defender', undefined, rosters[at])
-      return { combatant: built, excluded: excludedWeapons(built.snapshot, side.excludedWeapons) }
-    }),
-  )
-  const built = settled.map((side): BuiltSide => {
-    if (side.status === 'fulfilled') return side.value
-    if (side.reason instanceof CombatRefusal) return { reasons: [...new Set(side.reason.reasons)] }
-    throw side.reason
-  })
+  const built: BuiltSide[] = []
+  for (const [at, side] of sides.entries()) {
+    // Building a side holds the server's one thread, so other requests are answered between them.
+    if (at) await yieldToEventLoop()
+    built.push(await builtSide(corpora[at]!, side, at < input.attackers.length ? 'attacker' : 'defender', rosters[at], readOf(side)?.error))
+  }
   return { corpora, attackers: built.slice(0, input.attackers.length), defenders: built.slice(input.attackers.length) }
 }
 
