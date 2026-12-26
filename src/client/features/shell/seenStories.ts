@@ -8,26 +8,39 @@ const SEEN_KEY = 'praetorium-seen-release'
 /** The What's new notice waits this long after the player last looked. */
 export const NOTICE_INTERVAL = 7 * 86_400_000
 
-/** `story` is missing from what a browser stored before there were stories. A tab from before them still reads `version`. */
-const seenSchema = z.object({ version: z.string(), at: z.number(), story: z.string().optional() })
+/**
+ * `stories` is every story on the page when it was last acknowledged. 0.378 stored the newest alone, as `story`, and
+ * releases before stories neither; a tab from an older release still reads what it knows.
+ */
+const seenSchema = z.object({
+  version: z.string(),
+  at: z.number(),
+  story: z.string().optional(),
+  stories: z.array(z.string()).optional(),
+})
 
-/** The newest story this browser last acknowledged and when, or null when storage is unavailable, empty or unreadable. */
+/** What this browser last acknowledged and when, or null when storage is unavailable, empty or unreadable. */
 export const seenStory = (stored = readStoredValue(SEEN_KEY)) => parseStored(seenSchema, stored)
 
 export function markStoriesSeen(at = Date.now()) {
-  writeStoredValue(SEEN_KEY, JSON.stringify({ version, at, story: STORIES[0]?.slug }))
+  writeStoredValue(SEEN_KEY, JSON.stringify({ version, at, story: STORIES[0]?.slug, stories: STORIES.map(({ slug }) => slug) }))
 }
 
-/** The acknowledged story, read as nothing on the server so the first frame matches. */
+/** What was acknowledged, read as nothing on the server so the first frame matches. */
 export function useSeenStory() {
   return seenStory(useStoredValue(SEEN_KEY))
 }
 
-/** Once the acknowledged story has left the page, the day it was acknowledged says which ones came after. */
-export function unseenStories<S extends { slug: string; date: string }>(seen: { story?: string; at: number }, stories: readonly S[]) {
-  if (seen.story === undefined) return stories
-  const known = stories.findIndex((story) => story.slug === seen.story)
-  return known === -1 ? stories.filter((story) => Date.parse(story.date) > seen.at) : stories.slice(0, known)
+/** Taking a story down leaves the others as they were, read or not. */
+export function unseenStories<S extends { slug: string; date: string }>(
+  seen: { at: number; story?: string; stories?: readonly string[] },
+  stories: readonly S[],
+) {
+  if (seen.stories) return stories.filter(({ slug }) => !seen.stories!.includes(slug))
+  const newest = stories.findIndex(({ slug }) => slug === seen.story)
+  if (newest !== -1) return stories.slice(0, newest)
+  // The one story 0.378 stored has been taken down, so only the days are left to compare.
+  return seen.story === undefined ? stories : stories.filter(({ date }) => Date.parse(date) > seen.at)
 }
 
 export function useUnseenStory() {

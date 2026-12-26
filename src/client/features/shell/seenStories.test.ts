@@ -9,12 +9,14 @@ const stories = [
 const at = Date.parse('2026-12-15')
 
 it.each([
-  ['the newest', 'third', []],
-  ['the oldest', 'first', ['third', 'second']],
-  ['one since taken down', 'retired', ['third']],
-  ['a release, before there were stories', undefined, ['third', 'second', 'first']],
-])('after acknowledging %s, leaves the newer stories unseen', (_, story, unseen) => {
-  expect(unseenStories({ story, at }, stories).map(({ slug }) => slug)).toEqual(unseen)
+  ['every story', { stories: ['third', 'second', 'first'] }, []],
+  ['the older ones', { stories: ['second', 'first'] }, ['third']],
+  ['a newer one since taken down, before another shipped', { stories: ['retired', 'second', 'first'] }, ['third']],
+  ['the newest alone, as 0.378 stored it', { story: 'second' }, ['third']],
+  ['one since taken down, as 0.378 stored it', { story: 'retired' }, ['third']],
+  ['a release, before there were stories', {}, ['third', 'second', 'first']],
+])('after acknowledging %s, leaves the others unseen', (_, seen, unseen) => {
+  expect(unseenStories({ at, ...seen }, stories).map(({ slug }) => slug)).toEqual(unseen)
 })
 
 it('still reads what a browser stored before there were stories', () => {
