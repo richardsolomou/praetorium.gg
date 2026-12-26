@@ -238,6 +238,7 @@ export function CombatMatchup({
     matchup,
     adjustments,
     preferences: chosen,
+    playerPreferences: preferences,
     excluded: excludedWeapons,
     scenarios,
     answer: currentOutcome?.answer,

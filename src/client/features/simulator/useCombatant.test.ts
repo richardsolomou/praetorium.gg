@@ -184,13 +184,13 @@ describe('a loadout search', () => {
     let optimizer!: ReturnType<typeof useLoadoutOptimizer>
     const keepOptimizer = (found: typeof optimizer) => void (optimizer = found)
     const Optimizer = () => (keepOptimizer(useLoadoutOptimizer(useCombatant(undefined, side))), null)
-    const draw = (value: object) =>
+    const drawMatchup = (value: object) =>
       act(() =>
         root.render(
           createElement(LoadoutOptimizationContext.Provider, { value: value as unknown as LoadoutOptimization }, createElement(Optimizer)),
         ),
       )
-    draw(matchup)
+    drawMatchup(matchup)
     let finished!: Promise<void>
     await act(async () => {
       finished = optimizer.optimize()
@@ -202,7 +202,7 @@ describe('a loadout search', () => {
     return {
       cancel: () => act(() => optimizer.cancel()),
       /** The matchup settles on the current loadout's strongest weapon modes. */
-      settle: () => draw({ ...matchup, preferences: { rifle: 'saturation' } }),
+      settle: () => drawMatchup({ ...matchup, preferences: { rifle: 'saturation' } }),
       finished,
       first: asked[1]!,
       second: asked[2]!,

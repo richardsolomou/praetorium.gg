@@ -22,6 +22,8 @@ export const LoadoutOddsContext = createContext<LoadoutOdds | null>(null)
 export type LoadoutOptimization = {
   key: string
   preferences: Record<string, string>
+  /** Only what the player chose, where `preferences` also holds the strongest weapon modes the matchup found. */
+  playerPreferences: Record<string, string>
   excluded: Record<CombatPhase, string[]>
   results?: Partial<Record<LoadoutOptimizationMode, CombatResult>>
   scoring: LoadoutScoring | null

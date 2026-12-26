@@ -61,8 +61,9 @@ export function useLoadoutOptimizer(combatant: Combatant) {
     combatant.picks.positioned,
     combatant.ruleSelections,
     context?.key,
-    // The attack order is the matchup's own search, which runs again after an apply: it is no change of the player's.
-    context && withoutAttackOrder(context.preferences),
+    // The strongest weapon modes and attack order are the matchup's own searches, which can end after this one starts and
+    // run again after an apply: they are no change of the player's.
+    context && withoutAttackOrder(context.playerPreferences),
     context?.excluded,
   ])
   const latest = useRef(key)
