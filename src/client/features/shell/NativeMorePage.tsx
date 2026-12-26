@@ -23,7 +23,7 @@ import { PageContent } from '../../components/Page'
 import { PlayerAvatar } from '../../components/PlayerAvatar'
 import { openFeedback, unreadReplies, useSupportTickets } from '../feedback/support'
 import { countLabel } from '../../text'
-import { useUnseenRelease } from './seenRelease'
+import { useUnseenStory } from './seenStories'
 import { UnseenDot, unseenLabel } from './WhatsNew'
 import { COMMUNITY_LINKS, COMMUNITY_PAGES, FRIENDS_PAGE } from './CommunityLinks'
 import { useUnreadNotices } from '../notifications/Notifications'
@@ -121,7 +121,7 @@ export function NativeMorePage() {
   const { data: me } = useQuery(meQuery())
   const { tickets } = useSupportTickets()
   const unread = unreadReplies(tickets)
-  const unseenRelease = useUnseenRelease()
+  const unseenStory = useUnseenStory()
   const unreadNotices = useUnreadNotices(Boolean(me))
 
   return (
@@ -175,8 +175,8 @@ export function NativeMorePage() {
             </Group>
           ) : null}
           <Group id="more-help-heading" title="Help">
-            <Link to={WHATS_NEW.to} aria-label={unseenRelease ? unseenLabel : undefined} className={rowClass}>
-              <Row icon={WHATS_NEW.Icon} label={WHATS_NEW.label} status={unseenRelease ? <UnseenDot /> : null} />
+            <Link to={WHATS_NEW.to} aria-label={unseenStory ? unseenLabel : undefined} className={rowClass}>
+              <Row icon={WHATS_NEW.Icon} label={WHATS_NEW.label} status={unseenStory ? <UnseenDot /> : null} />
             </Link>
             <Links links={HELP} />
             <button type="button" onClick={() => openFeedback({ from: 'menu' })} className={rowClass}>

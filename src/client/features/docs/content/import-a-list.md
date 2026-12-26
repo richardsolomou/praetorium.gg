@@ -27,7 +27,7 @@ BattleBase only shares public rosters.
 2. Filter by faction, unit or record, such as undefeated.
 3. Open a list to read it, or choose **Duplicate** to make it yours.
 
-Lists marked **Over limit** or **Not legal** were legal when they were played.
+A list marked **Over limit** or **Not legal** may have been fine when it was played, before an update.
 
 ### See what lists take
 

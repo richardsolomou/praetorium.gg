@@ -25,7 +25,7 @@ export function releaseChange(entry: string): ReleaseChange {
   return { area: tag as ReleaseArea, text: entry.replace(areaTag, '') }
 }
 
-/** Enough to cover the weekly notice when it is a few days late. */
+/** How many release days All changes lists. */
 export const RELEASE_DAYS = 14
 
 const releaseHeading = /^## (\d+\.\d+\.\d+)(?: \((\d{4}-\d{2}-\d{2})\))?\s*$/
