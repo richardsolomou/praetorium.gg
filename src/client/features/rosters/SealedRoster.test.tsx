@@ -156,7 +156,7 @@ it('never writes the plan into the list another account has open by the time the
   await act(async () => answer())
   await until(() => client.getQueryState(queryKey)!.fetchStatus === 'idle' && !client.isMutating(), 'settled the save')
   expect(client.getQueryData(queryKey)).toEqual(anothers)
-  expect(starts()).toEqual([])
+  await until(() => !starts().length, 'drew the list as the opponent reads it')
 })
 
 it('says why a change was refused once the plan has closed, and no longer offers it', async () => {
