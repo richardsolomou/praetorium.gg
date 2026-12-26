@@ -70,9 +70,9 @@ export async function submittedBattleCommand(
  * player reads the seat's owner-only data.
  */
 async function fieldedRoster(userId: string, token: string, rosterId: string, playerId?: string) {
-  const player = playerId === userId ? null : await app().service.refereeFieldsFor(token, userId, playerId)
-  if (!player) return rosterForUse(userId, rosterId, { lent: true })
+  const { fieldedFor: player, readsPlan } = await app().service.fielding(token, userId, playerId)
+  if (!player) return rosterForUse(userId, rosterId, { lent: true, hidesPlan: !readsPlan })
   const row = await app().repository.roster(rosterId)
   if (row?.userId === player && row.visibility === 'public') return rosterForUse(player, rosterId)
-  return rosterForUse(userId, rosterId, { lent: true, for: player })
+  return rosterForUse(userId, rosterId, { lent: true, for: player, hidesPlan: true })
 }

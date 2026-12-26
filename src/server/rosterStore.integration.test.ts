@@ -17,6 +17,7 @@ import { rosterPrices, rosters } from '../db/schema'
 import { pricingFingerprint } from './pricingFingerprint'
 import { rosterFromRow } from './rosterPersistence'
 import { rosterSave } from './rosterSave.fixtures'
+import { seedAccounts } from './service.fixtures'
 import { encodeSimulatorState, simulatorPairing } from '../contracts/simulatorState'
 
 describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
@@ -863,6 +864,123 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     // This app puts the squad's back.
     expect(await store.saveRoster({ ...input, picks: picks(), now: input.now + 4 })).toBe('updated')
     expect(await stored()).toEqual([null, null])
+  })
+
+  it('keeps where units start in reserves, and who sees it, through saves from an app that can’t read either', async () => {
+    const planned = [
+      { entryId: 'squad', startsIn: 'strategic-reserves' },
+      { entryId: 'squad' },
+      { entryId: 'rhino', startsIn: 'strategic-reserves' },
+    ]
+    const input = { ...lockedInput(randomUUID()), startingPlans: true, startingPlanShown: true, picks: JSON.stringify(planned) }
+    await store.saveRoster(input)
+    const { startingPlans: _reads, startingPlanShown: _shown, ...older } = input
+    const stored = async () => {
+      const row = (await store.roster(input.id))!
+      return [row.startingPlanShown, (JSON.parse(row.picks) as RosterPick[]).map((pick) => pick.startsIn ?? pick.embarkedIn ?? null)]
+    }
+    // Its own units, dropped of what it can't read and with one more added.
+    const plain = [{ entryId: 'squad' }, { entryId: 'squad' }, { entryId: 'rhino' }]
+    await store.saveRoster({ ...older, picks: JSON.stringify([...plain, { entryId: 'captain' }]), now: input.now + 1 })
+    expect(await stored()).toEqual([true, ['strategic-reserves', null, 'strategic-reserves', null]])
+    // It can embark a unit or join it to another, and each starts in one place only.
+    await store.saveRoster({
+      ...older,
+      picks: JSON.stringify([{ entryId: 'squad', embarkedIn: 2 }, ...plain.slice(1)]),
+      now: input.now + 2,
+    })
+    expect(await stored()).toEqual([true, [2, null, 'strategic-reserves']])
+    // One that says outright it can't read them is an older app's too.
+    const unread = { ...older, startingPlans: false, picks: JSON.stringify(plain) }
+    expect(await store.saveRoster({ ...unread, now: input.now + 2 })).toBe('updated')
+    expect(await stored()).toEqual([true, [null, null, 'strategic-reserves']])
+    // This app's own save clears both.
+    await store.saveRoster({ ...input, startingPlanShown: false, picks: JSON.stringify(plain), now: input.now + 3 })
+    expect(await stored()).toEqual([false, [null, null, null]])
+  })
+
+  it('stores one start for each unit of a new roster, and none of its own for a character who joined one', async () => {
+    const picks = [
+      { entryId: 'squad', embarkedIn: 2, startsIn: 'strategic-reserves' },
+      { entryId: 'captain', attachedTo: 0, startsIn: 'deep-strike' },
+      { entryId: 'rhino', startsIn: 'strategic-reserves' },
+    ]
+    const input = { ...lockedInput(randomUUID()), startingPlans: true, picks: JSON.stringify(picks) }
+    expect(await store.saveRoster(input)).toBe('inserted')
+    const stored = JSON.parse((await store.roster(input.id))!.picks) as RosterPick[]
+    expect(stored.map((pick) => [pick.embarkedIn, pick.startsIn])).toEqual([
+      [2, undefined],
+      [undefined, undefined],
+      [undefined, 'strategic-reserves'],
+    ])
+  })
+
+  it('keeps a squad its own start in reserves when an older app deletes or moves another of its datasheet', async () => {
+    const [first, second] = [
+      { entryId: 'squad', nickname: 'First' },
+      { entryId: 'squad', nickname: 'Second' },
+    ]
+    const planned = JSON.stringify([first, { ...second, startsIn: 'strategic-reserves' }])
+    const input = { ...lockedInput(randomUUID()), startingPlans: true, picks: planned }
+    await store.saveRoster(input)
+    const { startingPlans: _reads, ...older } = input
+    const savedAs = async (picks: object[], now: number) => {
+      await store.saveRoster({ ...older, picks: JSON.stringify(picks), now })
+      return (JSON.parse((await store.roster(input.id))!.picks) as RosterPick[]).map((pick) => [pick.nickname, pick.startsIn])
+    }
+    expect(await savedAs([second, first], input.now + 1)).toEqual([
+      ['Second', 'strategic-reserves'],
+      ['First', undefined],
+    ])
+    await store.saveRoster({ ...input, now: input.now + 2 })
+    expect(await savedAs([second], input.now + 3)).toEqual([['Second', 'strategic-reserves']])
+  })
+
+  it('answers where units start to the roster’s owner alone until they show it', async () => {
+    const [userId, reader, borrower] = [randomUUID(), randomUUID(), randomUUID()]
+    const service = new RosterService(new ProductRepository(new AccountRepository(fresh.database), store), Date.now)
+    const picks = [
+      { entryId: 'squad', embarkedIn: 1 },
+      { entryId: 'rhino', startsIn: 'strategic-reserves' },
+    ]
+    const input = { ...lockedInput(userId), startingPlans: true, visibility: 'public' as const, picks: JSON.stringify(picks) }
+    await store.saveRoster(input)
+    const starts = async (viewer: string | null) => {
+      const access = await service.rosterAccess(input.id, viewer)
+      return access?.roster.picks.map((pick) => pick.startsIn ?? pick.embarkedIn ?? null)
+    }
+    const read = async () => Promise.all([starts(userId), starts(reader), starts(null)])
+    const [plan, none] = [
+      [1, 'strategic-reserves'],
+      [null, null],
+    ]
+    expect(await read()).toEqual([plan, none, none])
+
+    // A change to the plan alone tells a reader nothing but that the roster was edited.
+    const told = async () => {
+      const { updatedAt: _edited, ...roster } = (await service.rosterAccess(input.id, reader))!.roster
+      return { roster, units: await service.deploymentPlanUnits(reader, input.id) }
+    }
+    const before = await told()
+    await store.saveRoster({ ...input, picks: '[{"entryId":"squad"},{"entryId":"rhino"}]', now: input.now + 1 })
+    expect(await told()).toEqual(before)
+
+    // Lent rather than published, the friend reads and fields it without the plan too.
+    await seedAccounts(fresh.database, { Owner: userId, Borrower: borrower })
+    await store.saveRoster({ ...input, visibility: 'private', now: input.now + 2 })
+    await store.requestFriend(userId, borrower, input.now)
+    await store.acceptFriend(userId, borrower, input.now)
+    await store.lendRoster(input.id, userId, borrower, input.now)
+    const lent = async () => {
+      const usable = (await service.usableRoster(borrower, input.id))!
+      return [usable.lentBy?.id, usable.roster.picks.map((pick) => pick.startsIn ?? pick.embarkedIn ?? null)]
+    }
+    expect([await starts(reader), await starts(borrower), await lent()]).toEqual([undefined, none, [userId, none]])
+    await store.saveRoster({ ...input, visibility: 'private', startingPlanShown: true, now: input.now + 3 })
+    expect([await starts(reader), await starts(borrower), await lent()]).toEqual([undefined, plan, [userId, plan]])
+
+    await store.saveRoster({ ...input, startingPlanShown: true, now: input.now + 4 })
+    expect(await read()).toEqual([plan, plan, plan])
   })
 
   it("keeps each unit's customisation through a device's queued save that can't read it, past a locked list's check", async () => {

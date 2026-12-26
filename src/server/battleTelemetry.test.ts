@@ -266,12 +266,29 @@ it('marks an action recorded against an earlier phase', async () => {
 })
 
 it('counts the units an attached list starts embarked, without naming them', async () => {
-  const units = [{ key: 'u0', startsEmbarkedIn: 'u2' }, { key: 'u1', startsEmbarkedIn: 'u2' }, { key: 'u2' }]
+  const embarked = { formation: 'embarked', transportKey: 'u2' }
+  const reserved = { formation: 'deep-strike' }
+  const units = [
+    { key: 'u0', plannedStart: embarked },
+    { key: 'u1', plannedStart: embarked },
+    { key: 'u2', plannedStart: reserved },
+  ]
   const command = { kind: 'attach-roster', roster: { built: { units } } } as unknown as Command
 
   await captureBattleCommand('player', 'battle-id', command, appended, 1, 'sync')
 
   expect(submitted()).toMatchObject({ listed_embark_count: 2 })
+})
+
+it('counts the units a starting plan places, without naming them or where they go', async () => {
+  const placements = [
+    { unitKey: 'u0', formation: 'embarked' as const, transportKey: 'u2' },
+    { unitKey: 'u1', formation: 'deep-strike' as const },
+  ]
+  await captureBattleCommand('player', 'battle-id', { kind: 'use-starting-plan', placements }, appended, 1, 'direct')
+
+  expect(submitted()).toMatchObject({ placed_count: 2 })
+  expect(JSON.stringify(submitted())).not.toMatch(/u0|u1|deep-strike/)
 })
 
 it('identifies the battle a command was submitted to', async () => {

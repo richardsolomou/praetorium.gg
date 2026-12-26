@@ -1,3 +1,4 @@
+import type { ReserveStart } from './startingPlan'
 import { UNIT_NICKNAME_MAX_LENGTH, UNIT_NOTE_MAX_LENGTH } from './unitNotes'
 
 export type TextRoster = {
@@ -49,6 +50,7 @@ export type TextRosterUnit = {
   /** Set where the list states it apart from the unit's wargear. */
   allegiance?: string
   embarkTarget?: number
+  startsIn?: ReserveStart
   unread?: string[]
   warlord: boolean
 }

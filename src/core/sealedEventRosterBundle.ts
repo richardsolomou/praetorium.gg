@@ -7,7 +7,7 @@ export const SEALED_COPIES_NOTICE = 'Sealed copies as revealed; later edits to p
 /** An entrant without a list says why, so nobody drops out unnoticed. */
 export type BundledRoster = { player: string } & ({ roster: Roster; faction: string } | { absent: string })
 
-/** Written from the sealed cards and totals, never repriced against today's data. */
+/** Written from the sealed cards and totals, never repriced against today's data, and never saying where units start. */
 export function sealedEventRosterBundle({
   event,
   capturedAt,
@@ -66,7 +66,7 @@ function sealedTextRoster(
   }
 }
 
-type Relations = { attachedTo?: number; embarkedIn?: number }
+type Relations = { attachedTo?: number }
 
 /**
  * A list sealed before units named whom they joined keeps it in its frozen picks; its words are no guide, as they were
@@ -93,13 +93,11 @@ function sealedRelations(built: BuiltRoster): Relations[] {
     const hostPick = unit.attachedTo === undefined && pickAt !== undefined ? picks[pickAt]?.attachedTo : undefined
     const host = hostPick === undefined ? -1 : pickOf.indexOf(hostPick)
     const attachedTo = unit.attachedTo !== undefined ? placeOf(unit.attachedTo) : host === -1 ? undefined : host
-    // Starting embarks were frozen on the unit from the release that first recorded them.
-    const embarkedIn = placeOf(unit.startsEmbarkedIn)
-    return { ...(attachedTo === undefined ? {} : { attachedTo }), ...(embarkedIn === undefined ? {} : { embarkedIn }) }
+    return attachedTo === undefined ? {} : { attachedTo }
   })
 }
 
-function sealedTextUnit(unit: SubmittedUnit, { attachedTo, embarkedIn }: Relations): ListTextUnit {
+function sealedTextUnit(unit: SubmittedUnit, { attachedTo }: Relations): ListTextUnit {
   // A list sealed before its join role was frozen says it only in words, which name no role for a unit joining outside both.
   const joinRole =
     unit.joinRole ??
@@ -114,7 +112,6 @@ function sealedTextUnit(unit: SubmittedUnit, { attachedTo, embarkedIn }: Relatio
     warlord: unit.warlord ?? false,
     ...(attachedTo === undefined ? {} : { attachedTo }),
     ...(joinRole ? { joinRole } : {}),
-    ...(embarkedIn === undefined ? {} : { embarkedIn }),
     ...(unit.alliedFaction ? { alliedFaction: unit.alliedFaction } : {}),
     ...(unit.nonMatchedPlay ? { nonMatchedPlay: unit.nonMatchedPlay } : {}),
     enhancements: unit.enhancements ?? [],

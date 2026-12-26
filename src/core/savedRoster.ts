@@ -13,12 +13,13 @@ export function detachmentIds(value: string | null | undefined): string[] {
 }
 
 /**
- * What an older app's copy lacks beside the server's: every customisation (`true`) or only removed abilities (`'removed'`),
- * judged by the marks of the code that saved it (`downloaded`).
+ * What an older app's copy lacks beside the server's: every customisation (`true`), removed abilities and what came after
+ * (`'removed'`), or only where units start (`'plans'`), judged by the marks of the code that saved it (`downloaded`).
  */
-export type OlderCopy = boolean | 'removed'
+export type OlderCopy = boolean | 'removed' | 'plans'
 export const olderCopyOf = (roster: object): OlderCopy => {
-  const marks = roster as { customUnits?: true; removedAbilities?: true }
+  const marks = roster as { customUnits?: true; removedAbilities?: true; startingPlans?: true }
   if (marks.customUnits !== true) return true
-  return marks.removedAbilities === true ? false : 'removed'
+  if (marks.removedAbilities !== true) return 'removed'
+  return marks.startingPlans === true ? false : 'plans'
 }

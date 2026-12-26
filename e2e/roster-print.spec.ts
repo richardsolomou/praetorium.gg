@@ -9,6 +9,7 @@ import {
   addUnit,
   chooseRosterAction,
   createRoster,
+  planStart,
   practiceBattle,
   refuseWrites,
   retryUntilVisible,
@@ -79,12 +80,10 @@ test('a saved army prints its points and identifies the transport an attached un
   await seededRoster(page, { faction: 'Space Marines', detachment: 'Gladius Task Force' })
   for (const name of ['Land Raider', 'Land Raider', 'Intercessor Squad', 'Captain']) await addUnit(page, name)
   await waitForRosterSave(page, () => attach(page, 'Captain', 'Intercessor Squad'))
-  await page.getByRole('button', { name: 'Embark unit in transport: Intercessor Squad', exact: true }).click()
-  await waitForRosterSave(
-    page,
-    () => page.getByRole('menuitem', { name: 'Embark Intercessor Squad in Land Raider #2', exact: true }).click(),
-    'embarkedIn',
-  )
+  const plan = await planStart(page, 'Intercessor Squad with Captain', 'Embarked in Land Raider #2')
+  // A pack can be handed over, so it says where units start only once the roster shows it.
+  await waitForRosterSave(page, () => plan.getByRole('switch', { name: 'Show to others', exact: true }).click(), 'startingPlanShown')
+  await plan.getByRole('button', { name: 'Close', exact: true }).click()
   const [points, limit] = (await page.locator('[data-stat="points"]').innerText()).split('/')
 
   await chooseRosterAction(page, 'Print')

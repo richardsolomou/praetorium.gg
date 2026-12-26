@@ -540,3 +540,12 @@ it('fills in mission cards without writing to the saved history it reads, which 
   if (!('log' in appended) || !appended.log) throw new Error('The command was refused.')
   expect(workspaceScreen({ ...held, log: appended.log }, ALICE, loaded).view.seq).toBe(held.log.length + 1)
 })
+
+it('refuses a referee’s press of a player’s starting plan before it takes the opener’s seat, and leaves the device’s history', () => {
+  const players = NAMES.map((player, side) => ({ ...player, side, automated: false }))
+  const history = log([ALICE, { kind: 'appoint-referee', refereeId: 'referee' }], [ALICE, builtRoster('First', ['Intercessors'])])
+  const command: Command = { kind: 'use-starting-plan', placements: [{ unitKey: 'u0', formation: 'strategic-reserves' }] }
+  const press = (sender: string) => appendWithRules({ players, log: history }, sender, command, bareRules, 1, () => 0)
+  expect(press('referee')).toEqual({ refused: expect.objectContaining({ code: 'not-your-plan' }) })
+  expect(press(ALICE)).toMatchObject({ command, log: [...history, { by: ALICE, command }] })
+})

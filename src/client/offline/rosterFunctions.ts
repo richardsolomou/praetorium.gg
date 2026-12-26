@@ -131,7 +131,15 @@ function pricedRoster(roster: LocalRoster) {
  * (`saveRoster`).
  */
 const downloaded = (roster: LocalRoster | undefined) =>
-  roster ? { ...roster, customUnits: true as const, removedAbilities: true as const, combatPatrols: true as const } : null
+  roster
+    ? {
+        ...roster,
+        customUnits: true as const,
+        removedAbilities: true as const,
+        combatPatrols: true as const,
+        startingPlans: true as const,
+      }
+    : null
 
 type DeviceRead<T> = T extends object ? T & { olderCopy?: OlderCopy } : T
 
@@ -254,10 +262,11 @@ export async function saveRoster(
   // Without this the server keeps a unit's stored customisation and its choices on the cheapest, so only picks from an
   // older app's copy leave it out.
   const customUnits = fromOlderCopy === true ? undefined : (true as const)
-  const removedAbilities = fromOlderCopy ? undefined : (true as const)
+  const removedAbilities = fromOlderCopy === true || fromOlderCopy === 'removed' ? undefined : (true as const)
+  const startingPlans = fromOlderCopy ? undefined : (true as const)
   const args = {
     ...save,
-    data: { ...save.data, printedDefaults: true as const, customUnits, removedAbilities, combatPatrols: true as const },
+    data: { ...save.data, printedDefaults: true as const, customUnits, removedAbilities, combatPatrols: true as const, startingPlans },
   }
   const owner = localOwner()?.id
   if (reviewedOwner !== undefined && (owner ?? null) !== reviewedOwner) throw new Error(ACCOUNT_CHANGED_AFTER_REVIEW)
@@ -301,12 +310,14 @@ export async function saveRoster(
   if (input.id === unsavedDrawnRoster) unsavedDrawnRoster = undefined
   if (previous === null) throw new Error(DELETED_ROSTER_MESSAGE)
   if (previous) {
-    const marks = previous as { customUnits?: true; removedAbilities?: true; combatPatrols?: true }
+    const marks = previous as { customUnits?: true; removedAbilities?: true; combatPatrols?: true; startingPlans?: true }
     // An older app's copy lacks the customisations, so an edit of it says nothing of them and the server keeps its own;
     // only a marked copy (`downloaded`) speaks for them.
     if (marks.customUnits !== true) delete input.customUnits
     // Likewise for a copy from an app that read customisations but not the abilities they take away.
     if (marks.removedAbilities !== true) delete input.removedAbilities
+    // And for one from an app that dropped where units start in reserves.
+    if (marks.startingPlans !== true) delete input.startingPlans
     // An app from before Combat Patrols can only have taken one apart, so a copy it left here that is still one is whole.
     if (marks.combatPatrols !== true && !isPatrolList(previous)) delete input.combatPatrols
   }
@@ -323,6 +334,8 @@ export async function saveRoster(
     baseRosterId: previous?.baseRosterId ?? input.baseRosterId,
     copiedFromRosterId: previous?.copiedFromRosterId ?? input.copiedFromRosterId,
     visibility: input.visibility ?? 'private',
+    // A copy that never held the choice sends none, so the server keeps its own.
+    startingPlanShown: input.startingPlanShown ?? previous?.startingPlanShown,
     source: input.source ?? 'editable',
     prep: input.prep ? { ...input.prep, remindersEnabled: input.prep.remindersEnabled ?? true } : null,
     remindersEnabled: input.prep?.remindersEnabled ?? true,
@@ -391,6 +404,7 @@ export async function copyRoster(args: Parameters<typeof server.copyRoster>[0]):
     id: undefined,
     name,
     visibility: rosterVisibility,
+    startingPlanShown: undefined,
     baseRosterId: args.data.variant ? baseId : null,
     copiedFromRosterId: args.data.variant ? null : roster.id,
   }
@@ -532,7 +546,10 @@ export async function setRosterVisibility(
   if (!roster?.editable) throw new Error('You do not own this roster.')
   if (localOwner()?.id !== owner) throw new Error('The account changed before these edits could be saved.')
   // A read that fell back to an older app's copy says so, even if a refetch marks the device copy before this save.
-  await saveRoster({ data: { ...draftFor(roster.roster), visibility: args.data.visibility }, fromOlderCopy: roster.olderCopy })
+  await saveRoster({
+    data: { ...draftFor(roster.roster), visibility: args.data.visibility, startingPlanShown: undefined },
+    fromOlderCopy: roster.olderCopy,
+  })
   return null
 }
 

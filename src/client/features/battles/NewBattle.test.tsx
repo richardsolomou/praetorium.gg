@@ -32,8 +32,11 @@ const service = vi.hoisted(() => ({
   lists: null as { id: string; detachmentIds: string[] }[] | null,
   packId: undefined as string | null | undefined,
 }))
-beforeEach(() => Object.assign(service, { history: [], lists: null, packId: undefined }))
-// Toasts outlive the page that raised them, as in the app, so a test's toast would show in the next one's.
+beforeEach(() => {
+  Object.assign(service, { history: [], lists: null, packId: undefined })
+  // Toasts outlive the page that raised them, as in the app, and test files share a worker, so another file's would show here.
+  toast.dismiss()
+})
 afterEach(() => toast.dismiss())
 const screen = () => ({ kind: 'battle', view: battleView({ token: TOKEN }, NAMES, reduceBattle(PLAYERS, service.history), ALICE) })
 vi.mock('../../functions', async (importOriginal) => ({

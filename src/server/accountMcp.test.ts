@@ -252,6 +252,16 @@ it('sends an agent’s baseUpdatedAt with its save, which refuses it over a rost
   expect(saveOwnedRoster).toHaveBeenLastCalledWith('player-1', expect.objectContaining({ expectedUpdatedAt: 2 }))
 })
 
+// Without the mark a stored start in reserves outlives a save that leaves it out, as one from an app that can't read it does.
+it('saves as code that reads where units start, so an agent’s list that leaves one out clears it', async () => {
+  const list = { ...roster, id: 'roster-1', picks: [{ entryId: 'warriors' }] }
+  saveOwnedRoster.mockResolvedValueOnce({ id: 'roster-1', updatedAt: 3 })
+  await call('player-1', 'save_roster', list)
+  const [, saved] = saveOwnedRoster.mock.lastCall!
+  expect(saved).toMatchObject({ startingPlans: true, picks: [{ entryId: 'warriors' }] })
+  expect(saved.picks[0]).not.toHaveProperty('startsIn')
+})
+
 it('reports a visibility change an agent makes', async () => {
   await call('player-1', 'set_roster_visibility', { id: 'roster-1', visibility: 'public' })
   expect(capture).toHaveBeenLastCalledWith('player-1', 'roster_visibility_updated', {

@@ -119,10 +119,38 @@ describe.skipIf(!process.env.DATABASE_URL)('a group organizer refereeing a game'
     expect(await seen(ids.Bob)).toEqual({ seats, refereeing: false, referee })
     expect(await seen(ids.Olivia)).toBe('spectator')
     // The referee fields a list for the seat they name, else the opener's; a seated player fields their own.
-    expect(await service.refereeFieldsFor(battle, ids.Rita, ids.Bob)).toBe(ids.Bob)
-    expect(await service.refereeFieldsFor(battle, ids.Rita)).toBe(ids.Alice)
-    expect(await service.refereeFieldsFor(battle, ids.Rita, ids.Olivia)).toBeNull()
-    expect(await service.refereeFieldsFor(battle, ids.Bob, ids.Alice)).toBeNull()
+    const fielding = async (by: string, forPlayer?: string) => {
+      const { fieldedFor, readsPlan } = await service.fielding(battle, by, forPlayer)
+      return [fieldedFor, readsPlan]
+    }
+    expect(await fielding(ids.Rita, ids.Bob)).toEqual([ids.Bob, false])
+    expect(await fielding(ids.Rita)).toEqual([ids.Alice, false])
+    expect(await fielding(ids.Rita, ids.Olivia)).toEqual([null, false])
+    // Only their own place's list keeps where its units start, whether or not they name it.
+    expect(await fielding(ids.Bob, ids.Alice)).toEqual([null, false])
+    expect([await fielding(ids.Bob), await fielding(ids.Bob, ids.Bob)]).toEqual([
+      [null, true],
+      [null, true],
+    ])
+  })
+
+  it('refuses the referee a player’s starting plan, connected or synced, and writes nothing', async () => {
+    const { service, repository, ids, token } = await group()
+    const { token: battle } = await service.refereeBattle(ids.Rita, {
+      groupToken: token,
+      sides: [[ids.Alice], [ids.Bob]],
+      missionPackId: null,
+    })
+    const read = async () => (await repository.battleHistoryByToken(battle))!.log
+    const seq = async () => (await read()).at(-1)!.seq
+    expect((await service.submit(battle, ids.Alice, await seq(), builtRoster('Necrons', ['Warriors']))).result.outcome).toBe('appended')
+    const before = await read()
+    const command: Command = { kind: 'use-starting-plan', placements: [{ unitKey: 'u0', formation: 'strategic-reserves' }] }
+    const synced = { operationId: randomUUID(), fingerprint: 'a'.repeat(64), recordedAt: Date.now() }
+    for (const sync of [undefined, synced])
+      expect((await service.submit(battle, ids.Rita, await seq(), command, null, sync)).result).toMatchObject({ outcome: 'refused' })
+    expect(await read()).toEqual(before)
+    expect((await service.submit(battle, ids.Alice, await seq(), command)).result.outcome).toBe('appended')
   })
 
   it('shares the referee’s unconfirmed scoring answers with the table, and theirs with the referee', async () => {

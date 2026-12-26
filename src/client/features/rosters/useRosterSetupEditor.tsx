@@ -6,7 +6,7 @@ import { currentCatalogueFamilyId } from '../../../core/retiredCatalogueIds'
 import { saveRoster } from '../../functions'
 import { requireReviewedRoster } from '../../offline/reviewedRoster'
 import { invalidateSavedRosters } from '../../queries'
-import { draftKey, NO_PREP, type RosterDraft, rosterSetupOf } from './rosterDraft'
+import { draftKey, editedDraft, NO_PREP, type RosterDraft, rosterSetupOf } from './rosterDraft'
 import { convertAsVariantOf } from './rosterLibrary'
 import type { RosterSetupReview } from './rosterSetupReview'
 import { RosterSetupBar, type SetupPartDraft } from './RosterSetupBar'
@@ -72,7 +72,7 @@ export function useRosterSetupEditor({
         if (!guest.onReviewedChange(review.candidate, review.source)) throw new Error('This browser could not keep the reviewed roster.')
         return { updatedAt: Date.now() }
       }
-      return saveRoster({ data: review.candidate }, review.source, review.ownerId, review.serverSave)
+      return saveRoster({ data: editedDraft(review.candidate, review.source) }, review.source, review.ownerId, review.serverSave)
     },
   })
   const applySetup = async (saved: RosterSetup, review?: RosterSetupReview, options?: { keepOriginal: boolean }) => {
@@ -87,7 +87,7 @@ export function useRosterSetupEditor({
     const { updatedAt } = await setupSave.mutateAsync(review)
     markSaved(draftKey(review.candidate), updatedAt)
     const changedFaction = currentCatalogueFamilyId(saved.catalogueId) !== currentCatalogueFamilyId(catalogueId)
-    adopt(saved, review.candidate.picks, review.candidate.prep ?? NO_PREP)
+    adopt({ ...saved, startingPlanShown: setup.startingPlanShown }, review.candidate.picks, review.candidate.prep ?? NO_PREP)
     if (changedFaction) onFactionChanged()
     setSetupDraft(null)
     await invalidateSavedRosters(queryClient)

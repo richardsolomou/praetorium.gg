@@ -93,6 +93,7 @@ export function useRosterActions({
       if (savedId && !fielded && signedIn) return copyRoster({ data: { id: savedId, variant: false } })
       const copy = {
         ...setup,
+        startingPlanShown: undefined,
         name: listName ? `Copy of ${listName}`.slice(0, ROSTER_NAME_MAX_LENGTH) : '',
         picks: annotated,
         prep: storedPrep,

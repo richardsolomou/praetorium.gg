@@ -70,9 +70,13 @@ describe('roster exchange codes', () => {
     ])
   })
 
-  it('carries the transport a unit starts in', async () => {
-    const embarked = { ...roster, picks: roster.picks.map((pick, at) => (at === 0 ? { ...pick, embarkedIn: 2 } : pick)) }
-    expect((await decodeRosterExchange(await encodeRosterExchange(embarked))).picks[0]?.embarkedIn).toBe(2)
+  it('carries where units start only for a sender who shows it', async () => {
+    const starts = [{ embarkedIn: 2 }, {}, { startsIn: 'strategic-reserves' as const }]
+    const planned = { ...roster, picks: roster.picks.map((pick, at) => ({ ...pick, ...starts[at] })) }
+    const decoded = async (startingPlanShown?: boolean) =>
+      decodeRosterExchange(await encodeRosterExchange({ ...planned, startingPlanShown }))
+    expect(await decoded()).toEqual(roster)
+    expect((await decoded(true)).picks).toEqual(planned.picks)
   })
 
   it('encodes the same roster to the same code', async () => {
@@ -141,6 +145,23 @@ describe('roster exchange codes', () => {
     expect([code.slice(0, 4), (await decodeRosterExchange(code)).picks]).toEqual(['PR6.', changed.picks])
   })
 
+  it('writes a unit that starts in reserves in format 7, whatever else the roster holds, and an embark alone as before', async () => {
+    const custom = { removed: [{ id: 'core-ability:deep-strike', name: 'Deep Strike' }] }
+    const planned = {
+      ...roster,
+      picks: [
+        { entryId: 'overlord', custom },
+        { entryId: 'warriors', startsIn: 'strategic-reserves' as const },
+      ],
+    }
+    const code = await encodeRosterExchange({ ...planned, startingPlanShown: true })
+    expect([code.slice(0, 4), (await decodeRosterExchange(code)).picks]).toEqual(['PR7.', planned.picks])
+    // Hidden, there is nothing in it an older app would drop.
+    expect((await encodeRosterExchange(planned)).slice(0, 4)).toBe('PR6.')
+    const embarked = { ...roster, picks: [{ entryId: 'warriors', embarkedIn: 1 }, { entryId: 'ark' }], startingPlanShown: true }
+    expect((await encodeRosterExchange(embarked)).slice(0, 4)).toBe('PR1.')
+  })
+
   it('round-trips a custom points budget beside the battle size', async () => {
     const decoded = await decodeRosterExchange(await encodeRosterExchange({ ...roster, pointsBudget: 1500 }))
     expect([decoded.limit, decoded.pointsBudget]).toEqual([2000, 1500])
@@ -159,9 +180,9 @@ describe('roster exchange codes', () => {
   })
 
   it('refuses and names a format version it cannot read', async () => {
-    const code = (await encodeRosterExchange(roster)).replace(/^PR1\./, 'PR7.')
+    const code = (await encodeRosterExchange(roster)).replace(/^PR1\./, 'PR8.')
     expect(await problemOf(code)).toBe('unsupported-version')
-    await expect(decodeRosterExchange(code)).rejects.toThrow('uses format 7')
+    await expect(decodeRosterExchange(code)).rejects.toThrow('uses format 8')
   })
 
   it('refuses a truncated code as damaged', async () => {

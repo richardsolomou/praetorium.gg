@@ -18,6 +18,7 @@ import { detachmentIds, ROSTER_VISIBILITIES } from '../../../core/savedRoster'
 import { migrateStoredRoster } from '../../../core/savedRosterMigrations'
 import { picksHoldingRecords } from '../../../core/frozenPicks'
 import { picksKeepingCustom, picksKeepingRemoved } from '../../../core/customUnits'
+import { picksKeepingStarts, picksWithOneStart } from '../../../core/startingPlan'
 import { isPatrolList } from '../../../core/combatPatrol'
 import { orderVariantGroup } from '../../../core/rosterVariants'
 import { picksSchema } from '../../../contracts/schemas'
@@ -432,9 +433,10 @@ const withStoredPatrol = (current: StoredRoster, input: ReturnType<typeof parseR
  * drops them nor reads as an edit of a locked list.
  */
 function withStoredRecords(current: StoredRoster | null, input: ReturnType<typeof parseRoster>) {
-  if (!current) return input
+  if (!current) return { ...input, picks: picksWithOneStart(input.picks) }
   if (!input.combatPatrols && isPatrolList({ detachmentIds: detachmentIds(current.detachmentId) })) return withStoredPatrol(current, input)
-  const picks = picksHoldingRecords(input.picks, current.picks)
+  const held = picksHoldingRecords(input.picks, current.picks)
+  const picks = picksWithOneStart(input.startingPlans ? held : picksKeepingStarts(held, current.picks, input.catalogueId))
   if (!input.customUnits) return { ...input, picks: picksKeepingCustom(picks, current.picks, input.catalogueId) }
   return { ...input, picks: input.removedAbilities ? picks : picksKeepingRemoved(picks, current.picks, input.catalogueId) }
 }
@@ -468,6 +470,8 @@ async function saveRosterIn(tx: Context, sent: ReturnType<typeof parseRoster>) {
     visibility: input.visibility,
     source: input.source,
     printedDefaults: input.printedDefaults,
+    // A save that says nothing of it, as an older app's, leaves the stored choice.
+    startingPlanShown: input.startingPlanShown === undefined ? current?.startingPlanShown : (input.startingPlanShown ?? undefined),
     updatedAt: nextVersion(current, now),
   }
   if (current) {

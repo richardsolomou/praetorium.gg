@@ -2,6 +2,7 @@ import { groupBy } from './collections'
 import { nicknamedUnit } from './unitNotes'
 import { attachedUnitList, attachedHost, attachedUnits } from './attachedUnits'
 import { refuse, sidePlayers } from './battlePrimitives'
+import type { PlannedStart } from './startingPlan'
 import { countedIn, type Passenger, type TransportLoad, transportLoad, transportRule } from './transport'
 import type { GrantPick, SubmittedUnit, UnitState, Command, Refusal, BattleState } from './battle'
 
@@ -256,40 +257,80 @@ export const fieldedUnits = (submitted: readonly SubmittedUnit[]): UnitState[] =
     ),
   )
 
-/**
- * Seats units in list order and judges them again, since the rules version, a transport's wargear or an attached character can change
- * what fits; `edited` units go last, so the one that grew is left out rather than another passenger.
- */
-export function startingEmbarks(fielded: readonly UnitState[], edited: readonly string[] = []): UnitState[] {
+/** Only older logs start a unit embarked by themselves; each is judged again, in list order, as the table's rules may have moved on. */
+export function startingEmbarks(fielded: readonly UnitState[]): UnitState[] {
   // Most lists start nobody embarked, and every fold asks this of each army it fields.
   if (!fielded.some((unit) => unit.startsEmbarkedIn)) return [...fielded]
   const units = fielded.map((unit) => ({ ...unit }))
   const table = settingUp(units)
-  const changed = new Set(edited)
-  const wasEdited = ({ host, joined }: { host: UnitState; joined: readonly UnitState[] }) =>
-    [host, ...joined].some((unit) => changed.has(unit.key))
-  const attached = attachedUnitList(units)
-  for (const { host } of [...attached.filter((unit) => !wasEdited(unit)), ...attached.filter(wasEdited)]) {
+  for (const { host } of attachedUnitList(units)) {
     const transportKey = host.startsEmbarkedIn
     if (!transportKey) continue
-    const refusal = unitFormationRefusal(table, table.players[0], { unitKey: host.key, formation: 'embarked', transportKey })
+    const refusal = unitFormationRefusal(table, table.players[0]!, { unitKey: host.key, formation: 'embarked', transportKey })
     if (refusal) host.startingEmbarkRefused = refusal.message
     else for (const unit of attachedUnits(units, host.key)) Object.assign(unit, changedFormation(unit, 'embarked', false, transportKey))
   }
   return units
 }
 
-/** The rest of the list is seated once, so judging every transport for one unit costs one seating. */
-export function startingEmbarkRefusals(fielded: readonly UnitState[], unitKey: string): (transportKey: string) => Refusal | null {
-  const moving = new Set(attachedUnits(fielded, unitKey).map((unit) => unit.key))
-  const units = startingEmbarks(fielded.map((unit) => (moving.has(unit.key) ? { ...unit, startsEmbarkedIn: undefined } : unit)))
-  const table = settingUp(units)
-  return (transportKey) => unitFormationRefusal(table, table.players[0], { unitKey, formation: 'embarked', transportKey })
+/** Without a limit, as for an older list, reserves are not judged. */
+const settingUp = (units: readonly UnitState[], limit?: number): FormationTable => ({
+  status: 'setup',
+  firstPlayerId: null,
+  players: [{ side: 0, units, roster: limit === undefined ? null : { built: { strategicReserveLimit: limit } } }],
+})
+
+/** One unit's place in a `use-starting-plan`; units attached to it go with it. */
+export type Placement = { unitKey: string } & PlannedStart
+
+/** The army with an attached unit started elsewhere, on a table holding it. */
+export function withPlacement(state: FormationTable, player: FormationArmy, { unitKey, formation, transportKey }: Placement) {
+  const moving = new Set(attachedUnits(player.units, unitKey).map((unit) => unit.key))
+  const units = player.units.map((unit) => (moving.has(unit.key) ? changedFormation(unit, formation, false, transportKey) : unit))
+  const army = { ...player, units }
+  return { state: { ...state, players: state.players.map((each) => (each === player ? army : each)) }, player: army }
 }
 
-/** Embarking in a deployed transport adds no reserves, so no limit is judged. */
-const settingUp = (units: readonly UnitState[]) =>
-  ({ status: 'setup', firstPlayerId: null, players: [{ side: 0, units, roster: null }] }) as const satisfies FormationTable
+/**
+ * What using the starting plan would place: each planned unit in list order, judged against the army with those before it placed. The half
+ * of a split unit in the transport that split it stays there. `last` names units judged after the rest, so an edit that overfills a
+ * transport refuses the unit it changed.
+ */
+export function plannedPlacements(state: FormationTable, player: FormationArmy, last: readonly string[] = []) {
+  const placements: Placement[] = []
+  const refused: { unitKey: string; start: PlannedStart; refusal: Refusal }[] = []
+  let now = { state, player }
+  const waits = ({ host, joined }: { host: UnitState; joined: readonly UnitState[] }) =>
+    [host, ...joined].some((unit) => last.includes(unit.key))
+  const planned = attachedUnitList(player.units).filter(({ host }) => host.plannedStart && !isFirstHalf(host))
+  for (const { host } of [...planned.filter((unit) => !waits(unit)), ...planned.filter(waits)]) {
+    const start = host.plannedStart!
+    if (host.formation === start.formation && host.embarkedIn === start.transportKey) continue
+    const placement = { unitKey: host.key, ...start }
+    const refusal = unitFormationRefusal(now.state, now.player, placement)
+    if (refusal) refused.push({ unitKey: host.key, start, refusal })
+    else {
+      placements.push(placement)
+      now = withPlacement(now.state, now.player, placement)
+    }
+  }
+  return { placements, refused, units: now.player.units }
+}
+
+/** `plannedPlacements` of a list no battle holds yet. */
+export function plannedList(units: readonly UnitState[], limit?: number, last?: readonly string[]) {
+  const table = settingUp(units, limit)
+  return plannedPlacements(table, table.players[0]!, last)
+}
+
+/** Judges one unit's starts beside the rest of the list's plan, which is placed once however many are asked about. */
+export function plannedStartRefusals(units: readonly UnitState[], unitKey: string, limit?: number) {
+  const moving = new Set(attachedUnits(units, unitKey).map((unit) => unit.key))
+  const others = units.map((unit) => (moving.has(unit.key) ? { ...unit, plannedStart: undefined } : unit))
+  // Placed whatever the limit says, so a plan already over it counts in full against this unit.
+  const table = settingUp(plannedList(others).units, limit)
+  return (start: PlannedStart): Refusal | null => unitFormationRefusal(table, table.players[0]!, { unitKey, ...start })
+}
 
 export function disembarkPassengers(units: UnitState[], transport: UnitState): void {
   if (!transport.destroyed || !canTransport(transport)) return

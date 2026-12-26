@@ -8,7 +8,7 @@ export type KeyedPick = RosterPick & { key: number }
 
 /**
  * Written out field by field because the shape is also the pricing cache key, shared by a route prefetch and the
- * builder; nicknames, notes, embarks and custom ability text are left out as they change no price.
+ * builder; nicknames, notes, where units start and custom ability text are left out as they change no price.
  */
 const construction = ({
   entryId,
@@ -50,6 +50,7 @@ export const annotatedPicks = (picks: readonly RosterPick[]): RosterPick[] =>
   normalisePicks(picks).map((pick, at) => ({
     ...pick,
     embarkedIn: picks[at]?.embarkedIn,
+    startsIn: picks[at]?.startsIn,
     nickname: picks[at]?.nickname,
     note: picks[at]?.note,
     custom: savedCustom(picks[at]?.custom),

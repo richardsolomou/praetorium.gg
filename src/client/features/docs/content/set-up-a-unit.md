@@ -49,9 +49,16 @@ Open a unit's **⋮** menu to duplicate, customise or delete it. Deleted one by 
 
 A Support unit must be attached before the list is legal. To separate them, press **Remove** or **Detach**.
 
-## Start units embarked
+## Plan reserves and embarked units
 
-On a unit, choose **Embark in transport**. It then starts the battle inside. You can still change that before the game.
+Plan which units start in a transport, in deep strike or in strategic reserves.
+
+1. In the roster's **⋮** menu, choose **Plan reserves**.
+2. Pick a start beside each unit. The rest start on the battlefield.
+
+Only you see the plan, even on a shared list. **Show to others** adds it to the roster, its exports and its prints.
+
+Nothing starts there by itself. At the table, press [Use starting plan](/docs/set-up-the-table#deploy-the-armies).
 
 ## Rules you choose during the battle
 

@@ -38,6 +38,7 @@ import {
 import { unquotedLabel } from '../core/combatReading'
 import { combatUnitKeywords, type CombatMember } from '../core/combatUnit'
 import type { RosterPick } from '../core/roster'
+import { picksWithoutPlan } from '../core/startingPlan'
 import { PATROL_SIMULATOR_REFUSAL } from '../core/rosterUse'
 import { MODEL_LINES_MAX, rosterPickSchema, vsPickSchema } from '../core/commands'
 import { DETACHMENTS_MAX, detachmentPointBudget, detachmentPointsError, largestDetachmentPointBudget } from '../core/battleFormat'
@@ -693,9 +694,11 @@ function refuseSavedLoadouts({ loaded, rules, catalogueId, detachmentIds, picks,
 async function rosterFielding(
   corpus: ReferenceCorpus,
   side: SideInput,
-  { id, roster }: SavedRoster,
+  { id, roster: saved }: SavedRoster,
   catalogues: CombatCatalogues,
 ): Promise<SideFielding> {
+  // Where a unit starts changes no estimate, and an index into the whole list means nothing among the fielded units.
+  const roster = { ...saved, picks: picksWithoutPlan(saved.picks) }
   const { catalogueId } = roster
   const [loaded, rules, current] = await Promise.all([
     catalogues.catalogueFor(catalogueId),

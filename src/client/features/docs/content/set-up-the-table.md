@@ -24,6 +24,8 @@ Press an army to open it.
 - **Deployment:** tick units as you place them.
 - **Pre-battle moves:** lists units with Scouts.
 
+If you [planned your reserves](/docs/set-up-a-unit#plan-reserves-and-embarked-units), press **Use starting plan** under **Reserves** to place them all at once. Only you see the button. Your opponent sees where the units start once you press it.
+
 On a phone, switch sides at the top.
 
 ## Split a unit

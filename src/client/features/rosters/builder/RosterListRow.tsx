@@ -1,6 +1,7 @@
 import { Crown } from 'lucide-react'
 import { Fragment } from 'react'
 import { CustomTag } from './CustomUnit'
+import type { StartTag } from './startModel'
 import { hasUnitMenu, UnitActionMenu, UnitContextMenu, UnitMenuItems, type UnitMenuActions } from './UnitCard'
 
 export type ListMember = {
@@ -21,13 +22,13 @@ export type ListMember = {
 export function RosterListRow({
   members,
   points,
-  ridesIn,
+  start,
   selected,
   onSelect,
 }: {
   members: ListMember[]
   points: number
-  ridesIn?: string
+  start?: StartTag
   selected: number | null
   onSelect?: (index: number) => void
 }) {
@@ -62,7 +63,12 @@ export function RosterListRow({
             <Member member={member} selected={member.index === selected} onSelect={named} />
           </Fragment>
         ))}
-        {ridesIn ? <span className="text-xs text-dim"> · in {ridesIn}</span> : null}
+        {start ? (
+          <span className="ph-no-capture text-xs text-dim" data-print-hide={start.planned ? '' : undefined}>
+            {' '}
+            · {start.name ? `in ${start.name}` : start.label.toLocaleLowerCase()}
+          </span>
+        ) : null}
       </span>
       <span className="readout pointer-events-none relative mt-0.5 shrink-0 self-start text-xs text-dim">{points}</span>
       {/*

@@ -4,7 +4,8 @@ import { app } from './app'
 import { submitBattleCommand, submittedBattleCommand } from './battleSubmission'
 import { ANNA, BEN, REFEREE, begun, refereed } from './referee.fixtures'
 import { ALICE, BOB, log } from '../core/battle.fixtures'
-import type { Command } from '../core/battle'
+import type { Command, LoggedCommand } from '../core/battle'
+import type { RosterPick } from '../core/roster'
 import { type VsRosterData } from '../shared/vsDataLegality'
 import { bookOf, detachmentWrapper, testVsRoster } from './catalogue.fixtures'
 import type { RepositoryPort } from './productRepository'
@@ -16,16 +17,27 @@ import { record } from '../core/vsRecord.fixtures'
 vi.mock('./app', () => ({ app: vi.fn() }))
 
 type Visibility = 'public' | 'unlisted' | 'private'
+type Table = Pick<Awaited<ReturnType<typeof refereed>>, 'service' | 'token'>
 
 /**
  * A battle the referee set up between Anna and Ben, where `owner` saved the list with `visibility` and a note on its
  * unit. The battle and its seats are the service's own; only the saved list and the catalogue are stand-ins.
  */
-async function withList(owner: string, visibility: Visibility) {
-  const { service, token } = await refereed()
+async function withList(
+  owner: string,
+  visibility: Visibility,
+  planned: Pick<RosterPick, 'startsIn'> = {},
+  { table = refereed(), lender = null, shown }: { table?: Promise<Table>; lender?: string | null; shown?: boolean } = {},
+) {
+  const { service, token } = await table
   const { saved, catalogue, rules } = sealedEventRosterFixture('released')
-  const list = { ...saved, visibility, picks: saved.picks.map((pick) => ({ ...pick, note: 'Owner note' })) }
-  service.rosterService.usableRoster = (async (userId: string) => (userId === owner ? { roster: list, lentBy: null } : null)) as never
+  const list = {
+    ...saved,
+    visibility,
+    startingPlanShown: shown,
+    picks: saved.picks.map((pick) => ({ ...pick, ...planned, note: 'Owner note' })),
+  }
+  service.rosterService.usableRoster = (async (userId: string) => (userId === owner ? { roster: list, lentBy: lender } : null)) as never
   vi.mocked(app).mockReturnValue({
     service,
     repository: {
@@ -83,7 +95,38 @@ it('leaves the referee’s notes off a list they field for a player, as a player
   expect([JSON.stringify(forPlayer).includes('Owner note'), JSON.stringify(own).includes('Owner note')]).toEqual([false, true])
 })
 
+it('keeps where a player’s units start to the seat they field them for', async () => {
+  const planned = async (sender: string, playerId: string, lender: string | null = null) => {
+    // Shown to whoever opens the roster, which the player it is fielded for may not.
+    const field = await withList(sender, 'private', { startsIn: 'strategic-reserves' }, { lender, shown: true })
+    return JSON.stringify(await field(sender, playerId)).includes('"plannedStart"')
+  }
+  expect([await planned(BEN, BEN), await planned(REFEREE, BEN), await planned(REFEREE, BEN, ANNA)]).toEqual([true, false, false])
+})
+
 const PRACTICE = 'practice'
+
+it('keeps where units start on a player’s own list for a place nobody plays, never on a borrowed one or for another player', async () => {
+  const seats = [ALICE, BOB, PRACTICE].map((id, side) => ({ id, name: id, side, automated: id === PRACTICE }))
+  let refereeing: LoggedCommand[] = []
+  const history = () => ({ battle: { id: 'battle', token: 'token', createdAt: 0 }, players: seats, log: refereeing })
+  const repository = { battleHistoryByToken: async () => history() } as unknown as RepositoryPort
+  const service = new PraetoriumService(
+    repository,
+    () => 0,
+    () => 0,
+  )
+  const planned = async (playerId: string, lender: string | null = null) => {
+    const table = Promise.resolve({ service, token: 'token' })
+    const field = await withList(ALICE, 'private', { startsIn: 'strategic-reserves' }, { table, lender, shown: true })
+    return JSON.stringify(await field(ALICE, playerId)).includes('"plannedStart"')
+  }
+  expect([await planned(ALICE), await planned(PRACTICE), await planned(BOB)]).toEqual([true, true, false])
+  expect([await planned(ALICE, BOB), await planned(PRACTICE, BOB)]).toEqual([false, false])
+  // A referee's commands are logged as the opener's, so in their battle the log couldn't tell whose list it is.
+  refereeing = log([ALICE, { kind: 'appoint-referee', refereeId: REFEREE }])
+  expect([await planned(ALICE), await planned(PRACTICE)]).toEqual([true, false])
+})
 
 /**
  * A duel at `limit` points whose first seat started it, after `before`, with a book of one unit and three Detachments

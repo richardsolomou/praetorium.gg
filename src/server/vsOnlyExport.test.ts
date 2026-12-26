@@ -1,6 +1,7 @@
 import { type Element, Window } from 'happy-dom'
 import { describe, expect, it } from 'vitest'
-import type { ExportRosterInput } from '../contracts/schemas'
+import { exportRosterSchema, type ExportRosterInput } from '../contracts/schemas'
+import { fromBattleBaseText } from '../core/battlebase'
 import { structuredRosterFile } from '../core/structuredRosterFile'
 import { pricedRosterExport } from '../shared/rosterExport'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
@@ -52,6 +53,25 @@ describe('a list exported with no BSData definitions', () => {
   it('names its book in the Tabletop Simulator file as BSData last named it, which Yellowscribe reads', () => {
     const xml = exported('ros')?.file.text ?? ''
     expect(xml.match(/<force [^>]*catalogueName="([^"]*)"/)?.[1]).toBe('Imperium - Adeptus Astartes - Space Marines')
+  })
+
+  it('says where units start only when told to, and reads it back', () => {
+    const units = [
+      { ...intercessors, embarkedIn: 1 },
+      { ...intercessors, startsIn: 'strategic-reserves' as const },
+    ]
+    const text = (startingPlanShown?: boolean) =>
+      pricedRosterExport(
+        // As the server and the device each read what the page sends.
+        exportRosterSchema.parse({ ...list, name: 'Gladius', disposition: null, units, startingPlanShown }),
+        loaded,
+        null,
+      )!.file.text
+    expect(text()).not.toMatch(/Embarked in|Starts in/)
+    expect(fromBattleBaseText(text(true))!.units.map(({ embarkTarget, startsIn }) => embarkTarget ?? startsIn)).toEqual([
+      2,
+      'strategic-reserves',
+    ])
   })
 
   it('writes each unit from VS Data in a well-formed Tabletop Simulator file: its points, models and what each carries', () => {

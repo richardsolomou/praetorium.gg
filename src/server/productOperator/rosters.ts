@@ -47,6 +47,7 @@ const rosterRow = z.object({
     .nullish()
     .transform((printed) => printed === true),
   copiedFromRosterId: z.string().nullable(),
+  startingPlanShown: z.boolean().nullish(),
   visibility: z.enum(ROSTER_VISIBILITIES),
   source: z.enum(ROSTER_SOURCES),
   createdAt: z.number().int(),
@@ -68,9 +69,17 @@ const armySummaryRow = storedArmySummarySchema.extend({
     .pipe(storedArmySummarySchema.shape.fielded),
 })
 
-const rosterSummaryRow = rosterRow.omit({ userId: true, picks: true, prep: true, tags: true, copiedFromRosterId: true }).extend({
-  unitCount: z.number().int().nonnegative(),
-})
+const rosterSummaryRow = rosterRow
+  .omit({
+    userId: true,
+    picks: true,
+    prep: true,
+    tags: true,
+    copiedFromRosterId: true,
+  })
+  .extend({
+    unitCount: z.number().int().nonnegative(),
+  })
 const lentRosterRow = rosterSummaryRow.extend({ ownerId: z.string(), lentAt: z.number().int(), picks: z.string() })
 
 type SaveRosterInput = {
@@ -99,6 +108,10 @@ type SaveRosterInput = {
   /** Sent by code that reads a unit's customisation; without it the product database keeps each unit's stored one. */
   customUnits?: boolean
   combatPatrols?: boolean
+  /** Sent by code that reads a pick's `startsIn`; without it the product database keeps each unit's stored one. */
+  startingPlans?: boolean
+  /** Omitted by code that says nothing of it, which keeps the stored choice. */
+  startingPlanShown?: boolean | null
   visibility: RosterVisibility
   source: RosterSource
   /** The version the save was written against; a roster saved since comes back `stale` and is left as it is. */
@@ -228,6 +241,7 @@ export function withRosters<B extends ProductBase>(Base: B) {
             removedAbilities: input.removedAbilities === true ? true : undefined,
             customUnits: input.customUnits === true ? true : undefined,
             combatPatrols: input.combatPatrols === true ? true : undefined,
+            startingPlans: input.startingPlans === true ? true : undefined,
           }),
         ],
         z.enum(['inserted', 'updated', 'forbidden', 'locked', 'stale']),

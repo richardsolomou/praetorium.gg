@@ -86,17 +86,13 @@ const ROSTER_READS = new Set(['roster-access', 'roster-bootstrap'])
 export const unflaggedRosterRead = (key: readonly unknown[], data: unknown): data is { roster: unknown } =>
   ROSTER_READS.has(String(key[0])) && typeof data === 'object' && data !== null && 'roster' in data && !('olderCopy' in data)
 
-/**
- * A device copy, by its marks, saved by code that dropped the abilities a customisation takes away.
- */
-const deviceCopyWithoutRemoved = (key: readonly unknown[], data: unknown): data is { roster: object } =>
-  ROSTER_READS.has(String(key[0])) &&
-  typeof data === 'object' &&
-  data !== null &&
-  'roster' in data &&
-  typeof data.roster === 'object' &&
-  data.roster !== null &&
-  olderCopyOf(data.roster) === 'removed'
+/** What a device copy lacks, by its marks, where the code that saved it dropped only part of a pick. */
+const partlyReadCopy = (key: readonly unknown[], data: unknown) => {
+  if (!ROSTER_READS.has(String(key[0])) || typeof data !== 'object' || data === null || !('roster' in data)) return null
+  if (typeof data.roster !== 'object' || data.roster === null) return null
+  const lacks = olderCopyOf(data.roster)
+  return typeof lacks === 'string' ? { ...data, olderCopy: lacks } : null
+}
 
 const snapshotSchema = z.object({
   version: z.literal(1),
@@ -139,10 +135,11 @@ export function parseAppSnapshot(value: unknown): AppSnapshot | null {
   )
   // This release saves every roster read with the flag, so one without it is an older release's,
   // whose roster lacks the customisations the server kept; a flagged one can still hold a device
-  // copy without the abilities taken away.
+  // copy without the abilities taken away or where units start.
   snapshot.queries = snapshot.queries.map((query) => {
     if (unflaggedRosterRead(query.key, query.data)) return { ...query, data: { ...query.data, olderCopy: true } }
-    return deviceCopyWithoutRemoved(query.key, query.data) ? { ...query, data: { ...query.data, olderCopy: 'removed' } } : query
+    const partly = partlyReadCopy(query.key, query.data)
+    return partly ? { ...query, data: partly } : query
   })
   return snapshot
 }

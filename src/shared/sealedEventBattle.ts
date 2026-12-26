@@ -1,4 +1,5 @@
 import { parseRosterSnapshot } from '../core/commands'
+import { withInertPlan } from '../core/startingPlan'
 import { type Command, isGameSize } from '../core/battle'
 import {
   isTeamFormat,
@@ -105,7 +106,7 @@ export function buildSealedEventBattle(
   const rosters = new Map(
     sealedEvent.entries.map((entry) => {
       if (!entry.snapshot) throw new Error('accepted entrant has no roster snapshot')
-      return [entry.userId, parseRosterSnapshot(entry.snapshot)] as const
+      return [entry.userId, withInertPlan(parseRosterSnapshot(entry.snapshot))] as const
     }),
   )
   let participantIds = [userId, ...invited]

@@ -27,8 +27,7 @@ import type { Attachment } from '../../../../core/attach'
 import { nicknamedUnit } from '../../../../core/unitNotes'
 import { FactionLabel, type FactionPresentation } from '../../../components/FactionMark'
 import { countLabel } from '../../../text'
-import { asSentence } from '../../../text'
-import type { EmbarkChoice } from './embarkModel'
+import type { StartTag } from './startModel'
 import { PointsChip } from './PointsChip'
 import { CustomTag } from './CustomUnit'
 import { ContextMenuItem, DropdownMenuItem, DropdownMenuLabel } from '../../../components/Menu'
@@ -50,7 +49,7 @@ export type AttachChoice =
   | { kind: 'roster'; key: number; name: string }
   | { kind: 'new'; entryId: string; name: string; points: number | null; over: number | null; reason: string | null }
 
-/** Who this unit is joined to or riding with, in whichever direction the card is showing. */
+/** Who this unit is joined to, in whichever direction the card is showing. */
 export type Joined = { label: string; name: string; action?: string; onAct?: () => void }
 
 type Props = {
@@ -67,6 +66,8 @@ type Props = {
   /** Omit when the card has no detail pane to open, such as a frozen battle snapshot. */
   onSelect?: () => void
   joined?: Joined[]
+  /** Where its player plans to start it, for a unit not starting on the battlefield. */
+  start?: StartTag
   /** A last row of the card's own: what a battle has done to this unit, and what can be done about it. */
   status?: ReactNode
   /** Quiet icon actions of the card's own, beside its points. */
@@ -102,10 +103,6 @@ type Editing = {
   onJoin: (choice: AttachChoice) => void
   canHost: AttachChoice[]
   onHost: (choice: AttachChoice) => void
-  canBoard: EmbarkChoice[]
-  onBoard: (choice: EmbarkChoice) => void
-  canCarry: EmbarkChoice[]
-  onCarry: (choice: EmbarkChoice) => void
 }
 
 export function UnitCard({
@@ -135,10 +132,7 @@ export function UnitCard({
   onJoin = noop,
   canHost = NONE,
   onHost = noop,
-  canBoard = NONE,
-  onBoard = noop,
-  canCarry = NONE,
-  onCarry = noop,
+  start,
   status,
   tools,
   alertCount = 0,
@@ -292,7 +286,9 @@ export function UnitCard({
         <JoinedRow key={`${row.label}-${row.name}`} row={row} editable={editable} />
       ))}
 
-      {editable && (canJoin.length || canHost.length || canBoard.length || canCarry.length) ? (
+      {start ? <StartRow start={start} /> : null}
+
+      {editable && (canJoin.length || canHost.length) ? (
         <div
           data-print-hide
           data-onboarding="roster-unit-attach"
@@ -300,24 +296,6 @@ export function UnitCard({
         >
           {canJoin.length ? <AttachMenu label="Attach to unit" unit={unit.name} choices={canJoin} onChoose={onJoin} /> : null}
           {canHost.length ? <AttachMenu label="Attach unit" unit={unit.name} choices={canHost} onChoose={onHost} /> : null}
-          {canBoard.length ? (
-            <EmbarkMenu
-              label="Embark in transport"
-              unit={unit.name}
-              choiceLabel={(choice) => `Embark ${unit.name} in ${choice.name}`}
-              choices={canBoard}
-              onChoose={onBoard}
-            />
-          ) : null}
-          {canCarry.length ? (
-            <EmbarkMenu
-              label="Embark unit"
-              unit={unit.name}
-              choiceLabel={(choice) => `Embark ${choice.name} in ${unit.name}`}
-              choices={canCarry}
-              onChoose={onCarry}
-            />
-          ) : null}
         </div>
       ) : null}
 
@@ -393,13 +371,27 @@ function QuietAction({ onClick, children }: { onClick?: () => void; children: Re
   )
 }
 
-/** A row naming who a unit is joined to or riding with, and the button undoing it while the roster can be edited. */
-export function JoinedRow({ row, editable }: { row: Joined; editable: boolean }) {
+/** A row naming who a unit is joined to, and the button undoing it while the roster can be edited. */
+function JoinedRow({ row, editable }: { row: Joined; editable: boolean }) {
   return (
     <div className={`${ROW} pointer-events-none relative z-10 flex-wrap gap-x-2 [&_button]:pointer-events-auto`}>
       <span className={`${TAG} shrink-0`}>{row.label}</span>
       <span className="min-w-24 flex-1 text-xs break-words text-dim">{row.name}</span>
       {editable && row.action ? <QuietAction onClick={row.onAct}>{row.action}</QuietAction> : null}
+    </div>
+  )
+}
+
+/** Where a planned unit starts; Plan reserves changes it. A page can be handed over printed, so it leaves a plan out. */
+export function StartRow({ start }: { start: StartTag }) {
+  return (
+    <div
+      className={`${ROW} ph-no-capture pointer-events-none relative z-10 flex-wrap gap-x-2`}
+      data-unit-start
+      data-print-hide={start.planned ? '' : undefined}
+    >
+      <span className={`${TAG} shrink-0`}>{start.label}</span>
+      {start.name ? <span className="min-w-24 flex-1 text-xs break-words text-dim">{start.name}</span> : null}
     </div>
   )
 }
@@ -457,46 +449,6 @@ export function AttachMenu({
           ))}
         </DropdownMenuGroup>
       ) : null}
-    </CardMenu>
-  )
-}
-
-export function EmbarkMenu({
-  label,
-  unit,
-  choiceLabel,
-  choices,
-  onChoose,
-}: {
-  label: string
-  unit: string
-  choiceLabel: (choice: EmbarkChoice) => string
-  choices: EmbarkChoice[]
-  onChoose: (choice: EmbarkChoice) => void
-}) {
-  const id = useId()
-  return (
-    <CardMenu label={label} unit={unit}>
-      {choices.map((choice, at) => (
-        <DropdownMenuItem
-          key={choice.name}
-          aria-label={choiceLabel(choice)}
-          aria-describedby={choice.reason ? `${id}-${at}` : undefined}
-          disabled={Boolean(choice.reason)}
-          className="items-start data-disabled:opacity-100"
-          onClick={() => onChoose(choice)}
-        >
-          <span className="min-w-0 flex-1">
-            <span className={choice.reason ? 'block text-faint' : 'block'}>{choice.name}</span>
-            {choice.detail ? <span className="readout mt-0.5 block text-2xs text-dim">{choice.detail}</span> : null}
-            {choice.reason ? (
-              <span id={`${id}-${at}`} className="mt-0.5 block text-2xs text-discarded">
-                {asSentence(choice.reason)}
-              </span>
-            ) : null}
-          </span>
-        </DropdownMenuItem>
-      ))}
     </CardMenu>
   )
 }

@@ -7,7 +7,7 @@ import {
   signInAsPreview,
   signUp,
   uniqueName,
-  waitForRosterSave,
+  planStart,
   isRosterSave,
   PHONE,
   buildFaction,
@@ -276,7 +276,7 @@ Exported with BattleBase, Data Version: v20260812`)
   expect(events.filter((event) => event.name === 'roster_import_review_required')).toEqual([])
 })
 
-test('building reports embarks, the roster layout and menu choices without naming units', async ({ page }) => {
+test('building reports where units start, the roster layout and menu choices without naming units', async ({ page }) => {
   test.setTimeout(240_000)
   await signUp(page, uniqueName('Embark telemetry'))
   await newRoster(page, { faction: 'Space Marines', detachment: 'Gladius Task Force' })
@@ -284,24 +284,20 @@ test('building reports embarks, the roster layout and menu choices without namin
   await attach(page, 'Captain', 'Intercessor Squad')
   const events = await recordEvents(page)
 
-  const bar = page.getByRole('region', { name: 'Intercessor Squad', exact: true }).locator('[data-unit-actions]')
-  await bar.getByRole('button', { name: 'Embark unit in transport: Intercessor Squad', exact: true }).click()
-  await waitForRosterSave(
-    page,
-    () => page.getByRole('menuitem', { name: 'Embark Intercessor Squad in Rhino', exact: true }).click(),
-    'embarkedIn',
-  )
-  await waitForRosterSave(page, () => bar.getByRole('button', { name: 'Remove', exact: true }).click(), 'embarkedIn')
+  await planStart(page, 'Intercessor Squad with Captain', 'Embarked in Rhino')
+  const plan = await planStart(page, 'Intercessor Squad with Captain', 'Battlefield')
+  await plan.getByRole('button', { name: 'Close', exact: true }).click()
   await chooseRosterDisplay(page, 'Group attached units')
   await chooseRosterDisplay(page, 'Show as list')
   await openSetupPart(page, 'Battle size')
   await page.keyboard.press('Escape')
 
   await expect
-    .poll(() => events.filter((event) => /^roster_(embark|arrangement|layout|setup)_/.test(event.name)))
+    .poll(() => events.filter((event) => /^roster_(reserves|start|arrangement|layout|setup)_/.test(event.name)))
     .toEqual([
-      { name: 'roster_embark_updated', properties: { embarked: true } },
-      { name: 'roster_embark_updated', properties: { embarked: false } },
+      { name: 'roster_reserves_opened', properties: {} },
+      { name: 'roster_start_planned', properties: { start: 'embarked' } },
+      { name: 'roster_start_planned', properties: { start: 'battlefield' } },
       { name: 'roster_arrangement_changed', properties: { arrangement: 'role' } },
       { name: 'roster_layout_changed', properties: { layout: 'list' } },
       { name: 'roster_setup_opened', properties: { part: 'size' } },

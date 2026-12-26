@@ -3,6 +3,7 @@
 import type { CustomUnit } from './customUnits'
 import type { FrozenPick } from './frozenPicks'
 import type { UnitChoice, UnitToggle } from './unitChoices'
+import type { ReserveStart } from './startingPlan'
 import type { UnitSize } from './unitShape'
 import { type VsBuiltUnit, vsBuiltUnit } from './vsDataBuild'
 import type { VsDataDefinitions } from './vsDataConstruction'
@@ -26,6 +27,8 @@ export type RosterPick = {
   attachedTo?: number
   /** A position in the saved pick list; kept on the unit a character joined, never on the character. */
   embarkedIn?: number
+  /** Where it starts off the table, never beside `embarkedIn` and kept on the same unit; both are its player's own (`picksWithoutPlan`). */
+  startsIn?: ReserveStart
   /** Shown beside the datasheet name rather than replacing it. */
   nickname?: string
   /** Private to the owner; see `withoutUnitNotes`. */

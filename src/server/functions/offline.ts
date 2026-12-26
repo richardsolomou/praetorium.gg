@@ -5,6 +5,7 @@ import { offlineActions } from '../offlineActions'
 import { offlineContext } from '../offlineContext'
 import { commandSchema, idSchema } from '../../core/commands'
 import { rosterSnapshot } from '../../core/rosterSnapshot'
+import { rosterWithoutPlan } from '../../core/startingPlan'
 import { rosterWithoutUnitNotes } from '../../core/unitNotes'
 import { fieldingReminders } from '../../shared/reminderAbilities'
 import { rosterUseError } from '../../core/rosterLegality'
@@ -213,7 +214,7 @@ export const syncBattleCommand = createServerFn({ method: 'POST' })
               'roster-not-owned',
             )
           // A referee's list fielded for a player carries that player's alerts and none of the list's notes, as online.
-          const fieldedFor = await instance.service.refereeFieldsFor(data.token, player.id, command.playerId)
+          const { fieldedFor, readsPlan } = await instance.service.fielding(data.token, player.id, command.playerId)
           // A device that predates custom budgets captured none; the saved roster's own budget applies.
           const draft = { ...captured, pointsBudget: captured.pointsBudget === undefined ? owned.pointsBudget : captured.pointsBudget }
           const { catalogue, rules: rosterRules } = await snapshot.forRequest(draft.catalogueId)
@@ -259,7 +260,8 @@ export const syncBattleCommand = createServerFn({ method: 'POST' })
               ),
             )
           // The append weighs its freeze against the battle's (`withinBattleFreeze`), once its place in the log is settled.
-          const frozen = await withFrozenCombat(fielded, catalogue, rosterRules)
+          const planned = await withFrozenCombat(fielded, catalogue, rosterRules)
+          const frozen = readsPlan ? planned : rosterWithoutPlan(planned)
           command = { ...command, roster: fieldedFor ? rosterWithoutUnitNotes(frozen) : frozen }
         }
         const fingerprint = hash('sha256', JSON.stringify(data))

@@ -266,6 +266,8 @@ export const rosters = pgTable(
     unitCount: integer('unit_count').notNull(),
     /** Derived from `picks` on every write: true when the list holds a custom unit (`isCustomPick`), else null. Discover leaves these out. */
     hasCustomUnits: boolean('has_custom_units'),
+    /** Whether anyone who can open the list sees where its units start (`embarkedIn`, `startsIn`); absent means its owner alone. */
+    startingPlanShown: boolean('starting_plan_shown'),
   },
   (table) => [index('rosters_user_id_idx').on(table.userId), index('rosters_visibility_idx').on(table.visibility)],
 )
@@ -514,6 +516,8 @@ export const sealedEventEntries = pgTable(
     checkedInAt: bigint('checked_in_at', { mode: 'bigint' }),
     squadId: text('squad_id'),
     unsealedAt: bigint('unsealed_at', { mode: 'bigint' }),
+    /** A whole plan by the snapshot's unit keys (`EntryPlan`), set after the reveal; absent keeps the one the list was sealed with. */
+    startingPlan: text('starting_plan'),
   },
   (table) => [index('sealed_event_entries_event_id_idx').on(table.eventId), index('sealed_event_entries_user_id_idx').on(table.userId)],
 )

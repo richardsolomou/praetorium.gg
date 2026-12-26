@@ -36,6 +36,7 @@ describe('roster pick schema', () => {
       },
     ],
     ['the transport it starts in', { embarkedIn: 1 }],
+    ['the reserves it starts in', { startsIn: 'deep-strike' }],
     ['a nickname and note', { nickname: 'Alpha', note: 'Hold home.' }],
   ])('keeps %s', (_, kept) => {
     const pick = { entryId: 'intercessors', ...kept }

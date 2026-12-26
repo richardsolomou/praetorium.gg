@@ -11,7 +11,7 @@ import { ARMY_REFUSAL, SAVED_CHOICE_UNAVAILABLE } from '../../../shared/vsDataLe
 import { AttachedUnitBlock } from './builder/AttachedUnitBlock'
 import { RosterListRow } from './builder/RosterListRow'
 import { customAbilityNames, shownCustom } from './customUnitPicks'
-import { cardEmbark, type EmbarkCard, embarkRows, NO_EMBARK } from './builder/embarkModel'
+import type { StartTag } from './builder/startModel'
 import { Section } from './builder/Section'
 import { frozenAttaches, rosterShelves, type ShelfArrangement, unitRoleRows } from './builder/shelves'
 import { type AttachChoice, UnitCard } from './builder/UnitCard'
@@ -166,7 +166,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
   arrangement,
   layout,
   frozen,
-  frozenEmbarks,
+  frozenStarts,
   picks,
   checks,
   units,
@@ -192,7 +192,6 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
   onCustomise,
   onRemoveCustom,
   onAttach,
-  onEmbark,
   onChooseUnit,
   onReselect,
   canReselect,
@@ -202,7 +201,8 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
   arrangement: ShelfArrangement
   layout: RosterLayout
   frozen?: FrozenRoster
-  frozenEmbarks: ReadonlyMap<number, EmbarkCard> | null
+  /** By a frozen unit's place in the list. */
+  frozenStarts?: ReadonlyMap<number, StartTag>
   picks: readonly KeyedPick[]
   checks: readonly (CarrierCheck | undefined)[]
   units: ReturnType<typeof useRosterPrice>['units']
@@ -229,7 +229,6 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
   onCustomise?: (index: number) => void
   onRemoveCustom?: (index: number) => void
   onAttach: (index: number, direction: AttachDirection, choice: AttachChoice) => void
-  onEmbark: (passengerKey: number, transportKey: number | undefined) => void
   onChooseUnit: () => void
   /** Fields a unit kept as last built afresh by VS Data, to reselect its options; absent where it can't be. */
   onReselect?: (index: number) => void
@@ -245,7 +244,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
     const removed = marks?.removed.filter((unit) => unit.group === id) ?? []
     return shelf || removed.length ? [{ id, plural, count: shelf?.count ?? 0, entries: shelf?.entries ?? [], removed }] : []
   })
-  const embarkOf = (index: number) => (frozen ? frozenEmbarks?.get(index) : relationships.get(picks[index]?.key ?? -1)?.embark)
+  const startOf = (index: number) => (frozen ? frozenStarts?.get(index) : relationships.get(picks[index]?.key ?? -1)?.start)
   const markOf = (card: RosterCard) => (frozen ? undefined : marks?.byKey.get(picks[card.index]?.key ?? -1))
   const menuFor = ({ index, unit }: RosterCard) => {
     const pick = picks[index]
@@ -297,7 +296,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
             }
           })}
           points={members.reduce((total, member) => total + member.unit.points, 0)}
-          ridesIn={embarkOf(members[0]!.index)?.ridesIn?.name}
+          start={startOf(members[0]!.index)}
           selected={selected}
           onSelect={loadoutAvailable ? onSelect : undefined}
         />
@@ -344,10 +343,8 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
           note={frozen.units[index]?.note}
           custom={Boolean(frozen.units[index]?.custom)}
           customAbilities={customAbilityNames(picks[index]?.custom)}
-          joined={[
-            ...(arrangement === 'attached' ? unitRoleRows(joined) : joined),
-            ...embarkRows(cardEmbark(frozenEmbarks?.get(index) ?? NO_EMBARK, inUnit)),
-          ]}
+          joined={arrangement === 'attached' ? unitRoleRows(joined) : joined}
+          start={inUnit ? undefined : startOf(index)}
           selected={selected === index}
           onSelect={loadoutAvailable ? () => onSelect(index) : undefined}
           // A reader of a fielded list may still save its loadout or report the unit; both read the recorded picks.
@@ -375,7 +372,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
           }
           canJoin={cardRelationships?.canJoin ?? NO_CHOICES}
           canHost={cardRelationships?.canHost ?? NO_CHOICES}
-          embark={cardRelationships?.embark ?? NO_EMBARK}
+          start={cardRelationships?.start}
           inAttachedUnit={inUnit}
           alliedFaction={
             picks[index]?.catalogueId === catalogueId ? undefined : factions?.find((entry) => entry.id === picks[index]?.catalogueId)
@@ -386,7 +383,6 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
           {...menuFor(card)}
           onDetach={onDetach}
           onAttach={onAttach}
-          onEmbark={onEmbark}
         />
       </MarkedUnit>
     )
@@ -424,7 +420,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
                           <AttachedUnitActions
                             host={host.index}
                             name={host.name}
-                            embark={frozenEmbarks?.get(host.index) ?? NO_EMBARK}
+                            start={startOf(host.index)}
                             canHost={[]}
                             editable={false}
                           />
@@ -432,11 +428,10 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
                           <AttachedUnitActions
                             host={host.index}
                             name={host.name}
-                            embark={relationships.get(picks[host.index]?.key ?? -1)?.embark ?? NO_EMBARK}
+                            start={startOf(host.index)}
                             canHost={relationships.get(picks[host.index]?.key ?? -1)?.canHost ?? NO_CHOICES}
                             editable={building}
                             onAttach={onAttach}
-                            onEmbark={onEmbark}
                           />
                         )
                       }
