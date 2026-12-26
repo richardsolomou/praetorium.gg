@@ -1,5 +1,13 @@
 # praetorium
 
+## 0.376.1 (2026-12-26)
+
+### Patch Changes
+
+- 3664357: [rosters] **New roster** shows how many detachments each faction has, or how many Combat Patrols when you are building one.
+- 3664357: [reference] Your favourite factions on **Factions** use the same compact rows as the rest of the list.
+- 3664357: [rosters] Your favourite factions on **New roster** no longer appear late and move the list as you press.
+
 ## 0.376.0 (2026-12-26)
 
 ### Minor Changes
