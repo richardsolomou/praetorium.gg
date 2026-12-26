@@ -464,8 +464,7 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
     page: 'roster',
     href: '/rosters',
     title: 'Test and share',
-    description:
-      'Open Roster actions to test targets in the simulator, plan deployment, share or export the roster, and change how it is shown.',
+    description: 'Open Roster actions to test targets in the simulator, plan deployment, and share or export the roster.',
     placement: 'bottom-end',
     final: true,
   },

@@ -233,20 +233,18 @@ test(`roster actions group editing, tools and exports`, async ({ page }) => {
     'Plan deployment',
     'Phase sheet',
     'List stats',
-    'Lock roster',
     /Share…\s*Public/,
     'Export',
-    'Lend to a friend',
     'Create variant',
     'Duplicate',
+    'Lock roster',
     'Archive',
     'Delete',
   ])
   await expect(menu.getByRole('menuitem', { name: 'Track a battle', exact: true })).toHaveAttribute('aria-disabled', 'true')
   await expect(menu.getByRole('menuitem', { name: 'Test targets', exact: true })).toHaveAttribute('aria-disabled', 'true')
   await expect(menu.getByRole('menuitem', { name: 'Plan deployment', exact: true })).toHaveAttribute('aria-disabled', 'true')
-  // Grouped under headings; a list with no attached unit has nothing to display differently.
-  await expect(menu.getByRole('group')).toHaveText([/^Play/, /^Edit/, /^Share/, /^Copy/])
+  await expect(menu.getByRole('group')).toHaveText([/^Play/, /^Share and copy/])
   await expect(menu.getByRole('separator')).toHaveCount(1)
   await screenshot(page, `builder-menu.png`)
   await page.keyboard.press('Escape')

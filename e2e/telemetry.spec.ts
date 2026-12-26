@@ -13,6 +13,7 @@ import {
   buildFaction,
   openSetupPart,
   startRoster,
+  chooseRosterDisplay,
 } from './account'
 import { add, attach, expectInsideHorizontalBounds, expectNoHorizontalOverflow } from './builder.harness'
 import { chooseCombatUnit } from './combat'
@@ -291,10 +292,8 @@ test('building reports embarks, the roster layout and menu choices without namin
     'embarkedIn',
   )
   await waitForRosterSave(page, () => bar.getByRole('button', { name: 'Remove', exact: true }).click(), 'embarkedIn')
-  await page.getByRole('button', { name: 'Roster actions' }).click()
-  await page.getByRole('menuitemcheckbox', { name: 'Group attached units' }).click()
-  await page.getByRole('button', { name: 'Roster actions' }).click()
-  await page.getByRole('menuitemcheckbox', { name: 'Show as list' }).click()
+  await chooseRosterDisplay(page, 'Group attached units')
+  await chooseRosterDisplay(page, 'Show as list')
   await openSetupPart(page, 'Battle size')
   await page.keyboard.press('Escape')
 

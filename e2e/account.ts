@@ -229,9 +229,9 @@ export async function startRoster(
   if (disposition) await pressDisposition(page, disposition)
 }
 
-const SHARED_ROSTER_ACTIONS = new Set(['Exchange code', 'Print'])
+const SHARED_ROSTER_ACTIONS = new Set(['Exchange code', 'Print', 'Lend to a friend'])
 
-/** Export, exchange code and print live in the share dialog, so choosing one goes through Share… first. */
+/** Exchange code, print and lending live in the share dialog, so choosing one goes through Share… first. */
 export async function chooseRosterAction(page: Page, item: string | RegExp) {
   if (typeof item === 'string' && SHARED_ROSTER_ACTIONS.has(item)) {
     const dialog = await openRosterShare(page)
@@ -242,6 +242,16 @@ export async function chooseRosterAction(page: Page, item: string | RegExp) {
   await retryUntilVisible(choice, () => page.getByRole('button', { name: 'Roster actions', exact: true }).click())
   await choice.click()
 }
+
+/** Chooses how the open roster is shown, from the bar above its units. */
+export async function chooseRosterDisplay(page: Page, name: string) {
+  const choice = page.getByRole('menuitemcheckbox', { name, exact: true })
+  await retryUntilVisible(choice, () => page.getByRole('button', { name: 'Display', exact: true }).click())
+  await choice.click()
+}
+
+/** What the open roster adds up to, above its units. */
+export const rosterCounts = (page: Page) => page.locator('[data-slot="roster-list-bar"]')
 
 export async function openRosterShare(page: Page) {
   // The item also names the roster's visibility, after the label.

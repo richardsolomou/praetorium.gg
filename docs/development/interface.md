@@ -21,6 +21,7 @@
 ## Components
 
 - Use `PageHeader`/`PageContent` from `Page.tsx` and the `src/styles.css` utilities.
+- The roster's **Edit** bar (`RosterSetupBar`) and **Read** bar (`RosterReadBar`) draw the same facts in the same boxes, so switching modes moves nothing; change them together.
 - Style generated `src/components/ui` through `data-slot` selectors and wrappers.
 - Size dialogs with `Dialog.tsx` sizes, never width or height classes; use `ConfirmDialog` for consequential actions.
 - Keep labels inside elements, never bare text nodes, which browser translation replaces.

@@ -1,5 +1,5 @@
 import { posthog } from 'posthog-js'
-import { Check, Copy, Download, LoaderCircle, Printer, QrCode, Share2, type LucideIcon } from 'lucide-react'
+import { Check, Copy, Download, HandHelping, LoaderCircle, Printer, QrCode, Share2, type LucideIcon } from 'lucide-react'
 import { type ReactNode, useEffect } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../components/Dialog'
@@ -31,6 +31,8 @@ export type RosterShareChoices = {
   exchanging?: boolean
   onPrint: () => void
   printDisabled?: boolean
+  /** Absent where the list is not this reader's to lend, or its own menu offers it. */
+  onLend?: () => void
 }
 
 /** Visibility applies the moment it is picked, so the link below always says what it will do. */
@@ -175,6 +177,22 @@ export function RosterShareDialog({ open, onClose, ...share }: RosterShareChoice
               />
             </div>
           </section>
+
+          {share.onLend ? (
+            <section aria-labelledby="share-lend" className="grid gap-2">
+              <h3 id="share-lend" className="eyebrow">
+                Lend
+              </h3>
+              <div className="phone-bleed border-y border-edge">
+                <CopyTile
+                  icon={HandHelping}
+                  label="Lend to a friend"
+                  detail="They can field it in their battles, but not change it"
+                  onClick={handOff(share.onLend)}
+                />
+              </div>
+            </section>
+          ) : null}
         </DialogBody>
       </DialogContent>
     </Dialog>

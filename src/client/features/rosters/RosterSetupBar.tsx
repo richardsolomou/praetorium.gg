@@ -59,7 +59,10 @@ type DismissDetails = { cancel: () => void; allowPropagation: () => void }
 
 const UNDO_TOAST = 'roster-setup-undo'
 const PART =
-  'flex min-h-9 min-w-0 items-center gap-1.5 rounded-md px-1.5 text-left text-xs text-bone outline-none hover:bg-raised focus-visible:ring-2 focus-visible:ring-primary aria-expanded:bg-raised sm:min-h-7'
+  'flex min-h-9 min-w-0 items-center gap-1.5 rounded-md px-1.5 text-left text-xs text-bone outline-none hover:bg-raised focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset aria-expanded:bg-raised sm:min-h-7'
+const CHOOSE_DETACHMENTS = 'Choose detachments'
+/** One line that a phone swipes and a wider screen wraps. */
+const BAR = 'flex items-center gap-x-1 text-xs text-dim max-sm:shrink-0 max-sm:*:shrink-0 sm:-ml-1.5 sm:min-w-0 sm:flex-wrap'
 const CHOICE = 'flex min-h-11 min-w-0 flex-1 items-center gap-3 bleed-px-1.5 py-1.5 text-left hover:bg-raised disabled:opacity-60'
 
 /**
@@ -165,11 +168,10 @@ export function RosterSetupBar({
   const problem = checking.isError ? <Problem error={checking.error} className="text-xs" /> : null
 
   const { selected } = detachmentChoice(faction, setup)
-  const { dispositions, borrowable, borrowedError } = dispositionChoice(faction, setup)
-  const chosenDisposition = dispositions.find(
-    (entry) => entry.id === (setup.disposition ?? (dispositions.length === 1 && dispositions[0]!.id)),
+  const { dispositions, borrowable, borrowedError, chosenDisposition, shownDispositions, choosesDisposition } = shownDisposition(
+    faction,
+    setup,
   )
-  const shownDispositions = chosenDisposition ? [chosenDisposition] : dispositions
   const offeredRules = optionalRules(setup.limit)
 
   const chooseSize = (limit: number) => {
@@ -180,7 +182,7 @@ export function RosterSetupBar({
   }
 
   return (
-    <div data-slot="roster-setup-bar" className="-ml-1.5 flex min-w-0 flex-wrap items-center gap-x-1 text-xs text-dim">
+    <div data-slot="roster-setup-bar" className={BAR}>
       <FactionSelect
         open
         ariaLabel="Faction"
@@ -218,10 +220,10 @@ export function RosterSetupBar({
         {...opener('detachments')}
         label="Detachments"
         value={
-          selected.map((detachment) => detachment.name).join(' + ') || (faction.withoutDetachments ? 'No detachment' : 'Choose detachments')
+          selected.map((detachment) => detachment.name).join(' + ') || (faction.withoutDetachments ? 'No detachment' : CHOOSE_DETACHMENTS)
         }
         onboarding="setup-detachments"
-        className={cn('max-sm:order-1', !setup.detachmentIds.length && !faction.withoutDetachments && 'font-semibold text-parchment')}
+        className={cn(!setup.detachmentIds.length && !faction.withoutDetachments && 'font-semibold text-parchment')}
         wide
       >
         {open?.part === 'detachments' ? (
@@ -239,7 +241,7 @@ export function RosterSetupBar({
         ) : null}
       </SetupPicker>
 
-      {dispositions.length > 1 ? (
+      {choosesDisposition ? (
         <SetupPicker
           {...opener('disposition')}
           label="Force disposition"
@@ -284,9 +286,7 @@ export function RosterSetupBar({
           </div>
         </SetupPicker>
       ) : chosenDisposition ? (
-        <DispositionLink id={chosenDisposition.id} className={cn(dispositionTag(chosenDisposition.id), 'mx-1.5 hover:text-bone')}>
-          {chosenDisposition.name}
-        </DispositionLink>
+        <OnlyDisposition disposition={chosenDisposition} />
       ) : null}
 
       <SetupPicker {...opener('size')} label="Battle size" value={listSizeLabel(setup)} onboarding="setup-size">
@@ -350,6 +350,108 @@ export function RosterSetupBar({
       ) : null}
     </div>
   )
+}
+
+/**
+ * The same facts while reading, as links to their rules. Each takes the box its picker has in Edit, with a dot where the
+ * chevron was, so switching modes moves nothing.
+ */
+export function RosterReadBar({ setup, faction }: { setup: RosterSetup; faction: RosterSetupFaction }) {
+  const { selected } = detachmentChoice(faction, setup)
+  const { chosenDisposition, shownDispositions, choosesDisposition } = shownDisposition(faction, setup)
+  return (
+    <div data-slot="roster-setup-bar" className={BAR}>
+      <ReadPart>
+        <FactionReferenceLink
+          to="/factions/$catalogueId"
+          params={{ catalogueId: faction.slug }}
+          className="flex min-w-0 items-center text-info underline-offset-2 hover:underline"
+        >
+          <FactionLabel faction={faction} />
+        </FactionReferenceLink>
+      </ReadPart>
+      <ReadPart>
+        <span className="min-w-0">
+          {selected.map((detachment, index) => (
+            <span key={detachment.id}>
+              {index ? <span> + </span> : null}
+              {detachment.referenceRoute === null ? (
+                <span>{detachment.name}</span>
+              ) : (
+                <FactionReferenceLink
+                  to="/factions/$catalogueId/detachments/$detachmentId"
+                  params={{
+                    catalogueId: detachment.referenceRoute?.catalogueId ?? faction.slug,
+                    detachmentId: detachment.referenceRoute?.slug ?? detachment.slug,
+                  }}
+                  className="text-info underline-offset-2 hover:underline"
+                >
+                  {detachment.name}
+                </FactionReferenceLink>
+              )}
+            </span>
+          ))}
+          {selected.length ? null : faction.withoutDetachments ? (
+            <span className="text-dim">No detachment</span>
+          ) : (
+            // As wide as the prompt Edit has here, so what follows stays put.
+            <span className="grid text-dim *:[grid-area:1/1]">
+              <span className="invisible font-semibold" aria-hidden>
+                {CHOOSE_DETACHMENTS}
+              </span>
+              <span>No detachment</span>
+            </span>
+          )}
+        </span>
+      </ReadPart>
+      {choosesDisposition ? (
+        <ReadPart>
+          {shownDispositions.map((entry) => (
+            <DispositionLink key={entry.id} id={entry.id} className={cn(dispositionTag(entry.id), 'hover:text-bone')}>
+              {entry.name}
+            </DispositionLink>
+          ))}
+        </ReadPart>
+      ) : chosenDisposition ? (
+        <OnlyDisposition disposition={chosenDisposition} />
+      ) : null}
+      <ReadPart last>
+        <span className="min-w-0 text-dim">{listSizeLabel(setup)}</span>
+      </ReadPart>
+    </div>
+  )
+}
+
+const ReadPart = ({ last = false, children }: { last?: boolean; children: ReactNode }) => (
+  <span className={cn(PART, 'hover:bg-transparent')}>
+    {children}
+    {/* The last keeps the room without the dot, so it wraps where Edit's does. */}
+    <span className="grid size-3.5 shrink-0 place-items-center text-faint" aria-hidden>
+      {last ? null : '·'}
+    </span>
+  </span>
+)
+
+/** The one disposition the detachments leave, which there is nothing to choose between. */
+const OnlyDisposition = ({ disposition }: { disposition: { id: string; name: string } }) => (
+  <DispositionLink id={disposition.id} className={cn(dispositionTag(disposition.id), 'mx-1.5 hover:text-bone')}>
+    {disposition.name}
+  </DispositionLink>
+)
+
+function shownDisposition(faction: RosterSetupFaction, setup: RosterSetup) {
+  const { dispositions, borrowable, borrowedError } = dispositionChoice(faction, setup)
+  const chosenDisposition = dispositions.find(
+    (entry) => entry.id === (setup.disposition ?? (dispositions.length === 1 && dispositions[0]!.id)),
+  )
+  return {
+    dispositions,
+    borrowable,
+    borrowedError,
+    chosenDisposition,
+    shownDispositions: chosenDisposition ? [chosenDisposition] : dispositions,
+    choosesDisposition: dispositions.length > 1,
+  }
 }
 
 const Chevron = () => <ChevronDown className="size-3.5 shrink-0 text-faint print:hidden" aria-hidden />

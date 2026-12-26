@@ -17,6 +17,7 @@ import {
   confirmSetupReview,
   pressBattleSize,
   setupReview,
+  rosterCounts,
 } from './account'
 import { expectWorkSynced } from './storage'
 import {
@@ -238,12 +239,12 @@ test('a character joins the unit it leads, and both cards say so', async ({ page
 
   await attach(page, 'Plasmancer', 'Immortals')
 
-  // Three cards on the shelves, one unit on the table: the header counts what the
+  // Three cards on the shelves, one unit on the table: the roster counts what the
   // list brings, the same way the library and the battle count it.
-  await expect(page.locator('header').getByText('1 unit', { exact: true })).toBeVisible()
+  await expect(rosterCounts(page).getByText('1 unit', { exact: true })).toBeVisible()
 
   await add(page, 'Chronomancer')
-  await expect(page.locator('header').getByText('2 units', { exact: true })).toBeVisible()
+  await expect(rosterCounts(page).getByText('2 units', { exact: true })).toBeVisible()
   await expectNotAttachable(page.locator('[data-unit="Chronomancer"]'), 'Chronomancer', 'Immortals')
 
   // The unit states both, from its own side.
@@ -271,7 +272,7 @@ test("attached units are drawn together on their bodyguard's shelf by default", 
   await attach(page, 'Plasmancer', 'Immortals')
 
   const toggleTogether = async (checked: boolean) => {
-    await page.getByRole('button', { name: 'Roster actions' }).click()
+    await page.getByRole('button', { name: 'Display', exact: true }).click()
     const item = page.getByRole('menuitemcheckbox', { name: 'Group attached units' })
     await expect(item).toHaveAttribute('aria-checked', String(!checked))
     await item.click()

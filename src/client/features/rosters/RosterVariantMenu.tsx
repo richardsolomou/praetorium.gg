@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { ArrowLeftRight, Check, Layers } from 'lucide-react'
+import { ArrowLeftRight, Check, GitBranchPlus, Layers, Unlink } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
@@ -27,6 +27,10 @@ export function RosterVariantMenu({
   onOpenChange,
   onToggle,
   onOpenOther,
+  onCreate,
+  creating,
+  onSplit,
+  splitting,
 }: {
   open: string
   variants: readonly RosterVariant[]
@@ -42,6 +46,11 @@ export function RosterVariantMenu({
   onOpenChange: (open: boolean) => void
   onToggle: () => void
   onOpenOther: (id: string, against: string) => void
+  onCreate: () => void
+  creating: boolean
+  /** Takes the open list out of the group. */
+  onSplit: () => void
+  splitting: boolean
 }) {
   if (variants.length < 2) return null
   const labels = variantLabels(variants)
@@ -100,6 +109,12 @@ export function RosterVariantMenu({
         <DropdownMenuItem onClick={onToggle}>
           <ArrowLeftRight aria-hidden />
           {comparing ? 'Stop comparing' : 'Compare changes'}
+        </DropdownMenuItem>
+        <DropdownMenuItem disabled={hold || creating} onClick={onCreate}>
+          <GitBranchPlus aria-hidden /> Create variant
+        </DropdownMenuItem>
+        <DropdownMenuItem disabled={splitting} onClick={onSplit}>
+          <Unlink aria-hidden /> Make its own roster
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

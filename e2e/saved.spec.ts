@@ -365,7 +365,10 @@ test('a roster variant is numbered and grouped under its base without renaming',
 
   await page.getByRole('link', { name: /Dynasty 2k · 2/ }).click()
   await expect(page.getByLabel('List name')).toHaveValue('Dynasty 2k · 2')
-  await chooseRosterAction(page, 'Create variant')
+  // A list that already has variants makes the next from their own menu.
+  const createVariant = page.getByRole('menuitem', { name: 'Create variant', exact: true })
+  await retryUntilVisible(createVariant, () => page.getByRole('button', { name: 'Variants (2)' }).click())
+  await createVariant.click()
   await expect(page.getByLabel('List name')).toHaveValue('Dynasty 2k · 3')
   await expect(page.locator('[data-unit="Immortals"]')).toBeVisible()
   await waitForRosterSave(page, () => pressDetachments(page, 'Awakened Dynasty', 'Cursed Legion', 'Skyshroud Spearhead'))
