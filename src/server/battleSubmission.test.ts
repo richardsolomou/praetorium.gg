@@ -4,7 +4,7 @@ import { app } from './app'
 import { submitBattleCommand, submittedBattleCommand } from './battleSubmission'
 import { ANNA, BEN, REFEREE, begun, refereed } from './referee.fixtures'
 import { ALICE, BOB, log } from '../core/battle.fixtures'
-import type { Command } from '../core/battle'
+import type { Command, LoggedCommand } from '../core/battle'
 import type { RosterPick } from '../core/roster'
 import { type VsRosterData } from '../shared/vsDataLegality'
 import { bookOf, detachmentWrapper, testVsRoster } from './catalogue.fixtures'
@@ -108,8 +108,9 @@ const PRACTICE = 'practice'
 
 it('keeps where units start on a player’s own list for a place nobody plays, never on a borrowed one or for another player', async () => {
   const seats = [ALICE, BOB, PRACTICE].map((id, side) => ({ id, name: id, side, automated: id === PRACTICE }))
-  const history = { battle: { id: 'battle', token: 'token', createdAt: 0 }, players: seats, log: [] }
-  const repository = { battleHistoryByToken: async () => structuredClone(history) } as unknown as RepositoryPort
+  let refereeing: LoggedCommand[] = []
+  const history = () => ({ battle: { id: 'battle', token: 'token', createdAt: 0 }, players: seats, log: refereeing })
+  const repository = { battleHistoryByToken: async () => history() } as unknown as RepositoryPort
   const service = new PraetoriumService(
     repository,
     () => 0,
@@ -122,6 +123,9 @@ it('keeps where units start on a player’s own list for a place nobody plays, n
   }
   expect([await planned(ALICE), await planned(PRACTICE), await planned(BOB)]).toEqual([true, true, false])
   expect([await planned(ALICE, BOB), await planned(PRACTICE, BOB)]).toEqual([false, false])
+  // A referee's commands are logged as the opener's, so in their battle the log couldn't tell whose list it is.
+  refereeing = log([ALICE, { kind: 'appoint-referee', refereeId: REFEREE }])
+  expect([await planned(ALICE), await planned(PRACTICE)]).toEqual([true, false])
 })
 
 /**

@@ -1,6 +1,8 @@
-import { randomUUID } from 'node:crypto'
+import { hash, randomUUID } from 'node:crypto'
+import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { DEPLOYMENT_PLANS_MAX } from '../contracts/deploymentPlans'
+import { deploymentPlans } from '../db/schema'
 import { freshDatabase } from '../db/testDatabase'
 import { callProduct } from './product/dispatch'
 import { ProductOperator } from './productOperator'
@@ -198,6 +200,35 @@ describe.skipIf(!process.env.DATABASE_URL)('deployment plan store', () => {
     expect(await store.saveDeploymentPlan(reader, { ...saved, rosterUnits: reordered })).toBe('saved')
     expect(await changed()).toEqual([false, false])
     expect(await store.deploymentPlanUnits(randomUUID())).toBeNull()
+  })
+
+  it('still matches an owner’s plan saved when its units’ fingerprint held where they start, and tells nobody else', async () => {
+    const store = new ProductOperator(fresh.database)
+    const [owner, reader] = [randomUUID(), randomUUID()]
+    const rosterId = await roster(store, owner)
+    const embarked = '[{"entryId":"a","embarkedIn":1},{"entryId":"b"}]'
+    const [own, theirs] = [plan(rosterId), plan(rosterId)]
+    await store.saveDeploymentPlan(owner, own)
+    await store.saveDeploymentPlan(reader, theirs)
+    // As a release from before stored it, of the picks with their embark.
+    const earlier = hash('sha256', embarked, 'base64url')
+    for (const { id } of [own, theirs])
+      await fresh.database.update(deploymentPlans).set({ rosterUnits: earlier }).where(eq(deploymentPlans.id, id))
+    const changed = async (userId: string, { id }: { id: string }) => [
+      (await store.deploymentPlansByRoster(userId, rosterId, 'layout-a'))[0]?.unitsChanged,
+      (await store.deploymentPlan(id, userId))?.unitsChanged,
+    ]
+    await saveRoster(store, owner, rosterId, { picks: embarked })
+    expect([await changed(owner, own), await changed(reader, theirs)]).toEqual([
+      [false, false],
+      [true, true],
+    ])
+    // The reader is answered the same once the units start elsewhere.
+    await saveRoster(store, owner, rosterId)
+    expect([await changed(owner, own), await changed(reader, theirs)]).toEqual([
+      [true, true],
+      [true, true],
+    ])
   })
 
   it('saves a plan for a player with plans on more hidden rosters than the limit allows', async () => {
