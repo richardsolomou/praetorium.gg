@@ -306,7 +306,7 @@ export function UnitCard({
         <div
           data-print-hide
           data-onboarding={attaches ? 'roster-unit-attach' : undefined}
-          className={`${ROW} pointer-events-none relative z-10 flex-wrap gap-x-3 [&_button]:pointer-events-auto [&>div]:m-0 [&>div]:p-0`}
+          className={`${ROW} pointer-events-none relative z-10 flex-wrap gap-x-3 gap-y-1 [&_button]:pointer-events-auto [&>div]:m-0 [&>div]:p-0`}
         >
           {canJoin.length ? <AttachMenu label="Attach to unit" unit={unit.name} choices={canJoin} onChoose={onJoin} /> : null}
           {canHost.length ? <AttachMenu label="Attach unit" unit={unit.name} choices={canHost} onChoose={onHost} /> : null}
@@ -414,7 +414,7 @@ export function StartRow({ start, onRemove }: { start: StartTag; onRemove?: () =
       data-print-hide={start.planned ? '' : undefined}
     >
       <span className={`${TAG} shrink-0`}>{start.label}</span>
-      {start.name ? <span className="min-w-24 flex-1 text-xs break-words text-dim">{start.name}</span> : null}
+      {start.name ? <span className="min-w-min flex-1 text-xs break-words text-dim">{start.name}</span> : null}
       {onRemove ? <QuietAction onClick={onRemove}>Remove</QuietAction> : null}
     </div>
   )
@@ -425,7 +425,7 @@ function CarriesRow({ name }: { name: string }) {
   return (
     <div className="ph-no-capture flex flex-wrap items-center gap-x-2" data-unit-carries>
       <span className={`${TAG} shrink-0`}>Carries</span>
-      <span className="min-w-24 flex-1 text-xs break-words text-dim">{name}</span>
+      <span className="min-w-min flex-1 text-xs break-words text-dim">{name}</span>
     </div>
   )
 }
