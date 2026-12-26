@@ -22,9 +22,8 @@ import {
 const mocks = vi.hoisted(() => ({
   user: { id: 'actor', impersonatedBy: null as string | null },
   hasBattleOperation: vi.fn(),
-  // A seated player, not a referee, syncs these lists.
-  refereeFieldsFor: async () => null,
-  readsFieldedPlan: async () => true,
+  // A seated player, not a referee, syncs these lists, for their own place unless a test says otherwise.
+  fielding: vi.fn(async () => ({ fieldedFor: null as string | null, readsPlan: true })),
   ownRoster: vi.fn(),
   submitWithWorkspace: vi.fn(),
   battleWorkspace: vi.fn(),
@@ -171,6 +170,7 @@ beforeEach(() => {
   mocks.user = { id: 'actor', impersonatedBy: null }
   mocks.swapped = null
   mocks.hasBattleOperation.mockResolvedValue(false)
+  mocks.fielding.mockResolvedValue({ fieldedFor: null, readsPlan: true })
   mocks.submitWithWorkspace.mockResolvedValue({ result: { outcome: 'appended', seq: 2 } })
   mocks.battleWorkspace.mockResolvedValue({ workspace: { serverSeq: 2 } })
   mocks.catalogue.mockReturnValue({ revision: 'rev' })
@@ -447,4 +447,43 @@ it('fields the syncing player’s alert on the captured roster’s unit holding 
   expect(mocks.submitWithWorkspace.mock.lastCall?.[3].roster.reminders.map((reminder: { unit?: object }) => reminder.unit)).toEqual([
     { index: 0, name: 'Intercessor Squad' },
   ])
+})
+
+/** A squad planned for reserves, on a list the player still owns and shows to others. */
+async function syncedStart(fielding: { fieldedFor: string | null; readsPlan: boolean }) {
+  const loaded = vsOnlyLoaded(squadCommandRecords)
+  const catalogue = vsOnlyProfiled(loaded)
+  mocks.catalogue.mockReturnValue(catalogue)
+  mocks.catalogueFor.mockResolvedValue(catalogue)
+  mocks.ownRoster.mockResolvedValue({ id: 'roster', startingPlanShown: true })
+  mocks.fielding.mockResolvedValueOnce(fielding)
+  mocks.rules.mockReturnValue({ factionKeys: new Map(), detachmentReferences: new Map(), detachmentDetails: new Map() })
+  mocks.abilityRemindersByUser.mockResolvedValue([])
+  const data = input()
+  data.catalogueRevision = catalogue.revision
+  data.command.roster.built.revision = catalogue.revision
+  const list = { catalogueId: spaceMarines.catalogueId, detachmentIds: [gladiusTaskForce.detachmentId] }
+  const capturedRoster = {
+    ...saveRosterSchema.parse({
+      name: 'Army',
+      ...list,
+      disposition: null,
+      limit: 1_000,
+      picks: [
+        { entryId: intercessorSquad.entryId, vs: vsFirstPickOf(loaded, list, intercessorSquad.entryId), startsIn: 'strategic-reserves' },
+      ],
+      waivedRules: ['warlord'],
+      prep: null,
+      startingPlanShown: true,
+    }),
+    id: 'roster',
+  }
+  await invoke({ data: { ...data, capturedRoster } })
+  return mocks.submitWithWorkspace.mock.lastCall?.[3].roster.built.units[0].plannedStart
+}
+
+it('syncs where a list’s units start only for a player who will read it, whoever the list shows it to', async () => {
+  expect(await syncedStart({ fieldedFor: null, readsPlan: true })).toEqual({ formation: 'strategic-reserves' })
+  expect(await syncedStart({ fieldedFor: null, readsPlan: false })).toBeUndefined()
+  expect(await syncedStart({ fieldedFor: 'player', readsPlan: false })).toBeUndefined()
 })

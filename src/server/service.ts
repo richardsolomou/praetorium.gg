@@ -38,6 +38,7 @@ import {
   reduceBattle,
   rebasesOver,
   type Roster,
+  senderRefusal,
   type SubmitResult,
   type BattleState,
   type PlayerId,
@@ -351,22 +352,20 @@ export class PraetoriumService {
   }
 
   /**
-   * The seated player a referee fields a list for: the one they name, or the seat they act from. Null for a sender who is seated
-   * or doesn't referee.
+   * Whose army a list is fielded as: `fieldedFor` is the seated player a referee fields it for, the one they name or the seat they act
+   * from, and null for a sender who is seated or doesn't referee. `readsPlan` says that a list of the sender's own keeps where its units
+   * start, as they alone will read it (`planReader`).
    */
-  async refereeFieldsFor(token: string, userId: string, playerId?: string) {
+  async fielding(token: string, userId: string, playerId?: string) {
+    if (playerId === userId) return { fieldedFor: null, readsPlan: true }
     const history = await mustFindBattle(this.repository, token)
-    if (isSeated(history, userId)) return null
+    if (isSeated(history, userId)) {
+      const table = { refereeId: refereeIdIn(history), players: history.players }
+      return { fieldedFor: null, readsPlan: planReader(table, playerId ?? userId, userId, {}) === userId }
+    }
     const actor = await this.actingSeat(history, userId)
     const player = playerId ?? actor
-    return actor && player && isSeated(history, player) ? player : null
-  }
-
-  /** Whether a list of the sender's own, fielded for that place, keeps where its units start: they alone will read it (`planReader`). */
-  async readsFieldedPlan(token: string, userId: string, playerId = userId) {
-    if (playerId === userId) return true
-    const history = await mustFindBattle(this.repository, token)
-    return planReader({ refereeId: refereeIdIn(history), players: history.players }, playerId, userId, {}) === userId
+    return { fieldedFor: actor && player && isSeated(history, player) ? player : null, readsPlan: false }
   }
 
   /**
@@ -882,7 +881,7 @@ export class PraetoriumService {
         snapshot: { seats: history.players, log: history.log },
         ...operation,
       },
-      (state) => groupRefusal ?? (rules ? battleRulesRefusal(state, actor, command, rules) : null),
+      (state) => groupRefusal ?? senderRefusal(state, userId, command) ?? (rules ? battleRulesRefusal(state, actor, command, rules) : null),
       (state, submitted) => {
         if (rules) hydrateAuthoritativeAwards(state, rules)
         if (rules && (submitted.kind === 'set-prep' || submitted.kind === 'attach-roster'))

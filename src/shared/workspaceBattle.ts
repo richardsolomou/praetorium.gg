@@ -1,5 +1,5 @@
 import type { BattleWorkspace } from '../contracts/battleWorkspace'
-import { actingSeat, type Command } from '../core/battle'
+import { actingSeat, senderRefusal, type Command } from '../core/battle'
 import { battleClock } from '../core/battleClock'
 import { battleReport } from '../core/battleReport'
 import { battleTimeline } from '../core/battleReplay'
@@ -82,6 +82,8 @@ export function appendWithRules(
   randomIndex: (limit: number) => number,
 ) {
   const state = localBattleState(workspace.players, workspace.log)
+  const unsent = senderRefusal(state, sender, submitted)
+  if (unsent) return { refused: unsent }
   const viewerId = actingSeat(state, sender) ?? sender
   hydrateAuthoritativeAwards(state, rules)
   const command = resolveLocalDraw(

@@ -1212,6 +1212,16 @@ function reportRefusal(state: BattleState, by: PlayerId, vp: Record<PlayerId, nu
 }
 
 /**
+ * Why the signed-in `sender` may not send `command`, asked before a referee's command takes the opener's seat (`actingSeat`), as the log
+ * then can't tell them apart. A referee is told of nobody's plan, so uses none.
+ */
+export function senderRefusal(state: BattleState, sender: PlayerId, command: Command): Refusal | null {
+  return command.kind === 'use-starting-plan' && !state.players.some((player) => player.id === sender)
+    ? refuse('not-your-plan', 'only the player who brought that army uses its starting plan')
+    : null
+}
+
+/**
  * The one place for turn order, ownership and legality. `organizer`, which only the caller can know, says `by` runs the event or fixture,
  * and without a seat allows only reporting its score or reopening it.
  */

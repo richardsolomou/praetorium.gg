@@ -625,7 +625,7 @@ async function fieldOnDevice(
     const withGains = withFrozenChoiceLimits(withFrozenCpGains(fielded, catalogue), catalogue)
     // Only the player's own rosters are saved here.
     const readsPlan = !forPlayer && planReader(state, command.playerId ?? ownerId, ownerId, {}) === ownerId
-    const planned = readsPlan || capturedRoster.startingPlanShown ? withGains : rosterWithoutPlan(withGains)
+    const planned = readsPlan ? withGains : rosterWithoutPlan(withGains)
     const roster = forPlayer ? rosterWithoutUnitNotes(planned) : planned
     return {
       capturedRoster,

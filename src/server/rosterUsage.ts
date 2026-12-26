@@ -39,8 +39,9 @@ import { rosterProblems } from '../core/rosterLegality'
 
 /**
  * A sealed event entry is sealed without alerts; a referee fielding a list `for` a player freezes that player's alerts
- * onto it and leaves the list's notes out, since both are owner-only and the seat is the player's. `hidesPlan` leaves out where
- * the units start, unless the list's owner shows it, for an army whose plan somebody else would read.
+ * onto it and leaves the list's notes out, since both are owner-only and the seat is the player's. Where the units start stays
+ * only on the owner's own list for an army whose plan they will read: `hidesPlan` leaves it out for any other, and a borrowed list never
+ * has it, whoever the owner shows it to.
  */
 export async function rosterForUse(
   userId: string,
@@ -55,7 +56,7 @@ export async function rosterForUse(
   if (options.sealing && isPatrolList(saved)) throw new Response(PATROL_EVENT_REFUSAL, { status: 409 })
   const settings = options.sealing ? [] : await app().repository.abilityRemindersByUser(options.for ?? userId)
   const planned = await frozenRoster(saved, settings, options)
-  const frozen = (options.hidesPlan || lentBy) && !saved.startingPlanShown ? rosterWithoutPlan(planned) : planned
+  const frozen = options.hidesPlan || lentBy ? rosterWithoutPlan(planned) : planned
   return { saved, snapshot: { ...(options.for ? rosterWithoutUnitNotes(frozen) : frozen), ...(lentBy ? { lentBy } : {}) } }
 }
 

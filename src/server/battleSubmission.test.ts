@@ -27,11 +27,16 @@ async function withList(
   owner: string,
   visibility: Visibility,
   planned: Pick<RosterPick, 'startsIn'> = {},
-  { table = refereed(), lender = null }: { table?: Promise<Table>; lender?: string | null } = {},
+  { table = refereed(), lender = null, shown }: { table?: Promise<Table>; lender?: string | null; shown?: boolean } = {},
 ) {
   const { service, token } = await table
   const { saved, catalogue, rules } = sealedEventRosterFixture('released')
-  const list = { ...saved, visibility, picks: saved.picks.map((pick) => ({ ...pick, ...planned, note: 'Owner note' })) }
+  const list = {
+    ...saved,
+    visibility,
+    startingPlanShown: shown,
+    picks: saved.picks.map((pick) => ({ ...pick, ...planned, note: 'Owner note' })),
+  }
   service.rosterService.usableRoster = (async (userId: string) => (userId === owner ? { roster: list, lentBy: lender } : null)) as never
   vi.mocked(app).mockReturnValue({
     service,
@@ -91,11 +96,12 @@ it('leaves the referee’s notes off a list they field for a player, as a player
 })
 
 it('keeps where a player’s units start to the seat they field them for', async () => {
-  const planned = async (sender: string, playerId?: string) => {
-    const field = await withList(sender, 'private', { startsIn: 'strategic-reserves' })
+  const planned = async (sender: string, playerId: string, lender: string | null = null) => {
+    // Shown to whoever opens the roster, which the player it is fielded for may not.
+    const field = await withList(sender, 'private', { startsIn: 'strategic-reserves' }, { lender, shown: true })
     return JSON.stringify(await field(sender, playerId)).includes('"plannedStart"')
   }
-  expect([await planned(BEN, BEN), await planned(REFEREE, BEN)]).toEqual([true, false])
+  expect([await planned(BEN, BEN), await planned(REFEREE, BEN), await planned(REFEREE, BEN, ANNA)]).toEqual([true, false, false])
 })
 
 const PRACTICE = 'practice'
@@ -111,15 +117,11 @@ it('keeps where units start on a player’s own list for a place nobody plays, n
   )
   const planned = async (playerId: string, lender: string | null = null) => {
     const table = Promise.resolve({ service, token: 'token' })
-    const field = await withList(ALICE, 'private', { startsIn: 'strategic-reserves' }, { table, lender })
+    const field = await withList(ALICE, 'private', { startsIn: 'strategic-reserves' }, { table, lender, shown: true })
     return JSON.stringify(await field(ALICE, playerId)).includes('"plannedStart"')
   }
-  expect([await planned(ALICE), await planned(PRACTICE), await planned(PRACTICE, BOB), await planned(BOB)]).toEqual([
-    true,
-    true,
-    false,
-    false,
-  ])
+  expect([await planned(ALICE), await planned(PRACTICE), await planned(BOB)]).toEqual([true, true, false])
+  expect([await planned(ALICE, BOB), await planned(PRACTICE, BOB)]).toEqual([false, false])
 })
 
 /**
