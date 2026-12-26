@@ -1067,7 +1067,6 @@ async function submitRoster({ tx, value, host, event, leagueId }: SealedEventCom
     rosterSnapshot: input.snapshot,
     submittedAt: BigInt(input.now),
     unsealedAt: undefined,
-    startingPlan: undefined,
   })
   await touchEvent(tx, host)
   await resolveNotices(

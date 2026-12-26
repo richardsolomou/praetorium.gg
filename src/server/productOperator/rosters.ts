@@ -76,7 +76,6 @@ const rosterSummaryRow = rosterRow
     prep: true,
     tags: true,
     copiedFromRosterId: true,
-    startingPlanShown: true,
   })
   .extend({
     unitCount: z.number().int().nonnegative(),
