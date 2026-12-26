@@ -59,7 +59,7 @@ async function openPage() {
   const root = createRoot(container)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
   client.setQueryData(meQuery().queryKey, null)
-  client.setQueryData(factionIndexQuery().queryKey, { factions: factions.map((entry) => ({ ...entry, references: [] })) } as never)
+  client.setQueryData(factionIndexQuery().queryKey, { factions } as never)
   await act(async () =>
     root.render(
       <QueryClientProvider client={client}>
@@ -127,6 +127,18 @@ it('keeps the roster another tab made, rather than replacing it', async () => {
     expect(document.body.textContent).toContain('This device keeps one roster')
   } finally {
     kept.draft = null
+    await close()
+  }
+})
+
+it('counts every detachment a chapter can take, not only the ones on its own page', async () => {
+  const chapter = factions[0]! as RosterSetupFaction & { references?: { detachments: number }[] }
+  chapter.references = [{ detachments: 0 }]
+  const { labelled, close } = await openPage()
+  try {
+    expect(labelled('Build Custodes')!.textContent).toBe('Custodes1 detachment')
+  } finally {
+    delete chapter.references
     await close()
   }
 })

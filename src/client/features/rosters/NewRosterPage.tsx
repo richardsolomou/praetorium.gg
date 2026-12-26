@@ -105,9 +105,7 @@ export function NewRosterPage({ limit: asked, reference }: { limit?: number; ref
           <FactionRowLabel
             faction={faction}
             facts={
-              patrols
-                ? countLabel(faction.patrols?.length ?? 0, 'Combat Patrol')
-                : countLabel(faction.references[0]?.detachments ?? 0, 'detachment')
+              patrols ? countLabel(faction.patrols?.length ?? 0, 'Combat Patrol') : countLabel(faction.detachments.length, 'detachment')
             }
           />
           <ChevronRight aria-hidden className="size-4 shrink-0 text-faint" />
