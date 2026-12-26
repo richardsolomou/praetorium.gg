@@ -32,10 +32,15 @@ export function useSeenStory() {
 }
 
 /** Taking a story down leaves the others as they were, read or not. */
-export function unseenStories<S extends { slug: string }>(seen: { story?: string; stories?: readonly string[] }, stories: readonly S[]) {
+export function unseenStories<S extends { slug: string; date: string }>(
+  seen: { at: number; story?: string; stories?: readonly string[] },
+  stories: readonly S[],
+) {
   if (seen.stories) return stories.filter(({ slug }) => !seen.stories!.includes(slug))
   const newest = stories.findIndex(({ slug }) => slug === seen.story)
-  return newest === -1 ? stories : stories.slice(0, newest)
+  if (newest !== -1) return stories.slice(0, newest)
+  // The one story 0.378 stored has been taken down, so only the days are left to compare.
+  return seen.story === undefined ? stories : stories.filter(({ date }) => Date.parse(date) > seen.at)
 }
 
 export function useUnseenStory() {
