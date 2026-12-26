@@ -1,4 +1,4 @@
-Something look wrong after an import? Here is how Praetorium reads a list.
+How Praetorium reads a list, for when an import looks wrong.
 
 ## Model counts
 

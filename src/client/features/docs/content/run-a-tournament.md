@@ -16,7 +16,7 @@ Everyone seals a roster in secret, you reveal them together, and then you play. 
 
 ![The New tournament dialog with Name, Battle format, Points, Pairing, House rules and the dates.](screenshot:tournament-new 'Leave House rules off for matched play')
 
-Not playing yourself? Turn off **I'm playing too**.
+Turn off **I'm playing too** if you're only running it.
 
 ### Changing things later
 

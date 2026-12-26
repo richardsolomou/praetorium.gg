@@ -11,7 +11,7 @@ You can **Swap roster** until then. After the deadline you can't seal, so do it 
 
 If you edit the saved roster later, seal it again to use the new version.
 
-Refused? Look up the message in [Tournament problems](/docs/tournament-problems).
+If a seal is refused, look up the message in [Tournament problems](/docs/tournament-problems).
 
 ## After the reveal
 
@@ -29,7 +29,7 @@ The organizer pairs you each round. Your table shows on the tournament page with
 - **Enter score** if you didn't track the game here.
 - **A bye** counts as a win.
 
-Wrong result? Ask the organizer to reopen it.
+The organizer can reopen a wrong result.
 
 To leave, press the withdraw button on your row. You can't rejoin.
 

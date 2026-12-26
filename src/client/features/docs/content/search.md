@@ -9,7 +9,7 @@ Find any unit, detachment, mission or rule. Press **Search**, or ⌘K on a Mac a
 - **Rules:** name or number.
 - **Yours:** rosters and recent battles, once you're signed in.
 
-Misspelt it? Look under **Close matches**.
+**Close matches** catches misspelt names.
 
 ## Read a rule
 

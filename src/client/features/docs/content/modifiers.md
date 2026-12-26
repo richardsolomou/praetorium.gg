@@ -29,6 +29,6 @@ Under **Shooting**, pick **Assault** if the unit advanced, or **Close-quarters**
 
 ## Check what's included
 
-Surprised by a result? **Calculation uses** lists everything behind the numbers.
+**Calculation uses** lists everything behind the numbers.
 
 ![Calculation uses listing the profile changes, rules, weapon choices and a manual Half range modifier.](screenshot:compare-loadouts-calculation-uses 'Everything counted, phase by phase')

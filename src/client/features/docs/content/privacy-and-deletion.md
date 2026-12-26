@@ -36,4 +36,4 @@ It can't be undone. It removes:
 
 Copies other players made of your rosters stay.
 
-Can't sign in? Use the [Delete account](/delete-account) page.
+If you can't sign in, use the [Delete account](/delete-account) page.

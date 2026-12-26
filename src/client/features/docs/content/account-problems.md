@@ -30,7 +30,7 @@ Set your phone's date and time to automatic, then enter the current code.
 
 ### I've lost my authenticator
 
-Choose **Use a recovery code**. None left? Sign in with a linked provider and turn two-factor off, or email [privacy@praetorium.gg](mailto:privacy@praetorium.gg) from your account's address.
+Choose **Use a recovery code**. If you have none left, sign in with a linked provider and turn two-factor off, or email [privacy@praetorium.gg](mailto:privacy@praetorium.gg) from your account's address.
 
 ### Set up authenticator is greyed out
 
@@ -58,7 +58,7 @@ Try again. If it keeps happening, update the app.
 
 ### "This app could not be verified"
 
-Sign in with your email and password instead. No password? Choose **Forgot password?** to set one. Only the App Store and Google Play versions work with other sign-ins.
+Sign in with your email and password instead. If you have never set a password, **Forgot password?** sets one. Only the App Store and Google Play versions work with other sign-ins.
 
 **Could not check this app** means the check is down. Try again later.
 

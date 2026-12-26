@@ -11,7 +11,7 @@ Bring your finished games in from BattleBase or Best Coast Pairings.
 
 You can remove the code afterwards. To bring in newer games, repeat step 4.
 
-Something missing? See the fixes for [BattleBase](/docs/battle-problems#your-battlebase-tagline-doesn-t-show-the-code-yet) and [Best Coast Pairings](/docs/battle-problems#your-best-coast-pairings-bio-doesn-t-show-the-code-yet).
+If something is missing, see the fixes for [BattleBase](/docs/battle-problems#your-battlebase-tagline-doesn-t-show-the-code-yet) and [Best Coast Pairings](/docs/battle-problems#your-best-coast-pairings-bio-doesn-t-show-the-code-yet).
 
 ## Your app isn't listed
 

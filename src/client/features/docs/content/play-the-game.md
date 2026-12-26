@@ -2,7 +2,7 @@ The main button ends each phase, then passes the turn. On a phone, swipe between
 
 ![The phase strip at the command phase above the End the command phase button and the undo arrow.](screenshot:track-a-battle-phase 'One button moves the game on')
 
-Pressed something by mistake? Use the [undo arrow](/docs/fix-mistakes).
+The [undo arrow](/docs/fix-mistakes) takes back a mistake.
 
 ## Scoring
 
@@ -16,7 +16,7 @@ Tactical cards are drawn for you. Discard one at the end of your turn to gain 1 
 
 Without mission cards, press **−** and **+** for points and CP. Hold a button to count quickly.
 
-Want the rest tracked? [Deal the mission cards](/docs/start-a-battle#deal-the-mission-cards-later).
+To have the rest tracked, [deal the mission cards](/docs/start-a-battle#deal-the-mission-cards-later).
 
 ## Command points and stratagems
 
@@ -34,9 +34,9 @@ Some abilities give CP too. The battle asks about the ones it can track. The res
 
 Some army rules have you pick an option during the battle, such as **Combat Doctrines**. Press yours under **Don't forget**. The button shows which rounds you used it.
 
-- **Rolled for it?** Switch to **Rolled** first.
-- **Pressed the wrong one?** Choose **Correct**.
-- **One unit picks for itself?** Open its datasheet and pick there.
+- If you rolled for it, switch to **Rolled** first.
+- **Correct** changes a pick you got wrong.
+- A unit that picks for itself does it on its datasheet.
 
 ## Casualties
 
@@ -64,4 +64,4 @@ Units in reserves or transports show **Arrive** or **Disembark**.
 
 Choose a time per side under **Chess clock** before you start. The scoreboard shows the time left and warns you when you fall behind. Running out doesn't change the score.
 
-Reacting in their turn? Press **Hand the clock over for a reaction**.
+**Hand the clock over for a reaction** gives the clock to the other side during your turn.

@@ -23,13 +23,13 @@ Once both armies are in, the battle offers to deal the mission cards. Your point
 
 ![The offer to deal the mission cards, naming each side's primary, with Deal mission cards and Keep scoring by hand.](screenshot:track-a-battle-deal-missions 'Deal the cards or keep scoring by hand')
 
-Dealt them by mistake? Press the undo arrow.
+The undo arrow takes the cards back.
 
 ## Drafts
 
 A battle you haven't started is a draft. **Continue your draft** on [Battles](/battles) takes you back to it. Drafts are deleted after 14 days without a change.
 
-Just looking? **See a sample** opens a game already under way, and nothing you do there is saved.
+**See a sample** opens a game already under way, and nothing you do there is saved.
 
 ## Bring your opponent in
 
@@ -39,7 +39,7 @@ Just looking? **See a sample** opens a game already under way, and nothing you d
 
 A battle tracked on one device doesn't count in your record or on the [leaderboard](/leaderboard).
 
-No list for their army? Choose **Pick faction only** on its card.
+If you have no list for their army, choose **Pick faction only** on its card.
 
 ## Allies
 
