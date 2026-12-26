@@ -21,6 +21,7 @@ import {
   sealedEventSchema,
   sealedEventResultsSchema,
   sealedEventRosterSchema,
+  sealedStartingPlanSchema,
   moderateSealedEventEntrySchema,
   openSealedEventSchema,
   pairSealedEventRoundSchema,
@@ -201,6 +202,17 @@ export const shareSealedEventRoster = createServerFn({ method: 'POST' })
       )
       captureMutation(userId, 'sealed_event_roster_published')
       return result
+    }),
+  )
+
+export const setSealedStartingPlan = createServerFn({ method: 'POST' })
+  .validator(sealedStartingPlanSchema)
+  .handler(({ data }) =>
+    mutationRpc(async () => {
+      const userId = await requireUserId()
+      await app().service.sealedEventService.setStartingPlan(data.token, userId, data.plan, data.eventToken)
+      captureMutation(userId, 'sealed_event_starting_plan_updated', { planned: Object.keys(data.plan).length })
+      return null
     }),
   )
 

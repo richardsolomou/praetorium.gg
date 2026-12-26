@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import type { PlannedStart } from '../../core/startingPlan'
 import type { RepositoryPort } from '../productRepository'
 import { SealedEventService } from './sealedEventService'
 
@@ -73,4 +74,61 @@ it('freezes every army of a battle started only to record its result', async () 
   await service.createSealedEventBattle('player', 'tournament', 'opponent', null, 'event', undefined, undefined, undefined, undefined, true)
   const armies = prepared!.initialCommands.filter((command) => command.kind === 'attach-roster')
   expect(armies.map((command) => command.roster?.frozenCombat)).toEqual([frozenCombat, frozenCombat])
+})
+
+const squad = { name: 'Squad', points: 100, models: 5 }
+/** Sealed by a release that embarked its units by itself. */
+const older = JSON.stringify({
+  name: 'Army',
+  text: '',
+  built: {
+    catalogueId: 'army',
+    revision: 'r',
+    limit: 2_000,
+    detachment: null,
+    disposition: 'take',
+    picks: [{ entryId: 'squad', embarkedIn: 1 }, { entryId: 'ride' }],
+    units: [
+      { ...squad, key: 'squad', startsEmbarkedIn: 'ride' },
+      { ...squad, key: 'ride' },
+    ],
+  },
+})
+
+/** The plan each reader is told of one doubles entrant's list, or null where they may not read it. */
+async function plansRead(revealedAt: number | null, startingPlan: string | null) {
+  const teams: Record<string, string> = { owner: 'pair', ally: 'pair', opponent: 'others' }
+  const repository = {
+    sealedEventRoster: async (_token: string, userId: string, _event: unknown, readerId?: string | null) => ({
+      snapshot: older,
+      submittedAt: 1,
+      format: '2v2',
+      revealedAt,
+      sealed: { userId, status: 'accepted', teamId: 'pair' },
+      reader: readerId && teams[readerId] ? { userId: readerId, status: 'accepted', teamId: teams[readerId] } : null,
+      startingPlan,
+      planOpen: revealedAt !== null && readerId === userId,
+    }),
+    sealedRosters: async () => ({ revealedAt, rosters: [{ userId: 'owner', snapshot: older, submittedAt: 1 }] }),
+  } as unknown as RepositoryPort
+  const service = new SealedEventService(repository, () => 1, { notify: () => {} })
+  const read = async (readerId: string | null): Promise<Record<string, PlannedStart> | 'hidden' | null> => {
+    const roster = await service.sealedEventRoster('game', 'owner', 'event', readerId)
+    if (!roster) return null
+    if (!/plannedStart|startsEmbarkedIn|embarkedIn|planOpen/.test(JSON.stringify(roster))) return 'hidden'
+    return Object.fromEntries(roster.built!.units.flatMap(({ key, plannedStart }) => (plannedStart ? [[key, plannedStart]] : [])))
+  }
+  const [owner, ally, opponent, stranger] = await Promise.all(['owner', 'ally', 'opponent', null].map(read))
+  const bundle = JSON.stringify(await service.revealedSealedEventRosters('game', 'event', 'owner'))
+  return { owner, ally, opponent, stranger, bundled: /plannedStart|startsEmbarkedIn|embarkedIn/.test(bundle) }
+}
+
+it('tells where a sealed list starts its units to its player and their ally alone, before and after the reveal', async () => {
+  const embarked = { squad: { formation: 'embarked', transportKey: 'ride' } }
+  expect(await plansRead(null, null)).toEqual({ owner: embarked, ally: embarked, opponent: null, stranger: null, bundled: false })
+  const revealed = { opponent: 'hidden', stranger: 'hidden', bundled: false }
+  expect(await plansRead(1, null)).toEqual({ owner: embarked, ally: embarked, ...revealed })
+  // Changed since the reveal, which the frozen list itself never shows.
+  const changed = { ride: { formation: 'strategic-reserves' } }
+  expect(await plansRead(1, JSON.stringify(changed))).toEqual({ owner: changed, ally: changed, ...revealed })
 })

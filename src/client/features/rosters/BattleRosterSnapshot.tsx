@@ -6,7 +6,7 @@ import { historyList } from '../../../core/historyIds'
 import { combatPatrolQuery, factionQuery } from '../../queries'
 import { rosterWaivers } from '../../components/FormatWaivers'
 import { useBattleSizes } from '../../components/battleSizes'
-import { ListBuilder, type FrozenRoster } from './ListBuilder'
+import { ListBuilder, type FrozenRoster, type SealedPlan } from './ListBuilder'
 import { NO_PREP } from './rosterDraft'
 import { ChosenEnhancement, frozenForce, PatrolForce } from './PatrolForce'
 import { isPatrolList, patrolIdOf } from '../../../core/combatPatrol'
@@ -22,10 +22,12 @@ export function BattleRosterSnapshot({
   roster,
   print,
   simulatorSource,
+  sealedPlan,
 }: {
   roster: Roster
   print?: boolean
   simulatorSource?: SimulatorRosterSource
+  sealedPlan?: SealedPlan
 }) {
   const built = roster.built
   const frozen = roster.frozenRules
@@ -101,6 +103,7 @@ export function BattleRosterSnapshot({
           editable={false}
           resolvePersistedRoster={false}
           fielded
+          sealedPlan={sealedPlan}
           simulatorSource={simulatorSource}
           print={print}
           frozen={reading.frozen}

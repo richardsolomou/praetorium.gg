@@ -11,7 +11,7 @@ import { randomToken } from '../random'
 import { hiddenFromViewer } from '../../core/group'
 import { GROUP_LEAGUE_PLAYERS_MAX, GROUP_LEAGUE_SEED_MAX } from '../../core/groupLeague'
 import { pointsBudgetError, pointsLabel, type Roster } from '../../core/battle'
-import { commandSchema, parseRosterSnapshot, rosterSnapshotOrNull } from '../../core/commands'
+import { commandSchema, entryPlanSchema, parseRosterSnapshot, rosterSnapshotOrNull } from '../../core/commands'
 import { frozenCombatBytes, withinBattleFreeze } from '../../shared/frozenCombatBudget'
 import {
   byTournamentDate,
@@ -38,6 +38,7 @@ import type { Notifier } from '../pushNotifier'
 import { rosterFromRow } from '../rosterPersistence'
 import { servedRoster, servedSealedRoster } from '../savedPicks'
 import { keepServedTranslations } from './rosterService'
+import { type EntryPlan, rosterWithoutPlan, withEntryPlan, withInertPlan } from '../../core/startingPlan'
 import { rosterWithoutUnitNotes } from '../../core/unitNotes'
 
 export class SealedEventService {
@@ -474,7 +475,18 @@ export class SealedEventService {
   async sealedEventRoster(token: string, userId: string, eventToken?: string, readerId?: string | null) {
     const sealed = await this.repository.sealedEventRoster(token, userId, eventToken, readerId)
     if (!sealed || (sealed.revealedAt === null && !readsSealedRoster(sealed.format, sealed.reader, sealed.sealed))) return null
-    return readableSealedRoster(servedSealedRoster(parseRosterSnapshot(sealed.snapshot), sealed.submittedAt))
+    const served = readableSealedRoster(servedSealedRoster(parseRosterSnapshot(sealed.snapshot), sealed.submittedAt))
+    if (!readsSealedRoster(sealed.format, sealed.reader, sealed.sealed)) return rosterWithoutPlan(withInertPlan(served))
+    const plan = sealed.startingPlan ? entryPlanSchema.parse(JSON.parse(sealed.startingPlan)) : null
+    return { ...withEntryPlan(served, plan), ...(sealed.planOpen ? { planOpen: true as const } : {}) }
+  }
+
+  /** The player's own sealed list, whose units stay as they were sealed. */
+  async setStartingPlan(token: string, userId: string, plan: EntryPlan, eventToken?: string) {
+    const result = await this.repository.setSealedStartingPlan(token, eventToken, userId, plan)
+    if (result === 'saved') return
+    if (result === 'unknown-unit') throw new Response('that plan names a unit the sealed list doesn’t hold', { status: 400 })
+    throw new Response('a revealed list’s plan can change until its battle is created', { status: 409 })
   }
 
   async revealedSealedEventRosters(token: string, eventToken?: string, viewerId: string | null = null) {
@@ -485,7 +497,10 @@ export class SealedEventService {
     return Promise.all(
       sealed.rosters.map(async ({ userId, snapshot, submittedAt }) => {
         const roster = rosterSnapshotOrNull(snapshot)
-        return { userId, roster: roster && readableSealedRoster(servedSealedRoster(await this.alliedBooks(roster), submittedAt)) }
+        if (!roster) return { userId, roster }
+        const served = readableSealedRoster(servedSealedRoster(await this.alliedBooks(roster), submittedAt))
+        // The bundle is one answer for every reader, so it holds nobody's plan, the reader's own included.
+        return { userId, roster: rosterWithoutPlan(withInertPlan(served)) }
       }),
     )
   }

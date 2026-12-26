@@ -8,6 +8,7 @@ import {
   type SealedEventAllowance,
   type SealedEventVisibility,
 } from '../../core/sealedEvent'
+import type { EntryPlan } from '../../core/startingPlan'
 import { TABLE_SHAPES, type TableShape } from '../../core/tableShape'
 import { revealedSquadPicks, type SquadRule } from '../../core/squad'
 import { openPairing, type SealedEventBattleSetup } from '../../shared/sealedEventBattle'
@@ -592,6 +593,13 @@ export function withSealedEvents<B extends RepositoryBase>(Base: B) {
       )
     }
 
+    setSealedStartingPlan(token: string, eventToken: string | undefined, ownerId: string, plan: EntryPlan) {
+      return this.product.sealedEventCommand(
+        { op: 'set-starting-plan', token, eventToken: eventToken ?? '', ownerId, plan },
+        z.enum(['saved', 'closed', 'unknown-unit', 'missing', 'forbidden']),
+      )
+    }
+
     dropSealedEventEntrant(input: { token: string; eventToken: string; ownerId: string; userId: string; now: number }) {
       return this.product.sealedEventCommand({ op: 'drop', ...input }, z.enum(['dropped', 'missing', 'forbidden', 'closed']))
     }
@@ -607,6 +615,8 @@ export function withSealedEvents<B extends RepositoryBase>(Base: B) {
         revealedAt: event.revealedAt,
         sealed: { userId, status: 'accepted' as const, teamId: entry.teamId },
         reader: reader && readerId ? { userId: readerId, status: reader.status, teamId: reader.teamId } : null,
+        startingPlan: entry.startingPlan,
+        planOpen: row.planOpen,
       }
     }
 
@@ -687,6 +697,7 @@ export function withSealedEvents<B extends RepositoryBase>(Base: B) {
           userId: entry.userId,
           requiredLimit: entry.requiredLimit,
           snapshot: entry.rosterSnapshot,
+          startingPlan: entry.startingPlan,
           teamId: entry.teamId,
           teamDisposition: (entry.teamId && picks.get(entry.teamId)) ?? null,
           teamWarlord: (entry.teamId && warlords.get(entry.teamId)) ?? null,
@@ -705,7 +716,11 @@ export function withSealedEvents<B extends RepositoryBase>(Base: B) {
           opponentIds: prepared.opponentIds,
           initialCommands: prepared.initialCommands,
           now: input.now,
-          expectedEntries: entries.map((entry) => ({ userId: entry.userId, snapshot: entry.rosterSnapshot! })),
+          expectedEntries: entries.map((entry) => ({
+            userId: entry.userId,
+            snapshot: entry.rosterSnapshot!,
+            startingPlan: entry.startingPlan,
+          })),
           ...(pairing ? { pairingKey: pairing.key } : {}),
           ...(input.fixtureKey ? { fixtureKey: input.fixtureKey } : {}),
         },
