@@ -5,7 +5,7 @@ See how one unit does against another. You don't need an account.
 3. Choose a unit under **Defender**.
 4. Set how many models each has.
 
-New here? **Try an example** loads a matchup you can change.
+**Try an example** loads a matchup you can change.
 
 ## Add a Leader or Support model
 

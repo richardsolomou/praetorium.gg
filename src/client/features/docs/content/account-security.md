@@ -22,7 +22,7 @@ Adds a code from your phone to password sign-in.
 
 ![Sign-in and security in Account settings, with two-factor authentication not set up.](screenshot:account-two-factor 'Set up authenticator')
 
-Lost your phone? Each recovery code signs you in once.
+Each recovery code signs you in once if you lose your phone.
 
 ![The recovery codes shown after setting up an authenticator, with buttons to copy them and to finish.](screenshot:account-recovery-codes 'Copy these before you finish')
 

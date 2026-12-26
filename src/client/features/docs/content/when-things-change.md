@@ -29,10 +29,9 @@ Community sources, listed on [Sources](/sources). If one goes away, Praetorium m
 
 ## AI assistants
 
-Tools your assistant uses, and their options, aren't removed without notice in [All changes](/whats-new/all).
+Tools your assistant uses, and their options, aren't removed without notice in [What's new](/whats-new).
 
 ## Keeping up
 
-- [What's new](/whats-new): the big additions. A dot beside its link means there is one you haven't seen.
-- [All changes](/whats-new/all): every feature and fix from the last two weeks.
+- [What's new](/whats-new): the last two weeks, day by day. A dot beside its link means something big is new.
 - [Data updates](/data-updates): points and datasheets.

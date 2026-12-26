@@ -36,7 +36,7 @@ The unit is marked **Custom** for everyone. Tournaments refuse it unless the org
 
 ## Unit actions
 
-Open a unit's **⋮** menu to duplicate, customise or delete it. Deleted one by mistake? Press **Undo**.
+Open a unit's **⋮** menu to duplicate, customise or delete it. **Undo** brings back a deleted unit.
 
 **Save loadout** keeps its models and wargear for your next list.
 
@@ -68,4 +68,4 @@ This never changes your list.
 
 ## Ability alerts
 
-Never forget an ability again: press the bell beside it and choose when to be reminded. The alert comes up in every battle with that unit.
+Press the bell beside an ability and choose when to be reminded of it. The alert comes up in every battle with that unit.

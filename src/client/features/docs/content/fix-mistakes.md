@@ -4,7 +4,7 @@ Press the arrow beside the phase button to undo the last action. Press it again 
 
 Casualties are different: add the model or wound back, or choose **Bring back**.
 
-Forgot a stratagem, points or CP? Choose **Battle options**, then **Record a missed action**.
+To add a stratagem, points or CP you forgot, choose **Battle options**, then **Record a missed action**.
 
 ![Record a missed action highlighted in the Battle options menu, above the clock, reminder, sharing and ending controls.](screenshot:track-a-battle-battle-options 'Add what you forgot, this round or last')
 

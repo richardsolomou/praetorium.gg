@@ -1,5 +1,4 @@
 import { expect, test, type Page } from './test'
-import manifest from '../package.json' with { type: 'json' }
 import { expectNoHorizontalOverflow } from './builder.harness'
 import { screenshot } from './screenshots'
 import { STORIES } from '../src/client/features/changes/stories'
@@ -16,23 +15,19 @@ test('release and data update pages share navigation and preserve history', { ta
   const navigation = page.getByRole('navigation', { name: 'Updates', exact: true })
   await page.goto('/whats-new')
   await expect(navigation.getByRole('link', { name: "What's new", exact: true })).toHaveAttribute('aria-current', 'page')
-  await expect(page.locator('main ol h2')).toHaveText(STORIES.map((story) => story.title))
   await fitsEachWidth(page)
   await screenshot(page, 'whats-new.png', { fullPage: true })
-
   await page.getByRole('link', { name: STORIES[0].title }).click()
   await expect(page).toHaveURL(`/docs/${STORIES[0].doc.slug}#${STORIES[0].doc.section}`)
   await expect(page.locator(`[id="${STORIES[0].doc.section}"]`)).toBeInViewport()
 
-  // Discord announcements link releases on What's new, and the log is on All changes.
+  // Discord announcements link each release, and the log once had a page of its own. A folded fix opens to be seen.
+  await page.goBack()
+  const folded = (await page.locator('main details:not([open]) li[id]').last().getAttribute('id'))!
   await page.goto('about:blank')
-  await page.goto(`/whats-new#release-${manifest.version}`)
-  await expect(page).toHaveURL(`/whats-new/all#release-${manifest.version}`)
-  await expect(navigation.getByRole('link', { name: 'All changes', exact: true })).toHaveAttribute('aria-current', 'page')
-  const current = page.locator(`[id="release-${manifest.version}"]`)
-  await expect(current).toBeVisible()
-  await fitsEachWidth(page)
-  await screenshot(page, 'all-changes.png')
+  await page.goto(`/whats-new/all#${folded}`)
+  await expect(page).toHaveURL(`/whats-new#${folded}`)
+  await expect(page.locator(`[id="${folded}"]`)).toBeInViewport()
 
   // The page holds its fragment's target in view as its layout settles, which can move the link out from under a pointer
   // click between Playwright scrolling it into view and clicking it.
@@ -57,7 +52,7 @@ test('release and data update pages share navigation and preserve history', { ta
   await fitsEachWidth(page)
   await page.getByRole('link', { name: 'Newest updates', exact: true }).click()
   await expect(page).toHaveURL('/data-updates')
-  await navigation.getByRole('link', { name: 'All changes', exact: true }).click()
-  await expect(page.locator('main h2[id^="released-"]').first()).toBeVisible()
-  await expect(navigation.getByRole('link', { name: 'All changes', exact: true })).toHaveAttribute('aria-current', 'page')
+  await navigation.getByRole('link', { name: "What's new", exact: true }).click()
+  await expect(page.locator('main h2 time').first()).toBeVisible()
+  await expect(navigation.getByRole('link', { name: "What's new", exact: true })).toHaveAttribute('aria-current', 'page')
 })

@@ -25,6 +25,14 @@ it('sends every story to a section its doc still has', () => {
   expect(missing.map((story) => story.slug)).toEqual([])
 })
 
+it('opens a released or pending line with every recent story’s title, which places it on its day', () => {
+  const pending = readdirSync('.changeset').filter((file) => file.endsWith('.md'))
+  const lines = [readFileSync('CHANGELOG.md', 'utf8'), ...pending.map((file) => readFileSync(`.changeset/${file}`, 'utf8'))].join('\n')
+  const oldest = [...lines.matchAll(/^## \S+ \((\S+)\)$/gm)].at(-1)![1]!
+  const recent = STORIES.filter((story) => story.date > oldest)
+  expect(recent.filter((story) => !lines.includes(`] ${story.title}`)).map((story) => story.slug)).toEqual([])
+})
+
 it('lists the newest first and no more than the page keeps', () => {
   const dates = STORIES.map((story) => story.date)
   expect(dates).toEqual(dates.toSorted().toReversed())
