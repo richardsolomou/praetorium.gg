@@ -15,8 +15,9 @@ import { LOCKED_ROSTER_MESSAGE } from '../core/rosterLock'
 import { eq, sql } from 'drizzle-orm'
 import { rosterPrices, rosters } from '../db/schema'
 import { pricingFingerprint } from './pricingFingerprint'
-import { readerRosterFromRow, rosterFromRow } from './rosterPersistence'
+import { rosterFromRow } from './rosterPersistence'
 import { rosterSave } from './rosterSave.fixtures'
+import { seedAccounts } from './service.fixtures'
 import { encodeSimulatorState, simulatorPairing } from '../contracts/simulatorState'
 
 describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
@@ -894,6 +895,27 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     expect(await stored()).toEqual([false, [null, null, null]])
   })
 
+  it('keeps a squad its own start in reserves when an older app deletes or moves another of its datasheet', async () => {
+    const [first, second] = [
+      { entryId: 'squad', nickname: 'First' },
+      { entryId: 'squad', nickname: 'Second' },
+    ]
+    const planned = JSON.stringify([first, { ...second, startsIn: 'strategic-reserves' }])
+    const input = { ...lockedInput(randomUUID()), startingPlans: true, picks: planned }
+    await store.saveRoster(input)
+    const { startingPlans: _reads, ...older } = input
+    const savedAs = async (picks: object[], now: number) => {
+      await store.saveRoster({ ...older, picks: JSON.stringify(picks), now })
+      return (JSON.parse((await store.roster(input.id))!.picks) as RosterPick[]).map((pick) => [pick.nickname, pick.startsIn])
+    }
+    expect(await savedAs([second, first], input.now + 1)).toEqual([
+      ['Second', 'strategic-reserves'],
+      ['First', undefined],
+    ])
+    await store.saveRoster({ ...input, now: input.now + 2 })
+    expect(await savedAs([second], input.now + 3)).toEqual([['Second', 'strategic-reserves']])
+  })
+
   it('answers where units start to the roster’s owner alone until they show it', async () => {
     const [userId, reader, borrower] = [randomUUID(), randomUUID(), randomUUID()]
     const service = new RosterService(new ProductRepository(new AccountRepository(fresh.database), store), Date.now)
@@ -923,15 +945,21 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     await store.saveRoster({ ...input, picks: '[{"entryId":"squad"},{"entryId":"rhino"}]', now: input.now + 1 })
     expect(await told()).toEqual(before)
 
-    // Lent rather than published, the friend fields it without the plan too.
+    // Lent rather than published, the friend reads and fields it without the plan too.
+    await seedAccounts(fresh.database, { Owner: userId, Borrower: borrower })
     await store.saveRoster({ ...input, visibility: 'private', now: input.now + 2 })
     await store.requestFriend(userId, borrower, input.now)
     await store.acceptFriend(userId, borrower, input.now)
     await store.lendRoster(input.id, userId, borrower, input.now)
-    const lent = (await store.usableRoster(input.id, borrower))!
-    expect([await starts(reader), readerRosterFromRow(lent.roster).picks.map((pick) => pick.startsIn ?? null)]).toEqual([undefined, none])
+    const lent = async () => {
+      const usable = (await service.usableRoster(borrower, input.id))!
+      return [usable.lentBy?.id, usable.roster.picks.map((pick) => pick.startsIn ?? pick.embarkedIn ?? null)]
+    }
+    expect([await starts(reader), await starts(borrower), await lent()]).toEqual([undefined, none, [userId, none]])
+    await store.saveRoster({ ...input, visibility: 'private', startingPlanShown: true, now: input.now + 3 })
+    expect([await starts(reader), await starts(borrower), await lent()]).toEqual([undefined, plan, [userId, plan]])
 
-    await store.saveRoster({ ...input, startingPlanShown: true, now: input.now + 3 })
+    await store.saveRoster({ ...input, startingPlanShown: true, now: input.now + 4 })
     expect(await read()).toEqual([plan, plan, plan])
   })
 

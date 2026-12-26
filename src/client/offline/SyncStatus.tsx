@@ -168,7 +168,9 @@ export function SyncStatus() {
     if (!roster) return
     setBusy(true)
     try {
-      await saveRoster({ data: { ...roster, id: undefined, name: `${roster.name || 'Roster'} (offline copy)`.slice(0, 80) } })
+      await saveRoster({
+        data: { ...roster, id: undefined, startingPlanShown: undefined, name: `${roster.name || 'Roster'} (offline copy)`.slice(0, 80) },
+      })
       // Offline, the save is queued on this device and posts nothing, so the copies are dropped here too.
       forgetFrozenScreens()
       posthog.capture('offline_work_resolved', { action: 'kept-copy' })

@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import type { RosterPick } from '../../../core/roster'
 import { picksSchema } from '../../../contracts/schemas'
 import { positionedAnnotatedPicks, positionedPicks } from './rosterPicks'
-import { draftKey, exportInput, savedDraft } from './rosterDraft'
+import { draftKey, editedDraft, exportInput, savedDraft } from './rosterDraft'
 
 const prep = { stratagems: [], secondaries: [] }
 
@@ -101,4 +101,18 @@ it('exports a list with the Force Disposition it borrows', () => {
     optionalRules: ['kotc-borrowed-disposition'],
     borrowedDetachmentId: 'skyshroud',
   })
+})
+
+it('sees a roster that never said who sees its plan as one that hides it', () => {
+  const [unsaid, hidden, shown] = [undefined, false, true].map((startingPlanShown) =>
+    draftKey(savedDraft({ ...roster(picks), startingPlanShown }, prep)),
+  )
+  expect([unsaid === hidden, unsaid === shown]).toEqual([true, false])
+})
+
+it('sends who sees the plan only where it was changed', () => {
+  const draft = (startingPlanShown?: boolean) => savedDraft({ ...roster(picks), startingPlanShown }, prep)
+  const sent = (now: boolean | undefined, was: boolean | undefined) => editedDraft(draft(now), draft(was)).startingPlanShown
+  expect([sent(true, true), sent(false, undefined), sent(true, false), sent(false, true)]).toEqual([undefined, undefined, true, false])
+  expect(editedDraft(draft(true), draft(true)).picks).toEqual(draft(true).picks)
 })

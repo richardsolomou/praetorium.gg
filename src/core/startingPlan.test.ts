@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { type Command, commandRefusal, type LoggedCommand, plannedPlacements, reduceBattle, type SubmittedUnit } from './battle'
+import {
+  type Command,
+  commandRefusal,
+  type LoggedCommand,
+  plannedPlacements,
+  reduceBattle,
+  senderRefusal,
+  type SubmittedUnit,
+} from './battle'
 import { ALICE, append, attachedRoster, BOB, fold, log, NAMES, PLAYERS, roster, text } from './battle.fixtures'
 import { battleDigest } from './battleDigest'
 import { screenChanges } from './battleParts'
@@ -7,7 +15,8 @@ import { battleReport } from './battleReport'
 import { battleView } from './battleView'
 import { commandSchema } from './commands'
 import { localBattleState, sameLoggedCommand, visibleBattleLog } from './offlineBattle'
-import { type EntryPlan, type PlannedStart, withEntryPlan, withInertPlan } from './startingPlan'
+import type { RosterPick } from './roster'
+import { type EntryPlan, picksKeepingStarts, type PlannedStart, withEntryPlan, withInertPlan } from './startingPlan'
 
 const SQUAD = 'u0'
 const RHINO = 'rhino'
@@ -278,4 +287,46 @@ it('reads the command back from storage as it was sent', () => {
   const command = usePlan(fielded())
   expect(commandSchema.parse(JSON.parse(JSON.stringify(command)))).toEqual(command)
   expect(fold([ALICE, army()], [ALICE, command]).players[0]!.units[0]!.embarkedIn).toBe(RHINO)
+})
+
+it('lets a sender with a seat use a plan, and refuses one whose command a seat would carry', () => {
+  const state = reduceBattle(PLAYERS, fielded())
+  const command = usePlan(fielded())
+  expect([ALICE, 'referee'].map((sender) => senderRefusal(state, sender, command)?.code ?? null)).toEqual([null, 'not-your-plan'])
+  // Everything else a referee sends is the seat's.
+  expect(senderRefusal(state, 'referee', { kind: 'set-first-turn', firstPlayerId: ALICE })).toBeNull()
+})
+
+describe('a save from an app that can’t read a start in reserves', () => {
+  const RESERVED = { startsIn: 'strategic-reserves' } as const
+  const squad = (told: Partial<RosterPick> = {}): RosterPick => ({ entryId: 'squad', ...told })
+  /** The starts each sent pick keeps from the stored ones. */
+  const kept = (sent: RosterPick[], stored: RosterPick[]) =>
+    (JSON.parse(picksKeepingStarts(JSON.stringify(sent), JSON.stringify(stored), 'list')) as RosterPick[]).map(
+      ({ startsIn }) => startsIn ?? null,
+    )
+  const [first, second] = [squad({ nickname: 'First' }), squad({ nickname: 'Second' })]
+  const start = RESERVED.startsIn
+
+  it('keeps a surviving squad its own once another of its datasheet is deleted or moved', () => {
+    const stored = [first, { ...second, ...RESERVED }]
+    expect(kept([second], stored)).toEqual([start])
+    expect(kept([second, first], stored)).toEqual([start, null])
+    // Told by its nickname where its loadout changed too, and by its loadout where it has no nickname.
+    expect(kept([{ ...second, models: 10 }], stored)).toEqual([start])
+    expect(kept([squad({ models: 10 })], [squad({ models: 5 }), squad({ models: 10, ...RESERVED })])).toEqual([start])
+  })
+
+  it('tells squads apart by neither the places they name nor what that app drops', () => {
+    const custom = { points: 20 }
+    const stored = [squad({ models: 9 }), squad({ embarkedIn: 2, custom }), squad({ ...RESERVED, attachedTo: 3 })]
+    expect(kept([squad({ embarkedIn: 1 }), squad({ attachedTo: 2 })], stored)).toEqual([null, start])
+  })
+
+  it('goes by order between squads nothing tells apart, and leaves an added one without a start', () => {
+    const stored = [squad(RESERVED), squad()]
+    expect(kept([squad({ models: 10 }), squad()], stored)).toEqual([start, null])
+    expect(kept([squad(), squad(), squad()], stored)).toEqual([start, null, null])
+    expect(kept([squad({ catalogueId: 'allies' }), squad()], stored)).toEqual([null, start])
+  })
 })

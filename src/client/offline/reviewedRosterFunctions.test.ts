@@ -5,6 +5,7 @@ import { emptyLocalState } from '../../contracts/localState'
 import { saveRosterSchema } from '../../contracts/schemas'
 import { saveRoster, sharedRoster } from '../functions'
 import { reviewRosterSetup } from '../features/rosters/rosterSetupReview'
+import { editedDraft } from '../features/rosters/rosterDraft'
 import { savingAtOnce } from './localState.fixtures'
 import { configureLocalRuntime, stopLocalRuntime } from './localRuntime'
 
@@ -266,4 +267,13 @@ it('refuses native result projection when the account changes during acknowledge
     return { ...original, limit: 1000, updatedAt: 9 }
   })
   await expect(nativeSave()).rejects.toThrow('account changed')
+})
+
+it('never shows a plan again by applying a review opened before another page hid it', async () => {
+  const reviewed = { ...original, startingPlanShown: true }
+  const hidden = { ...original, startingPlanShown: false, startingPlans: true, createdAt: 1, updatedAt: 1 }
+  state.documents['roster:army'] = { data: hidden, serverVersion: 1 }
+  await saveRoster({ data: editedDraft({ ...reviewed, limit: 1000 }, reviewed) }, reviewed)
+  expect(state.documents['roster:army'].data).toMatchObject({ limit: 1000, startingPlanShown: false })
+  expect(state.operations.map(({ input }) => (input as typeof hidden).startingPlanShown)).toEqual([false])
 })
