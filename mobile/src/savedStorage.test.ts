@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import type { AppSnapshot } from '../../src/contracts/appSnapshot'
+import { MAX_APP_SNAPSHOT_BYTES, type AppSnapshot } from '../../src/contracts/appSnapshot'
 
 /** `steps` keeps the files as each change on disk left them, which is what a kill right after it would leave. */
 const disk = vi.hoisted(() => ({ files: new Map<string, string>(), fault: '', reads: 0, steps: [] as Map<string, string>[] }))
@@ -65,6 +65,7 @@ vi.mock('expo-file-system', () => {
 })
 import { appSnapshotScript, readAppSnapshot, storeAppSnapshot } from './appSnapshotStorage'
 import { offlineReferenceDataScript, readOfflineReference, storeOfflineReference } from './offlineReferenceStorage'
+import { onSkippedCopy } from './savedStateStorage'
 import { referenceJsonExpression } from '../../src/contracts/embeddedReference'
 
 const snapshot: AppSnapshot = { version: 1, owner: 'alice', queries: [{ key: ['me'], data: { id: 'alice' }, updatedAt: 1 }] }
@@ -73,6 +74,7 @@ beforeEach(() => {
   disk.files.clear()
   disk.fault = ''
   disk.steps = []
+  onSkippedCopy(() => undefined)
 })
 
 it.each([false, true])('injects a saved reference through the JSON parser when the download uses JSON parsing=%s', (encoded) => {
@@ -103,6 +105,38 @@ it.each(['short', 'write'])('keeps the saved reference after a %s replacement fa
 })
 
 it('recovers the previous reference when the newest generation cannot be read', () => {
+  storeOfflineReference(pack, 'old')
+  storeOfflineReference({ ...pack, savedAt: 2 }, 'new')
+  disk.fault = 'read'
+  expect(readOfflineReference()).toEqual(pack)
+})
+
+it.each([
+  ['too_large', 'x'.repeat(MAX_APP_SNAPSHOT_BYTES + 1)],
+  ['unreadable', '{"version":1,'],
+  ['refused', '{"version":2}'],
+])('reports a newest copy that is %s, and what stood in for it', (reason, text) => {
+  const report = vi.fn()
+  onSkippedCopy(report)
+  const operation = 'app_snapshot_save'
+  const newest = () => [...disk.files.keys()].sort().at(-1)!
+  storeAppSnapshot(snapshot, 'old')
+  expect(readAppSnapshot()).toEqual(snapshot)
+  expect(report).not.toHaveBeenCalled()
+  storeAppSnapshot(snapshot, 'new')
+  disk.files.set(newest(), text)
+  expect(readAppSnapshot()).toEqual(snapshot)
+  expect(report.mock.calls).toEqual([[{ operation, reason, fallback: 'older_copy' }]])
+  for (const path of disk.files.keys()) disk.files.set(path, 'gone')
+  disk.files.set(newest(), text)
+  expect(readAppSnapshot()).toBeNull()
+  expect(report).toHaveBeenLastCalledWith({ operation, reason, fallback: 'none' })
+})
+
+it('keeps the older copy when the report of a skipped one fails', () => {
+  onSkippedCopy(() => {
+    throw new Error('No telemetry')
+  })
   storeOfflineReference(pack, 'old')
   storeOfflineReference({ ...pack, savedAt: 2 }, 'new')
   disk.fault = 'read'

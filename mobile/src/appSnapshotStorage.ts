@@ -4,7 +4,7 @@ import { deleteSavedState, readSavedState, writeSavedState } from './savedStateS
 
 export function readAppSnapshot(): AppSnapshot | null {
   try {
-    return readSavedState('app-state', MAX_APP_SNAPSHOT_BYTES, parseAppSnapshot)
+    return readSavedState('app_snapshot_save', 'app-state', MAX_APP_SNAPSHOT_BYTES, parseAppSnapshot)
   } catch {
     return null
   }
