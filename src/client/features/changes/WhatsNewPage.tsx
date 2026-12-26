@@ -75,7 +75,6 @@ function DayName({ date }: { date: string }) {
 }
 
 function DaySection({ day: { date, stories, shown, more, fixes } }: { day: Day }) {
-  const folded = [more.length ? `${more.length} more` : null, fixes.length ? countLabel(fixes.length, 'fix', 'fixes') : null]
   const [lead, ...others] = stories
   return (
     <section>
@@ -91,22 +90,23 @@ function DaySection({ day: { date, stories, shown, more, fixes } }: { day: Day }
         </div>
       ) : null}
       <Rows rows={shown} />
-      {folded.some(Boolean) ? (
-        <details className="group border-t border-edge">
-          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-sm font-semibold text-info hover:text-bone [&::-webkit-details-marker]:hidden">
-            {folded.filter(Boolean).join(' · ')}
-            <DisclosureChevron />
-          </summary>
-          <Rows rows={more} />
-          {fixes.length ? (
-            <>
-              {more.length ? <h3 className="mt-3 font-sans text-sm font-semibold tracking-normal text-faint normal-case">Fixes</h3> : null}
-              <Rows rows={fixes} quiet />
-            </>
-          ) : null}
-        </details>
-      ) : null}
+      <Fold label={`${more.length} more`} rows={more} />
+      <Fold label={countLabel(fixes.length, 'fix', 'fixes')} rows={fixes} quiet />
     </section>
+  )
+}
+
+/** Fixes fold apart from the rest, so a reader after more news never opens a hundred of them. */
+function Fold({ label, rows, quiet }: { label: string; rows: readonly Row[]; quiet?: boolean }) {
+  if (!rows.length) return null
+  return (
+    <details className="border-t border-edge">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 text-sm font-semibold text-info hover:text-bone [&::-webkit-details-marker]:hidden">
+        {label}
+        <DisclosureChevron />
+      </summary>
+      <Rows rows={rows} quiet={quiet} />
+    </details>
   )
 }
 
