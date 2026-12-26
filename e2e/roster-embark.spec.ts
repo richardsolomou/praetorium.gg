@@ -152,14 +152,18 @@ test('a roster’s plan stays its owner’s, places nobody by itself, and is use
   await reserves.getByRole('button', { name: 'Use starting plan', exact: true }).click()
   await expect(reserves.getByText('Embarked in Rhino')).toHaveCount(1)
   await shot(reserves, 'roster-plan-used.png')
-  await expect(both.nth(1).getByText('Embarked in Rhino')).toHaveCount(0)
-  await expect(both.nth(1).getByRole('button', { name: 'Use starting plan', exact: true })).toHaveCount(0)
+  // The list this player also brought for the other side waits for its own press.
+  const other = both.nth(1)
+  await expect(other.getByText('Embarked in Rhino')).toHaveCount(0)
+  await other.getByRole('button', { name: 'Use starting plan', exact: true }).click()
+  await expect(other.getByText('Embarked in Rhino')).toHaveCount(1)
 
   await reserves
     .getByRole('button', { name: `Start ${SQUAD} in Battlefield`, exact: true })
     .first()
     .click()
   await expect(reserves.getByText('Embarked in Rhino')).toHaveCount(0)
+  await expect(other.getByText('Embarked in Rhino')).toHaveCount(1)
 })
 
 test('an attached unit is joined from its outline, which says where it starts', async ({ browser }) => {

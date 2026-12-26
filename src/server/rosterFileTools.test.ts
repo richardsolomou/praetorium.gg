@@ -43,6 +43,10 @@ it('exports where units start, as text and as a code, only when the roster shows
     name: 'Planned army',
     disposition: null,
     limit: 2000,
+    pointsBudget: null,
+    prep: null,
+    waivedRules: [],
+    optionalRules: [],
     picks: [
       { ...squad, embarkedIn: 1 },
       { ...squad, startsIn: 'strategic-reserves' },
