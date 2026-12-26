@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.379.1 (2026-12-26)
+
+### Patch Changes
+
+- 05c05eb: [rosters] Printing a battle's army or a sealed list shown as a list now names the units in an attached unit, instead of only a “+”.
+
 ## 0.379.0 (2026-12-26)
 
 ### Minor Changes
