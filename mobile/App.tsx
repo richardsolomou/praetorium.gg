@@ -82,7 +82,8 @@ import { openVerifiedAuth, VERIFIED_AUTH_CAPABILITY, verifiedAuthDevice } from '
 import { notificationNoticeId, notificationUrl } from './src/notifications'
 import { pushAnswer } from './src/pushDevice'
 import { RUNNING_UPDATE } from './src/runningUpdate'
-import { firstSaveReports, type SaveOperation } from './src/saveReports'
+import { onSkippedCopy } from './src/savedStateStorage'
+import { firstReports, firstSaveReports, type SaveOperation, type SkippedCopy } from './src/saveReports'
 import { NATIVE_USER_AGENT } from './src/version'
 import { isNativeAuthCallback, NATIVE_AUTH_CALLBACK_URL } from '../src/contracts/nativeAuth'
 import { deleteSecureValue, getSecureValue, setSecureValue } from './src/secureStorage'
@@ -117,6 +118,7 @@ function captureNativeException(operation: string, cause?: unknown) {
 }
 
 const reportSave = firstSaveReports((report) => posthog?.capture('native_save_finished', report))
+onSkippedCopy(firstReports<SkippedCopy>((skipped) => posthog?.capture('native_saved_copy_skipped', skipped)))
 
 async function systemCanOpen(url: string) {
   try {
