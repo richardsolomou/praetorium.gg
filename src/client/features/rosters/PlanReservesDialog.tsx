@@ -36,7 +36,7 @@ export function PlanReservesDialog({ units, cardOf, reserveLimit, busy, problem,
           <DialogDescription>
             {shown
               ? 'Choose units to start embarked or in reserves. The rest start on the battlefield.'
-              : 'Choose units to start embarked or in reserves. The rest start on the battlefield. Only you see this plan.'}
+              : 'Choose units to start embarked or in reserves. The rest start on the battlefield. Opponents never see this plan.'}
           </DialogDescription>
         </DialogHeader>
         <DialogBody>
