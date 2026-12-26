@@ -26,14 +26,14 @@ type Options = {
   request?: typeof fetch
   store?: Store | null
 }
-type AnnouncedStory = Pick<Story, 'slug' | 'title' | 'text' | 'alt'>
+type AnnouncedStory = Pick<Story, 'slug' | 'title' | 'summary' | 'alt' | 'doc'>
 
-export function discordAnnouncement({ slug, title, text, alt }: AnnouncedStory) {
-  const link = new URL('https://praetorium.gg/whats-new')
+export function discordAnnouncement({ slug, title, summary, alt, doc }: AnnouncedStory) {
+  const link = new URL(`https://praetorium.gg/docs/${doc.slug}`)
   link.search = new URLSearchParams({ utm_source: 'discord', utm_medium: 'community', utm_campaign: `story-${slug}` }).toString()
-  link.hash = slug
+  link.hash = doc.section
   return {
-    content: `## ${title}\n${text}\n\n[See it on Praetorium](${link.href})${SPACER}`,
+    content: `## ${title}\n${summary}\n\n[How it works](${link.href})${SPACER}`,
     allowed_mentions: { parse: [] },
     flags: SUPPRESS_EMBEDS,
     attachments: [{ id: 0, filename: `${slug}.png`, description: alt }],

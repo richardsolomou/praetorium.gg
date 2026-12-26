@@ -36,6 +36,6 @@ Connected assistants keep the tools they use. Tools gain new options over time, 
 
 ## Keeping up
 
-[What's new](/whats-new) shows the big additions, with a picture of each and a link to try it. A dot beside its link means there is one you haven't seen.
+[What's new](/whats-new) shows the big additions, with a picture of each. Open one to read how it works in these docs. A dot beside its link means there is one you haven't seen.
 
 [All changes](/whats-new/all) lists every feature and fix from the last two weeks, day by day, grouped by the part of the app they touch. Pick the areas you use, or show new features only, to cut it down.

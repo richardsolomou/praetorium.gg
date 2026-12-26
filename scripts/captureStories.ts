@@ -15,7 +15,12 @@ const press = (button: Locator, arrived: () => Promise<unknown>) =>
 /** Each story's one part of a screen, by slug. Keep a step only while its screen looks as the story says. */
 const STORY_FRAMES: Record<string, (page: Page, origin: string) => Promise<Locator>> = {
   'combat-patrol': async (page, origin) => {
-    await page.goto(`${origin}/rosters/new?limit=0`)
+    await page.goto(`${origin}/rosters/new`)
+    const patrols = page.getByText('1 Combat Patrol', { exact: true }).first()
+    await press(page.getByText('Strike Force', { exact: true }).first(), async () => {
+      await page.getByText('Combat Patrol', { exact: true }).first().click({ timeout: 5_000 })
+      await patrols.waitFor({ timeout: 5_000 })
+    })
     const units = page.locator('[data-slot="roster-units"] section').filter({ has: page.getByRole('heading', { name: /^Units/ }) })
     await press(page.getByRole('button', { name: 'Build Necrons', exact: true }).first(), () => units.waitFor({ timeout: 15_000 }))
     return units

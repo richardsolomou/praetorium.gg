@@ -16,9 +16,13 @@ test('release and data update pages share navigation and preserve history', { ta
   const navigation = page.getByRole('navigation', { name: 'Updates', exact: true })
   await page.goto('/whats-new')
   await expect(navigation.getByRole('link', { name: "What's new", exact: true })).toHaveAttribute('aria-current', 'page')
-  await expect(page.locator('main li h2')).toHaveText(STORIES.map((story) => story.title))
+  await expect(page.locator('main ol h2')).toHaveText(STORIES.map((story) => story.title))
   await fitsEachWidth(page)
   await screenshot(page, 'whats-new.png', { fullPage: true })
+
+  await page.getByRole('link', { name: STORIES[0].title }).click()
+  await expect(page).toHaveURL(`/docs/${STORIES[0].doc.slug}#${STORIES[0].doc.section}`)
+  await expect(page.locator(`[id="${STORIES[0].doc.section}"]`)).toBeInViewport()
 
   // Discord announcements linked releases on What's new while it was the log.
   await page.goto('about:blank')

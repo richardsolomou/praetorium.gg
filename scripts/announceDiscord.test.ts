@@ -7,7 +7,14 @@ const revision = 'a'.repeat(40)
 const version = '1.2.3'
 const channelId = '123456789012345678'
 const webhook = 'https://discord.com/api/webhooks/123456789012345679/test-token'
-const story = (slug: string) => ({ slug, title: `About ${slug}`, text: 'What it does.', alt: 'What it looks like' })
+const story = (slug: string) =>
+  ({
+    slug,
+    title: `About ${slug}`,
+    summary: 'What it does.',
+    alt: 'What it looks like',
+    doc: { slug: 'start-a-list', section: slug },
+  }) as const
 const stories = [story('newest'), story('middle'), story('oldest')]
 
 function services({ liveRevision = revision, liveVersion = version, healthStatus = 200, discordStatus = 200, failReceipt = false } = {}) {
@@ -61,10 +68,10 @@ function services({ liveRevision = revision, liveVersion = version, healthStatus
 
 const sent = (slug: string) => ({ payload: discordAnnouncement(story(slug)), image: `${slug}.png: picture of ${slug}` })
 
-it('links the story on What’s new and describes its screenshot', () => {
+it('links the docs that explain the story and describes its screenshot', () => {
   expect(discordAnnouncement(story('newest'))).toEqual({
     content:
-      '## About newest\nWhat it does.\n\n[See it on Praetorium](https://praetorium.gg/whats-new?utm_source=discord&utm_medium=community&utm_campaign=story-newest#newest)\n\n\u200b',
+      '## About newest\nWhat it does.\n\n[How it works](https://praetorium.gg/docs/start-a-list?utm_source=discord&utm_medium=community&utm_campaign=story-newest#newest)\n\n\u200b',
     allowed_mentions: { parse: [] },
     flags: 4,
     attachments: [{ id: 0, filename: 'newest.png', description: 'What it looks like' }],

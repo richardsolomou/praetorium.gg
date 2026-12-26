@@ -9,6 +9,7 @@ import { useDateFormatting } from '../../dates'
 import { useOpenHashTarget } from '../../hashTarget'
 import { releaseNotesQuery } from '../../queries'
 import { OUTLINE_TAG } from '../../components/rosterSetup'
+import { areaHue } from './areaHue'
 import { UpdatesNavigation } from './UpdatesNavigation'
 import { DisclosureChevron } from '../../components/DisclosureChevron'
 
@@ -48,17 +49,6 @@ const AREAS = Object.keys(RELEASE_AREAS) as ReleaseArea[]
 const areaLabel = (area: ReleaseArea | null) => (area ? RELEASE_AREAS[area] : 'Other')
 const areaIcon = (area: ReleaseArea | null, className: string) =>
   createElement(area ? AREA_ICONS[area] : CircleHelp, { className, 'aria-hidden': true })
-/** Whole class names, so Tailwind emits the tokens. */
-const AREA_HUES: Record<ReleaseArea, string> = {
-  rosters: '[--area:var(--color-area-rosters)]',
-  simulator: '[--area:var(--color-area-simulator)]',
-  battles: '[--area:var(--color-area-battles)]',
-  events: '[--area:var(--color-area-events)]',
-  reference: '[--area:var(--color-area-reference)]',
-  assistant: '[--area:var(--color-area-assistant)]',
-  app: '[--area:var(--color-area-app)]',
-}
-const areaHue = (area: ReleaseArea | null) => AREA_HUES[area ?? 'app']
 
 /** No picked areas means every area. */
 function narrow(notes: readonly ReleaseNote[], picked: readonly ReleaseArea[], featuresOnly: boolean) {
