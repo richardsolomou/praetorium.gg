@@ -11,7 +11,11 @@ appId: gg.praetorium
 - takeScreenshot: native-edit-after-cold-reopen
 - tapOn: Battles
 - tapOn: '(?is).*\bOpponent\b.*'
-- assertVisible: '(?i)Edited native army offline.*'
+- scrollUntilVisible:
+    element:
+      text: 'Done: Your army.*Edited native army offline.*'
+    direction: DOWN
+    timeout: 20000
 - takeScreenshot: native-battle-after-cold-reopen
 - tapOn: More
 - tapOn:
