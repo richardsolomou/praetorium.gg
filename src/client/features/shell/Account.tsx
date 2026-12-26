@@ -26,7 +26,7 @@ import { meQuery } from '../../queries'
 import { PlayerAvatar } from '../../components/PlayerAvatar'
 import { errorMessage } from '../../queryClient'
 import { OPEN_SYNC_EVENT } from '../../offline/SyncStatus'
-import { useUnseenRelease } from './seenRelease'
+import { useUnseenStory } from './seenStories'
 import { DropdownMenuItem, MenuSection } from '../../components/Menu'
 import { nameColour } from '../../playerName'
 
@@ -76,7 +76,7 @@ function AccountMenuItems() {
   const path = useLocation({ select: (location) => location.pathname })
   const href = useLocation({ select: (location) => location.href })
   const { me, signOut } = useAccountControls()
-  const unseenRelease = useUnseenRelease()
+  const unseenStory = useUnseenStory()
   const help = (
     <MenuSection label="Praetorium">
       <DropdownMenuItem render={<Link to="/docs" />}>
@@ -85,7 +85,7 @@ function AccountMenuItems() {
       <DropdownMenuItem render={<Link to="/whats-new" />}>
         <Sparkles />
         <span>What's new</span>
-        {unseenRelease ? <span className="chip ml-auto border-parchment/30 text-parchment">New</span> : null}
+        {unseenStory ? <span className="chip ml-auto border-parchment/30 text-parchment">New</span> : null}
       </DropdownMenuItem>
     </MenuSection>
   )

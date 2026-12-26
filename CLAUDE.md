@@ -30,6 +30,7 @@ The application is built from RAS recipes. `ras-recipes.json` records each recip
 - Say group, league, hidden-list game, tournament and sealed event as `groups-and-tournaments` defines them; `scripts/checkVocabulary.ts` fails CI on the old words outside stored names.
 - Open PRs as drafts and mark one ready when the work is done ([CONTRIBUTING.md](CONTRIBUTING.md#pull-requests-and-releases)). CI runs the tests and checks: don't run test suites, `pnpm check`, lint, type or build checks locally. Dev servers are fine.
 - A change players can notice needs a changeset: one plain sentence per fix ([CONTRIBUTING.md](CONTRIBUTING.md#pull-requests-and-releases)).
+- A pull request that ships a big feature adds its What's new story and screenshot; most pull requests don't have one ([CONTRIBUTING.md](CONTRIBUTING.md#pull-requests-and-releases)).
 - No outreach, acquisition, personal, or private analytics material in the repo. Docs cover the hosted service and local contribution only.
 
 ## Writing things down
