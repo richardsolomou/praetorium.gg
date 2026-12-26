@@ -1,50 +1,35 @@
-The bar along the bottom updates as you change anything. **Shooting + melee** shows the **chance to destroy** the defender, the **avg. damage** and the **avg. models lost**.
+The bar at the bottom updates with every change:
 
-A higher average doesn't always mean a better chance to wipe the unit. Only the destruction chance tells you that.
+- **Chance to destroy:** how often the whole unit dies. Use this to judge a kill.
+- **Avg. damage:** compares attackers, even when both would kill the target.
+- **Avg. models lost:** how many models usually fall.
 
-**Avg. damage** doesn't stop at the target's total wounds, so you can compare attackers that would all usually destroy it. Damage past a model's last wound is still lost, because it doesn't carry over to the next model. **Breakdown** has the wounds the target actually loses. On a target with mixed profiles you'll see **avg. wounds lost** in the bar instead.
-
-If the attacker would usually destroy the whole target, you may see **uncapped kills** instead of models lost. That's the average models destroyed if the target had enough models to absorb every attack.
-
-Under **avg. damage** and **avg. models lost**, two more figures weigh the result against points. Hover or tap either for what it counts.
-
-- **Per 100 pts** is the wounds the target loses on average for every 100 points attacking, attached units included. It counts wounds actually lost, so it stops at the target's total.
-- **Pts lost** is the points of the enemy models destroyed on average. Each unit's points, enhancements included, are shared equally between its models at the size it was fielded, so a wounded model still standing removes nothing.
-
-If a unit on either side has no points, the figure that needs them is left out.
-
-With a **Command Re-roll** chosen, the bar also shows how much it changes each figure compared with not using it.
-
-Some units fight back once destroyed: a model stays to make its attacks, or its destroyer suffers mortal wounds. For these the bar shows **Fights back if destroyed in melee**, with what the attackers lose on average to each rule. A Stratagem that lets destroyed models fight counts once you turn it on for the defender, on the roll it gives that unit. Its line shows even when the attackers lose next to nothing, and says why when the answer can't be worked out, such as models that carry different weapons. The average counts every fight, so one where no such model falls counts as 0. It is for melee alone and assumes the destroyed models haven't fought yet. With several attackers it's left out.
+Tap **per 100 pts** or **pts lost** to see what each one counts.
 
 ## Compare phases
 
-Open **Breakdown**. **Shooting** and **Melee** each start from the defender's current health, as if that phase happened alone. **Combined** carries the survivors of shooting into the melee. If shooting destroys the bodyguards of an attached unit, the defences they gave their leader stop in melee.
-
-Hover or tap a wounds or models figure to see the chance of at least each number.
+Open **Breakdown** to see **Shooting** and **Melee** each on their own. **Combined** sends the survivors of shooting into melee.
 
 ![The results bar with Breakdown open, showing Shooting, Melee and Combined rows.](screenshot:compare-loadouts-breakdown 'Combined carries shooting survivors into melee')
 
+Tap a figure to see the chance of doing at least that much.
+
 ## See where each weapon's attacks stop
 
-Further down **Breakdown**, **Shooting by weapon** and **Melee by weapon** follow each weapon through its phase on its own, as averages. Each step stands as high as the attacks still going, so the biggest drop is the roll that stops most of them:
+Further down **Breakdown**, each weapon has a row that shrinks at every roll. The biggest drop is the roll that stops most of its attacks.
 
-- **Attacks** it makes while the target still stands. A weapon makes none once the weapons before it have destroyed the target.
-- **Hits**, with extra hits from Sustained Hits.
-- **Wounds**, with hits that wound automatically from Lethal Hits.
-- **Unsaved**: wounds no save stopped, with those from Devastating Wounds that allow none.
-- **Damage**: the wounds the target loses. Damage past a model's last wound, or left over once the target is destroyed, isn't counted, and neither is what Feel No Pain stops.
-
-Each weapon's damage adds up to the **Wounds** figure of that phase. Mortal wounds from abilities have a line of their own, since no weapon inflicts them.
+![Each shooting weapon followed from attacks to hits, wounds, unsaved wounds and damage.](screenshot:compare-loadouts-weapons 'Attacks still going after each roll')
 
 ## Compare several attackers
 
-With more than one attacker, the bar shows what they do together. **Breakdown** starts with **Damage by attacker**: the wounds and models each unit takes, and its share of the damage as a bar. A unit attacking later meets a weaker target, so its share depends on the order. The phases and weapons below that are the first unit's on its own.
+With more than one attacker, **Breakdown** starts with each unit's share of the damage. Order matters: later units meet a weaker target.
+
+## Units that fight back
+
+Some units strike back when destroyed. **Fights back if destroyed in melee** shows what your attackers lose to it on average.
 
 ## Recent simulations and sharing
 
-To share a simulation, copy the simulator's address. The link carries the units, loadouts and settings.
+Copy the page's address to share a simulation.
 
-A side taken from a roster needs whoever opens the link to be able to see that roster. If it's been deleted or the unit removed, that side opens empty with a notice.
-
-When you're signed in, **Recent simulations** keeps your latest settings for six pairings on your account, wherever you ran them. Opening one recalculates with current rules and roster contents. A pairing from a battle reopens its units at full strength, and one from a roster you haven't saved reopens them without the roster.
+Signed in, **Recent simulations** keeps your last six matchups.

@@ -5,6 +5,7 @@
 ## Voice and copy
 
 - Copy names the player's task and outcome, never implementation terms. Player docs describe how Praetorium works and where its checks stop, not play advice.
+- Player docs are for a player mid-task on a phone. A section opens with what they get, then the steps, and stays under about 80 words, with a picture where one replaces a sentence. Leave out what the screen already says, exceptions few players meet and how things work inside. When a change needs a new sentence, cut one, and add no sentence for a change the screen explains itself.
 - Marketing keeps licensing and attribution and makes no unsupported competitor comparisons.
 - Wherever both AI assistants appear, ChatGPT comes before Claude, in copy, buttons and lists, since more players recognise it.
 
@@ -48,4 +49,4 @@
 - The download is published in parts (`src/contracts/offlineReference.ts`) and stored compressed as published. A page decodes only the parts it reads and keeps a few, never every faction or rules version; battles read the rules part, never catalogues. The build fails on a part above its size limit, since a device refuses to decode one, so raising a limit strands every release already on devices. A query too big for one part is split into numbered slices a page joins (`isSlicedQuery`), and a release from before the split asks the service for it instead. A rules version with no BSData tree travels as VS Data alone, in format version 2: a release from before refuses it and asks the service for its lists, as it would build no Detachments for a book the rules version names as its own.
 - Unsynced work is partitioned by owner; sign-out asks to sync, export, or discard it.
 
-Regenerate docs screenshots with `DOCS_SCREENSHOTS=1` and `e2e/docs-screenshots.*.spec.ts` after changing the screens a doc shows. What's new pictures come from `scripts/captureStories.ts` and keep showing the feature as it shipped.
+Retake a docs picture with `scripts/captureDocs.ts` against `just dev` where it has the frame, at phone width so its words can be read there, and the others with `DOCS_SCREENSHOTS=1` and `e2e/docs-screenshots.*.spec.ts` after changing the screens a doc shows. What's new pictures come from `scripts/captureStories.ts` and keep showing the feature as it shipped.

@@ -13,8 +13,6 @@ test('account and app screenshots', async ({ page, request }) => {
   await expect(setUp).toBeEnabled()
   // The sticky site header would cover a section scrolled only just into view.
   await twoFactor.evaluate((element) => element.scrollIntoView({ block: 'center' }))
-  await capture('account-two-factor', twoFactor, setUp)
-
   await setUp.click()
   const setup = page.getByRole('dialog', { name: 'Set up two-factor authentication' })
   await setup.getByLabel('Confirm your password').fill(password)
@@ -37,21 +35,6 @@ test('sign-in screenshot', async ({ page }) => {
     .filter({ has: page.getByRole('button', { name: 'I need an account' }) })
     .last()
   await capture('sign-in-page', form, page.getByRole('button', { name: 'I need an account' }), { padded: true })
-})
-
-test('calendar screenshot', async ({ page }) => {
-  await signUp(page, 'Docs player')
-  await page.goto('/profile')
-  const calendar = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Calendar', exact: true }) })
-  await calendar.evaluate((element) => element.scrollIntoView({ block: 'center' }))
-  await calendar.getByRole('button', { name: 'Get calendar link' }).click()
-  const copy = calendar.getByRole('button', { name: 'Copy link' })
-  await expect(copy).toBeVisible()
-  // The test server's own address would read as the link to copy.
-  await calendar.getByLabel('Calendar link').evaluate((input) => {
-    ;(input as HTMLInputElement).value = (input as HTMLInputElement).value.replace(/^https?:\/\/[^/]+/, 'https://praetorium.gg')
-  })
-  await capture('calendar-link', calendar, copy, { padded: true })
 })
 
 test('notifications screenshots', async ({ browser }) => {

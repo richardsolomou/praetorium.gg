@@ -24,8 +24,6 @@ test('track a battle', async ({ page }) => {
   await newBattle(page)
   await expect(sideCard(page, 1).getByRole('button', { name: 'Share a link' })).toBeVisible()
   // The page below the app's own frame, down to where the list ends.
-  await capture('track-a-battle-new-battle', page.locator('[data-battle-tracker]'))
-
   // Started before either army is in, then both go in: the battle offers to deal the mission cards.
   await beginBattle(page)
   await attachRoster(page, roster, { side: 0 })
