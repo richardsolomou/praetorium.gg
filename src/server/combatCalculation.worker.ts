@@ -3,9 +3,18 @@ import { optimizeLoadout } from '../core/combatLoadouts'
 import { remember } from '../core/collections'
 import { resolveCombatRequest, type CombatAnswer, type CombatRequest } from '../core/combatMatchup'
 import { rosterPairing } from '../core/rosterPairing'
-import type { OptimizeLoadoutMessage, RosterTableMessage, RosterTableReply } from './combatCalculationPool'
+import { settledMatchup } from '../core/settledMatchup'
+import type {
+  OptimizeLoadoutMessage,
+  RosterTableMessage,
+  RosterTableReply,
+  SettleMatchupMessage,
+  SettleMatchupReply,
+} from './combatCalculationPool'
 
-parentPort!.on('message', async (message: CombatRequest | OptimizeLoadoutMessage | RosterTableMessage) => {
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
+parentPort!.on('message', async (message: CombatRequest | OptimizeLoadoutMessage | RosterTableMessage | SettleMatchupMessage) => {
   if (!('kind' in message)) return parentPort!.postMessage(resolveCombatRequest(message))
   if (message.kind === 'roster-table') {
     const { attackers, defenders, adjustments, cells } = message
@@ -18,9 +27,16 @@ parentPort!.on('message', async (message: CombatRequest | OptimizeLoadoutMessage
     }
     return
   }
+  if (message.kind === 'settle-matchup') {
+    const reply: SettleMatchupReply = await settledMatchup(message.matchup).then(
+      (settled) => ({ settled }),
+      (error: unknown) => ({ error: messageOf(error) }),
+    )
+    return parentPort!.postMessage(reply)
+  }
   try {
     parentPort!.postMessage({ optimized: optimizeLoadout(message.space, message.scoring, message.mode, message.maxWork) })
   } catch (error) {
-    parentPort!.postMessage({ error: error instanceof Error ? error.message : String(error) })
+    parentPort!.postMessage({ error: messageOf(error) })
   }
 })

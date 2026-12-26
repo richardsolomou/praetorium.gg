@@ -12,6 +12,7 @@ it('imports only modules whose state the plugin bundle may hold', async () => {
     'src/server/combatCalculationPool.ts',
     'src/server/replaceFile.ts',
     'src/server/warmPlugin.ts',
+    'src/server/workerPool.ts',
     'src/shared/boundedCache.ts',
     'src/shared/combatAnswerCache.ts',
   ])
