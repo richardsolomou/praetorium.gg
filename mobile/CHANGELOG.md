@@ -1,5 +1,11 @@
 # @praetorium/mobile
 
+## 1.6.4
+
+### Patch Changes
+
+- 5984f38: Choosing Take Photo for a feedback screenshot, profile picture or collection photo on iPhone and iPad no longer closes the app.
+
 ## 1.6.3
 
 ### Patch Changes
