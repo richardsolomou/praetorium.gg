@@ -263,15 +263,19 @@ export async function openRosterShare(page: Page) {
   return dialog
 }
 
+/** The units the Plan reserves dialog shows with a start, by the name its menu gives that start. */
+export const startGroup = (dialog: Locator, start: string) =>
+  dialog.getByRole('region', { name: start.replace(/^Embarked in /, 'In '), exact: true })
+
 /** Plans where a unit starts, by the names the Plan reserves dialog gives both, and leaves the dialog open. */
 export async function planStart(page: Page, unit: string, start: string) {
   const dialog = page.getByRole('dialog', { name: 'Plan reserves', exact: true })
   if (!(await dialog.isVisible())) await chooseRosterAction(page, 'Plan reserves')
-  const choice = dialog.getByRole('combobox', { name: `Where ${unit} starts`, exact: true })
-  const option = page.getByRole('option', { name: start, exact: true })
-  await retryUntilVisible(option, () => choice.click())
-  await waitForRosterSave(page, () => option.click(), 'startingPlans')
-  await expect(choice).toContainText(start)
+  const move = { name: `Move ${unit}`, exact: true }
+  const choice = page.getByRole('menuitemradio', { name: start, exact: true })
+  await retryUntilVisible(choice, () => dialog.getByRole('button', move).click())
+  await waitForRosterSave(page, () => choice.click(), 'startingPlans')
+  await expect(startGroup(dialog, start).getByRole('button', move)).toBeFocused()
   return dialog
 }
 

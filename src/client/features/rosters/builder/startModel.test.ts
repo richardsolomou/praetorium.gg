@@ -77,6 +77,24 @@ describe('where each unit may start', () => {
     expect(offered('Predator', [{}, {}, { startsIn: 'deep-strike' }], 100)).toContain('Strategic reserves (over the 100 pt reserve limit)')
   })
 
+  it('groups the units by start, transports first and the battlefield last, with each group’s points and a transport’s load', () => {
+    const grouped = (choices?: Partial<RosterPick>[]) =>
+      startRows(list(choices)).groups.map(({ label, points, load, rows: starting }) => [
+        label,
+        points,
+        load && [load.label, load.used, load.capacity],
+        starting.map(({ unit: name, joined, models, points: cost }) => [name, joined, models, cost]),
+      ])
+    const plan = [...LED_SQUAD_ABOARD, { startsIn: 'deep-strike' as const }, {}, { startsIn: 'strategic-reserves' as const }]
+    expect(grouped(plan)).toEqual([
+      ['In Rhino', 160, ['6/10 models', 6, 10], [['Intercessors', 'with Captain', 5, 160]]],
+      ['Deep strike', 170, null, [['Terminators', null, 5, 170]]],
+      ['Strategic reserves', 80, null, [['Predator', null, 1, 80]]],
+      ['Battlefield', 80, null, [['Rhino', null, 1, 80]]],
+    ])
+    expect(grouped().map(([label]) => label)).toEqual(['Battlefield'])
+  })
+
   it('counts units riding in a reserved transport among the reserve points', () => {
     const plan = [{ embarkedIn: 3 }, { attachedTo: 0 }, { startsIn: 'deep-strike' as const }, { startsIn: 'strategic-reserves' as const }]
     expect(startRows(list(plan), 200).reservePoints).toBe(80 + 80 + 170 + 80)

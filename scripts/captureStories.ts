@@ -49,13 +49,15 @@ const STORY_FRAMES: Record<string, (page: Page, origin: string) => Promise<Locat
       ['Terminator Squad', 'Deep strike'],
       ['Redemptor Dreadnought', 'Strategic reserves'],
     ]) {
-      const choice = dialog.getByRole('combobox', { name: `Where ${unit} starts`, exact: true })
-      await choice.click()
-      await page.getByRole('option', { name: start, exact: true }).click()
-      await expect(choice).toContainText(start!)
+      const move = { name: `Move ${unit}`, exact: true }
+      await dialog.getByRole('button', move).click()
+      await page.getByRole('menuitemradio', { name: start, exact: true }).click()
+      await expect(
+        dialog.getByRole('region', { name: start!.replace('Embarked in', 'In'), exact: true }).getByRole('button', move),
+      ).toBeFocused()
     }
     // It fills a phone's screen, so one as tall as its choices leaves no gap under them.
-    await page.setViewportSize({ width: 520, height: 560 })
+    await page.setViewportSize({ width: 520, height: 612 })
     return dialog
   },
   'combat-patrol': async (page, origin) => {
@@ -215,7 +217,10 @@ async function captureStories(origin: string, slugs: readonly string[]) {
           reducedMotion: 'reduce',
         })
         const element = await frame(page, origin)
-        await element.evaluate((node) => ((node as HTMLElement).style.padding = '12px'))
+        await element.evaluate((node) => {
+          // A dialog brings its own, and its bands run to its edges.
+          if (node.getAttribute('role') !== 'dialog') (node as HTMLElement).style.padding = '12px'
+        })
         // Lets fonts, icons and a calculation in progress settle.
         await page.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => undefined)
         await element.screenshot({ path: `${DIRECTORY}/${slug}.png`, animations: 'disabled', caret: 'hide' })

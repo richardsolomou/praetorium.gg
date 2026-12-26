@@ -1,6 +1,7 @@
 import { expect, type Page, test } from './test'
 import {
   addUnit,
+  chooseRosterAction,
   desktopContext,
   openSetup,
   PHONE,
@@ -8,6 +9,7 @@ import {
   practiceBattle,
   seededRoster,
   signUp,
+  startGroup,
   uniqueName,
   waitForRosterSave,
 } from './account'
@@ -92,7 +94,7 @@ test('custom names distinguish planned squads and attached units on a phone', as
   )
   const alpha = `Alpha · ${SQUAD} #1 with Commander · Captain`
   const dialog = await planStart(page, alpha, 'Embarked in Ironclad · Rhino')
-  await expect(dialog.getByRole('combobox', { name: `Where Bravo · ${SQUAD} #2 starts`, exact: true })).toContainText('Battlefield')
+  await expect(startGroup(dialog, 'Battlefield').getByRole('button', { name: `Move Bravo · ${SQUAD} #2`, exact: true })).toBeVisible()
   await expectNoHorizontalOverflow(dialog)
   await shot(dialog, 'roster-plan-reserves-phone.png')
   await closeDialog(page)
@@ -128,6 +130,7 @@ test('a roster’s plan stays its owner’s, places nobody by itself, and is use
   await shot(squad, 'roster-embark-card.png')
   await shot(rhino, 'roster-embark-transport.png')
   const dialog = await planStart(page, 'Terminator Squad', 'Deep strike')
+  await expect(startGroup(dialog, 'Embarked in Rhino')).toContainText('5/12 models')
   await shot(dialog, 'roster-plan-reserves.png')
   const shown = dialog.getByRole('switch', { name: 'Show to others', exact: true })
   await expect(shown).not.toBeChecked()
@@ -267,4 +270,16 @@ test('embarks wait while a squad’s new size is priced, and unbroken custom nam
   await expectNoHorizontalOverflow(squad)
   await expectNoHorizontalOverflow(rhino)
   await shot(rhino, 'roster-embark-long-name.png')
+  // The Rhino has no room for the bigger squad, so its card opens the menu that says so.
+  await page.getByRole('button', { name: 'Embark in transport: Hellblaster Squad', exact: true }).click()
+  await expect(page.getByRole('menu')).toContainText('This transport can carry at most 12 models.')
+  await expectNoHorizontalOverflow(page.getByRole('menu'))
+  await page.keyboard.press('Escape')
+  await chooseRosterAction(page, 'Plan reserves')
+  const dialog = page.getByRole('dialog', { name: 'Plan reserves', exact: true })
+  await dialog.getByRole('button', { name: 'Move Hellblaster Squad', exact: true }).click()
+  await expect(page.getByRole('menuitemradio', { name: /^Embarked in W+ · Rhino$/ })).toBeDisabled()
+  await expectNoHorizontalOverflow(page.getByRole('menu'))
+  await page.keyboard.press('Escape')
+  await expectNoHorizontalOverflow(dialog)
 })

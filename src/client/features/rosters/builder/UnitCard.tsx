@@ -184,7 +184,6 @@ export function UnitCard({
   const looseRoleActions = roles.filter((row) => editable && row.action && !onDetach)
   const attaches = canJoin.length > 0 || canHost.length > 0
   const aboard = editable && onDisembark !== undefined
-  const models = unit.modelCount !== undefined && unit.modelCount > 1 ? unit.modelCount : null
 
   // One target over the whole row, under everything on it, so the lines about an enhancement or a joined unit open it
   // too, while buttons that do something else take their clicks back.
@@ -209,14 +208,7 @@ export function UnitCard({
               </span>
             ))}
             <span className={fallen ? 'line-through opacity-75' : undefined}>{nickname ?? unit.name}</span>
-            {models === null ? null : (
-              <span className="ml-1.5 font-medium text-faint">
-                <span aria-hidden>×</span>
-                <span className="sr-only">, </span>
-                {models}
-                <span className="sr-only"> models</span>
-              </span>
-            )}
+            <ModelCount models={unit.modelCount} />
             {custom ? <CustomTag className="ml-1.5 align-[0.1em]" /> : null}
             {alertCount ? <UnitAlertMarker count={alertCount} unitName={unit.name} /> : null}
           </span>
@@ -348,6 +340,18 @@ export function UnitCard({
       {card}
     </UnitContextMenu>
   )
+}
+
+/** How many models a unit has, after its name; a single model says nothing. */
+export function ModelCount({ models }: { models?: number }) {
+  return models !== undefined && models > 1 ? (
+    <span className="ml-1.5 font-medium text-faint">
+      <span aria-hidden>×</span>
+      <span className="sr-only">, </span>
+      {models}
+      <span className="sr-only"> models</span>
+    </span>
+  ) : null
 }
 
 const noop = () => undefined
@@ -510,7 +514,7 @@ function EmbarkMenu({
           className="items-start data-disabled:opacity-100"
           onClick={() => onEmbark(choice)}
         >
-          <span className="min-w-0 flex-1">
+          <span className="min-w-0 flex-1 wrap-anywhere">
             <span className={choice.reason ? 'block text-faint' : 'block'}>{name}</span>
             {detail ? <span className="readout mt-0.5 block text-2xs text-dim">{detail}</span> : null}
             {choice.reason ? (
@@ -565,7 +569,7 @@ export function AttachMenu({
               onClick={() => onChoose(choice)}
             >
               <Plus className={`mt-0.5 ${choice.reason ? 'text-faint' : 'text-info'}`} aria-hidden />
-              <span className="min-w-0 flex-1">
+              <span className="min-w-0 flex-1 wrap-anywhere">
                 <span className={choice.reason ? 'block text-faint' : 'block'}>{choice.name}</span>
                 {choice.reason ? (
                   <span id={`${id}-${choice.entryId}`} className="mt-0.5 block text-2xs text-discarded">

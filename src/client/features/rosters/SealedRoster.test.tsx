@@ -111,7 +111,8 @@ async function until(done: () => unknown, what: string) {
 const all = (selector: string) => [...document.body.querySelectorAll<HTMLElement>(selector)]
 const press = (element: HTMLElement | undefined) => act(async () => element!.click())
 const starts = () => all('[data-unit-start]').map((tag) => tag.textContent)
-const start = (name: string) => all('[role="combobox"]').find((each) => each.getAttribute('aria-label') === `Where ${name} starts`)
+const start = (name: string) => all('button').find((each) => each.getAttribute('aria-label') === `Move ${name}`)
+const startsIn = (name: string) => start(name)?.closest('section')?.getAttribute('aria-label')
 const CLOSED = 'this list’s plan can’t change any more, as you have no battles left to play with it'
 const CLOSED_TOLD = 'This list’s plan can’t change any more, as you have no battles left to play with it.'
 const told = () => all('[data-sonner-toast]').map((toasted) => toasted.textContent)
@@ -131,7 +132,7 @@ async function openPlan() {
 async function chooseDeepStrike() {
   await openPlan()
   await press(start('Terminator Squad'))
-  const option = () => all('[role="option"]').find((each) => each.textContent?.startsWith('Deep strike'))
+  const option = () => all('[role="menuitemradio"]').find((each) => each.textContent?.startsWith('Deep strike'))
   await until(option, 'offered deep strike')
   await press(option())
 }
@@ -148,11 +149,17 @@ it('sends the whole plan with one start changed, and shows the list as the servi
     data: { token: 'tournament', eventToken: 'event', plan: changed },
   })
   await until(() => starts().length === 2, 'showed the changed plan')
-  expect(start('Terminator Squad')!.textContent).toContain('Deep strike')
+  await until(() => startsIn('Terminator Squad') === 'Deep strike', 'moved the unit under its new start')
+  // Its row is drawn anew there, once the service has answered, and takes the keyboard along.
+  await until(() => document.activeElement === start('Terminator Squad'), 'kept the focus on the unit')
+  expect(all('[role="dialog"] output').map((each) => each.textContent)).toEqual(['Terminator Squad: Deep strike'])
   // Only the service knows a battle started meanwhile.
   expect(document.body.textContent).toContain('Battles already started keep the plan they started with.')
   // A recorded session shows neither the plan nor its choices.
-  for (const planned of [...all('[data-unit-start]'), ...all('[role="combobox"]')]) expect(planned.closest('.ph-no-capture')).not.toBeNull()
+  await press(start('Terminator Squad'))
+  await until(() => all('[role="menuitemradio"]').length, 'opened the choices')
+  const kept = ['[data-unit-start]', '[data-start-group]', '[role="dialog"] output', '[role="menuitemradio"]'].flatMap(all)
+  for (const planned of kept) expect(planned.closest('.ph-no-capture')).not.toBeNull()
 })
 
 it('never writes the plan into the list another account has open by the time the save is answered', async () => {
