@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-quer
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router'
 import { act, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { toast } from 'sonner'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { Toaster } from '@/components/ui/sonner'
 import type { Roster, SubmittedUnit } from '../../../core/battle'
@@ -76,6 +77,8 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root?.unmount())
   root = undefined
+  // Kept by its module, which the test files after this one share.
+  toast.dismiss()
   keepRosterLayout('cards')
   document.body.replaceChildren()
 })
@@ -167,8 +170,7 @@ it('says why a change was refused once the plan has closed, and no longer offers
   service.openSealedEventRoster.mockResolvedValue(sealed)
   await chooseDeepStrike()
   await until(() => !start('Terminator Squad'), 'closed the plan')
-  await until(() => all('[data-sonner-toast]').length, 'said why')
-  expect(all('[data-sonner-toast]')[0]!.textContent?.toLowerCase()).toContain(refusal)
+  await until(() => all('[data-sonner-toast]').some((told) => told.textContent?.includes(refusal)), 'said why')
   // The plan it was sealed with stands.
   expect(starts()).toEqual(['Embarked inRhino'])
   await openMenu()
