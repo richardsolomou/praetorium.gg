@@ -10,4 +10,8 @@ describe('mobile application configuration', () => {
   it('registers the scheme the sign-in callback returns on', () => {
     expect(`${appConfig.expo.scheme}:`).toBe(new URL(NATIVE_AUTH_CALLBACK_URL).protocol)
   })
+
+  it('tells iOS why the web pages open the camera, without which it kills the app', () => {
+    expect(appConfig.expo.ios.infoPlist).toHaveProperty('NSCameraUsageDescription', expect.stringMatching(/\S/))
+  })
 })
