@@ -137,17 +137,12 @@ it('stops the public proxy and exits unsuccessfully when the application crashes
   expect((await exited)[0]).toBe(1)
 })
 
-it('serves a stored catalogue object from local object storage', async () => {
+it('serves a stored catalogue object from local object storage, and lets the application serve a path with none', async () => {
   const { waitFor, origin, objects } = await fixture()
   await objects.put('catalogue/current.json', new TextEncoder().encode('{}'))
   await waitFor('Node server ready')
-  const response = await fetch(`${origin}/catalogue/current.json`)
-  expect(response.headers.get('x-praetorium-object-source')).toBe('local')
-})
-
-it('lets the application serve a catalogue path with no stored object', async () => {
-  const { waitFor, origin } = await fixture()
-  await waitFor('Node server ready')
-  const response = await fetch(`${origin}/catalogue/retired-ids.json?import`)
-  expect(await response.text()).toBe('health')
+  const stored = await fetch(`${origin}/catalogue/current.json`)
+  expect(stored.headers.get('x-praetorium-object-source')).toBe('local')
+  const missing = await fetch(`${origin}/catalogue/retired-ids.json?import`)
+  expect(await missing.text()).toBe('health')
 })

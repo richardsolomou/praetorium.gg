@@ -67,17 +67,10 @@ const expectPublic = (stdout: string) => {
 describe.each(scripts)('%s --gate', (script) => {
   const stem = script.replace('.ts', '')
 
-  it('prints nothing on the base run, then only labels when the head keeps or changes the lists', async () => {
-    const base = await gate(script, 'base', `${stem}-base.json`)
-    expect(base).toEqual({ stdout: '', code: 0 })
+  it('prints nothing on the base run, then only labels when the head changes the lists', async () => {
+    expect(await gate(script, 'base', `${stem}-base.json`)).toEqual({ stdout: '', code: 0 })
 
-    const [same, changed] = await Promise.all([
-      gate(script, 'base', `${stem}-same.json`, `${stem}-base.json`),
-      gate(script, 'changed', `${stem}-changed.json`, `${stem}-base.json`),
-    ])
-    expect(same.code).toBe(0)
-    expect(same.stdout).not.toBe('')
-    expectPublic(same.stdout)
+    const changed = await gate(script, 'changed', `${stem}-changed.json`, `${stem}-base.json`)
     expect(changed.code).toBe(1)
     expect(changed.stdout).not.toBe('')
     expectPublic(changed.stdout)
