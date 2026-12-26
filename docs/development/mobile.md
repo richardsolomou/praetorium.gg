@@ -8,6 +8,7 @@
 - Shared modules must run in Hermes; Node or browser support proves nothing.
 - EAS links Expo modules precompiled against their own release's `expo-modules-core`, so move every `expo-*` package with `expo` to the versions that release bundles; a newer module crashes at launch. iOS delivery runs `scripts/checkExpoPrecompiledLinks.sh` before building.
 - Web features check the specific capability in `src/client/nativeBridge.ts`, not `bridgeVersion`, and keep older installed shells usable.
+- iOS kills the app when a page opens the camera, microphone or another protected feature that `infoPlist` in `mobile/app.json` gives no usage description for. Every image file input offers Take Photo, so it needs `NSCameraUsageDescription`. Simulators have no camera and never show this.
 - Do not add native battle state or a separate fetch path; refetch through the web handlers.
 - On resume the shell sends `NATIVE_EVENTS.appResume` and a `visibilitychange`, never a made-up `offline` or `online`: the realtime client in `src/client/realtime.ts` reconnects on the first, on the second the queries no live signal covers and the player's own lists and battles refetch while the rest wait for the reconnect's replay (`rereadOnReturn`), and network events stay the browser's own.
 - The shell leaves zoom to the page. `src/styles.css` allows pinch zoom but not double-tap zoom in the shell, and keeps touch fields at 16px so iOS never zooms into one.

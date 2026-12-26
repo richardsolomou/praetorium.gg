@@ -16,6 +16,7 @@
         "NSAppTransportSecurity": {
           "NSAllowsLocalNetworking": true
         },
+        "NSCameraUsageDescription": "Praetorium uses the camera when you take a photo for your profile picture, your collection or a feedback report.",
         "NSSupportsLiveActivities": true
       },
       "config": {
