@@ -285,6 +285,27 @@ it.each([
   expect(toolCall?.properties).toMatchObject({ $mcp_is_error: true, $mcp_error_type: type })
 })
 
+// A roster object whose third pick names its unit `unitId`: a call refused for that alone must say where to look.
+const misnamedPick = {
+  name: 'Army',
+  catalogueId: 'cat',
+  detachmentIds: [],
+  disposition: null,
+  limit: 2000,
+  prep: null,
+  picks: [{ entryId: 'unit' }, { entryId: 'unit' }, { unitId: 'unit' }],
+}
+it.each([
+  ['check_roster', { roster: misnamedPick }, 'roster'],
+  ['compare_rosters', { attacker: 'collectors-roster', defender: misnamedPick }, 'defender'],
+])('names the wrong field inside a roster %s refuses', async (tool, args, side) => {
+  const response = await handleReferenceMcp(toolRequest(tool, args))
+  const { result } = (await response.json()) as { result: { isError: boolean; content: { text: string }[] } }
+  expect(result.isError).toBe(true)
+  expect(result.content[0]!.text).toContain(`${side}.picks.2.entryId`)
+  expect(result.content[0]!.text).toContain('"unitId"')
+})
+
 it('records no tool call for a tool the server does not register', async () => {
   const { toolCall } = await capturedAnswering(toolRequest('__mcpcheckup_probe_nonexistent_tool__'))
   expect(toolCall).toBeUndefined()
