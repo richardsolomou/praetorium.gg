@@ -153,7 +153,11 @@ function StartSection({ group, busy, onMove }: { group: StartGroup; busy: boolea
 
 function StartItem({ row, busy, onMove }: { row: StartRow; busy: boolean; onMove: OnMove }) {
   return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 bleed-px-0 py-2" data-start-unit={row.name} data-start-key={row.unitKey}>
+    <li // A group's first row comes into view with its heading.
+      className="flex flex-wrap items-center gap-x-3 gap-y-1 bleed-px-0 py-2 first:scroll-mt-14"
+      data-start-unit={row.name}
+      data-start-key={row.unitKey}
+    >
       <span className="min-w-0 flex-1 basis-40 wrap-anywhere">
         <span className="block text-[1.0625rem] leading-snug font-semibold text-bone">
           {row.unit}
@@ -229,7 +233,7 @@ function ReservePoints({ points, limit }: { points: number; limit?: number }) {
       {limit === undefined ? null : (
         <span className={`readout ml-auto flex items-center gap-1 text-sm ${over ? 'text-discarded' : 'text-dim'}`}>
           {over ? <TriangleAlert className="size-3.5 shrink-0" aria-hidden /> : null}
-          {over ? `Over the limit · ${points - limit} over` : `${limit - points} left`}
+          {over ? `${points - limit} over the limit` : `${limit - points} left`}
         </span>
       )}
     </DialogFooter>
