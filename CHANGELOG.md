@@ -1,5 +1,15 @@
 # praetorium
 
+## 0.383.0 (2026-12-26)
+
+### Minor Changes
+
+- 26a4213: [rosters] Plan reserves now groups your units by where they start, with each transport's load and your reserve points.
+
+### Patch Changes
+
+- 26a4213: [rosters] Long custom names now wrap in the menus that embark and attach units.
+
 ## 0.382.0 (2026-12-26)
 
 ### Minor Changes
