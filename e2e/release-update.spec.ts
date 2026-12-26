@@ -132,7 +132,7 @@ test("what's new waits a week after the last look, then names the newest story o
   await expect(notice).toHaveCount(0)
   await lookedAt(8)
   await page.reload()
-  await expect(notice).toContainText(STORIES[0]!.title)
+  await expect(notice).toContainText(STORIES[0].title)
   await notice.getByRole('button', { name: 'Dismiss', exact: true }).click()
   await expect(notice).toHaveCount(0)
   await expect(unseen).toHaveCount(0)

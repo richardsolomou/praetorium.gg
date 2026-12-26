@@ -1,21 +1,16 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { chromium, type Locator, type Page } from '@playwright/test'
+import { chromium, expect, type Locator, type Page } from '@playwright/test'
 import { SCREENSHOT_SCALE, screenshotSizesJson } from '../src/client/features/docs/screenshotSizes'
 import { isEntryPoint } from './lib/entryPoint'
 
 const DIRECTORY = 'src/client/features/changes/screenshots'
 
 /** Presses until the page has hydrated enough to answer. */
-async function press(button: Locator, arrived: () => Promise<unknown>) {
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      await button.click({ timeout: 5_000 })
-      return await arrived()
-    } catch (error) {
-      if (attempt === 5) throw error
-    }
-  }
-}
+const press = (button: Locator, arrived: () => Promise<unknown>) =>
+  expect(async () => {
+    await button.click({ timeout: 5_000 })
+    await arrived()
+  }).toPass({ timeout: 60_000 })
 
 /** Each story's one part of a screen, by slug. Keep a step only while its screen looks as the story says. */
 const STORY_FRAMES: Record<string, (page: Page, origin: string) => Promise<Locator>> = {

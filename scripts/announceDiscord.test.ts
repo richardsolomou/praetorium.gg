@@ -11,13 +11,14 @@ const story = (slug: string) => ({ slug, title: `About ${slug}`, text: 'What it 
 const stories = [story('newest'), story('middle'), story('oldest')]
 
 function services({ liveRevision = revision, liveVersion = version, healthStatus = 200, discordStatus = 200, failReceipt = false } = {}) {
+  const live = { version: liveVersion }
   const receipts = new Map<string, string>()
   const messages: { payload: unknown; image: string }[] = []
   const request = async (input: URL | RequestInfo, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : input.toString())
     if (url.pathname === '/api/health')
       return new Response(null, { status: healthStatus, headers: { 'x-praetorium-revision': liveRevision } })
-    if (url.pathname === '/api/release') return Response.json({ version: liveVersion })
+    if (url.pathname === '/api/release') return Response.json(live)
     if (url.host === 'store.test') {
       if (init?.method === 'PUT') {
         const claimed = receipts.has(url.pathname)
@@ -43,6 +44,7 @@ function services({ liveRevision = revision, liveVersion = version, healthStatus
     throw new Error(`Unexpected request to ${url.host}${url.pathname}`)
   }
   return {
+    live,
     messages,
     options: {
       revision,
@@ -69,20 +71,22 @@ it('links the story on What’s new and describes its screenshot', () => {
   })
 })
 
-it('posts one story a release, oldest first, and then nothing', async () => {
-  const { options, messages } = services()
+it('posts one story a release, oldest first, even when a release runs again', async () => {
+  const { live, options, messages } = services()
   const counts: number[] = []
-  for (let release = 0; release < 4; release += 1) {
-    await announceDiscord(options)
+  for (const release of ['1.2.3', '1.2.3', '1.2.4', '1.2.5', '1.2.6']) {
+    live.version = release
+    await announceDiscord({ ...options, version: release })
     counts.push(messages.length)
   }
-  expect({ counts, messages }).toEqual({ counts: [1, 2, 3, 3], messages: [sent('oldest'), sent('middle'), sent('newest')] })
+  expect({ counts, messages }).toEqual({ counts: [1, 1, 2, 3, 3], messages: [sent('oldest'), sent('middle'), sent('newest')] })
 })
 
 it('does not go back to a story older than one Discord already has', async () => {
-  const { options, messages } = services()
+  const { live, options, messages } = services()
   await announceDiscord({ ...options, stories: stories.slice(0, 1) })
-  await announceDiscord(options)
+  live.version = '1.2.4'
+  await announceDiscord({ ...options, version: '1.2.4' })
   expect(messages).toEqual([sent('newest')])
 })
 

@@ -11,8 +11,8 @@ const SUPPRESS_EMBEDS = 1 << 2
 const SPACER = '\n\n\u200b'
 const snowflake = z.string().regex(/^\d{17,20}$/)
 const receiptSchema = z.discriminatedUnion('status', [
-  z.object({ status: z.literal('pending'), revision: z.string() }),
-  z.object({ status: z.literal('sent'), messageId: snowflake }),
+  z.object({ status: z.literal('pending'), version: z.string() }),
+  z.object({ status: z.literal('sent'), version: z.string(), messageId: snowflake }),
 ])
 type Store = { base: string; client: { fetch: (url: string, init?: RequestInit) => Promise<Response> } }
 type Options = {
@@ -65,8 +65,10 @@ export async function announceDiscord({
   for (const candidate of stories) {
     const stored = await store.client.fetch(receiptOf(candidate.slug), { signal: AbortSignal.timeout(30_000) })
     if (stored.ok) {
-      if (receiptSchema.parse(await stored.json()).status === 'pending')
-        throw new Error('Discord delivery is pending; inspect the channel before clearing the receipt')
+      const receipt = receiptSchema.parse(await stored.json())
+      if (receipt.status === 'pending') throw new Error('Discord delivery is pending; inspect the channel before clearing the receipt')
+      // The last story posted. A rerun of the release that posted it must not go on to the next one.
+      if (receipt.version === version) return console.log(`${version} already posted its story; nothing announced`)
       break
     }
     if (stored.status !== 404) throw new Error(`Reading the Discord receipt failed with HTTP ${stored.status}`)
@@ -100,7 +102,7 @@ export async function announceDiscord({
   const claim = await store.client.fetch(receiptUrl, {
     method: 'PUT',
     headers: { 'content-type': 'application/json', 'if-none-match': '*' },
-    body: JSON.stringify({ status: 'pending', revision }),
+    body: JSON.stringify({ status: 'pending', version }),
     signal: AbortSignal.timeout(30_000),
   })
   if (claim.status === 412) throw new Error('Another run already claimed this Discord announcement')
@@ -119,7 +121,7 @@ export async function announceDiscord({
   const saved = await store.client.fetch(receiptUrl, {
     method: 'PUT',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ status: 'sent', messageId: delivered.id }),
+    body: JSON.stringify({ status: 'sent', version, messageId: delivered.id }),
     signal: AbortSignal.timeout(30_000),
   })
   if (!saved.ok) throw new Error(`Saving the Discord receipt failed with HTTP ${saved.status}; the announcement was delivered`)
