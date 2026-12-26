@@ -220,6 +220,27 @@ describe.skipIf(!process.env.DATABASE_URL)('where a list starts its units', () =
     expect([await kept(owner), (await read()).planning, await plan({})]).toEqual([[null], null, 'closed'])
   })
 
+  it('starts the next league only once every fixture between players still in it is finished', async () => {
+    const { ids, owner, hostToken, now, start, finish } = await revealedEvent('league', 4)
+    const [, second, third, fourth] = ids as [string, string, string, string]
+    const next = () =>
+      repository.nextGroupLeague(hostToken, owner, { id: randomUUID(), seed: 2, eventId: randomUUID(), eventToken: randomUUID(), now })
+    expect(await next()).toBe('unfinished')
+    // The fourth player's fixtures are void, whether or not one was started.
+    await start(owner, fourth)
+    expect(await repository.leaveGroupLeague(hostToken, fourth)).toBe('left')
+    for (const [starter, opponent] of [
+      [owner, second],
+      [owner, third],
+      [second, third],
+    ] as const) {
+      const battle = await start(starter, opponent)
+      expect(await next()).toBe('unfinished')
+      await finish(battle, starter, opponent)
+    }
+    expect(await next()).toBe('drawn')
+  })
+
   it.each([
     ['a hidden-list game between two players', 'game', null],
     ['a tournament of one round', { rounds: 1 }, null],
