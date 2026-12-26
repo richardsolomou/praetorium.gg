@@ -226,6 +226,7 @@ function UnitName({ row }: { row: StartRow }) {
         <ModelCount models={row.models} />
       </span>
       {row.joined ? <span className="block text-xs text-dim">{row.joined}</span> : null}
+      {row.problem ? <span className="block text-xs text-discarded">{asSentence(row.problem)}</span> : null}
     </span>
   )
 }

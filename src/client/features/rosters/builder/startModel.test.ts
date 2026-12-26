@@ -102,6 +102,17 @@ describe('where each unit may start', () => {
     ])
   })
 
+  it('says why a planned start can’t happen, and leaves the reserve limit to the plan’s total', () => {
+    const problems = (choices: Partial<RosterPick>[], limit?: number) =>
+      rows(choices, limit).flatMap(({ name, problem }) => (problem ? [[name, problem]] : []))
+    const full = 'this transport can carry at most 10 models'
+    expect(problems([...LED_SQUAD_ABOARD, { embarkedIn: 3 }])).toEqual([
+      ['Intercessors with Captain', full],
+      ['Terminators', full],
+    ])
+    expect(problems([{}, {}, { startsIn: 'deep-strike' }], 100)).toEqual([])
+  })
+
   it('keeps every unit on the page when a stale plan has a passenger that carries another', () => {
     expect(grouped([{ embarkedIn: 3 }, {}, {}, { embarkedIn: 4 }]).reduce((total, { count }) => total + count, 0)).toBe(5)
   })

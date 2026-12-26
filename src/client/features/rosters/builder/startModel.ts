@@ -119,6 +119,8 @@ export type StartRow = {
   models: number
   points: number
   value: string
+  /** Why its planned start can't happen; a plan over the reserve limit is every reserved unit's, so no one row says it. */
+  problem: string | null
   choices: StartChoice[]
 }
 
@@ -214,6 +216,7 @@ export function startRows(submitted: readonly SubmittedUnit[], strategicReserveL
       ]
       // A start its unit is no longer offered stays listed while it stands, so the player sees what to change.
       if (host.plannedStart && !starts.some((start) => valueOf(start) === held)) starts.push(host.plannedStart)
+      const heldRefusal = host.plannedStart ? refusal(host.plannedStart) : null
       const choices = starts.flatMap((start): StartChoice[] => {
         const refused = refusal(start)
         const value = valueOf(start)
@@ -241,6 +244,7 @@ export function startRows(submitted: readonly SubmittedUnit[], strategicReserveL
         models: host.models,
         points: [host, ...joined].reduce((total, member) => total + member.points, 0),
         value: choices.some((choice) => choice.value === held) ? held : 'battlefield',
+        problem: heldRefusal && heldRefusal.code !== 'reserves-over-limit' ? heldRefusal.message : null,
         choices: [{ value: 'battlefield', label: 'Battlefield', start: null, reason: null }, ...choices],
       }
     })

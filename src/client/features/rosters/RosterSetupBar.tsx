@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { BookOpen, ChevronDown } from 'lucide-react'
+import { BookOpen, ChevronDown, Dot } from 'lucide-react'
 import { posthog } from 'posthog-js'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
@@ -426,8 +426,8 @@ const ReadPart = ({ last = false, children }: { last?: boolean; children: ReactN
   <span className={cn(PART, 'hover:bg-transparent')}>
     {children}
     {/* The last keeps the room without the dot, so it wraps where Edit's does. */}
-    <span className="grid size-3.5 shrink-0 place-items-center text-faint" aria-hidden>
-      {last ? null : '·'}
+    <span className="size-3.5 shrink-0 text-faint" aria-hidden>
+      {last ? null : <Dot className="size-full" />}
     </span>
   </span>
 )
