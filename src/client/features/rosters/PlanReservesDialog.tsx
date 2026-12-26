@@ -83,7 +83,7 @@ function StartSelect({ row, busy, onStart }: { row: StartRow; busy: boolean; onS
           if (choice && choice.value !== row.value) onStart(row, choice.start)
         }}
       >
-        <SelectTrigger aria-label={`Where ${row.name} starts`} className="w-52 max-w-full min-w-0">
+        <SelectTrigger aria-label={`Where ${row.name} starts`} className="w-full min-w-0 sm:w-52">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>

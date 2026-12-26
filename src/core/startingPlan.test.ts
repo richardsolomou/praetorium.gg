@@ -7,7 +7,7 @@ import { battleReport } from './battleReport'
 import { battleView } from './battleView'
 import { commandSchema } from './commands'
 import { sameLoggedCommand, visibleBattleLog } from './offlineBattle'
-import { type PlannedStart, withEntryPlan, withInertPlan } from './startingPlan'
+import { type EntryPlan, type PlannedStart, withEntryPlan, withInertPlan } from './startingPlan'
 
 const SQUAD = 'u0'
 const RHINO = 'rhino'
@@ -187,7 +187,8 @@ describe('a list from before plans', () => {
 
   it('takes an event entry’s plan whole, an empty one starting everybody on the battlefield', () => {
     const { roster: sealed } = older()
-    const plans = [null, {}, { [TERMINATORS]: { formation: 'deep-strike' } } as const].map((plan) =>
+    const replaced: (EntryPlan | null)[] = [null, {}, { [TERMINATORS]: { formation: 'deep-strike' } }]
+    const plans = replaced.map((plan) =>
       Object.fromEntries(
         withEntryPlan(sealed, plan).built!.units.flatMap(({ key, plannedStart }) => (plannedStart ? [[key, plannedStart]] : [])),
       ),

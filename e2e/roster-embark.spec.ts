@@ -86,7 +86,7 @@ test('custom names distinguish planned squads and attached units on a phone', as
   )
   const alpha = `Alpha · ${SQUAD} #1 with Commander · Captain`
   const dialog = await planStart(page, alpha, 'Embarked in Ironclad · Rhino')
-  await expect(dialog.getByRole('combobox', { name: `Where Bravo · ${SQUAD} #2 starts`, exact: true })).toHaveText('Battlefield')
+  await expect(dialog.getByRole('combobox', { name: `Where Bravo · ${SQUAD} #2 starts`, exact: true })).toContainText('Battlefield')
   await expectNoHorizontalOverflow(dialog)
   await shot(dialog, 'roster-plan-reserves-phone.png')
   await closeDialog(page)

@@ -472,13 +472,18 @@ export class SealedEventService {
    * Reveal opens a list to everyone who can open the event; before it, only its owner and an ally who fields a force beside it
    * read it.
    */
-  async sealedEventRoster(token: string, userId: string, eventToken?: string, readerId?: string | null) {
+  async sealedEventRoster(
+    token: string,
+    userId: string,
+    eventToken?: string,
+    readerId?: string | null,
+  ): Promise<(ReturnType<typeof readableSealedRoster> & { planOpen?: true }) | null> {
     const sealed = await this.repository.sealedEventRoster(token, userId, eventToken, readerId)
     if (!sealed || (sealed.revealedAt === null && !readsSealedRoster(sealed.format, sealed.reader, sealed.sealed))) return null
     const served = readableSealedRoster(servedSealedRoster(parseRosterSnapshot(sealed.snapshot), sealed.submittedAt))
     if (!readsSealedRoster(sealed.format, sealed.reader, sealed.sealed)) return rosterWithoutPlan(withInertPlan(served))
     const plan = sealed.startingPlan ? entryPlanSchema.parse(JSON.parse(sealed.startingPlan)) : null
-    return { ...withEntryPlan(served, plan), ...(sealed.planOpen ? { planOpen: true as const } : {}) }
+    return { ...withEntryPlan(served, plan), ...(sealed.planOpen ? { planOpen: true } : {}) }
   }
 
   /** The player's own sealed list, whose units stay as they were sealed. */

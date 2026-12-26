@@ -63,7 +63,7 @@ describe('a list exported with no BSData definitions', () => {
     const text = (startingPlanShown?: boolean) =>
       pricedRosterExport({ ...list, name: 'Gladius', disposition: null, units, startingPlanShown }, loaded, null)!.file.text
     expect(text()).not.toMatch(/Embarked in|Starts in/)
-    expect(fromBattleBaseText(text(true)).units.map(({ embarkTarget, startsIn }) => embarkTarget ?? startsIn)).toEqual([
+    expect(fromBattleBaseText(text(true))!.units.map(({ embarkTarget, startsIn }) => embarkTarget ?? startsIn)).toEqual([
       2,
       'strategic-reserves',
     ])

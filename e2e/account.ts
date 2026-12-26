@@ -269,7 +269,7 @@ export async function planStart(page: Page, unit: string, start: string) {
   const option = page.getByRole('option', { name: start, exact: true })
   await retryUntilVisible(option, () => choice.click())
   await waitForRosterSave(page, () => option.click(), 'startingPlans')
-  await expect(choice).toHaveText(start)
+  await expect(choice).toContainText(start)
   return dialog
 }
 

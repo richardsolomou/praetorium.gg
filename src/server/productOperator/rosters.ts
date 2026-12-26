@@ -47,10 +47,7 @@ const rosterRow = z.object({
     .nullish()
     .transform((printed) => printed === true),
   copiedFromRosterId: z.string().nullable(),
-  startingPlanShown: z
-    .boolean()
-    .nullish()
-    .transform((shown) => shown === true),
+  startingPlanShown: z.boolean().nullish(),
   visibility: z.enum(ROSTER_VISIBILITIES),
   source: z.enum(ROSTER_SOURCES),
   createdAt: z.number().int(),

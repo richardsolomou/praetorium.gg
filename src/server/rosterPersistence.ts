@@ -37,6 +37,11 @@ export function rosterRow<R extends RosterColumns>(roster: R) {
   }
 }
 
+/** Typed as a device's copy can hold it, which an older app may have left without an answer. */
+const planVisibility = (row: { startingPlanShown?: boolean | null }): { startingPlanShown?: boolean | null } => ({
+  startingPlanShown: row.startingPlanShown === true,
+})
+
 export function rosterFromRow(row: NonNullable<Awaited<ReturnType<ProductOperator['roster']>>>, includePrep = false) {
   const prep = includePrep && row.prep ? savedPrepSchema.parse(JSON.parse(row.prep)) : null
   // Every stored roster holds current IDs (`scripts/rewriteRosterIds.ts`, and each save through `sentRosterIds`), so
@@ -69,7 +74,7 @@ export function rosterFromRow(row: NonNullable<Awaited<ReturnType<ProductOperato
     archived: row.archived,
     visibility: row.visibility,
     source: row.source,
-    startingPlanShown: row.startingPlanShown,
+    ...planVisibility(row),
   }
 }
 

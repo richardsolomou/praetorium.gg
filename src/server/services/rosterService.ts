@@ -469,7 +469,7 @@ export class RosterService {
       summary: summaries[index]!,
       owner: owners.get(row.ownerId)!,
       lentAt: row.lentAt,
-      priceable: rosterFromRow({ ...row, userId: row.ownerId, prep: null, tags: '[]', copiedFromRosterId: null, startingPlanShown: false }),
+      priceable: rosterFromRow({ ...row, userId: row.ownerId, prep: null, tags: '[]', copiedFromRosterId: null }),
     }))
   }
 
