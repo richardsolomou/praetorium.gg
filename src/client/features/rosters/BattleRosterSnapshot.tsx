@@ -23,11 +23,13 @@ export function BattleRosterSnapshot({
   print,
   simulatorSource,
   sealedPlan,
+  onPlanWithdrawn,
 }: {
   roster: Roster
   print?: boolean
   simulatorSource?: SimulatorRosterSource
   sealedPlan?: SealedPlan
+  onPlanWithdrawn?: () => void
 }) {
   const built = roster.built
   const frozen = roster.frozenRules
@@ -104,6 +106,7 @@ export function BattleRosterSnapshot({
           resolvePersistedRoster={false}
           fielded
           sealedPlan={sealedPlan}
+          onPlanWithdrawn={onPlanWithdrawn}
           simulatorSource={simulatorSource}
           print={print}
           frozen={reading.frozen}

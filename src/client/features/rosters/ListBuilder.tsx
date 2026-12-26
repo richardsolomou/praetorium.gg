@@ -3,7 +3,7 @@ import { CompactLoadout } from './builder/compactLoadout'
 import { useRouterState } from '@tanstack/react-router'
 import { ArrowLeft, SlidersHorizontal } from 'lucide-react'
 import { posthog } from 'posthog-js'
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { attachedUnitCount } from '../../../core/attachedUnits'
 import type { BuiltRoster, FormatRuleId, Secondary } from '../../../core/battle'
@@ -156,6 +156,8 @@ type Props = {
   fielded?: boolean
   /** Where the player's own sealed list starts its units, which they may still plan though the list itself is fixed. */
   sealedPlan?: SealedPlan
+  /** Called as that plan is taken away while its dialog is open, which leaves the screen with it. */
+  onPlanWithdrawn?: () => void
   /** Another player's list, which the standalone simulator can reopen, so Simulate defends with it there. */
   simulatorSource?: SimulatorRosterSource
   /** Resolve read-only details by saved id; false when the supplied picks are themselves the snapshot. */
@@ -218,6 +220,7 @@ function PointsListBuilder({
   guest,
   requested,
   sealedPlan,
+  onPlanWithdrawn,
 }: Props) {
   const path = useRouterState({ select: (state) => state.location.href.split('#', 1)[0] ?? state.location.pathname })
   const discoverySource = useRouterState({ select: (state) => state.location.state.discoverySource })
@@ -243,6 +246,11 @@ function PointsListBuilder({
   const [lending, setLending] = useState(false)
   const [planning, setPlanning] = useState(false)
   const [planningReserves, setPlanningReserves] = useState(false)
+  const planWithdrawn = planningReserves && Boolean(frozen) && !sealedPlan
+  const reportWithdrawal = useEffectEvent(() => onPlanWithdrawn?.())
+  useEffect(() => {
+    if (planWithdrawn) reportWithdrawal()
+  }, [planWithdrawn])
   const [overview, setOverview] = useState<'phases' | 'phases-print' | 'stats' | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [printInput, setPrintInput] = useState<RosterPrintInput | null>(null)

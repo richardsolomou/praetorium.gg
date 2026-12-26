@@ -14,12 +14,11 @@ import { keepRosterLayout } from './rosterArrangement'
 import { SealedRoster } from './SealedRoster'
 
 // A revealed list as its player meets it, from the menu to a saved change, a refused one and a printed page.
-const service = vi.hoisted(() => ({ openSealedEventRoster: vi.fn(), setSealedStartingPlan: vi.fn() }))
+const service = vi.hoisted(() => ({ openSealedEventRoster: vi.fn(), setSealedStartingPlan: vi.fn(), me: vi.fn() }))
 vi.mock('../../functions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../functions')>()),
   ...service,
   priceRoster: async () => null,
-  me: async () => null,
   faction: () => new Promise(() => {}),
   factionIndex: () => new Promise(() => {}),
 }))
@@ -73,6 +72,7 @@ let client: QueryClient
 beforeEach(() => {
   vi.resetAllMocks()
   service.openSealedEventRoster.mockResolvedValue(own)
+  service.me.mockResolvedValue({ id: address.userId })
 })
 afterEach(async () => {
   await act(async () => root?.unmount())
@@ -112,16 +112,24 @@ const all = (selector: string) => [...document.body.querySelectorAll<HTMLElement
 const press = (element: HTMLElement | undefined) => act(async () => element!.click())
 const starts = () => all('[data-unit-start]').map((tag) => tag.textContent)
 const start = (name: string) => all('[role="combobox"]').find((each) => each.getAttribute('aria-label') === `Where ${name} starts`)
+const CLOSED = 'this list’s plan can’t change any more, as you have no battles left to play with it'
+const CLOSED_TOLD = 'This list’s plan can’t change any more, as you have no battles left to play with it.'
+const told = () => all('[data-sonner-toast]').map((toasted) => toasted.textContent)
 const planItem = () => all('[role="menuitem"]').find((item) => item.textContent?.trim() === 'Plan reserves')
 const openMenu = async () => {
   await until(() => all('button[aria-label="Roster actions"]').length, 'showed the roster')
   await press(all('button[aria-label="Roster actions"]')[0])
   await until(() => all('[role="menuitem"]').length, 'opened the menu')
 }
-async function chooseDeepStrike() {
+/** Long enough for a toast that should not come. */
+const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+async function openPlan() {
   await openMenu()
   await press(planItem())
   await until(() => start('Terminator Squad'), 'opened the plan')
+}
+async function chooseDeepStrike() {
+  await openPlan()
   await press(start('Terminator Squad'))
   const option = () => all('[role="option"]').find((each) => each.textContent?.startsWith('Deep strike'))
   await until(option, 'offered deep strike')
@@ -162,19 +170,58 @@ it('never writes the plan into the list another account has open by the time the
   await until(() => !starts().length, 'drew the list as the opponent reads it')
 })
 
-it('says why a change was refused once the plan has closed, and no longer offers it', async () => {
-  const refusal = 'this list’s plan can’t change any more'
-  service.setSealedStartingPlan.mockRejectedValue(new Error(refusal))
+it('says once why a change was refused as the plan closed, and no longer offers it', async () => {
+  service.setSealedStartingPlan.mockRejectedValue(new Error(CLOSED))
   await mount()
   await until(() => starts().length, 'showed the sealed plan')
   service.openSealedEventRoster.mockResolvedValue(sealed)
   await chooseDeepStrike()
   await until(() => !start('Terminator Squad'), 'closed the plan')
-  await until(() => all('[data-sonner-toast]').some((told) => told.textContent?.includes(refusal)), 'said why')
+  await until(() => told().length, 'said why')
   // The plan it was sealed with stands.
   expect(starts()).toEqual(['Embarked inRhino'])
   await openMenu()
   expect(planItem()).toBeUndefined()
+  await settle()
+  expect(told()).toEqual([CLOSED_TOLD])
+})
+
+/** Reads the list again, as the page does once its event changes. */
+async function answered(roster: Roster) {
+  service.openSealedEventRoster.mockResolvedValue(roster)
+  await act(async () => client.invalidateQueries({ queryKey }))
+}
+
+it('says why the plan closed under a player who has it open', async () => {
+  await mount()
+  await openPlan()
+  await answered(sealed)
+  await until(() => told().length, 'said why')
+  expect(start('Terminator Squad')).toBeUndefined()
+  expect(told()).toEqual([CLOSED_TOLD])
+})
+
+it('says nothing as the plan closes behind a dialog its player has left', async () => {
+  await mount()
+  await openPlan()
+  await press(all('[role="dialog"] button').find((each) => each.getAttribute('aria-label') === 'Close'))
+  await until(() => !start('Terminator Squad'), 'left the plan')
+  await answered(sealed)
+  await openMenu()
+  expect(planItem()).toBeUndefined()
+  await settle()
+  expect(told()).toEqual([])
+})
+
+it('says nothing to another account that takes over the page', async () => {
+  await mount()
+  await openPlan()
+  service.me.mockResolvedValue({ id: 'rival' })
+  const asked = service.me.mock.calls.length
+  await answered(anothers)
+  await until(() => service.me.mock.calls.length > asked, 'asked who reads it now')
+  await settle()
+  expect(told()).toEqual([])
 })
 
 const printed = (text: string) =>
