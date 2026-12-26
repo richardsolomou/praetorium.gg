@@ -9,10 +9,11 @@ import { attachedUnitCount } from '../../../core/attachedUnits'
 import type { BuiltRoster, FormatRuleId, Secondary } from '../../../core/battle'
 import type { Stratagem } from '../../../core/battleStratagems'
 import { blockingErrors } from '../../../core/rosterLegality'
-import { enforces, type OptionalRuleId, ROSTER_NAME_MAX_LENGTH, waivedFormatRules } from '../../../core/battle'
+import { enforces, type OptionalRuleId, ROSTER_NAME_MAX_LENGTH, strategicReserveLimit, waivedFormatRules } from '../../../core/battle'
 import type { RosterPick } from '../../../core/roster'
 import { useAbilityReminders } from './useAbilityReminders'
 import type { OlderCopy, RosterSource, RosterVisibility } from '../../../core/savedRoster'
+import { type EntryPlan, picksWithoutPlan } from '../../../core/startingPlan'
 import type { Datasheet } from '../../../contracts/catalogue'
 import type { SimulatorRosterSource } from '../../../contracts/simulatorState'
 import { factionIndexQuery, factionQuery, type Fielded, meQuery, setupPriceQuery, unitsQuery } from '../../queries'
@@ -54,6 +55,8 @@ import { reportDataProblem } from '../feedback/support'
 import { Problem } from '../../components/Problem'
 import { armyAvailability } from './armyAvailability'
 import { RosterPrintPack, type RosterPrintInput } from './RosterPrintPack'
+import { PlanReservesDialog } from './PlanReservesDialog'
+import { entryPlanOf, pickStart } from './builder/startModel'
 import { PhaseSheetDialog } from './PhaseSheetDialog'
 import { PhaseSheetPrint } from './PhaseSheetPrint'
 import { RosterStatsDialog } from './RosterStatsDialog'
@@ -95,6 +98,13 @@ import { useRosterSetupEditor } from './useRosterSetupEditor'
 import { useReminderEditor } from './useReminderEditor'
 import { ArmyUnavailable } from './ArmyUnavailable'
 
+export type SealedPlan = {
+  reserveLimit?: number
+  save: (plan: EntryPlan) => void
+  saving: boolean
+  problem: string | null
+}
+
 type Props = {
   /** What the player has written down, so a saved list carries it and restores it. */
   prep: { stratagems: Stratagem[]; secondaries: Secondary[]; remindersEnabled?: boolean }
@@ -113,6 +123,7 @@ type Props = {
     borrowedDetachmentId?: string | null
     visibility: RosterVisibility
     source: RosterSource
+    startingPlanShown?: boolean | null
     /** When the server wrote this copy; a list nobody has saved has none. */
     updatedAt?: number
     archived?: boolean
@@ -142,6 +153,8 @@ type Props = {
   print?: boolean
   /** A list as a battle or sealed event holds it, which its reader may open even when the saved roster is private. */
   fielded?: boolean
+  /** Where the player's own sealed list starts its units, which they may still plan though the list itself is fixed. */
+  sealedPlan?: SealedPlan
   /** Another player's list, which the standalone simulator can reopen, so Simulate defends with it there. */
   simulatorSource?: SimulatorRosterSource
   /** Resolve read-only details by saved id; false when the supplied picks are themselves the snapshot. */
@@ -203,6 +216,7 @@ function PointsListBuilder({
   resolvePersistedRoster = true,
   guest,
   requested,
+  sealedPlan,
 }: Props) {
   const path = useRouterState({ select: (state) => state.location.href.split('#', 1)[0] ?? state.location.pathname })
   const discoverySource = useRouterState({ select: (state) => state.location.state.discoverySource })
@@ -227,6 +241,7 @@ function PointsListBuilder({
   const [reference, setReference] = useState<{ entryId: string; route: Datasheet['referenceRoute'] | undefined } | null>(null)
   const [lending, setLending] = useState(false)
   const [planning, setPlanning] = useState(false)
+  const [planningReserves, setPlanningReserves] = useState(false)
   const [overview, setOverview] = useState<'phases' | 'phases-print' | 'stats' | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [printInput, setPrintInput] = useState<RosterPrintInput | null>(null)
@@ -355,7 +370,7 @@ function PointsListBuilder({
       name: shownName,
       url: savedId ? `${window.location.origin}${workspacePath}` : null,
       draft: Boolean(guest) || (editable && !applied()),
-      picks: annotated,
+      picks: setup.startingPlanShown ? annotated : picksWithoutPlan(annotated),
       price: priced,
     })
   }, [annotated, applied, editable, guest, priceLoading, pricePending, priced, savedId, setup, shownName, workspacePath])
@@ -437,23 +452,24 @@ function PointsListBuilder({
     switchedToAdd.current = null
     announceSwitchToEdit(unit.name)
   }, [pickUnits])
-  const { edit, embarks, frozenEmbarks, drop, add, applyLoadout, duplicate, join, embark, requestRefusal } = useRosterEdits({
-    picks,
-    setPicks,
-    annotated,
-    held,
-    allocateKey,
-    takenIn,
-    catalogueId,
-    price,
-    frozen,
-    building,
-    editable,
-    locked,
-    requested: deviceCopyTakenIn ? requested : undefined,
-    onRequestedAdd,
-    setSelected,
-  })
+  const { edit, planned, startsPending, starts, frozenStarts, drop, add, applyLoadout, duplicate, join, startIn, requestRefusal } =
+    useRosterEdits({
+      picks,
+      setPicks,
+      annotated,
+      held,
+      allocateKey,
+      takenIn,
+      catalogueId,
+      price,
+      frozen,
+      building,
+      editable,
+      locked,
+      requested: deviceCopyTakenIn ? requested : undefined,
+      onRequestedAdd,
+      setSelected,
+    })
   const toEdit = reading ? leaveRead : undefined
   // Stable while the mode holds, as `add` is, so a keystroke in the picker's search does not redraw every row it lists.
   const addUnit = useCallback(
@@ -581,7 +597,7 @@ function PointsListBuilder({
         : null,
     [attachCandidates, pickerFilters, held, limitUnlocks, unitLimits, room],
   )
-  const cardRelationships = useCardRelationships(picks, pickUnits, attachDiscovery, embarks)
+  const cardRelationships = useCardRelationships(picks, pickUnits, attachDiscovery, starts?.tags ?? null)
   const listFrozen = Boolean(frozen)
   const pricedMenu = useCallback(
     (entryId: string) => ({
@@ -677,9 +693,9 @@ function PointsListBuilder({
   const frozenSelected = frozen && selected !== null ? (frozen.units[selected] ?? null) : null
   // A log written without selections leaves nothing to apply a datasheet to, so its cards open nothing.
   const loadoutAvailable = !frozen || picks.length > 0
-  // The units the selected transport starts with whose Scouts move it makes, by the embarks its card shows.
+  // The units the selected transport starts with whose Scouts move it makes, by where the plan starts them.
   const selectedScoutsFor =
-    selected === null ? undefined : (frozen ? frozenEmbarks?.get(selected) : embarks?.get(selectedPick?.key ?? -1))?.scoutsFor
+    selected === null ? undefined : frozen ? frozenStarts?.scoutsFor.get(selected) : starts?.scoutsFor?.get(selectedPick?.key ?? -1)
   // A frozen unit its rules version can no longer build reads as the battle recorded it.
   const fieldedFallback = frozenSelected && (priceFailed || (!priceLoading && !pricePending && !selectedUnit)) ? frozenSelected : null
   const selectedUnitUnpriced = selected !== null && !selectedUnit && !fieldedFallback && !frozen && priceUnanswered
@@ -806,7 +822,11 @@ function PointsListBuilder({
     unitNames: picks.map((_, at) => cards.find(({ index }) => index === at)?.name),
   }
   // A list with a unit in a transport waits for the builder's judgement of whether it fits.
-  const embarksJudged = Boolean(embarks) || !picks.some((pick) => pick.embarkedIn !== undefined)
+  const startsJudged = Boolean(starts?.scoutsFor) || !picks.some((pick) => pick.embarkedIn !== undefined)
+  const ridesIn = (key: number) => {
+    const tag = starts?.tags.get(key)
+    return picks.find((pick) => pick.key === key)?.embarkedIn === undefined ? undefined : tag?.name
+  }
   if (overview === 'phases-print')
     return (
       <PhaseSheetPrint
@@ -949,6 +969,8 @@ function PointsListBuilder({
                 onDelete={() => setDeleting(true)}
                 onTestTargets={() => openCombat(0, true)}
                 onPlanDeployment={() => setPlanning(true)}
+                onPlanReserves={(frozen ? sealedPlan : editable) ? () => setPlanningReserves(true) : undefined}
+                reservesPending={!frozen && !planned}
                 onPhaseSheet={() => setOverview('phases')}
                 onStats={() => setOverview('stats')}
                 onReadOnlyMode={setReadOnlyMode}
@@ -1076,7 +1098,7 @@ function PointsListBuilder({
                 arrangement={arrangement}
                 layout={layout}
                 frozen={frozen}
-                frozenEmbarks={frozenEmbarks}
+                frozenStarts={frozenStarts?.tags}
                 picks={picks}
                 checks={checks}
                 units={units}
@@ -1102,7 +1124,6 @@ function PointsListBuilder({
                 onCustomise={customise}
                 onRemoveCustom={removeCustom}
                 onAttach={attach}
-                onEmbark={embark}
                 onChooseUnit={openPicker}
                 onReselect={pricePending ? undefined : edit.reselect}
                 canReselect={edit.canReselect}
@@ -1320,6 +1341,40 @@ function PointsListBuilder({
             onClose={() => setPlanning(false)}
           />
         ) : null}
+        {planningReserves && frozen && sealedPlan ? (
+          <PlanReservesDialog
+            units={frozen.units}
+            reserveLimit={sealedPlan.reserveLimit}
+            busy={sealedPlan.saving}
+            problem={sealedPlan.problem}
+            onStart={(row, start) => {
+              const { [row.unitKey]: _was, ...rest } = entryPlanOf(frozen.units)
+              sealedPlan.save(start ? { ...rest, [row.unitKey]: start } : rest)
+            }}
+            onClose={() => setPlanningReserves(false)}
+          />
+        ) : planningReserves && editable && planned ? (
+          <PlanReservesDialog
+            units={planned.units}
+            cardOf={planned.cardOf}
+            reserveLimit={priced?.strategicReserveFactsComplete ? strategicReserveLimit(budget) : undefined}
+            busy={startsPending}
+            onStart={(row, start) => startIn(row.card, pickStart(planned.units, start, planned.cardOf))}
+            // A visitor's list is only on their device, so nobody else can open it.
+            shown={
+              guest
+                ? undefined
+                : {
+                    checked: setup.startingPlanShown === true,
+                    onChange: (shown) => {
+                      setSetup((current) => ({ ...current, startingPlanShown: shown }))
+                      posthog.capture('roster_starting_plan_shown', { shown })
+                    },
+                  }
+            }
+            onClose={() => setPlanningReserves(false)}
+          />
+        ) : null}
         {overview === 'phases' ? (
           <PhaseSheetDialog roster={readRoster} onPrint={() => setOverview('phases-print')} onClose={() => setOverview(null)} />
         ) : null}
@@ -1332,13 +1387,13 @@ function PointsListBuilder({
               points,
               units,
               cards,
-              embarks: embarksJudged
+              embarks: startsJudged
                 ? annotated.map(({ embarkedIn }, at) => {
-                    const ridesIn = embarks?.get(picks[at]!.key)?.ridesIn
-                    return ridesIn && embarkedIn !== undefined ? { transport: embarkedIn, name: ridesIn.name } : undefined
+                    const transport = ridesIn(picks[at]!.key)
+                    return transport !== undefined && embarkedIn !== undefined ? { transport: embarkedIn, name: transport } : undefined
                   })
                 : null,
-              drops: embarksJudged ? rosterDrops(picks, (key) => Boolean(embarks?.get(key)?.ridesIn)) : null,
+              drops: startsJudged ? rosterDrops(picks, (key) => ridesIn(key) !== undefined) : null,
             }}
             onTestTargets={() => {
               setOverview(null)

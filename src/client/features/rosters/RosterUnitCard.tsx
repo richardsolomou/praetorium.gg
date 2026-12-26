@@ -4,8 +4,8 @@ import { availableChoices, joinableUnits, newHosts, newJoiners, occupantsByHost,
 import { attachmentRows } from '../../../core/attachmentRows'
 import { nicknamedUnit } from '../../../core/unitNotes'
 import type { KeyedPick } from './rosterPicks'
-import { AttachMenu, type AttachChoice, EmbarkMenu, JoinedRow, UnitCard, type UnitMenuActions } from './builder/UnitCard'
-import { cardEmbark, type EmbarkCard, embarkRows, NO_EMBARK } from './builder/embarkModel'
+import { AttachMenu, type AttachChoice, StartRow, UnitCard, type UnitMenuActions } from './builder/UnitCard'
+import type { StartTag } from './builder/startModel'
 import { pointsOver } from './builder/PointsChip'
 import type { CustomUnit } from '../../../core/customUnits'
 import { customAbilityNames, shownCustom } from './customUnitPicks'
@@ -27,7 +27,7 @@ type BuilderUnitCardProps = {
   joined: ReturnType<typeof attachmentRows>
   canJoin: AttachChoice[]
   canHost: AttachChoice[]
-  embark: EmbarkCard
+  start?: StartTag
   inAttachedUnit: boolean
   alliedFaction: ComponentProps<typeof UnitCard>['alliedFaction']
   selected: boolean
@@ -35,8 +35,6 @@ type BuilderUnitCardProps = {
   onSelect: (index: number) => void
   onDetach: (index: number) => void
   onAttach: (index: number, direction: AttachDirection, choice: AttachChoice) => void
-  /** Starts the unit picked under `passengerKey` in the transport picked under `transportKey`, or on the battlefield. */
-  onEmbark: (passengerKey: number, transportKey: number | undefined) => void
 } & RosterUnitMenu
 
 type RosterUnitMenu = {
@@ -101,7 +99,7 @@ export const BuilderUnitCard = memo(function BuilderUnitCard({
   joined,
   canJoin,
   canHost,
-  embark: unitEmbark,
+  start,
   inAttachedUnit,
   alliedFaction,
   selected,
@@ -109,10 +107,8 @@ export const BuilderUnitCard = memo(function BuilderUnitCard({
   onSelect,
   onDetach,
   onAttach,
-  onEmbark,
   ...menu
 }: BuilderUnitCardProps) {
-  const embark = cardEmbark(unitEmbark, inAttachedUnit)
   return (
     <UnitCard
       unit={{ ...unit, modelCount: models }}
@@ -127,62 +123,40 @@ export const BuilderUnitCard = memo(function BuilderUnitCard({
       selected={selected}
       onSelect={() => onSelect(index)}
       {...rosterUnitMenu(index, menu)}
-      joined={[
-        ...joined.map((row) => ({ ...row, onAct: () => onDetach(row.detach) })),
-        ...embarkRows(embark).map((row) => ({ ...row, onAct: () => onEmbark(row.passenger, undefined) })),
-      ]}
+      joined={joined.map((row) => ({ ...row, onAct: () => onDetach(row.detach) }))}
+      // An attached unit starts as one, so its outline says where.
+      start={inAttachedUnit ? undefined : start}
       canJoin={canJoin}
       onJoin={(choice) => onAttach(index, 'join', choice)}
       canHost={inAttachedUnit ? [] : canHost}
       onHost={(choice) => onAttach(index, 'host', choice)}
-      canBoard={embark.canBoard}
-      onBoard={(choice) => onEmbark(choice.passenger, choice.transport)}
-      canCarry={embark.canCarry}
-      onCarry={(choice) => onEmbark(choice.passenger, choice.transport)}
       alertCount={alertCount}
     />
   )
 })
 
-/** Drawn once below the attached unit's cards; `host` is the bodyguard, whose card the unit's embark is told on. */
+/** Drawn once below the attached unit's cards; `host` is the bodyguard, whose card says where the unit starts. */
 export function AttachedUnitActions({
   host,
   name,
-  embark,
+  start,
   canHost,
   editable,
   onAttach,
-  onEmbark,
 }: {
   host: number
   name: string
-  embark: EmbarkCard
+  start?: StartTag
   canHost: AttachChoice[]
   editable: boolean
   onAttach?: (index: number, direction: AttachDirection, choice: AttachChoice) => void
-  onEmbark?: (passengerKey: number, transportKey: number | undefined) => void
 }) {
-  const { ridesIn } = embark
   return (
     <>
       {editable && canHost.length ? (
         <AttachMenu label="Attach unit" unit={name} choices={canHost} onChoose={(choice) => onAttach?.(host, 'host', choice)} />
       ) : null}
-      {ridesIn ? (
-        <JoinedRow
-          row={{ ...ridesIn, label: 'Unit embarked in', onAct: () => onEmbark?.(ridesIn.passenger, undefined) }}
-          editable={editable}
-        />
-      ) : null}
-      {editable && embark.canBoard.length ? (
-        <EmbarkMenu
-          label="Embark unit in transport"
-          unit={name}
-          choiceLabel={(choice) => `Embark ${name} in ${choice.name}`}
-          choices={embark.canBoard}
-          onChoose={(choice) => onEmbark?.(choice.passenger, choice.transport)}
-        />
-      ) : null}
+      {start ? <StartRow start={start} /> : null}
     </>
   )
 }
@@ -191,7 +165,7 @@ type CardRelationships = {
   joined: ReturnType<typeof attachmentRows>
   canJoin: AttachChoice[]
   canHost: AttachChoice[]
-  embark: EmbarkCard
+  start?: StartTag
 }
 
 /** The book's datasheets and the roster's copy limits, which decide whether a new unit can be added to attach. */
@@ -208,7 +182,7 @@ export function useCardRelationships(
   picks: readonly KeyedPick[],
   units: Parameters<typeof attachmentRows>[1],
   discovery: AttachDiscovery | null,
-  embarks: ReadonlyMap<number, EmbarkCard> | null,
+  starts: ReadonlyMap<number, StartTag> | null,
 ) {
   const computed = useMemo(() => {
     const next = new Map<number, CardRelationships>()
@@ -240,12 +214,12 @@ export function useCardRelationships(
           ...rosterJoiners(picks, units, index, occupants).map(inRoster),
           ...added(newJoiners(candidates, picks, units, index, occupants)),
         ]),
-        embark: embarks?.get(pick.key) ?? NO_EMBARK,
+        start: starts?.get(pick.key),
       }
       next.set(pick.key, candidate)
     }
     return next
-  }, [picks, units, discovery, embarks])
+  }, [picks, units, discovery, starts])
   // A card whose relationships read the same keeps the same object, so it does not redraw; set during render, as React
   // allows for state kept from the previous one.
   const [kept, setKept] = useState({ from: computed, relationships: computed })

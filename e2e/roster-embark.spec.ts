@@ -1,9 +1,30 @@
 import { expect, type Page, test } from './test'
-import { addUnit, seededRoster, openSetup, signUp, uniqueName, waitForRosterSave, practiceBattle, PHONE, desktopContext } from './account'
-import { annotateUnit, attach, expectNoHorizontalOverflow, shot, closePicker } from './builder.harness'
+import {
+  addUnit,
+  desktopContext,
+  openSetup,
+  PHONE,
+  planStart,
+  practiceBattle,
+  seededRoster,
+  signUp,
+  uniqueName,
+  waitForRosterSave,
+} from './account'
+import { annotateUnit, attach, closePicker, expectNoHorizontalOverflow, shot } from './builder.harness'
 import { screenshot } from './screenshots'
 
 const SQUAD = 'Intercessor Squad'
+
+const closeDialog = (page: Page) => page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click()
+
+/** Your side of the Reserves step, with your roster's starting plan used. */
+async function usedPlan(page: Page) {
+  const reserves = (await openSetup(page, 'reserves')).locator('article').first()
+  await reserves.getByRole('button', { name: 'Use starting plan', exact: true }).click()
+  await expect(reserves.getByRole('button', { name: 'Use starting plan', exact: true })).toHaveCount(0)
+  return reserves
+}
 
 test('the deployment checklist identifies two Land Raiders by their passengers', async ({ page }) => {
   await page.setViewportSize(PHONE)
@@ -11,19 +32,12 @@ test('the deployment checklist identifies two Land Raiders by their passengers',
   const roster = await seededRoster(page, { faction: 'Space Marines', detachment: 'Gladius Task Force' })
   for (const name of ['Land Raider', 'Land Raider', SQUAD, 'Terminator Squad']) await addUnit(page, name)
   await closePicker(page)
-  for (const [unit, number] of [
-    [SQUAD, 1],
-    ['Terminator Squad', 2],
-  ] as const) {
-    await page
-      .locator(`[data-unit="${unit}"]`)
-      .getByRole('button', { name: `Embark in transport: ${unit}`, exact: true })
-      .click()
-    await waitForRosterSave(page, () =>
-      page.getByRole('menuitem', { name: `Embark ${unit} in Land Raider #${number}`, exact: true }).click(),
-    )
-  }
+  await planStart(page, SQUAD, 'Embarked in Land Raider #1')
+  await planStart(page, 'Terminator Squad', 'Embarked in Land Raider #2')
+  await closeDialog(page)
   await practiceBattle(page, roster)
+  await usedPlan(page)
+  await closeDialog(page)
   // Both sides play the list, yours first.
   const deploy = (await openSetup(page, 'deploy')).locator('article').first()
   const first = deploy.getByRole('button', { name: `Land Raider #1 Embarked: ${SQUAD}`, exact: true })
@@ -46,7 +60,7 @@ async function cards(page: Page) {
   return { squad: page.locator(`[data-unit="${SQUAD}"]`), rhino: page.locator('[data-unit="Rhino"]') }
 }
 
-test('custom names distinguish embarked squads and attached units on a phone', async ({ browser }) => {
+test('custom names distinguish planned squads and attached units on a phone', async ({ browser }) => {
   const page = await (await browser.newContext({ viewport: PHONE })).newPage()
   await signUp(page, uniqueName('Named passengers'))
   const roster = await seededRoster(page, { faction: 'Space Marines', detachment: 'Gladius Task Force', name: 'Named Marines' })
@@ -70,107 +84,108 @@ test('custom names distinguish embarked squads and attached units on a phone', a
       .getByRole('menuitem', { name: `Alpha · ${SQUAD}`, exact: true })
       .click(),
   )
-  const carry = rhino.getByRole('button', { name: 'Embark unit: Rhino', exact: true })
-  await carry.click()
-  const alpha = page.getByRole('menuitem', { name: `Embark Alpha · ${SQUAD} #1 in Rhino`, exact: true })
-  await expect(alpha).toContainText('With Commander · Captain')
-  await expect(page.getByRole('menuitem', { name: `Embark Bravo · ${SQUAD} #2 in Rhino`, exact: true })).toBeVisible()
-  await shot(page.getByRole('menu'), 'roster-embark-custom-menu-phone.png')
-  await waitForRosterSave(page, () => alpha.click(), 'embarkedIn')
-  await expect(rhino).toContainText(`EmbarkedAlpha · ${SQUAD} #1 + Commander · Captain`)
+  const alpha = `Alpha · ${SQUAD} #1 with Commander · Captain`
+  const dialog = await planStart(page, alpha, 'Embarked in Ironclad · Rhino')
+  await expect(dialog.getByRole('combobox', { name: `Where Bravo · ${SQUAD} #2 starts`, exact: true })).toHaveText('Battlefield')
+  await expectNoHorizontalOverflow(dialog)
+  await shot(dialog, 'roster-plan-reserves-phone.png')
+  await closeDialog(page)
   const led = page.locator('section[aria-label]').filter({ has: page.locator('[data-unit="Captain"]') })
-  await expect(led.locator('[data-unit-actions]')).toContainText('Unit embarked inIronclad · Rhino')
+  await expect(led.locator('[data-unit-actions]')).toContainText('Embarked inIronclad · Rhino')
 
   await page.reload()
   await cards(page)
   await page.getByRole('button', { name: 'Read', exact: true }).click()
-  await expect(rhino).toContainText(`EmbarkedAlpha · ${SQUAD} #1 + Commander · Captain`)
-  await expectNoHorizontalOverflow(rhino)
-  await shot(rhino, 'roster-embark-custom-transport-phone.png')
-  await shot(led, 'roster-embark-custom-attached-phone.png')
+  await expect(led.locator('[data-unit-actions]')).toContainText('Embarked inIronclad · Rhino')
+  await shot(led, 'roster-plan-attached-phone.png')
   await page.evaluate(() => (document.documentElement.style.fontSize = '200%'))
-  await expectNoHorizontalOverflow(rhino)
-  await expectNoHorizontalOverflow(rhino.getByText(`Alpha · ${SQUAD} #1 + Commander · Captain`, { exact: true }))
-  await shot(rhino, 'roster-embark-custom-large-text.png')
+  await expectNoHorizontalOverflow(led)
   await page.evaluate(() => (document.documentElement.style.fontSize = ''))
 
   await practiceBattle(page, roster)
-  const reserves = (await openSetup(page, 'reserves')).locator('article').first()
-  await expect(reserves.getByText(`Embarked: Alpha · ${SQUAD} #1 with Commander · Captain`, { exact: true }).first()).toBeVisible()
+  const reserves = await usedPlan(page)
+  await expect(reserves.getByText(`Embarked: ${alpha}`, { exact: true }).first()).toBeVisible()
   await expect(reserves.getByText('Embarked in Ironclad · Rhino', { exact: true })).toHaveCount(1)
-  await shot(reserves, 'roster-embark-custom-setup-phone.png')
+  await shot(reserves, 'roster-plan-used-phone.png')
 })
 
-test('a unit embarked in the builder starts in its transport at battle setup', async ({ browser }) => {
+test('a roster’s plan stays its owner’s, places nobody by itself, and is used with one press', async ({ browser }) => {
   test.setTimeout(240_000)
   const page = await (await browser.newContext(desktopContext)).newPage()
-  await signUp(page, uniqueName('Embark'))
-  const roster = await seededRoster(page, { faction: 'Space Marines', detachment: 'Gladius Task Force', name: 'Mounted Marines' })
-  for (const name of [SQUAD, 'Rhino']) await addUnit(page, name)
-
+  await signUp(page, uniqueName('Plan'))
+  const roster = await seededRoster(page, { faction: 'Space Marines', detachment: 'Gladius Task Force', name: 'Planned Marines' })
+  for (const name of [SQUAD, 'Rhino', 'Terminator Squad']) await addUnit(page, name)
   const { squad, rhino } = await cards(page)
-  await squad.getByRole('button', { name: `Embark in transport: ${SQUAD}`, exact: true }).click()
-  const boarding = page.getByRole('menuitem', { name: `Embark ${SQUAD} in Rhino`, exact: true })
-  await expect(boarding).toContainText('0/12 models')
-  await shot(page.getByRole('menu'), `roster-embark-board-menu.png`)
-  await waitForRosterSave(page, () => boarding.click(), 'embarkedIn')
-  await expect(squad).toContainText('Embarked inRhino')
-  await expect(rhino).toContainText(`Embarked${SQUAD}Disembark`)
-  await shot(squad, `roster-embark-passenger.png`)
-  await shot(rhino, `roster-embark-transport.png`)
+  await planStart(page, SQUAD, 'Embarked in Rhino')
+  const dialog = await planStart(page, 'Terminator Squad', 'Deep strike')
+  await shot(dialog, 'roster-plan-reserves.png')
+  const shown = dialog.getByRole('switch', { name: 'Show to others', exact: true })
+  await expect(shown).not.toBeChecked()
 
+  await closeDialog(page)
+  await expect(squad.locator('[data-unit-start]')).toHaveText('Embarked inRhino')
+  await expect(page.locator('[data-unit="Terminator Squad"] [data-unit-start]')).toHaveText('Deep strike')
+  await expect(rhino.locator('[data-unit-start]')).toHaveCount(0)
   await page.reload()
-  await expect((await cards(page)).squad).toContainText('Embarked inRhino')
-  await expect(rhino.getByRole('button', { name: 'Disembark', exact: true })).toBeVisible()
+  await expect((await cards(page)).squad.locator('[data-unit-start]')).toHaveText('Embarked inRhino')
+  const address = page.url()
+
+  // Anyone with a public roster's address, signed out.
+  const reader = await (await browser.newContext(desktopContext)).newPage()
+  const opened = async () => {
+    await reader.goto(address)
+    await expect(reader.locator(`[data-unit="${SQUAD}"]`)).toBeVisible()
+    await reader.waitForLoadState('networkidle')
+    return reader.locator('[data-unit-start]').count()
+  }
+  expect(await opened()).toBe(0)
+  await planStart(page, 'Rhino', 'Strategic reserves')
+  await waitForRosterSave(page, () => shown.click(), 'startingPlanShown')
+  expect(await opened()).toBe(3)
+  await closeDialog(page)
 
   await practiceBattle(page, roster)
   const both = (await openSetup(page, 'reserves')).locator('article')
   const reserves = both.first()
+  await expect(reserves.getByText('Embarked in Rhino')).toHaveCount(0)
+  await shot(reserves, 'roster-plan-setup.png')
+  await reserves.getByRole('button', { name: 'Use starting plan', exact: true }).click()
   await expect(reserves.getByText('Embarked in Rhino')).toHaveCount(1)
-  await shot(reserves, `roster-embark-setup.png`)
+  await shot(reserves, 'roster-plan-used.png')
+  await expect(both.nth(1).getByText('Embarked in Rhino')).toHaveCount(0)
+  await expect(both.nth(1).getByRole('button', { name: 'Use starting plan', exact: true })).toHaveCount(0)
 
   await reserves
     .getByRole('button', { name: `Start ${SQUAD} in Battlefield`, exact: true })
     .first()
     .click()
   await expect(reserves.getByText('Embarked in Rhino')).toHaveCount(0)
-  // Each army starts its own units, so the other side's keep the start their list gave them.
-  await expect(both.nth(1).getByText('Embarked in Rhino')).toHaveCount(1)
 })
 
-test('an attached unit is joined and embarked from its outline, not its cards', async ({ browser }) => {
+test('an attached unit is joined from its outline, which says where it starts', async ({ browser }) => {
   test.setTimeout(240_000)
   const page = await (await browser.newContext(desktopContext)).newPage()
   await signUp(page, uniqueName('Outlined'))
   await seededRoster(page, { faction: 'Space Marines', detachment: 'Gladius Task Force', name: 'Outlined Marines' })
   for (const name of [SQUAD, 'Rhino', 'Captain', 'Ancient']) await addUnit(page, name)
-  const { rhino } = await cards(page)
+  await cards(page)
   await attach(page, 'Captain', SQUAD)
 
   const led = page.locator('section[aria-label]').filter({ has: page.locator('[data-unit="Captain"]') })
   const bar = led.locator('[data-unit-actions]')
-  const inside = led.locator('[data-unit]')
   await bar.getByRole('button', { name: `Attach unit: ${SQUAD}`, exact: true }).click()
   await waitForRosterSave(page, () => page.getByRole('menu').getByRole('menuitem', { name: 'Ancient', exact: true }).click())
   await expect(led.locator('[data-unit="Ancient"]')).toBeVisible()
   await expect(bar.getByRole('button', { name: `Attach unit: ${SQUAD}`, exact: true })).toHaveCount(0)
 
-  await bar.getByRole('button', { name: `Embark unit in transport: ${SQUAD}`, exact: true }).click()
-  await waitForRosterSave(page, () => page.getByRole('menuitem', { name: `Embark ${SQUAD} in Rhino`, exact: true }).click(), 'embarkedIn')
-  await expect(bar).toContainText('Unit embarked inRhino')
-  await expect(inside.filter({ hasText: 'Embarked in' })).toHaveCount(0)
-  await expect(inside.getByRole('button', { name: /^Embark / })).toHaveCount(0)
-  await expect(rhino.getByRole('button', { name: 'Disembark', exact: true })).toHaveCount(1)
-  await shot(led, `roster-embark-outline.png`)
-
-  await page.getByRole('button', { name: 'Read', exact: true }).click()
-  await expect(bar).toContainText('Unit embarked inRhino')
+  await planStart(page, `${SQUAD} with Captain and Ancient`, 'Embarked in Rhino')
+  await closeDialog(page)
+  await expect(bar).toHaveText('Embarked inRhino')
   await expect(bar.getByRole('button')).toHaveCount(0)
-  await expect(inside.filter({ hasText: 'Embarked in' })).toHaveCount(0)
-  await shot(led, `roster-embark-outline-view.png`)
-  await page.getByRole('button', { name: 'Edit', exact: true }).click()
+  await expect(led.locator('[data-unit]').filter({ hasText: 'Embarked in' })).toHaveCount(0)
+  await shot(led, 'roster-plan-outline.png')
 
-  await waitForRosterSave(page, () => bar.getByRole('button', { name: 'Remove', exact: true }).click(), 'embarkedIn')
-  await expect(bar).not.toContainText('Unit embarked in')
-  await expect(bar.getByRole('button', { name: `Embark unit in transport: ${SQUAD}`, exact: true })).toBeVisible()
+  await planStart(page, `${SQUAD} with Captain and Ancient`, 'Battlefield')
+  await closeDialog(page)
+  await expect(bar).not.toContainText('Embarked in')
 })

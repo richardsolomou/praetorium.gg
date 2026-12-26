@@ -31,7 +31,7 @@ export function withRemovedUnit(current: readonly KeyedPick[], { pick, above, jo
     ...(stands(embarkedIn) ? { embarkedIn } : {}),
   }
   const relinked = current.map((candidate): KeyedPick => {
-    const free = candidate.attachedTo === undefined && candidate.embarkedIn === undefined
+    const free = candidate.attachedTo === undefined && candidate.embarkedIn === undefined && candidate.startsIn === undefined
     if (free && joined.includes(candidate.key)) return { ...candidate, attachedTo: pick.key }
     if (free && aboard.includes(candidate.key)) return { ...candidate, embarkedIn: pick.key }
     return candidate

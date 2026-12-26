@@ -25,6 +25,8 @@ Every roster opens at once. Each player's row has **View roster** and **Simulate
 
 ![The revealed rosters of a five-player tournament, each row with its army and points and buttons including Simulate and View roster.](screenshot:tournament-rosters 'Simulate, the calculator on another player’s row')
 
+Opponents never see where your list starts its units. An ally you're paired with does. You can still [plan that](/docs/set-up-a-unit#plan-reserves-and-embarked-units) after the reveal: open your own list with **View roster** and choose **Plan reserves** from its ⋮ menu. The units stay as you sealed them, your saved roster doesn't change, and the plan is fixed once your first battle of the tournament starts.
+
 Start a tournament battle from the tournament page against another entrant, and both sealed rosters are added for you. If you and an opponent are both in a tournament, starting a battle anywhere offers to play it in the tournament.
 
 Finished battles fill the results table, which counts the tournament's latest 500 battles.

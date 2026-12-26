@@ -603,7 +603,7 @@ describe('a VS pick its unit is built from the catalogue for', () => {
   })
 })
 
-describe('starting embarks', () => {
+describe('where units start', () => {
   function embarked(run: (edit: Edit) => void, start: Partial<KeyedPick>[] = [{}, {}, {}]) {
     const { edit, picks } = editor(
       [
@@ -618,12 +618,17 @@ describe('starting embarks', () => {
     return picks()
   }
 
-  it('starts a unit in a transport', () => {
-    expect(embarked((edit) => edit.embark(10, 12))[0]?.embarkedIn).toBe(12)
+  it('starts a unit in one place at a time', () => {
+    const boarded = embarked((edit) => edit.startIn(10, { embarkedIn: 12 }), [{ startsIn: 'deep-strike' }])[0]
+    const reserved = embarked((edit) => edit.startIn(10, { startsIn: 'deep-strike' }), [{ embarkedIn: 12 }])[0]
+    expect([boarded, reserved].map((pick) => [pick?.embarkedIn, pick?.startsIn])).toEqual([
+      [12, undefined],
+      [undefined, 'deep-strike'],
+    ])
   })
 
   it('puts a unit back on the battlefield', () => {
-    expect(embarked((edit) => edit.embark(10, undefined), [{ embarkedIn: 12 }])[0]).not.toHaveProperty('embarkedIn')
+    expect(embarked((edit) => edit.startIn(10, {}), [{ embarkedIn: 12 }])[0]).not.toHaveProperty('embarkedIn')
   })
 
   it('leaves passengers on the battlefield when their transport is removed', () => {
@@ -675,20 +680,21 @@ describe('starting embarks', () => {
     ])
   })
 
-  it('clears several starting embarks at once', () => {
-    const picks = embarked((edit) => edit.disembark([10, 11]), [{ embarkedIn: 12 }, { embarkedIn: 12 }])
-    expect(picks.map((pick) => pick.embarkedIn)).toEqual([undefined, undefined, undefined])
+  it('puts several units back on the battlefield at once', () => {
+    const picks = embarked((edit) => edit.putBack([10, 11]), [{ embarkedIn: 12 }, { startsIn: 'strategic-reserves' }])
+    expect(picks.map((pick) => pick.embarkedIn ?? pick.startsIn)).toEqual([undefined, undefined, undefined])
   })
 
-  it('duplicates a unit without its starting embark', () => {
+  it('duplicates a unit without its planned start', () => {
     expect(embarked((edit) => edit.duplicate(0), [{ embarkedIn: 12 }])[1]).not.toHaveProperty('embarkedIn')
+    expect(embarked((edit) => edit.duplicate(0), [{ startsIn: 'deep-strike' }])[1]).not.toHaveProperty('startsIn')
   })
 
-  it('leaves a character’s starting embark to the unit it joins', () => {
-    expect(embarked((edit) => edit.join(1, 10), [{}, { embarkedIn: 12 }])[1]).not.toHaveProperty('embarkedIn')
+  it('leaves a character’s planned start to the unit it joins', () => {
+    expect(embarked((edit) => edit.join(1, 10), [{}, { startsIn: 'deep-strike' }])[1]).not.toHaveProperty('startsIn')
   })
 
-  it('leaves a starting embark to the unit a newly added character joins', () => {
+  it('leaves a planned start to the unit a newly added character joins', () => {
     expect(embarked((edit) => edit.add('squad', { joinedBy: 11 }), [{}, { embarkedIn: 12 }])[1]).not.toHaveProperty('embarkedIn')
   })
 })

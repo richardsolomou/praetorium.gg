@@ -82,19 +82,21 @@ To undo it, use **Remove** on the card showing **Leading** or **Supporting**, or
 
 An attached unit sits on its Bodyguard's shelf, which counts it as one unit. To put each card back on its role shelf, untick **Group attached units** under **Display** above the roster's units. That's saved on this device for every roster.
 
-To read a long list at a glance, tick **Show as list** under **Display** above the roster's units. Each unit, or each attached unit, takes one line: its model count, name, any enhancement or upgrade, the transport it starts in, and its points. Choose a name to open its loadout. Open the row's **⋮** menu or right-click for the same actions as the unit card. When a row shows attached units, the menu names the unit each action affects. Untick **Show as list** to see wargear or attach and embark units. The choice is saved on this device for every roster.
+To read a long list at a glance, tick **Show as list** under **Display** above the roster's units. Each unit, or each attached unit, takes one line: its model count, name, any enhancement or upgrade, where you planned to start it, and its points. Choose a name to open its loadout. Open the row's **⋮** menu or right-click for the same actions as the unit card. When a row shows attached units, the menu names the unit each action affects. Untick **Show as list** to see wargear or attach units. The choice is saved on this device for every roster.
 
 Supported unit-wide weapon grants appear on the attached unit's weapon profiles automatically, including Alpha Warrior's **Sustained Hits 1**. Detaching the source removes its grant from the Bodyguard's profiles.
 
-## Start units embarked
+## Plan reserves and embarked units
 
-You embark from the roster cards too. On a unit, choose **Embark in transport**. On a transport, choose **Embark unit**. An attached unit has **Embark unit in transport** below its cards. A transport the unit can't fit in, or whose capacity can't be read, is greyed out with the reason.
+Choose **Plan reserves** from the roster's ⋮ menu to plan which units start in a transport, in deep strike or in strategic reserves. Pick a start beside a unit; the rest start on the battlefield. A unit with Deep Strike is offered deep strike, and any other unit strategic reserves. A transport the unit can't fit in, and reserves past the limit, are greyed out with the reason. A Leader or Support unit starts with the unit it joined.
 
-Once aboard, the unit's card shows **Embarked in** (or **Unit embarked in** for an attached unit) with **Remove**, and the transport has **Disembark**. To move a unit to another transport, remove it first. A Leader or Support unit embarks with the unit it joined.
+**Reserve points** adds up the units in deep strike and strategic reserves, with any riding in a transport that starts there, against half your points.
 
-If a change means a unit no longer fits, such as a bigger squad or a Leader joining it, it goes back to the battlefield and a brief message says why. If the transport itself changes, the units added to the roster last go back first.
+A planned unit's card shows where it starts, such as **Embarked in** and the transport's name. If a change means a unit no longer fits its transport, such as a bigger squad or a Leader joining it, it goes back to the battlefield and a brief message says why. If the transport itself changes, the units added to the roster last go back first.
 
-Battle setup starts the unit in that transport, and you can still change it there.
+The plan is for you alone. Nobody who opens the roster or gets an export of it sees the plan, or that there is one. In a tournament or hidden-list game, only an ally who can read your sealed list sees it. Turn on **Show to others** to show it to everyone who can open the roster, opponents included, and to put it in exports and prints. A tournament's or hidden-list game's revealed list never shows it.
+
+Nothing starts there by itself. At the table, [use your starting plan](/docs/set-up-the-table#deploy-the-armies) under **Reserves**.
 
 ## Rules you choose during the battle
 

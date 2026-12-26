@@ -261,6 +261,18 @@ export async function openRosterShare(page: Page) {
   return dialog
 }
 
+/** Plans where a unit starts, by the names the Plan reserves dialog gives both, and leaves the dialog open. */
+export async function planStart(page: Page, unit: string, start: string) {
+  const dialog = page.getByRole('dialog', { name: 'Plan reserves', exact: true })
+  if (!(await dialog.isVisible())) await chooseRosterAction(page, 'Plan reserves')
+  const choice = dialog.getByRole('combobox', { name: `Where ${unit} starts`, exact: true })
+  const option = page.getByRole('option', { name: start, exact: true })
+  await retryUntilVisible(option, () => choice.click())
+  await waitForRosterSave(page, () => option.click(), 'startingPlans')
+  await expect(choice).toHaveText(start)
+  return dialog
+}
+
 export async function openImport(page: Page) {
   await page.goto('/rosters')
   const dialog = page.getByRole('dialog', { name: 'Import roster', exact: true })

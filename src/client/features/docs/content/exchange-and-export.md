@@ -6,7 +6,7 @@ Open a roster's menu, in the builder or on its row in [Rosters](/rosters), and c
 
 ![The Exchange code dialog with its QR code and the code text.](screenshot:import-a-roster-exchange-code 'Copy code')
 
-A code carries units, custom names, model counts, equipment, attachments, units that start embarked, the Warlord, enhancements, setup (including any custom points budget and rule waivers) and the rules version. It never carries unit notes, preparation, reminders, visibility or the sender's account. Importing makes your own copy and leaves the sender's roster unchanged.
+A code carries units, custom names, model counts, equipment, attachments, the Warlord, enhancements, setup (including any custom points budget and rule waivers) and the rules version. It never carries unit notes, preparation, reminders, visibility or the sender's account, and it says [where units start](/docs/set-up-a-unit#plan-reserves-and-embarked-units) only if the roster shows that to others. Importing makes your own copy and leaves the sender's roster unchanged.
 
 ## Exporting a list
 
@@ -14,9 +14,9 @@ Open a roster's menu and choose **Export**, then **Copy text** or, in the browse
 
 ![The Export roster dialog showing the roster as text, with Download text and Copy text.](screenshot:import-a-roster-export-text 'Copy text')
 
-The units sit under the app's section headings, such as **CHARACTERS** and **BATTLELINE**, with allies under **ALLIED UNITS**. Each unit has a bullet per piece of wargear, under a line for each kind of model. What the official app doesn't write gets a bullet of its own, such as `Warlord`, `Leading: Intercessor Squad`, `Embarked in: Rhino` or `Allied from: Imperial Agents`. When several units share a name, the one meant is numbered by its place among them, as `Rhino (2)`.
+The units sit under the app's section headings, such as **CHARACTERS** and **BATTLELINE**, with allies under **ALLIED UNITS**. Each unit has a bullet per piece of wargear, under a line for each kind of model. What the official app doesn't write gets a bullet of its own, such as `Warlord`, `Leading: Intercessor Squad` or `Allied from: Imperial Agents`. When several units share a name, the one meant is numbered by its place among them, as `Rhino (2)`.
 
-The text includes custom unit names, each model's loadout, unit-wide gear, attachments, embarked units, allies, enhancements, upgrades, allegiances, the Warlord, Legends and Crucible units, setup, a borrowed Force Disposition and a custom points budget. A customised unit gets a `Custom:` line naming its points change, the abilities you wrote and, after **without**, those you took away; importing the text reads that unit as printed. Unit notes, preparation, rule waivers, other optional rules and list problems are left out.
+The text includes custom unit names, each model's loadout, unit-wide gear, attachments, allies, enhancements, upgrades, allegiances, the Warlord, Legends and Crucible units, setup, a borrowed Force Disposition and a custom points budget. A customised unit gets a `Custom:` line naming its points change, the abilities you wrote and, after **without**, those you took away; importing the text reads that unit as printed. Unit notes, preparation, rule waivers, other optional rules and list problems are left out. So is where units start, unless the roster shows that to others, which adds lines such as `Embarked in: Rhino` and `Starts in: Deep Strike`.
 
 ## Tabletop Simulator
 

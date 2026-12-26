@@ -1,0 +1,142 @@
+import { describe, expect, it } from 'vitest'
+import type { RosterPick } from '../../../../core/roster'
+import { frozenUnits } from '../../../../core/rosterSnapshot'
+import { editedPicks, entryPlanOf, pickStart, putBacks, startedList, startRows, startTags } from './startModel'
+
+const unit = (
+  key: number,
+  entryId: string,
+  models: number,
+  keywords: string[],
+  { transport = false, deepStrike = false, points = 80 }: { transport?: boolean; deepStrike?: boolean; points?: number } = {},
+) => ({
+  key,
+  entryId,
+  name: entryId,
+  points,
+  group: transport ? ('transport' as const) : ('battleline' as const),
+  keywords,
+  toggles: [],
+  size: { models, resizable: false },
+  attachment: null,
+  wargear: [],
+  enhancements: [],
+  upgrades: [],
+  formationOptions: deepStrike ? (['deep-strike'] as const) : [],
+  prebattleRules: [],
+  ...(transport ? { transport: true } : {}),
+})
+
+const units = [
+  unit(0, 'Intercessors', 5, ['Infantry']),
+  unit(1, 'Captain', 1, ['Infantry', 'Character']),
+  unit(2, 'Terminators', 5, ['Infantry'], { deepStrike: true, points: 170 }),
+  unit(3, 'Rhino', 1, ['Vehicle', 'Transport'], { transport: true }),
+  unit(4, 'Predator', 1, ['Vehicle']),
+]
+const details = [{ entryId: 'Rhino', transportRule: 'This model has a transport capacity of 10 INFANTRY models.' }]
+const list = (choices: Partial<RosterPick>[] = []) =>
+  frozenUnits(
+    units.map((entry, at) => ({ ...choices[at], entryId: entry.entryId })),
+    units,
+    details,
+  )
+const rows = (choices?: Partial<RosterPick>[], limit?: number) => startRows(list(choices), limit).rows
+const offered = (name: string, choices?: Partial<RosterPick>[], limit?: number) =>
+  rows(choices, limit)
+    .find((row) => row.name === name)!
+    .choices.map(({ label, reason }) => (reason ? `${label} (${reason})` : label))
+
+const LED_SQUAD_ABOARD = [{ embarkedIn: 3 }, { attachedTo: 0 }]
+
+describe('where each unit may start', () => {
+  it('offers deep strike to a unit that has it, strategic reserves to any other, and a transport to those it can carry', () => {
+    expect([offered('Intercessors'), offered('Terminators'), offered('Rhino'), offered('Predator')]).toEqual([
+      ['Battlefield', 'Strategic reserves', 'Embarked in Rhino'],
+      ['Battlefield', 'Deep strike', 'Embarked in Rhino'],
+      ['Battlefield', 'Strategic reserves'],
+      ['Battlefield', 'Strategic reserves'],
+    ])
+  })
+
+  it('plans an attached unit once, with what it holds chosen', () => {
+    expect(rows(LED_SQUAD_ABOARD).map(({ name, value }) => [name, value])).toEqual([
+      ['Intercessors with Captain', 'embarked:3-Rhino'],
+      ['Terminators', 'battlefield'],
+      ['Predator', 'battlefield'],
+      ['Rhino', 'battlefield'],
+    ])
+  })
+
+  it('greys out a transport without room and reserves past the limit, with why', () => {
+    expect(offered('Terminators', LED_SQUAD_ABOARD)).toContain('Embarked in Rhino (this transport can carry at most 10 models)')
+    expect(offered('Intercessors', [{}, {}, { startsIn: 'deep-strike' }], 200)).toContain(
+      'Strategic reserves (over the 200 pt reserve limit)',
+    )
+  })
+
+  it('counts units riding in a reserved transport among the reserve points', () => {
+    const plan = [{ embarkedIn: 3 }, { attachedTo: 0 }, { startsIn: 'deep-strike' as const }, { startsIn: 'strategic-reserves' as const }]
+    expect(startRows(list(plan), 200).reservePoints).toBe(80 + 80 + 170 + 80)
+  })
+})
+
+describe('a planned unit’s card', () => {
+  it('says where it starts, on each card of an attached unit, and nothing on a card that starts on the battlefield', () => {
+    const tags = startTags(list([{ embarkedIn: 3 }, { attachedTo: 0 }, { startsIn: 'deep-strike' }, { nickname: 'Ironclad' }]))
+    const aboard = { label: 'Embarked in', name: 'Ironclad · Rhino' }
+    expect([...tags]).toEqual([
+      [0, aboard],
+      [1, aboard],
+      [2, { label: 'Deep strike' }],
+    ])
+  })
+
+  it('says where a unit stands once its battle has placed it, whatever was planned', () => {
+    const placed = list(LED_SQUAD_ABOARD).map((each) => ({ ...each, formation: 'battlefield' as const }))
+    const moved = placed.map((each, at) => (at === 2 ? { ...each, formation: 'strategic-reserves' as const } : each))
+    expect([...startTags(moved)]).toEqual([[2, { label: 'Strategic reserves' }]])
+  })
+})
+
+describe('starts the list can no longer hold', () => {
+  const OVERFULL = [{ embarkedIn: 3 }, { attachedTo: 0 }, { embarkedIn: 3 }]
+
+  it('names the passenger that no longer fits, and the one an edit changed before another', () => {
+    expect(startedList(list(OVERFULL)).dropped).toEqual([{ card: 2, name: 'Terminators', place: 'Rhino' }])
+    expect(startedList(list(OVERFULL), undefined, [1]).dropped).toEqual([{ card: 0, name: 'Intercessors', place: 'Rhino' }])
+  })
+
+  it('names a unit that lost Deep Strike', () => {
+    expect(startedList(list([{ startsIn: 'deep-strike' }])).dropped).toEqual([{ card: 0, name: 'Intercessors', place: 'deep strike' }])
+  })
+
+  it('puts back only a unit the picks still plan', () => {
+    const squad = { key: 2, entryId: 'squad', embarkedIn: 1 }
+    const dropped = [{ card: 2, name: 'Squad', place: 'Rhino' }]
+    expect([putBacks(dropped, [squad]).length, putBacks(dropped, [{ ...squad, embarkedIn: undefined }]).length]).toEqual([1, 0])
+  })
+})
+
+it('writes a choice by the pick it names, and a whole plan by the units a sealed list froze', () => {
+  const frozen = list(LED_SQUAD_ABOARD)
+  const cardOf = (at: number) => at + 100
+  expect([
+    pickStart(frozen, { formation: 'embarked', transportKey: '3-Rhino' }, cardOf),
+    pickStart(frozen, { formation: 'deep-strike' }, cardOf),
+    pickStart(frozen, null, cardOf),
+  ]).toEqual([{ embarkedIn: 103 }, { startsIn: 'deep-strike' }, {}])
+  expect(entryPlanOf(frozen)).toEqual({ '0-Intercessors': { formation: 'embarked', transportKey: '3-Rhino' } })
+})
+
+describe('edited picks', () => {
+  const pick = (key: number, choices: Partial<RosterPick> = {}) => ({ key, entryId: 'Intercessors', ...choices })
+
+  it('names a pick whose choices changed or that an edit added', () => {
+    expect(editedPicks([pick(0), pick(1)], [pick(0), pick(1, { models: 10 }), pick(2, { attachedTo: 0 })])).toEqual([1, 2])
+  })
+
+  it('does not count a changed start as an edit', () => {
+    expect(editedPicks([pick(0, { embarkedIn: 1 })], [pick(0, { startsIn: 'deep-strike' })])).toEqual([])
+  })
+})

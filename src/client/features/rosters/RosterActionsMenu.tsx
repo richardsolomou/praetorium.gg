@@ -7,6 +7,7 @@ import {
   Download,
   EllipsisVertical,
   GitBranchPlus,
+  Hourglass,
   ListOrdered,
   Lock,
   LockOpen,
@@ -57,6 +58,8 @@ export function RosterActionsMenu({
   onDelete,
   onTestTargets,
   onPlanDeployment,
+  onPlanReserves,
+  reservesPending = false,
   onPhaseSheet,
   onStats,
   onReadOnlyMode,
@@ -88,6 +91,10 @@ export function RosterActionsMenu({
   onDelete: () => void
   onTestTargets: () => void
   onPlanDeployment: () => void
+  /** Absent where the reader can't plan where the list's units start. */
+  onPlanReserves?: () => void
+  /** What a transport holds is still being read, so its choices can't be judged yet. */
+  reservesPending?: boolean
   onPhaseSheet: () => void
   onStats: () => void
   onReadOnlyMode: (next: boolean) => void
@@ -134,6 +141,11 @@ export function RosterActionsMenu({
       <MapPinned /> Plan deployment
     </DropdownMenuItem>
   ) : null
+  const reservesItem = onPlanReserves ? (
+    <DropdownMenuItem disabled={!hasUnits || reservesPending} onClick={chosen('roster_reserves_opened', onPlanReserves)}>
+      <Hourglass /> Plan reserves
+    </DropdownMenuItem>
+  ) : null
   // Both read the current data, so a list a battle or tournament froze offers neither.
   const readItems = !frozen ? (
     <>
@@ -148,7 +160,7 @@ export function RosterActionsMenu({
 
   const canTrack = ownsSaved || guest
   const playSection =
-    testTargets || planItem || canTrack ? (
+    testTargets || planItem || reservesItem || canTrack ? (
       <MenuSection label="Play">
         {canTrack ? (
           <DropdownMenuItem
@@ -163,6 +175,7 @@ export function RosterActionsMenu({
         ) : null}
         {testTargets}
         {planItem}
+        {reservesItem}
         {readItems}
       </MenuSection>
     ) : null

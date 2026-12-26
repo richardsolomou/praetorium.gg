@@ -3,6 +3,7 @@ import { type Dispatch, type SetStateAction, useCallback, useMemo, useRef, useSt
 import { withoutUnit } from '../../../../core/attachedUnits'
 import { countBy, remember } from '../../../../core/collections'
 import type { RosterPick, VsPick } from '../../../../core/roster'
+import { picksWithoutPlan, type ReserveStart } from '../../../../core/startingPlan'
 import type { CustomUnit } from '../../../../core/customUnits'
 import { withHeldVs, withoutTranslation } from '../../../../core/savedPicks'
 import { type UnavailableSelection, withoutUnavailableSelections } from '../../../../core/rosterSelections'
@@ -51,14 +52,10 @@ function without<T>(entries: Record<string, T> | undefined, key: string) {
   return rest
 }
 
-function withoutEmbark<T extends RosterPick>(pick: T): T {
-  if (pick.embarkedIn === undefined) return pick
-  const { embarkedIn: _embarkedIn, ...rest } = pick
-  return rest as T
-}
+const onBattlefield = <T extends RosterPick>(pick: T): T => picksWithoutPlan([pick])[0]!
 
-/** A character embarks with the unit it joins, so its own starting embark goes. */
-const joining = <T extends RosterPick>(pick: T, host: number): T => ({ ...withoutEmbark(pick), attachedTo: host })
+/** A character starts with the unit it joins, so its own planned start goes. */
+const joining = <T extends RosterPick>(pick: T, host: number): T => ({ ...onBattlefield(pick), attachedTo: host })
 
 /** Only what an edit needs to read back off the priced list. */
 type SizedUnit = {
@@ -549,13 +546,13 @@ export function pickEditor(
       })
     },
 
-    /** A copy takes the loadout and customisation; the nickname, note and seat in a transport belong to the unit it was copied from. */
+    /** A copy takes the loadout and customisation; the nickname, note and planned start belong to the unit it was copied from. */
     duplicate: (index: number) =>
       insert((current) => {
         const pick = current[index]
         if (!pick || !context.limits || !canAddCopy(pick.entryId, copiesOf(pick.entryId, current, context.listedAs), context.limits))
           return null
-        const { nickname: _nickname, note: _note, embarkedIn: _embarkedIn, ...copy } = withHeldVs(pick)
+        const { nickname: _nickname, note: _note, ...copy } = onBattlefield(withHeldVs(pick))
         return { pick: copy, after: index }
       }),
 
@@ -564,7 +561,7 @@ export function pickEditor(
       setPicks((current) => {
         const going = current[index]?.key
         if (going === undefined) return current
-        return withoutUnit(current, going).map((standing) => (standing.embarkedIn === going ? withoutEmbark(standing) : standing))
+        return withoutUnit(current, going).map((standing) => (standing.embarkedIn === going ? onBattlefield(standing) : standing))
       }),
 
     /** One that was the Warlord takes the crown back from the unit the list gave it to when it left. */
@@ -691,17 +688,13 @@ export function pickEditor(
     join: (index: number, targetKey: number | undefined) =>
       editAt(index, (pick) => (targetKey === undefined ? { ...pick, attachedTo: undefined } : joining(pick, targetKey))),
 
-    /** Where the unit with this key starts: in the transport with that key, or on the battlefield. */
-    embark: (key: number, transportKey: number | undefined) =>
-      setPicks((current) =>
-        current.map((pick) =>
-          pick.key !== key ? pick : transportKey === undefined ? withoutEmbark(pick) : { ...pick, embarkedIn: transportKey },
-        ),
-      ),
+    /** Where the unit with this key starts: in the transport with that key, in reserves, or on the battlefield. */
+    startIn: (key: number, start: { embarkedIn?: number; startsIn?: ReserveStart }) =>
+      setPicks((current) => current.map((pick) => (pick.key === key ? { ...onBattlefield(pick), ...start } : pick))),
 
-    /** Starting embarks the list can no longer hold, put back on the battlefield together. */
-    disembark: (keys: readonly number[]) =>
-      setPicks((current) => current.map((pick) => (keys.includes(pick.key) ? withoutEmbark(pick) : pick))),
+    /** Planned starts the list can no longer hold, put back on the battlefield together. */
+    putBack: (keys: readonly number[]) =>
+      setPicks((current) => current.map((pick) => (keys.includes(pick.key) ? onBattlefield(pick) : pick))),
 
     /** An emptied field is removed rather than saved blank. */
     annotate: (index: number, field: 'nickname' | 'note', value: string) =>
@@ -732,19 +725,20 @@ export function pickEditor(
     /** Whether a unit kept as it was last built (`servedFrozenPick`) can be fielded afresh by VS Data. */
     canReselect: (entryId: string) => Boolean(context.firstPicks?.has(entryId)),
 
-    /** It keeps its place, name, note, customisation, the unit it joins and its transport; its saved choices and frozen record go. */
+    /** It keeps its place, name, note, customisation, the unit it joins and where it starts; its saved choices and frozen record go. */
     reselect: (index: number) =>
       setPicks((current) =>
         current.map((pick, at) => {
           const first = context.firstPicks?.get(pick.entryId)
           if (at !== index || !first) return pick
-          const { key, entryId, catalogueId, attachedTo, embarkedIn, nickname, note, custom } = pick
+          const { key, entryId, catalogueId, attachedTo, embarkedIn, startsIn, nickname, note, custom } = pick
           return {
             key,
             entryId,
             ...(catalogueId === undefined ? {} : { catalogueId }),
             ...(attachedTo === undefined ? {} : { attachedTo }),
             ...(embarkedIn === undefined ? {} : { embarkedIn }),
+            ...(startsIn === undefined ? {} : { startsIn }),
             ...(nickname === undefined ? {} : { nickname }),
             ...(note === undefined ? {} : { note }),
             ...(custom === undefined ? {} : { custom }),
