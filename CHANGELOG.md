@@ -1,5 +1,13 @@
 # praetorium
 
+## 0.376.2 (2026-12-26)
+
+### Patch Changes
+
+- 03a4c02: [app] Home now opens offline when some of its sections, such as public games or groups, were never saved on your device.
+- d47786e: [simulator] Pressing Optimize right after switching a weapon on or off no longer stops without changing the loadout.
+- 443dd60: [battles] Reloading a battle while your last tap is still saving no longer drops the mission's limits from the scoring sheet.
+
 ## 0.376.1 (2026-12-26)
 
 ### Patch Changes
