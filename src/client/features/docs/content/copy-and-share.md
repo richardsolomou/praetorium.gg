@@ -2,7 +2,7 @@
 
 Choose **Share…** in the roster's menu, then who can open it:
 
-- **Private:** only you.
+- **Private:** you, and friends you lend it to.
 - **Unlisted:** anyone with the link.
 - **Public:** anyone can find it.
 

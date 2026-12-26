@@ -8,7 +8,7 @@ Anyone can find and watch your battles, live or finished, and open the lists pla
 
 New rosters start **Public**. Change that under **Roster defaults**, or for one roster in **Share…**:
 
-- **Private:** only you.
+- **Private:** you, and friends you lend it to.
 - **Unlisted:** anyone with the link.
 - **Public:** on your profile, for anyone to find and copy.
 
