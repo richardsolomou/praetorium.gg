@@ -680,7 +680,7 @@ async function namedFielding(corpus: ReferenceCorpus, side: SideInput, catalogue
 function refuseSavedLoadouts({ loaded, rules, catalogueId, detachmentIds, picks, members }: SideFielding) {
   // Renumbered among the fielded units, each still attached to its own host.
   const fielded = members.map((index) => {
-    const { attachedTo, ...pick } = picks[index]!
+    const { attachedTo, embarkedIn: _embarkedIn, ...pick } = picks[index]!
     const host = attachedTo === undefined ? -1 : members.indexOf(attachedTo)
     return host < 0 ? pick : { ...pick, attachedTo: host }
   })

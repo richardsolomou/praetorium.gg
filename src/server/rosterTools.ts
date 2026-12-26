@@ -8,7 +8,7 @@ import { isOfferedToLists, vsOfferedPickOf } from '../shared/vsDataPicks'
 import { blockingErrors, rosterProblems } from '../core/rosterLegality'
 import { fieldedUnits, plannedList } from '../core/battle'
 import { frozenUnits } from '../core/rosterSnapshot'
-import { picksWithoutPlan, RESERVE_START_NAMES } from '../core/startingPlan'
+import { RESERVE_START_NAMES } from '../core/startingPlan'
 import { unitBattleDetailsIn } from '../shared/unitBattleDetails'
 import { vsDatasheetTransportLinesOf } from '../shared/vsDatasheetReference'
 import { freeWargear } from '../shared/combatLoadouts'
@@ -303,7 +303,7 @@ function wargearLeftOff(
   rules: LoadedRules | null,
   units: NonNullable<ReturnType<typeof calculateRosterPrice>>['units'],
 ) {
-  const picks = picksWithoutPlan(roster.picks).map((pick) => ({ catalogueId: roster.catalogueId, ...pick }))
+  const picks = roster.picks.map(({ embarkedIn: _transport, ...pick }) => ({ catalogueId: roster.catalogueId, ...pick }))
   // Wargear changes only the unit it fields in, so each is fielded with just its leaders and support units, which keeps
   // a summary quick.
   const alone = new Map<number, { position: (key: number) => number; changes: ReturnType<typeof freeWargearChangesIn> } | null>()
