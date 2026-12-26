@@ -11,7 +11,7 @@ import { ARMY_REFUSAL, SAVED_CHOICE_UNAVAILABLE } from '../../../shared/vsDataLe
 import { AttachedUnitBlock } from './builder/AttachedUnitBlock'
 import { RosterListRow } from './builder/RosterListRow'
 import { customAbilityNames, shownCustom } from './customUnitPicks'
-import type { StartTag } from './builder/startModel'
+import { NO_EMBARK, type StartTag } from './builder/startModel'
 import { Section } from './builder/Section'
 import { frozenAttaches, rosterShelves, type ShelfArrangement, unitRoleRows } from './builder/shelves'
 import { type AttachChoice, UnitCard } from './builder/UnitCard'
@@ -192,6 +192,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
   onCustomise,
   onRemoveCustom,
   onAttach,
+  onStartIn,
   onChooseUnit,
   onReselect,
   canReselect,
@@ -229,6 +230,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
   onCustomise?: (index: number) => void
   onRemoveCustom?: (index: number) => void
   onAttach: (index: number, direction: AttachDirection, choice: AttachChoice) => void
+  onStartIn: ComponentProps<typeof BuilderUnitCard>['onStartIn']
   onChooseUnit: () => void
   /** Fields a unit kept as last built afresh by VS Data, to reselect its options; absent where it can't be. */
   onReselect?: (index: number) => void
@@ -373,6 +375,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
           canJoin={cardRelationships?.canJoin ?? NO_CHOICES}
           canHost={cardRelationships?.canHost ?? NO_CHOICES}
           start={cardRelationships?.start}
+          embark={cardRelationships?.embark ?? NO_EMBARK}
           inAttachedUnit={inUnit}
           alliedFaction={
             picks[index]?.catalogueId === catalogueId ? undefined : factions?.find((entry) => entry.id === picks[index]?.catalogueId)
@@ -383,6 +386,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
           {...menuFor(card)}
           onDetach={onDetach}
           onAttach={onAttach}
+          onStartIn={onStartIn}
         />
       </MarkedUnit>
     )
@@ -429,9 +433,11 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
                             host={host.index}
                             name={host.name}
                             start={startOf(host.index)}
+                            embark={relationships.get(picks[host.index]?.key ?? -1)?.embark}
                             canHost={relationships.get(picks[host.index]?.key ?? -1)?.canHost ?? NO_CHOICES}
                             editable={building}
                             onAttach={onAttach}
+                            onStartIn={onStartIn}
                           />
                         )
                       }

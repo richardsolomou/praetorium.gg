@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { RosterPick } from '../../../../core/roster'
 import { frozenUnits } from '../../../../core/rosterSnapshot'
-import { editedPicks, entryPlanOf, pickStart, putBacks, startedList, startRows, startTags } from './startModel'
+import { editedPicks, embarkCards, entryPlanOf, pickStart, putBacks, startedList, startRows, startTags } from './startModel'
 
 const unit = (
   key: number,
@@ -86,7 +86,7 @@ describe('where each unit may start', () => {
 describe('a planned unit’s card', () => {
   it('says where it starts, on each card of an attached unit, and nothing on a card that starts on the battlefield', () => {
     const tags = startTags(list([{ embarkedIn: 3 }, { attachedTo: 0 }, { startsIn: 'deep-strike' }, { nickname: 'Ironclad' }]))
-    const aboard = { label: 'Embarked in', name: 'Ironclad · Rhino', planned: true }
+    const aboard = { label: 'Embarked in', name: 'Ironclad · Rhino', planned: true, passenger: 0 }
     expect([...tags]).toEqual([
       [0, aboard],
       [1, aboard],
@@ -98,6 +98,38 @@ describe('a planned unit’s card', () => {
     const placed = list(LED_SQUAD_ABOARD).map((each) => ({ ...each, formation: 'battlefield' as const }))
     const moved = placed.map((each, at) => (at === 2 ? { ...each, formation: 'strategic-reserves' as const } : each))
     expect([...startTags(moved)]).toEqual([[2, { label: 'Strategic reserves' }]])
+  })
+})
+
+describe('the embarks a card offers', () => {
+  const cards = (choices?: Partial<RosterPick>[], limit?: number) => embarkCards(list(choices), limit)
+  const FULL = 'this transport can carry at most 10 models'
+
+  it('offers a transport on each unit it can carry, and those units on its own card', () => {
+    const embarks = cards()
+    expect(embarks.get(0)?.canBoard).toEqual([
+      { passenger: 0, transport: 3, unit: 'Intercessors', name: 'Rhino', load: '0/10 models', reason: null },
+    ])
+    expect(embarks.get(3)?.canCarry.map(({ unit: name }) => name)).toEqual(['Intercessors', 'Captain', 'Terminators'])
+    expect([embarks.has(4), embarks.get(3)?.canBoard]).toEqual([false, []])
+  })
+
+  it('embarks an attached unit as one by its bodyguard, and refuses whom it leaves no room for', () => {
+    const embarks = cards(LED_SQUAD_ABOARD)
+    expect(embarks.get(3)?.carries).toEqual(['Intercessors with Captain'])
+    expect([embarks.has(0), embarks.has(1)]).toEqual([false, false])
+    expect(embarks.get(2)?.canBoard).toMatchObject([{ load: '6/10 models', reason: FULL }])
+    expect(embarks.get(3)?.canCarry).toMatchObject([{ unit: 'Terminators', reason: FULL }])
+  })
+
+  it('refuses a transport whose reserves the unit would take past the limit, as the dialog does', () => {
+    const reserved = cards([{}, {}, {}, { startsIn: 'strategic-reserves' }], 100)
+    expect(reserved.get(0)?.canBoard).toMatchObject([{ reason: 'over the 100 pt reserve limit' }])
+  })
+
+  it('offers nothing in a list without a transport', () => {
+    const [squad, captain] = list()
+    expect(embarkCards([squad!, captain!]).size).toBe(0)
   })
 })
 

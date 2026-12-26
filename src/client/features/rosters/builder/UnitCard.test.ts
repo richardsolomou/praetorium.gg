@@ -12,6 +12,8 @@ const card = (props: Partial<ComponentProps<typeof UnitCard>> = {}) =>
     }),
   )
 
+const RHINO = { passenger: 0, transport: 1, unit: 'Intercessor Squad', name: 'Rhino', load: '0/12 models', reason: null }
+const FULL = { ...RHINO, load: '12/12 models', reason: 'this transport can carry at most 12 models' }
 const LEADING = { label: 'Leading', name: 'Intercessor Squad', action: 'Detach' }
 
 it('shows a minor alert marker on a unit card', () => {
@@ -31,6 +33,21 @@ it('asks its owner which model carries an item a translation placed', () => {
 it('says where a unit starts without a control on its card', () => {
   expect(card({ start: { label: 'Deep strike' } })).toContain('Deep strike')
   expect(card({ start: { label: 'Deep strike' } }).match(/<button/g)).toEqual(card().match(/<button/g))
+})
+
+it('embarks in the one transport with room by its name, and otherwise opens the choice', () => {
+  expect(card({ canBoard: [RHINO] })).toContain('Embark in Rhino')
+  for (const canBoard of [[RHINO, { ...RHINO, transport: 2 }], [FULL]]) expect(card({ canBoard })).toContain('Embark in transport')
+})
+
+it('offers a transport more units only while one still fits', () => {
+  expect(card({ canCarry: [RHINO, FULL] })).toContain('Embark unit')
+  expect(card({ canCarry: [FULL] })).not.toContain('Embark unit')
+})
+
+it('keeps every embark off a card that can’t be edited', () => {
+  const embarks = { carries: ['Intercessor Squad'], canBoard: [RHINO], canCarry: [RHINO], onDisembark: () => undefined }
+  expect(card({ ...embarks, editable: false })).toBe(card({ editable: false }))
 })
 
 it('keeps a joined unit’s row without its action when read only', () => {

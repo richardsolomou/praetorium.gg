@@ -415,7 +415,7 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
     href: '/rosters',
     title: 'Leaders and transports',
     description:
-      'Attach a leader to a unit straight from its card. Pick a unit already in the roster or add a new one. To start units in a transport or in reserves, choose Plan reserves from the roster’s ⋮ menu.',
+      'Attach a leader to a unit straight from its card, picking one already in the roster or adding a new one. You can embark the unit in a transport there too. To start units in reserves, choose Plan reserves from the roster’s ⋮ menu.',
     placement: 'bottom',
     next: 'roster-loadout',
     nextLabel: 'Next',

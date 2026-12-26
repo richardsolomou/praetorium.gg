@@ -32,9 +32,15 @@ test('the deployment checklist identifies two Land Raiders by their passengers',
   const roster = await seededRoster(page, { faction: 'Space Marines', detachment: 'Gladius Task Force' })
   for (const name of ['Land Raider', 'Land Raider', SQUAD, 'Terminator Squad']) await addUnit(page, name)
   await closePicker(page)
-  await planStart(page, SQUAD, 'Embarked in Land Raider #1')
-  await planStart(page, 'Terminator Squad', 'Embarked in Land Raider #2')
-  await closeDialog(page)
+  for (const [unit, number] of [
+    [SQUAD, 1],
+    ['Terminator Squad', 2],
+  ] as const) {
+    await page.getByRole('button', { name: `Embark in transport: ${unit}`, exact: true }).click()
+    await waitForRosterSave(page, () =>
+      page.getByRole('menuitem', { name: `Embark ${unit} in Land Raider #${number}`, exact: true }).click(),
+    )
+  }
   await practiceBattle(page, roster)
   await usedPlan(page)
   await closeDialog(page)
@@ -116,18 +122,32 @@ test('a roster’s plan stays its owner’s, places nobody by itself, and is use
   const roster = await seededRoster(page, { faction: 'Space Marines', detachment: 'Gladius Task Force', name: 'Planned Marines' })
   for (const name of [SQUAD, 'Rhino', 'Terminator Squad']) await addUnit(page, name)
   const { squad, rhino } = await cards(page)
-  await planStart(page, SQUAD, 'Embarked in Rhino')
+  await waitForRosterSave(page, () => squad.getByRole('button', { name: `Embark in Rhino: ${SQUAD}`, exact: true }).click())
+  const carries = page.locator('[data-unit-carries]')
+  await expect(carries).toHaveText(`Carries${SQUAD}`)
+  await shot(squad, 'roster-embark-card.png')
+  await shot(rhino, 'roster-embark-transport.png')
   const dialog = await planStart(page, 'Terminator Squad', 'Deep strike')
   await shot(dialog, 'roster-plan-reserves.png')
   const shown = dialog.getByRole('switch', { name: 'Show to others', exact: true })
   await expect(shown).not.toBeChecked()
 
   await closeDialog(page)
-  await expect(squad.locator('[data-unit-start]')).toHaveText('Embarked inRhino')
+  await expect(squad.locator('[data-unit-start]')).toHaveText('Embarked inRhinoRemove')
   await expect(page.locator('[data-unit="Terminator Squad"] [data-unit-start]')).toHaveText('Deep strike')
   await expect(rhino.locator('[data-unit-start]')).toHaveCount(0)
   await page.reload()
-  await expect((await cards(page)).squad.locator('[data-unit-start]')).toHaveText('Embarked inRhino')
+  await expect((await cards(page)).squad.locator('[data-unit-start]')).toHaveText('Embarked inRhinoRemove')
+  await expect(carries).toBeVisible()
+  await page.emulateMedia({ media: 'print' })
+  await expect(carries).toBeHidden()
+  await expect(squad.locator('[data-unit-start]')).toBeHidden()
+  await page.emulateMedia({ media: null })
+  await page.getByRole('button', { name: 'Read', exact: true }).click()
+  await expect(squad.locator('[data-unit-start]')).toHaveText('Embarked inRhino')
+  await expect(carries).toHaveCount(0)
+  await page.getByRole('button', { name: 'Edit', exact: true }).click()
+  await expect(carries).toBeVisible()
   const address = page.url()
 
   // Anyone with a public roster's address, signed out.
@@ -142,6 +162,7 @@ test('a roster’s plan stays its owner’s, places nobody by itself, and is use
   await planStart(page, 'Rhino', 'Strategic reserves')
   await waitForRosterSave(page, () => shown.click(), 'startingPlanShown')
   expect(await opened()).toBe(3)
+  await expect(reader.locator('[data-unit-carries]')).toHaveCount(0)
   await closeDialog(page)
 
   await practiceBattle(page, roster)
@@ -166,13 +187,19 @@ test('a roster’s plan stays its owner’s, places nobody by itself, and is use
   await expect(other.getByText('Embarked in Rhino')).toHaveCount(1)
 })
 
-test('an attached unit is joined from its outline, which says where it starts', async ({ browser }) => {
+test('an attached unit is joined and embarked from its outline, where a full transport says why it can’t take another', async ({
+  browser,
+}) => {
   test.setTimeout(240_000)
   const page = await (await browser.newContext(desktopContext)).newPage()
   await signUp(page, uniqueName('Outlined'))
   await seededRoster(page, { faction: 'Space Marines', detachment: 'Gladius Task Force', name: 'Outlined Marines' })
-  for (const name of [SQUAD, 'Rhino', 'Captain', 'Ancient']) await addUnit(page, name)
+  for (const name of [SQUAD, 'Captain', 'Ancient', 'Tactical Squad']) await addUnit(page, name)
   await cards(page)
+  await expect(page.locator('[data-unit="Tactical Squad"]').getByRole('button', { name: /^Attach unit/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Embark/ })).toHaveCount(0)
+  await addUnit(page, 'Rhino')
+  const { rhino } = await cards(page)
   await attach(page, 'Captain', SQUAD)
 
   const led = page.locator('section[aria-label]').filter({ has: page.locator('[data-unit="Captain"]') })
@@ -182,14 +209,20 @@ test('an attached unit is joined from its outline, which says where it starts', 
   await expect(led.locator('[data-unit="Ancient"]')).toBeVisible()
   await expect(bar.getByRole('button', { name: `Attach unit: ${SQUAD}`, exact: true })).toHaveCount(0)
 
-  await planStart(page, `${SQUAD} with Captain and Ancient`, 'Embarked in Rhino')
-  await closeDialog(page)
-  await expect(bar).toHaveText('Embarked inRhino')
-  await expect(bar.getByRole('button')).toHaveCount(0)
-  await expect(led.locator('[data-unit]').filter({ hasText: 'Embarked in' })).toHaveCount(0)
+  await waitForRosterSave(page, () => bar.getByRole('button', { name: `Embark in Rhino: ${SQUAD}`, exact: true }).click())
+  await expect(bar).toHaveText('Embarked inRhinoRemove')
+  await expect(led.locator('[data-unit]').filter({ hasText: /Embark/ })).toHaveCount(0)
+  await expect(rhino.locator('[data-unit-carries]')).toHaveText(`Carries${SQUAD} with Captain and Ancient`)
+  await expect(rhino.getByRole('button', { name: 'Embark unit: Rhino', exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Embark in transport: Tactical Squad', exact: true }).click()
+  const full = page.getByRole('menuitem', { name: 'Embark Tactical Squad in Rhino', exact: true })
+  await expect(full).toBeDisabled()
+  await expect(full).toContainText('This transport can carry at most 12 models.')
+  await shot(page.getByRole('menu'), 'roster-embark-full.png')
+  await page.keyboard.press('Escape')
   await shot(led, 'roster-plan-outline.png')
 
-  await planStart(page, `${SQUAD} with Captain and Ancient`, 'Battlefield')
-  await closeDialog(page)
+  await waitForRosterSave(page, () => bar.getByRole('button', { name: 'Remove', exact: true }).click())
   await expect(bar).not.toContainText('Embarked in')
+  await expect(rhino.locator('[data-unit-carries]')).toHaveCount(0)
 })

@@ -13,6 +13,11 @@ it('says where the whole unit starts, with nothing to press', () => {
   expect([planned.includes('Embarked in'), planned.includes('Rhino'), planned.includes('<button')]).toEqual([true, true, false])
 })
 
+it('takes an embarked unit back out only while the list is edited', () => {
+  const aboard = { start: { label: 'Embarked in', name: 'Rhino', planned: true as const, passenger: 0 }, onStartIn: () => undefined }
+  expect([outline(aboard).includes('Remove'), outline({ ...aboard, editable: false }).includes('Remove')]).toEqual([true, false])
+})
+
 it('offers a free attachment slot', () => {
   expect(outline({ canHost: [CAPTAIN] })).toContain('Attach unit')
 })
