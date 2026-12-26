@@ -23,7 +23,7 @@ import { gameReferencesFor } from '../shared/gameReferences'
 import { calculateRosterPrice } from '../shared/pricing'
 import type { BattleFaction } from '../shared/battleSummary'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
-import { matchParsedRoster } from '../shared/rosterFiles'
+import { matchParsedRoster } from '../shared/importedTextRoster'
 import type { LoadedRules } from '../shared/rules'
 
 export type ImportCatalogue = {

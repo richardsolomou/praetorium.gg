@@ -1,6 +1,6 @@
 import type { CanonicalDetachment } from '../contracts/catalogue'
 import type { DetachmentRulesDetail } from '../contracts/factions'
-import type { Stratagem } from '../core/battle'
+import type { Stratagem } from '../core/battleStratagems'
 import { currentStratagemId } from '../core/legacyStratagemIds'
 import { matchesKeywordSelector } from '../core/keywords'
 import { enhancementBearer } from '../core/vsDataRoster'

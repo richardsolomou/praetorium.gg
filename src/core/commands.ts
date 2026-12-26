@@ -15,17 +15,15 @@ import {
   ROSTER_NAME_MAX_LENGTH,
   SCORE_SETTLEMENT_MAX,
   SECONDARIES_MAX,
-  SECONDARY_DECK_MAX,
   SECONDARY_MODES,
   SETUP_STEP_MAX,
-  STRATAGEM_CP_MAX,
-  STRATAGEM_LIMITS,
   STRATAGEM_SOURCE_MAX_LENGTH,
-  STRATAGEMS_MAX,
   TURN_SCOPES,
   UNIT_FORMATIONS,
   type Roster,
 } from './battle'
+import { SECONDARY_DECK_MAX } from './battlePrep'
+import { STRATAGEM_CP_MAX, STRATAGEM_LIMITS, STRATAGEMS_MAX } from './battleStratagems'
 import { UNIT_GROUPS } from './unitGroups'
 import { NON_MATCHED_PLAY_KINDS } from './name'
 import { reminderTimingSchema, rosterReminderSchema, ROSTER_REMINDERS_MAX } from './reminders'

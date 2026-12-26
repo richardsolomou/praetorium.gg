@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { type BattleState, type Command, type Stratagem, commandRefusal, reduceBattle, validate } from './battle'
+import { type BattleState, type Command, commandRefusal, reduceBattle, validate } from './battle'
+import type { Stratagem } from './battleStratagems'
 import { battleView } from './battleView'
 import { battleReport } from './battleReport'
 import { ALICE, BOB, fold, log, NAMES, PLAYERS, roster, setPrep, started, text, turns } from './battle.fixtures'

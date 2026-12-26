@@ -28,7 +28,7 @@ import { servedVsDataUnits, vsDataUnitsOf } from './servedVsData'
 import { withServerSpan } from './serverTelemetry'
 import type { VsDataSummaries } from './vsDataSummaries'
 import { calculateRosterExportPrice, calculateRosterPrice, savedRosterPriceInput } from '../shared/pricing'
-import { sealedTextFacts, sealedWithoutBooks, withAlliedBooks } from '../shared/rosterFiles'
+import { sealedTextFacts, sealedWithoutBooks, withAlliedBooks } from '../shared/rosterExport'
 import { factionDisplayName } from '../shared/factionNames'
 import { vsDataDetachmentErrors } from '../shared/vsDataLegality'
 

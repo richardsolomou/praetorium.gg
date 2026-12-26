@@ -1,5 +1,5 @@
 import { Button } from '@/components/ui/button'
-import { FIXED_SECONDARIES } from '../../../../core/battle'
+import { FIXED_SECONDARIES } from '../../../../core/battlePrep'
 import { sameMissionId } from '../../../../core/legacyIds'
 import { asSentence } from '../../../text'
 import type { MissionDetails } from '../MissionCards'

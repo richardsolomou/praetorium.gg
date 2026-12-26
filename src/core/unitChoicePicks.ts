@@ -2,7 +2,8 @@ import { type ChoiceClock, choiceLimitOf, type FrozenChoiceLimit } from './armyC
 import { armyPickShown, choiceUsesAcross, type ChoiceUseChange, choiceUseChange } from './armyChoiceUses'
 import { attachedUnits } from './attachedUnits'
 import { armyChoiceClock, type ChoiceBattle } from './armyChoicePress'
-import type { ArmyChoiceUse, PlayerId, StratagemLimit, UnitState } from './battle'
+import type { ArmyChoiceUse, PlayerId, UnitState } from './battle'
+import type { StratagemLimit } from './battleStratagems'
 import {
   type BattleChoice,
   type BattleChoicePick,

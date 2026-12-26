@@ -7,7 +7,6 @@ import {
   type BattleState,
   type BattleStep,
   type Command,
-  NEW_ORDERS,
   commandTarget,
   emptyBattle,
   type LoggedCommand,
@@ -18,6 +17,7 @@ import {
   pointsSize,
   transportLabel,
 } from './battle'
+import { NEW_ORDERS } from './battleStratagems'
 import { playedSeatNames, playedSeatPlace } from './newBattle'
 import { capitalised, formatList } from './text'
 

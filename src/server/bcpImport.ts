@@ -4,7 +4,7 @@ import { catalogueEditionId } from '../core/catalogueEdition'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import type { CatalogueTranslations } from '../shared/catalogueTranslations'
 import { factionDisplayName, vsFactionOf } from '../shared/factionNames'
-import { matchesImportFaction } from '../shared/rosterFiles'
+import { matchesImportFaction } from '../shared/importFactions'
 
 type ArmyCatalogue = Pick<LoadedCatalogue, 'factions' | 'revision' | 'vsPoints'>
 

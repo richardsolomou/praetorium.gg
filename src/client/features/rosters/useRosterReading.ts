@@ -1,7 +1,7 @@
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { attachedUnitList, attachedUnitName } from '../../../core/attachedUnits'
-import { isNewOrders } from '../../../core/battle'
+import { isNewOrders } from '../../../core/battleStratagems'
 import { currentStratagemId } from '../../../core/legacyStratagemIds'
 import { type PhaseUnitRow, phaseUnits } from '../../../core/phaseReminders'
 import { phaseSheet, type SheetDetachmentRule, type SheetRule } from '../../../core/phaseSheet'

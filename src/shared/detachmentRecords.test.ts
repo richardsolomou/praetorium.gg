@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { Stratagem } from '../core/battle'
+import type { Stratagem } from '../core/battleStratagems'
 import type { LoadedRules } from './rules'
 import { vsArmyRules, vsDetachmentPlayedStratagems, vsDetachmentRecord, withVsDetachmentRecord } from './detachmentRecords'
 import { record, releaseOf } from '../core/vsRecord.fixtures'

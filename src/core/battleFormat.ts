@@ -35,7 +35,7 @@ const UNRECORDED_SIZES: readonly BattleSize[] = [
   { points: 3000, detachmentPoints: 3 },
 ]
 
-export const battleSizeOf = (limit: number, sizes: readonly BattleSize[] = []): BattleSize | undefined =>
+const battleSizeOf = (limit: number, sizes: readonly BattleSize[] = []): BattleSize | undefined =>
   sizes.find((size) => size.points === limit) ?? UNRECORDED_SIZES.find((size) => size.points === limit)
 
 export const detachmentPointBudget = (limit: number, sizes?: readonly BattleSize[]) => battleSizeOf(limit, sizes)?.detachmentPoints ?? null
@@ -314,7 +314,7 @@ export const rosterlessDuel = (state: {
 const sideArmies = (state: TableArmies & { settings?: Pick<BattleSettings, 'places'> }, side: number) =>
   state.settings?.places?.[side] ?? sidePlayers(state, side).length
 
-export function evenArmyPoints(state: TableArmies & { settings: BattleSettings }, side: number): number | null {
+function evenArmyPoints(state: TableArmies & { settings: BattleSettings }, side: number): number | null {
   const armies = sideArmies(state, side)
   return state.settings.limit === null ? null : state.settings.limit / Math.max(1, armies)
 }
@@ -371,7 +371,7 @@ const sideAllowances = (state: TableArmies): number[] =>
   state.players.flatMap((player) => (player.roster?.built ? [pointsBudgetOf(player.roster.built)] : []))
 
 /** An ally who has not joined or chosen yet counts at their partner's list. */
-export function sidePoints(state: TableArmies & { settings?: Pick<BattleSettings, 'places'> }): number[] {
+function sidePoints(state: TableArmies & { settings?: Pick<BattleSettings, 'places'> }): number[] {
   return [0, 1].map((side) => {
     const chosen = sidePlayers(state, side).flatMap((player) => (player.roster?.built ? [pointsBudgetOf(player.roster.built)] : []))
     return chosen.length ? chosen.reduce((total, points) => total + points, 0) + chosen[0]! * (sideArmies(state, side) - chosen.length) : 0
@@ -445,7 +445,7 @@ export function rosterBattleFormat(state: TableArmies & { settings: BattleSettin
   return pointsBudgetsAgree(state) ? { limit: size.limit, problem: null } : { limit: null, problem: 'budget-mismatch' }
 }
 
-export const pointsBudgetsAgree = (state: TableArmies): boolean => new Set(sideAllowances(state)).size <= 1
+const pointsBudgetsAgree = (state: TableArmies): boolean => new Set(sideAllowances(state)).size <= 1
 
 /** Null when it is the battle size's own total; else the budget both lists agree on, or the bigger list's. */
 export function battlePointsBudget(state: TableArmies & { settings: BattleSettings }): number | null {
@@ -456,7 +456,7 @@ export function battlePointsBudget(state: TableArmies & { settings: BattleSettin
 }
 
 /** "1,750 vs 800 + 800", or "2,000 vs 2,000 shared". */
-export function armyPointsText(state: TableArmies & { settings: BattleSettings }): string {
+function armyPointsText(state: TableArmies & { settings: BattleSettings }): string {
   return [0, 1]
     .map((side) => {
       const shared = sharedSidePoints(state, side)

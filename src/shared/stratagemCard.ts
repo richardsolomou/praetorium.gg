@@ -1,4 +1,5 @@
-import { type Phase, PHASES, type Stratagem } from '../core/battle'
+import { type Phase, PHASES } from '../core/battle'
+import type { Stratagem } from '../core/battleStratagems'
 import type { VsDataStratagem } from './vsData'
 
 /** `type` is what a card is labelled with. */

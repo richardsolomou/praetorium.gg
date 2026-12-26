@@ -123,7 +123,7 @@ describe('catalogue authoring fingerprint', () => {
   })
 
   it.each([
-    ['VS Data effects compaction', 'src/shared/vsDataEffects.ts'],
+    ['VS Data effects compaction', 'src/shared/vsDataEffectBlocks.ts'],
     ['the installed vs-data package', 'node_modules/vs-data/dist/src/catalogue-releases/join.js'],
   ])('changes when %s changes while the configuration stays the same', (_, changed) => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'compiler-authoring-'))

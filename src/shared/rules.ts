@@ -1,5 +1,5 @@
 import type { ImportNames } from './importNames'
-import type { Stratagem } from '../core/battle'
+import type { Stratagem } from '../core/battleStratagems'
 import { type DetachmentPack, type Mission, missionForIn, type MissionCard } from './rulesCards'
 import type { DetachmentReference, DetachmentRulesDetail } from '../contracts/factions'
 import type { MissionTwist } from '../contracts/missions'

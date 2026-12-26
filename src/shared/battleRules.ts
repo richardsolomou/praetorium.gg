@@ -16,12 +16,12 @@ import {
   sideCaptain,
   scoringTarget,
   pointsRound,
-  FIXED_SECONDARIES,
   isKotcLimit,
   rosterlessDuel,
   PRIMARY_GUIDE,
   SECONDARY_GUIDE,
 } from '../core/battle'
+import { FIXED_SECONDARIES } from '../core/battlePrep'
 import { battlefieldMatchupIds } from '../contracts/terrainReference'
 import type { MissionAward } from '../core/scoring'
 import type { MissionSelectionKind } from '../core/missionSelections'
