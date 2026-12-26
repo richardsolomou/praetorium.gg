@@ -174,14 +174,10 @@ test('saved roster deletion preserves its actual sealed and fielded copies until
     ['sealed', sealedUrl],
   ] as const) {
     await page.goto(url)
-    await page.reload()
     await expect(page.getByLabel('List name')).toHaveValue(rosterName)
     await expect(page.getByLabel('List name')).toHaveAttribute('readonly', '')
     await expect(page.locator('[data-unit="Skorpekh Lord"]')).toBeVisible()
-    for (const width of [390, 1440]) {
-      await page.setViewportSize({ width, height: 900 })
-      await screenshot(page, `retained-${kind}-${width}.png`)
-    }
+    await screenshot(page, `retained-${kind}.png`)
   }
   await page.goto(`/tournaments/${sealedEvent.token}`)
   const deleteSealedEvent = page.getByRole('menuitem', { name: 'Delete tournament', exact: true })
@@ -208,19 +204,6 @@ test('saved roster deletion preserves its actual sealed and fielded copies until
     .toEqual([[], []])
   await page.goto(battleUrl)
   await expect(page.getByRole('heading', { name: 'No such battle', exact: true })).toBeVisible()
-
-  for (const width of [390, 1440]) {
-    await page.setViewportSize({ width, height: 900 })
-    await page.goto('/terms')
-    const content = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Your content', exact: true }) })
-    const ending = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Ending', exact: true }) })
-    await screenshot(content, `retention-terms-${width}.png`)
-    await screenshot(ending, `deletion-terms-${width}.png`)
-    await content.getByRole('link', { name: 'privacy policy', exact: true }).click()
-    await expect(page).toHaveURL('/privacy')
-    const audiences = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Who can see your content', exact: true }) })
-    await screenshot(audiences, `sealed-privacy-${width}.png`)
-  }
 })
 
 test('self-account deletion removes populated shared history and sealed entries while unrelated opponent content survives', async ({

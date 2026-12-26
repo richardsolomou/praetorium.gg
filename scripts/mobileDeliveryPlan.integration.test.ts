@@ -409,7 +409,8 @@ process.stdout.write(JSON.stringify(input ? { id: 42 } : {}))
 }
 
 test.each(['canary', 'stable'])('records the uploaded %s binary independently of OTA delivery', (channel) => {
-  expect(delivery(channel, 'binary').calls[0]).toMatchObject({
+  const { calls } = delivery(channel, 'binary')
+  expect(calls[0]).toMatchObject({
     input: {
       ref: base,
       environment: `mobile-ios-${channel}-binary`,
@@ -419,6 +420,7 @@ test.each(['canary', 'stable'])('records the uploaded %s binary independently of
       payload,
     },
   })
+  expect(calls[1].args).toContain('state=success')
 })
 
 test('records an OTA receipt without replacing the binary receipt', () => {
@@ -437,10 +439,6 @@ test('records a listing the store could not take yet as pending, not as delivere
 
 test('records Android deliveries apart from iOS ones', () => {
   expect(delivery('stable', 'binary', true, false, 'android').calls[0].input.environment).toBe('mobile-android-stable-binary')
-})
-
-test('marks a recorded delivery successful', () => {
-  expect(delivery('stable', 'binary').calls[1].args).toContain('state=success')
 })
 
 test('allows a delivery revision from earlier main history', () => {
@@ -467,21 +465,12 @@ test('does not record feature-branch builds in production history', () => {
   expect(delivery('canary', 'binary', false)).toMatchObject({ status: 1, calls: [] })
 })
 
-test.each(['canary', 'stable'])('rejects an unmerged revision before planning a main %s delivery', (channel) => {
-  commit('unmerged feature')
-  expect(delivery(channel, 'plan')).toMatchObject({
-    status: 1,
-    calls: [],
-    error: expect.stringContaining('not in origin/main'),
-  })
-})
-
 test.each([
-  ['canary', 'binary'],
-  ['canary', 'update'],
-  ['stable', 'binary'],
-  ['stable', 'update'],
-])('rejects an unmerged revision before recording a main %s %s receipt', (channel, kind) => {
+  ['planning', 'canary', 'plan'],
+  ['planning', 'stable', 'plan'],
+  ['recording', 'canary', 'binary'],
+  ['recording', 'stable', 'update'],
+])('rejects an unmerged revision before %s a main %s delivery', (_, channel, kind) => {
   commit('unmerged feature')
   expect(delivery(channel, kind)).toMatchObject({
     status: 1,

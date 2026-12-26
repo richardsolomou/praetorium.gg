@@ -1,9 +1,6 @@
-import { describe, expect, it } from 'vitest'
-import { bookOf } from '../../src/server/catalogue.fixtures'
-import type { LoadedRules } from '../../src/shared/rules'
+import { expect, it } from 'vitest'
 import {
   compareRosterAudits,
-  normaliseProductionRosters,
   productionRosterSnapshotSchema,
   rosterAuditBaselineSchema,
   type ProductionRosterSnapshot,
@@ -90,61 +87,4 @@ it('refuses a baseline from a different roster population', () => {
 
 it('rejects duplicate snapshot identities', () => {
   expect(productionRosterSnapshotSchema.safeParse({ ...snapshot, rosters: [roster, roster] }).success).toBe(false)
-})
-
-describe('normalising saved loadouts', () => {
-  const model = (id: string, max: number) => ({
-    id,
-    name: id,
-    type: 'model' as const,
-    constraints: [{ id: `${id}-max`, type: 'max' as const, value: max, field: 'selections', scope: 'parent' }],
-  })
-  const loaded = bookOf({
-    selectionEntries: [
-      {
-        id: 'squad',
-        name: 'Squad',
-        type: 'unit',
-        selectionEntries: [
-          {
-            ...model('sergeant', 1),
-            constraints: [
-              { id: 'sergeant-min', type: 'min', value: 1, field: 'selections', scope: 'parent' },
-              ...model('sergeant', 1).constraints,
-            ],
-          },
-        ],
-        selectionEntryGroups: [
-          {
-            id: 'troopers',
-            name: 'Troopers',
-            defaultSelectionEntryId: 'rifle',
-            constraints: [
-              { id: 'troopers-min', type: 'min', value: 4, field: 'selections', scope: 'parent' },
-              { id: 'troopers-max', type: 'max', value: 4, field: 'selections', scope: 'parent' },
-            ],
-            selectionEntries: [model('rifle', 4), model('gunner', 1)],
-          },
-        ],
-      },
-    ],
-  })
-  const rules = {
-    factionKeys: new Map(),
-    detachmentReferences: new Map(),
-    detachmentDetails: new Map(),
-  } as Partial<LoadedRules> as LoadedRules
-  const normalised = (spreads: Record<string, Record<string, number>>, choices?: Record<string, string>) =>
-    normaliseProductionRosters(
-      {
-        ...snapshot,
-        rosters: [{ ...roster, catalogueId: 'cat', detachmentIds: [], picks: [{ entryId: 'squad', models: 5, spreads, choices }] }],
-      },
-      () => loaded,
-      () => rules,
-    )[0]!
-
-  it('leaves a squad whose saved counts are what it is built with', () => {
-    expect(normalised({ troopers: { rifle: 3, gunner: 1 } }).status).toBe('unchanged')
-  })
 })

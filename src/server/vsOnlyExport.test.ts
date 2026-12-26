@@ -2,7 +2,7 @@ import { type Element, Window } from 'happy-dom'
 import { describe, expect, it } from 'vitest'
 import type { ExportRosterInput } from '../contracts/schemas'
 import { structuredRosterFile } from '../core/structuredRosterFile'
-import { pricedRosterExport } from '../shared/rosterFiles'
+import { pricedRosterExport } from '../shared/rosterExport'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
 import {
   characterRecord,

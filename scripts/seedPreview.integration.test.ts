@@ -1,7 +1,6 @@
-import { execFile } from 'node:child_process'
 import { mkdtempSync, rmSync, symlinkSync } from 'node:fs'
 import path from 'node:path'
-import { promisify } from 'node:util'
+import { pathToFileURL } from 'node:url'
 import { eq, inArray } from 'drizzle-orm'
 import { expect, it, vi } from 'vitest'
 import type { Roster } from '../src/core/battle'
@@ -10,20 +9,30 @@ import { freshDatabase } from '../src/db/testDatabase'
 import { AccountRepository } from '../src/server/accountRepository'
 import { ProductOperator } from '../src/server/productOperator'
 import { ProductRepository } from '../src/server/productRepository'
+import { isEntryPoint } from './lib/entryPoint'
 import { PREVIEW_ACCOUNTS, PREVIEW_EMAIL, seedPreview } from './seedPreview'
 
-it('runs the seed entry point through a symlink and retains its preview guard', async () => {
+it('is the entry point when run through a symlink', () => {
   const directory = mkdtempSync('/tmp/praetorium-seed-entry-')
+  const script = path.join(import.meta.dirname, 'seedPreview.ts')
   const entry = path.join(directory, 'seed.ts')
-  symlinkSync(path.join(import.meta.dirname, 'seedPreview.ts'), entry)
+  symlinkSync(script, entry)
+  const [, run] = process.argv
   try {
-    await expect(
-      promisify(execFile)(process.execPath, ['--import', 'tsx', entry], {
-        env: { ...process.env, PRAETORIUM_SEED_PREVIEW: 'false' },
-      }),
-    ).rejects.toMatchObject({ stderr: expect.stringContaining('Refusing to seed a database without the preview flag') })
+    process.argv[1] = entry
+    expect(isEntryPoint(pathToFileURL(script).href)).toBe(true)
   } finally {
+    process.argv[1] = run!
     rmSync(directory, { recursive: true })
+  }
+})
+
+it('refuses to seed without the preview flag', async () => {
+  vi.stubEnv('PRAETORIUM_SEED_PREVIEW', 'false')
+  try {
+    await expect(seedPreview()).rejects.toThrow('Refusing to seed a database without the preview flag')
+  } finally {
+    vi.unstubAllEnvs()
   }
 })
 

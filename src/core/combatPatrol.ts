@@ -1,4 +1,5 @@
-import type { BuiltRoster, Roster, Stratagem, SubmittedUnit } from './battle'
+import type { BuiltRoster, Roster, SubmittedUnit } from './battle'
+import type { Stratagem } from './battleStratagems'
 import type { Datasheet } from './datasheet'
 import type { RosterPick } from './roster'
 import type { TextRoster } from './textRoster'

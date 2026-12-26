@@ -1,12 +1,9 @@
 import {
   allowsFactionOnly,
-  armiesRefusal,
   type BattleMoment,
   type BattleState,
   type Command,
   commandRefusal,
-  FIXED_SECONDARIES,
-  missionsIn,
   missionsOpen,
   openPlaces,
   type PlayerId,
@@ -17,10 +14,10 @@ import {
   sideCaptain,
   sideDisposition,
   sideDispositionChoices,
-  sideMissionsIn,
   sideWarlord,
   sideWarlordChoices,
 } from './battle'
+import { armiesRefusal, FIXED_SECONDARIES, missionsIn, sideMissionsIn } from './battlePrep'
 import { sidePlayers } from './battlePrimitives'
 
 type Answer = 'in' | 'missing'

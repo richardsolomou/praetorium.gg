@@ -1,4 +1,5 @@
-import { FIXED_SECONDARIES, openPlaces } from '../../../../core/battle'
+import { openPlaces } from '../../../../core/battle'
+import { FIXED_SECONDARIES } from '../../../../core/battlePrep'
 import type { BattleSetupStanding } from '../../../../core/battleSetup'
 import type { BattleView } from '../../../../core/battleView'
 import { missionCardsReady, sideName, type Side } from '../../../sides'

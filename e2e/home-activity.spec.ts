@@ -356,14 +356,6 @@ test('orders the signed-in home page from the player outwards', async ({ browser
   }
 })
 
-test('the leaderboard fits a phone', async ({ page }) => {
-  await page.setViewportSize(PHONE)
-  await page.goto('/leaderboard')
-
-  await expect(page.locator('h1').first()).toHaveText('Leaderboard')
-  await expectNoPageOverflow(page)
-})
-
 /**
  * Choosing a faction navigates, so the table it opens has an address to send.
  *
@@ -373,7 +365,11 @@ test('the leaderboard fits a phone', async ({ page }) => {
  * that lands before hydration is swallowed rather than failing.
  */
 test('the leaderboard gives each faction table an address', async ({ page }) => {
+  await page.setViewportSize(PHONE)
   await page.goto('/leaderboard')
+  await expect(page.locator('h1').first()).toHaveText('Leaderboard')
+  await expectNoPageOverflow(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
   const chooser = page.getByRole('combobox', { name: 'Faction' })
   await retryUntilVisible(page.getByRole('option').first(), () => chooser.click())
 
@@ -406,17 +402,11 @@ test('a signed-out visitor opens a player profile from the leaderboard', async (
   await expect(page.getByRole('tab', { selected: true })).toHaveText('Record')
   await expect(page.locator('[data-service-record]')).toContainText('Service record')
   await expect(page.locator('[data-rankings]')).toContainText('Everyone')
+  await page.setViewportSize(PHONE)
+  await expectNoPageOverflow(page)
+  await page.setViewportSize({ width: 1440, height: 900 })
 
   // The panel is controlled by the address, so a tab click before hydration moves nothing.
   await followLink(page.getByRole('tab', { name: /battles/i }), /tab=battles/)
   await expect(page.locator('[data-battle-shelf]')).toBeVisible()
-})
-
-test('a player profile fits a phone', async ({ page }) => {
-  await page.setViewportSize(PHONE)
-  await page.goto('/leaderboard')
-  await page.locator('[data-standing] a').first().click()
-  await expect(page.locator('[data-service-record]')).toBeVisible()
-
-  await expectNoPageOverflow(page)
 })

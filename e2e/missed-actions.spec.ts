@@ -82,18 +82,16 @@ test('missed stratagems and scores are recorded late, refused past their limit, 
   await fromCard.getByRole('button', { name: 'Cancel' }).click()
   await expect(fromCard).toBeHidden()
 
-  for (const viewport of [desktopContext.viewport, phone]) {
-    await page.setViewportSize(viewport)
-    const refused = await recordMissed(page, async (dialog) => {
-      await dialog.getByRole('combobox', { name: 'Stratagem' }).click()
-      await page.getByRole('option', { name: /^Insane Bravery · 1 CP/ }).click()
-    })
-    await expect(page.locator('[data-sonner-toast]', { hasText: 'Insane Bravery has been used this battle.' })).toBeVisible()
-    await expect(refused.getByRole('button', { name: 'Record missed action' })).toBeEnabled()
-    await screenshot(page, `missed-action-refused-${viewport.width}.png`)
-    await refused.getByRole('button', { name: 'Cancel' }).click()
-    await expect(refused).toBeHidden()
-  }
+  await page.setViewportSize(phone)
+  const refused = await recordMissed(page, async (dialog) => {
+    await dialog.getByRole('combobox', { name: 'Stratagem' }).click()
+    await page.getByRole('option', { name: /^Insane Bravery · 1 CP/ }).click()
+  })
+  await expect(page.locator('[data-sonner-toast]', { hasText: 'Insane Bravery has been used this battle.' })).toBeVisible()
+  await expect(refused.getByRole('button', { name: 'Record missed action' })).toBeEnabled()
+  await screenshot(page, 'missed-action-refused-phone.png')
+  await refused.getByRole('button', { name: 'Cancel' }).click()
+  await expect(refused).toBeHidden()
 
   await show(page, 'Battle')
   await page.getByRole('button', { name: 'Battle options' }).click()

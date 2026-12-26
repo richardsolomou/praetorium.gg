@@ -1,4 +1,4 @@
-import type { Stratagem } from './battle'
+import type { Stratagem } from './battleStratagems'
 import { PHASES, type Phase, TURN_SCOPES, type TurnScope } from './battlePhases'
 import { groupBy, uniqueBy } from './collections'
 import { woundsRemainingRange } from './combatRules'

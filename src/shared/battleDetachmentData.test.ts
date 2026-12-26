@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { Stratagem } from '../core/battle'
+import type { Stratagem } from '../core/battleStratagems'
 import { detachmentRulesSchema } from '../contracts/schemas'
 import { type BattleDetachmentData, selectedBattleDetachmentData } from './battleDetachmentData'
 

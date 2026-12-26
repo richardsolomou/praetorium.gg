@@ -11,7 +11,7 @@ import {
   standingReading,
   woundsRemainingRange,
 } from './combatRules'
-import type { StratagemLimit } from './battle'
+import type { StratagemLimit } from './battleStratagems'
 import type { CombatOptions } from './combat'
 import type { Datasheet, DatasheetCharacteristicKind } from './datasheet'
 import { datasheetCharacteristicKind, datasheetProfileKind } from './datasheetStructure'

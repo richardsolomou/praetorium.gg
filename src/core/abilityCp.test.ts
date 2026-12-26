@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { type CpGainTerms, cpGainTermsWords, type FrozenCpGain, mergedClaims } from './abilityCp'
-import { type BattleState, type Command, dueAbilityCpGains, type PlayerId, reduceBattle, type SubmittedUnit, validate } from './battle'
+import { type BattleState, type Command, type PlayerId, reduceBattle, type SubmittedUnit, validate } from './battle'
+import { dueAbilityCpGains } from './battleCp'
 import { ALICE, BOB, CAROL, log, NAMES, PLAYERS, turns } from './battle.fixtures'
 import { battleReport } from './battleReport'
 

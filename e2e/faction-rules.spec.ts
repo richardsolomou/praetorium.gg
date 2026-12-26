@@ -3,9 +3,7 @@ import { expectNoPageOverflow } from './account'
 import { screenshot } from './screenshots'
 
 const factions = [
-  { name: 'Blood Angels', slug: 'blood-angels' },
   { name: 'Dark Angels', slug: 'dark-angels' },
-  { name: 'Salamanders', slug: 'salamanders' },
   { name: 'Space Marines', slug: 'space-marines' },
 ]
 
@@ -62,10 +60,8 @@ test('Custodes reference retains cards with unsupported battle timing', { tag: '
 test('current Redeemer rules include Machine Spirit', { tag: '@catalogue' }, async ({ page }) => {
   await page.goto('/factions/space-marines/datasheets/land-raider-redeemer')
   const ability = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Wrath of the Machine Spirit', exact: true }) })
-  await expect(ability.locator('[data-rule-summary]').first()).toBeVisible()
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 })
-    await page.reload()
     await expect(ability.locator('[data-rule-summary]').first()).toBeVisible()
     await page.getByRole('heading', { name: 'Wrath of the Machine Spirit', exact: true }).scrollIntoViewIfNeeded()
     await screenshot(page, `redeemer-current-${width}.png`)

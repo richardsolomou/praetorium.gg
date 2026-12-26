@@ -5,7 +5,7 @@ import { encodeRosterExchange, ROSTER_EXCHANGE_MAX_CODE_LENGTH } from '../core/r
 import { importRosterSchema } from '../contracts/schemas'
 import { agentRosterSchema } from './rosterSources'
 import { calculateRosterTotals, savedRosterPriceInput } from '../shared/pricing'
-import { pricedRosterExport } from '../shared/rosterFiles'
+import { pricedRosterExport } from '../shared/rosterExport'
 import { READ_ONLY_TOOL, refusalsAsErrors, structured, toolError, type AgentTools } from './agentTools'
 import { app } from './app'
 import { importedRosterDraft, importRosterInput } from './rosterImport'

@@ -4,9 +4,10 @@ import {
   choosePlayerDefault,
   chooseRosterDefault,
   createBattle,
-  createRoster,
   newBattle,
+  seededRoster,
   shareBattleLink,
+  signUp,
   signUpThroughForm,
   uniqueName,
   expectNoPageOverflow,
@@ -94,7 +95,7 @@ test('email verification callbacks explain their result without an active sessio
 })
 
 test('profile security settings reserve their content before hydration', async ({ browser, page }) => {
-  await signUpThroughForm(page, uniqueName('Server Profile'))
+  await signUp(page, uniqueName('Server Profile'))
   const serverPage = await serverDrawnPage(browser, page)
 
   await serverPage.goto('/profile')
@@ -106,7 +107,7 @@ test('profile security settings reserve their content before hydration', async (
 })
 
 test('profile lists sign-in methods and two-factor together without a notifications section', async ({ page }) => {
-  await signUpThroughForm(page, uniqueName('Account Methods'))
+  await signUp(page, uniqueName('Account Methods'))
   await page.goto('/profile')
 
   const methods = page.locator('#sign-in-methods')
@@ -128,7 +129,7 @@ test('failed security settings show a retry state', async ({ page }) => {
   await page.addInitScript(() => {
     window.requestIdleCallback = () => 0
   })
-  await signUpThroughForm(page, uniqueName('Failed Profile'))
+  await signUp(page, uniqueName('Failed Profile'))
   await page.goto('/')
   await page.route('**/_serverFn/**', (route) => route.abort('failed'))
 
@@ -205,7 +206,7 @@ test('a player can edit their display name and profile picture', async ({ page }
 })
 
 test('profile saves preserve newer name and picture edits', async ({ page }) => {
-  await signUpThroughForm(page, uniqueName('Profile draft'))
+  await signUp(page, uniqueName('Profile draft'))
   await page.goto('/profile')
   const { promise: gate, resolve: release } = Promise.withResolvers<void>()
   let started = false
@@ -247,7 +248,7 @@ test('profile saves preserve newer name and picture edits', async ({ page }) => 
 })
 
 test('profile defaults apply to rosters while battles infer their format', async ({ page }) => {
-  await signUpThroughForm(page, uniqueName('Alice'))
+  await signUp(page, uniqueName('Alice'))
   // Neither choice is a new account's default, so each assertion below needs its press to have saved.
   await chooseRosterDefault(page, 'Unlisted')
   await choosePlayerDefault(page, 'Battle size', 'Incursion')
@@ -274,7 +275,7 @@ test('friends use the profile picture shown elsewhere', async ({ browser }) => {
   const bob = await (await browser.newContext()).newPage()
   const aliceName = uniqueName('Alice')
 
-  await signUpThroughForm(alice, aliceName)
+  await signUp(alice, aliceName)
   await alice.goto('/profile')
   // A file chosen before the page hydrates is dropped, so choose it until the picture is held.
   await expect(async () => {
@@ -288,7 +289,7 @@ test('friends use the profile picture shown elsewhere', async ({ browser }) => {
   }).toPass({ timeout: 15_000 })
   await alice.getByRole('button', { name: 'Save profile' }).click()
   await expect(alice.getByText('Profile saved.')).toBeVisible()
-  await signUpThroughForm(bob, uniqueName('Bob'))
+  await signUp(bob, uniqueName('Bob'))
   await befriend(alice, bob)
 
   const friend = bob.locator(`[data-person="${aliceName}"]`)
@@ -304,7 +305,7 @@ test('a one-time link connects a new player after they create an account and acc
   const inviterName = uniqueName('Inviter')
   const recipientName = uniqueName('Recipient')
 
-  await signUpThroughForm(inviter, inviterName)
+  await signUp(inviter, inviterName)
   await inviter.goto('/friends')
   await inviter.getByRole('button', { name: 'Create invite link' }).click()
   await expect(inviter.getByRole('button', { name: 'Link copied' })).toBeVisible()
@@ -312,6 +313,11 @@ test('a one-time link connects a new player after they create an account and acc
   await screenshot(inviter, 'friend-invite-controls.png', { fullPage: true })
   await inviter.setViewportSize(PHONE)
   await screenshot(inviter, 'friend-invite-controls-phone.png', { fullPage: true })
+  await inviter.getByRole('button', { name: 'Scan invite', exact: true }).click()
+  const scan = inviter.getByRole('dialog', { name: 'Invite a friend', exact: true })
+  await expect(scan.getByRole('img', { name: 'Friend invite QR code' })).toBeVisible()
+  await expect(scan).toContainText(inviteUrl)
+  await screenshot(scan, 'friend-invite-qr.png')
 
   await recipient.goto(inviteUrl)
   await expect(recipient.getByRole('heading', { name: `${inviterName} invited you` })).toBeVisible()
@@ -347,8 +353,8 @@ test('a player can reject an incoming friend request', async ({ browser }) => {
   const requesterName = uniqueName('Requester')
   const recipientName = uniqueName('Recipient')
   try {
-    await signUpThroughForm(requester, requesterName)
-    await signUpThroughForm(recipient, recipientName)
+    await signUp(requester, requesterName)
+    await signUp(recipient, recipientName)
     await requester.goto('/friends')
     const sent = requester.locator('section').filter({ hasText: 'Sent requests' }).locator(`[data-person="${recipientName}"]`)
     // Presses that land before the page hydrates do nothing, so repeat them until the request is sent.
@@ -387,10 +393,9 @@ test('a player can reject an incoming friend request', async ({ browser }) => {
 test('a list saved under an account is there on another device', async ({ browser }) => {
   const first = await browser.newContext()
   const page = await first.newPage()
-  const { email, password } = await signUpThroughForm(page, 'Alice')
-  await expect(page.getByRole('button', { name: 'Account menu for Alice' })).toBeVisible()
+  const { email, password } = await signUp(page, 'Alice')
 
-  await createRoster(page, { faction: 'Death Guard', detachment: 'Shamblerot Vectorium', name: 'Kept list' })
+  await seededRoster(page, { faction: 'Death Guard', detachment: 'Shamblerot Vectorium', name: 'Kept list' })
   await addUnit(page, 'Plague Marines')
 
   // A different browser entirely: no cookie, no storage, nothing but the account.
@@ -419,7 +424,7 @@ test('a seated battle signs the opponent in and drops them back into setup', asy
   const aliceName = uniqueName('Alice')
   const bobName = uniqueName('Bob')
   const bob = await signUpThroughForm(guest, bobName)
-  await signUpThroughForm(host, aliceName)
+  await signUp(host, aliceName)
   await signOut(guest)
   await expect(guest.getByRole('link', { name: 'Sign in' }).first()).toBeVisible()
 

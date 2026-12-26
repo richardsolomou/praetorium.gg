@@ -76,13 +76,11 @@ test('public product pages deliver their own metadata and canonical URLs without
 test('faction datasheet indexes deliver their own canonical metadata without JavaScript', async ({ browser, baseURL }) => {
   const page = await (await browser.newContext({ javaScriptEnabled: false })).newPage()
   await page.goto(new URL('/factions/space-marines/datasheets', baseURL).href)
-  const destination = page.url()
+  await expect(page).toHaveTitle('Space Marines datasheets — Praetorium')
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', page.url())
+  await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /Space Marines/)
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 })
-    await page.goto(destination)
-    await expect(page).toHaveTitle('Space Marines datasheets — Praetorium')
-    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', destination)
-    await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /Space Marines/)
     await expect(page.getByRole('heading', { level: 1, name: 'Datasheets', exact: true })).toBeVisible()
     await expectNoPageOverflow(page)
     await screenshot(page, `datasheet-index-${width}.png`)
@@ -97,11 +95,26 @@ test('every doc is readable without JavaScript on desktop and phone', async ({ b
   const page = await context.newPage()
   for (const doc of PRODUCT_DOCS)
     await test.step(doc.slug, async () => {
+      const response = await page.goto(new URL(`/docs/${doc.slug}`, baseURL).href)
+      expect(response?.status()).toBe(200)
+      await expect(page).toHaveTitle(`${doc.title} — Praetorium`)
+      await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', new URL(`/docs/${doc.slug}`, baseURL).href)
+      expect(
+        await page
+          .locator('script[type="application/ld+json"]')
+          .evaluateAll((elements) => elements.map((element) => JSON.parse(element.textContent))),
+      ).toEqual([
+        {
+          '@context': 'https://schema.org',
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: 'Docs', item: new URL('/docs', baseURL).href },
+            { '@type': 'ListItem', position: 2, name: doc.title, item: new URL(`/docs/${doc.slug}`, baseURL).href },
+          ],
+        },
+      ])
       for (const width of [1440, 390]) {
         await page.setViewportSize({ width, height: 900 })
-        const response = await page.goto(new URL(`/docs/${doc.slug}`, baseURL).href)
-        expect(response?.status()).toBe(200)
-        await expect(page).toHaveTitle(`${doc.title} — Praetorium`)
         await expect(page.getByRole('heading', { level: 1, name: doc.title })).toBeVisible()
         await expect(page.locator('main article')).not.toBeEmpty()
         for (const image of await page.locator('main article img').all()) {
@@ -109,21 +122,6 @@ test('every doc is readable without JavaScript on desktop and phone', async ({ b
           await expect.poll(() => image.evaluate((element) => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
           await expect(image).toHaveAttribute('alt', /\S/)
         }
-        await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', new URL(`/docs/${doc.slug}`, baseURL).href)
-        expect(
-          await page
-            .locator('script[type="application/ld+json"]')
-            .evaluateAll((elements) => elements.map((element) => JSON.parse(element.textContent))),
-        ).toEqual([
-          {
-            '@context': 'https://schema.org',
-            '@type': 'BreadcrumbList',
-            itemListElement: [
-              { '@type': 'ListItem', position: 1, name: 'Docs', item: new URL('/docs', baseURL).href },
-              { '@type': 'ListItem', position: 2, name: doc.title, item: new URL(`/docs/${doc.slug}`, baseURL).href },
-            ],
-          },
-        ])
         await expectNoPageOverflow(page)
       }
     })

@@ -11,10 +11,10 @@ import {
   importRosterFaction,
   importRosterFile,
   importRosterUnitFaction,
-  matchesImportFaction,
   type RosterTextFormat,
   importRosterFormat,
 } from '../shared/rosterFiles'
+import { matchesImportFaction } from '../shared/importFactions'
 import type { CatalogueTranslations } from '../shared/catalogueTranslations'
 import { vsFactionOf } from '../shared/factionNames'
 import { rulesetCatalogueIds } from '../shared/vsDataNames'

@@ -4,6 +4,12 @@ import path from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { eventLists, eventResults, miniHeadquartersEvents } from './miniHeadquartersLists'
 
+// Without the pause between pages.
+vi.mock('node:timers/promises', async (original) => ({
+  ...(await original<typeof import('node:timers/promises')>()),
+  setTimeout: async () => undefined,
+}))
+
 const result = (ranking: number, player: string, games: string[]) => `
   <article class="rounded-3xl border">
     <div class="flex h-14 w-14 items-center justify-center rounded-2xl bg-orange-500/10 text-2xl font-bold text-orange-400">
@@ -89,4 +95,4 @@ it('adds the rest of an event cached with only its first places, keeping the lin
   } finally {
     fetch.mockRestore()
   }
-}, 10_000)
+})

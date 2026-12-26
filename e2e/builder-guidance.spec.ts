@@ -80,7 +80,7 @@ test('a unit whose only leader slot is full offers no attach menu', async ({ pag
   await expect(attachUnit).toHaveCount(0)
 })
 
-test(`a character's attach menu adds and joins a new bodyguard`, async ({ page }) => {
+test(`a character's attach menu adds a new bodyguard, which attaches another character from its own card`, async ({ page }) => {
   await signUp(page, 'Richard')
   await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty' })
   await addUnit(page, 'Overlord')
@@ -101,6 +101,14 @@ test(`a character's attach menu adds and joins a new bodyguard`, async ({ page }
   await page.reload()
   await expect(page.locator('[data-unit="Immortals"]')).toHaveCount(1)
   await expect(overlord).toContainText('Immortals')
+
+  await addUnit(page, 'Plasmancer')
+  await page.locator('[data-unit="Immortals"]').getByRole('button', { name: 'Attach unit: Immortals', exact: true }).click()
+  await waitForRosterSave(page, () =>
+    attachMenu(page).getByRole('group', { name: 'In this roster' }).getByRole('menuitem', { name: 'Plasmancer', exact: true }).click(),
+  )
+  await expect(page.locator('[data-unit="Plasmancer"]')).toContainText('Supporting')
+  await expect(page.locator('[data-unit]')).toHaveCount(3)
 })
 
 test('a Loyal Protector joins a Command Squad', async ({ page }) => {
@@ -118,18 +126,6 @@ test('a Loyal Protector joins a Command Squad', async ({ page }) => {
 
   await expect(ogryn).toContainText('Cadian Command Squad')
   await screenshot(page, 'attach-loyal-protector-roster.png')
-})
-
-test('a unit attaches a character already in the roster from its own card', async ({ page }) => {
-  await openBuilder(page)
-  await addUnit(page, 'Immortals')
-  await addUnit(page, 'Overlord')
-  await page.locator('[data-unit="Immortals"]').getByRole('button', { name: 'Attach unit: Immortals', exact: true }).click()
-  await waitForRosterSave(page, () =>
-    attachMenu(page).getByRole('group', { name: 'In this roster' }).getByRole('menuitem', { name: 'Overlord', exact: true }).click(),
-  )
-  await expect(page.locator('[data-unit="Overlord"]')).toContainText('Leading')
-  await expect(page.locator('[data-unit]')).toHaveCount(2)
 })
 
 /** A card's height once two readings a quarter-second apart agree: the picker can reflow while the roster's price arrives. */

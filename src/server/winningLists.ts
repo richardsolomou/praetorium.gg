@@ -28,7 +28,7 @@ import { listhammerEvents, listhammerLists, listhammerPages } from './listhammer
 import { importedRosterDraft, importRosterInput } from './rosterImport'
 import type { RosterPick } from '../core/roster'
 import { vsWarlordOf } from '../shared/importedVsPicks'
-import { assumeWarlord } from '../shared/rosterFiles'
+import { assumeWarlord } from '../shared/importedTextRoster'
 import { vsFrozenDatasheetName } from '../shared/vsDataNames'
 import { listedAsIn, vsOnlyUnitOf, vsUnitName } from '../shared/vsDataOffers'
 import { legacyImportIds } from './legacyNames'

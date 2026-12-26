@@ -1,18 +1,11 @@
 import type { RosterPick, VsPick } from '../core/roster'
 import { removedNamesOf, unmatchedDetachmentReason } from '../shared/importMismatch'
 import { describe, expect, it } from 'vitest'
-import {
-  exportRosterFile,
-  importRosterExchange,
-  importRosterFile,
-  importRosterCatalogueId,
-  matchesImportFaction,
-  assumeWarlord,
-  groupHostCandidates,
-  importReachOf,
-  pricedRosterExport,
-  sealedTextFacts,
-} from '../shared/rosterFiles'
+import { importRosterExchange, importRosterFile, importRosterCatalogueId } from '../shared/rosterFiles'
+import { exportRosterFile, pricedRosterExport, sealedTextFacts } from '../shared/rosterExport'
+import { matchesImportFaction, importReachOf } from '../shared/importFactions'
+import { assumeWarlord } from '../shared/importedTextRoster'
+import { groupHostCandidates } from '../shared/importedAttachments'
 import type { Roster } from '../core/battle'
 import { parseRosterSnapshot } from '../core/commands'
 import { rosterSnapshot } from '../core/rosterSnapshot'

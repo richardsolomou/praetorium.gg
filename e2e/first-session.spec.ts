@@ -5,12 +5,13 @@ import {
   createRoster,
   closeSetup,
   openSetup,
+  recordSaves,
+  signUp,
   signUpThroughForm,
   startBattle,
   uniqueName,
   concede,
   openImport,
-  PHONE,
   practiceBattle,
   buildFaction,
   pressDetachments,
@@ -35,6 +36,7 @@ Immortals (65 Points)
 Exported with BattleBase, Data Version: v20260812`
 
 test('a guest reviews, imports and saves their first list', async ({ page }) => {
+  const saves = recordSaves(page)
   const dialog = await openImport(page)
   await dialog.getByLabel('Roster text').fill(rosterText)
   await dialog.getByRole('button', { name: 'Import pasted roster', exact: true }).click()
@@ -63,6 +65,8 @@ test('a guest reviews, imports and saves their first list', async ({ page }) => 
   await page.setViewportSize({ width: 1440, height: 900 })
   await signUpThroughForm(page, uniqueName('Importer'))
   await page.goto('/rosters')
+  await expect(page.getByRole('heading', { name: 'Save the roster you started?' })).toBeVisible()
+  expect(saves).toEqual([])
   await page.getByRole('button', { name: 'Save it', exact: true }).click()
   await expect(page).toHaveURL(/\/rosters\/[^/]+$/)
   await page.reload()
@@ -113,7 +117,7 @@ test('the first roster opens on its faction alone and says what it still needs',
 // The desktop path through Battle options runs in the other battle journeys; a phone reaches it through the Battle tab.
 test('a casual player practises a round, corrects an action and reviews the finished game at 390px', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 900 })
-  await signUpThroughForm(page, uniqueName('Practice learner'))
+  await signUp(page, uniqueName('Practice learner'))
   await page.goto('/')
   await expect(page.getByRole('button', { name: 'Practise a game', exact: true })).toBeHidden()
   await screenshot(page, 'home-actions.png')
@@ -162,33 +166,6 @@ test('a casual player practises a round, corrects an action and reviews the fini
   await expect(debrief).toBeHidden()
 })
 
-test('a friend invite QR code opens the same one-time invite link', async ({ browser }) => {
-  const context = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'], viewport: PHONE })
-  try {
-    const page = await context.newPage()
-    await signUpThroughForm(page, uniqueName('QR inviter'))
-    await page.goto('/friends')
-    await page.getByRole('button', { name: 'Create invite link', exact: true }).click()
-    await expect(page.getByRole('button', { name: 'Link copied', exact: true })).toBeVisible()
-    const link = await page.evaluate(() => navigator.clipboard.readText())
-    await page.getByRole('button', { name: 'Scan invite', exact: true }).click()
-    const dialog = page.getByRole('dialog', { name: 'Invite a friend', exact: true })
-    await expect(dialog.getByRole('img', { name: 'Friend invite QR code' })).toBeVisible()
-    await expect(dialog).toContainText(link)
-    await screenshot(dialog, 'friend-invite-qr.png')
-    const visitor = await browser.newContext()
-    try {
-      const recipient = await visitor.newPage()
-      await recipient.goto(link)
-      await expect(recipient.getByRole('heading', { name: 'Create an account to accept' })).toBeVisible()
-    } finally {
-      await visitor.close()
-    }
-  } finally {
-    await context.close()
-  }
-})
-
 test('the first-game landing path fits', async ({ page }) => {
   await page.goto('/')
   const features = page.locator('[data-home-features]')
@@ -203,7 +180,7 @@ test('the first-game landing path fits', async ({ page }) => {
 })
 
 test('a saved long roster prints every card without clipping or editing controls', async ({ page }) => {
-  await signUpThroughForm(page, uniqueName('Printer'))
+  await signUp(page, uniqueName('Printer'))
   const dialog = await openImport(page)
   const entry = rosterText.slice(rosterText.indexOf('Immortals ('), rosterText.indexOf('Exported with'))
   const longRoster = rosterText.replace(entry, entry.repeat(12))

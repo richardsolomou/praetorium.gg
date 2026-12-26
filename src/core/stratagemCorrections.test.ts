@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { Stratagem } from './battle'
+import type { Stratagem } from './battleStratagems'
 import { correctStratagemTiming } from './stratagemCorrections'
 
 const bravery: Stratagem = {

@@ -22,7 +22,7 @@ import { patchedPicks } from '../core/rosterPatch'
 import { currentRosterIds } from '../core/retiredCatalogueIds'
 import { withHeldVs, withoutTranslation } from '../core/savedPicks'
 import { calculateRosterPrice, SAVED_DATASHEET_UNAVAILABLE, savedRosterPriceInput, unavailablePriceSelections } from '../shared/pricing'
-import { pricedDispositionNames, readableRoster } from '../shared/rosterFiles'
+import { pricedDispositionNames, readableRoster } from '../shared/rosterExport'
 import { datasheetName, vsDatasheetName, vsFactionName, vsUnitName } from '../shared/vsDataNames'
 import {
   COMBAT_PATROL,

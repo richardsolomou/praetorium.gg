@@ -41,7 +41,11 @@ const materializeFiles = [
   'src/core/vsDataConstruction.ts',
   'src/shared/frozenNames.ts',
   'src/shared/vsData.ts',
+  'src/shared/vsDataCombat.ts',
+  'src/shared/vsDataEffectBlocks.ts',
+  'src/shared/vsDataEffectTimings.ts',
   'src/shared/vsDataEffects.ts',
+  'src/shared/vsDataStatChanges.ts',
   // Each served option's taker and limits are worded here at compaction.
   'src/shared/vsDataOptionLimits.ts',
   'src/shared/vsDataServedOptions.ts',

@@ -6,7 +6,8 @@ import { record } from '../core/vsRecord.fixtures'
 import { combatPatrolsFor, fieldedPatrol, listPatrol } from './combatPatrols'
 import { factionIndexFor, factionsFor } from './factionReferences'
 import { calculateRosterPrice, savedRosterPriceInput } from './pricing'
-import { importRosterFile, pricedRosterExport } from './rosterFiles'
+import { importRosterFile } from './rosterFiles'
+import { pricedRosterExport } from './rosterExport'
 
 const patrol = (enhancements: { id?: string; name: string; default?: true }[]) => ({
   units: [

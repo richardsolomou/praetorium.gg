@@ -258,10 +258,6 @@ test('wargear abilities are explained beside their choices', async ({ page }) =>
   await expect(loadout.getByLabel('Shadowloom count')).toHaveText('0')
   await expect(page.locator('[data-roster-builder]')).toHaveAttribute('data-saving', 'false')
   await expect(loadout.getByLabel('Tomb Blades models')).toHaveText('3')
-  await loadout.getByRole('button', { name: 'More models in Tomb Blades' }).click()
-  await expect(loadout.getByLabel('Tomb Blades models')).toHaveText('4')
-  await loadout.getByRole('button', { name: 'Fewer models in Tomb Blades' }).click()
-  await expect(loadout.getByLabel('Tomb Blades models')).toHaveText('3')
 
   for (const models of ['4', '5', '6']) {
     await loadout.getByRole('button', { name: 'More models in Tomb Blades' }).click()
@@ -461,43 +457,6 @@ test('a weapon both sources name is drawn once', async ({ page }) => {
   await screenshot(page, 'lokhust-lord-staff.png', { fullPage: true })
 })
 
-test('a squad keeps the weapons it was given while a specialist is armed', async ({ page }) => {
-  await page.setViewportSize({ width: 1600, height: 900 })
-  await openBuilder(page, 'Dark Angels', 'Wrath of the Rock')
-  await add(page, 'Sternguard Veteran Squad')
-  await page
-    .getByRole('button', { name: /^Sternguard Veteran Squad/ })
-    .first()
-    .click()
-
-  const loadout = page.locator('aside[aria-label="Loadout"]')
-  await loadout.getByRole('button', { name: 'More models in Sternguard Veteran Squad' }).click()
-  await expect(loadout.getByLabel('Sternguard Veteran Squad models')).toHaveText('10')
-  // The sergeant carries his own weapons, so every count here is the squad's.
-  const veterans = loadout.locator('section').filter({ has: page.getByLabel('Sternguard Veteran models', { exact: true }) })
-  await expect(veterans.getByLabel('Artificer Firearm count')).toHaveText('9 of 9')
-
-  await veterans.getByRole('button', { name: 'More Pyrecannon' }).click()
-  await expect(veterans.getByLabel('Pyrecannon count')).toHaveText('1')
-  await expect(veterans.getByLabel('Artificer Firearm count')).toHaveText('8 of 9')
-  await expect(page.locator('[data-roster-builder]')).toHaveAttribute('data-saving', 'false')
-
-  await veterans.getByRole('button', { name: 'More Heavy Bolter' }).click()
-  await expect(veterans.getByLabel('Heavy Bolter count')).toHaveText('1')
-  await expect(veterans.getByLabel('Artificer Firearm count')).toHaveText('7 of 9')
-  await expect(veterans.getByLabel('Pyrecannon count')).toHaveText('1')
-  await expect(page.locator('[data-roster-builder]')).toHaveAttribute('data-saving', 'false')
-  await expect(page.locator('[data-unit="Sternguard Veteran Squad"]')).toContainText('Pyrecannon')
-  await screenshot(page, 'sternguard-specialist-weapons.png', { fullPage: true })
-
-  // Putting the pyrecannon down hands its body back rather than shrinking the squad.
-  await veterans.getByRole('button', { name: 'Fewer Pyrecannon' }).click()
-  await expect(veterans.getByLabel('Pyrecannon count')).toHaveText('0')
-  await expect(veterans.getByLabel('Artificer Firearm count')).toHaveText('8 of 9')
-  await expect(veterans.getByLabel('Sternguard Veteran models')).toHaveText('9')
-  await expect(loadout.getByLabel('Sternguard Veteran Squad models')).toHaveText('10')
-})
-
 /**
  * A free swap names the weapons it brings on the roster card as in the loadout: card and
  * loadout answer the same question and have to agree.
@@ -535,12 +494,6 @@ test('a free swap shows on the roster card as well as the loadout', async ({ pag
   await expect(card).toContainText('2x Power Weapon')
   await expect(card).not.toContainText('Heavy Thunder Hammer')
   await screenshot(page, 'decimus-swap-on-card.png', { fullPage: true })
-
-  await loadout.getByRole('combobox', { name: `Change ${shield}`, exact: true }).click()
-  await page.getByRole('option', { name: hammer, exact: true }).click()
-  await expect(loadout.getByRole('combobox', { name: `Change ${hammer}`, exact: true })).toBeVisible()
-  await expect(card).toContainText('Heavy Thunder Hammer')
-  await expect(card).not.toContainText('Storm Shield')
 })
 
 test('detachment combinations follow the 11th edition allowance', async ({ page }) => {

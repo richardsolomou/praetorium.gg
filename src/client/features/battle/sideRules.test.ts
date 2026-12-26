@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { Roster, Stratagem } from '../../../core/battle'
-import { STRATAGEMS_MAX } from '../../../core/battle'
+import type { Roster } from '../../../core/battle'
+import type { Stratagem } from '../../../core/battleStratagems'
+import { STRATAGEMS_MAX } from '../../../core/battleStratagems'
 import { armyRulesRequest } from './sideRules'
 import { sideStratagems } from '../../../core/sideStratagems'
 

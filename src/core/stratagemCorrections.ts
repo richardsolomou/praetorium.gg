@@ -1,4 +1,4 @@
-import type { Stratagem } from './battle'
+import type { Stratagem } from './battleStratagems'
 
 type Timing = Pick<Stratagem, 'limit' | 'phases' | 'turn'>
 

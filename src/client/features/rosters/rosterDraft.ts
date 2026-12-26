@@ -1,4 +1,5 @@
-import type { FormatRuleId, OptionalRuleId, Secondary, Stratagem } from '../../../core/battle'
+import type { FormatRuleId, OptionalRuleId, Secondary } from '../../../core/battle'
+import type { Stratagem } from '../../../core/battleStratagems'
 import type { RosterPick } from '../../../core/roster'
 import type { RosterSource, RosterVisibility } from '../../../core/savedRoster'
 import { withoutUnitNotes } from '../../../core/unitNotes'
