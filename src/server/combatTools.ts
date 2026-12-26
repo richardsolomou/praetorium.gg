@@ -4,7 +4,7 @@ import { withVsDataSaves } from '../shared/vsDataSaves'
 import { deadlineWorkSlots } from './agentPoolWork'
 import { z } from 'zod'
 import { inRange, reachesTarget, type CombatResult, type CombatPhase } from '../core/combat'
-import { combatRetaliations, type RefusedRetaliation } from '../core/combatRetaliation'
+import type { RefusedRetaliation } from '../core/combatRetaliation'
 import { withoutAttackOrder } from '../core/combatScenario'
 import { combatAdjustmentsSchema, type CombatAdjustments } from '../core/combatAdjustments'
 import { ignoredAdjustments } from '../core/combatAdjustmentEffects'
@@ -16,14 +16,7 @@ import type { ServedRuleSummary } from '../contracts/reference'
 import type { CombatCarrier } from '../core/combatLoadout'
 import { remember, uniqueBy } from '../core/collections'
 import { VS_ENHANCEMENT, VS_UPGRADE } from '../core/unitChoices'
-import {
-  combatMatchup,
-  loadoutSides,
-  noExclusions,
-  resolveCombatRequest,
-  strongestWeaponPreferences,
-  type CombatantSnapshot,
-} from '../core/combatMatchup'
+import { combatMatchup, loadoutSides, noExclusions, type CombatantSnapshot } from '../core/combatMatchup'
 import {
   combatEffectAppliesTo,
   combatRuleAppliesTo,
@@ -73,7 +66,8 @@ import {
   type LoadoutScoring,
   type OptimizedLoadout,
 } from '../core/combatLoadouts'
-import { createCombatWorker, type OptimizeLoadoutMessage, type OptimizeLoadoutReply } from './combatCalculationPool'
+import type { UnsettledMatchup } from '../core/settledMatchup'
+import { combatToolPool, createCombatWorker, type OptimizeLoadoutMessage, type OptimizeLoadoutReply } from './combatCalculationPool'
 import { combatLoadoutCandidates } from '../shared/combatLoadouts'
 import { rosterCombatant } from '../shared/rosterCombatRules'
 import { boughtDetachmentIds, exclusiveDetachments } from '../shared/rosterDetachments'
@@ -86,8 +80,8 @@ import type { LoadedRules } from '../shared/rules'
 import { calculateRosterPrice } from '../shared/pricing'
 
 /**
- * Estimates run synchronously on the shared server, so this is 400 times below the browser worker's bound: about 150
- * ms, of which full-size infantry matchups need a tenth.
+ * Bounds one calculation 400 times below the browser worker's bound: about 150 ms, of which full-size infantry matchups
+ * need a tenth. A matchup takes many, on the tools' one worker; `simulate_focus_fire` runs its own on the server's one thread.
  */
 const COMBAT_TOOL_MAX_WORK = 5_000_000
 const MAX_ATTACHED = 2
@@ -1253,16 +1247,16 @@ async function calculateMatchup(
   weaponModes: Record<string, string> = {},
   excluded: Record<CombatPhase, string[]> = noExclusions(),
 ) {
-  const preferences = await strongestWeaponPreferences(
+  const { preferences, answer, retaliations } = await settledOnWorker({
     attacker,
     defender,
-    { preferences: weaponModes, excluded, allocation: [] },
     adjustments,
-    async (requests) => requests.map((request) => resolveCombatRequest(request, COMBAT_TOOL_MAX_WORK)),
-  )
+    weaponModes,
+    excluded,
+    maxWork: COMBAT_TOOL_MAX_WORK,
+  })
   const matchup = combatMatchup(attacker, defender, { preferences, excluded, allocation: [] })
   const request = matchup.request(adjustments)
-  const answer = resolveCombatRequest(request, COMBAT_TOOL_MAX_WORK)
   const phase = (key: CombatPhase) => {
     const plan = matchup.plans[key]!
     const options = request[key]?.options
@@ -1300,7 +1294,30 @@ async function calculateMatchup(
     if (!reachesTarget(request[key]!)) return { status: 'no attacks' as const, ...leftOut }
     return { status: 'estimated' as const, ...outcome(result.result!), ...shown }
   }
-  return { matchup, answer, phase, preferences }
+  return { matchup, answer, phase, preferences, retaliations }
+}
+
+class CombatWorkerUnavailable extends Error {}
+
+/** A tool's answer, or that the simulator is busy where its worker never settled a matchup. */
+export async function unlessBusy<T>(work: () => Promise<T>) {
+  try {
+    return await work()
+  } catch (error) {
+    if (error instanceof CombatWorkerUnavailable)
+      return toolError('unavailable', 'The simulator is busy just now. Try again shortly, or compare fewer units at once.')
+    throw error
+  }
+}
+
+/** A matchup can take seconds, which on the main thread would hold every other request. */
+async function settledOnWorker(matchup: UnsettledMatchup) {
+  const reply = await combatToolPool.run({ kind: 'settle-matchup', matchup }).catch((error: unknown) => {
+    console.warn({ event: 'combat_tool_worker_failed', error })
+    throw new CombatWorkerUnavailable()
+  })
+  if ('error' in reply) throw new Error(reply.error)
+  return reply.settled
 }
 
 async function combatSimulation(input: SimulateCombatInput, rosters: SideRosters, swap?: EnhancementSwap) {
@@ -1319,19 +1336,16 @@ async function builtSimulation(
   input: Pick<SimulateCombatInput, 'attacker' | 'defender' | 'modifiers' | 'weaponModes'>,
 ) {
   const adjustments = input.modifiers ?? {}
-  const { matchup, answer, phase, preferences } = await calculateMatchup(
-    attacker.snapshot,
-    defender.snapshot,
-    adjustments,
-    input.weaponModes,
-    excluded,
-  )
+  const {
+    matchup,
+    answer,
+    phase,
+    preferences,
+    retaliations: worked,
+  } = await calculateMatchup(attacker.snapshot, defender.snapshot, adjustments, input.weaponModes, excluded)
   const shooting = phase('ranged')
-  const struck = answer.melee?.result
-  const retaliations =
-    struck && phase('melee').status === 'estimated'
-      ? combatRetaliations(attacker.snapshot, defender.snapshot, struck, { maxWork: COMBAT_TOOL_MAX_WORK })
-      : []
+  const melee = phase('melee')
+  const retaliations = melee.status === 'estimated' ? worked : []
   const answered = retaliations.flatMap((entry) =>
     'result' in entry
       ? [
@@ -1344,7 +1358,7 @@ async function builtSimulation(
         ]
       : [],
   )
-  const fight = { ...phase('melee'), ...(answered.length ? { fightsBack: answered } : {}) }
+  const fight = { ...melee, ...(answered.length ? { fightsBack: answered } : {}) }
   const refusedRetaliations = retaliations.flatMap((entry) => ('error' in entry ? [entry] : []))
   const ignoredModifiers = ignoredAdjustments(adjustments, matchup.scenario)
   const phaseRefusals = [...new Set([shooting, fight].flatMap((part) => (part.status === 'refused' ? part.reasons : [])))]
@@ -1898,7 +1912,7 @@ export function registerCombatTools(tools: AgentTools, reader: PrivateRosterRead
       inputSchema: simulateCombatToolSchema,
       annotations: READ_ONLY_TOOL,
     },
-    (input) => simulateCombat(input, reader),
+    (input) => unlessBusy(() => simulateCombat(input, reader)),
   )
   tools.registerTool(
     'optimize_loadout',
@@ -1920,6 +1934,6 @@ export function registerCombatTools(tools: AgentTools, reader: PrivateRosterRead
       inputSchema: compareEnhancementsInputSchema,
       annotations: READ_ONLY_TOOL,
     },
-    (input) => compareEnhancements(input, reader),
+    (input) => unlessBusy(() => compareEnhancements(input, reader)),
   )
 }

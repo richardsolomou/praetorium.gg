@@ -1,4 +1,3 @@
-import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import { z } from 'zod'
 import { READ_ONLY_TOOL, structured, toolError, type AgentTools } from './agentTools'
 import {
@@ -16,6 +15,7 @@ import {
   round,
   savedRosters,
   simulateCombatInputSchema,
+  unlessBusy,
   type Combatant,
   type PhaseOutcome,
 } from './combatTools'
@@ -23,7 +23,7 @@ import { NO_PRIVATE_READER, type PrivateRosterReader } from './rosterSources'
 
 export const MAX_COMPARED_ATTACKERS = 6
 export const MAX_COMPARED_DEFENDERS = 4
-/** Each pair is a whole simulate_combat calculation on the shared server, so a call takes a dozen. */
+/** Each pair is a whole simulate_combat calculation on the tools' one worker, so a call takes a dozen. */
 export const MAX_COMPARED_PAIRS = 12
 
 const PHASE_OF_MODE = { combined: 'shootingThenMelee', ranged: 'shooting', melee: 'melee' } as const
@@ -131,8 +131,6 @@ export async function compareUnits(input: CompareUnitsInput, reader: PrivateRost
     const rows = []
     for (const [a, attacker] of attackers.entries()) {
       if (!attacker.combatant) continue
-      // Each pair calculates synchronously, so let the server answer other requests between them.
-      if (rows.length || d) await yieldToEventLoop()
       const attackerInput = input.attackers[a]!
       const pair = { attacker: attackerInput, defender: defenderInput, modifiers: input.modifiers }
       const result = await builtSimulation(
@@ -206,6 +204,6 @@ export function registerCompareUnitsTools(tools: AgentTools, reader: PrivateRost
       inputSchema: compareUnitsInputSchema,
       annotations: READ_ONLY_TOOL,
     },
-    (input) => compareUnits(input, reader),
+    (input) => unlessBusy(() => compareUnits(input, reader)),
   )
 }
