@@ -59,7 +59,7 @@ async function openPage() {
   const root = createRoot(container)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
   client.setQueryData(meQuery().queryKey, null)
-  client.setQueryData(factionIndexQuery().queryKey, { factions } as never)
+  client.setQueryData(factionIndexQuery().queryKey, { factions: factions.map((entry) => ({ ...entry, references: [] })) } as never)
   await act(async () =>
     root.render(
       <QueryClientProvider client={client}>
