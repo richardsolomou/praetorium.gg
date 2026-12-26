@@ -155,6 +155,26 @@ describe('a plan nobody but its player may read', () => {
     expect(viewOf(used, ALICE).players[0]!.planPlaced).toEqual([TERMINATORS])
   })
 
+  it('leaves it out of the picks an opponent or a spectator is sent, on the screen and in the log, and in their player’s own', () => {
+    const planned: RosterPick[] = [
+      { entryId: 'marines', nickname: 'First', embarkedIn: 41 },
+      { entryId: 'terminators', startsIn: 'deep-strike' },
+    ]
+    const command = army()
+    command.roster.built!.picks = planned
+    const history = log([ALICE, command])
+    const picksFor = (viewerId: string) => {
+      const attached = visibleBattleLog(SEATS, history, viewerId)[0]!.command as Attach
+      return [viewOf(history, viewerId).players[0]!.roster!.built!.picks, attached.roster.built!.picks]
+    }
+    const plain = [{ entryId: 'marines', nickname: 'First' }, { entryId: 'terminators' }]
+    for (const viewer of [BOB, 'spectator']) {
+      expect(picksFor(viewer)).toEqual([plain, plain])
+      expect(JSON.stringify(picksFor(viewer))).not.toMatch(/embarkedIn|startsIn|41|deep-strike/)
+    }
+    expect(picksFor(ALICE)).toEqual([planned, planned])
+  })
+
   it('changes nothing an opponent is answered when only the plan differs', () => {
     const answer = (history: LoggedCommand[]) => {
       const view = viewOf(history, BOB)

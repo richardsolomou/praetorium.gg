@@ -12,7 +12,7 @@ import type { Signals } from './product/runtime'
 import { ProductOperator } from './productOperator'
 import { ProductRepository } from './productRepository'
 import { rosterSave } from './rosterSave.fixtures'
-import { seedAccounts } from './service.fixtures'
+import { refusal, seedAccounts } from './service.fixtures'
 import { reportScore } from './services/battleHistory'
 
 const RESERVES: EntryPlan = { squad: { formation: 'strategic-reserves' } }
@@ -138,6 +138,7 @@ describe.skipIf(!process.env.DATABASE_URL)('where a list starts its units', () =
       ids,
       owner,
       rival,
+      now,
       eventId: shared.eventId,
       token,
       hostToken,
@@ -228,6 +229,18 @@ describe.skipIf(!process.env.DATABASE_URL)('where a list starts its units', () =
     expect((await read()).planning).toBe('open')
     await start()
     expect([(await read()).planning, await plan({})]).toEqual([planning, planning ? 'saved' : 'closed'])
+  })
+
+  it('closes the plan of a hidden-list game once a newer one makes it past', async () => {
+    const { owner, hostToken, now, plan, read, kept } = await revealedEvent('game', 3)
+    expect(await plan(RESERVES)).toBe('saved')
+    expect((await read()).planning).toBe('open')
+    const newer = { eventId: randomUUID(), eventToken: randomUUID(), groupToken: hostToken, ownerId: owner, now }
+    expect(await repository.createHiddenListGame({ ...newer, format: '1v1', rosterLimit: 2_000 })).toBeNull()
+    // The list itself stays open to read, with the plan it held.
+    expect(await read()).toMatchObject({ plan: RESERVES, planning: null })
+    expect(await refusal(plan({}))).toMatchObject({ status: 409 })
+    expect(await kept(owner)).toEqual([JSON.stringify(RESERVES)])
   })
 
   it('starts the battle with a plan changed while it was being created', async () => {
