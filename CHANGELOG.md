@@ -1,5 +1,15 @@
 # praetorium
 
+## 0.382.0 (2026-12-26)
+
+### Minor Changes
+
+- cf026cc: [rosters] Embark a unit in a transport from its card, and see on the transport's card who it carries.
+
+### Patch Changes
+
+- 1fa2294: [rosters] A long custom unit name with no spaces now wraps on its card instead of running over the points.
+
 ## 0.381.0 (2026-12-26)
 
 ### Minor Changes
