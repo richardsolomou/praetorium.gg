@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Command, Roster } from '../core/battle'
 import { builtRoster } from '../core/battle.fixtures'
 import type { EntryPlan } from '../core/startingPlan'
-import { roundPairings, sealedEventEntries, sealedEvents } from '../db/schema'
+import { commands, roundPairings, sealedEventEntries, sealedEvents } from '../db/schema'
 import { freshDatabase } from '../db/testDatabase'
 import { buildSealedEventBattle } from '../shared/sealedEventBattle'
 import { AccountRepository } from './accountRepository'
@@ -174,6 +174,7 @@ describe.skipIf(!process.env.DATABASE_URL)('where a list starts its units', () =
     await reveal()
     expect(await read()).toMatchObject({ plan: null, planning: 'open' })
     expect(await plan({ gone: { formation: 'deep-strike' } })).toBe('unknown-unit')
+    expect(await plan({ squad: { formation: 'embarked', transportKey: 'gone' } })).toBe('unknown-unit')
     expect(await plan(RESERVES)).toBe('saved')
     expect(await read()).toEqual({ plan: RESERVES, planning: 'open', snapshot: JSON.stringify(sealed) })
     expect((await read(owner, rival)).planning).toBeNull()
@@ -294,7 +295,7 @@ describe.skipIf(!process.env.DATABASE_URL)('where a list starts its units', () =
   })
 
   it('leaves the plan and the sealed list out of the entries a scan of many events reads', async () => {
-    const { ids, owner, eventId, plan, kept } = await revealedEvent({ rounds: null })
+    const { ids, owner, token, eventId, plan, kept } = await revealedEvent({ rounds: null })
     expect(await plan(RESERVES)).toBe('saved')
     expect(await kept(owner)).toEqual([JSON.stringify(RESERVES)])
     const { value: headers } = await inTransaction(fresh.database, (tx) => tx.db.sealedEntryHeaders.eventId.filter(eventId))
@@ -303,6 +304,23 @@ describe.skipIf(!process.env.DATABASE_URL)('where a list starts its units', () =
       expect(header).not.toHaveProperty('startingPlan')
       expect(header).not.toHaveProperty('rosterSnapshot')
     }
+    // Nor does the event itself hold them where it is read without its lists.
+    const held = async (lists: boolean) => {
+      const { entries } = (await operator.sealedEventByToken(token, undefined, lists))!
+      return entries.map((entry) => ({ own: entry.userId === owner, plan: entry.startingPlan, sealed: entry.rosterSnapshot !== null }))
+    }
+    expect(await held(true)).toEqual(
+      expect.arrayContaining([
+        { own: true, plan: JSON.stringify(RESERVES), sealed: true },
+        { own: false, plan: null, sealed: true },
+      ]),
+    )
+    expect(await held(false)).toEqual(
+      expect.arrayContaining([
+        { own: true, plan: null, sealed: false },
+        { own: false, plan: null, sealed: false },
+      ]),
+    )
   })
 
   it('forgets the plan with the list it was made for', async () => {
@@ -354,5 +372,36 @@ describe.skipIf(!process.env.DATABASE_URL)('where a list starts its units', () =
     const [stored] = (await operator.battleForOperator(battleId)).log
     const unit = stored!.command.kind === 'attach-roster' ? stored!.command.roster.built!.units[0] : undefined
     expect([unit?.startsEmbarkedIn, unit?.plannedStart]).toEqual([undefined, { formation: 'embarked', transportKey: 'u1' }])
+  })
+
+  it('acknowledges an older app’s list resent after its answer was lost, whether this release or that one stored it', async () => {
+    const [battleId, userId, operationId] = [randomUUID(), randomUUID(), randomUUID()]
+    await operator.createBattle({ id: battleId, token: randomUUID(), userId, opponentIds: [randomUUID()], now: Date.now() })
+    const command = builtRoster('Army', ['Squad', 'Ride']) as Extract<Command, { kind: 'attach-roster' }>
+    command.roster.built!.units[0]!.startsEmbarkedIn = 'u1'
+    const send = async (print: string) => {
+      const sync = { operationId, fingerprint: print.repeat(64), recordedAt: Date.now() }
+      const { result, log } = await operator.submit({ battleId, userId, expectedSeq: 0, command, now: Date.now(), ...sync })
+      return [result, log.length]
+    }
+    const appended = [{ outcome: 'appended', seq: 1 }, 1]
+    expect(await send('a')).toEqual(appended)
+    // Each time from another copy of the queue, whose fingerprint the stored one never matches.
+    expect(await send('b')).toEqual(appended)
+
+    // As the release before this one stored it: embarked by itself, with no plan.
+    const row = eq(commands.battleId, battleId)
+    const [stored] = await fresh.database.select().from(commands).where(row)
+    const body = JSON.parse(stored!.body) as typeof command
+    const [squad, ride] = body.roster.built!.units
+    const { plannedStart, ...older } = squad!
+    expect(plannedStart).toEqual({ formation: 'embarked', transportKey: 'u1' })
+    body.roster.built!.units = [{ ...older, startsEmbarkedIn: 'u1' }, ride!]
+    await fresh.database
+      .update(commands)
+      .set({ body: JSON.stringify(body) })
+      .where(row)
+    expect(await send('c')).toEqual(appended)
+    expect((await fresh.database.select().from(commands).where(row)).map((each) => each.body)).toEqual([JSON.stringify(body)])
   })
 })

@@ -153,6 +153,20 @@ it('tells an agent what a list playing without the list rules breaks, apart from
   expect({ problems: waived.problems, waived: waived.waivedProblems }).toEqual({ problems: [], waived: held.problems })
 })
 
+it('tells an agent which units can’t start where a list plans them, by entry and why', async () => {
+  const pick = { entryId: intercessorSquad.entryId, vs: vsFirstPickOf(vsCatalogue, gladiusList, intercessorSquad.entryId)! }
+  const problems = async (...picks: object[]) => {
+    const list = { ...roster(picks), ...gladiusList, detachmentIds: [...gladiusList.detachmentIds], waivedRules: ['warlord'] }
+    const answer = await tools().execute('check_roster', { roster: list })
+    return (answer.structuredContent as { summary: { problems: string[] } }).summary.problems
+  }
+  expect(await problems({ ...pick, embarkedIn: 1 }, { ...pick, startsIn: 'deep-strike' })).toEqual([
+    "Intercessor Squad (entry 1) can't start embarked as saved: choose a transport in this army",
+    "Intercessor Squad (entry 2) can't start in Deep Strike as saved: the roster data does not support that formation",
+  ])
+  expect(await problems({ ...pick, startsIn: 'strategic-reserves' }, pick)).toEqual([])
+})
+
 // A saved pick holding a model the data no longer has keeps its unit and asks the player to reselect its options; the
 // same ID in a pick the caller adds is the caller's to correct, so the answer names it and the IDs to use instead.
 it('names a stray VS Data ID only in a pick the caller adds', async () => {

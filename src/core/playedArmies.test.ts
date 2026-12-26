@@ -162,6 +162,14 @@ describe('copiedArmy', () => {
     expect(copiedArmy({ ...army!, picks }).picks).toEqual([{ entryId: 'immortals', models: 10 }])
   })
 
+  it('copies the army without where its player planned to start its units', () => {
+    const planned = [
+      { entryId: 'immortals', embarkedIn: 1 },
+      { entryId: 'ark', startsIn: 'strategic-reserves' as const },
+    ]
+    expect(copiedArmy({ ...army!, picks: planned }).picks).toEqual([{ entryId: 'immortals' }, { entryId: 'ark' }])
+  })
+
   it('keeps the detachments and battle size it was fielded with', () => {
     expect(copiedArmy({ ...army!, picks })).toMatchObject({ detachmentIds: ['awakened'], limit: 2_000, disposition: 'Purge the Foe' })
   })

@@ -37,6 +37,8 @@ it('counts an exchange entry kept only to be replaced as kept, never as matched'
 it('exports where units start, as text and as a code, only when the roster shows it', async () => {
   const tools = new AgentTools()
   registerRosterFileTools(tools)
+  // An agent reads that a plan is left out before it exports a list for somebody else.
+  expect(tools.descriptors({}).find(({ name }) => name === 'export_roster')!.description).toContain('startingPlanShown')
   const squad = { entryId: intercessorSquad.entryId, vs: vsFirstPickOf(loaded, list, intercessorSquad.entryId)! }
   const roster = {
     ...list,

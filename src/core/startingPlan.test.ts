@@ -140,12 +140,25 @@ describe('using a starting plan', () => {
       '0-half-2': `in ${RHINO}`,
       u1: `in ${RHINO}`,
     })
+    // The half that stays is no unit the plan failed to place.
+    expect(planOf(history).refused).toEqual([])
   })
 
   it('takes only placements its own player may make, before the first-turn roll', () => {
     const history = fielded(PLAN, { capacity: 5 })
     const overfull: Command = { kind: 'use-starting-plan', placements: [{ unitKey: SQUAD, ...EMBARKED }] }
     expect(refusalOf(history, overfull)).toBe('transport-full')
+    // Each fits the reserve limit alone; the last goes over it beside the two before it.
+    const [strike, squad, rhino] = [
+      { unitKey: TERMINATORS, formation: 'deep-strike' },
+      { unitKey: SQUAD, formation: 'strategic-reserves' },
+      { unitKey: RHINO, formation: 'strategic-reserves' },
+    ] as const
+    const reserves = fielded(PLAN, { limit: 400 })
+    const together = [[rhino], [strike, squad], [strike, squad, rhino]].map((placements) =>
+      refusalOf(reserves, { kind: 'use-starting-plan', placements }),
+    )
+    expect(together).toEqual([null, null, 'reserves-over-limit'])
     expect(refusalOf(history, usePlan(history), BOB)).toBe('unknown-unit')
     expect(refusalOf(append(history, ALICE, { kind: 'set-first-turn', firstPlayerId: ALICE }), usePlan(history))).toBe('battle-started')
   })

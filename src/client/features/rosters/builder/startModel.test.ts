@@ -73,6 +73,8 @@ describe('where each unit may start', () => {
     expect(offered('Intercessors', [{}, {}, { startsIn: 'deep-strike' }], 200)).toContain(
       'Strategic reserves (over the 200 pt reserve limit)',
     )
+    // The units already past the limit count in full, so one that would fit it alone is refused too.
+    expect(offered('Predator', [{}, {}, { startsIn: 'deep-strike' }], 100)).toContain('Strategic reserves (over the 100 pt reserve limit)')
   })
 
   it('counts units riding in a reserved transport among the reserve points', () => {

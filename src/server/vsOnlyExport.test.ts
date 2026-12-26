@@ -1,6 +1,6 @@
 import { type Element, Window } from 'happy-dom'
 import { describe, expect, it } from 'vitest'
-import type { ExportRosterInput } from '../contracts/schemas'
+import { exportRosterSchema, type ExportRosterInput } from '../contracts/schemas'
 import { fromBattleBaseText } from '../core/battlebase'
 import { structuredRosterFile } from '../core/structuredRosterFile'
 import { pricedRosterExport } from '../shared/rosterExport'
@@ -61,7 +61,12 @@ describe('a list exported with no BSData definitions', () => {
       { ...intercessors, startsIn: 'strategic-reserves' as const },
     ]
     const text = (startingPlanShown?: boolean) =>
-      pricedRosterExport({ ...list, name: 'Gladius', disposition: null, units, startingPlanShown }, loaded, null)!.file.text
+      pricedRosterExport(
+        // As the server and the device each read what the page sends.
+        exportRosterSchema.parse({ ...list, name: 'Gladius', disposition: null, units, startingPlanShown }),
+        loaded,
+        null,
+      )!.file.text
     expect(text()).not.toMatch(/Embarked in|Starts in/)
     expect(fromBattleBaseText(text(true))!.units.map(({ embarkTarget, startsIn }) => embarkTarget ?? startsIn)).toEqual([
       2,

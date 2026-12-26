@@ -899,6 +899,22 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     expect(await stored()).toEqual([false, [null, null, null]])
   })
 
+  it('stores one start for each unit of a new roster, and none of its own for a character who joined one', async () => {
+    const picks = [
+      { entryId: 'squad', embarkedIn: 2, startsIn: 'strategic-reserves' },
+      { entryId: 'captain', attachedTo: 0, startsIn: 'deep-strike' },
+      { entryId: 'rhino', startsIn: 'strategic-reserves' },
+    ]
+    const input = { ...lockedInput(randomUUID()), startingPlans: true, picks: JSON.stringify(picks) }
+    expect(await store.saveRoster(input)).toBe('inserted')
+    const stored = JSON.parse((await store.roster(input.id))!.picks) as RosterPick[]
+    expect(stored.map((pick) => [pick.embarkedIn, pick.startsIn])).toEqual([
+      [2, undefined],
+      [undefined, undefined],
+      [undefined, 'strategic-reserves'],
+    ])
+  })
+
   it('keeps a squad its own start in reserves when an older app deletes or moves another of its datasheet', async () => {
     const [first, second] = [
       { entryId: 'squad', nickname: 'First' },

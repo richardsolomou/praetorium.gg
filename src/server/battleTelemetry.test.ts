@@ -280,6 +280,17 @@ it('counts the units an attached list starts embarked, without naming them', asy
   expect(submitted()).toMatchObject({ listed_embark_count: 2 })
 })
 
+it('counts the units a starting plan places, without naming them or where they go', async () => {
+  const placements = [
+    { unitKey: 'u0', formation: 'embarked' as const, transportKey: 'u2' },
+    { unitKey: 'u1', formation: 'deep-strike' as const },
+  ]
+  await captureBattleCommand('player', 'battle-id', { kind: 'use-starting-plan', placements }, appended, 1, 'direct')
+
+  expect(submitted()).toMatchObject({ placed_count: 2 })
+  expect(JSON.stringify(submitted())).not.toMatch(/u0|u1|deep-strike/)
+})
+
 it('identifies the battle a command was submitted to', async () => {
   await captureBattleCommand('player', 'battle-id', { kind: 'reset-setup' }, appended, 1, 'direct')
 
