@@ -17,7 +17,10 @@ const load = async () => {
   return queryClient.getQueryData(favouriteFactionsQuery().queryKey)
 }
 
-beforeEach(() => favouriteFactions.mockReset())
+// Braces, since Vitest calls a function returned from here after the test, and `mockReset` returns the mock.
+beforeEach(() => {
+  favouriteFactions.mockReset()
+})
 
 it('holds the page until favourites are in, so they never push the list down', async () => {
   favouriteFactions.mockImplementation(() => new Promise((resolve) => setTimeout(() => resolve(['orks']), 0)))
