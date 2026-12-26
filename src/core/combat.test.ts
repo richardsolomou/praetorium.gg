@@ -933,6 +933,23 @@ describe('attacks changed to Damage 0', () => {
     expect(calculateCombatSequence([phase('ranged'), phase('melee')]).meanDamage).toBeCloseTo(2 * alone)
   })
 
+  it.each(['allocated', 'failed-save'] as const)(
+    'are counted over shooting and the fight together where they are the turn’s, %s',
+    (when) => {
+      const weapons = [gun({ torrent: true, attacks: flat(2), damage: flat(2) }), gun({ torrent: true, strength: 8, damage: D3 })]
+      const phase = (kind: 'ranged' | 'melee', weapon: CombatWeapon) =>
+        input({
+          group: { models: 2, wounds: 3, save: 4, ...zeroing(when, { per: 'turn', attacks: 2 }) },
+          weapons: [weapon],
+          options: { phase: kind },
+        })
+      // Both phases then spend one allowance, as the same attacks in one phase do.
+      const expected = enumerated({ ...phase('ranged', weapons[0]!), weapons })
+      const combined = calculateCombatSequence([phase('ranged', weapons[0]!), phase('melee', weapons[1]!)]).damage
+      expect(Math.max(...combined.map((weight, lost) => Math.abs(weight - (expected.get(lost) ?? 0))))).toBeLessThan(1e-10)
+    },
+  )
+
   it('keep each weapon’s steps adding up to the damage done', () => {
     const weapon = { attacks: flat(3), devastating: true, damage: D3 }
     const scenario = input({

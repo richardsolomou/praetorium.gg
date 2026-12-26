@@ -212,8 +212,8 @@ export type CombatRuleEffect = {
   afterDestroyed?: { min?: number; when: 'after-attacker' | 'with-unit' }
   damageReroll?: 'ones' | 'any'
   damageReduction?: number
-  /** On a defender's effect: the Damage of up to `attacks` attacks a phase becomes 0, from the moment `when` allows. */
-  zeroDamage?: { when: 'allocated' | 'saving-throw' | 'failed-save'; attacks: number }
+  /** On a defender's effect: the Damage of up to `attacks` attacks a phase, or a whole turn (`per`), becomes 0, from the moment `when` allows. */
+  zeroDamage?: { when: 'allocated' | 'saving-throw' | 'failed-save'; attacks: number; per?: 'turn' }
   /**
    * A characteristic set, or one no roll reads changed, as a Move bonus, which only a datasheet shows; a set Toughness or Wounds applies
    * before `toughness` and `wounds` add to it.
@@ -1313,7 +1313,7 @@ function zeroDamageOf(rules: readonly ActiveCombatRule[], member: number): NonNu
   const uses = rules.flatMap((rule) =>
     rule.effects.flatMap(({ zeroDamage, bearerOnly, modelKeywords, excludedModelKeywords, carries }) => {
       if (!zeroDamage) return []
-      const limits = [zeroDamage.when, modelKeywords, excludedModelKeywords, carries]
+      const limits = [zeroDamage.when, zeroDamage.per, modelKeywords, excludedModelKeywords, carries]
       const use = JSON.stringify([activeKey(rule), ...limits, ...(bearerOnly ? [member, rule.source] : [])])
       // Wargear gives each model holding it a use of its own.
       return [{ use, ...zeroDamage, ...(bearerOnly && rule.heldBy ? { perModel: true as const } : {}) }]

@@ -106,7 +106,7 @@ function carryProblems(
     const zeroing = steps.filter((at) => inputs[at]?.weapons.length && inputs[at].target.groups.some((group) => group.zeroDamage?.length))
     if (zeroing.length > 1)
       problems[zeroing[1]!]!.push(
-        `${defender.name ?? 'The defender'} can change the Damage of an attack to 0 only so many times per ${name} phase, and the simulator cannot follow how many are left from one ${name} attacker to the next.`,
+        `${defender.name ?? 'The defender'} can change the Damage of an attack to 0 only so many times, and the simulator cannot follow how many are left from one ${name} attacker to the next.`,
       )
   }
   return problems

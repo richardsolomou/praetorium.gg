@@ -299,6 +299,12 @@ describe('a rule that changes the Damage of an attack to 0', () => {
     expect(lost(reading(zeroed(), []))).toEqual([spent, spent, 2 * spent].map((mean) => expect.closeTo(mean)))
   })
 
+  it('covers one in shooting and the fight together where it is counted by the turn', () => {
+    const facts = reading(zeroed({ zeroDamage: { when: 'failed-save', attacks: 1, per: 'turn' } }), [])
+    // Neither phase wounds 1/36² of the time, so one of the two spends it otherwise.
+    expect(lost(facts)).toEqual([spent, spent, 2 * plain - 3 * (1 - 1 / 36 ** 2)].map((mean) => expect.closeTo(mean)))
+  })
+
   it.each([
     ['against some weapons alone', { weaponHas: 'MELTA' }],
     ['on an attacker', { role: 'attacker' }],

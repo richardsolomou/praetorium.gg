@@ -375,17 +375,20 @@ export function matchupModifiers(matchup: CombatMatchupView, adjustments: Combat
 /** Which attacks the defender's rules change to Damage 0, as the calculation spends them. */
 function zeroedAttacks(input: CombatInput | null, labels: readonly string[]) {
   if (!input) return []
-  const { allocated, saved, refused } = zeroDamageUses(input)
+  const { allocated, turn, saved, refused } = zeroDamageUses(input)
   if (refused) return []
   const first = (attacks: number, one: string, against = '') =>
     `${attacks === 1 ? `First ${one}` : `First ${attacks} ${one}s`}${against} ${attacks === 1 ? 'does' : 'do'} 0 damage from rules`
+  const inTurn = turn.reduce((total, { attacks }) => total + attacks, 0)
+  const ofTurn = ' of the turn'
   return [
-    ...(allocated ? [first(allocated, 'wounding attack')] : []),
-    ...saved.map(({ attacks, groups }) =>
+    ...(allocated > inTurn ? [first(allocated - inTurn, 'wounding attack')] : []),
+    ...(inTurn ? [first(inTurn, 'wounding attack', ofTurn)] : []),
+    ...saved.map(({ attacks, groups, turn: held }) =>
       first(
         attacks,
         'failed save',
-        groups.length < input.target.groups.length ? ` by ${formatList(groups.map((at) => labels[at] ?? 'some models'))}` : '',
+        `${groups.length < input.target.groups.length ? ` by ${formatList(groups.map((at) => labels[at] ?? 'some models'))}` : ''}${held ? ofTurn : ''}`,
       ),
     ),
   ]
