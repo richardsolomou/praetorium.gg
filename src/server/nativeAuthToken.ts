@@ -76,10 +76,11 @@ const asked = z.object({
     }),
 })
 
-const startBody = asked.extend({ bridge: z.union([z.literal(2), z.literal(3)]), requestSignUp: z.boolean().optional() })
-
-/** A verified start's answer also keeps the digest of the code its https return carried, which collecting it needs. */
-const exchangeKept = asked.extend({ returnDigest: z.string().min(32).optional() })
+/**
+ * An answer also keeps the digest of the code its https return carried, which collecting it needs. One kept before the
+ * cutover has none, so nothing collects it.
+ */
+const exchangeKept = asked.extend({ returnDigest: z.string().min(32) })
 /**
  * Left for the shell that asked, which alone holds the verifier, and never kept by this browser: anyone can send an
  * address that opens it, so it is never signed in and links nothing.
@@ -108,24 +109,21 @@ const verifiedStartBody = asked.extend({
   integrityToken: z.string().min(1).max(INTEGRITY_TOKEN_MAX).optional(),
 })
 const providerSecrets = { codeVerifier: z.string(), idTokenNonce: z.string().optional() }
-const startedSchema = z.union([
-  /** A start the browser page asked for, answered over the custom scheme, which any app can send. */
-  startBody.extend(providerSecrets),
-  /**
-   * Its answer waits under the exchange the start returned to the app and goes back only through the verified https
-   * return.
-   */
-  asked.extend({
-    ...providerSecrets,
-    protocol: z.literal('verified'),
-    platform: z.enum(NATIVE_AUTH_PLATFORMS),
-    requestSignUp: z.boolean(),
-    exchangeId: z.string().min(32),
-    exchangeDigest: z.string().min(32),
-    /** The app's version for the events of its provider's answer, which arrives from a browser that doesn't name it. */
-    appVersion: z.string().optional(),
-  }),
-])
+/**
+ * Its answer waits under the exchange the start returned to the app and goes back only through the verified https return.
+ * A custom-scheme start kept from before the cutover doesn't parse, so its callback lands on the page that asks the
+ * player to update.
+ */
+const startedSchema = asked.extend({
+  ...providerSecrets,
+  protocol: z.literal('verified'),
+  platform: z.enum(NATIVE_AUTH_PLATFORMS),
+  requestSignUp: z.boolean(),
+  exchangeId: z.string().min(32),
+  exchangeDigest: z.string().min(32),
+  /** The app's version for the events of its provider's answer, which arrives from a browser that doesn't name it. */
+  appVersion: z.string().optional(),
+})
 type Started = z.infer<typeof startedSchema>
 const nonceIdentifier = (nonce: string) => `native-auth-nonce:${nonce}`
 const startedIdentifier = (state: string) => `native-auth-state:${state}`
@@ -137,27 +135,13 @@ const proofSchema = z.object({
 })
 
 /**
- * A verified start returns to the https page only the app that opened the browser receives, with a code its exchange
- * also needs; a custom-scheme start carries its answer in the fragment, which no server logs.
+ * The https page only the app that opened the browser receives, with a failure's reason or the code its exchange also
+ * needs.
  */
-function pageReturn(baseURL: string, started: Started, answer: { id: string; token: string } | { code: string } | { error: string }) {
-  if ('protocol' in started) {
-    const page = new URL(NATIVE_AUTH_RETURN_PATH, baseURL)
-    if ('error' in answer) page.searchParams.set('error', answer.error)
-    if ('code' in answer) page.searchParams.set('code', answer.code)
-    return page.toString()
-  }
-  const page = new URL('/native-auth', baseURL)
-  page.search = new URLSearchParams({
-    action: started.action,
-    bridge: String(started.bridge),
-    challenge: started.challenge,
-    complete: 'true',
-    next: started.next,
-    provider: started.provider,
-    ...('error' in answer ? { error: answer.error } : {}),
-  }).toString()
-  if ('id' in answer) page.hash = new URLSearchParams(answer).toString()
+function pageReturn(baseURL: string, answer: { code: string } | { error: string }) {
+  const page = new URL(NATIVE_AUTH_RETURN_PATH, baseURL)
+  if ('error' in answer) page.searchParams.set('error', answer.error)
+  else page.searchParams.set('code', answer.code)
   return page.toString()
 }
 
@@ -314,13 +298,14 @@ async function answerShell(context: GenericEndpointContext, state: string, optio
   try {
     const stored = await internal.consumeVerificationValue(startedIdentifier(state))
     clear = Boolean(stored)
-    const started = stored && stored.expiresAt > new Date() ? startedSchema.safeParse(JSON.parse(stored.value)).data : undefined
-    if (!started) {
+    if (!stored || stored.expiresAt <= new Date()) {
       const answer = await repeatedAnswer(context, key, options)
       clear ||= Boolean(answer)
       return answer
     }
-    const answer = await answerStarted(context, started, options)
+    const started = startedSchema.safeParse(JSON.parse(stored.value)).data
+    // Only a custom-scheme start kept from before the cutover doesn't parse: its shell gets no answer, but a way on.
+    const answer = started ? await answerStarted(context, started, options) : new URL('/native-auth', context.context.baseURL).toString()
     if (key) {
       const expiresAt = new Date(Date.now() + ANSWER_MINUTES * 60 * 1000)
       await keep(async () => {
@@ -335,17 +320,14 @@ async function answerShell(context: GenericEndpointContext, state: string, optio
 }
 
 async function answerStarted(context: GenericEndpointContext, started: Started, options: Options) {
-  const back = (answer: Parameters<typeof pageReturn>[2]) => pageReturn(context.context.baseURL, started, answer)
   const refuse = async (error: string, reason: NativeSignInRefusal = 'provider_refused') => {
-    if ('protocol' in started) {
-      await report(context, options, {
-        outcome: 'refused',
-        reason,
-        platform: started.platform,
-        app_version: started.appVersion ?? 'unknown',
-      })
-    }
-    return back({ error })
+    await report(context, options, {
+      outcome: 'refused',
+      reason,
+      platform: started.platform,
+      app_version: started.appVersion ?? 'unknown',
+    })
+    return pageReturn(context.context.baseURL, { error })
   }
   const query = z
     .object({ code: z.string().optional(), device_id: z.string().optional(), user: z.string().optional() })
@@ -370,7 +352,11 @@ async function answerStarted(context: GenericEndpointContext, started: Started, 
     if (!accountId || accountId === 'undefined' || accountId === 'null') return refuse('provider_refused')
     const account = { providerId: provider.id, accountId, ...tokens, scope: tokens.scopes?.join(',') }
     const { requestSignUp } = started
-    const shell = { challenge: started.challenge, next: started.next, provider: started.provider }
+    // The start already gave the app its exchange. Collecting it also takes a code that only this return carries, and
+    // only the app that opened this browser receives the return: whoever started a sign-in and sent its provider address
+    // to someone else never gets their answer.
+    const code = randomToken(32)
+    const shell = { challenge: started.challenge, next: started.next, provider: started.provider, returnDigest: tokenDigest(code) }
     let record: ExchangeRecord
     if (started.action === 'link') {
       const proof: z.input<typeof proofSchema> = { account, userInfo: result.user, profile: { ...result.data }, scopes: tokens.scopes }
@@ -392,22 +378,12 @@ async function answerStarted(context: GenericEndpointContext, started: Started, 
       record = { ...shell, action: 'sign-in', sessionToken: signedIn.data.session.token, userId: signedIn.data.user.id }
       await options.signedIn?.(context, signedIn.data.user.id)
     }
-    // Collecting a verified start also takes a code only this return carries, so whoever sends its provider address to
-    // someone else never gets their answer.
-    const verified = 'protocol' in started
-    const code = verified ? randomToken(32) : null
-    const exchange = verified
-      ? { id: started.exchangeId, digest: started.exchangeDigest, token: null }
-      : (() => {
-          const token = randomToken(32)
-          return { id: randomToken(24), digest: tokenDigest(token), token }
-        })()
     await context.context.internalAdapter.createVerificationValue({
-      identifier: exchangeIdentifier(exchange.id, exchange.digest),
-      value: JSON.stringify(code ? { ...record, returnDigest: tokenDigest(code) } : record),
+      identifier: exchangeIdentifier(started.exchangeId, started.exchangeDigest),
+      value: JSON.stringify(record),
       expiresAt: new Date(Date.now() + EXCHANGE_MINUTES * 60 * 1000),
     })
-    return back(code ? { code } : { id: exchange.id, token: exchange.token ?? '' })
+    return pageReturn(context.context.baseURL, { code })
   } catch (error) {
     if (isAPIError(error) && typeof error.body?.code === 'string') return refuse(error.body.code)
     context.context.logger.error('Native provider answer failed', error)
@@ -474,9 +450,9 @@ function exchangeIdentifier(id: string, digest: string) {
 
 const hasChallenge = (record: ExchangeRecord, verifier: string) =>
   constantTimeEqual(hash('sha256', verifier, 'base64url'), record.challenge)
-/** A custom-scheme answer needs none. */
+/** Whether the shell collects with the code its answer's https return carried. */
 const hasReturnCode = (record: ExchangeRecord, code: string | undefined) =>
-  !record.returnDigest || (code !== undefined && constantTimeEqual(tokenDigest(code), record.returnDigest))
+  code !== undefined && constantTimeEqual(tokenDigest(code), record.returnDigest)
 
 function exchangeRecord(value: string) {
   try {
@@ -541,9 +517,9 @@ export function nativeAuthToken(options: Options = {}) {
       ],
     },
     endpoints: {
-      startNativeAuth: createAuthEndpoint('/native-auth-token/start', { method: 'POST', body: startBody }, async (context) => {
-        if (switchedOff(context)) throw context.error('FORBIDDEN', { message: 'Native sign-in is switched off' })
-        return context.json({ url: await providerStart(context, context.body.provider, (secrets) => ({ ...context.body, ...secrets })) })
+      /** The custom-scheme start every shell before the verified one sends, refused with what the player must do. */
+      startNativeAuth: createAuthEndpoint('/native-auth-token/start', { method: 'POST' }, async (context) => {
+        throw context.error('FORBIDDEN', { message: 'Update the app to sign in with a provider' })
       }),
       verifiedNonce: createAuthEndpoint('/native-auth-token/verified/nonce', { method: 'POST', body: nonceBody }, async (context) => {
         const { platform, purpose } = context.body
@@ -654,7 +630,7 @@ export function nativeAuthToken(options: Options = {}) {
         if (!record || !hasChallenge(record, context.body.verifier)) throw context.error('BAD_REQUEST', { message: 'Invalid token' })
         const consumed = await context.context.internalAdapter.consumeVerificationValue(identifier)
         // The shell spends the exchange once the page confirmed the sign-in, so this counts each one once.
-        if (consumed && record.returnDigest) await report(context, options, { outcome: 'succeeded', platform: shellPlatform(context) })
+        if (consumed) await report(context, options, { outcome: 'succeeded', platform: shellPlatform(context) })
         return context.json({ ok: true })
       }),
     },

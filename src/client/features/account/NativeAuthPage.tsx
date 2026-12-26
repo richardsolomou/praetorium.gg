@@ -1,44 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
-import { posthog } from 'posthog-js'
-import type { SocialAuthProvider } from '../../../authConfig'
-import { startNativeAuth, type NativeAuthAction } from '../../nativeAuth'
-import { nativeAuthCallbackUrl } from '../../../contracts/nativeAuth'
-import { captureAuthFailure } from './authFailureReason'
-
-export type NativeAuthSearch = {
-  action?: NativeAuthAction
-  complete?: boolean
-  error?: string
-  next?: string
-  provider?: SocialAuthProvider
-  requestSignUp?: boolean
-  bridge?: 2 | 3
-  challenge?: string
-}
-
-/** What the provider's answer left in the address for the shell, which alone can use it. */
-function shellAnswer() {
-  const proof = new URLSearchParams(window.location.hash.slice(1))
-  window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`)
-  const id = proof.get('id')
-  const token = proof.get('token')
-  return id && token ? { id, token } : null
-}
-
-function returnToApplication(
-  search: Required<Pick<NativeAuthSearch, 'action' | 'bridge' | 'next' | 'provider'>>,
-  exchange?: { id?: string; token: string },
-  challenge?: string,
-) {
-  const { action, bridge, next, provider } = search
-  window.location.replace(nativeAuthCallbackUrl({ action, next, provider, version: bridge }, exchange, challenge))
-}
-
-/** Null when it lacks the challenge its answer is kept under. */
-function nativeAuthRequest({ action, bridge, challenge, next = '/rosters', provider }: NativeAuthSearch) {
-  if (!action || !provider || !challenge || (bridge !== 2 && bridge !== 3)) return null
-  return { action, bridge, challenge, next, provider }
-}
+import { useEffect } from 'react'
 
 /** The app takes the verified return before it loads, so only a browser shows this. */
 export function NativeAuthReturnPage() {
@@ -52,56 +12,24 @@ export function NativeAuthReturnPage() {
   )
 }
 
-export function NativeAuthPage({ search }: { search: NativeAuthSearch }) {
-  const started = useRef(false)
-  const [failed, setFailed] = useState(false)
-  const incomplete = !nativeAuthRequest(search)
-
+/**
+ * What the browser shows when a shell from before the verified sign-in opens it, or an app copy saved before the cutover
+ * does. The server answers that shell's provider sign-in no more, so the player updates or uses a password.
+ *
+ * A page from before the cutover can still arrive here with a one-time exchange token in the fragment, so it leaves the
+ * address at once: copying this page's address then shares nothing.
+ */
+export function NativeAuthPage() {
   useEffect(() => {
-    if (started.current) return
-    started.current = true
-    const request = nativeAuthRequest(search)
-    if (!request) return
-    const { action, bridge, challenge, next, provider } = request
-
-    const finish = () => {
-      if (search.error) {
-        captureAuthFailure(search.error, { action, method: provider, native: true })
-        returnToApplication({ action, bridge, next, provider }, undefined, challenge)
-        return
-      }
-      const exchange = shellAnswer()
-      if (!exchange) {
-        posthog.capture('account_authentication_failed', { action, method: provider, native: true, reason: 'exchange_failed' })
-        setFailed(true)
-        return
-      }
-      returnToApplication({ action, bridge, next, provider }, exchange, challenge)
-    }
-
-    const begin = async () => {
-      // A shell that links a provider also sends a placeholder here, or an older web bundle's one-time session; neither is used.
-      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`)
-      const url = await startNativeAuth({ action, bridge, challenge, provider, next, requestSignUp: search.requestSignUp })
-      if (!url) throw new Error('the provider could not be reached')
-      window.location.assign(url)
-    }
-
-    void (search.complete ? Promise.resolve().then(finish) : begin()).catch((error: unknown) => {
-      posthog.captureException(error, { operation: 'native_auth' })
-      captureAuthFailure(error, { action, method: provider, native: true })
-      setFailed(true)
-    })
-  }, [search])
-
+    if (window.location.hash) window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`)
+  }, [])
   return (
     <main className="grid place-items-center p-6 text-center">
       <div className="max-w-sm part p-6">
-        <h1 className="text-2xl">{incomplete || failed ? 'Sign-in did not finish' : 'Completing secure sign-in'}</h1>
+        <h1 className="text-2xl">Update Praetorium to continue</h1>
         <p className="mt-3 text-sm text-dim">
-          {incomplete || failed
-            ? 'Close this window, return to Praetorium and try again.'
-            : 'You will return to the application automatically.'}
+          Update the app from the App Store or Google Play to sign in with a provider. Until then, close this window and sign in with your
+          password. If you have none, choose Forgot password? there to set one.
         </p>
       </div>
     </main>

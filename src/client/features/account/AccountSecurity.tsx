@@ -11,7 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { PASSWORD_MIN_LENGTH, SOCIAL_AUTH_PROVIDER_NAMES, SOCIAL_PROVIDERS, type SocialAuthProvider } from '../../../authConfig'
 import { revokeMcpConnection, setOwnPassword, unlinkOwnAccount } from '../../functions'
 import { authClient } from '../../authClient'
-import { requestNativeAuth, useGithubAuthAvailability } from '../../nativeAuth'
+import { NativeAuthUnavailable, requestNativeAuth, useNativeAuthRoute } from '../../nativeAuth'
 import { accountMethodsQuery, kofiSupportQuery, mcpConnectionsQuery, meQuery, verifiedNativeReader } from '../../queries'
 import { AuthMethodIcon } from './AuthMethodIcon'
 import { captureAuthFailure } from './authFailureReason'
@@ -54,10 +54,10 @@ export function AccountSecurity({ me, preferences }: { me: AccountIdentity; pref
   const [dialog, setDialog] = useState<DialogKind>()
   const [removing, setRemoving] = useState<'credential' | SocialAuthProvider>()
   const [verificationSent, setVerificationSent] = useState(false)
-  const [linkError, setLinkError] = useState(false)
+  const [linkError, setLinkError] = useState<'failed' | 'unavailable'>()
   const [revoking, setRevoking] = useState<{ id: string; name: string }>()
   const verifyEmail = useAuthAction()
-  const githubAuthAvailable = useGithubAuthAvailability()
+  const nativeRoute = useNativeAuthRoute()
   const linked = new Set(methods?.linked ?? [])
   const hasPassword = linked.has('credential')
   const available = new Set<string>(methods?.availableProviders ?? [])
@@ -173,27 +173,30 @@ export function AccountSecurity({ me, preferences }: { me: AccountIdentity; pref
                           Unlink
                         </Button>
                       ) : null
-                    ) : provider === 'github' && !githubAuthAvailable ? (
-                      <span className="text-xs text-faint">Update the app to link GitHub.</span>
+                    ) : nativeRoute === 'update' ? (
+                      <span className="text-xs text-faint">Update the app to link it.</span>
+                    ) : nativeRoute === 'unavailable' ? (
+                      <span className="text-xs text-faint">Link it on the website.</span>
                     ) : (
                       <Button
                         variant="outline"
                         size="sm"
                         onClick={async () => {
                           posthog.capture('sign_in_method_linking_started', { provider })
-                          setLinkError(false)
+                          setLinkError(undefined)
                           try {
                             if (await requestNativeAuth({ action: 'link', provider, next: '/profile' }, verifiedNativeReader(queryClient)))
                               return
-                          } catch {
-                            // The server couldn't say whether it verifies this app; the message offers a retry.
-                            setLinkError(true)
+                          } catch (error) {
+                            // The server doesn't verify this app now, or couldn't say whether it does; either message
+                            // offers a retry.
+                            setLinkError(error instanceof NativeAuthUnavailable ? 'unavailable' : 'failed')
                             return
                           }
                           const started = await authClient.linkSocial({ provider, callbackURL: '/profile', errorCallbackURL: '/profile' })
                           if (started.error) {
                             captureAuthFailure(started.error, { action: 'link', method: provider })
-                            setLinkError(true)
+                            setLinkError('failed')
                           }
                         }}
                       >
@@ -225,7 +228,13 @@ export function AccountSecurity({ me, preferences }: { me: AccountIdentity; pref
                 </Button>
               }
             />
-            {linkError ? <Problem className="lg:col-span-2">Secure provider linking could not start. Try again.</Problem> : null}
+            {linkError ? (
+              <Problem className="lg:col-span-2">
+                {linkError === 'unavailable'
+                  ? 'Linking a provider isn’t available in this app right now. Try again later, or link it on praetorium.gg in a browser.'
+                  : 'Secure provider linking could not start. Try again.'}
+              </Problem>
+            ) : null}
           </div>
         ) : null}
       </SettingsSection>

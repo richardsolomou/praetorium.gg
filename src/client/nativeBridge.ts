@@ -25,7 +25,7 @@ type NativeCapability =
   | 'screen-cover'
   | 'share'
   | 'verified-auth'
-  /** The custom scheme until the cutover, then passwords alone. */
+  /** A device that can't prove itself, which offers passwords alone. */
   | 'verified-auth-unsupported'
   | 'watch-battle'
 

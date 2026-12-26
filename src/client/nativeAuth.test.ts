@@ -3,8 +3,7 @@ import { posthog } from 'posthog-js'
 import { NATIVE_EVENTS } from '../contracts/nativeBridge'
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
-import { parseNativeAuthRequest } from '../../mobile/src/nativeAuth'
-import { canUseGithubAuth, hasNativeAuthBridge, nativeAuthRoute, requestNativeAuth, useGithubAuthAvailability } from './nativeAuth'
+import { hasNativeAuthBridge, nativeAuthRoute, requestNativeAuth, useNativeAuthRoute } from './nativeAuth'
 
 describe('native auth web bridge', () => {
   afterEach(() => {
@@ -12,21 +11,11 @@ describe('native auth web bridge', () => {
     vi.restoreAllMocks()
   })
 
-  it('offers GitHub only where its authentication handoff is supported', () => {
-    vi.stubGlobal('window', undefined)
-    const web = canUseGithubAuth()
-    vi.stubGlobal('window', { PraetoriumNative: { bridgeVersion: 3, capabilities: ['account'] }, ReactNativeWebView: {} })
-    const olderShell = canUseGithubAuth()
-    vi.stubGlobal('window', { PraetoriumNative: { bridgeVersion: 3, capabilities: ['github-auth'] }, ReactNativeWebView: {} })
-
-    expect([web, olderShell, canUseGithubAuth()]).toEqual([true, false, true])
-  })
-
   it('keeps the server frame stable before an older shell is detected', () => {
     vi.stubGlobal('window', { PraetoriumNative: { bridgeVersion: 3, capabilities: ['account'] }, ReactNativeWebView: {} })
-    const GithubOption = () => (useGithubAuthAvailability() ? 'GitHub' : 'Unavailable')
+    const Route = () => useNativeAuthRoute()
 
-    expect(renderToString(createElement(GithubOption))).toBe('GitHub')
+    expect(renderToString(createElement(Route))).toBe('browser')
   })
 
   it('does not send messages to an older shell without a bridge version', async () => {
@@ -34,20 +23,8 @@ describe('native auth web bridge', () => {
     vi.stubGlobal('window', { ReactNativeWebView: { postMessage } })
 
     expect(hasNativeAuthBridge()).toBe(false)
-    await expect(requestNativeAuth({ action: 'sign-in', provider: 'google', next: '/rosters' })).resolves.toBe(false)
+    await expect(requestNativeAuth({ action: 'sign-in', provider: 'google', next: '/rosters' }, async () => true)).resolves.toBe(false)
     expect(postMessage).not.toHaveBeenCalled()
-  })
-
-  it('uses a per-flow proof with the retryable authentication protocol', async () => {
-    const postMessage = vi.fn()
-    vi.stubGlobal('window', { PraetoriumNative: { bridgeVersion: 2 }, ReactNativeWebView: { postMessage } })
-
-    await expect(requestNativeAuth({ action: 'sign-in', provider: 'google', next: '/rosters' })).resolves.toBe(true)
-    const message = JSON.parse(postMessage.mock.calls[0]![0]) as { version: number; type: string; challenge: string; verifier: string }
-    expect(message).toMatchObject({ version: 2, type: 'native-auth' })
-    expect(message.challenge).toHaveLength(43)
-    expect(message.verifier).toHaveLength(43)
-    expect(message.challenge).not.toBe(message.verifier)
   })
 
   it('records once why a verified sign-in ended in the shell, with fixed words only', async () => {
@@ -96,17 +73,32 @@ describe('native auth web bridge', () => {
     })
   })
 
-  it('keeps a verified shell on the custom scheme until the server can verify its app', async () => {
+  it.each<[string, Record<string, unknown>]>([
+    ['an installed shell before the verified one', { bridgeVersion: 3, capabilities: ['github-auth'] }],
+    ['a version 2 shell', { bridgeVersion: 2 }],
+    ['a shell whose device cannot prove itself', { bridgeVersion: 3, capabilities: ['verified-auth-unsupported'] }],
+  ])('asks %s for nothing, since the server answers only a start the app proves', async (_case, native) => {
     const postMessage = vi.fn()
+    vi.stubGlobal('window', { PraetoriumNative: native, ReactNativeWebView: { postMessage } })
+
+    await expect(requestNativeAuth({ action: 'link', provider: 'google', next: '/profile' }, async () => true)).resolves.toBe(true)
+    expect(postMessage).not.toHaveBeenCalled()
+  })
+
+  it('tells the page a verified shell cannot sign in now when the server does not verify it at the tap, asking the shell for nothing', async () => {
+    const postMessage = vi.fn()
+    const capture = vi.spyOn(posthog, 'capture').mockReturnValue(undefined)
     vi.stubGlobal('window', {
       PraetoriumNative: { bridgeVersion: 3, capabilities: ['verified-auth'] },
       ReactNativeWebView: { postMessage },
     })
 
-    await expect(requestNativeAuth({ action: 'link', provider: 'google', next: '/profile' }, async () => false)).resolves.toBe(true)
-    expect(postMessage.mock.calls.map(([message]) => parseNativeAuthRequest(message))).toMatchObject([
-      { action: 'link', provider: 'google' },
-    ])
+    await expect(requestNativeAuth({ action: 'sign-in', provider: 'google', next: '/rosters' }, async () => false)).rejects.toThrow(
+      'Provider sign-in isn’t available in this app right now.',
+    )
+    expect(postMessage).not.toHaveBeenCalled()
+    // The shell never hears of this tap, so only the page can record that it went nowhere.
+    expect(capture.mock.calls).toMatchObject([['account_authentication_failed', { method: 'google', reason: 'app_check_unavailable' }]])
   })
 
   it('asks a verified shell for nothing when it cannot read whether the server verifies it, so the page offers a retry', async () => {
@@ -123,38 +115,15 @@ describe('native auth web bridge', () => {
     expect(postMessage).not.toHaveBeenCalled()
   })
 
-  it.each<[string, Record<string, unknown> | undefined, boolean, string]>([
-    ['the browser', undefined, true, 'browser'],
-    ['an installed custom-scheme shell', { bridgeVersion: 3, capabilities: ['github-auth'] }, true, 'custom-scheme'],
-    ['a verified shell the server can verify', { bridgeVersion: 3, capabilities: ['verified-auth'] }, true, 'verified'],
-    ['a verified shell the server cannot verify', { bridgeVersion: 3, capabilities: ['verified-auth'] }, false, 'custom-scheme'],
-    ['a shell whose device cannot prove itself', { bridgeVersion: 3, capabilities: ['verified-auth-unsupported'] }, true, 'custom-scheme'],
-  ])('routes %s', (_case, native, verifiedOnServer, route) => {
+  // A verified shell keeps its providers whatever the server last said: the tap reads it fresh, so a pause that ends
+  // later in the session never hides them.
+  it.each<[string, Record<string, unknown> | undefined, string]>([
+    ['the browser', undefined, 'browser'],
+    ['an installed shell before the verified one', { bridgeVersion: 3, capabilities: ['github-auth'] }, 'update'],
+    ['a verified shell', { bridgeVersion: 3, capabilities: ['verified-auth'] }, 'verified'],
+    ['a shell whose device cannot prove itself', { bridgeVersion: 3, capabilities: ['verified-auth-unsupported'] }, 'unavailable'],
+  ])('routes %s', (_case, native, route) => {
     vi.stubGlobal('window', native ? { PraetoriumNative: native, ReactNativeWebView: {} } : {})
-    expect(nativeAuthRoute(verifiedOnServer)).toBe(route)
-  })
-
-  it('keeps the retryable authentication protocol in the version 3 shell', async () => {
-    const postMessage = vi.fn()
-    vi.stubGlobal('window', { PraetoriumNative: { bridgeVersion: 3 }, ReactNativeWebView: { postMessage } })
-
-    await expect(requestNativeAuth({ action: 'sign-in', provider: 'apple', next: '/rosters' })).resolves.toBe(true)
-    const message = JSON.parse(postMessage.mock.calls[0]![0]) as { version: number; provider: string; challenge: string; verifier: string }
-    expect(message).toMatchObject({ version: 3, provider: 'apple' })
-    expect(message.challenge).toHaveLength(43)
-    expect(message.verifier).toHaveLength(43)
-  })
-
-  it('asks a shell to link a provider with a public placeholder its parser accepts', async () => {
-    const postMessage = vi.fn()
-    vi.stubGlobal('window', { PraetoriumNative: { bridgeVersion: 3 }, ReactNativeWebView: { postMessage } })
-
-    await expect(requestNativeAuth({ action: 'link', provider: 'google', next: '/profile' })).resolves.toBe(true)
-    // A public value, never a secret: the shell copies it into the address it opens.
-    expect(parseNativeAuthRequest(postMessage.mock.calls[0]![0])).toMatchObject({
-      action: 'link',
-      provider: 'google',
-      sessionToken: 'not-a-session-token',
-    })
+    expect(nativeAuthRoute()).toBe(route)
   })
 })

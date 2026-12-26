@@ -16,7 +16,7 @@ import { captureAuthFailure } from './authFailureReason'
 import { AuthAside } from './AuthAside'
 import { AccountBenefits } from './AccountBenefits'
 import { TwoFactorSignIn } from './TwoFactorSignIn'
-import { requestNativeAuth, useGithubAuthAvailability } from '../../nativeAuth'
+import { requestNativeAuth, useNativeAuthRoute } from '../../nativeAuth'
 import { signInOptionsQuery, verifiedNativeReader } from '../../queries'
 import { useClientValue } from '../../useClientValue'
 import { Problem } from '../../components/Problem'
@@ -73,8 +73,20 @@ export function SignInPage({ error, next, reset, join }: { error?: string; next?
   useEffect(() => {
     if (error) captureAuthFailure(error, { method: 'social', action: join ? 'create' : 'sign_in' })
   }, [error, join])
-  const githubAuthAvailable = useGithubAuthAvailability()
-  const providers = options?.providers.filter((provider) => provider !== 'github' || githubAuthAvailable) ?? []
+  const nativeRoute = useNativeAuthRoute()
+  const providersHere = nativeRoute === 'browser' || nativeRoute === 'verified'
+  const providers = providersHere ? (options?.providers ?? []) : []
+  // An app the server can't answer offers passwords alone, and says why. A player who only ever used a provider has no
+  // password, and may not know the email their provider gave, so the note also names the website, where both are shown.
+  const providerNote =
+    !providersHere && options?.providers.length
+      ? [
+          nativeRoute === 'update' ? 'Update the app to continue with a provider.' : 'Provider sign-in isn’t available in this app.',
+          joining
+            ? 'You can create an account with your email.'
+            : `Sign in with your password. No password? ${options.passwordReset ? 'Choose Forgot password?, or create one' : 'Create one'} in your account on praetorium.gg in a browser.`,
+        ].join(' ')
+      : null
 
   // Arriving signed in then saves the list without asking whose it is.
   const keepRoster = () => {
@@ -278,7 +290,8 @@ export function SignInPage({ error, next, reset, join }: { error?: string; next?
                         pendingProviderStart.current?.abort()
                         const start = new AbortController()
                         pendingProviderStart.current = start
-                        // A read of whether the server verifies this app that fails shows its message here, for a retry.
+                        // A read of whether the server verifies this app that fails, or that says it doesn't now, shows
+                        // its message here, for a retry.
                         const native = await providerStart.run(async () => ({
                           data: await requestNativeAuth(
                             { action: 'sign-in', provider, next: next ?? '/', requestSignUp: joining },
@@ -322,6 +335,8 @@ export function SignInPage({ error, next, reset, join }: { error?: string; next?
                     </Button>
                   ))}
                 </div>
+              ) : providerNote ? (
+                <p className="mt-6 border-t-2 border-runner pt-6 text-sm text-dim">{providerNote}</p>
               ) : null}
             </>
           )}

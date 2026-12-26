@@ -29,8 +29,8 @@ function nextPacificMidnight(now: number) {
   return Number(pacificHour.format(daylight)) === 0 ? daylight : nextDay + 8 * HOUR_MS
 }
 /**
- * Anyone can spend the quota with tokens of the right shape, so while it is spent `verifiedNative` says so and Android
- * shells take the route they would without keys.
+ * Anyone can spend the quota with tokens of the right shape, so while it is spent `verifiedNative` says so and the page
+ * tells an Android player to try later or use a password.
  */
 let playQuotaPausedUntil = 0
 const playQuotaPaused = () => Date.now() < playQuotaPausedUntil

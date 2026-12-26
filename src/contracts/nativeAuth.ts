@@ -5,9 +5,9 @@ export const NATIVE_AUTH_SUCCESS_QUERY = '__native_auth'
 export const NATIVE_AUTH_ERROR_QUERY = '__native_auth_error'
 
 /**
- * An https page only the real app can receive, through the iOS authentication session's https
- * callback (with the `webcredentials` association) or an Android Auth Tab; it carries nothing worth
- * collecting, as the shell collects with its start's exchange and its own verifier.
+ * An https page only the real app can receive, through the iOS authentication session's https callback (with the
+ * `webcredentials` association) or an Android Auth Tab. Its code collects nothing alone: the shell also needs its
+ * start's exchange and its own verifier.
  */
 export const NATIVE_AUTH_RETURN_PATH = '/native-auth/return'
 

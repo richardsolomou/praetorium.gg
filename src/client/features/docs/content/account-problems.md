@@ -56,7 +56,19 @@ Open [Status](/status). It shows whether Praetorium is working, and which releas
 
 ### "Sign-in did not finish"
 
-The sign-in window closed before handing you back, or its code expired. Return to Praetorium and try the provider again. If it keeps happening, install the latest version of the app, which **Update the app to link GitHub.** also asks for.
+The sign-in window closed before handing you back, or its code expired. Return to Praetorium and try the provider again.
+
+### "Update the app to continue with a provider"
+
+Sign-in with Apple, Google or another provider in the app now needs the latest version, which proves to Praetorium that the sign-in came from the real app. Update Praetorium from the App Store or Google Play. Until then, sign in with your password. Account settings says **Update the app to link it.** for the same reason.
+
+If you have no password, choose **Forgot password?** to set one. If you don't know which email your account uses, such as one Apple hid for you, sign in on praetorium.gg in your phone's browser. Your account shows the email, and **Create password** sets a password for the app.
+
+### "Provider sign-in isn't available in this app"
+
+Your phone can't prove that the sign-in came from the real Praetorium app: iPhones need iOS 17.4 or later, and Android phones need a current Chrome. Sign in with your password, or set one as described above. You can still sign in with a provider, or link one, on praetorium.gg in a browser.
+
+When the message says **right now**, Praetorium can't run that check at the moment. Try again later, or sign in with your password.
 
 ### "This app could not be verified"
 
