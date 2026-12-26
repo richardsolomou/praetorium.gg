@@ -21,6 +21,7 @@ import {
   sealedEventWarlordValid,
   sealedEventWarlordWaived,
   type SealedEventEntryStatus,
+  eventTableSides,
 } from '../../../core/sealedEvent'
 import { clockLimitMinutes, parseRosterSnapshot, rosterPickSchema, rosterSnapshotOrNull } from '../../../core/commands'
 import { SWISS_ROUNDS_MAX } from '../../../core/swiss'
@@ -776,7 +777,7 @@ export const sealedEventRosters = readProcedure(
     const entry = await eventEntry(tx, event.id, userId)
     if (!entry || entry.status !== 'accepted' || entry.rosterSnapshot === undefined) return null
     const reader = readerId ? await eventEntry(tx, event.id, readerId) : undefined
-    return { event, entry, reader: reader ?? null, planOpen: readerId === userId && (await startingPlanOpen(tx, host, entry)) }
+    return { event, entry, reader: reader ?? null, planning: readerId === userId ? await startingPlanStanding(tx, host, entry) : null }
   },
 )
 
@@ -839,15 +840,43 @@ export const UNSEALED = {
   startingPlan: undefined,
 }
 
-/** Whether a player may still plan where their revealed list's units start, which their first battle with it settles. */
-export async function startingPlanOpen(tx: Context, host: EventHost, entry: SealedEventEntryRow) {
+/**
+ * Whether a player may plan where their revealed list's units start, null once they may not. Each battle copies the plan as it starts, so
+ * it stays open while they play on in the event; `in-battle` while one of those battles is unfinished.
+ */
+export async function startingPlanStanding(tx: Context, host: EventHost, entry: SealedEventEntryRow): Promise<'open' | 'in-battle' | null> {
   const { event } = host
-  if (event.revealedAt === undefined || entry.status !== 'accepted' || entry.rosterSnapshot === undefined) return false
-  if (entry.droppedAt !== undefined || (await pastHiddenListGame(tx, host))) return false
+  if (event.revealedAt === undefined || entry.status !== 'accepted' || entry.rosterSnapshot === undefined) return null
+  if (entry.droppedAt !== undefined || (await pastHiddenListGame(tx, host)) || (await swissEnds(tx, [event])).has(event.id)) return null
   const leagueId = host.kind === 'group' ? host.game.leagueId : undefined
-  const battles = await tx.db.eventBattles.eventId.filterAny([event.id, ...(leagueId === undefined ? [] : [leagueId])])
-  const seats = await tx.db.battleUsers.battleId.filterAny(battles.map(({ battleId }) => battleId))
-  return !seats.some((seat) => seat.userId === entry.userId)
+  if (host.kind === 'group' && !(await isGroupMember(tx, host.group.id, entry.userId))) return null
+  if (leagueId !== undefined && !(await playsOnInLeague(tx, leagueId, entry.userId))) return null
+  const eventBattles = await tx.db.eventBattles.eventId.filter(leagueId ?? event.id)
+  const seats = await tx.db.battleUsers.battleId.filterAny(eventBattles.map(({ battleId }) => battleId))
+  const own = seats.flatMap((seat) => (seat.userId === entry.userId ? [seat.battleId] : []))
+  if (own.length && (await playsOneBattle(tx, host))) return null
+  return [...(await finishesOf(tx, own)).values()].includes(null) ? 'in-battle' : 'open'
+}
+
+/** Once its battle has started, such an event has no opponent left to plan for; a tournament without rounds goes on to rematches. */
+async function playsOneBattle(tx: Context, host: EventHost) {
+  const { event } = host
+  if (host.kind === 'tournament') return event.rounds === 1
+  if (host.game.leagueId !== undefined) return false
+  const sealed = (await sealedEventEntriesFor(tx, event.id)).filter((row) => row.status === 'accepted' && row.rosterSnapshot !== undefined)
+  const players = sealed.map((row) => ({ userId: row.userId, teamId: row.teamId ?? null }))
+  return eventTableSides((event.format ?? null) as TableShape | null, players) !== null
+}
+
+async function playsOnInLeague(tx: Context, leagueId: string, userId: string) {
+  const withdrawn = new Set((await leaguePlayers(tx, leagueId)).flatMap((row) => (row.withdrawn ? [row.userId] : [])))
+  if (withdrawn.has(userId)) return false
+  const fixtures = await roundPairings(tx, leagueId)
+  const finishes = await finishesOf(
+    tx,
+    fixtures.flatMap(({ battleId }) => battleId ?? []),
+  )
+  return leagueEnd(fixtures, withdrawn, finishes) === null
 }
 
 /** The entrant read the allies' lists and may face them next, so a list stays sealed only among the allies who could read it. */

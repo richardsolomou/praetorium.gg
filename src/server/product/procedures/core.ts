@@ -656,10 +656,10 @@ export async function leaveLeague(ctx: Context, groupId: string, userId: string)
   const league = await ctx.db.groupLeagues.groupId.find(groupId)
   const row = league && (await ctx.db.groupLeaguePlayers.key.find(leaguePlayerKey(league.id, userId)))
   if (!league || !row || row.withdrawn) return false
+  const group = await ctx.db.groups.id.find(groupId)
   if (league.publishedAt === undefined) {
     await ctx.db.groupLeaguePlayers.key.delete(row.key)
     // In a league that seals lists, a list is how a player is in its draft, so leaving takes it back.
-    const group = await ctx.db.groups.id.find(groupId)
     const game = group && (await leagueGameHost(ctx, group, league.id))
     if (game) {
       await ctx.db.sealedEventEntries.key.delete(JSON.stringify([game.event.id, userId]))
@@ -668,6 +668,10 @@ export async function leaveLeague(ctx: Context, groupId: string, userId: string)
     return true
   }
   await ctx.db.groupLeaguePlayers.key.update({ ...row, withdrawn: true })
+  if (group) {
+    const game = await leagueGameHost(ctx, group, league.id)
+    if (game) await forgetStartingPlan(ctx, game.event.id, userId)
+  }
   for (const fixture of await roundPairings(ctx, league.id))
     if ((fixture.aId === userId || fixture.bId === userId) && fixture.battleId !== undefined && !(await pairingFinished(ctx, fixture))) {
       await ctx.db.eventBattles.battleId.delete(fixture.battleId)
@@ -676,11 +680,18 @@ export async function leaveLeague(ctx: Context, groupId: string, userId: string)
   return true
 }
 
+/** A revealed list stays in its event's record when its player leaves, without the plan they made for the battles they won't play. */
+async function forgetStartingPlan(ctx: Context, eventId: string, userId: string) {
+  const entry = await eventEntry(ctx, eventId, userId)
+  if (entry?.startingPlan !== undefined) await ctx.db.sealedEventEntries.key.update({ ...entry, startingPlan: undefined })
+}
+
 /** Takes a player who left the group out of its games still sealing lists; a revealed game keeps its record of them. */
 export async function leaveHiddenListGames(ctx: Context, group: GroupRow, userId: string) {
   for (const host of await hiddenListGameHosts(ctx, group)) {
     const { event } = host
     const entry = await eventEntry(ctx, event.id, userId)
+    if (entry && event.revealedAt !== undefined) await forgetStartingPlan(ctx, event.id, userId)
     if (!entry || event.revealedAt !== undefined) continue
     await holdToSide(ctx, event, entry)
     if (entry.teamId) await clearTeamPicks(ctx, event.id, new Set([entry.teamId]))

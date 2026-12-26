@@ -616,7 +616,7 @@ export function withSealedEvents<B extends RepositoryBase>(Base: B) {
         sealed: { userId, status: 'accepted' as const, teamId: entry.teamId },
         reader: reader && readerId ? { userId: readerId, status: reader.status, teamId: reader.teamId } : null,
         startingPlan: entry.startingPlan,
-        planOpen: row.planOpen,
+        planning: row.planning,
       }
     }
 

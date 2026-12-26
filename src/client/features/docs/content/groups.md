@@ -66,7 +66,7 @@ An organizer can change the game from **Edit** in its ⋯ menu. Once anyone seal
 
 Each list shows its faction and points. Use **Simulate** beside another player's list to compare your sealed armies. In a team game, **Simulate** sits on the other side's heading and sets your side's lists against theirs.
 
-Only you, and the ally beside you, see where your list starts its units. To change that plan, open your own list and choose **Plan reserves** from its ⋮ menu, until your first battle with it starts.
+Only you, and the ally beside you, see where your list starts its units. To change that plan, open your own list and choose **Plan reserves** from its ⋮ menu. In a league, or a game with more than two sides, you can change it for each new opponent, and each battle keeps the plan it started with. In a game with two sides, it's fixed once your battle starts.
 
 Your latest revealed game, or a league's lists, also asks whether to make the list you sealed public. See [After you've played a list](/docs/copy-and-share#after-you-ve-played-a-list).
 

@@ -100,6 +100,8 @@ import { ArmyUnavailable } from './ArmyUnavailable'
 
 export type SealedPlan = {
   reserveLimit?: number
+  /** A battle with this list is unfinished, which later changes to the plan never touch. */
+  inBattle: boolean
   save: (plan: EntryPlan) => void
   saving: boolean
   problem: string | null
@@ -1347,6 +1349,7 @@ function PointsListBuilder({
             reserveLimit={sealedPlan.reserveLimit}
             busy={sealedPlan.saving}
             problem={sealedPlan.problem}
+            inBattle={sealedPlan.inBattle}
             onStart={(row, start) => {
               const { [row.unitKey]: _was, ...rest } = entryPlanOf(frozen.units)
               sealedPlan.save(start ? { ...rest, [row.unitKey]: start } : rest)

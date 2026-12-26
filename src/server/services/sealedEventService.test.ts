@@ -107,7 +107,7 @@ async function plansRead(revealedAt: number | null, startingPlan: string | null)
       sealed: { userId, status: 'accepted', teamId: 'pair' },
       reader: readerId && teams[readerId] ? { userId: readerId, status: 'accepted', teamId: teams[readerId] } : null,
       startingPlan,
-      planOpen: revealedAt !== null && readerId === userId,
+      planning: revealedAt !== null && readerId === userId ? 'open' : null,
     }),
     sealedRosters: async () => ({ revealedAt, rosters: [{ userId: 'owner', snapshot: older, submittedAt: 1 }] }),
   } as unknown as RepositoryPort
@@ -115,7 +115,7 @@ async function plansRead(revealedAt: number | null, startingPlan: string | null)
   const read = async (readerId: string | null): Promise<Record<string, PlannedStart> | 'hidden' | null> => {
     const roster = await service.sealedEventRoster('game', 'owner', 'event', readerId)
     if (!roster) return null
-    if (!/plannedStart|startsEmbarkedIn|embarkedIn|planOpen/.test(JSON.stringify(roster))) return 'hidden'
+    if (!/plannedStart|startsEmbarkedIn|embarkedIn|planning/.test(JSON.stringify(roster))) return 'hidden'
     return Object.fromEntries(roster.built!.units.flatMap(({ key, plannedStart }) => (plannedStart ? [[key, plannedStart]] : [])))
   }
   const [owner, ally, opponent, stranger] = await Promise.all(['owner', 'ally', 'opponent', null].map(read))

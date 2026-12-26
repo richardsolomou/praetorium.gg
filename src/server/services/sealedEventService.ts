@@ -477,13 +477,13 @@ export class SealedEventService {
     userId: string,
     eventToken?: string,
     readerId?: string | null,
-  ): Promise<(ReturnType<typeof readableSealedRoster> & { planOpen?: true }) | null> {
+  ): Promise<(ReturnType<typeof readableSealedRoster> & { planning?: 'open' | 'in-battle' }) | null> {
     const sealed = await this.repository.sealedEventRoster(token, userId, eventToken, readerId)
     if (!sealed || (sealed.revealedAt === null && !readsSealedRoster(sealed.format, sealed.reader, sealed.sealed))) return null
     const served = readableSealedRoster(servedSealedRoster(parseRosterSnapshot(sealed.snapshot), sealed.submittedAt))
     if (!readsSealedRoster(sealed.format, sealed.reader, sealed.sealed)) return rosterWithoutPlan(withInertPlan(served))
     const plan = sealed.startingPlan ? entryPlanSchema.parse(JSON.parse(sealed.startingPlan)) : null
-    return { ...withEntryPlan(served, plan), ...(sealed.planOpen ? { planOpen: true } : {}) }
+    return { ...withEntryPlan(served, plan), ...(sealed.planning ? { planning: sealed.planning } : {}) }
   }
 
   /** The player's own sealed list, whose units stay as they were sealed. */
@@ -491,7 +491,7 @@ export class SealedEventService {
     const result = await this.repository.setSealedStartingPlan(token, eventToken, userId, plan)
     if (result === 'saved') return
     if (result === 'unknown-unit') throw new Response('that plan names a unit the sealed list doesn’t hold', { status: 400 })
-    throw new Response('a revealed list’s plan can change until its battle is created', { status: 409 })
+    throw new Response('this list’s plan can’t change any more, as you have no battles left to play with it', { status: 409 })
   }
 
   async revealedSealedEventRosters(token: string, eventToken?: string, viewerId: string | null = null) {

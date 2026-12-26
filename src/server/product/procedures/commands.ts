@@ -128,7 +128,7 @@ import {
   squadMembers,
   squadPickRows,
   squadRoundPaired,
-  startingPlanOpen,
+  startingPlanStanding,
   teamSeatRefusal,
   textArg,
   touchEvent,
@@ -1112,7 +1112,7 @@ async function chooseForTeam(
 async function setStartingPlan({ tx, value, host, event, ownerId }: SealedEventCommand) {
   const { plan } = sealedEventCommandInput(z.object({ plan: entryPlanSchema }), value)
   const entry = await eventEntry(tx, event.id, ownerId)
-  if (!entry || !(await startingPlanOpen(tx, host, entry))) return 'closed'
+  if (!entry || !(await startingPlanStanding(tx, host, entry))) return 'closed'
   const units = new Set(rosterSnapshotOrNull(entry.rosterSnapshot)?.built?.units.map((unit) => unit.key))
   const named = Object.entries(plan).flatMap(([key, start]) => [key, ...(start.formation === 'embarked' ? [start.transportKey] : [])])
   if (named.some((key) => !units.has(key))) return 'unknown-unit'
@@ -1296,7 +1296,8 @@ async function createEventBattle({ tx, value, host, event, ownerId, leagueId }: 
   )
     return false
   if (seatIds.some((id) => !entries.some((entry) => entry.userId === id))) return false
-  // A plan its player changed since the server read the lists is taken as it stands now, and the battle's row then closes it.
+  // A plan its player changed since the server read the lists is taken as it stands now, and stays this battle's
+  // whatever they change next.
   const planned = initialCommands.map((command) => {
     const at = command.kind === 'attach-roster' ? entries.findIndex((entry) => entry.userId === command.playerId) : -1
     const plan = entries[at]?.startingPlan

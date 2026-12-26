@@ -1,15 +1,18 @@
 import { randomUUID } from 'node:crypto'
+import { and, eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Command, Roster } from '../core/battle'
 import { builtRoster } from '../core/battle.fixtures'
 import type { EntryPlan } from '../core/startingPlan'
-import { user } from '../db/authSchema'
+import { roundPairings, sealedEventEntries } from '../db/schema'
 import { freshDatabase } from '../db/testDatabase'
 import { buildSealedEventBattle } from '../shared/sealedEventBattle'
 import { AccountRepository } from './accountRepository'
 import { ProductOperator } from './productOperator'
 import { ProductRepository } from './productRepository'
 import { rosterSave } from './rosterSave.fixtures'
+import { seedAccounts } from './service.fixtures'
+import { reportScore } from './services/battleHistory'
 
 const RESERVES: EntryPlan = { squad: { formation: 'strategic-reserves' } }
 const EMBARKED: EntryPlan = { squad: { formation: 'embarked', transportKey: 'ride' } }
@@ -45,67 +48,97 @@ describe.skipIf(!process.env.DATABASE_URL)('where a list starts its units', () =
   })
   afterAll(() => fresh?.close())
 
-  /** A revealed duel between two players who each sealed the older list. */
-  async function revealedDuel() {
-    const [owner, rival] = [randomUUID(), randomUUID()]
-    const [token, eventToken] = [randomUUID(), randomUUID()]
+  type Kind = 'game' | 'league' | { rounds: number | null }
+
+  /** An event the first player runs, whose players each sealed the older list; a tournament without rounds is played in any order. */
+  async function sealedEvent(kind: Kind, players = 2) {
+    const ids = Array.from({ length: players }, () => randomUUID())
+    const [owner, rival] = ids as [string, string]
+    const eventToken = randomUUID()
+    const [hostToken, leagueId] = [randomUUID(), randomUUID()]
     const now = Date.now()
-    const at = new Date(now)
-    for (const id of [owner, rival])
-      await fresh.database
-        .insert(user)
-        .values({ id, name: id, email: `${id}@example.com`, emailVerified: true, createdAt: at, updatedAt: at })
-    await repository.createTournament({
-      id: randomUUID(),
-      token,
-      eventId: randomUUID(),
-      eventToken,
-      ownerId: owner,
-      name: 'Duel',
-      description: '',
-      visibility: 'public',
-      admission: 'automatic',
-      playerLimit: 2,
-      format: '1v1',
-      rosterLimit: 2_000,
-      now,
-    })
+    await seedAccounts(fresh.database, Object.fromEntries(ids.map((id) => [id, id])))
+    const shared = { eventId: randomUUID(), eventToken, ownerId: owner, format: '1v1', rosterLimit: 2_000, now } as const
+    const open = { id: randomUUID(), name: 'Tuesdays', description: '', visibility: 'public', admission: 'automatic' } as const
+    const grouped = kind === 'game' || kind === 'league'
+    // A hidden-list game's token is its event's.
+    const token = grouped ? eventToken : hostToken
+    if (grouped) {
+      await repository.createGroup({ ...open, token: hostToken, ownerId: owner, now })
+      for (const id of ids.slice(1)) await repository.joinGroup(hostToken, id, now)
+      const league = kind === 'league' ? { league: { id: leagueId, seed: 1 } } : {}
+      expect(await repository.createHiddenListGame({ ...shared, groupToken: hostToken, ...league })).toBeNull()
+    } else await repository.createTournament({ ...open, ...shared, token, playerLimit: players, rounds: kind.rounds })
+
     const seal = async (userId: string) => {
       const rosterId = randomUUID()
       await operator.saveRoster(rosterSave({ id: rosterId, userId, limit: 2_000, now }))
-      return repository.submitSealedEventRoster({
-        token,
-        userId,
-        rosterId,
-        rosterName: 'Army',
-        rosterLimit: 2_000,
-        rosterUpdatedAt: now,
-        snapshot: JSON.stringify(sealed),
-        now,
-      })
+      const list = { rosterId, rosterName: 'Army', rosterLimit: 2_000, rosterUpdatedAt: now, snapshot: JSON.stringify(sealed) }
+      return repository.submitSealedEventRoster({ token, userId, ...list, now })
     }
-    for (const userId of [owner, rival]) {
-      await repository.joinSealedEvent(token, userId, now, 128)
+    for (const userId of ids) {
+      if (!grouped) await repository.joinSealedEvent(token, userId, now, 128)
       expect((await seal(userId)).outcome).toBe('sealed')
     }
     const plan = (starts: EntryPlan, userId = owner) => repository.setSealedStartingPlan(token, eventToken, userId, starts)
-    expect(await plan(RESERVES)).toBe('closed')
-    expect((await repository.revealSealedEvent(token, owner, now)).outcome).toBe('revealed')
-    const read = async (readerId: string) => {
-      const row = (await repository.sealedEventRoster(token, owner, eventToken, readerId))!
-      return { plan: row.startingPlan && (JSON.parse(row.startingPlan) as EntryPlan), open: row.planOpen, snapshot: row.snapshot }
+    const read = async (userId = owner, readerId = userId) => {
+      const row = (await repository.sealedEventRoster(token, userId, eventToken, readerId))!
+      return { plan: row.startingPlan && (JSON.parse(row.startingPlan) as EntryPlan), planning: row.planning, snapshot: row.snapshot }
     }
-    const start = (whileStarting?: () => Promise<unknown>) => {
+    const entryOf = (userId: string) => and(eq(sealedEventEntries.eventId, shared.eventId), eq(sealedEventEntries.userId, userId))
+    /** The plan in the entry's own row, whoever could still read it. */
+    const kept = async (userId: string) =>
+      (await fresh.database.select({ plan: sealedEventEntries.startingPlan }).from(sealedEventEntries).where(entryOf(userId))).map(
+        (row) => row.plan,
+      )
+    const tokens = new Map<string, string>()
+    const start = async (starter = rival, opponent = owner, whileStarting?: () => Promise<unknown>) => {
       const battle = { id: randomUUID(), token: randomUUID() }
-      return repository
-        .createSealedEventBattle({ ...battle, sealedEventToken: token, userId: rival, userIds: [rival, owner], now }, async (event) => {
-          const prepared = buildSealedEventBattle(event, rival, owner, null, battle.token)
+      const fixtures = await fresh.database.select().from(roundPairings).where(eq(roundPairings.eventId, leagueId))
+      const fixture = fixtures.find(({ aId, bId }) => [aId, bId].includes(starter) && [aId, bId].includes(opponent))
+      const created = await repository.createSealedEventBattle(
+        {
+          ...battle,
+          sealedEventToken: token,
+          eventToken,
+          userId: starter,
+          userIds: [starter, opponent],
+          now,
+          ...(fixture ? { fixtureKey: fixture.key } : {}),
+        },
+        async (event) => {
+          const prepared = buildSealedEventBattle(event, starter, opponent, null, battle.token)
           await whileStarting?.()
           return prepared
-        })
-        .then(() => battle.id)
+        },
+      )
+      expect(created).toBeDefined()
+      tokens.set(battle.id, battle.token)
+      return battle.id
     }
-    return { owner, rival, token, now, seal, plan, read, start }
+    const finish = async (battleId: string, a = rival, b = owner) =>
+      reportScore(repository, {
+        token: tokens.get(battleId)!,
+        players: [a, b],
+        vp: [50, 40],
+        userId: owner,
+        organizer: true,
+        now,
+      })
+    const pair = (round: number) => repository.pairSealedEventRound({ token, eventToken, ownerId: owner, round, pairs: [[rival, owner]] })
+    const reveal = async () => {
+      if (kind === 'league')
+        expect(await repository.publishGroupLeague(hostToken, owner, { seed: 1, playerIds: ids, now })).toBe('published')
+      else expect((await repository.revealSealedEvent(token, owner, now)).outcome).toBe('revealed')
+    }
+    const entrant = { token, eventToken, ownerId: owner, userId: rival, now }
+    return { ids, owner, rival, token, hostToken, entrant, entryOf, seal, plan, read, kept, start, finish, pair, reveal }
+  }
+
+  async function revealedEvent(kind: Kind, players?: number) {
+    const event = await sealedEvent(kind, players)
+    await event.reveal()
+    return event
   }
 
   const plannedIn = async (battleId: string, playerId: string) =>
@@ -115,41 +148,111 @@ describe.skipIf(!process.env.DATABASE_URL)('where a list starts its units', () =
         : [],
     )
 
-  it('takes a player’s own plan after the reveal without touching the sealed list, until its battle is created', async () => {
-    const { owner, rival, plan, read, start } = await revealedDuel()
-    expect(await read(owner)).toMatchObject({ plan: null, open: true })
+  it('keeps the plan open between rounds, each battle holding the one it started with', async () => {
+    const { owner, rival, plan, read, start, finish, pair, reveal } = await sealedEvent({ rounds: 2 })
+    expect(await plan(RESERVES)).toBe('closed')
+    await reveal()
+    expect(await read()).toMatchObject({ plan: null, planning: 'open' })
     expect(await plan({ gone: { formation: 'deep-strike' } })).toBe('unknown-unit')
     expect(await plan(RESERVES)).toBe('saved')
-    expect(await read(owner)).toEqual({ plan: RESERVES, open: true, snapshot: JSON.stringify(sealed) })
-    expect((await read(rival)).open).toBe(false)
+    expect(await read()).toEqual({ plan: RESERVES, planning: 'open', snapshot: JSON.stringify(sealed) })
+    expect((await read(owner, rival)).planning).toBeNull()
 
-    const battleId = await start()
-    expect(await plannedIn(battleId, owner)).toEqual([
+    expect(await pair(1)).toBe('paired')
+    const first = await start()
+    expect((await read()).planning).toBe('in-battle')
+    expect(await plan({})).toBe('saved')
+    const firstPlan = [
       ['squad', RESERVES['squad'], null],
       ['ride', null, null],
-    ])
+    ]
+    expect(await plannedIn(first, owner)).toEqual(firstPlan)
     // The rival never changed theirs, so what the older list did by itself is theirs to use.
-    expect(await plannedIn(battleId, rival)).toEqual([
-      ['squad', EMBARKED['squad'], null],
-      ['ride', null, null],
+    expect((await plannedIn(first, rival))[0]).toEqual(['squad', EMBARKED['squad'], null])
+
+    await finish(first)
+    expect((await read()).planning).toBe('open')
+    expect(await pair(2)).toBe('paired')
+    const second = await start()
+    expect((await plannedIn(second, owner))[0]).toEqual(['squad', null, null])
+    expect(await plannedIn(first, owner)).toEqual(firstPlan)
+
+    await finish(second)
+    expect((await read()).planning).toBeNull()
+    expect(await plan(RESERVES)).toBe('closed')
+  })
+
+  it('leaves a league player’s plan open with two fixtures going at once, until they withdraw', async () => {
+    const { ids, owner, hostToken, plan, read, kept, start } = await revealedEvent('league', 3)
+    const [, second, third] = ids as [string, string, string]
+    await plan(RESERVES)
+    const one = await start(owner, second)
+    expect(await plan({})).toBe('saved')
+    const other = await start(owner, third)
+    expect((await read()).planning).toBe('in-battle')
+    expect(await plan(EMBARKED)).toBe('saved')
+    expect([await plannedIn(one, owner), await plannedIn(other, owner)].map(([squad]) => squad)).toEqual([
+      ['squad', RESERVES['squad'], null],
+      ['squad', null, null],
     ])
-    expect(await plan({})).toBe('closed')
-    expect(await read(owner)).toMatchObject({ plan: RESERVES, open: false })
+    expect(await repository.leaveGroupLeague(hostToken, owner)).toBe('left')
+    expect([await kept(owner), (await read()).planning, await plan({})]).toEqual([[null], null, 'closed'])
+  })
+
+  it.each([
+    ['a hidden-list game between two players', 'game', null],
+    ['a tournament of one round', { rounds: 1 }, null],
+    ['a tournament that goes on to rematches', { rounds: null }, 'in-battle'],
+  ] as const)('answers for the plan of %s once its battle has started', async (_event, kind, planning) => {
+    const { plan, read, start, pair } = await revealedEvent(kind)
+    if (typeof kind === 'object' && kind.rounds) expect(await pair(1)).toBe('paired')
+    expect((await read()).planning).toBe('open')
+    await start()
+    expect([(await read()).planning, await plan({})]).toEqual([planning, planning ? 'saved' : 'closed'])
   })
 
   it('starts the battle with a plan changed while it was being created', async () => {
-    const { owner, plan, start } = await revealedDuel()
-    const battleId = await start(() => plan(RESERVES))
+    const { owner, rival, plan, start } = await revealedEvent({ rounds: null })
+    const battleId = await start(rival, owner, () => plan(RESERVES))
     expect((await plannedIn(battleId, owner))[0]).toEqual(['squad', RESERVES['squad'], null])
   })
 
   it('forgets the plan with the list it was made for', async () => {
-    const { owner, token, seal, plan, read } = await revealedDuel()
+    const { owner, token, seal, plan, read } = await revealedEvent({ rounds: null })
     await plan({})
-    expect((await read(owner)).plan).toEqual({})
+    expect((await read()).plan).toEqual({})
     expect(await repository.unsealSealedEventRoster(token, owner, owner)).toBe('unsealed')
     expect((await seal(owner)).outcome).toBe('sealed')
-    expect(await read(owner)).toMatchObject({ plan: null, open: true })
+    expect(await read()).toMatchObject({ plan: null, planning: 'open' })
+  })
+
+  it('forgets the plan of a player who drops out, is dropped as absent, or leaves or is removed from the group', async () => {
+    const swiss = await revealedEvent({ rounds: 2 })
+    await swiss.plan(RESERVES, swiss.rival)
+    expect(await repository.dropSealedEventEntrant({ ...swiss.entrant, ownerId: swiss.rival })).toBe('dropped')
+    const absent = await revealedEvent({ rounds: 2 })
+    await absent.plan(RESERVES, absent.rival)
+    expect(await repository.dropSealedEventNoShows(absent.entrant)).toBe('ok')
+    const left = await revealedEvent('game', 3)
+    await left.plan(RESERVES, left.rival)
+    expect(await repository.leaveGroup(left.hostToken, left.rival)).toBe('left')
+    const removed = await revealedEvent('league', 3)
+    await removed.plan(RESERVES, removed.rival)
+    expect(await removed.kept(removed.rival)).toEqual([JSON.stringify(RESERVES)])
+    expect(await repository.removeGroupMember(removed.hostToken, removed.owner, removed.rival)).toBe('removed')
+    for (const { rival, kept, plan } of [swiss, absent, left, removed])
+      expect([await kept(rival), await plan({}, rival)]).toEqual([[null], 'closed'])
+  })
+
+  it('forgets the plan of an entrant the organizer rejects', async () => {
+    const { owner, rival, token, entryOf, kept } = await sealedEvent({ rounds: null })
+    // Rejecting ends with the reveal and planning starts there, so only the row itself can hold both.
+    await fresh.database
+      .update(sealedEventEntries)
+      .set({ startingPlan: JSON.stringify(RESERVES) })
+      .where(entryOf(rival))
+    expect(await repository.moderateSealedEventEntry(token, owner, rival, 'rejected', 128)).toMatchObject({ rejected: true })
+    expect(await kept(rival)).toEqual([null])
   })
 
   it('stores a list an older app fields as one that starts nobody by itself', async () => {

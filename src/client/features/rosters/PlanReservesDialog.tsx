@@ -17,6 +17,8 @@ type Props = {
   /** Nothing can change while an edit is being priced, as the choices describe the list before it. */
   busy: boolean
   problem?: string | null
+  /** A battle with this sealed list is under way. */
+  inBattle?: boolean
   onStart: (row: StartRow, start: PlannedStart | null) => void
   /** Absent for a sealed list, whose revealed copy never shows its plan, and for a list nobody else can open. */
   shown?: { checked: boolean; onChange: (shown: boolean) => void }
@@ -24,7 +26,7 @@ type Props = {
 }
 
 /** Where every unit of a list starts the battle, planned before it is declared at the table. */
-export function PlanReservesDialog({ units, cardOf, reserveLimit, busy, problem, onStart, shown, onClose }: Props) {
+export function PlanReservesDialog({ units, cardOf, reserveLimit, busy, problem, inBattle = false, onStart, shown, onClose }: Props) {
   const { rows, reservePoints } = useMemo(() => startRows(units, reserveLimit, cardOf), [cardOf, reserveLimit, units])
   const switchId = useId()
   const over = reserveLimit !== undefined && reservePoints > reserveLimit
@@ -40,6 +42,7 @@ export function PlanReservesDialog({ units, cardOf, reserveLimit, busy, problem,
           </DialogDescription>
         </DialogHeader>
         <DialogBody>
+          {inBattle ? <p className="mb-3 text-sm text-dim">Battles already started keep the plan they started with.</p> : null}
           <ul className="border-t border-edge">
             {rows.map((row) => (
               <StartSelect key={row.unitKey} row={row} busy={busy} onStart={onStart} />

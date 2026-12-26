@@ -146,7 +146,7 @@ const sealedEventRoster = z.object({
   event: sealedEvent,
   entry: sealedEventEntry,
   reader: sealedEventEntry.nullable(),
-  planOpen: z.boolean(),
+  planning: z.enum(['open', 'in-battle']).nullable(),
 })
 const friendSealedEventRoster = z.object({
   hostToken: z.string(),
