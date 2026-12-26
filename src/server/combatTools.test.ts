@@ -162,7 +162,17 @@ vi.mock('./app', () => ({
 // Served VS Data's units are read from the release on disk, which this rules version is not.
 vi.mock('./servedVsData', () => ({ servedVsDataUnits: async () => null }))
 
-import { simulateCombat } from './combatTools'
+// Counts what this thread calculates; a worker loads its own copy of the engine.
+vi.mock('../core/combatMatchup', async (importOriginal) => {
+  const engine = await importOriginal<typeof import('../core/combatMatchup')>()
+  return { ...engine, resolveCombatRequest: vi.fn(engine.resolveCombatRequest) }
+})
+
+import { resolveCombatRequest } from '../core/combatMatchup'
+import { AgentTools } from './agentTools'
+import { combatToolPool } from './combatCalculationPool'
+import { registerCombatTools, simulateCombat } from './combatTools'
+import { registerCompareUnitsTools } from './compareUnitsTools'
 
 beforeEach(() => {
   reference.corpus = corpus
@@ -262,5 +272,28 @@ describe('a unit of a saved roster', () => {
     ])
     expect(stranger).toMatchObject({ isError: true, _meta: { 'gg.praetorium/errorType': 'not_found' } })
     expect([stranger, unsigned]).toEqual([missing, missing])
+  })
+})
+
+describe('the worker the combat tools calculate on', () => {
+  const tools = new AgentTools()
+  registerCombatTools(tools)
+  registerCompareUnitsTools(tools)
+
+  it('leaves the thread that serves every other request free of calculations', async () => {
+    vi.mocked(resolveCombatRequest).mockClear()
+    const compared = await tools.execute('compare_units', { attackers: [squad], defenders: [squad] })
+    expect(compared.structuredContent).toMatchObject({ defenders: [{ rows: [{ outcome: { status: 'estimated' } }] }] })
+    expect(resolveCombatRequest).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['simulate_combat', { attacker: squad, defender: squad }],
+    ['compare_units', { attackers: [squad], defenders: [squad] }],
+  ])('answers %s that the simulator is busy when no worker settles the matchup', async (tool, input) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    vi.spyOn(combatToolPool, 'run').mockRejectedValue(new Error('The calculation service is busy.'))
+    const answer = await tools.execute(tool, input)
+    expect(answer).toMatchObject({ isError: true, content: [{ text: expect.stringContaining('The simulator is busy just now.') }] })
   })
 })

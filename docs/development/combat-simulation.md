@@ -3,6 +3,7 @@
 Engine: `src/core/combat*.ts`; server: `src/server/combat*.ts`; every entry point goes through `resolveCombatRequest`.
 
 - Simulation never saves rosters, spends resources, or sends battle commands.
+- The assistants' matchup tools calculate on `combatToolPool`, never on the server's main thread or the simulator page's pool. They bound each calculation, which the page's requests don't, so their answers stay out of the shared answer cache.
 - Never cache roster documents, account data, partial runs, or failures in the shared answer cache.
 - Other players' rosters open only through `sharedRoster` or `openSealedEventRoster`.
 - Effects compile from source clauses, never card names. Unsupported mechanics refuse calculation rather than approximate.

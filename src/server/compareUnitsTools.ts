@@ -16,14 +16,16 @@ import {
   round,
   savedRosters,
   simulateCombatInputSchema,
+  unlessBusy,
   type Combatant,
   type PhaseOutcome,
 } from './combatTools'
+import type { ReferenceCorpus } from './referenceCorpus'
 import { NO_PRIVATE_READER, type PrivateRosterReader } from './rosterSources'
 
 export const MAX_COMPARED_ATTACKERS = 6
 export const MAX_COMPARED_DEFENDERS = 4
-/** Each pair is a whole simulate_combat calculation on the shared server, so a call takes a dozen. */
+/** Each pair is a whole simulate_combat calculation on the tools' one worker, so a call takes a dozen. */
 export const MAX_COMPARED_PAIRS = 12
 
 const PHASE_OF_MODE = { combined: 'shootingThenMelee', ranged: 'shooting', melee: 'melee' } as const
@@ -57,6 +59,25 @@ type BuiltSide =
   | { combatant: Combatant; excluded: ReturnType<typeof excludedWeapons>; reasons?: undefined }
   | { reasons: string[]; combatant?: undefined }
 
+async function builtSide(
+  corpus: ReferenceCorpus,
+  side: SideInput,
+  role: 'attacker' | 'defender',
+  roster: Parameters<typeof combatant>[4],
+  unread: ReturnType<typeof toolError> | undefined,
+): Promise<BuiltSide> {
+  if (unread) return { reasons: [textOf(unread)] }
+  if (role === 'defender' && side.excludedWeapons)
+    return { reasons: ["Only the attacker's weapons attack, so leave excludedWeapons off the defender."] }
+  try {
+    const built = await combatant(corpus, side, role, undefined, roster)
+    return { combatant: built, excluded: excludedWeapons(built.snapshot, side.excludedWeapons) }
+  } catch (error) {
+    if (error instanceof CombatRefusal) return { reasons: [...new Set(error.reasons)] }
+    throw error
+  }
+}
+
 /**
  * Every side is built once, attackers then defenders, from its saved roster's rules version, so one that cannot be
  * built is reported once rather than in every pair; null while reference data is unavailable.
@@ -75,22 +96,12 @@ async function comparedSides(input: CompareUnitsInput, reader: PrivateRosterRead
   })
   const corpora = await rosterCorpora(rosters)
   if (!corpora) return null
-  const settled = await Promise.allSettled(
-    sides.map(async (side, at): Promise<BuiltSide> => {
-      const attacking = at < input.attackers.length
-      const read = readOf(side)
-      if (read?.error) return { reasons: [textOf(read.error)] }
-      if (!attacking && side.excludedWeapons)
-        return { reasons: ["Only the attacker's weapons attack, so leave excludedWeapons off the defender."] }
-      const built = await combatant(corpora[at]!, side, attacking ? 'attacker' : 'defender', undefined, rosters[at])
-      return { combatant: built, excluded: excludedWeapons(built.snapshot, side.excludedWeapons) }
-    }),
-  )
-  const built = settled.map((side): BuiltSide => {
-    if (side.status === 'fulfilled') return side.value
-    if (side.reason instanceof CombatRefusal) return { reasons: [...new Set(side.reason.reasons)] }
-    throw side.reason
-  })
+  const built: BuiltSide[] = []
+  for (const [at, side] of sides.entries()) {
+    // Building a side holds the server's one thread, so other requests are answered between them.
+    if (at) await yieldToEventLoop()
+    built.push(await builtSide(corpora[at]!, side, at < input.attackers.length ? 'attacker' : 'defender', rosters[at], readOf(side)?.error))
+  }
   return { corpora, attackers: built.slice(0, input.attackers.length), defenders: built.slice(input.attackers.length) }
 }
 
@@ -131,8 +142,6 @@ export async function compareUnits(input: CompareUnitsInput, reader: PrivateRost
     const rows = []
     for (const [a, attacker] of attackers.entries()) {
       if (!attacker.combatant) continue
-      // Each pair calculates synchronously, so let the server answer other requests between them.
-      if (rows.length || d) await yieldToEventLoop()
       const attackerInput = input.attackers[a]!
       const pair = { attacker: attackerInput, defender: defenderInput, modifiers: input.modifiers }
       const result = await builtSimulation(
@@ -206,6 +215,6 @@ export function registerCompareUnitsTools(tools: AgentTools, reader: PrivateRost
       inputSchema: compareUnitsInputSchema,
       annotations: READ_ONLY_TOOL,
     },
-    (input) => compareUnits(input, reader),
+    (input) => unlessBusy(() => compareUnits(input, reader)),
   )
 }
