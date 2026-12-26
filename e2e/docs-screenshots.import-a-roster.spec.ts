@@ -5,35 +5,12 @@ import { necronsOfficial } from '../src/core/rosterText.necrons.fixture'
 
 docsScreenshots()
 
-/** The official-app export with a made-up unit and an enhancement from a detachment the list didn't take. */
-const necronsWithMistakes = necronsOfficial
-  .replace('Enhancements: Murdermind', 'Enhancements: Veil of Darkness')
-  .replace('CHARACTERS', 'BATTLELINE\n\nCanoptek Gardener (90 Points)\n  • 10x Canoptek Gardener\n\nCHARACTERS')
-
 test('import a roster', async ({ page }) => {
   await signUp(page, 'Docs importer')
   const dialog = await openImport(page)
 
-  const pasted = dialog.getByLabel('Roster text')
-  await pasted.fill(necronsWithMistakes)
-  await pasted.evaluate((element) => {
-    element.blur()
-    element.scrollTop = 0
-  })
-  await capture('import-a-roster-paste', dialog, dialog.getByRole('button', { name: 'Import pasted roster', exact: true }))
-
-  await dialog.getByRole('button', { name: 'Import pasted roster', exact: true }).click()
-  const importAnyway = dialog.getByRole('button', { name: 'Import anyway', exact: true })
-  await expect(importAnyway).toBeVisible()
-  await capture('import-a-roster-shortfall', dialog, importAnyway)
-
-  await dialog.getByRole('button', { name: 'Edit pasted text', exact: true }).click()
   await dialog.getByLabel('Roster text').fill(necronsOfficial)
   await dialog.getByRole('button', { name: 'Import pasted roster', exact: true }).click()
-  const points = dialog.locator('[data-import-figure="current"]')
-  await expect(points).toBeVisible()
-  await capture('import-a-roster-review', dialog, points)
-
   await dialog.getByRole('button', { name: 'Import roster', exact: true }).click()
   await page.waitForURL(/\/rosters\/[^/]+$/)
   await expect(page.locator('[data-unit]')).toHaveCount(7)
@@ -47,5 +24,4 @@ test('import a roster', async ({ page }) => {
   await chooseRosterAction(page, 'Export')
   const exported = page.getByRole('dialog', { name: 'Export roster' })
   await expect(exported.locator('pre')).toContainText('Nekrosor Ammentar')
-  await capture('import-a-roster-export-text', exported, exported.getByRole('button', { name: 'Copy text' }))
 })

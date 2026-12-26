@@ -11,7 +11,6 @@ test('build an army screenshots', async ({ page }) => {
   const setup = await openSetupPart(page, 'Detachments')
   const gladius = setup.getByRole('button', { name: 'Select Gladius Task Force', exact: true })
   await gladius.click()
-  await capture('build-an-army-setup', page.locator('body'), page.locator('[data-slot="roster-setup-bar"]'))
   await setup.getByRole('button', { name: 'Done', exact: true }).click()
   await renameRoster(page, 'Gladius strike force')
 

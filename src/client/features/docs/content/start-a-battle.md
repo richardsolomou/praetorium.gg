@@ -1,6 +1,6 @@
 Choose **New battle** and you're in. Add armies and missions now, during the game, or never.
 
-![A new battle: your card with Choose army, Start battle over the list of what is left, and an empty Opponent card with Share a link, Invite a friend and Track here.](screenshot:track-a-battle-new-battle 'A new battle, before anything is set up')
+![A new battle's list: your army, opponent, their army, battlefield, and attacker and defender.](screenshot:track-a-battle-new-battle 'Fill in what you like, in any order')
 
 1. On [Battles](/battles), choose **New battle**.
 2. Choose your army.

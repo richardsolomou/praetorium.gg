@@ -7,7 +7,7 @@ Pick a faction and your roster opens, ready for units. You don't need an account
 3. Set the **battle size** and **detachments** on the line under the roster's name.
 4. Add units.
 
-![A Space Marines roster with its detachments open under the line that names its faction, detachments and battle size.](screenshot:build-an-army-setup 'Tap any part of the line to change it')
+![A new Space Marines roster, with its faction, detachments and battle size on the line under its name.](screenshot:build-an-army-setup 'Tap any part of the line to change it')
 
 If a detachment is greyed out, tap it to see why.
 
