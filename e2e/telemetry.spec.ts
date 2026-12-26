@@ -8,6 +8,7 @@ import {
   signUp,
   uniqueName,
   planStart,
+  waitForRosterSave,
   isRosterSave,
   PHONE,
   buildFaction,
@@ -284,9 +285,10 @@ test('building reports where units start, the roster layout and menu choices wit
   await attach(page, 'Captain', 'Intercessor Squad')
   const events = await recordEvents(page)
 
-  await planStart(page, 'Intercessor Squad with Captain', 'Embarked in Rhino')
-  const plan = await planStart(page, 'Intercessor Squad with Captain', 'Battlefield')
+  const plan = await planStart(page, 'Intercessor Squad with Captain', 'Embarked in Rhino')
   await plan.getByRole('button', { name: 'Close', exact: true }).click()
+  const bar = page.getByRole('region', { name: 'Intercessor Squad', exact: true }).locator('[data-unit-actions]')
+  await waitForRosterSave(page, () => bar.getByRole('button', { name: 'Remove', exact: true }).click())
   await chooseRosterDisplay(page, 'Group attached units')
   await chooseRosterDisplay(page, 'Show as list')
   await openSetupPart(page, 'Battle size')

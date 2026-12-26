@@ -56,9 +56,11 @@ Plan which units start in a transport, in deep strike or in strategic reserves.
 1. In the roster's **⋮** menu, choose **Plan reserves**.
 2. Pick a start beside each unit. The rest start on the battlefield.
 
+You can also embark a unit from its card.
+
 Only you see the plan, even on a shared list. **Show to others** adds it to the roster, its exports and its prints.
 
-Nothing starts there by itself. At the table, press [Use starting plan](/docs/set-up-the-table#deploy-the-armies).
+Nothing starts there until you press [Use starting plan](/docs/set-up-the-table#deploy-the-armies) at the table.
 
 ## Rules you choose during the battle
 

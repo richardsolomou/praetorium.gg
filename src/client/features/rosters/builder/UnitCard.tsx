@@ -26,8 +26,8 @@ import {
 import type { Attachment } from '../../../../core/attach'
 import { nicknamedUnit } from '../../../../core/unitNotes'
 import { FactionLabel, type FactionPresentation } from '../../../components/FactionMark'
-import { countLabel } from '../../../text'
-import type { StartTag } from './startModel'
+import { asSentence, countLabel } from '../../../text'
+import type { EmbarkChoice, StartTag } from './startModel'
 import { PointsChip } from './PointsChip'
 import { CustomTag } from './CustomUnit'
 import { ContextMenuItem, DropdownMenuItem, DropdownMenuLabel } from '../../../components/Menu'
@@ -103,6 +103,15 @@ type Editing = {
   onJoin: (choice: AttachChoice) => void
   canHost: AttachChoice[]
   onHost: (choice: AttachChoice) => void
+  /** The units a transport starts with. */
+  carries: string[]
+  canBoard: EmbarkChoice[]
+  canCarry: EmbarkChoice[]
+  onEmbark: (choice: EmbarkChoice) => void
+  /** Present while `start` is a transport the player can take the unit out of. */
+  onDisembark?: () => void
+  /** The offers describe the list before an edit still being priced, so none can be pressed. */
+  embarkBusy: boolean
 }
 
 export function UnitCard({
@@ -132,6 +141,12 @@ export function UnitCard({
   onJoin = noop,
   canHost = NONE,
   onHost = noop,
+  carries = NONE,
+  canBoard = NONE,
+  canCarry = NONE,
+  onEmbark = noop,
+  onDisembark,
+  embarkBusy = false,
   start,
   status,
   tools,
@@ -167,6 +182,8 @@ export function UnitCard({
   const roles = joined.filter((row) => !row.name)
   const rows = joined.filter((row) => row.name)
   const looseRoleActions = roles.filter((row) => editable && row.action && !onDetach)
+  const attaches = canJoin.length > 0 || canHost.length > 0
+  const aboard = editable && onDisembark !== undefined
   const models = unit.modelCount !== undefined && unit.modelCount > 1 ? unit.modelCount : null
 
   // One target over the whole row, under everything on it, so the lines about an enhancement or a joined unit open it
@@ -185,7 +202,7 @@ export function UnitCard({
       ) : null}
       <div data-onboarding="roster-unit-card" className="flex items-start gap-2.5 py-2.5">
         <div className="pointer-events-none min-w-0 flex-1 text-left">
-          <span className="block text-[1.0625rem] leading-snug font-semibold text-bone">
+          <span className="block text-[1.0625rem] leading-snug font-semibold wrap-anywhere text-bone">
             {roles.map((row) => (
               <span key={row.label} className={`${TAG} mr-1.5 align-[0.1em]`}>
                 {row.label}
@@ -286,16 +303,22 @@ export function UnitCard({
         <JoinedRow key={`${row.label}-${row.name}`} row={row} editable={editable} />
       ))}
 
-      {start ? <StartRow start={start} /> : null}
+      {start && !aboard ? <StartRow start={start} /> : null}
 
-      {editable && (canJoin.length || canHost.length) ? (
+      {editable && (attaches || aboard || carries.length || canBoard.length || canCarry.length) ? (
         <div
           data-print-hide
-          data-onboarding="roster-unit-attach"
-          className={`${ROW} pointer-events-none relative z-10 flex-wrap gap-x-3 [&_button]:pointer-events-auto`}
+          data-onboarding={attaches ? 'roster-unit-attach' : undefined}
+          className={`${ROW} pointer-events-none relative z-10 flex-wrap gap-x-3 gap-y-1 [&_button]:pointer-events-auto [&>div]:m-0 [&>div]:p-0`}
         >
           {canJoin.length ? <AttachMenu label="Attach to unit" unit={unit.name} choices={canJoin} onChoose={onJoin} /> : null}
           {canHost.length ? <AttachMenu label="Attach unit" unit={unit.name} choices={canHost} onChoose={onHost} /> : null}
+          {start && aboard ? <StartRow start={start} onRemove={onDisembark} busy={embarkBusy} /> : null}
+          <BoardAction unit={unit.name} choices={canBoard} busy={embarkBusy} onEmbark={onEmbark} />
+          {carries.map((name) => (
+            <CarriesRow key={name} name={name} />
+          ))}
+          <CarryAction unit={unit.name} choices={canCarry} busy={embarkBusy} onEmbark={onEmbark} />
         </div>
       ) : null}
 
@@ -357,13 +380,14 @@ export function UnitActionMenu({ name, className, children }: { name: string; cl
 const TAG = 'inline-block rounded-sm border border-edge px-1.5 text-xs leading-5 font-medium text-dim'
 
 /** A text button that stays out of the way of the row it acts on. */
-function QuietAction({ onClick, children }: { onClick?: () => void; children: ReactNode }) {
+function QuietAction({ onClick, disabled, children }: { onClick?: () => void; disabled?: boolean; children: ReactNode }) {
   return (
     <Button
       data-print-hide
       variant="ghost"
       size="xs"
       className="!px-1 text-xs text-dim hover:bg-transparent hover:text-bone"
+      disabled={disabled}
       onClick={onClick}
     >
       {children}
@@ -382,8 +406,11 @@ function JoinedRow({ row, editable }: { row: Joined; editable: boolean }) {
   )
 }
 
-/** Where a planned unit starts; Plan reserves changes it. A page can be handed over printed, so it leaves a plan out. */
-export function StartRow({ start }: { start: StartTag }) {
+/**
+ * Where a planned unit starts. Plan reserves changes it, and `onRemove` takes an embarked unit back out. A page can be handed over printed,
+ * so it leaves a plan out.
+ */
+export function StartRow({ start, onRemove, busy }: { start: StartTag; onRemove?: () => void; busy?: boolean }) {
   return (
     <div
       className={`${ROW} ph-no-capture pointer-events-none relative z-10 flex-wrap gap-x-2`}
@@ -391,8 +418,110 @@ export function StartRow({ start }: { start: StartTag }) {
       data-print-hide={start.planned ? '' : undefined}
     >
       <span className={`${TAG} shrink-0`}>{start.label}</span>
-      {start.name ? <span className="min-w-24 flex-1 text-xs break-words text-dim">{start.name}</span> : null}
+      {start.name ? <span className="min-w-0 flex-1 text-xs wrap-anywhere text-dim">{start.name}</span> : null}
+      {onRemove ? (
+        <QuietAction onClick={onRemove} disabled={busy}>
+          Remove
+        </QuietAction>
+      ) : null}
     </div>
+  )
+}
+
+/** A unit a transport starts with, shown only while its player edits the list, and as private as the unit's own start. */
+function CarriesRow({ name }: { name: string }) {
+  return (
+    <div className="ph-no-capture flex flex-wrap items-center gap-x-2" data-unit-carries>
+      <span className={`${TAG} shrink-0`}>Carries</span>
+      <span className="min-w-0 flex-1 text-xs wrap-anywhere text-dim">{name}</span>
+    </div>
+  )
+}
+
+type EmbarkProps = { unit: string; choices: readonly EmbarkChoice[]; busy?: boolean; onEmbark: (choice: EmbarkChoice) => void }
+
+/** One press where a single transport can take the unit; a menu where there is a choice to make, or a reason to read. */
+export function BoardAction({ unit, choices, busy, onEmbark }: EmbarkProps) {
+  const [only, ...others] = choices
+  if (!only) return null
+  if (!others.length && only.reason === null) {
+    const label = `Embark in ${only.name}`
+    return (
+      // The player names their transports, so a long name wraps inside the card.
+      <Button
+        {...QUIET_ADD}
+        className={`${QUIET_ADD.className} ph-no-capture h-auto min-h-6 max-w-full shrink text-left whitespace-normal`}
+        disabled={busy}
+        aria-label={`${label}: ${unit}`}
+        onClick={() => onEmbark(only)}
+      >
+        <Plus className="size-3.5" aria-hidden />
+        <span className="min-w-0 wrap-anywhere">{label}</span>
+      </Button>
+    )
+  }
+  return (
+    <EmbarkMenu
+      label="Embark in transport"
+      unit={unit}
+      items={choices.map((choice) => ({ choice, name: choice.name, detail: choice.load }))}
+      busy={busy}
+      onEmbark={onEmbark}
+    />
+  )
+}
+
+/** A transport nobody else fits in offers nothing. */
+export function CarryAction({ unit, choices, busy, onEmbark }: EmbarkProps) {
+  if (choices.every((choice) => choice.reason !== null)) return null
+  return (
+    <EmbarkMenu
+      label="Embark unit"
+      unit={unit}
+      items={choices.map((choice) => ({ choice, name: choice.unit, detail: null }))}
+      busy={busy}
+      onEmbark={onEmbark}
+    />
+  )
+}
+
+function EmbarkMenu({
+  label,
+  unit,
+  items,
+  busy,
+  onEmbark,
+}: {
+  label: string
+  unit: string
+  items: { choice: EmbarkChoice; name: string; detail: string | null }[]
+  busy?: boolean
+  onEmbark: (choice: EmbarkChoice) => void
+}) {
+  const id = useId()
+  return (
+    <CardMenu label={label} unit={unit} disabled={busy} className="ph-no-capture">
+      {items.map(({ choice, name, detail }, at) => (
+        <DropdownMenuItem
+          key={`${choice.passenger}-${choice.transport}`}
+          aria-label={`Embark ${choice.unit} in ${choice.name}`}
+          aria-describedby={choice.reason ? `${id}-${at}` : undefined}
+          disabled={busy || choice.reason !== null}
+          className="items-start data-disabled:opacity-100"
+          onClick={() => onEmbark(choice)}
+        >
+          <span className="min-w-0 flex-1">
+            <span className={choice.reason ? 'block text-faint' : 'block'}>{name}</span>
+            {detail ? <span className="readout mt-0.5 block text-2xs text-dim">{detail}</span> : null}
+            {choice.reason ? (
+              <span id={`${id}-${at}`} className="mt-0.5 block text-2xs text-discarded">
+                {asSentence(choice.reason)}
+              </span>
+            ) : null}
+          </span>
+        </DropdownMenuItem>
+      ))}
+    </CardMenu>
   )
 }
 
@@ -453,25 +582,38 @@ export function AttachMenu({
   )
 }
 
+/** How a card's quiet text actions that add something look. */
+const QUIET_ADD = {
+  'data-print-hide': true,
+  variant: 'ghost',
+  size: 'xs',
+  className: '-ml-1 !px-1 text-2xs text-faint hover:bg-transparent hover:text-bone aria-expanded:text-bone',
+} as const
+
 /** A quiet text action opening a menu of what the unit can be paired with, named by its visible label first so speech input can reach it. */
-function CardMenu({ label, unit, children }: { label: string; unit: string; children: ReactNode }) {
+function CardMenu({
+  label,
+  unit,
+  disabled,
+  className = '',
+  children,
+}: {
+  label: string
+  unit: string
+  disabled?: boolean
+  className?: string
+  children: ReactNode
+}) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        render={
-          <Button
-            data-print-hide
-            variant="ghost"
-            size="xs"
-            className="-ml-1 !px-1 text-2xs text-faint hover:bg-transparent hover:text-bone aria-expanded:text-bone"
-            aria-label={`${label}: ${unit}`}
-          />
-        }
+        disabled={disabled}
+        render={<Button {...QUIET_ADD} className={`${QUIET_ADD.className} ${className}`} aria-label={`${label}: ${unit}`} />}
       >
         <Plus className="size-3.5" aria-hidden />
         {label}
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-72 max-w-[calc(100vw-1rem)]">
+      <DropdownMenuContent align="start" className={`w-72 max-w-[calc(100vw-1rem)] ${className}`}>
         {children}
       </DropdownMenuContent>
     </DropdownMenu>
