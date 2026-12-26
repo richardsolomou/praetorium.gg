@@ -7,12 +7,12 @@ const revision = 'a'.repeat(40)
 const version = '1.2.3'
 const channelId = '123456789012345678'
 const webhook = 'https://discord.com/api/webhooks/123456789012345679/test-token'
-const changelog =
-  '# praetorium\n\n## 1.2.3\n\n### Patch Changes\n\n- abc1234: Saved armies keep their custom names.\n\n## 1.2.2\n\n- An older change.'
+const story = (slug: string) => ({ slug, title: `About ${slug}`, text: 'What it does.', alt: 'What it looks like' })
+const stories = [story('newest'), story('middle'), story('oldest')]
 
 function services({ liveRevision = revision, liveVersion = version, healthStatus = 200, discordStatus = 200, failReceipt = false } = {}) {
-  let receipt: string | undefined
-  const messages: unknown[] = []
+  const receipts = new Map<string, string>()
+  const messages: { payload: unknown; image: string }[] = []
   const request = async (input: URL | RequestInfo, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : input.toString())
     if (url.pathname === '/api/health')
@@ -20,17 +20,21 @@ function services({ liveRevision = revision, liveVersion = version, healthStatus
     if (url.pathname === '/api/release') return Response.json({ version: liveVersion })
     if (url.host === 'store.test') {
       if (init?.method === 'PUT') {
-        if (new Headers(init.headers).get('if-none-match') === '*' && receipt) return new Response(null, { status: 412 })
-        if (failReceipt && receipt) return new Response(null, { status: 503 })
+        const claimed = receipts.has(url.pathname)
+        if (new Headers(init.headers).get('if-none-match') === '*' && claimed) return new Response(null, { status: 412 })
+        if (failReceipt && claimed) return new Response(null, { status: 503 })
         if (typeof init.body !== 'string') throw new Error('Expected a JSON receipt')
-        receipt = init.body
+        receipts.set(url.pathname, init.body)
         return new Response(null)
       }
+      const receipt = receipts.get(url.pathname)
       return receipt ? new Response(receipt) : new Response(null, { status: 404 })
     }
     if (url.host === 'discord.com' && init?.method === 'POST') {
-      if (typeof init.body !== 'string') throw new Error('Expected a JSON message')
-      messages.push(JSON.parse(init.body))
+      if (!(init.body instanceof FormData)) throw new Error('Expected a message with its screenshot')
+      const [payload, file] = [init.body.get('payload_json'), init.body.get('files[0]')]
+      if (typeof payload !== 'string' || !(file instanceof File)) throw new Error('Expected a JSON payload and a file')
+      messages.push({ payload: JSON.parse(payload), image: `${file.name}: ${await file.text()}` })
       return discordStatus === 200
         ? Response.json({ id: '123456789012345680', channel_id: channelId })
         : new Response(null, { status: discordStatus })
@@ -45,46 +49,41 @@ function services({ liveRevision = revision, liveVersion = version, healthStatus
       version,
       channelId,
       webhook,
-      changelog,
+      stories,
+      screenshot: async (slug: string) => new TextEncoder().encode(`picture of ${slug}`),
       request,
       store: { base: 'https://store.test/', client: { fetch: request } },
     },
   }
 }
 
-it('uses only this version’s player-facing notes', () => {
-  expect(discordAnnouncement(changelog, version)).toEqual({
+const sent = (slug: string) => ({ payload: discordAnnouncement(story(slug)), image: `${slug}.png: picture of ${slug}` })
+
+it('links the story on What’s new and describes its screenshot', () => {
+  expect(discordAnnouncement(story('newest'))).toEqual({
     content:
-      '## 📜 Praetorium v1.2.3 is live\n[Full update notes](https://praetorium.gg/whats-new?utm_source=discord&utm_medium=community&utm_campaign=release-1-2-3#release-1.2.3) · [GitHub release](https://github.com/richardsolomou/praetorium.gg/releases/tag/v1.2.3)\n\n- Saved armies keep their custom names.\n\n\u200b',
+      '## About newest\nWhat it does.\n\n[See it on Praetorium](https://praetorium.gg/whats-new?utm_source=discord&utm_medium=community&utm_campaign=story-newest#newest)\n\n\u200b',
     allowed_mentions: { parse: [] },
     flags: 4,
+    attachments: [{ id: 0, filename: 'newest.png', description: 'What it looks like' }],
   })
 })
 
-it('does not fall back to older notes for a technical-only version', () => {
-  expect(discordAnnouncement(changelog, '1.2.4')).toBeNull()
-})
-
-it('keeps long announcements within Discord’s limit and retains the full-notes link', () => {
-  const message = discordAnnouncement(`## 1.2.3\n\n- ${'A'.repeat(3000)}`, version)!
-  expect({
-    fits: message.content.length <= 2000,
-    hasNotesLink: message.content.includes('#release-1.2.3)'),
-    hasReleaseLink: message.content.includes('/releases/tag/v1.2.3)'),
-    ending: message.content.slice(-4),
-  }).toEqual({
-    fits: true,
-    hasNotesLink: true,
-    hasReleaseLink: true,
-    ending: '…\n\n\u200b',
-  })
-})
-
-it('posts the player summary once across retries', async () => {
+it('posts one story a release, oldest first, and then nothing', async () => {
   const { options, messages } = services()
+  const counts: number[] = []
+  for (let release = 0; release < 4; release += 1) {
+    await announceDiscord(options)
+    counts.push(messages.length)
+  }
+  expect({ counts, messages }).toEqual({ counts: [1, 2, 3, 3], messages: [sent('oldest'), sent('middle'), sent('newest')] })
+})
+
+it('does not go back to a story older than one Discord already has', async () => {
+  const { options, messages } = services()
+  await announceDiscord({ ...options, stories: stories.slice(0, 1) })
   await announceDiscord(options)
-  await announceDiscord(options)
-  expect(messages).toEqual([discordAnnouncement(changelog, version)])
+  expect(messages).toEqual([sent('newest')])
 })
 
 it.each([{ liveRevision: 'b'.repeat(40) }, { liveVersion: '1.2.2' }, { healthStatus: 503 }])(
@@ -124,7 +123,7 @@ it('does not resend when saving a delivered message fails', async () => {
   })
 })
 
-it('allows only one concurrent sender to claim a version', async () => {
+it('allows only one concurrent sender to claim a story', async () => {
   const { options, messages } = services()
   await Promise.allSettled([announceDiscord(options), announceDiscord(options)])
   expect(messages).toHaveLength(1)

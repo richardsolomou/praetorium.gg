@@ -8,4 +8,6 @@ it.each(['mission-pack', 'mission-matchup'])('keeps the bounded %s source of a n
 it('drops unknown sources and sizes no list is built at', () => {
   expect(newRosterSearch({ reference: 'private mission name', limit: 1234 })).toEqual({})
   expect(newRosterSearch({ limit: '2000' })).toEqual({ limit: 2000 })
+  // Combat Patrol, which has no points limit.
+  expect(newRosterSearch({ limit: 0 })).toEqual({ limit: 0 })
 })

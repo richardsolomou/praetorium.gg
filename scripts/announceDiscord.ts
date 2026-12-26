@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
-import { parseReleaseNotes } from '../src/core/releaseNotes'
+import { STORIES, type Story } from '../src/client/features/changes/stories'
 import { privateR2Client } from '../src/server/r2Client'
 import { isEntryPoint } from './lib/entryPoint'
 import { requiredEnv } from './lib/requiredEnv'
@@ -18,42 +18,39 @@ type Store = { base: string; client: { fetch: (url: string, init?: RequestInit) 
 type Options = {
   revision: string
   version: string
-  changelog: string
+  /** Newest first, as What's new lists them. */
+  stories: readonly AnnouncedStory[]
+  screenshot: (slug: string) => Promise<Uint8Array<ArrayBuffer>>
   webhook: string
   channelId: string
   request?: typeof fetch
   store?: Store | null
 }
+type AnnouncedStory = Pick<Story, 'slug' | 'title' | 'text' | 'alt'>
 
-export function discordAnnouncement(changelog: string, version: string) {
-  if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Invalid release version')
-  const release = parseReleaseNotes(changelog, Infinity).find((note) => note.version === version)
-  if (!release) return null
+export function discordAnnouncement({ slug, title, text, alt }: AnnouncedStory) {
   const link = new URL('https://praetorium.gg/whats-new')
-  link.search = new URLSearchParams({
-    utm_source: 'discord',
-    utm_medium: 'community',
-    utm_campaign: `release-${version.replaceAll('.', '-')}`,
-  }).toString()
-  link.hash = `release-${version}`
-  const heading = `## 📜 Praetorium v${version} is live\n[Full update notes](${link.href}) · [GitHub release](https://github.com/richardsolomou/praetorium.gg/releases/tag/v${version})\n\n`
-  const changes = [...release.features, ...release.fixes].map((change) => `- ${change.text}`).join('\n')
-  const budget = 2000 - heading.length - SPACER.length
-  const summary = changes.length <= budget ? changes : `${changes.slice(0, budget - 1).trimEnd()}…`
-  return { content: `${heading}${summary}${SPACER}`, allowed_mentions: { parse: [] }, flags: SUPPRESS_EMBEDS }
+  link.search = new URLSearchParams({ utm_source: 'discord', utm_medium: 'community', utm_campaign: `story-${slug}` }).toString()
+  link.hash = slug
+  return {
+    content: `## ${title}\n${text}\n\n[See it on Praetorium](${link.href})${SPACER}`,
+    allowed_mentions: { parse: [] },
+    flags: SUPPRESS_EMBEDS,
+    attachments: [{ id: 0, filename: `${slug}.png`, description: alt }],
+  }
 }
 
+/** Posts the oldest story Discord hasn't had, so several that land together arrive one release at a time, in order. */
 export async function announceDiscord({
   revision,
   version,
-  changelog,
+  stories,
+  screenshot,
   webhook,
   channelId,
   request = fetch,
   store = privateR2Client(),
 }: Options) {
-  const message = discordAnnouncement(changelog, version)
-  if (!message) return console.log(`No player-facing notes for ${version}; nothing announced`)
   if (!/^[0-9a-f]{40}$/.test(revision)) throw new Error('A full deployment revision is required')
   snowflake.parse(channelId)
   if (!URL.canParse(webhook)) throw new Error('Expected a Discord webhook URL')
@@ -63,14 +60,22 @@ export async function announceDiscord({
   endpoint.search = ''
   endpoint.hash = ''
   if (!store) throw new Error('Private R2 storage is required for announcement receipts')
-  const receiptUrl = `${store.base}discord-announcements/${channelId}/${version}.json`
-  const stored = await store.client.fetch(receiptUrl, { signal: AbortSignal.timeout(30_000) })
-  if (stored.ok) {
-    const receipt = receiptSchema.parse(await stored.json())
-    if (receipt.status === 'pending') throw new Error('Discord delivery is pending; inspect the channel before clearing the receipt')
-    return console.log(`Discord already received ${version} (message ${receipt.messageId})`)
+  const receiptOf = (slug: string) => `${store.base}discord-announcements/${channelId}/story-${slug}.json`
+  let story: AnnouncedStory | undefined
+  for (const candidate of stories) {
+    const stored = await store.client.fetch(receiptOf(candidate.slug), { signal: AbortSignal.timeout(30_000) })
+    if (stored.ok) {
+      if (receiptSchema.parse(await stored.json()).status === 'pending')
+        throw new Error('Discord delivery is pending; inspect the channel before clearing the receipt')
+      break
+    }
+    if (stored.status !== 404) throw new Error(`Reading the Discord receipt failed with HTTP ${stored.status}`)
+    story = candidate
   }
-  if (stored.status !== 404) throw new Error(`Reading the Discord receipt failed with HTTP ${stored.status}`)
+  if (!story) return console.log('Discord already has every story; nothing announced')
+  const { slug } = story
+  const receiptUrl = receiptOf(slug)
+  const image = await screenshot(slug)
 
   const health = await request('https://praetorium.gg/api/health', { cache: 'no-store', signal: AbortSignal.timeout(15_000) })
   const live = await request('https://praetorium.gg/api/release', { cache: 'no-store', signal: AbortSignal.timeout(15_000) })
@@ -102,10 +107,13 @@ export async function announceDiscord({
   if (!claim.ok) throw new Error(`Claiming the Discord announcement failed with HTTP ${claim.status}`)
 
   endpoint.searchParams.set('wait', 'true')
-  const sent = await discordRequest({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(message) })
+  const body = new FormData()
+  body.set('payload_json', JSON.stringify(discordAnnouncement(story)))
+  body.set('files[0]', new Blob([image], { type: 'image/png' }), `${slug}.png`)
+  const sent = await discordRequest({ method: 'POST', body })
   if (!sent.ok) throw new Error(`Discord delivery failed with HTTP ${sent.status}; inspect the channel before clearing the receipt`)
   const delivered = z.object({ id: snowflake, channel_id: z.literal(channelId) }).parse(await sent.json())
-  console.log(`Discord received ${version} (message ${delivered.id})`)
+  console.log(`Discord received the story ${slug} (message ${delivered.id})`)
   // R2 permits one write per second to an object.
   await delay(1000)
   const saved = await store.client.fetch(receiptUrl, {
@@ -121,7 +129,8 @@ if (isEntryPoint(import.meta.url)) {
   const manifest = z.object({ version: z.string() }).parse(JSON.parse(await readFile('package.json', 'utf8')))
   await announceDiscord({
     version: manifest.version,
-    changelog: await readFile('CHANGELOG.md', 'utf8'),
+    stories: STORIES,
+    screenshot: async (slug) => new Uint8Array(await readFile(`src/client/features/changes/screenshots/${slug}.png`)),
     revision: requiredEnv('DEPLOY_SHA'),
     webhook: requiredEnv('DISCORD_ANNOUNCEMENTS_WEBHOOK_URL'),
     channelId: requiredEnv('DISCORD_ANNOUNCEMENTS_CHANNEL_ID'),

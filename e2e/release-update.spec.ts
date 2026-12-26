@@ -3,6 +3,7 @@ import { expect, screenHydrated, test } from './test'
 import { addUnit, createBattle, retryUntilVisible, openSetup, seededRoster, signUp, uniqueName } from './account'
 import manifest from '../package.json' with { type: 'json' }
 import { screenshot } from './screenshots'
+import { STORIES } from '../src/client/features/changes/stories'
 const { version } = manifest
 
 /** Answers the release check with whatever version `served` reads at the time of the request. */
@@ -116,9 +117,9 @@ test('failed release checks leave the page usable without an update notice', asy
   await expect(page.getByRole('link', { name: 'Army builder', exact: true })).toBeVisible()
 })
 
-test("what's new waits a week after the last look, then says what changed once", async ({ page }) => {
+test("what's new waits a week after the last look, then names the newest story once", async ({ page }) => {
   const notice = page.getByRole('complementary', { name: "What's new" })
-  const unseen = page.locator('[data-web-app-footer]').getByRole('link', { name: "What's new, new changes" })
+  const unseen = page.locator('[data-web-app-footer]').getByRole('link', { name: "What's new, new story" })
   const lookedAt = (daysAgo: number) =>
     page.evaluate(
       (at) => localStorage.setItem('praetorium-seen-release', JSON.stringify({ version: '0.0.1', at })),
@@ -131,7 +132,7 @@ test("what's new waits a week after the last look, then says what changed once",
   await expect(notice).toHaveCount(0)
   await lookedAt(8)
   await page.reload()
-  await expect(notice).toContainText('New since')
+  await expect(notice).toContainText(STORIES[0]!.title)
   await notice.getByRole('button', { name: 'Dismiss', exact: true }).click()
   await expect(notice).toHaveCount(0)
   await expect(unseen).toHaveCount(0)

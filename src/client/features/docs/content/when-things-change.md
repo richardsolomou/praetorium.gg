@@ -32,8 +32,10 @@ Praetorium builds its data from community sources, listed on [Sources](/sources)
 
 ## AI assistants
 
-Connected assistants keep the tools they use. Tools gain new options over time, but an existing tool or option isn't removed without notice in [What's new](/whats-new).
+Connected assistants keep the tools they use. Tools gain new options over time, but an existing tool or option isn't removed without notice in [All changes](/whats-new/all).
 
 ## Keeping up
 
-[What's new](/whats-new) lists the last two weeks of changes day by day, grouped by the part of the app they touch. Pick the areas you use, or show new features only, to cut it down. Days you've read can be collapsed.
+[What's new](/whats-new) shows the big additions, with a picture of each and a link to try it. A dot beside its link means there is one you haven't seen.
+
+[All changes](/whats-new/all) lists every feature and fix from the last two weeks, day by day, grouped by the part of the app they touch. Pick the areas you use, or show new features only, to cut it down.

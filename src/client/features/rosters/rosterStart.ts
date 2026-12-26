@@ -1,4 +1,5 @@
 import { isGameSize } from '../../../core/battle'
+import { PATROL_LIMIT } from '../../../core/combatPatrol'
 import { searchFlag } from '../../searchParams'
 
 export type MissionReference = 'mission-pack' | 'mission-matchup'
@@ -12,6 +13,6 @@ export function newRosterSearch(search: Record<string, unknown>): { reference?: 
   const limit = Number(search.limit)
   return {
     ...(reference === 'mission-pack' || reference === 'mission-matchup' ? { reference } : {}),
-    ...(isGameSize(limit) ? { limit } : {}),
+    ...(isGameSize(limit) || search.limit === PATROL_LIMIT ? { limit } : {}),
   }
 }
