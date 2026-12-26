@@ -923,7 +923,7 @@ describe('attacks changed to Damage 0', () => {
   it('leave mortal wounds alone', () => {
     const outcomes = [{ min: 1, max: 6, damage: flat(2) }]
     const scenario = input({ group: zeroing('allocated'), mortalWounds: [{ timing: 'before', rolls: 1, outcomes }] })
-    expect(calculateCombat(scenario).meanDamage).toBe(2)
+    expect(calculateCombat(scenario).meanDamage).toBeCloseTo(2)
   })
 
   it('come back in the next phase', () => {

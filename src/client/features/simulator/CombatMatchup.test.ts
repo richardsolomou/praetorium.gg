@@ -264,7 +264,15 @@ it('says which attacks the defender’s rules change to Damage 0', () => {
       effects: [{ role: 'defender' as const, phases: ['ranged' as const], zeroDamage: { when: 'failed-save' as const, attacks: 2 } }],
     },
   ]
-  const matchup = combatMatchup(unit, { ...unit, rules }, { preferences: {}, excluded: { ranged: [], melee: [] }, allocation: [] })
+  const values = Object.entries({ A: '3', BS: '3+', S: '4', AP: '0', D: '1' }).map(([name, value]) => ({ name, value }))
+  const attacker: CombatantSnapshot = {
+    ...unit,
+    sheet: datasheetFixture({
+      profiles: [...unit.sheet.profiles, { id: 'gun', name: 'Gun', type: 'Ranged Weapons', count: 1, values }],
+    }),
+    carriers: [{ name: 'Model', models: 1, weapons: [{ name: 'Gun', count: 1, profileIds: ['gun'] }] }],
+  }
+  const matchup = combatMatchup(attacker, { ...unit, rules }, { preferences: {}, excluded: { ranged: [], melee: [] }, allocation: [] })
   const { phaseSummary } = matchupModifiers(matchup, {}, matchup.request({}))
   expect([phaseSummary('ranged'), phaseSummary('melee')]).toEqual([
     ['First 2 failed saves do 0 damage from rules', 'No manual overrides'],

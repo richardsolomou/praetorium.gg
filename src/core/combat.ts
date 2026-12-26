@@ -779,7 +779,7 @@ function inflict(state: State, lost: Losses, layout: Allocation, applies?: (at: 
       const room = layout.remaining[at]!
       const group = layout.group[at]!
       if (zeroed?.[group]) {
-        result[base - zeroed[group]! * cells + at]! += weight
+        result[base - zeroed[group] * cells + at]! += weight
         continue
       }
       if (rerolls && lost.spending) {
