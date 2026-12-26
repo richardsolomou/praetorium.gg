@@ -103,9 +103,10 @@ function Member({ member, selected, onSelect }: { member: ListMember; selected: 
     <>
       {onSelect ? (
         // Plain text rather than the shared button, which lays its content out as a flex box and lifts it off the line.
+        // Paper hides the builder's buttons, but this one is the unit's name.
         <button
           type="button"
-          className={`cursor-pointer text-left hover:text-parchment ${selected ? 'text-parchment' : 'text-bone'}`}
+          className={`cursor-pointer text-left hover:text-parchment print:inline! ${selected ? 'text-parchment' : 'text-bone'}`}
           aria-pressed={selected}
           onClick={() => onSelect(member.index)}
         >
