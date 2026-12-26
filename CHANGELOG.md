@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.378.0 (2026-12-26)
+
+### Minor Changes
+
+- 8b8f214: [app] **What's new** now shows only the big additions, each with a picture and a link to how it works, and every smaller change and fix moves to **All changes** beside it.
+
 ## 0.377.0 (2026-12-26)
 
 ### Minor Changes
