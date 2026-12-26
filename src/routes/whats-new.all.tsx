@@ -1,10 +1,8 @@
-import { createFileRoute } from '@tanstack/react-router'
-import { AllChangesPage } from '../client/features/changes/AllChangesPage'
-import { sitePageHead } from '../client/linkPreview'
-import { releaseNotesQuery } from '../client/queries'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 
+/** The log's address while it had a page of its own. A browser keeps the release a link names across the redirect. */
 export const Route = createFileRoute('/whats-new/all')({
-  loader: ({ context }) => context.queryClient.query({ ...releaseNotesQuery(), staleTime: 'static' }),
-  head: ({ match }) => sitePageHead(match.context.origin, '/whats-new/all'),
-  component: AllChangesPage,
+  beforeLoad: () => {
+    throw redirect({ to: '/whats-new', replace: true })
+  },
 })

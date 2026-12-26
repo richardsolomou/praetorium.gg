@@ -4,13 +4,13 @@
 
 ### Minor Changes
 
-- 8b8f214: [app] **What's new** now shows only the big additions, each with a picture and a link to how it works, and every smaller change and fix moves to **All changes** beside it.
+- 8b8f214: [app] What's new has pictures
 
 ## 0.377.0 (2026-12-26)
 
 ### Minor Changes
 
-- 9b5eb21: [app] The docs are much shorter: each section says what you get, then the steps, with pictures you can read on a phone.
+- 9b5eb21: [app] Much shorter docs, with pictures you can read on a phone
 
 ## 0.376.2 (2026-12-26)
 
@@ -32,7 +32,7 @@
 
 ### Minor Changes
 
-- 910d1a4: [rosters] A roster's setup stays on one line on phones and no longer jumps between **Edit** and **Read**, with its unit counts, **Variants** and **Display** options just above the units.
+- 910d1a4: [rosters] Roster setup stays on one line on phones
 
 ### Patch Changes
 
@@ -60,14 +60,14 @@
 
 ### Minor Changes
 
-- 7046d39: [rosters] New roster opens a page of factions, and choosing one takes you straight to adding units.
-- 7046d39: [rosters] Change a roster's faction, detachments, Force disposition and battle size right where they're shown under its name, with Undo, instead of in a setup dialog.
+- 7046d39: [rosters] Pick a faction and start adding units
+- 7046d39: [rosters] Change a roster's setup right under its name
 
 ## 0.374.0 (2026-12-25)
 
 ### Minor Changes
 
-- a41ff96: [app] Your home page shows your last four results in their own list, with four games from friends and other players under it.
+- a41ff96: [app] Your last four results on Home
 
 ## 0.373.3 (2026-12-25)
 
@@ -91,21 +91,21 @@
 
 ### Minor Changes
 
-- 722b218: [battles] The **⋮** beside **+1 CP** says when each rule gives its CP and what to roll, and an ability that needs a roll at a fixed moment tells you the roll when the battle asks about it.
-- 722b218: [simulator] Stratagems that let destroyed models fight show what they do to the attackers once you turn them on for the defender.
+- 722b218: [battles] See when each rule gives CP and what to roll
+- 722b218: [simulator] Stratagems that let destroyed models fight show their damage
 
 ## 0.372.0 (2026-12-25)
 
 ### Minor Changes
 
-- 7643e2f: [rosters] Discover now includes undefeated and one-loss lists from one-day tournaments.
+- 7643e2f: [rosters] One-day tournament lists in Discover
 
 ## 0.371.0 (2026-12-25)
 
 ### Minor Changes
 
-- 777f7b0: [rosters] Discover now shows many more tournament lists, including ones that didn't finish near the top.
-- 777f7b0: [rosters] Tournament lists now show their record, such as 5–1, and you can filter them by undefeated, one loss, or two or more losses.
+- 777f7b0: [rosters] Many more tournament lists in Discover
+- 777f7b0: [rosters] Filter tournament lists by record, such as 5–1
 
 ## 0.370.4 (2026-12-25)
 
@@ -136,7 +136,7 @@
 
 ### Minor Changes
 
-- e3acc1e: [simulator] Units that fight back once destroyed, such as Wraithblades or a Death Company Captain, show what their attackers lose to it on average.
+- e3acc1e: [simulator] See what units that fight back do to their attackers
 
 ### Patch Changes
 
@@ -152,7 +152,7 @@
 
 ### Minor Changes
 
-- 8e23e2d: [battles] **Don't forget** and **Watch out for** say in a few words what an ability does to enemy units, such as −2" Move until your next turn or Desperate Escape tests when they Fall Back, in each phase it counts in.
+- 8e23e2d: [battles] Battle reminders say what slows or weakens enemies
 
 ## 0.368.1 (2026-12-25)
 
@@ -164,8 +164,8 @@
 
 ### Minor Changes
 
-- b1089c8: [rosters] See what a Combat Patrol's rules do: its Enhancements, army rules, Detachment rules, Stratagems and unit abilities, in your list, in a battle and in print.
-- 75c7726: [simulator] Units that can only be targeted from close by, such as Voidweavers, take no shooting from a range beyond their limit, and mortal wounds rolled around a target, such as the Stormsword's Concussive Wave, count the target's own roll.
+- b1089c8: [rosters] Read a Combat Patrol's rules in your list and in battles
+- 75c7726: [simulator] Units that can't be targeted from afar take no long-range shooting
 
 ## 0.367.1 (2026-12-25)
 
@@ -177,9 +177,9 @@
 
 ### Minor Changes
 
-- 10b385b: [battles] Start a battle from a Combat Patrol list and it opens on the Combat Patrol mission pack with your patrol's primary.
-- eace894: [rosters] Open a unit of a Combat Patrol, in your list or in a battle, to see its stat lines, weapons, keywords and core abilities.
-- 10b385b: [rosters] Build a Combat Patrol: pick it as the battle size, choose your faction's patrol, and it opens filled in with only the Enhancement left to choose.
+- 10b385b: [battles] Combat Patrol lists start on their own mission
+- eace894: [rosters] Open a Combat Patrol unit to see its stats
+- 10b385b: [rosters] Play Combat Patrol
 
 ## 0.366.5 (2026-12-25)
 
@@ -215,7 +215,7 @@
 
 ### Minor Changes
 
-- 7cffb2d: [rosters] Customise unit can now take away an ability the datasheet prints, such as Deep Strike, and put it back with another tap.
+- 7cffb2d: [rosters] Take an ability away from a customised unit
 
 ### Patch Changes
 
@@ -227,7 +227,7 @@
 
 ### Minor Changes
 
-- ec4caf7: [rosters] Discover now names the most taken factions, Detachments and units across every list, and choosing a source narrows them to it.
+- ec4caf7: [rosters] See what tournament players take
 
 ### Patch Changes
 
@@ -255,7 +255,7 @@
 
 ### Minor Changes
 
-- 2a199f8: [rosters] Untick **List rules** in Format restrictions to play a list that breaks its army's rules, such as one with a Support unit and no unit to attach it to.
+- 2a199f8: [rosters] Play lists that break their army's rules
 
 ## 0.363.14 (2026-12-24)
 
@@ -361,7 +361,7 @@
 
 ### Minor Changes
 
-- e971ff7: [battles] With a chess clock set, the scoreboard now says how many minutes you are behind pace, and your time left turns amber for the last 10 minutes and red once you are over time.
+- e971ff7: [battles] See how far behind pace you are on the chess clock
 
 ## 0.362.11 (2026-12-24)
 
@@ -448,7 +448,7 @@
 
 ### Minor Changes
 
-- 9e68fe4: [battles] You can split a unit between transports, such as Kabalite Warriors in a Venom, choose which models form each half, and track the halves as two units for the rest of the battle.
+- 9e68fe4: [battles] Split a unit between transports
 
 ## 0.361.2 (2026-12-24)
 
@@ -466,11 +466,11 @@
 
 ### Minor Changes
 
-- e4c76e4: [assistant] An assistant can start a battle before it's fully set up, add armies, the battlefield, the attacker and missions while you play, and deal the mission cards when you ask.
-- 84cbecf: [battles] Setting up a battle is one list that shows what is left and what comes next, and each army’s battle ready, reserves and deployment open from the army itself.
-- 84cbecf: [battles] Once both armies are in a game you score by hand, one press deals the mission cards and keeps the points and CP you have already entered.
-- 6dd5a5b: [battles] A finished battle that doesn't count on the leaderboard, such as one whose score was entered by hand, now says so on its page.
-- 84cbecf: [battles] New battle opens the battle itself, so you can start straight away and add armies, missions and the battlefield before the first turn, during the game, or never.
+- e4c76e4: [assistant] Assistants can start a battle and fill it in as you play
+- 84cbecf: [battles] One list shows what's left to set up in a battle
+- 84cbecf: [battles] Deal the mission cards after the battle has started
+- 6dd5a5b: [battles] See when a battle doesn't count on the leaderboard
+- 84cbecf: [battles] Start a battle first, set it up later
 
 ### Patch Changes
 
@@ -496,8 +496,8 @@
 
 ### Minor Changes
 
-- 6220933: [simulator] Switch on Fire Overwatch under Stratagems to see what a unit does when it only hits on 6s, or on the better roll its abilities give it.
-- 6220933: [simulator] Add Plunging Fire (+1 BS) to an attacker's shooting, beside Cover.
+- 6220933: [simulator] Simulate Fire Overwatch
+- 6220933: [simulator] Simulate Plunging Fire
 
 ### Patch Changes
 
@@ -507,7 +507,7 @@
 
 ### Minor Changes
 
-- fa84277: [rosters] A customised unit's weapons can now have their range changed and abilities such as Sustained Hits or Anti-Monster added or taken away, and a weapon that rolls dice for its Attacks or Damage can have a flat number instead.
+- fa84277: [rosters] Change a customised unit's weapon range, abilities and dice
 
 ## 0.358.5 (2026-12-24)
 
@@ -543,7 +543,7 @@
 
 ### Minor Changes
 
-- 9a7ef76: [simulator] The simulator opened from a battle starts each unit on the Combat Doctrine, Doctrina Imperative or other army-wide option the battle has recorded for it, whether your army, the unit, another unit or a Stratagem picked it.
+- 9a7ef76: [simulator] Simulate with the army options picked in your battle
 
 ## 0.357.4 (2026-12-24)
 
@@ -574,7 +574,7 @@
 
 ### Minor Changes
 
-- 92e15ae: [battles] Code Chivalric's Oath shows its Deed and Quality as two parts, each chosen or rolled and limited on its own, Heroes of Legend opens a new Oath once the Deed is completed, and Correct can take back a Completed pressed by mistake.
+- 92e15ae: [battles] Choose or roll each part of Code Chivalric's Oath
 
 ### Patch Changes
 
@@ -598,9 +598,9 @@
 
 ### Minor Changes
 
-- 9251b9e: [battles] A pick that copies another unit's, such as a Lieutenant's Demi-company Commander, offers the option the Captain holds now.
-- 9251b9e: [battles] A pick another unit gives, such as Marneus Calgar's Master Tactician, shows on each unit it can go to, named after the unit giving it, and says which unit has it this round.
-- 9251b9e: [battles] A Stratagem that changes one unit's pick, such as Adaptive Strategy or Transcendent Cogitation, records it on its target's datasheet, for that unit alone.
+- 9251b9e: [battles] Picks that copy a Captain's follow what the Captain holds
+- 9251b9e: [battles] See which unit holds a pick another unit gave
+- 9251b9e: [battles] Record Stratagems that change one unit's pick
 
 ### Patch Changes
 
@@ -618,8 +618,8 @@
 
 ### Minor Changes
 
-- 7ff0b06: [battles] A unit that picks for itself, such as a Captain with Strategic Acumen, records its pick on its datasheet, showing only the options it may take and whether its pick replaces or adds to the army's.
-- 7ff0b06: [battles] **For this unit** on a datasheet records a pick for that unit alone when it has none yet.
+- 7ff0b06: [battles] Record a unit's own pick on its datasheet
+- 7ff0b06: [battles] Record a pick for one unit alone
 
 ### Patch Changes
 
@@ -651,13 +651,13 @@
 
 ### Minor Changes
 
-- ab10e9d: [rosters] **List stats** in a roster's menu compares its units, models, wounds and objective control with published tournament lists of the same faction and size, and names the units behind its deployment, Move, durability, points by role and the VP it gives up to kill secondaries.
-- ab10e9d: [rosters] **Phase sheet** in a roster's menu lists its abilities and Stratagems by phase, for your turn and your opponent's, to read or print before a game.
-- 4ecf91a: [simulator] Results show the wounds lost for every 100 points attacking and the enemy points removed.
-- 4ecf91a: [simulator] **Add another attacker** sends up to six units against one target and shows each unit’s share of the damage.
-- 4ecf91a: [simulator] **Breakdown** follows each weapon from attacks to hits, wounds, unsaved wounds and damage, in shooting and in melee.
-- c178b5b: [rosters] Filtering tournament lists shows the share of them that takes each faction, Detachment and unit, and lines under the filters name the most taken of each.
-- 37284cd: [rosters] Deleting a unit from a roster shows **Undo** for a few seconds, which puts it back where it was with its wargear, attachments and Warlord.
+- ab10e9d: [rosters] Compare your list's stats with tournament lists
+- ab10e9d: [rosters] Read or print your list phase by phase
+- 4ecf91a: [simulator] See the wounds dealt for every 100 points
+- 4ecf91a: [simulator] Attack one target with up to six units
+- 4ecf91a: [simulator] See where the damage goes
+- c178b5b: [rosters] See the share of tournament lists that takes each unit
+- 37284cd: [rosters] Undo a deleted unit
 
 ### Patch Changes
 
@@ -723,7 +723,7 @@
 
 ### Minor Changes
 
-- 83bf58f: [events] Organizers can allow custom units under **House rules**, so a list with one can be sealed.
+- 83bf58f: [events] Allow custom units in tournaments
 
 ### Patch Changes
 
@@ -739,7 +739,7 @@
 
 ### Minor Changes
 
-- 957996b: [battles] On a phone, the CP button's list now shows army-wide picks such as Combat Doctrines, so you can record this round's pick there.
+- 957996b: [battles] Record army-wide picks from the CP button on phones
 
 ### Patch Changes
 
@@ -773,7 +773,7 @@
 
 ### Minor Changes
 
-- 285700f: [battles] Each side of a battle now lists what its units can do in the current phase, and what they can still do in the other player's turn.
+- 285700f: [battles] See what your units can do in each phase
 
 ### Patch Changes
 
@@ -1190,7 +1190,7 @@
 
 ### Minor Changes
 
-- edf337c: [battles] Units that pick an army-wide option for themselves, such as a Captain with Strategic Acumen, get their own line on your side of the battle, and options another rule always keeps active for a unit show as Always.
+- edf337c: [battles] Units that pick their own army option get their own line
 
 ## 0.349.3 (2026-12-21)
 
@@ -1216,7 +1216,7 @@
 
 ### Minor Changes
 
-- 6ea64eb: [battles] Record which option of an army-wide rule, such as Combat Doctrines, your army or one of its units used each round, from your side of the battle or from the rule's alert.
+- 6ea64eb: [battles] Record army-wide picks, such as Combat Doctrines
 
 ## 0.348.13 (2026-12-20)
 
@@ -1303,7 +1303,7 @@
 
 ### Minor Changes
 
-- 4e480ac: [events] A league's organizers can now change the order of rounds nobody has started yet, from **Reorder rounds** in the fixtures menu.
+- 4e480ac: [events] Reorder league rounds
 
 ## 0.347.3 (2026-12-20)
 
@@ -1327,7 +1327,7 @@
 
 ### Minor Changes
 
-- e42bffd: [app] When you're signed in, the email about a reply to your feedback now carries the reply, and you can answer it by replying to the email.
+- e42bffd: [app] Answer our replies to your feedback by email
 
 ## 0.346.5 (2026-12-19)
 
@@ -1365,7 +1365,7 @@
 
 ### Minor Changes
 
-- e910007: [battles] You can now play a battle on the Combat Patrol mission pack, where each side picks the primary mission of its own Combat Patrol and scores it, with no secondary missions.
+- e910007: [battles] Play battles on the Combat Patrol mission pack
 
 ## 0.345.6 (2026-12-19)
 
@@ -1413,7 +1413,7 @@
 
 ### Minor Changes
 
-- a8bcbf7: [rosters] Lists can now take the Chaos Lord on Steed of Slaanesh, the Grey Knights Servitors, and the Corsair Cloud Dancer and Corsair Reaver Bands, each built with the options and unit sizes its faction pack prints.
+- a8bcbf7: [rosters] Four more units, such as the Corsair Reaver Band
 
 ## 0.344.9 (2026-12-19)
 
@@ -1483,7 +1483,7 @@
 
 ### Minor Changes
 
-- 8ed3508: [battles] In a guided battle, a rule that gains CP on a roll, after something happens or by your choice can now be claimed by name from the menu beside **+1 CP**, and the battle report credits the rule.
+- 8ed3508: [battles] Claim CP from rolls and events by name
 
 ### Patch Changes
 
@@ -1704,7 +1704,7 @@
 
 ### Minor Changes
 
-- 27fb0b5: [app] Suggestions now start with units from your own rosters that aren't on your shelf, then the units Discover's public rosters, played armies and tournament lists field, instead of only recent public rosters.
+- 27fb0b5: [app] Better suggestions for your collection
 
 ### Patch Changes
 
@@ -1756,7 +1756,7 @@
 
 ### Minor Changes
 
-- fed3df2: [rosters] Lists can now take the Legends Secutarii Hoplites, Munitorum Servitors, Death Guard Cultists, Veteran Bike Squad, Skyclaws, Sky-slasher Swarms and the three Wolf Guard Pack Leaders, each built with its full set of options.
+- fed3df2: [rosters] Nine more Legends units, such as Skyclaws
 
 ### Patch Changes
 
@@ -1816,7 +1816,7 @@
 
 ### Minor Changes
 
-- 0c89d9d: [rosters] Roster grades are gone: rosters, tournament lists and assistants no longer score a list.
+- 0c89d9d: [rosters] Roster grades are gone
 
 ## 0.340.2 (2026-12-16)
 
@@ -1834,7 +1834,7 @@
 
 ### Minor Changes
 
-- 6ca26ad: [assistant] Assistants can compare several units against several targets in one request, so Claude asks for approval once instead of for every matchup.
+- 6ca26ad: [assistant] Assistants compare several units in one request
 
 ### Patch Changes
 
@@ -1864,7 +1864,7 @@
 
 ### Minor Changes
 
-- fc5f637: [app] Question marks on more pages, including a roster's own page, tournament pages, Discover, Data updates, battle replays, leagues and the leaderboard, now open guided tours of the roster editor, wargear optimizer, tournament lists, points updates, ability reminders, replays, leagues, King of the Colosseum and the leaderboard.
+- fc5f637: [app] Guided tours on more pages
 
 ### Patch Changes
 
@@ -1949,7 +1949,7 @@
 
 ### Minor Changes
 
-- ec97da7: [assistant] Assistants can now work out what it takes to destroy a unit by sending several of your units at it in order, each attacking whatever the ones before it left standing, fielding them straight from your saved lists.
+- ec97da7: [assistant] Ask an assistant what it takes to destroy a unit
 
 ## 0.337.1 (2026-12-15)
 
@@ -1961,7 +1961,7 @@
 
 ### Minor Changes
 
-- 74b1145: [rosters] With Whole unit on, the deployment planner's shade now covers only the ground none of the selected unit's models can see.
+- 74b1145: [rosters] The deployment planner shades only what the whole unit can't see
 
 ### Patch Changes
 
@@ -1987,8 +1987,8 @@
 
 ### Minor Changes
 
-- c731ec0: [rosters] In the deployment planner, dense terrain walls now block a model's sight from any side, even when it stands in their ruin.
-- c731ec0: [rosters] In the deployment planner, a model left standing on another model or partway through a terrain wall is now ringed, so you can see it can't be set up there.
+- c731ec0: [rosters] Walls block sight in the deployment planner
+- c731ec0: [rosters] The deployment planner marks models that can't stand there
 
 ### Patch Changes
 
@@ -2032,7 +2032,7 @@
 
 ### Minor Changes
 
-- e832835: [assistant] When an assistant sets your list against another, it can now switch on Detachment rules and stratagems for a whole army, play the fight in conditions such as a charge, and rank targets by the share of a unit's wounds or points an attack removes, and it hears which units each rule reached and which modifiers changed nothing.
+- e832835: [assistant] Assistants can test whole armies with stratagems and charges
 
 ## 0.334.1 (2026-12-15)
 
@@ -2044,7 +2044,7 @@
 
 ### Minor Changes
 
-- 3fd2413: [assistant] An assistant can now simulate a unit under several Detachments at once, so the stratagems of each apply together.
+- 3fd2413: [assistant] Assistants can simulate several Detachments at once
 
 ### Patch Changes
 
@@ -2060,7 +2060,7 @@
 
 ### Minor Changes
 
-- 9566075: [assistant] An assistant can now leave chosen weapons out of a simulated fight, so a unit with a rule the simulator can't calculate still gets an estimate without that weapon.
+- 9566075: [assistant] Assistants can leave weapons out of a simulation
 
 ### Patch Changes
 
@@ -2071,7 +2071,7 @@
 
 ### Minor Changes
 
-- a020021: [assistant] An assistant can now simulate a fight with a unit straight from a saved list, fielded with its leaders, wargear, enhancement and Detachments as saved.
+- a020021: [assistant] Assistants can simulate units from your saved lists
 
 ## 0.331.1 (2026-12-15)
 
@@ -2084,7 +2084,7 @@
 
 ### Minor Changes
 
-- 4513936: [assistant] An assistant can now read just the part of a large reference record it needs, such as a terrain layout's objective markers without its terrain shapes or one layout of a deployment, so long records no longer overflow what it reads at once.
+- 4513936: [assistant] Assistants read only the part of a long record they need
 
 ## 0.330.7 (2026-12-15)
 
@@ -2135,7 +2135,7 @@
 
 ### Minor Changes
 
-- 08c5db0: [rosters] You can plan a roster's deployment on a mission's terrain layout from the roster editor's menu.
+- 08c5db0: [rosters] Plan your deployment on a mission's terrain
 
 ## 0.329.2 (2026-12-15)
 
@@ -2156,13 +2156,13 @@
 
 ### Minor Changes
 
-- 3a5add8: [app] Give public supporters, whether through GitHub Sponsors or Ko-fi, the Supporter role on the Discord server.
+- 3a5add8: [app] Supporters get a role on Discord
 
 ## 0.328.0 (2026-12-14)
 
 ### Minor Changes
 
-- c744631: [app] Show the supporter badge for public Ko-fi supporters whose linked Discord account they connected on Ko-fi.
+- c744631: [app] Ko-fi supporters get the supporter badge
 
 ## 0.327.7 (2026-12-14)
 
@@ -2211,7 +2211,7 @@
 
 ### Minor Changes
 
-- 989a40b: [app] Your collection now shows each army in one place: the models you want sit on each datasheet under owned, built and painted, and suggestions from your battles and other players fold into one line under the army.
+- 989a40b: [app] See each army in your collection in one place
 
 ## 0.326.13 (2026-12-14)
 
@@ -2301,7 +2301,7 @@
 
 ### Minor Changes
 
-- 448f45d: [app] Links to groups, tournaments, battle and friend invites, and every other page now show a picture of what they lead to when shared in a chat, instead of the general Praetorium card.
+- 448f45d: [app] Shared links show a picture of what they open
 
 ## 0.325.8 (2026-12-13)
 
@@ -2361,7 +2361,7 @@
 
 ### Minor Changes
 
-- e95e534: [rosters] Save a list from Discover, or someone else's roster, to find it under the new Saved tab on Rosters without making a copy.
+- e95e534: [rosters] Save other players' lists
 
 ## 0.324.54 (2026-12-13)
 
