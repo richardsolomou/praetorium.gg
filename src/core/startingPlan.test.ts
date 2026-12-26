@@ -161,7 +161,7 @@ describe('a plan nobody but its player may read', () => {
       { entryId: 'terminators', startsIn: 'deep-strike' },
     ]
     const command = army()
-    command.roster.built!.picks = planned
+    Object.assign(command.roster.built!, { picks: planned, printedDefaults: true })
     const history = log([ALICE, command])
     const picksFor = (viewerId: string) => {
       const attached = visibleBattleLog(SEATS, history, viewerId)[0]!.command as Attach
