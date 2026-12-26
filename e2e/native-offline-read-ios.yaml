@@ -37,9 +37,14 @@ appId: gg.praetorium
 - assertVisible: '(?is).*\bOpponent\b.*'
 - takeScreenshot: native-battles-offline
 - tapOn: '(?is).*\bOpponent\b.*'
-- tapOn: Choose army
+- tapOn: 'To do: Your army.*'
 - tapOn: 'Edited native army offline.*'
-- assertVisible: 'Edited native army offline.*'
+# A chosen army's row moves to the Done list, which can start behind the setup bar.
+- scrollUntilVisible:
+    element:
+      text: 'Done: Your army.*Edited native army offline.*'
+    direction: DOWN
+    timeout: 20000
 - takeScreenshot: native-battle-edited-offline
 - tapOn: Factions
 - tapOn: Find a faction
