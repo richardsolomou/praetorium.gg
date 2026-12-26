@@ -52,8 +52,9 @@ export function RosterExchangeDialog({ exchange, onClose }: { exchange: RosterEx
             <output className="text-sm text-dim">Preparing the QR code…</output>
           )}
           <p className="text-xs text-dim">
-            Carries units, custom names, model counts, equipment, attachments, starting embarks, Warlord, enhancements, setup and rules
-            version. Unit notes, preparation, reminders, visibility and your account are not included.
+            Carries units, custom names, model counts, equipment, attachments, Warlord, enhancements, setup and rules version. Unit notes,
+            preparation, reminders, visibility and your account are not included, and where units start is only if this roster shows it to
+            others.
           </p>
           <pre
             aria-label="Exchange code"

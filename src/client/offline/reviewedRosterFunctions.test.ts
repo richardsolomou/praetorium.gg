@@ -123,6 +123,20 @@ it('says a save read the abilities a customisation takes away only when it edits
   expect({ older, current: marked() }).toEqual({ older: [undefined], current: [true] })
 })
 
+it('says a save read where units start only when it edits a copy that kept it', async () => {
+  const marked = () => state.operations.map((operation) => (operation.input as { startingPlans?: true }).startingPlans)
+  const whole = { ...original, customUnits: true, removedAbilities: true, startingPlanShown: true, createdAt: 1, updatedAt: 1 }
+  state.documents['roster:army'] = { data: whole, serverVersion: 1 }
+  await saveRoster({ data: { ...original, limit: 1000 } })
+  const older = marked()
+  // A save that says nothing of who sees it, as from that copy, never reads as hiding it.
+  expect((state.documents['roster:army'].data as typeof whole).startingPlanShown).toBe(true)
+  state = emptyLocalState('alice')
+  state.documents['roster:army'] = { data: { ...whole, startingPlans: true }, serverVersion: 1 }
+  await saveRoster({ data: { ...original, limit: 1500 } })
+  expect({ older, current: marked() }).toEqual({ older: [undefined], current: [true] })
+})
+
 it('accepts the existing builder empty-preparation default for an unchanged null-preparation roster', async () => {
   const reviewed = { ...original, prep: { stratagems: [], secondaries: [], reminders: [], remindersEnabled: true } }
   await saveRoster({ data: { ...reviewed, limit: 1000 } }, reviewed)
@@ -138,7 +152,15 @@ it('uses the captured server version and receipt for a native-v3 account save', 
     request: {
       ...receipt,
       owner: 'alice',
-      roster: { ...original, limit: 1000, printedDefaults: true, customUnits: true, removedAbilities: true, combatPatrols: true },
+      roster: {
+        ...original,
+        limit: 1000,
+        printedDefaults: true,
+        customUnits: true,
+        removedAbilities: true,
+        combatPatrols: true,
+        startingPlans: true,
+      },
     },
     directWrites: 0,
   })
@@ -153,12 +175,28 @@ it('preserves the same server receipt and candidate after an uncertain native sa
     {
       ...receipt,
       owner: 'alice',
-      roster: { ...original, limit: 1000, printedDefaults: true, customUnits: true, removedAbilities: true, combatPatrols: true },
+      roster: {
+        ...original,
+        limit: 1000,
+        printedDefaults: true,
+        customUnits: true,
+        removedAbilities: true,
+        combatPatrols: true,
+        startingPlans: true,
+      },
     },
     {
       ...receipt,
       owner: 'alice',
-      roster: { ...original, limit: 1000, printedDefaults: true, customUnits: true, removedAbilities: true, combatPatrols: true },
+      roster: {
+        ...original,
+        limit: 1000,
+        printedDefaults: true,
+        customUnits: true,
+        removedAbilities: true,
+        combatPatrols: true,
+        startingPlans: true,
+      },
     },
   ])
 })

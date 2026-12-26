@@ -6,6 +6,7 @@ import { attachmentLabels } from '../../../core/attachmentRows'
 import { catalogueEditionId, rulesVersionLabel } from '../../../core/catalogueEdition'
 import type { RosterPick } from '../../../core/roster'
 import { frozenUnits } from '../../../core/rosterSnapshot'
+import { RESERVE_START_NAMES } from '../../../core/startingPlan'
 import { routeSlug } from '../../../core/slug'
 import { stratagemTiming } from '../../../core/reminders'
 import { nicknamedUnit } from '../../../core/unitNotes'
@@ -13,7 +14,7 @@ import { customTextParts } from '../../../core/listText'
 import { savedCustom } from './customUnitPicks'
 import type { FormatRuleId, OptionalRuleId } from '../../../core/battle'
 import { blockingErrors } from '../../../core/rosterLegality'
-import { enforces, fieldedUnits, pickedOptionalRules, pointsBudgetOf, startingEmbarks, waivedFormatRules } from '../../../core/battle'
+import { enforces, fieldedUnits, pickedOptionalRules, plannedList, pointsBudgetOf, waivedFormatRules } from '../../../core/battle'
 import { factionQuery, detachmentRulesQuery, loadoutDatasheetsQuery, priceQuery, unitBattleDetailsQuery } from '../../queries'
 import { ruleAbilitySummariesQuery, ruleUnitsQuery } from '../../queries/references'
 import {
@@ -178,6 +179,11 @@ export function RosterPrintPack({ input, onClose }: { input: RosterPrintInput; o
                 {unit === host && transport ? (
                   <p className="pack-embark" data-print-embark>
                     <span>Starts embarked in</span> {title(transport)} (unit {transport.number})
+                  </p>
+                ) : null}
+                {input.picks[unit.key]?.startsIn ? (
+                  <p className="pack-embark" data-print-start>
+                    <span>Starts in</span> {RESERVE_START_NAMES[input.picks[unit.key]!.startsIn!]}
                   </p>
                 ) : null}
                 {unit.wargear.length ? (
@@ -396,7 +402,7 @@ async function preparePack(client: QueryClient, input: RosterPrintInput, signal:
       staleTime: 0,
     })
     if (!details?.length) throw new Error('Starting transports could not be checked.')
-    const fielded = startingEmbarks(fieldedUnits(frozenUnits(input.picks, input.price.units, details)))
+    const fielded = plannedList(fieldedUnits(frozenUnits(input.picks, input.price.units, details))).units
     const keys = new Map(fielded.map((unit, at) => [unit.key, input.price.units[at]!.key]))
     const printed = new Map(groups.map(({ host }, at) => [host.key, { name: host.name, key: host.key, number: at + 1 }]))
     for (const unit of fielded) {

@@ -25,6 +25,8 @@ type SavedRoster = {
   optionalRules?: OptionalRuleId[]
   borrowedDetachmentId?: string | null
   visibility?: RosterVisibility
+  /** Absent from a copy an older app left, whose save then leaves the stored choice. */
+  startingPlanShown?: boolean | null
   source: RosterSource
 }
 
@@ -63,6 +65,7 @@ export const rosterSetupOf = (roster: Omit<SavedRoster, 'id' | 'picks' | 'source
   optionalRules: roster.optionalRules ?? [],
   borrowedDetachmentId: roster.borrowedDetachmentId ?? null,
   visibility: roster.visibility ?? 'private',
+  startingPlanShown: roster.startingPlanShown ?? undefined,
 })
 
 /** A setup with the rest of a save, in the key order `draftKey` compares. */
@@ -83,6 +86,7 @@ export const rosterDraftOf = (
   optionalRules: setup.optionalRules,
   borrowedDetachmentId: setup.borrowedDetachmentId,
   visibility: setup.visibility,
+  startingPlanShown: setup.startingPlanShown,
   source: list.source,
 })
 
@@ -91,10 +95,12 @@ type ExportedRoster = Pick<
   'catalogueId' | 'detachmentIds' | 'disposition' | 'limit' | 'pointsBudget' | 'picks' | 'optionalRules' | 'borrowedDetachmentId'
 > & {
   waivedRules?: FormatRuleId[]
+  startingPlanShown?: boolean | null
 }
 
 export const exportInput = (roster: ExportedRoster, name: string): Parameters<typeof exportRoster>[0]['data'] => ({
   ...savedRosterPriceInput({ ...roster, picks: withoutUnitNotes(roster.picks) }),
   name,
   pointsBudget: roster.pointsBudget,
+  startingPlanShown: roster.startingPlanShown === true,
 })

@@ -60,6 +60,7 @@ it.each([
   ['rewritten note', { note: 'Lead from the front.' }],
   ['renamed unit', { nickname: 'Szarekh' }],
   ['changed starting embark', { embarkedIn: 2 }],
+  ['changed start in reserves', { startsIn: 'deep-strike' }],
 ] as const)('sees a %s as a draft to save', (_, change) => {
   const changed = {
     ...untouched(picks),

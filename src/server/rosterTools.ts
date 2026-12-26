@@ -6,8 +6,9 @@ import { vsDefinitionsOf, vsUnitIdOf } from '../shared/vsDataBuild'
 import { pickBookOf } from '../shared/vsDataPoints'
 import { isOfferedToLists, vsOfferedPickOf } from '../shared/vsDataPicks'
 import { blockingErrors, rosterProblems } from '../core/rosterLegality'
-import { fieldedUnits, startingEmbarks } from '../core/battle'
+import { fieldedUnits, plannedList } from '../core/battle'
 import { frozenUnits } from '../core/rosterSnapshot'
+import { picksWithoutPlan, RESERVE_START_NAMES } from '../core/startingPlan'
 import { unitBattleDetailsIn } from '../shared/unitBattleDetails'
 import { vsDatasheetTransportLinesOf } from '../shared/vsDatasheetReference'
 import { freeWargear } from '../shared/combatLoadouts'
@@ -108,28 +109,30 @@ function listProblems(
   const problems = [
     ...uniqueBy(rosterProblems({ ...priced, errors }, roster), (problem) => problem.message).map((problem) => problem.message),
     ...(missing > 0 ? [`${missing} ${missing === 1 ? 'unit is' : 'units are'} missing from the current army data`] : []),
-    ...embarkProblems(roster, priced, loaded),
+    ...startProblems(roster, priced, loaded),
   ]
   return { problems, ...(waived.length ? { waivedProblems: waived } : {}) }
 }
 
 /**
- * As battle setup judges it and then leaves the unit out of the transport; the builder never saves one, so only a list
- * written another way, as over MCP, holds one.
+ * As battle setup judges the plan and then leaves the unit on the battlefield; the builder never saves one a transport or
+ * a unit's own abilities refuse, so only a list written another way, as over MCP, holds one. A list whose plan is its
+ * owner's alone comes here without it.
  */
-function embarkProblems(roster: SummarisedRoster, priced: Priced, loaded: LoadedCatalogue) {
-  if (!roster.picks.some((pick) => pick.embarkedIn !== undefined)) return []
+function startProblems(roster: SummarisedRoster, priced: Priced, loaded: LoadedCatalogue) {
+  if (!roster.picks.some((pick) => pick.embarkedIn !== undefined || pick.startsIn !== undefined)) return []
   const details = unitBattleDetailsIn(
     loaded,
     roster.catalogueId,
     roster.picks.map((pick) => pick.entryId),
   )
   // The priced units' keys are the picks' positions.
-  return startingEmbarks(fieldedUnits(frozenUnits(roster.picks, priced.units, details))).flatMap((unit, at) =>
-    unit.startingEmbarkRefused
-      ? [`${unit.name} (entry ${priced.units[at]!.key + 1}) can't start embarked as saved: ${unit.startingEmbarkRefused}`]
-      : [],
-  )
+  const units = fieldedUnits(frozenUnits(roster.picks, priced.units, details))
+  return plannedList(units).refused.map(({ unitKey, start, refusal }) => {
+    const at = units.findIndex((unit) => unit.key === unitKey)
+    const where = start.formation === 'embarked' ? 'embarked' : `in ${RESERVE_START_NAMES[start.formation]}`
+    return `${units[at]!.name} (entry ${priced.units[at]!.key + 1}) can't start ${where} as saved: ${refusal.message}`
+  })
 }
 
 /**
@@ -300,7 +303,7 @@ function wargearLeftOff(
   rules: LoadedRules | null,
   units: NonNullable<ReturnType<typeof calculateRosterPrice>>['units'],
 ) {
-  const picks = roster.picks.map(({ embarkedIn: _transport, ...pick }) => ({ catalogueId: roster.catalogueId, ...pick }))
+  const picks = picksWithoutPlan(roster.picks).map((pick) => ({ catalogueId: roster.catalogueId, ...pick }))
   // Wargear changes only the unit it fields in, so each is fielded with just its leaders and support units, which keeps
   // a summary quick.
   const alone = new Map<number, { position: (key: number) => number; changes: ReturnType<typeof freeWargearChangesIn> } | null>()

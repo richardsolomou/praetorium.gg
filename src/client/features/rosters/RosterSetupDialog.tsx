@@ -88,6 +88,8 @@ export type RosterSetup = {
   optionalRules: OptionalRuleId[]
   borrowedDetachmentId: string | null
   visibility: RosterVisibility
+  /** Whether others see where units start; absent where a copy an older app left doesn't say, and hidden then. */
+  startingPlanShown?: boolean
 }
 
 type Props = {

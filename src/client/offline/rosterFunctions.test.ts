@@ -286,16 +286,24 @@ it('opens a copy an older app left on the device as one, beside a roster that st
     documents: {
       'roster:older': { data: { ...roster, id: 'older' }, serverVersion: 1 },
       'roster:older-removed': { data: { ...roster, id: 'older-removed', customUnits: true }, serverVersion: 1 },
-      'roster:marked': { data: { ...roster, id: 'marked', customUnits: true, removedAbilities: true }, serverVersion: 1 },
+      'roster:older-plans': {
+        data: { ...roster, id: 'older-plans', customUnits: true, removedAbilities: true },
+        serverVersion: 1,
+      },
+      'roster:marked': {
+        data: { ...roster, id: 'marked', customUnits: true, removedAbilities: true, startingPlans: true },
+        serverVersion: 1,
+      },
     },
   }))
   const opened = async (id: string) => {
     const access = await rosterAccess({ data: { id } })
     return { olderCopy: access && 'olderCopy' in access ? access.olderCopy : undefined, marks: access && 'customUnits' in access.roster }
   }
-  expect([await opened('older'), await opened('older-removed'), await opened('marked')]).toEqual([
+  expect([await opened('older'), await opened('older-removed'), await opened('older-plans'), await opened('marked')]).toEqual([
     { olderCopy: true, marks: false },
     { olderCopy: 'removed', marks: true },
+    { olderCopy: 'plans', marks: true },
     { olderCopy: false, marks: true },
   ])
 })
