@@ -179,16 +179,18 @@ describe('a loadout search', () => {
       attachmentOptions: [],
     })
     const apply = vi.fn()
-    const matchup = { key: 'matchup', scoring: {}, preferences: {}, excluded: { ranged: [], melee: [] }, apply }
+    const matchup = { key: 'matchup', scoring: {}, preferences: {}, playerPreferences: {}, excluded: { ranged: [], melee: [] }, apply }
     const side = { ...initial, attached: undefined, preferences: {} }
     let optimizer!: ReturnType<typeof useLoadoutOptimizer>
     const keepOptimizer = (found: typeof optimizer) => void (optimizer = found)
     const Optimizer = () => (keepOptimizer(useLoadoutOptimizer(useCombatant(undefined, side))), null)
-    act(() =>
-      root.render(
-        createElement(LoadoutOptimizationContext.Provider, { value: matchup as unknown as LoadoutOptimization }, createElement(Optimizer)),
-      ),
-    )
+    const draw = (value: object) =>
+      act(() =>
+        root.render(
+          createElement(LoadoutOptimizationContext.Provider, { value: value as unknown as LoadoutOptimization }, createElement(Optimizer)),
+        ),
+      )
+    draw(matchup)
     let finished!: Promise<void>
     await act(async () => {
       finished = optimizer.optimize()
@@ -197,7 +199,15 @@ describe('a loadout search', () => {
       asked[0]!.answer(0.1)
       await vi.waitFor(() => expect(asked).toHaveLength(3))
     })
-    return { cancel: () => act(() => optimizer.cancel()), finished, first: asked[1]!, second: asked[2]!, apply }
+    return {
+      cancel: () => act(() => optimizer.cancel()),
+      /** The matchup settles on the current loadout's strongest weapon modes. */
+      settle: () => draw({ ...matchup, preferences: { rifle: 'saturation' } }),
+      finished,
+      first: asked[1]!,
+      second: asked[2]!,
+      apply,
+    }
   }
   afterEach(() => {
     vi.unstubAllGlobals()
@@ -208,6 +218,17 @@ describe('a loadout search', () => {
     await act(async () => {
       second.answer(0.5)
       first.answer(0.5)
+      await finished
+    })
+    expect(apply).toHaveBeenCalledExactlyOnceWith({ gun: 'first' })
+  })
+
+  it('carries on when the matchup settles on the strongest weapon modes after it starts', async () => {
+    const { settle, finished, first, second, apply } = await searching()
+    settle()
+    await act(async () => {
+      first.answer(0.5)
+      second.answer(0.2)
       await finished
     })
     expect(apply).toHaveBeenCalledExactlyOnceWith({ gun: 'first' })
