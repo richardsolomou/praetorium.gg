@@ -3,6 +3,7 @@ import { fromBase64Url, toBase64Url } from '../core/base64'
 import { COMBAT_PHASES, MAX_FOCUS_FIRE_ATTACKERS } from '../core/combat'
 import { combatAdjustmentsSchema } from '../core/combatAdjustments'
 import { idSchema, rosterPickSchema } from '../core/commands'
+import { picksWithoutPlan } from '../core/startingPlan'
 
 const key = z.string().max(400)
 const weaponPreferencesSchema = z.record(key, z.string().max(200))
@@ -99,8 +100,21 @@ const MAX_LENGTH = 8_000
 /** A link too long to open is never written into an address or kept. */
 export const simulatorLinkFits = (shared: string) => shared.length <= MAX_LENGTH
 
+const withoutPlan = (side: SimulatorSide): SimulatorSide => ({
+  ...side,
+  pick: picksWithoutPlan([side.pick])[0]!,
+  ...(side.attached ? { attached: picksWithoutPlan(side.attached) } : {}),
+})
+
+/** Anyone holding the link can read it, so it never says where a unit starts, which a saved roster keeps to its owner. */
 export function encodeSimulatorState(state: SimulatorState) {
-  return toBase64Url(new TextEncoder().encode(JSON.stringify(state)))
+  const [first, second] = state.sides
+  const shared: SimulatorState = {
+    ...state,
+    sides: [first && withoutPlan(first), second && withoutPlan(second)],
+    ...(state.others ? { others: state.others.map((other) => ({ ...other, side: withoutPlan(other.side) })) } : {}),
+  }
+  return toBase64Url(new TextEncoder().encode(JSON.stringify(shared)))
 }
 
 /**

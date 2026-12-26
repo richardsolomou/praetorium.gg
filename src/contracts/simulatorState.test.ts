@@ -157,3 +157,20 @@ describe('roster source keys', () => {
     { sealedEvent: { token: 's', eventToken: 'e', userId: 'u' } },
   ])('name the source they came from: %j', (source) => expect(rosterSourceFromKey(rosterSourceKey(source))).toEqual(source))
 })
+
+it('never says in a link where a unit starts, on either side, a unit joined to it or another attacker', () => {
+  const planned = { catalogueId: 'necrons', pick: { entryId: 'immortals', models: 10, startsIn: 'deep-strike' as const }, rules: {} }
+  const attached = [{ entryId: 'overlord', embarkedIn: 3 }]
+  const plain = { ...planned, pick: { entryId: 'immortals', models: 10 } }
+  const link = encodeSimulatorState({
+    ...state,
+    sides: [{ ...planned, attached }, planned],
+    others: [{ side: planned, phases: 'both' }],
+  })
+  expect(atob(link.replaceAll('-', '+').replaceAll('_', '/'))).not.toMatch(/startsIn|embarkedIn/)
+  expect(decodeSimulatorState(link)).toEqual({
+    ...state,
+    sides: [{ ...plain, attached: [{ entryId: 'overlord' }] }, plain],
+    others: [{ side: plain, phases: 'both' }],
+  })
+})

@@ -680,7 +680,7 @@ async function namedFielding(corpus: ReferenceCorpus, side: SideInput, catalogue
 function refuseSavedLoadouts({ loaded, rules, catalogueId, detachmentIds, picks, members }: SideFielding) {
   // Renumbered among the fielded units, each still attached to its own host.
   const fielded = members.map((index) => {
-    const { attachedTo, ...pick } = picksWithoutPlan([picks[index]!])[0]!
+    const { attachedTo, ...pick } = picks[index]!
     const host = attachedTo === undefined ? -1 : members.indexOf(attachedTo)
     return host < 0 ? pick : { ...pick, attachedTo: host }
   })
@@ -694,9 +694,11 @@ function refuseSavedLoadouts({ loaded, rules, catalogueId, detachmentIds, picks,
 async function rosterFielding(
   corpus: ReferenceCorpus,
   side: SideInput,
-  { id, roster }: SavedRoster,
+  { id, roster: saved }: SavedRoster,
   catalogues: CombatCatalogues,
 ): Promise<SideFielding> {
+  // Where a unit starts changes no estimate, and an index into the whole list means nothing among the fielded units.
+  const roster = { ...saved, picks: picksWithoutPlan(saved.picks) }
   const { catalogueId } = roster
   const [loaded, rules, current] = await Promise.all([
     catalogues.catalogueFor(catalogueId),

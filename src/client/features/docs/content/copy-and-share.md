@@ -6,7 +6,7 @@ In the library, choose **Share…** in a roster's menu. Under **Who can open it*
 
 - **Copy link** (**Share link** on a phone) copies the list's address. On a private list the button reads **Make unlisted and copy**, and makes it Unlisted first.
 - **Export** gives you text to **Copy text** or **Download text**, or a file for Tabletop Simulator. See [Exchange codes and export](/docs/exchange-and-export) for what each holds.
-- **Print** prepares a compact reference pack with your points total and limit, a datasheet for each unit with its enhancements and upgrades, and which units start in a transport. The appendix gives army and detachment rules, stratagems, and the abilities and weapon rules your units use.
+- **Print** prepares a compact reference pack with your points total and limit, a datasheet for each unit with its enhancements and upgrades, and which units start in a transport, if the roster [shows where its units start](/docs/set-up-a-unit#plan-reserves-and-embarked-units) to others. A tournament or hidden-list game's roster always prints without it. The appendix gives army and detachment rules, stratagems, and the abilities and weapon rules your units use.
 
 The **Edit**/**Read** switch in the header, a pencil and an eye on a phone, hides editing controls for reading at the table, and lists each unit's ranged and melee weapons separately. In **Read**, the pencil beside a unit's model count, or beside **Loadout** when it has wargear to choose, switches to **Edit** with that unit still open. Adding a unit while reading, from the picker or from a datasheet page, switches to **Edit** too. Each model fights with one melee weapon, so where a model holds more than one, the melee weapons are grouped by model and marked **Choose one**.
 

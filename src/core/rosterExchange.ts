@@ -20,15 +20,16 @@ import { changesWeaponRows, isCustomPick, removesAbilities } from './customUnits
 
 /**
  * Each roster is written at the lowest format that can hold it, so older apps refuse what they would drop: 2 a custom
- * points budget, 3 custom units, 4 custom weapon ranges or abilities, 5 Combat Patrols, 6 removed printed abilities; an app
- * may read 6 and not 5.
+ * points budget, 3 custom units, 4 custom weapon ranges or abilities, 5 Combat Patrols, 6 removed printed abilities, 7 units that start
+ * in reserves; an app may read 6 and not 5, while one that reads 7 reads them all.
  */
-const ROSTER_EXCHANGE_VERSIONS: ReadonlySet<number> = new Set([1, 2, 3, 4, 5, 6])
+const ROSTER_EXCHANGE_VERSIONS: ReadonlySet<number> = new Set([1, 2, 3, 4, 5, 6, 7])
 const ROSTER_EXCHANGE_BUDGET_VERSION = 2
 const ROSTER_EXCHANGE_CUSTOM_VERSION = 3
 const ROSTER_EXCHANGE_WEAPON_ROWS_VERSION = 4
 const ROSTER_EXCHANGE_PATROL_VERSION = 5
 const ROSTER_EXCHANGE_REMOVED_VERSION = 6
+const ROSTER_EXCHANGE_STARTS_VERSION = 7
 /** Longer codes are refused before decompression; QR codes hold far less. */
 export const ROSTER_EXCHANGE_MAX_CODE_LENGTH = 12_000
 /** Longer links make QR codes too dense for a phone camera to read from another screen. */
@@ -112,17 +113,19 @@ export async function encodeRosterExchange(roster: {
     picks: withoutUnitNotes(roster.startingPlanShown ? roster.picks : picksWithoutPlan(roster.picks)),
   })
   const compressed = await transform(new TextEncoder().encode(JSON.stringify(payload)), new CompressionStream('deflate-raw'))
-  const version = isPatrolList(payload)
-    ? ROSTER_EXCHANGE_PATROL_VERSION
-    : payload.picks.some(removesAbilities)
-      ? ROSTER_EXCHANGE_REMOVED_VERSION
-      : payload.picks.some(changesWeaponRows)
-        ? ROSTER_EXCHANGE_WEAPON_ROWS_VERSION
-        : payload.picks.some(isCustomPick)
-          ? ROSTER_EXCHANGE_CUSTOM_VERSION
-          : pointsBudget === null
-            ? 1
-            : ROSTER_EXCHANGE_BUDGET_VERSION
+  const version = payload.picks.some((pick) => pick.startsIn !== undefined)
+    ? ROSTER_EXCHANGE_STARTS_VERSION
+    : isPatrolList(payload)
+      ? ROSTER_EXCHANGE_PATROL_VERSION
+      : payload.picks.some(removesAbilities)
+        ? ROSTER_EXCHANGE_REMOVED_VERSION
+        : payload.picks.some(changesWeaponRows)
+          ? ROSTER_EXCHANGE_WEAPON_ROWS_VERSION
+          : payload.picks.some(isCustomPick)
+            ? ROSTER_EXCHANGE_CUSTOM_VERSION
+            : pointsBudget === null
+              ? 1
+              : ROSTER_EXCHANGE_BUDGET_VERSION
   return `${PREFIX}${version}.${toBase64Url(compressed)}`
 }
 
