@@ -172,7 +172,7 @@ function StartingPlan({ army, units, moves }: { army: Army; units: AttachedUnit<
             ? (transportLabel(army.units, start.transportKey) ?? 'a transport')
             : formationLabel(start.formation).toLocaleLowerCase()
         return (
-          <SetupNote key={unitKey}>
+          <SetupNote key={unitKey} className="ph-no-capture">
             {reserveUnitLabel(units, unit)} starts on the battlefield: your plan puts it in {place}, but {refusal.message}.
           </SetupNote>
         )

@@ -167,10 +167,12 @@ export function useRosterEdits({
     // Keyed by unit, so an effect that runs twice shows one toast.
     for (const { name: unit, place, pick } of going) {
       const lost = pick.embarkedIn === undefined ? `can no longer start in ${place}` : `no longer fits in ${place}`
-      toast(`${unit} ${lost}, so it starts on the battlefield.`, { id: `put-back-${pick.key}`, duration: 3000 })
+      toast(`${unit} ${lost}, so it starts on the battlefield.`, { id: `put-back-${pick.key}`, duration: 3000, className: 'ph-no-capture' })
     }
   }, [building, edit, going])
-  const starts = shownTags.current ? { tags: shownTags.current, scoutsFor: shownStarts.current?.scoutsFor } : null
+  const starts = shownTags.current
+    ? { tags: shownTags.current, scoutsFor: shownStarts.current?.scoutsFor, aboard: shownStarts.current?.aboard }
+    : null
   const editor = useRef(edit)
   const listed = useRef({ picks, pickUnits })
   /**

@@ -84,11 +84,11 @@ describe('where each unit may start', () => {
 describe('a planned unit’s card', () => {
   it('says where it starts, on each card of an attached unit, and nothing on a card that starts on the battlefield', () => {
     const tags = startTags(list([{ embarkedIn: 3 }, { attachedTo: 0 }, { startsIn: 'deep-strike' }, { nickname: 'Ironclad' }]))
-    const aboard = { label: 'Embarked in', name: 'Ironclad · Rhino' }
+    const aboard = { label: 'Embarked in', name: 'Ironclad · Rhino', planned: true }
     expect([...tags]).toEqual([
       [0, aboard],
       [1, aboard],
-      [2, { label: 'Deep strike' }],
+      [2, { label: 'Deep strike', planned: true }],
     ])
   })
 
@@ -105,6 +105,12 @@ describe('starts the list can no longer hold', () => {
   it('names the passenger that no longer fits, and the one an edit changed before another', () => {
     expect(startedList(list(OVERFULL)).dropped).toEqual([{ card: 2, name: 'Terminators', place: 'Rhino' }])
     expect(startedList(list(OVERFULL), undefined, [1]).dropped).toEqual([{ card: 0, name: 'Intercessors', place: 'Rhino' }])
+  })
+
+  it('counts aboard only the units a transport holds, by their host, whatever the plan still says', () => {
+    const cardOf = (at: number) => at + 100
+    expect([...startedList(list(OVERFULL), cardOf).aboard]).toEqual([[100, { transport: 103, name: 'Rhino' }]])
+    expect(startTags(list(OVERFULL), cardOf).get(102)).toMatchObject({ name: 'Rhino' })
   })
 
   it('names a unit that lost Deep Strike', () => {

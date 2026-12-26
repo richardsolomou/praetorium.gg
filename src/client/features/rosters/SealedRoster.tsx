@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import type { ComponentProps } from 'react'
-import { type EntryPlan, withEntryPlan } from '../../../core/startingPlan'
+import { toast } from 'sonner'
+import type { EntryPlan } from '../../../core/startingPlan'
 import { type openSealedEventRoster, setSealedStartingPlan } from '../../functions'
 import { sealedEventRosterQuery } from '../../queries'
 import { errorMessage } from '../../queryClient'
@@ -21,9 +22,10 @@ export function SealedRoster({
   const { queryKey } = sealedEventRosterQuery(address.token, address.eventToken, address.userId)
   const save = useMutation({
     mutationFn: (plan: EntryPlan) => setSealedStartingPlan({ data: { token: address.token, eventToken: address.eventToken, plan } }),
-    onSuccess: (_saved, plan) => queryClient.setQueryData<Sealed>(queryKey, (held) => held && withEntryPlan(held, plan)),
-    // Refused once they play on no longer, which the list then says by no longer offering the plan.
-    onError: () => queryClient.invalidateQueries({ queryKey }),
+    // Told over the page, as a plan that has closed takes its dialog away.
+    onError: (error) => toast(errorMessage(error)),
+    // Read again rather than patched, since the answer can land after another account signed in, which may not read the plan.
+    onSettled: () => queryClient.invalidateQueries({ queryKey }),
   })
   return (
     <BattleRosterSnapshot
@@ -36,7 +38,6 @@ export function SealedRoster({
               inBattle: roster.planning === 'in-battle',
               save: (plan) => save.mutate(plan),
               saving: save.isPending,
-              problem: save.error ? errorMessage(save.error) : null,
             }
           : undefined
       }

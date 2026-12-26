@@ -56,7 +56,7 @@ import { Problem } from '../../components/Problem'
 import { armyAvailability } from './armyAvailability'
 import { RosterPrintPack, type RosterPrintInput } from './RosterPrintPack'
 import { PlanReservesDialog } from './PlanReservesDialog'
-import { entryPlanOf, pickStart } from './builder/startModel'
+import { entryPlanOf, pickStart, type Ride } from './builder/startModel'
 import { PhaseSheetDialog } from './PhaseSheetDialog'
 import { PhaseSheetPrint } from './PhaseSheetPrint'
 import { RosterStatsDialog } from './RosterStatsDialog'
@@ -104,7 +104,6 @@ export type SealedPlan = {
   inBattle: boolean
   save: (plan: EntryPlan) => void
   saving: boolean
-  problem: string | null
 }
 
 type Props = {
@@ -824,11 +823,7 @@ function PointsListBuilder({
     unitNames: picks.map((_, at) => cards.find(({ index }) => index === at)?.name),
   }
   // A list with a unit in a transport waits for the builder's judgement of whether it fits.
-  const startsJudged = Boolean(starts?.scoutsFor) || !picks.some((pick) => pick.embarkedIn !== undefined)
-  const ridesIn = (key: number) => {
-    const tag = starts?.tags.get(key)
-    return picks.find((pick) => pick.key === key)?.embarkedIn === undefined ? undefined : tag?.name
-  }
+  const aboard = starts?.aboard ?? (picks.some((pick) => pick.embarkedIn !== undefined) ? null : new Map<number, Ride>())
   if (overview === 'phases-print')
     return (
       <PhaseSheetPrint
@@ -1348,7 +1343,6 @@ function PointsListBuilder({
             units={frozen.units}
             reserveLimit={sealedPlan.reserveLimit}
             busy={sealedPlan.saving}
-            problem={sealedPlan.problem}
             inBattle={sealedPlan.inBattle}
             onStart={(row, start) => {
               const { [row.unitKey]: _was, ...rest } = entryPlanOf(frozen.units)
@@ -1390,13 +1384,13 @@ function PointsListBuilder({
               points,
               units,
               cards,
-              embarks: startsJudged
-                ? annotated.map(({ embarkedIn }, at) => {
-                    const transport = ridesIn(picks[at]!.key)
-                    return transport !== undefined && embarkedIn !== undefined ? { transport: embarkedIn, name: transport } : undefined
-                  })
-                : null,
-              drops: startsJudged ? rosterDrops(picks, (key) => ridesIn(key) !== undefined) : null,
+              embarks:
+                aboard &&
+                picks.map(({ key }) => {
+                  const ride = aboard.get(key)
+                  return ride && { transport: picks.findIndex((pick) => pick.key === ride.transport), name: ride.name }
+                }),
+              drops: aboard && rosterDrops(picks, (key) => aboard.has(key)),
             }}
             onTestTargets={() => {
               setOverview(null)

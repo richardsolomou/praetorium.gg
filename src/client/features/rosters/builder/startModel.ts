@@ -13,8 +13,11 @@ import { inertUnits, type PlannedStart } from '../../../../core/startingPlan'
 import { shelvesOf } from '../../../unitGroups'
 import type { KeyedPick } from '../rosterPicks'
 
-/** What a planned unit's card shows; a unit starting on the battlefield shows nothing. */
-export type StartTag = { label: string; name?: string }
+/** What a planned unit's card shows; a unit starting on the battlefield shows nothing. `planned` tells a plan from where a battle has it. */
+export type StartTag = { label: string; name?: string; planned?: true }
+
+/** The transport a unit starts in, by its card. */
+export type Ride = { transport: number; name: string }
 
 export const startTagText = ({ label, name }: StartTag) => (name === undefined ? label : `${label} ${name}`)
 
@@ -53,7 +56,7 @@ export function startTags(submitted: readonly SubmittedUnit[], cardOf: CardOf = 
   const tags = new Map<number, StartTag>()
   for (const { host, joined } of attachedUnitList(fielded)) {
     const tag = tagOf(fielded, host.plannedStart ?? { formation: host.formation, transportKey: host.embarkedIn })
-    if (tag) for (const unit of [host, ...joined]) tags.set(card(unit), tag)
+    if (tag) for (const unit of [host, ...joined]) tags.set(card(unit), host.plannedStart ? { ...tag, planned: true } : tag)
   }
   return tags
 }
@@ -72,6 +75,13 @@ export function startedList(submitted: readonly SubmittedUnit[], cardOf: CardOf 
   )
   const folded = attachedUnitList(units)
   return {
+    /** The units that do start in a transport, unlike `startTags`, which keep a plan its transport can't hold. */
+    aboard: new Map(
+      folded.flatMap(({ host }): [number, Ride][] => {
+        const transport = units.find((unit) => unit.key === host.embarkedIn)
+        return transport ? [[card(host), { transport: card(transport), name: named(units, transport) }]] : []
+      }),
+    ),
     /** By a transport's card, the units it starts with whose Scouts move it makes, as a Dedicated Transport carrying only them does. */
     scoutsFor: new Map(
       units.flatMap((transport): [number, string[]][] => {

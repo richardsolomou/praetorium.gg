@@ -4,7 +4,6 @@ import { Switch } from '@/components/ui/switch'
 import type { SubmittedUnit } from '../../../core/battle'
 import type { PlannedStart } from '../../../core/startingPlan'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
-import { Problem } from '../../components/Problem'
 import { asSentence } from '../../text'
 import { type StartRow, startRows } from './builder/startModel'
 
@@ -16,7 +15,6 @@ type Props = {
   reserveLimit?: number
   /** Nothing can change while an edit is being priced, as the choices describe the list before it. */
   busy: boolean
-  problem?: string | null
   /** A battle with this sealed list is under way. */
   inBattle?: boolean
   onStart: (row: StartRow, start: PlannedStart | null) => void
@@ -26,7 +24,7 @@ type Props = {
 }
 
 /** Where every unit of a list starts the battle, planned before it is declared at the table. */
-export function PlanReservesDialog({ units, cardOf, reserveLimit, busy, problem, inBattle = false, onStart, shown, onClose }: Props) {
+export function PlanReservesDialog({ units, cardOf, reserveLimit, busy, inBattle = false, onStart, shown, onClose }: Props) {
   const { rows, reservePoints } = useMemo(() => startRows(units, reserveLimit, cardOf), [cardOf, reserveLimit, units])
   const switchId = useId()
   const over = reserveLimit !== undefined && reservePoints > reserveLimit
@@ -43,12 +41,11 @@ export function PlanReservesDialog({ units, cardOf, reserveLimit, busy, problem,
         </DialogHeader>
         <DialogBody>
           {inBattle ? <p className="mb-3 text-sm text-dim">Battles already started keep the plan they started with.</p> : null}
-          <ul className="border-t border-edge">
+          <ul className="ph-no-capture border-t border-edge">
             {rows.map((row) => (
               <StartSelect key={row.unitKey} row={row} busy={busy} onStart={onStart} />
             ))}
           </ul>
-          {problem ? <Problem>{problem}</Problem> : null}
           {shown ? (
             <label htmlFor={switchId} className="mt-3 flex items-start gap-3">
               <span className="min-w-0 flex-1">
@@ -89,7 +86,7 @@ function StartSelect({ row, busy, onStart }: { row: StartRow; busy: boolean; onS
         <SelectTrigger aria-label={`Where ${row.name} starts`} className="w-full min-w-0 sm:w-52">
           <SelectValue />
         </SelectTrigger>
-        <SelectContent>
+        <SelectContent className="ph-no-capture">
           {row.choices.map(({ value, label, reason }, at) => (
             <SelectItem
               key={value}

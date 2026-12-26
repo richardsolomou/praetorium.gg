@@ -382,10 +382,14 @@ function JoinedRow({ row, editable }: { row: Joined; editable: boolean }) {
   )
 }
 
-/** Where a planned unit starts; Plan reserves changes it. */
+/** Where a planned unit starts; Plan reserves changes it. A page can be handed over printed, so it leaves a plan out. */
 export function StartRow({ start }: { start: StartTag }) {
   return (
-    <div className={`${ROW} pointer-events-none relative z-10 flex-wrap gap-x-2`} data-unit-start>
+    <div
+      className={`${ROW} ph-no-capture pointer-events-none relative z-10 flex-wrap gap-x-2`}
+      data-unit-start
+      data-print-hide={start.planned ? '' : undefined}
+    >
       <span className={`${TAG} shrink-0`}>{start.label}</span>
       {start.name ? <span className="min-w-24 flex-1 text-xs break-words text-dim">{start.name}</span> : null}
     </div>

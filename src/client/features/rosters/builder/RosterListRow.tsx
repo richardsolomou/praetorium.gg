@@ -63,7 +63,12 @@ export function RosterListRow({
             <Member member={member} selected={member.index === selected} onSelect={named} />
           </Fragment>
         ))}
-        {start ? <span className="text-xs text-dim"> · {start.name ? `in ${start.name}` : start.label.toLocaleLowerCase()}</span> : null}
+        {start ? (
+          <span className="ph-no-capture text-xs text-dim" data-print-hide={start.planned ? '' : undefined}>
+            {' '}
+            · {start.name ? `in ${start.name}` : start.label.toLocaleLowerCase()}
+          </span>
+        ) : null}
       </span>
       <span className="readout pointer-events-none relative mt-0.5 shrink-0 self-start text-xs text-dim">{points}</span>
       {/*
