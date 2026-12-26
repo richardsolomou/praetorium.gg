@@ -248,6 +248,8 @@ export async function chooseRosterDisplay(page: Page, name: string) {
   const choice = page.getByRole('menuitemcheckbox', { name, exact: true })
   await retryUntilVisible(choice, () => page.getByRole('button', { name: 'Display', exact: true }).click())
   await choice.click()
+  // A second choice would find its item in the menu still closing, and not open it again.
+  await expect(choice).toBeHidden()
 }
 
 /** What the open roster adds up to, above its units. */

@@ -8,6 +8,7 @@ import {
   takeWargear,
   addUnit,
   chooseRosterAction,
+  chooseRosterDisplay,
   createRoster,
   planStart,
   practiceBattle,
@@ -240,4 +241,21 @@ test('a saved mixed-equipment pack agrees with export and the fielded army', asy
   await expect(recorded).toContainText('Plague spewer')
   await expect(page.locator('[data-stat="points"]')).toHaveText(points)
   await screenshot(recorded, 'recorded-mixed-equipment.png')
+})
+
+test('a fielded army shown as a list prints both names of an attached unit and no controls', async ({ page }) => {
+  await signUp(page, uniqueName('Print attached names'))
+  const name = await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Attached list' })
+  for (const unit of ['Immortals', 'Technomancer']) await addUnit(page, unit)
+  await waitForRosterSave(page, () => attach(page, 'Technomancer', 'Immortals'))
+  const rosterId = lastPathSegment(page.url())
+  const battleUrl = await practiceBattle(page, name)
+  await page.goto(`/rosters/${rosterId}?battle=${lastPathSegment(battleUrl)}`)
+  await chooseRosterDisplay(page, 'Show as list')
+  const row = page.locator('[data-roster-row="Immortals"]')
+  await expect(row).toBeVisible()
+  await page.emulateMedia({ media: 'print' })
+  await expect(row.getByText('Immortals')).toBeVisible()
+  await expect(row.getByText('Technomancer')).toBeVisible()
+  await expect(row.getByRole('button', { name: 'Unit actions for Immortals', exact: true })).toBeHidden()
 })
