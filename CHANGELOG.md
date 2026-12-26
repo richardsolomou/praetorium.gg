@@ -1,5 +1,15 @@
 # praetorium
 
+## 0.376.0 (2026-12-26)
+
+### Minor Changes
+
+- 910d1a4: [rosters] A roster's setup stays on one line on phones and no longer jumps between **Edit** and **Read**, with its unit counts, **Variants** and **Display** options just above the units.
+
+### Patch Changes
+
+- 910d1a4: [rosters] The roster menu is shorter: open **Share…** to lend a roster to a friend, and open **Variants** to add another variant.
+
 ## 0.375.3 (2026-12-26)
 
 ### Patch Changes
