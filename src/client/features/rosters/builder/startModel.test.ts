@@ -114,6 +114,12 @@ describe('the embarks a card offers', () => {
     expect([embarks.has(4), embarks.get(3)?.canBoard]).toEqual([false, []])
   })
 
+  it('names each unit and transport by its card, which keeps its key when an earlier unit is deleted', () => {
+    const embarks = embarkCards(list(), undefined, (at) => at + 100)
+    expect([...embarks.keys()].toSorted((left, right) => left - right)).toEqual([100, 101, 102, 103])
+    expect(embarks.get(100)?.canBoard).toMatchObject([{ passenger: 100, transport: 103 }])
+  })
+
   it('embarks an attached unit as one by its bodyguard, and refuses whom it leaves no room for', () => {
     const embarks = cards(LED_SQUAD_ABOARD)
     expect(embarks.get(3)?.carries).toEqual(['Intercessors with Captain'])

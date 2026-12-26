@@ -1136,6 +1136,7 @@ function PointsListBuilder({
                 onRemoveCustom={removeCustom}
                 onAttach={attach}
                 onStartIn={startIn}
+                startsPending={startsPending}
                 onChooseUnit={openPicker}
                 onReselect={pricePending ? undefined : edit.reselect}
                 canReselect={edit.canReselect}

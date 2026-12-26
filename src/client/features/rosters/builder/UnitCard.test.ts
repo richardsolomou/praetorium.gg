@@ -45,6 +45,12 @@ it('offers a transport more units only while one still fits', () => {
   expect(card({ canCarry: [FULL] })).not.toContain('Embark unit')
 })
 
+it('draws every embark while an edit is priced, with none to press', () => {
+  const ways = { start: { label: 'Embarked in', name: 'Rhino' }, onDisembark: () => undefined, canBoard: [RHINO], canCarry: [RHINO] }
+  const disabled = (embarkBusy: boolean) => card({ ...ways, embarkBusy }).match(/<button[^>]* disabled=""/g)?.length ?? 0
+  expect([disabled(true), disabled(false)]).toEqual([3, 0])
+})
+
 it('keeps every embark off a card that can’t be edited', () => {
   const embarks = { carries: ['Intercessor Squad'], canBoard: [RHINO], canCarry: [RHINO], onDisembark: () => undefined }
   expect(card({ ...embarks, editable: false })).toBe(card({ editable: false }))

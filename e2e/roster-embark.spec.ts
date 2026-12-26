@@ -228,3 +228,42 @@ test('an attached unit is joined and embarked from its outline, where a full tra
   await expect(bar).not.toContainText('Embarked in')
   await expect(rhino.locator('[data-unit-carries]')).toHaveText(['CarriesHellblaster Squad'])
 })
+
+test('embarks wait while a squad’s new size is priced, and unbroken custom names wrap inside their cards', async ({ page }) => {
+  await signUp(page, uniqueName('Resized passengers'))
+  await seededRoster(page, { faction: 'Space Marines', detachment: 'Gladius Task Force', name: 'Resized Marines' })
+  for (const name of [SQUAD, 'Hellblaster Squad', 'Rhino']) await addUnit(page, name)
+  const { squad, rhino } = await cards(page)
+  await waitForRosterSave(page, () => squad.getByRole('button', { name: `Embark in Rhino: ${SQUAD}`, exact: true }).click())
+  const offer = page.getByRole('button', { name: 'Embark in Rhino: Hellblaster Squad', exact: true })
+  await expect(offer).toBeEnabled()
+
+  await page.locator('[data-unit="Hellblaster Squad"]').getByRole('button', { name: 'Hellblaster Squad', exact: true }).click()
+  const { promise: pricingHeld, resolve: releasePricing } = Promise.withResolvers<void>()
+  await page.route('**/_serverFn/**', async (route) => {
+    if (route.request().method() === 'POST') await pricingHeld
+    await route.continue()
+  })
+  await page.getByRole('button', { name: 'More models in Hellblaster Squad' }).click()
+  // It would board by the size the squad had before.
+  await expect(offer).toBeDisabled()
+  await expect(squad.getByRole('button', { name: 'Remove', exact: true })).toBeDisabled()
+  releasePricing()
+  await expect(offer).toBeEnabled()
+  await expect(page.locator('[data-roster-builder]')).toHaveAttribute('data-saving', 'false')
+  await page.unroute('**/_serverFn/**')
+
+  for (const [card, name] of [
+    [squad, SQUAD],
+    [rhino, 'Rhino'],
+  ] as const) {
+    await card.getByRole('button', { name, exact: true }).click()
+    await annotateUnit(page, 'Custom name', 'W'.repeat(40))
+  }
+  await page.setViewportSize(PHONE)
+  await cards(page)
+  await expect(rhino.locator('[data-unit-carries]')).toBeVisible()
+  await expectNoHorizontalOverflow(squad)
+  await expectNoHorizontalOverflow(rhino)
+  await shot(rhino, 'roster-embark-long-name.png')
+})

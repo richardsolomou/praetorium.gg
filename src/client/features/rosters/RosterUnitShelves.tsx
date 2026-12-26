@@ -193,6 +193,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
   onRemoveCustom,
   onAttach,
   onStartIn,
+  startsPending,
   onChooseUnit,
   onReselect,
   canReselect,
@@ -231,6 +232,8 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
   onRemoveCustom?: (index: number) => void
   onAttach: (index: number, direction: AttachDirection, choice: AttachChoice) => void
   onStartIn: ComponentProps<typeof BuilderUnitCard>['onStartIn']
+  /** The embarks offered describe the list before an edit still being priced. */
+  startsPending: boolean
   onChooseUnit: () => void
   /** Fields a unit kept as last built afresh by VS Data, to reselect its options; absent where it can't be. */
   onReselect?: (index: number) => void
@@ -376,6 +379,10 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
           canHost={cardRelationships?.canHost ?? NO_CHOICES}
           start={cardRelationships?.start}
           embark={cardRelationships?.embark ?? NO_EMBARK}
+          // Only for a card with something to press, so the rest don't redraw as each edit is priced.
+          embarkBusy={
+            startsPending && (cardRelationships?.start?.passenger !== undefined || (cardRelationships?.embark ?? NO_EMBARK) !== NO_EMBARK)
+          }
           inAttachedUnit={inUnit}
           alliedFaction={
             picks[index]?.catalogueId === catalogueId ? undefined : factions?.find((entry) => entry.id === picks[index]?.catalogueId)
@@ -434,6 +441,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
                             name={host.name}
                             start={startOf(host.index)}
                             embark={relationships.get(picks[host.index]?.key ?? -1)?.embark}
+                            embarkBusy={startsPending}
                             canHost={relationships.get(picks[host.index]?.key ?? -1)?.canHost ?? NO_CHOICES}
                             editable={building}
                             onAttach={onAttach}

@@ -38,6 +38,7 @@ type BuilderUnitCardProps = {
   canHost: AttachChoice[]
   start?: StartTag
   embark: EmbarkCard
+  embarkBusy: boolean
   inAttachedUnit: boolean
   alliedFaction: ComponentProps<typeof UnitCard>['alliedFaction']
   selected: boolean
@@ -112,6 +113,7 @@ export const BuilderUnitCard = memo(function BuilderUnitCard({
   canHost,
   start,
   embark,
+  embarkBusy,
   inAttachedUnit,
   alliedFaction,
   selected,
@@ -148,6 +150,7 @@ export const BuilderUnitCard = memo(function BuilderUnitCard({
       canCarry={embark.canCarry}
       onEmbark={(choice) => onStartIn(choice.passenger, { embarkedIn: choice.transport })}
       onDisembark={inAttachedUnit ? undefined : disembark(start, menu.editable, onStartIn)}
+      embarkBusy={embarkBusy}
       alertCount={alertCount}
     />
   )
@@ -159,6 +162,7 @@ export function AttachedUnitActions({
   name,
   start,
   embark = NO_EMBARK,
+  embarkBusy,
   canHost,
   editable,
   onAttach,
@@ -168,6 +172,7 @@ export function AttachedUnitActions({
   name: string
   start?: StartTag
   embark?: EmbarkCard
+  embarkBusy?: boolean
   canHost: AttachChoice[]
   editable: boolean
   onAttach?: (index: number, direction: AttachDirection, choice: AttachChoice) => void
@@ -178,11 +183,12 @@ export function AttachedUnitActions({
       {editable && canHost.length ? (
         <AttachMenu label="Attach unit" unit={name} choices={canHost} onChoose={(choice) => onAttach?.(host, 'host', choice)} />
       ) : null}
-      {start ? <StartRow start={start} onRemove={disembark(start, editable, onStartIn)} /> : null}
+      {start ? <StartRow start={start} onRemove={disembark(start, editable, onStartIn)} busy={embarkBusy} /> : null}
       {editable ? (
         <BoardAction
           unit={name}
           choices={embark.canBoard}
+          busy={embarkBusy}
           onEmbark={(choice) => onStartIn?.(choice.passenger, { embarkedIn: choice.transport })}
         />
       ) : null}
