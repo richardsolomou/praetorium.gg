@@ -1107,3 +1107,153 @@ it('names the attached rules whose defences a unit already counts, from the rule
   const elsewhere = ruleFixture('', { id: 'elsewhere', source: 'Captain', scope: 'attached', appliedDefences: ['toughness'] })
   expect(combatRuleSelections([ward, own, plain, elsewhere], {}).appliedDefenceSources([ward, own, plain])).toEqual(['Leader'])
 })
+
+describe('the weapons as the active rules leave them', () => {
+  const sheet = weapons()
+  const rule = (name: string, ...effects: CombatRuleEffect[]): ActiveCombatRule => ({ name, effects })
+  type Pass = { target?: string[]; scoped?: boolean; from?: Datasheet }
+  /** The ranged weapon after the attacker's rules, the first of the two passes `combatScenario` makes. */
+  const ruled = (rules: ActiveCombatRule[], { target = [], scoped = false, from = sheet }: Pass = {}) =>
+    combatRuleWeapons(from, carried(from, 'ranged'), rules, 'attacker', 'ranged', target, scoped)[0]!
+  const vehicles = { targetKeywords: ['VEHICLE'] }
+
+  it('adds every improvement to AP on a Critical Wound and nothing else to it', () => {
+    const critical = { ...rangedAttack, condition: 'critical-wound' as const }
+    const active = [
+      rule('Rending', { ...critical, characteristic: { kind: 'armour-penetration', add: -1 } }),
+      rule('Focus', { ...critical, characteristic: { kind: 'armour-penetration', add: -1 } }),
+      rule('Brutal', { ...critical, characteristic: { kind: 'damage', add: 1 } }),
+      rule('Piercing', { ...rangedAttack, characteristic: { kind: 'armour-penetration', add: -2 } }),
+    ]
+    expect(ruled(active).criticalAp).toBe(-2)
+  })
+
+  it.each([
+    ['stronger', 'strongerWoundModifier'],
+    ['not-stronger', 'notStrongerWoundModifier'],
+    ['double-strength', 'doubleStrengthWoundModifier'],
+  ] as const)('keeps a %s Wound modifier apart from the plain one and sums both sides of it', (condition, field) => {
+    const both = { phases: ['ranged' as const], condition }
+    const attacked = ruled([rule('Might', { ...both, role: 'attacker', options: { woundModifier: 1 } })], { scoped: true })
+    expect([attacked[field], attacked.woundModifier]).toEqual([1, undefined])
+    const defended = combatRuleWeapons(
+      sheet,
+      [{ weapon: attacked, count: 1, profile: sheet.profiles[0]! }],
+      [rule('Bulk', { ...both, role: 'defender', options: { woundModifier: -1 } })],
+      'defender',
+      'ranged',
+      ['Infantry'],
+    )[0]!
+    expect(defended[field]).toBe(0)
+  })
+
+  it.each([false, true])('keeps the lowest Critical Hit and Critical Wound of several rules (reversed: %s)', (reverse) => {
+    const active = [
+      rule('Keen', { ...rangedAttack, criticalHit: 5, criticalWound: 4 }),
+      rule('Keener', { ...rangedAttack, criticalHit: 4, criticalWound: 5 }),
+    ]
+    if (reverse) active.reverse()
+    expect(ruled(active)).toMatchObject({ criticalHit: 4, criticalWound: 4 })
+  })
+
+  it('puts a Critical that needs a successful roll in its own field', () => {
+    const active = [
+      rule('Precise', { ...rangedAttack, criticalHit: 5, criticalHitRequiresSuccess: true }),
+      rule('Deadly', { ...rangedAttack, criticalWound: 4, criticalWoundRequiresSuccess: true }),
+    ]
+    const weapon = ruled(active)
+    expect([weapon.criticalHit, weapon.successfulCriticalHit, weapon.criticalWound, weapon.successfulCriticalWound]).toEqual([
+      undefined,
+      5,
+      6,
+      4,
+    ])
+  })
+
+  it.each([false, true])('keeps the better re-roll whichever rule comes first (reversed: %s)', (reverse) => {
+    const active = [
+      rule('Full', { ...rangedAttack, ...vehicles, damageReroll: 'any', options: { hitReroll: 'failed', woundReroll: 'failed' } }),
+      rule('Ones', { ...rangedAttack, ...vehicles, damageReroll: 'ones', options: { hitReroll: 'ones', woundReroll: 'ones' } }),
+    ]
+    if (reverse) active.reverse()
+    expect(ruled(active, { target: ['Vehicle'] })).toMatchObject({ hitReroll: 'failed', woundReroll: 'failed', damageReroll: 'any' })
+  })
+
+  it('sums the modifiers but counts only the bonuses as positive', () => {
+    const active = [
+      rule('Guided', { ...rangedAttack, ...vehicles, options: { hitModifier: 1, woundModifier: 1 } }),
+      rule('Hindered', { ...rangedAttack, ...vehicles, options: { hitModifier: -1, woundModifier: -1 } }),
+    ]
+    expect(ruled(active, { target: ['Vehicle'] })).toMatchObject({
+      hitModifier: 0,
+      woundModifier: 0,
+      positiveHitModifier: 1,
+      positiveWoundModifier: 1,
+    })
+  })
+
+  it.each<[string, Partial<CombatRuleEffect>, boolean, number | undefined]>([
+    ['leaves an unscoped bonus to the whole attack', {}, false, undefined],
+    ["puts an unscoped bonus on an attached member's own weapons", {}, true, 1],
+    ['puts a bonus for a named weapon on it', { weapon: 'Rifle' }, false, 1],
+    ['puts a bonus against all but some targets on the weapon', { excludedTargetKeywords: ['MONSTER'] }, false, 1],
+  ])('%s', (_, scope, scoped, modifier) => {
+    // The unit's own penalty to attacks against it never reaches its own attacks.
+    const active = [
+      rule('Aim', { ...rangedAttack, ...scope, options: { hitModifier: 1 } }),
+      rule('Shroud', { ...rangedDefence, ...scope, options: { hitModifier: -1 } }),
+    ]
+    expect(ruled(active, { scoped, target: ['Infantry'] }).hitModifier).toBe(modifier)
+  })
+
+  it('carries the rolls a rule makes unmodified or always critical', () => {
+    const active = [
+      rule('Unerring', { ...rangedAttack, ignoreHitModifiers: true, ignoreWoundModifiers: true, ignoreSkillModifiers: true }),
+      rule('Marked', { ...rangedAttack, allHitsCritical: true }),
+    ]
+    expect(ruled(active)).toMatchObject({
+      ignoreHitModifiers: true,
+      ignoreWoundModifiers: true,
+      ignoreSkillModifiers: true,
+      allHitsCritical: true,
+    })
+  })
+
+  describe('an effect for weapons without an ability', () => {
+    const lethal = { ...rangedAttack, keyword: 'Lethal Hits' }
+    const unlethal = { ...rangedAttack, lacksWeaponKeyword: 'Lethal Hits', options: { hitReroll: 'ones' as const } }
+    const printed = (keywords: string) => {
+      const own = weapons()
+      characteristic(own, 'Keywords').value = keywords
+      return own
+    }
+    it.each<[string, ActiveCombatRule[], Datasheet]>([
+      ['the weapon prints it', [rule('Steady', unlethal)], printed('Lethal Hits')],
+      ['another rule gives it', [rule('Steady', unlethal), rule('Lethal', lethal)], sheet],
+    ])('is left off when %s', (_, active, from) => expect(ruled(active, { from }).hitReroll).toBeUndefined())
+    it.each<[string, ActiveCombatRule[], Datasheet, string[]]>([
+      ['the same rule gives it', [rule('Steady', unlethal, lethal)], sheet, []],
+      [
+        'another rule gives another ability',
+        [rule('Steady', unlethal), rule('Burst', { ...lethal, keyword: 'Sustained Hits 1' })],
+        sheet,
+        [],
+      ],
+      ['the weapon has it against other targets only', [rule('Steady', unlethal)], printed('Lethal Hits: non-Vehicle'), ['Vehicle']],
+      ['another rule gives it in melee only', [rule('Steady', unlethal), rule('Lethal', { ...lethal, phases: ['melee'] })], sheet, []],
+      ['another rule gives it on a condition', [rule('Steady', unlethal), rule('Lethal', { ...lethal, condition: 'stronger' })], sheet, []],
+      [
+        'another rule gives it to weapons with another ability',
+        [rule('Steady', unlethal), rule('Lethal', { ...lethal, requiresWeaponKeyword: 'Assault' })],
+        sheet,
+        [],
+      ],
+      [
+        'another rule gives it to weapons without another ability',
+        [rule('Steady', unlethal), rule('Lethal', { ...lethal, lacksWeaponKeyword: 'Torrent' })],
+        sheet,
+        [],
+      ],
+    ])('still applies when %s', (_, active, from, target) => expect(ruled(active, { from, target }).hitReroll).toBe('ones'))
+  })
+})
