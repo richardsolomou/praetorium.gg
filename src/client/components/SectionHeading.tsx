@@ -3,6 +3,7 @@ import { cn } from '@/lib/utils'
 
 /** `detail` replaces the count readout at the right. */
 export function SectionHeading({
+  icon,
   title,
   count,
   detail,
@@ -10,6 +11,7 @@ export function SectionHeading({
   id,
   className,
 }: {
+  icon?: ReactNode
   title: string
   count?: number
   detail?: ReactNode
@@ -21,6 +23,7 @@ export function SectionHeading({
   if (!action)
     return (
       <h2 id={id} className={cn('rubric mb-3 flex min-h-8 items-center gap-3 text-bone', className)}>
+        {icon}
         <span>{title}</span>
         {tally}
         {detail ? <span className="ml-auto">{detail}</span> : null}
@@ -29,6 +32,7 @@ export function SectionHeading({
   return (
     <div className={cn('mb-3 flex min-h-8 flex-wrap items-center justify-between gap-3', className)}>
       <h2 id={id} className="rubric flex items-center gap-3 text-bone">
+        {icon}
         <span>{title}</span>
         {tally}
         {detail}

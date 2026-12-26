@@ -54,7 +54,7 @@ A Support unit must be attached before the list is legal. To separate them, pres
 Plan which units start in a transport, in deep strike or in strategic reserves.
 
 1. In the roster's **⋮** menu, choose **Plan reserves**.
-2. Pick a start beside each unit. The rest start on the battlefield.
+2. Press **Move** beside a unit and pick where it starts. The rest start on the battlefield.
 
 You can also embark a unit from its card.
 

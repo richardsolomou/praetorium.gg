@@ -1,11 +1,18 @@
-import { useId, useMemo } from 'react'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { ArrowDownToLine, ChevronDown, Clock, MapPin, TriangleAlert, Truck } from 'lucide-react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Switch } from '@/components/ui/switch'
-import type { SubmittedUnit } from '../../../core/battle'
+import type { SubmittedUnit, UnitFormation } from '../../../core/battle'
 import type { PlannedStart } from '../../../core/startingPlan'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
+import { FillBar } from '../../components/FillBar'
+import { DropdownMenuRadioItem } from '../../components/Menu'
+import { SectionHeading } from '../../components/SectionHeading'
 import { asSentence } from '../../text'
-import { type StartRow, startRows } from './builder/startModel'
+import { PointsChip } from './builder/PointsChip'
+import { type StartGroup, type StartRow, startRows } from './builder/startModel'
+import { ModelCount } from './builder/UnitCard'
 
 type Props = {
   units: readonly SubmittedUnit[]
@@ -23,11 +30,20 @@ type Props = {
   onClose: () => void
 }
 
+type Choice = StartRow['choices'][number]
+
+const ICONS: Record<UnitFormation, typeof Truck> = {
+  embarked: Truck,
+  'deep-strike': ArrowDownToLine,
+  'strategic-reserves': Clock,
+  battlefield: MapPin,
+}
+
 /** Where every unit of a list starts the battle, planned before it is declared at the table. */
 export function PlanReservesDialog({ units, cardOf, reserveLimit, busy, inBattle = false, onStart, shown, onClose }: Props) {
-  const { rows, reservePoints } = useMemo(() => startRows(units, reserveLimit, cardOf), [cardOf, reserveLimit, units])
+  const { rows, groups, reservePoints } = useMemo(() => startRows(units, reserveLimit, cardOf), [cardOf, reserveLimit, units])
   const switchId = useId()
-  const over = reserveLimit !== undefined && reservePoints > reserveLimit
+  const { list, moved, follow } = useMovedRow(rows, busy)
   return (
     <Dialog open onOpenChange={(open) => (open ? null : onClose())}>
       <DialogContent>
@@ -40,14 +56,23 @@ export function PlanReservesDialog({ units, cardOf, reserveLimit, busy, inBattle
           </DialogDescription>
         </DialogHeader>
         <DialogBody>
-          {inBattle ? <p className="mb-3 text-sm text-dim">Battles already started keep the plan they started with.</p> : null}
-          <ul className="ph-no-capture border-t border-edge">
-            {rows.map((row) => (
-              <StartSelect key={row.unitKey} row={row} busy={busy} onStart={onStart} />
+          {inBattle ? <p className="text-sm text-dim">Battles already started keep the plan they started with.</p> : null}
+          <div ref={list} className="ph-no-capture space-y-3">
+            {groups.map((group) => (
+              <StartSection
+                key={group.value}
+                group={group}
+                busy={busy}
+                onMove={(row, choice) => {
+                  follow(row, choice)
+                  onStart(row, choice.start)
+                }}
+              />
             ))}
-          </ul>
+            <output className="sr-only">{moved}</output>
+          </div>
           {shown ? (
-            <label htmlFor={switchId} className="mt-3 flex items-start gap-3">
+            <label htmlFor={switchId} className="flex items-start gap-3">
               <span className="min-w-0 flex-1">
                 <span className="block text-sm font-semibold">Show to others</span>
                 <span className="block text-xs text-dim">Anyone who can open this roster sees the plan, including opponents.</span>
@@ -56,56 +81,157 @@ export function PlanReservesDialog({ units, cardOf, reserveLimit, busy, inBattle
             </label>
           ) : null}
         </DialogBody>
-        <DialogFooter className="flex-row items-baseline justify-between text-sm sm:justify-between">
-          <span className="text-dim">Reserve points</span>
-          <span className={over ? 'readout text-discarded' : 'readout text-dim'} data-reserve-points>
-            <b className={over ? 'text-discarded' : 'text-bone'}>{reservePoints}</b>
-            {reserveLimit === undefined ? '' : ` / ${reserveLimit}`}
-            {over ? ' · over the limit' : ''}
-          </span>
-        </DialogFooter>
+        <ReservePoints points={reservePoints} limit={reserveLimit} />
       </DialogContent>
     </Dialog>
   )
 }
 
-function StartSelect({ row, busy, onStart }: { row: StartRow; busy: boolean; onStart: Props['onStart'] }) {
+/**
+ * A moved row is drawn anew under its next heading, and a sealed list's only once its save is answered, so the keyboard's place and the
+ * scroll follow it there, and `moved` says where it went.
+ */
+function useMovedRow(rows: readonly StartRow[], busy: boolean) {
+  const list = useRef<HTMLDivElement>(null)
+  const following = useRef<{ unitKey: string; choice: Choice }>(null)
+  const [moved, setMoved] = useState('')
+  useEffect(() => {
+    if (busy || !following.current) return
+    const { unitKey, choice } = following.current
+    following.current = null
+    const row = rows.find((candidate) => candidate.unitKey === unitKey)
+    if (row?.value === choice.value) setMoved(`${row.name}: ${choice.label}`)
+    const item = [...(list.current?.querySelectorAll<HTMLElement>('[data-start-key]') ?? [])].find(
+      (candidate) => candidate.dataset.startKey === unitKey,
+    )
+    item?.scrollIntoView({ block: 'nearest' })
+    // Whatever the player has reached for since keeps the focus; only what lost it with the old row gives it back.
+    if ((document.activeElement as HTMLElement | null)?.closest('button, [role="switch"]')) return
+    item?.querySelector<HTMLElement>('[data-start-move]')?.focus({ preventScroll: true })
+  }, [busy, rows])
+  return {
+    list,
+    moved,
+    follow: (row: StartRow, choice: Choice) => {
+      following.current = { unitKey: row.unitKey, choice }
+    },
+  }
+}
+
+type OnMove = (row: StartRow, choice: Choice) => void
+
+function StartSection({ group, busy, onMove }: { group: StartGroup; busy: boolean; onMove: OnMove }) {
+  const { formation, label, load, points, rows } = group
+  const Icon = ICONS[formation]
+  const reserved = formation === 'deep-strike' || formation === 'strategic-reserves'
+  return (
+    <section aria-label={label} data-start-group={formation}>
+      <SectionHeading
+        icon={<Icon className="size-4 shrink-0 text-dim" aria-hidden />}
+        title={label}
+        count={rows.length}
+        className="phone-bleed mb-0 gap-y-0 border-b border-parchment/60 bleed-px-0 pb-1 wrap-anywhere"
+        action={
+          reserved ? (
+            <span className="readout text-sm text-dim">{points} pts</span>
+          ) : load ? (
+            <span className="readout flex items-center gap-2 text-sm text-dim">
+              {load.label}
+              <FillBar value={load.used} of={load.capacity} className="h-1 w-16 shrink-0 rounded-full" />
+            </span>
+          ) : undefined
+        }
+      />
+      <ul className="phone-bleed divide-y divide-edge border-b border-edge">
+        {rows.map((row) => (
+          <StartItem key={row.unitKey} row={row} busy={busy} onMove={onMove} />
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+function StartItem({ row, busy, onMove }: { row: StartRow; busy: boolean; onMove: OnMove }) {
+  return (
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 bleed-px-0 py-2" data-start-unit={row.name} data-start-key={row.unitKey}>
+      <span className="min-w-0 flex-1 basis-40 wrap-anywhere">
+        <span className="block text-[1.0625rem] leading-snug font-semibold text-bone">
+          {row.unit}
+          <ModelCount models={row.models} />
+        </span>
+        {row.joined ? <span className="block text-xs text-dim">{row.joined}</span> : null}
+      </span>
+      <span className="ml-auto flex shrink-0 items-center gap-3">
+        <PointsChip points={row.points} />
+        <MoveMenu row={row} busy={busy} onMove={onMove} />
+      </span>
+    </li>
+  )
+}
+
+function MoveMenu({ row, busy, onMove }: { row: StartRow; busy: boolean; onMove: OnMove }) {
   const id = useId()
   return (
-    <li className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-edge py-2" data-start-unit={row.name}>
-      <span className="min-w-0 flex-1 basis-40 text-sm font-semibold break-words">{row.name}</span>
-      <Select
-        items={row.choices.map(({ value, label }) => ({ value, label }))}
-        value={row.value}
-        disabled={busy}
-        onValueChange={(next) => {
-          const choice = row.choices.find(({ value }) => value === next)
-          if (choice && choice.value !== row.value) onStart(row, choice.start)
-        }}
-      >
-        <SelectTrigger aria-label={`Where ${row.name} starts`} className="w-full min-w-0 sm:w-52">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent className="ph-no-capture">
+    <DropdownMenu>
+      <DropdownMenuTrigger disabled={busy} render={<Button variant="outline" size="sm" data-start-move aria-label={`Move ${row.name}`} />}>
+        Move
+        <ChevronDown data-icon="inline-end" aria-hidden />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="ph-no-capture w-72">
+        <DropdownMenuRadioGroup
+          value={row.value}
+          onValueChange={(next) => {
+            const choice = row.choices.find(({ value }) => value === next)
+            if (choice && choice.value !== row.value) onMove(row, choice)
+          }}
+        >
           {row.choices.map(({ value, label, reason }, at) => (
-            <SelectItem
+            <DropdownMenuRadioItem
               key={value}
               value={value}
-              disabled={reason !== null && value !== row.value}
+              closeOnClick
+              aria-label={label}
               aria-describedby={reason ? `${id}-${at}` : undefined}
+              disabled={busy || (reason !== null && value !== row.value)}
+              className="items-start data-disabled:opacity-100"
             >
-              <span className="min-w-0">
-                <span className="block">{label}</span>
+              <span className="min-w-0 flex-1 wrap-anywhere">
+                <span className={reason !== null && value !== row.value ? 'block text-faint' : 'block'}>{label}</span>
                 {reason ? (
-                  <span id={`${id}-${at}`} className="block text-2xs text-discarded">
+                  <span id={`${id}-${at}`} className="mt-0.5 block text-2xs text-discarded">
                     {asSentence(reason)}
                   </span>
                 ) : null}
               </span>
-            </SelectItem>
+            </DropdownMenuRadioItem>
           ))}
-        </SelectContent>
-      </Select>
-    </li>
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+/** Set as the roster's own footer sets its points. */
+function ReservePoints({ points, limit }: { points: number; limit?: number }) {
+  const over = limit !== undefined && points > limit
+  return (
+    <DialogFooter className="relative flex-row flex-wrap items-baseline justify-start gap-x-3 gap-y-1 sm:justify-start" data-reserve-points>
+      {limit === undefined ? null : (
+        <FillBar value={points} of={limit} tone={over ? 'bg-discarded' : undefined} className="absolute inset-x-0 -top-px h-1.5" />
+      )}
+      <span className={`figure text-2xl leading-none whitespace-nowrap ${over ? 'text-discarded' : 'text-bone'}`}>
+        <span key={points} className="inline-block animate-figure">
+          {points}
+        </span>
+        {limit === undefined ? null : <span className="text-base text-faint">/{limit}</span>}
+      </span>
+      <span className="text-sm text-dim">Reserve points</span>
+      {limit === undefined ? null : (
+        <span className={`readout ml-auto flex items-center gap-1 text-sm ${over ? 'text-discarded' : 'text-dim'}`}>
+          {over ? <TriangleAlert className="size-3.5 shrink-0" aria-hidden /> : null}
+          {over ? `Over the limit · ${points - limit} over` : `${limit - points} left`}
+        </span>
+      )}
+    </DialogFooter>
   )
 }

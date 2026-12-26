@@ -1,4 +1,5 @@
 import { DisclosureChevron } from '../../components/DisclosureChevron'
+import { FillBar } from '../../components/FillBar'
 import { WaiverChip } from '../../components/FormatWaivers'
 import { countLabel, formatList } from '../../text'
 import { groupBy } from '../../../core/collections'
@@ -109,12 +110,7 @@ export function RosterBuilderFooter({
   return (
     <footer ref={footer} data-roster-footer className="@container sticky bottom-0 z-20 border-t border-edge bg-void px-4 pt-3.5 pb-2.5">
       {/* Along the top edge, over the border, so it takes no line of its own. */}
-      <span className="absolute inset-x-0 -top-px block h-1.5 bg-edge" aria-hidden>
-        <span
-          className={`block h-full transition-[width] ${over ? 'bg-destructive' : 'bg-parchment'}`}
-          style={{ width: `${limit > 0 ? Math.min(points / limit, 1) * 100 : 0}%` }}
-        />
-      </span>
+      <FillBar value={points} of={limit} tone={over ? 'bg-destructive' : 'bg-parchment'} className="absolute inset-x-0 -top-px h-1.5" />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span data-onboarding="roster-points" className="block min-w-min @max-2xl:flex-1">
           {loading ? null : (

@@ -208,7 +208,7 @@ components:
 
 - **Buttons:** one Field Green primary per surface, 2rem high, `lg` corners; disabled primary drops to Raised and Faint, never faded field green. Focus is a 2px Field Green outline offset 2px.
 - **Links:** look like links: underlined, in Chart Blue or the surrounding text. Breadcrumbs and back links take `quiet-link`, a faint bottom rule in the text's colour that firms up on hover.
-- **Section headings:** `SectionHeading`, a rubric with its count, an optional detail or action at the right.
+- **Section headings:** `SectionHeading`, a rubric with its count, an optional icon before it and an optional detail or action at the right.
 - **Page states:** `PageState` for every loading, empty and unavailable screen or panel: a Faint icon, a heading, one Dim line, an optional action.
 - **Disclosures:** every `<details>` and Collapsible opens with `DisclosureChevron` before its label, pointing right while shut and turned 90° once open.
 - **Parts:** the `part` utility (Panel fill, Edge hairline, `xl` corners, part shadow) for the few raised things: a home feature panel, an organiser section. A list of rows, such as the leaderboard or a roster's units, is ruled instead: hairlines above, below and between, no frame.
