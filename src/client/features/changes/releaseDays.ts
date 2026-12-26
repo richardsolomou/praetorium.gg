@@ -9,7 +9,7 @@ export type Day = { date: string; stories: { story: Story; anchor?: string }[]; 
 const SHOWN = 4
 
 /** Each area's newest before any area's second, so one busy area doesn't take every line a day shows. */
-export function varied(rows: readonly Row[]) {
+function varied(rows: readonly Row[]) {
   const seen = new Map<string | null, number>()
   return rows
     .map((row) => {
