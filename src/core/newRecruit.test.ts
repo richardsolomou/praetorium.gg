@@ -428,6 +428,37 @@ describe('fromNewRecruitShare', () => {
       expect(fromNewRecruitShare(share, named)!.units[0]!.models).toBe(1)
     })
 
+    it('reads only the pieces of one named after the groups they are chosen in', () => {
+      const share = shared()
+      const captain = share.army.options[0]!.options[0]!.options[1]!.options[0]!
+      captain.options = [
+        {
+          name: 'Wargear',
+          options: [
+            {
+              name: 'Pistol, Master-crafted Bolter & Melee Weapon',
+              option_id: 'bundle',
+              amount: 1,
+              options: [
+                { name: 'Melee Weapon', options: [{ name: 'Power fist', amount: 1, options: [] }] },
+                { name: 'Pistol', options: [{ name: 'Heavy Bolt Pistol', amount: 1, options: [] }] },
+                { name: 'Replace Bolter', options: [{ name: 'Master-crafted Bolter', amount: 1, options: [] }] },
+              ],
+            },
+          ],
+        },
+      ]
+      const named = (id: string) => ({ bundle: { name: 'Pistol, Master-crafted Bolter & Melee Weapon', model: false } })[id]
+      expect(fromNewRecruitShare(share, named)!.units[0]).toMatchObject({
+        models: 1,
+        selections: [
+          { name: 'Power fist', count: 1 },
+          { name: 'Heavy Bolt Pistol', count: 1 },
+          { name: 'Master-crafted Bolter', count: 1 },
+        ],
+      })
+    })
+
     it('keeps a bundle the catalogue still offers', () => {
       const named = (id: string) => ({ bundle: { name: 'Slugga & Choppa', model: false } })[id]
       expect(fromNewRecruitShare(withBundle(), named)!.units[1]!.selections[1]).toEqual({ name: 'Slugga & Choppa', count: 1, model: 'Nob' })
