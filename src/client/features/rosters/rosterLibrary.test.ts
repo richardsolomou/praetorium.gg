@@ -4,8 +4,9 @@ import type { RosterSetup } from './RosterSetupDialog'
 import type { RosterPick } from '../../../core/roster'
 import { saveRosterSchema } from '../../../contracts/schemas'
 import { reviewRosterSetup } from './rosterSetupReview'
+import { decodeRosterExchange } from '../../../core/rosterExchange'
 
-const reads = vi.hoisted(() => ({ sharedRoster: vi.fn(), priceRoster: vi.fn(), exportRoster: vi.fn() }))
+const reads = vi.hoisted(() => ({ sharedRoster: vi.fn(), priceRoster: vi.fn(), exportRoster: vi.fn(), savedRosterPage: vi.fn() }))
 vi.mock('../../functions', () => ({
   ...reads,
   copyRoster: vi.fn(),
@@ -89,4 +90,22 @@ it('exports a library roster with its agreed points limit', async () => {
   }
   await take.mutationFn({ roster: { id: 'saved' }, title: 'Untitled' })
   expect(reads.exportRoster.mock.calls[0]![0].data.pointsBudget).toBe(1750)
+})
+
+it('exports where units start from the library only when the roster shows it', async () => {
+  reads.savedRosterPage.mockResolvedValue([{ points: 100 }])
+  const actions = useRosterActions('https://praetorium.gg') as unknown as Record<
+    'take' | 'exchange',
+    { mutationFn: (input: { roster: { id: string }; title: string }) => Promise<{ code: string }> }
+  >
+  const picks: RosterPick[] = [{ entryId: 'guard', embarkedIn: 1 }, { entryId: 'ride' }]
+  const exported = async (startingPlanShown: boolean) => {
+    reads.sharedRoster.mockResolvedValue({ ...source, picks, startingPlanShown })
+    await actions.take.mutationFn({ roster: { id: 'saved' }, title: 'Untitled' })
+    const { code } = await actions.exchange.mutationFn({ roster: { id: 'saved' }, title: 'Untitled' })
+    const text = reads.exportRoster.mock.lastCall![0].data.startingPlanShown
+    return { text, code: (await decodeRosterExchange(code)).picks[0]!.embarkedIn }
+  }
+  expect(await exported(false)).toEqual({ text: false, code: undefined })
+  expect(await exported(true)).toEqual({ text: true, code: 1 })
 })

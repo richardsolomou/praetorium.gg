@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { encodeRosterExchange } from '../core/rosterExchange'
+import { decodeRosterExchange, encodeRosterExchange } from '../core/rosterExchange'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
 import { AgentTools } from './agentTools'
 import { intercessorSquad, spaceMarines, vsOnlyCatalogue } from './vsOnly.fixtures'
@@ -32,4 +32,33 @@ it('counts an exchange entry kept only to be replaced as kept, never as matched'
   const answer = await tools.execute('import_roster', { file })
   const { review } = answer.structuredContent as { review: { matchedEntries: number; sourceEntries: number } }
   expect([review.matchedEntries, review.sourceEntries]).toEqual([1, 2])
+})
+
+it('exports where units start, as text and as a code, only when the roster shows it', async () => {
+  const tools = new AgentTools()
+  registerRosterFileTools(tools)
+  const squad = { entryId: intercessorSquad.entryId, vs: vsFirstPickOf(loaded, list, intercessorSquad.entryId)! }
+  const roster = {
+    ...list,
+    name: 'Planned army',
+    disposition: null,
+    limit: 2000,
+    picks: [
+      { ...squad, embarkedIn: 1 },
+      { ...squad, startsIn: 'strategic-reserves' },
+    ],
+  }
+  const exported = async (shown?: boolean) => {
+    const answer = await tools.execute('export_roster', {
+      roster: { ...roster, ...(shown === undefined ? {} : { startingPlanShown: shown }) },
+    })
+    const { text, code } = answer.structuredContent as { text: string; code: string }
+    const { picks } = await decodeRosterExchange(code)
+    return [/Embarked in|Starts in/.test(text), picks.map((pick) => pick.embarkedIn ?? pick.startsIn ?? null)]
+  }
+  expect([await exported(), await exported(false), await exported(true)]).toEqual([
+    [false, [null, null]],
+    [false, [null, null]],
+    [true, [1, 'strategic-reserves']],
+  ])
 })
