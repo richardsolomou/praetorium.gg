@@ -6,6 +6,7 @@ import { calculateRosterAssessment, calculateRosterPrice } from '../../shared/pr
 import { battleRules, constructionRead, loadLocalRules, localConstruction } from './construction'
 import { buildConstruction } from './constructionSource'
 import { RetiredRulesVersion } from './offlineRefusal'
+import { savedReferenceLookedFor } from './runtime'
 import { NO_IMPORT_NAMES } from '../../shared/importNames'
 import { vsRosterData } from '../../shared/vsDataLegality'
 import { vsFirstPickOf } from '../../shared/vsDataPicks'
@@ -486,4 +487,14 @@ it('names imported entries from the frozen import names part', () => {
     importEntryNames: packRuntimeData(entryNames),
   })
   expect(rules.importNames?.entryNames).toEqual(entryNames)
+})
+
+it('waits for a launch to look for the download before saying the device has no rules', async () => {
+  saveDownload(source(80))
+  const download = mocks.reference()
+  mocks.reference.mockReturnValue(undefined)
+  const loading = loadLocalRules()
+  mocks.reference.mockReturnValue(download)
+  savedReferenceLookedFor()
+  expect((await loading)?.revision).toBe('base-revision')
 })

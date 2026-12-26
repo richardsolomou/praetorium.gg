@@ -93,6 +93,10 @@ function textOf(node: ExtraProps['node']): string {
   return node.children.map((child) => ('value' in child ? child.value : textOf(child as ExtraProps['node']))).join('')
 }
 
+/** Each step is a row with its number in a ring, so a reader mid-task finds their place again. */
+const STEPS =
+  'my-5 divide-y divide-edge border-y border-edge leading-normal text-bone/80 [counter-reset:step] [&>li]:relative [&>li]:min-h-12 [&>li]:py-2.5 [&>li]:pl-10 [&>li]:[counter-increment:step] [&>li]:before:absolute [&>li]:before:top-2.5 [&>li]:before:left-0 [&>li]:before:grid [&>li]:before:size-7 [&>li]:before:place-items-center [&>li]:before:rounded-full [&>li]:before:border [&>li]:before:border-runner [&>li]:before:text-sm [&>li]:before:text-bone [&>li]:before:content-[counter(step)]'
+
 const components: Components = {
   h2: ({ node, children }) => {
     const id = slug(textOf(node))
@@ -122,7 +126,7 @@ const components: Components = {
       <p className="my-4 leading-[1.65] text-bone/80">{children}</p>
     ),
   ul: ({ children }) => <ul className="my-4 list-[square] space-y-2 pl-5 leading-[1.65] text-bone/80 marker:text-runner-hi">{children}</ul>,
-  ol: ({ children }) => <ol className="my-4 list-decimal space-y-2 pl-5 leading-[1.65] text-bone/80 marker:text-dim">{children}</ol>,
+  ol: ({ children }) => <ol className={STEPS}>{children}</ol>,
   li: ({ children }) => <li className="pl-1 [&>ol]:mt-2 [&>ul]:mt-2">{children}</li>,
   strong: ({ children }) => <strong className="font-semibold text-bone">{children}</strong>,
   a: ({ href, children }) =>

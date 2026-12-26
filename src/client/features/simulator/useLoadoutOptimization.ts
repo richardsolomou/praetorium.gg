@@ -15,6 +15,7 @@ type Props = {
   matchup: CombatMatchupView
   adjustments: CombatAdjustments
   preferences: Record<string, string>
+  playerPreferences: Record<string, string>
   excluded: Record<CombatPhase, string[]>
   scenarios: CombatRequest
   answer: CombatAnswer | undefined
@@ -33,6 +34,7 @@ export function useLoadoutOptimization({
   matchup,
   adjustments,
   preferences,
+  playerPreferences,
   excluded,
   scenarios,
   answer,
@@ -73,12 +75,13 @@ export function useLoadoutOptimization({
       JSON.stringify({
         key: JSON.stringify([defender, adjustments, defenceRules, attacker?.models]),
         preferences,
+        playerPreferences,
         excluded,
         results: answer ? { combined: answer.combined?.result, ranged: answer.ranged?.result, melee: answer.melee?.result } : undefined,
         scoring,
         expected: scenarios,
       } satisfies Omit<LoadoutOptimization, 'apply'>),
-    [defender, adjustments, defenceRules, attacker?.models, preferences, excluded, answer, scoring, scenarios],
+    [defender, adjustments, defenceRules, attacker?.models, preferences, playerPreferences, excluded, answer, scoring, scenarios],
   )
   const optimization = useMemo<LoadoutOptimization>(
     () => ({

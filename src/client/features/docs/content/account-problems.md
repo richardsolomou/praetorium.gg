@@ -2,79 +2,76 @@
 
 ### "Enter your email first."
 
-**Forgot password?** needs to know which account to reset. Type your email into **Email**, then choose **Forgot password?** again.
+Type your email, then choose **Forgot password?** again.
 
 ### The reset email never arrives
 
-Check your spam folder and the address you typed. The page gives the same answer whether or not that account exists. If you've only ever used Apple, Google, Discord or GitHub, sign in with that instead.
+Check your spam folder and the address. If you signed up with Apple, Google, Discord or GitHub, sign in with that instead.
 
 ### "This password reset link is invalid or has expired."
 
-Reset links last an hour and work once. Choose **Return to sign in** and request a new one.
+Links last an hour and work once. Request a new one.
 
 ### "An account already uses this email."
 
-Verify your email with the provider you’re trying to add. If you signed up with a password, sign in with it and verify your Praetorium email or link the provider under **Sign-in and security**. If you never made that account, choose **Forgot password?** to take it over: the reset removes every other way into it. See [Sign-in methods](/docs/account-security#sign-in-methods).
+Sign in with your password, then [link the provider](/docs/account-security#sign-in-methods). Not your account? **Forgot password?** takes it over and removes every other way in.
 
 ### "Could not sign in with this provider. Try again."
 
-Use the same Apple, Google, Discord or GitHub account you originally linked, then try again.
+Use the same provider account you linked before.
 
 ### "This provider is already linked to another Praetorium account."
 
-That provider account already signs in to another Praetorium account. Sign in with it to reach that account, or link a different one.
+Sign in with it to reach that account, or link a different one.
 
 ### "That authenticator code is invalid."
 
-Codes depend on your phone's clock. Check that the date and time on the phone with your authenticator are set automatically, then enter the current code.
+Set your phone's date and time to automatic, then enter the current code.
 
 ### I've lost my authenticator
 
-Choose **Use a recovery code** and enter one of the codes you saved during setup.
-
-If you've used them all, sign in with a linked Apple, Google, Discord or GitHub account, which doesn't ask for a code, and turn two-factor off from [Account settings](/profile). Otherwise, email [privacy@praetorium.gg](mailto:privacy@praetorium.gg) from your account's address.
+Choose **Use a recovery code**. None left? Sign in with a linked provider and turn two-factor off, or email [privacy@praetorium.gg](mailto:privacy@praetorium.gg) from your account's address.
 
 ### Set up authenticator is greyed out
 
-It says **Needs a password**. Choose **Create password** under **Sign-in and security** first.
+Create a password first.
 
 ### Remove is greyed out on the password
 
-It says **Turn off two-factor to remove**. Two-factor protects your password, so turn it off first.
+Turn two-factor off first.
 
 ### "The account was not deleted. Sign out, sign in again, then retry while the session is fresh."
 
-Without a password, deleting needs a recent sign-in. Sign out, sign back in with your provider, then delete straight away.
+Sign out, sign back in, then delete straight away.
 
 ### "Praetorium could not load"
 
-The app couldn't reach Praetorium and has nothing saved on the phone yet. Check that the phone's browser can open praetorium.gg, then return to the app and choose **Try again**.
+The app can't connect and has nothing saved yet. Check your connection, then choose **Try again**.
 
 ### Praetorium is slow or a page will not load
 
-Open [Status](/status). It shows whether Praetorium is working, and which release, army data and rules versions it serves. If it says Praetorium is working, check your connection and reload the page.
+Check [Status](/status). If all is well there, check your connection and reload.
 
 ### "Sign-in did not finish"
 
-The sign-in window closed before handing you back, or its code expired. Return to Praetorium and try the provider again. If it keeps happening, install the latest version of the app, which **Update the app to link GitHub.** also asks for.
+Try again. If it keeps happening, update the app.
 
 ### "This app could not be verified"
 
-Before the app opens Apple, Google, Discord or GitHub, it proves that it's the real app from the store. Your connection is fine, but this copy or this phone can't do that. Sign in with your email and password on the same page instead. If you've never set a password, type your email into **Email** and choose **Forgot password?**. A copy installed from anywhere but the App Store or Google Play is always refused, so install the store's.
+Sign in with your email and password instead. No password? Choose **Forgot password?** to set one. Only the App Store and Google Play versions work with other sign-ins.
 
-**Could not check this app** means the check itself isn't working, whatever your phone or copy. Try again later, or use your password. **Could not open sign-in** means the check took too long or didn't finish on this phone, so try again. **No connection** means the app couldn't reach Praetorium.
+**Could not check this app** means the check is down. Try again later.
 
 ### My emailed answer to a reply bounced
 
-When you're signed in, the email that tells you about a reply carries it, and you can answer by replying to that email. Your answer joins the conversation as if you wrote it in Praetorium, without the earlier messages your mail program quotes below it. It bounces when it comes from an address other than your account's, when your email provider can't prove it sent it from your address, when it's an automatic answer such as an out-of-office, when Praetorium can't tell your answer apart from the email your mail program copied below it, or when it's longer than the reply box takes. If you signed in with Apple and hid your email, the email only says a reply is waiting. Answer on your [Support](/support) page instead. Feedback you sent while signed out can be answered only there.
+Reply from your account's own email address, or answer on your [Support](/support) page.
 
 ### A reply link says "Conversation not found"
 
-Feedback you send while signed out stays with the browser you sent it from, so its reply link opens only there. Open the link in that browser. Feedback you send while signed in shows on every device once you sign in.
+You sent that feedback while signed out, so open the link in the same browser.
 
 ## Limits
 
-- Account settings can't change your email address.
-- Two-factor only protects password sign-in, and only through an authenticator app.
-- Account settings doesn't list your signed-in devices. Changing or resetting your password signs out every other device.
-- Deleting an account can't be undone, and nobody can restore it.
+- You can't change your email address in Account settings.
+- You can't see a list of signed-in devices. Changing your password signs the others out.
+- Deleting an account can't be undone.

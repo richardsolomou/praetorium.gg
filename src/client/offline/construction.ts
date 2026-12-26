@@ -1,4 +1,4 @@
-import { loadSavedQuery, partsReachable, referenceData, subscribeReference } from './runtime'
+import { loadSavedQuery, partsReachable, referenceData, referenceRestored, subscribeReference } from './runtime'
 import { readPart } from './referenceStore'
 import { calculationRead, SERVER_ONLY_TIMEOUT_MS } from './calculationRead'
 import { deviceConstructionRead } from './constructionWorker'
@@ -25,7 +25,8 @@ let rules: { download: OfflineReferenceData['download']; value: Promise<LocalRul
  */
 export function loadLocalRules(): Promise<LocalRules | null> {
   const saved = referenceData()
-  if (!saved) return Promise.resolve(null)
+  // A launch looks for the download after its first paint, so none yet doesn't mean that the device has none.
+  if (!saved) return referenceRestored().then(() => (referenceData() ? loadLocalRules() : null))
   if (rules?.download !== saved.download) {
     const loading: NonNullable<typeof rules> = {
       download: saved.download,
