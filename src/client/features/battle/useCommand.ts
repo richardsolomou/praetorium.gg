@@ -142,6 +142,12 @@ export function choiceStands(view: BattleScreen['view'], command: SubmittedComma
       const unit = acting()?.units.find((candidate) => candidate.key === command.unitKey)
       return unit?.formation === command.formation && unit.embarkedIn === command.transportKey
     }
+    case 'use-starting-plan': {
+      const units = acting()?.units ?? []
+      return command.placements.every(({ unitKey, formation, transportKey }) =>
+        units.some((unit) => unit.key === unitKey && unit.formation === formation && unit.embarkedIn === transportKey),
+      )
+    }
     case 'split-unit': {
       const units = acting()?.units ?? []
       const now = standingSplit(units, command.unitKey)

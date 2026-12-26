@@ -9,6 +9,7 @@ import {
   type Command,
   grantPickRefusal,
   isFirstHalf,
+  plannedPlacements,
   strategicReservePoints,
   strategicReserveSideTotals,
   transportAboard,
@@ -29,6 +30,7 @@ import { Problem } from '../../../components/Problem'
 
 type FormationCommand = Extract<Command, { kind: 'set-unit-formation' }>
 type PickCommand = Extract<Command, { kind: 'pick-unit-grant' }>
+type PlanCommand = Extract<Command, { kind: 'use-starting-plan' }>
 type Props = {
   view: BattleView
   sides: Side[]
@@ -45,7 +47,7 @@ type Moves = {
   view: BattleView
   busy: boolean
   /** Sends a move, remembering which unit row it came from. */
-  move: (row: string, command: FormationCommand | PickCommand | SplitCommand) => void
+  move: (row: string, command: FormationCommand | PickCommand | PlanCommand | SplitCommand) => void
   refusalFor: (row: string) => string | null
   /** The unit row redrawn under the other heading while its split button had the focus, which the button there takes back. */
   refocusRef: RefObject<string | null>
@@ -117,6 +119,7 @@ function ArmySetup({ army, multiple, moves }: { army: Army; multiple: boolean; m
       </div>
       {unitless(army) ? <p className="text-sm text-dim">{NO_UNITS}</p> : null}
       <DroppedEmbarks army={army} units={units} />
+      <StartingPlan army={army} units={units} moves={moves} />
       {sections.map((section) => (
         <section key={section.label} className="space-y-1">
           <p className="text-sm font-medium text-dim">{section.label}</p>
@@ -129,7 +132,59 @@ function ArmySetup({ army, multiple, moves }: { army: Army; multiple: boolean; m
   )
 }
 
-/** Starting embarks the list asked for that the frozen army cannot hold, until the table moves the unit. */
+/**
+ * Only whoever brought the army's roster is sent its plan (`planReader`), so nobody else learns there is one. It is used whole before the first-turn roll; what it
+ * can't place stays on the battlefield, with why, for as long as that holds.
+ */
+function StartingPlan({ army, units, moves }: { army: Army; units: AttachedUnit<Army['units'][number]>[]; moves: Moves }) {
+  const { view, busy } = moves
+  const player = view.players.find((candidate) => candidate.id === army.playerId)
+  if (!player || view.status !== 'setup' || view.firstPlayerId !== null) return null
+  const used = player.planPlaced
+  const { placements, refused } = plannedPlacements(view, player)
+  const row = `${army.playerId}:starting-plan`
+  const problem = moves.refusalFor(row)
+  // One moved since the plan was used is where its player wants it. One nothing could place never waits for the button.
+  const unplaced = used || !placements.length ? refused.filter(({ unitKey }) => !used?.includes(unitKey) && standsIn(units, unitKey)) : []
+  return (
+    <>
+      {!used && placements.length ? (
+        <SetupNote>
+          <span className="flex flex-wrap items-center justify-between gap-2">
+            <span className="min-w-0 flex-1 basis-44">Your roster has a starting plan. Only you can see it.</span>
+            <Button
+              size="sm"
+              disabled={busy}
+              onClick={() =>
+                moves.move(row, { kind: 'use-starting-plan', placements, ...(army.isViewer ? {} : { playerId: army.playerId }) })
+              }
+            >
+              Use starting plan
+            </Button>
+          </span>
+        </SetupNote>
+      ) : null}
+      {problem ? <Problem className="text-xs">{problem}</Problem> : null}
+      {unplaced.map(({ unitKey, start, refusal }) => {
+        const unit = units.find((candidate) => candidate.host.key === unitKey)!
+        const place =
+          start.formation === 'embarked'
+            ? (transportLabel(army.units, start.transportKey) ?? 'a transport')
+            : formationLabel(start.formation).toLocaleLowerCase()
+        return (
+          <SetupNote key={unitKey} className="ph-no-capture">
+            {reserveUnitLabel(units, unit)} starts on the battlefield: your plan puts it in {place}, but {refusal.message}.
+          </SetupNote>
+        )
+      })}
+    </>
+  )
+}
+
+const standsIn = (units: AttachedUnit<Army['units'][number]>[], unitKey: string) =>
+  units.some((unit) => unit.host.key === unitKey && unit.host.formation === 'battlefield')
+
+/** Starting embarks an older list asked for that the frozen army cannot hold, until the table moves the unit. */
 function DroppedEmbarks({ army, units }: { army: Army; units: AttachedUnit<Army['units'][number]>[] }) {
   return units.flatMap((unit) =>
     unit.host.startingEmbarkRefused ? (

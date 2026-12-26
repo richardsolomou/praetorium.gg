@@ -21,6 +21,7 @@ import {
   sealedEventWarlordValid,
   sealedEventWarlordWaived,
   type SealedEventEntryStatus,
+  eventTableSides,
 } from '../../../core/sealedEvent'
 import { clockLimitMinutes, parseRosterSnapshot, rosterPickSchema, rosterSnapshotOrNull } from '../../../core/commands'
 import { SWISS_ROUNDS_MAX } from '../../../core/swiss'
@@ -266,7 +267,7 @@ async function eventRecord(ctx: Context, host: EventHost, lists: boolean) {
         ? sealedEventEntriesFor(ctx, event.id)
         : ctx.db.sealedEntryHeaders.eventId
             .filter(event.id)
-            .then((rows) => rows.sort(byJoined).map((row) => ({ ...row, rosterSnapshot: undefined }))),
+            .then((rows) => rows.sort(byJoined).map((row) => ({ ...row, rosterSnapshot: undefined, startingPlan: undefined }))),
       ctx.db.sealedEventTeams.eventId.filter(event.id),
       ctx.db.sealedEventTeamWarlords.eventId.filter(event.id),
       roundPairings(ctx, event.id).then((rows) => pairingViews(ctx, rows)),
@@ -776,7 +777,7 @@ export const sealedEventRosters = readProcedure(
     const entry = await eventEntry(tx, event.id, userId)
     if (!entry || entry.status !== 'accepted' || entry.rosterSnapshot === undefined) return null
     const reader = readerId ? await eventEntry(tx, event.id, readerId) : undefined
-    return { event, entry, reader: reader ?? null }
+    return { event, entry, reader: reader ?? null, planning: readerId === userId ? await startingPlanStanding(tx, host, entry) : null }
   },
 )
 
@@ -831,7 +832,55 @@ export async function admitWaiting(
   return admitted
 }
 
-export const UNSEALED = { rosterId: undefined, rosterName: undefined, rosterSnapshot: undefined, submittedAt: undefined }
+export const UNSEALED = {
+  rosterId: undefined,
+  rosterName: undefined,
+  rosterSnapshot: undefined,
+  submittedAt: undefined,
+  startingPlan: undefined,
+}
+
+/**
+ * Whether a player may plan where their revealed list's units start, null once they may not. Each battle copies the plan as it starts, so
+ * it stays open while they play on in the event; `in-battle` while one of those battles is unfinished.
+ */
+export async function startingPlanStanding(tx: Context, host: EventHost, entry: SealedEventEntryRow): Promise<'open' | 'in-battle' | null> {
+  const { event } = host
+  if (event.revealedAt === undefined || entry.status !== 'accepted' || entry.rosterSnapshot === undefined) return null
+  if (entry.droppedAt !== undefined || (await pastHiddenListGame(tx, host)) || (await swissEnds(tx, [event])).has(event.id)) return null
+  const leagueId = host.kind === 'group' ? host.game.leagueId : undefined
+  if (host.kind === 'group' && !(await isGroupMember(tx, host.group.id, entry.userId))) return null
+  if (leagueId !== undefined && !(await playsOnInLeague(tx, leagueId, entry.userId))) return null
+  const eventBattles = await tx.db.eventBattles.eventId.filter(leagueId ?? event.id)
+  const seats = await tx.db.battleUsers.battleId.filterAny(eventBattles.map(({ battleId }) => battleId))
+  const own = seats.flatMap((seat) => (seat.userId === entry.userId ? [seat.battleId] : []))
+  if (own.length && (await playsOneBattle(tx, host))) return null
+  return [...(await finishesOf(tx, own)).values()].includes(null) ? 'in-battle' : 'open'
+}
+
+/** Once its battle has started, such an event has no opponent left to plan for; a tournament without rounds goes on to rematches. */
+async function playsOneBattle(tx: Context, host: EventHost) {
+  const { event } = host
+  if (host.kind === 'tournament') return event.rounds === 1
+  if (host.game.leagueId !== undefined) return false
+  const sealed = (await sealedEventEntriesFor(tx, event.id)).filter((row) => row.status === 'accepted' && row.rosterSnapshot !== undefined)
+  const players = sealed.map((row) => ({ userId: row.userId, teamId: row.teamId ?? null }))
+  return eventTableSides((event.format ?? null) as TableShape | null, players) !== null
+}
+
+async function playsOnInLeague(tx: Context, leagueId: string, userId: string) {
+  const players = await leaguePlayers(tx, leagueId)
+  return players.some((row) => row.userId === userId && !row.withdrawn) && (await leagueUnfinished(tx, leagueId, players))
+}
+
+/** Whether a fixture between two players who are still in it is unfinished, unlike `leagueEnd`, which reads one nobody played as no league. */
+async function leagueUnfinished(tx: Context, leagueId: string, players: Awaited<ReturnType<typeof leaguePlayers>>) {
+  const withdrawn = new Set(players.flatMap((row) => (row.withdrawn ? [row.userId] : [])))
+  for (const pairing of await roundPairings(tx, leagueId))
+    if (pairing.bId !== undefined && !withdrawn.has(pairing.aId) && !withdrawn.has(pairing.bId) && !(await pairingFinished(tx, pairing)))
+      return true
+  return false
+}
 
 /** The entrant read the allies' lists and may face them next, so a list stays sealed only among the allies who could read it. */
 export async function unsealAllies(ctx: Context, entry: SealedEventEntryRow, cleared: Partial<SealedEventEntryRow>) {
@@ -1374,11 +1423,8 @@ async function reorderLeagueRounds(tx: Context, group: GroupRow, league: LeagueR
 async function startNextLeague(tx: Context, group: GroupRow, league: LeagueRow | null, input: GroupInput<'league-next'>) {
   if (league?.publishedAt === undefined) return 'missing'
   const rows = await leaguePlayers(tx, league.id)
-  const withdrawn = new Set(rows.filter((row) => row.withdrawn).map((row) => row.userId))
   // Only a complete league moves on, so a stale page cannot end one whose last game has been reopened.
-  for (const pairing of await roundPairings(tx, league.id))
-    if (pairing.bId !== undefined && !withdrawn.has(pairing.aId) && !withdrawn.has(pairing.bId) && !(await pairingFinished(tx, pairing)))
-      return 'unfinished'
+  if (await leagueUnfinished(tx, league.id, rows)) return 'unfinished'
   // The next league opens as a draft, so nothing is played until an organizer reviews and publishes its draw.
   const players = []
   for (const row of rows) if (!row.withdrawn && (await isGroupMember(tx, group.id, row.userId))) players.push(row)

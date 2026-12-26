@@ -2,6 +2,7 @@ import { FORMAT_RULE_IDS, OPTIONAL_RULE_IDS, type FormatRuleId, type OptionalRul
 import { picksSchema, savedPrepSchema } from '../contracts/schemas'
 import type { ProductOperator } from './productOperator'
 import { flooredPicks } from '../core/printedDefaults'
+import { picksWithoutPlan } from '../core/startingPlan'
 import { withoutUnitNotes } from '../core/unitNotes'
 import { detachmentIds } from '../core/savedRoster'
 
@@ -36,6 +37,11 @@ export function rosterRow<R extends RosterColumns>(roster: R) {
   }
 }
 
+/** Typed as a device's copy can hold it, which an older app may have left without an answer. */
+const planVisibility = (row: { startingPlanShown?: boolean | null }): { startingPlanShown?: boolean | null } => ({
+  startingPlanShown: row.startingPlanShown === true,
+})
+
 export function rosterFromRow(row: NonNullable<Awaited<ReturnType<ProductOperator['roster']>>>, includePrep = false) {
   const prep = includePrep && row.prep ? savedPrepSchema.parse(JSON.parse(row.prep)) : null
   // Every stored roster holds current IDs (`scripts/rewriteRosterIds.ts`, and each save through `sentRosterIds`), so
@@ -68,16 +74,17 @@ export function rosterFromRow(row: NonNullable<Awaited<ReturnType<ProductOperato
     archived: row.archived,
     visibility: row.visibility,
     source: row.source,
+    ...planVisibility(row),
   }
 }
 
 /**
- * Without unit notes, and with neither its variant base nor the list it was copied from, either of which can be a list
- * the reader may not open.
+ * Without unit notes, nor where units start unless its owner shows that, and with neither its variant base nor the list it
+ * was copied from, either of which can be a list the reader may not open.
  */
 export function readerRosterFromRow(row: NonNullable<Awaited<ReturnType<ProductOperator['roster']>>>) {
   const roster = { ...rosterFromRow(row), baseRosterId: null, copiedFromRosterId: null }
-  return { ...roster, picks: withoutUnitNotes(roster.picks) }
+  return { ...roster, picks: withoutUnitNotes(roster.startingPlanShown ? roster.picks : picksWithoutPlan(roster.picks)) }
 }
 
 export function optionalRulesFrom(value: string | null): OptionalRuleId[] {

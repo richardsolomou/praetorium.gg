@@ -1,12 +1,14 @@
 import { z } from 'zod'
 import { commandRefusal, pointsBudgetOf, withinArmyPoints } from '../../../core/battle'
-import { clockLimitMinutes, commandSchema, rosterSnapshotOrNull } from '../../../core/commands'
+import { clockLimitMinutes, commandSchema, entryPlanSchema, rosterSnapshotOrNull } from '../../../core/commands'
+import { withEntryPlan } from '../../../core/startingPlan'
 import { HIDDEN_LIST_GAME_SIDES, hiddenListGameTimeZoneSchema, isGroupOrganizer } from '../../../core/group'
 import { GROUP_LEAGUE_PLAYERS_MAX } from '../../../core/groupLeague'
 import {
   alliedSealedEventRosterLimit,
   mayRemindSealedEvent,
   mayRevealSealedEvent,
+  readsSealedRoster,
   requiredSealedEventRosterLimit,
   SEALED_EVENT_ADMIN_MAX,
   SEALED_EVENT_MEMBER_MAX,
@@ -127,6 +129,7 @@ import {
   squadMembers,
   squadPickRows,
   squadRoundPaired,
+  startingPlanStanding,
   teamSeatRefusal,
   textArg,
   touchEvent,
@@ -1105,6 +1108,26 @@ async function chooseForTeam(
   return { outcome: 'chosen' }
 }
 
+/** Told to its player and the allies who may read the plan alone, since nobody else may know it changed. */
+async function setStartingPlan({ tx, value, host, event, ownerId }: SealedEventCommand) {
+  const { plan } = sealedEventCommandInput(z.object({ plan: entryPlanSchema }), value)
+  const entry = await eventEntry(tx, event.id, ownerId)
+  if (!entry || !(await startingPlanStanding(tx, host, entry))) return 'closed'
+  const units = new Set(rosterSnapshotOrNull(entry.rosterSnapshot)?.built?.units.map((unit) => unit.key))
+  const named = Object.entries(plan).flatMap(([key, start]) => [key, ...(start.formation === 'embarked' ? [start.transportKey] : [])])
+  if (named.some((key) => !units.has(key))) return 'unknown-unit'
+  await tx.db.sealedEventEntries.key.update({ ...entry, startingPlan: JSON.stringify(plan) })
+  const format = (event.format ?? null) as TableShape | null
+  const seated = (row: SealedEventEntryRow) => ({
+    userId: row.userId,
+    status: row.status as SealedEventEntryStatus,
+    teamId: row.teamId ?? null,
+  })
+  for (const row of await sealedEventEntriesFor(tx, event.id))
+    if (readsSealedRoster(format, seated(row), seated(entry))) await touchProduct(tx, row.userId, 'sealed-events')
+  return 'saved'
+}
+
 async function revealEvent({ tx, value, host, event, ownerId, organizer }: SealedEventCommand) {
   const input = sealedEventCommandInput(z.object({ now: sealedEventTimeInput }), value)
   if (event.revealedAt !== undefined) return { outcome: 'not-ready' }
@@ -1183,7 +1206,8 @@ async function dropNoShows({ tx, value, host, event }: SealedEventCommand) {
     const actual = noShows.map(({ userId }) => userId).sort()
     if (actual.length !== expected.length || actual.some((id, index) => id !== expected[index])) return 'stale'
   }
-  for (const entry of noShows) await tx.db.sealedEventEntries.key.update({ ...entry, droppedAt: BigInt(input.now) })
+  for (const entry of noShows)
+    await tx.db.sealedEventEntries.key.update({ ...entry, droppedAt: BigInt(input.now), startingPlan: undefined })
   await touchEvent(tx, host)
   return 'ok'
 }
@@ -1195,7 +1219,7 @@ async function dropEntrant({ tx, value, host, event, ownerId, organizer }: Seale
   if (event.revealedAt === undefined || event.rounds === undefined || event.teamSize !== undefined) return 'closed'
   const entry = await eventEntry(tx, event.id, input.userId)
   if (!entry || entry.status !== 'accepted' || entry.droppedAt !== undefined) return 'missing'
-  await tx.db.sealedEventEntries.key.update({ ...entry, droppedAt: BigInt(input.now) })
+  await tx.db.sealedEventEntries.key.update({ ...entry, droppedAt: BigInt(input.now), startingPlan: undefined })
   // A battle still going at their table stays, but no longer decides it: the opponent takes the table as a bye.
   for (const pairing of await roundPairings(tx, event.id))
     if (pairing.battleId !== undefined && (pairing.aId === input.userId || pairing.bId === input.userId)) {
@@ -1277,24 +1301,26 @@ async function createEventBattle({ tx, value, host, event, ownerId, leagueId }: 
   )
     return false
   if (seatIds.some((id) => !entries.some((entry) => entry.userId === id))) return false
+  // Each list is taken with its entry's plan as it stands now, which stays this battle's whatever the player changes next.
+  const plans = new Map(entries.map((entry) => [entry.userId, entry.startingPlan]))
+  const planned = initialCommands.map((command) => {
+    if (command.kind !== 'attach-roster') return command
+    const plan = plans.get(command.playerId!)
+    return { ...command, roster: withEntryPlan(command.roster, plan ? entryPlanSchema.parse(JSON.parse(plan)) : null) }
+  })
   const seats = [
     { id: input.userId, side: 0 },
     ...input.allyIds.map((id) => ({ id, side: 0 })),
     ...input.opponentIds.map((id) => ({ id, side: 1 })),
   ]
-  await insertBattle(
-    tx,
-    { id: input.id, token: input.battleToken, now: input.now, by: input.userId, seats },
-    initialCommands,
-    (state, command) => {
-      if (command.kind === 'set-battle-group' && command !== counts) return 'a group is chosen during setup'
-      const refusal = commandRefusal(state, input.userId, command, command.kind === 'fix-battlefield' || command.kind === 'fix-clock')
-      // Sealing strips a list's saved ID, so one with no units reads as faction-only, but the server built these lists from
-      // accepted entries, so that refusal never applies.
-      if (command.kind === 'attach-roster' && refusal?.code === 'faction-only-army') return null
-      return refusal?.message ?? null
-    },
-  )
+  await insertBattle(tx, { id: input.id, token: input.battleToken, now: input.now, by: input.userId, seats }, planned, (state, command) => {
+    if (command.kind === 'set-battle-group' && command !== counts) return 'a group is chosen during setup'
+    const refusal = commandRefusal(state, input.userId, command, command.kind === 'fix-battlefield' || command.kind === 'fix-clock')
+    // Sealing strips a list's saved ID, so one with no units reads as faction-only, but the server built these lists from
+    // accepted entries, so that refusal never applies.
+    if (command.kind === 'attach-roster' && refusal?.code === 'faction-only-army') return null
+    return refusal?.message ?? null
+  })
   // A fixture's battle belongs to its league, which frees the fixture again if the battle is deleted.
   await tx.db.eventBattles.insert({ battleId: input.id, eventId: opened?.league.id ?? event.id })
   // The server built the battle's clock from an earlier read, so the event's limit now is the one that holds.
@@ -1342,6 +1368,7 @@ const SEALED_EVENT_OPERATIONS: Record<string, (command: SealedEventCommand) => P
   'drop-no-shows': dropNoShows,
   drop: dropEntrant,
   'create-battle': createEventBattle,
+  'set-starting-plan': setStartingPlan,
 }
 
 /** Operations an entrant may ask for, each checking for itself what they may do; every other takes an organizer. */
@@ -1351,6 +1378,7 @@ const ENTRANT_OPERATIONS = new Set([
   'set-team-disposition',
   'set-team-warlord',
   'create-battle',
+  'set-starting-plan',
   'reveal',
   'share-roster',
   'dismiss-roster-sharing',

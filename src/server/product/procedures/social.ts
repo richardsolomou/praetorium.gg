@@ -21,6 +21,7 @@ import { guestClaimRefusal } from '../../../core/guestSession'
 import { PROFILE_NAME_MAX_LENGTH } from '../../../core/profileName'
 import { SenderError, t, type Context, type RowOf, procedure, readProcedure } from '../runtime'
 import { sameLoggedCommand } from '../../../core/offlineBattle'
+import { withInertPlan } from '../../../core/startingPlan'
 import { connectedOperationFingerprint, queuedOperation } from '../../connectedOperation'
 import type * as schema from '../../../db/schema'
 import { battleCombatFreezes, battleDrafts, battleUsers, rosters } from '../../../db/schema'
@@ -175,8 +176,10 @@ export const submitBattle = procedure(
     if (input.body.length > 1_000_000) throw new SenderError('Battle command is too large')
     const raw = decodePayload(z.looseObject({ $sync: battleSyncSchema.optional() }), input.body, 'Invalid battle command')
     const sync = raw.$sync
-    const parsed = commandSchema.safeParse(raw)
-    if (!parsed.success) throw new SenderError('Invalid battle command')
+    const sent = commandSchema.safeParse(raw)
+    if (!sent.success) throw new SenderError('Invalid battle command')
+    // A device on an older release fields a list whose units embark by themselves, which only a log that already holds one may do.
+    const parsed = { data: sent.data.kind === 'attach-roster' ? { ...sent.data, roster: withInertPlan(sent.data.roster) } : sent.data }
     const { seats, log, state } = await battleState(tx, input.battleId)
     const appliedReport = sync?.reportApplied ? { applied: false } : {}
     if (sync) {
@@ -190,7 +193,7 @@ export const submitBattle = procedure(
         const connected = metadata.fingerprint === connectedOperationFingerprint(input.expectedSeq, parsed.data.kind)
         // Both read through this server's schema, so a retry a rolled-back server fingerprints without an optional field the
         // newer one stored still matches.
-        const same = sameLoggedCommand(previous.command, parsed.data)
+        const same = sameLoggedCommand(previous.command, parsed.data) || sameLoggedCommand(previous.command, sent.data)
         if (previous.by !== input.userId || !(replayed || connected || same))
           throw new SenderError('Operation ID reused for a different action')
         // Cards the device drew offline differ from the service's draw, so that replay goes stale below for the player's review.
@@ -750,6 +753,9 @@ export const rosterInput = z
     customUnits: z.literal(true).optional(),
     // Sent by clients that read Combat Patrol lists; a save from an older one keeps what a stored one fields.
     combatPatrols: z.literal(true).optional(),
+    // Sent by clients that read a pick's `startsIn`; a save from an older one keeps each unit's stored one.
+    startingPlans: z.literal(true).optional(),
+    startingPlanShown: z.boolean().nullish(),
     expectedUpdatedAt: z.number().int().nonnegative().optional(),
     now: z.number().int().nonnegative(),
   })

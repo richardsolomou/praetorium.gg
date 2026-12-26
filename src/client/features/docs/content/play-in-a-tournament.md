@@ -21,6 +21,8 @@ Every roster opens at once. Press **View roster** to read one, or **Simulate** t
 
 Start your battle from the tournament page. Both rosters are already in.
 
+Opponents never see [where you plan to start your units](/docs/set-up-a-unit#plan-reserves-and-embarked-units). Only an ally you're paired with does. To change the plan for your next opponent, press **View roster** on your own list and choose **Plan reserves** in its **⋮** menu. The units stay as you sealed them.
+
 ## Swiss rounds
 
 The organizer pairs you each round. Your table shows on the tournament page with **Start battle**.

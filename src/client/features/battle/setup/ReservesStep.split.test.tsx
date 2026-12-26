@@ -5,7 +5,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { type Command, reduceBattle } from '../../../../core/battle'
-import { ALICE, builtRoster, log, NAMES, PLAYERS } from '../../../../core/battle.fixtures'
+import { ALICE, BOB, builtRoster, log, NAMES, PLAYERS } from '../../../../core/battle.fixtures'
 import { battleView } from '../../../../core/battleView'
 import { datasheetFixture } from '../../../../core/datasheet.fixtures'
 import type { UnitSplit } from '../../../../core/unitSplit'
@@ -40,21 +40,22 @@ const combatant = (abilities: string[]) => ({
   selected: datasheetFixture({ abilities: abilities.map((name) => ({ id: name, name, description: null, kind: 'datasheet' })) }),
 })
 
-const viewOf = (commands: Command[]) =>
+/** `practice` plays Bob's place from Alice's device. */
+const viewOf = (commands: Command[], viewer = ALICE, practice = false) =>
   battleView(
     { token: 'sample' },
     NAMES,
-    reduceBattle(PLAYERS, log(...commands.map((command) => [ALICE, command] as [string, Command]))),
-    ALICE,
+    reduceBattle(PLAYERS, log(...commands.map((command) => [ALICE, command] as [string, Command])), undefined, practice ? [BOB] : []),
+    viewer,
   )
 
 let sent: Command[]
 let host: HTMLElement
 let root: ReturnType<typeof createRoot>
 
-function Setup({ start = army() }: { start?: Command }) {
+function Setup({ start = army(), viewer, practice }: { start?: Command; viewer?: string; practice?: boolean }) {
   const [commands, setCommands] = useState<Command[]>([start])
-  const view = viewOf(commands)
+  const view = viewOf(commands, viewer, practice)
   const send = (command: Command) => {
     sent.push(command)
     setCommands((current) => [...current, command])
@@ -287,4 +288,36 @@ describe('a split the service doesn’t take', () => {
     await ready(after)
     expect([command(), row().textContent?.includes('didn’t save')]).toEqual([same, false])
   })
+})
+
+it('offers a starting plan to its own player alone, places it with one press, and tells them what did not fit', async () => {
+  const planned = army()
+  const [squad, ride, other] = planned.roster.built!.units
+  // The squad of ten never fits a transport of six.
+  squad!.plannedStart = { formation: 'embarked', transportKey: ride!.key }
+  other!.plannedStart = { formation: 'strategic-reserves' }
+  await mount(<Setup key="opponent" start={planned} viewer={BOB} />)
+  expect([button('Use starting plan'), host.textContent.includes('starting plan')]).toEqual([undefined, false])
+
+  await mount(<Setup key="owner" start={planned} />)
+  await press('Use starting plan')
+  expect(sent).toEqual([{ kind: 'use-starting-plan', placements: [{ unitKey: other!.key, formation: 'strategic-reserves' }] }])
+  expect(button('Use starting plan')).toBeUndefined()
+  expect(host.textContent).toContain(`${SQUAD} starts on the battlefield: your plan puts it in Immolator #1, but`)
+
+  // Moved since by its player, who needs no word of it.
+  await press(`Start ${SQUAD} in Strategic reserves`)
+  expect(host.textContent).not.toContain('your plan puts it')
+})
+
+it('offers the plan of the list a player brought for the other side, and places it on that army', async () => {
+  const planned = army()
+  const other = planned.roster.built!.units[2]!
+  other.plannedStart = { formation: 'strategic-reserves' }
+  await mount(<Setup start={{ ...planned, playerId: BOB }} practice />)
+  await press('Use starting plan')
+  expect(sent).toEqual([
+    { kind: 'use-starting-plan', placements: [{ unitKey: other.key, formation: 'strategic-reserves' }], playerId: BOB },
+  ])
+  expect(button('Use starting plan')).toBeUndefined()
 })

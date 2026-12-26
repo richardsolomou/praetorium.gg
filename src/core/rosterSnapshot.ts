@@ -15,6 +15,7 @@ import {
 } from './battle'
 import type { RosterPick } from './roster'
 import type { RosterReminder } from './reminders'
+import type { PlannedStart } from './startingPlan'
 import { nicknamedUnit } from './unitNotes'
 import { isCustomPick } from './customUnits'
 import type { UnitGroup } from './unitGroups'
@@ -129,6 +130,7 @@ export function rosterSnapshot(saved: SavedRoster, priced: PricedRoster, details
       detachmentIds: [...saved.detachmentIds],
       // A waiver left behind would report the roster as illegal on the one screen where nothing can be done about it.
       waivedRules: [...saved.waivedRules],
+      // Whole for a sealed list, whose player is told once it no longer matches the saved one; a battle drops the plan from them.
       picks: saved.picks.map((pick) => ({ ...pick })),
       printedDefaults: true,
       ...(sealed?.borrowedDetachment ? { borrowedDetachment: sealed.borrowedDetachment } : {}),
@@ -174,10 +176,12 @@ export function frozenUnits(
     }),
   )
   // Kept on the unit a character joined.
-  const transportsByPick = new Map(
-    picks.flatMap((pick, at) => {
-      const transport = pick.attachedTo === undefined && pick.embarkedIn !== undefined ? keysByPick.get(pick.embarkedIn) : undefined
-      return transport === undefined ? [] : [[at, transport] as const]
+  const startsByPick = new Map(
+    picks.flatMap((pick, at): [number, PlannedStart][] => {
+      if (pick.attachedTo !== undefined) return []
+      const transportKey = pick.embarkedIn === undefined ? undefined : keysByPick.get(pick.embarkedIn)
+      if (transportKey !== undefined) return [[at, { formation: 'embarked', transportKey }]]
+      return pick.embarkedIn === undefined && pick.startsIn ? [[at, { formation: pick.startsIn }]] : []
     }),
   )
   const detailsByEntry = new Map(details.map((entry) => [entry.entryId, entry]))
@@ -221,7 +225,7 @@ export function frozenUnits(
       ...(unit.embarksWithBodyguard ? { embarksWithBodyguard: true } : {}),
       ...(unit.embarkedSpace ? { embarkedSpace: unit.embarkedSpace } : {}),
       ...(unit.transport ? { transport: true } : {}),
-      ...(transportsByPick.has(unit.key) ? { startsEmbarkedIn: transportsByPick.get(unit.key) } : {}),
+      ...(startsByPick.has(unit.key) ? { plannedStart: startsByPick.get(unit.key) } : {}),
       ...(facts && {
         ...(facts.joinRole && hostsByPick.has(unit.key) ? { joinRole: facts.joinRole } : {}),
         alliedFaction: facts.alliedFaction,

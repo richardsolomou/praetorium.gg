@@ -14,6 +14,40 @@ const press = (button: Locator, arrived: () => Promise<unknown>) =>
 
 /** Each story's one part of a screen, by slug. Keep a step only while its screen looks as the story says. */
 const STORY_FRAMES: Record<string, (page: Page, origin: string) => Promise<Locator>> = {
+  // A visitor's own list, so it takes no account.
+  'plan-reserves': async (page, origin) => {
+    await page.goto(`${origin}/rosters/new`)
+    const add = page.getByRole('button', { name: 'Add units', exact: true })
+    await press(page.getByRole('button', { name: 'Build Space Marines', exact: true }).first(), () => add.waitFor({ timeout: 15_000 }))
+    const picker = page.getByRole('dialog', { name: 'Add units' })
+    await press(add, () => picker.waitFor({ timeout: 5_000 }))
+    for (const unit of ['Intercessor Squad', 'Terminator Squad', 'Redemptor Dreadnought', 'Rhino']) {
+      await picker.getByLabel('Add a unit').fill(unit)
+      await picker
+        .getByRole('button', { name: `Add ${unit}`, exact: true })
+        .first()
+        .click()
+    }
+    await picker.getByRole('button', { name: 'Close', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: 'Plan reserves', exact: true })
+    await press(page.getByRole('button', { name: 'Roster actions', exact: true }), async () => {
+      await page.getByRole('menuitem', { name: 'Plan reserves', exact: true }).click({ timeout: 5_000 })
+      await dialog.waitFor({ timeout: 5_000 })
+    })
+    for (const [unit, start] of [
+      ['Intercessor Squad', 'Embarked in Rhino'],
+      ['Terminator Squad', 'Deep strike'],
+      ['Redemptor Dreadnought', 'Strategic reserves'],
+    ]) {
+      const choice = dialog.getByRole('combobox', { name: `Where ${unit} starts`, exact: true })
+      await choice.click()
+      await page.getByRole('option', { name: start, exact: true }).click()
+      await expect(choice).toContainText(start!)
+    }
+    // It fills a phone's screen, so one as tall as its choices leaves no gap under them.
+    await page.setViewportSize({ width: 520, height: 560 })
+    return dialog
+  },
   'combat-patrol': async (page, origin) => {
     await page.goto(`${origin}/rosters/new`)
     const patrols = page.getByText('1 Combat Patrol', { exact: true }).first()

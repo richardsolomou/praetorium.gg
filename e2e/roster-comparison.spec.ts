@@ -231,6 +231,7 @@ test(`roster actions group editing, tools and exports`, async ({ page }) => {
     'Track a battle',
     'Test targets',
     'Plan deployment',
+    'Plan reserves',
     'Phase sheet',
     'List stats',
     /Share…\s*Public/,

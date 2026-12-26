@@ -335,3 +335,25 @@ ${footer}`,
     })
   })
 })
+
+it('reads where each unit starts from Praetorium’s own text, and leaves a unit that joined another where that one starts', () => {
+  const squad = (...facts: string[]) => ['Intercessor Squad (85 Points)', ...facts, '5 models'].join('\n  • ')
+  const setup = 'Adeptus Astartes\nGladius Task Force (3 Detachment Points)\nStrike Force (2,000 Points)'
+  const starts = (...units: string[]) => {
+    const text = ['Gladius (255 Points)', setup, 'BATTLELINE', ...units, 'Exported with Praetorium.gg v1.0.0\n'].join('\n\n')
+    const imported = importRosterFile({ file: text }, loaded, undefined, rules)
+    expect([imported.unknown, imported.unplaced]).toEqual([[], []])
+    return imported.units.map((unit) => [unit.attachedTo, unit.startsIn])
+  }
+  const joined = squad('Leading: Intercessor Squad (2)', 'Starts in: Deep Strike')
+  expect(starts(joined, squad('Starts in: Strategic Reserves'), squad('Starts in: Deep Strike'))).toEqual([
+    [1, undefined],
+    [undefined, 'strategic-reserves'],
+    [undefined, 'deep-strike'],
+  ])
+  expect(starts(joined, squad(), squad())).toEqual([
+    [1, undefined],
+    [undefined, undefined],
+    [undefined, undefined],
+  ])
+})

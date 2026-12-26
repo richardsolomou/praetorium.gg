@@ -38,6 +38,8 @@ Everyone picks a list in secret, then all lists open together.
 
 After the reveal, **Simulate** sets your list against another player's.
 
+Only you, and an ally beside you, see [where you plan to start your units](/docs/set-up-a-unit#plan-reserves-and-embarked-units). Until your battle starts, you can still change that with **Plan reserves** on your own list.
+
 Starting a new hidden-list game closes the last one. You can finish its battles under way, but not start more.
 
 ## Leagues
@@ -61,7 +63,7 @@ In the **Fixtures** menu, organizers can set deadlines, reorder rounds or set a 
 
 ### Seal lists before a league starts
 
-Turn on **Seal lists before it starts** to have everyone play one list all league. **Publish** reveals them all.
+Turn on **Seal lists before it starts** to have everyone play one list all league. **Publish** reveals them all. You can change **Plan reserves** on your own list for each new opponent.
 
 ## Leave or delete a group
 

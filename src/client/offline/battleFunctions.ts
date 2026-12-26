@@ -16,6 +16,7 @@ import { commandSchema } from '../../core/commands'
 import { createBattleSchema, rosterContentSchema, submitSchema } from '../../contracts/schemas'
 import { localBattleState } from '../../core/offlineBattle'
 import { refereeSeat, type Command } from '../../core/battle'
+import { planReader, rosterWithoutPlan, withInertPlan } from '../../core/startingPlan'
 import { rosterWithoutUnitNotes } from '../../core/unitNotes'
 import { battleLogThroughSeq } from '../../core/battleReplay'
 import { rosterSnapshot } from '../../core/rosterSnapshot'
@@ -622,7 +623,10 @@ async function fieldOnDevice(
     // The service freezes these again as it syncs; frozen here too, the device's own fold offers and limits them while
     // offline.
     const withGains = withFrozenChoiceLimits(withFrozenCpGains(fielded, catalogue), catalogue)
-    const roster = forPlayer ? rosterWithoutUnitNotes(withGains) : withGains
+    // Only the player's own rosters are saved here.
+    const readsPlan = !forPlayer && planReader(state, command.playerId ?? ownerId, ownerId, {}) === ownerId
+    const planned = readsPlan ? withGains : rosterWithoutPlan(withGains)
+    const roster = forPlayer ? rosterWithoutUnitNotes(planned) : planned
     return {
       capturedRoster,
       command:
@@ -845,7 +849,10 @@ export async function createSealedEventBattle(
       paired: Boolean(openPairing(sealedEvent.pairings, owner.id, args.data.opponentId)),
       entries: rosters.map((entry) => ({
         ...entry,
-        snapshot: entry.snapshot ? JSON.stringify(entry.snapshot) : null,
+        // Only this player's own plan: the service adds each other's to their army as it takes the battle in.
+        snapshot: entry.snapshot
+          ? JSON.stringify(entry.userId === owner.id ? entry.snapshot : rosterWithoutPlan(withInertPlan(entry.snapshot)))
+          : null,
         teamDisposition: entry.team?.disposition ?? null,
         teamWarlord: entry.team?.warlord ?? null,
       })),

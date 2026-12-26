@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ruleSummaryFinder } from './referenceSummaries'
 import type { CanonicalCatalogue } from '../contracts/catalogue'
+import { decodeSimulatorState } from '../contracts/simulatorState'
 import { combatUnitsFor } from '../shared/combatUnits'
 import type { ReferenceCorpus } from './referenceCorpus'
 import type { LoadedRules } from '../shared/rules'
@@ -135,6 +136,13 @@ const savedRoster = {
   prep: null,
 }
 const PRIVATE_ROSTER = 'private-roster'
+/** Its owner's plan embarks the first squad in a unit the simulator never fields, and holds the second in reserves. */
+const PLANNED_ROSTER = 'planned-roster'
+const [pickedSquad] = savedRoster.picks
+const plannedRoster = {
+  ...savedRoster,
+  picks: [{ ...pickedSquad!, embarkedIn: 2 }, { ...pickedSquad!, startsIn: 'strategic-reserves' as const }, pickedSquad!],
+}
 const OWNER = 'owner'
 vi.mock('./app', () => ({
   app: () => ({
@@ -144,7 +152,8 @@ vi.mock('./app', () => ({
     service: {
       rosterService: { rosterAccess: async (id: string) => (id === SAVED_ROSTER ? { roster: savedRoster } : null) },
       sealedEventService: {
-        ownRoster: async (userId: string, id: string) => (userId === OWNER && id === PRIVATE_ROSTER ? savedRoster : null),
+        ownRoster: async (userId: string, id: string) =>
+          userId !== OWNER ? null : id === PRIVATE_ROSTER ? savedRoster : id === PLANNED_ROSTER ? plannedRoster : null,
       },
     },
   }),
@@ -229,6 +238,17 @@ describe('a unit of a saved roster', () => {
   it('refuses naming the unit beside the roster', async () => {
     const result = await simulateCombat({ attacker: { roster: SAVED_ROSTER, entry: 1, unit: 'Intercessor Squad' }, defender: squad })
     expect(result).toMatchObject({ isError: true })
+  })
+
+  it('estimates a unit its owner plans to start off the battlefield, in a link that doesn’t say so', async () => {
+    const side = (entry: number) => ({ roster: PLANNED_ROSTER, entry })
+    const result = await simulateCombat({ attacker: side(1), defender: side(2) }, async () => OWNER)
+    const { simulatorUrl } = result.structuredContent as { simulatorUrl: string }
+    const linked = decodeSimulatorState(simulatorUrl.split('?s=')[1])!
+    expect(linked.sides.map((shared) => [shared!.pick.entryId, shared!.pick.embarkedIn, shared!.pick.startsIn])).toEqual([
+      [intercessorSquad.entryId, undefined, undefined],
+      [intercessorSquad.entryId, undefined, undefined],
+    ])
   })
 
   it('reads a private roster for its owner alone, answering anyone else as for a missing roster', async () => {

@@ -14,6 +14,7 @@ import type { RosterReminder } from './reminders'
 import type { PrintedTransport } from './transport'
 import type { CatalogueEdition } from './catalogueEdition'
 import type { FrozenArmyRules, FrozenCombat } from './commands'
+import { planReader, type PlannedStart } from './startingPlan'
 import type { ChoiceBlock, FrozenChoiceLimit } from './armyChoiceLimits'
 import type { MissionSelection, MissionSelectionKind } from './missionSelections'
 import {
@@ -56,6 +57,8 @@ import {
   splitMoveRefusal,
   giveDeployment,
   grantDeployment,
+  type Placement,
+  withPlacement,
 } from './battleUnits'
 import { sideDispositionChoices, sideWarlordChoices, sideCaptain, namesAnotherArmy, commandTarget, targetArmy } from './battleSides'
 import {
@@ -183,7 +186,10 @@ export {
   unitFormationRefusal,
   fieldedUnits,
   startingEmbarks,
-  startingEmbarkRefusals,
+  type Placement,
+  plannedPlacements,
+  plannedList,
+  plannedStartRefusals,
   casualtyOutcome,
   onTheTable,
   splitOriginKey,
@@ -347,8 +353,10 @@ export type SubmittedUnit = {
    * absent from older ones.
    */
   kindLines?: KindLine[]
-  /** The key of the transport the list starts this unit in, which setup judges again through `startingEmbarks`. */
+  /** Only in older logs and sealed lists: the key of the transport the list started this unit in by itself (`startingEmbarks`). */
   startsEmbarkedIn?: string
+  /** Where its player plans to start it, which nothing acts on until they use the plan; only they may read it (`unitsWithoutPlan`). */
+  plannedStart?: PlannedStart
   /** While joined to a unit, this one can embark within any transport that unit can. */
   embarksWithBodyguard?: boolean
   /** The space each model takes in a transport it rides by `embarksWithBodyguard`, when its ability fixes one. */
@@ -548,6 +556,12 @@ export type Command =
   | ({ kind: 'damage-unit'; unitKey: string; delta: number; line?: number } & OnBehalfOf)
   | ({ kind: 'deploy-unit'; unitKey: string; deployed: boolean } & OnBehalfOf)
   | ({ kind: 'set-unit-formation'; unitKey: string; formation: UnitFormation; transportKey?: string } & OnBehalfOf)
+  /**
+   * Places the units of an army where its starting plan has them, sent by whoever reads that plan (`planReader`). It holds the accepted
+   * placements themselves, so a reader never sent the plan folds the same battle; a planned unit that didn't fit is told to that player
+   * alone, never here.
+   */
+  | ({ kind: 'use-starting-plan'; placements: Placement[] } & OnBehalfOf)
   /** Splits a unit by the rule of a transport, the first half starting in it; null rejoins the halves. */
   | ({ kind: 'split-unit'; unitKey: string; split: UnitSplit | null } & OnBehalfOf)
   /** Picks a unit, and every unit attached to it, for a rule's deployment ability. */
@@ -755,6 +769,7 @@ export type RefusalCode =
   | 'not-enough-cp'
   | 'not-seated'
   | 'not-tactical'
+  | 'not-your-plan'
   | 'not-your-turn'
   | 'nothing-discarded'
   | 'nothing-to-acknowledge'
@@ -850,6 +865,10 @@ export type PlayerState = {
   rosterSeq: number | null
   /** Empty for a pasted list: nothing there names the units. */
   units: UnitState[]
+  /** The units the starting plan placed, once it is used. */
+  planPlaced?: string[]
+  /** Who reads the fielded list's starting plan (`planReader`). */
+  planReader?: PlayerId
   stratagems: Stratagem[]
   uses: StratagemUse[]
   secondaries: Secondary[]
@@ -1190,6 +1209,16 @@ function reportRefusal(state: BattleState, by: PlayerId, vp: Record<PlayerId, nu
   if (seats.length !== Object.keys(vp).length || seats.some((id) => vp[id] === undefined))
     return refuse('unknown-player', 'give a score for each player')
   return null
+}
+
+/**
+ * Why the signed-in `sender` may not send `command`, asked before a referee's command takes the opener's seat (`actingSeat`), as the log
+ * then can't tell them apart. A referee is told of nobody's plan, so uses none.
+ */
+export function senderRefusal(state: BattleState, sender: PlayerId, command: Command): Refusal | null {
+  return command.kind === 'use-starting-plan' && !state.players.some((player) => player.id === sender)
+    ? refuse('not-your-plan', 'only the player who brought that army uses its starting plan')
+    : null
 }
 
 /**
@@ -1570,6 +1599,13 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
           ? refuse('unknown-unit', 'that is not one of their units')
           : refuse('unknown-unit', 'that is not one of your units')
       return unitFormationRefusal(state, player, command)
+    }
+    case 'use-starting-plan': {
+      if (state.status !== 'setup' || state.firstPlayerId)
+        return refuse('battle-started', 'the starting plan is used before the first-turn roll')
+      if ((player.planReader ?? player.id) !== by)
+        return refuse('not-your-plan', 'only the player who brought that army uses its starting plan')
+      return startingPlanRefusal(state, player, command.placements)
     }
     case 'split-unit': {
       if (state.status === 'finished') return refuse('battle-over', 'the battle is over')
@@ -1978,10 +2014,12 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
         fieldedAt: at,
       }
       player.rosterSeq = seq
+      player.planReader = planReader(state, player.id, by, command.roster)
       // A replaced list is a different army, so nothing about the old one survives.
       const fielded = fieldedUnits(command.roster.built?.units ?? [])
       // A list corrected mid-battle has already deployed, so where it starts no longer applies.
       player.units = state.status === 'setup' ? startingEmbarks(fielded) : fielded
+      delete player.planPlaced
       // A unit's own uses name it by its place in the list, which a corrected list can give another unit.
       player.choiceUses = player.choiceUses.filter((use) => use.unitKey === undefined)
       if (command.prep !== undefined && !state.settings.manual) applyPrep(player, command.prep)
@@ -2041,6 +2079,12 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
       for (const unit of attached) {
         Object.assign(unit, changedFormation(unit, command.formation, redeployed, command.transportKey))
       }
+      return
+    }
+    case 'use-starting-plan': {
+      for (const { unitKey, formation, transportKey } of command.placements)
+        for (const unit of attachedUnits(player.units, unitKey)) Object.assign(unit, changedFormation(unit, formation, false, transportKey))
+      player.planPlaced = command.placements.map((placement) => placement.unitKey)
       return
     }
     case 'split-unit': {
@@ -2346,6 +2390,7 @@ function detachRoster(state: BattleState, player: PlayerState) {
   delete state.sideWarlords[player.side]
   player.roster = null
   player.units = []
+  delete player.planPlaced
   player.painted = false
   applyPrep(player, null)
 }
@@ -2469,6 +2514,20 @@ function enterTurn(state: BattleState, playerId: PlayerId, settlementRound: numb
 function inferBattleSize(state: BattleState) {
   if (!state.settings.sizeFromRosters || !setupOpen(state)) return
   state.settings.limit = rosterBattleFormat(state).limit
+}
+
+/** Each placement is judged with those before it made, as the player's screen worked them out. */
+function startingPlanRefusal(state: BattleState, player: PlayerState, placements: readonly Placement[]): Refusal | null {
+  let now: Parameters<typeof withPlacement>[0] = state
+  let army: Parameters<typeof withPlacement>[1] = player
+  for (const placement of placements) {
+    if (attachedUnits(army.units, placement.unitKey)[0]?.key !== placement.unitKey)
+      return refuse('unknown-unit', 'that is not one of your units')
+    const refusal = unitFormationRefusal(now, army, placement)
+    if (refusal) return refusal
+    ;({ state: now, player: army } = withPlacement(now, army, placement))
+  }
+  return null
 }
 
 /** Why a rule cannot pick this attached unit, or why taking the pick back would leave a formation only the pick allowed. */

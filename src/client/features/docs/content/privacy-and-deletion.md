@@ -12,6 +12,8 @@ New rosters start **Public**. Change that under **Roster defaults**, or for one 
 - **Unlisted:** anyone with the link.
 - **Public:** on your profile, for anyone to find and copy.
 
+Only you see your unit notes and [where you plan to start your units](/docs/set-up-a-unit#plan-reserves-and-embarked-units), unless you turn on **Show to others** for the plan. An ally you're paired with can see the plan in a sealed list.
+
 Making a roster private stops its link. Copies already played in a battle or sealed in a tournament stay as they were.
 
 ## Collection

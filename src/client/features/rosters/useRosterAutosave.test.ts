@@ -45,18 +45,21 @@ const stripped = copy(100, true, [{ entryId: 'captain' }, { entryId: 'guard' }])
 const fetched = (updatedAt: number) => copy(updatedAt, false, [{ entryId: 'captain', custom: champion }, { entryId: 'guard' }])
 
 let edit: (picks: RosterPick[]) => void = () => {}
+let showPlan: (shown: boolean) => void = () => {}
 let reloads = 0
 // The builder's own wiring: the picks it edits, and a reload that takes the opened copy in whole.
 function Builder({ initial, guest }: { initial: ReturnType<typeof copy>; guest?: { onDraftChange: (draft: unknown) => boolean } }) {
   const [picks, setPicks] = useState(initial.picks)
   // Held in state as ListBuilder holds it: a setup new each render would rerun the autosave in the render that adopts a copy.
-  const [[name, setup]] = useState(() => {
-    const { name: opened, ...rest } = rosterSetupOf(initial)
-    return [opened, rest] as const
-  })
+  const opened = () => {
+    const { name: openedName, ...rest } = rosterSetupOf(initial)
+    return [openedName, rest] as const
+  }
+  const [[name, setup], setSetup] = useState(opened)
   const annotated = useMemo(() => annotatedPicks(picks), [picks])
   useEffect(() => {
     edit = setPicks
+    showPlan = (startingPlanShown) => setSetup(([current, rest]) => [current, { ...rest, startingPlanShown }])
   }, [])
   useRosterAutosave({
     initial,
@@ -72,6 +75,7 @@ function Builder({ initial, guest }: { initial: ReturnType<typeof copy>; guest?:
     reload: () => {
       reloads += 1
       setPicks(initial.picks)
+      setSetup(opened)
     },
   })
   return null
@@ -192,4 +196,31 @@ it("keeps a visitor's edit the moment it is made", async () => {
   await show({ ...opened, id: '' }, { onDraftChange: (draft) => (kept.push((draft as { picks: unknown[] }).picks.length), false) })
   await act(async () => edit([...opened.picks, { entryId: 'wardens' }]))
   expect(kept).toEqual([2, 3])
+})
+
+it('says who sees the plan only in the save after it was changed here, and again where that save failed', async () => {
+  const shown = (updatedAt: number, startingPlanShown: boolean) => ({ ...fetched(updatedAt), startingPlanShown })
+  const said = () => mocks.save.mock.calls.map(([save]) => save.data.startingPlanShown)
+  const add = async (count: number) => {
+    await act(async () => edit([...stripped.picks, ...Array.from({ length: count }, () => ({ entryId: 'wardens' }))]))
+    await settle()
+  }
+  mocks.save.mockResolvedValue({ id: 'list', updatedAt: 200 })
+  await show(shown(100, true))
+  // Turned off on another page meanwhile, which this one has not read.
+  await add(1)
+  expect(said()).toEqual([undefined])
+
+  mocks.save.mockRejectedValueOnce(new Error('Offline'))
+  await act(async () => showPlan(false))
+  await settle()
+  await add(2)
+  await add(3)
+  expect(said()).toEqual([undefined, false, false, undefined])
+
+  // Once the page takes in a copy that shows it, that is what it read.
+  mocks.save.mockResolvedValue({ id: 'list', updatedAt: 400 })
+  await show(shown(300, true))
+  await add(4)
+  expect(said().at(-1)).toBeUndefined()
 })

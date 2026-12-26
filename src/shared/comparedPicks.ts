@@ -1,6 +1,7 @@
 import type { RosterPick } from '../core/roster'
 import { datasheetOf } from '../core/rosterDifferences'
 import { hasWarlordToggle } from '../core/unitChoices'
+import { RESERVE_START_NAMES } from '../core/startingPlan'
 import type { UnitGroup } from '../core/unitGroups'
 import type { ComparedPick } from '../core/variantComparison'
 
@@ -45,7 +46,7 @@ export function comparedPicks(
       enhancement: unit.enhancements[0] ?? null,
       upgrades: [...unit.upgrades],
       joins: nameAt(pick.attachedTo),
-      rides: nameAt(pick.embarkedIn),
+      rides: nameAt(pick.embarkedIn) ?? (pick.startsIn ? RESERVE_START_NAMES[pick.startsIn] : null),
       position,
     }
   })

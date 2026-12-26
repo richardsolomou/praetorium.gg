@@ -1,5 +1,14 @@
 # praetorium
 
+## 0.379.0 (2026-12-26)
+
+### Minor Changes
+
+- 5752c3b: [rosters] Embarked units on your public, unlisted and lent rosters are now hidden from everyone else until you turn on **Show to others** in **Plan reserves**.
+- 97d99e0: [events] After a tournament or hidden-list game reveals its lists, opponents no longer see where your units start, and you can still change that plan for each new opponent.
+- 97d99e0: [rosters] **Plan reserves** in a roster's ⋮ menu plans which units start embarked, in deep strike or in strategic reserves.
+- 97d99e0: [battles] **Use starting plan** under **Reserves** places every unit your roster planned to start embarked or in reserves at once, and your opponent sees none of it until you press it.
+
 ## 0.378.0 (2026-12-26)
 
 ### Minor Changes

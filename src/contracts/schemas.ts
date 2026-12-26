@@ -29,7 +29,7 @@ import {
   SECONDARIES_MAX,
 } from '../core/battle'
 import { STRATAGEMS_MAX } from '../core/battleStratagems'
-import { clockLimitMinutes, ruleIdSchema } from '../core/commands'
+import { clockLimitMinutes, entryPlanSchema, ruleIdSchema } from '../core/commands'
 import { abilityReminderSchema, rosterReminderSchema, ROSTER_REMINDERS_MAX } from '../core/reminders'
 import { scoringDraftSchema } from '../core/scoringDraft'
 import {
@@ -312,6 +312,7 @@ export const assignSealedEventTeamSchema = z.object({
     .refine((ids) => new Set(ids).size === ids.length, 'choose different entrants'),
 })
 export const sealedEventRosterSchema = z.object({ ...sealedEvent, userId: id })
+export const sealedStartingPlanSchema = z.object({ ...sealedEvent, plan: entryPlanSchema })
 export const sealedEventResultsSchema = z.object({ token, eventToken: token })
 export const setSealedEventAdminsSchema = z.object({ token, userIds: z.array(id).max(SEALED_EVENT_ADMIN_MAX) })
 const groupFields = {
@@ -666,6 +667,17 @@ export const saveRosterSchema = rosterContentSchema
       .literal(true)
       .optional()
       .describe('Sent by code that reads Combat Patrol lists; a save without it changes nothing a stored one fields.'),
+    // Kept out of the content a review compares too.
+    startingPlans: z
+      .literal(true)
+      .optional()
+      .describe("Sent by code that reads a pick's startsIn; a save without it keeps each unit's stored one."),
+    startingPlanShown: z
+      .boolean()
+      .nullish()
+      .describe(
+        "Whether everyone who can open the roster sees where its units start (embarkedIn and startsIn), and exports say it; only the owner does otherwise. Omit it to keep the saved choice. A tournament or hidden-list game's revealed list never shows it.",
+      ),
   })
   .overwrite(sentRosterIds)
 
@@ -840,7 +852,13 @@ export type PriceInput = z.infer<typeof priceSchema>
 
 /** Exports whatever the builder is showing, so it works before a list is attached. */
 export const exportRosterSchema = priceSchema
-  .safeExtend({ name: z.string().trim().min(1).max(120), pointsBudget, format: z.enum(['readable', 'ros']).optional() })
+  .safeExtend({
+    name: z.string().trim().min(1).max(120),
+    pointsBudget,
+    format: z.enum(['readable', 'ros']).optional(),
+    /** Whether the export says where units start, as the roster's owner shows it; it leaves the plan out otherwise. */
+    startingPlanShown: z.boolean().optional(),
+  })
   .superRefine(validatePointsBudget)
   .superRefine(({ format, detachmentIds }, context) => {
     // Tabletop Simulator files are built from datasheets, and a patrol's units have none.

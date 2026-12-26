@@ -37,6 +37,7 @@ import {
   EVENT_CP_GAINS_MAX,
 } from './abilityCp'
 import { MISSION_SELECTION_KINDS } from './missionSelections'
+import { RESERVE_STARTS } from './startingPlan'
 import { UNIT_NICKNAME_MAX_LENGTH, UNIT_NOTE_MAX_LENGTH } from './unitNotes'
 import { PROFILE_NAME_MAX_LENGTH } from './profileName'
 import { frozenPickSchema } from './frozenPicks'
@@ -219,6 +220,12 @@ export const rosterPickSchema = z.object({
     .describe(
       '0-based index in picks of the TRANSPORT this unit starts embarked in, so entry 1 of check_roster is index 0; set it on the bodyguard unit, never on its attached leader.',
     ),
+  startsIn: z
+    .enum(RESERVE_STARTS)
+    .optional()
+    .describe(
+      'Where this unit is planned to start instead of the battlefield: deep-strike for a unit that can Deep Strike, strategic-reserves for any other. Set it on the bodyguard unit, never on its attached leader, and never beside embarkedIn.',
+    ),
   nickname: z.string().max(UNIT_NICKNAME_MAX_LENGTH).optional(),
   note: z.string().max(UNIT_NOTE_MAX_LENGTH).optional(),
   // Read through `isCustomPick`, never on its own: an empty customisation is no custom unit.
@@ -245,6 +252,12 @@ export const rosterPickSchema = z.object({
     .catch(undefined)
     .describe('The unit as it was last built before VS Data, for a unit to reselect; keep it as read, never set it.'),
 })
+export const plannedStartSchema = z.discriminatedUnion('formation', [
+  z.object({ formation: z.literal('embarked'), transportKey: id }),
+  z.object({ formation: z.enum(RESERVE_STARTS) }),
+])
+/** By the sealed list's own unit keys; as many as a frozen army holds. */
+export const entryPlanSchema = z.record(id, plannedStartSchema).refine(atMost(200))
 const phase = z.enum(PHASES)
 const missed = z.object({ round: z.number().int().min(1).max(BATTLE_ROUNDS), phase, turn: id }).optional()
 export const missionAwardSchema = z.object({
@@ -558,6 +571,7 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
                   .optional(),
                 keywords: z.array(z.string().max(100)).max(60).optional(),
                 startsEmbarkedIn: id.optional(),
+                plannedStart: plannedStartSchema.optional(),
                 cpGains: z
                   .array(
                     z.object({
@@ -593,6 +607,15 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
     unitKey: id,
     formation: z.enum(UNIT_FORMATIONS),
     transportKey: id.optional(),
+    playerId: id.optional(),
+  }),
+  // Only this command's own placements reach the log, so a device never sent the plan behind it folds the same battle.
+  z.object({
+    kind: z.literal('use-starting-plan'),
+    placements: z
+      .array(plannedStartSchema.and(z.object({ unitKey: id })))
+      .min(1)
+      .max(200),
     playerId: id.optional(),
   }),
   z.object({

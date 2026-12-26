@@ -53,7 +53,7 @@ export type Transaction = PostgresJsDatabase
 const views = {
   rosterHeaders: { of: 'rosters', table: schema.rosters, without: ['picks', 'prep', 'tags'] },
   // Who entered an event and on what terms, never the list they sealed.
-  sealedEntryHeaders: { of: 'sealedEventEntries', table: schema.sealedEventEntries, without: ['rosterSnapshot'] },
+  sealedEntryHeaders: { of: 'sealedEventEntries', table: schema.sealedEventEntries, without: ['rosterSnapshot', 'startingPlan'] },
   battleFinishes: { of: 'battleSummaries', table: schema.battleSummaries, without: ['digest'] },
 } as const
 

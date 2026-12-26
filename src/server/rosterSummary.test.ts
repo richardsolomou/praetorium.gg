@@ -2,9 +2,12 @@ import { expect, it, vi } from 'vitest'
 import { vsRosterData } from '../shared/vsDataLegality'
 import { app } from './app'
 import { patrolPick } from '../core/combatPatrol'
+import type { RosterPick } from '../core/roster'
 import { bookOf, onRoster, testVsRoster } from './catalogue.fixtures'
 import { rosterSummary } from './rosterTools'
 import { record } from '../core/vsRecord.fixtures'
+import { vsFirstPickOf } from '../shared/vsDataPicks'
+import { gladiusList, intercessorSquad, squadProfileRecords, vsOnlyLoaded, vsOnlyProfiled } from './vsOnly.fixtures'
 
 vi.mock('./app', () => ({ app: vi.fn() }))
 
@@ -136,6 +139,23 @@ it('names no free item whose shared limit the unit has reached', async () => {
   vi.mocked(app).mockReturnValue({ catalogueFor: async () => legionaries, rulesFor: async () => null } as never)
   const roster = legionariesWith({ 'host.legionaries.champion-wargear': { 'host.icon': 1 } })
   expect((await rosterSummary(roster))?.freeWargearLeftOut).toEqual([])
+})
+
+it('measures the free wargear a unit leaves out the same wherever it is planned to start', async () => {
+  const loaded = vsOnlyProfiled(vsOnlyLoaded(squadProfileRecords))
+  vi.mocked(app).mockReturnValue({ catalogueFor: async () => loaded, rulesFor: async () => null } as never)
+  const squad = { entryId: intercessorSquad.entryId, vs: vsFirstPickOf(loaded, gladiusList, intercessorSquad.entryId)! }
+  const wargear = async (start: Pick<RosterPick, 'embarkedIn' | 'startsIn'>) => {
+    const picks = [{ ...squad, ...start }, squad]
+    const list = { ...gladiusList, detachmentIds: [...gladiusList.detachmentIds] }
+    const summary = await rosterSummary({ name: 'Army', disposition: null, ...list, picks })
+    return [summary?.freeWargearLeftOut, summary?.wargearTradeOffs]
+  }
+  // Each is fielded alone to measure it, where the place its plan names isn't.
+  const unplanned = await wargear({})
+  expect(unplanned[0]).toEqual([1, 2].map((entry) => ({ unit: 'Intercessor Squad', entry, wargear: 'Grenade Launcher' })))
+  expect(await wargear({ embarkedIn: 1 })).toEqual(unplanned)
+  expect(await wargear({ startsIn: 'strategic-reserves' })).toEqual(unplanned)
 })
 
 /** A book with one Combat Patrol, whose one unit has `datasheet` where the release records one. */

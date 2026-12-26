@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { memo } from 'react'
 import { fieldedRoster, fieldingPlayer } from './fieldedRoster'
 import { BattleRosterSnapshot } from './BattleRosterSnapshot'
+import { SealedRoster } from './SealedRoster'
 import { ListBuilder } from './ListBuilder'
 import { NO_PREP } from './rosterDraft'
 import { battleQuery, sealedEventRosterQuery, rosterAccessQuery } from '../../queries'
@@ -45,8 +46,9 @@ export const RosterPage = memo(function RosterPage({
 
   if (sealedEventSnapshot)
     return sealed ? (
-      <BattleRosterSnapshot
+      <SealedRoster
         roster={sealed}
+        address={{ token: sealedEvent ?? '', eventToken: event ?? '', userId: id }}
         print={print}
         simulatorSource={sealedEvent && event ? { sealedEvent: { token: sealedEvent, eventToken: event, userId: id } } : undefined}
       />

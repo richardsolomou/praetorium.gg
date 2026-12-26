@@ -67,6 +67,8 @@ export async function reviewRosterSetup(source: RosterDraft, setup: RosterSetup)
     ...captured,
     ...structuredClone(setup),
     picks: changedFaction,
+    // Never a setup's to change, and one kept open can hold who saw the plan before its owner changed that.
+    startingPlanShown: captured.startingPlanShown,
   }
   const after = await priceSetup(candidate)
   if ((localOwner()?.id ?? null) !== ownerId) throw new Error('The account changed during this review.')

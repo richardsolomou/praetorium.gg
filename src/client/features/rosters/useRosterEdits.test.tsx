@@ -15,7 +15,7 @@ vi.mock('posthog-js', () => ({ posthog: { capture: vi.fn(), captureException } }
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 type Price = ReturnType<typeof useRosterPrice>
-type Embarks = ReturnType<typeof useRosterEdits>['embarks']
+type Starts = ReturnType<typeof useRosterEdits>['starts']
 
 const CATALOGUE = 'space-marines'
 const unit = (key: number, entryId: string, models: number, keywords: string[], transport = false) => ({
@@ -36,7 +36,7 @@ const unit = (key: number, entryId: string, models: number, keywords: string[], 
   ...(transport ? { transport: true } : {}),
 })
 const picks: KeyedPick[] = [
-  { entryId: 'Intercessors', key: 0 },
+  { entryId: 'Intercessors', key: 0, embarkedIn: 1 },
   { entryId: 'Rhino', key: 1 },
 ]
 
@@ -61,8 +61,8 @@ function priceOf(units: ReturnType<typeof unit>[]): Price {
   }
 }
 
-function Builder({ price, seen }: { price: Price; seen: (embarks: Embarks) => void }) {
-  const { embarks } = useRosterEdits({
+function Builder({ price, seen }: { price: Price; seen: (starts: Starts) => void }) {
+  const { starts } = useRosterEdits({
     picks,
     setPicks: () => {},
     annotated: picks,
@@ -76,11 +76,11 @@ function Builder({ price, seen }: { price: Price; seen: (embarks: Embarks) => vo
     locked: false,
     setSelected: () => {},
   })
-  seen(embarks)
+  seen(starts)
   return null
 }
 
-it('waits for a price that names only these picks before judging embarks', () => {
+it('waits for a price that names only these picks before saying where units start', () => {
   const client = new QueryClient()
   client.setQueryData(
     unitBattleDetailsQuery(
@@ -91,9 +91,9 @@ it('waits for a price that names only these picks before judging embarks', () =>
   )
   const crashes: unknown[] = []
   const root = createRoot(document.createElement('div'), { onUncaughtError: (error) => crashes.push(error) })
-  let embarks: Embarks = null
-  const seen = (shown: Embarks) => {
-    embarks = shown
+  let starts: Starts = null
+  const seen = (shown: Starts) => {
+    starts = shown
   }
   const draw = (price: Price) =>
     act(() =>
@@ -107,14 +107,12 @@ it('waits for a price that names only these picks before judging embarks', () =>
   // Another list's answer, as a response cache keyed by address alone can serve: its Rhino stands at a place these picks lack.
   draw(priceOf([unit(0, 'Intercessors', 5, ['Infantry']), unit(1, 'Scouts', 5, ['Infantry']), unit(2, 'Rhino', 1, ['Vehicle'], true)]))
   expect(crashes).toEqual([])
-  expect(embarks).toBeNull()
+  expect(starts).toBeNull()
   expect(captureException).toHaveBeenCalledTimes(1)
 
   draw(priceOf([unit(0, 'Intercessors', 5, ['Infantry']), unit(1, 'Rhino', 1, ['Vehicle'], true)]))
   expect(crashes).toEqual([])
-  expect((embarks as Embarks)?.get(0)?.canBoard).toEqual([
-    { passenger: 0, transport: 1, name: 'Rhino', detail: '0/10 models', reason: null },
-  ])
+  expect((starts as Starts)?.tags.get(0)).toEqual({ label: 'Embarked in', name: 'Rhino', planned: true })
   expect(captureException).toHaveBeenCalledTimes(1)
   act(() => root.unmount())
 })

@@ -289,6 +289,7 @@ export function registerAccountMcpTools(server: AgentTools, userId: string | nul
           removedAbilities: true,
           customUnits: true,
           combatPatrols: true,
+          startingPlans: true,
           expectedUpdatedAt: baseUpdatedAt,
         })
         // Read back as get_my_roster reads it, so problems count the translations the save kept beside unchanged picks.

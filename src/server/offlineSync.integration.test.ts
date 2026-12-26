@@ -514,7 +514,15 @@ describe.skipIf(!process.env.DATABASE_URL)('offline sync', () => {
       roster: {
         ...army.roster,
         reminders: [],
-        built: { ...army.roster.built!, units: army.roster.built!.units.map((unit) => ({ ...unit, note: 'Hold the left flank' })) },
+        built: {
+          ...army.roster.built!,
+          // And where they start, which the player changed on another device since.
+          units: army.roster.built!.units.map((unit) => ({
+            ...unit,
+            note: 'Hold the left flank',
+            plannedStart: { formation: 'strategic-reserves' as const },
+          })),
+        },
       },
     }
     // The service fields it connected with what it froze from its own reads: the simulator's freeze, the pick limits, the

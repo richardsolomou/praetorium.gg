@@ -8,7 +8,7 @@ import { saveRoster } from '../../functions'
 import { invalidateSavedRosters } from '../../queries'
 import { localEngine } from '../../offline/localRuntime'
 import { useSettled } from '../../useSettled'
-import { draftKey, type RosterDraft, rosterDraftOf, savedDraft } from './rosterDraft'
+import { draftKey, editedDraft, type RosterDraft, rosterDraftOf, savedDraft } from './rosterDraft'
 import type { RosterSetup } from './RosterSetupDialog'
 import { saveFailureReason } from './saveFailure'
 
@@ -59,6 +59,8 @@ export function useRosterAutosave({
   const [openedAs] = useState(() => (savedId ? draftKey(savedDraft(initial, prep)) : null))
   const lastSaved = useRef(openedAs)
   const lastApplied = useRef(openedAs)
+  /** Who sees the plan as this page last read or saved it, which a save says only once the page changed it (`editedDraft`). */
+  const switchRead = useRef(initial.startingPlanShown)
   // A refetch can settle this save while the page still holds the copy from before it, so only a copy written at or
   // after the newest save is adopted.
   const savedAt = useRef(initial.updatedAt ?? 0)
@@ -84,11 +86,16 @@ export function useRosterAutosave({
       // An edit that lands just as a save starts is the draft it sends, so record that one, or going back to the first
       // draft would read as already sent.
       lastSaved.current = currentDraftKey
-      const { updatedAt } = await saveRoster({ data: draft, fromOlderCopy: fromOlderCopy.current, settling: true })
-      return { key: currentDraftKey, updatedAt }
+      const { updatedAt } = await saveRoster({
+        data: editedDraft(draft, { startingPlanShown: switchRead.current }),
+        fromOlderCopy: fromOlderCopy.current,
+        settling: true,
+      })
+      return { key: currentDraftKey, startingPlanShown: draft.startingPlanShown, updatedAt }
     },
-    onSuccess: async ({ key, updatedAt }) => {
+    onSuccess: async ({ key, startingPlanShown, updatedAt }) => {
       lastApplied.current = key
+      switchRead.current = startingPlanShown
       savedAt.current = Math.max(savedAt.current, updatedAt)
       reportDiscoverEdit()
       // A queued save reaches the server later; its acknowledgement refreshes saved rosters then.
@@ -119,6 +126,7 @@ export function useRosterAutosave({
 
     lastApplied.current = incoming
     lastSaved.current = incoming
+    switchRead.current = initial.startingPlanShown
     fromOlderCopy.current = olderCopy
     adoptions.current += 1
     adoptSaved()

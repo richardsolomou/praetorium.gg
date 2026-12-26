@@ -274,7 +274,7 @@ it('freezes two identical units with their own nicknames and notes, unaffected b
   })
 })
 
-describe('starting embarks', () => {
+describe('where a list plans to start its units', () => {
   const snapshot = (picks: RosterPick[], built: number[]) =>
     rosterSnapshot(
       saved({ picks }),
@@ -287,16 +287,22 @@ describe('starting embarks', () => {
 
   it('freezes the transport a unit starts in by the key the snapshot gives it', () => {
     const roster = snapshot([{ entryId: 'marines', embarkedIn: 1 }, { entryId: 'rhino' }], [0, 1])
-    expect(roster.built?.units[0]?.startsEmbarkedIn).toBe(roster.built?.units[1]?.key)
+    expect(roster.built?.units[0]?.plannedStart).toEqual({ formation: 'embarked', transportKey: roster.built?.units[1]?.key })
+    expect(roster.built?.units[0]).not.toHaveProperty('startsEmbarkedIn')
   })
 
   it('leaves out a starting embark in a transport the catalogue could not build', () => {
     const roster = snapshot([{ entryId: 'marines', embarkedIn: 1 }, { entryId: 'gone' }], [0])
-    expect(roster.built?.units[0]).not.toHaveProperty('startsEmbarkedIn')
+    expect(roster.built?.units[0]).not.toHaveProperty('plannedStart')
   })
 
-  it('leaves the starting embark of a character to the unit it joined', () => {
+  it('freezes a start in reserves', () => {
+    const roster = snapshot([{ entryId: 'marines', startsIn: 'strategic-reserves' }], [0])
+    expect(roster.built?.units[0]?.plannedStart).toEqual({ formation: 'strategic-reserves' })
+  })
+
+  it('leaves the start of a character to the unit it joined', () => {
     const roster = snapshot([{ entryId: 'marines' }, { entryId: 'lord', attachedTo: 0, embarkedIn: 2 }, { entryId: 'rhino' }], [0, 1, 2])
-    expect(roster.built?.units[1]).not.toHaveProperty('startsEmbarkedIn')
+    expect(roster.built?.units[1]).not.toHaveProperty('plannedStart')
   })
 })

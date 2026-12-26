@@ -9,7 +9,8 @@ import { copied } from './copying'
 export const SEALED_CLOCK_MARGIN_MS = 5 * 60_000
 
 /**
- * A sealed list only changes when it is sealed again, so one read well after its `sealedAt` is not downloaded again.
+ * A sealed list's units change only when it is sealed again, so one read well after its `sealedAt` is not downloaded again. Its player may
+ * replan where they start on any device once it is revealed, so theirs is, for as long as its last read left the plan open.
  */
 export async function prepareSealedEvents(
   client: QueryClient,
@@ -37,7 +38,9 @@ export async function prepareSealedEvents(
       for (const entry of saved.entries) {
         if (!entry.submitted || (!saved.revealedAt && entry.userId !== viewerId)) continue
         const held = client.getQueryState(sealedEventRosterQuery(token, saved.eventToken, entry.userId).queryKey)
-        if (entry.sealedAt !== null && held?.data && held.dataUpdatedAt >= entry.sealedAt + SEALED_CLOCK_MARGIN_MS) continue
+        const own = entry.userId === viewerId
+        const changedAt = entry.sealedAt === null ? Infinity : own ? Math.max(entry.sealedAt, saved.revealedAt ?? 0) : entry.sealedAt
+        if (held?.data && !(own && held.data.planning) && held.dataUpdatedAt >= changedAt + SEALED_CLOCK_MARGIN_MS) continue
         lists.push({ token, eventToken: saved.eventToken, userId: entry.userId })
       }
     }

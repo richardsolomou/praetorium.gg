@@ -299,3 +299,9 @@ it('lets the pricing entry point migrate folded review input once', async () => 
   await reviewRosterSetup(folded, { ...setup, catalogueId: folded.catalogueId })
   expect(versions).toEqual(['2261-79a5-19d9-1668', '2261-79a5-19d9-1668'])
 })
+
+it('keeps who sees the plan as the roster has it, whatever a setup kept open since says', async () => {
+  mocks.load.mockResolvedValue({ ...source, startingPlanShown: false })
+  const review = await reviewRosterSetup({ ...source, startingPlanShown: false }, { ...setup, startingPlanShown: true })
+  expect(review.candidate).toMatchObject({ limit: 1000, startingPlanShown: false })
+})

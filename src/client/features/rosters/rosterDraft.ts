@@ -25,6 +25,8 @@ type SavedRoster = {
   optionalRules?: OptionalRuleId[]
   borrowedDetachmentId?: string | null
   visibility?: RosterVisibility
+  /** Absent from a copy an older app left, whose save then leaves the stored choice. */
+  startingPlanShown?: boolean | null
   source: RosterSource
 }
 
@@ -36,7 +38,15 @@ type SavedPrep = {
 
 export const NO_PREP: SavedPrep = { stratagems: [], secondaries: [], remindersEnabled: true }
 
-export const draftKey = (draft: RosterDraft) => JSON.stringify(draft)
+/** A list that never said who sees its plan hides it, as one that says so does. */
+export const draftKey = ({ startingPlanShown, ...draft }: RosterDraft) => JSON.stringify([draft, startingPlanShown === true])
+
+/**
+ * What a save sends: who sees the plan only where it differs from `was`, the roster it was edited from. A page or review left open would
+ * otherwise turn back on what its owner has since turned off elsewhere.
+ */
+export const editedDraft = (draft: RosterDraft, was: Pick<RosterDraft, 'startingPlanShown'>): RosterDraft =>
+  (draft.startingPlanShown === true) === (was.startingPlanShown === true) ? { ...draft, startingPlanShown: undefined } : draft
 
 /**
  * The autosave compares against this, so opening a list is not an edit: saving it unchanged would move `updatedAt`,
@@ -63,6 +73,7 @@ export const rosterSetupOf = (roster: Omit<SavedRoster, 'id' | 'picks' | 'source
   optionalRules: roster.optionalRules ?? [],
   borrowedDetachmentId: roster.borrowedDetachmentId ?? null,
   visibility: roster.visibility ?? 'private',
+  startingPlanShown: roster.startingPlanShown ?? undefined,
 })
 
 /** A setup with the rest of a save, in the key order `draftKey` compares. */
@@ -83,6 +94,7 @@ export const rosterDraftOf = (
   optionalRules: setup.optionalRules,
   borrowedDetachmentId: setup.borrowedDetachmentId,
   visibility: setup.visibility,
+  startingPlanShown: setup.startingPlanShown,
   source: list.source,
 })
 
@@ -91,10 +103,12 @@ type ExportedRoster = Pick<
   'catalogueId' | 'detachmentIds' | 'disposition' | 'limit' | 'pointsBudget' | 'picks' | 'optionalRules' | 'borrowedDetachmentId'
 > & {
   waivedRules?: FormatRuleId[]
+  startingPlanShown?: boolean | null
 }
 
 export const exportInput = (roster: ExportedRoster, name: string): Parameters<typeof exportRoster>[0]['data'] => ({
   ...savedRosterPriceInput({ ...roster, picks: withoutUnitNotes(roster.picks) }),
   name,
   pointsBudget: roster.pointsBudget,
+  startingPlanShown: roster.startingPlanShown === true,
 })
