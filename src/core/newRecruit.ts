@@ -81,6 +81,16 @@ export function fromNewRecruitShare(
   const holdsModels = (node: ShareNode) => node.options.some((child) => child.option_id !== undefined && known(child.option_id)?.model)
   // A single-model datasheet's wargear can come as a bundle with its pieces beneath, as a Knight Despoiler's "Gatling cannon and flamer".
   const isBundle = (node: ShareNode) => node.option_id !== undefined && known(node.option_id)?.model === false
+  // A bundle named after the groups its pieces are chosen in, as "Heavy Bolt Pistol, Master-crafted Bolter, Melee Weapon", is
+  // no wargear by that name, so only its pieces say what is carried.
+  const namesItsGroups = (node: ShareNode) => {
+    const parts = new Set(
+      label(node)
+        .split(/,|&|\band\b/i)
+        .map(normalized),
+    )
+    return node.options.some((child) => child.amount === undefined && child.options.length > 0 && parts.has(normalized(label(child))))
+  }
   const units = nodes.map((node, at): TextRosterUnit => {
     const selections: TextRosterUnit['selections'] = []
     let models = 0
@@ -92,7 +102,8 @@ export function fromNewRecruitShare(
         // A Warlord can wrap the variant a detachment names, as a Tempestor Prime's "Militarum Tempestus Warlord".
         if (/^warlord$/i.test(label(child))) warlord = true
         else if (!child.options.length) selections.push({ name: label(child), count: amount! * multiplier, ...(model ? { model } : {}) })
-        else if (amount === undefined || bundleSinceSplit(child) || holdsModels(child)) visit(child, model, (amount ?? 1) * multiplier)
+        else if (amount === undefined || bundleSinceSplit(child) || holdsModels(child) || (isBundle(child) && namesItsGroups(child)))
+          visit(child, model, (amount ?? 1) * multiplier)
         else if (!model && !isBundle(child)) {
           models += amount * multiplier
           selections.push({ name: label(child), count: amount * multiplier })
