@@ -21,12 +21,13 @@ export function visibleBattleLog(players: Players, log: readonly LoggedCommand[]
     // What the simulator froze of an army stays on the server, which answers it through the battle read.
     const { frozenCombat: _combat, ...roster } = entry.command.roster
     const army = commandArmy(state, entry.by, entry.command)
-    if (army?.id === viewerId) return { ...entry, command: { ...entry.command, roster } }
-    const command = structuredClone({ ...entry.command, roster })
+    const readsPlan = army !== undefined && planReader(state, army.id, entry.by, roster) === viewerId
+    const planned = readsPlan ? roster : rosterWithoutPlan(roster)
+    if (army?.id === viewerId) return { ...entry, command: { ...entry.command, roster: planned } }
+    const command = structuredClone({ ...entry.command, roster: planned })
     delete command.roster.reminders
     delete command.roster.remindersEnabled
-    const readsPlan = army !== undefined && planReader(state, army.id, entry.by, roster) === viewerId
-    command.roster = rosterWithoutUnitNotes(readsPlan ? command.roster : rosterWithoutPlan(command.roster))
+    command.roster = rosterWithoutUnitNotes(command.roster)
     return { ...entry, command }
   })
 }
