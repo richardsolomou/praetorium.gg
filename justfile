@@ -36,10 +36,6 @@ production-copy:
 rosters-audit *args:
     pnpm exec tsx scripts/productionRosters.ts audit {{ args }}
 
-# Rewrite saved loadouts that disagree with their built units; --apply writes production
-rosters-normalise *args:
-    node --env-file-if-exists=.env.local --import tsx scripts/productionRosters.ts normalise {{ args }}
-
 # The native application against this worktree's running preview
 mobile *args:
     url="${EXPO_PUBLIC_APP_URL:-$(node --import tsx scripts/mobileAppUrl.ts ios)}" && EXPO_PUBLIC_APP_URL="$url" pnpm mobile {{ args }}

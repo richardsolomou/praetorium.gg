@@ -1,13 +1,11 @@
 import { mkdir, readFile, realpath, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { z } from 'zod'
 import { runningLocalDevPreview } from './localDevPreview'
-import { fetchProductionRostersOverSsh, type RosterWriteOutcome, writeNormalisedRostersOverSsh } from './lib/productionRosterSsh'
+import { fetchProductionRostersOverSsh } from './lib/productionRosterSsh'
 import {
   auditProductionRosters,
   compareRosterAudits,
   MAX_ROSTER_SNAPSHOT_BYTES,
-  normaliseProductionRosters,
   productionRosterSnapshotSchema,
   rosterAuditBaselineSchema,
 } from './lib/productionRosters'
@@ -29,12 +27,10 @@ async function readSnapshot(file: string) {
 }
 
 async function productionRostersMain(args: string[]) {
-  const apply = args[0] === 'normalise' && args.at(-1) === '--apply'
-  const [command, snapshotFile = defaultSnapshot, catalogueDir, baselineFile] = apply ? args.slice(0, -1) : args
-  const maximum = command === 'audit' ? 4 : command === 'normalise' ? 2 + Number(apply) : 2
-  if (!['fetch', 'audit', 'normalise'].includes(command ?? '') || args.length > maximum) {
+  const [command, snapshotFile = defaultSnapshot, catalogueDir, baselineFile] = args
+  if (!['fetch', 'audit'].includes(command ?? '') || args.length > (command === 'audit' ? 4 : 2)) {
     throw new Error(
-      'Usage: productionRosters.ts fetch [snapshot.json] | audit [snapshot.json] [catalogue-directory] [baseline-report.json] | normalise [snapshot.json] [--apply]',
+      'Usage: productionRosters.ts fetch [snapshot.json] | audit [snapshot.json] [catalogue-directory] [baseline-report.json]',
     )
   }
   if (command === 'fetch') {
@@ -48,7 +44,6 @@ async function productionRostersMain(args: string[]) {
   const preview = await runningLocalDevPreview(worktree)
   const directory = path.resolve(catalogueDir ?? preview?.catalogueDir ?? process.env.CATALOGUE_DIR ?? 'catalogue-data')
   const editions = snapshotEditions(directory)
-  if (command === 'normalise') return normalise(snapshot, snapshotFile, directory, editions, apply)
   const results = auditProductionRosters(snapshot, editions.catalogueFor, editions.rulesFor)
   if (baselineFile && (await stat(baselineFile)).size > MAX_ROSTER_SNAPSHOT_BYTES) throw new Error('Baseline report exceeds 64 MiB')
   const baseline = baselineFile ? rosterAuditBaselineSchema.parse(JSON.parse(await readFile(baselineFile, 'utf8'))) : undefined
@@ -70,56 +65,6 @@ async function productionRostersMain(args: string[]) {
   )
   if (baseline) console.log(`${regressions} rosters regressed against the baseline report`)
   if (regressions) process.exitCode = 1
-}
-
-async function normalise(
-  snapshot: z.infer<typeof productionRosterSnapshotSchema>,
-  snapshotFile: string,
-  directory: string,
-  editions: ReturnType<typeof snapshotEditions>,
-  apply: boolean,
-) {
-  const results = normaliseProductionRosters(snapshot, editions.catalogueFor, editions.rulesFor)
-  for (const result of results) {
-    if (result.status === 'skipped') console.log(`${result.id}: skipped, ${result.reason}`)
-    for (const unit of result.units)
-      for (const change of unit.changes) console.log(`${result.id}: ${unit.name} (#${unit.pickIndex}) ${change.summary}`)
-  }
-  const changed = results.filter((result) => result.status === 'changed')
-  const file = `${snapshotFile.replace(/\.json$/, '')}.normalise.json`
-  const report = { fetchedAt: snapshot.fetchedAt, source: snapshot.source, applied: apply, results, writes: [] as RosterWriteOutcome[] }
-  await writePrivateJson(file, report)
-  console.log(
-    `${results.length} rosters checked; ${changed.length} would change, all identical when rebuilt; ${results.filter((result) => result.status === 'skipped').length} skipped. Report: ${file}`,
-  )
-  if (!apply) return
-  const stored = new Map(snapshot.rosters.map((roster) => [roster.id, roster]))
-  const writes = changed.map((result) => {
-    const { catalogueId, detachmentIds, borrowedDetachmentId, picks } = stored.get(result.id)!
-    return {
-      id: result.id,
-      updatedAt: result.updatedAt,
-      expected: { catalogueId, detachmentIds, borrowedDetachmentId, picks },
-      write: result.write,
-    }
-  })
-  const revision = z.record(z.string(), z.string()).parse(JSON.parse(await readFile(path.join(directory, 'revision.json'), 'utf8')))
-  try {
-    await writeNormalisedRostersOverSsh(
-      requiredEnv('PRODUCTION_SSH_HOST'),
-      requiredEnv('PRODUCTION_WEB_SERVICE'),
-      revision,
-      writes,
-      (outcome) => {
-        report.writes.push(outcome)
-        console.log(`${outcome.id}: ${outcome.outcome}${outcome.reason ? `, ${outcome.reason}` : ''}`)
-      },
-    )
-  } finally {
-    await writePrivateJson(file, report)
-  }
-  const written = report.writes.filter((outcome) => outcome.outcome === 'written').length
-  console.log(`${written} of ${writes.length} rosters written. Report: ${file}`)
 }
 
 if (isEntryPoint(import.meta.url)) await productionRostersMain(process.argv.slice(2))
