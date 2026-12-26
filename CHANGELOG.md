@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.377.0 (2026-12-26)
+
+### Minor Changes
+
+- 9b5eb21: [app] The docs are much shorter: each section says what you get, then the steps, with pictures you can read on a phone.
+
 ## 0.376.2 (2026-12-26)
 
 ### Patch Changes
