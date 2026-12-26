@@ -39,13 +39,11 @@ appId: gg.praetorium
 - tapOn: '(?is).*\bOpponent\b.*'
 - tapOn: 'To do: Your army.*'
 - tapOn: 'Edited native army offline.*'
-# A chosen army's row moves to the Done list, which can start behind the setup bar. Maestro counts a covered row as
-# visible, so centre it to bring it into view.
+# A chosen army's row moves to the Done list, which can start behind the setup bar.
 - scrollUntilVisible:
     element:
       text: 'Done: Your army.*Edited native army offline.*'
     direction: DOWN
-    centerElement: true
     timeout: 20000
 - takeScreenshot: native-battle-edited-offline
 - tapOn: Factions
