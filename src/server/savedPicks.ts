@@ -78,15 +78,6 @@ const battleStore = battlePicksPin && translationStore(battlePicksPin, battlePic
 
 export const savedPicks = savedStore.current
 
-/** For a script that must serve lists as players see them. */
-export async function loadedSavedPicks() {
-  // Reading first starts the load the wait then reads.
-  if (!savedPicks()) await savedStore.loading()
-  const loaded = savedPicks()
-  if (!loaded) throw new Error(`${savedPicksKey(savedPicksPin.sha256)} did not load`)
-  return loaded
-}
-
 /** None for a record saved after the copy the translations read. */
 const savedPicksFor = (savedAt: number) => (translatesSavedAt(savedPicksPin.copiedAt, savedAt) ? savedPicks() : undefined)
 
