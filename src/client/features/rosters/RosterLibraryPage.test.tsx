@@ -1,12 +1,21 @@
 // @vitest-environment happy-dom
 import { dehydrate, hydrate, QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from '@tanstack/react-router'
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  defaultStringifySearch,
+  RouterProvider,
+  useSearch,
+} from '@tanstack/react-router'
 import { act } from 'react'
 import { hydrateRoot, type Root } from 'react-dom/client'
 import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ROSTER_GROUPING_COOKIE } from '../../../contracts/rosterCookies'
 import type { RosterGrouping } from '../../../core/rosterGrouping'
+import { ROSTER_BATCH_CHANGES, type RosterBatchAction } from '../../../core/rosterLibrary'
 import { meQuery } from '../../queries'
 import { loadLibrary } from './libraryRouteData'
 import { RosterLibraryPage } from './RosterLibraryPage'
@@ -78,6 +87,17 @@ vi.mock('../../functions', async (importOriginal) => {
     rosterTags: answer('tags', () => ({ tagged: {} })),
     factionIndex: answer('factions', () => ({ revision: 'rules', battleSizes: {}, factions: [NECRONS, VOTANN] })),
     gameReferences: answer('references', () => ({ dispositions: [] })),
+    // A change refreshes every saved-list read the page holds, so those it starts answer too.
+    savedRosterChangedIds: answer('changed', () => []),
+    rostersLentToMe: answer('lent', () => []),
+    // Changes the lists it is sent, so the page that reads them back shows what the server now holds.
+    changeRosters: answer('change', ({ data }) => {
+      const { ids, action } = data as { ids: string[]; action: RosterBatchAction }
+      held.rosters = rosters().flatMap((roster) =>
+        !ids.includes(roster.id) ? [roster] : action === 'delete' ? [] : [{ ...roster, ...ROSTER_BATCH_CHANGES[action] }],
+      )
+      return null
+    }),
   }
 })
 
@@ -90,12 +110,13 @@ const newClient = () => {
 type Shown = { search?: RosterLibrarySearch; grouping?: RosterGrouping }
 async function drawn(client: QueryClient, sent: boolean, { search = {}, grouping }: Shown) {
   const rootRoute = createRootRoute()
-  const library = createRoute({
-    getParentRoute: () => rootRoute,
-    path: '/rosters',
-    component: () => <RosterLibraryPage search={search} sort="updated-desc" grouping={grouping} sent={sent} />,
-  })
-  const history = createMemoryHistory({ initialEntries: ['/rosters'] })
+  // As the app's route does, the page reads its filters from the address, so a filter the player changes takes effect.
+  const Library = () => {
+    const address: RosterLibrarySearch = useSearch({ strict: false })
+    return <RosterLibraryPage search={address} sort="updated-desc" grouping={grouping} sent={sent} />
+  }
+  const library = createRoute({ getParentRoute: () => rootRoute, path: '/rosters', component: Library })
+  const history = createMemoryHistory({ initialEntries: [`/rosters${defaultStringifySearch(search)}`] })
   const router = createRouter({ routeTree: rootRoute.addChildren([library]), history })
   await router.load()
   return (
@@ -274,4 +295,94 @@ it('names a variant by its place in its whole group, archived lists included', a
   ]
   await open()
   await settled(() => expect(texts('[data-variant] [data-slot="variant-heading"]')).toEqual(['Variant 3']))
+})
+
+describe('changing several lists together', () => {
+  const toolbar = () => container.querySelector('[role="toolbar"]')
+  /** Presses the button that reads `label`; a dialog draws outside the page, so by default it looks everywhere. */
+  const press = (label: string, scope: ParentNode | null = document) =>
+    act(async () => {
+      const button = [...(scope?.querySelectorAll('button') ?? [])].find((each) => each.textContent?.trim() === label)
+      if (!button) throw new Error(`No ${label} button`)
+      button.click()
+    })
+  const tick = (title: string) => act(async () => container.querySelector<HTMLInputElement>(`input[aria-label="Select ${title}"]`)!.click())
+  const ticked = () => [...container.querySelectorAll('[data-roster][data-selected]')].map((row) => row.getAttribute('data-roster'))
+  const chosen = () => toolbar()?.querySelector('output')?.textContent
+  /** What the delete dialog offers, which it draws outside the page. */
+  const offers = () =>
+    [...document.querySelectorAll('[data-slot="alert-dialog-content"] button')].map((button) => button.textContent?.trim())
+  /** Types into the library's search, which reaches the address once the player stops typing. */
+  const searchFor = (text: string) =>
+    act(async () => {
+      const field = container.querySelector<HTMLInputElement>('input[aria-label="Search rosters"]')!
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, text)
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+
+  it('changes only the ticked lists a filter still shows, then stops selecting', async () => {
+    held.rosters = [listed('Ash', { updatedAt: 3 }), listed('Bone', { updatedAt: 2 }), listed('Cairn')]
+    await open()
+    await settled(() => expect(rows()).toEqual(['Ash', 'Bone', 'Cairn']))
+    await press('Select')
+    await tick('Ash')
+    await tick('Bone')
+    await searchFor('Bone')
+    await settled(() => expect(rows()).toEqual(['Bone']))
+    expect(chosen()).toBe('1 selected')
+    await press('Archive', toolbar())
+    await searchFor('')
+    await settled(() => expect(rows()).toEqual(['Ash', 'Cairn']))
+    expect(archivedHeading()).toBe('Archived1')
+    await settled(() => expect(toolbar()).toBeNull())
+  })
+
+  it.each([
+    {
+      archived: ['Bone'],
+      offered: ['Delete 2 rosters', 'Keep rosters', 'Archive 1 roster'],
+      choice: 'Archive 1 roster',
+      left: ['Ash', 'Bone'],
+      heading: 'Archived2',
+    },
+    {
+      archived: ['Bone'],
+      offered: ['Delete 2 rosters', 'Keep rosters', 'Archive 1 roster'],
+      choice: 'Delete 2 rosters',
+      left: [],
+      heading: undefined,
+    },
+    { archived: ['Ash', 'Bone'], offered: ['Keep rosters', 'Delete 2 rosters'], choice: 'Delete 2 rosters', left: [], heading: undefined },
+  ])('with $archived archived, Delete offers $offered and $choice leaves $left', async ({ archived, offered, choice, left, heading }) => {
+    held.rosters = [listed('Ash', { updatedAt: 2 }), listed('Bone')].map((roster) => ({
+      ...roster,
+      archived: archived.includes(roster.id),
+    }))
+    await open()
+    await settled(() => expect(archivedHeading()).toBe(`Archived${archived.length}`))
+    await press(`Archived${archived.length}`)
+    await settled(() => expect(rows()).toEqual(['Ash', 'Bone']))
+    await press('Select')
+    await act(async () => container.querySelector<HTMLInputElement>('input[aria-label="Select all"]')!.click())
+    expect(chosen()).toBe('2 selected')
+    await press('Delete', toolbar())
+    await settled(() => expect(offers()).toEqual(offered))
+    await press(choice)
+    // Archiving the one open list leaves the same rows on screen, so the heading says when the change has landed.
+    await settled(() => expect([rows(), archivedHeading()]).toEqual([left, heading]))
+  })
+
+  it('keeps the lists ticked and says why when the change fails', async () => {
+    held.rosters = [listed('Ash', { updatedAt: 2 }), listed('Bone', { locked: true })]
+    held.down.add('change')
+    await open()
+    await settled(() => expect(rows()).toEqual(['Ash', 'Bone']))
+    await press('Select')
+    await tick('Ash')
+    await tick('Bone')
+    await press('Lock (1)', toolbar())
+    await settled(() => expect(toolbar()?.querySelector('[role="alert"]')?.textContent).toBe('change failed'))
+    expect(ticked()).toEqual(['Ash', 'Bone'])
+    expect(chosen()).toBe('2 selected')
+  })
 })
