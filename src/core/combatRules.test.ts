@@ -1123,7 +1123,7 @@ describe('the weapons as the active rules leave them', () => {
       rule('Rending', { ...critical, characteristic: { kind: 'armour-penetration', add: -1 } }),
       rule('Focus', { ...critical, characteristic: { kind: 'armour-penetration', add: -1 } }),
       rule('Brutal', { ...critical, characteristic: { kind: 'damage', add: 1 } }),
-      rule('Piercing', { ...rangedAttack, characteristic: { kind: 'armour-penetration', add: -1 } }),
+      rule('Piercing', { ...rangedAttack, characteristic: { kind: 'armour-penetration', add: -2 } }),
     ]
     expect(ruled(active).criticalAp).toBe(-2)
   })
