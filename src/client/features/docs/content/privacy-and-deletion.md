@@ -25,7 +25,7 @@ The [privacy policy](/privacy) says what we store and share. For a copy, a corre
 ## Delete your account
 
 1. At the bottom of Account settings, choose **Delete account**.
-2. Confirm your password.
+2. Confirm your password. If you have none, a recent sign-in is enough.
 3. Tick the box and choose **Permanently delete account**.
 
 It can't be undone. It removes:

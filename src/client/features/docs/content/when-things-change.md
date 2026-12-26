@@ -5,7 +5,7 @@ Points and datasheets change often. Your lists, games and links are safe.
 - An update never deletes a roster, removes a unit, or swaps one unit or option for another.
 - Renamed units and options move to their new name.
 - Something that left the game stays in your roster, marked, until you replace it.
-- **Reselect this unit's options** means some of its wargear is gone from the new data. The unit keeps its size, but it can show default wargear until you pick again.
+- **Reselect this unit's options** means some of its saved options are gone from the new data. The unit keeps its size, but it can show default wargear until you pick again.
 - Every roster uses the [latest rules](/docs/change-setup#rules-versions).
 
 You're told when an update changes your points or makes a list no longer legal.
