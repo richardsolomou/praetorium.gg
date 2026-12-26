@@ -1356,6 +1356,13 @@ html:active-view-transition-type(page) {
   }
 }
 
+/* A roster's setup change offers its way back from the foot of a wide screen too, above the points bar rather than on it. */
+@media (min-width: 860px) {
+  html:has([data-roster-footer]) {
+    --toast-bottom: calc(1rem + var(--roster-footer-height, 5rem));
+  }
+}
+
 /** A small tracked label above the thing it names. */
 @utility eyebrow {
   @apply text-xs font-medium text-dim;

@@ -4,14 +4,14 @@ import {
   retryUntilVisible,
   signUp,
   uniqueName,
-  visitorSetup,
   shotAtWidths,
-  openRosterSetup,
-  chooseFaction,
-  chooseOption,
   recordSaves,
   PHONE,
-  startVisitorRoster,
+  startRoster,
+  buildFaction,
+  openSetupPart,
+  pressBattleSize,
+  setupReview,
 } from './account'
 import { add } from './builder.harness'
 import { SIGN_IN_REQUIRED } from '../src/core/session'
@@ -20,7 +20,7 @@ import { screenshot } from './screenshots'
 
 /** A visitor starts a Necrons list from the rosters page, with no account behind them, and opens it in the builder. */
 async function startGuestRoster(page: Page) {
-  await startVisitorRoster(page)
+  await startRoster(page, { disposition: 'Take and Hold' })
   await expect(page.getByLabel('Add a unit')).toBeVisible()
 }
 
@@ -34,7 +34,7 @@ async function keepGuestRoster(page: Page) {
 const DRAFT_KEY = 'praetorium.guest-draft'
 
 /** A visitor's setup starts from the usual defaults without asking for an account's own. */
-test('a visitor opens the roster setup without a refused account read', async ({ page }) => {
+test('a visitor opens a new roster without a refused account read', async ({ page }) => {
   const refused: Promise<boolean>[] = []
   page.on('response', (response) => {
     if (response.url().includes('/_serverFn/'))
@@ -45,7 +45,9 @@ test('a visitor opens the roster setup without a refused account read', async ({
         ),
       )
   })
-  await visitorSetup(page)
+  await page.goto('/rosters/new')
+  await page.waitForLoadState('networkidle')
+  await expect(page.getByRole('heading', { name: 'New roster', exact: true })).toBeVisible()
   expect(await Promise.all(refused)).not.toContain(true)
 })
 
@@ -106,12 +108,10 @@ test("a visitor's list follows an edit made in another tab", async ({ page, cont
   await expect(page.locator('[data-unit="Immortals"]').first()).toBeVisible()
 })
 
-test('a visitor starting a list is told when storage refuses it, and stays on the setup', async ({ page }) => {
+test('a visitor starting a list is told when storage refuses it, and stays on the new roster', async ({ page }) => {
   await page.setViewportSize(PHONE)
-  const setup = await visitorSetup(page)
-  await chooseFaction(setup, 'Necrons')
-  await setup.getByRole('button', { name: 'Select Awakened Dynasty' }).click()
-  await setup.getByRole('group', { name: 'Force disposition' }).getByRole('button', { name: 'Take and Hold' }).click()
+  await page.goto('/rosters/new')
+  await page.waitForLoadState('networkidle')
   await page.evaluate(() => {
     Object.defineProperty(localStorage, 'setItem', {
       value: () => {
@@ -119,10 +119,10 @@ test('a visitor starting a list is told when storage refuses it, and stays on th
       },
     })
   })
-  await setup.getByRole('button', { name: 'Create roster' }).click()
+  await page.getByRole('button', { name: 'Build Necrons', exact: true }).click()
 
-  await expect(setup).toContainText('This browser is not keeping lists')
-  expect(new URL(page.url()).pathname).toBe('/rosters')
+  await expect(page.getByRole('main')).toContainText('This browser is not keeping lists')
+  expect(new URL(page.url()).pathname).toBe('/rosters/new')
   await screenshot(page, 'guest-roster-mobile-unkept.png')
 })
 
@@ -182,11 +182,17 @@ test('a visitor with no roster is offered both ways in, and told the device limi
   await expect(page.getByRole('dialog', { name: 'Import roster', exact: true })).toBeVisible()
   await page.keyboard.press('Escape')
   await page.getByRole('link', { name: 'Build a roster', exact: true }).click()
-  await expect(page.getByRole('dialog', { name: 'Create roster' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'New roster', exact: true })).toBeVisible()
 
   await startGuestRoster(page)
+  const builder = page.url()
   await page.goto('/rosters')
   await expect(limit).toBeVisible()
+  // A second one waits for an account, and the page leads back to the first.
+  await page.goto('/rosters/new')
+  await expect(page.getByRole('heading', { name: 'This device keeps one roster' })).toBeVisible()
+  await page.getByRole('link', { name: 'Open your roster', exact: true }).click()
+  await expect(page).toHaveURL(builder)
 })
 
 test("a visitor's roster is listed on the rosters page as a saved one is", async ({ page }) => {
@@ -217,7 +223,7 @@ test('a visitor keeping a roster is asked to sign up for a second one', async ({
   await page.waitForLoadState('networkidle')
   const prompt = page.getByRole('dialog', { name: 'Keep more than one roster' })
 
-  await retryUntilVisible(prompt, () => page.getByRole('button', { name: 'New roster', exact: true }).click())
+  await retryUntilVisible(prompt, () => page.getByRole('link', { name: 'New roster', exact: true }).click())
   await expect(prompt.getByRole('link', { name: 'Create an account' })).toHaveAttribute('href', '/sign-in?next=%2Frosters&join=true')
   await shotAtWidths(page, 'round4-second-roster')
   await page.keyboard.press('Escape')
@@ -279,11 +285,7 @@ test("a visitor's list for an army the data no longer holds can be started again
 })
 
 test(`allied roster slots unlock as the units that free them join`, async ({ page }) => {
-  const setup = await visitorSetup(page)
-  await chooseFaction(setup, 'Space Marines')
-  await setup.getByRole('button', { name: /^Select Gladius Task Force$/ }).click()
-  await setup.getByRole('group', { name: 'Force disposition' }).getByRole('button').first().click()
-  await setup.getByRole('button', { name: 'Create roster' }).click()
+  await startRoster(page, { faction: 'Space Marines', detachment: 'Gladius Task Force' })
   const voidsmen = page.locator('[data-picker-unit="Voidsmen-at-Arms"]')
   await page.getByLabel('Add a unit').fill('Voidsmen-at-Arms')
   await page.getByRole('button', { name: 'Toggle Agents of the Imperium' }).click()
@@ -304,19 +306,18 @@ test(`allied roster slots unlock as the units that free them join`, async ({ pag
   await screenshot(page, `guest-save.png`, { fullPage: true })
   await page.getByRole('link', { name: 'Back to your roster' }).click()
   await expect(page.locator('[data-unit="Navigator"]')).toBeVisible()
-  const edit = await openRosterSetup(page)
-  await chooseOption(page, 'Battle size', /^Onslaught/)
-  await edit.getByRole('group', { name: 'Force disposition' }).getByRole('button').first().click()
-  await edit.getByRole('button', { name: 'Review changes' }).click()
-  const review = page.getByRole('dialog', { name: 'Review roster changes' })
+  // Nothing is lost at a larger size, so it saves at once; the bar says so and offers the way back.
+  await pressBattleSize(page, /^Onslaught/)
+  await expect(page.getByText('Battle size is now Onslaught', { exact: true })).toBeVisible()
+  // A smaller one leaves it illegal, which its review says before anything is saved.
+  await pressBattleSize(page, /^King of the Colosseum/)
+  const review = setupReview(page)
   const unchanged = review.locator('details')
-  await expect(unchanged.locator('summary')).toHaveText('3 unchanged units')
   await expect(unchanged).not.toHaveAttribute('open')
   await unchanged.locator('summary').click()
-  await expect(unchanged.getByText('Voidsmen-at-Arms', { exact: false }).first()).toBeVisible()
-  await expect(unchanged.getByText('Navigator', { exact: false })).toBeVisible()
+  await expect(review.getByText('Voidsmen-at-Arms', { exact: false }).first()).toBeVisible()
   await expect(review).toContainText('Avoid editing it in another tab while confirming.')
-  await review.getByRole('button', { name: 'Confirm changes' }).click()
+  await review.getByRole('button', { name: 'Cancel', exact: true }).click()
   await expect(review).toBeHidden()
   await page.reload()
   await expect(page.locator('[data-unit="Voidsmen-at-Arms"]')).toHaveCount(2)
@@ -423,8 +424,9 @@ test(`the picker retains checked rows during loadout repricing`, async ({ page }
 })
 
 test(`a detachment card selects from its name and opens its reference only from the reference icon`, async ({ page }) => {
-  const setup = await visitorSetup(page)
-  await chooseFaction(setup, 'Necrons')
+  await page.goto('/rosters/new')
+  await buildFaction(page, 'Necrons')
+  const setup = await openSetupPart(page, 'Detachments')
   const card = setup.getByRole('button', { name: 'Select Awakened Dynasty', exact: true })
   const reference = page.getByRole('dialog', { name: 'Awakened Dynasty' })
 

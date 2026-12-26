@@ -21,7 +21,7 @@ const nativeWork = (page: Page) =>
 
 async function rosterWithUnit(page: Page, work: (page: Page) => Promise<LocalState | null> = savedWork) {
   await signUp(page, uniqueName('Note sync'))
-  await createRoster(page, { faction: 'Necrons', detachment: /Awakened Dynasty/, name: 'Noted dynasty' })
+  await createRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Noted dynasty' })
   await addUnit(page, UNIT)
   await closePicker(page)
   await expectWorkSynced(page, { timeout: 30_000, work })

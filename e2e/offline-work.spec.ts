@@ -8,11 +8,10 @@ import {
   startBattle,
   advance,
   practiceBattle,
-  chooseFaction,
-  visitorSetup,
   pressSignOut,
   PHONE,
   savedArmy,
+  startRoster,
 } from './account'
 import { battleLog, productOperator, savedWork, lastPathSegment, expectWorkSynced } from './storage'
 import { chooseCombatUnit } from './combat'
@@ -45,7 +44,7 @@ test('simulation and loadout optimization work in a cold offline application', a
 test('offline roster edits survive a cold reopen and sync after reconnecting', async ({ page, context }) => {
   test.setTimeout(240_000)
   await signUp(page, uniqueName('Plane army'))
-  await createRoster(page, { faction: 'Necrons', detachment: /Awakened Dynasty/, name: 'Before flight' })
+  await createRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Before flight' })
   const url = page.url()
   const id = lastPathSegment(url)
   const operator = await productOperator()
@@ -80,13 +79,7 @@ test('a roster still waiting to sync opens in a new tab and a missing one shows 
   await context.route('**/_serverFn/**', (route) =>
     (route.request().postData() ?? '').includes('operationId') ? route.abort() : route.continue(),
   )
-  const dialog = await visitorSetup(page)
-  await chooseFaction(dialog, 'Necrons')
-  await dialog.getByRole('button', { name: /^Select Awakened Dynasty$/ }).click()
-  const dispositions = dialog.getByRole('group', { name: 'Force disposition' }).getByRole('button')
-  if ((await dispositions.count()) > 1) await dispositions.first().click()
-  await dialog.getByRole('button', { name: 'Create roster' }).click()
-  await page.waitForURL(/\/rosters\/[^/]+$/)
+  await startRoster(page)
   const id = lastPathSegment(page.url())
   const name = await page.getByLabel('List name').inputValue()
   expect(await (await productOperator()).roster(id)).toBeFalsy()
@@ -177,7 +170,7 @@ test('a battle conflict awaiting review does not stop connected play', async ({ 
 test('conflicting roster edits stay saved and export before choosing the server version', async ({ page, context }) => {
   test.setTimeout(240_000)
   await signUp(page, uniqueName('Offline conflict'))
-  await createRoster(page, { faction: 'Necrons', detachment: /Awakened Dynasty/, name: 'Original list' })
+  await createRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Original list' })
   const id = lastPathSegment(page.url())
   const operator = await productOperator()
   await waitForOfflineApp(page)

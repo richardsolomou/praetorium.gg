@@ -27,6 +27,7 @@ const PAGE_ADDRESSES = [
   ['/rosters?view=friends', 'rosters'],
   ['/rosters?view=discover', 'rosters-discover'],
   ['/rosters?view=tournament-lists', 'rosters-discover'],
+  ['/rosters/new', 'new-roster'],
   ['/rosters/a-roster', 'roster'],
   ['/rosters/winning/a-list', 'roster'],
   ['/rosters/a-roster/', 'roster'],

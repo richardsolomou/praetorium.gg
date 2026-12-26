@@ -242,7 +242,7 @@ test('the roster builder prices units and opens datasheets on the device once it
   await downloadOfflineAppAtOnce(page)
   test.setTimeout(240_000)
   await signUp(page, 'Richard')
-  await createRoster(page, { faction: 'Necrons', detachment: /Awakened Dynasty/ })
+  await createRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty' })
   await waitForOfflineApp(page)
   await page.reload()
   // Server function ids hash their file and export: the two datasheet reads in references.ts and `priceRoster` in rosters.ts.

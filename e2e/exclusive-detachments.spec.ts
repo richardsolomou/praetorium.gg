@@ -1,14 +1,13 @@
 import { expect, test } from './test'
-import { chooseBattleSize, chooseFaction, retryUntilVisible, signUp } from './account'
+import { buildFaction, openSetupPart, pressBattleSize, signUp } from './account'
 import { screenshot } from './screenshots'
 
 test(`roster setup keeps every detachment in place and explains one that shares a one-per-army limit`, async ({ page }) => {
   await signUp(page, 'Dynasty')
-  await page.goto('/rosters')
-  const dialog = page.getByRole('dialog', { name: 'Create roster' })
-  await retryUntilVisible(dialog, () => page.getByRole('button', { name: 'New roster', exact: true }).first().click())
-  await chooseFaction(dialog, 'Necrons')
-  await chooseBattleSize(dialog, /^Onslaught · 3,000 points/)
+  await page.goto('/rosters/new')
+  await pressBattleSize(page, /^Onslaught · 3,000 points/)
+  await buildFaction(page, 'Necrons')
+  const dialog = await openSetupPart(page, 'Detachments')
   const detachments = dialog.getByRole('button', { name: /^Select / })
   const names = async () => (await detachments.allInnerTexts()).map((text) => text.split('\n')[0])
   // The list loads after a size is chosen, and reading it does not wait.

@@ -64,7 +64,6 @@ export function RosterActionsMenu({
   variantMenu,
   saveToggle,
   onAsk,
-  onSetup,
   onShare,
   onLend,
   onDelete,
@@ -101,7 +100,6 @@ export function RosterActionsMenu({
   /** Saves someone else's list under Saved, beside the menu of a list the reader cannot edit. */
   saveToggle?: ReactNode
   onAsk: (reason: AccountReason) => void
-  onSetup: () => void
   onShare: () => void
   onLend: () => void
   onDelete: () => void
@@ -315,19 +313,16 @@ export function RosterActionsMenu({
         <DropdownMenuContent align="end" className="w-max">
           {playSection}
           {editable ? (
-            <MenuSection label="Edit">
-              <DropdownMenuItem onClick={chosen('roster_setup_opened', onSetup)}>
-                <Pencil /> Edit roster setup
-              </DropdownMenuItem>
-              {offered ? (
+            offered ? (
+              <MenuSection label="Edit">
                 <DropdownMenuItem
                   disabled={own && (saving || lockRoster.isPending)}
                   onClick={() => (own ? lockRoster.mutate(true) : onAsk('lock'))}
                 >
                   <Lock /> Lock roster
                 </DropdownMenuItem>
-              ) : null}
-            </MenuSection>
+              </MenuSection>
+            ) : null
           ) : locked ? (
             <MenuSection label="Edit">
               <DropdownMenuItem disabled={lockRoster.isPending} onClick={() => lockRoster.mutate(false)}>

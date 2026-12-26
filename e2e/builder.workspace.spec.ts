@@ -2,7 +2,6 @@ import { expect, test } from './test'
 import { expectWorkSynced } from './storage'
 import { NATIVE_SHELL_SCRIPT } from './native.harness'
 import {
-  confirmRosterSetup,
   seededRoster,
   serverDrawnPage,
   signUp,
@@ -10,10 +9,12 @@ import {
   followLink,
   expectNoPageOverflow,
   addUnit,
-  openRosterSetup,
-  chooseFaction,
-  visitorSetup,
   PHONE,
+  buildFaction,
+  openSetupPart,
+  pressBattleSize,
+  pressDisposition,
+  startRoster,
 } from './account'
 import {
   expectNoHorizontalOverflow,
@@ -123,6 +124,7 @@ test('the roster header fits its facts on a desktop, fades whichever end it hide
   await openBuilder(page)
   const meta = page.locator('[data-slot="roster-meta"]')
   await expectNoHorizontalOverflow(meta)
+  const mode = page.getByRole('group', { name: 'Roster mode' })
   await expect.poll(() => fadedEdges(meta)).toEqual({ start: false, end: false })
   const filter = page.getByLabel('Add a unit')
   await filter.fill('nothing by this name')
@@ -132,20 +134,16 @@ test('the roster header fits its facts on a desktop, fades whichever end it hide
   await expect(page.getByRole('button', { name: 'Empty the picker filter' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Add Immortals', exact: true })).toBeVisible()
 
+  await add(page, 'Necron Warriors')
+  await add(page, 'Immortals')
   await page.setViewportSize(PHONE)
-  await expect(meta).toBeVisible()
+  // While editing, the facts are the controls that change them, wrapped so each is in reach.
+  await expectNoHorizontalOverflow(meta)
+  await mode.getByRole('button', { name: 'Read', exact: true }).click()
   await expect.poll(() => meta.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true)
   await expect.poll(() => fadedEdges(meta)).toEqual({ start: false, end: true })
   await meta.evaluate((node) => node.scrollTo({ left: node.scrollWidth }))
   await expect.poll(() => fadedEdges(meta)).toEqual({ start: true, end: false })
-  // Longer counts widen the row without resizing it, and the end they push out of view fades again.
-  if (!(await filter.isVisible())) await page.getByRole('button', { name: 'Add units', exact: true }).click()
-  await add(page, 'Necron Warriors')
-  await add(page, 'Immortals')
-  await closePicker(page)
-  await expect.poll(() => meta.evaluate((node) => Math.ceil(node.scrollLeft + node.clientWidth) < node.scrollWidth)).toBe(true)
-  await expect.poll(() => fadedEdges(meta)).toEqual({ start: true, end: true })
-
   await page.setViewportSize({ width: 1440, height: 900 })
   await meta.getByRole('link', { name: 'Take and Hold', exact: true }).click()
   await expect(page).toHaveURL(/\/force-dispositions\/take-and-hold$/)
@@ -621,8 +619,9 @@ test('collection changes do not reorder roster and reference rows', async ({ pag
 
 test('favourite detachments and datasheets rise to the top without joining the collection', async ({ page }) => {
   await signUp(page, 'Richard')
-  const dialog = await visitorSetup(page)
-  await chooseFaction(dialog, 'Necrons')
+  await page.goto('/rosters/new')
+  await buildFaction(page, 'Necrons')
+  const dialog = await openSetupPart(page, 'Detachments')
   const favourite = dialog.getByRole('button', { name: 'Add Cursed Legion to favourite detachments' })
   const favourited = page.waitForResponse((response) => response.ok() && response.request().method() === 'POST')
   await favourite.click()
@@ -683,11 +682,10 @@ test('King of the Colosseum keeps one detachment and its caps, a waived restrict
   page,
 }) => {
   await signUp(page, 'Richard')
-  const dialog = await visitorSetup(page)
-  await chooseFaction(dialog, 'Necrons')
-  await dialog.getByRole('combobox', { name: 'Battle size' }).click()
-  await expect(page.getByRole('option', { name: /King of the Colosseum/ })).toHaveCount(1)
-  await page.getByRole('option', { name: /King of the Colosseum/ }).click()
+  await page.goto('/rosters/new')
+  await pressBattleSize(page, /^King of the Colosseum/)
+  await buildFaction(page, 'Necrons')
+  const dialog = await openSetupPart(page, 'Detachments')
 
   const awakened = dialog.getByRole('button', { name: 'Select Awakened Dynasty' })
   const cryptek = dialog.getByRole('button', { name: 'Select Cryptek Conclave' })
@@ -697,8 +695,8 @@ test('King of the Colosseum keeps one detachment and its caps, a waived restrict
   await expect(dialog.getByRole('button', { name: 'Select Awakened Dynasty', pressed: false })).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Select Cryptek Conclave', pressed: true })).toBeVisible()
 
-  await dialog.getByRole('button', { name: 'Create roster' }).click()
-  await page.waitForURL(/\/rosters\/[^/]+$/)
+  await dialog.getByRole('button', { name: 'Done', exact: true }).click()
+  await expect(dialog).toBeHidden()
   await expect(page.getByText('King of the Colosseum', { exact: true })).toBeVisible()
   await expect(page.getByRole('link', { name: 'King of the Colosseum' })).toHaveCount(0)
   for (const excluded of ['Imotekh the Stormlord', 'Monolith']) {
@@ -765,23 +763,18 @@ test('King of the Colosseum keeps one detachment and its caps, a waived restrict
   await page.setViewportSize({ width: 1440, height: 900 })
 
   // A three-point detachment at Strike Force lets the player choose either disposition.
-  const strikeForce = await visitorSetup(page)
-  await chooseFaction(strikeForce, 'Necrons')
-  await strikeForce.getByRole('button', { name: 'Select Awakened Dynasty' }).click()
-  const dispositions = strikeForce.getByRole('group', { name: 'Force disposition' })
-  await expect(dispositions.getByRole('button')).toHaveText(['Priority Assets', 'Take and Hold'])
-  await expect(strikeForce.getByRole('button', { name: 'Create roster' })).toBeEnabled()
-  await dispositions.getByRole('button', { name: 'Priority Assets' }).click()
-  await strikeForce.getByRole('button', { name: 'Create roster' }).click()
-  await page.waitForURL(/\/rosters\/[^/]+$/)
-  await expect(page.locator('[data-slot="roster-meta"]').getByRole('link', { name: 'Priority Assets' })).toBeVisible()
+  await startRoster(page)
+  const choices = await openSetupPart(page, 'Force disposition')
+  await expect(choices.locator('button[aria-pressed]')).toHaveText(['Priority Assets', 'Take and Hold'])
+  await page.keyboard.press('Escape')
+  await waitForRosterSave(page, () => pressDisposition(page, 'Priority Assets'))
+  const chosen = (name: string) => page.getByRole('button', { name: `Force disposition: ${name}`, exact: true })
+  await expect(chosen('Priority Assets')).toBeVisible()
   await page.reload()
-  await expect(page.locator('[data-slot="roster-meta"]').getByRole('link', { name: 'Priority Assets' })).toBeVisible()
-  const setup = await openRosterSetup(page)
-  await setup.getByRole('group', { name: 'Force disposition' }).getByRole('button', { name: 'Take and Hold' }).click()
-  await waitForRosterSave(page, () => confirmRosterSetup(setup))
+  await expect(chosen('Priority Assets')).toBeVisible()
+  await waitForRosterSave(page, () => pressDisposition(page, 'Take and Hold'))
   await page.reload()
-  await expect(page.locator('[data-slot="roster-meta"]').getByRole('link', { name: 'Take and Hold' })).toBeVisible()
+  await expect(chosen('Take and Hold')).toBeVisible()
 })
 
 test('the rail folds automatically in the roster workspace until a choice that differs is made', async ({ page }) => {

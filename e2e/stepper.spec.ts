@@ -1,9 +1,9 @@
 import { expect, type Page, test } from './test'
-import { startVisitorRoster } from './account'
+import { startRoster } from './account'
 import { add } from './builder.harness'
 
 async function openImmortals(page: Page) {
-  await startVisitorRoster(page)
+  await startRoster(page, { disposition: 'Take and Hold' })
   await add(page, 'Immortals')
   await page
     .locator('[data-unit="Immortals"]')

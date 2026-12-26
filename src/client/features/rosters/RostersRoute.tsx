@@ -10,7 +10,7 @@ import type { RosterNotices } from '../../../contracts/rosterCookies'
 import type { keptRosterSort } from './rosterSort'
 
 export function RostersRoute({
-  search: { view, new: starting, reference, import: importing, sort: listSort, ...search },
+  search: { view, import: importing, sort: listSort, ...search },
   guestDraft: hinted,
   sort,
   grouping,
@@ -40,9 +40,7 @@ export function RostersRoute({
       notices={notices}
       rows={rows}
       sent={sent}
-      starting={starting && ready}
       importing={importing && ready}
-      reference={reference}
       device={{ guest, pending: !ready && hinted, onChange: setGuest }}
     />
   )

@@ -7,7 +7,7 @@ export const shortName = (name: string) => catalogueLeafName(name) ?? name
 type FactionShelf<T> = { heading: string; factions: T[] }
 
 /** The books under the same headings as the Factions page, A to Z. */
-function shelve<T extends { name: string }>(factions: readonly T[]): FactionShelf<T>[] {
+export function shelve<T extends { name: string }>(factions: readonly T[]): FactionShelf<T>[] {
   return [...groupBy(factions, (faction) => factionShelfName(faction.name))]
     .toSorted(([left], [right]) => left.localeCompare(right))
     .map(([heading, shelf]) => ({

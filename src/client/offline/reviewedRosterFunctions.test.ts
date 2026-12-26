@@ -1,3 +1,4 @@
+import { withHeldVs } from '../../core/savedPicks'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { QueryClient } from '@tanstack/react-query'
 import { emptyLocalState } from '../../contracts/localState'
@@ -174,24 +175,27 @@ it('accepts a native save whose served translation the server kept as the pick',
   })
 })
 
-it('keeps a served translation as its pick through a battle-size-only library review, its save and a reload', async () => {
+it('keeps a served translation as its pick through a battle-size-only review, its save and a reload', async () => {
   const vs = { models: { trooper: 5 }, options: {} }
   const served = { ...original, automaticName: false, picks: [{ entryId: 'squad', models: 5, translatedVs: vs }] }
   state.documents['roster:army'] = { data: { ...served, createdAt: 1, updatedAt: 1 }, serverVersion: 1 }
   mocks.price.mockResolvedValue({ revision: 'rules', points: 0, units: [{ key: 0, choices: [] }] })
-  // The library's own steps: review by id (`RosterSetupDialog`), then save the reviewed candidate (`rosterLibrary`).
-  const review = await reviewRosterSetup('army', {
-    name: original.name,
-    catalogueId: original.catalogueId,
-    detachmentIds: [...original.detachmentIds],
-    disposition: null,
-    limit: 1000,
-    pointsBudget: null,
-    waivedRules: [],
-    optionalRules: [],
-    borrowedDetachmentId: null,
-    visibility: 'private',
-  })
+  // The builder's own steps: review the pick it holds for the translation, then save the reviewed candidate.
+  const review = await reviewRosterSetup(
+    { ...original, picks: served.picks.map(withHeldVs) },
+    {
+      name: original.name,
+      catalogueId: original.catalogueId,
+      detachmentIds: [...original.detachmentIds],
+      disposition: null,
+      limit: 1000,
+      pointsBudget: null,
+      waivedRules: [],
+      optionalRules: [],
+      borrowedDetachmentId: null,
+      visibility: 'private',
+    },
+  )
   await saveRoster({ data: review.candidate }, review.source, review.ownerId, review.serverSave)
   const saved = await sharedRoster({ data: { id: 'army' } })
   expect({ limit: saved?.limit, picks: saved?.picks }).toEqual({ limit: 1000, picks: [{ entryId: 'squad', models: 5, vs }] })

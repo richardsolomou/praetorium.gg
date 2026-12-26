@@ -1,5 +1,5 @@
 import { BookOpen, Check } from 'lucide-react'
-import { useEffect, useId, useState } from 'react'
+import { type ComponentProps, useEffect, useId, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -17,6 +17,9 @@ import { DetachmentReference } from '../reference/factions/DetachmentReference'
 import { FavouriteDetachmentToggle } from '../reference/factions/FavouriteDetachmentToggle'
 import { factionSelectGroups } from './builder/factions'
 import type { RosterSetup, RosterSetupFaction, RosterSetupFactionOption } from './RosterSetupDialog'
+
+/** The detachment reference open over the picker, which a picker in a popover must not close along with it. */
+export const DETACHMENT_REFERENCE_ID = 'detachment-reference-dialog'
 
 type Detachment = RosterSetupFaction['detachments'][number]
 type DetachmentSetup = Pick<RosterSetup, 'catalogueId' | 'detachmentIds' | 'limit' | 'waivedRules'>
@@ -47,49 +50,55 @@ export function detachmentChoice(faction: RosterSetupFaction | null | undefined,
   }
 }
 
-export function FactionField({
-  id,
-  open,
-  disabled,
-  factionOptions,
-  faction,
-  catalogueId,
-  onChange,
-}: {
-  id: string
+type FactionSelectProps = {
+  id?: string
   open: boolean
   disabled?: boolean
   factionOptions: readonly RosterSetupFactionOption[]
   faction: RosterSetupFaction | null
   catalogueId: string
   onChange: (catalogueId: string) => void
-}) {
+}
+
+/** The faction a list plays, favourites first, read by its current rules version. */
+export function FactionField(props: FactionSelectProps & { id: string }) {
+  return (
+    <>
+      <Label className="eyebrow block" htmlFor={props.id}>
+        Faction
+      </Label>
+      <FactionSelect {...props} className="mt-1 h-auto min-h-11 py-2" />
+    </>
+  )
+}
+
+export function FactionSelect({
+  open,
+  factionOptions,
+  faction,
+  catalogueId,
+  onChange,
+  ...select
+}: FactionSelectProps & Pick<ComponentProps<typeof SearchableSelect>, 'ariaLabel' | 'align' | 'className' | 'header' | 'trigger'>) {
   const { favourites } = useFavouriteFactions(open)
   const groups = factionSelectGroups(
     factionOptions.filter((entry) => entry.isDefault !== false),
     favourites,
   )
   return (
-    <>
-      <Label className="eyebrow block" htmlFor={id}>
-        Faction
-      </Label>
-      <SearchableSelect
-        id={id}
-        disabled={disabled}
-        groups={groups}
-        selectedFaction={faction ?? undefined}
-        value={
-          factionOptions.find(
-            (entry) => entry.isDefault !== false && currentCatalogueFamilyId(entry.id) === currentCatalogueFamilyId(catalogueId),
-          )?.id ?? catalogueId
-        }
-        onValueChange={onChange}
-        placeholder="Pick a faction"
-        searchPlaceholder="Search factions…"
-        className="mt-1 h-auto min-h-11 py-2"
-      />
-    </>
+    <SearchableSelect
+      {...select}
+      groups={groups}
+      selectedFaction={faction ?? undefined}
+      value={
+        factionOptions.find(
+          (entry) => entry.isDefault !== false && currentCatalogueFamilyId(entry.id) === currentCatalogueFamilyId(catalogueId),
+        )?.id ?? catalogueId
+      }
+      onValueChange={onChange}
+      placeholder="Pick a faction"
+      searchPlaceholder="Search factions…"
+    />
   )
 }
 
@@ -120,7 +129,7 @@ export function DetachmentsField({
 
   useEffect(() => {
     if (!reference) return
-    const reset = () => document.getElementById('detachment-reference-dialog')?.scrollTo({ top: 0 })
+    const reset = () => document.getElementById(DETACHMENT_REFERENCE_ID)?.scrollTo({ top: 0 })
     reset()
     requestAnimationFrame(reset)
   }, [reference])
@@ -143,7 +152,7 @@ export function DetachmentsField({
     (detachment) => setup.detachmentIds.includes(detachment.id) || matchesQuery(detachment, detachmentQuery),
   )
   return (
-    <fieldset data-onboarding="setup-detachments">
+    <fieldset>
       <div className="flex items-end justify-between gap-3">
         <legend className="rubric">Detachments</legend>
         {takesNone ? null : (
@@ -235,7 +244,7 @@ export function DetachmentsField({
       ) : null}
       {pointsError ? <Problem className="mt-2 text-xs">{pointsError}</Problem> : null}
       <Dialog open={Boolean(reference)} onOpenChange={(next) => !next && setReference(null)}>
-        <DialogContent id="detachment-reference-dialog" initialFocus={false} size="lg">
+        <DialogContent id={DETACHMENT_REFERENCE_ID} initialFocus={false} size="lg">
           <DialogHeader className="sr-only">
             <DialogTitle>{reference?.name ?? 'Detachment reference'}</DialogTitle>
             <DialogDescription>Detachment rules, enhancements, and stratagems.</DialogDescription>

@@ -10,7 +10,6 @@ import {
   ListChecks,
   Lock,
   LockOpen,
-  Pencil,
   Share2,
   Swords,
   Tags,
@@ -70,7 +69,6 @@ export function RosterRow({
   layout = 'card',
   faction,
   actions,
-  onEdit,
   onShare,
   onLend,
   onStartBattle,
@@ -100,7 +98,6 @@ export function RosterRow({
   showVisibility?: boolean
   faction?: RosterSummaryFaction
   actions: RosterActions
-  onEdit: () => void
   onShare: () => void
   onLend: () => void
   onStartBattle: () => void
@@ -131,7 +128,6 @@ export function RosterRow({
     title,
     grouped: layout !== 'card',
     actions,
-    onEdit,
     onShare,
     onLend,
     onStartBattle,
@@ -235,7 +231,6 @@ function RosterActionItems({
   title,
   grouped,
   actions,
-  onEdit,
   onShare,
   onLend,
   onStartBattle,
@@ -251,7 +246,6 @@ function RosterActionItems({
   title: string
   grouped: boolean
   actions: RosterActions
-  onEdit: () => void
   onShare: () => void
   onLend: () => void
   onStartBattle: () => void
@@ -280,9 +274,6 @@ function RosterActionItems({
         {legal && firstBattle ? <p className="max-w-60 px-2 pb-1 pl-8 text-xs text-dim">{TRACKER_HINT}</p> : null}
       </MenuSection>
       <MenuSection label="Edit">
-        <Item disabled={roster.locked} onClick={onEdit}>
-          <Pencil /> Edit roster setup
-        </Item>
         {onEditTags ? (
           <Item onClick={onEditTags}>
             <Tags /> Tags…

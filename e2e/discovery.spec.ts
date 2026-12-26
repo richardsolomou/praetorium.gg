@@ -37,8 +37,8 @@ test('Terms account requirements match public guest tools', async ({ page }) => 
   const tryBuilder = page.getByRole('link', { name: 'Build an army', exact: true })
   await atEachWidth(() => expect(tryBuilder).toBeVisible())
   await tryBuilder.click()
-  await expect(page).toHaveURL('/rosters')
-  await atEachWidth(() => expect(page.getByRole('dialog', { name: 'Create roster' })).toBeVisible())
+  await expect(page).toHaveURL('/rosters/new')
+  await atEachWidth(() => expect(page.getByRole('heading', { name: 'New roster', exact: true })).toBeVisible())
 
   await page.goto('/simulator')
   await atEachWidth(async () => {

@@ -3,110 +3,81 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
-import type { OfferedPatrol } from '../../../core/combatPatrol'
-import { meQuery } from '../../queries'
 import { EMPTY_SETUP } from './guestDraft'
+import type { RosterDraft } from './rosterDraft'
 import { type RosterSetup, RosterSetupDialog, type RosterSetupFaction } from './RosterSetupDialog'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const patrol = (name: string): OfferedPatrol => ({ id: `combat-patrol:${name}`, name, units: 3, models: 5 })
-const faction = (id: string, displayName: string, patrols: OfferedPatrol[]): RosterSetupFaction => ({
-  id,
-  slug: id,
-  name: displayName,
-  displayName,
-  icon: null,
-  detachments: [
-    {
-      id: `${id}.host`,
-      slug: 'host',
-      name: `${displayName} Host`,
-      points: 1,
-      dispositions: [{ id: 'reconnaissance', name: 'Reconnaissance' }],
-    },
-  ],
-  ...(patrols.length ? { patrols } : {}),
+let finishVerifying = () => {}
+const verified = new Promise<void>((resolve) => {
+  finishVerifying = resolve
 })
-const factions = [
-  faction('custodes', 'Custodes', [patrol('talon'), patrol('wing')]),
-  faction('orks', 'Orks', [patrol('ardmob')]),
-  faction('knights', 'Knights', []),
-]
-
+vi.mock('./rosterSetupReview', () => ({
+  reviewRosterSetup: async (source: object, setup: RosterSetup) => ({ source, candidate: { ...source, ...setup } }),
+  verifySetupReview: () => verified,
+}))
+vi.mock('./SetupConsequences', () => ({ SetupConsequences: () => null }))
 vi.mock('../../functions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../functions')>()),
-  faction: async ({ data }: { data: { catalogueId: string } }) => factions.find((each) => each.id === data.catalogueId) ?? null,
   favouriteFactions: async () => [],
   favouriteDetachments: async () => [],
   prepareFactionUnits: () => {},
 }))
 
-it('creates a Combat Patrol once one is chosen, and goes back to a points list that needs a Detachment', async () => {
-  const saved: RosterSetup[] = []
+const faction: RosterSetupFaction = {
+  id: 'new-rules',
+  slug: 'orks',
+  name: 'Orks',
+  displayName: 'Orks',
+  icon: null,
+  // It takes no detachment, so its hearts need no router here.
+  detachments: [],
+  withoutDetachments: { dispositions: [{ id: 'take-and-hold', name: 'Take and Hold' }] },
+}
+
+it('converts as Keep the original stood when confirmed, and holds it still while saving', async () => {
+  const onSave = vi.fn()
   const container = document.body.appendChild(document.createElement('div'))
   const root = createRoot(container)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
-  // Signed in, so a Detachment's heart is a toggle and not a link that needs a router.
-  client.setQueryData(meQuery().queryKey, { id: 'me', name: 'Vex' } as never)
   await act(async () =>
     root.render(
       <QueryClientProvider client={client}>
         <RosterSetupDialog
           open
-          mode="create"
-          guest={false}
+          mode="convert"
+          sourceCatalogueId="old-rules"
           onOpenChange={() => {}}
-          factionOptions={factions.map(({ detachments: _detachments, ...option }) => option)}
-          value={EMPTY_SETUP}
-          hasUnits={false}
-          onSave={(setup) => void saved.push(setup)}
+          factionOptions={[faction]}
+          initialFaction={faction}
+          value={{ ...EMPTY_SETUP, catalogueId: faction.id }}
+          hasUnits
+          reviewSource={{ picks: [] } as unknown as RosterDraft}
+          canKeepOriginal
+          onSave={onSave}
         />
       </QueryClientProvider>,
     ),
   )
-  const click = (element: HTMLElement | null | undefined) => act(async () => element!.click())
-  const pick = async (select: string, name: string) => {
-    await click(document.getElementById(select))
-    await click([...document.querySelectorAll<HTMLElement>('[role="option"]')].find((option) => option.textContent?.includes(name)))
-  }
-  const create = () => document.querySelector<HTMLButtonElement>('[data-onboarding="setup-create"]')!
-  const says = (text: string) => vi.waitFor(() => expect(document.body.textContent).toContain(text))
-  const createWhen = async (enabled: boolean) => {
-    await vi.waitFor(() => expect(create().disabled).toBe(!enabled))
-    if (enabled) await click(create())
-  }
+  const button = (label: string) => [...document.querySelectorAll('button')].find((each) => each.textContent === label)
+  const keep = () => document.querySelector<HTMLElement>('[role="switch"]')
+  // The control its label points at: happy-dom presses that again for a click on the switch itself, which no browser does.
+  const pressKeep = () => press(document.querySelector<HTMLLabelElement>('label:has([role="switch"])')?.control)
+  const press = (element: HTMLElement | null | undefined) => act(async () => element!.click())
   try {
-    await pick('setup-size', 'Combat Patrol')
-    await says('Choose a faction to see its Combat Patrols.')
-
-    // One of several is the player's to choose.
-    await pick('setup-faction', 'Custodes')
-    await says('talon')
-    await createWhen(false)
-    await click(document.querySelector<HTMLElement>('[aria-label="Select wing"]'))
-    await createWhen(true)
-
-    // A faction's only one is chosen already, and one without any can't be created.
-    await pick('setup-faction', 'Orks')
-    await says('ardmob')
-    await createWhen(true)
-    await pick('setup-faction', 'Knights')
-    await says('Knights has no Combat Patrol.')
-    await createWhen(false)
-
-    await pick('setup-faction', 'Orks')
-    await says('ardmob')
-    await pick('setup-size', 'Incursion')
-    await says('Orks Host')
-    await createWhen(false)
-
-    expect(saved.map(({ catalogueId, detachmentIds, disposition, limit }) => ({ catalogueId, detachmentIds, disposition, limit }))).toEqual(
-      [
-        { catalogueId: 'custodes', detachmentIds: ['combat-patrol:wing'], disposition: null, limit: 0 },
-        { catalogueId: 'orks', detachmentIds: ['combat-patrol:ardmob'], disposition: null, limit: 0 },
-      ],
-    )
+    await press(button('Convert roster'))
+    await vi.waitFor(() => expect(keep()).not.toBeNull())
+    await pressKeep()
+    expect(keep()!.getAttribute('aria-checked')).toBe('true')
+    await press(button('Confirm changes'))
+    await vi.waitFor(() => expect(button('Saving…')).toBeDefined())
+    await pressKeep()
+    expect(keep()!.getAttribute('aria-checked')).toBe('true')
+    expect(onSave).not.toHaveBeenCalled()
+    await act(async () => finishVerifying())
+    await vi.waitFor(() => expect(onSave).toHaveBeenCalledOnce())
+    expect(onSave.mock.calls[0]![2]).toEqual({ keepOriginal: true })
   } finally {
     await act(async () => root.unmount())
     client.clear()

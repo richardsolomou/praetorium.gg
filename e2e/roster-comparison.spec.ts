@@ -233,7 +233,6 @@ test(`roster actions group editing, tools and exports`, async ({ page }) => {
     'Plan deployment',
     'Phase sheet',
     'List stats',
-    'Edit roster setup',
     'Lock roster',
     /Share…\s*Public/,
     'Export',
@@ -256,7 +255,6 @@ test(`roster actions group editing, tools and exports`, async ({ page }) => {
   await expect(menu.getByRole('menuitem')).toHaveText([
     'Select',
     'Start a battle',
-    'Edit roster setup',
     'Tags…',
     'Lock roster',
     /Share…\s*Public/,

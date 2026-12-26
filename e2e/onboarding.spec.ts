@@ -13,9 +13,10 @@ import {
   waitForRosterSave,
   makeWarlord,
   playBothSides,
-  chooseFaction,
-  chooseOption,
   desktopContext,
+  buildFaction,
+  pressBattleSize,
+  pressDetachments,
 } from './account'
 import { screenshot } from './screenshots'
 
@@ -33,7 +34,7 @@ async function next(page: Page, title: string) {
 }
 
 async function army(page: Page, name?: string) {
-  const created = await createRoster(page, { faction: 'Space Marines', detachment: /Gladius Task Force/, name })
+  const created = await createRoster(page, { faction: 'Space Marines', detachment: 'Gladius Task Force', name })
   await page.getByLabel('Add a unit').fill('Captain')
   await waitForRosterSave(page, () => page.getByRole('button', { name: 'Add Captain', exact: true }).click())
   await page.locator('[data-unit="Captain"]').click()
@@ -149,22 +150,17 @@ test('the first-army guide stops after adding a unit', async ({ page }) => {
   await page.setViewportSize(desktopContext.viewport)
   await signUpThroughForm(page, uniqueName('First Army Guide'))
   await launch(page, '/rosters', 'Build guide')
-  await page.getByRole('button', { name: 'New roster', exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: 'Create roster' })
+  await page.getByRole('link', { name: 'New roster', exact: true }).click()
   await expect(prompt(page)).toContainText('Choose the army')
-  await chooseFaction(dialog, 'Space Marines')
-  await expect(prompt(page)).toContainText('Set the battle size')
-  await chooseOption(page, 'Battle size', /^Onslaught/)
-  await expect(prompt(page)).toContainText('Pick a detachment')
-  await dialog.getByRole('button', { name: /^Select Gladius Task Force$/ }).click()
-  const dispositions = dialog.getByRole('group', { name: 'Force disposition' }).getByRole('button')
-  if ((await dispositions.count()) > 1) await dispositions.first().click()
+  await buildFaction(page, 'Space Marines')
   for (const width of [1440, ROSTER_WIDE]) {
     await page.setViewportSize({ width, height: 900 })
-    await expect(prompt(page)).toContainText('Create the roster')
+    await expect(prompt(page)).toContainText('Pick a detachment')
   }
   await page.setViewportSize(desktopContext.viewport)
-  await dialog.getByRole('button', { name: 'Create roster' }).click()
+  await pressDetachments(page, 'Gladius Task Force')
+  await expect(prompt(page)).toContainText('Set the battle size')
+  await waitForRosterSave(page, () => pressBattleSize(page, /^Onslaught/))
   await next(page, 'The unit picker')
   await page.getByLabel('Add a unit').fill('Captain')
   await next(page, 'Find a unit fast')

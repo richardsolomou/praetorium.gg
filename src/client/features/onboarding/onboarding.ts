@@ -18,6 +18,7 @@ type OnboardingPage =
   | 'home'
   | 'rosters'
   | 'rosters-discover'
+  | 'new-roster'
   | 'roster'
   | 'friends'
   | 'battles'
@@ -50,10 +51,8 @@ export const onboardingStepIds = [
   'battle-live-report',
   'roster-start',
   'roster-faction',
-  'roster-size',
   'roster-detachment',
-  'roster-optional-rules',
-  'roster-create',
+  'roster-size',
   'roster-picker',
   'roster-search',
   'roster-add',
@@ -302,64 +301,42 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
     page: 'rosters',
     href: '/rosters',
     title: 'Start an army',
-    description: 'Create a roster you can edit, price and field. Setup asks for its army and its rules first.',
+    description: 'Create a roster you can edit, price and field. All it asks for first is the army.',
     placement: 'bottom-end',
     next: 'roster-faction',
   },
   'roster-faction': {
     task: 'roster',
     target: 'setup-faction',
-    page: 'rosters',
-    href: '/rosters',
+    page: 'new-roster',
+    href: '/rosters/new',
     title: 'Choose the army',
-    description: 'The faction decides which units, detachments and enhancements the builder will offer you.',
-    placement: 'right',
-    next: 'roster-size',
-  },
-  'roster-size': {
-    task: 'roster',
-    target: 'setup-size',
-    page: 'rosters',
-    href: '/rosters',
-    title: 'Set the battle size',
-    description: 'Battle size sets the army’s points limit and detachment-point budget. The setup shows how many DP your choices use.',
-    placement: 'right',
+    description: 'The faction decides which units, detachments and enhancements you can take. Choosing one opens the roster.',
+    placement: 'top',
     next: 'roster-detachment',
   },
   'roster-detachment': {
     task: 'roster',
     target: 'setup-detachments',
-    page: 'rosters',
+    page: 'roster',
     href: '/rosters',
     title: 'Pick a detachment',
     description:
-      'Each detachment brings rules, enhancements, and stratagems. Take one at any DP cost, or combine detachments within your DP budget. Its icon opens the reference.',
-    placement: 'right',
-    next: 'roster-optional-rules',
-  },
-  'roster-optional-rules': {
-    task: 'roster',
-    target: 'setup-optional-rules',
-    page: 'rosters',
-    href: '/rosters',
-    title: 'Optional rules',
-    description:
-      'At battle sizes that offer them, such as King of the Colosseum, this control turns on the optional rules for that format.',
-    placement: 'right',
-    next: 'roster-create',
+      'Each detachment brings rules, enhancements, and stratagems. Take one at any DP cost, or combine detachments within your DP budget. Its book icon opens the reference.',
+    placement: 'bottom',
+    next: 'roster-size',
     nextLabel: 'Next',
-    optional: true,
   },
-  'roster-create': {
+  'roster-size': {
     task: 'roster',
-    target: 'setup-create',
-    page: 'rosters',
+    target: 'setup-size',
+    page: 'roster',
     href: '/rosters',
-    title: 'Create the roster',
-    description:
-      'Creating opens the builder, where you add units and can rename the roster. You choose a Force disposition before each battle, or pick one here to have it chosen already.',
-    placement: 'top',
+    title: 'Set the battle size',
+    description: 'Battle size sets the army’s points limit and detachment-point budget. Everything on this line can be changed later.',
+    placement: 'bottom',
     next: 'roster-picker',
+    nextLabel: 'Next',
   },
   'roster-picker': {
     task: 'roster',
@@ -1115,6 +1092,7 @@ export function onboardingPage(href: string): OnboardingPage | undefined {
   if (pathname === '/friends') return 'friends'
   if (pathname === '/rosters' || pathname === '/rosters/')
     return DISCOVERY_VIEWS.has(searchParams.get('view') ?? '') ? 'rosters-discover' : 'rosters'
+  if (/^\/rosters\/new\/?$/.test(pathname)) return 'new-roster'
   if (/^\/rosters\/(?:winning\/)?[^/]+\/?$/.test(pathname)) return 'roster'
   if (pathname === '/battles' || pathname === '/battles/') return 'battles'
   if (pathname === '/tournaments' || pathname === '/tournaments/') return 'tournaments'

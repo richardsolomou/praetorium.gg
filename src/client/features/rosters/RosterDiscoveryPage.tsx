@@ -347,7 +347,7 @@ export function RosterDiscoveryPage({
         actions={
           <>
             <RosterImport onImport={me ? undefined : create.keepImported} blocked={another} />
-            <CreateRoster factionOptions={factions} blocked={another} />
+            <CreateRoster blocked={another} />
           </>
         }
       >
@@ -627,7 +627,7 @@ function PublicRosters({
             explanation={
               signedIn
                 ? "Other players' public rosters appear here; your own are under Mine."
-                : 'Players list a roster here by choosing Public in its roster setup.'
+                : 'Players list a roster here by choosing Public under Share.'
             }
             icon={ScrollText}
           />

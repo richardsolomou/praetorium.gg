@@ -1,6 +1,5 @@
 import { expect, test, type Locator, type Page } from './test'
 import {
-  confirmRosterSetup,
   seededRoster,
   retryUntilVisible,
   serverDrawnPage,
@@ -8,15 +7,16 @@ import {
   waitForRosterSave,
   expectNoPageOverflow,
   addUnit,
-  openRosterSetup,
   chooseOption,
   takeWargear,
-  chooseBattleSize,
   newBattle,
   armyPlace,
   PHONE,
   spelled,
   spelledAttribute,
+  confirmSetupReview,
+  pressBattleSize,
+  setupReview,
 } from './account'
 import { expectWorkSynced } from './storage'
 import {
@@ -175,10 +175,13 @@ test('the filters narrow the book to what is worth taking', async ({ browser, pa
 
   // Points fit hides what will not go in the room that is left, and only that.
   const playAt = async (size: RegExp) => {
-    const setup = await openRosterSetup(page)
-    await chooseBattleSize(setup, size)
-    await setup.getByRole('group', { name: 'Force disposition' }).getByRole('button', { name: 'Take and Hold' }).click()
-    await confirmRosterSetup(setup)
+    await pressBattleSize(page, size)
+    // A size that leaves the list illegal is reviewed first; one that adds no problem saves at once.
+    const review = setupReview(page)
+    const sized = page.getByRole('button', { name: /^Battle size: / }).filter({ hasText: size })
+    await expect(review.or(sized).first()).toBeVisible()
+    if (await review.isVisible()) await confirmSetupReview(page)
+    await expect(sized).toBeVisible()
   }
   await playAt(/^Incursion/)
   await expect(page.getByText('3/2 in roster')).toBeVisible()
@@ -1275,8 +1278,9 @@ test('removing one loadout does not choose another piece of the same model as it
   // A supplement imports shared Space Marine units and its detachment group.
   await add(page, 'Intercessor Squad')
   await expect(page.locator('[data-unit="Intercessor Squad"]')).toBeVisible()
-  const setup = await openRosterSetup(page)
   await chooseOption(page, 'Faction', 'Imperial Fists')
+  const setup = page.getByRole('dialog', { name: 'Detachments', exact: true })
+  await expect(setup).toContainText('from this list')
   await expect(setup.getByRole('button', { name: 'Select Ceramite Sentinels' })).toBeVisible()
   await expect(setup.getByRole('button', { name: /Select Imperialis Fleet/ })).toHaveCount(0)
 })

@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { reviewRosterSetup, verifySetupReview } from './rosterSetupReview'
+import type { RosterPick } from '../../../core/roster'
+import { withHeldVs } from '../../../core/savedPicks'
 import { priceSchema, saveRosterSchema } from '../../../contracts/schemas'
 import { runConstructionRead } from '../../offline/constructionSource'
 import { constructionReadEvents, type ConstructionReadEvent } from '../../offline/constructionReads'
@@ -94,16 +96,6 @@ it('refuses confirmation when the account switches during pricing', async () => 
     return priced
   })
   await expect(verifySetupReview(reviewed)).rejects.toThrow('account changed')
-})
-
-it('retains the library roster that was loaded for review rather than loading a later copy at save', async () => {
-  mocks.load.mockResolvedValue({ ...source, automaticName: false, prep: null })
-  const reviewed = await reviewRosterSetup('army', setup)
-  expect({ source: reviewed.source.picks, loads: mocks.load.mock.calls.length, candidate: reviewed.candidate.picks[0]?.choices }).toEqual({
-    source: source.picks,
-    loads: 1,
-    candidate: { weapon: 'sword' },
-  })
 })
 
 describe('a removed Detachment, priced and reported as the device prices and reports it', () => {
@@ -237,20 +229,18 @@ describe('a removed Detachment, priced and reported as the device prices and rep
   const legal = { ...source, disposition: null, waivedRules: ['warlord'] as FormatRuleId[] }
   const squad = { models: { 'host.squad.model': 5 }, options: {} }
 
-  const stored = {
-    ...legal,
-    automaticName: false,
-    picks: [
-      {
-        entryId: 'captain',
-        choices: { weapon: 'sword', enhancements: 'relic' },
-        translatedVs: { models: { 'host.captain.model': 1 }, options: {}, enhancement: 'host.second.vs-relic' },
-      },
-      { entryId: 'vs:host.squad', vs: squad },
-      // An explicit empty selection is no catalogue choice, so it's no reason to read the pick without its VS pick.
-      { entryId: 'vs:host.squad', choices: { 'old-slot': '' }, vs: squad },
-    ],
-  }
+  // The builder prices a served translation as the pick it stands for.
+  const served: RosterPick[] = [
+    {
+      entryId: 'captain',
+      choices: { weapon: 'sword', enhancements: 'relic' },
+      translatedVs: { models: { 'host.captain.model': 1 }, options: {}, enhancement: 'host.second.vs-relic' },
+    },
+    { entryId: 'vs:host.squad', vs: squad },
+    // An explicit empty selection is no catalogue choice, so it's no reason to read the pick without its VS pick.
+    { entryId: 'vs:host.squad', choices: { 'old-slot': '' }, vs: squad },
+  ]
+  const stored = saveRosterSchema.parse({ ...legal, picks: served.map(withHeldVs) })
   const removal = { ...setup, waivedRules: legal.waivedRules }
 
   // Without the catalogue reading the Captain keeps its Enhancement key, so carrying on would review a candidate that
@@ -265,12 +255,11 @@ describe('a removed Detachment, priced and reported as the device prices and rep
       'catalogue reading failed',
     ],
   ])("blocks the review when the catalogue reading is %s, though the list's own pricing succeeds", async (_case, read, message) => {
-    mocks.load.mockResolvedValue(stored)
     const own = mocks.price.getMockImplementation()!
     mocks.price.mockImplementation(async (input: { data: { units: { entryId: string; vs?: unknown }[] } }) =>
       input.data.units.some((unit) => unit.entryId === 'captain' && !unit.vs) ? read() : own(input),
     )
-    await expect(reviewRosterSetup('army', removal)).rejects.toThrow(message)
+    await expect(reviewRosterSetup(stored, removal)).rejects.toThrow(message)
     expect({
       ownPricing: sent.map((event) => [event.name, event.properties.error_count]),
       candidatePriced: mocks.price.mock.calls.some(([input]) => input.data.detachmentIds.join() === removal.detachmentIds.join()),
