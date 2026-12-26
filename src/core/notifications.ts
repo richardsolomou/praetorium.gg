@@ -64,7 +64,7 @@ export const noticeSubjectSchema = z.union([
   }),
   /**
    * Lists holding units kept as last built (`servedFrozenPick`), each to reselect; `count` is every such list, of which it
-   * keeps only those and the units it names.
+   * keeps only those and the units it names. Nothing sends it, but stored notices still hold it.
    */
   z.object({
     kind: z.literal('roster-units-to-reselect'),
@@ -81,7 +81,7 @@ export const noticeSubjectSchema = z.union([
   }),
   /**
    * Lists that were legal and are not now, at the same points and with nothing to reselect, each with `rosterUseError`'s
-   * reason; `count` is every such list.
+   * reason; `count` is every such list. Nothing sends it, but stored notices still hold it.
    */
   z.object({
     kind: z.literal('roster-not-legal'),

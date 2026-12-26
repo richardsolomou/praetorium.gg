@@ -94,15 +94,10 @@ export function pushNotifier(repository: PushRepository, senders: { app: PushSen
     ])
   }
 
-  /** Settles once every push is handed over; a failure is reported, never thrown. */
-  const send = (notices: readonly IdentifiedNotice[]) =>
-    deliver(notices).catch((error: unknown) => reportServerFailure({ event: 'push_notice_failed', error }, 'warn'))
-
   return {
     notify(notices: readonly IdentifiedNotice[]) {
-      void send(notices)
+      void deliver(notices).catch((error: unknown) => reportServerFailure({ event: 'push_notice_failed', error }, 'warn'))
     },
-    send,
   }
 }
 
@@ -134,20 +129,4 @@ async function storeNamed(repository: Pick<ProductRepository, 'storeNotices'> & 
     notices.map((notice, index) => ({ ...notice, subjectName: subjects[index] })),
     now,
   )
-}
-
-/**
- * For a one-off run (`scripts/frozenPickNotices.ts`): a notice that fails to store throws rather than being pushed, so
- * nobody hears of one that was not kept.
- */
-export function storeThenPush(
-  repository: Pick<ProductRepository, 'storeNotices'> & NamingRepository,
-  push: { send: (notices: readonly IdentifiedNotice[]) => Promise<void> },
-  clock = Date.now,
-) {
-  return async (notices: readonly Notice[]) => {
-    const ids = await storeNamed(repository, notices, clock())
-    await push.send(notices.map((notice, index) => ({ ...notice, noticeIds: ids[index] })))
-    return ids.filter((byRecipient) => Object.keys(byRecipient).length).length
-  }
 }
