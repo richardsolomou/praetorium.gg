@@ -65,7 +65,10 @@ const DayHeading = ({ children }: { children: ReactNode }) => <h2 className="mb-
 const DAY = 86_400_000
 const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'long', timeZone: 'UTC' })
 
-/** Counted in the reader's own days. The server doesn't know them, so its frame shows the date. */
+/**
+ * Counted in the reader's own days. The server doesn't know them, so its frame shows the date. A
+ * release can be dated a day ahead of a reader west of Greenwich.
+ */
 function DayName({ date }: { date: string }) {
   const { day } = useDateFormatting()
   const hydrated = useHydrated()
@@ -73,7 +76,7 @@ function DayName({ date }: { date: string }) {
   const at = Date.parse(date)
   const here = new Date(now)
   const ago = hydrated ? (Date.UTC(here.getFullYear(), here.getMonth(), here.getDate()) - at) / DAY : Infinity
-  const name = ago <= 0 ? 'Today' : ago === 1 ? 'Yesterday' : ago < 7 ? weekday.format(at) : day(date)
+  const name = ago < 0 ? 'Latest' : ago === 0 ? 'Today' : ago === 1 ? 'Yesterday' : ago < 7 ? weekday.format(at) : day(date)
   return <time dateTime={date}>{name}</time>
 }
 
