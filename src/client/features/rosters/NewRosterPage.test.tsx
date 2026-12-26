@@ -130,3 +130,15 @@ it('keeps the roster another tab made, rather than replacing it', async () => {
     await close()
   }
 })
+
+it('counts every detachment a chapter can take, not only the ones on its own page', async () => {
+  const chapter = factions[0]! as RosterSetupFaction & { references?: { detachments: number }[] }
+  chapter.references = [{ detachments: 0 }]
+  const { labelled, close } = await openPage()
+  try {
+    expect(labelled('Build Custodes')!.textContent).toBe('Custodes1 detachment')
+  } finally {
+    delete chapter.references
+    await close()
+  }
+})

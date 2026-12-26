@@ -1,19 +1,19 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
+import { ChevronRight } from 'lucide-react'
 import { posthog } from 'posthog-js'
 import { useEffect, useEffectEvent, useState } from 'react'
 import { battleSizeName } from '../../../core/battle'
 import { COMBAT_PATROL, PATROL_LIMIT } from '../../../core/combatPatrol'
 import { shelve } from './builder/factions'
 import { buttonClass } from '../../components/buttonClass'
-import { FactionMark } from '../../components/FactionMark'
+import { FactionRowLabel, FactionShelf } from '../../components/FactionShelf'
 import { FullPageState, PageState } from '../../components/PageState'
 import { Problem } from '../../components/Problem'
 import { SearchField } from '../../components/SearchField'
-import { SectionHeading } from '../../components/SectionHeading'
 import { useFavouriteFactions } from '../../favouriteFactions'
 import { factionIndexQuery, meQuery, playerDefaultsQuery } from '../../queries'
-import { matchesSearch } from '../../text'
+import { countLabel, matchesSearch } from '../../text'
 import { useClientValue } from '../../useClientValue'
 import { advanceOnboarding } from '../onboarding/onboarding'
 import { GuideHelp } from '../onboarding/GuideHelp'
@@ -91,6 +91,29 @@ export function NewRosterPage({ limit: asked, reference }: { limit?: number; ref
     else setPatrolFaction(faction)
   }
 
+  const shelf = (title: string, factions: typeof offered) => (
+    <FactionShelf key={title} title={title} count={factions.length}>
+      {factions.map((faction) => (
+        <button
+          key={faction.id}
+          type="button"
+          aria-label={`Build ${faction.displayName}`}
+          disabled={busy}
+          className="flex min-h-14 items-center gap-3 border-t border-edge bleed-px-2 py-2 text-left transition-colors hover:bg-raised disabled:opacity-60"
+          onClick={() => choose(faction)}
+        >
+          <FactionRowLabel
+            faction={faction}
+            facts={
+              patrols ? countLabel(faction.patrols?.length ?? 0, 'Combat Patrol') : countLabel(faction.detachments.length, 'detachment')
+            }
+          />
+          <ChevronRight aria-hidden className="size-4 shrink-0 text-faint" />
+        </button>
+      ))}
+    </FactionShelf>
+  )
+
   return (
     <main className="flex min-h-0 w-full min-w-0 flex-1 flex-col" aria-busy={busy}>
       <header className="masthead-bleed relative border-b border-edge bg-void px-4 pt-3 pb-2.5 [--band:var(--color-void)]">
@@ -144,10 +167,8 @@ export function NewRosterPage({ limit: asked, reference }: { limit?: number; ref
               label="Find a faction"
               clearLabel="Empty the faction filter"
             />
-            {favouriteFactions.length ? <Shelf title="Favourites" factions={favouriteFactions} busy={busy} onChoose={choose} /> : null}
-            {shelves.map(({ heading, factions }) => (
-              <Shelf key={heading} title={heading} factions={factions} busy={busy} onChoose={choose} />
-            ))}
+            {favouriteFactions.length ? shelf('Favourites', favouriteFactions) : null}
+            {shelves.map(({ heading, factions }) => shelf(heading, factions))}
             {matching.length ? null : (
               <PageState
                 className="mt-6"
@@ -160,38 +181,5 @@ export function NewRosterPage({ limit: asked, reference }: { limit?: number; ref
         )}
       </div>
     </main>
-  )
-}
-
-function Shelf<Faction extends RosterSetupFactionOption>({
-  title,
-  factions,
-  busy,
-  onChoose,
-}: {
-  title: string
-  factions: readonly Faction[]
-  busy: boolean
-  onChoose: (faction: Faction) => void
-}) {
-  return (
-    <section data-shelf={title} className="mt-6">
-      <SectionHeading title={title} count={factions.length} />
-      <div className="phone-bleed grid sm:grid-cols-2 sm:gap-x-6 xl:grid-cols-3">
-        {factions.map((faction) => (
-          <button
-            key={faction.id}
-            type="button"
-            aria-label={`Build ${faction.displayName}`}
-            disabled={busy}
-            className="flex min-h-14 items-center gap-3 border-t border-edge bleed-px-2 py-2 text-left transition-colors hover:bg-raised disabled:opacity-60"
-            onClick={() => onChoose(faction)}
-          >
-            <FactionMark faction={faction} className="size-8" />
-            <span className="min-w-0 flex-1 text-[0.9375rem] leading-snug font-bold text-balance text-bone">{faction.displayName}</span>
-          </button>
-        ))}
-      </div>
-    </section>
   )
 }
