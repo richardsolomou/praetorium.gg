@@ -153,12 +153,15 @@ const MAX_FIELDS_SHOWN = 3
 /**
  * Zod refuses a union with only "Invalid input" at the argument whenever each branch failed outright, which a roster
  * object missing one field does, as the id-or-link branch fails too. The branch whose type the input matched is the
- * one the caller meant, so its own issues name the field; a union with no such branch, or several, says nothing more.
+ * one the caller meant, so its own issues name the field. A union with no such branch, or several, adds nothing at the
+ * argument and only its path inside a branch.
  * Messages are Zod's and the schemas' own, which name fields and expected types, never the values sent.
  */
 function insideUnion(issue: z.core.$ZodRawIssue | z.core.$ZodIssue, path: PropertyKey[]): string[] {
   if (issue.code !== 'invalid_union') return []
-  const meant = issue.errors.filter((branch) => !branch.every((inner) => inner.code === 'invalid_type' && !inner.path.length))
+  // A branch failed only at its root, such as a string or a literal given an object or a number, is one the input never
+  // took the shape of.
+  const meant = issue.errors.filter((branch) => branch.some((inner) => inner.path.length > 0))
   if (meant.length !== 1) return []
   const at = [...path, ...(issue.path ?? [])]
   return meant[0]!.flatMap((inner) => {

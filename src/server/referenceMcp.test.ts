@@ -306,6 +306,15 @@ it.each([
   expect(result.content[0]!.text).toContain('"unitId"')
 })
 
+// A choice takes an option id or '', so a number fits neither and the refusal must not ask for ''.
+it('names a wrong choice inside a roster without picking one of its options', async () => {
+  const roster = { ...misnamedPick, picks: [{ entryId: 'unit', choices: { group: 42 } }] }
+  const response = await handleReferenceMcp(toolRequest('check_roster', { roster }))
+  const text = ((await response.json()) as { result: { content: { text: string }[] } }).result.content[0]!.text
+  expect(text).toContain('roster.picks.0.choices.group: Invalid input')
+  expect(text).not.toContain('expected ""')
+})
+
 it('records no tool call for a tool the server does not register', async () => {
   const { toolCall } = await capturedAnswering(toolRequest('__mcpcheckup_probe_nonexistent_tool__'))
   expect(toolCall).toBeUndefined()
