@@ -1,5 +1,6 @@
 import { Directory, File, Paths } from 'expo-file-system'
 import { APP_URL } from './navigation'
+import type { SaveOperation, SkippedCopy } from './saveReports'
 
 export const hexCodes = (text: string) => Array.from(text, (character) => character.charCodeAt(0).toString(16))
 
@@ -14,21 +15,46 @@ const generations = (root: Directory) =>
     .sort()
     .toReversed()
 
+let reportSkippedCopy: (skipped: SkippedCopy) => void = () => undefined
+export function onSkippedCopy(report: typeof reportSkippedCopy) {
+  reportSkippedCopy = report
+}
+
 /** `newest` tells `parse` whether this copy is the newest or one before it. */
-export function readSavedState<T>(name: string, limit: number, parse: (value: unknown, newest: boolean) => T | null): T | null {
+export function readSavedState<T>(
+  operation: SaveOperation,
+  name: string,
+  limit: number,
+  parse: (value: unknown, newest: boolean) => T | null,
+): T | null {
   const root = directory(name)
   if (!root.exists) return null
+  let found: T | null = null
+  let skipped: SkippedCopy['reason'] | undefined
   for (const [age, entry] of generations(root).entries()) {
+    let reason: SkippedCopy['reason'] = 'unreadable'
     try {
       const file = new File(root, entry)
-      if (file.size > limit) continue
-      const value = parse(JSON.parse(file.textSync()), age === 0)
-      if (value) return value
+      if (file.size > limit) reason = 'too_large'
+      else {
+        const value: unknown = JSON.parse(file.textSync())
+        reason = 'refused'
+        found = parse(value, age === 0)
+      }
     } catch {
       // A prior generation remains readable after an interrupted replacement.
     }
+    if (found) break
+    skipped ??= reason
   }
-  return null
+  if (skipped) {
+    try {
+      reportSkippedCopy({ operation, reason: skipped, fallback: found ? 'older_copy' : 'none' })
+    } catch {
+      // Telemetry never costs the player a read.
+    }
+  }
+  return found
 }
 
 export function writeSavedState(

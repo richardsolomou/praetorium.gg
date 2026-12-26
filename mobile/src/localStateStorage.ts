@@ -16,7 +16,7 @@ const at = ({ epoch, state }: StoredState) => ({ epoch, revision: state?.revisio
 const held = new Map<string, ReturnType<typeof at>>()
 
 export function readLocalState(owner: string): StoredState {
-  const saved = readSavedState<StoredState>(storageName(owner), STORED_STATE_LIMIT, (value, newest) => {
+  const saved = readSavedState<StoredState>('local_state_save', storageName(owner), STORED_STATE_LIMIT, (value, newest) => {
     const data = value as StoredState | null
     if (!data || typeof data.epoch !== 'string') return null
     const state = data.state === null ? null : parseLocalState(data.state)
