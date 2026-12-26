@@ -1,11 +1,9 @@
 import { PICKER_POPUP } from './CombatControls'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useContext, useMemo, useState, type ReactNode } from 'react'
-import { ChevronDown, Plus, ScrollText, Settings, WandSparkles, X } from 'lucide-react'
+import { Plus, ScrollText, Settings, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '../../components/Dialog'
-import { MAX_COMBAT_MODELS } from '../../../core/combat'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { modelCountChoices } from '../../../core/unitShape'
 import { FactionLabel, FactionMark } from '../../components/FactionMark'
 import { factionFor } from '../../factions'
@@ -17,23 +15,22 @@ import { Loadout } from '../rosters/builder/Loadout'
 import { detachmentRuleOwners } from '../rosters/builder/useDetachmentRules'
 import { frozenRulesBook } from '../../../shared/frozenArmyRules'
 import { Stepper } from '../../components/Stepper'
-import { CombatSurvivorControls } from './CombatSurvivorControls'
 import { LoadoutOddsContext, LoadoutOddsStatus, LoadoutOptimizationContext, useOptionNote, useProfileNote } from './LoadoutOdds'
 import { useLoadoutOdds } from './useLoadoutOdds'
 import { namespaceLoadoutSpace } from '../../../core/combatLoadouts'
+import { attachedUnit } from '../../../core/attachedUnits'
 import { attachedProfilePrefix } from '../../../core/combatScenario'
 import { WeaponProfileNote } from '../../components/DatasheetProfiles'
+import { ModelsStepper, OptimizeControls, SurvivorsDialog, UnitTotals } from './CombatantCardParts'
 import type { Combatant } from './useCombatant'
 import { useLoadoutOptimizer } from './useLoadoutOptimizer'
 import { DetachmentPicker } from './DetachmentPicker'
 import { type RosterNavigation, SideUnitPicker } from './SideUnitPicker'
 import { OwnerName } from './rosterOwners'
-import { attachedUnit } from '../../../core/attachedUnits'
 import { rulesVersionLabel } from '../../../core/catalogueEdition'
 import { Problem } from '../../components/Problem'
 import { ControlTooltip } from '../../components/ControlTooltip'
-import { countLabel, formatList } from '../../text'
-import { DropdownMenuItem } from '../../components/Menu'
+import { formatList } from '../../text'
 
 export function CombatantCard({
   side,
@@ -45,7 +42,6 @@ export function CombatantCard({
   side: string
   combatant: Combatant
   rosters?: RosterNavigation
-  /** What the card is headed, where that says more than its side. */
   heading?: string
   headingAction?: ReactNode
 }) {
@@ -57,8 +53,7 @@ export function CombatantCard({
   const catalogueUnits = useQuery({ ...combatUnitsQuery(), enabled: !combatant.roster || Boolean(rosters) })
   const hidden = useHiddenDatasheetSources()
   const attachmentOptions = combatant.sheets.data?.attachmentOptions.filter((option) => showsOptionalDatasheet(option, hidden)) ?? []
-  const { unit, picks, edit, ready, pick, pickIndex, battleUnit } = combatant
-  const companionSurvivors = combatant.companionSurvivors.find((member) => member.pickIndex === survivorIndex)
+  const { unit, picks, ready, pick, pickIndex, battleUnit } = combatant
   const members = [pickIndex, ...attachedUnit(picks.positioned, pickIndex)]
     .filter((index) => !combatant.availablePicks || combatant.availablePicks[index])
     .map((index) => ({
@@ -97,19 +92,6 @@ export function CombatantCard({
   const unavailable =
     picks.positioned.length > 0 &&
     ((combatant.price.isSuccess && !unit) || (combatant.sheets.isSuccess && !combatant.sheets.data?.selected))
-  const models = combatant.models
-  const sizeLimit = battleUnit?.startingModels ?? unit?.size.max ?? 0
-  const maximum = Math.min(MAX_COMBAT_MODELS, sizeLimit)
-  const maximumReason =
-    sizeLimit > MAX_COMBAT_MODELS
-      ? `Simulator max ${MAX_COMBAT_MODELS} models`
-      : `${battleUnit ? 'Started with' : 'Max'} ${countLabel(maximum, 'model')}`
-  const nextSize = (count: number, direction: -1 | 1) =>
-    !battleUnit && unit?.size.options
-      ? ((direction === 1 ? unit.size.options.find((size) => size > count) : unit.size.options.findLast((size) => size < count)) ?? count)
-      : count + direction
-  const more = nextSize(models, 1)
-  const fewer = nextSize(models, -1)
   const selectedOutsideIndex =
     !combatant.roster &&
     ready &&
@@ -209,70 +191,8 @@ export function CombatantCard({
           {headingAction}
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-2">
-          {unit ? (
-            <span className="flex min-h-5 items-center gap-2 whitespace-nowrap text-xs text-dim">
-              <span>{countLabel(totalModels, 'model')}</span>
-              <span className="readout text-sm font-medium text-bone">
-                {(battleUnit?.split?.points ?? unit.points) +
-                  (combatant.sheets.data?.companions ?? []).reduce(
-                    (total, member) => total + (combatant.price.data?.units[member.pickIndex]?.points ?? 0),
-                    0,
-                  )}{' '}
-                pts
-              </span>
-            </span>
-          ) : pick ? (
-            <span aria-hidden className="flex min-h-5 items-center gap-2">
-              <span className="h-4 w-14 animate-pulse bg-muted" />
-              <span className="h-4 w-12 animate-pulse bg-muted" />
-            </span>
-          ) : (
-            <span className="flex min-h-5 items-center gap-2 text-xs text-dim">
-              <span className="w-14">— models</span>
-              <span className="readout w-12 text-sm text-dim">— pts</span>
-            </span>
-          )}
-          {optimizer.available ? (
-            <div data-onboarding={side === 'Attacker' ? 'simulator-optimize' : undefined} className="flex items-center">
-              <ControlTooltip
-                label={
-                  optimizer.busy
-                    ? 'Cancel optimization and keep improvements'
-                    : (unscored ?? 'Optimize the whole unit’s loadout for the best chance to destroy the defender')
-                }
-              >
-                <Button
-                  size="sm"
-                  className="relative h-7 w-12 shrink-0 overflow-hidden rounded-r-none px-1 tabular-nums"
-                  disabled={!optimizer.enabled && !optimizer.busy}
-                  onClick={() => (optimizer.busy ? optimizer.cancel() : void optimizer.optimize())}
-                  aria-label={optimizer.busy ? `Cancel optimization, approximately ${optimizer.progress}% complete` : 'Optimize'}
-                >
-                  {optimizer.busy ? <span>{optimizer.progress}%</span> : <WandSparkles className="size-4" aria-hidden />}
-                </Button>
-              </ControlTooltip>
-              <ControlTooltip label={busy ?? unscored ?? 'Optimize for ranged or melee only'}>
-                <DropdownMenu>
-                  <DropdownMenuTrigger
-                    render={
-                      <Button
-                        size="sm"
-                        className="h-7 w-6 rounded-l-none border-l border-background/30 px-0"
-                        aria-label="Optimization options"
-                        disabled={!optimizer.enabled || optimizer.busy}
-                      />
-                    }
-                  >
-                    <ChevronDown className="size-3" aria-hidden />
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-auto">
-                    <DropdownMenuItem onClick={() => void optimizer.optimize('ranged')}>Optimize for ranged</DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => void optimizer.optimize('melee')}>Optimize for melee</DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </ControlTooltip>
-            </div>
-          ) : null}
+          <UnitTotals combatant={combatant} models={totalModels} />
+          {optimizer.available ? <OptimizeControls side={side} optimizer={optimizer} busy={busy} unscored={unscored} /> : null}
         </div>
       </div>
       {/* A saved roster's caption under the unit names it instead. */}
@@ -336,33 +256,7 @@ export function CombatantCard({
               </div>
               <div className="ml-auto flex max-w-full shrink-0 flex-wrap items-center gap-2">
                 {member.index === pickIndex && stepped ? (
-                  <Stepper
-                    label={`${side.toLowerCase()} models`}
-                    countLabel={`${side} models`}
-                    count={pick ? models : null}
-                    loading={Boolean(pick) && !unit}
-                    onRemove={
-                      unit && unit.entryId === pick?.entryId && fewer < models && fewer >= (battleUnit ? 1 : unit.size.min)
-                        ? () =>
-                            battleUnit ? combatant.setHealth({ models: fewer }) : edit.resize(pickIndex, (count) => nextSize(count, -1))
-                        : undefined
-                    }
-                    onAdd={
-                      unit && unit.entryId === pick?.entryId && more > models && more <= maximum
-                        ? () =>
-                            battleUnit
-                              ? combatant.setHealth({ models: more })
-                              : edit.resize(pickIndex, (count) => Math.min(maximum, nextSize(count, 1)))
-                        : undefined
-                    }
-                    blocked={unit && unit.entryId === pick?.entryId ? maximumReason : null}
-                    choices={
-                      unit && unit.entryId === pick?.entryId
-                        ? modelCountChoices(battleUnit ? { min: 1, max: maximum } : { ...unit.size, max: maximum })
-                        : undefined
-                    }
-                    onChoose={(count) => (battleUnit ? combatant.setHealth({ models: count }) : edit.resize(pickIndex, () => count))}
-                  />
+                  <ModelsStepper side={side} combatant={combatant} />
                 ) : (
                   <span
                     aria-label={member.index === pickIndex ? `${side} models` : `${side} ${member.name} models`}
@@ -414,7 +308,7 @@ export function CombatantCard({
                 </ControlTooltip>
                 {battleUnit &&
                 (member.index === pickIndex
-                  ? models < battleUnit.startingModels
+                  ? combatant.models < battleUnit.startingModels
                   : combatant.companionSurvivors.some(
                       (candidate) =>
                         candidate.pickIndex === member.index &&
@@ -515,33 +409,7 @@ export function CombatantCard({
           </Button>
         </p>
       ) : null}
-      <Dialog
-        open={survivorIndex !== null}
-        onOpenChange={(open) => {
-          if (!open) setSurvivorIndex(null)
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{side} survivors</DialogTitle>
-          </DialogHeader>
-          <DialogBody>
-            {combatant.sheets.data ? (
-              <CombatSurvivorControls
-                key={companionSurvivors?.allocationKey ?? combatant.allocationKey}
-                original={companionSurvivors?.original ?? combatant.sheets.data.carriers}
-                models={companionSurvivors?.models ?? models}
-                selected={companionSurvivors ? companionSurvivors.selected : combatant.survivors}
-                onSelect={(carriers) => {
-                  if (companionSurvivors) combatant.setAllocation(companionSurvivors.allocationKey, carriers)
-                  else combatant.setSurvivors(carriers)
-                  setSurvivorIndex(null)
-                }}
-              />
-            ) : null}
-          </DialogBody>
-        </DialogContent>
-      </Dialog>
+      <SurvivorsDialog side={side} combatant={combatant} index={survivorIndex} onClose={() => setSurvivorIndex(null)} />
       <Dialog
         open={loadoutIndex !== null}
         onOpenChange={(open) => {
@@ -565,7 +433,6 @@ export function CombatantCard({
   )
 }
 
-/** Where a roster side's unit comes from, and the way back to choosing any datasheet. */
 function RosterCaption({
   side,
   name,

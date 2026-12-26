@@ -6,6 +6,7 @@ import type { LoadedRules } from '../shared/rules'
 import { vsCurrentOf } from '../shared/vsCurrent'
 import { vsRosterData } from '../shared/vsDataLegality'
 import { ability, bookOf, shelfOf } from './catalogue.fixtures'
+import { record } from '../core/vsRecord.fixtures'
 
 const book = bookOf({
   sharedRules: [{ id: 'deep-strike-rule', name: 'Deep Strike', description: 'Arrive from reserves.' }],
@@ -80,7 +81,6 @@ describe('the abilities a roster’s units hold for alerts', () => {
 // The book's own Guard Detachment, whose VS Data record lists its rules (Oath of Steel unless a test names others), and
 // another faction's Raid, which a list of this book can store but never buys.
 describe('a fielded Detachment rule’s alert', () => {
-  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   // A reading of the book whose Guard Detachment VS Data gives `guardRules`, by record ID and name.
   const readingOf = (guardRules: Record<string, string>, catalogue: Partial<Catalogue> = {}) => {
     const vsRoster = {

@@ -1,3 +1,4 @@
+import { bareBookId } from '../core/bareBookId'
 import type { CanonicalDatasheet, CanonicalDetachment, UnitSummary } from '../contracts/catalogue'
 import {
   datasheetWithSummaries,
@@ -11,7 +12,7 @@ import type { ReferenceDocument } from '../contracts/reference'
 import type { TerrainLayout } from '../contracts/terrain'
 import type { DatasheetRelationship } from '../core/datasheet'
 import { publishedFacts } from '../core/sourceText'
-import { byId, countBy, remember } from '../core/collections'
+import { byId, countBy, groupBy, remember } from '../core/collections'
 import { catalogueEditionId } from '../core/catalogueEdition'
 import { joinKey, sameText } from '../core/text'
 import { normalizedName } from '../core/name'
@@ -22,7 +23,7 @@ import { type LoadedCatalogue } from '../shared/catalogueIndex'
 import { factionByVsName } from '../shared/factionNames'
 import { dispositionMatchups, gameReferencesFor, matchupMission } from '../shared/gameReferences'
 import { detachmentsOffering, type DispositionFaction } from '../shared/factionReferences'
-import { offeredDetachments } from '../shared/vsDataOffers'
+import { offeredDetachments, vsPageUnitsIn } from '../shared/vsDataOffers'
 import { isOfferedToLists } from '../shared/vsDataPicks'
 import { isVsOnlyEntry, vsCostRows, vsUnitPrice } from '../shared/vsDataPoints'
 import { vsDefinitionsOf, vsUnitIdOf } from '../shared/vsDataBuild'
@@ -97,7 +98,7 @@ export function referenceUnits(
   if (detachment && !selectedDetachment) return null
   const detachmentIds = selectedDetachment ? [selectedDetachment.id] : []
   const wanted = query?.trim().toLocaleLowerCase()
-  // Roster planning lists only what a list may take; the simulator's `factionUnits` keeps every datasheet.
+  // The simulator's `factionUnits` keeps every datasheet, while roster planning lists only what a list may take.
   const offered = factionUnits(loaded, foundFaction, { battleSize, detachmentIds, nonMatchedPlay }).filter((unit) =>
     isOfferedToLists(loaded, foundFaction.id, unit.id),
   )
@@ -124,15 +125,15 @@ export function referenceUnits(
       : factionDetachments(corpus, loaded, foundFaction.id, currentCatalogueIds).map((found) =>
           detachmentOverview(corpus.summaries, found),
         ),
-    // Each unit's limit is read against an empty list, so the cap the Crucible datasheets share is stated once beside them,
-    // and only when this answer lists one of them.
+    // Each unit's limit is read against an empty list, so the cap the Crucible datasheets share is stated once beside
+    // them.
     crucibleUnitLimit: units.some((unit) => unit.nonMatchedPlay === 'crucible') ? CRUCIBLE_UNITS_PER_ROSTER : null,
     units,
     revisions: publishedRevisions(corpus.catalogue.revisions),
   }
 }
 
-/** The units whose name or keywords contain the query, or else those whose names are close to a mistyped one. */
+/** Falls back to names close to a mistyped query. */
 function queriedUnits<T extends { name: string; keywords: readonly string[] }>(units: readonly T[], wanted: string) {
   const containing = units.filter((unit) => [unit.name, ...unit.keywords].some((value) => value.toLocaleLowerCase().includes(wanted)))
   if (containing.length) return containing
@@ -146,7 +147,6 @@ function queriedUnits<T extends { name: string; keywords: readonly string[] }>(u
     .map(({ unit }) => unit)
 }
 
-/** The units a faction's lists can take, as list_units offers them. */
 export function factionUnits(
   loaded: LoadedCatalogue,
   faction: ReferenceFaction,
@@ -155,16 +155,13 @@ export function factionUnits(
   return unitsIn(loaded, faction.id, '', options)
 }
 
-/** The names of the detachments a faction's lists can take, including any its codex holds. */
+/** Including any its codex holds. */
 export const factionDetachmentNames = (loaded: LoadedCatalogue, factionId: string) =>
   offeredDetachments(loaded, factionId).map((option) => option.name)
 
 /**
- * The datasheet behind each unit a faction offers: its own, or else the copy filed under the
- * book that owns the entry at the same rules version, as a chapter fields Intercessors and an
- * army fields an assassin from Agents of the Imperium (`ownedCopies`). Another faction's copy stands
- * in only when it is the one copy at that version; otherwise the unit has no citation rather than a
- * wrong one.
+ * Its own, or else the copy filed under the book that owns the entry at the same rules version (`ownedCopies`); another
+ * faction's copy stands in only when it is the only one, otherwise the unit has no citation rather than a wrong one.
  */
 export function factionDatasheets(
   corpus: ReferenceCorpus,
@@ -185,49 +182,49 @@ export function factionDatasheets(
     const chosen = owned.length ? owned : candidates
     if (chosen.length === 1) sheets.set(id, chosen[0]!)
   }
+  // An ally its own book lists under another entry ID, as every army's Reaver Titan, reads on that book's page of the unit.
+  const unread = vsPageUnitsIn(loaded, factionId).filter(({ entryId }) => !sheets.has(entryId))
+  const byUnit = groupBy(unread.length ? [...copies.values()].flat() : [], (sheet) => vsUnitIdOf(loaded, sheet.catalogueId, sheet.id))
+  for (const { entryId, unit } of unread) {
+    const pages = byUnit.get(unit.id) ?? []
+    if (pages.length === 1) sheets.set(entryId, pages[0]!)
+  }
   return sheets
 }
 
 /**
- * The page another faction holds under `slug`, at the rules version `factionId` reads, for any unit that faction doesn't
- * field: VS Data files Hell Talon under Chaos Space Marines alone, where BSData gave every Chaos army a page of it, so a
- * Death Guard address for it still finds it. Any faction's address for that slug finds the same page, as VS Data records
- * no faction relation that ties Death Guard to Chaos Space Marines; the address can only mean that page. Null unless
- * exactly one page answers.
+ * VS Data files Hell Talon under Chaos Space Marines alone, where BSData gave every Chaos army a page, so a Death Guard
+ * address for it still finds the page; null unless exactly one page answers.
  */
 export function datasheetPageElsewhere(corpus: ReferenceCorpus, factionId: string, slug: string, currentCatalogueIds: ReadonlySet<string>) {
   const sameVersion = sameRulesVersion(factionId, currentCatalogueIds)
   const pages = versionRecords(corpus, factionId).datasheets.filter(
     (sheet) => sheet.catalogueId !== factionId && sameVersion(sheet.catalogueId) && datasheetRoute(sheet).slug === slug,
   )
-  // Copies filed under several factions that all read on one page count as that page.
   return new Set(pages.map((sheet) => datasheetCitation(corpus, sheet).url)).size === 1 ? pages[0]! : null
 }
 
-/**
- * The copies filed under the book that owns an entry: the books the frozen book map files under the VS Data faction of
- * the unit the entry stands for.
- */
+/** Through the frozen book map, by the VS Data faction of the unit the entry stands for. */
 function ownedCopies(loaded: LoadedCatalogue, factionId: string, entryId: string, candidates: readonly CanonicalDatasheet[]) {
   const unit = vsUnitIdOf(loaded, factionId, entryId)
   const faction = unit ? vsDefinitionsOf(loaded)?.get('unit', unit)?.data.faction : undefined
   const books = loaded.vsRoster?.books ?? {}
-  return faction ? candidates.filter((sheet) => books[bookId(sheet.catalogueId)] === faction) : []
-}
-
-/** A catalogue id without the rules version that may prefix it. */
-const bookId = (catalogueId: string) => catalogueId.slice(catalogueId.indexOf('~') + 1)
-
-/** Whether a catalogue holds the rules version a faction reads: its edition's, or for a current faction the current ones. */
-function sameRulesVersion(factionId: string, currentCatalogueIds: ReadonlySet<string>) {
-  const edition = catalogueEditionId(factionId)
-  return (catalogueId: string) => catalogueEditionId(catalogueId) === edition || (!edition && currentCatalogueIds.has(catalogueId))
+  return faction ? candidates.filter((sheet) => books[bareBookId(sheet.catalogueId)] === faction) : []
 }
 
 /**
- * A faction by the id, URL slug, or display name an agent read from the reference, or by the VS Data faction it plays, as
- * "Asuryani" for Aeldari. A plain name takes current rules and ignores case, punctuation, and apostrophes, so "Tau Empire"
- * finds T’au Empire.
+ * The current rules serve some books under an edition's IDs, as Space Marines, and the rest under their own, so a
+ * current faction matches every current catalogue.
+ */
+function sameRulesVersion(factionId: string, currentCatalogueIds: ReadonlySet<string>) {
+  const edition = catalogueEditionId(factionId)
+  const current = !edition || currentCatalogueIds.has(factionId)
+  return (catalogueId: string) => catalogueEditionId(catalogueId) === edition || (current && currentCatalogueIds.has(catalogueId))
+}
+
+/**
+ * By id, URL slug, display name, or the VS Data faction it plays, as "Asuryani" for Aeldari; a plain name takes current
+ * rules and ignores case, punctuation and apostrophes.
  */
 export function referenceFaction(corpus: ReferenceCorpus, faction: string) {
   const wanted = faction.trim().toLocaleLowerCase()
@@ -241,15 +238,14 @@ export function referenceFaction(corpus: ReferenceCorpus, faction: string) {
     // A current rules version's book is listed under its book's ID in the current corpus.
     (playing
       ? (factions.find((candidate) => candidate.id === playing.id) ??
-        factions.find((candidate) => current(candidate) && bookId(candidate.id) === bookId(playing.id)))
+        factions.find((candidate) => current(candidate) && bareBookId(candidate.id) === bareBookId(playing.id)))
       : undefined)
   )
 }
 
 /**
- * A detachment the faction's lists can take, including one its codex holds, such as Gladius for a
- * chapter. Every rules version keeps its own copy under the same id: a versioned faction takes its
- * version's, and a current faction takes the codex's current one, which may itself be versioned.
+ * Every rules version keeps its own copy under the same id: a versioned faction takes its version's, and a current one
+ * the codex's current copy, which may itself be versioned.
  */
 export function referenceDetachment(
   corpus: ReferenceCorpus,
@@ -270,7 +266,7 @@ export function referenceDetachment(
   )
 }
 
-/** Every detachment a faction's lists can take, each in the rules version referenceDetachment would read. */
+/** Each in the rules version `referenceDetachment` would read. */
 function factionDetachments(corpus: ReferenceCorpus, loaded: LoadedCatalogue, factionId: string, currentCatalogueIds: ReadonlySet<string>) {
   const sameVersion = sameRulesVersion(factionId, currentCatalogueIds)
   const { detachments } = versionRecords(corpus, factionId)
@@ -282,10 +278,7 @@ function factionDetachments(corpus: ReferenceCorpus, loaded: LoadedCatalogue, fa
   })
 }
 
-/**
- * What an agent compares detachments by before choosing one, each Enhancement with what it does as its page says;
- * list_units with that detachment gives the rest.
- */
+/** What an agent compares detachments by before choosing one; list_units with that detachment gives the rest. */
 function detachmentOverview(finder: RuleSummaryFinder, detachment: CanonicalDetachment) {
   const summaries = detachmentSummaries(finder, detachment).enhancements
   return {
@@ -298,7 +291,6 @@ function detachmentOverview(finder: RuleSummaryFinder, detachment: CanonicalDeta
   }
 }
 
-/** Where a datasheet is read: its canonical page and the id get_reference_record accepts. */
 export function datasheetCitation(corpus: ReferenceCorpus, sheet: CanonicalDatasheet | undefined) {
   if (!sheet) return { url: null, referenceId: null }
   const route = datasheetRoute(sheet)
@@ -310,16 +302,15 @@ export function datasheetCitation(corpus: ReferenceCorpus, sheet: CanonicalDatas
 }
 
 /**
- * What list_units says of a unit only VS Data defines (`vs:<unit>`), which has no catalogue datasheet: its record's
- * keywords, model counts and cost rows, and the units it leads or supports and is led or supported by as the book's
- * attachment index reads VS Data's records, each named as this answer names the units a list may take.
+ * A unit only VS Data defines (`vs:<unit>`) has no catalogue datasheet, so these come from its record and the book's
+ * attachment index.
  */
 type VsOnlyFacts = Pick<CanonicalDatasheet, 'keywords' | 'composition' | 'costs'> & {
   canLead: string[]
   canSupport: string[]
   canBeLedBy: string[]
   canBeSupportedBy: string[]
-  /** The ids of the units it leads and supports, which `withVsOnlyLeaders` names it on. */
+  /** `withVsOnlyLeaders` names the unit on these. */
   hosts: { leader: string[]; support: string[] }
 }
 
@@ -333,7 +324,7 @@ function vsOnlyFacts(
   const unitId = vsUnitIdOf(loaded, catalogueId, unit.id)
   const record = unitId ? definitions?.get('unit', unitId) : undefined
   if (!definitions || !unitId || !record) return undefined
-  // VS Data's spelling, a Faction keyword marked as the catalogue's datasheets mark one.
+  // Faction keywords are marked as the catalogue's datasheets mark them.
   const factionKeywords = new Set(record.data.factionKeywords ?? [])
   const keywords = (record.data.keywords ?? [])
     .map((keyword) => (factionKeywords.has(keyword) ? `Faction: ${keyword}` : keyword))
@@ -343,8 +334,8 @@ function vsOnlyFacts(
   )
   const attachments = attachmentIndexFor(loaded, catalogueId).attachments ?? {}
   const vsUnits = new Map(offered.map((other) => [other.id, vsUnitIdOf(loaded, catalogueId, other.id)]))
-  // The offered units a record names in a role. A name the record types stands only for its VS Data units (`hostUnits`),
-  // as `admitsHost` reads it, so an allied army's Sanctifiers are not the list's own.
+  // A name the record types stands only for its VS Data units (`hostUnits`), as `admitsHost` reads it, so an allied
+  // army's Sanctifiers are not the list's own.
   const hostsOf = (attachment: VsAttachment | undefined, kind: 'leader' | 'support') => {
     if (!attachment || attachment.joins) return []
     const targets = [
@@ -377,8 +368,8 @@ function vsOnlyFacts(
 }
 
 /**
- * Each unit a `vs:` unit leads or supports names it among its leaders or supporters, as a catalogue datasheet's page
- * names only the catalogue's datasheets.
+ * A catalogue datasheet's page names only the catalogue's datasheets, so each unit a `vs:` unit leads or supports names
+ * it here.
  */
 function withVsOnlyLeaders<T extends { id: string; name: string; canBeLedBy: string[]; canBeSupportedBy: string[] }>(
   units: T[],
@@ -407,8 +398,7 @@ function unitReference(
   offered: ReadonlySet<string>,
   vsOnly?: VsOnlyFacts,
 ) {
-  // A relationship names only a unit this list can take, so a Legends leader stays out of a matched play list, and so
-  // does a target no datasheet the list may take answers to.
+  // Only a unit this list can take is named, so a Legends leader stays out of a matched play list.
   const names = (relationships: readonly DatasheetRelationship[]) =>
     relationships
       .filter((relationship) => relationship.entryId !== null && offered.has(relationship.entryId))
@@ -520,7 +510,6 @@ function datasheetRecord(corpus: ReferenceCorpus, id: string) {
   return document ? { document, data: datasheetWithSummaries(corpus.summaries, page.sheet) } : null
 }
 
-/** A primary mission with its card's summaries, as the matchup page shows them. */
 const missionWithSummaries = <T extends { card: Parameters<typeof missionCardWithSummaries>[1] | null }>(
   finder: ReferenceCorpus['summaries'],
   mission: T,
@@ -544,7 +533,6 @@ function deploymentObjectiveSets(layouts: readonly TerrainLayout[], deploymentId
   )
 }
 
-/** The terrain layouts two force dispositions play on, and the deployments those layouts use. */
 function matchupSetup(corpus: ReferenceCorpus, rules: LoadedRules, you: string, opponent: string, includeObjectives?: boolean) {
   const deployments = byId(rules.deployments)
   const matchupIds = terrainMatchupIds([you, opponent])
@@ -556,7 +544,7 @@ function matchupSetup(corpus: ReferenceCorpus, rules: LoadedRules, you: string, 
     deploymentId: layout.deploymentId,
     referenceId: `terrain:${layout.id}`,
     url: corpus.byId.get(`terrain:${layout.id}`)?.url ?? null,
-    // Standalone mission records omit the option and keep the layout's existing representation.
+    // Omitted for standalone mission records, which keep the layout's existing representation.
     ...(includeObjectives === false
       ? {}
       : { objectives: includeObjectives ? (layout.objectives ?? null) : layout.objectives, objectiveSource: layout.objectiveSource }),
@@ -588,7 +576,6 @@ function objectiveProvenance(
 
 const matchupUrl = (packId: string, you: string, opponent: string) => `/missions/${packId}/matchups/${you}/${opponent}`
 
-/** A primary mission as it is cited on the page of the pairing that plays it. */
 const missionCitation = (packId: string, you: string, opponent: string, mission: GameReferencePack['missions'][number]) => ({
   id: mission.id,
   name: mission.name,
@@ -634,7 +621,7 @@ type Named = { id: string; name: string }
 // Agents write Take and Hold as Take & Hold or Take-Hold, so the joining words never decide a match.
 const nameKey = (value: string) => joinKey(value.replaceAll(/&|\b(?:and|the)\b/gi, ' '))
 
-/** The one candidate a value names by id, slug, or name, exactly or else as part of one; otherwise why none is chosen. */
+/** Matches exactly first, else as part of a name, and says why when it chooses none. */
 function namedIn<T extends Named>(candidates: readonly T[], value: string, label: string): { found: T } | { error: string } {
   const key = nameKey(value)
   const keys = (candidate: T) => [nameKey(candidate.id), nameKey(candidate.name)]
@@ -654,7 +641,7 @@ const currentPack = <T extends Named>(packs: readonly T[]): { found: T } | { err
 
 export type MissionMatchupQuery = { pack?: string; yourDisposition?: string; opponentDisposition?: string; includeObjectives?: boolean }
 
-/** The disposition a value names, or which ones the caller can name when it left the value out. */
+/** Lists the choices when the caller left the value out. */
 const dispositionIn = (dispositions: readonly Named[], value: string | undefined, field: string) =>
   value === undefined
     ? {
@@ -662,7 +649,6 @@ const dispositionIn = (dispositions: readonly Named[], value: string | undefined
       }
     : namedIn(dispositions, value, 'force disposition')
 
-/** Each side's primary mission for a pairing in a pack, and the terrain and deployments it is played on. */
 export function missionMatchup(corpus: ReferenceCorpus, rules: LoadedRules, query: MissionMatchupQuery) {
   const references = gameReferencesFor(rules)
   // The first pack is the current one, which a question that names none means.

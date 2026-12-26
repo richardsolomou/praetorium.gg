@@ -1,15 +1,11 @@
 import { expect, test } from './test'
-import { visitorSetup, chooseRosterAction, expectNoPageOverflow, chooseFaction, takeWargear } from './account'
+import { chooseRosterAction, expectNoPageOverflow, takeWargear, startRoster } from './account'
 import { add, expectNoHorizontalOverflow } from './builder.harness'
 import { guestDraft } from './storage'
 import { screenshot } from './screenshots'
 
 test(`Telemon bundles select and persist`, async ({ page }) => {
-  const setup = await visitorSetup(page)
-  await chooseFaction(setup, 'Adeptus Custodes')
-  await setup.getByRole('button', { name: 'Select Aquilan Shield', exact: true }).click()
-  await setup.getByRole('group', { name: 'Force disposition' }).getByRole('button', { name: 'Take and Hold' }).click()
-  await setup.getByRole('button', { name: 'Create roster' }).click()
+  await startRoster(page, { faction: 'Adeptus Custodes', detachment: 'Aquilan Shield' })
   await add(page, 'Telemon Heavy Dreadnought')
 
   const card = page.locator('[data-unit="Telemon Heavy Dreadnought"]')

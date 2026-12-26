@@ -17,7 +17,6 @@ const RECORD_AFTER_MS = 700
 /** The highest total offered straight from the number, past what a game's missions or CP usually reach. */
 const MOST = { VP: 50, CP: 20 }
 
-/** A side's score and command points in a battle scored by hand, changed only by the table. */
 export function ManualScore({ side, actionable, pending, send }: Props) {
   const colours = tint(side.index)
   const name = sideName(side)
@@ -80,9 +79,8 @@ export function ManualScore({ side, actionable, pending, send }: Props) {
 }
 
 /**
- * One total on the app's own stepper. The number moves with each press, and what a hold or a run of taps adds up to is
- * recorded as one change once it stands still, or before anything else on the page is pressed, so a score always lands in
- * the phase it was counted in.
+ * What a hold or a run of taps adds up to is recorded as one change once it stands still, or before
+ * anything else on the page is pressed, so a score lands in the phase it was counted in.
  */
 function Tally({
   label,
@@ -94,7 +92,6 @@ function Tally({
   label: string
   most: number
   value: number
-  /** Another change is on its way to the service, whose answer this waits for before recording more. */
   held: boolean
   record: (delta: number, settled: () => void) => void
 }) {
@@ -128,8 +125,8 @@ function Tally({
     window.addEventListener('click', elsewhere, { capture: true })
     return () => window.removeEventListener('click', elsewhere, { capture: true })
   }, [counted, flush])
-  // A total left while it is still being counted, as by switching tabs or closing the app, is recorded rather than lost. A
-  // phone may never run this page again once it hides it, so hiding counts as leaving.
+  // A phone may never run this page again once it hides it, so hiding counts as leaving and records the
+  // total still being counted.
   useEffect(() => {
     const hidden = () => document.visibilityState === 'hidden' && flush()
     document.addEventListener('visibilitychange', hidden)

@@ -1,8 +1,7 @@
 export const ROSTER_LIBRARY_BATCH_SIZE = 20
-/** The most rosters one library action on a selection changes together. */
 export const ROSTER_BATCH_MAX = 100
 
-/** What each library action on a selection sets on every chosen roster; `delete` removes them instead. */
+/** `delete` removes the rosters instead. */
 export const ROSTER_BATCH_CHANGES = {
   archive: { archived: true },
   unarchive: { archived: false },

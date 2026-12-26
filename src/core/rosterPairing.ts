@@ -10,11 +10,10 @@ import {
 } from './combatMatchup'
 import { rosterCombatRequest, summarizeRosterCombat, type RosterCombatSummary } from './rosterCombatTable'
 
-/** A unit as a roster table fields it, or why it cannot be. */
 export type PairingUnit = { snapshot: CombatantSnapshot | null; error?: string }
 /**
- * A pairing's summary, each phase's chances of each number of models destroyed, which a points share reads, and the
- * modifiers that changed nothing in it.
+ * `kills` is each phase's chances of each number of models destroyed, which a points share reads, and `ignored` the
+ * modifiers that changed nothing.
  */
 export type RosterPairing = {
   summary: RosterCombatSummary
@@ -24,8 +23,8 @@ export type RosterPairing = {
 const SUMMARY_PHASES = ['ranged', 'melee', 'combined'] as const
 
 /**
- * One unit against another under `adjustments`, each weapon choice taking the option that does most against that target.
- * `resolve` answers each calculation, of which the pairings of one table ask most more than once.
+ * Each weapon choice takes the option that does most against that target; `resolve` can cache, as a table's pairings ask
+ * most calculations more than once.
  */
 export async function rosterPairing(
   attacker: PairingUnit,
@@ -64,7 +63,6 @@ export async function rosterPairing(
   }
 }
 
-/** A pairing no phase of which was calculated, for one reason. */
 export function failedPairing(error: string): RosterPairing {
   return { summary: { ranged: { error }, melee: { error }, combined: { error } }, kills: {}, ignored: [] }
 }

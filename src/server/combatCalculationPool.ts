@@ -159,7 +159,6 @@ export type OptimizeLoadoutMessage = {
   mode: LoadoutOptimizationMode
   maxWork: number
 }
-/** The two sides of a roster table and the pairings of them, by index, that one worker answers, each as it is done. */
 export type RosterTableMessage = {
   kind: 'roster-table'
   attackers: PairingUnit[]
@@ -176,7 +175,6 @@ const workerFile = () =>
     ? path.resolve(process.env.LOCAL_BUILD_DIR ?? '.output', 'server/combat-calculation-worker.mjs')
     : path.resolve('src/server/combatCalculation.worker.ts')
 
-/** A calculation worker of the build this server runs. */
 export function createCombatWorker() {
   return new Worker(workerFile(), {
     execArgv: production() ? [] : ['--import', 'tsx'],
@@ -184,8 +182,8 @@ export function createCombatWorker() {
   })
 }
 
-// Only a built worker is one file, so only production can name its engine by a hash of its code. Failures go to the
-// server log alone, since the warm plugin's bundle imports this file and must not hold a second telemetry client.
+// Only a built worker is one file, so only production can name its engine by a hash of its code; failures go to the
+// server log alone, since the warm plugin's bundle must not hold a second telemetry client.
 const answerStore = () =>
   production()
     ? combatAnswerStore(path.join(path.resolve(process.env.DATA_DIR ?? '/data'), 'combat-answers'), workerFile(), (error) =>

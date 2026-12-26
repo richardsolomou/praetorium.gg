@@ -9,9 +9,8 @@ import { matchesImportFaction } from '../shared/rosterFiles'
 type ArmyCatalogue = Pick<LoadedCatalogue, 'factions' | 'revision' | 'vsPoints'>
 
 /**
- * One side's army as BCP names it: its faction alone, since BCP keeps no list or detachment.
- * A faction the catalogue holds fields as that army at the event's size; any other is named as
- * BCP spells it, with no size made up for it.
+ * BCP keeps no list or detachment; a faction the catalogue doesn't hold is named as BCP spells it, with no size made up
+ * for it.
  */
 export function bcpArmyRoster(
   factionName: string | null | undefined,

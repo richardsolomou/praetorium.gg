@@ -9,7 +9,6 @@ import { catalogueDataDirectory } from './lib/catalogueFiles'
 const execute = promisify(execFile)
 const worktree = await realpath(process.cwd())
 const catalogue = path.resolve(catalogueDataDirectory())
-// The build resolves modules from beside its output, as a test stack's does from its own root.
 const root = path.join('/tmp', `praetorium-e2e-build-${randomUUID()}`)
 const output = path.join(root, 'build')
 const environment = { ...browserTestBuildEnvironment(process.env), LOCAL_BUILD_DIR: output, CATALOGUE_DIR: catalogue }

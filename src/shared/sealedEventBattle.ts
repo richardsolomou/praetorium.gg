@@ -12,7 +12,6 @@ import {
 } from '../core/sealedEvent'
 import type { TableShape } from '../core/tableShape'
 
-/** The two players' unplayed table in the latest Swiss round, if they have one. */
 export function openPairing<T extends { round: number; aId: string; bId: string | null; battleToken: string | null }>(
   pairings: readonly T[],
   userId: string,
@@ -26,22 +25,20 @@ export function openPairing<T extends { round: number; aId: string; bId: string 
 }
 
 export type SealedEventBattleSetup = {
-  /** The event's host address, which its battles' logs name it by beside the event's own token. */
+  /** A battle's log names its event by this beside the event's own token. */
   token: string
   eventToken: string
   format: TableShape | null
   rosterLimit: number | null
   revealedAt: number | null
-  /** Swiss rounds, or null in open play; a Swiss battle needs the players' unplayed table in the current round. */
+  /** Null in open play; a Swiss battle needs the players' unplayed table in the current round. */
   rounds: number | null
   paired: boolean
-  /** Each side's chess clock time the organizer set for every battle, if any. */
   clockLimitMinutes?: number | null
-  /** What the organizer set for this table, if anything. */
   battlefield?: { patternId: string; terrainLayoutId: string } | null
   /**
-   * `teamDisposition` is the card the entrant's fixed pair sealed and `teamWarlord` the entrant whose Warlord leads it,
-   * each absent from events revealed before pairs sealed one.
+   * The card the entrant's pair sealed and the entrant whose Warlord leads it, each absent from
+   * events revealed before pairs sealed one.
    */
   entries: {
     userId: string
@@ -60,7 +57,7 @@ export class SealedEventBattleSetupError extends Error {
     super(message)
   }
 }
-/** The card each allied side sealed before reveal; an event whose pairs never sealed one leaves every side's to setup. */
+/** An event whose pairs never sealed one leaves every side's to setup. */
 function sealedDispositions(sealedEvent: SealedEventBattleSetup, ...sides: string[][]) {
   const dispositions = sides.flatMap((playerIds, side) => {
     const disposition = sealedEvent.entries.find((entry) => entry.userId === playerIds[0])?.teamDisposition
@@ -71,8 +68,8 @@ function sealedDispositions(sealedEvent: SealedEventBattleSetup, ...sides: strin
 }
 
 /**
- * Whose Warlord leads each allied side, as its pair sealed it. Sealing locks every side's choice, so unless every allied
- * side's pair sealed one, all of them are left to setup.
+ * Sealing locks every side's choice, so unless every allied side's pair sealed one, all of them are
+ * left to setup.
  */
 function sealedWarlords(sealedEvent: SealedEventBattleSetup, ...sides: string[][]) {
   const warlords = sides.flatMap((playerIds, side) => {
@@ -146,7 +143,8 @@ export function buildSealedEventBattle(
     const requirements = new Map(sealedEvent.entries.map((entry) => [entry.userId, entry.requiredLimit]))
     const alliedLimit = alliedSealedEventRosterLimit(limit)
     const creatorLimit = requirements.get(userId)
-    // A fixed allied pair always plays together; an event revealed before pairs existed names the second ally.
+    // A fixed allied pair always plays together; an event revealed before pairs existed names the
+    // second ally.
     const teammate = (playerId: string) => {
       const teamId = sealedEvent.entries.find((entry) => entry.userId === playerId)?.teamId
       return teamId ? sealedEvent.entries.find((entry) => entry.teamId === teamId && entry.userId !== playerId)?.userId : undefined

@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { Datasheet } from '../contracts/catalogue'
 import { combatSurvivorSheet } from './combatSurvivors'
 import { DEFAULT_COMBAT_OPTIONS } from './combat'
+import { D3, profileValues } from './combat.fixtures'
+import type { CombatCarrier } from './combatLoadout'
 import { combatPlan, combatTarget, combatWeapons, keywordEffectsNotModelled, weaponInShootingType } from './combatProfiles'
 import { combatAttackInput } from './combatScenario'
 import { wargearKey } from './wargearNames'
@@ -14,24 +16,22 @@ const sheet = (keywords = ''): Datasheet =>
         id: 'model',
         name: 'Model',
         type: 'Unit',
-        values: [
-          { name: 'T', value: '4' },
-          { name: 'Sv', value: '3+' },
-          { name: 'W', value: '2' },
-        ],
+        values: profileValues({ T: '4', Sv: '3+', W: '2' }),
       },
       {
         id: 'weapon',
         name: 'Weapon',
         type: 'Ranged Weapons',
         count: 5,
-        values: Object.entries({ A: 'D6', BS: '3+', S: '4', AP: '-1', D: '2', Keywords: keywords }).map(([name, value]) => ({
-          name,
-          value,
-        })),
+        values: profileValues({ A: 'D6', BS: '3+', S: '4', AP: '-1', D: '2', Keywords: keywords }),
       },
     ],
   })
+/** The sheet's one weapon as fired at a target with these keywords. */
+const fired = (data: string | Datasheet, target: string[] = []) =>
+  combatWeapons(typeof data === 'string' ? sheet(data) : data, target, 'ranged')[0]
+/** A squad whose every model carries the weapon. */
+const squad = (models: number, weapon = 'Weapon') => [{ name: 'Model', models, weapons: [{ name: weapon, count: models }] }]
 
 const conversionWeapon = (halfRange: boolean, keywordRules: Datasheet['keywordRules'] = [], keywordRecords?: Record<string, string>) => {
   const printed = sheet('Conversion, Lethal Hits')
@@ -66,13 +66,18 @@ describe('combat profiles', () => {
   it('reads an AP printed as a dash as 0', () => {
     const dashed = sheet()
     dashed.profiles[1]!.values.find(({ name }) => name === 'AP')!.value = '-'
-    expect(combatWeapons(dashed, [], 'ranged')[0]?.weapon?.ap).toBe(0)
+    expect(fired(dashed)?.weapon?.ap).toBe(0)
   })
-  it.each(['Sustained Hits D3', 'Rapid Fire D6+3', 'Melta D3'])('parses a variable value for %s', (keyword) => {
-    const weapon = combatWeapons(sheet(keyword), [], 'ranged')[0]?.weapon
-    expect(keyword.startsWith('Sustained') ? weapon?.sustained : keyword.startsWith('Rapid') ? weapon?.rapidFire : weapon?.melta).toEqual(
-      keyword.startsWith('Rapid') ? { dice: 1, sides: 6, bonus: 3 } : { dice: 1, sides: 3, bonus: 0 },
-    )
+  it.each([
+    ['Sustained Hits D3', 'sustained', D3],
+    ['Rapid Fire D6+3', 'rapidFire', { dice: 1, sides: 6, bonus: 3 }],
+    ['Melta D3', 'melta', D3],
+    ['Cleave 2', 'cleave', 2],
+    ['Twin Linked', 'twinLinked', true],
+    ['One Shot', 'oneShot', true],
+    ['Indirect Fire', 'indirectFire', true],
+  ] as const)('reads %s', (keyword, ability, value) => {
+    expect(fired(keyword)?.weapon?.[ability]).toEqual(value)
   })
   it.each([
     ['Anti-Monster/Vehicle 3+', ['Vehicle'], 3],
@@ -81,107 +86,78 @@ describe('combat profiles', () => {
     ['Anti-non-Monster/Vehicle 3+', ['Vehicle'], 6],
     ['Anti Vehicle 3+', ['Vehicle'], 3],
     ['Anti-fly 2', ['Fly'], 2],
+    ['Anti‑Vehicle 4+', ['Vehicle'], 4],
+    ['Anti‑Vehicle 4+', ['Infantry'], 6],
   ])('resolves %s against %j', (keyword, targets, critical) => {
-    expect(combatWeapons(sheet(keyword), targets, 'ranged')[0]?.weapon?.criticalWound).toBe(critical)
+    expect(fired(keyword, targets)?.weapon?.criticalWound).toBe(critical)
   })
-  it.each(['Monster', 'Vehicle', 'Infantry'])('applies excluded target keywords to %s', (target) => {
-    expect(combatWeapons(sheet('Lethal Hits: non-Monster/Vehicle'), [target], 'ranged')[0]?.weapon?.lethal).toBe(target === 'Infantry')
+  it.each([
+    ['Lethal Hits: non-Monster/Vehicle', 'Monster', false],
+    ['Lethal Hits: non-Monster/Vehicle', 'Vehicle', false],
+    ['Lethal Hits: non-Monster/Vehicle', 'Infantry', true],
+    ['Lethal Hits: Vehicle', 'Vehicle', true],
+    ['Lethal Hits: Vehicle', 'Infantry', false],
+  ])('limits %s against %s', (keyword, target, lethal) => {
+    expect(fired(keyword, [target])?.weapon?.lethal).toBe(lethal)
   })
   it('does not silently discard a malformed target condition', () => {
-    expect(combatWeapons(sheet('Lethal Hits: non-'), ['Infantry'], 'ranged')[0]?.error).toContain('Unsupported')
-  })
-  it('recognizes a spaced Twin Linked keyword', () => {
-    expect(combatWeapons(sheet('Twin Linked'), [], 'ranged')[0]?.weapon?.twinLinked).toBe(true)
-  })
-  it('uses Cleave to add attacks per five targets', () => {
-    expect(combatWeapons(sheet('Cleave 2'), [], 'ranged')[0]?.weapon?.cleave).toBe(2)
+    expect(fired('Lethal Hits: non-', ['Infantry'])?.error).toContain('Unsupported')
   })
   it('calculates a Harpooned weapon and names its charge bonus as not modelled', () => {
-    const [harpoon] = combatWeapons(sheet('Harpooned'), [], 'ranged')
+    const harpoon = fired('Harpooned')
     expect({
       error: harpoon?.error,
       notModelled: harpoon && keywordEffectsNotModelled(harpoon.profile).map(({ keyword }) => keyword),
     }).toEqual({ error: null, notModelled: ['Harpooned'] })
   })
-  it('recognizes One Shot as an explicit weapon eligibility condition', () => {
-    expect(combatWeapons(sheet('One Shot'), [], 'ranged')[0]?.weapon?.oneShot).toBe(true)
-  })
   it('excludes a One Shot weapon when the player marks it already fired', () => {
-    const carriers = [{ name: 'Model', models: 5, weapons: [{ name: 'Weapon', count: 5 }] }]
-    const plan = combatPlan(sheet('One Shot'), carriers, [], 'ranged')
-    const spent = combatPlan(sheet('One Shot'), carriers, [], 'ranged', { [plan.choices[0]!.key]: 'spent' })
-    expect({ count: plan.weapons[0]?.count, spent: spent.weapons, errors: spent.errors }).toEqual({ count: 5, spent: [], errors: [] })
+    const result = combatPlan(sheet('One Shot'), squad(5), [], 'ranged')
+    const spent = combatPlan(sheet('One Shot'), squad(5), [], 'ranged', { [result.choices[0]!.key]: 'spent' })
+    expect({ count: result.weapons[0]?.count, spent: spent.weapons, errors: spent.errors }).toEqual({ count: 5, spent: [], errors: [] })
   })
   it('offers mutually exclusive fixed and variable instances of the same weapon ability', () => {
-    const carriers = [{ name: 'Model', models: 5, weapons: [{ name: 'Weapon', count: 5 }] }]
     const data = sheet('Sustained Hits D3, Sustained Hits 2')
-    const initial = combatPlan(data, carriers, [], 'ranged')
-    const fixed = combatPlan(data, carriers, [], 'ranged', { [initial.choices[0]!.key]: 'Sustained Hits 2' })
+    const initial = combatPlan(data, squad(5), [], 'ranged')
+    const fixed = combatPlan(data, squad(5), [], 'ranged', { [initial.choices[0]!.key]: 'Sustained Hits 2' })
     expect({ initial: initial.weapons[0]?.sustained, fixed: fixed.weapons[0]?.sustained, errors: fixed.errors }).toEqual({
-      initial: { dice: 1, sides: 3, bonus: 0 },
+      initial: D3,
       fixed: 2,
       errors: [],
     })
   })
   it('offers no choice between instances of a weapon ability that do the same against the target', () => {
-    const carriers = [{ name: 'Model', models: 5, weapons: [{ name: 'Weapon', count: 5 }] }]
-    expect(combatPlan(sheet('Lethal Hits: Non-Monster/Vehicle, Lethal Hits'), carriers, ['Infantry'], 'ranged').choices).toEqual([])
+    expect(combatPlan(sheet('Lethal Hits: Non-Monster/Vehicle, Lethal Hits'), squad(5), ['Infantry'], 'ranged').choices).toEqual([])
   })
   it('uses surviving weapon counts for both projection and attack selection', () => {
-    const original = [{ name: 'Model', models: 5, weapons: [{ name: 'Weapon', count: 5 }] }]
-    const survivors = [{ name: 'Model', models: 3, weapons: [{ name: 'Weapon', count: 3 }] }]
-    const plan = combatPlan(combatSurvivorSheet(sheet(), original, survivors), survivors, [], 'ranged')
-    expect({ counts: plan.weapons.map((weapon) => weapon.count), errors: plan.errors }).toEqual({ counts: [3], errors: [] })
+    const survivors = squad(3)
+    const result = combatPlan(combatSurvivorSheet(sheet(), squad(5), survivors), survivors, [], 'ranged')
+    expect({ counts: result.weapons.map((weapon) => weapon.count), errors: result.errors }).toEqual({ counts: [3], errors: [] })
   })
   it('does not conceal an unmatched original profile when reducing casualties', () => {
-    const original = [{ name: 'Model', models: 5, weapons: [{ name: 'Unknown', count: 5 }] }]
-    expect(combatPlan(combatSurvivorSheet(sheet(), original, []), [], [], 'ranged').errors).toContain(
+    expect(combatPlan(combatSurvivorSheet(sheet(), squad(5, 'Unknown'), []), [], [], 'ranged').errors).toContain(
       'Weapon: equipped weapons could not be matched to their models.',
     )
   })
   it('removes a dead specialist weapon from attack selection', () => {
-    const original = [{ name: 'Model', models: 5, weapons: [{ name: 'Weapon', count: 5 }] }]
-    expect(combatPlan(combatSurvivorSheet(sheet(), original, []), [], [], 'ranged').used).toEqual([])
-  })
-  it('does not grant a bearer-only defence to an unidentified last survivor', () => {
-    const data = sheet()
-    data.abilities = [{ id: 'fnp', name: 'Feel No Pain 5+', kind: 'core', source: 'Armour', description: null }]
-    expect(combatTarget(data, 1, 5).target?.feelNoPain).toBeNull()
+    expect(combatPlan(combatSurvivorSheet(sheet(), squad(5), []), [], [], 'ranged').used).toEqual([])
   })
   it.each(['Pistol', '[PISTOL]', 'Pistol, Close-Quarters'])(
     'accepts %s as a close-quarters ability without losing damage rules',
     (keywords) => {
-      expect(combatWeapons(sheet(`Devastating Wounds, ${keywords}`), [], 'ranged')[0]?.weapon?.devastating).toBe(true)
+      expect(fired(`Devastating Wounds, ${keywords}`)?.weapon?.devastating).toBe(true)
     },
   )
   it('uses the selected weapon count rather than the squad size', () => {
-    expect(combatWeapons(sheet(), [], 'ranged')[0]?.weapon?.count).toBe(5)
+    expect(fired(sheet())?.weapon?.count).toBe(5)
   })
   it('does not offer ranged weapons in melee', () => expect(combatWeapons(sheet(), [], 'melee')).toEqual([]))
-  it('refuses an unknown attack value instead of approximating it', () => {
+  it.each<[string, (weapon: Datasheet['profiles'][number]) => void]>([
+    ['an unknown attack value instead of approximating it', (weapon) => (weapon.values[0]!.value = 'D6+special')],
+    ['a missing weapon count', (weapon) => delete weapon.count],
+  ])('refuses %s', (_, change) => {
     const data = sheet()
-    data.profiles[1]!.values[0]!.value = 'D6+special'
-    expect(combatWeapons(data, [], 'ranged')[0]?.weapon).toBeNull()
-  })
-  it('refuses a missing weapon count', () => {
-    const data = sheet()
-    delete data.profiles[1]!.count
-    expect(combatWeapons(data, [], 'ranged')[0]?.weapon).toBeNull()
-  })
-  it.each([
-    ['Vehicle', 4],
-    ['Infantry', 6],
-  ])('anti only applies to the %s target', (keyword, expected) => {
-    expect(combatWeapons(sheet('Anti‑Vehicle 4+'), [keyword], 'ranged')[0]?.weapon?.criticalWound).toBe(expected)
-  })
-  it.each([
-    ['Vehicle', true],
-    ['Infantry', false],
-  ])('conditional lethal hits respects %s', (keyword, expected) => {
-    expect(combatWeapons(sheet('Lethal Hits: Vehicle'), [keyword], 'ranged')[0]?.weapon?.lethal).toBe(expected)
-  })
-  it('recognizes weapons that can use indirect shooting', () => {
-    expect(combatWeapons(sheet('Indirect Fire'), [], 'ranged')[0]?.weapon?.indirectFire).toBe(true)
+    change(data.profiles[1]!)
+    expect(fired(data)?.weapon).toBeNull()
   })
   it('accepts a homogeneous target with several model names', () => {
     const data = sheet()
@@ -191,48 +167,41 @@ describe('combat profiles', () => {
       feelNoPain: null,
     })
   })
-  it.each(['Feel No Pain 4+', '[FEEL NO PAIN 4+]'])('reads the printed %s core ability', (name) => {
-    const data = sheet()
-    data.abilities = [{ id: 'fnp', name, kind: 'core', description: null }]
-    expect(combatTarget(data, 5).target?.feelNoPain).toBe(4)
-  })
-  it("reads VS Data's typed Feel No Pain roll from the row `withVsCoreValues` writes over the printed one", () => {
-    const data = sheet()
-    // The name prints a different roll, so only the typed value can give 5.
-    data.abilities = [
-      { id: 'fnp', name: 'Feel No Pain 6+', kind: 'core', description: null, core: { ability: 'feel-no-pain', threshold: 5 } },
-    ]
-    expect(combatTarget(data, 5).target?.feelNoPain).toBe(5)
-  })
-  it('uses the best Feel No Pain roll without stacking multiple abilities', () => {
-    const data = sheet()
-    data.abilities = [6, 4].map((roll) => ({ id: `fnp-${roll}`, name: `Feel No Pain ${roll}+`, kind: 'core', description: null }))
-    expect(combatTarget(data, 5).target?.feelNoPain).toBe(4)
-  })
-  it('uses a granted Feel No Pain ability for a single model', () => {
-    const data = sheet()
-    data.abilities = [{ id: 'fnp', name: 'Feel No Pain 5+', kind: 'core', source: 'Armour', description: null }]
-    expect(combatTarget(data, 1).target?.feelNoPain).toBe(5)
-  })
-  it('does not spread a grant with unknown bearer ownership across a squad', () => {
-    const data = sheet()
-    data.abilities = [{ id: 'fnp', name: 'Feel No Pain 5+', kind: 'core', source: 'Armour', description: null }]
-    expect(combatTarget(data, 5).target?.feelNoPain).toBeNull()
-  })
-  it('does not apply a Feel No Pain roll restricted to specific wounds to all damage', () => {
-    const data = sheet()
-    data.abilities = [{ id: 'fnp', name: 'Feel No Pain 4+ against mortal wounds', kind: 'core', description: null }]
-    expect(combatTarget(data, 5).target?.feelNoPain).toBeNull()
-  })
-  it('does not treat a Feel No Pain grant in ability prose as an intrinsic rule', () => {
-    const data = sheet()
-    data.abilities = [{ id: 'aura', name: 'Aura', kind: 'datasheet', description: 'Nearby models have the Feel No Pain 4+ ability.' }]
-    expect(combatTarget(data, 5).target?.feelNoPain).toBeNull()
-  })
-  it('does not interpret an upgrade title as a core Feel No Pain ability', () => {
-    const data = sheet()
-    data.abilities = [{ id: 'upgrade', name: 'Feel No Pain 4+', kind: 'upgrade', description: null }]
-    expect(combatTarget(data, 5).target?.feelNoPain).toBeNull()
+  const core = { id: 'fnp', kind: 'core' as const, description: null }
+  const granted = { ...core, name: 'Feel No Pain 5+', source: 'Armour' }
+  it.each<[string, Datasheet['abilities'], number | null, number?, number?]>([
+    ['reads the printed core ability', [{ ...core, name: 'Feel No Pain 4+' }], 4],
+    ['reads the core ability printed in brackets', [{ ...core, name: '[FEEL NO PAIN 4+]' }], 4],
+    [
+      "reads VS Data's typed roll over the one its name prints",
+      [{ ...core, name: 'Feel No Pain 6+', core: { ability: 'feel-no-pain', threshold: 5 } }],
+      5,
+    ],
+    [
+      'uses the best roll without stacking multiple abilities',
+      [6, 4].map((roll) => ({ ...core, id: `fnp-${roll}`, name: `Feel No Pain ${roll}+` })),
+      4,
+    ],
+    ['uses a granted ability for a single model', [granted], 5, 1],
+    ['does not spread a grant with unknown bearer ownership across a squad', [granted], null],
+    ['does not give a bearer-only defence to an unidentified last survivor', [granted], null, 1, 5],
+    [
+      'does not apply a roll restricted to specific wounds to all damage',
+      [{ ...core, name: 'Feel No Pain 4+ against mortal wounds' }],
+      null,
+    ],
+    [
+      'does not treat a grant in ability prose as an intrinsic rule',
+      [{ id: 'aura', name: 'Aura', kind: 'datasheet', description: 'Nearby models have the Feel No Pain 4+ ability.' }],
+      null,
+    ],
+    [
+      'does not interpret an upgrade title as a core ability',
+      [{ id: 'upgrade', name: 'Feel No Pain 4+', kind: 'upgrade', description: null }],
+      null,
+    ],
+  ])('Feel No Pain: %s', (_, abilities, value, models = 5, startingModels) => {
+    expect(combatTarget({ ...sheet(), abilities }, models, startingModels).target?.feelNoPain).toBe(value)
   })
   const mixed = () => {
     const data = sheet()
@@ -240,11 +209,7 @@ describe('combat profiles', () => {
       ...data.profiles[0]!,
       id: 'leader',
       name: 'Leader',
-      values: [
-        { name: 'T', value: '5' },
-        { name: 'W', value: '3' },
-        { name: 'Sv', value: '2+' },
-      ],
+      values: profileValues({ T: '5', W: '3', Sv: '2+' }),
     })
     return data
   }
@@ -259,11 +224,13 @@ describe('combat profiles', () => {
       [1, 3],
     ])
   })
-  it('refuses an ambiguous defensive profile identity', () => {
-    expect(combatTarget(mixed(), 1, 1, [{ name: 'Model', modelProfileIds: ['model', 'leader'], models: 1, weapons: [] }]).target).toBeNull()
-  })
-  it('does not fall back to a matching name when the authoritative model identity is missing', () => {
-    expect(combatTarget(mixed(), 1, 1, [{ name: 'Model', modelProfileIds: ['missing'], models: 1, weapons: [] }]).target).toBeNull()
+  it.each<[string, number, Partial<CombatCarrier>]>([
+    ['an ambiguous defensive profile identity', 1, { modelProfileIds: ['model', 'leader'] }],
+    ['a matching name when the authoritative model identity is missing', 1, { modelProfileIds: ['missing'] }],
+    ['mixed defences when a carrier matches no model profile', 5, { name: 'Stranger' }],
+    ['mixed defences when the carriers do not account for every model', 5, { models: 4 }],
+  ])('refuses %s', (_, models, change) => {
+    expect(combatTarget(mixed(), models, models, [{ name: 'Model', models, weapons: [], ...change }]).target).toBeNull()
   })
   it('splits mixed defences into allocation groups counted from the carriers', () => {
     expect(
@@ -289,68 +256,76 @@ describe('combat profiles', () => {
       ]).labels,
     ).toEqual(['Model'])
   })
-  it('refuses mixed defences when a carrier matches no model profile', () => {
-    expect(combatTarget(mixed(), 5, 5, [{ name: 'Stranger', models: 5, weapons: [] }]).target).toBeNull()
-  })
-  it('refuses mixed defences when the carriers do not account for every model', () => {
-    expect(combatTarget(mixed(), 5, 5, [{ name: 'Model', models: 4, weapons: [] }]).target).toBeNull()
-  })
-  it('refuses missing target stats', () => {
+  it.each<[string, Profile['values']]>([
+    ['missing target stats', []],
+    [
+      'an unfamiliar invulnerable save rather than removing it',
+      [...sheet().profiles[0]!.values, { name: 'InSv', value: '4+ against ranged attacks' }],
+    ],
+  ])('refuses %s', (_, values) => {
     const data = sheet()
-    data.profiles[0]!.values = []
-    expect(combatTarget(data, 5).target).toBeNull()
-  })
-  it('refuses an unfamiliar invulnerable save rather than removing it', () => {
-    const data = sheet()
-    data.profiles[0]!.values.push({ name: 'InSv', value: '4+ against ranged attacks' })
+    data.profiles[0]!.values = values
     expect(combatTarget(data, 5).target).toBeNull()
   })
 })
 
-const weaponProfile = (id: string, type: 'ranged' | 'melee', count: number, keywords = ''): Datasheet['profiles'][number] => ({
+type Profile = Datasheet['profiles'][number]
+const gun = (id: string, count = 1, keywords = ''): Profile => ({
   id,
   name: id,
-  type: type === 'ranged' ? 'Ranged Weapons' : 'Melee Weapons',
+  type: 'Ranged Weapons',
   count,
-  values: Object.entries({ A: '2', [type === 'ranged' ? 'BS' : 'WS']: '3+', S: '4', AP: '-1', D: '1', Keywords: keywords }).map(
-    ([name, value]) => ({ name, value }),
-  ),
+  values: profileValues({ A: '2', BS: '3+', S: '4', AP: '-1', D: '1', Keywords: keywords }),
+})
+const blade = (id: string, count = 1, keywords = ''): Profile => ({
+  ...gun(id, count),
+  type: 'Melee Weapons',
+  values: profileValues({ A: '2', WS: '3+', S: '4', AP: '-1', D: '1', Keywords: keywords }),
 })
 const carrier = (models: number, ...weapons: [string, number][]) => ({
   name: 'Models',
   models,
   weapons: weapons.map(([name, count]) => ({ name, count })),
 })
+/** One model carrying one of each. */
+const armed = (...weapons: string[]) => [carrier(1, ...weapons.map((name): [string, number] => [name, 1]))]
+type Plan = Parameters<typeof combatPlan>
 const plan = (
-  profiles: Datasheet['profiles'],
-  carriers: Parameters<typeof combatPlan>[1],
-  phase: 'ranged' | 'melee' = 'ranged',
-  keywords: string[] = [],
-) => combatPlan({ ...sheet(), profiles, keywords }, carriers, [], phase)
+  profiles: Profile[],
+  carriers: Plan[1],
+  {
+    phase = 'ranged',
+    keywords = [],
+    target = [],
+    preferences,
+    excluded,
+    shootingType,
+  }: { phase?: Plan[3]; keywords?: string[]; target?: string[]; preferences?: Plan[4]; excluded?: Plan[5]; shootingType?: Plan[6] } = {},
+) => combatPlan({ ...sheet(), profiles, keywords }, carriers, target, phase, preferences, excluded, shootingType)
 const selected = (result: ReturnType<typeof combatPlan>) => result.used.map(({ profile, count }) => [profile.name, count])
+const melee = { phase: 'melee' } as const
 
 describe('automatic combat loadouts', () => {
+  const cannonModes = [gun('Cannon (focused)'), gun('Cannon (dispersed)')]
   it('refuses unit-level melee equipment without individual model ownership', () => {
     const equipment = { ...carrier(0, ['Blade', 1]), name: 'Unit equipment', unitWide: true }
-    expect(plan([weaponProfile('Blade', 'melee', 1)], [equipment], 'melee').errors).toEqual([
+    expect(plan([blade('Blade')], [equipment], melee).errors).toEqual([
       'Unit equipment: melee allocation needs individual model ownership.',
     ])
   })
   it('refuses a matching equipment label whose authoritative profile identity differs', () => {
     const carriers = [{ name: 'Model', models: 1, weapons: [{ name: 'Rifle', count: 1, profileIds: ['other'] }] }]
-    expect(plan([weaponProfile('Rifle', 'ranged', 1)], carriers).errors).toEqual([
-      'Rifle: equipped weapons could not be matched to their models.',
-    ])
+    expect(plan([gun('Rifle')], carriers).errors).toEqual(['Rifle: equipped weapons could not be matched to their models.'])
   })
   it.each(['-', '–', '—'])('selects one unmarked %s-separated weapon mode and preserves exclusion across modes', (separator) => {
     const strike = `Claws ${separator} strike`
     const sweep = `Claws ${separator} sweep`
-    const data = { ...sheet(), profiles: [weaponProfile(strike, 'melee', 1), weaponProfile(sweep, 'melee', 1)] }
-    const carriers = [carrier(1, ['Claws', 1])]
-    const initial = combatPlan(data, carriers, [], 'melee')
+    const profiles = [blade(strike), blade(sweep)]
+    const carriers = armed('Claws')
+    const initial = plan(profiles, carriers, melee)
     const preferences = { 'melee:0:claws': sweep }
-    const switched = combatPlan(data, carriers, [], 'melee', preferences)
-    const excluded = combatPlan(data, carriers, [], 'melee', preferences, new Set([wargearKey(strike, true)]))
+    const switched = plan(profiles, carriers, { ...melee, preferences })
+    const excluded = plan(profiles, carriers, { ...melee, preferences, excluded: new Set([wargearKey(strike, true)]) })
     expect({ initial: selected(initial), switched: selected(switched), excluded: excluded.weapons, errors: initial.errors }).toEqual({
       initial: [[strike, 1]],
       switched: [[sweep, 1]],
@@ -359,52 +334,27 @@ describe('automatic combat loadouts', () => {
     })
   })
   it.each(['Close-Quarters', 'Pistol'])('uses rifles without also adding the same models’ %s attacks', (keyword) => {
-    expect(
-      selected(
-        plan(
-          [weaponProfile('Rifle', 'ranged', 5), weaponProfile('Sidearm', 'ranged', 5, keyword)],
-          [carrier(5, ['Rifle', 5], ['Sidearm', 5])],
-        ),
-      ),
-    ).toEqual([['Rifle', 5]])
+    expect(selected(plan([gun('Rifle', 5), gun('Sidearm', 5, keyword)], [carrier(5, ['Rifle', 5], ['Sidearm', 5])]))).toEqual([
+      ['Rifle', 5],
+    ])
   })
   it.each(['Close-Quarters', 'Pistol'])('uses %s attacks when they are the only ranged weapons', (keyword) => {
-    expect(selected(plan([weaponProfile('Sidearm', 'ranged', 5, keyword)], [carrier(5, ['Sidearm', 5])]))).toEqual([['Sidearm', 5]])
+    expect(selected(plan([gun('Sidearm', 5, keyword)], [carrier(5, ['Sidearm', 5])]))).toEqual([['Sidearm', 5]])
   })
   it.each(['Close-Quarters', 'Pistol'])('allows a vehicle to use %s and other ranged weapons together', (keyword) => {
-    expect(
-      selected(
-        plan(
-          [weaponProfile('Cannon', 'ranged', 1), weaponProfile('Sidearm', 'ranged', 1, keyword)],
-          [carrier(1, ['Cannon', 1], ['Sidearm', 1])],
-          'ranged',
-          ['Vehicle'],
-        ),
-      ),
-    ).toEqual([
+    expect(selected(plan([gun('Cannon'), gun('Sidearm', 1, keyword)], armed('Cannon', 'Sidearm'), { keywords: ['Vehicle'] }))).toEqual([
       ['Cannon', 1],
       ['Sidearm', 1],
     ])
   })
   it('can switch from a rifle to the pistol group', () => {
-    const data = { ...sheet(), profiles: [weaponProfile('Rifle', 'ranged', 1), weaponProfile('Sidearm', 'ranged', 1, 'Pistol')] }
-    expect(selected(combatPlan(data, [carrier(1, ['Rifle', 1], ['Sidearm', 1])], [], 'ranged', { 'ranged:0:group': 'close' }))).toEqual([
-      ['Sidearm', 1],
-    ])
+    const profiles = [gun('Rifle'), gun('Sidearm', 1, 'Pistol')]
+    expect(selected(plan(profiles, armed('Rifle', 'Sidearm'), { preferences: { 'ranged:0:group': 'close' } }))).toEqual([['Sidearm', 1]])
   })
   it('offers firing modes only for the weapons the model is shooting', () => {
-    const data = {
-      ...sheet(),
-      profiles: [
-        weaponProfile('Cannon (focused)', 'ranged', 1),
-        weaponProfile('Cannon (dispersed)', 'ranged', 1),
-        weaponProfile('Sidearm', 'ranged', 1, 'Pistol'),
-      ],
-    }
+    const profiles = [...cannonModes, gun('Sidearm', 1, 'Pistol')]
     const keys = (group: string) =>
-      combatPlan(data, [carrier(1, ['Cannon', 1], ['Sidearm', 1])], [], 'ranged', { 'ranged:0:group': group }).choices.map(
-        (choice) => choice.key,
-      )
+      plan(profiles, armed('Cannon', 'Sidearm'), { preferences: { 'ranged:0:group': group } }).choices.map((choice) => choice.key)
     expect({ ordinary: keys('ordinary'), close: keys('close') }).toEqual({
       ordinary: ['ranged:0:cannon', 'ranged:0:group'],
       close: ['ranged:0:group'],
@@ -413,20 +363,17 @@ describe('automatic combat loadouts', () => {
   // #3552: catalogue profiles print a Hunter mode's targets in brackets or after the name, so the simulator's mode labels
   // once read "➤Multi-melta (HUNTER:Monster/Vehicle)" beside "➤ Melta rifle HUNTER:Monster/Vehicle".
   it('labels the Hunter modes of different weapons one way', () => {
-    const named = (name: string) => ({ ...weaponProfile(name, 'ranged', 1), id: name.replace(/\W+/g, '-') })
-    const data = {
-      ...sheet(),
-      profiles: [
-        named('➤ Multi-melta'),
-        named('➤Multi-melta (HUNTER:Monster/Vehicle)'),
-        named('➤ Melta rifle'),
-        named('➤ Melta rifle HUNTER:Monster/Vehicle'),
-        named('➤ Smash hammer - Hunter (Hunter: MONSTER/VEHICLE)'),
-        named('➤ Smash hammer'),
-      ],
-    }
+    const named = (name: string) => ({ ...gun(name), id: name.replace(/\W+/g, '-') })
+    const profiles = [
+      named('➤ Multi-melta'),
+      named('➤Multi-melta (HUNTER:Monster/Vehicle)'),
+      named('➤ Melta rifle'),
+      named('➤ Melta rifle HUNTER:Monster/Vehicle'),
+      named('➤ Smash hammer - Hunter (Hunter: MONSTER/VEHICLE)'),
+      named('➤ Smash hammer'),
+    ]
     // A Hunter mode is offered only against a target it names.
-    const labels = combatPlan(data, [carrier(1, ['Multi-melta', 1], ['Melta rifle', 1], ['Smash hammer', 1])], ['Vehicle'], 'ranged')
+    const labels = plan(profiles, armed('Multi-melta', 'Melta rifle', 'Smash hammer'), { target: ['Vehicle'] })
       .choices.flatMap((choice) => choice.options.map((option) => option.label))
       .filter((label) => /hunter/i.test(label))
     expect(labels).toEqual([
@@ -436,54 +383,31 @@ describe('automatic combat loadouts', () => {
     ])
   })
   it('limits assault shooting to assault weapons', () => {
-    const data = {
-      ...sheet(),
-      profiles: [
-        weaponProfile('Rifle', 'ranged', 1),
-        weaponProfile('Bolter', 'ranged', 1, 'Assault'),
-        weaponProfile('Sidearm', 'ranged', 1, 'Pistol'),
-      ],
-    }
-    const carriers = [carrier(1, ['Rifle', 1], ['Bolter', 1], ['Sidearm', 1])]
-    expect(selected(combatPlan(data, carriers, [], 'ranged', {}, new Set(), 'assault'))).toEqual([['Bolter', 1]])
+    const profiles = [gun('Rifle'), gun('Bolter', 1, 'Assault'), gun('Sidearm', 1, 'Pistol')]
+    const carriers = armed('Rifle', 'Bolter', 'Sidearm')
+    expect(selected(plan(profiles, carriers, { shootingType: 'assault' }))).toEqual([['Bolter', 1]])
   })
   it('limits other models to close-quarters weapons while engaged, with nothing left to choose', () => {
-    const data = { ...sheet(), profiles: [weaponProfile('Rifle', 'ranged', 1), weaponProfile('Sidearm', 'ranged', 1, 'Pistol')] }
-    const engaged = combatPlan(data, [carrier(1, ['Rifle', 1], ['Sidearm', 1])], [], 'ranged', {}, new Set(), 'close-quarters')
+    const profiles = [gun('Rifle'), gun('Sidearm', 1, 'Pistol')]
+    const engaged = plan(profiles, armed('Rifle', 'Sidearm'), { shootingType: 'close-quarters' })
     expect({ weapons: selected(engaged), choices: engaged.choices }).toEqual({ weapons: [['Sidearm', 1]], choices: [] })
   })
   it('lets a Monster fire all but Blast weapons while engaged, at -1 unless close-quarters', () => {
-    const data = {
-      ...sheet(),
-      keywords: ['Monster'],
-      profiles: [
-        weaponProfile('Cannon', 'ranged', 1),
-        weaponProfile('Mortar', 'ranged', 1, 'Blast'),
-        weaponProfile('Sidearm', 'ranged', 1, 'Pistol'),
-      ],
-    }
-    const engaged = combatPlan(
-      data,
-      [carrier(1, ['Cannon', 1], ['Mortar', 1], ['Sidearm', 1])],
-      [],
-      'ranged',
-      {},
-      new Set(),
-      'close-quarters',
-    )
+    const profiles = [gun('Cannon'), gun('Mortar', 1, 'Blast'), gun('Sidearm', 1, 'Pistol')]
+    const engaged = plan(profiles, armed('Cannon', 'Mortar', 'Sidearm'), { keywords: ['Monster'], shootingType: 'close-quarters' })
     expect(engaged.used.map(({ profile, weapon }) => [profile.name, weapon?.hitModifier ?? 0])).toEqual([
       ['Cannon', -1],
       ['Sidearm', 0],
     ])
   })
   it('leaves out Blast and takes -1 from every weapon when shooting at an engaged Monster or Vehicle', () => {
-    const data = { ...sheet(), profiles: [weaponProfile('Rifle', 'ranged', 1), weaponProfile('Mortar', 'ranged', 1, 'Blast')] }
-    const shot = combatPlan(data, [carrier(1, ['Rifle', 1], ['Mortar', 1])], ['Monster'], 'ranged', {}, new Set(), 'engaged-target')
+    const profiles = [gun('Rifle'), gun('Mortar', 1, 'Blast')]
+    const shot = plan(profiles, armed('Rifle', 'Mortar'), { target: ['Monster'], shootingType: 'engaged-target' })
     expect(shot.used.map(({ profile, weapon }) => [profile.name, weapon?.hitModifier ?? 0])).toEqual([['Rifle', -1]])
   })
   it('keeps a disabled weapon visible while omitting its attacks', () => {
-    const data = { ...sheet(), profiles: [weaponProfile('Rifle', 'ranged', 1), weaponProfile('Grenade', 'ranged', 1)] }
-    const selection = combatPlan(data, [carrier(1, ['Rifle', 1], ['Grenade', 1])], [], 'ranged', {}, new Set([wargearKey('Grenade')]))
+    const profiles = [gun('Rifle'), gun('Grenade')]
+    const selection = plan(profiles, armed('Rifle', 'Grenade'), { excluded: new Set([wargearKey('Grenade')]) })
     expect({
       shown: selection.used.map((entry) => entry.profile.name),
       active: selection.active.map((entry) => entry.profile.name),
@@ -493,35 +417,19 @@ describe('automatic combat loadouts', () => {
     })
   })
   it('keeps the same weapon disabled when its profile mode changes', () => {
-    const data = {
-      ...sheet(),
-      profiles: [weaponProfile('Cannon (focused)', 'ranged', 1), weaponProfile('Cannon (dispersed)', 'ranged', 1)],
-    }
-    const selection = combatPlan(
-      data,
-      [carrier(1, ['Cannon', 1])],
-      [],
-      'ranged',
-      { 'ranged:0:cannon': 'Cannon (dispersed)' },
-      new Set([wargearKey('Cannon')]),
-    )
+    const selection = plan(cannonModes, armed('Cannon'), {
+      preferences: { 'ranged:0:cannon': 'Cannon (dispersed)' },
+      excluded: new Set([wargearKey('Cannon')]),
+    })
     expect({ shown: selection.used[0]?.profile.name, weapons: selection.weapons }).toEqual({ shown: 'Cannon (dispersed)', weapons: [] })
   })
   it('does not let an excluded unsupported weapon block another weapon', () => {
-    const data = { ...sheet(), profiles: [weaponProfile('Rifle', 'ranged', 1), weaponProfile('Grenade', 'ranged', 1, 'Unknown')] }
-    const selection = combatPlan(data, [carrier(1, ['Rifle', 1], ['Grenade', 1])], [], 'ranged', {}, new Set([wargearKey('Grenade')]))
+    const profiles = [gun('Rifle'), gun('Grenade', 1, 'Unknown')]
+    const selection = plan(profiles, armed('Rifle', 'Grenade'), { excluded: new Set([wargearKey('Grenade')]) })
     expect(selection.errors).toEqual([])
   })
   it('combines a specialist with the other models’ melee weapons', () => {
-    expect(
-      selected(
-        plan(
-          [weaponProfile('Fist', 'melee', 1), weaponProfile('Blade', 'melee', 4)],
-          [carrier(1, ['Fist', 1]), carrier(4, ['Blade', 4])],
-          'melee',
-        ),
-      ),
-    ).toEqual([
+    expect(selected(plan([blade('Fist'), blade('Blade', 4)], [carrier(1, ['Fist', 1]), carrier(4, ['Blade', 4])], melee))).toEqual([
       ['Fist', 1],
       ['Blade', 4],
     ])
@@ -530,9 +438,9 @@ describe('automatic combat loadouts', () => {
     expect(
       selected(
         plan(
-          [weaponProfile('Sword', 'melee', 2), weaponProfile('Axe', 'melee', 2), weaponProfile('Tail', 'melee', 2, 'Extra Attacks')],
+          [blade('Sword', 2), blade('Axe', 2), blade('Tail', 2, 'Extra Attacks')],
           [carrier(2, ['Sword', 2], ['Axe', 2], ['Tail', 2])],
-          'melee',
+          melee,
         ),
       ),
     ).toEqual([
@@ -541,42 +449,24 @@ describe('automatic combat loadouts', () => {
     ])
   })
   it('fills remaining models with their shared melee weapon', () => {
-    expect(
-      selected(
-        plan([weaponProfile('Fist', 'melee', 1), weaponProfile('Blade', 'melee', 5)], [carrier(5, ['Fist', 1], ['Blade', 5])], 'melee'),
-      ),
-    ).toEqual([
+    expect(selected(plan([blade('Fist'), blade('Blade', 5)], [carrier(5, ['Fist', 1], ['Blade', 5])], melee))).toEqual([
       ['Fist', 1],
       ['Blade', 4],
     ])
   })
   it('does not guess which models share multiple partial melee allocations', () => {
-    expect(
-      plan([weaponProfile('Fist', 'melee', 2), weaponProfile('Sword', 'melee', 2)], [carrier(5, ['Fist', 2], ['Sword', 2])], 'melee')
-        .errors,
-    ).toEqual(['Models: melee allocation needs individual model ownership.'])
-  })
-  it('does not silently drop weapons whose carrier is missing', () => {
-    expect(plan([weaponProfile('Rifle', 'ranged', 5)], []).errors).toEqual([
-      'Rifle: equipped weapons could not be matched to their models.',
+    expect(plan([blade('Fist', 2), blade('Sword', 2)], [carrier(5, ['Fist', 2], ['Sword', 2])], melee).errors).toEqual([
+      'Models: melee allocation needs individual model ownership.',
     ])
   })
+  it('does not silently drop weapons whose carrier is missing', () => {
+    expect(plan([gun('Rifle', 5)], []).errors).toEqual(['Rifle: equipped weapons could not be matched to their models.'])
+  })
   it("chooses only one mode of the same weapon, the carrier's first", () => {
-    expect(
-      selected(
-        plan(
-          [weaponProfile('Cannon (focused)', 'ranged', 1), weaponProfile('Cannon (dispersed)', 'ranged', 1)],
-          [carrier(1, ['Cannon', 1])],
-        ),
-      ),
-    ).toEqual([['Cannon (focused)', 1]])
+    expect(selected(plan(cannonModes, armed('Cannon')))).toEqual([['Cannon (focused)', 1]])
   })
   it('honours a chosen alternate profile', () => {
-    const data = {
-      ...sheet(),
-      profiles: [weaponProfile('Cannon (focused)', 'ranged', 1), weaponProfile('Cannon (dispersed)', 'ranged', 1)],
-    }
-    expect(selected(combatPlan(data, [carrier(1, ['Cannon', 1])], [], 'ranged', { 'ranged:0:cannon': 'Cannon (dispersed)' }))).toEqual([
+    expect(selected(plan(cannonModes, armed('Cannon'), { preferences: { 'ranged:0:cannon': 'Cannon (dispersed)' } }))).toEqual([
       ['Cannon (dispersed)', 1],
     ])
   })

@@ -10,10 +10,10 @@ import { vsCurrentOf } from '../../shared/vsCurrent'
 import { vsTransportsIndex } from '../../shared/vsDataAttachments'
 import { vsRosterData, vsRosterDefinitions } from '../../shared/vsDataLegality'
 import { vsProfilesIndex } from '../../shared/vsDataProfiles'
+import { record } from '../../core/vsRecord.fixtures'
 
 // A unit only VS Data defines, shaped as the pinned release's Orks Squiggoth is: a Legends TRANSPORT whose record links no
 // Transport ability, with an 18-wound profile and a capacity of 10, or 6 with its kannon.
-const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
 const vsRoster = vsRosterData(
   {
     release: 'test',

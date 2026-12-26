@@ -9,10 +9,6 @@ import { patrolLabel, type usePatrolChoices } from './patrol'
 /** As many as a side's own faction prints, which read as buttons; more are searched for. */
 const BUTTONS_MAX = 4
 
-/**
- * The primary a side plays on a pack that gives them by Detachment, as Combat Patrol: one of its faction's, as buttons
- * like the mission pack's, or, for a side the pack can't place, any faction's, searched for by faction.
- */
 export function PatrolChoice({
   side,
   pack,

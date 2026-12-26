@@ -1,8 +1,6 @@
 name: Catalogue snapshot
 
-# Builds catalogue/ into a verified snapshot with the read-only catalogue key; catalogue-publish.yml publishes it as an
-# inactive candidate and pins it on the branch. Production deploys activate the pinned snapshot. The snapshot is built
-# from VS Data and the other pinned inputs alone: no BSData catalogue tree is fetched, compiled or packed.
+# Builds catalogue/ into a verified candidate snapshot; catalogue-publish.yml publishes it, and a deploy activates the pin.
 on:
   pull_request:
     paths: [catalogue/**]

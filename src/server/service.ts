@@ -79,10 +79,8 @@ import type { BattleHistory, RepositoryPort } from './productRepository'
 import { servedBattleLog } from './savedPicks'
 
 /**
- * `mission` is the viewer's, for the screens that are about them. `missions` is every
- * side's, because a ceiling is enforced against the side being scored, either player
- * may record a settlement for the side the turn came back to, and a side nobody signs
- * in to has its cards settled by the table facing it.
+ * `mission` is the viewer's; `missions` is every side's, since either player may record the settlement of a side, and one nobody
+ * signs in to is settled by the table facing it.
  */
 type SeatedScreen = {
   kind: 'battle'
@@ -102,26 +100,15 @@ type SpectatorScreen = {
 }
 type ReplayFrame = Pick<SpectatorScreen, 'view' | 'clock' | 'missions' | 'report'> & { kind: 'replay' }
 
-/**
- * A link resolves to a seated screen, a spectator screen, or nothing.
- *
- * There is no fourth answer offering a seat. A battle names everyone in it at the
- * moment it is created, so no chair is ever standing empty for a link to fill.
- */
+/** No answer offers a seat: a battle names everyone in it as it is created. */
 type BattleScreen = SeatedScreen | SpectatorScreen | { kind: 'unavailable' }
 
 const SPECTATOR_ID = ''
 
-/** Each side's players in seating order: one or two a side, so a duel, a 2v1 either way round, or doubles. */
 type RefereeBattleInput = { groupToken: string; sides: [string[], string[]]; missionPackId: string | null }
 
 /**
- * What a command answers: what happened to it, and what the battle now is.
- *
- * The screen comes back with the answer because the client's next command is
- * conditional on this one having landed. Left to learn that from the refetch a
- * round trip later, a page acts on a view it has already changed — sending a seq
- * from before its own command, or naming the wrong command to undo.
+ * Carries the screen the command left, since the client's next command names a seq that a refetch would learn a round trip late.
  */
 type SubmitAnswer = {
   result: SubmitResult
@@ -129,9 +116,8 @@ type SubmitAnswer = {
   battleId: string
   applied?: boolean
   finished?: BattleEndReason
-  /** Set when this command turned a draft into a battle for the first time: begun, or every place filled and every army chosen. */
+  /** Set when this command first turned a draft into a battle: begun, or every place filled and every army chosen. */
   filled?: true
-  /** Set when this command turned a battle scored by hand into one that deals its missions. */
   dealt?: true
 }
 type SubmitArgs = [
@@ -144,8 +130,8 @@ type SubmitArgs = [
   /** False for a command checked against the history at `expectedSeq` alone, which must land there or answer stale. */
   rebase?: boolean,
   /**
-   * The ID the sending device gave a connected command, which it queues the command under if the answer is lost, so the
-   * replay lands as this command rather than a second one (`connectedOperationFingerprint`).
+   * The ID the device gave a connected command and queues it under if the answer is lost, so the replay lands as this command
+   * (`connectedOperationFingerprint`).
    */
   operationId?: string,
 ]
@@ -217,8 +203,8 @@ export class PraetoriumService {
   }
 
   /**
-   * `quiet` skips telling the invited players, for a battle an organizer starts on their behalf. `refereeId` appoints a
-   * group organizer who referees it from no seat, which only `refereeBattle` checks and asks for.
+   * `quiet` skips telling the invited players, for a battle an organizer starts on their behalf; only `refereeBattle` checks and
+   * passes `refereeId`.
    */
   async createBattle(
     userId: string,
@@ -228,8 +214,6 @@ export class PraetoriumService {
     const settings =
       typeof input === 'object' ? { ...input, limit: input.limit ?? null } : { limit: null, missionPackId: null, manual: false }
     const { allyIds, opponentIds, invited } = newBattleSeats(input)
-    // One query for everyone named rather than one apiece, and both reads at once:
-    // who exists and who may be invited are independent questions.
     const [known, invitable] = await Promise.all([this.repository.namesByIds(invited), this.socialService.opponents(userId)])
     if (new Set(invited).size !== invited.length || invited.some((id) => id === userId || !known.has(id))) {
       throw new Response('choose an opponent', { status: 400 })
@@ -252,7 +236,6 @@ export class PraetoriumService {
     const fixture = fixtureKey ? league?.fixtures.find((candidate) => candidate.key === fixtureKey) : undefined
     if (fixtureKey && (!fixture || fixture.battleToken !== null || ![fixture.aId, fixture.bId].includes(userId)))
       throw new Response('this fixture is not yours to start, or has already started', { status: 409 })
-    // How many chairs a battle has is `battleCapacity`'s to say, here as everywhere.
     if (invited.length >= battleCapacity({ teamBattle: true, playerCount: 4 }))
       throw new Response('a battle seats four players at most', { status: 400 })
     // A battle started alone is a draft, which `startDraft` makes; this path seats its whole table.
@@ -296,7 +279,7 @@ export class PraetoriumService {
     return { battleId: id, token }
   }
 
-  /** Records a league fixture's final score for a game that wasn't tracked here; an unstarted fixture gets its battle now, seated as drawn. */
+  /** For a game that wasn't tracked here: an unstarted fixture gets its battle now, seated as drawn. */
   async reportFixtureResult(groupToken: string, fixtureKey: string, vp: [number, number], missionPackId: string | null, userId: string) {
     const { group = null, league = null } = (await this.groupService.groupWithLeague(groupToken, userId)) ?? {}
     if (!group?.organizer) throw new Response('only the group’s organizers can enter a league score', { status: 403 })
@@ -335,9 +318,8 @@ export class PraetoriumService {
   }
 
   /**
-   * A group organizer seats other members on both sides and referees the game from their own device. Joining a group is
-   * consent to play its members, so the players are seated straight away and told, as for any group game. The first
-   * player of the first side opens it, with their partner beside them, so the table is set as it would be for them.
+   * Joining a group is consent to play its members, so the players are seated straight away; the first player of the first side
+   * opens it, with their partner beside them.
    */
   async refereeBattle(refereeId: string, { groupToken, sides, missionPackId }: RefereeBattleInput) {
     const { group = null } = (await this.groupService.groupWithLeague(groupToken, refereeId)) ?? {}
@@ -368,8 +350,8 @@ export class PraetoriumService {
   }
 
   /**
-   * The seated player the battle's referee fields a list for: the one they name, or else the seat they act from. Null
-   * when the sender is seated or doesn't referee, so they field lists as any player does.
+   * The seated player a referee fields a list for: the one they name, or the seat they act from. Null for a sender who is seated
+   * or doesn't referee.
    */
   async refereeFieldsFor(token: string, userId: string, playerId?: string) {
     const history = await mustFindBattle(this.repository, token)
@@ -380,12 +362,8 @@ export class PraetoriumService {
   }
 
   /**
-   * The size of the army the battle's creator fields for `playerId` from its faction and Detachments alone: the table's
-   * (`factionOnlyFormat`), or else the game size the sender names in `requestedLimit`. Only the creator sends one, while
-   * they set up a duel whose every other place they play, for either side; a seat a player or guest holds fields that
-   * player's own list, and a referee fields the players' lists. It checks the history at `expectedSeq`, the one the
-   * sender saw, and the append, which never rebases it, lands there or answers stale with the current battle, so an army
-   * fielded meanwhile is never replaced.
+   * The size of an army fielded from its faction and Detachments alone, checked against the history at `expectedSeq` that the
+   * sender saw; the append never rebases it, so an army fielded meanwhile is never replaced.
    */
   async factionOnlyArmyFormat(token: string, userId: string, playerId: string, expectedSeq: number, requestedLimit?: number) {
     const history = await mustFindBattle(this.repository, token)
@@ -411,10 +389,7 @@ export class PraetoriumService {
     return { limit: requestedLimit, pointsBudget: null }
   }
 
-  /**
-   * A new battle with only its creator at the table, which the other places join later. Starting another while the
-   * creator still has one they have done nothing with hands that one back instead of piling up drafts.
-   */
+  /** Hands back a draft its creator has done nothing with rather than piling up another. */
   async startDraft(userId: string, missionPackId: string | null) {
     const token = randomToken()
     const id = randomUUID()
@@ -442,7 +417,6 @@ export class PraetoriumService {
     return { battleId: battle.id, token: battle.token, reused: battle.id !== id }
   }
 
-  /** The link that joins this battle's open places, made the first time it is shared. */
   async shareBattle(token: string, userId: string) {
     const seats = await this.mustSeat(token, userId)
     const shared = await this.repository.battleInvite(seats.battle.id, userId, randomToken())
@@ -450,7 +424,7 @@ export class PraetoriumService {
     return { battleId: seats.battle.id, invite: shared.invite }
   }
 
-  /** Sends a friend the battle's link as a notice; they join through it like anyone else who opens it. */
+  /** They join through the link like anyone else who opens it. */
   async inviteToBattle(token: string, userId: string, friendId: string) {
     const [seats, friends] = await Promise.all([this.mustSeat(token, userId), this.socialService.opponents(userId)])
     if (!friends.some((friend) => friend.id === friendId)) throw new Response('invite one of your friends', { status: 403 })
@@ -469,19 +443,17 @@ export class PraetoriumService {
     return { battleId: seats.battle.id }
   }
 
-  /** Keeps the unconfirmed answers to a side's scoring prompt, unless the battle has already left the moment they answer. */
+  /** Dropped if the battle has already left the moment the answers are for. */
   async saveScoringDraft(token: string, userId: string, draft: ScoringDraft) {
     const { history, actor } = await this.mustAct(token, userId)
     return this.repository.saveScoringDraft(history.battle.id, actor, draft)
   }
 
-  /** What has been pressed on each side's scoring prompt open now and not yet confirmed. */
   async scoringDrafts(token: string, userId: string) {
     const { history } = await this.mustAct(token, userId)
     return this.repository.scoringDrafts(history.battle.id)
   }
 
-  /** Whether a battle is still a draft, and to a seated player the link and the friends invited through it. */
   async battleDraft(token: string, userId: string | null) {
     const seats = await this.repository.battleByToken(token)
     if (!seats) throw new Response('no such battle', { status: 404 })
@@ -505,7 +477,6 @@ export class PraetoriumService {
     return this.repository.battleTokenByGuestInvite(invite)
   }
 
-  /** Who is at the table a link joins and which places are open, so whoever opens it sees who they would play before joining. */
   async battleInvitation(invite: string, userId: string | null) {
     const history = await this.repository.battleHistoryByInvite(invite)
     if (!history) return null
@@ -539,7 +510,6 @@ export class PraetoriumService {
     }
   }
 
-  /** Joins an open place through the battle's link, on the side the player chose. */
   async joinBattle(invite: string, userId: string, side: 0 | 1) {
     const history = await this.repository.battleHistoryByInvite(invite)
     if (!history) throw new Response('this link no longer joins a battle', { status: 404 })
@@ -556,10 +526,8 @@ export class PraetoriumService {
   }
 
   /**
-   * Fills every open place with a seat the creator plays, so one account holds every army on its own device. Those
-   * seats are automated accounts that sign in for nobody; a battle names them by the army they bring (`playedSeatName`).
-   * With `places`, it seats nobody unless exactly that many are open: a quick start checked one place, and a place added
-   * since is for a person.
+   * Fills the open places with automated accounts that sign in for nobody. With `places`, it seats nobody unless exactly that
+   * many are open, since a place added after a quick start checked is for a person.
    */
   async playBothSides(token: string, userId: string, places?: number) {
     const [history, automated] = await Promise.all([this.mustSeatHistory(token, userId), this.repository.practiceOpponentIds()])
@@ -581,7 +549,6 @@ export class PraetoriumService {
     return null
   }
 
-  /** The creator takes a player out before the battle starts, which opens their place again. */
   async removeBattlePlayer(token: string, userId: string, playerId: string) {
     const seats = await this.mustSeat(token, userId)
     if (!(await this.repository.removeBattlePlayer(seats.battle.id, userId, playerId)))
@@ -590,22 +557,17 @@ export class PraetoriumService {
     return { battleId: seats.battle.id, practice: removed ? isPracticeSeat(removed) : false }
   }
 
-  /** The drafts a player is in, newest first, for the one place they are listed. */
   async drafts(userId: string, rules?: BattleMissionRules | null, factions?: readonly BattleFaction[]) {
     return this.battleFeedService.battleSummaries(await this.repository.draftsByUser(userId), userId, rules, factions)
   }
 
-  /** Deletes drafts nobody has touched for `DRAFT_RETENTION_MS`. */
   sweepDrafts() {
     return this.repository.sweepDrafts(this.clock() - DRAFT_RETENTION_MS)
   }
 
   /**
-   * Brings one of a player's finished BattleBase battles in as a battle of their own.
-   *
-   * A battle the opponent already brought in seats this account on its guest seat, so the game
-   * is one battle between two accounts. Any other seats the opponent as their own account when
-   * they linked their BattleBase account, and as a guest named as on BattleBase until they do.
+   * A battle the opponent already brought in seats this account on its guest seat, so one game stays one battle; otherwise the
+   * opponent sits as their linked account, or as a guest until they link one.
    */
   async importBattlebaseBattle(
     userId: string,
@@ -640,10 +602,8 @@ export class PraetoriumService {
   }
 
   /**
-   * Brings one finished table of a BCP event in as a battle of the player's own, seated as
-   * `importBattlebaseBattle` seats a BattleBase one; an opponent not yet linked sits as a guest
-   * under a fixed name. Creating it and finding the opponent's copy of it are one step, so two
-   * imports of one table racing each other end in one battle.
+   * Creating the battle and finding the opponent's copy of it are one step, so two imports racing for one table end in one
+   * battle.
    */
   async importBcpBattle(
     userId: string,
@@ -668,7 +628,6 @@ export class PraetoriumService {
         players: [bcpUserId, table.opponentId],
       },
     })
-    // A table someone else's import already brought in seats this player there, or is left out when their seat is taken.
     return ({ imported: 'imported', claimed: 'joined', seated: 'alreadyImported', unavailable: 'skipped' } as const)[outcome]
   }
 
@@ -680,7 +639,6 @@ export class PraetoriumService {
     return matchingSealedEventBattles(candidates, userId, input)
   }
 
-  /** False when there was no such battle to delete. */
   async deleteBattleAsAdmin(token: string) {
     const history = await this.repository.battleHistoryByToken(token)
     return Boolean(history && (await this.repository.deleteBattleForOperator(history.battle.id)))
@@ -693,16 +651,12 @@ export class PraetoriumService {
     return seats.battle.id
   }
 
-  /**
-   * `rules` is passed in rather than reached for, so the service stays testable
-   * without a synced dataset.
-   */
   async screen(token: string, userId: string | null, rules?: BattleReadRules | null): Promise<BattleScreen> {
     const history = await mustFindBattle(this.repository, token)
     return this.visibleScreen(history, userId, rules)
   }
 
-  /** `screen`, and with `log` the reader's own copy of the history where they act in the battle, both of one read. */
+  /** With `log`, also the reader's own copy of the history where they act in the battle, both of one read. */
   async openedBattle(
     token: string,
     userId: string | null,
@@ -715,12 +669,10 @@ export class PraetoriumService {
     return { screen, workspace: this.workspace(history, userId, await this.refereeName(history), screen) }
   }
 
-  /** Who reads this battle, `SPECTATOR_ID` for anyone who doesn't act in it, or null where they may not see it at all. */
+  /** `SPECTATOR_ID` for anyone who doesn't act in the battle, or null where they may not see it at all. */
   private async reader(history: BattleHistory, userId: string | null) {
     // A referee sits in no seat but plays every army, so they read the screen a seat reads, without its owner's data.
     const viewerId = userId && (await this.actingSeat(history, userId)) ? userId : SPECTATOR_ID
-    // Everyone else either watches or is told no. Nobody arrives here to sit down:
-    // the seats were filled when the battle was created.
     if (viewerId === SPECTATOR_ID && !mayWatch(history)) return null
     return { viewerId, refereeName: await this.refereeName(history) }
   }
@@ -743,12 +695,8 @@ export class PraetoriumService {
   }
 
   /**
-   * What the battle froze of `playerId`'s army for the simulator, for the attachment the reader's screen or frame shows
-   * (`rosterSeq`, the seq of the command that fielded it), with the list it froze it for: so a replay frame, a correction
-   * since or an undo reads the attachment its frame shows. Every read checks the battle still exists and the reader may
-   * read it, a seat or anyone who may watch, then takes the command by its seq, with no fold. `pending` while the freeze of
-   * a list fielded without one is still to come off the click; null for an army fielded before the freeze, one whose freeze
-   * was refused, or a seq that fielded no list for that seat.
+   * What the battle froze of `playerId`'s army for the attachment at `rosterSeq`, so a replay frame, correction or undo reads the
+   * one it shows; `pending` while its freeze is still to come, null where there is none to come.
    */
   async fieldedCombat(token: string, userId: string | null, playerId: string, rosterSeq: number) {
     const history = await this.repository.battleHistoryByToken(token)
@@ -760,15 +708,15 @@ export class PraetoriumService {
     if (!picks) return null
     const found = splitUnitPicks(history.log, playerId, rosterSeq, picks)
     const split = found.length ? { split: found } : {}
-    // The command's own freeze always wins; a list fielded without one reads what the server froze of it since, off the
-    // click, from the battle's freeze cache (`battle_combat_freezes`), and says so while that freeze is still to come.
+    // The command's own freeze always wins; a list fielded without one reads what the server froze since
+    // (`battle_combat_freezes`).
     if (command.roster.frozenCombat) return { frozen: command.roster.frozenCombat, picks, ...split }
     const cached = await this.repository.combatFreeze(history.battle.id, rosterSeq)
     if (cached?.frozen) return { frozen: cached.frozen, picks, ...split }
     return cached?.status === 'pending' ? { pending: true as const } : null
   }
 
-  /** What a spectator would see of the battle's score and clock, without the report and timeline a watch polling it has no use for. */
+  /** Without the report and timeline, which a watch polling it has no use for. */
   async liveBattle(token: string): Promise<{ view: BattleView; clock: BattleClock } | null> {
     const history = await this.repository.battleHistoryByToken(token)
     if (!history || !mayWatch(history)) return null
@@ -812,19 +760,18 @@ export class PraetoriumService {
     const log = servedBattleLog(history.battle.id, history.log)
     const frames = drawMoments(history.players, log, seqs, rules, ({ state, clock, report }, previous?: SentFrame<ReplayFrame>) => {
       const { view, missions } = this.drawScreen(history, state, clock, reader.viewerId, rules, reader.refereeName)
-      // A past moment is read back, so nothing in it keeps counting. Taken as sent at once, before the walk moves on.
+      // Nothing in a past moment keeps counting; taken as sent at once, before the walk moves on.
       return sentFrame<ReplayFrame>({ kind: 'replay', view, clock: { ...clock, running: null }, missions, report }, previous)
     })
     return { kind: 'replay-batch' as const, ...compactSentFrames(seqs.map((seq) => frames.get(seq)!)) }
   }
 
-  /** A readable account of the battle. Derived from the log, so nothing is stored for it. */
   async report(token: string, userId: string, rules?: BattleReadRules | null) {
     const { history } = await this.mustAct(token, userId)
     return this.viewerReport(history, rules)
   }
 
-  /** The seated screen with the fold it was drawn from, so a reader can ask `validate` what the battle accepts next. */
+  /** Also gives the fold, so a reader can ask `validate` what the battle accepts next. */
   async seatedBattle(token: string, userId: string, rules?: BattleReadRules | null) {
     const { history } = await this.mustAct(token, userId)
     return this.seatedScreen(history, userId, rules, await this.refereeName(history))
@@ -843,7 +790,7 @@ export class PraetoriumService {
     return { workspace, screen }
   }
 
-  /** The history a device keeps, with only `userId`'s own alerts and unit notes: a referee's has nobody's. */
+  /** The history a device keeps, with only `userId`'s own alerts and unit notes; a referee's has nobody's. */
   private workspace(
     { keptOff: _keptOff, imported: _imported, ...history }: BattleHistory,
     userId: string,
@@ -870,14 +817,12 @@ export class PraetoriumService {
     return (await this.answer(args)).answer
   }
 
-  /** The answer with the submitting device's copy of the history, so it is saved without a second download. */
   async submitWithWorkspace(...args: SubmitArgs): Promise<SubmitAnswer & { workspace?: BattleWorkspace }> {
     const [, userId] = args
     const { answer, history, refereeName } = await this.answer(args)
     return { ...answer, workspace: this.workspace(history, userId, refereeName, answer.screen) }
   }
 
-  /** The one place a command's answer is built, with the history it was drawn from for the device's copy. */
   private async answer(args: SubmitArgs) {
     const [, userId, , command, rules] = args
     const { result, previous, history, application, listed, refereeName } = await this.append(...args)
@@ -894,7 +839,6 @@ export class PraetoriumService {
     return { answer, history, refereeName }
   }
 
-  /** Appends as the sender's seat, which for the battle's referee is its opener's, so the fold and its rules need no other actor. */
   private async append(...[token, userId, expectedSeq, command, rules, sync, rebase = true, operationId]: SubmitArgs) {
     const { history, actor } = await this.mustAct(token, userId)
     // Fingerprinted at the sequence the device sent it at, which its replay carries too, before any rebase moves it.
@@ -911,19 +855,15 @@ export class PraetoriumService {
       groupId && !(await this.repository.battleGroups(history.battle.id)).options.some((group) => group.id === groupId)
         ? refuse('group-members-only', 'every player must be a member of the group')
         : null
-    // The other seat acts alongside this one (both sides in the Command Phase, both
-    // checklists in setup), so its writes would otherwise make an automatic draw or a
-    // roster choice stale although they never touched what that command reads.
-    // `rebasesOver` says which commands may; only a stale one of those pays for the two folds.
-    // A queued offline command keeps its sequence, so it never rebases.
+    // The other seat acts alongside this one, so its writes would otherwise make an automatic draw or roster choice stale;
+    // `rebasesOver` says which commands may move, and a queued offline command never does.
     if (!sync && rebase && mayRebase(command) && (history.log.at(-1)?.seq ?? 0) > expectedSeq) {
       const fold = (log: typeof history.log) => reduceBattle(...battleFoldArgs(history.players, log))
       const current = fold(history.log)
       if (rebasesOver(fold(battleLogThroughSeq(history.log, expectedSeq)), current, actor, command)) expectedSeq = current.seq
     }
-    // The log comes back with the answer, so a refusal and a lost race both report
-    // the state that refused them rather than the one the caller was holding —
-    // and without a second read of a history the append had already in hand.
+    // The answer carries the log the append had in hand, so a refusal or lost race reports the state that refused it without a
+    // second read.
     const { result, log, applied, listed, freezePending } = await this.repository.submit(
       {
         battleId: history.battle.id,
@@ -943,8 +883,7 @@ export class PraetoriumService {
         return sync ? submitted : withServerDraw(state, actor, submitted, this.randomIndex)
       },
     )
-    // A fielded list the append stored without a freeze, refused at fielding or past the battle's budget, freezes off the
-    // click: the append marked it so (`markFreezePending`), from the command it stored.
+    // `markFreezePending` marks a list the append stored without a freeze, refused at fielding or past the battle's budget.
     if (result.outcome === 'appended' && freezePending) this.freezeLater(history.battle.id, result.seq)
     return {
       result,
@@ -956,13 +895,11 @@ export class PraetoriumService {
     }
   }
 
-  /** Opening a battle stream is an authorization decision. */
   async userBattleId(token: string, userId: string) {
     const seats = await this.mustSeat(token, userId)
     return seats.battle.id
   }
 
-  /** The seated screen, with the fold it was drawn from. */
   private seatedScreen(
     history: BattleHistory,
     userId: string,
@@ -979,7 +916,6 @@ export class PraetoriumService {
     }
   }
 
-  /** The battle's screen as it stands, with the fold it was drawn from. */
   private battleScreen(
     history: BattleHistory,
     userId: string,
@@ -1017,7 +953,6 @@ export class PraetoriumService {
     }
   }
 
-  /** Seats alone, for the callers that do not need the history. */
   private async mustSeat(token: string, userId: string) {
     const seats = await this.repository.battleByToken(token)
     if (!seats) throw new Response('no such battle', { status: 404 })
@@ -1025,7 +960,7 @@ export class PraetoriumService {
     return seats
   }
 
-  /** The battle and the seat its log records `userId` acting from: their own, or for its referee the opener's. */
+  /** The seat is the player's own, or for the battle's referee the opener's. */
   private async mustAct(token: string, userId: string) {
     const history = await mustFindBattle(this.repository, token)
     const actor = await this.actingSeat(history, userId)
@@ -1043,7 +978,6 @@ export class PraetoriumService {
     return organizes ? actor : null
   }
 
-  /** The referee's name, which only the account database holds, for a battle that has one. */
   private async refereeName(history: BattleHistory) {
     const id = refereeIdIn(history)
     return id ? ((await this.repository.namesByIds([id])).get(id)?.name ?? null) : null
@@ -1057,8 +991,8 @@ export class PraetoriumService {
 }
 
 /**
- * The battle's size and what each army brings, or what the biggest list chosen so far makes them, so whoever opens a
- * link knows what to bring. Doubles armies bring half the battle's points; a pair facing one player shares them.
+ * What each army brings, or what the biggest list chosen so far makes it: doubles armies bring half the battle's points each, and
+ * a pair facing one player shares them.
  */
 function invitedSize(state: ReturnType<typeof foldHistory>): { limit: number | null; armyPoints: number | null } {
   const doubles = state.settings.places?.every((count) => count === 2) ?? battleCapacity(state.settings) === 4
@@ -1068,7 +1002,7 @@ function invitedSize(state: ReturnType<typeof foldHistory>): { limit: number | n
   return list ? { limit: list, armyPoints: doubles ? list / 2 : list } : { limit: null, armyPoints: null }
 }
 
-/** How long a draft nobody changes is kept: long enough for a game planned for next weekend. */
+/** Long enough for a game planned for next weekend. */
 const DRAFT_RETENTION_MS = 14 * 24 * 60 * 60 * 1_000
 
 const JOIN_REFUSALS = {
@@ -1078,12 +1012,11 @@ const JOIN_REFUSALS = {
   full: 'everyone has already joined this battle',
 } as const
 
-/** The cards the server draws at random off the acting side's deck for a command that takes them; any other command, a chosen draw, or an empty deck comes back as submitted. */
+/** A chosen draw, an empty deck or any other command comes back as submitted. */
 function withServerDraw(state: BattleState, actor: PlayerId, submitted: Command, randomIndex: (limit: number) => number): Command {
   if (submitted.kind !== 'use-new-orders' && submitted.kind !== 'draw-secondary' && submitted.kind !== 'draw-secondaries') return submitted
   if (submitted.kind === 'draw-secondaries' && submitted.selected) return submitted
-  // Whose deck this is comes from the domain, so the cards cannot be taken off
-  // one side's deck and recorded against another's.
+  // The domain says whose deck it is, so cards never come off one side's deck and go on another's.
   const player = commandArmy(state, actor, submitted)
   const remaining = player ? undrawnSecondaries(player) : []
   if (!remaining.length) return submitted
@@ -1095,12 +1028,12 @@ function withServerDraw(state: BattleState, actor: PlayerId, submitted: Command,
   return { ...submitted, secondaries }
 }
 
-/** How an appended command finished the battle, read from the folds on either side of it rather than from its kind. */
+/** Read from the folds on either side of the command rather than from its kind. */
 function finishing(result: SubmitResult, previous: BattleHistory, screen: SeatedScreen): { finished?: BattleEndReason } {
   if (result.outcome !== 'appended' || screen.view.status !== 'finished' || !screen.view.result) return {}
   return foldHistory(previous).status === 'finished' ? {} : { finished: screen.view.result.reason }
 }
 
-/** Whether an appended command turned a battle scored by hand into one that deals its missions, which only a `set-prep` with `deals` does. */
+/** Only a `set-prep` with `deals` turns a battle scored by hand into one that deals its missions. */
 const dealing = (result: SubmitResult, command: Command): { dealt?: true } =>
   result.outcome === 'appended' && command.kind === 'set-prep' && command.deals ? { dealt: true } : {}

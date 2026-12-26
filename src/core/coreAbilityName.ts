@@ -1,6 +1,6 @@
 import type { CoreAbility } from './vsDataConstruction'
 
-/** A core ability VS Data types for the whole unit, by the name a datasheet prints it under; none for one it prints otherwise. */
+/** Undefined for one a datasheet prints otherwise. */
 export function coreAbilityName(core: CoreAbility): string | undefined {
   switch (core.ability) {
     case 'feel-no-pain':
@@ -12,7 +12,7 @@ export function coreAbilityName(core: CoreAbility): string | undefined {
     // A distance is printed with it, as a Ravenwing Darkshroud's Lone Operative 15" is.
     case 'lone-operative':
       return core.inches ? `Lone Operative ${core.inches}"` : 'Lone Operative'
-    // As the Core Rules name it, which a word-by-word capital splits otherwise.
+    // A word-by-word capital would lose the Core Rules' hyphen.
     case 'super-heavy-walker':
       return 'Super-Heavy Walker'
     case 'damaged':
@@ -25,6 +25,5 @@ export function coreAbilityName(core: CoreAbility): string | undefined {
   }
 }
 
-/** The core abilities VS Data types with no value, as `coreAbilityName` names them, which a shared rule of that name stands for. */
 const PLAIN_CORE = ['deep-strike', 'fights-first', 'hover', 'infiltrators', 'leader', 'stealth', 'super-heavy-walker', 'support'] as const
 export const isPlainCore = (rule: string): rule is (typeof PLAIN_CORE)[number] => (PLAIN_CORE as readonly string[]).includes(rule)

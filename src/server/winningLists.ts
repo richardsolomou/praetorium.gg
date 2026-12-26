@@ -2,6 +2,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { z } from 'zod'
+import { fieldedUnitSchema } from '../core/armySummaries'
 import { listUnitCount } from '../core/attachedUnits'
 import { fieldedUnits } from '../core/fieldedUnits'
 import { editionFamilyId, listFamilyId } from '../core/catalogueEdition'
@@ -38,12 +39,12 @@ import type { WinningListsObjects } from './winningListsR2'
 const SOURCE = 'https://40kstats.tabletopbattles.com'
 const HEADERS = { 'user-agent': 'praetorium.gg (+https://praetorium.gg)' }
 /**
- * An import holds the event loop (half a second on the production server), so the pause after each is this many times
- * as long as it took, waits included, leaving requests the rest of the time while a new catalogue revision checks every list again.
+ * An import holds the event loop (half a second in production), so the pause after each is this many times as long as
+ * it took, leaving requests the rest of the time while a new revision checks every list again.
  */
 const PAUSE_PER_IMPORT = 4
 const MEASURE_PAUSE_MAX_MS = 1000
-/** How many placings are named between two turns of the event loop: a few milliseconds' work. */
+/** A few milliseconds' work between turns of the event loop. */
 const NAMED_PER_STEP = 20
 /** A first fill downloads a few hundred lists, so they are spaced out rather than requested back to back. */
 const FETCH_PAUSE_MS = 250
@@ -76,14 +77,6 @@ const events = z.array(
 )
 type Events = z.infer<typeof events>
 
-/** What importing one list found under one catalogue revision; null for a list with anything to fix. */
-const fieldedUnitSchema = z.object({
-  entryId: z.string(),
-  models: z.number().int().nullable(),
-  wargear: z.record(z.string(), z.number()),
-  enhancements: z.array(z.string()),
-  unit: z.number().int(),
-})
 const verdictFields = {
   name: z.string(),
   catalogueId: z.string(),
@@ -91,36 +84,35 @@ const verdictFields = {
   disposition: z.string().nullable(),
   limit: z.number().int(),
   unitCount: z.number().int(),
-  /** Each datasheet once with every copy's model count, so a search can find lists by what they field and a tally can count them. */
+  /** Each datasheet once with every copy's model count. */
   datasheets: z.array(z.object({ id: z.string(), name: z.string(), models: z.array(z.number().int()) })),
-  /** Each unit's loadout, which Discover's loadout filters read. */
   fielded: z.array(fieldedUnitSchema),
   points: z.number(),
   reportedPoints: z.number().nullable(),
   /** Why today's points and rules would not field it, usually a points rise since the event; null for a list legal today. */
   problem: z.enum(['over-limit', 'not-legal']).nullable(),
 }
+/** What importing one list found under one catalogue revision; null for a list with anything to fix. */
 const verdictSchema = z.object(verdictFields).nullable()
 type Verdict = z.infer<typeof verdictSchema>
 const verdicts = z.object({ revision: z.string(), lists: z.record(z.string(), verdictSchema) })
 /**
- * Older finished verdicts (for instance before `fielded` was added or reshaped) still satisfy everything the tab,
- * unit counts and non-loadout filters read, so they stand in while the current shape re-imports.
+ * Older finished verdicts still satisfy everything but the loadout filters, so they stand in while the current shape
+ * re-imports.
  */
 const standInVerdicts = z.object({
   revision: z.string(),
   lists: z.record(z.string(), z.object({ ...verdictFields, fielded: z.array(fieldedUnitSchema).catch([]) }).nullable()),
 })
 /**
- * One list's import under one revision and app release, with the draft its page and get_winning_list read, so no reader
- * imports it again until either changes: a release can change how lists import while the catalogue stays the same.
+ * Kept per revision and app release, since a release can change how lists import while the catalogue stays the same.
  */
 const importedSchema = z.object({
   revision: z.string(),
   release: z.string(),
   verdict: verdictSchema,
   draft: saveRosterSchema.nullable(),
-  /** What the draft measures under the revision, by the release that measured it: another may count otherwise. */
+  /** By the release that measured it, as another may count otherwise. */
   measured: z
     .object({
       release: z.string(),
@@ -133,7 +125,6 @@ type Imported = z.infer<typeof importedSchema>
 
 export type WinningList = NonNullable<Verdict> & {
   id: string
-  /** The family its book groups under (`currentListIds`), beside a frozen book it keeps as stored. */
   familyId?: string
   record: string
   event: { name: string; url: string | null; date: string; rounds: number | null; players: number | null; source: WinningListSource }
@@ -141,13 +132,12 @@ export type WinningList = NonNullable<Verdict> & {
 export type WinningListSource = Events[number]['source']
 
 /**
- * A served list's IDs as the history reader reads them, once per import that serves it: a verdict an earlier catalogue
- * revision imported stands in while the current one re-imports, and can hold an ID a map moves now. Every reader of a
- * served list, tournament rows, counts and filters alike, reads these.
+ * A verdict an earlier catalogue revision imported stands in while the current one re-imports and can hold an ID a map
+ * moves now, so every reader of a served list reads these.
  */
 function currentListIds(list: WinningList): WinningList {
-  // Datasheets read with the book, through one fold-aware read: a book on a folded rules version is first read as the
-  // plain one, under which the maps move its datasheets, where its own qualified ID would skip them.
+  // A book on a folded rules version is first read as the plain one, under which the maps move its datasheets, where
+  // its own qualified ID would skip them.
   const datasheets = list.datasheets.map(({ id }) => ({ entryId: id }))
   const read = historyList({
     catalogueId: list.catalogueId,
@@ -158,7 +148,8 @@ function currentListIds(list: WinningList): WinningList {
   return {
     ...list,
     catalogueId: read.catalogueId,
-    // A frozen book no fold covers keeps its book, which loads its rules and names; its family reads as the current one.
+    // A frozen book no fold covers keeps its own ID, which loads its rules and names, while its family reads as the
+    // current one.
     familyId: editionFamilyId(withCurrentFamily(read.catalogueId)),
     detachmentIds: read.detachmentIds,
     datasheets: list.datasheets.map((datasheet, at) => ({ ...datasheet, id: entryId(at) })),
@@ -167,8 +158,8 @@ function currentListIds(list: WinningList): WinningList {
 }
 
 /**
- * A list's datasheets with a unit its book lists once (`listedAsIn`) held once, under the entry ID its lists show it by, so a
- * list holding it by two counts once towards it, and its filter finds the list by one choice.
+ * A unit held by two entry IDs counts once towards its list, and its filter finds the list by one choice
+ * (`listedAsIn`).
  */
 function withUnitsOnce(loaded: LoadedCatalogue, list: WinningList): WinningList {
   const listedAs = listedAsIn(loaded, list.catalogueId)
@@ -182,18 +173,20 @@ const writeWhole = (file: string, text: string) => replaceFile(file, (temporary)
 
 const listFile = (directory: string, id: string) => path.join(directory, 'lists', `${id}.txt`)
 const eventsFile = (directory: string) => path.join(directory, 'tournament-events.json')
-/** The index a release that needed every list's placing wrote, read until the first refresh writes the one above. */
+/** Written by a release that needed every list's placing, and read until the first refresh writes the one above. */
 const placedEventsFile = (directory: string) => path.join(directory, 'discover-events.json')
 const listhammerFile = (directory: string) => path.join(directory, 'listhammer-pages.json')
-/** Listhammer lists imported by hand before its pages were read. The last leaves the window in June 2027, and this can go. */
+/**
+ * Listhammer lists imported by hand before its pages were read; the last leaves the window in June 2027, and this can
+ * go.
+ */
 const listhammerSnapshotsFile = (directory: string) => path.join(directory, 'listhammer.json')
 const verdictsFile = (directory: string) => path.join(directory, 'verdicts.json')
 const checkingFile = (directory: string) => path.join(directory, 'verdicts-checking.json')
 const importedFile = (directory: string, id: string) => path.join(directory, 'imported', `${id}.json`)
 
 /**
- * Refreshes the 40k Stats index, uncached Mini Headquarters events and the newest Listhammer lists. The scheduled publisher
- * always reads Listhammer; a server reads it only when what the publisher left has gone stale.
+ * The scheduled publisher always reads Listhammer; a server reads it only when what the publisher left has gone stale.
  */
 export async function refreshWinningLists(directory: string, objects?: WinningListsObjects | null, options: { publish?: boolean } = {}) {
   if (objects) {
@@ -229,9 +222,12 @@ export async function refreshWinningLists(directory: string, objects?: WinningLi
     fresh
       ? { pages: held, failure: null }
       : listhammerLists(
-          (held?.lists ?? []).filter(({ event }) => inWindow(event)),
+          { lists: (held?.lists ?? []).filter(({ event }) => inWindow(event)), readOn: held?.readOn ?? {}, triedOn: held?.triedOn ?? {} },
           writeList,
-          now,
+          {
+            now,
+            catchUp: options.publish,
+          },
         ),
   ])
   if (!fresh) await writeWhole(listhammerFile(directory), JSON.stringify(listhammer.pages))
@@ -248,9 +244,9 @@ export async function refreshWinningLists(directory: string, objects?: WinningLi
   if (listhammer.failure) throw listhammer.failure
 }
 
-/** How many times each word appears in a list, whatever the punctuation, accents and spacing its site kept. */
+/** Whatever punctuation, accents and spacing its site kept. */
 const wordCounts = (text: string) => countBy(foldedText(text).match(/[\p{L}\p{N}]+/gu) ?? [], (word) => word)
-/** The share of words two texts of one list keep in common at least, as sites trim and re-encode what players paste. */
+/** Sites trim and re-encode what players paste, so two texts of one list share at least this many of their words. */
 const SAME_LIST = 0.9
 function sharedWords(left: ReadonlyMap<string, number>, right: ReadonlyMap<string, number>) {
   const total = (words: ReadonlyMap<string, number>) => [...words.values()].reduce((sum, count) => sum + count, 0)
@@ -259,9 +255,8 @@ function sharedWords(left: ReadonlyMap<string, number>, right: ReadonlyMap<strin
 }
 
 /**
- * Marks a finish that an earlier source also published. Not every source gives a placing or keeps a player's ID, so one is
- * known by its event's address, its record and its text. It stays listed, as it stands in when the first can't import and
- * its address may have been shared.
+ * Not every source gives a placing or keeps a player's ID, so a finish is known by its event's address, its record and
+ * its text; a repeat stays listed, as it stands in when the first can't import and its address may have been shared.
  */
 async function withDuplicatesMarked(directory: string, all: Events): Promise<Events> {
   const keyOf = (url: string) => {
@@ -292,7 +287,7 @@ async function withDuplicatesMarked(directory: string, all: Events): Promise<Eve
   return result
 }
 
-/** A list's import, kept only when it has nothing to review: its verdict, whether it is legal today, and the draft it was read as. */
+/** Kept only when it has nothing to review. */
 async function importWinningList(text: string) {
   const imported = await importRosterInput(text).catch(() => null)
   if (!imported) return null
@@ -327,7 +322,6 @@ async function importWinningList(text: string) {
   return { verdict, draft: importedRosterDraft(result) }
 }
 
-/** Imports a list and keeps the result under the revision. */
 async function importAndKeep(directory: string, id: string, text: string, revision: string): Promise<Imported> {
   const imported = await importWinningList(text)
   const kept = { revision, release, verdict: imported?.verdict ?? null, draft: imported?.draft ?? null }
@@ -377,7 +371,7 @@ const readJson = async <T>(file: string, schema: z.ZodType<T>) => {
 const readTournamentEvents = async (directory: string) =>
   (await readJson(eventsFile(directory), events)) ?? readJson(placedEventsFile(directory), events)
 
-/** Each cached placing with a clean verdict, newest first; a list taken to several events is shown once, at its newest placing, as its own page does. */
+/** Newest first; a list taken to several events is shown once, at its newest placing, as its own page does. */
 function placedLists(cached: Events, known: Record<string, Verdict>) {
   const found = new Map<string, WinningList>()
   const topFinishes = new Map<string, WinningList>()
@@ -402,7 +396,7 @@ function placedLists(cached: Events, known: Record<string, Verdict>) {
 
 type PlacedLists = ReturnType<typeof placedLists>
 
-/** The lists the last finished import found and the revision it ran under, read without importing anything. */
+/** With the revision it ran under, read without importing anything. */
 export async function finishedLists(directory: string) {
   const cached = await readTournamentEvents(directory)
   if (!cached) return null
@@ -413,11 +407,10 @@ export async function finishedLists(directory: string) {
 }
 
 /**
- * Every cached placing whose list imports with nothing to review under this catalogue revision, which is what keeps a
- * list built for datasheets or options since removed out, whatever its age; one that is no longer legal, such as after
- * a points rise, is kept with its problem. Verdicts are kept on disk per revision, the last finished import's apart
- * from the one in progress, so a restart repeats no import, a day adds only new lists, and the finished lists stay
- * readable until a new revision's import finishes. `progress` gets those found so far as it goes.
+ * Only lists that import with nothing to review, which keeps out one built for datasheets or options since removed,
+ * while one no longer legal is kept with its problem; the last finished import's verdicts stay on disk apart from the
+ * one in progress, so a restart repeats no import and the finished lists stay readable, and `progress` gets those found
+ * so far.
  */
 export async function importableLists(
   directory: string,
@@ -458,9 +451,8 @@ export async function importableLists(
 }
 
 /**
- * A faction's lists legal today, or every one when asked. A faction is its family, so a list imported under one rules
- * version counts towards a roster built under another. Both books are current ones: served lists read through the
- * history reader (`currentListIds`), and a requested book through the stored-roster reader at ingress.
+ * A faction is its family, so a list imported under one rules version counts towards a roster built under another; both
+ * books must already be current ones.
  */
 const factionLists = (lists: readonly WinningList[], catalogueId: string, includeNoLongerLegal = false) => {
   const family = editionFamilyId(catalogueId)
@@ -469,7 +461,7 @@ const factionLists = (lists: readonly WinningList[], catalogueId: string, includ
   )
 }
 
-/** How many of a faction's lists legal today field each datasheet, counting a list once however many copies it takes. */
+/** Counts a list once however many copies it takes. */
 export function unitCounts(lists: readonly WinningList[], catalogueId: string, battleSize?: number) {
   return countedUnits(factionLists(lists, catalogueId).filter((list) => !battleSize || list.limit === battleSize))
 }
@@ -478,7 +470,6 @@ function countedUnits(lists: readonly WinningList[]) {
   return { lists: lists.length, units: Object.fromEntries(takenBy(lists, (list) => list.datasheets).map((unit) => [unit.id, unit.lists])) }
 }
 
-/** A faction's lists, counted by family as unitCounts counts them, narrowed to one detachment and one battle size when given. */
 export function matchingLists(
   lists: readonly WinningList[],
   catalogueId: string,
@@ -489,7 +480,7 @@ export function matchingLists(
   )
 }
 
-/** Every datasheet the lists field with how many lists field it, most first, and the unit sizes taken, most common first. */
+/** Most fielded first, each with its unit sizes, most common first. */
 export function fieldedDatasheets(lists: readonly WinningList[]) {
   return takenBy(lists, (list) => list.datasheets).map(({ id, taken, lists: count, by }) => {
     const sizes = countBy(
@@ -505,7 +496,7 @@ export function fieldedDatasheets(lists: readonly WinningList[]) {
   })
 }
 
-/** The faction's lists legal today that field one datasheet, newest first, each with its copies' model counts, out of how many. */
+/** Newest first, out of how many. */
 export function unitLists(lists: readonly WinningList[], catalogueId: string, entryId: string) {
   const faction = factionLists(lists, catalogueId)
   return {
@@ -518,8 +509,8 @@ export function unitLists(lists: readonly WinningList[], catalogueId: string, en
 }
 
 /**
- * The importable lists, read again in the background whenever the cache or the catalogue changes. A reader gets the
- * last finished answer, even one from an earlier revision, or the lists found so far before any import has finished.
+ * Read again in the background whenever the cache or the catalogue changes; meanwhile a reader gets the last finished
+ * answer, even one from an earlier revision, or the lists found so far before any import has finished.
  */
 export function winningListsStore(
   directory: string,
@@ -540,9 +531,8 @@ export function winningListsStore(
     placings = placings?.version === version ? placings : { version, events: readEvents() }
     return placings.events
   }
-  // Datasheets are named on read, as VS Data names them, with no BSData tree read (`vsFrozenDatasheetName`): the frozen
-  // names tell a name two datasheets share, which would read back as the other. One VS Data has no record for, or
-  // shares, keeps the name its verdict stored.
+  // The frozen names tell apart datasheets that share a VS Data name; one VS Data has no record for, or shares, keeps
+  // the name its verdict stored.
   const named = (stored: WinningList): WinningList => {
     const current = currentListIds(stored)
     const loaded = catalogue()
@@ -625,7 +615,7 @@ export function winningListsStore(
       })
   }
   const importOf = (id: string) => readJson(importedFile(directory, id), importedSchema)
-  // The draft its verdict was read with, whichever release imported it, since that verdict is what counts the list.
+  // Whichever release imported it, since that verdict is what counts the list.
   const measured = listMeasurer({
     revision: () => catalogue()?.revision,
     kept: async (id, revision) => {
@@ -647,9 +637,9 @@ export function winningListsStore(
     onError,
   })
   return {
-    /** Loads the last finished import from disk without importing, so startup reads see cached lists straight away. */
+    /** So startup reads see cached lists straight away. */
     prepare: loadFinished,
-    /** The lists found so far, null before any, and whether the first import is still checking more. */
+    /** Null before any; `checking` while the first import is still going. */
     lists: (topFinishes = false) => {
       read()
       return { lists: (topFinishes ? shown?.topFinishes : shown?.lists) ?? null, checking: !shown?.complete }
@@ -660,9 +650,8 @@ export function winningListsStore(
       return shown?.complete ? unitCounts(shown.topFinishes, catalogueId, battleSize) : null
     },
     /**
-     * How the faction's published lists at a battle size spread in each of `ROSTER_FIGURES`, null where too few can be
-     * compared. `waiting` counts the lists still to be measured, none of which are in the answer until all are; null
-     * until the first import finishes.
+     * Null where too few lists can be compared or until the first import finishes; no list still `waiting` to be
+     * measured is in the answer until all are.
      */
     comparison: async (catalogueId: string, battleSize: number) => {
       read()
@@ -691,8 +680,8 @@ export function winningListsStore(
       }
     },
     /**
-     * One placing with the units it imports as, the draft save_roster takes and its army text, as imported under the
-     * current revision and release; null for a list that is not shown. Only a list not yet imported under both is imported now.
+     * Null for a list that is not shown; only one not yet imported under the current revision and release is imported
+     * now.
      */
     list: async (id: string) => {
       const revision = catalogue()?.revision

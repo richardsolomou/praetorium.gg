@@ -15,14 +15,11 @@ type NativeAuthRequest = {
 }
 
 /**
- * How this page signs in with a provider: in the `browser` it starts the provider here, and a `verified` shell proves
- * itself and receives the answer over https. The server answers no other start, so a shell from before the verified
- * one must `update`, and a shell whose device can't prove itself is `unavailable`: both offer passwords alone.
- *
- * A verified shell keeps its providers whatever the server last said, since the server can switch the check off for a
- * while and back on during one session. `requestNativeAuth` reads the server's answer at the tap instead.
+ * The server answers only a `verified` start, so an older shell must `update` and one whose device can't prove itself is
+ * `unavailable`: both offer passwords alone. A verified shell keeps its providers whatever the server last said, since
+ * the server can pause the check mid-session; `requestNativeAuth` reads its answer at the tap instead.
  */
-export type NativeAuthRoute = 'browser' | 'verified' | 'update' | 'unavailable'
+type NativeAuthRoute = 'browser' | 'verified' | 'update' | 'unavailable'
 
 export function nativeAuthRoute(): NativeAuthRoute {
   if (!hasNativeAuthBridge()) return 'browser'
@@ -66,7 +63,7 @@ function captureEnding({ action, provider }: Asked, reason: NativeAuthEnding, co
 
 let stopListening: (() => void) | undefined
 
-/** Records why a verified sign-in ended in the shell, once per request; a shell that never says so records nothing. */
+/** Once per request; a shell that never says so records nothing. */
 function recordEnding(asked: Asked) {
   stopListening?.()
   const listen = (incoming: Event) => {
@@ -84,13 +81,9 @@ function recordEnding(asked: Asked) {
 }
 
 /**
- * Asks the native shell to sign in with a provider. `readVerifiedOnServer` reads `signInOptions`' `verifiedNative` fresh
- * at the tap, so a shell that can prove itself never acts on an answer that is pending or stale. In a shell the server
- * can't answer it does nothing, since the page offers that shell no provider. When the read fails, this rejects with its
- * error, and when the server doesn't verify the app now, with `NativeAuthUnavailable`; either way it asks the shell for
- * nothing, so the page says why and the player can try again. Once `signal` aborts, such as when the player turns to
- * their password while the read is pending, it also asks the shell for nothing, and still answers that the shell took
- * the request.
+ * `readVerifiedOnServer` is read fresh at the tap. A failed read rejects with its error and an unverified app with
+ * `NativeAuthUnavailable`, so the page can say why. An aborted `signal`, or a shell the server can't answer, asks
+ * nothing of the shell while still answering that it took the request.
  */
 export async function requestNativeAuth(
   request: NativeAuthRequest,

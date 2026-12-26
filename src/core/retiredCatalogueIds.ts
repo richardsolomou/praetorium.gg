@@ -7,8 +7,8 @@ import { migratedEditionId, migratedEditionPick, onFoldedEdition } from './editi
 
 const replacementSchema = z.object({ id: z.string() })
 /**
- * `count` turns a saved single choice into that many of the option, for a group that now holds several;
- * `with` holds the choices a saved single choice's new key sits under, which the saved pick never made.
+ * `count` turns a saved single choice into that many of the option, for a group that now holds several; `with` holds the
+ * choices its new key sits under, which the saved pick never made.
  */
 const optionSchema = z.object({
   key: z.string(),
@@ -46,22 +46,17 @@ const migrationDatasheets = migrations.map((migration) => new Map(Object.entries
 const migrationCatalogues = migrations.map((migration) => new Map(Object.entries(migration.catalogues)))
 const migrationDetachments = migrations.map((migration) => new Map(Object.entries(migration.detachments)))
 
-/** Every saved datasheet ID a roster migration reads as another datasheet. */
 export const migratedDatasheetIds: ReadonlySet<string> = new Set(migrations.flatMap((migration) => Object.keys(migration.datasheets)))
 
 const catalogues = new Map(retired.flatMap((source) => Object.entries(source.catalogues)))
 const detachments = new Map(retired.flatMap((source) => Object.entries(source.detachments)))
 const datasheets = new Map(retired.flatMap((source) => Object.entries(source.datasheets)))
 
-/** Saved ids from a retired source move to the current record verified by name and faction; any other id is kept. */
+/** Any id not from a retired source is kept. */
 export const currentCatalogueId = (id: string) =>
   migrationCatalogues.reduce((current, map) => map.get(current)?.id ?? current, catalogues.get(id)?.id ?? id)
 export const currentCatalogueFamilyId = (id: string) => currentCatalogueId(editionFamilyId(id))
-/**
- * A book with its family read through the retired-book map, under the rules version it names. A frozen book ID (a retired
- * rules version no fold covers, as `catalogue/legacy-ids/book-names.json` names them) keeps its version, so this is the
- * one read that gives its family as the current one; a served book is unchanged.
- */
+/** The one read that gives a frozen book's family as the current one while keeping its version; a served book is unchanged. */
 export function withCurrentFamily(catalogueId: string) {
   const edition = catalogueEditionId(catalogueId)
   const family = currentCatalogueId(editionFamilyId(catalogueId))
@@ -69,10 +64,8 @@ export function withCurrentFamily(catalogueId: string) {
 }
 
 /**
- * Picks moved to the rules version of `catalogueId` from the list of `from`. A pick's `vs` moves with it: whoever reads
- * the list checks it against that version's VS Data (`vsPickIn`), and a pick it no longer holds reads as its catalogue
- * choices. One moved from another rules version keeps that version as its `rulesVersion`, which its new list's book ID
- * no longer says.
+ * A pick's `vs` moves with it, to be checked against that version's VS Data (`vsPickIn`), and it keeps the version it came
+ * from as `rulesVersion`, which its new list's book ID no longer says.
  */
 export function picksForRulesVersion<T extends RosterPick>(picks: readonly T[], catalogueId: string, from?: string): T[] {
   const saved = from ? catalogueEditionId(from) : null
@@ -109,7 +102,7 @@ export function currentPick(pick: RosterPick, catalogueId = ''): RosterPick {
   return migrationDatasheets.reduce((current, sheets) => mappedPick(current, sheets), mappedPick(pick, datasheets))
 }
 
-/** A pick read through the retired-ID map alone, whatever book it names; only the history reader calls this (`historyList`). */
+/** Whatever book the pick names; only the history reader calls this (`historyList`). */
 export const retiredPick = <T extends RosterPick>(pick: T): T => mappedPick(pick, datasheets) as T
 
 function mappedPick(pick: RosterPick, sheets: typeof datasheets): RosterPick {
@@ -157,8 +150,8 @@ function mappedPick(pick: RosterPick, sheets: typeof datasheets): RosterPick {
 }
 
 /**
- * Whether the maps still move an ID a stored roster holds: one `scripts/rewriteRosterIds.ts` has not reached since a release
- * changed them. It reads as stored, so its book may no longer name a unit it holds.
+ * True for a roster `scripts/rewriteRosterIds.ts` has not reached since a release changed the maps: it reads as stored, so
+ * its book may no longer name a unit it holds.
  */
 export function holdsMovedIds(roster: {
   catalogueId: string
@@ -176,7 +169,7 @@ export function holdsMovedIds(roster: {
   return ids(currentRosterIds(roster)) !== ids(roster)
 }
 
-/** A saved list read against current IDs: a list on a folded rules version reads on the version it folded into. */
+/** A list on a folded rules version reads on the version it folded into. */
 export function currentRosterIds<
   T extends {
     catalogueId: string
@@ -199,17 +192,15 @@ export function currentRosterIds<
 type RosterIds = Parameters<typeof currentRosterIds>[0]
 
 /**
- * A list sent to the server or shared by code, read against current IDs. One on a rules version that folded into
- * another keeps its ID, which nothing serves now, so its reader refuses it rather than guess where its picks moved.
+ * A list sent or shared on a folded rules version keeps its ID, which nothing serves, so its reader refuses it rather than
+ * guess where its picks moved.
  */
 export const sentRosterIds = <T extends RosterIds>(roster: T): T =>
   onFoldedEdition(roster.catalogueId) ? roster : currentRosterIds(roster)
 
 /**
- * A battle army's book and stored Detachment selections under current IDs, the one read every reader of its Stratagem
- * pool takes before it picks a catalogue and matches records: the browser's request, the offline read, MCP `sidePool`
- * and the retirement freezer. A plain ID moves through the retired-ID maps; one qualified by its rules version is that
- * version's own and stays. An edition fold never moves a Detachment ID, so the freezer's history read agrees on them.
+ * The one read of a battle army's Detachments before its Stratagem pool is matched, shared by the browser, offline read,
+ * MCP `sidePool` and retirement freezer; an ID qualified by its rules version is that version's own and stays.
  */
 export function currentBattleDetachmentIds(built: { catalogueId: string; detachmentIds?: readonly string[] }) {
   const { catalogueId, detachmentIds } = idsWithinRulesVersion({ catalogueId: built.catalogueId, detachmentIds: built.detachmentIds ?? [] })

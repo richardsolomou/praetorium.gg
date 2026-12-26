@@ -11,13 +11,7 @@ import { revealHashTarget } from '../../../hashTarget'
 import { BackLink } from '../BackLink'
 import { sectionRuleIds } from '../sentRuleText'
 
-/**
- * One section of one rules document, which is as much as anybody reads at a time: each rule's name and number,
- * and its VS Data summary, never the document's own words.
- *
- * A rule is addressed by the number the source prints against it, so a link from
- * another rule, from the contents, or from search lands on the rule itself.
- */
+/** A rule is addressed by the number the source prints against it, so a link from anywhere lands on the rule itself. */
 export function RuleSectionPage({ documentId, sectionId }: { documentId: string; sectionId: string }) {
   const { data: index } = useQuery(ruleIndexQuery())
   const { data } = useQuery(ruleSectionQuery(documentId, sectionId))

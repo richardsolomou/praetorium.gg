@@ -1,7 +1,6 @@
 import type { ComponentProps } from 'react'
 import { cn } from '@/lib/utils'
 
-/** A notice floating over the foot of the page, announced as it appears and left out of print. */
 export function FloatingNotice({ className, ...props }: ComponentProps<'aside'>) {
   return (
     <aside

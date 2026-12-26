@@ -12,16 +12,11 @@ import type { LoadedRules } from './rules'
 import { describedOrder, type RosterAbility, type RosterFileDescription, rosterXml } from './battleScribeXml'
 
 /**
- * A list as the BattleScribe `.ros` XML that New Recruit writes and Yellowscribe reads into Tabletop Simulator: each
- * unit built as a VS Data pick from VS Data (`vsDataUnitXml`). A unit VS Data doesn't build is left out, and
- * `battleScribeRosterFile` names it.
- *
- * Ability descriptions stay text tokens, so the file carries no rules text; the browser swaps each for its VS Data
- * summary before saving it, by the record `battleScribeRosterFile` names for it at the same place in the file's order.
+ * A list as the BattleScribe `.ros` XML New Recruit writes and Yellowscribe reads into Tabletop
+ * Simulator, naming the units VS Data doesn't build and leaves out; ability descriptions stay text
+ * tokens, so the file carries no rules text, and the browser swaps in summaries by `descriptions`,
+ * in the file's order.
  */
-export const battleScribeRoster = (...args: Parameters<typeof battleScribeRosterFile>) => battleScribeRosterFile(...args).xml
-
-/** `battleScribeRoster`'s XML, with the record each description in it stands for, in the order the file writes them. */
 export function battleScribeRosterFile(
   data: { name: string; catalogueId: string; detachmentIds: string[]; units: RosterPick[] },
   loaded: LoadedCatalogue,
@@ -40,7 +35,7 @@ export function battleScribeRosterFile(
   const list = vsListOf(loaded, data.catalogueId, data.detachmentIds)
   const vsRoster = { ...list, faction: list.faction ?? '', units: [...vsUnits.values()] }
   const descriptions: RosterFileDescription[] = []
-  // Each unit written adds the records of its descriptions in the order its XML writes them.
+  // Adds the descriptions' records in the order the unit's XML writes them.
   const described = (catalogueId: string, owner: string, abilities: readonly RosterAbility[]) => {
     for (const ability of describedOrder(abilities)) {
       const record = abilityRecordKey(ability)
@@ -56,7 +51,7 @@ export function battleScribeRosterFile(
       })
     }
   }
-  // The list read with each pick in its own book, once per book a VS pick is read with, as each VS pick's sheet reads it.
+  // Each pick is read in its own book, once per book, as each VS pick's sheet reads it.
   const ownBookRosters = new Map<string, ReturnType<typeof rosterDatasheetSelections>>()
   const ownBookRoster = (read: NonNullable<ReturnType<typeof savedPickRead>>) => {
     const known = ownBookRosters.get(read.catalogueId)
@@ -70,8 +65,7 @@ export function battleScribeRosterFile(
     if (!pick) return null
     const catalogueId = pick.catalogueId ?? data.catalogueId
     const nickname = textNickname(pick.nickname ?? '')
-    // A VS pick is written from VS Data with the abilities its sheet in the list shows (`rosterLoadoutDatasheets`); it is
-    // written without abilities rather than left out where no sheet describes it.
+    // Written without abilities rather than left out where no sheet describes it.
     const picked = vsUnits.get(unit.key)
     if (!picked || !definitions) return null
     const read = savedPickRead({ catalogueId: data.catalogueId, detachmentIds: data.detachmentIds, picks: data.units }, unit.key)
@@ -81,7 +75,7 @@ export function battleScribeRosterFile(
     if (xml) described(catalogueId, pick.entryId, abilities)
     return xml
   }
-  // The pick index of each priced unit the file can't write, as a pick VS Data doesn't build.
+  // By pick index.
   const leftOut: number[] = []
   const units = priced.units.flatMap((unit) => {
     const xml = unitXmlOf(unit)

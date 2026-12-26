@@ -57,7 +57,6 @@ ${nativeAuthCompletionScript(baseURL)}`,
   }, nativeAuthConsumeScript(callback))
   expect((await consumed).status()).toBe(200)
   await expect(webView.getByRole('button', { name: `Account menu for ${name}` })).toBeVisible()
-  await webViewContext.close()
 })
 
 test('the page an older shell opens asks the player to update, and hands nothing to the custom scheme', async ({ page }) => {

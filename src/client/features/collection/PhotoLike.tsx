@@ -9,7 +9,6 @@ import { countLabel } from '../../text'
 
 type Gallery = Awaited<ReturnType<typeof datasheetPhotos>>
 
-/** A photo's like count from its datasheet's gallery, which signed-in players other than its owner can toggle. */
 export function PhotoLike({ entryId, photoId, name }: { entryId: string; photoId: string; name: string }) {
   const queryClient = useQueryClient()
   const { queryKey } = datasheetPhotosQuery(entryId)

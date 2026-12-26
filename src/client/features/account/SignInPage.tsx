@@ -25,8 +25,8 @@ const socialAuthErrorMessage = (error: string | undefined, passwordReset: boolea
   if (!error) return undefined
   switch (classifyAuthCallbackFailure(error)) {
     case 'account_not_linked':
-      // Nobody without a password could otherwise sign in with the "existing method". A reset gets them back in and
-      // verifies the email; a provider that reports an unverified email still refuses to link until it is verified there.
+      // Nobody without a password could otherwise sign in with the "existing method"; a reset gets them back in and verifies the
+      // email.
       return passwordReset
         ? 'An account already uses this email. Sign in with its existing method, then link this provider from your profile. No password? Enter your email below and choose Forgot password? to set one.'
         : 'An account already uses this email. Sign in with its existing method, then link this provider from your profile.'
@@ -35,10 +35,6 @@ const socialAuthErrorMessage = (error: string | undefined, passwordReset: boolea
   }
 }
 
-/**
- * An account is who you are here: battles, saved lists and every command in a log
- * point at it, and there is no other way to be anyone.
- */
 export function SignInPage({ error, next, reset, join }: { error?: string; next?: string; reset?: boolean; join?: boolean }) {
   const { data: options } = useQuery(signInOptionsQuery())
   const queryClient = useQueryClient()
@@ -62,8 +58,8 @@ export function SignInPage({ error, next, reset, join }: { error?: string; next?
   const [resetSent, setResetSent] = useState(false)
   const [resetNeedsEmail, setResetNeedsEmail] = useState(false)
   const submit = useAuthAction()
-  // Its own action, so a provider start that stalls leaves the email form and password reset usable. Using either one
-  // abandons the pending start: its answer would redirect the page away from the email sign-in.
+  // Its own action, so a stalled provider start leaves the email form usable, and using that form abandons the start, whose
+  // answer would redirect away from it.
   const providerStart = useAuthAction()
   const pendingProviderStart = useRef<AbortController | null>(null)
   const abandonProviderStart = () => {
@@ -289,8 +285,8 @@ export function SignInPage({ error, next, reset, join }: { error?: string; next?
                           redirected: Boolean(next),
                           ...(savingRoster ? { purpose: 'guest_roster' } : {}),
                         })
-                        // A second click can land before the buttons disable; only the newest start may answer. The
-                        // email form abandons it too, including while the shell's read below is still pending.
+                        // A second click can land before the buttons disable, so only the newest start may answer; the email form
+                        // abandons it too.
                         pendingProviderStart.current?.abort()
                         const start = new AbortController()
                         pendingProviderStart.current = start

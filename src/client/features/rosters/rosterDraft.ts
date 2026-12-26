@@ -33,19 +33,13 @@ type SavedPrep = {
   remindersEnabled?: boolean
 }
 
-/** The battle preparation of a list that has none yet. */
 export const NO_PREP: SavedPrep = { stratagems: [], secondaries: [], remindersEnabled: true }
 
-/** Two drafts that would save the same row compare equal. */
 export const draftKey = (draft: RosterDraft) => JSON.stringify(draft)
 
 /**
- * What a saved list's row already says, in the shape a save of it would send.
- *
- * The autosave compares against this, so opening a list is not an edit: saving an
- * unchanged list would move `updatedAt`, which the library prints and which is the
- * line data updates are measured from. A list the builder rewrites as it loads, such
- * as an attachment pointing at a unit that is no longer there, differs and is saved.
+ * The autosave compares against this, so opening a list is not an edit: saving it unchanged would move `updatedAt`,
+ * which data updates are measured from.
  */
 export function savedDraft(roster: SavedRoster, prep: SavedPrep): RosterDraft {
   return rosterDraftOf(rosterSetupOf(roster), {
@@ -98,7 +92,6 @@ type ExportedRoster = Pick<
   waivedRules?: FormatRuleId[]
 }
 
-/** What "Export" sends, whether the builder or the library asks: the list as it is priced, with its name and budget. */
 export const exportInput = (roster: ExportedRoster, name: string): Parameters<typeof exportRoster>[0]['data'] => ({
   ...savedRosterPriceInput({ ...roster, picks: withoutUnitNotes(roster.picks) }),
   name,

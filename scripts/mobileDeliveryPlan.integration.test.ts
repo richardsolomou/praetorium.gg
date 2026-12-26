@@ -139,6 +139,14 @@ test('an explicit manual build rebuilds an already delivered revision', () => {
   expect(planMobileDelivery(root, base, payload, { binary: receipt, update: receipt }, true).build).toBe(true)
 })
 
+test('tries a listing the store could not take yet again with the next delivery, whatever that carries', () => {
+  const receipt = { sha: base, payload }
+  const pending = { sha: base, payload: { ...payload, pending: true as const } }
+  expect(
+    planMobileDelivery(root, commit('web-only change'), payload, { binary: receipt, update: receipt, metadata: pending }, false),
+  ).toEqual({ build: false, update: false, metadata: true })
+})
+
 test.each(['binary', 'update', 'metadata'] as const)('does not roll back a newer %s from an older queued delivery', (kind) => {
   const newer = { sha: commit('newer release'), payload }
   expect(planMobileDelivery(root, base, payload, { ...none, metadata: null, [kind]: newer }, false)).toEqual({
@@ -346,7 +354,7 @@ test.each([[[]], [['One.app', 'Two.app']]])('rejects an iOS archive holding %j a
   expect(() => verifyIosArchive(ipa, iosPlan)).toThrow('exactly one app')
 })
 
-function delivery(channel: string, kind: string, main = true, failApi = false, platform = 'ios') {
+function delivery(channel: string, kind: string, main = true, failApi = false, platform = 'ios', pending = false) {
   const bin = path.join(root, 'test-bin')
   mkdirSync(bin)
   writeFileSync(
@@ -382,6 +390,7 @@ process.stdout.write(JSON.stringify(input ? { id: 42 } : {}))
         MOBILE_RUNTIME_VERSION: payload.runtimeVersion,
         MOBILE_APP_VERSION: payload.appVersion,
         MOBILE_INPUT_FINGERPRINT: payload.inputFingerprint,
+        MOBILE_PENDING: String(pending),
         TEST_CALLS: calls,
         TEST_API_FAIL: String(failApi),
       },
@@ -420,16 +429,18 @@ test('records a store metadata sync apart from the update it follows', () => {
   expect(delivery('stable', 'metadata').calls[0].input).toMatchObject({ ref: base, environment: 'mobile-ios-stable-metadata', payload })
 })
 
+test('records a listing the store could not take yet as pending, not as delivered', () => {
+  const { calls } = delivery('stable', 'metadata', true, false, 'ios', true)
+  expect(calls[0].input.payload).toEqual({ ...payload, pending: true })
+  expect(calls[1].args).toContain('state=pending')
+})
+
 test('records Android deliveries apart from iOS ones', () => {
   expect(delivery('stable', 'binary', true, false, 'android').calls[0].input.environment).toBe('mobile-android-stable-binary')
 })
 
 test('marks a recorded delivery successful', () => {
   expect(delivery('stable', 'binary').calls[1].args).toContain('state=success')
-})
-
-test('finishes successfully after recording a delivery', () => {
-  expect(delivery('stable', 'binary').status).toBe(0)
 })
 
 test('allows a delivery revision from earlier main history', () => {

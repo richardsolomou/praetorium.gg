@@ -13,7 +13,6 @@ import { DropdownMenuCheckboxItem, DropdownMenuItem, MenuSection } from '../../c
 type Ending = 'finish-early' | 'concede' | 'delete'
 
 type Props = {
-  /** Whether the battle has begun: before that there is no clock to pause and nothing to end. */
   begun: boolean
   canDelete: boolean
   pending: boolean
@@ -24,7 +23,6 @@ type Props = {
   onActionRemindersChange?: (enabled: boolean) => void
   /** Absent when no earlier phase can take a missed action. */
   onRecordMissed?: () => void
-  /** The battle whose stream overlay link the menu copies, or null for one the service does not hold. */
   token: string | null
   /** Shared by the table, unlike the reminders, so it is a command rather than a preference. */
   onTimerPausedChange: (paused: boolean) => void
@@ -33,13 +31,6 @@ type Props = {
   onDelete: () => void
 }
 
-/**
- * Personal battle preferences and the ways a battle stops.
- *
- * Grouped by what each part is for, so the rare options are findable rather than one
- * undifferentiated list. Endings sit last and take a confirmation, because none of
- * them is undone by pressing the same button again.
- */
 export function BattleMenu({
   begun,
   canDelete,
@@ -83,7 +74,6 @@ export function BattleMenu({
   return (
     <>
       <DropdownMenu>
-        {/* Named rather than an icon alone: it sits beside Battle details, where the battle's own settings belong. */}
         <DropdownMenuTrigger
           render={
             <Button variant="outline" size="sm" aria-label="Battle options" disabled={pending} data-onboarding="battle-live-options" />

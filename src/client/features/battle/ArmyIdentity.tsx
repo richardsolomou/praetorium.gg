@@ -6,7 +6,6 @@ import { armyRulesRequest, useArmyFaction } from './sideRules'
 import type { Army } from '../../sides'
 import { FactionMark } from '../../components/FactionMark'
 
-/** Reuse one army identity across setup and battle; frozen lists remain named even when their saved roster no longer exists. */
 export function ArmyIdentity({
   army,
   leading,
@@ -17,7 +16,6 @@ export function ArmyIdentity({
   leading?: ReactNode
   className?: string
 }) {
-  // One small read for this army's own faction, not the whole catalogue's worth.
   const data = useArmyFaction(army.roster)
   const faction = data ? { ...data, edition: army.roster?.built?.edition ?? null } : undefined
   const { detachmentNames } = armyRulesRequest(army.roster)
@@ -82,12 +80,10 @@ export function ArmyIdentity({
   ].filter(Boolean)
 
   return (
-    // A block rather than an inline run, so a side of two armies reads as two lines
-    // instead of one sentence with both of them in it.
+    // A block, so a side of two armies reads as two lines rather than one run-on sentence.
     <span className={cn('flex min-w-0 flex-wrap items-center gap-x-1 text-2xs text-dim', className)}>
       {parts.map((part, at) => (
-        // The separator trails what it separates, so a line that wraps starts with a
-        // name rather than with a dot belonging to the line above it.
+        // The separator trails its part, so a wrapped line starts with a name rather than a dot.
         <span key={part!.key} className="inline-flex min-w-0 items-center gap-1">
           {part}
           {at < parts.length - 1 ? (

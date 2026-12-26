@@ -3,32 +3,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Command } from '../core/battle'
 import { builtRoster } from '../core/battle.fixtures'
 import { guestSeatId } from '../core/newBattle'
-import { user } from '../db/authSchema'
+import { guestSeats } from '../db/schema'
 import { freshDatabase } from '../db/testDatabase'
-import { AccountRepository } from './accountRepository'
-import { callProduct } from './product/dispatch'
-import { ProductOperator } from './productOperator'
-import { ProductRepository } from './productRepository'
-import { PraetoriumService } from './service'
-
-/** The status and words of a refusal the service throws as a `Response`. */
-const refusal = (pending: Promise<unknown>) =>
-  pending.then(
-    () => null,
-    async (thrown: Response) => ({ status: thrown.status, text: await thrown.text() }),
-  )
-
-const configure = (settings: Partial<Extract<Command, { kind: 'configure-battle' }>> = {}): Command => ({
-  kind: 'configure-battle',
-  limit: 2000,
-  missionPackId: null,
-  terrainLayoutId: null,
-  twistId: null,
-  teamBattle: false,
-  playerCount: 2,
-  clockLimitMinutes: null,
-  ...settings,
-})
+import { configure, refusal, seedAccounts, serviceOn } from './service.fixtures'
 
 describe.skipIf(!process.env.DATABASE_URL)('reading and removing a battle through the service', () => {
   let fresh: Awaited<ReturnType<typeof freshDatabase>>
@@ -39,25 +16,9 @@ describe.skipIf(!process.env.DATABASE_URL)('reading and removing a battle throug
 
   /** Alice, Bob and Carol hold accounts; `table` seats Alice against Bob, or against an unnamed guest. */
   async function accounts() {
-    const operator = new ProductOperator(fresh.database)
-    const repository = new ProductRepository(new AccountRepository(fresh.database), operator)
-    const service = new PraetoriumService(
-      repository,
-      () => Date.now(),
-      () => 0,
-    )
+    const { operator, service } = serviceOn(fresh.database)
     const ids = { Alice: randomUUID(), Bob: randomUUID(), Carol: randomUUID() }
-    const now = new Date()
-    await fresh.database.insert(user).values(
-      Object.entries(ids).map(([name, id]) => ({
-        id,
-        name,
-        email: `${id}@example.com`,
-        emailVerified: true,
-        createdAt: now,
-        updatedAt: now,
-      })),
-    )
+    await seedAccounts(fresh.database, ids)
     const table = async (seats: { opponentIds?: string[]; guestNames?: string[]; draft?: boolean }, first: Command = configure()) =>
       (
         await operator.createBattle({
@@ -191,8 +152,7 @@ describe.skipIf(!process.env.DATABASE_URL)('reading and removing a battle throug
     const { service, operator, table } = await accounts()
     const battle = await table({ guestNames: ['Guest'] })
     const invite = randomUUID()
-    const publish = () => {}
-    expect(await callProduct(fresh.database, publish, 'guest_invite', [battle.id, guestSeatId(battle.id, 0), invite])).toBe(invite)
+    await fresh.database.insert(guestSeats).values({ seatId: guestSeatId(battle.id, 0), battleId: battle.id, invite })
     expect(await service.guestInviteBattle(invite)).toBe(battle.token)
     expect(await service.guestInviteBattle(randomUUID())).toBeNull()
     await operator.deleteBattleForOperator(battle.id)

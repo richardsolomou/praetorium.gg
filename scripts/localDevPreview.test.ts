@@ -63,27 +63,14 @@ it('recognizes the recorded controller independently of the application health e
   })
 })
 
-it('refuses an unrelated successful HTTP service', async () => {
-  await withController({ healthy: true }, async (port) => {
-    await expect(inspectLocalDevPreview('/worktree', port)).rejects.toThrow('not owned')
-  })
-})
-
-it('refuses a controller belonging to another worktree', async () => {
-  await withController(preview(), async (port) => {
-    await expect(inspectLocalDevPreview('/another-worktree', port)).rejects.toThrow('not owned')
-  })
-})
-
-it('refuses a replacement controller with the same worktree and a different owner token', async () => {
-  await withController(preview(), async (port) => {
-    await expect(inspectLocalDevPreview('/worktree', port, randomUUID())).rejects.toThrow('not owned')
-  })
-})
-
-it('refuses a test stack when requesting an interactive preview', async () => {
-  await withController({ ...preview(), mode: 'test' }, async (port) => {
-    await expect(inspectLocalDevPreview('/worktree', port)).rejects.toThrow('not owned')
+it.each([
+  ['an unrelated successful HTTP service', { healthy: true }, '/worktree', undefined],
+  ['a controller belonging to another worktree', preview(), '/another-worktree', undefined],
+  ['a replacement controller with the same worktree and a different owner token', preview(), '/worktree', randomUUID()],
+  ['a test stack when requesting an interactive preview', { ...preview(), mode: 'test' }, '/worktree', undefined],
+])('refuses %s', async (_, answer, worktree, token) => {
+  await withController(answer, async (port) => {
+    await expect(inspectLocalDevPreview(worktree, port, token)).rejects.toThrow('not owned')
   })
 })
 

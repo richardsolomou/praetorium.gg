@@ -7,11 +7,7 @@ import { PhotoViewer } from '../../collection/PhotoViewer'
 import { usePhotoSteps } from '../../collection/PhotoLightbox'
 import { SectionHeading } from '../../../components/SectionHeading'
 
-/**
- * Players' photos of this datasheet from their shared collections, most liked first, led by space for a signed-in reader to add theirs.
- *
- * Read in the browser only: signed-out reference pages sit in a shared cache and name no player.
- */
+/** Read in the browser only: signed-out reference pages sit in a shared cache and name no player. */
 export function DatasheetPhotos({ entryId, name }: { entryId: string; name: string }) {
   const photos = useQuery(datasheetPhotosQuery(entryId))
   const { data: me } = useQuery(meQuery())

@@ -3,30 +3,26 @@ import { catalogueEditionId, editionFamilyId } from '../core/catalogueEdition'
 import { currentFactionIds } from '../core/historyIds'
 
 /**
- * Favourites and remembered simulator pairings keep the IDs they were saved with, which name a faction rather than a
- * rules version: the faction index's ID when they were saved, qualified by the default version then. Each reads as its
- * faction family today (`currentFactionIds`), and players get the ID the faction index advertises for that family
- * (`servedFactionIds`), so one saved under a retired, folded or earlier default version's ID neither disappears nor
- * comes back once removed: removing one removes every stored row players read as it (`storedFactionRead`), which is its
- * family apart from a row on a preview served beside the default rules, which goes only with its own ID.
+ * Favourites and remembered pairings keep the IDs they were saved with, so each reads as its faction family today, and
+ * removing one removes every stored row players read as it, except that a preview served beside the default rules goes
+ * only with its own ID.
  */
 
 /** Reads a stored faction ID as the ID players are served for it. */
 export type ServedFactionId = (stored: string) => string
 
-/** A stored faction ID on its faction family, for a reader without the faction index. */
+/** For a reader without the faction index. */
 export const favouriteFactionFamily: ServedFactionId = (catalogueId) => currentFactionIds({ catalogueId, detachmentIds: [] }).catalogueId
 
 type IndexedFaction = { id: string; isDefault?: boolean; edition?: { status: string } | null }
 
-/** The IDs the faction index serves beside the default rules under their own ID (a preview), each read as saved. */
+/** A preview is served beside the default rules, and each stored ID on one reads as saved. */
 export const previewFactionIds = (factions: readonly IndexedFaction[]) =>
   factions.filter((faction) => !faction.isDefault && faction.edition && faction.edition.status !== 'retired').map(({ id }) => id)
 
 /**
- * A stored faction ID as players tell it apart: one on a preview (`previewFactionIds`) as saved, any other as its family.
  * Two stored IDs read the same here exactly when players are served them as one faction (`servedFactionIds`), so a
- * removal or a remembered pairing on one rules version leaves the other's rows alone.
+ * removal on one rules version leaves a preview's rows alone.
  */
 export function storedFactionRead(previews: readonly string[]): ServedFactionId {
   const kept = new Set(previews)
@@ -34,9 +30,8 @@ export function storedFactionRead(previews: readonly string[]): ServedFactionId 
 }
 
 /**
- * The faction index's ID for each stored one: an ID on a rules version the index serves beside the default (a preview)
- * stays, since that version's page is where it was saved; any other reads as its family, under the ID the index
- * advertises for that family's default rules when it has one.
+ * An ID on a preview stays, since that version's page is where it was saved; any other reads as its family, under the
+ * ID the index advertises for its default rules.
  */
 export function servedFactionIds(factions: readonly IndexedFaction[]): ServedFactionId {
   const byFamily = new Map(factions.filter((faction) => faction.isDefault).map((faction) => [editionFamilyId(faction.id), faction.id]))
@@ -54,9 +49,8 @@ export function favouriteDetachmentFamily(catalogueId: string, detachmentId: str
 }
 
 /**
- * A remembered link with each picked datasheet's side on the faction it names today, so a pairing saved under another
- * rules version's IDs opens on the units the simulator serves. A roster's side keeps what its roster reads, which the
- * simulator matches against that roster.
+ * A pairing saved under another rules version's IDs opens on the units the simulator serves; a roster's side keeps what
+ * its roster reads, which the simulator matches against that roster.
  */
 export function currentMatchup(shared: string, served: ServedFactionId = favouriteFactionFamily) {
   const state = decodeSimulatorState(shared)
@@ -89,9 +83,8 @@ function currentSide(side: SimulatorSide, served: ServedFactionId): SimulatorSid
 }
 
 /**
- * A stored pairing (`simulatorPairing`) on its sides' faction families, as `currentMatchup` reads a datasheet side, so
- * a pairing a player forgets matches every row saved for it under any rules version's IDs. A roster's side is kept, and
- * so is a side on a preview (`previews`), which players are served as saved.
+ * A forgotten pairing matches every row saved for it under any rules version's IDs; a roster's side, and one on a
+ * preview, is kept as saved.
  */
 export function pairingFamily(pairing: string, previews: readonly string[] = []) {
   let parsed: [boolean, string[][]]

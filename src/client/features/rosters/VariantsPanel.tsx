@@ -33,10 +33,7 @@ export function Points({ member }: { member: Member | undefined }) {
 const ENTRY =
   'block w-full border-l-3 border-l-transparent px-3 py-2 text-left hover:bg-raised aria-[current=page]:border-l-parchment aria-[current=page]:bg-raised'
 
-/**
- * Every list in the group with its points and what it changes from the base, the open one marked. Choosing another opens it
- * in the editor, still comparing; offline only the open list's changes from its base can be read, from what the device holds.
- */
+/** Offline only the open list's changes from its base can be read, from what the device holds. */
 export function VariantsPanel({
   open,
   variants,
@@ -51,7 +48,6 @@ export function VariantsPanel({
 }: {
   open: string
   variants: readonly RosterVariant[]
-  /** The group with the open list as the player is editing it; null when it cannot be read. */
   comparison: Comparison | null
   status: CompareStatus
   /** The list every other is compared with, carried to the list the player opens. */
@@ -59,7 +55,6 @@ export function VariantsPanel({
   hold: boolean
   differences: NamedRosterDifferences | null
   setup: VariantSetup
-  /** Where the panel covers the roster, as on a phone, choosing the open list puts the panel away to show its roster. */
   onShowOpen?: () => void
   /** As another list opens, so the editor can carry what it keeps across and the list's comparison is on screen at once. */
   onOpenOther?: (id: string, against: string) => void
@@ -135,7 +130,6 @@ export function VariantsPanel({
   )
 }
 
-/** What the strip says beside the list compared with while nothing can be marked against it yet, or at all. */
 function StatusNote({ status, label, onRetry }: { status: CompareStatus; label: string; onRetry: () => void }) {
   if (status === 'loading') return <output className="animate-pulse text-faint">Comparing…</output>
   if (status === 'offline') return <output>Comparing with another list needs a connection.</output>
@@ -163,11 +157,6 @@ function StatusNote({ status, label, onRetry }: { status: CompareStatus; label: 
   return null
 }
 
-/**
- * The strip under the header while comparing: which list the marks are against, and why nothing is marked while that list
- * is read or cannot be built, Show variants whenever the pane holds something else or is put away, and Done, which leaves
- * comparing.
- */
 export function CompareStrip({
   open,
   variants,

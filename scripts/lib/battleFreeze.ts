@@ -7,8 +7,8 @@ import { catalogueRevision } from '../../src/server/catalogueIndex'
 import { replacedRulesVersion } from '../../src/shared/frozenArmyRules'
 
 /**
- * The rules version the base replaced and the catalogue revisions it was served on (`replacedRulesVersion`), read from
- * every army a battle recorded and every sealed list submitted. An entry with no submission time holds no list to field.
+ * Read from every army a battle recorded and every sealed list submitted; an entry with no submission time holds no list to
+ * field.
  */
 export async function replacedRulesVersionIn(database: AppDatabase, editions: Parameters<typeof replacedRulesVersion>[0]) {
   const attached = await database
@@ -31,18 +31,14 @@ const compositionBaseSchema = z.object({
   editions: z.array(z.object({ base: z.boolean().optional(), edition: z.object({ id: z.string() }) })).optional(),
 })
 
-/** The rules version a composition makes the base, or null before rules versions were named. */
+/** Null before rules versions were named. */
 export const compositionBase = (composition: unknown) =>
   compositionBaseSchema.parse(composition).editions?.find(({ base }) => base)?.edition.id ?? null
 
 /**
- * The base each catalogue revision on `repository`'s main line served plain book IDs on (`ServedRevisions`), keyed by the
- * revision a server stamps on an army (`catalogueRevision` of its `revision.json`). Production deploys main's commits, a
- * rollback included, so the first-parent history holds every pin it can have served; a branch's pin never deployed.
- *
- * Production serves a live catalogue refreshed from its pin, whose upstream sources move while its `summaries` release
- * stays the pin's (`resolveCatalogueUpstream`), so each `live` revision is placed by the bases of the pins with that
- * release: one base places it, none or several leave it out. Refuses a shallow clone, which would leave out older pins.
+ * Production deploys only main's first-parent commits, so those hold every pin it can have served. Its live refreshes keep the
+ * pin's `summaries` release, which places each `live` revision when the pins with that release agree on one base. Refuses a
+ * shallow clone, which would leave out older pins.
  */
 export function servedRevisionsIn(repository: string, live: readonly Record<string, string>[] = []) {
   const git = (...args: string[]) =>

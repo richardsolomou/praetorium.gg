@@ -1,14 +1,11 @@
 import { useEffect } from 'react'
 import { requestNativeHaptic } from '../../nativeBridge'
 
-/** Anything a finger presses: buttons, links, menu items, choices and disclosures. Labels are left out because their click reaches the control they label. */
+/** Labels are left out because their click reaches the control they label. */
 const PRESSABLE = `:is(button, a[href], summary, select, input:is([type='button'], [type='submit'], [type='reset'], [type='checkbox'], [type='radio']), [role='button'], [role='link'], [role='menuitem'], [role='menuitemradio'], [role='menuitemcheckbox'], [role='option'], [role='switch'], [role='tab'], [role='radio'], [role='checkbox']):not(:disabled, [aria-disabled='true'], [data-disabled])`
 /** How far a finger may move between press and lift and still count as a tap rather than a scroll. */
 const TAP_SLOP_PX = 10
-/**
- * A press held longer than this, such as a stepper repeating or a row opening its menu, may end in no click, so it
- * ticks only if its click comes. The same as a stepper's hold delay.
- */
+/** The same as a stepper's hold delay: a press held longer may end in no click, so it ticks only if its click comes. */
 const HELD_MS = 400
 /** A press this soon after a scroll catches a moving list, which makes no click. */
 const SCROLLED_MS = 100
@@ -32,18 +29,8 @@ export function tickForPress(target: EventTarget | null) {
 }
 
 /**
- * Ticks on the phone as any control takes a press, the way native controls answer the finger. Listened for once at the
- * document rather than in each control, so the generated components stay untouched. Outside a shell that knows the
- * feels the tick goes nowhere.
- *
- * A tap ticks as the finger lifts, ahead of the click the browser makes of it, which comes later and only after
- * whatever the page does first. A press that may make no click ticks for nothing at its lift: a finger that moved, that
- * the browser took for a scroll, that caught a moving list, or that was held, or a button other than the main one, or a
- * control that has since disabled itself. A click with no tap before it, such as from a key or a label, ticks on its own.
- *
- * Only a finger or a pen ticks at its lift, because the browser holds it to the control it pressed, so a lift within the
- * slop still clicks that control. A mouse or trackpad isn't held: one let go just off a button clicks nothing, so it
- * ticks on its click.
+ * A finger's tap ticks at its lift, ahead of the click, because the browser holds it to the control it pressed; a mouse let
+ * go just off a button clicks nothing, so it ticks on its click.
  */
 export function PressHaptics() {
   useEffect(() => {

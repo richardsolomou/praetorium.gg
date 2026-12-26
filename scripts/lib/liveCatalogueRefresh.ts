@@ -23,7 +23,7 @@ import { compiledChangeSource } from './catalogueHistoryCompile'
 import { fetchLiveCatalogue } from './liveCatalogueArchive'
 import type { OfflineReferenceVersion } from '../../src/contracts/offlineReference'
 
-/** What a live revision's `sources.json` records: its source key and, after a refresh, the key it was refreshed from. */
+/** `from` is the key it was refreshed from. */
 type LiveRevisionSources = { key: string; from?: string }
 
 export const liveRevisionId = (previousId: string | null, sourceKey: string) => hash('sha256', `${previousId ?? 'initial'}:${sourceKey}`)
@@ -34,15 +34,10 @@ export const readLiveRevisionSources = (revision: string) =>
 type Options = {
   /** Copy a first catalogue instead of following upstream: the published archive, else `CATALOGUE_DIR`, else the pinned snapshot. */
   bootstrap?: boolean
-  /** The published live catalogue a bootstrap starts from when it was materialized with `authoring`. */
   archive?: { target: string; authoring: string }
 }
 
-/**
- * The `refreshLiveCatalogue` preparation for compiler `compiler`'s live root: follows the configured sources'
- * upstream branches from the previous revision, recording what changed in the catalogue history, and prepares
- * its server projections and browser downloads. Returns null when the sources have not moved.
- */
+/** Returns null when the sources have not moved. */
 export function prepareLiveRevision(root: string, compiler: string, { bootstrap = false, archive }: Options = {}) {
   return async (staging: string, previous: ReturnType<typeof liveCatalogueRevision>) => {
     const configured = readCatalogueComposition(path.resolve('catalogue'))
@@ -90,10 +85,9 @@ export function prepareLiveRevision(root: string, compiler: string, { bootstrap 
             )),
       ),
     }
-    // A bootstrap derives the key from the catalogue's own composition, which records exactly what a refresh resolved,
-    // so a replica starting from a published catalogue finds unchanged upstream sources unchanged. A source the build
-    // leaves out keeps its pin (`resolveCatalogueUpstream`), so leaving one out changes the key by naming it: the next
-    // refresh builds without it and checks the result against the revocations, whatever upstream did.
+    // A bootstrap derives the key from the catalogue's own composition, so a replica starting from a published one finds
+    // unchanged sources unchanged. Naming left-out sources changes the key, so the next refresh checks the build without them
+    // against the revocations.
     const leftOut = [...disabledCatalogueSources()].toSorted()
     const sourceKey = hash('sha256', JSON.stringify({ sources: next.sources, composition, ...(leftOut.length ? { leftOut } : {}) }))
     const previousKey = previous && readLiveRevisionSources(previous.directory).key
@@ -113,8 +107,8 @@ export function prepareLiveRevision(root: string, compiler: string, { bootstrap 
         report: console.log,
       })
     if (!prior && composition && configured) {
-      // VS Data releases keep their pins (`resolveCatalogueUpstream`), so the configured rules versions read the releases,
-      // and so the MFM, of the ones just composed.
+      // VS Data releases keep their pins (`resolveCatalogueUpstream`), so the configured rules versions name the MFM of the ones
+      // just composed.
       const versions = editionMfmVersions(directory, composition)
       validateEditionContinuity(
         {

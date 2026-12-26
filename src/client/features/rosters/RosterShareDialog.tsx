@@ -33,11 +33,7 @@ export type RosterShareChoices = {
   printDisabled?: boolean
 }
 
-/**
- * Everything that gets a list in front of someone else, in one place: who can open it, its link, and the copies that
- * travel without one. Visibility applies the moment it is picked, so the link below always says what it will do.
- * The library and the roster page each supply their own actions.
- */
+/** Visibility applies the moment it is picked, so the link below always says what it will do. */
 export function RosterShareDialog({ open, onClose, ...share }: RosterShareChoices & { open: boolean; onClose: () => void }) {
   const nativeShare = useNativeShare()
   useEffect(() => {

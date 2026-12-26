@@ -6,7 +6,6 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { meQuery } from '../../../queries'
 
-/** A heart that favourites `name` into `list`, or leads a visitor to sign in first. */
 export function FavouriteToggle({
   name,
   list,

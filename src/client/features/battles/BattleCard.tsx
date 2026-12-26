@@ -21,8 +21,8 @@ import type { Battle } from './battle'
 const UNFINISHED_AFTER = 2 * 60 * 60 * 1_000
 
 /*
- * One clock for every card on screen, ticking each minute while any is mounted, so a page left open moves "5 minutes
- * ago" on and turns a quiet game unfinished. Null on the server and while hydrating: the reader's clock isn't known.
+ * One clock for every card, ticking each minute while any is mounted; null on the server and while
+ * hydrating, as the reader's clock isn't known.
  */
 let clock = Date.now()
 const ticks = new Set<() => void>()
@@ -51,10 +51,7 @@ const useMinuteClock = () =>
     () => null,
   )
 
-/**
- * When a battle was last played, relative to the reader's clock, and whether a game in progress has gone quiet long
- * enough to call unfinished rather than live. The server's frame dates it plainly and calls nothing unfinished.
- */
+/** The server's frame dates a battle plainly and calls nothing unfinished. */
 export function useBattleWhen(battle: Battle) {
   const now = useMinuteClock()
   const { date } = useDateFormatting()
@@ -72,10 +69,6 @@ export function useBattleWhen(battle: Battle) {
   }
 }
 
-/**
- * A side's rim on its card: its first army's faction colour, softened into the card's edge, or the plain edge without one.
- * Hovering lifts it as it lifts a roster card's: 20 more points of the colour, or of the hovered-border grey.
- */
 function rim(side?: SummarySide) {
   const faction = side?.seats.find((seat) => seat.faction)?.faction
   return faction
@@ -83,26 +76,14 @@ function rim(side?: SummarySide) {
     : 'color-mix(in oklab, var(--color-runner-hi) var(--rim-lift), var(--color-edge))'
 }
 
-/** The battle's sides with the reader's first, so a game they sat in always reads from their side. */
 export function readerSides(battle: Battle, viewerId?: string) {
   const sides = summarySides(battle)
   return sides[1]?.seats.some(({ player }) => player.id === viewerId) ? [sides[1], sides[0]] : sides
 }
 
 /**
- * One battle as a card: each side's players and armies facing the other across the score, the faction emblems faint
- * behind them, and under each side its armies with their detachments and the side's force disposition.
- * A footer says what it was played for, when, at what size and on which battlefield.
- *
- * A battle the viewer sat in reads from their side, and once finished says how it went for them before how it ended.
- *
- * `children` sits beside the link, for the actions menu a list puts on its own battles; without it the card shows a
- * chevron. `lead` is the home page's game waiting on the reader: the same card with the phase it stands in. `compact` is
- * the short form for lists that only point at battles: no footer, and when it was played under the status.
- *
- * Each player's name reads in their own colour, the one they chose or the one picked from their id, so a player looks the
- * same on every card. The battle page moves a colour that clashes with another player's; a card doesn't, so a list never
- * shows one player in two colours.
+ * The battle page moves a colour that clashes with another player's; a card doesn't, so a list never shows
+ * one player in two colours.
  */
 export function BattleCard({
   battle,
@@ -115,10 +96,8 @@ export function BattleCard({
 }: {
   battle: Battle
   viewerId?: string
-  /** What the battle was played for, leading the footer, where a list holds battles of more than one kind. */
   label?: string
   lead?: boolean
-  /** The short form for lists that only point at a battle: the sides, the score, and when it was played. */
   compact?: boolean
   ref?: Ref<HTMLElement>
   children?: ReactNode
@@ -137,9 +116,8 @@ export function BattleCard({
     <article
       ref={ref}
       data-gate={battle.status === 'playing' ? 'current' : battle.status === 'setup' ? 'pending' : undefined}
-      // The rules above and below are the two armies' colours meeting in the edge between them; the fill under them keeps
-      // the hover. A hovered card rises over its neighbour in a `card-stack`, so its lifted rule shows on both edges.
-      // Inside a `phone-bleed`, the card pads only what its link's own padding leaves of the gutter, so the text meets it.
+      // A hovered card rises over its neighbour in a `card-stack`, so its lifted rule shows on both edges,
+      // and inside a `phone-bleed` the card pads only what its link's own padding leaves of the gutter.
       className="group relative min-w-0 overflow-hidden border-y border-transparent px-(--card-bleed) [--card-bleed:max(0px,calc(var(--phone-bleed,0px)-var(--spacing)*3))] [--card-fill:var(--color-void)] transition-[--card-fill,--rim-lift] hover:z-1 hover:[--card-fill:var(--color-panel)] hover:[--rim-lift:20%]"
       style={{
         background: [
@@ -152,15 +130,10 @@ export function BattleCard({
         to="/battles/$token"
         params={{ token: battle.token }}
         data-battle-status={battle.status}
-        // A compact card's right padding clears the chevron beside it; a full card keeps its chevron or actions button
-        // in the footer's corner, so only the footer makes room for it.
         className={cn('@container relative block min-w-0 pl-3 @lg:pl-3.5', compact ? 'py-2 pr-9' : 'pt-2.5 pr-3 pb-2 @lg:pr-3.5')}
       >
-        {/*
-         * Narrow, as on a phone, the card reads like a scoreboard: where the game stands on top, then a row per side
-         * with its score at the end. From @md the sides face each other across the score. The middle's wrappers are
-         * `contents` while narrow, so the score's numbers and the status land in the grid's own cells.
-         */}
+        {/* The middle's wrappers are `contents` while narrow, so the score's numbers and the status land in
+            the grid's own cells. */}
         <span
           className={cn(
             "relative z-[2] grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 [grid-template-areas:'st_st'_'a_sa'_'b_sb']",
@@ -215,8 +188,8 @@ export function BattleCard({
         </span>
         {compact ? null : (
           /*
-           * Spread across the card in the sides' own columns, so the size sits under the score. Only the right column
-           * clears the chevron or actions button, so the middle stays centred on the card. Narrow, the facts wrap as they fit.
+           * Only the right column clears the chevron or actions button, so the middle stays centred on the
+           * card.
            */
           <span className="relative z-[2] mt-2 flex flex-wrap gap-x-4 pr-8 text-2xs text-faint @md:grid @md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] @md:gap-x-3 @md:pr-0">
             <span className="min-w-0 truncate">
@@ -257,10 +230,6 @@ export function BattleCard({
   )
 }
 
-/**
- * Where the game stands, under the score: live or unfinished with its round, or for a finished one how it ended, led
- * for a player of it by how it went for them.
- */
 export function Status({
   battle,
   viewerId,
@@ -314,11 +283,6 @@ export function Status({
   )
 }
 
-/**
- * One side of a card: its players behind their avatars, with the rating the game moved and which is the reader, then
- * each army behind its faction's mark with its detachments, and the side's force disposition: at the end of the last
- * army's line when narrow, on its own line from @md.
- */
 function Side({
   side,
   viewerId,
@@ -332,10 +296,8 @@ function Side({
 }) {
   const seats = side?.seats ?? []
   const disposed = seats.find((seat) => seat.disposition)
-  // As with the battlefield, the feed names the disposition, so a card lays out once; the game references are only for
-  // a battle that came without its name.
+  // The feed names the disposition; the game references are only for a battle that came without its name.
   const { data: references } = useQuery({ ...gameReferencesQuery(), enabled: disposed?.dispositionName === undefined && !!disposed })
-  // Only a side facing the other across the score mirrors; stacked, as on a phone, both read from the left.
   const frame = cn('flex min-w-0 flex-col gap-0.5', mirrored && '@md:items-end @md:text-right', className)
   const line = cn('flex min-w-0 max-w-full items-center gap-1.5', mirrored && '@md:flex-row-reverse')
   const avatar = 'size-5 text-3xs'
@@ -389,7 +351,6 @@ function Side({
           ) : null}
         </span>
       ))}
-      {/* From @md the side has the room to give its disposition a line of its own. */}
       {disposition ? (
         <span data-disposition={disposition.id} className={cn(dispositionTag(disposition.id), 'mt-0.5 hidden w-fit @md:block')}>
           {disposition.name}
@@ -399,7 +360,6 @@ function Side({
   )
 }
 
-/** A side's faction emblem, faint behind the card, facing the other side's across the score. */
 function Emblem({ side, compact, className }: { side?: SummarySide; compact: boolean; className: string }) {
   const faction = side?.seats.find((seat) => seat.faction)?.faction
   if (!faction) return null

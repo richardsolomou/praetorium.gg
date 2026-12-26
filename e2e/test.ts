@@ -1,11 +1,8 @@
 import { expect, test as base, type Page, type Response } from '@playwright/test'
 
 /**
- * Resolves a page load once the app has hydrated, as `AppShell` marks the document,
- * because a click before hydration reaches no handler and the test then waits out its timeout.
- * Going back or forward to a page that was left through its address loads it anew, so it waits too.
- * A load that asks to stop at `commit` or `domcontentloaded` gets the server's frame instead.
- * A resize resolves once its media queries apply, a frame later, so a measurement reads the new layout.
+ * A click before hydration reaches no handler. A load stopping at `commit` or `domcontentloaded` gets the server's frame, and a
+ * resize resolves a frame later, once its media queries apply.
  */
 function awaitSettled(page: Page) {
   const hydrated = async (response: Response | null) => {
@@ -51,9 +48,8 @@ export const screenHydrated = (page: Page) =>
 export const roundSummary = (page: Page) => page.locator('[data-round-summary]')
 
 /**
- * A battle covers itself with its scores whenever a round ends, which would stand in front of every
- * spec that plays across one. Each battle reads as having had every summary seen, unless a spec sets
- * `showRoundSummaries` on the page's window first, as one about the summary does.
+ * The round summary would cover every spec that plays across a round; one about it sets `showRoundSummaries` on the window
+ * first.
  */
 const SEEN_ROUND_SUMMARIES = `(() => {
   const getItem = Storage.prototype.getItem
@@ -65,9 +61,8 @@ const SEEN_ROUND_SUMMARIES = `(() => {
 })()`
 
 /**
- * Leaves out the blur behind sticky bars and dialogs, which the processor redraws for every frame without a graphics card.
- * `will-change` keeps what a blur does to layout: fixed and layered elements inside it are placed against it. The battle's bar
- * drops its blur on wide screens, so there it gets neither. The pictures in the docs keep the blur.
+ * Without a graphics card a blur is redrawn every frame. `will-change` keeps its effect on fixed descendants; the battle's bar
+ * has no blur on wide screens, so there it gets neither.
  */
 const NO_BACKDROP_BLUR = `(() => {
   const sheet = new CSSStyleSheet()
@@ -86,9 +81,8 @@ export const test = base.extend<{ closeOpenedContexts: void }>({
     await use(context)
   },
   /**
-   * Closes the contexts a test opens with `browser.newContext()`; Playwright closes only those its fixtures create. Also
-   * fails a test that opened a page React drew again because it did not match the server's, whatever else the test checks:
-   * the page flashes and drops any press on it.
+   * Playwright closes only the contexts its fixtures create; React drawing a page again flashes and drops any press on it, so
+   * that fails any test.
    */
   closeOpenedContexts: [
     async ({ browser }, use) => {

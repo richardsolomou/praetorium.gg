@@ -28,19 +28,17 @@ function ticket(viewer: RealtimeViewer, body: unknown = {}, options: Partial<Rea
 }
 
 describe('realtime connection token', () => {
-  it('gives a guest only the public channels', async () => {
-    const { token } = (await (await ticket(null)).json()) as { token: string }
-    expect(payloadOf(token)).toEqual({ channels: ['public:signals', 'public:discover'], sub: '', exp: 400 })
-  })
-
-  it('adds a player’s own channel', async () => {
-    const { token } = (await (await ticket({ id: 'player-1', admin: false })).json()) as { token: string }
-    expect(payloadOf(token)).toMatchObject({ channels: ['user:player-1', 'public:signals', 'public:discover'], sub: 'player-1' })
-  })
-
-  it('adds the admin channel only for an administrator', async () => {
-    const { token } = (await (await ticket({ id: 'admin-1', admin: true })).json()) as { token: string }
-    expect(payloadOf(token)).toMatchObject({ channels: ['user:admin-1', 'admin:users', 'public:signals', 'public:discover'] })
+  it.each([
+    ['gives a guest only the public channels', null, { channels: [], sub: '' }],
+    ['adds a player’s own channel', { id: 'player-1', admin: false }, { channels: ['user:player-1'], sub: 'player-1' }],
+    [
+      'adds the admin channel only for an administrator',
+      { id: 'admin-1', admin: true },
+      { channels: ['user:admin-1', 'admin:users'], sub: 'admin-1' },
+    ],
+  ])('%s', async (_, viewer, { channels, sub }) => {
+    const { token } = (await (await ticket(viewer)).json()) as { token: string }
+    expect(payloadOf(token)).toEqual({ channels: [...channels, 'public:signals', 'public:discover'], sub, exp: 400 })
   })
 
   it('refuses a cross-origin request', async () => {

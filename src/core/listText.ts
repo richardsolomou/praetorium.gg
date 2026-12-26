@@ -10,9 +10,8 @@ import { wargearKey } from './wargearNames'
 type Piece = { name: string; count: number }
 
 /**
- * A unit's pieces as a readable list writes them: its sworn allegiance apart, which its wargear lists last; each line of
- * its models by kind with only the pieces the unit holds, under the names it holds them by; and what no line carries, as
- * a unit's Plasmacyte or wargear the carriers count apart from the catalogue's picks, left to the unit as a whole.
+ * What no model line carries, as a Plasmacyte or wargear the carriers count apart from the catalogue's picks, is left to
+ * the unit as a whole; its sworn allegiance is written apart.
  */
 export function readableWargear(
   wargear: readonly Piece[],
@@ -42,7 +41,7 @@ export function readableWargear(
 }
 
 export type ListTextUnit = {
-  /** The datasheet's name; a Legends or Crucible mark on it is written as a tag instead. */
+  /** A Legends or Crucible mark is written as a tag instead. */
   name: string
   nickname?: string
   models: number
@@ -54,32 +53,30 @@ export type ListTextUnit = {
   joinRole?: JoinRole
   /** The place in `units` of the transport the unit starts the battle in. */
   embarkedIn?: number
-  /** The book an allied unit is borrowed from, as players name it. */
   alliedFaction?: string
   nonMatchedPlay?: NonMatchedPlayKind
   enhancements: readonly string[]
   upgrades: readonly string[]
-  /** What the player's customisation for narrative play changes, as `customTextParts` names it. */
+  /** In `customTextParts`'s words. */
   custom?: readonly string[]
   allegiance?: string
-  /** Each kind of model with what each line carries in all; absent for a unit whose models can't be told apart. */
+  /** Absent for a unit whose models can't be told apart. */
   modelLines?: readonly { name: string; models: number; wargear: readonly Piece[] }[]
-  /** What no model line carries, as wargear the unit holds; every piece the unit holds where it has no model lines. */
+  /** Every piece the unit holds where it has no model lines. */
   wargear: readonly Piece[]
 }
 
 export type ListTextRoster = {
   name: string
   faction: string
-  /** The battle size's name, as Strike Force. */
   size: string
   limit: number
   pointsBudget?: number
   points: number
   detachments: readonly { name: string; points: number | null }[]
   /**
-   * The Force Disposition the list chose, or none and the ones it keeps open; `borrowedFrom` names the Detachment a valid
-   * King of the Colosseum borrow takes one from, whichever card the list chose. Null where the list offers none.
+   * `borrowedFrom` names the Detachment a valid King of the Colosseum borrow takes a disposition from; null where the list
+   * offers none.
    */
   disposition: { chosen: string | null; offered: readonly string[]; borrowedFrom?: string } | null
   units: readonly ListTextUnit[]
@@ -93,11 +90,10 @@ const SECTIONS: Record<Section, string> = {
   other: 'OTHER DATASHEETS',
 }
 const ALLIED_SECTION = 'ALLIED UNITS'
-/** The section of a readable list a unit of this group is written under. */
 export const sectionOf = (group: UnitGroup): Section =>
   group === 'epic-hero' || group === 'character' ? 'character' : group === 'battleline' || group === 'transport' ? group : 'other'
 
-/** How a joiner names the unit it joins, and how that unit names the joiner where the official app says so. */
+/** `host` is set only where the official app has the host name its joiner. */
 const JOINS: Record<JoinRole, { joiner: string; host?: string }> = {
   leader: { joiner: 'Leading', host: 'Leader' },
   support: { joiner: 'Supporting', host: 'Support' },
@@ -111,12 +107,8 @@ const nested = (line: string) => `     ◦ ${line}`
 const counted = (piece: Piece) => `${piece.count}x ${oneLine(piece.name)}`
 
 /**
- * A list as the official app, BattleBase and New Recruit write one: its title and points, the army with its Detachments,
- * Force Disposition and battle size, and its units under the app's section headings, each with a bullet per piece of
- * wargear under a line per kind of model. What those apps don't say is written in their style, on bullets of its own:
- * the Warlord, whom a unit joins and is joined by, the transport it starts in, the book an ally comes from, its
- * allegiance, Enhancements, upgrades and custom name. A unit names another by its datasheet, numbered by its place among
- * the units written under that name where several are. The footer names the release; an import uses the current rules.
+ * The layout the official app, BattleBase and New Recruit write; what they don't say goes on bullets of its own, a unit is
+ * numbered among those written alike, and the footer names the release, though an import uses the current rules.
  */
 export function toListText(roster: ListTextRoster, version: string): string {
   const { units } = roster
@@ -132,7 +124,6 @@ export function toListText(roster: ListTextRoster, version: string): string {
   const headings = [...Object.values(SECTIONS), ALLIED_SECTION]
   const order = headings.flatMap((heading) => units.flatMap((unit, at) => (headingOf(unit) === heading ? [at] : [])))
 
-  // Each unit is named as written, numbered by its place in the text among those written alike where several are.
   const written = units.map((unit) => {
     const kind = unit.nonMatchedPlay ?? nonMatchedPlayKind(unit.name)
     return `${oneLine(matchedPlayName(unit.name))}${kind === 'legends' ? ' [Legends]' : kind === 'crucible' ? ' [Crucible]' : ''}`
@@ -160,8 +151,8 @@ export function toListText(roster: ListTextRoster, version: string): string {
 }
 
 /**
- * Each Detachment on a line with its price, as the app writes them. The reader takes every priced line as a Detachment
- * but only one unpriced line, so where any has no price they share one line, as "Pantheon of Woe, Skyshroud Spearhead".
+ * The reader takes every priced line as a Detachment but only one unpriced line, so where any has no price they share one
+ * line.
  */
 function detachmentLines(detachments: ListTextRoster['detachments']) {
   if (!detachments.length) return ['No detachment']
@@ -169,7 +160,6 @@ function detachmentLines(detachments: ListTextRoster['detachments']) {
   return detachments.map(({ name, points: dp }) => `${oneLine(name)} (${countLabel(dp!, 'Detachment Point')})`)
 }
 
-/** The card the list chose, its only one, or the ones it keeps open for each battle to choose from. */
 function dispositionLine(disposition: ListTextRoster['disposition']) {
   if (!disposition) return null
   if (disposition.chosen) return `Force Disposition: ${oneLine(disposition.chosen)}`
@@ -178,10 +168,7 @@ function dispositionLine(disposition: ListTextRoster['disposition']) {
   return offered.length === 1 ? `Force Disposition: ${offered[0]}` : `Force Dispositions: ${offered.join(', ')}`
 }
 
-/**
- * What a customisation for narrative play changes, for a text list's "Custom:" line: its points, the abilities the player
- * wrote, the printed ones it takes away, and whether it changes printed stats. None where the pick is no custom unit (`isCustomPick`).
- */
+/** Empty where the pick is no custom unit (`isCustomPick`). */
 export function customTextParts(pick: { custom?: CustomUnit } | undefined): string[] {
   const custom = pick?.custom
   if (!custom || !isCustomPick(pick)) return []
@@ -220,8 +207,8 @@ function unitLines(
   ]
   const unitWide = unit.wargear.filter((piece) => piece.count > 0)
   const modelLines = unit.modelLines ?? []
-  // One model's wargear is the unit's own, unless it carries two of a piece, which a reader would count as two models; a
-  // unit whose models can't be told apart says how many it fields.
+  // A reader would count two of a piece on one model as two models, so that unit, like one whose models can't be told
+  // apart, says how many it fields.
   const single =
     unit.models === 1 && modelLines.length <= 1 && [...(modelLines[0]?.wargear ?? []), ...unit.wargear].every((piece) => piece.count <= 1)
   const gear = single

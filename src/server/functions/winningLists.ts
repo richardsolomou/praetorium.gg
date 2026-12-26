@@ -10,7 +10,7 @@ import { tournamentDiscoveryPage } from '../tournamentDiscoveryPage'
 import { withRosterEngagement } from '../rosterEngagement'
 import { heldListBookSchema } from '../../contracts/schemas'
 
-/** Tournament finishes whose lists import cleanly, as many as the first import has checked, and whether it still is. */
+/** As many as the first import has checked, and whether it still is. */
 export const winningLists = createServerFn({ method: 'GET' }).handler(() => rpc(async () => app().winningLists.lists()))
 
 export const discoverTournamentLists = createServerFn({ method: 'GET' })
@@ -25,22 +25,22 @@ export const discoverTournamentLists = createServerFn({ method: 'GET' })
     }),
   )
 
-/** How many of a faction's top finishes field each datasheet, or null while the first import is still running. */
+/** Null while the first import is still running. */
 export const topFinishUnitCounts = createServerFn({ method: 'GET' })
   .validator(z.object({ catalogueId: heldListBookSchema }))
   .handler(({ data }) => rpc(async () => app().winningLists.unitCounts(data.catalogueId)))
 
-/** A faction's top finishes that field one datasheet, newest first, or null while the first import is still running. */
+/** Newest first; null while the first import is still running. */
 export const topFinishUnitLists = createServerFn({ method: 'GET' })
   .validator(z.object({ catalogueId: heldListBookSchema, entryId: z.string().max(80) }))
   .handler(({ data }) => rpc(async () => app().winningLists.unitLists(data.catalogueId, data.entryId)))
 
-/** How a faction's published lists at one battle size spread in the figures a roster is compared by, never a list itself. */
+/** Never a list itself. */
 export const tournamentListComparison = createServerFn({ method: 'GET' })
   .validator(z.object({ catalogueId: heldListBookSchema, battleSize: z.number().int().positive().max(100_000) }))
   .handler(({ data }) => rpc(() => app().winningLists.comparison(data.catalogueId, data.battleSize)))
 
-/** One finish's list as it imports today with its price, to read before copying, and the draft a copy is saved from. */
+/** The list as it imports today, with the draft a copy is saved from. */
 export const winningList = createServerFn({ method: 'GET' })
   .validator(z.object({ id: z.string().max(64) }))
   .handler(({ data }) =>
@@ -50,8 +50,7 @@ export const winningList = createServerFn({ method: 'GET' })
       if (!found) throw new Response(WINNING_LIST_GONE, { status: 404 })
       const { list, units, draft, text } = found
       const setup = { ...list, picks: units, waivedRules: undefined, optionalRules: undefined, borrowedDetachmentId: null }
-      // An imported list changes only with the release or the catalogue, and a price is kept by its catalogue. The list never
-      // waits for a rules version still to be loaded; the screen then asks for the price itself.
+      // The list never waits for a rules version still to be loaded; the screen then asks for the price itself.
       const price = instance.rulesVersionLoaded(list.catalogueId)
         ? await cachedRosterPrice({ ...setup, id: `tournament-list:${list.id}`, updatedAt: 0 }).catch(() => null)
         : null

@@ -17,6 +17,7 @@ import { RosterActionsMenu } from './RosterActionsMenu'
 import { RosterExchangeDialog } from './RosterExchangeDialog'
 import { RosterExportDialog } from './RosterExportDialog'
 import { RosterBody, RosterHeader, RosterOutline, RosterShell, RosterUnits, RosterUnitSkeleton } from './RosterPresentation'
+import { PatrolSetupBar } from './RosterSetupBar'
 import { type RosterSetup, RosterSetupDialog } from './RosterSetupDialog'
 import { RosterShareDialog } from './RosterShareDialog'
 import { rosterSetupOf } from './rosterDraft'
@@ -27,9 +28,7 @@ import { RosterLoanDialog } from './RosterLoanDialog'
 import { EnhancementText } from './PatrolRules'
 import { usePatrolRulesRead } from './usePatrolRulesRead'
 
-/**
- * A Combat Patrol: a fixed force, so its units open filled in and locked, and only its Enhancement is the player's to change.
- */
+/** A Combat Patrol is a fixed force: only its Enhancement is the player's to change. */
 export function PatrolRoster({
   prep,
   initial,
@@ -117,6 +116,7 @@ export function PatrolRoster({
         unitCount={offered?.units}
         modelCount={offered?.models}
         detachments={offered ? [offered] : []}
+        setupBar={editable ? <PatrolSetupBar faction={faction} patrolName={offered?.name} onOpen={() => setEditing(true)} /> : undefined}
         actions={
           <RosterActionsMenu
             fixed
@@ -141,7 +141,6 @@ export function PatrolRoster({
             actions={actions}
             variantMenu={null}
             onAsk={account.ask}
-            onSetup={() => setEditing(true)}
             onShare={() => setSharing(true)}
             onLend={() => setLending(true)}
             onDelete={() => setDeleting(true)}
@@ -172,7 +171,7 @@ export function PatrolRoster({
             {patrol === null ? (
               <p className="py-4 text-sm text-dim">
                 This Combat Patrol is no longer in the army data.
-                {editable ? ' Choose another with Edit roster setup.' : ''}
+                {editable ? ' Choose another at the top of the roster.' : ''}
               </p>
             ) : unread ? (
               <Problem error={unread} className="py-4" />

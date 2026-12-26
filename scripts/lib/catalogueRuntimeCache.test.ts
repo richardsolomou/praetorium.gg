@@ -7,25 +7,9 @@ import { writeCatalogueRuntime } from './catalogueRuntime'
 import { prepareCatalogueRuntime, runtimeCacheKey, type RuntimeStore } from './catalogueRuntimeCache'
 import { installRuntimeArchive } from './catalogueRuntimeDistribution'
 
-// A release that defines no book, so the snapshot compiles to an empty runtime: these tests read only how one is stored.
-vi.mock('../../src/server/vsDataPoints', async (importOriginal) => {
-  const original = await importOriginal<typeof import('../../src/server/vsDataPoints')>()
-  const { vsRosterData } = await import('../../src/shared/vsDataLegality')
-  const roster = () =>
-    vsRosterData(
-      { release: 'test', rulesVersion: { edition: '11th', update: 'test' }, unavailable: [], points: [], definitions: {} },
-      { books: {}, detachments: {}, units: {}, enhancements: {} },
-      null,
-      () => undefined,
-    )
-  return {
-    ...original,
-    *vsRosterDefinitionsSteps() {
-      yield
-      return { ...roster(), rulesVersion: 'test' }
-    },
-  }
-})
+vi.mock('../../src/server/vsDataPoints', async (importOriginal) =>
+  (await import('./emptyRelease.fixtures')).withEmptyRelease(await importOriginal<typeof import('../../src/server/vsDataPoints')>()),
+)
 
 let directory: string
 let cacheRoot: string
@@ -42,11 +26,12 @@ beforeEach(() => {
 afterEach(() => fs.rmSync(directory, { recursive: true, force: true }))
 
 const key = () => runtimeCacheKey(directory, 'sources')
+const prepare = (store = offline, runtimeKey = key()) => prepareCatalogueRuntime(directory, output, cacheRoot, runtimeKey, compile, store)
 
 it('compiles the runtime once and restores it for the next build', async () => {
-  const first = await prepareCatalogueRuntime(directory, output, cacheRoot, key(), compile, offline)
+  const first = await prepare()
   fs.rmSync(output, { recursive: true })
-  const second = await prepareCatalogueRuntime(directory, output, cacheRoot, key(), compile, offline)
+  const second = await prepare()
   expect({ first, second, compiled: compile.mock.calls.length, restored: fs.existsSync(path.join(output, 'startup.json')) }).toEqual({
     first: 'compiled',
     second: 'cached',
@@ -56,23 +41,23 @@ it('compiles the runtime once and restores it for the next build', async () => {
 })
 
 it('compiles again after the snapshot changes', async () => {
-  await prepareCatalogueRuntime(directory, output, cacheRoot, key(), compile, offline)
+  await prepare()
   fs.writeFileSync(path.join(directory, 'revision.json'), JSON.stringify({ summaries: 'changed' }))
-  const result = await prepareCatalogueRuntime(directory, output, cacheRoot, key(), compile, offline)
+  const result = await prepare()
   expect({ result, compiled: compile.mock.calls.length }).toEqual({ result: 'compiled', compiled: 2 })
 })
 
 it('compiles again after a compiler source changes', async () => {
-  await prepareCatalogueRuntime(directory, output, cacheRoot, runtimeCacheKey(directory, 'before'), compile, offline)
-  const result = await prepareCatalogueRuntime(directory, output, cacheRoot, runtimeCacheKey(directory, 'after'), compile, offline)
+  await prepare(offline, runtimeCacheKey(directory, 'before'))
+  const result = await prepare(offline, runtimeCacheKey(directory, 'after'))
   expect({ result, compiled: compile.mock.calls.length }).toEqual({ result: 'compiled', compiled: 2 })
 })
 
 it('discards a cached runtime that fails verification', async () => {
-  await prepareCatalogueRuntime(directory, output, cacheRoot, key(), compile, offline)
+  await prepare()
   const [entry] = fs.readdirSync(cacheRoot)
   fs.appendFileSync(path.join(cacheRoot, entry!, 'startup.json'), ' ')
-  const result = await prepareCatalogueRuntime(directory, output, cacheRoot, key(), compile, offline)
+  const result = await prepare()
   expect({ result, compiled: compile.mock.calls.length, entries: fs.readdirSync(cacheRoot) }).toEqual({
     result: 'compiled',
     compiled: 2,
@@ -105,9 +90,9 @@ it('restores a shared runtime instead of compiling, and caches it', async () => 
     },
     upload: vi.fn(async () => 'uploaded'),
   }
-  const first = await prepareCatalogueRuntime(directory, output, cacheRoot, key(), compile, store)
+  const first = await prepare(store)
   fs.rmSync(output, { recursive: true })
-  const second = await prepareCatalogueRuntime(directory, output, cacheRoot, key(), compile, offline)
+  const second = await prepare()
   expect({
     first,
     second,
@@ -129,22 +114,22 @@ it('keeps the compiled runtime when sharing it fails', async () => {
       throw new Error('store is read-only')
     },
   }
-  const result = await prepareCatalogueRuntime(directory, output, cacheRoot, key(), compile, store)
+  const result = await prepare(store)
   expect({ result, startup: fs.existsSync(path.join(output, 'startup.json')) }).toEqual({ result: 'compiled', startup: true })
 })
 
 it('shares a cached runtime the store does not hold yet', async () => {
-  await prepareCatalogueRuntime(directory, output, cacheRoot, key(), compile, offline)
+  await prepare()
   const uploads: string[] = []
   const store: RuntimeStore = { has: async () => false, download: async () => false, upload: async (shared) => void uploads.push(shared) }
-  const result = await prepareCatalogueRuntime(directory, output, cacheRoot, key(), compile, store)
+  const result = await prepare(store)
   expect({ result, uploads, compiled: compile.mock.calls.length }).toEqual({ result: 'cached', uploads: [key()], compiled: 1 })
 })
 
 it('leaves a cached runtime alone when the store holds it', async () => {
-  await prepareCatalogueRuntime(directory, output, cacheRoot, key(), compile, offline)
+  await prepare()
   const upload = vi.fn(async () => 'uploaded')
-  const result = await prepareCatalogueRuntime(directory, output, cacheRoot, key(), compile, {
+  const result = await prepare({
     has: async () => true,
     download: async () => false,
     upload,
@@ -166,14 +151,14 @@ it('removes cached runtimes nobody has used for three days', async () => {
   const stale = path.join(cacheRoot, 'stale')
   fs.mkdirSync(stale, { recursive: true })
   age(stale, 4)
-  await prepareCatalogueRuntime(directory, output, cacheRoot, key(), compile, offline)
+  await prepare()
   expect(fs.existsSync(stale)).toBe(false)
 })
 
 it('keeps a cached runtime that is still being restored', async () => {
-  await prepareCatalogueRuntime(directory, output, cacheRoot, key(), compile, offline)
+  await prepare()
   age(path.join(cacheRoot, key()), 4)
-  await prepareCatalogueRuntime(directory, output, cacheRoot, key(), compile, offline)
-  await prepareCatalogueRuntime(directory, output, cacheRoot, 'other', compile, offline)
+  await prepare()
+  await prepare(offline, 'other')
   expect(fs.existsSync(path.join(cacheRoot, key()))).toBe(true)
 })

@@ -2,78 +2,24 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { ChevronRight, Plus } from 'lucide-react'
 import { posthog } from 'posthog-js'
-import { createElement, useState } from 'react'
+import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { isPatrolList } from '../../../core/combatPatrol'
-import { DEFAULT_PLAYER_DEFAULTS } from '../../../core/playerDefaults'
 import { pointsBudgetOf } from '../../../core/battle'
-import { datasheetOfferedByQuery, factionIndexQuery, meQuery, playerDefaultsQuery, savedRosterSummariesQuery } from '../../queries'
+import { datasheetOfferedByQuery, factionIndexQuery, meQuery, savedRosterSummariesQuery } from '../../queries'
 import { EMPTY_SETUP, type GuestDraft, readGuestDraft } from './guestDraft'
-import { type RosterReference, useNewRoster } from './newRoster'
+import { useNewRoster } from './newRoster'
 import { useAccountPrompt } from './AccountPrompt'
 import type { RosterSetupFaction } from './RosterSetupDialog'
-import { useLoadedComponent } from '../../useLoadedComponent'
 import { rosterTitle } from './RosterSummary'
 import { sortRosters } from '../../../core/rosterSort'
 import { rulesVersionLabel } from '../../../core/catalogueEdition'
+import { withOfferedDisposition } from './setupChanges'
 import { Problem } from '../../components/Problem'
 
-const NO_DETACHMENTS: string[] = []
-const loadRosterSetup = () => import('./RosterSetupDialog').then((module) => module.RosterSetupDialog)
-
-/** The roster setup with a reference page's faction, and maybe its detachment, already chosen. */
-function StartRosterDialog({
-  open,
-  onOpenChange,
-  faction,
-  detachmentIds = NO_DETACHMENTS,
-  add,
-  reference,
-}: {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  faction: RosterSetupFaction
-  detachmentIds?: string[]
-  add?: string
-  reference: RosterReference
-}) {
-  const create = useNewRoster(reference)
-  const RosterSetupDialog = useLoadedComponent(loadRosterSetup, open)
-  const { data: factionIndex } = useQuery({ ...factionIndexQuery(), enabled: open })
-  const { data: defaults = DEFAULT_PLAYER_DEFAULTS } = useQuery({ ...playerDefaultsQuery(), enabled: open && !create.guest })
-  const value = {
-    ...EMPTY_SETUP,
-    catalogueId: faction.id,
-    detachmentIds,
-    ...(create.guest ? {} : { visibility: defaults.rosterVisibility, limit: defaults.battleSize }),
-  }
-  return (
-    RosterSetupDialog &&
-    createElement(RosterSetupDialog, {
-      // The dialog reads its value once, so defaults that arrive later start it again.
-      key: `${value.visibility}-${value.limit}`,
-      mode: 'create',
-      guest: create.guest,
-      open,
-      onOpenChange,
-      factionOptions: factionIndex?.factions ?? [faction],
-      initialFaction: faction,
-      value,
-      hasUnits: false,
-      forUnit: Boolean(add),
-      pending: create.pending,
-      saveError: create.saveError,
-      onSave: (setup) => create.start(setup, add),
-    })
-  )
-}
-
-/**
- * A faction or detachment page's way into the builder: a new roster with this faction, and maybe this detachment, already chosen.
- * `closing` is the offer at the end of a page, counted apart from the one in its header.
- */
+/** `closing` is the offer at the end of a page, counted apart from the one in its header. */
 export function StartRoster({
   faction,
   detachmentId,
@@ -83,42 +29,38 @@ export function StartRoster({
   detachmentId?: string
   closing?: boolean
 }) {
-  const [open, setOpen] = useState(false)
   const reference = closing ? (detachmentId ? 'detachment-closing' : 'faction-closing') : detachmentId ? 'detachment' : 'faction'
   const { data: me } = useQuery(meQuery())
+  const create = useNewRoster(reference)
   const account = useAccountPrompt()
   return (
     <>
       <Button
         variant={closing ? 'default' : 'outline'}
         size="sm"
+        disabled={create.pending}
         onClick={() => {
           if (!me && readGuestDraft()) return account.ask('another-roster')
           posthog.capture('roster_creation_started', { reference })
-          setOpen(true)
+          const { detachmentIds, disposition } = withOfferedDisposition(faction, {
+            ...EMPTY_SETUP,
+            catalogueId: faction.id,
+            detachmentIds: detachmentId ? [detachmentId] : [],
+          })
+          create.start({ catalogueId: faction.id, detachmentIds, disposition })
         }}
       >
         <Plus /> {closing ? 'Build a list' : 'Start a roster'}
       </Button>
-      <StartRosterDialog
-        open={open}
-        onOpenChange={setOpen}
-        faction={faction}
-        detachmentIds={detachmentId ? [detachmentId] : undefined}
-        reference={reference}
-      />
+      {create.saveError ? <Problem className="text-xs">{create.saveError}</Problem> : null}
       {account.prompt}
     </>
   )
 }
 
 /**
- * A datasheet page's way into the builder: a roster that can take the unit, or a new one.
- * `closing` is the offer at the end of the page, counted apart from the one in its header.
- *
- * Which rosters can take it is the picker's answer for each roster's book, so a
- * Space Marines datasheet offers a Blood Angels list too. The builder then adds the
- * unit under that roster's own limits, and says so when it cannot.
+ * Which rosters can take the unit is the picker's answer for each roster's book, so a Space Marines datasheet offers a
+ * Blood Angels list too; `closing` counts the offer at the page's end apart from its header's.
  */
 export function AddToRoster({
   faction,
@@ -132,10 +74,10 @@ export function AddToRoster({
   closing?: boolean
 }) {
   const reference = closing ? 'datasheet-closing' : 'datasheet'
-  const [step, setStep] = useState<'closed' | 'choose' | 'create'>('closed')
+  const [choosing, setChoosing] = useState(false)
+  const starting = useNewRoster(reference)
   const [guestDraft, setGuestDraft] = useState<GuestDraft | null>(null)
   const { data: me } = useQuery(meQuery())
-  const choosing = step === 'choose'
   const saved = useQuery({ ...savedRosterSummariesQuery(), enabled: choosing && Boolean(me) })
   const { data: factionIndex } = useQuery({ ...factionIndexQuery(), enabled: choosing })
   const candidates = me ? (saved.data ?? []).filter((roster) => !roster.locked && !isPatrolList(roster)) : []
@@ -160,7 +102,8 @@ export function AddToRoster({
 
   const create = () => {
     posthog.capture('roster_creation_started', { reference })
-    setStep('create')
+    setChoosing(false)
+    starting.start({ catalogueId: faction.id }, entryId)
   }
   const open = () => {
     posthog.capture('roster_add_started', { reference })
@@ -168,12 +111,12 @@ export function AddToRoster({
     setGuestDraft(draft)
     // A visitor with nothing built yet has only one place to go.
     if (!me && !draft && canStart) create()
-    else setStep('choose')
+    else setChoosing(true)
   }
   const account = useAccountPrompt()
   const startNew = () => {
     if (!me && guestDraft) {
-      setStep('closed')
+      setChoosing(false)
       return account.ask('another-roster')
     }
     create()
@@ -181,10 +124,10 @@ export function AddToRoster({
 
   return (
     <>
-      <Button size="sm" onClick={open}>
+      <Button size="sm" disabled={starting.pending} onClick={open}>
         <Plus /> {closing ? 'Add to a list' : 'Add to roster'}
       </Button>
-      <Dialog open={choosing} onOpenChange={(next) => !next && setStep('closed')}>
+      <Dialog open={choosing} onOpenChange={(next) => !next && setChoosing(false)}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Add {name} to a roster</DialogTitle>
@@ -251,13 +194,7 @@ export function AddToRoster({
           ) : null}
         </DialogContent>
       </Dialog>
-      <StartRosterDialog
-        open={step === 'create'}
-        onOpenChange={(next) => !next && setStep('closed')}
-        faction={faction}
-        add={entryId}
-        reference={reference}
-      />
+      {starting.saveError ? <Problem className="text-xs">{starting.saveError}</Problem> : null}
       {account.prompt}
     </>
   )

@@ -1,7 +1,6 @@
 /**
- * Claude Code runs this before every Bash call (`.claude/settings.json`) and refuses one that type checks, builds or
- * tests this repository, since agents leave those to CI. It reads the plain forms of a command, not all of the shell:
- * anything it cannot follow runs.
+ * Claude Code's Bash hook (`.claude/settings.json`): refuses commands that type check, build or test this repository, which
+ * agents leave to CI. Anything it cannot follow runs.
  */
 import { existsSync, readFileSync } from 'node:fs'
 import os from 'node:os'
@@ -17,13 +16,10 @@ const heredoc = /(?<!<)<<-?[ \t]*(['"]?)(\w+)\1([^\n]*)\n(?:[\s\S]*?\n)??[ \t]*\
 const lexeme =
   /(?<space>(?:[^\S\n]|\\\n)+|\d*>&\d|#[^\n]*)|(?<end>[\n;&|()])|(?<word>(?:'[^']*'|"(?:\\[\s\S]|[^"\\])*"|\\[\s\S]|[^\s;&|()'"\\])+)/y
 const quoting = /'([^']*)'|"((?:\\[\s\S]|[^"\\])*)"|\\([\s\S])/g
-/**
- * What can stand before the program: assignments, a wrapper with its flags and durations, shell keywords.
- * `hedge heavy -- <command>` queues a heavy command on a shared machine.
- */
+/** `hedge heavy -- <command>` queues a heavy command on a shared machine. */
 const prefix = /^(?:\w+=.*|[-\d].*|time|timeout|nohup|nice|env|hedge|heavy|if|then|elif|else|while|until|do|!|\{)$/s
 
-/** The directory `to` names from `from`, or undefined when it is missing or only the shell knows it. */
+/** Undefined when it is missing or only the shell knows it. */
 function directory(from: string | undefined, to = '~') {
   const target = to.replace(/^~(?=\/|$)/, os.homedir())
   const resolved = path.isAbsolute(target) ? target : from && path.resolve(from, target)
@@ -57,7 +53,6 @@ function isCheck([program = '', ...args]: string[], from: string | undefined): b
   return (name === 'tsc' || name === 'vitest' || browserTests || (name === 'vite' && first === 'build')) && inRepository(from)
 }
 
-/** The first check of this repository a Bash command would run from `cwd`, as written. */
 export function localCheck(command: string, cwd: string): string | undefined {
   const script = `${command.replace(heredoc, '$3')}\n`
   const outer: (string | undefined)[] = []

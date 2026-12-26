@@ -41,7 +41,7 @@ import { vsCostRows } from '../shared/vsDataPoints'
 import { costConditions } from '../core/datasheet'
 
 export const CANONICAL_CATALOGUE_FORMAT = 'praetorium.canonical-catalogue.v1' as const
-export const CANONICAL_CATALOGUE_COMPILER_VERSION = 91 as const
+export const CANONICAL_CATALOGUE_COMPILER_VERSION = 92 as const
 
 const characteristicSchema = z.object({
   name: z.string(),
@@ -89,7 +89,7 @@ const canonicalDatasheetSchema = z.object({
   faction: z.string(),
   attribution: z.string().nullable(),
   id: z.string(),
-  /** The VS Data unit the sheet is (`Datasheet.vsUnitId`), which the reference page reads VS Data by. */
+  /** The reference page reads VS Data by this. */
   vsUnitId: z.string().optional(),
   slug: z.string(),
   referenceRoute: z.object({ catalogueId: z.string(), slug: z.string() }).nullable(),
@@ -115,7 +115,7 @@ const canonicalDatasheetSchema = z.object({
       source: z.string().optional(),
       description: z.string().nullable(),
       kind: z.enum(['core', 'faction', 'datasheet', 'rule', 'upgrade', 'wargear']),
-      // The VS Data ability a sheet holds that the catalogue prints no text for, whose summary agents and the page read by it.
+      // The catalogue prints no text for such an ability, so agents and the page read its summary by this.
       vsDataId: z.string().optional(),
       offers: z.array(z.string()).optional(),
       models: z.string().optional(),
@@ -282,6 +282,7 @@ const canonicalCatalogueSchema = z.object({
     z.literal(88),
     z.literal(89),
     z.literal(90),
+    z.literal(91),
     z.literal(CANONICAL_CATALOGUE_COMPILER_VERSION),
   ]),
   revisions: z.record(z.string(), z.string()),
@@ -291,10 +292,19 @@ const canonicalCatalogueSchema = z.object({
   issues: z.array(issueSchema),
 })
 
-export function compileCanonicalDetachments(loaded: LoadedCatalogue, rules: LoadedRules | null): CanonicalDetachment[] {
+/** By book ID. */
+type CompiledBooks = (catalogueId: string) => boolean
+const everyBook: CompiledBooks = () => true
+
+export function compileCanonicalDetachments(
+  loaded: LoadedCatalogue,
+  rules: LoadedRules | null,
+  books: CompiledBooks = everyBook,
+): CanonicalDetachment[] {
   if (!rules) return []
   return factionsFor(loaded, rules)
-    .factions.flatMap((faction) =>
+    .factions.filter((faction) => books(faction.id))
+    .flatMap((faction) =>
       faction.detachments.flatMap((detachment) => {
         if (!faction.referenceDetachmentIds.includes(detachment.id)) return []
         const reference = detachmentReference(loaded, rules, faction.id, detachment.slug)
@@ -358,8 +368,8 @@ function issuesFor(sheet: CanonicalDatasheet): CanonicalCatalogueIssue[] {
 }
 
 /**
- * A Transport profile's values as programs read them: a value that is only rules text publishes nothing, so it states
- * the VS Data capacity instead (`capacity`), or is left out where there is none, as is a profile with no value left.
+ * A value that is only rules text publishes nothing, so it states the VS Data capacity instead, or is left out where
+ * there is none.
  */
 function withTransportCapacity(profiles: CanonicalDatasheet['profiles'], capacity: string | null): CanonicalDatasheet['profiles'] {
   return profiles.flatMap((profile) => {
@@ -371,19 +381,22 @@ function withTransportCapacity(profiles: CanonicalDatasheet['profiles'], capacit
   })
 }
 
-/** A compile that pauses before each datasheet; a driver decides whether other work runs in between. */
+/** Pauses before each datasheet. */
 export type CanonicalCatalogueSteps = Steps<CanonicalCatalogue>
 
 const COOPERATIVE_SLICE_MS = 20
 
 type Pace = { sliceMs: number; restMs: number }
 /**
- * For work nobody waits for. A request can wait out a slice after each of its trips to the database, and a battle's action
- * makes dozens: with slices back to back it took ten times as long, where a rest lets it make many trips at once.
+ * A request can wait out a slice after each of its trips to the database, and a battle's action makes dozens: back to
+ * back slices took ten times as long, where a rest lets it make many trips at once.
  */
 export const UNHURRIED: Pace = { sliceMs: 5, restMs: 5 }
 
-/** Runs a compile in short slices, so requests are served between them; at `pace`, or with no rest for one somebody waits for. */
+/**
+ * Runs in short slices so requests are served between them; without `pace` there is no rest, for a compile somebody
+ * waits for.
+ */
 export async function completeStepsCooperatively<T>(steps: Steps<T>, pace?: Pace): Promise<T> {
   let step = steps.next()
   while (!step.done) {
@@ -399,11 +412,7 @@ export function compileCanonicalCatalogue(loaded: LoadedCatalogue, revisions: Re
   return completeSteps(canonicalCatalogueSteps(loaded, revisions, rules))
 }
 
-/**
- * A book's reference datasheet of a unit VS Data defines, read from VS Data alone (`vsReferenceUnitSheet`), before VS Data's
- * fields fill it in (`canonicalSheet`): its stat and weapon lines and keywords where VS Data prints them as a page does,
- * else its own stat lines and keywords.
- */
+/** Before VS Data's fields fill it in (`canonicalSheet`), with its lines as a page prints them where VS Data does. */
 function vsSheet(
   loaded: LoadedCatalogue,
   catalogueId: string,
@@ -412,8 +421,8 @@ function vsSheet(
   rules: LoadedRules | null,
 ): Datasheet | null {
   const unitSheet = vsReferenceUnitSheet(loaded, catalogueId, entryId, unit)
-  // Its name prints with plain hyphens, as its profiles' do (`vsReferenceProfilesOf`), for VS Data writes some names with a
-  // non-breaking one, as Caladius Grav‑Tank, which search and a copied name would miss.
+  // VS Data writes some names with a non-breaking hyphen, as Caladius Grav‑Tank, which search and a copied name would
+  // miss.
   const sheet = unitSheet && {
     ...withVsOwnGrants(loaded, catalogueId, entryId, unitSheet),
     name: plainDashes(unitSheet.name),
@@ -429,9 +438,8 @@ function vsSheet(
 }
 
 /**
- * The reference datasheet a page slug names in a book, read from VS Data alone (`vsSheet`), with its page address and its
- * relationships linked to the book's other pages, as the compiled reference routes them (`withVsRoutes`): what the page
- * serves where no compiled reference is loaded. Null where the book prints no page by that slug.
+ * What the page serves where no compiled reference is loaded, routed as the compiled one is (`withVsRoutes`); null
+ * where the book prints no page by that slug.
  */
 export function vsReferenceDatasheet(loaded: LoadedCatalogue, catalogueId: string, slug: string, rules: LoadedRules | null) {
   const faction = loaded.factions.find((candidate) => candidate.id === catalogueId)
@@ -439,7 +447,6 @@ export function vsReferenceDatasheet(loaded: LoadedCatalogue, catalogueId: strin
   const page = vsReferenceUnitsIn(loaded, catalogueId).find((unit) => unit.entryId === entryId)
   const read = faction && page ? vsSheet(loaded, catalogueId, page.entryId, page.unit, rules) : null
   if (!faction || !page || !read) return null
-  // Its points, composition, loadout and transport too, as the compiled page has them from VS Data.
   const sheet = canonicalSheet(loaded, faction, page.entryId, read, rules)
   const slugs = vsReferenceSlugsIn(loaded, catalogueId)
   const book = loaded.edition ? faction.id : routeSlug(factionDisplayName(faction.name))
@@ -458,10 +465,7 @@ export function vsReferenceDatasheet(loaded: LoadedCatalogue, catalogueId: strin
   }
 }
 
-/**
- * The reference datasheets a book prints, each read when the compile reaches it: each unit whose page the book prints
- * (`vsReferenceUnitsIn`), by the entry ID its lists hold it by.
- */
+/** Each sheet is read when the compile reaches it, by the entry ID its lists hold it by. */
 function sourceSheetsOf(loaded: LoadedCatalogue, catalogueId: string, rules: LoadedRules | null) {
   return vsReferenceUnitsIn(loaded, catalogueId).map(({ entryId, unit }) => ({
     entryId,
@@ -469,10 +473,7 @@ function sourceSheetsOf(loaded: LoadedCatalogue, catalogueId: string, rules: Loa
   }))
 }
 
-/**
- * A reference datasheet with VS Data's fields filled in, and where each comes from: VS Data, the only source. Where its
- * release has no costs, base, loadout or wargear, the sheet shows none and lists the field unresolved, a VS Data gap.
- */
+/** VS Data is the only source, so a field its release lacks is shown as none and listed as unresolved. */
 function canonicalSheet(
   loaded: LoadedCatalogue,
   faction: LoadedCatalogue['factions'][number],
@@ -481,18 +482,14 @@ function canonicalSheet(
   rules: LoadedRules | null,
 ): CanonicalDatasheet {
   const baseSize = described.baseSize || null
-  // Count lines VS Data fields, as every sheet's are: none where VS Data enrols no unit for the datasheet.
+  // None where VS Data enrols no unit for the datasheet.
   const vsComposition = vsCompositionOf(loaded, faction.id, entryId)
-  // The loadout in the reference page's words, from VS Data (`vsLoadoutOf`).
   const vsLoadout = vsLoadoutOf(loaded, faction.id, entryId)
-  // The wargear options in the reference page's words, from VS Data; a card's own option words are rules text, published
-  // only as tokens that agents read as nothing, so none is kept.
+  // A card's own option words are rules text, so none is kept.
   const vsWargearOptions = vsWargearOptionsOf(loaded, faction.id, entryId)
-  // What the transport carries in Praetorium's words, from VS Data: the card's transport rule is rules text, published
-  // only as tokens that agents and the reference index read as nothing.
+  // In Praetorium's words, as the card's transport rule is rules text.
   const transport = vsDatasheetTransportLinesOf(loaded, faction.id, entryId)?.join(' ') ?? null
   const profiles = withTransportCapacity(structureDatasheetProfiles(described.profiles), transport)
-  // VS Data's prices in the field manual's shape, where it prices the datasheet.
   const vsUnit = mfmUnitFor(loaded, faction.id, entryId)
   const pricedCosts = vsUnit ? mfmCostRows(vsUnit) : []
   // VS Data's rows for other armies and Detachments print too, labelled, beside the one its own list pays.
@@ -501,7 +498,7 @@ function canonicalSheet(
     : undefined
   const sourceCosts = vsDataCosts ?? pricedCosts
   const costPoint = singleUnqualifiedPoint(pricedCosts)
-  // Points VS Data prices but in no single unqualified row stay unresolved, though their source is known.
+  // Priced in no single unqualified row, the points stay unresolved though their source is known.
   const pointsResolution = !sourceCosts.length
     ? sourceOrUnresolved(null)
     : costPoint === null
@@ -536,18 +533,15 @@ function canonicalSheet(
         baseSize: sourceOrUnresolved(baseSize ? 'summaries' : null),
         transport: sourceOrUnresolved(transport ? 'summaries' : null),
         costs: sourceOrUnresolved(sourceCosts.length ? 'summaries' : null),
-        // Who it joins and who joins it: VS Data's, as the whole sheet is.
         relationships: sourceOrUnresolved('summaries'),
       },
     },
   }
 }
 
-/** Sheets read from VS Data alone with their page addresses, as the book slugs them (`vsReferenceSlugsIn`). */
 function withVsRoutes(loaded: LoadedCatalogue, sheets: readonly CanonicalDatasheet[]): CanonicalDatasheet[] {
   const routed = sheets.map((sheet) => {
     const faction = loaded.factions.find((candidate) => candidate.id === sheet.catalogueId)!
-    // Each sheet is one `sourceSheetsOf` reads from VS Data alone, so the book slugs it.
     const slug = vsReferenceSlugsIn(loaded, sheet.catalogueId).get(sheet.id)!
     return {
       ...sheet,
@@ -555,7 +549,7 @@ function withVsRoutes(loaded: LoadedCatalogue, sheets: readonly CanonicalDatashe
       referenceRoute: { catalogueId: loaded.edition ? faction.id : routeSlug(factionDisplayName(faction.name)), slug },
     }
   })
-  // A unit's leaders and those it joins link the pages of their entry IDs, where the book prints one.
+  // Only where the book prints one.
   const routes = new Map(routed.map((sheet) => [`${sheet.catalogueId}\0${sheet.id}`, sheet.referenceRoute]))
   const linked = (catalogueId: string, relationships: CanonicalDatasheet['attachments']) =>
     relationships.map((relationship) =>
@@ -571,14 +565,20 @@ function withVsRoutes(loaded: LoadedCatalogue, sheets: readonly CanonicalDatashe
   }))
 }
 
+/**
+ * Always pass the whole catalogue: whether a book prints a unit's page is read from every other book (`printsPageIn`),
+ * so one missing its allies' books would print their units as its own.
+ */
 export function* canonicalCatalogueSteps(
   loaded: LoadedCatalogue,
   revisions: Record<string, string>,
   rules: LoadedRules | null = null,
+  books: CompiledBooks = everyBook,
 ): CanonicalCatalogueSteps {
   const compiled: CanonicalDatasheet[] = []
   const issues: CanonicalCatalogueIssue[] = []
   for (const faction of loaded.factions) {
+    if (!books(faction.id)) continue
     for (const { entryId, read } of sourceSheetsOf(loaded, faction.id, rules)) {
       yield
       const described = read()
@@ -604,7 +604,7 @@ export function* canonicalCatalogueSteps(
     leaders: keepCanonicalRoutes(sheet.leaders),
     supporters: keepCanonicalRoutes(sheet.supporters),
   }))
-  // The canonical catalogue is what pages, the API, agents, and search publish: rules text goes out as tokens.
+  // Pages, the API, agents and search publish this, so rules text goes out as tokens.
   return canonicalCatalogueSchema.parse({
     format: CANONICAL_CATALOGUE_FORMAT,
     compilerVersion: CANONICAL_CATALOGUE_COMPILER_VERSION,
@@ -612,7 +612,7 @@ export function* canonicalCatalogueSteps(
     datasheets: routedDatasheets.toSorted(
       (left, right) => compareText(left.faction, right.faction) || compareText(left.name, right.name) || compareText(left.id, right.id),
     ),
-    detachments: compileCanonicalDetachments(loaded, rules),
+    detachments: compileCanonicalDetachments(loaded, rules, books),
     ruleDocuments: compileCanonicalRuleDocuments(rules?.ruleDocuments ?? [], revisions.summaries ?? 'unknown'),
     issues: issues.toSorted(
       (left, right) =>
@@ -631,17 +631,13 @@ export function canonicalCataloguePath(directory: string) {
   return path.join(directory, 'canonical', 'catalogue.json')
 }
 
-/** The rules a snapshot directory carries, read beside the catalogue already loaded from it. */
 export const snapshotRules = (directory: string, loaded: LoadedCatalogue) =>
   loadRules(directory, {
     iconDirectory: path.join(directory, 'faction-icons'),
     catalogue: loaded,
   })
 
-/**
- * A snapshot's reference catalogue: the compiled one it packages, or one compiled from its
- * sources, which is how a running instance reads the snapshot it serves.
- */
+/** The one the snapshot packages, or one compiled from its sources. */
 export function referenceCatalogue(directory: string, catalogue: () => LoadedCatalogue | null, rules: () => LoadedRules | null) {
   if (process.env.PRAETORIUM_LOCAL_DEV === 'true' && process.env.LOCAL_TEST_MODE !== 'true') {
     const local = process.env.LOCAL_CANONICAL_FILE ?? path.resolve('.output/canonical-catalogue.json')
@@ -659,8 +655,8 @@ export function editionCanonicalCataloguesPath(directory: string) {
   return path.join(directory, 'canonical', 'editions.json')
 }
 
-/** The rules editions compile, keyed as the edition loaders cache them; an entry from another format or compiler is left out. */
-/** One packaged edition catalogue by the key it was written with, keeping none of the others the file holds. */
+/** An entry from another format or compiler is left out. */
+/** Keeps none of the other editions the file holds. */
 export function loadEditionCanonicalCatalogue(directory: string, key: string): CanonicalCatalogue | null {
   const file = editionCanonicalCataloguesPath(directory)
   if (!fs.existsSync(file)) return null
@@ -689,10 +685,11 @@ export function* canonicalCatalogueFromSnapshotSteps(
   loaded: LoadedCatalogue,
   rules: LoadedRules | null,
   directory = catalogueDirectory(),
+  books: CompiledBooks = everyBook,
 ): CanonicalCatalogueSteps {
   const revisions = readRevisions(directory)
   delete revisions.rules
-  return yield* canonicalCatalogueSteps(loaded, revisions, rules)
+  return yield* canonicalCatalogueSteps(loaded, revisions, rules, books)
 }
 
 export function readCanonicalCatalogue(file: string): CanonicalCatalogue {
@@ -701,7 +698,7 @@ export function readCanonicalCatalogue(file: string): CanonicalCatalogue {
 
 export const loadCanonicalCatalogue = (directory = catalogueDirectory()) => currentCanonicalCatalogue(canonicalCataloguePath(directory))
 
-/** Null for an artifact of another format or compiler, which older schemas may not parse; its snapshot is recompiled instead. */
+/** Older schemas may not parse an artifact of another format or compiler, so its snapshot is recompiled instead. */
 function currentCanonicalCatalogue(file: string): CanonicalCatalogue | null {
   return fs.existsSync(file) ? currentCandidate(readSharedJson(file)) : null
 }

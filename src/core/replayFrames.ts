@@ -30,10 +30,8 @@ function changesBetween(before: unknown, after: unknown, path: Path, changes: Re
 }
 
 /**
- * `value` as JSON carries it, holding nothing of `value` itself. Every part that reads the same in `like`, an earlier copy,
- * is that copy's own, and `changesBetween` passes over what the two share. Most of a frame is as the frame before left it, so
- * an object is built only once a part of it differs: a server that has loaded the catalogue has built plain objects from
- * so many first keys that V8 makes any further one built key by key a slow dictionary.
+ * Shares every part that reads the same in `like`, so `changesBetween` skips it, and builds an object only once a part
+ * differs: after the catalogue loads, V8 makes objects built key by key slow dictionaries.
  */
 function jsonCopy(value: unknown, like: unknown): JsonValue | undefined {
   if (typeof value === 'number') return Number.isFinite(value) ? value + 0 : null
@@ -67,7 +65,7 @@ function recordCopy(value: Record<string, unknown>, like: unknown): JsonValue {
   return shared && parts.length === held.length ? before! : Object.fromEntries(parts)
 }
 
-/** A frame as it is sent: a copy that later changes to what it was drawn from leave as it is. */
+/** A copy that later changes to what it was drawn from leave as it is. */
 export type SentFrame<T> = { readonly [sentAs]: T }
 declare const sentAs: unique symbol
 /** `previous` is any frame of the same battle already copied, whose unchanged parts the new one shares. */

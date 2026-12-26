@@ -23,7 +23,7 @@ import { homeRosters, rosterAccess, savedRosterSummaries } from './rosters'
 import { listSealedEvents, openSealedEvent, openSealedEventRoster } from './sealedEvents'
 import { recentMatchups } from './simulation'
 
-/** The reads the offline copy refreshes; a batch may ask for no other. */
+/** A batch of the offline copy may ask for no other read. */
 const functions = {
   abilityReminders,
   collection,
@@ -60,9 +60,8 @@ const reads = z
   .max(SAVED_COPIES_BATCH)
 
 /**
- * Answers a batch of the offline copy's reads in one request, each through its own function, so it checks its input and
- * who is asking exactly as it does alone. Other requests run between them, and one that fails leaves the rest. Not
- * streamed: an answer cut off halfway leaves its later promises waiting forever.
+ * Each read goes through its own function, so it checks its input and who is asking exactly as it does alone; not
+ * streamed, since an answer cut off halfway leaves its later promises waiting forever.
  */
 export const savedCopies = createServerFn({ method: 'GET' })
   .validator(z.object({ reads: z.string().max(SAVED_COPIES_BATCH * (SAVED_COPY_LENGTH + 1) + 2) }))

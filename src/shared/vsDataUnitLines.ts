@@ -5,7 +5,7 @@ import type { VsDataUnit } from './vsData'
 export type Line = RuleSummaryInline[]
 type Run = string | RuleSummaryInline
 
-/** A line of runs, each string plain; adjacent plain runs join, so a line reads the same however it was put together. */
+/** Adjacent plain runs join, so a line reads the same however it was put together. */
 export const line = (...runs: readonly (Run | readonly Run[])[]): Line =>
   runs.flat().reduce<Line>((joined, run) => {
     const next = typeof run === 'string' ? { text: run } : run
@@ -15,19 +15,17 @@ export const line = (...runs: readonly (Run | readonly Run[])[]): Line =>
     else joined.push({ ...next })
     return joined
   }, [])
-/** A keyword or rule name, bold as BSData prints them. */
 export const bold = (text: string): RuleSummaryInline => ({ text, bold: true })
 
 const range = (min: number, max: number) => (min === max ? `${min}` : `${min}–${max}`)
-/** A model's count, or range of counts, beside its name as VS Data writes it: "5–10 × Immortal", "3 × Hunting Wolf". */
+/** As VS Data writes it: "5–10 × Immortal", "3 × Hunting Wolf". */
 export const modelLine = (name: string, min: number, max = min) => `${range(min, max)} × ${name.replace(/[.,;:]+$/, '')}`
-/** Items as one run of a sentence, joined by `comma` and `last`. */
 export const listed = <T>(items: readonly T[], last = 'or', comma = ','): (T | string)[] =>
   items.flatMap((item, at) => [
     ...(at === 0 ? [] : [at < items.length - 1 ? `${comma} ` : comma === ',' ? ` ${last} ` : `${comma} ${last} `]),
     item,
   ])
-/** Numbers in order, each run of at least `shortest` consecutive ones as a range: "5–7", "10". */
+/** "5–7", "10". */
 export function numberRuns(numbers: readonly number[], shortest = 2) {
   const sorted = [...new Set(numbers)].toSorted((left, right) => left - right)
   const runs: string[] = []
@@ -43,16 +41,15 @@ export const counted = (items: readonly (readonly [string, number])[]) =>
   items.map(([name, count]) => (count === 1 ? name : `${count} × ${name}`))
 
 /**
- * Each model line of a unit, its count beside the model's name as VS Data writes it, singular or plural ("5–10 × Immortal",
- * "4–9 × Deathwing Terminators"), since no rule spells every name's plural; then the unit's sizes where its lines do not
- * add up to them, as a Brotherhood Terminator Squad's optional Ancient takes the place of one of its Terminators, or where
- * it takes only some sizes between its smallest and largest, as Boyz take 10 or 20 models.
+ * Names stay as VS Data writes them, since no rule spells every plural, and the sizes follow only
+ * where the lines do not add up to them, as for an optional model in another's place, or where some
+ * sizes between are missing, as Boyz take 10 or 20.
  */
 export function unitComposition(
   unit: Pick<VsDataUnit, 'sizes' | 'defaultModels'> & { models: readonly Pick<VsDataUnit['models'][number], 'name' | 'min' | 'max'>[] },
 ): Line[] {
-  // VS Data gives like models one record each where their wargear differs, as a Command Squad's veterans; a datasheet
-  // counts them on one line.
+  // VS Data gives like models one record each where their wargear differs, as a Command Squad's
+  // veterans; a datasheet counts them on one line.
   const counts = new Map<string, { min: number; max: number }>()
   for (const { name, min, max } of unit.models) {
     const held = counts.get(name)
@@ -67,27 +64,25 @@ export function unitComposition(
   return unit.defaultModels ? [...sized, line('It starts as ', listed(counted(unit.defaultModels), 'and'), '.')] : sized
 }
 
-/**
- * How many models a unit fields, as its composition counts them ("5–10", "10 or 20"): its sizes, else its model lines'
- * fewest and most together.
- */
+/** "5–10", "10 or 20": its sizes, else its model lines' fewest and most together. */
 export function unitSize(unit: Pick<VsDataUnit, 'sizes'> & { models: readonly Pick<VsDataUnit['models'][number], 'min' | 'max'>[] }) {
   const sizes = unit.sizes.length
     ? [...new Set(unit.sizes)].toSorted((left, right) => left - right)
     : [unit.models.reduce((total, model) => total + model.min, 0), unit.models.reduce((total, model) => total + model.max, 0)]
   const [fewest, most] = [sizes[0]!, sizes.at(-1)!]
-  // A unit fielded at 10 or 20 models only says so, or its lines would read as allowing any size between.
+  // A unit fielded at 10 or 20 models only says so, or its lines would read as allowing any size
+  // between.
   const gaps = unit.sizes.length > 0 && new Set(sizes).size !== most - fewest + 1
   return { size: gaps ? listed(sizes.map(String)).join('') : range(fewest, most), fewest, most, gaps }
 }
 
-/** `unitComposition` as plain lines, which is how agents, the reference index and the canonical catalogue print it. */
+/** Agents, the reference index and the canonical catalogue print these. */
 export const compositionLines = (unit: Parameters<typeof unitComposition>[0]) =>
   unitComposition(unit).map((runs) => runs.map((run) => run.text).join(''))
 
 /**
- * What each model carries before any option is taken, each line followed by how many of its models start with each
- * choice where they differ, as one of a Servitor Battleclade's two Gun Servitors starts with a heavy bolter.
+ * Counts how many models start with each choice where they differ, as one of a Servitor
+ * Battleclade's two Gun Servitors starts with a heavy bolter.
  */
 export function unitLoadout(unit: {
   models: readonly Pick<VsDataUnit['models'][number], 'name' | 'wargear'>[]
@@ -129,18 +124,14 @@ type CarriedPool = {
   byWounds?: readonly { limit: number; selectors: readonly string[] }[]
 }
 
-/**
- * What a transport can carry, as lines, its keywords in bold: VS Data's typed capacity, whether the served unit's
- * (`VsDataUnit.transport`) or its `transport-profile` record's, whose loads that some wargear or a model gives name that
- * piece as `nameOf` does.
- */
+/** Takes a served unit's capacity (`VsDataUnit.transport`) or its `transport-profile` record's. */
 export function transportLines(
   transport: {
     loads?: readonly (readonly CarriedPool[])[]
     whenEquipped?: readonly ({ wargear?: string; model?: string } & { pool: CarriedPool })[]
     excluded?: readonly { selectors?: readonly string[]; moreWoundsThan?: number; except?: readonly string[] }[]
     space?: readonly { selectors?: readonly string[]; moreWoundsThan?: number; size: number }[]
-    /** Models by ID, as `nameOf` names them, or by the name a served unit gives them. */
+    /** By ID, as `nameOf` names them, or by the name a served unit gives them. */
     modelSpace?: readonly { models: readonly string[]; size: number }[]
   },
   nameOf: (piece: { wargear?: string; model?: string }) => string | undefined = () => undefined,
@@ -171,7 +162,8 @@ export function transportLines(
     )
   }
   const ways = [...(transport.loads ?? []), ...(transport.whenEquipped ?? []).map(({ pool }) => [pool])]
-  // Places a release still gives such models in `space` are for a reader older than `byWounds`, and would contradict it.
+  // Places a release still gives such models in `space` are for a reader older than `byWounds`, and
+  // would contradict it.
   const byWounds = (keyword: string) =>
     ways.length > 0 && ways.every((load) => load.some((pool) => pool.byWounds?.some((entry) => entry.selectors.includes(keyword))))
   const loads = (transport.loads ?? []).map((load) => line(...listed(load.map(carried), 'and')))
@@ -215,18 +207,17 @@ const optionTakers = (option: VsDataUnit['options'][number]) =>
   option.carrier ? (option.perModels ? `For every ${option.perModels} models, 1 ${option.carrier}` : `Each ${option.carrier}`) : 'The unit'
 
 /**
- * One option a unit's models take, in Praetorium's words: what it allows, then a short list of the limits on its choices,
- * each as the option's statement words it (`vsOptionStatements`) where the served option carries one, else its caps. A
- * limit it shares with other options is pointed to among the unit's `shared` ones, which `sharedLimitLines` words below.
+ * Each limit is worded as the option's statement words it (`vsOptionStatements`) where the served
+ * option carries one, else by its caps.
  */
 export const unitOption = (option: VsDataUnit['options'][number], shared?: readonly string[]): RuleSummaryBlock[] =>
   optionTakenBy(option, undefined, shared)
 
-/** Where an option counts towards limits it shares with the unit's other options, said below them once for the unit. */
+/** Shared limits are said below the options, once for the unit. */
 function sharesSaid(shares: readonly number[] | undefined, shared: readonly string[] | undefined) {
   if (!shares?.length || !shared?.length) return []
   if (shared.length === 1) return [line('Counts towards the shared limit below.')]
-  // Runs of three or more as ranges, since a unit can share a limit on each of a dozen weapons: "shared limits 2–17".
+  // A unit can share a limit on each of a dozen weapons: "shared limits 2–17".
   const several = shares.length > 1 ? 's' : ''
   return [
     line(
@@ -243,14 +234,14 @@ function sharesSaid(shares: readonly number[] | undefined, shared: readonly stri
   ]
 }
 
-/** The limits several of a unit's options share (`VsDataUnit['sharedLimits']`), each once, numbered where there are several. */
+/** Numbered where there are several. */
 export const sharedLimitLines = (shared: readonly string[] = []) =>
   shared.map((limit, at) => `Shared limit${shared.length > 1 ? ` ${at + 1}` : ''}: ${limit}`)
 
 /**
- * The unit's options with each shared limit said again on every option it counts, for a surface that shows one option
- * at a time, as the builder's wargear rows, where a pointer to the unit's list would point to nothing. A release already
- * says them in place on each option (`statedOption`); one compacted before it did gets them after its own limits.
+ * For a surface showing one option at a time, as the builder's wargear rows, where a pointer to the
+ * unit's list would point to nothing; a release compacted before `statedOption` gets them after its
+ * own limits.
  */
 export const optionsWithSharedLimits = (unit: Pick<VsDataUnit, 'options' | 'sharedLimits'>) =>
   unit.options.map(({ shares, ...option }) => {
@@ -258,13 +249,14 @@ export const optionsWithSharedLimits = (unit: Pick<VsDataUnit, 'options' | 'shar
     return missing.length ? { ...option, limits: [...(option.limits ?? []), ...missing] } : option
   })
 
-/** `unitOption` said of `who`, where the option reaches fewer models than its carrier names, as one of them alone. */
+/** Said of `who`, where the option reaches fewer models than its carrier names. */
 export function optionTakenBy(
   option: VsDataUnit['options'][number],
   who = option.taker ?? optionTakers(option),
   shared?: readonly string[],
 ): RuleSummaryBlock[] {
-  // Semicolons keep a choice of several pieces, as "Holy fire and Plasma gun", from reading as separate choices.
+  // Semicolons keep a choice of several pieces, as "Holy fire and Plasma gun", from reading as
+  // separate choices.
   const comma = option.choices.some((choice) => choice.includes(' and ')) ? ';' : ','
   const how =
     option.choose.max > 1
@@ -277,8 +269,8 @@ export function optionTakenBy(
     ...listed(counted(via.replaces), 'and'),
   ])
   const instead = option.replaces?.length ? [' in place of ', ...listed(counted(option.replaces), 'and'), ...routes] : []
-  // A release says each shared limit in full on its options too, for clients older than `sharedLimits`; given the unit's
-  // `shared`, it is said once below the options instead, and the option points to it.
+  // A release says each shared limit in full on its options too, for clients older than
+  // `sharedLimits`, so given `shared` the option points to it instead.
   const repeated = new Set(shared && option.shares?.map((at) => shared[at]))
   const limits =
     (option.limits && [
@@ -298,6 +290,6 @@ export function optionTakenBy(
   ]
 }
 
-/** `unitLoadout` as plain lines, which is how agents, the reference index and the canonical catalogue print it. */
+/** Agents, the reference index and the canonical catalogue print these. */
 export const loadoutLines = (unit: Parameters<typeof unitLoadout>[0]) =>
   unitLoadout(unit).map((runs) => runs.map((run) => run.text).join(''))

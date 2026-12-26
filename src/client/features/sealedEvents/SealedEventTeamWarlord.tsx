@@ -5,10 +5,7 @@ import { useSealedEventRefresh } from './sealedEvent'
 import { Problem } from '../../components/Problem'
 import { SectionHeading } from '../../components/SectionHeading'
 
-/**
- * Whose Warlord leads a fixed pair. Each sealed roster names its own, so either can be played alone, and the pair
- * fields one between them, chosen here before the reveal shows them the other side.
- */
+/** Each sealed roster names its own Warlord, so either can be played alone, and the pair fields one between them. */
 export function TeamWarlordPanel({
   token,
   eventToken,

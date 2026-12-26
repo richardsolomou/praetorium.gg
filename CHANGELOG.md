@@ -1,5 +1,55 @@
 # praetorium
 
+## 0.375.1 (2026-12-26)
+
+### Patch Changes
+
+- 8a3e63f: [assistant] When an assistant sends a roster to check or compare with one field wrong, the refusal now names that field and what it expects, so it can fix the roster in one try.
+
+## 0.375.0 (2026-12-26)
+
+### Minor Changes
+
+- 7046d39: [rosters] New roster opens a page of factions, and choosing one takes you straight to adding units.
+- 7046d39: [rosters] Change a roster's faction, detachments, Force disposition and battle size right where they're shown under its name, with Undo, instead of in a setup dialog.
+
+## 0.374.0 (2026-12-25)
+
+### Minor Changes
+
+- a41ff96: [app] Your home page shows your last four results in their own list, with four games from friends and other players under it.
+
+## 0.373.3 (2026-12-25)
+
+### Patch Changes
+
+- 4911569: [rosters] A list saved with the old Damned Legionnaires opens with the returned Legends unit, its size and its weapons in every army that can't take the Space Marines unit of the same name.
+
+## 0.373.2 (2026-12-25)
+
+### Patch Changes
+
+- 7b6425d: [reference] A unit your faction can only take as an ally opens on its own faction's page, instead of a second copy listed under yours.
+
+## 0.373.1 (2026-12-25)
+
+### Patch Changes
+
+- 42f736e: [simulator] A Stratagem that lets destroyed models fight now shows its line even when the attackers would lose next to nothing.
+
+## 0.373.0 (2026-12-25)
+
+### Minor Changes
+
+- 722b218: [battles] The **⋮** beside **+1 CP** says when each rule gives its CP and what to roll, and an ability that needs a roll at a fixed moment tells you the roll when the battle asks about it.
+- 722b218: [simulator] Stratagems that let destroyed models fight show what they do to the attackers once you turn them on for the defender.
+
+## 0.372.0 (2026-12-25)
+
+### Minor Changes
+
+- 7643e2f: [rosters] Discover now includes undefeated and one-loss lists from one-day tournaments.
+
 ## 0.371.0 (2026-12-25)
 
 ### Minor Changes
@@ -2330,171 +2380,3 @@
 - 222766a: [rosters] A roster's grade now counts what a unit's abilities always add to its charge rolls, such as Sigismund's Heir, in that unit's chance to charge.
 - 680d5f5: [rosters] New Exalted Champion, Sorcerous Champion, Plague Lord, Plague Sorcerer, Champion of Excess, Excruciator, Flawless Champion and Hyperscientist picks build from VS Data, as their Crucible of Champions datasheets now match.
 - 41b66b5: [reference] A Detachment's Enhancements and Upgrades show their VS Data summaries and link the rules those name, and a list's Strategic Reserves check reads each Enhancement from VS Data.
-
-## 0.324.43 (2026-12-12)
-
-### Patch Changes
-
-- fc5317b: [simulator] A once-per-battle ability that lasts one phase, like Lion El'Jonson's The Emperor's Shield, now counts in one phase only in the combined estimate and Optimize, the phase you pick.
-
-## 0.324.42 (2026-12-12)
-
-### Patch Changes
-
-- 1e04d54: [app] On a phone, ruled lists across the app, from the home page and roster library to groups, events, profiles and the reference pages, run to the screen's edges like the header above them.
-
-## 0.324.41 (2026-12-12)
-
-### Patch Changes
-
-- 8bc66e8: [rosters] New Blightlord Terminators offer the plague spewer and close combat weapon only in a unit of 3 models again, as the datasheet says.
-- 0784e79: [rosters] New Hell's Last, Canoptek Tomb Sentinel, Canoptek Tomb Stalker, Librarian on Bike and Librarian with Jump Pack picks build from the catalogue again until their VS Data sheets are checked.
-
-## 0.324.40 (2026-12-12)
-
-### Patch Changes
-
-- 5c8c25a: [reference] A Detachment's rules show VS Data's summary, or the catalogue's words where it prints the rule, and no longer fall back to Game Datacards' card text.
-
-## 0.324.39 (2026-12-12)
-
-### Patch Changes
-
-- 5466d38: [rosters] Units now show the Leadership, Wounds, Move and Objective Control that Mechanicus Locum, Flowing Flesh, Infernal Speed and Travelling Players set, and the longer pulse carbine range the Pulse Accelerator Drone gives.
-- 5466d38: [reference] Warhammer Legends datasheets now show their own abilities, including the Transport rule of each transport that prints one.
-- 5466d38: [reference] The Terrax-pattern Termite and nine Warhammer Legends fortifications now show which models they can carry.
-
-## 0.324.38 (2026-12-12)
-
-### Patch Changes
-
-- 811f882: [rosters] Legends and Crucible datasheets that VS Data now copies exactly, such as Pox Riders, the Commander in Crisis Battlesuit and the Hyperscientist, can be added to lists again.
-
-## 0.324.37 (2026-12-12)
-
-### Patch Changes
-
-- d8faad4: [rosters] Units now show the abilities that Beacon Angelis and Prelude Performer give them.
-
-## 0.324.36 (2026-12-12)
-
-### Patch Changes
-
-- 8479509: [battles] A battle army fielded on MFM 1.6 opens its roster as unit cards with the points it was fielded at, not as plain text.
-
-## 0.324.35 (2026-12-12)
-
-### Patch Changes
-
-- 7730ff3: [rosters] A model with the Eagle’s Eye Enhancement now shows its extra Wound.
-- 35cc8f2: [rosters] Units now show the abilities that Martial Signatum Amplificator, Battalion Commander, Transoracular Dyad Wafers and Cybinfernal Font give them, and Artillery Support, Noospheric Transference and Blood Tithe name the option that gives theirs.
-- b5ff3b5: [simulator] The simulator offers the 3+ invulnerable save of The Emperor’s Shield and the 4+ invulnerable saves of the Onager Dunecrawler’s Emanatus Force Field and the Defence Lines against ranged attacks.
-- 7730ff3: [battles] Battles remind you when the Enhancements Falsehood, Akshur’s Binding Runes, Doomseer’s Amulet, Herald of Triumph, Dêlvewerke Navigator, Mortality Shroud and Vanguard Intellect come into play.
-
-## 0.324.34 (2026-12-12)
-
-### Patch Changes
-
-- 6024c8c: [rosters] Acastus Knights, Imperial and Chaos, are CHARACTERs and can be your Warlord, as the December errata says.
-- fa784aa: [rosters] Damned Legionnaires you add now are the Codex: Space Marines unit of 10, with spectral weapons, a blazing blade for the Sergeant and a Legionnaire banner; lists that already hold the old unit keep it as it was.
-- 37e68e9: [rosters] Commissar Graves and Commissar Yarrick are COMMISSARs, Kaius Konorius is IMPERIUM, and every Heavy Intercessor of a Talonstrike Kill Team can take plasma exterminators, as the December errata says.
-
-## 0.324.33 (2026-12-12)
-
-### Patch Changes
-
-- edac986: [rosters] A Decimator can now trade each butcher cannon for a hellflamer and a decimator claw, and newly added Furies, Giant Chaos Spawn and Spined Chaos Beasts ask which god they swear to and take that god's keyword.
-- c1e821f: [rosters] In Hearthfyre Arsenal, every Leagues of Votann character can now take Graviton Vault and a Brôkhyr Iron-master can take Mantle of Elders, as the December 2026 errata allows.
-- 4261e9b: [rosters] A Succubus can now take Prelude Performer and Carnifexes Enhanced Senses, as the December 2026 errata allows, Atalan Jackals field up to 10 models, and Grot Tanks take their additional weapon as a wargear choice.
-
-## 0.324.32 (2026-12-12)
-
-### Patch Changes
-
-- c3623b9: [rosters] A list holding a datasheet the current rules retire, such as a Tactical Squad, Devastator Squad, Suppressor Squad or Death Company Intercessors, now shows it as no longer available so you can choose another unit.
-- 8b71607: [battles] In a battle from before Praetorium saved each rule's record with it, an alert or combat label for a Detachment rule, Enhancement or a rule another unit brings may now show by its name alone.
-- c3623b9: [rosters] Pox Riders, Wolf Guard Battle Leader in Terminator Armour, Commander in Crisis Battlesuit, XV9 Hazard Battlesuits and Heavy Gun Drones are no longer offered until they can be built exactly, and a list that holds one shows it as no longer available.
-
-## 0.324.31 (2026-12-12)
-
-### Patch Changes
-
-- 69a009c: [app] Roster and battle cards, the home leaderboard and a roster shown as a list now sit in ruled lists like the rest of the app, without rounded boxes around them.
-
-## 0.324.30 (2026-12-12)
-
-### Patch Changes
-
-- 293c320: [reference] A Detachment's page and a printed list link the rules its Stratagems name, such as Lethal Hits, as VS Data records them.
-
-## 0.324.29 (2026-12-12)
-
-### Patch Changes
-
-- e82a928: [assistant] An AI assistant connected to Praetorium is now told that each rule summary it reads is VS Data's, and to credit it by the publications it cites.
-
-## 0.324.28 (2026-12-12)
-
-### Patch Changes
-
-- d71fe15: [simulator] Changing a model count in the simulator's weapon editor keeps each weapon's odds in place while they update, so the rows no longer jump.
-
-## 0.324.27 (2026-12-12)
-
-### Patch Changes
-
-- d4b1892: [rosters] A datasheet now prints a weapon on a line for each kind of model that carries it, where two kinds carry the same number, instead of showing only one of them.
-
-## 0.324.26 (2026-12-12)
-
-### Patch Changes
-
-- a0144eb: [battles] When part of an attached unit is marked standing again and another part is destroyed, what is left keeps the in-battle pick the unit showed instead of going back to an older one.
-  [battles] A pick made for part of an attached unit in one battle no longer shows on that unit in a later battle of the same list.
-
-## 0.324.25 (2026-12-12)
-
-### Patch Changes
-
-- caa4340: [rosters] A unit whose models swap a shared weapon for one that can't be matched yet no longer shows the weapon they gave up for each of them.
-
-## 0.324.24 (2026-12-12)
-
-### Patch Changes
-
-- 6ad59e6: [rosters] A Kinhost Commander, Living Ancestor or Steeljack Elder imported with the Autoch-pattern bolter as its ranged weapon now builds from the current datasheet, and that bolter shows in the combat simulator.
-
-## 0.324.23 (2026-12-12)
-
-### Patch Changes
-
-- b5525f7: [battles] Once an attached unit's Bodyguard is destroyed, each Leader left standing keeps its own Order and other in-battle picks instead of sharing them with the other Leader.
-
-## 0.324.22 (2026-12-12)
-
-### Patch Changes
-
-- d08ac01: [rosters] A Kinhost Commander, Living Ancestor or Steeljack Elder imported with the Autoch-pattern bolter as its pistol now builds from the current datasheet, and that pistol shows in the combat simulator.
-
-## 0.324.21 (2026-12-12)
-
-### Patch Changes
-
-- 0fd6f96: [rosters] A unit whose wargear choice can't be matched yet now shows every weapon it carries on its datasheet, including the ones that choice gives.
-
-## 0.324.20 (2026-12-12)
-
-### Patch Changes
-
-- 86d59cd: [rosters] A Leader can no longer join a unit the current rules have no datasheet for, such as a Tactical Squad, a Devastator Squad or Death Company Intercessors: a list that attaches one now shows an attachment error, and the Leader's datasheet no longer names it.
-
-## 0.324.19 (2026-12-12)
-
-### Patch Changes
-
-- ce762cc: [battles] Battles remind you when Devastating Charge, Flying Horror, Horrifying Visage and Terminatus Assault make enemy units take Battle-shock tests.
-- ce762cc: [rosters] The Exalted Champion and Sorcerous Champion's ranged Combi-bolter shows its printed BS2+ S4 AP0 line.
-- ce762cc: [rosters] A Death Rider Commissar can join Death Riders beside Lord Marshal Dreir or Lord Solar Leontus.
-- ce762cc: [rosters] Troupe units in Ghosts of the Webway and Serpent's Brood armies always get the Battleline keyword from Travelling Players.
-- ce762cc: [simulator] The simulator offers Vanguard Assault's +1 Attack for Vanguard Veterans with Jump Packs that charged.
-- ce762cc: [rosters] A Kinhost Commander, Living Ancestor or Steeljack Elder saved with the Autoch-pattern bolter as its pistol asks you to pick that pistol again.

@@ -4,7 +4,7 @@ import { sameMissionId } from '../../../../core/legacyIds'
 import { asSentence } from '../../../text'
 import type { MissionDetails } from '../MissionCards'
 import { useArmyRules } from '../sideRules'
-import { WarlordToggle } from './ArmySetup'
+import { WarlordToggles } from './ArmySetup'
 import { SetupSidePanel, useDispositionNames } from './chrome'
 import { PickPrimary, SecondariesChoice } from './Prep'
 import { SideDispositionChoice } from './SideDispositionChoice'
@@ -13,9 +13,8 @@ import { RULES_FAILED } from './setupItems'
 import type { BattleSetup } from './useBattleSetup'
 
 /**
- * The missions both sides play: each side's primary with the Force Disposition it comes from, how it draws its
- * secondaries, whose Warlord leads allies, and the pack's twist. On a pack that gives primaries by Detachment, as Combat
- * Patrol, each side picks its own, and none deals secondaries.
+ * On a pack that gives primaries by Detachment, as Combat Patrol, each side picks its own primary and none
+ * deals secondaries.
  */
 export function Missions({ setup, onRead }: { setup: BattleSetup; onRead: (details: MissionDetails) => void }) {
   const { view, table, standing, patrol, pack, twists, references } = setup
@@ -25,7 +24,6 @@ export function Missions({ setup, onRead }: { setup: BattleSetup; onRead: (detai
   const rules = useArmyRules(table.flatMap((side) => side.armies.map((army) => army.roster)))
     .map((result) => result.data)
     .find((data) => data)
-  /** What a primary asks for, from the pack in play or wherever else it is printed. */
   const cardFor = (missionId: string) =>
     patrol
       ? patrol.primaries.find((card) => sameMissionId(card.key, missionId))
@@ -105,15 +103,11 @@ export function Missions({ setup, onRead }: { setup: BattleSetup; onRead: (detai
   )
 }
 
-function Warlords({ side, busy, send }: Pick<Parameters<typeof WarlordToggle>[0], 'side' | 'busy' | 'send'>) {
+function Warlords({ side, busy, send }: Parameters<typeof WarlordToggles>[0]) {
   return (
     <div className="flex flex-wrap items-center gap-2">
       <span className="text-sm font-medium text-dim">Warlord</span>
-      {side.armies
-        .filter((army) => side.warlordChoices.includes(army.playerId))
-        .map((army) => (
-          <WarlordToggle key={army.playerId} side={side} army={army} busy={busy} send={send} />
-        ))}
+      <WarlordToggles side={side} busy={busy} send={send} />
     </div>
   )
 }

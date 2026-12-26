@@ -16,11 +16,10 @@ type RosterColumns = {
   borrowedDetachmentId?: string | null
   baseRosterId?: string | null
   copiedFromRosterId?: string | null
-  /** Sent by code that starts a choice on its printed default; without it the product database keeps each unit on its cheapest. */
+  /** Without it the product database keeps each unit on its cheapest choices rather than its printed defaults. */
   printedDefaults?: true
 }
 
-/** Encodes a roster's columns for storage; `rosterFromRow` reads them back. */
 export function rosterRow<R extends RosterColumns>(roster: R) {
   return {
     ...roster,
@@ -39,8 +38,8 @@ export function rosterRow<R extends RosterColumns>(roster: R) {
 
 export function rosterFromRow(row: NonNullable<Awaited<ReturnType<ProductOperator['roster']>>>, includePrep = false) {
   const prep = includePrep && row.prep ? savedPrepSchema.parse(JSON.parse(row.prep)) : null
-  // Every stored roster holds current IDs (`scripts/rewriteRosterIds.ts`, and each save through `sentRosterIds`), so it
-  // reads as stored; only history and ingress read through the ID maps.
+  // Every stored roster holds current IDs (`scripts/rewriteRosterIds.ts`, and each save through `sentRosterIds`), so
+  // only history and ingress read through the ID maps.
   return {
     id: row.id,
     name: row.name,
@@ -73,8 +72,8 @@ export function rosterFromRow(row: NonNullable<Awaited<ReturnType<ProductOperato
 }
 
 /**
- * The saved roster as somebody other than its owner reads it: without unit notes, and with neither its variant base
- * nor the list it was copied from, either of which can be a list the reader may not open.
+ * Without unit notes, and with neither its variant base nor the list it was copied from, either of which can be a list
+ * the reader may not open.
  */
 export function readerRosterFromRow(row: NonNullable<Awaited<ReturnType<ProductOperator['roster']>>>) {
   const roster = { ...rosterFromRow(row), baseRosterId: null, copiedFromRosterId: null }

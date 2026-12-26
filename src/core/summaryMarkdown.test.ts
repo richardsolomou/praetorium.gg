@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { spannedParagraph, summaryBlocks, summaryText, unitAbilitySlug } from './summaryMarkdown'
+import { spannedParagraph, summaryBlocks, unitAbilitySlug } from './summaryMarkdown'
 
 it('splits paragraphs at a blank line and joins the lines within one', () => {
   expect(summaryBlocks('Roll a D6.\nAdd 1.\n\nOn a 4+, gain 1 CP.')).toEqual([
@@ -40,10 +40,6 @@ it('reads anything outside the grammar as plain text', () => {
 
 it('keeps a block mixing list and plain lines a paragraph', () => {
   expect(summaryBlocks('- One\nTwo')).toEqual([{ paragraph: [{ text: '- One Two' }] }])
-})
-
-it('says the same words without the markup', () => {
-  expect(summaryText('**Bold** and [a link](vsdata:core-rule/x).\n\n- one')).toBe('Bold and a link.\n\none')
 })
 
 it('cuts a spanned summary at its spans, leaving out one that overlaps the one before', () => {

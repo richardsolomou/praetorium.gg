@@ -37,8 +37,8 @@ function useAccountControls() {
 
   const signOut = () => {
     void (async () => {
-      // Storage that cannot be read must not keep a player signed in. What it holds is unknown, so it is left where it is,
-      // under this account, rather than cleared.
+      // Storage that cannot be read must not keep a player signed in, so what it holds is left under this account rather than
+      // cleared.
       const unsynced = await hasLocalChanges().catch((error: unknown) => {
         posthog.captureException(error, { operation: 'sign_out_read_local_work' })
         return null

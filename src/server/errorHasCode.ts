@@ -1,4 +1,4 @@
-/** Whether the error, or any error in its `cause` chain, carries this `code`, as Node and libsql errors do. */
+/** Whether the error, or any error in its `cause` chain, carries this `code`, as Node and Postgres errors do. */
 export function errorHasCode(error: unknown, code: string): boolean {
   const seen = new Set<unknown>()
   for (

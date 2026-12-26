@@ -1,62 +1,56 @@
-import { beforeEach, expect, it, vi } from 'vitest'
-import type { ComponentProps } from 'react'
+// @vitest-environment happy-dom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, createElement, type ComponentProps, type ReactNode } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { CombatMatchup } from './CombatMatchup'
 import type { MatchupSettings, SimulatorState } from '../../../contracts/simulatorState'
 import { CombatSimulatorMatchup } from './CombatSimulator'
 import type { Combatant } from './useCombatant'
 
-const hooks = vi.hoisted(() => ({ cursor: 0, side: 0, slots: [] as unknown[], combatants: [] as Combatant[], initial: vi.fn() }))
-const rememberMatchup = vi.hoisted(() => vi.fn())
-vi.mock('./matchupHistory', () => ({ useMatchupHistory: () => ({ remember: rememberMatchup }) }))
+type Matchup = ComponentProps<typeof CombatMatchup>
+const mocks = vi.hoisted(() => ({
+  side: 0,
+  combatants: [] as Combatant[],
+  initial: vi.fn(),
+  remember: vi.fn(),
+  matchup: undefined as unknown as Matchup,
+}))
+vi.mock('./matchupHistory', () => ({ useMatchupHistory: () => ({ remember: mocks.remember }) }))
 vi.mock('../onboarding/onboarding', async (original) => ({
   ...(await original<typeof import('../onboarding/onboarding')>()),
   advanceOnboarding: vi.fn(),
 }))
-vi.mock('react', async (original) => ({
-  ...(await original<typeof import('react')>()),
-  useState: (initial: unknown) => {
-    const index = hooks.cursor++
-    if (!(index in hooks.slots)) hooks.slots[index] = typeof initial === 'function' ? initial() : initial
-    return [
-      hooks.slots[index],
-      (update: unknown) => {
-        hooks.slots[index] = typeof update === 'function' ? update(hooks.slots[index]) : update
-      },
-    ]
-  },
-  useRef: (initial: unknown) => {
-    const index = hooks.cursor++
-    return (hooks.slots[index] ??= { current: initial })
-  },
-  useCallback: (callback: unknown) => callback,
-  useMemo: (compute: () => unknown) => compute(),
-  // Layout effects finish before any event handler can run, so the double runs them at once.
-  useLayoutEffect: (effect: () => void) => effect(),
-  useEffect: () => {},
-}))
-vi.mock('@tanstack/react-query', async (original) => ({
-  ...(await original<typeof import('@tanstack/react-query')>()),
-  useQueryClient: () => null,
-}))
+// The page asks for its first side and then its second at every render.
 vi.mock('./useCombatant', () => ({
   useCombatant: (_roster: unknown, initial: unknown) => {
-    hooks.initial(initial)
-    return hooks.combatants[hooks.side++ % 2]
+    mocks.initial(initial)
+    return mocks.combatants[mocks.side++ % 2]
   },
 }))
+// Only the matchup's props and the swap button are read here.
+vi.mock('./CombatMatchup', () => ({
+  CombatMatchup: (props: Matchup) => {
+    mocks.matchup = props
+    return props.attackerControl
+  },
+}))
+vi.mock('./CombatantCard', () => ({ CombatantCard: ({ headingAction }: { headingAction?: ReactNode }) => headingAction }))
 
-function render(initial?: SimulatorState, source: 'standalone' | 'roster' | 'battle' = 'standalone') {
-  hooks.cursor = 0
-  hooks.side = 0
-  const element = CombatSimulatorMatchup({ initial, source })
-  return element.props as ComponentProps<typeof CombatMatchup>
+;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+let root: Root
+let container: HTMLElement
+const client = new QueryClient()
+
+function render(initial?: SimulatorState) {
+  act(() => root.render(createElement(QueryClientProvider, { client }, createElement(CombatSimulatorMatchup, { initial }))))
+  return mocks.matchup
 }
-function swap(props: ComponentProps<typeof CombatMatchup>) {
-  const card = props.attackerControl as { props: { headingAction: { props: { children: { props: { onClick: () => void } } } } } }
-  card.props.headingAction.props.children.props.onClick()
-  render()
-  return render()
+function swap() {
+  act(() => container.querySelector<HTMLButtonElement>('[aria-label="Swap attacker and defender"]')!.click())
+  return mocks.matchup
 }
+const report = (matchup: Matchup, value: MatchupSettings) => act(() => matchup.onSettingsChange!(value))
 const settings: MatchupSettings = {
   adjustments: { all: { hitModifier: 1 } },
   preferences: {},
@@ -65,10 +59,10 @@ const settings: MatchupSettings = {
 }
 
 beforeEach(() => {
-  hooks.slots = []
-  hooks.initial.mockReset()
-  rememberMatchup.mockClear()
-  hooks.combatants = ['first', 'second'].map(
+  mocks.side = 0
+  mocks.initial.mockReset()
+  mocks.remember.mockClear()
+  mocks.combatants = ['first', 'second'].map(
     (identity) =>
       ({
         identity,
@@ -85,17 +79,24 @@ beforeEach(() => {
         setWeaponPreferences: vi.fn(),
       }) as unknown as Combatant,
   )
+  container = document.createElement('div')
+  document.body.append(container)
+  root = createRoot(container)
+})
+afterEach(() => {
+  act(() => root.unmount())
+  container.remove()
 })
 
 it('does not remember a standalone setup whose selected unit is still loading', () => {
-  hooks.combatants[0]!.ready = false
+  mocks.combatants[0]!.ready = false
   render().onCompleted!()
-  expect(rememberMatchup).not.toHaveBeenCalled()
+  expect(mocks.remember).not.toHaveBeenCalled()
 })
 
 it('remembers a completed standalone pairing with its shareable choices', () => {
   render().onCompleted!()
-  expect(rememberMatchup).toHaveBeenCalledWith({
+  expect(mocks.remember).toHaveBeenCalledWith({
     shared: expect.any(String),
     attacker: 'first + first leader',
     defender: 'second + second leader',
@@ -103,10 +104,7 @@ it('remembers a completed standalone pairing with its shareable choices', () => 
 })
 
 it('keeps each side’s weapon choices through swapping twice', () => {
-  const first = render()
-  const second = swap(first)
-  const restored = swap(second)
-  expect([first.preferences, second.preferences, restored.preferences]).toEqual([
+  expect([render(), swap(), swap()].map(({ preferences }) => preferences)).toEqual([
     { first: 'first' },
     { second: 'second' },
     { first: 'first' },
@@ -115,75 +113,58 @@ it('keeps each side’s weapon choices through swapping twice', () => {
 
 it('ignores settings reported by a previously active side', () => {
   const first = render()
-  const second = swap(first)
-  second.onSettingsChange!(settings)
-  first.onSettingsChange!({ ...settings, adjustments: {} })
-  expect(render().initialSettings?.adjustments).toEqual(settings.adjustments)
+  report(swap(), settings)
+  report(first, { ...settings, adjustments: {} })
+  expect(mocks.matchup.initialSettings?.adjustments).toEqual(settings.adjustments)
 })
 
 it('does not write weapon choices again while reporting matchup settings', () => {
-  render().onSettingsChange!(settings)
-  expect(hooks.combatants[0]!.setWeaponPreferences).not.toHaveBeenCalled()
+  report(render(), settings)
+  expect(mocks.combatants[0]!.setWeaponPreferences).not.toHaveBeenCalled()
 })
 
 it('restores legacy version-one matchup preferences onto its attacking side', () => {
   const side = { catalogueId: 'book', pick: { entryId: 'unit' }, rules: {} }
   render({ v: 1, swapped: true, sides: [side, side], matchup: { ...settings, preferences: { mode: 'chosen' } } })
-  expect(hooks.initial.mock.calls.map(([initial]) => initial?.preferences)).toEqual([undefined, { mode: 'chosen' }])
+  expect(mocks.initial.mock.calls.slice(0, 2).map(([initial]) => initial?.preferences)).toEqual([undefined, { mode: 'chosen' }])
 })
 
-it('keeps explicit shared-side preferences ahead of legacy matchup preferences', () => {
-  const side = { catalogueId: 'book', pick: { entryId: 'unit' }, rules: {}, preferences: { mode: 'side' } }
-  render({ v: 1, swapped: false, sides: [side, null], matchup: { ...settings, preferences: { mode: 'legacy' } } })
-  expect(hooks.initial.mock.calls[0]?.[0]?.preferences).toEqual({ mode: 'side' })
-})
-
-it('treats explicitly empty shared-side choices as authoritative over legacy matchup choices', () => {
-  const side = { catalogueId: 'book', pick: { entryId: 'unit' }, rules: {}, preferences: {} }
-  render({ v: 1, swapped: false, sides: [side, null], matchup: { ...settings, preferences: { mode: 'legacy' } } })
-  expect(hooks.initial.mock.calls[0]?.[0]?.preferences).toEqual({})
-})
+it.each<Record<string, string>>([{ mode: 'side' }, {}])(
+  'keeps explicit shared-side choices %j ahead of legacy matchup preferences',
+  (preferences) => {
+    const side = { catalogueId: 'book', pick: { entryId: 'unit' }, rules: {}, preferences }
+    render({ v: 1, swapped: false, sides: [side, null], matchup: { ...settings, preferences: { mode: 'legacy' } } })
+    expect(mocks.initial.mock.calls[0]?.[0]?.preferences).toEqual(preferences)
+  },
+)
 
 it('keeps callbacks assigned to their owning side when identical unit identities swap', () => {
-  hooks.combatants.forEach((combatant) => {
+  mocks.combatants.forEach((combatant) => {
     combatant.identity = 'cat:0:same-unit'
   })
   const first = render()
-  const second = swap(first)
-  second.onSettingsChange!(settings)
-  first.onSettingsChange!({ ...settings, adjustments: {} })
-  first.onPreferencesChange({ mode: 'old-side' })
+  report(swap(), settings)
+  report(first, { ...settings, adjustments: {} })
+  act(() => first.onPreferencesChange({ mode: 'old-side' }))
   expect({
-    current: render().preferences,
-    adjustments: render().initialSettings?.adjustments,
-    firstWrites: (hooks.combatants[0]!.setWeaponPreferences as ReturnType<typeof vi.fn>).mock.calls,
-    secondWrites: (hooks.combatants[1]!.setWeaponPreferences as ReturnType<typeof vi.fn>).mock.calls,
+    current: mocks.matchup.preferences,
+    adjustments: mocks.matchup.initialSettings?.adjustments,
+    firstWrites: (mocks.combatants[0]!.setWeaponPreferences as ReturnType<typeof vi.fn>).mock.calls,
+    secondWrites: (mocks.combatants[1]!.setWeaponPreferences as ReturnType<typeof vi.fn>).mock.calls,
   }).toEqual({ current: { second: 'second' }, adjustments: settings.adjustments, firstWrites: [[{ mode: 'old-side' }]], secondWrites: [] })
 })
 
-it('carries manual modifiers to a new target', () => {
-  render().onSettingsChange!(settings)
-  hooks.combatants[1]!.identity = 'third'
-  expect(render().initialSettings?.adjustments).toEqual(settings.adjustments)
+it('keeps manual modifiers and the attacker’s excluded weapons, but no allocation, when only the target changes', () => {
+  const excluded = { ranged: ['bolter'], melee: [] }
+  report(render(), { ...settings, excluded, allocation: ['Sergeant'] })
+  mocks.combatants[1]!.identity = 'third'
+  expect(render().initialSettings).toMatchObject({ adjustments: settings.adjustments, excluded, allocation: [] })
 })
 
-it('keeps the attacker’s excluded weapons when only the target changes', () => {
-  render().onSettingsChange!({ ...settings, excluded: { ranged: ['bolter'], melee: [] }, allocation: ['Sergeant'] })
-  hooks.combatants[1]!.identity = 'third'
-  const { excluded, allocation } = render().initialSettings!
-  expect({ excluded, allocation }).toEqual({ excluded: { ranged: ['bolter'], melee: [] }, allocation: [] })
-})
-
-it('starts a swapped matchup without the previous modifiers', () => {
-  const first = render()
-  first.onSettingsChange!(settings)
-  expect(swap(first).initialSettings?.adjustments).toEqual({})
-})
-
-it('restores the first direction’s modifiers when swapped back', () => {
-  const first = render()
-  first.onSettingsChange!(settings)
-  const swapped = swap(first)
-  swapped.onSettingsChange!({ ...settings, adjustments: {} })
-  expect(swap(swapped).initialSettings?.adjustments).toEqual(settings.adjustments)
+it('starts a swapped matchup without the previous modifiers, and restores them when swapped back', () => {
+  report(render(), settings)
+  const swapped = swap()
+  expect(swapped.initialSettings?.adjustments).toEqual({})
+  report(swapped, { ...settings, adjustments: {} })
+  expect(swap().initialSettings?.adjustments).toEqual(settings.adjustments)
 })

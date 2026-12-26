@@ -7,7 +7,6 @@ import { useSealedEventRefresh } from './sealedEvent'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { IconAction } from './SealedEventEntrants'
 
-/** Takes a player out of every later Swiss round: the viewer withdrawing, or an organizer dropping a no-show. */
 export function DropEntrant({
   token,
   eventToken,

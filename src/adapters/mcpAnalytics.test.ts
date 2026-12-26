@@ -82,16 +82,12 @@ it('drops the list events nothing reads', () => {
   expect([privateMcpEvent(toolsList, tools), privateMcpEvent(resourcesList, tools)]).toEqual([null, null])
 })
 
-it('reports a failure no tool declared as internal rather than the error class', () => {
+it('reports a failure no tool declared as internal, without its error class or message', () => {
   const failure = event('$mcp_tool_call')
   Object.assign(failure.properties, { $mcp_is_error: true, $mcp_error_type: 'TypeError', $mcp_error_message: 'x is undefined' })
-  expect(privateMcpEvent(failure, tools)?.properties.$mcp_error_type).toBe('internal')
-})
-
-it('drops the message of a failure no tool declared', () => {
-  const failure = event('$mcp_tool_call')
-  Object.assign(failure.properties, { $mcp_is_error: true, $mcp_error_message: 'x is undefined' })
-  expect(privateMcpEvent(failure, tools)?.properties).not.toHaveProperty('$mcp_error_message')
+  const properties = privateMcpEvent(failure, tools)?.properties
+  expect(properties?.$mcp_error_type).toBe('internal')
+  expect(properties).not.toHaveProperty('$mcp_error_message')
 })
 
 it('keeps the declared failure text without addresses or secrets, bounded', () => {

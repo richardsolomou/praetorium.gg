@@ -4,7 +4,6 @@ import { primaryUnapplied, PrimaryTwistNote, type Twist, TwistInfo } from '../Mi
 import type { PrimaryReplacement } from '../../../../contracts/missions'
 import { CHOOSABLE, CHOSEN, SelectRandom, SetupNote } from './chrome'
 
-/** Offer only twists printed by the pack, including “No twist”; each option’s rule text is available before selection. */
 export function TwistChoice({
   twists,
   chosenId,
@@ -17,7 +16,6 @@ export function TwistChoice({
 }: {
   twists: readonly Twist[]
   chosenId: string | null
-  /** The primary both sides play under a twist that gives them one. */
   primaryId: string | null
   /** Whether the battle applies its twist's primaries, which one set up before Praetorium did keeps off. */
   twistPrimaries: boolean
@@ -46,8 +44,8 @@ export function TwistChoice({
           No twist
         </Button>
         {twists.map((twist) => (
-          // The mark that reads it is its own control beside the one that picks it,
-          // so a press to find out what a twist does is never a press that takes it.
+          // Its own control beside the one that picks, so a press to read a twist is never a press that
+          // takes it.
           <div key={twist.id} className="relative">
             <Button
               variant="outline"
@@ -64,11 +62,8 @@ export function TwistChoice({
           </div>
         ))}
       </div>
-      {/*
-       * Said plainly, and said again on the twist it is about: what a twist changes is
-       * the table's to play, and a twist that rewrites the primaries is one this app
-       * will go on contradicting for the whole battle if nobody is told.
-       */}
+      {/* The app goes on contradicting a twist that rewrites the primaries for the whole battle, so the
+          table is told on the twist itself. */}
       <SetupNote className="mt-3">
         A twist is played at the table. Praetorium records which one is in play and shows what it says. Apart from a twist that gives the
         players another primary, it doesn’t change the missions, cards or caps it tracks.

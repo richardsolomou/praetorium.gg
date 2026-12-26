@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { catalogueChanges } from '../../core/catalogueChanges'
 import type { CatalogueHistoryEntry } from '../../core/catalogueHistory'
-import { user } from '../../db/authSchema'
 import { freshDatabase } from '../../db/testDatabase'
 import { AccountRepository } from '../accountRepository'
+import { seedAccounts } from '../service.fixtures'
 import { clearRosterUpdates, savedRosterChangedIds } from './rosters'
 
 const state = vi.hoisted(() => ({
@@ -58,17 +58,7 @@ describe.skipIf(!process.env.DATABASE_URL)('the data update notice', () => {
   beforeAll(async () => {
     fresh = await freshDatabase()
     state.accounts = new AccountRepository(fresh.database)
-    const now = new Date()
-    await fresh.database.insert(user).values(
-      ['player', 'other'].map((id) => ({
-        id,
-        name: id,
-        email: `${id}@example.com`,
-        emailVerified: true,
-        createdAt: now,
-        updatedAt: now,
-      })),
-    )
+    await seedAccounts(fresh.database, { player: 'player', other: 'other' })
   })
   afterAll(() => fresh?.close())
 

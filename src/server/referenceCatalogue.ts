@@ -29,7 +29,6 @@ export function referenceDatasheetBySlug(sources: ReferenceSources, data: { cata
     return page && withArmyRuleKeywords(page, armyKeywords(army))
   }
   const loaded = sources.catalogue()
-  // No tree prints the page: it is read from VS Data alone, as the compiled reference reads it.
   return loaded ? vsReferenceDatasheet(loaded, data.catalogueId, data.slug, sources.rules()) : null
 }
 
@@ -52,7 +51,7 @@ export function referenceRuleSection(sources: ReferenceSources, data: { document
 export async function referenceFactionDatasheets(catalogue: LoadedCatalogue, data: { catalogueId: string; query: string }) {
   const options = { factionCards: true, nonMatchedPlay: true }
   await completeStepsCooperatively(stepThrough(unitSummaries(catalogue, data.catalogueId, options)))
-  // Found by the keywords and weapons its page prints, its VS Data unit's, as global search finds it, and listed by its keywords.
+  // Found by its VS Data unit's keywords and weapons, as global search finds it.
   const read = new Map<string, DatasheetSearchFields | null>()
   const fieldsOf = (entryId: string) =>
     remember(read, entryId, () => {

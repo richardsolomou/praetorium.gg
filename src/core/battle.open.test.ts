@@ -4,42 +4,43 @@ import { battleDigest } from './battleDigest'
 import { rebasesOver } from './battleRebase'
 import { battleReport } from './battleReport'
 import { battleView } from './battleView'
-import { ALICE, BOB, CAROL, NAMES, PLAYERS, builtRoster, factionOnly, log, text, turns } from './battle.fixtures'
+import {
+  ALICE,
+  BOB,
+  builtRoster,
+  CAROL,
+  configureBattle,
+  factionOnly,
+  fold,
+  log,
+  NAMES,
+  PLAYERS,
+  setPrep,
+  text,
+  turns,
+} from './battle.fixtures'
 
 type Entry = [string, Command]
 
-const configure = (settings: Partial<Extract<Command, { kind: 'configure-battle' }>> = {}): Command => ({
-  kind: 'configure-battle',
-  limit: null,
-  missionPackId: 'pack',
-  terrainLayoutId: null,
-  twistId: null,
-  places: [1, 1],
-  sizeFromSides: true,
-  clockLimitMinutes: null,
-  ...settings,
-})
+const configure = (settings: Partial<Extract<Command, { kind: 'configure-battle' }>> = {}) =>
+  configureBattle({ limit: null, missionPackId: 'pack', places: [1, 1], sizeFromSides: true, ...settings })
 const begin = (missions: 'dealt' | 'later' = 'later'): Command => ({ kind: 'begin-battle', firstPlayerId: ALICE, missions })
 const army = (name: string, playerId?: string): Command => ({
-  ...(builtRoster(name, ['Intercessors']) as Extract<Command, { kind: 'attach-roster' }>),
+  ...builtRoster(name, ['Intercessors']),
   painted: true,
   ...(playerId ? { playerId } : {}),
 })
 const deck = ['a', 'b', 'c', 'd'].map((key) => ({ key, name: key, awards: [] }))
-const cards = (playerId: string, prep: Partial<Extract<Command, { kind: 'set-prep' }>> = {}): Command => ({
-  kind: 'set-prep',
-  playerId,
-  stratagems: [{ key: 'reroll', name: 'Reroll', cp: 1, limit: 'phase' }],
-  secondaries: [],
-  secondaryDeck: deck,
-  primary: { key: 'hold', name: 'Hold', awards: [] },
-  secondaryMode: 'tactical',
-  ...prep,
-})
-const prepOf = (command: Command) => {
-  const { kind: _kind, ...prep } = command as Extract<Command, { kind: 'set-prep' }>
-  return prep
-}
+const cards = (playerId: string, prep: Partial<Extract<Command, { kind: 'set-prep' }>> = {}) =>
+  setPrep({
+    playerId,
+    stratagems: [{ key: 'reroll', name: 'Reroll', cp: 1, limit: 'phase' }],
+    secondaryDeck: deck,
+    primary: { key: 'hold', name: 'Hold', awards: [] },
+    secondaryMode: 'tactical',
+    ...prep,
+  })
+const prepOf = ({ kind: _kind, ...prep }: ReturnType<typeof cards>) => prep
 const score = (category: 'primary' | 'secondary', delta: number): Command => ({ kind: 'score', category, delta })
 
 /** Every phase of the battle: five rounds of both turns. */
@@ -58,12 +59,11 @@ const prepared: Entry[] = [
   [BOB, cards(BOB)],
 ]
 const deal = (other: Partial<Extract<Command, { kind: 'set-prep' }>> = {}): Command => {
-  return { ...(cards(ALICE) as Extract<Command, { kind: 'set-prep' }>), deals: { ...prepOf(cards(BOB, other)), playerId: BOB } }
+  return { ...cards(ALICE), deals: { ...prepOf(cards(BOB, other)), playerId: BOB } }
 }
 /** The press that deals the missions of a battle scored by hand. */
 const dealing: Entry[] = [[ALICE, deal()]]
 
-const fold = (...entries: Entry[]) => reduceBattle(PLAYERS, log(...entries))
 /** Folds the entries, checking that the battle accepted each one as it came. */
 function played(entries: readonly Entry[], players = PLAYERS, sides?: number[], automated: string[] = []): BattleState {
   for (const [at, [by, command]] of entries.entries()) {
@@ -240,7 +240,7 @@ describe('changing over from hand scoring to dealt missions', () => {
     expect([
       code(state, deal({ primary: null })),
       code(state, deal(short)),
-      code(state, { ...(cards(ALICE) as Extract<Command, { kind: 'set-prep' }>), deals: { ...prepOf(cards(ALICE)), playerId: ALICE } }),
+      code(state, { ...cards(ALICE), deals: { ...prepOf(cards(ALICE)), playerId: ALICE } }),
       code(played([...open, armies[0]!]), deal()),
       code(played([[ALICE, configure({ missionPackId: null })], [ALICE, begin()], ...armies]), deal()),
       code(played([[ALICE, configure()], ...armies]), deal()),

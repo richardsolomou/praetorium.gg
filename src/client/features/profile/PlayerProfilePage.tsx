@@ -47,7 +47,7 @@ import { nameColour } from '../../playerName'
 const battleSearch = ({ tab: _tab, order: _order, ...search }: BattlesTab): BattleListSearch => search
 const rosterSearch = ({ tab: _tab, ...search }: RostersTab): PlayerRosterSearch => search
 
-/** The record's narrowing as the battle list asks for it, so following it from the record to the list keeps it. */
+/** Keeps the record's narrowing when following it to the battle list. */
 const recordBattles = (filter: PlayerProfileFilter): BattleListSearch => {
   const one = (value: string | number | undefined) => (value === undefined ? undefined : facetText({ in: [String(value)], out: [] }))
   return Object.fromEntries(
@@ -86,7 +86,7 @@ export function PlayerProfilePage({ userId, search }: { userId: string; search: 
   // A tab nothing would fill is not offered, and an address naming one falls back
   // to the record rather than an empty panel insisting the tab exists.
   const lists = published?.rosters ?? []
-  // Many players only build lists. With no battle to count, their lists lead and the record is not offered.
+  // With no battle to count, a player's lists lead and the record is not offered.
   const battled = Boolean(data?.facets.factions.length)
   const rosterTab = lists.length ? [{ value: 'rosters' as const, label: 'Rosters', count: lists.length }] : []
   const tabs = [

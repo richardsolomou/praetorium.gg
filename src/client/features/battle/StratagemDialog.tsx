@@ -11,10 +11,6 @@ import type { SendCommand } from './useCommand'
 import { PhaseReminders } from './PhaseReminders'
 import { ArmyChoiceUses } from './ArmyChoiceUses'
 
-/**
- * A side's command points beside the phase button on a phone, opening what it can spend them on now. Spending CP is the
- * most common press after ending a phase, and the panel lists stratagems a screen and a half down, past both missions.
- */
 export function StratagemDialog({
   view,
   sides,
@@ -27,7 +23,6 @@ export function StratagemDialog({
 }: {
   view: BattleView
   sides: readonly Side[]
-  /** The side it opens on; a phone running both sides switches inside the dialog. */
   side: Side
   coreKeys: (side: Side) => ReadonlySet<string>
   pending: boolean
@@ -73,7 +68,6 @@ export function StratagemDialog({
             onRecordMissed={onRecordMissed && ((key) => onRecordMissed(side, key))}
           />
           <PhaseReminders view={view} side={side} />
-          {/* The army-wide picks too, as the side panel lists them under its reminders, so a phone records them here. */}
           {side.armies.map((army) => (
             <ArmyChoiceUses
               key={army.playerId}

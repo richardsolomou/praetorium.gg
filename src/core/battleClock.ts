@@ -11,38 +11,32 @@ import {
   stepOnto,
 } from './battle'
 
-/**
- * The time on a side's clock in one phase of one battle round.
- *
- * That is its own turn's time, plus any time a switch handed it the clock in the other side's turn.
- */
+/** A side's own time, plus any a switch gave it in the other side's turn. */
 type ClockSpan = { side: number; round: number; phase: Phase; ms: number }
 
 export type BattleClock = {
-  /** Settled time, in the order each side, round and phase was first entered. */
+  /** In the order each side, round and phase was first entered. */
   spans: ClockSpan[]
-  /** Where time is accruing since the latest command, or null while paused or outside play. */
+  /** Null while paused or outside play. */
   running: (Omit<ClockSpan, 'ms'> & { since: number }) | null
   paused: boolean
-  /** The side the clock belongs to now, paused or not, or null outside play. */
+  /** Set even while paused; null outside play. */
   holder: number | null
-  /** The time each side has for the whole battle, or null when the table set no limit. */
+  /** Null when the table set no limit. */
   limitMs: number | null
 }
 
-/** Whose turn and phase the battle is in, whether or not the timer is paused. */
 function position(state: BattleState): Omit<ClockSpan, 'ms'> | null {
   if (state.status !== 'playing' || state.completionPending) return null
   const side = state.players.find((player) => player.id === state.activePlayerId)?.side
   return side === undefined ? null : { side, round: state.round, phase: state.phase }
 }
 
-/** What a phase advance closed: the phase's time so far and, where the turn ended with it, the turn's. */
 export type AdvanceTime = { phase: number; turn: number | null }
 
 export type AdvanceTimes = ReadonlyMap<number, AdvanceTime>
 
-/** What a walk of a log's first `through` entries found: read-only, and small beside the battle it walked. */
+/** What a walk of a log's first `through` entries found, never changed afterwards. */
 export type ClockWalk = { readonly through: number; readonly clock: BattleClock; readonly advances: AdvanceTimes }
 
 const spanKey = ({ side, round, phase }: Omit<ClockSpan, 'ms'>) => `${side}:${round}:${phase}`
@@ -54,26 +48,19 @@ type Seats = [
   automatedPlayerIds?: readonly PlayerId[],
 ]
 
-/** Reads a battle along the walk of its clock, whose fold it shares. The state each is handed is that live fold. */
+/** Reads the battle along the clock's walk; each state is the live fold. */
 type WalkReader = {
-  /** The fold starts from an empty battle: as the walk begins, and again at each undo. */
+  /** Called as the walk begins, and again at each undo, which refolds from an empty battle. */
   begin: (state: BattleState, advances: AdvanceTimes) => void
-  /** The fold took one more standing command. */
   step: (step: BattleStep) => void
-  /** The walk passed a logged command, an undo included, and the fold stands as the log up to it does. */
+  /** The fold stands as the log up to `entry`, an undo included, leaves it. */
   passed: (entry: LoggedCommand, state: BattleState, clock: () => BattleClock) => void
 }
 
 /**
- * How long each side spent in each phase, as the table lived it.
- *
- * The fold skips undone commands, so it would hand a turn that was rewound into to
- * the side whose turn it was rewound from. This walks every logged command instead,
- * undone ones included, and gives each gap between commands to wherever the battle
- * stood during it. Returning to a phase adds to its time rather than restarting it.
- * Each undo refolds the log so far, which bounds the work by undos times log length. `from`, the walk of this same log's
- * first entries, spares the undos among them: one fold stands the battle where that walk left it. A walk is never changed.
- * A `reader` reads the battle at every logged command, so its walk goes from the log's start.
+ * Walks every logged command, undone ones included, and gives each gap to wherever the battle stood, since a fold would hand a rewound
+ * turn's time to the wrong side; `from` spares the undos among an earlier walk's entries, but a `reader` needs the walk from the log's
+ * start.
  */
 export function walkClock([playerIds, log, playerSides, automatedPlayerIds = []]: Seats, from?: ClockWalk, reader?: WalkReader): ClockWalk {
   if (from?.through === log.length) return from
@@ -131,7 +118,6 @@ export function walkClock([playerIds, log, playerSides, automatedPlayerIds = []]
 
 export const battleClock = (...seats: Seats): BattleClock => walkClock(seats).clock
 
-/** What each phase advance closed, by its sequence number, for the report to say beside it. */
 export const advanceTimes = (...seats: Seats): AdvanceTimes => walkClock(seats).advances
 
 export type ClockMatch = Partial<Omit<ClockSpan, 'ms'>>
@@ -141,20 +127,19 @@ const matches = (span: Omit<ClockSpan, 'ms'>, match: ClockMatch) =>
   (match.round === undefined || span.round === match.round) &&
   (match.phase === undefined || span.phase === match.phase)
 
-/** Whether the time matching every given field is still accruing. */
 export const runsIn = (clock: BattleClock, match: ClockMatch): boolean => clock.running !== null && matches(clock.running, match)
 
 const settledMs = (spans: Iterable<ClockSpan>, match: ClockMatch) =>
   [...spans].reduce((total, span) => total + (matches(span, match) ? span.ms : 0), 0)
 
-/** The time matching every given field, counting the running stretch up to `now` when there is one. */
+/** Counts the running stretch up to `now`. */
 export function clockMs(clock: BattleClock, now: number | null, match: ClockMatch): number {
   return (
     settledMs(clock.spans, match) + (clock.running && now !== null && runsIn(clock, match) ? Math.max(0, now - clock.running.since) : 0)
   )
 }
 
-/** The time a side has left on its clock at `now`, which goes below zero once it runs out, or null without a limit. */
+/** Goes below zero once it runs out, and null without a limit. */
 export function remainingMs(clock: BattleClock, now: number | null, side: number): number | null {
   return clock.limitMs ? clock.limitMs - clockMs(clock, now, { side }) : null
 }
@@ -162,17 +147,13 @@ export function remainingMs(clock: BattleClock, now: number | null, side: number
 /** The share of its time a side plans to have used by the end of each round: early turns move and shoot with more models. */
 const PACE = [0.24, 0.48, 0.67, 0.86]
 
-/**
- * How far a side is past the time planned for the rounds up to its latest one, or zero while it keeps up. Null without a
- * limit, before its first turn, and in the last round, whose plan is to end on zero, as the time left already says.
- */
+/** Null without a limit, before its first turn, and in the last round, where the time left already says it. */
 export function behindPaceMs(clock: BattleClock, now: number | null, side: number): number | null {
   const round = latestTurnRound(clock, side)
   if (!clock.limitMs || round === null || round >= BATTLE_ROUNDS) return null
   return Math.max(0, clockMs(clock, now, { side }) - PACE[round - 1]! * clock.limitMs)
 }
 
-/** The latest battle round in which a side has played, or null before its first turn. */
 export function latestTurnRound(clock: BattleClock, side: number): number | null {
   const rounds = [...clock.spans, ...(clock.running ? [clock.running] : [])].filter((span) => span.side === side).map((span) => span.round)
   return rounds.length ? Math.max(...rounds) : null

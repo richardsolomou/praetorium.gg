@@ -20,56 +20,55 @@ it('shows words the app writes to every reader', () => {
   expect(renderToStaticMarkup(createElement(RuleText, { text: 'Score 2 VP.', authored: true }))).toContain('Score 2 VP.')
 })
 
-it('keeps the words the catalogue underlined without printing the tag', () => {
-  expect(ruleMarkdown('- <ins>Or:</ins> With -2 to that **battle-shock roll**.')).toBe('- Or: With -2 to that **battle-shock roll**.')
-})
-
-it('reads lines the source opens with a square as bullets', () => {
-  expect(ruleMarkdown('Within range:\n\n■ Take the test on 3D6.\n▫ Add 1 to Strength.')).toBe(
-    'Within range:\n\n- Take the test on 3D6.\n- Add 1 to Strength.',
-  )
-})
-
-it('reads squares written along one line as bullets', () => {
-  expect(ruleMarkdown('Replace it with one of the following:  ◦ 1 heavy bolter ◦ 1 meltagun')).toBe(
-    'Replace it with one of the following:\n- 1 heavy bolter\n- 1 meltagun',
-  )
-})
-
-it('reads a square written straight after a sentence as a bullet', () => {
-  expect(ruleMarkdown('选择以下一个选项：◦ 1 火箭发射器')).toBe('选择以下一个选项：\n- 1 火箭发射器')
-})
-
-it('keeps an indented square under the bullet above it', () => {
-  expect(ruleMarkdown('▪ All of the following apply:\n  ▪ That unit is within a terrain area.')).toBe(
-    '- All of the following apply:\n  - That unit is within a terrain area.',
-  )
-})
-
-it('ends a list of squares at the first line that is not one', () => {
-  expect(ruleMarkdown('■ **0-1 Way Seeker**\n**Every model is equipped with:** shuriken pistol.')).toBe(
-    '- **0-1 Way Seeker**\n\n**Every model is equipped with:** shuriken pistol.',
-  )
-})
-
-it('reads a square the source opens a quote or bold run with as a bullet', () => {
-  expect(ruleMarkdown('Change to:\n‘• That unit is battle-shocked.\n**■ Profile –** Change M to 12".')).toBe(
-    'Change to:\n- ‘That unit is battle-shocked.\n- **Profile –** Change M to 12".',
-  )
-})
-
-it('leaves a square with nothing after it alone', () => {
-  expect(ruleMarkdown('▪\u00a0')).toBe('▪\u00a0')
-})
-
-it('marks a bracketed weapon ability so the page can link it', () => {
-  expect(ruleMarkdown('Ranged weapons have [LETHAL HITS].')).toBe('Ranged weapons have **[LETHAL HITS]**.')
-})
-
-it('marks a bracketed weapon ability with a target restriction', () => {
-  expect(ruleMarkdown('Attacks have [SUSTAINED HITS 1: non-MONSTER/VEHICLE].')).toBe(
-    'Attacks have **[SUSTAINED HITS 1: non-MONSTER/VEHICLE]**.',
-  )
+it.each([
+  {
+    reads: 'words the catalogue underlined without printing the tag',
+    source: '- <ins>Or:</ins> With -2 to that **battle-shock roll**.',
+    markdown: '- Or: With -2 to that **battle-shock roll**.',
+  },
+  {
+    reads: 'lines the source opens with a square as bullets',
+    source: 'Within range:\n\n■ Take the test on 3D6.\n▫ Add 1 to Strength.',
+    markdown: 'Within range:\n\n- Take the test on 3D6.\n- Add 1 to Strength.',
+  },
+  {
+    reads: 'squares written along one line as bullets',
+    source: 'Replace it with one of the following:  ◦ 1 heavy bolter ◦ 1 meltagun',
+    markdown: 'Replace it with one of the following:\n- 1 heavy bolter\n- 1 meltagun',
+  },
+  {
+    reads: 'a square written straight after a sentence as a bullet',
+    source: '选择以下一个选项：◦ 1 火箭发射器',
+    markdown: '选择以下一个选项：\n- 1 火箭发射器',
+  },
+  {
+    reads: 'an indented square under the bullet above it',
+    source: '▪ All of the following apply:\n  ▪ That unit is within a terrain area.',
+    markdown: '- All of the following apply:\n  - That unit is within a terrain area.',
+  },
+  {
+    reads: 'a list of squares as ending at the first line that is not one',
+    source: '■ **0-1 Way Seeker**\n**Every model is equipped with:** shuriken pistol.',
+    markdown: '- **0-1 Way Seeker**\n\n**Every model is equipped with:** shuriken pistol.',
+  },
+  {
+    reads: 'a square the source opens a quote or bold run with as a bullet',
+    source: 'Change to:\n‘• That unit is battle-shocked.\n**■ Profile –** Change M to 12".',
+    markdown: 'Change to:\n- ‘That unit is battle-shocked.\n- **Profile –** Change M to 12".',
+  },
+  { reads: 'a square with nothing after it as it is', source: '▪\u00a0', markdown: '▪\u00a0' },
+  {
+    reads: 'a bracketed weapon ability as marked, so the page can link it',
+    source: 'Ranged weapons have [LETHAL HITS].',
+    markdown: 'Ranged weapons have **[LETHAL HITS]**.',
+  },
+  {
+    reads: 'a bracketed weapon ability with a target restriction as marked',
+    source: 'Attacks have [SUSTAINED HITS 1: non-MONSTER/VEHICLE].',
+    markdown: 'Attacks have **[SUSTAINED HITS 1: non-MONSTER/VEHICLE]**.',
+  },
+])('reads $reads', ({ source, markdown }) => {
+  expect(ruleMarkdown(source)).toBe(markdown)
 })
 
 it('keeps a table whole and reads the words around it as markdown', () => {

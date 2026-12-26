@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { PageLoading } from '../client/components/PageState'
 import { WinningListRoster } from '../client/features/rosters/WinningListRoster'
-import { pageHead, previewImage, winningListPreview } from '../client/linkPreview'
+import { pageHead, sharedPage, winningListPreview } from '../client/linkPreview'
 import { factionIndexQuery, winningListQuery } from '../client/queries'
 
 export const Route = createFileRoute('/rosters/winning/$listId')({
@@ -15,8 +15,8 @@ export const Route = createFileRoute('/rosters/winning/$listId')({
     const listed = index?.factions.find((entry) => entry.id === found.list.catalogueId)
     const { loadWinningListFaction, seedWinningListPrice } = await import('../client/features/rosters/winningListRouteData')
     seedWinningListPrice(context.queryClient, found)
-    // A navigation draws the page without holding it for a whole faction; only a page the server sends waits for it, to hold
-    // the list's units. It also names a list on a book the index leaves out, as only an older rules version has it.
+    // Only a page the server sends waits for the faction, to hold the list's units and name a book only an older rules
+    // version has.
     const faction = import.meta.env.SSR ? await loadWinningListFaction(context.queryClient, found) : null
     return { preview: winningListPreview(found.list, listed ?? faction) }
   },
@@ -25,12 +25,7 @@ export const Route = createFileRoute('/rosters/winning/$listId')({
     const preview = loaderData?.preview
     if (!preview) return { meta: [{ name: 'robots', content: 'noindex' }] }
     const path = `/rosters/winning/${params.listId}`
-    return pageHead(match.context.origin, {
-      title: preview.title,
-      description: preview.description,
-      path,
-      image: previewImage(path, preview.title),
-    })
+    return pageHead(match.context.origin, sharedPage(preview, path))
   },
   component: () => <WinningListRoster id={Route.useParams().listId} />,
 })

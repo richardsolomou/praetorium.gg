@@ -5,9 +5,7 @@ import { vsDataMissionPackSchema } from '../src/shared/vsData'
 import { freezeLegacyIds } from './lib/legacyIdFiles'
 
 /**
- * Adds to `catalogue/legacy-ids/` every Game Datacards Stratagem, mission and rules-document rule ID an unpacked VS Data
- * catalogue release aliases, against the VS Data ID it names. The maps are append-only: an ID they already hold never
- * moves.
+ * Adds the Game Datacards IDs an unpacked VS Data release aliases to `catalogue/legacy-ids/`; an ID already held never moves.
  *
  *   pnpm exec tsx scripts/freezeLegacyIds.ts <unpacked release>
  */
@@ -31,7 +29,6 @@ const packs = manifest.categories
     category.records.map((record) => vsDataMissionPackSchema.parse(z.object({ data: z.unknown() }).parse(read(record.path)).data)),
   )
 
-/** A Game Datacards ID as a battle log stores it, from VS Data's dotted alias for it. */
 const stored = (alias: string, prefix: RegExp) => (prefix.test(alias) ? alias.replace(prefix, '').replaceAll('.', '-') : null)
 const STRATAGEM = /^gdc\.(?:core\.)?stratagem\./
 const MISSION = /^gdc\.mission\.(?:primary|secondary|deployment|layout|twist)\./

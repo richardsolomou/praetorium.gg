@@ -1,22 +1,19 @@
 import { Label } from '@/components/ui/label'
 import { battleSizeOptionLabel, GAME_SIZES, isKotcLimit } from '../../../../core/battle'
 import { Choice } from '../../../components/Choice'
-import { SearchableSelect, type SearchableGroup } from '../../../components/SearchableSelect'
+import { SearchableSelect, type SearchableGroup, ungrouped } from '../../../components/SearchableSelect'
 import { patrolPlayable } from './patrol'
 import type { BattleSetup } from './useBattleSetup'
 
-/** Every matched-play size, named and priced, for the one control that asks for it; King of the Colosseum is a duel. */
-const sizeOptions = (teamBattle: boolean): SearchableGroup[] => [
-  {
-    label: '',
-    items: GAME_SIZES.filter((size) => !teamBattle || !isKotcLimit(size.limit)).map((size) => ({
+/** King of the Colosseum is a duel, so a team battle isn't offered it. */
+const sizeOptions = (teamBattle: boolean): SearchableGroup[] =>
+  ungrouped(
+    GAME_SIZES.filter((size) => !teamBattle || !isKotcLimit(size.limit)).map((size) => ({
       label: battleSizeOptionLabel(size),
       value: String(size.limit),
     })),
-  },
-]
+  )
 
-/** The one control that asks for a battle size, for the table's and for a faction-only army's where the table sets none. */
 export function BattleSizeSelect({
   id,
   limit,
@@ -51,14 +48,12 @@ export function BattleSizeSelect({
   )
 }
 
-/** What plays no mission pack: the table enters its own VP and CP. */
 const NO_PACK = 'none'
 
-/** The mission pack the battle plays, or none, which leaves the table to score by hand. */
 export function PackChoice({ setup, onChosen }: { setup: BattleSetup; onChosen: () => void }) {
   const { view, references } = setup
-  // A pack whose sides pick their primaries by Detachment, as Combat Patrol, is a duel's alone; one already chosen stays
-  // listed so the table can see it and choose another.
+  // A Detachment pack, as Combat Patrol, is a duel's alone; one already chosen stays listed so the table
+  // can see it and choose another.
   const packs = [
     ...(references?.packs ?? []),
     ...(references?.detachmentPacks ?? []).filter((pack) => patrolPlayable(view.settings) || pack.id === view.settings.missionPackId),
@@ -97,10 +92,8 @@ export function PackChoice({ setup, onChosen }: { setup: BattleSetup; onChosen: 
   )
 }
 
-/** Stands for the size the armies set themselves. */
 const FROM_ARMIES = 'armies'
 
-/** The battle size: the one the armies set, or one the table names, which every list then has to fit. */
 export function SizeChoice({ setup, onChosen }: { setup: BattleSetup; onChosen: () => void }) {
   const { settings } = setup.view
   const inPlay = !setup.settingUp

@@ -38,7 +38,6 @@ export const reminderTimingSchema = z
   ])
   .and(z.object({ firstRoundOnly: z.boolean().optional() }))
 export type ReminderTiming = z.infer<typeof reminderTimingSchema>
-/** The timings a text suggests for a reminder, and whether it acts when its unit is destroyed. */
 export type ReminderSuggestion = { timings: ReminderTiming[]; whileDestroyed?: true }
 
 export const rosterReminderSchema = z.object({
@@ -49,15 +48,14 @@ export const rosterReminderSchema = z.object({
   whileDestroyed: z.boolean().optional(),
   timings: z.array(reminderTimingSchema).min(1).max(REMINDER_TIMINGS_MAX),
   /**
-   * The VS Data ability record a fielded alert's rule is, frozen as the battle fields it (`fieldedReminders`), whose
-   * summary it reads, never its words. Optional: an alert fielded before records were frozen has none and reads as its
-   * words, unit and name find it, and an older reader drops it and reads the words.
+   * The VS Data ability record whose summary a fielded alert reads (`fieldedReminders`); absent on alerts fielded before it, and dropped
+   * by an older reader, both of which read the words.
    */
   vsDataId: z.string().min(1).max(240).optional(),
 })
 export type RosterReminder = z.infer<typeof rosterReminderSchema>
 
-/** A player's alert for an ability, wherever they field a unit with it; a battle freezes it per unit through `fieldedReminders`. */
+/** Follows the ability wherever the player fields it; a battle freezes it per unit through `fieldedReminders`. */
 export const abilityReminderSchema = rosterReminderSchema.omit({ unit: true, vsDataId: true })
 export type AbilityReminder = z.infer<typeof abilityReminderSchema>
 
@@ -79,10 +77,7 @@ export function armyReminder(ability: ReminderSubject): boolean {
   return ability.kind === 'faction' || ability.kind === 'detachment'
 }
 
-/**
- * An ability's identity across units and rosters. Core and faction rules go by name: each datasheet links them under
- * its own id.
- */
+/** Core and faction rules go by name, since each datasheet links them under its own id. */
 export function reminderKey(ability: ReminderSubject): string {
   const abilityKey =
     ability.kind === 'faction' || ability.kind === 'core' ? routeSlug(ability.name) : (ability.id ?? routeSlug(ability.name))
@@ -91,12 +86,11 @@ export function reminderKey(ability: ReminderSubject): string {
 
 const reminderKind = (key: string) => key.slice(0, key.indexOf(':'))
 
-/** Whether an alert names an army rule, which alerts once for the whole army rather than for each unit. */
 export const armyReminderKey = (key: string) => armyReminder({ kind: reminderKind(key), name: '' })
 
 /**
- * The alert keys of the abilities a unit's datasheet shows, by the unit's key: every ability's keys in a row, its own
- * first, and how many each ability has. An answer without the counts, as an earlier release's, has one key an ability.
+ * A unit's key, every ability's alert keys in a row, its own first, and how many each has; an answer without the counts, as an earlier
+ * release's, has one key an ability.
  */
 export type ShownAbilities = readonly [unit: number, keys: readonly string[], counts?: readonly number[]]
 
@@ -113,12 +107,8 @@ type ChosenOption = {
 type FixedEnhancement = { id: string; mergedIds?: readonly string[] }
 
 /**
- * The alerts a battle fields from a player's settings: one per unit holding each unit ability, one per army rule the
- * roster fields. `shown` lists, by unit key, the abilities each unit's datasheet shows (`ShownAbilities`). An army rule that gains CP only
- * through the Warlord, by alert key in `warlordRules`, alerts as the Warlord's unit, by its key there, so it stops once
- * the Warlord is destroyed. A Detachment rule's alert freezes the VS Data record `detachmentRecords` names for its key,
- * the key it was saved under, so no saved alert or dismissal changes key; any other alert freezes the record
- * `unitRecords` names for the ability its unit holds, an army rule's the first holder's.
+ * One alert per unit holding each unit ability, and one per army rule fielded; one in `warlordRules` alerts as the Warlord's unit, so it
+ * stops once that is destroyed. A frozen record never changes an alert's saved key, or dismissals would be lost.
  */
 export function fieldedReminders(
   settings: readonly AbilityReminder[],
@@ -132,8 +122,7 @@ export function fieldedReminders(
   unitRecords: ReadonlyMap<number, ReadonlyMap<string, string>> = new Map(),
 ): RosterReminder[] {
   const sheets = new Map(shown.map((sheet) => [sheet[0], keysByAbility(sheet)]))
-  // A unit holds one alert for each ability, the first saved of the keys it answers to, so an alert set again since the
-  // ability's ID changed fires alone. Each held alert is filed with the key the ability answered by.
+  // The first saved of the keys an ability answers to, so an alert set again since the ability's ID changed fires alone.
   const units = roster.units.map((unit) => {
     const held = new Map<string, string>()
     for (const keys of [...(sheets.get(unit.key) ?? []), ...chosenReminderAbilities(unit.choices, unit.fixedEnhancements)]) {
@@ -177,27 +166,25 @@ export function fieldedReminders(
 
 export const ABILITY_REMINDERS_FULL = `You can keep up to ${ABILITY_REMINDERS_MAX} ability alerts. Remove one first.`
 
-/** Whether a player may set this alert: changing one they hold never counts against the limit. */
+/** Changing an alert the player holds never counts against the limit. */
 export const abilityReminderFits = (settings: readonly { key: string }[], key: string) =>
   settings.length < ABILITY_REMINDERS_MAX || settings.some((setting) => setting.key === key)
 
 /**
- * A core ability's alert key without the value its name prints, as `core:feel-no-pain` for "Feel No Pain 5+": VS Data's
- * typed values can rename a datasheet's core ability, as Deadly Demise D3 that reads D6, and an alert set under the value
- * it showed before still means that rule.
+ * Without the value its name prints, as `core:feel-no-pain`, since VS Data's typed values can rename a core ability and an alert saved
+ * under the old value still means that rule.
  */
 const coreRuleKey = (key: string) => key.replace(/(?:-(?:\d*d\d+|\d+))+$/, '')
 const sameCoreRule = (saved: string, shown: string) =>
   reminderKind(saved) === 'core' && reminderKind(shown) === 'core' && coreRuleKey(saved) === coreRuleKey(shown)
 
-/** The alert a player saved for an ability's key: the one set for it, else one set for the same core rule under another value. */
+/** The one set for the key, else one for the same core rule under another value. */
 export const savedAbilityReminder = <Setting extends { key: string }>(settings: readonly Setting[], key: string) =>
   settings.find((setting) => setting.key === key) ?? settings.find((setting) => sameCoreRule(setting.key, key))
 
 /**
- * The alert a player saved for an ability shown on a sheet: its own (`savedAbilityReminder`), else one saved on a copy the
- * sheet merged into it, as a Captain's second Relic Shield, or on a granted chip it dropped as a repeat of it, as the core
- * chip of Condemnatory Psalms beside Seraphim's own copy, each of which keeps its key and still fires for the unit.
+ * Its own (`savedAbilityReminder`), else one saved on a copy the sheet merged into it or a granted chip it dropped as a repeat, each of
+ * which keeps its key and still fires.
  */
 export const subjectReminder = <Setting extends { key: string }>(settings: readonly Setting[], subject: ReminderSubject) =>
   savedAbilityReminder(settings, reminderKey(subject)) ??
@@ -205,13 +192,13 @@ export const subjectReminder = <Setting extends { key: string }>(settings: reado
     .map((key) => savedAbilityReminder(settings, key))
     .find((saved) => saved !== undefined)
 
-/** A player's alerts with one set for its ability, in the order the account lists them. */
+/** In the order the account lists them. */
 export const withAbilityReminder = (settings: readonly AbilityReminder[], reminder: AbilityReminder) =>
   [...settings.filter((setting) => setting.key !== reminder.key), reminder].toSorted((left, right) => left.key.localeCompare(right.key))
 
 /**
- * The enhancement and upgrade alerts a unit's chosen options carry, and those of the Enhancements its Detachment gives it,
- * keyed as its loadout offers them, and by the IDs an alert saved before VS Data names each by (`mergedIds`).
+ * Those of the chosen options and of the Enhancements its Detachment gives, keyed as its loadout offers them, and by the IDs an alert
+ * saved before VS Data names each by (`mergedIds`).
  */
 export const chosenReminderAbilities = (choices: readonly ChosenOption[], fixed: readonly FixedEnhancement[] = []): string[][] => [
   ...choices.flatMap(({ kind, chosen, options }) =>
@@ -220,7 +207,7 @@ export const chosenReminderAbilities = (choices: readonly ChosenOption[], fixed:
   ...fixed.map(({ id, mergedIds = [] }) => [id, ...mergedIds].map((each) => `enhancement:${each}`)),
 ]
 
-/** An alert set while a detachment upgrade printed as "X (Upgrade)" was still listed among a datasheet's wargear, keyed as it is listed now. */
+/** Rekeys an alert set while a detachment upgrade printed as "X (Upgrade)" was still listed among a datasheet's wargear. */
 export function currentAbilityReminder(reminder: AbilityReminder): AbilityReminder {
   if (!reminder.key.startsWith('wargear:') || !UPGRADE_MARK.test(reminder.ability)) return reminder
   return { ...reminder, key: `upgrade:${reminder.key.slice('wargear:'.length)}`, ability: reminder.ability.replace(UPGRADE_MARK, '') }
@@ -234,9 +221,7 @@ export function legacyAbilityKey(reminder: Pick<RosterReminder, 'key' | 'ability
     : reminder.key.slice(0, reminder.key.lastIndexOf(':'))
 }
 
-/**
- * Account settings from alerts rosters kept per unit: one per ability, timed as the most recently saved roster timed it.
- */
+/** From the alerts rosters once kept per unit: one per ability, timed as the most recently saved roster timed it. */
 export function abilityRemindersFromRosters(
   rosters: readonly { updatedAt: number; reminders: readonly RosterReminder[] }[],
 ): AbilityReminder[] {
@@ -263,7 +248,6 @@ export function detachmentRuleSubject(
   }
 }
 
-/** Drops alerts for detachment rules the roster does not field. */
 export function remindersForDetachments<Reminder extends { key: string }>(
   reminders: readonly Reminder[],
   detachmentIds: readonly string[],
@@ -289,11 +273,11 @@ const turnAt = (value: string | undefined): TurnScope => {
   return 'either'
 }
 
-/** Whose turn or phase a timing names, captured for `turnAt`. */
+/** Captured for `turnAt`. */
 const WHOSE = String.raw`(your opponent[’']s|the opponent[’']s|each player[’']s|either player[’']s|your|any|the)?`
 const PHASE = '(command|movement|shooting|charge|fight)'
 
-/** Suggest action timings while excluding duration and expiry clauses such as "until the start". */
+/** Leaves out duration and expiry clauses such as "until the start". */
 export function suggestReminderTimings(description: string): ReminderTiming[] {
   const text = description.replaceAll(/\s+/gu, ' ')
   const candidates: Candidate[] = []
@@ -340,11 +324,7 @@ export function suggestReminderTimings(description: string): ReminderTiming[] {
       timing: { moment: match[1]?.toLocaleLowerCase() === 'end' ? 'phase-end' : 'phase-start', phase: 'any', turn: 'either' },
     })
   }
-  for (const match of text.matchAll(broadPhasePattern)) {
-    const phase = phaseAt(match[2] ?? '')
-    if (phase) candidates.push({ index: match.index, timing: { moment: 'phase-start', phase, turn: turnAt(match[1]) } })
-  }
-  for (const match of text.matchAll(additionalPhasePattern)) {
+  for (const match of [...text.matchAll(broadPhasePattern), ...text.matchAll(additionalPhasePattern)]) {
     const phase = phaseAt(match[2] ?? '')
     if (phase) candidates.push({ index: match.index, timing: { moment: 'phase-start', phase, turn: turnAt(match[1]) } })
   }
@@ -365,7 +345,7 @@ export function remindersDueAt(reminders: readonly RosterReminder[], moments: re
   return reminders.filter((reminder) => reminder.timings.some((timing) => moments.some((moment) => reminderDue(timing, moment, round))))
 }
 
-/** Reminders that read the same, one per ability and wording, with the units that hold it, such as `Ophydian Destroyers ×2`. */
+/** One per ability and wording, with the units that hold it, such as `Ophydian Destroyers ×2`. */
 export function groupedReminders<Reminder extends RosterReminder>(reminders: readonly Reminder[]) {
   const groups = groupBy(reminders, (reminder) => JSON.stringify([reminder.ability, reminder.description]))
   return [...groups.values()].map((members) => {
@@ -384,7 +364,7 @@ export function reminderTimingCountsByUnit(reminders: readonly RosterReminder[])
   return counts
 }
 
-/** The round boundary a phase opens or closes: the first side's command phase or the other side's end phase. */
+/** The round opens in the first side's command phase and closes in the other side's end phase. */
 export function roundReminderMoment(phase: Phase, activeSide: number, firstSide: number): ReminderTiming | null {
   if (phase === 'command' && activeSide === firstSide) return { moment: 'round-start', phase: null, turn: 'either' }
   if (phase === 'end' && activeSide !== firstSide) return { moment: 'round-end', phase: null, turn: 'either' }
@@ -411,7 +391,6 @@ function reminderTimingLabelWithoutRestriction(timing: ReminderTiming): string {
   return `${timing.moment === 'phase-start' ? 'Start' : 'End'} of ${owner} ${phaseName(timing.phase)} phase`
 }
 
-/** "Shooting" for `shooting`. */
 export const phaseName = capitalised
 
 export const TURN_LABELS: Record<TurnScope, string> = {
@@ -420,14 +399,11 @@ export const TURN_LABELS: Record<TurnScope, string> = {
   either: 'Either turn',
 }
 
-/**
- * When a stratagem can be used, as "Shooting, Fight phase · Your turn · Once per battle", or by each phase's own turn
- * as "Shooting phase, opponent’s turn or Fight phase, either turn · Once per phase".
- */
-/** The phases a Stratagem is used in, each with its own turn, such as "Shooting phase, opponent’s turn or Fight phase, either turn". */
+/** As "Shooting phase, opponent’s turn or Fight phase, either turn". */
 export const stratagemWindowsLabel = (windows: readonly StratagemWindow[]) =>
   windows.map(({ phase, turn }) => `${phaseName(phase)} phase, ${TURN_LABELS[turn].toLocaleLowerCase()}`).join(' or ')
 
+/** As "Shooting, Fight phase · Your turn · Once per battle". */
 export const stratagemTiming = (stratagem: Pick<Stratagem, 'phases' | 'turn' | 'limit' | 'windows'>) => [
   ...(stratagem.windows
     ? [stratagemWindowsLabel(stratagem.windows)]

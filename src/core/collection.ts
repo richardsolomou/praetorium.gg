@@ -1,20 +1,20 @@
 import { withEntry } from './collections'
 import type { NonMatchedPlayKind } from './name'
 
-/** A player's own count of a datasheet's physical models: everything in a collection has at least one, and a typo cannot store an absurd number. */
+/** A sanity cap: a typo cannot store an absurd number. */
 export const MAX_COLLECTION_MODELS = 10_000
 
 export const MAX_COLLECTION_DATASHEETS = 5_000
 
-/** How many other datasheets one entry's models can count as, enough for every variant of a magnetised hull. */
+/** Enough for every variant of a magnetised hull. */
 export const MAX_COUNTS_AS = 32
 
-/** Owned models, how many of them are built and painted, and how many more the player wants; zero models means not owned. */
+/** Zero models means not owned. */
 type CollectionCounts = { models: number; built: number; painted: number; wanted: number }
 
 export type CollectionProgress = { built: number; painted: number }
 
-/** Counts with the other datasheets the owned models also count as, which a row without links leaves out. */
+/** A row without links leaves `countsAs` out. */
 export type CollectionEntry = CollectionCounts & { countsAs?: string[] }
 
 export type CollectionImportRow = { entryId: string } & CollectionEntry
@@ -25,7 +25,7 @@ export function boundedProgress(models: number, progress: CollectionProgress): C
   return { built, painted: Math.min(progress.painted, built) }
 }
 
-/** Owned datasheets and every datasheet their models also count as; the player declares those links, Praetorium never infers them. */
+/** The player declares counts-as links; Praetorium never infers them. */
 export function usableDatasheets(owned: Iterable<string>, countsAs: Readonly<Record<string, readonly string[]>>) {
   const usable = new Set<string>()
   for (const entryId of owned) {
@@ -35,18 +35,16 @@ export function usableDatasheets(owned: Iterable<string>, countsAs: Readonly<Rec
   return usable
 }
 
-/** A datasheet's links without itself or repeats, in a stable order so equal choices compare equal. */
+/** A stable order, so equal choices compare equal. */
 export function countsAsList(entryId: string, countsAs: readonly string[]) {
   return [...new Set(countsAs)].filter((id) => id !== entryId).toSorted()
 }
 
-/** The saved built and painted counts after one datasheet's change; nothing built keeps no entry. */
 export const withProgress = (
   saved: Readonly<Record<string, CollectionProgress>>,
   { entryId, built, painted }: { entryId: string } & CollectionProgress,
 ) => withEntry(saved, entryId, built ? { built, painted } : undefined)
 
-/** The saved counts-as links after one datasheet's change; no links keeps no entry. */
 export function withCountsAs(
   saved: Readonly<Record<string, string[]>>,
   { entryId, countsAs }: { entryId: string; countsAs: readonly string[] },
@@ -55,10 +53,7 @@ export function withCountsAs(
   return withEntry(saved, entryId, links.length ? links : undefined)
 }
 
-/**
- * Moving `models` wanted models of a datasheet onto the shelf: the counts after the move, or why it can't happen. It never
- * moves more than are wanted, and never past the shelf's cap, so no model leaves the wishlist without reaching the shelf.
- */
+/** Never past the shelf's cap, so no model leaves the wishlist without reaching the shelf. */
 export function wishMove(
   { onShelf, wanted }: { onShelf: number; wanted: number },
   models: number,
@@ -76,7 +71,6 @@ export function wishMove(
   return { onShelf: onShelf + models, wanted: wanted - models }
 }
 
-/** The saved wishes after one datasheet's change; wanting none keeps no entry. */
 export const withWanted = (saved: Readonly<Record<string, number>>, { entryId, wanted }: { entryId: string; wanted: number }) =>
   withEntry(saved, entryId, wanted || undefined)
 
@@ -88,10 +82,7 @@ type CollectionFaction = {
   units: readonly CollectionUnit[]
 }
 
-/**
- * The datasheets a collection can hold, each by its entry ID under the first book offering it. A unit only VS Data defines
- * (`vs`) is the simulator's alone, so it is no datasheet to own, suggest or count as.
- */
+/** A unit only VS Data defines (`vs`) is the simulator's alone, so it is no datasheet to own, suggest or count as. */
 export function collectionDatasheets(factions: readonly CollectionFaction[]) {
   const sheets = new Map<string, CollectionUnit & { catalogueId: string; faction: string }>()
   for (const faction of factions)
@@ -126,7 +117,6 @@ export function groupCollection(
         built?: number
         painted?: number
         photoIds?: string[]
-        /** The datasheet each photo of another build shows, by photo id. */
         photoShows?: Record<string, { entryId: string; name: string }>
       }[]
     }

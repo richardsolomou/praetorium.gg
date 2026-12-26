@@ -21,7 +21,6 @@ import { squadName, useSealedEventRefresh, type SealedEvent } from './sealedEven
 
 type SquadMatch = SealedEvent['squadMatches'][number]
 
-/** A player's way to start a team before the reveal, shown until they are on one. */
 export function StartSquad({ token, sealedEvent }: { token: string; sealedEvent: SealedEvent }) {
   const refresh = useSealedEventRefresh(token)
   const [name, setName] = useState('')
@@ -64,7 +63,6 @@ export function StartSquad({ token, sealedEvent }: { token: string; sealedEvent:
   )
 }
 
-/** Join or leave one team's group in the entrant list, for an accepted player before the reveal. */
 export function SquadAction({
   token,
   sealedEvent,
@@ -101,10 +99,7 @@ export function SquadAction({
   )
 }
 
-/**
- * One meeting of two teams in a round: its score, and until its games are paired, the pairing process. Each step both
- * teams choose in secret; a step shows once both have chosen.
- */
+/** A step shows once both teams have chosen in secret. */
 export function SquadMeeting({
   token,
   sealedEvent,
@@ -119,11 +114,9 @@ export function SquadMeeting({
   sealedEvent: SealedEvent
   match: SquadMatch
   viewerSquadId: string | null
-  /** Each team's games won or victory points so far, as the team result counts them. */
   score: readonly [number, number] | null
   name: (userId: string) => ReactNode
   label: (userId: string) => string
-  /** The meeting's tables, once its games are paired. */
   children: ReactNode
 }) {
   const teamName = (squadId: string | null) => squadName(sealedEvent.squads, squadId)
@@ -305,7 +298,7 @@ function PairingProcess({
   )
 }
 
-/** A team's secret choice at the current step; it can change until the other team has chosen too. */
+/** It can change until the other team has chosen too. */
 function PickChooser({
   token,
   sealedEvent,

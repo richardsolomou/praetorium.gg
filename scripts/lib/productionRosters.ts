@@ -115,7 +115,7 @@ export const MAX_ROSTER_SNAPSHOT_BYTES = 64 * 1024 * 1024
 /** A u64 column as a local production copy writes it, `{ $u64: "…" }`, or as a number or decimal string. */
 export const u64 = (field: unknown) => Number(typeof field === 'object' && field !== null ? (field as { $u64: string }).$u64 : field)
 
-/** A saved roster as the server reads its stored row (`migrateStoredRoster`): with the IDs it stores, as no map reads it. */
+/** As `migrateStoredRoster` reads it, with the IDs it stores. */
 export function deployedRosterIds(stored: ProductionRosterSnapshot['rosters'][number]) {
   const row = migrateStoredRoster({
     name: '',
@@ -180,7 +180,6 @@ const builtIdentity = (price: RosterPrice) =>
     })),
   })
 
-/** Each saved group a rewrite changes, named the way the loadout pane shows it. */
 function selectionChanges(before: Selections, after: Selections, unit: RosterPrice['units'][number] | undefined) {
   const describe = (key: string, value: string | Record<string, number> | null) => {
     const options = unit?.choices.find((choice) => choice.key === key)?.options ?? []
@@ -201,7 +200,7 @@ function selectionChanges(before: Selections, after: Selections, unit: RosterPri
   return [...changed<string>('choices'), ...changed<Record<string, number>>('spreads')]
 }
 
-/** What a saved group holds, read the way the build does: its counts when it has them, else its choice. */
+/** Its counts when it has them, else its choice. */
 function heldIn(pick: Selections, key: string) {
   const counts = pick.spreads?.[key]
   const held = counts
@@ -215,13 +214,9 @@ function heldIn(pick: Selections, key: string) {
 export type NormalisedRoster = ReturnType<typeof normaliseProductionRosters>[number]
 
 /**
- * Saved loadouts rewritten to what the app builds from them, roster by roster.
- *
- * A rewrite is kept only when every group still holds what the player saved, the rebuilt
- * roster is identical to the one players see today, and normalising it again changes
- * nothing; anything else is reported and left alone. It is computed on the IDs the app
- * reads, so a roster whose saved IDs have a reviewed migration is written translated, as
- * any save from the builder would.
+ * A rewrite is kept only when every group still holds what the player saved, the rebuilt roster is identical and normalising
+ * again changes nothing. It is computed on the IDs the app reads, so a roster with a reviewed migration is written translated,
+ * as a save would.
  */
 export function normaliseProductionRosters(
   snapshot: ProductionRosterSnapshot,

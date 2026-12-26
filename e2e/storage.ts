@@ -33,10 +33,9 @@ export async function savedWork(page: Page) {
   )
 }
 
-/** The guest roster draft this browser keeps, or an empty string when it keeps none. */
 export const guestDraft = (page: Page) => page.evaluate(() => localStorage.getItem('praetorium.guest-draft') ?? '')
 
-/** Waits until no saved work is left to send; a device that never saved any work does not pass. */
+/** A device that never saved any work does not pass. */
 export async function expectWorkSynced(
   page: Page,
   { timeout, work = savedWork }: { timeout?: number; work?: (page: Page) => Promise<LocalState | null> } = {},
@@ -46,7 +45,6 @@ export async function expectWorkSynced(
 
 type Value = string | number | boolean | Date | null
 
-/** The variables `scripts/localDev.ts` gave the stack in `directory` for its database and realtime server. */
 const stackServices = async (directory: string) =>
   JSON.parse(await readFile(path.join(directory, 'services.json'), 'utf8')) as NodeJS.ProcessEnv
 
@@ -72,10 +70,7 @@ function stackCache(directory = root) {
   return cache
 }
 
-/**
- * Ends this process's database and cache clients for the stack in `directory`. A script that stops its own stack calls
- * it first: the Valkey client reconnects to a stopped server forever and keeps the script from exiting.
- */
+/** A script that stops its own stack calls this first, or the Valkey client reconnects forever and keeps it from exiting. */
 export async function closeStackClients(directory = root) {
   const database = databases.get(directory)
   const cache = caches.get(directory)
@@ -90,10 +85,7 @@ export async function productOperator(directory = root) {
   return new ProductOperator(await stackDatabase(directory), realtimePublisher(await stackServices(directory)), await stackCache(directory))
 }
 
-/**
- * A tagged query on the stack in `directory`, auth and product tables alike, with each value sent as a parameter. A
- * write signals nothing, so it drops every shared answer the server holds, as though each public list had changed.
- */
+/** A raw write signals nothing, so it drops every shared answer the server holds. */
 export const sqlIn =
   (directory: string) =>
   async <T extends Record<string, unknown> = Record<string, unknown>>(parts: TemplateStringsArray, ...values: Value[]): Promise<T[]> => {
@@ -104,10 +96,7 @@ export const sqlIn =
 
 export const productSql = sqlIn(root)
 
-/**
- * The answer a provider sign-in leaves for the native shell, written as the server writes it: the newest session of
- * `userId`, kept under `challenge` for the shell's verifier to collect.
- */
+/** Written as the server writes it: the newest session of `userId`, under `challenge` for the shell's verifier to collect. */
 export async function nativeSignInProof(userId: string, asked: { challenge: string; next: string; provider: string }, directory = root) {
   const id = randomBytes(24).toString('base64url')
   const token = randomBytes(32).toString('base64url')
@@ -121,7 +110,6 @@ export async function nativeSignInProof(userId: string, asked: { challenge: stri
   return { id, token, code }
 }
 
-/** The id or token a page's address ends with. */
 export const lastPathSegment = (url: string | URL) => new URL(url).pathname.split('/').at(-1)!
 
 export async function userIdFor(email: string, directory = root) {
@@ -132,7 +120,6 @@ export async function userIdFor(email: string, directory = root) {
 
 type RosterInput = Parameters<ProductOperator['saveRoster']>[0]
 
-/** Saves a private, editable roster straight into the account behind `email`. */
 export async function seedRoster(
   email: string,
   roster: Omit<RosterInput, 'id' | 'userId' | 'prep' | 'tags' | 'waivedRules' | 'visibility' | 'source' | 'now'> & Partial<RosterInput>,
@@ -148,7 +135,6 @@ export async function seedRoster(
     visibility: 'private',
     source: 'editable',
     now: Date.now(),
-    // Saved as this app saves one, unless the roster says otherwise.
     printedDefaults: true,
     ...roster,
   })
@@ -167,13 +153,11 @@ export async function battleIdFor(token: string) {
   return battle.id
 }
 
-/** The battle's seated players, in side order. */
 export async function seatsBySide(battleId: string) {
   const seats = await productSql<{ user_id: string; side: number }>`SELECT user_id, side FROM battle_users WHERE battle_id = ${battleId}`
   return seats.toSorted((left, right) => left.side - right.side).map((seat) => seat.user_id)
 }
 
-/** The battle's logged commands in log order. */
 export async function battleCommands(battleId: string) {
   const rows = await productSql<{
     seq: number
@@ -186,8 +170,7 @@ export async function battleCommands(battleId: string) {
 }
 
 /**
- * Appends a command after whatever the log ends on now, unchecked so a journey can write a game no rules would accept,
- * then refolds the battle's summary and hands it to the standings as a player's command would.
+ * Unchecked, so a journey can write a game no rules would accept; the summary and standings follow as after a player's command.
  */
 export async function appendCommand(battleId: string, by: string, body: object) {
   for (let attempt = 1; ; attempt += 1) {
@@ -205,7 +188,6 @@ export async function appendCommand(battleId: string, by: string, body: object) 
   await (await productOperator()).refreshBattleSummaries()
 }
 
-/** Appends commands to the open battle's log, for journeys that only need to reach a later state. */
 export async function battleLog(page: Page) {
   const id = await battleIdFor(lastPathSegment(page.url()))
   const begun = (await battleCommands(id)).map(({ body }) => body).find((body) => body.kind === 'begin-battle')

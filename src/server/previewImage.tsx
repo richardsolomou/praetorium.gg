@@ -29,7 +29,6 @@ const bytes = (dataUrl: string) => Buffer.from(dataUrl.slice(dataUrl.indexOf(','
 
 let ready: Promise<Font[]> | undefined
 
-/** The rasteriser and fonts are prepared when a preview is first requested. */
 function prepare() {
   ready ??= (async () => {
     const [{ default: resvg }, { default: layout }] = await Promise.all([
@@ -49,7 +48,7 @@ function prepare() {
   return ready
 }
 
-/** The card as SVG. Text is drawn as glyph outlines, so nothing a player typed reaches the markup as text. */
+/** Text is drawn as glyph outlines, so nothing a player typed reaches the markup as text. */
 export async function previewSvg(card: PreviewCard) {
   return satori(<Card card={card} />, { ...PREVIEW_SIZE, fonts: await prepare() })
 }
@@ -67,30 +66,25 @@ export async function renderPreview(card: PreviewCard) {
 
 const svgUrl = (svg: string) => `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`
 
-/** The logo's arena ring in outline, drawn large behind a card as a watermark. */
 const RING = svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="${COLOR.bone}">
   <path stroke-width="2.2" stroke-linecap="round" d="M19.76 11.94a23.5 23.5 0 0 1 24.48 0m7.82 7.82a23.5 23.5 0 0 1 0 24.48m-7.82 7.82a23.5 23.5 0 0 1-24.48 0m-7.82-7.82a23.5 23.5 0 0 1 0-24.48"/>
   <path stroke-width="1.6" d="M16.5 25.5h9v-9m22 9h-9v-9m9 22h-9v9m-22-9h9v9"/>
   <circle cx="32" cy="32" r="4.6" stroke-width="1.4"/>
 </svg>`)
 
-/** A colour faded towards nothing, for glows. */
 const faded = (colour: string, percent: number) => `color-mix(in srgb, ${colour} ${percent}%, transparent)`
 const glow = (colour: string, percent: number, at: string, reach: string) =>
   `radial-gradient(circle at ${at}, ${faded(colour, percent)} 0%, transparent ${reach})`
 
 type BattleCard = Extract<PreviewCard, { kind: 'battle' }>
-/** A card about one thing a page holds, drawn in the frame; the general card and the site's own pages show a phone instead. */
+/** The general card and the site's own pages show a phone instead. */
 type FramedCard = Exclude<PreviewCard, { kind: 'site' }>
 
-/** The faction a card is about, for a list, a reference card, or a faction's own page. */
 const cardFaction = (card: PreviewCard): PreviewFaction | null =>
   card.kind === 'roster' || card.kind === 'reference' || card.kind === 'page' ? card.mark : null
 
-/** A side's colour: its first player's, as the battle page paints it, or the stock side colour while it is empty. */
 const sideAccent = (side: BattleCard['sides'][number] | undefined, index: 0 | 1) => side?.armies[0]?.colour ?? COLOR.sides[index]
 
-/** The two colours a card's top rule and glows are drawn in: the sides' for a battle, the player's own, else the logo's red and blue. */
 function accents(card: PreviewCard): [string, string] {
   if (card.kind === 'battle') return [sideAccent(card.sides[0], 0), sideAccent(card.sides[1], 1)]
   if (card.kind === 'player') return [card.colour, card.colour]
@@ -142,7 +136,6 @@ function Frame({ card }: { card: FramedCard }) {
         fontFamily: `${FAMILY}, ${EXTENDED}`,
       }}
     >
-      {/* Each side's first army with an icon stands behind its own edge in its player's colour, clear of the score. */}
       {card.kind === 'battle'
         ? ([0, 1] as const).map((index) => (
             <FactionIcon
@@ -171,7 +164,6 @@ function Frame({ card }: { card: FramedCard }) {
       <Wordmark />
       <div style={{ ...column, flexGrow: 1, justifyContent: 'center', gap: 20 }}>
         <div style={{ ...row, gap: 14, height: 40 }}>
-          {/* A list names its faction beside the icon in its body instead. */}
           {card.kind === 'roster' ? null : <FactionIcon mark={faction} size={36} />}
           {tag ? <span style={{ ...clip, maxWidth: 1056, ...sectionLabel }}>{tag}</span> : null}
         </div>
@@ -181,7 +173,6 @@ function Frame({ card }: { card: FramedCard }) {
   )
 }
 
-/** The logo and name every card opens with, where the app's own masthead puts them. */
 function Wordmark() {
   return (
     <div style={{ ...row, gap: 16 }}>
@@ -191,7 +182,6 @@ function Wordmark() {
   )
 }
 
-/** What a card is, above its name, in the green the app marks its current section with. */
 const sectionLabel: CSSProperties = { fontSize: 26, fontWeight: 700, letterSpacing: 4, textTransform: 'uppercase', color: COLOR.fieldGreen }
 
 function Body({ card }: { card: FramedCard }) {
@@ -215,8 +205,7 @@ function Body({ card }: { card: FramedCard }) {
 const TEXT_WIDTH = 620
 
 /**
- * The general card, or a site page's, as the App Store screenshots show the app: words on the left, and a phone on the
- * right, tilted and cut off by the bottom edge, showing the screen the page is about.
+ * As the App Store screenshots show the app: words on the left, a tilted phone on the right cut off by the bottom edge.
  */
 function PhoneFrame({
   section = null,
@@ -232,7 +221,6 @@ function PhoneFrame({
   mark?: PreviewFaction | null
 }) {
   const [red, blue] = COLOR.sides
-  // A faction's screen glows in its own colour; every other screen in the logo's blue and red.
   const [near, far] = screen === 'faction' && mark ? [visible(mark.colour), visible(mark.colour)] : [blue, red]
   return (
     <div
@@ -273,11 +261,8 @@ function Headline({
   title: string
   colour?: string
   lead?: string | null
-  /** The faction `lead` names, drawn as its icon before it. */
   leadMark?: PreviewFaction | null
-  /** Wrapped to two lines when `wrap`, else cut to one. */
   detail?: string | null
-  /** The figures under the words, drawn as the app draws them. */
   footer?: ReactNode
   wrap?: boolean
 }) {
@@ -302,7 +287,6 @@ function Headline({
   )
 }
 
-/** A figure in a raised box, as the app sets a datasheet's points. */
 function Chip({ children }: { children: string }) {
   return (
     <span
@@ -322,7 +306,6 @@ function Chip({ children }: { children: string }) {
 
 const METER_WIDTH = 420
 
-/** A list's points as the army builder's footer shows them: spent over the limit, a meter, and what is left or over. */
 function Points({ points, limit }: { points: number; limit: number }) {
   const over = points > limit
   const meter = over ? COLOR.rust : COLOR.fieldGreen
@@ -349,7 +332,6 @@ function Points({ points, limit }: { points: number; limit: number }) {
   )
 }
 
-/** A player's record and leaderboard place as stat boxes, the way a datasheet's characteristics sit in the app. */
 function PlayerStats({ record, rank }: Pick<Extract<PreviewCard, { kind: 'player' }>, 'record' | 'rank'>) {
   const stats = [
     ...(record ? ([['Won', record.won], ['Lost', record.lost], ...(record.drawn ? [['Drawn', record.drawn] as const] : [])] as const) : []),
@@ -388,7 +370,7 @@ function Battle({ card }: { card: BattleCard }) {
         <Side side={left} index={0} />
         <Side side={right} index={1} />
       </div>
-      {/* The score has a row of its own, so neither a long name nor a three-digit score can run into the other. */}
+      {/* The score has a row of its own, so neither a long name nor a three-digit score can run into it. */}
       <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: pair ? 110 : 124 }}>
         {scored ? (
           <>
@@ -432,7 +414,8 @@ function Side({ side, index }: { side: BattleCard['sides'][number] | undefined; 
     >
       {armies.map((army) => (
         <div key={army.player} style={{ display: 'flex', flexDirection: 'column', alignItems: align }}>
-          {/* A pair shares the height one player has, so each of them keeps to a line; a name with no spaces breaks inside the word. */}
+          {/* A pair shares the height one player has, so each name keeps to a line and one with no spaces breaks inside
+             the word. */}
           <span
             style={{
               ...(pair ? clip : { display: 'block', lineClamp: 2, wordBreak: 'break-word', textAlign: index === 0 ? 'left' : 'right' }),

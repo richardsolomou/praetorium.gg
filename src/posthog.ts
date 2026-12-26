@@ -1,6 +1,6 @@
 import { posthog, type BeforeSendFn, type CaptureLogOptions, type PostHogConfig, type Properties } from 'posthog-js'
 import { version } from '../package.json'
-import { nativeBridgeVersion } from './client/nativeBridge'
+import { nativeAppUpdate, nativeBridgeVersion } from './client/nativeBridge'
 
 const FEATURES = {
   '': 'home',
@@ -85,9 +85,7 @@ export const browserEventContext: BeforeSendFn = (event) => {
   if (event.event === '$web_vitals' && typeof event.properties.$current_url === 'string') {
     try {
       pathname = new URL(event.properties.$current_url).pathname
-    } catch {
-      // A malformed metric URL must not interrupt capture.
-    }
+    } catch {}
   }
   const pageKind = event.event === '$pageview' ? telemetryPageKind(pathname) : undefined
   return {
@@ -97,14 +95,14 @@ export const browserEventContext: BeforeSendFn = (event) => {
       feature: telemetryFeature(pathname),
       ...(pageKind ? { page_kind: pageKind } : {}),
       surface: nativeBridgeVersion() === undefined ? 'web' : 'native',
+      ...nativeAppUpdate(),
     },
   }
 }
 
 /**
- * Browser noise with nothing to act on: a cross-origin script hides its error, a resize observer skips a frame,
- * Outlook's link scanner rejects with its own message when it opens the page, and a browser abandons a page transition
- * when the tab hides or the window resizes. The SDK prefixes a DOMException's message with its name.
+ * Browser noise with nothing to act on: hidden cross-origin errors, skipped resize-observer frames, Outlook's link
+ * scanner and abandoned page transitions; the SDK prefixes a DOMException's message with its name.
  */
 const UNACTIONABLE_EXCEPTIONS = [
   /^Script error\.?$/,
@@ -124,12 +122,8 @@ export const dropUnactionableExceptions: BeforeSendFn = (event) => {
 }
 
 /**
- * Address parameters that hold a secret: reset and invite tokens, an MCP consent request's OAuth state, PKCE challenge
- * and signature, the session an app's link request puts in the fragment, a server function's arguments, which a read
- * sends in the query and which name the invite it opens, and the tournament or group (`sealedEvent`, once `league`) and
- * event a list page or an old link names, which lead to a private tournament or group as its address does.
- * Also mask search text, saved folder and comparison selections, a simulator's shared matchup, battle and game links
- * carried in a page's query, and roster imports carried in fragments.
+ * Address parameters that hold a secret, an invite, or a private tournament or group, among them a server function's
+ * arguments, plus search text, saved selections and roster imports.
  */
 const PRIVATE_URL_PARAMS = [
   'token',
@@ -154,34 +148,33 @@ const PRIVATE_URL_PARAMS = [
 ]
 
 /**
- * Address paths whose next segment is an invite: a friend's, a battle's join link, a group's address, which is a private
- * group's invite link, and a tournament's, which is a private tournament's (the old `/clubs` and `/leagues` addresses lead there).
+ * Address paths whose next segment is an invite; the old `/clubs` and `/leagues` addresses lead to groups and
+ * tournaments.
  */
 const PRIVATE_URL_PATHS = ['invite', 'battles/join', 'groups', 'clubs', 'leagues', 'tournaments']
 
 /**
- * A delimiter as it reads in an address encoded up to `depth` times inside another, such as the sign-in page's `next`
- * (1) or a `next` inside that (2). An address may mix depths, as `/invite%2F…` does, and still route.
+ * A delimiter as it reads in an address encoded up to `depth` times inside another, such as the sign-in page's `next`,
+ * since an address may mix depths (`/invite%2F…`) and still route.
  */
 const delimiter = (depth: number, plain: string, codes: string) => (depth ? `(?:${plain}|%(?:25){0,${depth - 1}}(?:${codes}))` : plain)
 
 /**
- * A parameter's value at `depth`, which ends at its own address's delimiters or an enclosing one's, so an escaped `&`
- * inside a value is masked with it. It also ends at a quote or backslash, so a value inside serialized JSON keeps the
- * JSON valid.
+ * A parameter's value at `depth`, which ends at its own or an enclosing address's delimiters, or at a quote or
+ * backslash so that serialized JSON stays valid.
  */
 const paramValue = (depth: number, plain: string, codes: string) =>
   depth ? `(?:[^%${plain}\\s"'\\\\]|%(?!(?:25){0,${depth - 1}}(?:${codes}))[0-9A-F]{2})+` : `[^${plain}\\s"'\\\\]+`
 
 /**
- * An invite segment: base64url, or percent escapes of it, so it ends at any delimiter, plain or escaped up to twice. An
- * address may carry its own query escaped, as `next=/battles/join/…%3Fside%3D1` does, and that query stays readable.
+ * An invite segment, base64url or percent escapes of it, ending at any delimiter plain or escaped up to twice, so an
+ * escaped query after it (`…%3Fside%3D1`) stays readable.
  */
 const SEGMENT = `(?:[^%/?#&\\s"'\\\\]|%(?!(?:25){0,2}(?:2F|3F|23|26))[0-9A-F]{2})+`
 
 /**
- * The word `sample`, any of its letters percent-escaped as the router still reads it, also inside an address another
- * one carries, as the account menu's sign-in link does with the current page.
+ * The word `sample`, any letter percent-escaped as the router still reads it, also inside an address another one
+ * carries.
  */
 const SAMPLE = 'sample'
   .split('')
@@ -198,7 +191,6 @@ const PRIVATE_URL_PART = new RegExp(
       const paths = PRIVATE_URL_PATHS.map((path) => path.replace('/', slash)).join('|')
       return [
         `(${delimiter(depth, '[?&#]', '3F|26|23')}(?:${PRIVATE_URL_PARAMS.join('|')})${delimiter(depth, '=', '3D')})${paramValue(depth, '&#', '26|23')}`,
-        // The public sample tournament's address names no invite.
         `(${slash}(?:${paths})${slash})${ROUTE_PATTERN}(?!(?<=tournaments${slash})${SAMPLE}(?!${SEGMENT}))${SEGMENT}`,
       ]
     })
@@ -206,10 +198,9 @@ const PRIVATE_URL_PART = new RegExp(
   'gi',
 )
 
-/** Keeps what each alternative captured, the one group that matched, which comes before the offset and the text. */
+/** Keeps the one group that matched, which comes before the offset and the text. */
 const keepCaptured = (_match: string, ...groups: unknown[]) => `${groups.find((group) => typeof group === 'string')}<MASKED>`
 
-/** Masks the secrets of every address in `text`: the private parameters, which the SDK masks in event URLs, and invites in the path. */
 function maskPrivateUrlParts(text: string) {
   return text.replace(PRIVATE_URL_PART, keepCaptured)
 }
@@ -227,8 +218,8 @@ function maskJson<T>(value: T): T {
 const REPLAY_ADDRESS_EVENTS = new Set<unknown>([4, 5, 6])
 
 /**
- * Heatmap points by page address. Two pages whose addresses mask alike, such as two groups', share the masked address,
- * which would keep only the last page's points once the JSON is read back, so their points are joined first.
+ * Points are joined before masking, since pages whose addresses mask alike would otherwise keep only the last page's
+ * points once the JSON is read back.
  */
 function maskHeatmapAddresses(data: unknown) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return data
@@ -242,10 +233,8 @@ function maskHeatmapAddresses(data: unknown) {
 }
 
 /**
- * The SDK masks the private parameters of `$current_url` but not the referrer, which keeps the full address of the page
- * before on this site, an exception's stack, which a server error flattened for the browser can take from the page
- * address, an invite in a path, or the addresses replay records. Replay's page snapshots are left alone: they are large
- * and compressed.
+ * The SDK masks only `$current_url`'s private parameters, so this covers the referrer, exception stacks, invites in
+ * paths and replay's addresses; replay's page snapshots are left alone as large and compressed.
  */
 export const maskPrivateUrls: BeforeSendFn = (event) => {
   if (event.event !== '$snapshot') {
@@ -269,9 +258,8 @@ function logPageAddress({ hash, href, pathname }: Pick<Location, 'hash' | 'href'
 }
 
 /**
- * Captured console output can quote the page address in its body and attributes. The SDK adds `url.full` after this
- * hook, unmasked, unless the record already has one, so it is set here; a record buffered before the logs script
- * loaded gets the address at send time.
+ * Captured console output can quote the page address, and the SDK adds `url.full` unmasked after this hook unless the
+ * record already has one, so it is set here.
  */
 export const maskLogUrls = (record: CaptureLogOptions): CaptureLogOptions => ({
   ...record,
@@ -285,15 +273,15 @@ export const maskLogUrls = (record: CaptureLogOptions): CaptureLogOptions => ({
 })
 
 /**
- * The SDK drops a bot's events but not its log records, so a crawler that runs the page, such as Bingbot's renderer,
- * would send its console errors (often a hydration mismatch its own rendering causes) to logs with no event beside them.
+ * The SDK drops a bot's events but not its log records, so a crawler's renderer would otherwise log console errors with
+ * no event beside them.
  */
 export const dropBotLogs = (record: CaptureLogOptions): CaptureLogOptions | null =>
   !posthog.config.opt_out_useragent_filter && posthog._is_bot() ? null : record
 
 let impersonating = false
 
-/** While an admin views as a player, the app is the admin's, so it must not count as the player's or the admin's use. */
+/** An admin viewing as a player must not count as the player's or the admin's use. */
 export function setImpersonating(value: boolean) {
   impersonating = value
 }
@@ -328,13 +316,12 @@ export const POSTHOG_BROWSER_OPTIONS = {
   },
 } satisfies Partial<PostHogConfig>
 
-/** A battle's stream overlay, laid over someone's video for a whole game with nobody using it. */
 export const STREAM_OVERLAY = /^\/battles\/[^/]+\/overlay\/?$/
 
 /**
- * The application's options over the recipe's. A stream overlay stays open for a whole game with nobody using it, so
- * there is no session worth replaying. The native sign-in page's fragment carries what the provider answered, which
- * `maskPrivateUrls` masks only in part (`token` but not `id`), so the SDK drops fragments there.
+ * A stream overlay stays open for a whole game with nobody using it, so it has no session worth replaying; the native
+ * sign-in page's fragment carries the provider's answer, which `maskPrivateUrls` masks only in part, so the SDK drops
+ * fragments there.
  */
 export function applicationPostHogOptions(pathname: string): Partial<PostHogConfig> {
   if (STREAM_OVERLAY.test(pathname)) return { ...POSTHOG_BROWSER_OPTIONS, disable_session_recording: true }

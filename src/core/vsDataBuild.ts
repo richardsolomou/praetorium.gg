@@ -6,9 +6,8 @@ import type { Counts, VsDataDefinitions } from './vsDataConstruction'
 import { carried, modelCounts, vsAbilityBearers, type VsRosterUnit } from './vsDataRoster'
 
 /**
- * A unit fielded by VS Data's definitions: its saved selections, its size, and what its models carry, by VS Data's
- * names. `carriers` are its models grouped by what each one carries, the shape the battle's model lines and the
- * simulator read; `unitWide` holds what the unit has rather than a model.
+ * `carriers` group the models by what each carries, the shape the battle's model lines and the simulator read; `unitWide`
+ * holds what the unit has rather than a model.
  */
 export type VsBuiltUnit = {
   unit: VsRosterUnit
@@ -16,7 +15,7 @@ export type VsBuiltUnit = {
   carriers: CombatCarrier[]
   models: ModelKind[]
   wargear: { name: string; count: number }[]
-  /** The earlier rules version whose VS Data the unit is read in, where its list's own no longer holds the pick. */
+  /** The earlier rules version the unit is read in, where its list's own no longer holds the pick. */
   rulesVersion?: string
 }
 
@@ -25,7 +24,7 @@ type Line = { model: string; models: number; each: Map<string, number>; extra: M
 const add = (into: Map<string, number>, id: string, n: number) => into.set(id, (into.get(id) ?? 0) + n)
 const bundled = (definitions: VsDataDefinitions, id: string) => Object.keys(definitions.get('wargear', id)?.data.includes ?? {}).length > 0
 
-/** A bundle's contents in its place, as many deep as it nests, so wargear counts once under its own name. */
+/** Nested bundles are expanded, so wargear counts once under its own name. */
 function leaves(definitions: VsDataDefinitions, counts: Counts, n = 1, into = new Map<string, number>()) {
   for (const [id, k] of Object.entries(counts)) {
     if (bundled(definitions, id)) leaves(definitions, definitions.get('wargear', id)!.data.includes!, n * k, into)
@@ -44,7 +43,6 @@ const changed = (each: ReadonlyMap<string, number>, lost: ReadonlyMap<string, nu
   return next
 }
 
-/** A VS pick as the roster unit VS Data prices and checks. */
 export const vsPickedUnit = (unitId: string, pick: VsPick): VsRosterUnit => ({
   unit: unitId,
   models: pick.models,
@@ -55,13 +53,9 @@ export const vsPickedUnit = (unitId: string, pick: VsPick): VsRosterUnit => ({
 })
 
 /**
- * The unit a VS pick fields. Each selection goes to one model of its option's carrier, taken from the group holding the
- * fewest of its pieces, then the largest, among those still holding what it replaces, so "two of ten swap their bolter
- * for a plasma gun" is two models apart from eight, and two Shield Drones go to two Shas'ui whatever else they swap; a
- * selection no model can take, as a second piece one model holds, stays on its carrier's first group. An option without
- * a carrier belongs to the unit's only model where it fields one, else to the model holding what it replaces, else to the
- * unit. What the unit holds stands on no model (`models: 0`), as the catalogue's unit equipment does. `army` is the
- * roster's VS Data faction, which opens or closes the options its model kinds offer (`vsModelKinds`).
+ * Each selection goes to one model of its option's carrier, the group holding the fewest of its pieces, then the largest,
+ * among those still holding what it replaces; without a carrier, to the unit's only model, else the one holding what it
+ * replaces, else the unit itself (`models: 0`).
  */
 export function vsBuiltUnit(definitions: VsDataDefinitions, unitId: string, pick: VsPick, army?: string): VsBuiltUnit {
   const unit = definitions.get('unit', unitId)
@@ -85,8 +79,8 @@ export function vsBuiltUnit(definitions: VsDataDefinitions, unitId: string, pick
         for (const [id, k] of gained) add(unitWide, id, k * n)
         continue
       }
-      // How many of the choice's pieces each of a line's models already holds, so a second copy goes to a model only once
-      // every one that can take the option holds one, as the builder's sheet counts them (`vsAbilityBearers`).
+      // A second copy goes to a model only once every one that can take the option holds one, as the builder's sheet counts
+      // them (`vsAbilityBearers`).
       const holding = (line: Line) => [...gained.keys()].reduce((sum, id) => sum + (line.each.get(id) ?? 0), 0)
       let left = n
       while (left > 0) {
@@ -132,8 +126,8 @@ export function vsBuiltUnit(definitions: VsDataDefinitions, unitId: string, pick
       wargear: [...held].filter(([id, n]) => n > 0 && (definitions.get('wargear', id)?.name ?? id) === weapon.name).map(([id]) => id),
     }))
   const nameOf = (modelId: string) => definitions.get('model', modelId)?.name ?? modelId
-  // A carrier holds the abilities its wargear brings, so an effect only their bearer gains reaches these models alone, and
-  // how many of the pieces bringing each its bearers carry apiece, as a Coldstar Commander's two Shield Drones.
+  // A carrier holds the abilities its wargear brings, so an effect only their bearer gains reaches these models alone, with
+  // how many bringing pieces each carries, as a Coldstar Commander's two Shield Drones.
   const abilitiesOf = (held: ReadonlyMap<string, number>, bearersOf: (id: string, n: number) => number) => {
     const abilities: Record<string, number> = {}
     const pieces: Record<string, number> = {}
@@ -163,8 +157,8 @@ export function vsBuiltUnit(definitions: VsDataDefinitions, unitId: string, pick
       ? [{ name: unit?.name ?? unitId, models: 0, weapons: armed(unitWide), ...abilitiesOf(unitWide, () => 1), unitWide: true }]
       : []),
   ]
-  // A carrier keeps the copies the builder's sheet counts for its model (`vsAbilityBearers`), read from the pick: the lines
-  // above can stack two models' pieces on one, as two Shas'ui with a Shield Drone each once one of them swaps a weapon.
+  // Read from the pick as the builder's sheet counts it (`vsAbilityBearers`), since the lines above can stack two models'
+  // pieces on one, as two Shas'ui with a Shield Drone each once one of them swaps a weapon.
   const sheetCopies = new Map<string, ReadonlyMap<string, number | undefined>>()
   const copiesOn = (ability: string, model: string) => {
     let byModel = sheetCopies.get(ability)
@@ -197,19 +191,16 @@ export function vsBuiltUnit(definitions: VsDataDefinitions, unitId: string, pick
   }
 }
 
-/** The id a VS Data ability a VS pick holds takes on its datasheet and its carriers, which its bearer-only effects match. */
+/** On both its datasheet and its carriers, which its bearer-only effects match. */
 export const vsAbilityId = (ability: string) => `vs:${ability}`
 
-/** The id of the line a datasheet prints for the bearers, among a line's models, of an ability they hold (`vsAbilityId`). */
+/** Names the line a datasheet prints for the bearers, among a line's models, of an ability they hold (`vsAbilityId`). */
 export const vsBearerLineId = (lineId: string, held: string) => `${lineId}|${held}`
 
-/**
- * What a bearer line holds (`vsBearerLineId`) for an ability whose bearers carry `copies` of the piece bringing it: the
- * ability, with the count where more than one, so a Shas'vre with two Shield Drones stands apart from a Shas'ui with one.
- */
+/** Adds the count where more than one, so a Shas'vre with two Shield Drones stands apart from a Shas'ui with one. */
 export const vsHeldCopies = (ability: string, copies = 1) => (copies > 1 ? `${ability}×${copies}` : ability)
 
-/** The sizes a unit steps between, or none where it fields every size from its smallest to its largest. */
+/** None where it fields every size from its smallest to its largest. */
 export function steppedSizes(sizes: readonly number[]): number[] | undefined {
   const sorted = sizes.toSorted((left, right) => left - right)
   return sorted.length > 1 && sorted.at(-1)! - sorted[0]! + 1 !== sorted.length ? sorted : undefined

@@ -13,7 +13,6 @@ const SPONSORSHIP_TEXT = {
   none: 'No active sponsorship found. Sponsors get a Supporter badge on their profile.',
 }
 
-/** GitHub sponsorship, beside the GitHub sign-in method. */
 export function GithubSupporter() {
   const queryClient = useQueryClient()
   const { data: status } = useQuery(githubSponsorshipQuery())

@@ -1,4 +1,3 @@
-/** The dates one player's calendar feed lists, as the product database reads them for that player. */
 export type CalendarFeedDates = {
   leagues: { groupToken: string; groupName: string; publishedAt: number; deadlines: (number | null)[] }[]
   tournaments: { token: string; name: string; playsAt: number | null; sealBy: number | null }[]
@@ -6,7 +5,6 @@ export type CalendarFeedDates = {
 
 type CalendarEntry = { uid: string; at: number; summary: string; url: string }
 
-/** How often a calendar app should fetch the feed again; a changed date reaches the calendar within this. */
 export const CALENDAR_REFRESH = 'PT6H'
 
 export function calendarEntries({ leagues, tournaments }: CalendarFeedDates, origin: string): CalendarEntry[] {
@@ -37,7 +35,7 @@ export function calendarEntries({ leagues, tournaments }: CalendarFeedDates, ori
   return entries.sort((one, other) => one.at - other.at)
 }
 
-/** An iCalendar (RFC 5545) document of the player's dates. Each date is a moment, so its event has a start and no end. */
+/** Each date is a moment, so its event has a start and no end. */
 export function calendarFeedText(dates: CalendarFeedDates, origin: string, now: number) {
   const lines = [
     'BEGIN:VCALENDAR',
@@ -67,7 +65,7 @@ const utcTime = (at: number) => `${new Date(at).toISOString().slice(0, 19).repla
 
 const escapeText = (text: string) => text.replaceAll(/[\\;,]/g, (character) => `\\${character}`).replaceAll(/\r?\n/g, '\\n')
 
-/** Splits a line longer than 75 octets into continuation lines, never inside a character. */
+/** RFC 5545 folds lines past 75 octets, never inside a character. */
 function fold(line: string) {
   const encoder = new TextEncoder()
   const parts: string[] = []

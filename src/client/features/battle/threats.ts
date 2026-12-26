@@ -13,9 +13,8 @@ type Member = { selected: Datasheet; rules?: readonly CombatRule[]; carriers?: r
 type Projection = (Member & { companions: readonly Member[]; vsOnly?: boolean }) | null | undefined
 
 /**
- * A unit's sheet as it attacks: for a unit only VS picks make, with the rules that hold without the player's choosing
- * applied, as a Detachment rule's longer range, which the simulator applies from the rule rather than printing on the
- * sheet it fields; for one the catalogue builds in whole or part, as its sheet prints it.
+ * The simulator applies a rule that holds without the player's choosing, as a Detachment rule's longer
+ * range, from the rule rather than the sheet, so a unit only VS picks make has it applied here.
  */
 const attacking = ({ selected, rules = [] }: Member, vsOnly: boolean) =>
   vsOnly ? combatRuleProfiles(selected, activeCombatRules(rules, {}), 'attacker') : selected
@@ -42,13 +41,9 @@ function halfOf<T extends Member>(member: T, half: HalfModels | undefined): T {
 }
 
 /**
- * The units an army still has, one row for each unit as the game counts it, and the
- * requests that read their datasheets.
- *
- * A destroyed unit is left out, and a leader whose bodyguard is gone stands alone.
- * A unit matches its pick by key, so a list frozen before battles kept loadouts has
- * no picks and asks for nothing. One request reads the army, but a request holds one state of each pick's attachment, so
- * each half of a led squad that was split, and a Leader whose half has fallen, is read in one of its own.
+ * One request holds one state of each pick's attachment, so each half of a led squad that was split, and a
+ * Leader whose half has fallen, is read in one of its own; a list frozen before battles kept loadouts has
+ * no picks and asks for nothing.
  */
 export function survivingUnits(units: readonly UnitState[], picks: readonly RosterPick[] = [], originals: readonly SubmittedUnit[] = []) {
   const pickOf = (unit: UnitState) => {
@@ -111,9 +106,8 @@ export const rowProjections = <T>(rows: Surviving, answers: readonly (readonly T
   })
 
 /**
- * Each surviving unit with its Move and longest ranged weapon, the furthest-reaching first.
- *
- * `projections` answer the rows that have a pick, in order (`rowProjections`). A unit with no numbers goes last, in list order.
+ * `projections` answer the rows that have a pick, in order (`rowProjections`); a unit with no numbers goes
+ * last, in list order.
  */
 export function armyThreats(rows: Surviving, projections: readonly Projection[] = []): Threat[] {
   let read = 0
@@ -130,8 +124,5 @@ export function armyThreats(rows: Surviving, projections: readonly Projection[] 
   return threats.toSorted((first, second) => (threatReach(second) ?? -1) - (threatReach(first) ?? -1))
 }
 
-/**
- * How far a unit's shooting reaches after a normal move, or null for a unit off the battlefield,
- * whose reach depends on where it arrives or disembarks rather than on its Move.
- */
+/** Null for a unit off the battlefield, whose reach depends on where it arrives rather than on its Move. */
 export const threatReach = (threat: Threat) => (threat.move === null || !onTheTable(threat) ? null : threat.move + (threat.range ?? 0))

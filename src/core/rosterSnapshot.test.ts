@@ -47,6 +47,15 @@ const unit = (over: Partial<Priced['units'][number]> = {}): Priced['units'][numb
   ...over,
 })
 
+const joinedPicks = [{ entryId: 'marines' }, { entryId: 'lord', attachedTo: 0 }]
+const joinedArmy = priced({
+  points: 160,
+  units: [
+    unit({ key: 0, entryId: 'marines', name: 'Plague Marines', group: 'battleline' }),
+    unit({ key: 1, entryId: 'lord', name: 'Lord of Contagion', group: 'character' }),
+  ],
+})
+
 it('freezes the preview label when the same codex is later released', () => {
   const edition = { id: 'codex', name: 'Test codex', status: 'preview' as 'preview' | 'released' }
   const snapshot = rosterSnapshot(saved({ catalogueId: 'codex~book' }), priced({ edition }), [])
@@ -172,38 +181,13 @@ it('does not freeze a reserve limit from incomplete rules facts', () => {
 })
 
 it('freezes the unit a character joined into a roster snapshot', () => {
-  const roster = rosterSnapshot(
-    saved({ picks: [{ entryId: 'marines' }, { entryId: 'lord', attachedTo: 0 }] }),
-    priced({
-      points: 160,
-      units: [
-        unit({ key: 0, entryId: 'marines', name: 'Plague Marines', group: 'battleline' }),
-        unit({ key: 1, entryId: 'lord', name: 'Lord of Contagion', group: 'character' }),
-      ],
-    }),
-    [],
-  )
+  const roster = rosterSnapshot(saved({ picks: joinedPicks }), joinedArmy, [])
 
   expect(roster.built?.units[1]?.attachedTo).toBe(roster.built?.units[0]?.key)
 })
 
 it('names the unit a character joined by the player’s nickname for it', () => {
-  const roster = rosterSnapshot(
-    saved({
-      picks: [
-        { entryId: 'marines', nickname: 'Rotguard' },
-        { entryId: 'lord', attachedTo: 0 },
-      ],
-    }),
-    priced({
-      points: 160,
-      units: [
-        unit({ key: 0, entryId: 'marines', name: 'Plague Marines', group: 'battleline' }),
-        unit({ key: 1, entryId: 'lord', name: 'Lord of Contagion', group: 'character' }),
-      ],
-    }),
-    [],
-  )
+  const roster = rosterSnapshot(saved({ picks: [{ ...joinedPicks[0]!, nickname: 'Rotguard' }, joinedPicks[1]!] }), joinedArmy, [])
 
   expect(roster.built?.units[1]?.joined?.[0]?.name).toBe('Rotguard · Plague Marines')
 })

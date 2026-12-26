@@ -1,33 +1,27 @@
 import { describe, expect, it } from 'vitest'
-import type { ChoiceClock, FrozenChoiceLimit } from './armyChoiceLimits'
+import type { FrozenChoiceLimit } from './armyChoiceLimits'
+import {
+  DOCTRINES,
+  DRUGS,
+  OATH,
+  at,
+  choiceOf,
+  clockAt,
+  doctrineLimits,
+  doctrines,
+  drugLimits,
+  drugs,
+  heroicOathLimits,
+  limited,
+  oath,
+  oathLimits,
+  use,
+} from './armyChoice.fixtures'
 import { armyChoiceClock, armyChoiceCompletion, armyChoicePress, momentPickRolled, nextPickRound } from './armyChoicePress'
 import type { ArmyChoiceUse, BattleMoment } from './battle'
-import type { BattleChoice, ChoiceSelection } from './battleChoices'
+import type { ChoiceSelection } from './battleChoices'
 import { ALICE, BOB } from './battle.fixtures'
-import { PHASES, type Phase } from './battlePhases'
-
-const at = (round: number, turn = ALICE, phase: Phase = 'command'): BattleMoment => ({ round, phase, turn })
-const clockAt = (now: BattleMoment): ChoiceClock => ({
-  now,
-  order: (moment) => ((moment.round - 1) * 2 + (moment.turn === ALICE ? 0 : 1)) * PHASES.length + PHASES.indexOf(moment.phase),
-  own: (turn) => turn === ALICE,
-})
-const choiceOf = (rule: string, labels: string[], limit = 1) =>
-  ({ rule: { name: rule }, options: labels.map((label) => ({ label, effects: [] })), armyWide: true, limit }) as unknown as BattleChoice
-const use = (rule: string, option: string, moment: BattleMoment, extra: Partial<ArmyChoiceUse> = {}): ArmyChoiceUse => ({
-  rule,
-  option,
-  ...moment,
-  ...extra,
-})
-const ownCommand = { moment: 'phase-start', phase: 'command', turn: 'your-turn' } as const
-const limited = (rule: string, selection: ChoiceSelection, extra: Omit<FrozenChoiceLimit, 'rule' | 'selection'> = {}) => [
-  { rule, selection, ...extra },
-]
-
-const DOCTRINES = 'Combat Doctrines'
-const doctrines = choiceOf(DOCTRINES, ['Assault', 'Devastator', 'Tactical'])
-const doctrineLimits = limited(DOCTRINES, { choose: 1, at: [ownCommand], repeat: 'once-per-battle', lasts: 'next-own-command-phase' })
+import { PHASES } from './battlePhases'
 
 describe('pressing an army pick whose list froze its limits', () => {
   it('replaces the round’s pick of a rule allowing one, takes a pressed one back and blocks a spent one', () => {
@@ -41,17 +35,8 @@ describe('pressing an army pick whose list froze its limits', () => {
   })
 
   it('keeps the moment’s other rolled option beside a rolled one, and a chosen press replaces it', () => {
-    const DRUGS = 'Combat Drugs'
-    const drugs = choiceOf(DRUGS, ['Hypex', 'Serpentin', 'Painbringer'])
-    const limits = limited(DRUGS, {
-      choose: 1,
-      roll: { count: 2, spends: false, duplicates: 'no-effect' },
-      at: [ownCommand],
-      repeat: 'once-per-battle',
-      lasts: 'next-own-command-phase',
-    })
     const uses = [use(DRUGS, 'Hypex', at(2), { rolled: true })]
-    const press = (label: string, rolled: boolean) => armyChoicePress(limits, drugs, uses, clockAt(at(2)), label, rolled).change
+    const press = (label: string, rolled: boolean) => armyChoicePress(drugLimits, drugs, uses, clockAt(at(2)), label, rolled).change
     expect([press('Serpentin', true), press('Painbringer', false)]).toEqual([
       { option: 'Serpentin', alongside: ['Hypex'], rolled: true },
       { option: 'Painbringer', rolled: false },
@@ -60,17 +45,8 @@ describe('pressing an army pick whose list froze its limits', () => {
 
   // In a later phase the switch still reads the window's pick as rolled, so a third drug presses rolled beside both.
   it('refuses a third rolled drug pressed in a later phase than the roll, dropping neither rolled one', () => {
-    const DRUGS = 'Combat Drugs'
-    const drugs = choiceOf(DRUGS, ['Hypex', 'Serpentin', 'Painbringer'])
-    const limits = limited(DRUGS, {
-      choose: 1,
-      roll: { count: 2, spends: false, duplicates: 'no-effect' },
-      at: [ownCommand],
-      repeat: 'once-per-battle',
-      lasts: 'next-own-command-phase',
-    })
     const uses = [use(DRUGS, 'Hypex', at(2), { rolled: true }), use(DRUGS, 'Serpentin', at(2), { rolled: true })]
-    expect(armyChoicePress(limits, drugs, uses, clockAt(at(2, ALICE, 'movement')), 'Painbringer', true)).toEqual({
+    expect(armyChoicePress(drugLimits, drugs, uses, clockAt(at(2, ALICE, 'movement')), 'Painbringer', true)).toEqual({
       change: { option: 'Painbringer', alongside: ['Hypex', 'Serpentin'], rolled: true },
       blocked: 'at-once',
     })
@@ -107,27 +83,13 @@ describe('pressing an army pick whose list froze its limits', () => {
 })
 
 describe('pressing a pick made of parts', () => {
-  const RULE = 'Code Chivalric'
-  const roll = { count: 1, spends: true, duplicates: 'no-effect' } as const
-  const oath = choiceOf(RULE, ['First Deed', 'Second Deed', 'First Quality', 'Second Quality'])
-  const limits = limited(RULE, {
-    choose: 2,
-    at: [{ moment: 'battle-formations' }],
-    repeat: 'free',
-    lasts: 'battle',
-    parts: [
-      { name: 'Deed', options: ['First Deed', 'Second Deed'], choose: 1, roll, lasts: 'until-completed' },
-      { name: 'Quality', options: ['First Quality', 'Second Quality'], choose: 1, roll, lasts: 'battle' },
-    ],
-  })
-
   // Each part is chosen or rolled on its own, and a press of one keeps the other part's pick beside it.
   it('records each part rolled or chosen on its own, keeping the other part’s pick', () => {
-    const deed = use(RULE, 'First Deed', at(1), { rolled: true })
+    const deed = use(OATH, 'First Deed', at(1), { rolled: true })
     expect([
-      armyChoicePress(limits, oath, [], clockAt(at(1)), 'First Deed', true),
-      armyChoicePress(limits, oath, [deed], clockAt(at(1)), 'First Quality', false),
-      armyChoicePress(limits, oath, [deed], clockAt(at(1)), 'Second Deed', false),
+      armyChoicePress(oathLimits, oath, [], clockAt(at(1)), 'First Deed', true),
+      armyChoicePress(oathLimits, oath, [deed], clockAt(at(1)), 'First Quality', false),
+      armyChoicePress(oathLimits, oath, [deed], clockAt(at(1)), 'Second Deed', false),
     ]).toEqual([
       { change: { option: 'First Deed', rolled: true } },
       { change: { option: 'First Quality', alongside: ['First Deed'], rolled: false } },
@@ -137,27 +99,21 @@ describe('pressing a pick made of parts', () => {
 
   // A list or bundle from before parts sends no `rolled`, yet its pick still takes the part's one pick for the battle.
   it('counts a part picked without saying chosen or rolled as its pick, as an older bundle records it', () => {
-    const unsaid = use(RULE, 'First Deed', at(1))
+    const unsaid = use(OATH, 'First Deed', at(1))
     expect([
-      armyChoicePress(limits, oath, [unsaid], clockAt(at(3)), 'Second Deed', false).blocked,
-      armyChoicePress(limits, oath, [unsaid], clockAt(at(1)), 'First Quality', false).blocked,
+      armyChoicePress(oathLimits, oath, [unsaid], clockAt(at(3)), 'Second Deed', false).blocked,
+      armyChoicePress(oathLimits, oath, [unsaid], clockAt(at(1)), 'First Quality', false).blocked,
     ]).toEqual(['locked', undefined])
   })
 
-  // Heroes of Legend as fielding freezes VS Data's record of it: another Oath at the start of each own turn, no option
-  // twice, the Qualities building up. Waiting for the current Oath to be fulfilled, and rolling again on a used option,
-  // are in no field it reads, so the limits alone hold the next Deed until this one is completed and refuse a used one.
+  // Waiting for the current Oath to be fulfilled, and rolling again on a used option, are in no field VS Data's record
+  // states, so the limits alone hold the next Deed until this one is completed and refuse a used one.
   it('holds Heroes of Legend’s next Deed until the Oath is fulfilled, and refuses a Deed already used', () => {
-    const heroes = limited(RULE, {
-      ...limits[0]!.selection,
-      at: [{ moment: 'battle-formations' }, { moment: 'turn-start', phase: null, turn: 'your-turn' }],
-      repeat: 'once-per-battle',
-      stacks: true,
-    })
-    const deed = use(RULE, 'First Deed', at(1), { rolled: true })
+    const deed = use(OATH, 'First Deed', at(1), { rolled: true })
     const fulfilled = { ...deed, completed: 2 }
-    const quality = use(RULE, 'First Quality', at(1), { rolled: true })
-    const press = (uses: ArmyChoiceUse[], option: string) => armyChoicePress(heroes, oath, uses, clockAt(at(3)), option, true).blocked
+    const quality = use(OATH, 'First Quality', at(1), { rolled: true })
+    const press = (uses: ArmyChoiceUse[], option: string) =>
+      armyChoicePress(heroicOathLimits, oath, uses, clockAt(at(3)), option, true).blocked
     expect([
       press([deed, quality], 'Second Deed'),
       press([fulfilled, quality], 'First Deed'),
@@ -167,8 +123,8 @@ describe('pressing a pick made of parts', () => {
   })
 
   it('completes the Deed alone, never the Quality picked after it', () => {
-    const uses = [use(RULE, 'First Deed', at(1), { rolled: false }), use(RULE, 'First Quality', at(1), { rolled: true })]
-    expect(armyChoiceCompletion(uses, RULE, limits[0]!.selection.parts![0])).toEqual({
+    const uses = [use(OATH, 'First Deed', at(1), { rolled: false }), use(OATH, 'First Quality', at(1), { rolled: true })]
+    expect(armyChoiceCompletion(uses, OATH, oathLimits[0]!.selection.parts![0])).toEqual({
       option: 'First Deed',
       corrects: { round: 1, option: 'First Deed', completes: true },
       rolled: false,
@@ -211,16 +167,8 @@ describe('pressing Nurgle’s Gift while Final Ingredient adds a Gift', () => {
 describe('the words around an army pick', () => {
   // The switch follows this: a phase later in the round, both rolled drugs are still the pick of the round's one window.
   it('reads how the pick window’s pick came through the window’s later phases', () => {
-    const DRUGS = 'Combat Drugs'
-    const selection: ChoiceSelection = {
-      choose: 1,
-      roll: { count: 2, spends: false, duplicates: 'no-effect' },
-      at: [ownCommand],
-      repeat: 'once-per-battle',
-      lasts: 'next-own-command-phase',
-    }
     const uses = [use(DRUGS, 'Hypex', at(2), { rolled: true }), use(DRUGS, 'Serpentin', at(2), { rolled: true })]
-    const read = (now: BattleMoment) => momentPickRolled(uses, DRUGS, selection, clockAt(now))
+    const read = (now: BattleMoment) => momentPickRolled(uses, DRUGS, drugLimits[0]!.selection, clockAt(now))
     expect([read(at(2, ALICE, 'movement')), read(at(2, BOB, 'shooting')), read(at(3))]).toEqual([{ rolled: true }, { rolled: true }, null])
   })
 

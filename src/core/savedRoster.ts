@@ -4,7 +4,7 @@ export type RosterVisibility = (typeof ROSTER_VISIBILITIES)[number]
 export const ROSTER_SOURCES = ['legacy', 'editable', 'praetorium', 'battlebase', 'newrecruit', 'roster-file'] as const
 export type RosterSource = (typeof ROSTER_SOURCES)[number]
 
-/** Saved detachments are a JSON array; rows from before multiple detachments hold one bare id. */
+/** Rows from before multiple detachments hold one bare id rather than a JSON array. */
 export function detachmentIds(value: string | null | undefined): string[] {
   if (!value) return []
   if (!value.startsWith('[')) return [value]
@@ -13,8 +13,8 @@ export function detachmentIds(value: string | null | undefined): string[] {
 }
 
 /**
- * What a roster copy an older app left on a device lacks beside the server's: every customisation (`true`), or only the
- * abilities they take away (`'removed'`). A copy says by its marks what the code that saved it read (`downloaded`).
+ * What an older app's copy lacks beside the server's: every customisation (`true`) or only removed abilities (`'removed'`),
+ * judged by the marks of the code that saved it (`downloaded`).
  */
 export type OlderCopy = boolean | 'removed'
 export const olderCopyOf = (roster: object): OlderCopy => {

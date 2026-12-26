@@ -3,10 +3,10 @@ import { posthog, type GetTicketsResponse } from 'posthog-js'
 import { supportMessagesKey, supportOpeningKey, supportTicketsKey } from './queryKeys'
 
 const TICKET_PAGE = 20
-/** Bounds a read of one conversation at a thousand messages, twenty reads of fifty. */
+/** A thousand messages, at fifty a read. */
 const MAX_MESSAGE_PAGES = 20
 
-/** This browser's conversations, or this account's on every device once its identity is proven, a page at a time. */
+/** This account's on every device once its identity is proven, else this browser's. */
 export const supportTicketsQuery = (enabled: boolean) =>
   infiniteQueryOptions({
     queryKey: supportTicketsKey(),
@@ -18,12 +18,12 @@ export const supportTicketsQuery = (enabled: boolean) =>
       return last.results.length && loaded < last.count ? loaded : undefined
     },
     enabled,
-    // Support has no push channel; hidden tabs pause this and catch up when shown. A player with no conversations
-    // only gains one by sending, which refreshes the list, so they are not polled.
+    // Support has no push channel, and a player with no conversations only gains one by sending, which refreshes the
+    // list, so they are not polled.
     refetchInterval: (query) => (query.state.data?.pages[0]?.count ? 30_000 : false),
   })
 
-/** The messages a player can see in one conversation, which marks the team's replies read. */
+/** Reading it marks the team's replies read. */
 export const supportMessagesQuery = (ticketId: string, enabled = true) =>
   queryOptions({
     queryKey: supportMessagesKey(ticketId),
@@ -47,7 +47,7 @@ export const supportMessagesQuery = (ticketId: string, enabled = true) =>
     refetchInterval: 10_000,
   })
 
-/** A conversation's opening message, which never changes; reading it does not mark the team's replies read. */
+/** Unlike `supportMessagesQuery`, reading this does not mark the team's replies read. */
 export const openingMessageQuery = (ticketId: string) =>
   queryOptions({
     queryKey: supportOpeningKey(ticketId),

@@ -4,30 +4,29 @@ import type { Stratagem } from '../core/battle'
 import { currentStratagemId } from '../core/legacyStratagemIds'
 import { matchesKeywordSelector } from '../core/keywords'
 import { enhancementBearer } from '../core/vsDataRoster'
+import { bareBookId } from '../core/bareBookId'
 import type { LoadedCatalogue } from './catalogueIndex'
 import type { LoadedRules } from './rules'
 import { vsDefinitionsOf } from './vsDataBuild'
 import { sameRuleName } from './catalogueDescriptions'
 import { vsRecordFactsOf } from './vsDataLegality'
+import { catalogueEditionId } from '../core/catalogueEdition'
 import { armyFactionKey, vsArmyFactionKeywords } from './vsDataOffers'
 import { remember } from '../core/collections'
 
-// The single builder of a rules version's Detachments and army rules from VS Data's records, by VS Data id: the rules
-// reference reads it, and reminders (P17) and the simulator (P18) move onto it before the card-built
-// `detachmentReference` goes.
+// The single builder of a rules version's Detachments and army rules from VS Data's records, by VS
+// Data id.
 
-/** A rule a record names, by its VS Data id and VS Data's name for it. */
 export type VsRuleRef = { id: string; name: string }
 export type VsStratagemRef = VsRuleRef & Partial<Pick<Stratagem, 'cp' | 'phases' | 'turn'>>
 
-/** A Detachment as its VS Data record states it: its rules, Enhancements and Stratagems, by VS Data id. */
 export type VsDetachmentRecord = {
   optionId: string
   vsDataId: string
-  /** VS Data's name for it, which the catalogue's may spell differently until the rename aliases land (P12b). */
+  /** The catalogue's name may be spelled differently. */
   name: string
   rules: VsRuleRef[]
-  /** Each with `upgrade` where its record types it an Upgrade, which a unit takes rather than a Character. */
+  /** `upgrade` marks one a unit takes rather than a Character. */
   enhancements: (VsRuleRef & { upgrade?: true })[]
   stratagems: VsStratagemRef[]
 }
@@ -36,7 +35,7 @@ type Loaded = Pick<LoadedCatalogue, 'vsRoster'>
 
 const nameOf = (loaded: Loaded, id: string) => loaded.vsRoster?.abilities?.names[id] ?? id
 
-/** The Detachment a catalogue option is, by its VS Data record; null where VS Data has none for it. */
+/** Null where VS Data has no record for the option. */
 export function vsDetachmentRecord(
   loaded: Loaded,
   rules: Pick<LoadedRules, 'byDetachment' | 'unfiledStratagems'> | null,
@@ -72,9 +71,8 @@ export function vsDetachmentRecord(
 }
 
 /**
- * Who may take an Enhancement (`enhancementBearer`, the rule `enhancementAdmits` holds a bearer to), in words, by its VS
- * Data record: VS Data's summary names the keywords its bearer needs, never whether it must be a CHARACTER or may be an
- * EPIC HERO. Empty where VS Data keeps no record of it.
+ * VS Data's summary never says whether the bearer must be a CHARACTER or may be an EPIC HERO, so
+ * say it here (`enhancementBearer`); empty where VS Data keeps no record of it.
  */
 export function enhancementBearerOf(loaded: Loaded, vsDataId: string | undefined): { bearer?: string } {
   const eligibility = vsDataId ? vsDefinitionsOf(loaded)?.get('enhancement', vsDataId)?.data.eligibility : undefined
@@ -84,15 +82,15 @@ export function enhancementBearerOf(loaded: Loaded, vsDataId: string | undefined
   return { bearer: epicHero ? 'any unit, CHARACTER or not, EPIC HEROES included' : 'any unit, CHARACTER or not, that is not an EPIC HERO' }
 }
 
-/**
- * A Detachment's Enhancements, each with who may take it (`enhancementBearerOf`), where `loaded` is its book's rules
- * version; as they are where it is another's, whose records may differ.
- */
+/** Unchanged where `loaded` is another book's rules version, whose records may differ. */
 export function withEnhancementBearers<Detachment extends { catalogueId: string; enhancements: readonly { vsDataId?: string }[] }>(
-  loaded: Loaded & Pick<LoadedCatalogue, 'factions'>,
+  loaded: Loaded & Pick<LoadedCatalogue, 'factions' | 'servedEdition'>,
   detachment: Detachment,
 ): Detachment {
-  if (!loaded.factions.some((book) => book.id === detachment.catalogueId)) return detachment
+  // The current rules serve some books, as Space Marines, under their rules version's IDs, where
+  // `loaded` holds plain ones.
+  const served = loaded.servedEdition && catalogueEditionId(detachment.catalogueId) === loaded.servedEdition.id
+  if (!served && !loaded.factions.some((book) => book.id === detachment.catalogueId)) return detachment
   const enhancements = detachment.enhancements.map((enhancement) => ({
     ...enhancement,
     ...enhancementBearerOf(loaded, enhancement.vsDataId),
@@ -101,9 +99,8 @@ export function withEnhancementBearers<Detachment extends { catalogueId: string;
 }
 
 /**
- * Stand-ins for two converter gaps VS Data has queued fixes for; remove each once its fix ships. `aeldari-2` holds 26
- * Aeldari Legends units the converter split off by the name "Aeldari" (they are `aeldari`'s, with its army rule), and
- * `shared.super-heavy-walker` is an army rule of the Knight and Titan factions that names no faction.
+ * Stand-ins for two converter gaps: `aeldari-2` holds Legends units that are `aeldari`'s, with its
+ * army rule, and `shared.super-heavy-walker` is an army rule that names no faction.
  */
 const FACTION_OF: Readonly<Record<string, string>> = { 'aeldari-2': 'aeldari' }
 const SHARED_ARMY_RULES: Readonly<Record<string, readonly string[]>> = {
@@ -111,12 +108,12 @@ const SHARED_ARMY_RULES: Readonly<Record<string, readonly string[]>> = {
 }
 
 /**
- * A book's army rules by VS Data id: those its faction's record lists, then its parent faction's, as a Space Marine
- * chapter plays the Space Marines' Combat Doctrines beside any of its own.
+ * Its faction's, then its parent's, as a Space Marine chapter plays the Combat Doctrines beside any
+ * of its own.
  */
 export function vsArmyRules(loaded: Loaded, catalogueId: string): VsRuleRef[] {
   const definitions = vsDefinitionsOf(loaded)
-  const listed = loaded.vsRoster?.books[catalogueId.slice(catalogueId.indexOf('~') + 1)]
+  const listed = loaded.vsRoster?.books[bareBookId(catalogueId)]
   const faction = listed && (FACTION_OF[listed] ?? listed)
   const record = faction ? definitions?.get('faction', faction) : undefined
   if (!faction || !record) return []
@@ -129,8 +126,8 @@ export function vsArmyRules(loaded: Loaded, catalogueId: string): VsRuleRef[] {
 const printedByRoster = new WeakMap<object, ReadonlySet<string> | null>()
 
 /**
- * The army rules some datasheet of the rules version prints (vs-data#359), by VS Data id; null for a release that records
- * none for any datasheet, as those before VS Data did, which says nothing of what a datasheet prints.
+ * Null for a release that records none for any datasheet, which says nothing of what a datasheet
+ * prints.
  */
 export function vsPrintedArmyRules(loaded: Loaded): ReadonlySet<string> | null {
   if (!loaded.vsRoster) return null
@@ -141,8 +138,8 @@ export function vsPrintedArmyRules(loaded: Loaded): ReadonlySet<string> | null {
 }
 
 /**
- * Whether one of a book's army rules gives a unit with these keywords the army's Faction keyword, as Cults of the Dark
- * Gods gives a Chaos Space Marines list's Khorne Berzerkers, so the unit is the army's own though another book holds it.
+ * As Cults of the Dark Gods makes a Chaos Space Marines list's Khorne Berzerkers the army's own
+ * though another book holds them.
  */
 export function joinsArmyByRule(loaded: LoadedCatalogue, catalogueId: string, keywords: readonly string[]) {
   const armyFactions = vsArmyFactionKeywords(loaded, catalogueId)
@@ -157,14 +154,12 @@ export function joinsArmyByRule(loaded: LoadedCatalogue, catalogueId: string, ke
 }
 
 /**
- * A Stratagem a Detachment's record names, as the rules version types it: as a Detachment's pool files it, else as the
- * VS Data releases type one no pool files (`unfiledStratagems`), so a record-listed card still plays by its cost, timing,
- * windows and limit.
+ * As a Detachment's pool files it, else as the VS Data releases type one no pool files
+ * (`unfiledStratagems`), so a record-listed card still plays.
  */
 const typedStratagem = (rules: Pick<LoadedRules, 'byDetachment' | 'unfiledStratagems'>, id: string) =>
   typedStratagems(rules).get(id) ?? rules.unfiledStratagems?.get(id)
 
-/** Every Stratagem the rules version's Detachment pools type, by VS Data id. */
 const typedByRules = new WeakMap<object, Map<string, Stratagem>>()
 function typedStratagems(rules: Pick<LoadedRules, 'byDetachment'>) {
   let typed = typedByRules.get(rules.byDetachment)
@@ -180,12 +175,9 @@ function typedStratagems(rules: Pick<LoadedRules, 'byDetachment'>) {
 type WrittenStratagem = DetachmentRulesDetail['stratagems'][number]
 
 /**
- * A Detachment's Stratagems as a battle plays them, by its VS Data record: each the record lists, typed as the rules
- * version types it (cost, timing, windows and limit), wherever the rules file its Detachment, so a book that borrows
- * another faction's Detachment plays its cards; and each one's type by the record's ID, null where the rules version
- * writes no card. One a pool files plays as the pool types it, else as the releases type it
- * (`unfiledStratagems`); one nothing types has no timing to play by, so it is left out. Null where VS Data has no record
- * for the option.
+ * Read by the record wherever the rules file the Detachment, so a book borrowing another faction's
+ * plays its cards; one nothing types has no timing to play by and is left out, and an option with
+ * no record gives null.
  */
 export function vsDetachmentPlayedStratagems(
   loaded: Loaded,
@@ -199,8 +191,8 @@ export function vsDetachmentPlayedStratagems(
   const ids = record.data.stratagems ?? []
   return {
     stratagems: ids.flatMap((id) => typedStratagem(rules, id) ?? []),
-    // A card only the releases type still carries its VS Data ID, with no type: the battle reads its published summary
-    // by that ID, and a retired battle keeps it to read it by.
+    // A card only the releases type still carries its VS Data ID, with no type: the battle reads
+    // its published summary by that ID, and a retired battle keeps it to read it by.
     written: ids.flatMap((id) => {
       const card = written.get(id)
       if (card) return [{ id, type: card.type }]
@@ -209,7 +201,6 @@ export function vsDetachmentPlayedStratagems(
   }
 }
 
-/** Every Stratagem card the rules version writes, by VS Data id, which its Detachments' records name. */
 const writtenByRules = new WeakMap<object, Map<string, WrittenStratagem>>()
 function writtenStratagems(rules: Pick<LoadedRules, 'detachmentDetails'>) {
   let written = writtenByRules.get(rules.detachmentDetails)
@@ -223,8 +214,8 @@ function writtenStratagems(rules: Pick<LoadedRules, 'detachmentDetails'>) {
 }
 
 /**
- * A Detachment's Stratagems as its VS Data record lists them, by VS Data id, each shown as the rules version's written
- * card for it. One the rules version writes no card for keeps the name, cost and timing its record gives, and no type.
+ * One the rules version writes no card for keeps the name, cost and timing its record gives, and no
+ * type.
  */
 export function vsDetachmentStratagems(
   loaded: Loaded,
@@ -248,7 +239,7 @@ export function vsDetachmentStratagems(
 }
 
 type DetachmentLists = Pick<CanonicalDetachment, 'rules' | 'enhancements' | 'upgrades' | 'stratagems'>
-/** A rule's name as matched across sources: its apostrophes, spacing and case, and an "(Upgrade)" or "(Aura)" mark, aside. */
+/** Apostrophes, spacing, case, and an "(Upgrade)" or "(Aura)" mark are set aside. */
 const nameKey = (name: string) =>
   name
     .normalize('NFKD')
@@ -259,22 +250,14 @@ const nameKey = (name: string) =>
     .trim()
 
 /**
- * A Detachment's rules, Enhancements, Upgrades and Stratagems by its VS Data record (`vsDetachmentRecord`): which it has,
- * and their ids and names, with each card's text, points and type where a card prints it. The reference page, its counts on
- * the faction page and the agents' catalogue all list a Detachment's rows through this one join; the reference page passes it
- * no rules, Enhancements or Upgrades of its own, so it lists the record's rows alone. A card the record does not
- * list stays, so nothing a player read before goes until VS Data's record says so. An Enhancement the record types an
- * Upgrade, or a card prints as one, is an Upgrade, under the card's name where one prints it.
- *
- * A rule the catalogue prints names no VS Data ID, so it claims its record by the same name, then by a near name only where
- * a single unclaimed record is that near; a card that names an ID claims that record only. The row takes its record's
- * name, as the Game Datacards cards spelled it, since a rule's name keys the alerts players save for it, and carries the
- * record's ID, by which a fielded rule's alert freezes it (`detachmentRuleRecords`).
+ * The one join every list of a Detachment's rows reads: a card claims its record by ID, else by
+ * name, then by a near name only where one record is that near, and a rule takes the record's name,
+ * which keys its saved alerts; cards the record does not list stay.
  */
 export function withVsDetachmentRecord<T extends DetachmentLists>(detail: T, record: VsDetachmentRecord | null): T {
   if (!record) return detail
-  // Until the display names settle (P12b), a name VS Data spells in other letter case or apostrophes only, as "KEYWORDS" or
-  // "THE STAR CHILDREN’S BLESSINGS", keeps the card's.
+  // A name VS Data spells in other letter case or apostrophes only, as "KEYWORDS", keeps the
+  // card's.
   const spelling = (name: string) => name.toLowerCase().replaceAll('’', "'")
   const named = (card: { name: string } | undefined, ref: { name: string }) =>
     card && spelling(card.name) === spelling(ref.name) ? card.name : ref.name
@@ -314,7 +297,8 @@ export function withVsDetachmentRecord<T extends DetachmentLists>(detail: T, rec
   const upgrades = record.enhancements.flatMap((ref) => {
     const card = claim(detail.upgrades, ref)
     if (card) return [{ ...card, vsDataId: ref.id }]
-    // A card printed among the Enhancements of an item the record types an Upgrade lends that Upgrade its text.
+    // A card printed among the Enhancements of an item the record types an Upgrade lends that
+    // Upgrade its text.
     const enhancement = ref.upgrade ? claim(detail.enhancements, ref) : undefined
     if (enhancement) return [{ name: enhancement.name, points: enhancement.points, description: enhancement.description, vsDataId: ref.id }]
     return ref.upgrade ? [{ name: ref.name.replace(/\s*\(upgrade\)$/i, ''), points: null, description: null, vsDataId: ref.id }] : []

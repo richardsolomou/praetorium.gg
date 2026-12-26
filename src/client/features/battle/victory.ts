@@ -27,13 +27,8 @@ function celebrated(token: string) {
 }
 
 /**
- * The confetti a won battle is worth, on the winner's own device and once per battle.
- *
- * Loaded on demand, because a library that runs for three seconds at the end of a game
- * has no business in the bundle every other screen downloads. It draws on a canvas of
- * ours rather than the library's own, which animates inside a worker built from a blob:
- * the site's script policy refuses those, and a decoration is no reason to widen it.
- * A player who has asked for less motion gets the result without the animation.
+ * Loaded on demand to stay out of the shared bundle, and drawn on a canvas of ours, as the library's own
+ * animates inside a blob worker the site's script policy refuses.
  */
 export async function celebrateVictory(token: string, side: number) {
   if (typeof window === 'undefined') return
@@ -47,8 +42,7 @@ export async function celebrateVictory(token: string, side: number) {
   document.body.append(canvas)
   const fire = confetti.create(canvas, { resize: true, useWorker: false })
   const colors = tintColours(side)
-  // Two low, wide bursts from the bottom corners: the middle of the screen is where the
-  // score is, and it stays readable underneath.
+  // From the bottom corners, so the score in the middle stays readable underneath.
   await Promise.all(
     [
       [0.1, 60],

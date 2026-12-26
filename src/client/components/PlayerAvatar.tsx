@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { cn } from '@/lib/utils'
 
 export function PlayerAvatar({ name, image, className = 'size-9' }: { name: string; image?: string | null; className?: string }) {
-  // Remembers which picture failed, so a new picture gets its own attempt.
+  // Keyed by address, so a new picture gets its own attempt.
   const [brokenImage, setBrokenImage] = useState<string | null>(null)
 
   return (
@@ -16,8 +16,8 @@ export function PlayerAvatar({ name, image, className = 'size-9' }: { name: stri
       {image && image !== brokenImage ? (
         <img src={image} alt="" className="size-full object-cover" onError={() => setBrokenImage(image)} />
       ) : (
-        // The first code point: half of one can't be sent as UTF-8, so the browser's first render would differ from the page.
-        // Not the first grapheme, which a server and a browser with different Unicode data can split differently.
+        // The first code point: half of one can't be sent as UTF-8, and a server and browser with different Unicode
+        // data can split graphemes differently.
         <span>{Array.from(name.trim())[0] ?? '?'}</span>
       )}
     </span>

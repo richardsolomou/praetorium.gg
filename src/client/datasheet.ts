@@ -14,9 +14,8 @@ import { carrierModelProfiles, type CombatCarrier } from '../core/combatLoadout'
 type AbilityKind = Datasheet['abilities'][number]['kind']
 
 /**
- * The unit line a unit's summary shows: the one most of its models hold (`carrierModelProfiles`), so a bearer's line
- * printed first never stands for the rest; among lines held alike, without carriers, or when some carrier's models stand
- * on no single line, the one named like the datasheet, else the first.
+ * The line most models hold, so a bearer's line printed first never stands for the rest; on a tie or without a certain
+ * count, the one named like the datasheet, else the first.
  */
 export function primaryUnitProfile(sheet: Pick<Datasheet, 'name' | 'profiles'>, carriers: readonly CombatCarrier[] = []) {
   const profiles = sheet.profiles.filter((profile) => datasheetProfileKindOf(profile) === 'unit')
@@ -47,14 +46,11 @@ export const abilitySections = {
   wargear: 'Wargear abilities',
 } satisfies Record<AbilityKind, string>
 
-/** The section an ability shows in: its kind's, but a granted faction ability's (`factionAbility`) is the faction abilities'. */
+/** A granted faction ability shows with the faction abilities rather than its own kind. */
 export const abilitySectionOf = (ability: Pick<Datasheet['abilities'][number], 'kind' | 'factionAbility'>): AbilityKind =>
   ability.factionAbility ? 'faction' : ability.kind
 
-/**
- * A sheet's picks: each ability that has the player pick from others (`offers`), with those the sheet holds in printed
- * order, and `always`, the abilities that are neither. A sheet holding none of an ability's options keeps it as any other.
- */
+/** A sheet holding none of an ability's options keeps that ability in `always`. */
 export function abilityPicks<T extends { vsDataId?: string; offers?: readonly string[] }>(abilities: readonly T[]) {
   const held = new Map(abilities.flatMap((ability) => (ability.vsDataId ? [[ability.vsDataId, ability] as const] : [])))
   const picks = abilities.flatMap((ability) => {
@@ -99,22 +95,13 @@ export function ruleProfileSections(profiles: readonly Profile[]) {
 /** A profile printed as a weapon line under its own type, such as a C'tan power. */
 export const weaponShapedProfile = (profile: Profile) => weaponShaped(profile.values.map(datasheetCharacteristicKindOf))
 
-/**
- * The keywords something in the list put on a weapon: the ones the printed profile
- * does not have.
- *
- * A modifier appends to the characteristic rather than announcing what it added, so
- * the difference between what is printed and what is shown is the only statement of
- * which keyword is new. Named rather than counted, because a detachment may add one
- * keyword to a weapon that already lists three.
- */
+/** A modifier appends rather than saying what it added, so new keywords are those the printed profile lacks. */
 export function addedKeywords(keywords: { value: string; baseValue?: string }): string[] {
   if (keywords.baseValue === undefined) return []
   const printed = new Set(splitKeywords(keywords.baseValue))
   return splitKeywords(keywords.value).filter((keyword) => !printed.has(keyword))
 }
 
-/** The abilities a weapon's datasheet prints that its player's customisation took away. */
 export function removedKeywords(keywords: { value: string; baseValue?: string; modifiers?: readonly string[] }): string[] {
   if (keywords.baseValue === undefined || !keywords.modifiers?.includes(CUSTOM_MODIFIER)) return []
   const kept = new Set(splitKeywords(keywords.value).map(combatKeywordKey))
@@ -133,14 +120,11 @@ export function referenceAbilities<T extends Ability>(abilities: readonly T[], a
   return abilities.filter((ability) => !roles.has(attachmentRole(ability)) || !['datasheet', 'rule'].includes(ability.kind))
 }
 
-/**
- * Whether the card prints a transport rule. A sheet says so in `transportRule`, as its `transport` states VS Data's
- * capacity instead; a sheet an older server sent holds the printed rule itself in `transport`.
- */
+/** `transport` states VS Data's capacity, but a sheet an older server sent holds the printed rule itself there. */
 export const printsTransportRule = (sheet: Pick<Datasheet, 'transport'> & { transportRule?: boolean }) =>
   sheet.transportRule ?? Boolean(sheet.transport)
 
-/** Whether the sheet states its printed transport rule apart, as no TRANSPORT ability among its abilities already shows it. */
+/** Only where no TRANSPORT ability on the sheet already shows it. */
 export const separateTransportRule = (sheet: Pick<Datasheet, 'transport' | 'transportRule' | 'abilities'>) =>
   !sheet.abilities.some((ability) => ability.name.toUpperCase() === 'TRANSPORT') && printsTransportRule(sheet)
 
@@ -148,15 +132,15 @@ type AttachmentSheet = Pick<Datasheet, 'attachments' | 'leadsBeside' | 'leaders'
 
 const orList = (items: readonly string[]) => new Intl.ListFormat('en-GB', { type: 'disjunction' }).format(items)
 
-/** The Leader rule's note that a unit joins these bodyguards even with one other Leader attached, never two of itself. */
-export const leadsBesideNotes = (sheet: Pick<Datasheet, 'leadsBeside'>) =>
+/** The Leader rule: a unit joins these bodyguards even with one other Leader attached, never two of itself. */
+const leadsBesideNotes = (sheet: Pick<Datasheet, 'leadsBeside'>) =>
   (sheet.leadsBeside ?? []).map(({ hosts, beside }) =>
     beside?.length
       ? `Can join ${orList(hosts)} even if one other Leader is attached, if that Leader is ${orList(beside)}.`
       : `Can join ${orList(hosts)} even if one other Leader is attached, but not two of the same Leader.`,
   )
 
-/** Who a datasheet joins and who joins it, a unit its book names by several entry IDs once, by the one its lists show it by (`listedAs`). */
+/** A unit its book names by several entry IDs shows once, by the one its lists use (`listedAs`). */
 export function attachmentGroups(sheet: AttachmentSheet, hiddenSources?: ReadonlySet<DatasheetSource>, listedAs?: ListedEntries) {
   const once = (relationships: Datasheet['attachments']) => {
     const named = new Set(relationships.map(({ entryId }) => entryId))
@@ -195,7 +179,7 @@ export function weaponProfileGroups(weapons: readonly Profile[]) {
   return [...groups.values()]
 }
 
-/** The weapon a group of profiles shares, as the catalogue spells it rather than the lowercased key it is matched by. */
+/** Spelled as the catalogue does rather than as the lowercased key it is matched by. */
 export function weaponProfileGroupName(profiles: readonly Profile[]) {
   const first = profiles[0]!
   // An improved copy is named for its Enhancement, so the weapon in its brackets says which one that improves.

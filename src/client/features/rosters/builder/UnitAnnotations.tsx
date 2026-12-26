@@ -24,10 +24,7 @@ export function AnnotatedDot() {
   return <span aria-hidden className="absolute -top-0.5 -right-0.5 box-content size-2 rounded-full border-2 border-void bg-parchment" />
 }
 
-/**
- * The player's own name for one unit, which every reader sees, and their private note. Few units get either, so they
- * wait behind one of the unit pane's tools rather than pushing the unit's stats down while building.
- */
+/** Few units have either, so they wait behind a pane tool rather than pushing the unit's stats down. */
 export function UnitAnnotations(props: UnitAnnotationsProps) {
   const filled = annotated(props)
   return (
@@ -59,7 +56,6 @@ export function UnitAnnotations(props: UnitAnnotationsProps) {
   )
 }
 
-/** The same fields opened from a menu, under the button that holds the menu. */
 export function UnitAnnotationsFromMenu({
   open,
   onOpenChange,

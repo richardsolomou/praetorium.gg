@@ -15,8 +15,8 @@ export type RosterSort = (typeof ROSTER_SORTS)[number]
 type SortableRoster = { id: string; name: string; limit: number; createdAt: number; updatedAt: number }
 
 /**
- * Negative when `left` comes first in this order; every order ends on name and then ID, so no two rosters tie. Names go in
- * the reader's own order unless `locale` says another.
+ * Every order ends on name and then ID, so no two rosters tie; names go in the reader's own order unless `locale` says
+ * another.
  */
 export function compareRosters(sort: RosterSort, locale?: string) {
   const name = (left: SortableRoster, right: SortableRoster) =>

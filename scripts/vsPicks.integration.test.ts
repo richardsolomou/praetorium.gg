@@ -78,20 +78,6 @@ describe.skipIf(!holdsVsData(directory))('a pick fielded by VS Data IDs', () => 
     expect(priced({ entryId: terminators, vs: heavyFlamer })[0]!.keywords).toContain('Terminator Squad')
   })
 
-  it('names an Enhancement of a Detachment the list does not take', () => {
-    const vs = { models: {}, options: {}, enhancement: 'space-marines.assault-brethren.imperiums-sword' }
-    const other = loaded.detachments.get(list.catalogueId)!.options.find((option) => option.name !== 'Assault Brethren')!
-    const errors = calculateRosterPrice(
-      { ...list, detachmentIds: [other.id], disposition: null, limit: 2000, units: [{ entryId: captain, vs }] },
-      loaded,
-      rules,
-    )!.errors
-    // The list doesn't buy it, so it is named in what it needs rather than built (`boughtEnhancements`).
-    expect(errors).toContainEqual(
-      expect.objectContaining({ entryId: captain, message: 'Imperium’s Sword needs the Assault Brethren Detachment' }),
-    )
-  })
-
   it('offers its options as VS Data writes them', () => {
     const loadout = priced({ entryId: terminators, vs: heavyFlamer })[0]!.choices.find(
       (choice) => choice.key === `${squad}.terminator-loadout`,

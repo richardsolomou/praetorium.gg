@@ -5,12 +5,11 @@ import { captureMutation } from './mutationTelemetry'
 import { captureRosterCreated, rosterVariantProperties } from './rosterTelemetry'
 import { copySavedRoster, saveOwnedRoster } from './saveOwnedRoster'
 
-/** Roster writes and their captures, shared by the builder's handlers and the account agent tools. */
 export const rosterActions = {
   /** `expectedUpdatedAt` refuses the save over a roster saved since the read it was written against. */
   async save(owner: string, data: z.infer<typeof saveRosterSchema> & { expectedUpdatedAt?: number }) {
     const saved = await saveOwnedRoster(owner, data)
-    // Counted when a row is made, which a visitor's list does while arriving with the id it was built under.
+    // Counted when a row is made, as a visitor's list arrives with the id it was built under.
     if (saved.created) await captureRosterCreated(app(), owner, data)
     return saved
   },

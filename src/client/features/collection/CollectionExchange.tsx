@@ -29,7 +29,7 @@ import { countLabel } from '../../text'
 
 type Sheet = { id: string; name: string; appName?: string; faction: string }
 
-/** A collection file's export and its reviewed import; importing adds what is missing and changes saved counts only when asked. */
+/** Importing adds what is missing and changes saved counts only when asked. */
 export function CollectionExchange({ sheets, current }: { sheets: readonly Sheet[]; current: ReadonlyMap<string, CollectionEntry> }) {
   const [reading, setReading] = useState<{ rows: ImportedRow[] } | { error: string } | null>(null)
   const { exportText, native, copied, problem } = useExportText()

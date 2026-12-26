@@ -8,12 +8,7 @@ import rawDatasheetNames from '../../catalogue/legacy-ids/datasheet-names.json' 
 
 const frozenNames: Record<string, string[] | undefined> = rawDatasheetNames.names
 
-/**
- * Every rules version of a catalogue snapshot as `taggedCollisions` reads it: a datasheet's name as
- * `datasheet-names.json` froze it, and a unit ID through its release's replacements, as lists read it.
- * It reads more than lists do (unit IDs no release defines), so it can only refuse a collision no list reads, never admit
- * one.
- */
+/** Reads more than lists do (unit IDs no release defines), so it can only refuse a collision no list reads, never admit one. */
 export function collisionVersions(directory: string) {
   const composition = readCatalogueComposition(directory)
   if (!composition) throw new Error(`${directory} has no catalogue composition`)
@@ -32,10 +27,8 @@ export function collisionVersions(directory: string) {
 }
 
 /**
- * The keys, as stored, through which a datasheet BSData names `[Legends]` or `[Crucible]` reads as the unit an untagged
- * datasheet of the same rules version reads as, under every key a list of the version reads (`idsIn`, a book's key
- * alike). A tag alone decides nothing more: in older rules versions BSData's tags and VS Data's flags disagree both
- * ways. `unnamed` lists the keys no datasheet of their version is named for, which the rule can't judge.
+ * Finds the keys where a `[Legends]` or `[Crucible]` datasheet reads as an untagged one's unit; a tag alone decides nothing,
+ * since older versions' tags and flags disagree both ways. `unnamed` keys have no datasheet name, so the rule can't judge them.
  */
 export function taggedCollisions(units: Readonly<Record<string, string>>, versions: ReturnType<typeof collisionVersions>) {
   const unnamed: string[] = []

@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { pageMeta, playerPreview, previewImage } from '../client/linkPreview'
+import { pageMeta, playerPreview, sharedPage } from '../client/linkPreview'
 import { PlayerProfilePage } from '../client/features/profile/PlayerProfilePage'
 import { readSearch, recordFilter } from '../client/features/profile/profileSearch'
 import {
@@ -28,7 +28,6 @@ export const Route = createFileRoute('/users/$userId')({
       context.queryClient.query({ ...playerAchievementsQuery(params.userId), staleTime: 'static' }),
       context.queryClient.query({ ...deploymentsQuery(), staleTime: 'static' }).catch(() => null),
     ])
-    // The same record the page header summarises, narrowed exactly as far as the link is.
     return { preview: profile ? playerPreview(profile, record?.record, rankings) : null }
   },
   head: ({ loaderData, match, params }) => {
@@ -36,15 +35,7 @@ export const Route = createFileRoute('/users/$userId')({
     if (!preview) return {}
     const path = `/users/${params.userId}`
     return {
-      meta: [
-        ...pageMeta(match.context.origin, {
-          title: preview.title,
-          description: preview.description,
-          path,
-          image: previewImage(path, preview.title),
-        }),
-        { property: 'og:type', content: 'profile' },
-      ],
+      meta: [...pageMeta(match.context.origin, sharedPage(preview, path)), { property: 'og:type', content: 'profile' }],
     }
   },
   component: () => <PlayerProfilePage userId={Route.useParams().userId} search={Route.useSearch()} />,

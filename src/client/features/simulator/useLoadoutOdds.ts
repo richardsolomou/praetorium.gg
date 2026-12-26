@@ -22,10 +22,9 @@ export type LoadoutOdds = {
 }
 
 /**
- * Scores the attacker's weapon options and profiles against the current target in a worker. An edit keeps
- * the last answer in place, marked as updating, so the loadout editor does not reflow while it is scored.
- * While the unit is `pending` (re-priced after a model count change) there is nothing to score yet, so the
- * last answer stays in place too. An answer for another `matchupKey` is another unit's or another target's, and goes.
+ * The last answer stays in place while an edit is scored or the unit is `pending` a new price, so the
+ * loadout editor does not reflow; an answer for another `matchupKey` is another unit's or target's, and
+ * goes.
  */
 export function useLoadoutOdds({
   space,

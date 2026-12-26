@@ -1,8 +1,8 @@
 import importMap from 'virtual:chunk-import-map'
 
 /**
- * Writes the client build's import map straight after `<head>`. React hoists `modulepreload` links above anything the
- * app renders in the head, and a browser that parses a preloaded chunk before the map resolves its imports without it.
+ * Straight after `<head>`, because React hoists `modulepreload` links above anything the app renders there, and a
+ * preloaded chunk parsed before the map resolves its imports without it.
  */
 export function withChunkImportMap(response: Response, map = importMap): Response {
   if (!map || !response.body || !response.headers.get('content-type')?.startsWith('text/html')) return response

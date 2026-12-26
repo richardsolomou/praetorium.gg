@@ -5,14 +5,13 @@ import { RETIRED_DATASHEET_NAME } from './pricing'
 import type { LoadedRules } from './rules'
 import { datasheetName, vsFrozenDatasheetName, vsUnitName } from './vsDataNames'
 
-/** What a variant's comparison calls a unit it has no data to name, as on a device that has not built the list's rules. */
+/** For a unit with no data to name it, as on a device that has not built the list's rules. */
 export const UNNAMED_UNIT = 'A unit'
 
 /**
- * The name a variant's comparison gives a datasheet its list holds, read from VS Data and the frozen names, never the
- * catalogue's BSData tree: VS Data's where it names that datasheet alone, else as BSData last named it, else VS Data's
- * shared name. A datasheet none of them name any more reads as retired, never as its ID. Rules carrying no frozen names,
- * as a download from an earlier release, read the catalogue's own names, as frozen names stand for them.
+ * VS Data's name where it names that datasheet alone, else BSData's last, else VS Data's shared
+ * one, never the catalogue's tree; one none of them name reads as retired, never as its ID, and
+ * rules carrying no frozen names, as a download from an earlier release, read the catalogue's own.
  */
 export function variantUnitName(
   loaded: LoadedCatalogue | null | undefined,

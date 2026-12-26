@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
 
-/** The wide-screen half beside an account form: the heading, a sprue with the mark at its hub, and a closing line. */
 export function AuthAside({ heading, caption }: { heading: ReactNode; caption: ReactNode }) {
   return (
     <aside className="masthead-bleed relative hidden overflow-hidden border-r border-edge bg-sunken [--band-bottom:0px] [--band:var(--color-sunken)] md:block">
@@ -20,7 +19,6 @@ const PARTS = [
   { tag: 4, x: 392, y: 246, w: 56, h: 52, gate: 'M392 272H364' },
 ] as const
 
-/** A frame of runners with numbered parts on its gates, drawn in the runner colours. */
 function SprueFrame() {
   return (
     <svg viewBox="0 0 482 370" className="w-full max-w-md self-center justify-self-center" aria-hidden>

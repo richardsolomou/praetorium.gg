@@ -5,7 +5,14 @@ import type { CombatFacts } from '../core/combatReading'
 import type { CombatReading, CombatRuleChoice, CombatRuleEffect, CombatTarget } from '../core/combatRules'
 import { ACTIVATED_CONDITION, combatTextKey, LEADING_CONDITION, type RuleQuestion, UNSTATED_CONDITION } from '../core/combatRuleCompiler'
 import { REMINDER_TIMINGS_MAX, type ReminderPhase, type ReminderTiming } from '../core/reminders'
-import { CP_GAIN_CONDITIONS, CP_GAIN_EVENTS } from '../core/abilityCp'
+import {
+  CP_CLAIM_EVENTS,
+  CP_CLAIM_SUBJECTS,
+  CP_GAIN_CONDITIONS,
+  CP_GAIN_EVENTS,
+  cpGainRollSchema,
+  type CpGainTerms,
+} from '../core/abilityCp'
 import { ADVANCE_AND_CHARGE } from '../core/unitReach'
 import type {
   CharacteristicChange,
@@ -23,22 +30,27 @@ import type { ChoiceMoment, ChoiceSelection } from '../core/battleChoices'
 import { titleCaseAbility } from './catalogueAbilityGrants'
 
 /**
- * VS Data's typed effect blocks (`vs-data-facts` version 1, VS Data's `docs/rule-facts.md`), read into the facts
- * Praetorium's rules read of a text. Each schema is closed as VS Data's is, so a field Praetorium does not know fails the
- * block rather than being dropped. A few fields it knows have no place in `TextFacts` yet and are left out: a grant's
- * further condition and recipients, a target limited to Attached units, and a weapon ability for the bearer's weapons
- * alone.
+ * VS Data's typed effect blocks (`vs-data-facts` version 1, VS Data's `docs/rule-facts.md`), read
+ * as `TextFacts` by schemas as closed as VS Data's own, so an unknown field fails its block rather
+ * than being dropped.
  */
 const keyword = z.string().min(1)
 const selectors = z.array(keyword).min(1)
 const attacksSchema = z.array(z.enum(['ranged', 'melee'])).min(1)
+const flag = z.literal(true).optional()
+const inches = z.int().min(1)
+const battlePhase = z.enum(['command', 'movement', 'shooting', 'charge', 'fight'])
+const anyPhase = z.enum([...battlePhase.options, 'any'])
+const turnSchema = z.enum(['own', 'opponent', 'any'])
+const useLimit = z.enum(['once-per-turn', 'once-per-round', 'once-per-battle'])
+const period = z.enum(['phase', 'turn', 'battle-round', 'battle'])
+const recipient = z.enum(['bearer', 'leader', 'unit'])
 const unresolvedSchema = z.strictObject({ unresolved: z.string() })
 
 const diceSchema = z.strictObject({ dice: z.int().min(0), sides: z.union([z.literal(3), z.literal(6)]), bonus: z.int().min(0) })
 const changeSchema = z.union([z.int(), diceSchema.extend({ dice: z.int().min(1) })])
 /** An `add` applied once for every `models` models counted `in` the effect's unit, the models embarked within it, or both. */
 const perSchema = z.strictObject({ models: z.int().min(1), in: z.array(z.enum(['unit', 'embarked'])).min(1) })
-/** Who takes mortal wounds that VS Data measures a distance for. */
 const AROUND = new Set<string | undefined>(['around-destroyed', 'each-enemy-within', 'around-target'])
 const effectSchema = z.strictObject({
   role: z.enum(['attacker', 'defender']),
@@ -57,7 +69,7 @@ const effectSchema = z.strictObject({
       set: changeSchema.optional(),
       multiply: z.int().min(2).optional(),
       divide: z.int().min(2).optional(),
-      nonCumulative: z.literal(true).optional(),
+      nonCumulative: flag,
       per: perSchema.optional(),
     })
     .optional(),
@@ -66,14 +78,14 @@ const effectSchema = z.strictObject({
   modelKeywords: selectors.optional(),
   excludedModelKeywords: selectors.optional(),
   condition: z.enum(['stronger', 'not-stronger', 'double-strength', 'critical-wound']).optional(),
-  ignoreHitModifiers: z.literal(true).optional(),
-  ignoreWoundModifiers: z.literal(true).optional(),
-  ignoreSkillModifiers: z.literal(true).optional(),
+  ignoreHitModifiers: flag,
+  ignoreWoundModifiers: flag,
+  ignoreSkillModifiers: flag,
   criticalHit: z.int().min(2).max(6).optional(),
-  criticalHitRequiresSuccess: z.literal(true).optional(),
+  criticalHitRequiresSuccess: flag,
   criticalWound: z.int().min(2).max(6).optional(),
-  criticalWoundRequiresSuccess: z.literal(true).optional(),
-  allHitsCritical: z.literal(true).optional(),
+  criticalWoundRequiresSuccess: flag,
+  allHitsCritical: flag,
   unmodifiedSix: z.enum(['hit', 'wound']).optional(),
   invulnerable: z.int().min(2).max(6).optional(),
   save: z.int().min(2).max(6).optional(),
@@ -104,32 +116,28 @@ const effectSchema = z.strictObject({
       timing: z.enum(['before', 'after', 'outside-attacks']),
       rolls: z.int().min(1),
       psychic: z.boolean().optional(),
-      perModel: z.literal(true).optional(),
-      perToughness: z.literal(true).optional(),
+      perModel: flag,
+      perToughness: flag,
       sacrifice: z.int().min(1).optional(),
       outcomes: z.array(z.strictObject({ min: z.int().min(1).max(6), max: z.int().min(1).max(6), damage: diceSchema })).min(1),
       max: z.int().min(1).optional(),
       /**
-       * The unit a Stratagem's typed When names takes them, and `perModel` counts its models, as Grav-inhibitor Field's
-       * charging unit (vs-data#383), or every unit within `withinInches` of the model whose destruction the Stratagem
-       * answers, as Fail-safe Detonator's (vs-data#384), or, for any rule (vs-data#540), every enemy unit within
-       * `withinInches` of the rule's unit, or the unit whose attacks destroyed the rule's model. VS Data gives each only
-       * outside the attacks, which the simulator leaves to the rule's words. `around-target` alone comes with the attacks:
-       * the target and every other unit near it, enemies alone with `enemyOnly`, each rolled for on its own.
+       * Every recipient but `around-target`, which rolls for the target and each other unit near it
+       * (`enemyOnly`: enemies alone), takes its wounds outside the attacks, which the simulator
+       * leaves to the rule's words.
        */
       to: z.enum(['triggering', 'around-destroyed', 'each-enemy-within', 'around-target', 'destroyer']).optional(),
-      withinInches: z.int().min(1).optional(),
-      enemyOnly: z.literal(true).optional(),
+      withinInches: inches.optional(),
+      enemyOnly: flag,
     })
     .refine((wounds) => !wounds.to || wounds.to === 'around-target' || wounds.timing === 'outside-attacks')
     .refine((wounds) => AROUND.has(wounds.to) === (wounds.withinInches !== undefined))
     .refine((wounds) => !wounds.enemyOnly || wounds.to === 'around-target')
-    // Rolled once for each unit near the target, never for each attacking model.
     .refine((wounds) => !wounds.perModel || wounds.to !== 'around-target')
     .optional(),
   /**
-   * A destroyed model's Deadly Demise, which no attack reads: the results the player picks it from, in place of rolling, or
-   * the D6 result it goes off on, below the core rule's 6 (vs-data#540).
+   * A destroyed model's Deadly Demise: the results the player picks from in place of rolling, or
+   * the D6 result it goes off on, below the core rule's 6.
    */
   deadlyDemise: z
     .union([z.strictObject({ results: z.array(z.int().min(1).max(6)).min(1) }), z.strictObject({ min: z.int().min(2).max(5) })])
@@ -144,17 +152,19 @@ const effectSchema = z.strictObject({
       per: perSchema.optional(),
     })
     .optional(),
-  /** On a defender's effect: the attacking models must match one of these, as "attacks made by DAEMON models". */
+  /**
+   * On a defender's effect, what the attacking models must match, as "attacks made by DAEMON
+   * models".
+   */
   attackerKeywords: selectors.optional(),
   ability: z.string().min(1).optional(),
   activates: z.array(z.string().min(1)).min(1).optional(),
-  bearerOnly: z.literal(true).optional(),
+  bearerOnly: flag,
   wounds: z.int().optional(),
   regainWounds: z.union([z.int().min(1), diceSchema]).optional(),
 })
 type VsDataEffect = z.infer<typeof effectSchema>
 
-const inches = z.int().min(1)
 const conditionSchema = z.union([
   z.strictObject({
     kind: z.enum([
@@ -181,18 +191,21 @@ const conditionSchema = z.union([
     kind: z.enum(['within', 'attacker-within', 'selected-unit-within', 'selected-target-within', 'objective-within', 'target-within']),
     inches,
   }),
-  /** `lasts: "phase"`: a once-per-battle ability that holds for one phase, as The Emperor's Shield's 3+ invulnerable save. */
+  /**
+   * A once-per-battle ability that holds for one phase, as The Emperor's Shield's 3+ invulnerable
+   * save.
+   */
   z.strictObject({ kind: z.literal('activated'), lasts: z.literal('phase').optional() }),
   z.strictObject({ kind: z.literal('wounds-remaining'), min: z.int().min(1), max: z.int().min(1) }),
   z.strictObject({ kind: z.literal('roll'), attacks: z.enum(['ranged', 'melee']), roll: z.enum(['hit', 'wound']) }),
-  z.strictObject({ kind: z.literal('activated-at-start'), turn: z.enum(['own', 'opponent', 'any']) }),
+  z.strictObject({ kind: z.literal('activated-at-start'), turn: turnSchema }),
   z.strictObject({ kind: z.enum(['for-models', 'for-units']), keywords: selectors, excludedKeywords: selectors.optional() }),
   z.strictObject({ kind: z.literal('stated'), label: z.string().min(1).optional() }),
   z.strictObject({ kind: z.enum(['enemy-status', 'own-status']), status: keyword }),
   /**
-   * The model with the rule carries every piece of `wargear`, by VS Data ID (vs-data#331), `count` of each where more
-   * than one, as Thundercharge needs the Knight Destrier's chainsword and spear and Devoted to Pain a Talos's two
-   * macro-scalpels; `names` are theirs, which compaction adds for a label (`withWargearNames`).
+   * The model carries every piece of `wargear`, by VS Data ID, `count` of each where more than one,
+   * as Devoted to Pain needs a Talos's two macro-scalpels; compaction adds `names` for a label
+   * (`withWargearNames`).
    */
   z.strictObject({
     kind: z.literal('carries'),
@@ -201,11 +214,12 @@ const conditionSchema = z.union([
     names: z.array(z.string().min(1)).optional(),
   }),
 ])
+const conditionsSchema = z.array(conditionSchema).min(1)
 type VsDataCondition = z.infer<typeof conditionSchema>
 
 const choiceSchema = z.strictObject({
   option: z.string().min(1).optional(),
-  armyWide: z.literal(true).optional(),
+  armyWide: flag,
   selected: keyword.optional(),
   conditions: z.array(conditionSchema),
   effects: z.array(effectSchema),
@@ -225,8 +239,8 @@ const readingSchema = z.strictObject({
 const unitTargetSchema = z.strictObject({
   anyOf: z.array(selectors).min(1).optional(),
   excluded: selectors.optional(),
-  none: z.literal(true).optional(),
-  attached: z.literal(true).optional(),
+  none: flag,
+  attached: flag,
 })
 const questionSchema = z.union([
   z.strictObject({ unitHas: keyword }),
@@ -242,9 +256,9 @@ const combatSchema = z.strictObject({
   applies: z
     .strictObject({
       target: unitTargetSchema.optional(),
-      leading: z.literal(true).optional(),
-      reachesAttached: z.literal(true).optional(),
-      selectsOther: z.literal(true).optional(),
+      leading: flag,
+      reachesAttached: flag,
+      selectsOther: flag,
       recipient: z.strictObject({ target: unitTargetSchema.optional() }).optional(),
       orders: z.strictObject({ target: unitTargetSchema.optional() }).optional(),
     })
@@ -261,34 +275,30 @@ const combatSchema = z.strictObject({
 /** A grant under one of its rule's options holds only once the player picks that option, never always. */
 const heldUnderOption = (grant: { option?: string; conditional?: true }) => !grant.option || grant.conditional === true
 const OPTION_IS_CONDITIONAL = 'A grant under a rule option is conditional'
-/** A moment of the battle, as a reminder or a pick names it. */
 const timingSchema = z.strictObject({
   at: z.enum(['phase-start', 'phase-end', 'turn-start', 'turn-end', 'round-start', 'round-end']),
-  phase: z.enum(['command', 'movement', 'shooting', 'charge', 'fight', 'any']).optional(),
-  turn: z.enum(['own', 'opponent', 'any']).optional(),
-  firstRoundOnly: z.literal(true).optional(),
+  phase: anyPhase.optional(),
+  turn: turnSchema.optional(),
+  firstRoundOnly: flag,
 })
 /**
- * Only the units the player picks gain it, up to `count`, within `withinInches` of the bearer: as the battle begins, or,
- * with `timing`, again at each such moment, holding it until the next pick.
+ * Only the units the player picks gain it, within `withinInches` of the bearer: as the battle
+ * begins, or at each `timing`, holding it until the next pick.
  */
 const grantPickSchema = z.strictObject({
   count: z.int().min(1).optional(),
-  withinInches: z.int().min(1).optional(),
-  limited: z.literal(true).optional(),
+  withinInches: inches.optional(),
+  limited: flag,
   timing: timingSchema.optional(),
 })
-/**
- * The core ability a grant gives, typed as a datasheet's `coreAbilities` are, with the value it takes. A value its
- * ability does not take is refused, as are the `models` only a datasheet names.
- */
+/** A value its ability does not take is refused, as are the `models` only a datasheet names. */
 const grantedCoreSchema: z.ZodType<CoreAbility> = z.discriminatedUnion('ability', [
   z.strictObject({
     ability: z.enum(['deep-strike', 'fights-first', 'hover', 'infiltrators', 'leader', 'stealth', 'super-heavy-walker', 'support']),
   }),
   z.strictObject({ ability: z.literal('feel-no-pain'), threshold: z.int().min(2).max(6) }),
-  z.strictObject({ ability: z.literal('scouts'), inches: z.int().min(1) }),
-  z.strictObject({ ability: z.literal('lone-operative'), inches: z.int().min(1).optional() }),
+  z.strictObject({ ability: z.literal('scouts'), inches }),
+  z.strictObject({ ability: z.literal('lone-operative'), inches: inches.optional() }),
   z.strictObject({
     ability: z.literal('deadly-demise'),
     mortalWounds: z.union([z.int().min(1), z.string().regex(/^(?:[1-9][0-9]*)?D[1-9][0-9]*(?:\+[1-9][0-9]*)?$/)]),
@@ -298,47 +308,42 @@ const grantedCoreSchema: z.ZodType<CoreAbility> = z.discriminatedUnion('ability'
 const grantSchema = z
   .strictObject({
     ability: z.string().min(1),
-    /** The core ability the grant gives, where VS Data types it. */
     core: grantedCoreSchema.optional(),
-    /** The granted ability's record ID, where VS Data resolves the name to exactly one record. */
+    /** The granted ability's record ID, where its name resolves to exactly one record. */
     record: z.string().min(1).optional(),
     /** Where the ability has no record of its own, the record whose summary states it, read for its text alone. */
     statedIn: z.string().min(1).optional(),
     to: z.enum(['bearer', 'leader', 'unit', 'models']),
     models: keyword.optional(),
-    named: z.literal(true).optional(),
-    whileAttached: z.literal(true).optional(),
+    named: flag,
+    whileAttached: flag,
     counterpart: z.array(keyword).optional(),
-    linked: z.literal(true).optional(),
+    linked: flag,
     against: z
       .array(z.enum(['psychic-attacks', 'mortal-wounds']))
       .min(1)
       .optional(),
     recipientKeywords: selectors.optional(),
     picked: grantPickSchema.optional(),
-    /** The rule's named option, as its combat choices name it, that the grant holds under. */
     option: z.string().min(1).optional(),
-    /** The models that gain it leave out the bearer, whose own unit is never shown what it gives other models. */
-    exceptBearer: z.literal(true).optional(),
-    /** Holds only while the bearer's unit has another model matching one of these, left with the grant's other conditions. */
+    /** The bearer's own unit is never shown what it gives other models. */
+    exceptBearer: flag,
     beside: selectors.optional(),
-    conditional: z.literal(true).optional(),
+    conditional: flag,
   })
   .refine(heldUnderOption, OPTION_IS_CONDITIONAL)
 const keywordGrantSchema = z
   .strictObject({
     keyword,
-    to: z.enum(['bearer', 'leader', 'unit']),
-    whileAttached: z.literal(true).optional(),
+    to: recipient,
+    whileAttached: flag,
     counterpart: z.array(keyword).optional(),
     recipientKeywords: selectors.optional(),
     picked: grantPickSchema.optional(),
-    /** The rule's named option, as its combat choices name it, that the grant holds under. */
     option: z.string().min(1).optional(),
-    conditional: z.literal(true).optional(),
+    conditional: flag,
   })
   .refine(heldUnderOption, OPTION_IS_CONDITIONAL)
-const recipient = z.enum(['bearer', 'leader', 'unit'])
 const removesSchema = z.strictObject({
   keywords: z.array(z.strictObject({ keyword, to: recipient })).optional(),
   abilities: z.array(z.strictObject({ ability: z.string().min(1), to: recipient })).optional(),
@@ -362,31 +367,54 @@ const weaponAbilitiesSchema = z
     }),
   )
   .min(1)
-const turnSchema = z.enum(['own', 'opponent', 'any'])
-const reminderSchema = z.strictObject({ timings: z.array(timingSchema), whileDestroyed: z.literal(true).optional() })
+const duringSchema = z.strictObject({ phase: anyPhase, turn: turnSchema })
+const windowSchema = duringSchema.extend({ start: flag, end: flag })
+const reminderSchema = z.strictObject({ timings: z.array(timingSchema), whileDestroyed: flag })
 /**
- * A rule's 1 CP at a fixed moment, each moment spelled one way: a phase moment names one phase and its turn, a turn moment
- * its turn, and a battle round's moment neither (VS Data's `docs/rule-facts.md`).
+ * Each moment is spelled one way: a phase moment names one phase and its turn, a turn moment its
+ * turn, and a battle round's moment neither.
  */
 const cpGainTimingSchema = z.union([
   z.strictObject({
     at: z.enum(['phase-start', 'phase-end']),
-    phase: z.enum(['command', 'movement', 'shooting', 'charge', 'fight']),
+    phase: battlePhase,
     turn: turnSchema,
-    firstRoundOnly: z.literal(true).optional(),
+    firstRoundOnly: flag,
   }),
-  z.strictObject({ at: z.enum(['turn-start', 'turn-end']), turn: turnSchema, firstRoundOnly: z.literal(true).optional() }),
-  z.strictObject({ at: z.enum(['round-start', 'round-end']), firstRoundOnly: z.literal(true).optional() }),
+  z.strictObject({ at: z.enum(['turn-start', 'turn-end']), turn: turnSchema, firstRoundOnly: flag }),
+  z.strictObject({ at: z.enum(['round-start', 'round-end']), firstRoundOnly: flag }),
 ])
 /**
- * A rule's 1 CP at a fixed moment, or each time an event happens (`event`), `conditional` where a further condition only
- * its summary gives limits which events count. The two forms never mix (VS Data's `cp-gain-moment` and `cp-gain-event`).
+ * A roll of `min` on one D6 or the sum of two (`dice`), with `bonus` while a condition only the
+ * summary gives holds, and any further condition only the summary gives.
+ */
+const cpGainNeeds = {
+  roll: z.strictObject(cpGainRollSchema.shape).optional(),
+  conditional: flag,
+}
+/**
+ * A rule's 1 CP at a fixed moment (`timing`), any time in a phase (`when`), or each time an event
+ * happens (`event`), which never mix.
  */
 const cpGainSchema = z.union([
-  z.strictObject({ timing: cpGainTimingSchema, condition: z.enum(CP_GAIN_CONDITIONS).optional() }),
-  z.strictObject({ event: z.enum(CP_GAIN_EVENTS), conditional: z.literal(true).optional() }),
+  z.strictObject({ timing: cpGainTimingSchema, condition: z.enum(CP_GAIN_CONDITIONS).optional(), ...cpGainNeeds }),
+  z.strictObject({
+    when: z.strictObject({ phase: battlePhase, turn: turnSchema }),
+    condition: z.enum(CP_GAIN_CONDITIONS).optional(),
+    ...cpGainNeeds,
+  }),
+  z.strictObject({ event: z.enum(CP_GAIN_EVENTS), conditional: flag }),
+  z.strictObject({
+    event: z.enum(CP_CLAIM_EVENTS),
+    subject: z.enum(CP_CLAIM_SUBJECTS),
+    withinInches: inches.optional(),
+    recipientKeywords: selectors.optional(),
+    targetKeywords: selectors.optional(),
+    ...cpGainNeeds,
+  }),
 ])
-const reach = { recipientKeywords: selectors.optional(), withinInches: z.int().min(1).optional(), conditional: z.literal(true).optional() }
+const reach = { recipientKeywords: selectors.optional(), withinInches: inches.optional(), conditional: flag }
+const moveDistanceSchema = z.union([z.int().min(1), diceSchema, z.literal('move')])
 const movementTo = z.enum(['unit', 'bearer', 'leader', 'enemy', 'friendly'])
 const movementSchema = z
   .array(
@@ -397,9 +425,9 @@ const movementSchema = z
         ...reach,
         roll: z.enum(['advance', 'charge', 'desperate-escape']),
         modifier: z.int().optional(),
-        reroll: z.literal(true).optional(),
+        reroll: flag,
         fixed: z.int().min(1).optional(),
-        nonCumulative: z.literal(true).optional(),
+        nonCumulative: flag,
       }),
       z.strictObject({
         kind: z.literal('allows'),
@@ -414,7 +442,8 @@ const movementSchema = z
         to: z.enum([...movementTo.options, 'embarked']),
         ...reach,
         move: z.enum(['normal', 'surge', 'fall-back', 'normal-or-fall-back', 'embark', 'disembark']),
-        distance: z.union([z.int().min(1), diceSchema, z.literal('move')]).optional(),
+        distance: moveDistanceSchema.optional(),
+        distanceInstead: z.strictObject({ distance: moveDistanceSchema, conditions: conditionsSchema }).optional(),
         when: z.enum([
           'after-shooting',
           'after-enemy-shooting',
@@ -422,23 +451,24 @@ const movementSchema = z
           'fight-phase-end',
           'movement-phase-end',
           'opponent-turn-end',
+          'stratagem-used',
         ]),
-        enemyWithinInches: z.int().min(1).optional(),
+        enemyWithinInches: inches.optional(),
         turn: turnSchema.optional(),
-        noChargeAfter: z.literal(true).optional(),
+        noChargeAfter: flag,
         limit: z.enum(['phase', 'turn', 'battle']).optional(),
       }),
       z.strictObject({
         kind: z.literal('move-over'),
         to: movementTo,
         ...reach,
-        ignoresVerticalDistance: z.literal(true).optional(),
+        ignoresVerticalDistance: flag,
         models: selectors.optional(),
         excludedModels: selectors.optional(),
-        terrainUpToInches: z.int().min(1).optional(),
-        // Every model, and terrain of any height (vs-data#372), which VS Data never gives beside the models or height.
-        anyModel: z.literal(true).optional(),
-        anyTerrain: z.literal(true).optional(),
+        terrainUpToInches: inches.optional(),
+        // VS Data never gives these beside the models or height.
+        anyModel: flag,
+        anyTerrain: flag,
       }),
       z.strictObject({
         kind: z.literal('transport'),
@@ -447,39 +477,46 @@ const movementSchema = z
         as: z.enum(['tactical', 'assault', 'shock']).optional(),
         disembarkedCan: z.array(z.literal('charge')).min(1).optional(),
       }),
-      // What enemy units must do when they Fall Back from the rule's unit, or near it (vs-data#540).
+      z
+        .strictObject({
+          kind: z.literal('fight-move'),
+          to: movementTo,
+          ...reach,
+          moves: z.array(z.enum(['pile-in', 'consolidate'])).min(1),
+          distance: z.int().min(1).optional(),
+          add: z.int().min(1).optional(),
+        })
+        .refine(({ distance, add }) => (distance === undefined) !== (add === undefined)),
       z.strictObject({
         kind: z.literal('fall-back'),
         to: z.literal('enemy'),
         ...reach,
         must: z.enum(['desperate-escape', 'remain-stationary']),
-        engaged: z.literal(true).optional(),
+        engaged: flag,
         excludedKeywords: selectors.optional(),
         unlessTest: z.literal('leadership').optional(),
-        asBattleShocked: z.literal(true).optional(),
+        asBattleShocked: flag,
         battleShockedModifier: z.int().optional(),
       }),
     ]),
   )
   .min(1)
-/** What sets off a Battle-shock entry: one of a reminder's timings, the unit's own action, or a Command phase's Battle-shock step. */
 const shockTrigger = {
   timing: timingSchema.optional(),
+  when: duringSchema.optional(),
   after: z.enum(['shooting', 'fighting', 'charge-move', 'move']).optional(),
   battleShockStep: z.enum(['own', 'opponent']).optional(),
 }
-const triggers = ({ timing, after, battleShockStep }: { timing?: unknown; after?: unknown; battleShockStep?: unknown }) =>
-  [timing, after, battleShockStep].filter((trigger) => trigger !== undefined).length
+const triggers = (entry: { [trigger in keyof typeof shockTrigger]?: unknown }) =>
+  [entry.timing, entry.when, entry.after, entry.battleShockStep].filter((trigger) => trigger !== undefined).length
 const shockReach = {
-  withinInches: z.int().min(1).optional(),
+  withinInches: inches.optional(),
   recipientKeywords: selectors.optional(),
   excludedKeywords: selectors.optional(),
 }
-const shockLimit = z.enum(['once-per-turn', 'once-per-round', 'once-per-battle']).optional()
 /**
- * Each Battle-shock test or clear has at most one trigger, as VS Data's `battle-shock` gives it: an entry with several
- * cannot say when it applies. One with none takes its Stratagem's typed When (vs-data#337); compaction holds back any
- * other entry with none (`triggeredBattleShockBlock`), so a reader meets one only on such a Stratagem.
+ * An entry with several triggers cannot say when it applies; one with none takes its Stratagem's
+ * typed When, and compaction holds back any other such entry (`triggeredBattleShockBlock`).
  */
 const atMostOneTrigger = (entry: Parameters<typeof triggers>[0]) => triggers(entry) <= 1
 const battleShockSchema = z.strictObject({
@@ -489,12 +526,15 @@ const battleShockSchema = z.strictObject({
         .strictObject({
           ...shockTrigger,
           ...shockReach,
-          // `triggering` is the unit a Stratagem's typed `when.after` names, as the charging unit (vs-data#383).
+          // `triggering` is the unit a Stratagem's typed `when.after` names, as the charging unit.
           to: z.enum(['engaged', 'within', 'hit', 'moved-over', 'on-objective', 'triggering']),
+          weapon: z.string().min(1).optional(),
+          visible: flag,
           select: z.enum(['one', 'each']).optional(),
           modifier: z.int().optional(),
-          conditions: z.array(conditionSchema).min(1).optional(),
-          limit: shockLimit,
+          conditions: conditionsSchema.optional(),
+          limit: useLimit.optional(),
+          conditional: flag,
         })
         .refine(atMostOneTrigger),
     )
@@ -506,9 +546,9 @@ const battleShockSchema = z.strictObject({
         ...shockReach,
         tests: z.array(z.enum(['battle-shock', 'leadership'])).min(1),
         to: z.enum(['unit', 'led-unit', 'friendly', 'enemy']),
-        conditions: z.array(conditionSchema).min(1).optional(),
+        conditions: conditionsSchema.optional(),
         add: z.int().optional(),
-        reroll: z.literal(true).optional(),
+        reroll: flag,
       }),
     )
     .min(1)
@@ -520,8 +560,10 @@ const battleShockSchema = z.strictObject({
           ...shockTrigger,
           ...shockReach,
           to: z.enum(['unit', 'friendly']),
-          limit: shockLimit,
+          limit: useLimit.optional(),
+          visible: flag,
           cost: z.literal('one-model-destroyed').optional(),
+          conditional: flag,
         })
         .refine(atMostOneTrigger),
     )
@@ -537,23 +579,21 @@ const rosterSchema = z.strictObject({
     .array(z.enum(['advance-and-charge', 'surge-after-enemy-shooting']))
     .min(1)
     .optional(),
-  // A transport carrying the units it names as two halves (vs-data#269), which a battle freezes on the fielded transport.
-  splitsUnit: z
-    .strictObject({ selectors, unsplitOnly: z.literal(true).optional(), oneHalfKeeps: z.array(z.string().min(1)).min(1).optional() })
-    .optional(),
+  // A battle freezes this on the fielded transport.
+  splitsUnit: z.strictObject({ selectors, unsplitOnly: flag, oneHalfKeeps: z.array(z.string().min(1)).min(1).optional() }).optional(),
 })
 const attachmentSchema = z
   .strictObject({
     units: z.array(z.string().min(1)).min(1).optional(),
-    requiresLeader: z.literal(true).optional(),
+    requiresLeader: flag,
     substitutes: z.array(z.string().min(1)).min(1).optional(),
-    replaces: z.literal(true).optional(),
+    replaces: flag,
     bearerKeywords: selectors.optional(),
-    // The role the bearer joins `units` in, as an attachment profile names it: their Leader unless it says `supports`.
+    // The attachment role the bearer joins `units` in: their Leader unless it says `supports`.
     role: z.enum(['leads', 'supports']).optional(),
   })
-  // A role names the role of `units`, and attachment legality places it only on a list of units alone (vs-data#292), so a
-  // role beside any other field is refused rather than misread; compaction stops the release on it.
+  // Attachment legality places a role only on a list of units alone, so one beside any other field
+  // is refused rather than misread.
   .refine(
     (attachment) =>
       !attachment.role || (attachment.units !== undefined && Object.keys(attachment).every((key) => key === 'units' || key === 'role')),
@@ -564,12 +604,11 @@ const allowanceSchema = z
     limit: z.int().min(2).optional(),
     extra: z.int().min(1).optional(),
     also: z.string().min(1).optional(),
-    whileLeading: z.literal(true).optional(),
+    whileLeading: flag,
   })
   .refine((allowance) => [allowance.limit, allowance.extra, allowance.also].filter((given) => given !== undefined).length === 1)
 const optionNamesSchema = z.array(z.string().min(1)).min(1)
 const choiceLastsSchema = z.enum(['phase', 'battle-round', 'next-own-turn', 'next-own-command-phase', 'battle', 'until-completed'])
-/** A moment a new pick opens: a moment of the battle, in some battle rounds alone where `rounds` names them, or one before the first. */
 const choiceMomentSchema = z.union([
   timingSchema.extend({ rounds: z.array(z.int().min(1)).min(1).optional() }),
   z.strictObject({ at: z.enum(['read-mission-objectives', 'battle-formations', 'battle-start']) }),
@@ -580,21 +619,18 @@ const selectionSchema = z.strictObject({
   at: z.array(choiceMomentSchema).min(1),
   repeat: z.enum(['free', 'once-per-battle']),
   lasts: choiceLastsSchema,
-  stacks: z.literal(true).optional(),
+  stacks: flag,
   starts: optionNamesSchema.optional(),
-  // A pick made of parts, each from its own options and lasting as long as its own `lasts` says, or the selection's:
-  // `choose` and `roll` pick from each part (vs-data selection.parts).
+  // Each part has its own options and `lasts`, or the selection's, and `choose` and `roll` pick
+  // from each part.
   parts: z
     .array(z.strictObject({ name: z.string().min(1), options: optionNamesSchema, lasts: choiceLastsSchema.optional() }))
     .min(2)
     .optional(),
 })
 /**
- * A rule's options and how they are picked, VS Data's `options`: by the army (`selection`), and by another rule's extra
- * uses (`extraUses`), unit picks (`picks`, vs-data#471), selection in its place (`overrides`) and limits on some units
- * (`restricts`). Every `rule` is named as compaction names a reference. Every member VS Data writes today is parsed here
- * and carried to the facts, whether or not anything reads it yet, so none holds back the block as `picks` once did. The
- * block is strict, though: a member this reader doesn't know still holds back the whole block, until it is added here.
+ * Every member VS Data writes is parsed whether or not anything reads it yet, since one this strict
+ * schema doesn't know holds back the whole block.
  */
 const optionsSchema = z.strictObject({
   offered: optionNamesSchema.optional(),
@@ -620,14 +656,13 @@ const optionsSchema = z.strictObject({
           recipientKeywords: selectors.optional(),
           with: z.enum(['adds', 'replaces']).optional(),
           options: optionNamesSchema.optional(),
-          all: z.literal(true).optional(),
-          notArmyPick: z.literal(true).optional(),
-          rolled: z.literal(true).optional(),
+          all: flag,
+          notArmyPick: flag,
+          rolled: flag,
           copies: z.strictObject({ ability: z.string().min(1), keywords: selectors.optional() }).optional(),
-          limit: z.enum(['once-per-turn', 'once-per-round', 'once-per-battle']).optional(),
+          limit: useLimit.optional(),
           lasts: choiceLastsSchema.optional(),
         })
-        // Units by keyword name them, and only they do.
         .refine((pick) => (pick.to === 'units') === (pick.recipientKeywords !== undefined)),
     )
     .min(1)
@@ -643,8 +678,8 @@ const optionsSchema = z.strictObject({
 })
 const orUnresolved = <T extends z.ZodType>(schema: T) => z.union([unresolvedSchema, schema])
 /**
- * The weapon a rule gives its bearer, in VS Data's weapon profile forms. Only a weapon of one mode the bearer gains beside
- * its own is read: one with several modes, or one it has in place of a weapon of its own (`replaces`), is held back.
+ * One with several modes, or one the bearer has in place of a weapon of its own (`replaces`), is
+ * held back.
  */
 const givenWeaponSchema = z.strictObject({
   weapon: z.string().min(1),
@@ -661,7 +696,6 @@ const givenWeaponSchema = z.strictObject({
   ]),
 })
 
-/** What an Enhancement adds to one copy of the weapon it names, whichever its bearer has several of. */
 const weaponUpgradeSchema = z.strictObject({
   weapon: z.string().min(1),
   add: z.strictObject({
@@ -676,37 +710,31 @@ const weaponUpgradeSchema = z.strictObject({
 })
 
 /**
- * The wounds a rule heals outside attacks (vs-data#387): a unit's heal, one model's, or wounds more each time the rule it
- * references heals a unit (`additional`), at the moment `when` names, to the rule's unit, the unit its model leads, or
- * friendly units near it.
+ * The wounds a rule heals outside attacks: a unit's, one model's, or more each time the rule it
+ * references heals (`additional`), at `when` or each time the healer destroys an enemy (`after`).
  */
 const healsSchema = z.strictObject({
   entries: z
     .array(
       z.strictObject({
         kind: z.enum(['unit', 'model', 'additional']),
-        wounds: z.union([z.int().min(1), diceSchema]),
-        upTo: z.literal(true).optional(),
-        when: z
-          .strictObject({
-            phase: z.enum(['command', 'movement', 'shooting', 'charge', 'fight', 'any']),
-            turn: z.enum(['own', 'opponent', 'any']),
-            start: z.literal(true).optional(),
-            end: z.literal(true).optional(),
-          })
-          .optional(),
+        wounds: z.union([z.int().min(1), diceSchema, z.literal('all')]),
+        upTo: flag,
+        when: windowSchema.optional(),
+        after: z.enum(['enemy-unit-destroyed', 'enemy-model-destroyed']).optional(),
+        targetKeywords: selectors.optional(),
+        excludedTargetKeywords: selectors.optional(),
         activation: z.strictObject({ kind: z.string().min(1), id: z.string().min(1) }).optional(),
-        to: z.enum(['unit', 'led-unit', 'friendly']),
+        to: z.enum(['unit', 'bearer', 'led-unit', 'friendly']),
         select: z.literal('one').optional(),
-        withinInches: z.int().min(1).optional(),
+        withinInches: inches.optional(),
         recipientKeywords: selectors.optional(),
         excludedKeywords: selectors.optional(),
-        limit: z.enum(['once-per-turn', 'once-per-round', 'once-per-battle']).optional(),
+        limit: useLimit.optional(),
         perTarget: z.enum(['turn', 'battle-round', 'battle']).optional(),
-        shared: z
-          .strictObject({ name: z.string().min(1), limit: z.enum(['once-per-turn', 'once-per-round', 'once-per-battle']) })
-          .optional(),
-        optional: z.literal(true).optional(),
+        shared: z.strictObject({ name: z.string().min(1), limit: useLimit }).optional(),
+        optional: flag,
+        conditional: flag,
       }),
     )
     .min(1),
@@ -715,36 +743,29 @@ const healsSchema = z.strictObject({
 const restoreCountSchema = z.union([z.int().min(1), diceSchema])
 const restoreConditionsSchema = z.array(z.union([conditionSchema, z.strictObject({ kind: z.literal('below-starting-strength') })])).min(1)
 /**
- * The destroyed models a rule brings back outside attacks (vs-data#268): to a unit (`return`), its own model set back up
- * (`revive`), or a new unit like the destroyed one (`new-unit`). No fight the simulator runs reads them, as each happens
- * after the phase's attacks or in another phase, so the rule's facts say only that it has them (`modelReturns`).
+ * Models return after the phase's attacks or in another phase, so no simulated fight reads them and
+ * the facts say only that there are some (`modelReturns`).
  */
 const restoresSchema = z.strictObject({
   entries: z
     .array(
       z.strictObject({
         kind: z.enum(['return', 'revive', 'new-unit']),
-        when: z
-          .strictObject({
-            phase: z.enum(['command', 'movement', 'shooting', 'charge', 'fight', 'any']),
-            turn: z.enum(['own', 'opponent', 'any']),
-            start: z.literal(true).optional(),
-          })
-          .optional(),
+        when: windowSchema.omit({ end: true }).optional(),
         after: z.literal('kill').optional(),
-        destroyed: z.literal(true).optional(),
+        destroyed: flag,
         to: z.enum(['unit', 'led-unit', 'friendly', 'target', 'self']),
         withinInches: inches.optional(),
         recipientKeywords: selectors.optional(),
         excludedKeywords: selectors.optional(),
         select: z.literal('one').optional(),
         models: restoreCountSchema.optional(),
-        upTo: z.literal(true).optional(),
-        all: z.literal(true).optional(),
+        upTo: flag,
+        all: flag,
         modelKeywords: selectors.optional(),
         excludedModelKeywords: selectors.optional(),
         modelNames: z.array(z.string().min(1)).min(1).optional(),
-        bodyguard: z.literal(true).optional(),
+        bodyguard: flag,
         wounds: z.union([z.literal('full'), z.int().min(1)]).optional(),
         conditions: restoreConditionsSchema.optional(),
         roll: z.strictObject({ min: z.int().min(2).max(6) }).optional(),
@@ -754,8 +775,8 @@ const restoresSchema = z.strictObject({
             z.strictObject({
               conditions: restoreConditionsSchema,
               models: restoreCountSchema.optional(),
-              upTo: z.literal(true).optional(),
-              all: z.literal(true).optional(),
+              upTo: flag,
+              all: flag,
             }),
           )
           .min(1)
@@ -765,57 +786,47 @@ const restoresSchema = z.strictObject({
     .min(1),
 })
 
-const coreStratagemLimit = z.enum(['phase', 'turn', 'battle-round', 'battle'])
 /**
- * What a rule changes about using the Fire Overwatch or Heroic Intervention Stratagem (vs-data#267): its CP, its other
- * uses, the Hit roll Fire Overwatch hits on, or an enemy unit it cannot target. The core Stratagems themselves are VS Data's
- * own records. The rule itself still acts outside a fight (`coreStratagemChanges`): the Fire Overwatch Stratagem reads the
- * Hit rolls it gives (`overwatchHits`), and the simulator runs nothing else of either Stratagem.
+ * Changes to the Fire Overwatch or Heroic Intervention Stratagem still act outside a fight
+ * (`coreStratagemChanges`): the simulator reads only the Hit rolls Fire Overwatch is given
+ * (`overwatchHits`).
  */
 const coreStratagemsSchema = z
   .array(
     z.strictObject({
       stratagem: z.enum(['fire-overwatch', 'heroic-intervention']),
-      target: z.enum(['unit', 'selected-enemy']),
-      denied: z.literal(true).optional(),
+      target: z.enum(['unit', 'selected-enemy', 'enemy']),
+      denied: flag,
+      lasts: z.literal('turn').optional(),
       withinInches: inches.optional(),
       recipientKeywords: selectors.optional(),
       excludedKeywords: selectors.optional(),
       cp: z.union([z.strictObject({ set: z.int().min(0) }), z.strictObject({ add: z.int() })]).optional(),
       otherUses: z.enum(['ignored', 'uncounted']).optional(),
       hitsOn: z.int().min(2).max(5).optional(),
-      hitsOnInstead: z.strictObject({ hitsOn: z.int().min(2).max(5), conditions: z.array(conditionSchema).min(1) }).optional(),
-      limit: coreStratagemLimit.optional(),
-      armyLimit: z.literal(true).optional(),
-      perTarget: coreStratagemLimit.optional(),
-      conditions: z.array(conditionSchema).min(1).optional(),
-      optional: z.literal(true).optional(),
-      more: z.literal(true).optional(),
+      hitsOnInstead: z.strictObject({ hitsOn: z.int().min(2).max(5), conditions: conditionsSchema }).optional(),
+      limit: period.optional(),
+      armyLimit: flag,
+      perTarget: period.optional(),
+      conditions: conditionsSchema.optional(),
+      optional: flag,
+      more: flag,
     }),
   )
   .min(1)
 
-/** A moment a resource is gained or spent, or a status given: any time in a phase, or as it starts or ends. */
-const windowSchema = z.strictObject({
-  phase: z.enum(['command', 'movement', 'shooting', 'charge', 'fight', 'any']),
-  turn: turnSchema,
-  start: z.literal(true).optional(),
-  end: z.literal(true).optional(),
-})
 const usesSchema = z.strictObject({
   count: z.int().min(1),
-  per: z.enum(['phase', 'turn', 'battle-round', 'battle']),
-  army: z.literal(true).optional(),
+  per: period,
+  army: flag,
 })
-/** The Orders a unit's Officer can issue, how far, and whether one embarked within it can (vs-data#533). */
 const ordersSchema = z.strictObject({
   issues: z
     .strictObject({ count: z.int().min(1), recipientKeywords: selectors, only: z.array(z.string().min(1)).min(1).optional() })
     .optional(),
   withinInches: inches.optional(),
-  embarked: z.literal(true).optional(),
+  embarked: flag,
 })
-/** What a rule gains and spends of an army resource, such as Miracle dice (vs-data#533). */
 const resourcesSchema = z.strictObject({
   gains: z
     .array(
@@ -826,10 +837,10 @@ const resourcesSchema = z.strictObject({
         after: z.enum(['enemy-unit-destroyed', 'rule-used', 'resource-spent']).optional(),
         rule: z.strictObject({ kind: z.string().min(1), id: z.string().min(1) }).optional(),
         each: z.literal('controlled-objective-in-range').optional(),
-        roll: z.strictObject({ min: z.int().min(2).max(6), value: z.literal(true).optional() }).optional(),
+        roll: z.strictObject({ min: z.int().min(2).max(6), value: flag }).optional(),
         uses: usesSchema.optional(),
-        optional: z.literal(true).optional(),
-        conditional: z.literal(true).optional(),
+        optional: flag,
+        conditional: flag,
       }),
     )
     .min(1)
@@ -841,15 +852,15 @@ const resourcesSchema = z.strictObject({
         count: z.int().min(1),
         when: windowSchema,
         uses: usesSchema.optional(),
-        conditional: z.literal(true).optional(),
+        conditional: flag,
       }),
     )
     .min(1)
     .optional(),
 })
 /**
- * The named statuses a rule gives units, and what it adds to an area of the army (vs-data#533). What a status then does to
- * an attack is the reading of the rule that names it (`own-status`, `enemy-status`), never this rule's.
+ * What a status then does to an attack is the reading of the rule that names it (`own-status`,
+ * `enemy-status`), never this rule's.
  */
 const statusesSchema = z.strictObject({
   gives: z
@@ -858,7 +869,7 @@ const statusesSchema = z.strictObject({
         status: keyword,
         to: z.enum(['unit', 'friendly', 'enemy', 'disembarking']),
         count: z.int().min(1).optional(),
-        withEmbarked: z.literal(true).optional(),
+        withEmbarked: flag,
         withinInches: inches.optional(),
         recipientKeywords: selectors.optional(),
         when: windowSchema.optional(),
@@ -866,8 +877,8 @@ const statusesSchema = z.strictObject({
         lasts: choiceLastsSchema.optional(),
         ends: selectors.optional(),
         uses: usesSchema.optional(),
-        optional: z.literal(true).optional(),
-        conditional: z.literal(true).optional(),
+        optional: flag,
+        conditional: flag,
       }),
     )
     .min(1)
@@ -878,11 +889,10 @@ const statusesSchema = z.strictObject({
     .optional(),
 })
 
-const battlePhase = z.enum(['command', 'movement', 'shooting', 'charge', 'fight'])
 const rollNeededSchema = z.strictObject({ min: z.int().min(2).max(6) })
 /**
- * Attacks a rule lets models make outside their unit's own turn to attack (vs-data#534): a destroyed model that stays to
- * fight or shoot, once its destroyer has finished or as its unit fights, and a unit that attacks in answer to an enemy one.
+ * Attacks outside a unit's own turn to attack: a destroyed model that stays to fight or shoot, or a
+ * unit answering an enemy; only a Stratagem's have `lasts` or `stratagem-used`.
  */
 const extraAttacksSchema = z
   .array(
@@ -895,53 +905,54 @@ const extraAttacksSchema = z
         destroyedBy: z.enum(['melee', 'ranged']).optional(),
         phase: battlePhase.optional(),
         roll: rollNeededSchema.optional(),
+        rollInstead: rollNeededSchema.extend({ conditions: conditionsSchema }).optional(),
+        lasts: z.literal('phase').optional(),
         withinInches: inches.optional(),
         select: z.literal('one').optional(),
         recipientKeywords: selectors.optional(),
         modelKeywords: selectors.optional(),
-        optional: z.literal(true).optional(),
-        conditional: z.literal(true).optional(),
+        optional: flag,
+        conditional: flag,
       }),
       z.strictObject({
         kind: z.literal('reaction'),
         attack: z.enum(['fight', 'shoot']),
         to: z.enum(['unit', 'bearer']),
-        after: z.enum(['enemy-attacked', 'enemy-set-up']),
+        after: z.enum(['enemy-attacked', 'enemy-set-up', 'stratagem-used']),
         attacked: z
           .strictObject({
             to: z.enum(['unit', 'friendly']),
             withinInches: inches.optional(),
             recipientKeywords: selectors.optional(),
-            destroyed: z.literal(true).optional(),
+            destroyed: flag,
           })
           .optional(),
         enemyWithinInches: inches.optional(),
         enemyKeywords: selectors.optional(),
         phase: battlePhase.optional(),
         turn: turnSchema.optional(),
-        onlyTriggering: z.literal(true).optional(),
-        limit: z.enum(['phase', 'turn', 'battle-round', 'battle']).optional(),
-        armyLimit: z.literal(true).optional(),
-        conditional: z.literal(true).optional(),
+        onlyTriggering: flag,
+        limit: period.optional(),
+        armyLimit: flag,
+        conditional: flag,
       }),
     ]),
   )
   .min(1)
 /**
- * What a rule changes about enemy units outside attacks (vs-data#540): their Move, rolls, Leadership, Objective Control or
- * detection range. A change to the attacks they make or take is a `combat` effect instead.
+ * Changes outside attacks alone; a change to the attacks enemies make or take is a `combat` effect.
  */
 const enemyChangesSchema = z
   .array(
     z.strictObject({
       units: z.enum(['within', 'engaged', 'hit', 'selected']),
       withinInches: inches.optional(),
-      visible: z.literal(true).optional(),
+      visible: flag,
       select: z.literal('one').optional(),
       recipientKeywords: selectors.optional(),
       excludedKeywords: selectors.optional(),
       when: z.strictObject({ phase: battlePhase, turn: turnSchema }).optional(),
-      after: z.enum(['shooting', 'fighting']).optional(),
+      after: z.enum(['shooting', 'fighting', 'stratagem-used']).optional(),
       weapon: z.string().min(1).optional(),
       roll: rollNeededSchema.optional(),
       lasts: z
@@ -959,11 +970,10 @@ const enemyChangesSchema = z
         objectiveControlMin: z.int().min(0).optional(),
         detectionRange: z.int().optional(),
       }),
-      conditional: z.literal(true).optional(),
+      conditional: flag,
     }),
   )
   .min(1)
-/** How close an attacking model must be to target the rule's units, and their own detection range (vs-data#534). */
 const targetingSchema = z
   .array(
     z.strictObject({
@@ -973,24 +983,22 @@ const targetingSchema = z
       onlyWithinInches: inches.optional(),
       attacks: attacksSchema.optional(),
       detectionRange: z.int().optional(),
-      conditional: z.literal(true).optional(),
+      lasts: z.enum(['phase', 'turn']).optional(),
+      conditional: flag,
     }),
   )
   .min(1)
 
-/**
- * One record's effect blocks as a compacted release keeps them: `references` as the names of the rules it names, which
- * Praetorium finds its rules by.
- */
+/** `references` are the names of the rules it names, which Praetorium finds its rules by. */
 export const vsDataEffectBlocksSchema = z.object({
   grants: orUnresolved(grantsSchema).optional(),
   removes: orUnresolved(removesSchema).optional(),
   weaponAbilities: orUnresolved(weaponAbilitiesSchema).optional(),
-  reserves: orUnresolved(z.strictObject({ exempt: z.literal(true).optional(), exemptUnits: selectors.optional() })).optional(),
+  reserves: orUnresolved(z.strictObject({ exempt: flag, exemptUnits: selectors.optional() })).optional(),
   invulnerableSave: orUnresolved(
     z.strictObject({
       roll: z.int().min(2).max(6),
-      conditional: z.literal(true).optional(),
+      conditional: flag,
       keywords: selectors.optional(),
       against: z.enum(['ranged', 'melee']).optional(),
     }),
@@ -1015,30 +1023,30 @@ export const vsDataEffectBlocksSchema = z.object({
   attachment: orUnresolved(attachmentSchema).optional(),
   options: orUnresolved(optionsSchema).optional(),
   references: z.array(z.string().min(1)).optional(),
-  /** Null where VS Data has read the rule and states it takes no part in combat. */
+  /** Null where VS Data states the rule takes no part in combat. */
   combat: orUnresolved(combatSchema).nullable().optional(),
 })
 export type VsDataEffectBlocks = z.infer<typeof vsDataEffectBlocksSchema>
 
 /**
- * A `battleShock` block whose every test and clear gives one trigger, as VS Data's `battle-shock-triggered` requires of
- * any rule but a Stratagem whose When it types; compaction holds back any other block by it.
+ * Compaction holds back a block failing this: every test and clear needs one trigger unless its
+ * Stratagem's typed When gives it.
  */
 export const triggeredBattleShockBlock = orUnresolved(
   battleShockSchema.refine((block) => [...(block.tests ?? []), ...(block.clears ?? [])].every((entry) => triggers(entry) === 1)),
 ).optional()
 
 /**
- * A `battleShock` block with no test for the unit a Stratagem's When names (`triggering`), which VS Data gives only a
- * Stratagem whose `when.after` it types; compaction holds back any other block by it.
+ * Compaction holds back a block failing this: only a Stratagem with a typed `when.after` can test
+ * the unit its When names (`triggering`).
  */
 export const untriggeringBattleShockBlock = orUnresolved(
   battleShockSchema.refine((block) => !(block.tests ?? []).some((test) => test.to === 'triggering')),
 ).optional()
 
 /**
- * A rules version's effect blocks as materializing keeps them, beside its summaries and read apart from them, by `kind:id`:
- * checked when kept, each block Praetorium cannot read held back as unresolved, so reading them back parses nothing.
+ * Effect blocks by `kind:id`, checked when kept, with each block Praetorium cannot read held back
+ * as unresolved, so reading them back parses nothing.
  */
 export type VsDataEffectsFile = {
   release: string
@@ -1046,10 +1054,9 @@ export type VsDataEffectsFile = {
   effects: Record<string, Record<string, unknown>>
 }
 
-/** Where a compacted release keeps its effect blocks: beside its summaries file. */
 export const vsDataEffectsPath = (summaries: string) => summaries.replace(/\.json$/, '.effects.json')
 
-/** The blocks a record publishes, with `detail` and the Enhancement and Stratagem facts Praetorium reads elsewhere left out. */
+/** `detail` and the Enhancement and Stratagem facts read elsewhere are left out. */
 export const EFFECT_BLOCKS = [
   'grants',
   'removes',
@@ -1082,16 +1089,13 @@ export const EFFECT_BLOCKS = [
 const ROLLED = new Set(['attacks', 'damage'])
 
 /**
- * Whether an effect changes something the simulator cannot apply: a save re-roll for some models alone (the engine
- * re-rolls a whole unit's saves), dice, multiplying or dividing for a characteristic other than Attacks and Damage, or
- * Toughness or Wounds changed through a unit characteristic rather than their own fields, or a change scaled by unit size
- * other than an attacker's whole-number addition. Its reading is not calculated
+ * Whether an effect changes something the simulator cannot apply, so its reading is not calculated
  * rather than calculated without that part.
  */
 function unappliable({ characteristic, unitStat, rolls, ...effect }: VsDataEffect) {
   return (
     Boolean(rolls?.saveReroll && (effect.modelKeywords || effect.excludedModelKeywords || effect.bearerOnly)) ||
-    // The simulator counts the attacking unit's models alone, for a whole-number change.
+    // The simulator counts only the attacking unit's models, for a whole-number change.
     Boolean(
       characteristic?.per && (effect.role === 'defender' || typeof characteristic.add !== 'number' || characteristic.set !== undefined),
     ) ||
@@ -1104,15 +1108,10 @@ function unappliable({ characteristic, unitStat, rolls, ...effect }: VsDataEffec
     (unitStat?.add !== undefined && (unitStat.kind === 'toughness' || unitStat.kind === 'wounds'))
   )
 }
-/**
- * Wounds a model regains, mortal wounds outside the attacks and a changed Deadly Demise roll, which `effectOf` leaves out
- * as the simulator models none of them.
- */
 const unmodelled = ({ regainWounds, mortalWounds, deadlyDemise }: VsDataEffect) =>
   regainWounds !== undefined ||
   deadlyDemise !== undefined ||
   (mortalWounds?.timing === 'outside-attacks' && mortalWounds.to !== 'destroyer')
-/** The fields of an applied effect that say only where or when it applies. */
 const SELECTORS = new Set([
   'role',
   'phases',
@@ -1126,7 +1125,7 @@ const SELECTORS = new Set([
   'condition',
 ])
 const changes = (effect: VsDataEffect) => Object.keys(effectOf(effect) ?? {}).some((field) => !SELECTORS.has(field))
-/** Whether the simulator calculates a reading: one that does nothing but what it leaves out is not calculated. */
+/** A reading that does nothing but what the simulator leaves out is not calculated. */
 const appliable = (choices: readonly z.infer<typeof choiceSchema>[]) =>
   !choices.some((choice) => choice.effects.some(unappliable)) &&
   !(choices.some((choice) => choice.effects.some(unmodelled)) && !choices.some((choice) => choice.effects.some(changes)))
@@ -1141,22 +1140,16 @@ const reminderTimingOf = (timing: z.infer<typeof timingSchema>) =>
     ...(timing.firstRoundOnly ? { firstRoundOnly: true } : {}),
   }) as ReminderTiming
 const phaseEnd = (phase: ReminderPhase, turn: ReminderTiming['turn']): ReminderTiming => ({ moment: 'phase-end', phase, turn })
+const duringTiming = ({ phase, turn }: z.infer<typeof duringSchema>): ReminderTiming => ({ moment: 'phase-start', phase, turn: TURN[turn] })
 
 type VsDataChoiceMoment = z.infer<typeof choiceMomentSchema>
 type BeforeBattle = Extract<VsDataChoiceMoment, { at: 'read-mission-objectives' | 'battle-formations' | 'battle-start' }>
 const beforeBattle = (moment: VsDataChoiceMoment): moment is BeforeBattle =>
   moment.at === 'read-mission-objectives' || moment.at === 'battle-formations' || moment.at === 'battle-start'
 /**
- * A selection with each moment a pick opens in a reminder's terms, so a reader matches it to the battle's moments as alerts are.
- * Praetorium takes every moment before the first battle round from round 1, so Read Mission Objectives reads as battle
- * formations, a moment a bundle from before it knows too.
- *
- * A pick made of parts keeps each part's own pick and how long it holds, and around them the whole in the terms the pick
- * authority reads, as does a bundle from before parts, which strips them from the facts it is sent and from a list it
- * freezes. The whole never limits more than the parts: every part's picks at one moment, as many as `choose` or the roll
- * gives; no roll of its own, as a roll of the whole would count a chosen part and a rolled one as two moments; any repeat
- * where a roll spends nothing; and holding the battle while any part does, as a part held until completed would wait on
- * one that never is. Each part's own limits wait on a reader of parts.
+ * A pick made of parts keeps, around them, a whole that never limits more than the parts do,
+ * because the pick authority and released bundles, which strip parts, read only the whole; moments
+ * before the first battle round read as battle formations, which those bundles know.
  */
 const choiceSelectionOf = ({ at, parts, ...selection }: z.infer<typeof selectionSchema>): ChoiceSelection => {
   const moments = at.map((moment): ChoiceMoment => {
@@ -1183,7 +1176,7 @@ const choiceSelectionOf = ({ at, parts, ...selection }: z.infer<typeof selection
   }
 }
 
-/** The end of what a Battle-shock entry's own unit does: a unit fights in either player's turn, but shoots and moves in its own. */
+/** A unit fights in either player's turn, but shoots and moves in its own. */
 const SHOCK_AFTER = {
   shooting: phaseEnd('shooting', 'your-turn'),
   fighting: phaseEnd('fight', 'either'),
@@ -1192,19 +1185,25 @@ const SHOCK_AFTER = {
 }
 type VsDataBattleShock = z.infer<typeof battleShockSchema>
 /**
- * When a Battle-shock entry applies. One with no trigger takes its Stratagem's When, where the battle already offers the
- * Stratagem by its phases and turn, so it suggests no reminder: a Stratagem's facts suggest none of their own.
+ * One with no trigger takes its Stratagem's When, where the battle already offers the Stratagem, so
+ * it suggests no reminder.
  */
 const shockTimings = (entry: NonNullable<VsDataBattleShock['tests'] | VsDataBattleShock['clears']>[number]): ReminderTiming[] =>
   entry.timing
     ? [reminderTimingOf(entry.timing)]
-    : entry.after
-      ? [SHOCK_AFTER[entry.after]]
-      : entry.battleShockStep
-        ? [{ moment: 'phase-start', phase: 'command', turn: TURN[entry.battleShockStep] }]
-        : []
+    : entry.when
+      ? [duringTiming(entry.when)]
+      : entry.after
+        ? [SHOCK_AFTER[entry.after]]
+        : entry.battleShockStep
+          ? [{ moment: 'phase-start', phase: 'command', turn: TURN[entry.battleShockStep] }]
+          : []
 
-/** When a player makes a move a rule allows outside the Movement phase; one made as an enemy ends a move nearby has no set moment. */
+/** One each time its healer destroys an enemy has no set moment. */
+const healTiming = ({ when }: z.infer<typeof healsSchema>['entries'][number]): ReminderTiming[] =>
+  !when ? [] : [when.end ? phaseEnd(when.phase, TURN[when.turn]) : duringTiming(when)]
+
+/** A move made as an enemy ends one nearby, or as its Stratagem is used, has no set moment. */
 function extraMoveTiming(move: Extract<z.infer<typeof movementSchema>[number], { kind: 'extra-move' }>): ReminderTiming | null {
   switch (move.when) {
     case 'after-shooting':
@@ -1218,6 +1217,7 @@ function extraMoveTiming(move: Extract<z.infer<typeof movementSchema>[number], {
     case 'opponent-turn-end':
       return { moment: 'turn-end', phase: null, turn: 'opponent-turn' }
     case 'enemy-ended-move-within':
+    case 'stratagem-used':
       return null
   }
 }
@@ -1229,7 +1229,6 @@ const MOVEMENT = {
 const USE: Record<string, string> = { own: 'unit', leading: 'attached', aura: 'nearby', army: 'detachment' }
 const STRATAGEM_PHASES: Record<string, string> = { shooting: 'ranged', fight: 'melee', both: 'ranged+melee' }
 
-/** A placement as Praetorium keys a recorded reading (`placementKey` in `combatReading.ts`), from VS Data's context. */
 function placementOf(context: string) {
   const [use, models, keywords] = context.split('.') as [string, string, string]
   const phases = use.startsWith('stratagem-') ? STRATAGEM_PHASES[use.slice('stratagem-'.length)] : undefined
@@ -1238,7 +1237,10 @@ function placementOf(context: string) {
 
 const lower = (text: string) => text.toLocaleLowerCase('en-GB')
 
-/** A question keyed as the rule's own keywords are (`ruleAnswers`), so either apostrophe and a faction prefix match. */
+/**
+ * Keyed as the rule's own keywords are (`ruleAnswers`), so either apostrophe and a faction prefix
+ * match.
+ */
 function questionOf(question: z.infer<typeof questionSchema>): RuleQuestion {
   if ('psychic' in question) return 'psychic'
   if ('unitHas' in question) return `covers:${combatTextKey(question.unitHas)}`
@@ -1250,7 +1252,6 @@ function questionOf(question: z.infer<typeof questionSchema>): RuleQuestion {
 const SOURCE = '\u0000source\u0000'
 const TURN_NAME = { any: 'any turn', own: 'your turn', opponent: "your opponent's turn" }
 
-/** A condition as the label a player picks the choice by, in the words Praetorium's reader gives it. */
 function conditionLabel(condition: VsDataCondition): string {
   switch (condition.kind) {
     case 'leading':
@@ -1325,8 +1326,7 @@ function conditionLabel(condition: VsDataCondition): string {
 }
 
 /**
- * An effect as Praetorium applies it, from a reading `unappliable` passes; an effect left with nothing Praetorium applies
- * is none. A single re-roll is the attacker's of a hit, wound or damage roll, or the defender's of a save.
+ * A reading must pass `unappliable` first; an effect left with nothing Praetorium applies is null.
  */
 function effectOf(effect: VsDataEffect): CombatRuleEffect | null {
   const {
@@ -1343,8 +1343,8 @@ function effectOf(effect: VsDataEffect): CombatRuleEffect | null {
     unitStat,
     ...rest
   } = effect
-  // A unit characteristic scaled by the unit's size, as Leadership for every 5 models, is no change a datasheet or the
-  // battle can show without counting the unit as it stands, so it is left to the rule's words.
+  // One scaled by the unit's size needs the unit counted as it stands, so it is left to the rule's
+  // words.
   const applied = unitStat && !unitStat.per ? { ...rest, unitStat } : rest
   const mortalWounds = mortals?.timing === 'outside-attacks' && mortals.to !== 'destroyer' ? undefined : mortals
   const { role, bearerOnly: _bearerOnly, ...given } = applied
@@ -1373,7 +1373,8 @@ function effectOf(effect: VsDataEffect): CombatRuleEffect | null {
     ...(characteristic ? { characteristic: (({ name, ...change }) => ({ kind: name, ...change }))(characteristic) } : {}),
     ...(mortalWounds
       ? {
-          // Rolled for each unit around the target on its own, so the target's own roll is the whole of what it suffers.
+          // Each unit around the target is rolled for on its own, so the target's own roll is the
+          // whole of what it suffers.
           mortalWounds: (({ max, timing, to, withinInches: _within, enemyOnly: _enemyOnly, ...wounds }) => ({
             ...wounds,
             timing: timing === 'before' ? 'before' : 'after',
@@ -1386,7 +1387,6 @@ function effectOf(effect: VsDataEffect): CombatRuleEffect | null {
   }
 }
 
-/** Says what the simulator leaves out of mortal wounds rolled for each unit around the target: every other unit's. */
 const TARGET_ROLL_ONLY = 'Target’s roll only'
 
 function choiceOf(choice: z.infer<typeof choiceSchema>): CombatRuleChoice {
@@ -1399,7 +1399,6 @@ function choiceOf(choice: z.infer<typeof choiceSchema>): CombatRuleChoice {
   )
   const carried = choice.conditions.filter((condition) => condition.kind === 'carries')
   const carries = carried.flatMap((condition) => condition.wargear)
-  // How many of a piece a model needs where more than one, the most any condition asks for.
   const counts = new Map<string, number>()
   for (const { wargear, count } of carried) if (count) for (const id of wargear) counts.set(id, Math.max(count, counts.get(id) ?? 0))
   const carriesCounts = counts.size ? Object.fromEntries(counts) : undefined
@@ -1419,10 +1418,9 @@ function choiceOf(choice: z.infer<typeof choiceSchema>): CombatRuleChoice {
 }
 
 /**
- * The choice a placement starts on in Praetorium, which VS Data's `default` does not say, as one reading serves several
- * placements: the state an option names, where the rule starts a unit in one; else, for a unit's own ability, its leader's
- * or a Detachment rule, the first choice where it holds unconditionally; else none, as another unit's aura or a Stratagem
- * is off until the player turns it on.
+ * The state an option names where the rule starts a unit in one; else, for a unit's own, its
+ * leader's or a Detachment rule, the first choice where it holds unconditionally; else none, as an
+ * aura or a Stratagem is off until the player turns it on.
  */
 function startingChoice(reading: { choices: z.infer<typeof choiceSchema>[]; default: number }, applies: boolean) {
   const given = reading.choices[reading.default - 1]
@@ -1444,8 +1442,8 @@ function targetOf(target: z.infer<typeof unitTargetSchema> | undefined): CombatT
 }
 
 /**
- * A rule VS Data holds back the reading of, in every placement: it takes part in combat, but nothing it does is calculated,
- * so the simulator says so rather than leaving it out.
+ * A held-back rule takes part in combat but calculates nothing, so the simulator says so rather
+ * than leaving it out.
  */
 export const UNREAD_COMBAT: CombatFacts = {
   judging: { target: null },
@@ -1460,19 +1458,17 @@ export const UNREAD_COMBAT: CombatFacts = {
 }
 
 /**
- * Core Feel No Pain as its words read in every placement: the defender's, with nothing calculated, since the simulator
- * applies its roll by the row's typed threshold or name (`feelNoPainRoll`). VS Data keeps no record of it, so a row of it
- * the catalogue prints no words for reads this, and stays listed as its words had it.
+ * VS Data keeps no record of core Feel No Pain; nothing is calculated here because the simulator
+ * applies its roll by the row's typed threshold or name (`feelNoPainRoll`).
  */
 export const FEEL_NO_PAIN_FACTS: TextFacts = {
   combat: { ...UNREAD_COMBAT, leaves: [{ compiled: null, legacy: [], legacyDefault: 0, roles: ['defender'] }] },
 }
 
 /**
- * A record's combat with every placement its block reads nothing for held back as `UNREAD_COMBAT` holds it, for a rule
- * read by its record alone: there it is listed as not calculated, never read from a card's words. A Stratagem placement
- * whose every reading is empty, where the record states effects elsewhere, is held back too, as A Trap Well Laid's,
- * whose record reads its effects only for its unit: a Stratagem the unit can use stays listed rather than dropped.
+ * For a rule read by its record alone: each unread placement is listed as not calculated, as is a
+ * Stratagem's whose every reading is empty where the record states effects elsewhere, as A Trap
+ * Well Laid's.
  */
 export const withUnreadPlacements = (combat: CombatFacts): CombatFacts => remember(withUnread, combat, () => heldBack(combat))
 const withUnread = new WeakMap<CombatFacts, CombatFacts>()
@@ -1481,7 +1477,7 @@ function heldBack(combat: CombatFacts): CombatFacts {
   const unread = combat.leaves.length
   const held = Object.fromEntries(Object.keys(UNREAD_COMBAT.readings).map((key) => [key, [unread]]))
   const stated = recordedPhases(combat).length > 0
-  // A placement's tree holds its readings as the numbers standing alone in it; a question's numbers are its branches.
+  // Bare numbers in a tree are readings; a question's numbers are its branches.
   const readsNothing = (nodes: (typeof combat.readings)[string]) =>
     nodes.every((node) => typeof node !== 'number' || emptyReading(combat.leaves[node]!))
   const readings = Object.fromEntries(
@@ -1496,7 +1492,6 @@ function heldBack(combat: CombatFacts): CombatFacts {
 const emptyReading = (reading: CombatReading) =>
   !reading.compiled?.choices.length && !reading.legacy.length && !reading.roles.length && !reading.shown?.choices.length
 
-/** The phases a record's combat effects reach, in the simulator's order; none where it states no effect. */
 export function recordedPhases(combat: CombatFacts): CombatPhase[] {
   const reached = new Set(
     combat.leaves.flatMap((leaf) =>
@@ -1506,23 +1501,7 @@ export function recordedPhases(combat: CombatFacts): CombatPhase[] {
   return COMBAT_PHASES.filter((phase) => reached.has(phase))
 }
 
-/**
- * A rule's combat by its own VS Data record (`own`), where that record states a combat block; else what its words' record
- * reads (`read`). Words two records print alike join one of them, so a rule whose own record states no combat block keeps
- * only the roles they read, listed as not calculated, never the other record's calculation.
- */
-export function heldRecordCombat(own: TextFacts | undefined, read: CombatFacts | null | undefined): CombatFacts | null | undefined {
-  if (own?.combat) return own.combat
-  if (!own || !read) return read
-  // A calculated reading may leave its roles to its choices' effects, which name them.
-  const rolesOf = ({ roles, compiled, legacy }: CombatReading) =>
-    roles.length
-      ? roles
-      : [...new Set([...(compiled?.choices ?? []), ...legacy].flatMap((choice) => choice.effects.map((effect) => effect.role)))]
-  return { ...read, leaves: read.leaves.map((leaf) => ({ compiled: null, legacy: [], legacyDefault: 0, roles: rolesOf(leaf) })) }
-}
-
-/** Placements where a rule applies unless a condition says otherwise: its own unit's, its leader's and a Detachment's. */
+/** Placements where a rule applies unless a condition says otherwise. */
 const APPLIES = new Set(['unit', 'attached', 'detachment'])
 
 function combatOf(combat: z.infer<typeof combatSchema>): CombatFacts {
@@ -1575,47 +1554,85 @@ function combatOf(combat: z.infer<typeof combatSchema>): CombatFacts {
   }
 }
 
+/**
+ * What a rule does outside a fight, beside a record that writes no combat block
+ * (`statesElsewhere`).
+ */
+const ELSEWHERE = ['movement', 'battleShock', 'heals', 'restores', 'enemyChanges', 'coreStratagems'] as const
+export const STATE_NO_EFFECT = new Set<string>(['references', 'reminder', 'combat'])
+const ON_TARGET = new Set<string>([...ELSEWHERE, 'extraAttacks', 'targeting'])
 const PLACEMENTS = ['1:1', '1:0', '0:1', '0:0']
 /**
- * What a rule that lets destroyed models attack does in a fight (`combatRetaliations`): for the rule's own unit or model, or
- * the unit its model leads. Null for one the simulator can't work out: an attack in answer to an enemy, which the unit's own
- * attack already shows, one on a friendly unit nearby, one under a further condition, or one with several entries.
+ * Off until the player uses it, and null where the simulator can't work it out: an attack in answer
+ * to an enemy (the unit's own attack already shows it), one on a friendly unit nearby, one under a
+ * further condition, several entries, or one some models stay on another roll for.
  */
-function extraAttacksCombatOf(entries: z.infer<typeof extraAttacksSchema>): CombatFacts | null {
+function extraAttacksCombatOf(entries: z.infer<typeof extraAttacksSchema>, stratagemTarget: CombatTarget | undefined): CombatFacts | null {
   const [entry, ...others] = entries
   if (!entry || others.length || entry.kind !== 'after-destroyed' || entry.to === 'friendly' || entry.conditional) return null
-  // A model that shoots is destroyed in either phase, and one shot down is engaged with no attacker to fight.
+  // A model that shoots is destroyed in either phase, and one shot down is engaged with no attacker
+  // to fight.
   if (entry.attack !== 'fight' || entry.destroyedBy === 'ranged') return null
-  const effect: CombatRuleEffect = {
-    role: 'defender',
-    phases: ['melee'],
-    afterDestroyed: { when: entry.when, ...(entry.roll ? { min: entry.roll.min } : {}) },
-    ...(entry.modelKeywords ? { modelKeywords: entry.modelKeywords } : {}),
-    ...(entry.to === 'bearer' ? { bearerOnly: true } : {}),
-  }
-  const label = `Destroyed models fight${entry.roll ? ` on ${entry.roll.min}+` : ''}, ${entry.when === 'with-unit' ? 'as their unit does' : 'once the attackers finish'}`
-  return {
-    judging: { ...(entry.to === 'led-unit' ? { leading: true } : {}), reachesAttached: true, target: null },
-    readings: Object.fromEntries(
-      (entry.to === 'led-unit' ? ['attached'] : ['unit', 'attached']).flatMap((scope) =>
-        PLACEMENTS.map((placement) => [`${scope}:${placement}`, [0]]),
-      ),
-    ),
-    leaves: [
+  // Only a Stratagem's entry says how long it holds, and one whose target isn't known could be
+  // offered to any unit.
+  const stratagem = entry.lasts !== undefined
+  if (stratagem && stratagemTarget === undefined) return null
+  const { rollInstead } = entry
+  const forUnits = rollInstead?.conditions.flatMap((condition) => (condition.kind === 'for-units' ? [condition] : [])) ?? []
+  if (rollInstead?.conditions.some((condition) => condition.kind === 'for-models' || condition.kind === 'option')) return null
+  if (forUnits.length && (rollInstead!.conditions.length > 1 || forUnits[0]!.excludedKeywords)) return null
+  const choice = (min: number | undefined, conditions: readonly VsDataCondition[] = []): CombatRuleChoice => ({
+    label: [
+      ...conditions.map(conditionLabel),
+      `Destroyed models fight${min ? ` on ${min}+` : ''}, ${entry.when === 'with-unit' ? 'as their unit does' : 'once the attackers finish'}`,
+    ].join(' · '),
+    effects: [
       {
-        compiled: { choices: [{ label, effects: [effect] }], defaultChoice: entry.optional ? 0 : 1 },
-        legacy: [],
-        legacyDefault: 0,
-        roles: ['defender'],
+        role: 'defender',
+        phases: ['melee'],
+        afterDestroyed: { when: entry.when, ...(min ? { min } : {}) },
+        ...(entry.modelKeywords ? { modelKeywords: entry.modelKeywords } : {}),
+        ...(entry.to === 'bearer' ? { bearerOnly: true } : {}),
       },
     ],
+  })
+  const leaf = (choices: CombatRuleChoice[]): CombatReading => ({
+    compiled: { choices, defaultChoice: stratagem || entry.optional ? 0 : 1 },
+    legacy: [],
+    legacyDefault: 0,
+    roles: ['defender'],
+  })
+  const usual = choice(entry.roll?.min)
+  // A roll some units have in place of the usual one is settled by their keywords; any other is the
+  // player's to pick.
+  const keywords = forUnits[0]?.keywords ?? []
+  const leaves =
+    !rollInstead || keywords.length
+      ? [leaf([usual]), ...(rollInstead ? [leaf([choice(rollInstead.min)])] : [])]
+      : [leaf([usual, choice(rollInstead.min, rollInstead.conditions)])]
+  // Each keyword asked in turn, then the usual roll's reading and a matching unit's.
+  const tree: CombatFacts['readings'][string] = keywords.length
+    ? [...keywords.map((held, at): [RuleQuestion, number, number] => [questionOf({ unitHas: held }), keywords.length + 1, at + 1]), 0, 1]
+    : [0]
+  const placements = stratagem
+    ? PLACEMENTS.map((placement) => `stratagem:${placement}:melee`)
+    : (entry.to === 'led-unit' ? ['attached'] : ['unit', 'attached']).flatMap((scope) =>
+        PLACEMENTS.map((placement) => `${scope}:${placement}`),
+      )
+  return {
+    judging: {
+      ...(entry.to === 'led-unit' ? { leading: true } : {}),
+      ...(stratagem ? {} : { reachesAttached: true }),
+      target: stratagemTarget ?? null,
+    },
+    readings: Object.fromEntries(placements.map((placement) => [placement, tree])),
+    leaves,
   }
 }
 /**
- * What a rule that limits how far away a unit can be targeted from does in a fight: past that distance, no ranged attack is
- * made. It holds for the rule's own unit, for the unit its model leads, or, once the player says so, for a friendly unit in
- * range of it, the rule's own among them. Null for a rule the simulator can't read whole so: one that changes a detection range, as nothing in a
- * matchup is hidden, one with several limits, or one on melee attacks alone, which are made far closer than any limit.
+ * Null for a rule the simulator can't read whole: a changed detection range, as nothing in a
+ * matchup is hidden, several limits, or one on melee attacks alone, which are made far closer than
+ * any limit.
  */
 function targetingCombatOf(entries: z.infer<typeof targetingSchema>): CombatFacts | null {
   const [entry, ...others] = entries
@@ -1645,7 +1662,7 @@ function targetingCombatOf(entries: z.infer<typeof targetingSchema>): CombatFact
   }
 }
 
-/** Each reading a placement's tree reaches, with the keyword answers of the path that reaches it; a psychic question none. */
+/** A psychic question adds no keyword answer. */
 function pathsOf(tree: readonly z.infer<typeof treeNodeSchema>[]) {
   const found: { reading: number; path: UnitKeywordPath }[] = []
   const walk = (at: number, path: UnitKeywordPath, seen: ReadonlySet<number>) => {
@@ -1653,7 +1670,6 @@ function pathsOf(tree: readonly z.infer<typeof treeNodeSchema>[]) {
     if (!node || seen.has(at)) return
     if ('reading' in node) return void found.push({ reading: node.reading, path })
     const next = new Set([...seen, at])
-    // Whether every model has a keyword is no question of whether one does.
     if ('everyModelHas' in node.ask) {
       const asked = node.ask.everyModelHas
       walk(node.yes, { ...path, every: [...(path.every ?? []), asked] }, next)
@@ -1671,7 +1687,6 @@ function pathsOf(tree: readonly z.infer<typeof treeNodeSchema>[]) {
 
 const integral = (change: z.infer<typeof changeSchema> | undefined): change is number => typeof change === 'number'
 
-/** An effect's change to its holders' weapons or characteristics, as a datasheet prints it, with where it holds. */
 function shownChangeOf(effect: VsDataEffect, where: Omit<WeaponChange, 'profileTypes'>): { weapon?: WeaponChange; stats: StatChange[] } {
   const scoped = {
     ...where,
@@ -1691,8 +1706,7 @@ function shownChangeOf(effect: VsDataEffect, where: Omit<WeaponChange, 'profileT
           ? [{ ...scoped, kind: 'toughness' as const, add: effect.toughness, inCombat: true as const }]
           : []),
         ...(effect.save !== undefined ? [{ ...scoped, kind: 'save' as const, set: effect.save, inCombat: true as const }] : []),
-        // An invulnerable save against every attack from every attacker, on every model, which a line prints; one limited
-        // otherwise stays the rule's.
+        // A line prints only a save against every attack from every attacker, on every model.
         ...(effect.invulnerable !== undefined &&
         effect.attacks.includes('ranged') &&
         effect.attacks.includes('melee') &&
@@ -1711,10 +1725,9 @@ function shownChangeOf(effect: VsDataEffect, where: Omit<WeaponChange, 'profileT
       ],
     }
   }
-  // A change under a condition of the attack is no characteristic of the weapon; one against some targets is only as a
-  // weapon ability naming them, as a datasheet prints Lethal Hits: Non-Monster/Vehicle.
+  // A change against some targets is shown only as a weapon ability naming them, as a datasheet
+  // prints Lethal Hits: Non-Monster/Vehicle.
   const targeted = Boolean(effect.targetKeywords || effect.excludedTargetKeywords)
-  // A change some weapons are left out of is no line a datasheet prints for the rest, so the simulator applies it alone.
   if (effect.condition || effect.lostWeaponAbility || effect.excludedWeapons || (effect.targetKeywords && effect.excludedTargetKeywords))
     return { stats: [] }
   if (targeted && !effect.weaponAbility) return { stats: [] }
@@ -1722,7 +1735,6 @@ function shownChangeOf(effect: VsDataEffect, where: Omit<WeaponChange, 'profileT
   const ability =
     effect.weaponAbility &&
     `${titleCaseAbility(effect.weaponAbility)}${targets ? `: ${effect.excludedTargetKeywords ? 'Non-' : ''}${targets.map(titleCaseAbility).join('/')}` : ''}`
-  // A change scaled by the unit's size is no one value a datasheet prints, so the simulator applies it alone.
   const characteristic = targeted || effect.characteristic?.per ? undefined : effect.characteristic
   const changed =
     characteristic &&
@@ -1753,11 +1765,9 @@ function shownChangeOf(effect: VsDataEffect, where: Omit<WeaponChange, 'profileT
 }
 
 /**
- * The weapon and characteristic changes the reading VS Data shows on a datasheet states (`shown`, else its `choices`) for
- * a rule's own unit, for the unit its model leads and, as a Detachment rule, for the army's units, by the placement's tree: its default choice where
- * that holds under no condition, and each choice held under one of the rule's options alone. A choice under any other
- * condition holds only in play.
- * Paths to the same change are kept together as the units it reaches.
+ * The changes a datasheet can print: a tree's default choice where it holds under no condition, and
+ * each choice held under one of the rule's options alone, since any other condition holds only in
+ * play.
  */
 function shownChangesOf(combat: z.infer<typeof combatSchema>) {
   const weapons = new Map<string, WeaponChange>()
@@ -1767,7 +1777,7 @@ function shownChangesOf(combat: z.infer<typeof combatSchema>) {
     const reaches = path.has.length || path.lacks.length || path.every?.length || path.notEvery?.length ? [path] : null
     const kept = into.get(key)
     if (!kept) return void into.set(key, reaches ? { ...change, units: reaches } : change)
-    // A path answering no question reaches every unit, which no list of paths need say.
+    // A path answering no question reaches every unit.
     if (kept.units) into.set(key, reaches ? { ...kept, units: [...kept.units, ...reaches] } : { ...change })
   }
   for (const scope of ['own', 'leading', 'army'] as const) {
@@ -1775,8 +1785,7 @@ function shownChangesOf(combat: z.infer<typeof combatSchema>) {
     for (const { reading, path } of tree ? pathsOf(tree) : []) {
       const read = combat.readings[reading]
       const shown = read?.shown === undefined ? read && { choices: read.choices, default: read.default } : read.shown
-      // A choice under no condition holds where it is the reading's default, as none does until the player picks one; one
-      // only while the rule's model leads a unit holds whenever it does.
+      // A choice held only while the rule's model leads a unit holds whenever it does.
       const leadingOnly = (choice: z.infer<typeof choiceSchema>) =>
         choice.conditions.length > 0 && choice.conditions.every((condition) => condition.kind === 'leading')
       const held = (shown?.choices ?? []).filter(
@@ -1810,7 +1819,6 @@ function grantOf(grant: z.infer<typeof grantSchema>): WrittenAbilityGrant {
     ...(grant.statedIn ? { statedIn: grant.statedIn } : {}),
     ...(grant.core ? { core: grant.core } : {}),
   }
-  // Some models' grant holds while attached, or beside its counterpart, as a unit's does.
   const attachment = {
     ...(grant.whileAttached ? { attached: true as const } : {}),
     ...(grant.counterpart ? { target: grant.counterpart.length ? grant.counterpart.join(' or ') : NONE } : {}),
@@ -1825,15 +1833,13 @@ function grantOf(grant: z.infer<typeof grantSchema>): WrittenAbilityGrant {
     ...qualifiers,
   }
 }
-/** A keyword a rule gives, shown as an ability of that name. */
 const keywordGrantOf = ({ keyword: given, ...grant }: z.infer<typeof keywordGrantSchema>): WrittenAbilityGrant => {
   const written = grantOf({ ...grant, ability: titleCaseAbility(given) })
   return 'written' in written ? { ...written, keyword: true } : written
 }
 /**
- * A grant only to the units the player picks as the battle begins is left out, as is a deployment ability a rule grants
- * only once something happens, as a return from Strategic Reserves: a list's deployment options would read either as
- * always held. A grant on the unit a model attaches to is one Praetorium checks itself.
+ * A grant to units picked as the battle begins, or a deployment ability granted only once something
+ * happens, is left out because a list's deployment options would read it as always held.
  */
 const DEPLOYMENT = /^(?:deep strike|scouts\b|infiltrators)/i
 const held = (grant: {
@@ -1857,7 +1863,6 @@ const statementOf = (
       }
     : { matched: false, grants: [] }
 
-/** One block as Praetorium reads it, or undefined where VS Data holds it back as unresolved or it does not read. */
 function blockOf<Block extends (typeof EFFECT_BLOCKS)[number]>(blocks: Readonly<Record<string, unknown>>, block: Block) {
   const parsed = vsDataEffectBlocksSchema.shape[block].safeParse(blocks[block])
   const value = parsed.success ? parsed.data : undefined
@@ -1873,13 +1878,77 @@ const detailConditionsSchema = z.object({
     .optional()
     .catch(undefined),
 })
-/** The conditions compaction carries from a record's `detail`, beside its blocks: neither is an effect of its own. */
+/**
+ * Closed so a target with an unknown field, which may let in units its keywords leave out, is
+ * refused whole; the fields after the keywords are the player's to check.
+ */
+const targetUnitsSchema = z.strictObject({
+  side: z.literal('friendly').optional(),
+  keywords: selectors.optional(),
+  anyOf: z
+    .array(z.strictObject({ keywords: selectors }))
+    .min(1)
+    .optional(),
+  excludedKeywords: selectors.optional(),
+  entity: z.enum(['unit', 'model']).optional(),
+  count: z.int().min(1).optional(),
+  upTo: flag,
+  triggering: flag,
+  conditions: z.array(z.string().min(1)).min(1).optional(),
+  more: flag,
+})
+const stratagemTargetSchema = z.union([
+  z.strictObject({ oneOf: z.array(targetUnitsSchema).min(1) }),
+  targetUnitsSchema.transform((target) => ({ oneOf: [target] })),
+])
+/**
+ * Every keyword of one alternative, of either target where the player chooses between two
+ * (`oneOf`): none means any unit, undefined that VS Data types no target.
+ */
+function stratagemTargetOf(blocks: Readonly<Record<string, unknown>>): CombatTarget | undefined {
+  const target = stratagemTargetSchema.safeParse(blocks.stratagemTarget)
+  if (!target.success) return undefined
+  const { oneOf } = target.data
+  const allowed = oneOf.flatMap(({ keywords = [], anyOf = [{ keywords: [] }] }) =>
+    anyOf.map((alternative) => [...keywords, ...alternative.keywords].map(lower)),
+  )
+  // A unit one of two targets leaves out can still be the other.
+  const [first, ...others] = oneOf.map(({ excludedKeywords = [] }) => excludedKeywords.map(lower))
+  const excluded = first!.filter((left) => others.every((other) => other.includes(left)))
+  return { allowed: allowed.every((all) => all.length) ? allowed : [], excluded }
+}
+const OTHER_UNITS = new Set(['friendly', 'led-unit', 'embarked'])
+/**
+ * One that reaches units nearby, or moves a unit into or out of a TRANSPORT, is for a unit its
+ * target doesn't name too.
+ */
+function actsOnItsTarget(blocks: Readonly<Record<string, unknown>>) {
+  const stated = EFFECT_BLOCKS.filter((block) => !STATE_NO_EFFECT.has(block) && blocks[block] !== undefined)
+  if (blocks.combat || !stated.length || !stated.every((block) => ON_TARGET.has(block) && blockOf(blocks, block))) return false
+  const movement = blockOf(blocks, 'movement') ?? []
+  const { tests = [], modifiers = [], clears = [] } = blockOf(blocks, 'battleShock') ?? {}
+  const entries = [
+    ...movement,
+    ...(blockOf(blocks, 'extraAttacks') ?? []),
+    ...(blockOf(blocks, 'targeting') ?? []),
+    ...(blockOf(blocks, 'heals')?.entries ?? []),
+    ...(blockOf(blocks, 'restores')?.entries ?? []),
+    ...tests,
+    ...modifiers,
+    ...clears,
+  ]
+  return (
+    !entries.some((entry) => 'to' in entry && OTHER_UNITS.has(entry.to)) &&
+    !movement.some((entry) => entry.kind === 'transport' || (entry.kind === 'extra-move' && entry.move.endsWith('embark')))
+  )
+}
+/** Neither is an effect of its own. */
 function detailConditions(blocks: Readonly<Record<string, unknown>>): Pick<TextFacts, 'armyFaction' | 'factionReplacement'> {
   const { armyFaction, factionReplacement } = detailConditionsSchema.parse(blocks)
   return { ...(armyFaction ? { armyFaction } : {}), ...(factionReplacement ? { factionReplacement } : {}) }
 }
 
-/** The Hit rolls a rule gives its unit's Fire Overwatch: `hitsOn`, then the better one some conditions give in its place. */
+/** `hitsOn`, then the better one some conditions give in its place. */
 function overwatchHitsOf(entries: z.infer<typeof coreStratagemsSchema>): OverwatchHit[] {
   const hit = (hitsOn: number, conditions: readonly VsDataCondition[], more: boolean): OverwatchHit => {
     const units = conditions.filter((condition) => condition.kind === 'for-units' && !condition.excludedKeywords)
@@ -1905,53 +1974,33 @@ function overwatchHitsOf(entries: z.infer<typeof coreStratagemsSchema>): Overwat
   )
 }
 
-/**
- * The facts one VS Data record's effect blocks state, in the shape Praetorium's rules read. A block VS Data holds back as
- * unresolved states nothing, so what it would cover reads as not calculated, as an unread text does.
- */
-export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): TextFacts {
-  const grants = blockOf(blocks, 'grants')
-  const removes = blockOf(blocks, 'removes')
-  const weaponAbilities = blockOf(blocks, 'weaponAbilities') ?? []
-  const reserves = blockOf(blocks, 'reserves')
-  const invulnerableSave = blockOf(blocks, 'invulnerableSave')
-  const reminder = blockOf(blocks, 'reminder')
-  const cpGain = blockOf(blocks, 'cpGain')
+type BlockRead<Name extends (typeof EFFECT_BLOCKS)[number]> = ReturnType<typeof blockOf<Name>>
+
+/** Read only for a rule with no reminder of its own. */
+const impliedTimings = (blocks: Readonly<Record<string, unknown>>, movement: NonNullable<BlockRead<'movement'>>) => {
   const battleShock = blockOf(blocks, 'battleShock')
-  const givenWeapon = blockOf(blocks, 'givenWeapon')
-  const weaponUpgrade = blockOf(blocks, 'weaponUpgrade')
-  const restores = blockOf(blocks, 'restores')
-  const coreStratagems = blockOf(blocks, 'coreStratagems')
-  const enemyChanges = blockOf(blocks, 'enemyChanges')
-  const enemyEffects: EnemyEffect[] = [
-    ...(enemyChanges ?? []).map((change) => ({ kind: 'change' as const, ...change })),
-    ...(blockOf(blocks, 'movement') ?? []).flatMap((entry) => (entry.kind === 'fall-back' ? [entry] : [])),
-  ]
-  const targeting = blockOf(blocks, 'targeting')
-  const extraAttacks = blockOf(blocks, 'extraAttacks')
-  // One rule states one of the two, never beside a combat block of its own.
-  const statedCombat = blocks.combat
-    ? null
-    : targeting && !extraAttacks
-      ? targetingCombatOf(targeting)
-      : extraAttacks && !targeting
-        ? extraAttacksCombatOf(extraAttacks)
-        : null
-  const overwatchHits = overwatchHitsOf(coreStratagems ?? [])
-  // A rule's own reminder says when a player acts on it; the moves and Battle-shock tests it states say so where it has none.
-  const implied = uniqueBy(
+  const cpGain = blockOf(blocks, 'cpGain')
+  return uniqueBy(
     [
       ...[...(battleShock?.tests ?? []), ...(battleShock?.clears ?? [])].flatMap(shockTimings),
-      ...(blockOf(blocks, 'movement') ?? []).flatMap((entry) => (entry.kind === 'extra-move' ? (extraMoveTiming(entry) ?? []) : [])),
+      ...movement.flatMap((entry) =>
+        entry.kind === 'extra-move'
+          ? (extraMoveTiming(entry) ?? [])
+          : entry.kind === 'fight-move'
+            ? [duringTiming({ phase: 'fight', turn: 'any' })]
+            : [],
+      ),
+      ...(blockOf(blocks, 'heals')?.entries ?? []).flatMap(healTiming),
+      ...(cpGain && 'when' in cpGain ? [duringTiming(cpGain.when)] : []),
     ],
     (timing) => JSON.stringify(timing),
   ).slice(0, REMINDER_TIMINGS_MAX)
-  const roster = blockOf(blocks, 'roster')
-  // A `movement` entry letting units Advance and then charge, kept only where VS Data scopes it to some units' keywords;
-  // an unscoped one is `roster.movement`. Only what a unit can always do counts, so an entry that holds only under a
-  // condition or within a range of another unit is left out, and so is one for a unit's Leader or bearer alone rather
-  // than the friendly units its keywords name.
-  const scopedMovementTools = (blockOf(blocks, 'movement') ?? []).flatMap((entry) =>
+}
+
+function movementFactsOf(movement: NonNullable<BlockRead<'movement'>>): Pick<TextFacts, 'scopedMovementTools' | 'chargeBonus'> {
+  // Only what a unit can always do counts, and only where VS Data scopes it to some units'
+  // keywords; an unscoped one is `roster.movement`.
+  const scopedMovementTools = movement.flatMap((entry) =>
     entry.kind === 'allows' &&
     entry.to === 'friendly' &&
     entry.move === 'advance' &&
@@ -1962,26 +2011,26 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
       ? [{ tool: ADVANCE_AND_CHARGE, recipients: entry.recipientKeywords }]
       : [],
   )
-  // A `movement` entry adding to the rule's own unit's charge rolls is its charge bonus. As above, one that
-  // holds only under a condition or within a range of another unit is left out, and so is one reaching other units.
+  // Conditional, ranged and other units' bonuses are left out.
   const chargeBonus = Math.max(
     0,
-    ...(blockOf(blocks, 'movement') ?? []).flatMap((entry) =>
+    ...movement.flatMap((entry) =>
       entry.kind === 'roll' && entry.roll === 'charge' && entry.to === 'unit' && !entry.conditional && entry.withinInches === undefined
         ? [entry.modifier ?? 0]
         : [],
     ),
   )
-  const attachment = blockOf(blocks, 'attachment')
-  const options = blockOf(blocks, 'options')
-  const combat = blockOf(blocks, 'combat')
-  // The ability a rule's own unit always gains by an effect, as Stealth, or the cover one gives it, as "counts as having
-  // the Benefit of Cover": a datasheet lists it beside what it changes, as a grant the grants block may leave out.
-  const ownTree = combat?.trees[combat.contexts['own.many.known'] ?? -1]
+  return { ...(scopedMovementTools.length ? { scopedMovementTools } : {}), ...(chargeBonus ? { chargeBonus } : {}) }
+}
+
+/** What the rule's own unit always has, which its datasheet prints. */
+function alwaysGivenBy(combat: z.infer<typeof combatSchema>) {
+  // A datasheet lists the ability an effect always gives the rule's own unit, as Stealth or cover,
+  // which the grants block may leave out.
+  const ownTree = combat.trees[combat.contexts['own.many.known'] ?? -1]
   const ownNode = ownTree?.length === 1 ? ownTree[0] : undefined
-  const own = ownNode && 'reading' in ownNode ? combat?.readings[ownNode.reading] : undefined
-  // One some models gain is theirs alone, by the one keyword or name they match.
-  const shown = uniqueBy(
+  const own = ownNode && 'reading' in ownNode ? combat.readings[ownNode.reading] : undefined
+  const abilities = uniqueBy(
     (own?.choices?.[0]?.conditions.length ? [] : (own?.choices?.[0]?.effects ?? [])).flatMap((effect) => {
       const ability =
         effect.ability ?? (effect.role === 'defender' && effect.rolls?.cover && !effect.weapon ? 'Benefit of Cover' : undefined)
@@ -1991,30 +2040,29 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
       ]
     }),
     (grant) => JSON.stringify(grant),
-  ).filter((shownGrant) => !grants?.abilities?.some((grant) => grant.ability.toLowerCase() === shownGrant.ability.toLowerCase()))
-  // A characteristic the rule's own unit always has changed: its own reading's choice with no condition, of which an own
-  // reading holds at most one, as a datasheet prints it; one some models gain is left to the simulator.
+  )
+  // A datasheet prints only what the rule's own unit always has changed: its reading's one choice
+  // with no condition.
   const always = (own?.choices?.length ? own.choices : (own?.shown?.choices ?? [])).find((choice) => !choice.conditions.length)
   const characteristics = uniqueBy(
     (always?.effects ?? []).flatMap((effect): CharacteristicChange[] => {
       if (effect.modelKeywords || effect.excludedModelKeywords) return []
       const bearer = effect.bearerOnly ? { bearerOnly: true as const } : {}
       return [
-        // One scaled by the unit's size changes with the unit as it stands, so no datasheet prints it.
+        // One scaled by the unit's size changes with the unit as it stands, so no datasheet prints
+        // it.
         ...(effect.unitStat && !effect.unitStat.per ? [{ ...effect.unitStat, ...bearer }] : []),
         ...(effect.wounds !== undefined ? [{ kind: 'wounds' as const, add: effect.wounds, ...bearer }] : []),
       ]
     }),
     (change) => JSON.stringify(change),
   )
-  // VS Data states a rule takes no part in combat by a null block; a missing one says nothing either way.
-  const statesNoCombat = blocks.combat === null
-  const fightBlocks = statesNoCombat ? (['grants', 'invulnerableSave'] as const).filter((block) => blocks[block] !== undefined) : []
-  const unreadCombat = blocks.combat !== undefined && !combat && !statesNoCombat
-  // A block Praetorium holds back as unresolved, or a field it does not know at all (`unread`), may do anything.
-  const unreadEffects =
-    Array.isArray(blocks.unread) || EFFECT_BLOCKS.some((block) => block !== 'combat' && isUnresolvedBlock(blocks[block]))
-  const references = blockOf(blocks, 'references')
+  return { abilities, characteristics }
+}
+
+function weaponGrantFactsOf(
+  weaponAbilities: NonNullable<BlockRead<'weaponAbilities'>>,
+): Pick<TextFacts, 'weaponGrants' | 'ownWeaponGrant' | 'ledWeaponGrant'> {
   const weaponGrants = weaponAbilities.flatMap((grant) =>
     grant.to === 'army'
       ? [
@@ -2027,22 +2075,141 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
         ]
       : [],
   )
-  // A bearer's weapons are among its own unit's, which a datasheet shows them with.
+  // A datasheet shows a bearer's weapons among its own unit's.
   const weaponGrantTo = (to: 'own-unit' | 'led-unit') => {
     const grant = weaponAbilities.find((candidate) => candidate.to === to || (to === 'own-unit' && candidate.to === 'bearer'))
     return grant && { keyword: titleCaseAbility(grant.ability), profileTypes: grant.attacks.map((attacks) => PROFILE[attacks]) }
   }
+  const ownWeaponGrant = weaponGrantTo('own-unit')
+  const ledWeaponGrant = weaponGrantTo('led-unit')
+  return {
+    ...(weaponGrants.length ? { weaponGrants } : {}),
+    ...(ownWeaponGrant ? { ownWeaponGrant } : {}),
+    ...(ledWeaponGrant ? { ledWeaponGrant } : {}),
+  }
+}
+
+function cpGainFactsOf(
+  block: unknown,
+  cpGain: BlockRead<'cpGain'>,
+): Pick<TextFacts, 'cpGain' | 'cpGainEvent' | 'cpGainClaim' | 'cpGainTerms'> {
+  const cpTerms = cpGain && claimTermsOf(cpGain)
+  return {
+    ...(cpGain && 'timing' in cpGain
+      ? {
+          cpGain: {
+            timing: reminderTimingOf(cpGain.timing),
+            ...(cpGain.condition ? { condition: cpGain.condition } : {}),
+            ...(cpGain.roll ? { roll: cpGain.roll } : {}),
+            ...(cpGain.conditional ? { conditional: true as const } : {}),
+          },
+        }
+      : {}),
+    ...(cpGain && 'event' in cpGain && !('subject' in cpGain)
+      ? { cpGainEvent: { event: cpGain.event, ...(cpGain.conditional ? { conditional: true as const } : {}) } }
+      : {}),
+    ...(cpTerms || claimsCpGain(block) ? { cpGainClaim: true as const } : {}),
+    ...(cpTerms ? { cpGainTerms: cpTerms } : {}),
+  }
+}
+
+function rosterFactsOf(roster: BlockRead<'roster'>): Pick<TextFacts, 'unitGeneration' | 'movementTools' | 'splitsUnit'> {
+  return {
+    // VS Data writes these in capitals, as selectors; Praetorium names them as printed.
+    ...(roster?.addsUnits ? { unitGeneration: roster.addsUnits.map((added) => ({ ...added, unit: titleCaseAbility(added.unit) })) } : {}),
+    ...(roster?.movement ? { movementTools: roster.movement.map((movement) => MOVEMENT[movement]) } : {}),
+    ...(roster?.splitsUnit
+      ? {
+          splitsUnit: {
+            selectors: roster.splitsUnit.selectors,
+            ...(roster.splitsUnit.oneHalfKeeps ? { oneHalfKeeps: roster.splitsUnit.oneHalfKeeps } : {}),
+          },
+        }
+      : {}),
+  }
+}
+
+function optionFactsOf(options: NonNullable<BlockRead<'options'>>): TextFacts {
+  return {
+    ...(options.offered ? { offeredOptions: options.offered } : {}),
+    ...(options.allowances
+      ? {
+          battleChoiceAllowances: options.allowances.map(({ whileLeading, limit, extra, also, ...allowance }) => ({
+            ...allowance,
+            ...(limit !== undefined ? { limit } : extra !== undefined ? { extra } : { also: also! }),
+            ...(whileLeading ? { leading: true as const } : {}),
+          })),
+        }
+      : {}),
+    ...(options.picks ? { choicePicks: options.picks } : {}),
+    ...(options.selection ? { choiceSelection: choiceSelectionOf(options.selection) } : {}),
+    ...(options.extraUses ? { choiceExtraUses: options.extraUses } : {}),
+    ...(options.overrides
+      ? { choiceOverrides: options.overrides.map(({ rule, selection }) => ({ rule, selection: choiceSelectionOf(selection) })) }
+      : {}),
+    ...(options.restricts ? { choiceRestrictions: options.restricts } : {}),
+  }
+}
+
+/**
+ * A block held back as unresolved states nothing, so what it would cover reads as not calculated.
+ */
+export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): TextFacts {
+  const grants = blockOf(blocks, 'grants')
+  const removes = blockOf(blocks, 'removes')
+  const reserves = blockOf(blocks, 'reserves')
+  const invulnerableSave = blockOf(blocks, 'invulnerableSave')
+  const reminder = blockOf(blocks, 'reminder')
+  const givenWeapon = blockOf(blocks, 'givenWeapon')
+  const weaponUpgrade = blockOf(blocks, 'weaponUpgrade')
+  const restores = blockOf(blocks, 'restores')
+  const coreStratagems = blockOf(blocks, 'coreStratagems')
+  const enemyChanges = blockOf(blocks, 'enemyChanges')
+  const movement = blockOf(blocks, 'movement') ?? []
+  const enemyEffects: EnemyEffect[] = [
+    ...(enemyChanges ?? []).map((change) => ({ kind: 'change' as const, ...change })),
+    ...movement.flatMap((entry) => (entry.kind === 'fall-back' ? [entry] : [])),
+  ]
+  const targeting = blockOf(blocks, 'targeting')
+  const extraAttacks = blockOf(blocks, 'extraAttacks')
+  const stratagemTarget = stratagemTargetOf(blocks)
+  // One rule states one of the two, never beside a combat block of its own.
+  const statedCombat = blocks.combat
+    ? null
+    : targeting && !extraAttacks
+      ? targetingCombatOf(targeting)
+      : extraAttacks && !targeting
+        ? extraAttacksCombatOf(extraAttacks, stratagemTarget)
+        : null
+  const overwatchHits = overwatchHitsOf(coreStratagems ?? [])
+  const implied = impliedTimings(blocks, movement)
+  const attachment = blockOf(blocks, 'attachment')
+  const options = blockOf(blocks, 'options')
+  const combat = blockOf(blocks, 'combat')
+  const always = combat && alwaysGivenBy(combat)
+  const shown = (always?.abilities ?? []).filter(
+    (shownGrant) => !grants?.abilities?.some((grant) => grant.ability.toLowerCase() === shownGrant.ability.toLowerCase()),
+  )
+  // Null states a rule takes no part in combat; a missing block says nothing either way.
+  const statesNoCombat = blocks.combat === null
+  const fightBlocks = statesNoCombat
+    ? (['grants', 'invulnerableSave', 'extraAttacks'] as const).filter((block) => blocks[block] !== undefined)
+    : []
+  const unreadCombat = blocks.combat !== undefined && !combat && !statesNoCombat
+  // A held-back block or an unknown field (`unread`) may do anything.
+  const unreadEffects =
+    Array.isArray(blocks.unread) || EFFECT_BLOCKS.some((block) => block !== 'combat' && isUnresolvedBlock(blocks[block]))
+  const references = blockOf(blocks, 'references')
   const picked: PickedGrant[] = [
     ...(grants?.abilities ?? []).map((grant) => ({ ...grant, given: grant.ability })),
     ...(grants?.keywords ?? []).map((grant) => ({ ...grant, given: titleCaseAbility(grant.keyword), core: undefined })),
   ].flatMap(({ given, to, picked: pick, option, recipientKeywords, core }) =>
-    // Units a rule picks again during the battle, or only under one of its options, are no pick the player makes as it begins.
+    // Units picked again during the battle, or under one of the rule's options, are no pick the
+    // player makes as it begins.
     pick && !pick.timing && !option && to === 'unit'
       ? [{ ability: given, recipients: recipientKeywords ?? [], ...pick, ...(core ? { core } : {}) }]
       : [],
   )
-  const ownWeaponGrant = weaponGrantTo('own-unit')
-  const ledWeaponGrant = weaponGrantTo('led-unit')
   const { weaponChanges, statChanges } = combat ? shownChangesOf(combat) : { weaponChanges: [], statChanges: [] }
   return {
     ...(grants?.abilities || grants?.keywords || shown.length
@@ -2055,32 +2222,31 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
       ? { keywordRemovals: removes.keywords.map(({ keyword: removed, to }) => ({ keyword: removed, recipient: to })) }
       : {}),
     ...(picked.length ? { pickedGrants: picked } : {}),
-    ...(weaponGrants.length ? { weaponGrants } : {}),
-    ...(ownWeaponGrant ? { ownWeaponGrant } : {}),
-    ...(ledWeaponGrant ? { ledWeaponGrant } : {}),
+    ...weaponGrantFactsOf(blockOf(blocks, 'weaponAbilities') ?? []),
     ...(reserves?.exemptUnits ? { reserveSelectors: reserves.exemptUnits } : {}),
     ...(reserves?.exempt ? { reserveExemption: true } : {}),
     ...(blocks.reserves !== undefined && !reserves ? { reserveUnread: true } : {}),
-    // A datasheet shows a save the unit always has; a conditional or some models' save is left to the simulator's reading.
+    // A conditional or some models' save is left to the simulator's reading.
     ...(invulnerableSave && !invulnerableSave.conditional && !invulnerableSave.keywords && !invulnerableSave.against
       ? { invulnerableSave: `${invulnerableSave.roll}+` }
       : {}),
     ...(invulnerableSave?.keywords && !invulnerableSave.conditional && !invulnerableSave.against
       ? { invulnerableSaveFor: { value: `${invulnerableSave.roll}+`, keywords: invulnerableSave.keywords } }
       : {}),
-    ...(characteristics.length ? { characteristics } : {}),
+    ...(always?.characteristics.length ? { characteristics: always.characteristics } : {}),
     ...(weaponChanges.length ? { weaponChanges } : {}),
     ...(statChanges.length ? { statChanges } : {}),
     ...(blockOf(blocks, 'upgradesWeapon') ? { linkedWeapon: true } : {}),
     ...(givenWeapon ? { givenWeapon: { weapon: givenWeapon.weapon, profile: givenWeapon.profiles[0] } } : {}),
     ...(weaponUpgrade ? { weaponUpgrade } : {}),
-    // A model return VS Data types stays `modelReturns` alone, so a rule that only returns models still acts outside a
-    // fight (`actsOutsideCombat`). A heal acts between attacks, where no fight the simulator runs reaches, so states none.
+    // Neither a model return nor a heal reaches a simulated fight, so a rule stating only these
+    // still acts outside one (`actsOutsideCombat`).
     ...(restores ? { modelReturns: true } : {}),
     ...(coreStratagems ? { coreStratagemChanges: true } : {}),
     ...(blockOf(blocks, 'orders') || blockOf(blocks, 'resources') || blockOf(blocks, 'statuses') ? { armyState: true } : {}),
     ...(enemyEffects.length ? { enemyEffects } : {}),
-    // A detection range decides who can be targeted, the rule's own unit (`targeting`) and an enemy unit alike.
+    // A detection range decides who can be targeted, for the rule's own unit (`targeting`) and an
+    // enemy unit alike.
     ...((extraAttacks && !statedCombat) ||
     (targeting && !statedCombat) ||
     enemyChanges?.some(({ changes: given }) => given.detectionRange !== undefined)
@@ -2097,31 +2263,13 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
       : implied.length
         ? { reminder: { timings: implied } }
         : {}),
-    ...(cpGain && 'timing' in cpGain
-      ? { cpGain: { timing: reminderTimingOf(cpGain.timing), ...(cpGain.condition ? { condition: cpGain.condition } : {}) } }
-      : {}),
-    ...(cpGain && 'event' in cpGain
-      ? { cpGainEvent: { event: cpGain.event, ...(cpGain.conditional ? { conditional: true as const } : {}) } }
-      : {}),
-    ...(claimsCpGain(blocks.cpGain) ? { cpGainClaim: true as const } : {}),
-    // VS Data writes weapon abilities and the units a rule adds in capitals, as selectors; Praetorium names them as printed.
-    ...(roster?.addsUnits ? { unitGeneration: roster.addsUnits.map((added) => ({ ...added, unit: titleCaseAbility(added.unit) })) } : {}),
-    ...(roster?.movement ? { movementTools: roster.movement.map((movement) => MOVEMENT[movement]) } : {}),
-    ...(roster?.splitsUnit
-      ? {
-          splitsUnit: {
-            selectors: roster.splitsUnit.selectors,
-            ...(roster.splitsUnit.oneHalfKeeps ? { oneHalfKeeps: roster.splitsUnit.oneHalfKeeps } : {}),
-          },
-        }
-      : {}),
-    ...(scopedMovementTools.length ? { scopedMovementTools } : {}),
-    ...(chargeBonus ? { chargeBonus } : {}),
+    ...cpGainFactsOf(blocks.cpGain, blockOf(blocks, 'cpGain')),
+    ...rosterFactsOf(blockOf(blocks, 'roster')),
+    ...movementFactsOf(movement),
     ...(attachment?.units
       ? {
           attachment: {
             names: attachment.units,
-            ...(attachment.requiresLeader ? { requiresLeader: true } : {}),
             ...(attachment.replaces ? { replaces: true } : {}),
             ...(attachment.bearerKeywords ? { bearerKeywords: attachment.bearerKeywords } : {}),
             ...(attachment.role ? { kind: attachment.role === 'supports' ? ('support' as const) : ('leader' as const) } : {}),
@@ -2129,29 +2277,15 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
         }
       : {}),
     ...(attachment?.substitutes ? { substitutes: attachment.substitutes } : {}),
-    ...(options?.offered ? { offeredOptions: options.offered } : {}),
-    ...(options?.allowances
-      ? {
-          battleChoiceAllowances: options.allowances.map(({ whileLeading, limit, extra, also, ...allowance }) => ({
-            ...allowance,
-            ...(limit !== undefined ? { limit } : extra !== undefined ? { extra } : { also: also! }),
-            ...(whileLeading ? { leading: true as const } : {}),
-          })),
-        }
-      : {}),
-    ...(options?.picks ? { choicePicks: options.picks } : {}),
-    ...(options?.selection ? { choiceSelection: choiceSelectionOf(options.selection) } : {}),
-    ...(options?.extraUses ? { choiceExtraUses: options.extraUses } : {}),
-    ...(options?.overrides
-      ? { choiceOverrides: options.overrides.map(({ rule, selection }) => ({ rule, selection: choiceSelectionOf(selection) })) }
-      : {}),
-    ...(options?.restricts ? { choiceRestrictions: options.restricts } : {}),
+    ...(options ? optionFactsOf(options) : {}),
     ...(references ? { references } : {}),
     ...(statesNoCombat ? { noCombat: true } : {}),
     ...(fightBlocks.length ? { fightBlocks } : {}),
     ...(unreadEffects ? { unreadEffects: true } : {}),
-    // An improved weapon's own line holds the whole gain (`withWeaponUpgrade`), so the reading VS Data leaves empty beside
-    // it is not a rule the simulator failed to calculate.
+    ...(blocks.combat === undefined && ELSEWHERE.some((block) => blockOf(blocks, block)) ? { statesElsewhere: true } : {}),
+    ...(stratagemTarget && actsOnItsTarget(blocks) ? { stratagemTarget } : {}),
+    // An improved weapon's own line holds the whole gain (`withWeaponUpgrade`), so the empty
+    // reading beside it is not one the simulator failed to calculate.
     combat:
       weaponUpgrade && combat && !combat.readings.some((reading) => reading.choices?.length)
         ? null
@@ -2164,12 +2298,8 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
 }
 
 /**
- * The fact kinds whose effect is wholly outside a fight: arriving from reserves, building or joining the army, moving
- * outside a fight, gaining CP at a moment of the battle, bringing destroyed models back, issuing Orders, gaining army
- * resources or giving statuses, which the rules that name them read, changing how enemy units move, test or hold
- * objectives, and changing how the Fire Overwatch and Heroic Intervention Stratagems are used, which the Stratagem reads
- * rather than the rule. `references` and
- * `reminder` state no effect, so they place a rule neither in nor out of one.
+ * Fact kinds whose effect is wholly outside a fight; `references` and `reminder` state no effect,
+ * so they place a rule neither in nor out of one.
  */
 const OUTSIDE_COMBAT = new Set<keyof TextFacts>([
   'modelReturns',
@@ -2180,6 +2310,7 @@ const OUTSIDE_COMBAT = new Set<keyof TextFacts>([
   'cpGain',
   'cpGainEvent',
   'cpGainClaim',
+  'cpGainTerms',
   'reserveSelectors',
   'reserveExemption',
   'reserveUnread',
@@ -2197,18 +2328,47 @@ const NO_EFFECT = new Set<keyof TextFacts>([
   'fightBlocks',
   'armyFaction',
   'factionReplacement',
-  // Restates a `movement` entry, which never placed a rule in or out of a fight.
+  // Restates a `movement` entry.
   'chargeBonus',
-  // Splits a unit before the battle, which leaves its Transport ability listed as it was before Praetorium read it.
+  // The Transport ability stays listed as it was before Praetorium read the split.
   'splitsUnit',
+  'statesElsewhere',
+  'stratagemTarget',
 ])
 /**
- * VS Data's reason for a `cpGain` it leaves unresolved because the rules exempt the CP from the 1 CP a battle round, as
- * Code Chivalric's: one of the fixed reasons its own tests pin. The side records that CP as exempt, never as a claim.
+ * VS Data's fixed reason for a `cpGain` exempt from the 1 CP a battle round, as Code Chivalric's,
+ * which the side records as exempt and never as a claim.
  */
 const CP_GAIN_LIMIT_EXCEPTION = 'The CP is an exception to the limit of 1CP per battle round.'
 
-/** Whether VS Data leaves a rule's `cpGain` unresolved for a roll, an event or a choice, which its side claims by name. */
+/**
+ * None for a gain that comes by itself at a fixed moment, which the battle asks about, or an Oath's
+ * Deed, which its Detachment's rule lists; one that also needs a roll or a condition is both asked
+ * about and claimed.
+ */
+function claimTermsOf(gain: z.infer<typeof cpGainSchema>): CpGainTerms | undefined {
+  const { roll, conditional } = { roll: undefined, ...gain }
+  const needs = { ...(roll ? { roll } : {}), ...(conditional ? { conditional } : {}) }
+  if ('event' in gain) {
+    if (!('subject' in gain)) return undefined
+    const { event, subject, withinInches, recipientKeywords, targetKeywords } = gain
+    return {
+      event,
+      subject,
+      ...(withinInches ? { withinInches } : {}),
+      ...(recipientKeywords ? { recipients: recipientKeywords } : {}),
+      ...(targetKeywords ? { targets: targetKeywords } : {}),
+      ...needs,
+    }
+  }
+  if ('timing' in gain && !roll && !conditional) return undefined
+  return {
+    ...('timing' in gain ? { timing: reminderTimingOf(gain.timing) } : { during: { phase: gain.when.phase, turn: TURN[gain.when.turn] } }),
+    ...(gain.condition ? { condition: gain.condition } : {}),
+    ...needs,
+  }
+}
+
 function claimsCpGain(block: unknown) {
   const unresolved = unresolvedSchema.safeParse(block)
   return unresolved.success && unresolved.data.unresolved !== CP_GAIN_LIMIT_EXCEPTION
@@ -2217,15 +2377,13 @@ function claimsCpGain(block: unknown) {
 const isUnresolvedBlock = (value: unknown) => Boolean(value) && typeof value === 'object' && 'unresolved' in (value as object)
 
 /**
- * Whether a VS Data record's own facts place its rule wholly outside combat, so the simulator leaves it out rather than
- * list it as not calculated. A record stating no combat block is no proof the rule takes no part (`heldRecordCombat`),
- * and its facts read `combat: null` as one VS Data never read for combat does; one VS Data marks as taking none
- * (`noCombat`, its own `combat: null`), or whose every effect is of a kind no fight reads, is. Any other fact, and any kind
- * this set does not know, keeps the rule listed as not calculated.
+ * Only `noCombat`, or facts wholly of kinds no fight reads, prove a rule takes no part: `combat:
+ * null` also reads for one VS Data never read for combat, and any other or unknown fact keeps the
+ * rule listed as not calculated.
  */
 export function actsOutsideCombat(facts: TextFacts): boolean {
-  // VS Data's word that the rule takes no part stands over any field of it Praetorium cannot read, but not over the
-  // grants or invulnerable save it states beside it, which a fight can read.
+  // `noCombat` stands over any field Praetorium cannot read, but not over the grants or
+  // invulnerable save stated beside it, which a fight can read.
   if (facts.noCombat) return !facts.fightBlocks
   if (facts.unreadEffects) return false
   if (facts.combat) return false

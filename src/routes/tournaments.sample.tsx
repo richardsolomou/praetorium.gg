@@ -4,8 +4,8 @@ import { SAMPLE_STAGES, type SampleStage } from '../client/features/sealedEvents
 import { sitePageHead } from '../client/linkPreview'
 
 export const Route = createFileRoute('/tournaments/sample')({
-  // The first stage is the bare address, so each stage has one URL.
-  // The key is always returned: an omitted one keeps the raw value, so an unknown stage would reach the page.
+  // The first stage is the bare address, and the key is always returned because an omitted one keeps the raw, possibly
+  // unknown, value.
   validateSearch: (search: Record<string, unknown>): { stage?: SampleStage } => {
     const stage = SAMPLE_STAGES.find((candidate) => candidate === search.stage)
     return { stage: stage === SAMPLE_STAGES[0] ? undefined : stage }

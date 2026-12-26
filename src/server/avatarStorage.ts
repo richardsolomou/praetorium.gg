@@ -9,10 +9,8 @@ const avatarOrigins = new Set(['https://avatars.githubusercontent.com', 'https:/
 const FETCHED_IMAGE_MAX_BYTES = 5_000_000
 
 /**
- * True for a URL this module produced itself — an unmodified save re-sends `user.image`
- * unchanged, and that must pass straight through rather than being mistaken for a new upload
- * (it isn't a data URL) or accepted verbatim (an attacker's own `<img>` source, arbitrary and
- * unbounded, is exactly what storing an upload's own short URL instead of its bytes was for).
+ * An unmodified save re-sends `user.image`, which must pass straight through, while any other URL is refused, as it
+ * could be an attacker's own unbounded `<img>` source.
  */
 export function isStoredProfileImageUrl(url: string): boolean {
   return [publicAssetsBaseUrl(), 'https://s3.praetorium.gg/praetorium'].some((base) => {
@@ -22,10 +20,8 @@ export function isStoredProfileImageUrl(url: string): boolean {
 }
 
 /**
- * Moves an uploaded picture into object storage and returns a short URL in its place.
- * `user.image` — and, from there, every session cookie that mirrors it — must stay small: a
- * data URL sent once in a request body is fine, but embedded in `user.image` it rides along on
- * every later request too, and is what overflows request headers once it's cookie-cached.
+ * `user.image` rides in every session cookie that mirrors it, so a data URL kept there would overflow later requests'
+ * headers.
  */
 export async function storeProfileImage(dataUrl: string): Promise<string> {
   if (dataUrl.length > PROFILE_IMAGE_MAX_LENGTH) throw new Error('Choose a JPEG, PNG or WebP profile picture.')
@@ -37,9 +33,8 @@ export async function storeProfileImage(dataUrl: string): Promise<string> {
 }
 
 /**
- * Downloads a picture from an external URL — a social provider's avatar — and re-hosts it the
- * same way an upload is stored, so `user.image` never holds a link outside our own object store.
- * Returns null instead of throwing: a broken or slow avatar fetch must not block sign-up or linking.
+ * Keeps `user.image` from ever holding a link outside our own object store; returns null instead of throwing, as a
+ * broken or slow avatar fetch must not block sign-up or linking.
  */
 export async function storeProfileImageFromUrl(url: string): Promise<string | null> {
   const source = URL.parse(url)

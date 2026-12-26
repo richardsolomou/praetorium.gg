@@ -1,15 +1,19 @@
 import { downloadOfflineAppAtOnce, waitForOfflineApp } from './offline'
-import { expect, test, type Page } from './test'
+import { expect, type Locator, test, type Page } from './test'
 import {
-  confirmRosterSetup,
   retryUntilVisible,
   savedArmy,
   waitForRosterSave,
-  openRosterSetup,
-  chooseOption,
   desktopContext,
+  pressBattleSize,
+  setupReview,
+  buildFaction,
+  chooseOption,
+  confirmSetupReview,
+  pressDetachments,
+  renameRoster,
 } from './account'
-import { expectNoHorizontalOverflow } from './builder.harness'
+import { add, expectNoHorizontalOverflow } from './builder.harness'
 import { screenshot } from './screenshots'
 
 async function reviewedArmy(page: Page) {
@@ -26,17 +30,25 @@ async function reviewedArmy(page: Page) {
   return { id, operator, source: (await operator.roster(id))! }
 }
 async function shrink(page: Page) {
-  const setup = await openRosterSetup(page)
-  await chooseOption(page, 'Battle size', /King of the Colosseum/)
-  const disposition = setup.getByRole('group', { name: 'Force disposition' }).getByRole('button', { name: 'Purge the Foe', exact: true })
-  if (await disposition.isVisible()) await disposition.click()
-  await setup.getByRole('button', { name: 'Review changes' }).click()
-  const review = page.getByRole('dialog', { name: 'Review roster changes' })
+  await pressBattleSize(page, /^King of the Colosseum/)
+  // That size takes one detachment, so the picker asks which to keep before anything is reviewed.
+  const picker = page.getByRole('dialog', { name: 'Detachments', exact: true })
+  await expect(picker).toContainText('at most 1 detachment')
+  await expect(picker.getByRole('button', { name: 'Done', exact: true })).toBeDisabled()
+  await picker.getByRole('button', { name: 'Select Skyshroud Spearhead', pressed: true }).click()
+  await picker.getByRole('button', { name: 'Done', exact: true }).click()
+  const review = setupReview(page)
   await expect(review.getByLabel('Roster change preview')).toBeVisible()
   return review
 }
 
 const phone = { width: 390, height: 900 }
+
+async function expectNoOverlap(first: Locator, second: Locator) {
+  await expect(second).toBeVisible()
+  const [a, b] = [(await first.boundingBox())!, (await second.boundingBox())!]
+  expect(b.y >= a.y + a.height || b.y + b.height <= a.y).toBe(true)
+}
 
 test('setup preview cancellation and exact saved result', async ({ page }) => {
   await page.setViewportSize(desktopContext.viewport)
@@ -53,27 +65,6 @@ test('setup preview cancellation and exact saved result', async ({ page }) => {
   await page.setViewportSize(desktopContext.viewport)
   const source = (await operator.roster(id))!
 
-  const setup = await openRosterSetup(page)
-  await setup.getByLabel('Roster name').fill('Name-only review')
-  await setup.getByRole('button', { name: 'Review changes' }).click()
-  const nameReview = page.getByRole('dialog', { name: 'Review roster changes' })
-  const unchanged = nameReview.locator('details')
-  for (const viewport of [desktopContext.viewport, phone]) {
-    await page.setViewportSize(viewport)
-    await expect(unchanged.locator('summary')).toHaveText('13 unchanged units')
-    await expect(unchanged).not.toHaveAttribute('open')
-    await expect(nameReview.getByRole('region', { name: 'Unit changes' })).toHaveCount(0)
-  }
-  await page.setViewportSize(desktopContext.viewport)
-  await unchanged.locator('summary').click()
-  for (const viewport of [desktopContext.viewport, phone]) {
-    await page.setViewportSize(viewport)
-    await expect(unchanged.locator('li')).toHaveCount(13)
-    await expect(unchanged.getByText('Kept: Mark of the Nekrosor')).toBeVisible()
-    await expectNoHorizontalOverflow(nameReview)
-  }
-  await page.setViewportSize(desktopContext.viewport)
-  await nameReview.getByRole('button', { name: 'Cancel', exact: true }).click()
   let review = await shrink(page)
   for (const viewport of [desktopContext.viewport, phone]) {
     await page.setViewportSize(viewport)
@@ -95,6 +86,12 @@ test('setup preview cancellation and exact saved result', async ({ page }) => {
     await screenshot(review, `setup-review-${viewport.width}.png`)
   }
   await page.setViewportSize(desktopContext.viewport)
+  // Back returns to the choice as it stood, and Cancel drops it.
+  await review.getByRole('button', { name: 'Back', exact: true }).click()
+  const picker = page.getByRole('dialog', { name: 'Detachments', exact: true })
+  await expect(picker.getByRole('button', { name: 'Select Skyshroud Spearhead', pressed: false })).toBeVisible()
+  await picker.getByRole('button', { name: 'Done', exact: true }).click()
+  await expect(review).toBeVisible()
   await review.getByRole('button', { name: 'Cancel', exact: true }).click()
   expect((await operator.roster(id))!.picks).toBe(source.picks)
   expect((await operator.roster(id))!.limit).toBe(source.limit)
@@ -114,42 +111,52 @@ test('setup preview cancellation and exact saved result', async ({ page }) => {
   }
 })
 
-test('library setup uses the same reviewed enhancement removal and refuses a changed baseline', async ({ page, context }) => {
-  const { id, operator } = await reviewedArmy(page)
-  await page.goto('/rosters')
-  const row = page.locator('[data-roster="Reviewed army"]')
-  const editSetup = page.getByRole('menuitem', { name: 'Edit roster setup' })
-  await retryUntilVisible(editSetup, () => row.getByRole('button', { name: 'Actions for Reviewed army' }).click())
-  await editSetup.click()
-  let setup = page.getByRole('dialog', { name: 'Edit roster setup' })
-  await setup.getByRole('button', { name: 'Select Skyshroud Spearhead', pressed: true }).click()
-  await setup.getByRole('button', { name: 'Review changes' }).click()
-  let review = page.getByRole('dialog', { name: 'Review roster changes' })
+test('a change that costs the list nothing saves at once, and Undo puts it back', async ({ page }) => {
+  await page.setViewportSize(desktopContext.viewport)
+  const { id, operator, source } = await reviewedArmy(page)
+  await waitForRosterSave(page, () => pressBattleSize(page, /^Onslaught/))
+  await expect(setupReview(page)).toHaveCount(0)
+  expect((await operator.roster(id))!.limit).toBe(3000)
+  // The message leaves the bar it is about in reach.
+  await expectNoOverlap(page.locator('[data-slot="roster-setup-bar"]'), page.locator('[data-sonner-toast]'))
+  await waitForRosterSave(page, () => page.getByRole('button', { name: 'Undo the setup change', exact: true }).click())
+  const undone = (await operator.roster(id))!
+  expect({ limit: undone.limit, detachmentId: undone.detachmentId, picks: undone.picks }).toEqual({
+    limit: source.limit,
+    detachmentId: source.detachmentId,
+    picks: source.picks,
+  })
+})
+
+test('a review refuses a roster changed elsewhere since, and keeps that change', async ({ page, context }) => {
+  await page.setViewportSize(desktopContext.viewport)
+  const { id, operator, source } = await reviewedArmy(page)
+  await pressDetachments(page, 'Skyshroud Spearhead')
+  const review = setupReview(page)
   await expect(review).toContainText('Removed choices: Mark of the Nekrosor')
   const second = await context.newPage()
   await second.goto(`/rosters/${id}`)
-  // Hydration puts back the saved name over one typed before it, so the name is typed until it saves.
-  const concurrentName = second.getByLabel('List name')
-  await expect(async () => {
-    if ((await concurrentName.inputValue()) !== 'Concurrent edit') await concurrentName.fill('Concurrent edit')
-    await expect.poll(async () => (await operator.roster(id))!.name, { timeout: 2_000 }).toBe('Concurrent edit')
-  }).toPass({ timeout: 15_000 })
+  await renameRoster(second, 'Concurrent edit')
   await review.getByRole('button', { name: 'Confirm changes' }).click()
   await expect(review.getByRole('alert')).toContainText('changed after your review')
-  expect((await operator.roster(id))!.name).toBe('Concurrent edit')
-  await review.getByRole('button', { name: 'Cancel', exact: true }).click()
-  await second.close()
-  await page.reload()
-  const renamed = page.locator('[data-roster="Concurrent edit"]')
-  await retryUntilVisible(editSetup, () => renamed.getByRole('button', { name: 'Actions for Concurrent edit' }).click())
-  await editSetup.click()
-  setup = page.getByRole('dialog', { name: 'Edit roster setup' })
-  await setup.getByRole('button', { name: 'Select Skyshroud Spearhead', pressed: true }).click()
-  await confirmRosterSetup(setup)
-  await expect.poll(async () => JSON.parse((await operator.roster(id))!.detachmentId).length).toBe(1)
-  await page.goto(`/rosters/${id}`)
-  await page.reload()
-  await expect(page.locator('[data-unit="Skorpekh Lord"]')).not.toContainText('Mark of the Nekrosor')
+  const kept = (await operator.roster(id))!
+  expect({ name: kept.name, detachmentId: kept.detachmentId }).toEqual({ name: 'Concurrent edit', detachmentId: source.detachmentId })
+})
+
+test('a new roster takes its battle size before its detachments, and changing its faction later removes its units', async ({ page }) => {
+  await page.setViewportSize(desktopContext.viewport)
+  await page.goto('/rosters/new')
+  await buildFaction(page, 'Necrons')
+  await pressBattleSize(page, /^Incursion/)
+  await expect(page.getByRole('button', { name: 'Battle size: Incursion', exact: true })).toBeVisible()
+  await pressDetachments(page, 'Cryptek Conclave')
+  await add(page, 'Immortals')
+  await chooseOption(page, 'Faction', 'Orks')
+  await expect(page.getByRole('dialog', { name: 'Detachments', exact: true })).toContainText('removes 1 unit from this list')
+  await pressDetachments(page, 'War Horde')
+  await confirmSetupReview(page)
+  await expect(page.getByRole('combobox', { name: 'Faction' })).toContainText('Orks')
+  await expect(page.locator('[data-unit]')).toHaveCount(0)
 })
 
 test('reviewed setup survives an offline reload and reconnects with the same selected units', async ({ page, context }) => {

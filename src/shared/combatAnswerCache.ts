@@ -1,7 +1,7 @@
 import { BoundedCache } from './boundedCache'
 import type { CombatAnswer, CombatRequest } from '../core/combatMatchup'
 
-/** An answer whose phases all calculated, the only kind worth keeping, since a failure may not recur. */
+/** The only kind worth keeping, since a failure may not recur. */
 export const completeAnswer = (answer: CombatAnswer) =>
   ![answer.ranged, answer.melee, answer.combined].some((phase) => phase?.error) && !answer.steps?.failed
 

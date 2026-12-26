@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query'
 import { EllipsisVertical, Eye, FileLock2, LogOut, Pencil, Swords, Trash2, UserPlus } from 'lucide-react'
 import { posthog } from 'posthog-js'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import type { SealedEventSide } from '../../../contracts/schemas'
@@ -46,8 +46,8 @@ type Player = Game['players'][number]
 type Side = { key: string; title: string; side: SealedEventSide | null; places: number; players: Player[] }
 
 /**
- * The sides of a team game: a solo seat against a pair, or two teams of two. Before the reveal every seat a player may
- * take shows, empty or not; a game carried over from a sealed event names its pairs by id instead.
+ * Before the reveal every seat a player may take shows, empty or not; a game carried over from a sealed event names its pairs
+ * by id instead.
  */
 function gameSides(game: Game): Side[] {
   const open = game.revealedAt === null
@@ -66,10 +66,7 @@ function gameSides(game: Game): Side[] {
   return [{ key: 'solo', title: 'Solo', side: 'solo', places: open ? 1 : solo.length, players: solo }, ...teams]
 }
 
-/**
- * A group's hidden-list game where the group plays it: who is in, sealing your own list, opening them together, then the
- * battles. A duel plays everyone else who sealed; a team game seats its players on sides and plays as one battle.
- */
+/** A duel plays everyone else who sealed; a team game seats its players on sides and plays as one battle. */
 export function GroupHiddenListGame({
   group,
   game,
@@ -185,27 +182,6 @@ export function GroupHiddenListGame({
   }
 
   const when = !revealed && game.sealBy ? `Lists due ${moment(game.sealBy)}` : game.playsAt ? `Played ${moment(game.playsAt)}` : null
-  const waiting = (step: 'lists' | 'dispositions' | 'warlords') => {
-    const check = checks.find((candidate) => candidate.step === step)
-    return check && 'waiting' in check && !check.done ? namesPhrase(check.waiting.map(nameOf)) : ''
-  }
-  const openSeats = sides.reduce((count, entry) => count + (entry.side ? Math.max(0, entry.places - entry.players.length) : 0), 0)
-  const hint = closed
-    ? 'The deadline has passed.'
-    : ready
-      ? 'Everyone has sealed. Reveal when you’re ready.'
-      : !team
-        ? 'Lists stay hidden until they’re revealed together.'
-        : openSeats
-          ? `${countLabel(openSeats, 'seat')} still open. Lists stay hidden until they’re revealed together.`
-          : waiting('lists')
-            ? `Waiting on ${waiting('lists')} to seal.`
-            : waiting('dispositions')
-              ? `Waiting on ${waiting('dispositions')} to choose a Force Disposition.`
-              : waiting('warlords')
-                ? `Waiting on ${waiting('warlords')} to choose a Warlord.`
-                : 'Lists stay hidden until they’re revealed together.'
-
   const playAction = (userId: string) =>
     hasPlayed(userId) ? (
       game.playing.includes(userId) && game.playing.includes(viewerId ?? '') ? (
@@ -280,47 +256,16 @@ export function GroupHiddenListGame({
     </DropdownMenu>
   ) : null
   const lists = team ? (
-    <div className="border-t border-edge">
-      <div className={`grid grid-cols-1 gap-px bg-edge ${sides.length > 1 ? 'sm:grid-cols-2' : ''}`}>
-        {sides.map((entry) => {
-          const seated = entry.players.some((player) => player.userId === viewerId)
-          return (
-            <section key={entry.key} data-side={entry.title} aria-label={entry.title} className="min-w-0 bg-panel">
-              <div className="flex min-h-8 items-center gap-2 pt-2 pr-2 pl-4 max-sm:pl-(--phone-bleed)">
-                <h4 className="eyebrow flex-1 text-dim">{entry.title}</h4>
-              </div>
-              <ul className="divide-y divide-edge">
-                {entry.players.map(row)}
-                {!revealed && entry.side
-                  ? Array.from({ length: Math.max(0, entry.places - entry.players.length) }, (_, index) => (
-                      <li key={`open-${index}`} className="flex min-w-0 items-center gap-3 px-4 max-sm:px-(--phone-bleed) py-1.5">
-                        <span aria-hidden className="size-8 shrink-0 rounded-full border border-runner" />
-                        <span className="min-w-0 flex-1 text-sm text-faint">Open seat</span>
-                        {index === 0 && mayTakeSeat && !seated ? (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            aria-label={`Join ${entry.title}`}
-                            disabled={side.isPending}
-                            onClick={() => move(entry.side)}
-                          >
-                            <UserPlus /> Join
-                          </Button>
-                        ) : null}
-                      </li>
-                    ))
-                  : null}
-              </ul>
-            </section>
-          )
-        })}
-      </div>
-      {picking.length ? (
-        <p className="border-t border-edge px-4 max-sm:px-(--phone-bleed) py-2.5 text-sm text-dim">
-          Picking a side: {namesPhrase(picking.map((player) => (player.userId === viewerId ? 'you' : nameOf(player.userId))))}
-        </p>
-      ) : null}
-    </div>
+    <SealingSides
+      sides={sides}
+      picking={picking}
+      viewerId={viewerId}
+      nameOf={nameOf}
+      row={row}
+      mayTakeSeat={mayTakeSeat}
+      joining={side.isPending}
+      onJoin={move}
+    />
   ) : (
     <ul className="divide-y divide-edge border-t border-edge">
       {players.map(row)}
@@ -339,9 +284,8 @@ export function GroupHiddenListGame({
       id={`game-${game.token}`}
       data-hidden-list-game={game.token}
       aria-label={`Hidden-list game: ${gameName}`}
-      // Each block below the title draws the rule above it, so the game closes with one beneath. On a phone its rules run
-      // to the screen's edges and each block trades its own inset for the gutter (`max-sm:px-(--phone-bleed)`), so its text
-      // lines up with the title's.
+      // On a phone its rules run to the screen's edges, so each block trades its own inset for the gutter
+      // (`max-sm:px-(--phone-bleed)`).
       className="phone-bleed border-b border-edge"
     >
       {embedded ? (
@@ -426,7 +370,7 @@ export function GroupHiddenListGame({
                   ) : null}
                 </div>
               ) : null}
-              <p className="text-xs text-dim">{hint}</p>
+              <p className="text-xs text-dim">{sealingHint({ closed, ready, team, sides, checks, nameOf })}</p>
               {group.organizer && record ? <RemindEntrants token={game.token} sealedEvent={record} viewerId={viewerId} /> : null}
               {side.error && moving === undefined ? <Problem error={side.error} /> : null}
               {viewerId && ownEntry?.team && ownEntry.team.choices.length > 1 ? (
@@ -509,15 +453,112 @@ export function GroupHiddenListGame({
   )
 }
 
+function SealingSides({
+  sides,
+  picking,
+  viewerId,
+  nameOf,
+  row,
+  mayTakeSeat,
+  joining,
+  onJoin,
+}: {
+  sides: Side[]
+  picking: Player[]
+  viewerId: string | null
+  nameOf: (userId: string) => string
+  row: (player: Player) => ReactNode
+  mayTakeSeat: boolean
+  joining: boolean
+  onJoin: (side: SealedEventSide | null) => void
+}) {
+  return (
+    <div className="border-t border-edge">
+      <div className={`grid grid-cols-1 gap-px bg-edge ${sides.length > 1 ? 'sm:grid-cols-2' : ''}`}>
+        {sides.map((entry) => {
+          const seated = entry.players.some((player) => player.userId === viewerId)
+          return (
+            <section key={entry.key} data-side={entry.title} aria-label={entry.title} className="min-w-0 bg-panel">
+              <div className="flex min-h-8 items-center gap-2 pt-2 pr-2 pl-4 max-sm:pl-(--phone-bleed)">
+                <h4 className="eyebrow flex-1 text-dim">{entry.title}</h4>
+              </div>
+              <ul className="divide-y divide-edge">
+                {entry.players.map(row)}
+                {Array.from({ length: openSeats(entry) }, (_, index) => (
+                  <li key={`open-${index}`} className="flex min-w-0 items-center gap-3 px-4 max-sm:px-(--phone-bleed) py-1.5">
+                    <span aria-hidden className="size-8 shrink-0 rounded-full border border-runner" />
+                    <span className="min-w-0 flex-1 text-sm text-faint">Open seat</span>
+                    {index === 0 && mayTakeSeat && !seated ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        aria-label={`Join ${entry.title}`}
+                        disabled={joining}
+                        onClick={() => onJoin(entry.side)}
+                      >
+                        <UserPlus /> Join
+                      </Button>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )
+        })}
+      </div>
+      {picking.length ? (
+        <p className="border-t border-edge px-4 max-sm:px-(--phone-bleed) py-2.5 text-sm text-dim">
+          Picking a side: {namesPhrase(picking.map((player) => (player.userId === viewerId ? 'you' : nameOf(player.userId))))}
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
+const openSeats = (side: Side) => (side.side ? Math.max(0, side.places - side.players.length) : 0)
+
+const LISTS_HIDDEN = 'Lists stay hidden until they’re revealed together.'
+const WAITING_ON = [
+  ['lists', 'seal'],
+  ['dispositions', 'choose a Force Disposition'],
+  ['warlords', 'choose a Warlord'],
+] as const
+
+/** What an unrevealed game is still waiting for. */
+function sealingHint({
+  closed,
+  ready,
+  team,
+  sides,
+  checks,
+  nameOf,
+}: {
+  closed: boolean
+  ready: boolean
+  team: boolean
+  sides: Side[]
+  checks: ReturnType<typeof sealedEventRevealChecklist>
+  nameOf: (userId: string) => string
+}) {
+  if (closed) return 'The deadline has passed.'
+  if (ready) return 'Everyone has sealed. Reveal when you’re ready.'
+  if (!team) return LISTS_HIDDEN
+  const open = sides.reduce((count, side) => count + openSeats(side), 0)
+  if (open) return `${countLabel(open, 'seat')} still open. ${LISTS_HIDDEN}`
+  for (const [step, action] of WAITING_ON) {
+    const check = checks.find((candidate) => candidate.step === step)
+    if (check && 'waiting' in check && !check.done && check.waiting.length)
+      return `Waiting on ${namesPhrase(check.waiting.map(nameOf))} to ${action}.`
+  }
+  return LISTS_HIDDEN
+}
+
 function playedIn(game: Game) {
   const played = new Set(game.played.map((pair) => pair.join('|')))
   return (one: string, other: string) => played.has([one, other].toSorted().join('|'))
 }
 
-/**
- * Who the reader has sealed against and not yet played: everyone else in a duel, the other side in a team game. A
- * 2v1's solo player faces the paired players; two solo players or two pairs never meet.
- */
+/** A 2v1's solo player faces the paired players; two solo players or two pairs never meet. */
 export function unplayedOpponents(game: Game, viewerId: string | null) {
   const own = game.players.find((player) => player.userId === viewerId && player.sealed)
   if (!own) return []

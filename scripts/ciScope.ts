@@ -16,7 +16,6 @@ const INERT = [
   /^\.github\/pull_request_template\.md$/,
 ]
 
-/** CI's own workflows and the actions they run. */
 export const CI_FILES = /^\.github\/(?:workflows\/ci(?:-[a-z0-9-]+)?\.yml|actions\/)/
 
 export function needsRuntimeChecks(files: readonly string[]) {

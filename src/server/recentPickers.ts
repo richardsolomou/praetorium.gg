@@ -12,8 +12,8 @@ const LIMIT = 200
 const WRITE_DELAY_MS = 60_000
 
 /**
- * The pickers rosters opened most recently, newest first, kept on the data volume so a new process can build them
- * before players reopen those rosters. They name books, battle sizes and detachments, never a roster or player.
+ * Newest first, kept on the data volume so a new process can build them before players reopen those rosters; they never
+ * name a roster or player.
  */
 export function recentPickers(file: string) {
   let pickers: Picker[] | null = null
@@ -43,7 +43,7 @@ export function recentPickers(file: string) {
   }
 }
 
-/** Two requests for the same picker share a key whatever order their fields or waived rules come in. */
+/** The same key whatever order the picker's fields or waived rules come in. */
 const keyOf = (picker: Picker) =>
   JSON.stringify([picker.catalogueId, picker.battleSize ?? null, picker.waivedRules?.toSorted() ?? [], picker.detachmentIds ?? []])
 
@@ -63,6 +63,5 @@ function readPickers(file: string): Picker[] {
 
 let shared: ReturnType<typeof recentPickers> | undefined
 
-/** The process's store, on the data volume. */
 export const pickersOpened = () =>
   (shared ??= recentPickers(path.join(path.resolve(process.env.DATA_DIR ?? '/data'), 'recent-pickers.json')))

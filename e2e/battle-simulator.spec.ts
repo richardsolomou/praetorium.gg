@@ -7,6 +7,7 @@ import {
   attachRoster,
   createBattle,
   seededRoster,
+  serverDrawnPage,
   signUp,
   startBattle,
   uniqueName,
@@ -14,6 +15,7 @@ import {
   practiceBattle,
   chooseOption,
   PHONE,
+  openUnits,
   playerPanel,
   retryUntilVisible,
 } from './account'
@@ -187,9 +189,7 @@ test('battle combat uses frozen loadouts and live casualties', async ({ page, br
   await expect(cover).toHaveAttribute('aria-pressed', 'true')
   const referee = await page.context().newPage()
   await referee.goto(page.url())
-  await playerPanel(referee, 0)
-    .getByRole('button', { name: `Units: ${roster}` })
-    .click()
+  await openUnits(referee, 0, roster)
   const otherSquad = referee.locator('[data-army-roster] [data-unit="Intercessor Squad"]')
   await otherSquad.getByRole('button', { name: 'Remove a model from Intercessor in Intercessor Squad' }).click()
   await expect(simulator.getByLabel('Attacker models', { exact: true })).toHaveText('3')
@@ -199,15 +199,9 @@ test('battle combat uses frozen loadouts and live casualties', async ({ page, br
   await referee.close()
   await simulator.getByRole('button', { name: 'Close', exact: true }).click()
   for (const width of [1440, 390, 900]) {
-    const serverContext = await browser.newContext({
-      javaScriptEnabled: false,
-      storageState: await page.context().storageState(),
-      viewport: { width, height: 1000 },
-    })
-    const serverPage = await serverContext.newPage()
+    const serverPage = await serverDrawnPage(browser, page, { viewport: { width, height: 1000 } })
     await serverPage.goto(page.url())
     await expectNoPageOverflow(serverPage)
-    await serverContext.close()
   }
 })
 

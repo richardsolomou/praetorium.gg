@@ -23,15 +23,9 @@ import { connect, databaseUrl } from '../src/db/database'
 import { battles, commands } from '../src/db/schema'
 
 /**
- * Freezes onto every army a battle fielded on a retired rules version what the battle reads of that version, so it
- * opens as played once the version's catalogue is gone. Run it on the last snapshot that still holds those versions;
- * an army already frozen is left alone, so it can run again. Prints counts per rules version only, and exits non-zero
- * while any army is on a rules version the snapshot doesn't know or lacks its catalogue, or on a plain book ID priced on
- * a catalogue revision it can't place.
- *
- * Run it from a full checkout of the main-line commit production deploys, on production's live catalogue archive: an army
- * on a plain book ID is dated by its catalogue revision, which each pin in that history records with the base it served,
- * and which the archive's history ties to its pin for each refresh since (`servedRevisionsIn`).
+ * Freezes onto every army fielded on a retired rules version what the battle reads of it, and exits non-zero while any can't be
+ * placed. Run it on the last snapshot holding those versions and the live catalogue archive, from a full checkout of the
+ * main-line commit production deploys, whose pin history dates armies on a plain book ID (`servedRevisionsIn`).
  *
  *   DATABASE_URL=… pnpm exec tsx scripts/freezeBattleRules.ts <catalogue directory>
  */
@@ -41,14 +35,12 @@ const database = connect(databaseUrl())
 
 const composition = readCatalogueComposition(path.resolve(directory))
 if (!composition) throw new Error(`No catalogue composition in ${directory}`)
-// The rules versions that leave with this snapshot: every one retired, never the default the app serves.
 const editionStatus = new Map(
   composition.editions.map(({ edition }) => [edition.id, edition.status === 'retired' && !edition.default ? 'retired' : 'served'] as const),
 )
 const defaultEdition = composition.editions.find(({ edition }) => edition.default)?.edition.id ?? 'current'
-// The version the base replaced, and the revisions a server recorded before the release, a fallback for one no pin records.
+// A revision a server recorded before the release dates only an army no pin records.
 const replaced = await replacedRulesVersionIn(database, composition.editions)
-// Each pin's revision with the base it served, so an army on a plain book ID is dated by the catalogue it was priced on.
 const root = path.join(import.meta.dirname, '..')
 const checkoutBase = compositionBase(JSON.parse(fs.readFileSync(path.join(root, 'catalogue/composition.json'), 'utf8')))
 const directoryBase = composition.editions.find(({ base }) => base)?.edition.id ?? null
@@ -76,7 +68,6 @@ const count = (edition: string, key: keyof Counts) => {
   byEdition.set(edition, counts)
 }
 const totals = { battles: 0, stratagems: 0, summarized: 0 }
-// The catalogue revisions of armies on a plain book ID that neither a pin nor a server-timed record places.
 const unplaced = new Set<string>()
 // The loaders alone, not the app, whose start sends reminders and notices from whatever database it is pointed at.
 const snapshot = loadSnapshot(path.resolve(directory))
@@ -123,8 +114,7 @@ for (const { id } of await database.select({ id: battles.id }).from(battles)) {
       continue
     }
     const detachments = builtDetachments(built).map((detachment) => detachment.name)
-    // The stored selections as every battle reader of the pool reads them, so each bought Detachment freezes its VS Data
-    // record's Stratagems as the battle offered them.
+    // Read as every battle reader reads them, so each bought Detachment freezes the Stratagems the battle offered.
     const { detachmentIds } = currentBattleDetachmentIds(built)
     const frozen = frozenArmyRulesSchema.parse(frozenArmyRules(faction, selectedBattleDetachmentData(data, detachments, detachmentIds)))
     const answer = await callProduct(database, () => {}, 'freeze_army_rules', [id, seq, JSON.stringify(frozen)])

@@ -15,13 +15,8 @@ import { usePatrolRulesRead } from './usePatrolRulesRead'
 import { usePrintWhenReady } from './usePrintWhenReady'
 
 /**
- * A list as a battle or a sealed event reveal holds it.
- *
- * The roster screen is one screen: the list is read through the builder in its
- * read-only state with the units and total it was fielded with, whatever its saved
- * roster or the catalogue say now, an army whose rules version retired included. Only a list with nothing but its text left —
- * pasted, on a log written before selections were recorded — is drawn here, because
- * there is no roster to draw.
+ * A list as a battle or sealed event holds it, read through the read-only builder with the units and total it was
+ * fielded with; only a list with nothing but its text is drawn here.
  */
 export function BattleRosterSnapshot({
   roster,
@@ -81,8 +76,7 @@ export function BattleRosterSnapshot({
       </main>
     )
   if (built && reading.kind === 'roster') {
-    // The log keeps the IDs the list was fielded with; the builder prices and opens its units on the IDs served today, as
-    // every reader of history does, so a pick a fold or the retired-ID map moved opens its datasheet.
+    // The log keeps the IDs the list was fielded with, while the builder prices and opens units on the IDs served today.
     const served = historyList({ catalogueId: built.catalogueId, detachmentIds: built.detachmentIds ?? [], picks: built.picks ?? [] })
     return (
       <main className="flex h-full w-full min-w-0 max-w-full flex-col overflow-x-hidden">
@@ -145,13 +139,7 @@ export function BattleRosterSnapshot({
 
 type Built = BuiltRoster
 
-/**
- * Which of the two readings a fielded list gets.
- *
- * A list is read with the units and total it was fielded with, as long as those
- * units say what shelf they sit on — a log written before that, or a list that was
- * only ever pasted, has nothing to draw but its text.
- */
+/** A log from before units recorded their shelf, or a list that was only pasted, has nothing to draw but its text. */
 export function rosterReading(roster: Roster): { kind: 'text' } | { kind: 'roster'; frozen: FrozenRoster } {
   const built = roster.built
   // An army frozen on a retired rules version still draws: the cards, the total and the Detachments are the battle's own.

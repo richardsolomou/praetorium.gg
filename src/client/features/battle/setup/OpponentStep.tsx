@@ -47,7 +47,6 @@ export const refreshTable = (queryClient: QueryClient, token: string) =>
     queryClient.invalidateQueries({ queryKey: battleDraftQuery(token).queryKey }),
   ])
 
-/** Shares the battle's link, which the face-off and this step both offer. */
 export function useShareBattle(token: string) {
   const queryClient = useQueryClient()
   return useMutation({
@@ -56,7 +55,6 @@ export function useShareBattle(token: string) {
   })
 }
 
-/** Whether the viewer started this battle and holds every other place in it themselves. */
 export const playsEverySide = (view: BattleView) =>
   view.viewerId === view.creatorId && view.players.length > 1 && view.players.every((player) => player.isViewer || isPracticeSeat(player))
 
@@ -80,7 +78,6 @@ export function usePlayEverySide(token: string) {
   })
 }
 
-/** The ways an open place gets filled, on the opponent's card and in the dialog its row opens. */
 export type Way = 'link' | 'friend' | 'both'
 
 const WAYS = {
@@ -89,16 +86,11 @@ const WAYS = {
   both: { icon: Smartphone, name: 'Track on this device', detail: 'You record both sides. It stays off the leaderboard' },
 } as const satisfies Record<Way, { icon: LucideIcon; name: string; detail: string }>
 
-/** The friends who aren't at the table yet, whom an open place may be offered to. */
 export function useInvitable(view: BattleView, enabled = true) {
   const { data: friends = [] } = useQuery({ ...opponentsQuery(), enabled })
   return friends.filter((friend) => !view.players.some((player) => player.id === friend.id))
 }
 
-/**
- * Who else is at the table and how the open places get filled: a link anyone signs in through, a friend's
- * notification, or the viewer playing the other side themselves. It asks which first, unless `asked` already says.
- */
 export function OpponentStep({
   view,
   open,
@@ -214,7 +206,6 @@ export function OpponentStep({
   )
 }
 
-/** The viewer holds every place; going back to inviting players opens those places again. */
 function PlayingEverySide({
   view,
   pending,
@@ -242,7 +233,6 @@ function PlayingEverySide({
   )
 }
 
-/** The players who have joined, whom the creator can remove until the battle starts. */
 function Joined({ view, removable, onRemoved }: { view: BattleView; removable: boolean; onRemoved: () => Promise<unknown> }) {
   const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null)
   return (
@@ -272,7 +262,6 @@ function Joined({ view, removable, onRemoved }: { view: BattleView; removable: b
   )
 }
 
-/** The question asked before the creator takes a joined player out, from the Players step or the player's card. */
 export function RemovePlayerDialog({
   token,
   player,
@@ -414,7 +403,6 @@ function InviteFriend({
           to="/tournaments/$token"
           params={{ token: match.token }}
           search={{ event: match.eventToken, start: true }}
-          // On a phone its rules run to the screen's edges, its text and chevron where they were.
           className="phone-bleed flex items-center gap-3 border-y border-edge px-[calc(--spacing(1)+var(--phone-bleed,0px))] py-3 hover:bg-raised"
         >
           <span className="min-w-0 flex-1">

@@ -27,10 +27,9 @@ const dispositionTones: Record<string, { quiet: string; strong: string }> = {
   },
 }
 
-/** A small outlined tag for a state or rule a list carries; the caller adds its border and text colour. */
+/** The caller adds the border and text colour. */
 export const OUTLINE_TAG = 'shrink-0 rounded-sm border px-1.5 text-2xs leading-5 font-medium whitespace-nowrap'
 
-/** A force disposition as a small caps tag in its own colour, the same colour it wears wherever it is chosen. */
 export const dispositionTag = (id: string) => `${OUTLINE_TAG} ${dispositionTone(id)}`
 
 export function dispositionTone(id: string, selected = false) {
@@ -53,7 +52,6 @@ export function dispositionsFor(
   ]
 }
 
-/** A Force disposition any of the faction's detachments offers, by id. */
 export const factionDisposition = (
   faction:
     | {
@@ -71,7 +69,6 @@ export const factionDisposition = (
 
 type OfferedDetachment = { id: string; name: string; exclusiveWith?: readonly { id: string; limit: string }[] }
 
-/** Why this detachment cannot join the ones already taken, if it shares a group with one of them. */
 export function detachmentConflict(detachment: OfferedDetachment, selected: readonly OfferedDetachment[]) {
   for (const other of selected) {
     const shared = detachment.exclusiveWith?.find((entry) => entry.id === other.id)
@@ -82,16 +79,12 @@ export function detachmentConflict(detachment: OfferedDetachment, selected: read
 
 export type DetachmentRefusal = { kind: 'count' | 'points' | 'conflict'; reason: string }
 
-/**
- * Why this detachment cannot join the ones already taken at this battle size, if it cannot. A list
- * that swaps its only detachment passes none as taken, since choosing another replaces it.
- */
+/** A list swapping its only detachment passes none as taken, since choosing another replaces it. */
 export function detachmentRefusal(
   detachment: OfferedDetachment & { points?: number | null },
   selected: readonly (OfferedDetachment & { points?: number | null })[],
   limit: number,
   waived: readonly FormatRuleId[] = [],
-  /** The battle sizes the list's rules version records. */
   sizes?: readonly BattleSize[],
 ): DetachmentRefusal | null {
   const most = detachmentLimit(limit, waived)

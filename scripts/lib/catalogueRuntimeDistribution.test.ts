@@ -16,25 +16,9 @@ import {
   storeHasArchive,
 } from './catalogueRuntimeDistribution'
 
-// A release that defines no book, so the snapshot compiles to an empty runtime: these tests read only how one is stored.
-vi.mock('../../src/server/vsDataPoints', async (importOriginal) => {
-  const original = await importOriginal<typeof import('../../src/server/vsDataPoints')>()
-  const { vsRosterData } = await import('../../src/shared/vsDataLegality')
-  const roster = () =>
-    vsRosterData(
-      { release: 'test', rulesVersion: { edition: '11th', update: 'test' }, unavailable: [], points: [], definitions: {} },
-      { books: {}, detachments: {}, units: {}, enhancements: {} },
-      null,
-      () => undefined,
-    )
-  return {
-    ...original,
-    *vsRosterDefinitionsSteps() {
-      yield
-      return { ...roster(), rulesVersion: 'test' }
-    },
-  }
-})
+vi.mock('../../src/server/vsDataPoints', async (importOriginal) =>
+  (await import('./emptyRelease.fixtures')).withEmptyRelease(await importOriginal<typeof import('../../src/server/vsDataPoints')>()),
+)
 
 let root: string
 let source: string
@@ -151,15 +135,21 @@ it('downloads an archive the CDN still reports missing from a lookup before its 
   expect(Buffer.from((await downloadArchive('key', 'https://store.test/by-key'))!).toString()).toBe('archive')
 })
 
-it('downloads through the public bucket in a job that holds its key', async () => {
+/** The URLs requested in a job that holds the bucket key named by `prefix`. */
+function bucketRequests(prefix: string) {
   vi.stubEnv('R2_ACCOUNT_ID', 'a'.repeat(32))
-  vi.stubEnv('ASSETS_R2_ACCESS_KEY_ID', 'key')
-  vi.stubEnv('ASSETS_R2_SECRET_ACCESS_KEY', 'secret')
+  vi.stubEnv(`${prefix}_ACCESS_KEY_ID`, 'key')
+  vi.stubEnv(`${prefix}_SECRET_ACCESS_KEY`, 'secret')
   const urls: string[] = []
   vi.stubGlobal('fetch', async (input: Request) => {
     urls.push(input.url)
     return new Response('archive')
   })
+  return urls
+}
+
+it('downloads through the public bucket in a job that holds its key', async () => {
+  const urls = bucketRequests('ASSETS_R2')
   await downloadArchive('key', 'https://s3.praetorium.gg/catalogue/runtime/by-key')
   expect(urls).toEqual([`https://${'a'.repeat(32)}.r2.cloudflarestorage.com/praetorium/catalogue/runtime/by-key/key.zip`])
 })
@@ -199,30 +189,13 @@ it('writes an archive once and leaves an existing key alone', async () => {
 })
 
 // Production downloads from the public bucket, so a pull request's code must never write it.
-it('shares through the CI bucket in a job that holds its key', async () => {
-  vi.stubEnv('R2_ACCOUNT_ID', 'a'.repeat(32))
-  vi.stubEnv('CI_OUTPUTS_R2_ACCESS_KEY_ID', 'key')
-  vi.stubEnv('CI_OUTPUTS_R2_SECRET_ACCESS_KEY', 'secret')
-  const urls: string[] = []
-  vi.stubGlobal('fetch', async (input: Request) => {
-    urls.push(input.url)
-    return new Response('', { status: 200 })
-  })
+it.each([
+  ['the CI bucket in a job that holds its key', 'CI_OUTPUTS_R2', 'praetorium-ci'],
+  ['the public bucket in a job that holds only its key', 'ASSETS_R2', 'praetorium'],
+])('shares through %s', async (_, prefix, bucket) => {
+  const urls = bucketRequests(prefix)
   await uploadRuntime('key', fs.readFileSync(archive))
-  expect(urls).toEqual([`https://${'a'.repeat(32)}.r2.cloudflarestorage.com/praetorium-ci/catalogue/runtime/by-key/key.zip`])
-})
-
-it('shares through the public bucket in a job that holds only its key', async () => {
-  vi.stubEnv('R2_ACCOUNT_ID', 'a'.repeat(32))
-  vi.stubEnv('ASSETS_R2_ACCESS_KEY_ID', 'key')
-  vi.stubEnv('ASSETS_R2_SECRET_ACCESS_KEY', 'secret')
-  const urls: string[] = []
-  vi.stubGlobal('fetch', async (input: Request) => {
-    urls.push(input.url)
-    return new Response('', { status: 200 })
-  })
-  await uploadRuntime('key', fs.readFileSync(archive))
-  expect(urls).toEqual([`https://${'a'.repeat(32)}.r2.cloudflarestorage.com/praetorium/catalogue/runtime/by-key/key.zip`])
+  expect(urls).toEqual([`https://${'a'.repeat(32)}.r2.cloudflarestorage.com/${bucket}/catalogue/runtime/by-key/key.zip`])
 })
 
 it('skips sharing without write access', async () => {

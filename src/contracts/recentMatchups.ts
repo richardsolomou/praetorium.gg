@@ -1,7 +1,7 @@
 import { RECENT_MATCHUP_LIMIT, recentMatchupSchema, type RecentMatchup } from '../core/recentMatchups'
 import { simulatorPairing } from './simulatorState'
 
-/** Puts `entry` first, replacing the same pairing's older settings; an unfinished setup leaves the list unchanged. */
+/** Replaces the same pairing's older settings; an unfinished setup leaves the list unchanged. */
 export function withRecentMatchup(recent: readonly RecentMatchup[], entry: RecentMatchup): RecentMatchup[] {
   const parsed = recentMatchupSchema.safeParse(entry)
   const pairing = parsed.success ? simulatorPairing(parsed.data.shared) : null

@@ -1,18 +1,36 @@
 import { describe, expect, it } from 'vitest'
 import { type Command, reduceBattle } from './battle'
 import { battleReport } from './battleReport'
-import { ALICE, BOB, CAROL, NAMES, PLAYERS, builtRoster, factionOnly, log, roster, started, turns, text } from './battle.fixtures'
+import {
+  ALICE,
+  BOB,
+  builtRoster,
+  CAROL,
+  configureBattle,
+  factionOnly,
+  log,
+  NAMES,
+  PLAYERS,
+  roster,
+  setPrep,
+  started,
+  text,
+  turns,
+} from './battle.fixtures'
+
+const GRENADE = { key: 's1', name: 'Grenade', cp: 1, limit: 'turn' as const }
+const lines = (...entries: [string, Command][]) => text(battleReport(NAMES, log(...entries)))
 
 describe('the account of the battle', () => {
   it('reports prompt and timer actions from the command log', () => {
-    const history = log(
+    const report = lines(
       ...started(),
       [ALICE, { kind: 'request-advance' }],
       [ALICE, { kind: 'cancel-advance' }],
       [ALICE, { kind: 'pause-clock' }],
       [ALICE, { kind: 'resume-clock' }],
     )
-    expect(text(battleReport(NAMES, history))).toEqual(
+    expect(report).toEqual(
       expect.arrayContaining([
         'Alice requests the next phase',
         'Alice cancels the phase advance',
@@ -29,14 +47,14 @@ describe('the account of the battle', () => {
       option,
       ...(alongside ? { alongside } : {}),
     })
-    const history = log(
+    const report = lines(
       ...started(),
       [ALICE, doctrine('Devastator Doctrine')],
       [ALICE, doctrine('Tactical Doctrine', ['Devastator Doctrine', 'Assault Doctrine'])],
       [ALICE, doctrine(null, ['Tactical Doctrine', 'Assault Doctrine'])],
       [ALICE, doctrine(null)],
     )
-    expect(text(battleReport(NAMES, history)).slice(-4)).toEqual([
+    expect(report.slice(-4)).toEqual([
       'Alice uses Devastator Doctrine from Combat Doctrines for their army',
       'Alice uses Tactical Doctrine from Combat Doctrines for their army, beside Devastator Doctrine and Assault Doctrine',
       'Alice keeps only Tactical Doctrine and Assault Doctrine from Combat Doctrines this round for their army',
@@ -52,7 +70,7 @@ describe('the account of the battle', () => {
       option,
       ...extra,
     })
-    const history = log(
+    const report = lines(
       ...started(),
       [ALICE, doctrine('Devastator Doctrine', { rolled: true })],
       [ALICE, doctrine('Tactical Doctrine', { rolled: false })],
@@ -71,7 +89,7 @@ describe('the account of the battle', () => {
         }),
       ],
     )
-    expect(text(battleReport(NAMES, history)).filter((line) => line.includes('Doctrine'))).toEqual([
+    expect(report.filter((line) => line.includes('Doctrine'))).toEqual([
       'Alice uses Devastator Doctrine (rolled) from Combat Doctrines for their army',
       'Alice uses Tactical Doctrine (chosen) from Combat Doctrines for their army',
       'Alice corrects round 1’s Tactical Doctrine from Combat Doctrines for their army to Assault Doctrine (rolled)',
@@ -89,31 +107,19 @@ describe('the account of the battle', () => {
     expect(battleReport(NAMES, history).at(-1)?.elapsed).toEqual({ phase: 60_000, turn: null })
   })
 
-  it('names the stratagem a line is about and the army holding it', () => {
-    const history = log(
-      ...started(),
-      [
-        ALICE,
-        {
-          kind: 'set-prep',
-          stratagems: [{ key: 's1', name: 'Grenade', cp: 1, limit: 'turn' }],
-          secondaries: [],
-          primary: null,
-          secondaryMode: 'fixed',
-        },
-      ],
-      [ALICE, { kind: 'use-stratagem', key: 's1' }],
-    )
-    expect(battleReport(NAMES, history).at(-1)?.stratagem).toEqual({ key: 's1', name: 'Grenade', playerId: ALICE })
+  it('reports a stratagem by name and cost, and the army holding it', () => {
+    const history = log(...started(), [ALICE, setPrep({ stratagems: [GRENADE] })], [ALICE, { kind: 'use-stratagem', key: 's1' }])
+    const line = battleReport(NAMES, history).at(-1)
+    expect([line?.text, line?.stratagem]).toEqual(['Alice uses Grenade for 1 CP', { key: 's1', name: 'Grenade', playerId: ALICE }])
   })
 
   it('says who brought what', () => {
-    expect(text(battleReport(NAMES, log(...started())))[0]).toBe('Alice brought Ultramarines')
+    expect(lines(...started())[0]).toBe('Alice brought Ultramarines')
   })
 
   it('names the detachment when the list does not', () => {
-    const history = log([ALICE, builtRoster('Ultramarines', ['Intercessors'])])
-    expect(text(battleReport(NAMES, history))[0]).toBe('Alice brought Ultramarines (Flyblown Host)')
+    const report = lines([ALICE, builtRoster('Ultramarines', ['Intercessors'])])
+    expect(report[0]).toBe('Alice brought Ultramarines (Flyblown Host)')
   })
 
   it('names a battlefield by its deployment rather than its terrain source id', () => {
@@ -129,26 +135,22 @@ describe('the account of the battle', () => {
   })
 
   it('marks the turn passing over', () => {
-    const history = log(...started(), ...turns(6, ALICE))
-    expect(text(battleReport(NAMES, history))).toContain('The turn passes to Bob; both sides gain 1 CP')
+    const report = lines(...started(), ...turns(6, ALICE))
+    expect(report).toContain('The turn passes to Bob; both sides gain 1 CP')
   })
 
   it('reports the command points granted with the first turn', () => {
-    expect(text(battleReport(NAMES, log(...started())))).toContain(
-      'The battle begins, Alice attacking and Alice taking the first turn; both sides gain 1 CP',
-    )
+    expect(lines(...started())).toContain('The battle begins, Alice attacking and Alice taking the first turn; both sides gain 1 CP')
   })
 
   it('names the recorded attacker when the other side takes the first turn', () => {
-    const history = log(
+    const report = lines(
       [ALICE, roster('Ultramarines')],
       [BOB, roster('Death Guard')],
       [ALICE, { kind: 'set-attacker', attackerId: BOB }],
       [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
     )
-    expect(text(battleReport(NAMES, history))).toContain(
-      'The battle begins, Bob attacking and Alice taking the first turn; both sides gain 1 CP',
-    )
+    expect(report).toContain('The battle begins, Bob attacking and Alice taking the first turn; both sides gain 1 CP')
   })
 
   it('names no attacker in a duel of faction-only armies started without a Defender, and keeps one the table chose', () => {
@@ -171,64 +173,33 @@ describe('the account of the battle', () => {
   })
 
   it('names a battle sized by its rosters without a points total', () => {
-    const configure: Command = {
-      kind: 'configure-battle',
-      limit: null,
-      missionPackId: null,
-      terrainLayoutId: null,
-      twistId: null,
-      teamBattle: false,
-      clockLimitMinutes: null,
-    }
-    expect(text(battleReport(NAMES, log([ALICE, configure])))).toEqual(['Alice sets up a battle sized by its rosters'])
+    expect(lines([ALICE, configureBattle({ limit: null, teamBattle: false })])).toEqual(['Alice sets up a battle sized by its rosters'])
   })
 
   it('marks a new round', () => {
-    const history = log(...started(), ...turns(6, ALICE), ...turns(6, BOB))
-    expect(text(battleReport(NAMES, history))).toContain('Round 2 begins; both sides gain 1 CP')
+    const report = lines(...started(), ...turns(6, ALICE), ...turns(6, BOB))
+    expect(report).toContain('Round 2 begins; both sides gain 1 CP')
   })
 
   it('marks the last round before final opponent-turn scoring is settled', () => {
     const rounds = Array.from({ length: 5 }, () => [...turns(6, ALICE), ...turns(6, BOB)]).flat()
 
-    expect(text(battleReport(NAMES, log(...started(), ...rounds))).at(-1)).toBe('The last round ends')
-  })
-
-  it('reports a stratagem by name and cost', () => {
-    const history = log(
-      ...started(),
-      [
-        ALICE,
-        {
-          kind: 'set-prep',
-          stratagems: [{ key: 's1', name: 'Grenade', cp: 1, limit: 'turn' }],
-          secondaries: [],
-          primary: null,
-          secondaryMode: 'fixed',
-        },
-      ],
-      [ALICE, { kind: 'adjust-cp', delta: 2 }],
-      [ALICE, { kind: 'use-stratagem', key: 's1' }],
-    )
-    expect(text(battleReport(NAMES, history))).toContain('Alice uses Grenade for 1 CP')
+    expect(lines(...started(), ...rounds).at(-1)).toBe('The last round ends')
   })
 
   it('reports the mission replaced with New Orders', () => {
-    const history = log(
+    const report = lines(
       ...started(),
       [
         ALICE,
-        {
-          kind: 'set-prep',
+        setPrep({
           stratagems: [{ key: 'new-orders', name: 'New Orders', cp: 1, limit: 'phase', phases: ['command'], turn: 'your-turn' }],
-          secondaries: [],
           secondaryDeck: [
             { key: 'a', name: 'Behind Enemy Lines' },
             { key: 'b', name: 'Area Denial' },
           ],
-          primary: null,
           secondaryMode: 'tactical',
-        },
+        }),
       ],
       [ALICE, { kind: 'draw-secondary', secondary: { key: 'a', name: 'Behind Enemy Lines' } }],
       [
@@ -241,28 +212,23 @@ describe('the account of the battle', () => {
         },
       ],
     )
-
-    expect(text(battleReport(NAMES, history))).toContain(
-      'Alice uses New Orders for 1 CP, discarding Behind Enemy Lines and drawing Area Denial',
-    )
+    expect(report).toContain('Alice uses New Orders for 1 CP, discarding Behind Enemy Lines and drawing Area Denial')
   })
 
   it('names both players when one records an action for another', () => {
-    const history = log(...started(), [BOB, { kind: 'adjust-cp', delta: 2, playerId: ALICE }])
-
-    expect(text(battleReport(NAMES, history))).toContain('Bob adds 2 CP for Alice')
+    const report = lines(...started(), [BOB, { kind: 'adjust-cp', delta: 2, playerId: ALICE }])
+    expect(report).toContain('Bob adds 2 CP for Alice')
   })
 
   it('marks a command point gain exempt from the round’s limit, live, late and for another player', () => {
-    const history = log(
+    const report = lines(
       ...started(),
       [ALICE, { kind: 'adjust-cp', delta: 2, exempt: true }],
       [BOB, { kind: 'adjust-cp', delta: 3, exempt: true, playerId: ALICE }],
       ...turns(1, ALICE),
       [ALICE, { kind: 'adjust-cp', delta: 1, exempt: true, missed: { round: 1, phase: 'command', turn: ALICE } }],
     )
-
-    expect(text(battleReport(NAMES, history))).toEqual(
+    expect(report).toEqual(
       expect.arrayContaining([
         'Alice gains 2 CP (exempt)',
         'Bob adds 3 CP for Alice (exempt)',
@@ -272,9 +238,8 @@ describe('the account of the battle', () => {
   })
 
   it('names both players when one records another conceding', () => {
-    const history = log(...started(), [ALICE, { kind: 'end-battle', reason: 'conceded', concededBy: BOB }])
-
-    expect(text(battleReport(NAMES, history))).toContain('Alice records that Bob concedes')
+    const report = lines(...started(), [ALICE, { kind: 'end-battle', reason: 'conceded', concededBy: BOB }])
+    expect(report).toContain('Alice records that Bob concedes')
   })
 
   it('names a seat its creator plays by the army it has at that moment, never by the account behind it', () => {
@@ -282,18 +247,12 @@ describe('the account of the battle', () => {
       { id: ALICE, name: 'Alice' },
       { id: BOB, name: 'Practice Opponent', automated: true },
     ]
-    const prep: Command = {
-      kind: 'set-prep',
-      stratagems: [
-        { key: 's1', name: 'Grenade', cp: 1, limit: 'turn' },
-        { key: 's2', name: 'Smokescreen', cp: 1, limit: 'phase' },
-      ],
-      secondaries: [],
+    const prep: Command = setPrep({
+      stratagems: [GRENADE, { key: 's2', name: 'Smokescreen', cp: 1, limit: 'phase' }],
       primary: { key: 'secure-asset', name: 'Secure Asset' },
-      secondaryMode: 'fixed',
       playerId: BOB,
-    }
-    const history = log([ALICE, prep], [ALICE, { ...roster('Tyranids'), playerId: BOB } as Command], [ALICE, prep])
+    })
+    const history = log([ALICE, prep], [ALICE, { ...roster('Tyranids'), playerId: BOB }], [ALICE, prep])
 
     expect(text(battleReport(practice, history))).toEqual([
       'Alice took Secure Asset as the primary, 2 stratagems for their other side',
@@ -310,14 +269,7 @@ describe('the account of the battle', () => {
       { id: CAROL, name: 'Practice Opponent', automated: true },
       { id: DAVE, name: 'Practice Opponent', automated: true },
     ]
-    const prep = (playerId: string): Command => ({
-      kind: 'set-prep',
-      stratagems: [],
-      secondaries: [],
-      primary: { key: 'secure-asset', name: 'Secure Asset' },
-      secondaryMode: 'fixed',
-      playerId,
-    })
+    const prep = (playerId: string): Command => setPrep({ primary: { key: 'secure-asset', name: 'Secure Asset' }, playerId })
     const history = log([BOB, prep(DAVE)], [ALICE, prep(DAVE)], [BOB, prep(CAROL)], [ALICE, prep(CAROL)])
 
     expect(text(battleReport(players, history, [ALICE, BOB, CAROL, DAVE], [0, 1, 0, 1]))).toEqual([
@@ -329,30 +281,13 @@ describe('the account of the battle', () => {
   })
 
   it('uses shared side details when a teammate is named as the target', () => {
-    const configure: Command = {
-      kind: 'configure-battle',
-      limit: 2000,
-      missionPackId: null,
-      terrainLayoutId: null,
-      twistId: null,
-      teamBattle: true,
-      clockLimitMinutes: null,
-    }
+    const configure: Command = configureBattle({ teamBattle: true })
     const history = log(
       [ALICE, configure],
       [ALICE, roster('Knights')],
       [BOB, roster('Marines')],
       [CAROL, roster('Guard')],
-      [
-        BOB,
-        {
-          kind: 'set-prep',
-          stratagems: [{ key: 's1', name: 'Grenade', cp: 1, limit: 'turn' }],
-          secondaries: [],
-          primary: null,
-          secondaryMode: 'fixed',
-        },
-      ],
+      [BOB, setPrep({ stratagems: [GRENADE] })],
       [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
       [BOB, { kind: 'adjust-cp', delta: 1 }],
       [ALICE, { kind: 'use-stratagem', key: 's1', playerId: CAROL }],
@@ -370,7 +305,7 @@ describe('the account of the battle', () => {
   })
 
   it('reports a scoring settlement as one grouped event', () => {
-    const history = log(...started(), [
+    const report = lines(...started(), [
       ALICE,
       {
         kind: 'score-settlement',
@@ -380,7 +315,7 @@ describe('the account of the battle', () => {
         ],
       },
     ])
-    expect(text(battleReport(NAMES, history)).at(-1)).toBe('Alice settles 5 primary VP, 4 VP on a secondary')
+    expect(report.at(-1)).toBe('Alice settles 5 primary VP, 4 VP on a secondary')
   })
 
   it('records the round a thing happened in', () => {

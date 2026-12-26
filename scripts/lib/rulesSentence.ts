@@ -4,9 +4,8 @@ const SUBJECT = /^(?:notice\b|this\b|the\b|all\b|each\b|every\b|for every\b|any\
 const MODAL = /\b(?:can|may|must|is|are)\b/i
 
 /**
- * A BSData entry name that is a rules sentence rather than a name: any sentence the client-text gate looks for
- * (`sentence`), and an older catalogue's shorter option named for its instruction, as "This model can be equipped with …",
- * or a notice. A name such as "The Flesh is Weak" is too short to be one.
+ * An older catalogue names a short option for its instruction, as "This model can be equipped with …"; a name such as "The Flesh
+ * is Weak" is too short to be a sentence.
  */
 export function readsAsRulesSentence(name: string) {
   const words = name.trim().split(/\s+/).length

@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { vsDataDefinitions } from '../core/vsDataConstruction'
 import { mfmPrice } from './mfm'
 import { pointsAppBuild, vsCostRows, vsMfmDetachment, vsMfmUnit, vsPointsIndex } from './vsDataPoints'
+import { record } from '../core/vsRecord.fixtures'
 
-const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
 const definitions = vsDataDefinitions({
   release: 'test',
   rulesVersion: { edition: '11th', update: 'test' },

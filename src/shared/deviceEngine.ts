@@ -1,6 +1,6 @@
 /**
- * The hashed file a build serves the device engine's worker from, by its import map. The worker inlines everything it
- * runs, so the file changes exactly when the engine's code does.
+ * From the build's import map; the worker inlines everything it runs, so the file changes exactly
+ * when the engine's code does.
  */
 export function deviceEngineFile(importMap: string | undefined): string | null {
   if (!importMap) return null

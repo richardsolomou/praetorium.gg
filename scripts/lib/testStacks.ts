@@ -1,12 +1,11 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
-/** The directory name of a browser-test stack under `/tmp`. */
 export const TEST_STACK_NAME = /^praetorium-(e2e|native-auth-ios)-[a-zA-Z0-9-]+$/
 
 /**
- * Browser-test stacks live under `/tmp` and symlink their owner's `node_modules`, so a stack whose
- * link names this worktree, or a worktree that no longer exists, is one of ours to take down.
+ * A stack symlinks its owner's `node_modules`, so one linking to this worktree, or to one that no longer exists, is ours to take
+ * down.
  */
 export function abandonedTestStacks(worktree: string, temporaryRoot = '/tmp') {
   const owned = path.join(worktree, 'node_modules')

@@ -4,10 +4,10 @@ import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { calculateRosterPrice } from '../shared/pricing'
 import { vsRosterData } from '../shared/vsDataLegality'
 import { bookOf, categories, onRoster } from './catalogue.fixtures'
+import { record } from '../core/vsRecord.fixtures'
 
 // A Champion of Titan that VS Data lets lead Paladin Squads only in Terminator Armour and Strike Squads only without it,
 // a specialism its catalogue datasheet has no entry for, so its catalogue tree never carries the armour.
-const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
 const vsRoster = vsRosterData(
   {
     release: 'test',

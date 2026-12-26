@@ -3,7 +3,6 @@ import logo from '../../public/logo.svg?raw'
 import type { PreviewFaction } from '../contracts/linkPreview'
 import { relativeLuminance } from '../core/factionColours'
 
-/** The interface's colours a preview card draws with, as DESIGN.md names them. */
 export const COLOR = {
   void: '#0f1113',
   panel: '#141a1e',
@@ -20,14 +19,13 @@ export const COLOR = {
 } as const
 
 /**
- * Satori draws only static faces, so the card uses the interface fonts' static instances. Fontsource splits a
- * face by script, and satori falls back between families rather than within one.
+ * Satori draws only static faces and falls back between families, not within one, while Fontsource splits a face by
+ * script.
  */
 export const FAMILY = 'Sofia Sans Semi Condensed'
 export const EXTENDED = 'Sofia Sans Semi Condensed Extended'
 export const HEADING = 'Barlow'
 export const HEADING_EXTENDED = 'Barlow Extended'
-/** Headings, figures and the wordmark, as the interface sets them. */
 export const heading = { fontFamily: `${HEADING}, ${HEADING_EXTENDED}`, fontWeight: 700 } as const
 
 export const LOGO = `data:image/svg+xml;base64,${Buffer.from(logo).toString('base64')}`
@@ -49,8 +47,8 @@ const mix = (hex: string, towards: string, share: number) =>
     .join('')}`
 
 /**
- * A faction's colour lifted towards Bone until it holds 3:1 against the card's background, as the interface edges a dark
- * mark, so Raven Guard's near-black still draws a rule and an icon a reader can see.
+ * Lifted towards Bone until it holds 3:1 against the card's background, so Raven Guard's near-black still draws a
+ * visible rule and icon.
  */
 export function visible(colour: string) {
   if (relativeLuminance(colour) === null) return COLOR.bone
@@ -59,12 +57,10 @@ export function visible(colour: string) {
   return lifted
 }
 
-/** Whether the card can draw a faction's icon: only one the instance holds as markup, since a remote address would have the renderer fetch it. */
+/** Only an icon the instance holds as markup, since a remote address would have the renderer fetch it. */
 export const drawable = (mark: PreviewFaction | null | undefined) => mark?.icon?.startsWith('data:image/svg+xml') ?? false
 
-/**
- * A faction's icon filled with one colour, as the interface's mask paints it, whatever colours its source drew it in.
- */
+/** Filled with one colour, whatever colours its source drew it in. */
 export function FactionIcon({ mark, size, style }: { mark: PreviewFaction | null | undefined; size: number; style?: CSSProperties }) {
   if (!mark || !drawable(mark)) return null
   return (

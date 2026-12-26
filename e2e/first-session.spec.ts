@@ -8,12 +8,12 @@ import {
   signUpThroughForm,
   startBattle,
   uniqueName,
-  visitorSetup,
-  chooseFaction,
   concede,
   openImport,
   PHONE,
   practiceBattle,
+  buildFaction,
+  pressDetachments,
 } from './account'
 import { guestDraft } from './storage'
 import { screenshot } from './screenshots'
@@ -84,15 +84,15 @@ test('an import names a missing unit and lets the guest correct the text before 
   await expect(page.locator('[data-unit="Immortals"]')).toHaveCount(1)
 })
 
-test('the first roster waits for each setup choice', async ({ page }) => {
-  const setup = await visitorSetup(page)
-  const start = setup.getByRole('button', { name: 'Create roster', exact: true })
-  await expect(start).toBeDisabled()
-  await chooseFaction(setup, 'Necrons')
-  await expect(start).toBeDisabled()
-  await setup.getByRole('button', { name: 'Select Awakened Dynasty' }).click()
-  await expect(start).toBeEnabled()
-  await start.click()
+test('the first roster opens on its faction alone and says what it still needs', async ({ page }) => {
+  await page.goto('/rosters/new')
+  await buildFaction(page, 'Necrons')
+  const detachments = page.getByRole('button', { name: 'Detachments: Choose detachments', exact: true })
+  await expect(detachments).toBeVisible()
+  await expect(page.locator('[data-roster-footer]')).toContainText('needs one to three Detachments')
+  await pressDetachments(page, 'Awakened Dynasty')
+  await expect(detachments).toHaveCount(0)
+  await expect(page.locator('[data-roster-footer]')).not.toContainText('needs one to three Detachments')
   await expect(page.getByRole('heading', { name: 'Add your first unit', exact: true })).toBeVisible()
   const choose = page.getByRole('button', { name: 'Choose a unit', exact: true })
   const search = page.getByPlaceholder('Search units, keywords, abilities…')
@@ -117,7 +117,7 @@ test('a casual player practises a round, corrects an action and reviews the fini
   await page.goto('/')
   await expect(page.getByRole('button', { name: 'Practise a game', exact: true })).toBeHidden()
   await screenshot(page, 'home-actions.png')
-  const roster = await createRoster(page, { faction: 'Necrons', detachment: /Awakened Dynasty/, name: 'Practice army' })
+  const roster = await createRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Practice army' })
   await page.goto('/rosters')
   await expect(page.getByRole('button', { name: 'Practise a game', exact: true })).toBeHidden()
   await screenshot(page, 'roster-actions.png')

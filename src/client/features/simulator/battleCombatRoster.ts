@@ -34,8 +34,8 @@ export function battleCombatRoster(
       startingModels: unit?.models ?? 0,
       damage: restored ? 0 : (unit?.damage ?? 0),
       wounds: unit?.wounds,
-      // A half's survivors are told by the lines the whole unit was fielded with, which the read's carriers make, so even one
-      // brought back whole names them.
+      // A half's survivors are told by the lines the whole unit was fielded with, which the read's carriers
+      // make, so even one brought back whole names them.
       ...(original
         ? { lines: halfLines(unit, original, !restored), wargear: original.wargear ?? [] }
         : unit?.modelLines && unit.lines && !restored

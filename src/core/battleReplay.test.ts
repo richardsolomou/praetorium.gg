@@ -4,7 +4,7 @@ import type { FrozenChoiceLimit } from './armyChoiceLimits'
 import { battleClock } from './battleClock'
 import { battleReport } from './battleReport'
 import { battleLogThroughSeq, battleTimeline, drawMoments } from './battleReplay'
-import { ALICE, BOB, builtRoster, log, NAMES, PLAYERS, started, turns } from './battle.fixtures'
+import { ALICE, BOB, builtRoster, configureBattle, log, NAMES, PLAYERS, started, turns } from './battle.fixtures'
 
 const fiveRounds = () =>
   log(
@@ -42,7 +42,7 @@ describe('battle replay timeline', () => {
 
 describe('replay moments', () => {
   it('reads each moment as a fold of the log up to it, through undos, pick limits and a reopening', () => {
-    const army = builtRoster('Marines', ['Intercessors']) as Extract<Command, { kind: 'attach-roster' }>
+    const army = builtRoster('Marines', ['Intercessors'])
     const oncePerBattle: FrozenChoiceLimit = {
       rule: 'Combat Doctrines',
       selection: {
@@ -58,8 +58,8 @@ describe('replay moments', () => {
       option,
     })
     const history = log(
-      [ALICE, { kind: 'configure-battle', limit: null, missionPackId: null, terrainLayoutId: null, twistId: null, clockLimitMinutes: 90 }],
-      [ALICE, { ...army, roster: { ...army.roster, built: { ...army.roster.built!, choiceLimits: [oncePerBattle] } } }],
+      [ALICE, configureBattle({ limit: null, clockLimitMinutes: 90 })],
+      [ALICE, { ...army, roster: { ...army.roster, built: { ...army.roster.built, choiceLimits: [oncePerBattle] } } }],
       [BOB, { kind: 'attach-roster', roster: { name: 'Bob', text: 'list' } }],
       [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE, attackerId: ALICE }],
       [ALICE, pick('Tactical')],

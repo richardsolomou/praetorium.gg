@@ -2,7 +2,7 @@ import packageJson from '../../package.json' with { type: 'json' }
 import type { BeforeSendFn } from 'posthog-node'
 import { hostVariable, postHogEnvironment, projectTokenVariable } from '../contracts/posthog'
 
-/** The host readers use for this deployment, which separates production from previews and local stacks. */
+/** Separates production from previews and local stacks. */
 export function deploymentHost(appUrl = process.env.APP_URL) {
   return appUrl ? URL.parse(appUrl)?.host : undefined
 }
@@ -23,7 +23,7 @@ export function serverEventContext(host: string | undefined): BeforeSendFn {
   }
 }
 
-/** Bounded attributes for an outbound request: no status means it never got an answer. */
+/** No status means the request never got an answer. */
 export function requestOutcome(status?: number) {
   if (status === undefined) return { outcome: 'failed', status_class: 'none' }
   return { outcome: status < 400 ? 'success' : status < 500 ? 'refused' : 'error', status_class: `${Math.floor(status / 100)}xx` }
@@ -32,9 +32,8 @@ export function requestOutcome(status?: number) {
 type AcceptedEvent = { event: string; distinctId: string | undefined; properties: Record<string, unknown> }
 
 /**
- * Sends one event straight to PostHog's capture endpoint and resolves only once PostHog accepts it. The SDK drops an event
- * PostHog refuses with no more than an `error` event, which a caller that must not lose the event cannot see. Without a
- * distinct id the event is personless.
+ * Resolves only once PostHog accepts the event, where the SDK drops a refused one with no more than an `error` event;
+ * without a distinct id the event is personless.
  */
 export async function captureAccepted({ event, distinctId, properties }: AcceptedEvent, environment: NodeJS.ProcessEnv = process.env) {
   const posthog = postHogEnvironment({ projectToken: environment[projectTokenVariable], host: environment[hostVariable] })

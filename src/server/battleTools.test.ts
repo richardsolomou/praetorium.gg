@@ -290,59 +290,28 @@ it('reports a battle an agent’s command finished, with its battle and why', as
   )
 })
 
+/** The setup the host saved before an agent changes it. */
+const savedSetup = (twistId: string | null = null): [string, Command] => [
+  ALICE,
+  { kind: 'configure-battle', limit: 2000, missionPackId: 'chapter-approved', terrainLayoutId: null, twistId, clockLimitMinutes: null },
+]
+
 it('changes only the battle settings an agent names', async () => {
-  seated(ALICE, [
-    [
-      ALICE,
-      {
-        kind: 'configure-battle',
-        limit: 2000,
-        missionPackId: 'chapter-approved',
-        terrainLayoutId: null,
-        twistId: null,
-        clockLimitMinutes: null,
-      },
-    ],
-  ])
+  seated(ALICE, [savedSetup()])
   submit.mockResolvedValueOnce({ screen: begunScreen(), result: { outcome: 'appended' } })
   await battleAction({ kind: 'configure-battle', missionPackId: 'pariah-nexus' })
   expect(submit.mock.lastCall?.[3]).toMatchObject({ limit: 2000, missionPackId: 'pariah-nexus' })
 })
 
 it('drops a twist when an agent changes the mission pack, as the setup page does', async () => {
-  seated(ALICE, [
-    [
-      ALICE,
-      {
-        kind: 'configure-battle',
-        limit: 2000,
-        missionPackId: 'chapter-approved',
-        terrainLayoutId: null,
-        twistId: 'fog',
-        clockLimitMinutes: null,
-      },
-    ],
-  ])
+  seated(ALICE, [savedSetup('fog')])
   submit.mockResolvedValueOnce({ screen: begunScreen(), result: { outcome: 'appended' } })
   await battleAction({ kind: 'configure-battle', missionPackId: 'pariah-nexus' })
   expect(submit.mock.lastCall?.[3]).toMatchObject({ missionPackId: 'pariah-nexus', twistId: null })
 })
 
 it('clears the pack and layout when an agent switches a battle to manual tracking', async () => {
-  seated(ALICE, [
-    [
-      ALICE,
-      {
-        kind: 'configure-battle',
-        limit: 2000,
-        missionPackId: 'chapter-approved',
-        terrainLayoutId: null,
-        twistId: null,
-        clockLimitMinutes: null,
-      },
-    ],
-    [ALICE, { kind: 'set-battlefield', patternId: 'pattern-1', terrainLayoutId: 'layout-1' }],
-  ])
+  seated(ALICE, [savedSetup(), [ALICE, { kind: 'set-battlefield', patternId: 'pattern-1', terrainLayoutId: 'layout-1' }]])
   submit.mockResolvedValueOnce({ screen: begunScreen(), result: { outcome: 'appended' } })
   await battleAction({ kind: 'configure-battle', manual: true })
   expect(submit.mock.lastCall?.[3]).toMatchObject({ manual: true, missionPackId: null, terrainLayoutId: null, twistId: null })

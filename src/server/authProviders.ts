@@ -35,10 +35,7 @@ export function offeredAuthProviders(userAgent: string | null, environment: Auth
   return off ? [] : configuredAuthProviders(environment)
 }
 
-/**
- * Whether the app this request came from can start a verified provider sign-in here: its attestation is configured and its
- * switch is not off. A shell that signs in only that way offers no providers otherwise.
- */
+/** A shell that signs in only by verified start is offered no providers without this. */
 export function verifiedNativeSignIn(userAgent: string | null, environment: AuthEnvironment = process.env) {
   if (!isNativeShellRequest(userAgent)) return false
   const platform = nativePlatform(userAgent)

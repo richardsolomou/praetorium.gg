@@ -3,7 +3,7 @@ import type { LocalState } from '../../contracts/localState'
 import { localWorkKey } from '../queries/queryKeys'
 import { PUBLIC_REFERENCE_QUERIES } from '../../contracts/appSnapshot'
 
-/** Every `catalogueId` in `value`, which is how saved rosters and battles name their faction and pin their rules version. */
+/** Saved rosters and battles name their faction and pin their rules version by `catalogueId`. */
 export function cataloguesIn(value: unknown, found = new Set<string>(), depth = 0): Set<string> {
   if (depth > 64 || !value || typeof value !== 'object') return found
   for (const [key, child] of Object.entries(value)) {
@@ -15,7 +15,7 @@ export function cataloguesIn(value: unknown, found = new Set<string>(), depth = 
 
 const scanned = new WeakMap<object, ReadonlySet<string>>()
 
-/** The catalogues a query's answer names. The work saved on the device is read a document at a time, each only once. */
+/** The work saved on the device is read a document at a time, each only once. */
 export function cataloguesOf({ queryKey, state: { data } }: Pick<Query, 'queryKey' | 'state'>, found = new Set<string>()) {
   if (queryKey[0] !== localWorkKey()[0] || !data) return cataloguesIn(data, found)
   const { documents, operations, sending } = data as LocalState
@@ -28,7 +28,6 @@ export function cataloguesOf({ queryKey, state: { data } }: Pick<Query, 'queryKe
   return cataloguesIn([operations, sending], found)
 }
 
-/** Catalogues this device holds rosters or battles on: its loaded account data and any guest draft. */
 export async function cataloguesInUse(client: QueryClient) {
   // Imported here: the guest draft store reads the retired rules table, which every page's first bundle leaves out.
   const { peekGuestDraft } = await import('../features/rosters/guestDraft')

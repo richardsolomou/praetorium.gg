@@ -19,6 +19,7 @@ import type { RuntimeData } from '../../contracts/runtimeData'
 import type { TerrainLayout } from '../../contracts/terrain'
 import { PREVIOUS_TERRAIN_GEOMETRY_VERSION, TERRAIN_GEOMETRY_VERSION } from '../../contracts/terrainReference'
 import type { BattleState } from '../../core/battle'
+import { record } from '../../core/vsRecord.fixtures'
 
 const mocks = vi.hoisted(() => ({ reference: vi.fn(), device: vi.fn(), parts: new Map<string, unknown>(), read: vi.fn() }))
 vi.mock('./runtime', async (original) => ({
@@ -338,7 +339,6 @@ it("judges a list's attachments and the place each unit takes in the unit it joi
   // from the facts its download holds, as the server reads them from its release.
   // A book the frozen book map names (Necrons), as a catalogue offers only those (`vsOnlyBooks`).
   const book = 'b654-a18a-ea1-3bf2'
-  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const units: Record<string, [string, string[]]> = {
     'host.lord': ['Lord', ['CHARACTER', 'INFANTRY']],
     'host.chronomancer': ['Chronomancer', ['CHARACTER', 'INFANTRY', 'CRYPTEK']],

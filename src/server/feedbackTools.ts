@@ -59,7 +59,6 @@ const preview = (content: string) => {
 // Kept for the process, so the widget token is read from PostHog once.
 let reached: SupportInbox | undefined
 
-/** Support as this instance reaches it, or the refusal that sends the player to the form. */
 function inbox() {
   const support = (reached ??= posthogSupportInbox())
   if (!support)
@@ -69,13 +68,11 @@ function inbox() {
   return support
 }
 
-/** A path as a link the team can open from the Support inbox. */
 const appLink = (path: string) => {
   const origin = configuredOrigin()
   return origin ? new URL(path, origin).href : path
 }
 
-/** The ids an assistant attached, as lines the team and the player can both read in the conversation. */
 function aboutLines(about: z.output<typeof sendFeedbackInput>['about']) {
   const lines = [
     about?.notCalculated?.length ? `Not calculated: ${about.notCalculated.join(', ')}` : null,

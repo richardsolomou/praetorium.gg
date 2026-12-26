@@ -38,10 +38,9 @@ import { shareButtonLabel } from '../../useShareLink'
 import { nameColour } from '../../playerName'
 import { DisclosureChevron } from '../../components/DisclosureChevron'
 
-/** Draws one entrant with whatever the reader may do about them; the organizer's controls ride in `controls`, and `last` closes the row. */
+/** `controls` carries the organizer's controls, and `last` closes the row. */
 type EntrantRowRenderer = (entry: SealedEventEntryView, detail: ReactNode, controls?: ReactNode, last?: ReactNode) => ReactNode
 
-/** The organizer's view of who is in an open event: requests to answer, entrants to size, pair or remove, and who was turned away. */
 export function OrganizerEntrants({
   sealedEvent,
   token,
@@ -490,10 +489,7 @@ export function InvitePanel({ sealedEvent }: { sealedEvent: SealedEvent }) {
   )
 }
 
-/**
- * Enters players in the open event directly, the way a battle seats friends, within whatever places are left: a
- * tournament's organizer adds their friends, a group game's organizers the group's members.
- */
+/** A tournament's organizer adds their friends, a group game's organizers the group's members. */
 function AddPlayers({ sealedEvent, token }: { sealedEvent: SealedEvent; token: string }) {
   const refresh = useSealedEventRefresh(token)
   const [open, setOpen] = useState(false)

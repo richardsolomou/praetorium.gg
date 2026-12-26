@@ -2,20 +2,9 @@ import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Command } from '../core/battle'
 import { builtRoster } from '../core/battle.fixtures'
-import { user } from '../db/authSchema'
 import { freshDatabase } from '../db/testDatabase'
 import type { LoadedRules } from '../shared/rules'
-import { AccountRepository } from './accountRepository'
-import { ProductOperator } from './productOperator'
-import { ProductRepository } from './productRepository'
-import { PraetoriumService } from './service'
-
-/** The status and words of a refusal the service throws as a `Response`. */
-const refusal = (pending: Promise<unknown>) =>
-  pending.then(
-    () => null,
-    async (thrown: Response) => ({ status: thrown.status, text: await thrown.text() }),
-  )
+import { configure, refusal, seedAccounts, serviceOn } from './service.fixtures'
 
 /**
  * One matchup between two reconnaissance armies paying 15 VP a round of each kind, and a pack that deals no secondaries.
@@ -56,17 +45,6 @@ const award = {
   criteria: 'Held.',
   trigger: { timing: 'end-of-turn', phase: null, playerTurn: null, roundMin: null, roundMax: null },
 }
-const configure = (settings: Partial<Extract<Command, { kind: 'configure-battle' }>> = {}): Command => ({
-  kind: 'configure-battle',
-  limit: 2000,
-  missionPackId: null,
-  terrainLayoutId: null,
-  twistId: null,
-  teamBattle: false,
-  playerCount: 2,
-  clockLimitMinutes: null,
-  ...settings,
-})
 /** A tactical hand repaired mid-battle onto a deck, which a player who began without one may do once. */
 const deck = (...keys: string[]): Command => ({
   kind: 'set-prep',
@@ -86,25 +64,9 @@ describe.skipIf(!process.env.DATABASE_URL)('appending a command through the serv
 
   /** Alice and Bob hold accounts; the service draws the last card still in a deck. */
   async function accounts() {
-    const operator = new ProductOperator(fresh.database)
-    const repository = new ProductRepository(new AccountRepository(fresh.database), operator)
-    const service = new PraetoriumService(
-      repository,
-      () => Date.now(),
-      (limit) => limit - 1,
-    )
+    const { operator, repository, service } = serviceOn(fresh.database, { randomIndex: (limit) => limit - 1 })
     const ids = { Alice: randomUUID(), Bob: randomUUID() }
-    const now = new Date()
-    await fresh.database.insert(user).values(
-      Object.entries(ids).map(([name, id]) => ({
-        id,
-        name,
-        email: `${id}@example.com`,
-        emailVerified: true,
-        createdAt: now,
-        updatedAt: now,
-      })),
-    )
+    await seedAccounts(fresh.database, ids)
     const table = async (first: Command = configure(), draft = false) =>
       (
         await operator.createBattle({

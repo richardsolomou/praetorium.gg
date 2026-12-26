@@ -18,7 +18,6 @@ export function usePreloadedSimulator() {
   useEffect(() => afterInitialScreen(router, () => void load().then(keep, () => {})), [router])
 }
 
-/** The roster's combat simulator, behind a dialog of its own while its code is still on the way. */
 export function RosterSimulator(props: ComponentProps<CombatDialog>) {
   const { onClose, startWithRosters } = props
   const [Simulator, setSimulator] = useState(() => loaded)

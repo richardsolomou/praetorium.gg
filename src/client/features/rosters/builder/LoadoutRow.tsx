@@ -103,7 +103,5 @@ export const LoadoutRow = memo(function LoadoutRow({
       </span>
     </div>
   )
-  // A unit's own loadout hangs off its datasheet row; an attached unit's stands on its own.
-  // A unit's own loadouts hang off its runner, so on a phone they keep their indent and run out to the right edge only.
   return members ? row : <div className="runner ml-1 max-sm:-mr-(--gutter,0px)">{row}</div>
 })

@@ -30,7 +30,6 @@ function withProductStats<Row extends Omit<AdminUser, (typeof ADMIN_USER_COUNT_F
   return rows.map((row) => ({ ...row, ...productCounts(stats.get(row.id)) }))
 }
 
-/** Accounts from the auth database, with the product counts and practice opponents the product store adds. */
 export function withAccounts<B extends RepositoryBase>(Base: B) {
   return class AccountArea extends forwarding([
     'syncReceipt',

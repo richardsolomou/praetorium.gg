@@ -1,12 +1,8 @@
 import type { StoredRoster } from '../../src/server/frozenPickNotices'
 
 /**
- * What a one-off notice run over saved lists reads and sends through (`scripts/frozenPickNotices.ts`,
- * `scripts/notLegalListNotices.ts`): the database, each list as its owner is served it, priced from a catalogue directory
- * as the app prices it, and with `send` the app's own senders where the environment configures them.
- *
- * Telemetry reads its project from the environment, so with none it exports nothing; it is cleared before anything that
- * reports is imported, which is why everything here loads on call.
+ * Everything loads on call: telemetry reads its project from the environment, which is cleared before anything that reports is
+ * imported.
  */
 export async function listNoticeRun(directory: string, { send }: { send: boolean }) {
   for (const name of ['VITE_POSTHOG_PROJECT_TOKEN', 'VITE_POSTHOG_HOST']) delete process.env[name]
@@ -53,8 +49,8 @@ export async function listNoticeRun(directory: string, { send }: { send: boolean
   const web = send ? webPushSenderFromEnvironment((endpoints) => repository.deleteWebPushSubscriptions(endpoints)) : null
   return {
     database,
-    // A list saved before the copy the published translations read is served them first, as its owner is, so it needs
-    // those translations from `DATA_DIR` or the private bucket (`R2_*`), and stops where they don't load.
+    // A list saved before the copy the published translations read is served them first, as its owner is, so a run stops where
+    // they don't load from `DATA_DIR` or the private bucket (`R2_*`).
     serve: async (roster: StoredRoster) => {
       if (translatesSavedAt(savedPicksPin.copiedAt, roster.updatedAt)) await loadedSavedPicks()
       return servedRoster(roster)

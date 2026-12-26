@@ -28,7 +28,10 @@ export const collectionProfileSchema = z
   })
   .nullable()
 
-/** Browsers downscale a photo to about 1280 pixels before upload, which keeps a typical one well under this. */
+/**
+ * Browsers downscale a photo to about 1280 pixels before upload, which keeps a typical one well
+ * under this.
+ */
 export const COLLECTION_PHOTO_MAX_BYTES = 600_000
 
 export const collectionPhotoSchema = z.object({
@@ -51,6 +54,6 @@ export type AdminCollectionPhotosCursor = z.infer<typeof adminCollectionPhotosCu
 /** Without a cursor, the newest page. */
 export const adminCollectionPhotosSchema = z.object({ before: adminCollectionPhotosCursorSchema.nullable() })
 
-/** Where a collection photo is served; the route checks the owner still shares it on every read. */
+/** The route checks the owner still shares it on every read. */
 export const collectionPhotoPath = (photoId: string, size: 'original' | 'thumbnail' = 'original') =>
   `/api/collection-photos/${photoId}${size === 'thumbnail' ? '?size=thumbnail' : ''}`

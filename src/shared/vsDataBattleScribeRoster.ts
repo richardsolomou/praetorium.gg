@@ -4,7 +4,7 @@ import { abilitiesXml, categoriesXml, costXml, profileXml, type RosterAbility, s
 
 export type VsDataRosterFileUnit = {
   picked: VsRosterUnit
-  /** The datasheet entry the pick was saved as, which BattleScribe readers expect as the unit's entry. */
+  /** BattleScribe readers expect this as the unit's entry. */
   entryId: string
   points: number
   nickname?: string
@@ -12,9 +12,8 @@ export type VsDataRosterFileUnit = {
 }
 
 /**
- * One unit of a `.ros` file built from VS Data alone: its models at their counts, the wargear each carries numbered by
- * the unit's total as BattleScribe numbers it, VS Data's stat lines and keywords, and the abilities given. Below the unit,
- * entries are VS Data IDs, which Yellowscribe does not read.
+ * Each piece of wargear is numbered by the unit's total, as BattleScribe numbers it; entries below
+ * the unit are VS Data IDs, which Yellowscribe does not read.
  */
 export function vsDataUnitXml(
   { picked, entryId, points, nickname, abilities }: VsDataRosterFileUnit,
@@ -25,8 +24,8 @@ export function vsDataUnitXml(
   if (!unit) return null
   const counts = modelCounts(definitions, picked)
   const models = definitions.modelsOf(picked.unit).filter((model) => (counts.get(model.id) ?? 0) > 0)
-  // Yellowscribe hands a weapon left on the unit to every model, so what no carrier holds goes on the one kind of model,
-  // else the kind fielded alone, as a Strike Team's turret is its Shas'ui's.
+  // Yellowscribe hands a weapon left on the unit to every model, so what no carrier holds goes on
+  // the one kind of model, else the kind fielded alone, as a Strike Team's turret is its Shas'ui's.
   const sole = models.length === 1 ? models[0]!.id : (models.find((model) => counts.get(model.id) === 1)?.id ?? '')
   const held = heldBy(definitions, picked, sole)
   // A weapon profile naming no wargear (a `no-target` gap) has nothing in the unit to hang off.
@@ -46,7 +45,8 @@ export function vsDataUnitXml(
   }
   const carriedXml = (holder: string) =>
     [...(held.get(holder) ?? [])].flatMap(([wargear, count]) => (count > 0 ? [wargearXml(wargear, count)] : []))
-  // A stat line naming models hangs off the first of them fielded, or nothing; one without describes every model.
+  // A stat line naming models hangs off the first of them fielded, or nothing; one without
+  // describes every model.
   const statlines = definitions.unitProfilesOf(picked.unit)
   const placedOn = ({ data }: Definition<'unit-profile'>) =>
     data.models ? (data.models.find((model) => (counts.get(model) ?? 0) > 0) ?? null) : undefined
@@ -59,10 +59,11 @@ export function vsDataUnitXml(
   )
   const details = [rules, categoriesXml(keywords), costXml(points)]
   const own = { entryId, name: unit.name, customName: nickname }
-  // The god a unit swore to is a choice on the unit, as BattleScribe writes a mark.
+  // BattleScribe writes a mark as a choice on the unit.
   const allegiance = picked.allegiance ? definitions.get('allegiance', picked.allegiance) : undefined
   const sworn = allegiance ? [selectionXml({ entryId: allegiance.id, name: allegiance.name, number: 1, type: 'upgrade' }, [], [], [])] : []
-  // BattleScribe writes a unit only ever one model as that model, and a unit that could field more as a unit.
+  // BattleScribe writes a unit only ever one model as that model, and a unit that could field more
+  // as a unit.
   const single = models.length === 1 && unit.data.sizes.every((size) => size === 1)
   if (single)
     return selectionXml({ ...own, number: 1, type: 'model' }, [...statlines.map(statlineXml), ...described], details, [
@@ -85,9 +86,8 @@ export function vsDataUnitXml(
 }
 
 /**
- * What each fielded model carries in all and what the unit holds apart from its models (`''`): a model's own wargear,
- * an option's choices on its carrier, and the unit's own wargear and any other choice on `sole`, else on the unit. What
- * a choice replaces comes off the same holder first, then any other holding it.
+ * By model, and `''` for the unit; what a choice replaces comes off the same holder first, then any
+ * other holding it.
  */
 function heldBy(definitions: VsDataDefinitions, picked: VsRosterUnit, sole: string) {
   const held = new Map<string, Map<string, number>>()
@@ -127,9 +127,8 @@ const inches = (value: number | { atLeast: number } | null | undefined) =>
 const plain = (value: number | string | null | undefined) => (value === null || value === undefined ? '-' : String(value))
 
 /**
- * A stat line under BattleScribe's characteristic names. Its invulnerable save is plain where it holds against every
- * attack; one that holds only against some attacks or under a condition is marked as BSData marks it ("5+*"), its
- * scope in the ability the datasheet prints for it, so a reader never takes it for a save against every attack.
+ * A save that holds only against some attacks or under a condition is marked as BSData marks it
+ * ("5+*"), so a reader never takes it for one against every attack.
  */
 function statlineXml({ id, name, data: profile }: Definition<'unit-profile'>) {
   const saves = profile.invulnerableSave === undefined ? [] : [profile.invulnerableSave].flat()
@@ -146,7 +145,7 @@ function statlineXml({ id, name, data: profile }: Definition<'unit-profile'>) {
   ])
 }
 
-/** A weapon mode under BattleScribe's characteristic names; a weapon of several modes names each `➤ <weapon> - <mode>`. */
+/** A weapon of several modes names each `➤ <weapon> - <mode>`. */
 function weaponXml({ id, name, data: profile }: Definition<'weapon-profile'>, weapon: string | undefined) {
   const { range } = profile
   const melee = range === 'melee'

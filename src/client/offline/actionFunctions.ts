@@ -2,7 +2,7 @@ import { CancelledError } from '@tanstack/react-query'
 import { accountRead, favouriteFactions, favouriteDetachments, favouriteDatasheets, onboardingProgress } from './accountReads'
 import { boundedProgress, wishMove, withCountsAs, withProgress, withWanted, type CollectionProgress } from '../../core/collection'
 import { withEntry, withMember } from '../../core/collections'
-import { withFavouriteDetachment, type FavouriteDetachment } from '../../core/favouriteDetachments'
+import { withFavouriteDetachment } from '../../core/favouriteDetachments'
 import { hiddenListGameOpen } from '../../core/group'
 import { sealedEventTitle, sealedEventWarlordRefusal, sealedEventWarlordValid, waivedWarlordRules } from '../../core/sealedEvent'
 import { attemptLocalSync } from './localRuntime'
@@ -46,7 +46,6 @@ import {
   recentMatchupsKey,
   abilityRemindersKey,
 } from '../queries/queryKeys'
-import type { RecentMatchup } from '../../core/recentMatchups'
 import { withAbilityReminder, type AbilityReminder } from '../../core/reminders'
 import { applyRosterTagChange, NO_ROSTER_TAGS, tagsFromFolders, type RosterTags } from '../../core/rosterTags'
 import { withoutRecentMatchup, withRecentMatchup } from '../../contracts/recentMatchups'
@@ -63,17 +62,16 @@ export const wishlistSuggestions = () => cachedRead(wishlistSuggestionsKey(), ()
 export const ownRosterSuggestions = () => cachedRead(ownRosterSuggestionsKey(), () => server.ownRosterSuggestions())
 export const recentMatchups = () => accountRead(recentMatchupsKey(), () => server.recentMatchups())
 export const abilityReminders = () => accountRead(abilityRemindersKey(), () => server.abilityReminders())
-/** The alerts a list fielded on this device carries: the ones it last read or set, and none if it never read them. */
+/** None if this device never read them. */
 export const savedAbilityReminders = async () => (await localDocument<AbilityReminder[]>(queryResource(abilityRemindersKey()))) ?? []
 export const playerDefaults = () => accountRead(playerDefaultsKey(), () => server.playerDefaults())
-/** This device's saved tags, or, when it saved only folders before tags, those folders as tags. */
+/** A device that saved only folders, before tags, reads those as tags. */
 const savedRosterTags = async () => {
   const tags = await localDocument<RosterTags>(queryResource(rosterTagsKey()))
   if (tags) return tags
   const folders = await localDocument<unknown>(queryResource(['roster-folders']))
   return folders ? tagsFromFolders(folders) : undefined
 }
-/** A failed read answers this account's saved tags when the device holds them, so the library keeps its tags. */
 export const rosterTags = async () => {
   try {
     return await accountRead(rosterTagsKey(), () => server.rosterTags())
@@ -161,6 +159,29 @@ function deferredForAccount(waitForSync = true) {
   }
 }
 
+/** Edits a document this device keeps, starting from whatever it holds of it when the edit is stored. */
+function queuedEdit<Args extends { data: object }, Saved, Result>(
+  online: () => (args: Args) => Promise<Result>,
+  kind: OfflineActionKind,
+  key: () => readonly unknown[],
+  read: () => Promise<Saved>,
+  edit: (saved: Saved, data: Args['data']) => unknown,
+  answer: Result,
+  waitForSync = false,
+) {
+  return async (args: Args): Promise<Result> => {
+    const defer = deferredForAccount(waitForSync)
+    if (!localEngine()) return online()(args)
+    const resource = queryResource(key())
+    const saved = (await localDocument<Saved>(resource)) ?? (await read())
+    await defer(kind, args.data, resource, undefined, { update: (current) => edit((current as Saved | undefined) ?? saved, args.data) })
+    return answer
+  }
+}
+
+const friendResource = ({ userId }: { userId: string }) => `friend:${userId}`
+const eventResource = ({ token }: { token: string }) => `sealed-event:${token}`
+
 function queuedAction<Args extends { data: object }, Result>(
   online: () => (args: Args) => Promise<Result>,
   kind: OfflineActionKind,
@@ -216,38 +237,31 @@ export async function setCollectionModels(
     },
   })
 }
-export async function setCollectionProgress(
-  args: Parameters<typeof server.setCollectionProgress>[0],
-): ReturnType<typeof server.setCollectionProgress> {
-  const defer = deferredForAccount(false)
-  if (!localEngine()) return server.setCollectionProgress(args)
-  const progress =
-    (await localDocument<Record<string, CollectionProgress>>(queryResource(collectionProgressKey()))) ?? (await collectionProgress())
-  await defer('setCollectionProgress', args.data, queryResource(collectionProgressKey()), undefined, {
-    update: (current) => withProgress((current as typeof progress | undefined) ?? progress, args.data),
-  })
-}
-export async function setCollectionCountsAs(
-  args: Parameters<typeof server.setCollectionCountsAs>[0],
-): ReturnType<typeof server.setCollectionCountsAs> {
-  const defer = deferredForAccount(false)
-  if (!localEngine()) return server.setCollectionCountsAs(args)
-  const saved = (await localDocument<Record<string, string[]>>(queryResource(collectionCountsAsKey()))) ?? (await collectionCountsAs())
-  await defer('setCollectionCountsAs', args.data, queryResource(collectionCountsAsKey()), undefined, {
-    update: (current) => withCountsAs((current as typeof saved | undefined) ?? saved, args.data),
-  })
-}
-export async function setCollectionWanted(
-  args: Parameters<typeof server.setCollectionWanted>[0],
-): ReturnType<typeof server.setCollectionWanted> {
-  const defer = deferredForAccount(false)
-  if (!localEngine()) return server.setCollectionWanted(args)
-  const wishes = (await localDocument<Record<string, number>>(queryResource(collectionWishesKey()))) ?? (await collectionWishes())
-  await defer('setCollectionWanted', args.data, queryResource(collectionWishesKey()), undefined, {
-    update: (current) => withWanted((current as typeof wishes | undefined) ?? wishes, args.data),
-  })
-}
-/** Moves wanted models onto the shelf as one saved action, refused here when it would lose a model as the server refuses it. */
+export const setCollectionProgress = queuedEdit(
+  () => server.setCollectionProgress,
+  'setCollectionProgress',
+  collectionProgressKey,
+  collectionProgress,
+  withProgress,
+  undefined,
+)
+export const setCollectionCountsAs = queuedEdit(
+  () => server.setCollectionCountsAs,
+  'setCollectionCountsAs',
+  collectionCountsAsKey,
+  collectionCountsAs,
+  withCountsAs,
+  undefined,
+)
+export const setCollectionWanted = queuedEdit(
+  () => server.setCollectionWanted,
+  'setCollectionWanted',
+  collectionWishesKey,
+  collectionWishes,
+  withWanted,
+  undefined,
+)
+/** Refused here when it would lose a model, as the server refuses it. */
 export async function moveCollectionWishes(
   args: Parameters<typeof server.moveCollectionWishes>[0],
 ): ReturnType<typeof server.moveCollectionWishes> {
@@ -264,8 +278,8 @@ export async function moveCollectionWishes(
   const onShelf = owned.includes(input.entryId) ? (counts[input.entryId] ?? 1) : 0
   const moved = wishMove({ onShelf, wanted: wishes[input.entryId] ?? 0 }, input.models)
   if ('refusal' in moved) throw new Error(moved.refusal)
-  // Queued on the wishlist so later wishlist edits, built on the lowered count, wait behind it and go with it when it is
-  // discarded. That order needs no field an older mobile shell would drop from the saved queue.
+  // Queued on the wishlist so later wishlist edits wait behind it and are discarded with it, an order that needs no
+  // field an older mobile shell would drop.
   await queueLocal('moveCollectionWishes', { input, identifiers: {} }, wishesResource, {
     owner,
     update: (current) => withWanted((current as typeof wishes | undefined) ?? wishes, { entryId: input.entryId, wanted: moved.wanted }),
@@ -275,82 +289,64 @@ export async function moveCollectionWishes(
     },
   })
 }
-export async function setFavouriteFaction(
-  args: Parameters<typeof server.setFavouriteFaction>[0],
-): ReturnType<typeof server.setFavouriteFaction> {
-  const defer = deferredForAccount(false)
-  if (!localEngine()) return server.setFavouriteFaction(args)
-  const favourites = (await localDocument<string[]>(queryResource(favouriteFactionsKey()))) ?? (await favouriteFactions())
-  await defer('setFavouriteFaction', args.data, queryResource(favouriteFactionsKey()), undefined, {
-    update: (current) => withMember((current as typeof favourites | undefined) ?? favourites, args.data.catalogueId, args.data.favourite),
-  })
-  return null
-}
-export async function setFavouriteDetachment(
-  args: Parameters<typeof server.setFavouriteDetachment>[0],
-): ReturnType<typeof server.setFavouriteDetachment> {
-  const defer = deferredForAccount(false)
-  if (!localEngine()) return server.setFavouriteDetachment(args)
-  const favourites =
-    (await localDocument<FavouriteDetachment[]>(queryResource(favouriteDetachmentsKey()))) ?? (await favouriteDetachments())
-  await defer('setFavouriteDetachment', args.data, queryResource(favouriteDetachmentsKey()), undefined, {
-    update: (current) => withFavouriteDetachment((current as typeof favourites | undefined) ?? favourites, args.data),
-  })
-  return null
-}
-export async function setFavouriteDatasheet(
-  args: Parameters<typeof server.setFavouriteDatasheet>[0],
-): ReturnType<typeof server.setFavouriteDatasheet> {
-  const defer = deferredForAccount(false)
-  if (!localEngine()) return server.setFavouriteDatasheet(args)
-  const favourites = (await localDocument<string[]>(queryResource(favouriteDatasheetsKey()))) ?? (await favouriteDatasheets())
-  await defer('setFavouriteDatasheet', args.data, queryResource(favouriteDatasheetsKey()), undefined, {
-    update: (current) => withMember((current as typeof favourites | undefined) ?? favourites, args.data.entryId, args.data.favourite),
-  })
-  return null
-}
-export async function rememberMatchup(args: Parameters<typeof server.rememberMatchup>[0]): ReturnType<typeof server.rememberMatchup> {
-  const defer = deferredForAccount(false)
-  if (!localEngine()) return server.rememberMatchup(args)
-  const input = offlineActionSchemas.rememberMatchup.parse(args.data)
-  const recent = (await localDocument<RecentMatchup[]>(queryResource(recentMatchupsKey()))) ?? (await recentMatchups())
-  await defer('rememberMatchup', input, queryResource(recentMatchupsKey()), undefined, {
-    update: (current) => withRecentMatchup((current as RecentMatchup[] | undefined) ?? recent, input),
-  })
-  return null
-}
-export async function forgetMatchup(args: Parameters<typeof server.forgetMatchup>[0]): ReturnType<typeof server.forgetMatchup> {
-  const defer = deferredForAccount(false)
-  if (!localEngine()) return server.forgetMatchup(args)
-  const recent = (await localDocument<RecentMatchup[]>(queryResource(recentMatchupsKey()))) ?? (await recentMatchups())
-  await defer('forgetMatchup', args.data, queryResource(recentMatchupsKey()), undefined, {
-    update: (current) => withoutRecentMatchup((current as RecentMatchup[] | undefined) ?? recent, args.data.shared),
-  })
-  return null
-}
-export async function setAbilityReminder(
-  args: Parameters<typeof server.setAbilityReminder>[0],
-): ReturnType<typeof server.setAbilityReminder> {
-  const defer = deferredForAccount()
-  if (!localEngine()) return server.setAbilityReminder(args)
-  const input = offlineActionSchemas.setAbilityReminder.parse(args.data)
-  const saved = (await localDocument<AbilityReminder[]>(queryResource(abilityRemindersKey()))) ?? (await abilityReminders())
-  await defer('setAbilityReminder', input, queryResource(abilityRemindersKey()), undefined, {
-    update: (current) => withAbilityReminder((current as AbilityReminder[] | undefined) ?? saved, input),
-  })
-  return null
-}
-export async function removeAbilityReminder(
-  args: Parameters<typeof server.removeAbilityReminder>[0],
-): ReturnType<typeof server.removeAbilityReminder> {
-  const defer = deferredForAccount()
-  if (!localEngine()) return server.removeAbilityReminder(args)
-  const saved = (await localDocument<AbilityReminder[]>(queryResource(abilityRemindersKey()))) ?? (await abilityReminders())
-  await defer('removeAbilityReminder', args.data, queryResource(abilityRemindersKey()), undefined, {
-    update: (current) => ((current as AbilityReminder[] | undefined) ?? saved).filter((reminder) => reminder.key !== args.data.key),
-  })
-  return null
-}
+export const setFavouriteFaction = queuedEdit(
+  () => server.setFavouriteFaction,
+  'setFavouriteFaction',
+  favouriteFactionsKey,
+  favouriteFactions,
+  (saved, { catalogueId, favourite }) => withMember(saved, catalogueId, favourite),
+  null,
+)
+export const setFavouriteDetachment = queuedEdit(
+  () => server.setFavouriteDetachment,
+  'setFavouriteDetachment',
+  favouriteDetachmentsKey,
+  favouriteDetachments,
+  withFavouriteDetachment,
+  null,
+)
+export const setFavouriteDatasheet = queuedEdit(
+  () => server.setFavouriteDatasheet,
+  'setFavouriteDatasheet',
+  favouriteDatasheetsKey,
+  favouriteDatasheets,
+  (saved, { entryId, favourite }) => withMember(saved, entryId, favourite),
+  null,
+)
+export const rememberMatchup = queuedEdit(
+  () => server.rememberMatchup,
+  'rememberMatchup',
+  recentMatchupsKey,
+  recentMatchups,
+  (saved, data) => withRecentMatchup(saved, offlineActionSchemas.rememberMatchup.parse(data)),
+  null,
+)
+export const forgetMatchup = queuedEdit(
+  () => server.forgetMatchup,
+  'forgetMatchup',
+  recentMatchupsKey,
+  recentMatchups,
+  (saved, { shared }) => withoutRecentMatchup(saved, shared),
+  null,
+)
+export const setAbilityReminder = queuedEdit(
+  () => server.setAbilityReminder,
+  'setAbilityReminder',
+  abilityRemindersKey,
+  abilityReminders,
+  (saved, data) => withAbilityReminder(saved, offlineActionSchemas.setAbilityReminder.parse(data)),
+  null,
+  true,
+)
+export const removeAbilityReminder = queuedEdit(
+  () => server.removeAbilityReminder,
+  'removeAbilityReminder',
+  abilityRemindersKey,
+  abilityReminders,
+  (saved, { key }) => saved.filter((reminder) => reminder.key !== key),
+  null,
+  true,
+)
 export async function changeRosterTags(args: Parameters<typeof server.changeRosterTags>[0]): ReturnType<typeof server.changeRosterTags> {
   if (!localEngine()) return server.changeRosterTags(args)
   const { expectedOwner, ...input } = args.data
@@ -361,7 +357,7 @@ export async function changeRosterTags(args: Parameters<typeof server.changeRost
   const change = offlineActionSchemas.changeRosterTags.parse(input)
   const resource = queryResource(rosterTagsKey())
   const saved = (await savedRosterTags()) ?? NO_ROSTER_TAGS
-  // The server applies the change to what it holds then, so the tags kept here only show it until the next read.
+  // The server applies the change to what it holds then, so these tags only show it until the next read.
   await defer('changeRosterTags', change, resource, undefined, {
     update: (current) => applyRosterTagChange((current as RosterTags | undefined) ?? saved, change),
   })
@@ -446,70 +442,24 @@ export async function createSealedEvent(args: Parameters<typeof server.createSea
   await defer('createSealedEvent', input, `sealed-event:${identifiers.tournamentToken}`, draft, { identifiers })
   return { token: identifiers.tournamentToken, eventToken: identifiers.eventToken }
 }
-export const requestFriend = queuedAction(
-  () => server.requestFriend,
-  'requestFriend',
-  (data) => `friend:${data.userId}`,
-  undefined,
-)
-
-export const acceptFriend = queuedAction(
-  () => server.acceptFriend,
-  'acceptFriend',
-  (data) => `friend:${data.userId}`,
-  undefined,
-)
-
-export const rejectFriend = queuedAction(
-  () => server.rejectFriend,
-  'rejectFriend',
-  (data) => `friend:${data.userId}`,
-  undefined,
-)
-
-export const removeFriend = queuedAction(
-  () => server.removeFriend,
-  'removeFriend',
-  (data) => `friend:${data.userId}`,
-  undefined,
-)
-
+export const requestFriend = queuedAction(() => server.requestFriend, 'requestFriend', friendResource, undefined)
+export const acceptFriend = queuedAction(() => server.acceptFriend, 'acceptFriend', friendResource, undefined)
+export const rejectFriend = queuedAction(() => server.rejectFriend, 'rejectFriend', friendResource, undefined)
+export const removeFriend = queuedAction(() => server.removeFriend, 'removeFriend', friendResource, undefined)
 export const acceptFriendInvite = queuedAction(
   () => server.acceptFriendInvite,
   'acceptFriendInvite',
   (data) => `invite:${data.token}`,
   null,
 )
-
-export const joinSealedEvent = queuedAction(
-  () => server.joinSealedEvent,
-  'joinSealedEvent',
-  (data) => `sealed-event:${data.token}`,
-  'pending',
-)
-
-export const addSealedEventEntrants = queuedAction(
-  () => server.addSealedEventEntrants,
-  'addSealedEventEntrants',
-  (data) => `sealed-event:${data.token}`,
-  { added: 0 },
-)
-
-export const admitSealedEventEntries = queuedAction(
-  () => server.admitSealedEventEntries,
-  'admitSealedEventEntries',
-  (data) => `sealed-event:${data.token}`,
-  {
-    admitted: 0,
-  },
-)
-
-export const moderateSealedEventEntry = queuedAction(
-  () => server.moderateSealedEventEntry,
-  'moderateSealedEventEntry',
-  (data) => `sealed-event:${data.token}`,
-  null,
-)
+export const joinSealedEvent = queuedAction(() => server.joinSealedEvent, 'joinSealedEvent', eventResource, 'pending')
+export const addSealedEventEntrants = queuedAction(() => server.addSealedEventEntrants, 'addSealedEventEntrants', eventResource, {
+  added: 0,
+})
+export const admitSealedEventEntries = queuedAction(() => server.admitSealedEventEntries, 'admitSealedEventEntries', eventResource, {
+  admitted: 0,
+})
+export const moderateSealedEventEntry = queuedAction(() => server.moderateSealedEventEntry, 'moderateSealedEventEntry', eventResource, null)
 
 export async function submitSealedEventRoster(
   args: Parameters<typeof server.submitSealedEventRoster>[0],
@@ -551,33 +501,15 @@ export async function submitSealedEventRoster(
   return null
 }
 
-export const revealSealedEvent = queuedAction(
-  () => server.revealSealedEvent,
-  'revealSealedEvent',
-  (data) => `sealed-event:${data.token}`,
-  null,
-)
-
-export const unsealSealedEventRoster = queuedAction(
-  () => server.unsealSealedEventRoster,
-  'unsealSealedEventRoster',
-  (data) => `sealed-event:${data.token}`,
-  null,
-)
-
+export const revealSealedEvent = queuedAction(() => server.revealSealedEvent, 'revealSealedEvent', eventResource, null)
+export const unsealSealedEventRoster = queuedAction(() => server.unsealSealedEventRoster, 'unsealSealedEventRoster', eventResource, null)
 export const assignSealedEventRosterRequirement = queuedAction(
   () => server.assignSealedEventRosterRequirement,
   'assignSealedEventRosterRequirement',
-  (data) => `sealed-event:${data.token}`,
+  eventResource,
   null,
 )
-
-export const chooseSealedEventSide = queuedAction(
-  () => server.chooseSealedEventSide,
-  'chooseSealedEventSide',
-  (data) => `sealed-event:${data.token}`,
-  null,
-)
+export const chooseSealedEventSide = queuedAction(() => server.chooseSealedEventSide, 'chooseSealedEventSide', eventResource, null)
 
 export async function assignSealedEventTeam(
   args: Parameters<typeof server.assignSealedEventTeam>[0],
@@ -590,19 +522,8 @@ export async function assignSealedEventTeam(
   return null
 }
 
-export const updateSealedEvent = queuedAction(
-  () => server.updateSealedEvent,
-  'updateSealedEvent',
-  (data) => `sealed-event:${data.token}`,
-  null,
-)
-
-export const deleteSealedEvent = queuedAction(
-  () => server.deleteSealedEvent,
-  'deleteSealedEvent',
-  (data) => `sealed-event:${data.token}`,
-  null,
-)
+export const updateSealedEvent = queuedAction(() => server.updateSealedEvent, 'updateSealedEvent', eventResource, null)
+export const deleteSealedEvent = queuedAction(() => server.deleteSealedEvent, 'deleteSealedEvent', eventResource, null)
 
 export async function deleteBattle(args: Parameters<typeof server.deleteBattle>[0]): ReturnType<typeof server.deleteBattle> {
   const defer = deferredForAccount()
@@ -644,7 +565,7 @@ export async function sealedEventBattleOptions(
     try {
       return await server.sealedEventBattleOptions(args)
     } catch {
-      /* Fall back to the saved copies. */
+      /* The saved copies below answer instead. */
     }
   const owner = localOwner()!
   const sealedEvents = await listSealedEvents()

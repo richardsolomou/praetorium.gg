@@ -4,10 +4,12 @@ import { squadMatch, squadPairing, squadPickRefusal, squadStepCount, squadSwissM
 const teams = (size: number) =>
   [Array.from({ length: size }, (_, index) => `a${index + 1}`), Array.from({ length: size }, (_, index) => `b${index + 1}`)] as const
 
+type Reveals = [string[], string[]][]
+
 /** Plays every step choosing the first players still free, as two teams that never think would. */
 function pairAll(size: number) {
   const members = teams(size)
-  const revealed: [string[], string[]][] = []
+  const revealed: Reveals = []
   for (let state = squadPairing(members, revealed); state.step; state = squadPairing(members, revealed)) {
     const pick = (side: 0 | 1) => {
       const stage = state.stages.at(-1)
@@ -21,6 +23,15 @@ function pairAll(size: number) {
 }
 
 describe('team pairing', () => {
+  /** Each team puts up its first player as defender, then sends its next two to attack. */
+  const sent: Reveals = [
+    [['a1'], ['b1']],
+    [
+      ['a2', 'a3'],
+      ['b2', 'b3'],
+    ],
+  ]
+
   it.each([3, 4, 5, 6, 7, 8])('pairs every player of a team of %i exactly once', (size) => {
     const { games } = pairAll(size)
     expect([games.map(([a]) => a).toSorted(), games.map(([, b]) => b).toSorted()]).toEqual(teams(size).map((team) => team.toSorted()))
@@ -31,14 +42,7 @@ describe('team pairing', () => {
   })
 
   it('sets each defender against the attacker their team accepted', () => {
-    const revealed: [string[], string[]][] = [
-      [['a1'], ['b1']],
-      [
-        ['a2', 'a3'],
-        ['b2', 'b3'],
-      ],
-      [['b3'], ['a2']],
-    ]
+    const revealed: Reveals = [...sent, [['b3'], ['a2']]]
     expect(squadPairing(teams(3), revealed).games).toEqual([
       ['a1', 'b3'],
       ['a2', 'b1'],
@@ -47,14 +51,7 @@ describe('team pairing', () => {
   })
 
   it('returns a refused attacker to its pool before the last stage', () => {
-    const revealed: [string[], string[]][] = [
-      [['a1'], ['b1']],
-      [
-        ['a2', 'a3'],
-        ['b2', 'b3'],
-      ],
-      [['b2'], ['a2']],
-    ]
+    const revealed: Reveals = [...sent, [['b2'], ['a2']]]
     expect(squadPairing(teams(5), revealed).pools).toEqual([
       ['a3', 'a4', 'a5'],
       ['b3', 'b4', 'b5'],
@@ -62,14 +59,7 @@ describe('team pairing', () => {
   })
 
   it('pairs the two players nobody chose at the last stage of four', () => {
-    const revealed: [string[], string[]][] = [
-      [['a1'], ['b1']],
-      [
-        ['a2', 'a3'],
-        ['b2', 'b3'],
-      ],
-      [['b2'], ['a2']],
-    ]
+    const revealed: Reveals = [...sent, [['b2'], ['a2']]]
     expect(squadPairing(teams(4), revealed).games.at(-1)).toEqual(['a4', 'b4'])
   })
 
@@ -79,13 +69,7 @@ describe('team pairing', () => {
   })
 
   it('refuses accepting a player the other team did not send', () => {
-    const state = squadPairing(teams(5), [
-      [['a1'], ['b1']],
-      [
-        ['a2', 'a3'],
-        ['b2', 'b3'],
-      ],
-    ])
+    const state = squadPairing(teams(5), sent)
     expect(squadPickRefusal(state, 0, ['b4'])).toBe('not-available')
   })
 

@@ -1,8 +1,6 @@
 /**
- * Titan Legions and Chaos Titan Legions have no core rules directory — no
- * detachments or stratagems in this edition — so their icon has nowhere else
- * to come from. Fetched and cached the same way as every other faction's
- * icon, rather than linked to directly from the client.
+ * Titan Legions and Chaos Titan Legions have no core rules directory in this edition, so their icons have no other
+ * source.
  */
 export const SUPPLEMENTAL_FACTION_ICONS: { id: string; logoUrl: string }[] = [
   {

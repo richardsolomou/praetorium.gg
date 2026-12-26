@@ -11,20 +11,16 @@ import {
 import { attachedUnitList, attachedUnits, scoutingPassengers } from '../../../../core/attachedUnits'
 import type { KeyedPick } from '../rosterPicks'
 
-/** A card's line saying where its unit rides, or who rides in it; `passenger` is the card whose choice it shows. */
+/** `passenger` is the card whose choice it shows. */
 type EmbarkRow = { label: string; name: string; action: string; passenger: number }
 
 /** A pairing a card's menu offers, greyed out with `reason` when setup would refuse it. */
 export type EmbarkChoice = { passenger: number; transport: number; name: string; detail: string | null; reason: string | null }
 
 export type EmbarkCard = {
-  /** The transport this unit starts in. */
   ridesIn?: EmbarkRow
-  /** The units starting in this transport. */
   carries: EmbarkRow[]
-  /** Transports this unit could start in. */
   canBoard: EmbarkChoice[]
-  /** Units that could start in this transport. */
   canCarry: EmbarkChoice[]
   /** The units it starts with whose Scouts move it makes, as a Dedicated Transport carrying only Scouts units does. */
   scoutsFor?: string[]
@@ -32,7 +28,6 @@ export type EmbarkCard = {
 
 export const NO_EMBARK: EmbarkCard = { carries: [], canBoard: [], canCarry: [] }
 
-/** A card's embark rows: where it rides, then who rides in it. */
 export const embarkRows = ({ ridesIn, carries }: EmbarkCard) => [...(ridesIn ? [ridesIn] : []), ...carries]
 
 /** What a unit's card shows; inside an attached unit's outline, only what it carries, as the outline speaks for the unit. */
@@ -40,13 +35,9 @@ export const cardEmbark = (card: EmbarkCard, inAttachedUnit: boolean): EmbarkCar
   inAttachedUnit ? { ...NO_EMBARK, carries: card.carries, canCarry: card.canCarry } : card
 
 /**
- * What each card says and offers about the list's starting embarks, as setup will judge them.
- *
- * `cardOf` names the card for a unit by its position in `submitted`. An attached unit
- * boards as one, offered and listed by its bodyguard; its characters' cards say where it rides.
- * A pairing the transport can never carry is left out rather than greyed out, so a tank
- * is not offered every Rhino in the list. The cards in `edited` are judged last, so
- * an edit that overfills a transport puts back the unit it changed.
+ * `cardOf` names the card for a position in `submitted`, an attached unit boards as one by its bodyguard, impossible
+ * pairings are left out rather than greyed out, and cards in `edited` are judged last, so an edit that overfills a
+ * transport puts back the unit it changed.
  */
 export function embarkCards(
   submitted: readonly SubmittedUnit[],

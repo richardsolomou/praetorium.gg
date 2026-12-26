@@ -16,7 +16,8 @@ export function rosterTelemetryProperties(data: RosterTelemetryInput, loaded: Lo
   const has_combat_patrol = isPatrolList(data)
   if (!loaded) return { limit: data.limit, has_combat_patrol }
 
-  // The book list leaves out books with no datasheets, yet a saved list can still name one by its frozen name.
+  // The book list leaves out books with no datasheets, yet a saved list can still name one by its
+  // frozen name.
   const catalogueName = bookNameIn(loaded, data.catalogueId) ?? frozenBookName(data.catalogueId)
   const { chosen } = rosterDetachments(loaded, data.catalogueId, data.detachmentIds)
   const faction = catalogueName ? routeSlug(factionDisplayName(catalogueName, rules?.factionNames)) : null
@@ -42,10 +43,10 @@ export function rosterTelemetryProperties(data: RosterTelemetryInput, loaded: Lo
   }
 }
 
-/** `roster_priced` is sampled: pricing runs on most roster edits. */
+/** Sampled as pricing runs on most roster edits. */
 export const ROSTER_PRICED_SAMPLE_RATE = 0.1
 
-/** `roster_priced`, whether the server or the device priced the roster; the caller adds `duration_ms`. */
+/** The caller adds `duration_ms`. */
 export function rosterPricedProperties(
   data: RosterTelemetryInput & { units: readonly unknown[] },
   loaded: LoadedCatalogue | null,
@@ -61,7 +62,7 @@ export function rosterPricedProperties(
   }
 }
 
-/** `roster_datasheet_loaded` for a roster's own loadout datasheets; the caller adds `duration_ms`. */
+/** The caller adds `duration_ms`. */
 export const rosterDatasheetLoadedProperties = (data: { picks: readonly unknown[] }, persisted: boolean) => ({
   unit_count: data.picks.length,
   persisted,

@@ -1,14 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { vsDataDefinitions } from './vsDataConstruction'
 import { vsFirstFielding, vsResized, vsUnitOptions, vsUnitProblems, vsWithChoice } from './vsDataUnit'
+import { record, releaseOf } from './vsRecord.fixtures'
 
-const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
-const definitions = vsDataDefinitions({
-  release: 'test',
-  rulesVersion: { edition: '11th', update: 'test' },
-  unavailable: [],
-  points: [],
-  definitions: {
+const definitions = vsDataDefinitions(
+  releaseOf({
     faction: { host: record('Host', {}), cult: record('Cult', {}) },
     unit: {
       'host.squad': record('Squad', { faction: 'host', keywords: [], sizes: [5, 10] }),
@@ -149,8 +145,8 @@ const definitions = vsDataDefinitions({
       'host.terminators.plasma': record('Plasma Cannon', {}),
       'host.terminators.launcher': record('Cyclone Missile Launcher', {}),
     },
-  },
-})
+  }),
+)
 const option = (unit: Parameters<typeof vsUnitOptions>[1], id: string) => vsUnitOptions(definitions, unit).find((o) => o.id === id)!
 
 describe('vsFirstFielding', () => {

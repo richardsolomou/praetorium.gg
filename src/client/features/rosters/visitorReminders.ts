@@ -21,15 +21,14 @@ export const writeVisitorReminders = (reminders: readonly AbilityReminder[]) =>
 
 const visitorReminders = () => parseVisitorReminders(readStoredValue(VISITOR_REMINDERS_KEY))
 
-/** Moves the per-unit alerts an older build kept in the visitor's list into this browser's alerts, unless it keeps some already. */
 export function adoptVisitorReminders(legacy: readonly RosterReminder[] | undefined) {
   if (!legacy?.length || visitorReminders()) return
   writeVisitorReminders(abilityRemindersFromRosters([{ updatedAt: 0, reminders: legacy }]))
 }
 
 /**
- * Gives the account that saved a visitor's list the alerts this browser kept, without replacing ones it holds. Never
- * fails that save: it stops at the limit or the first refusal and keeps what it did not send in this browser.
+ * Never replaces alerts the account holds and never fails the save: it stops at the limit or the first refusal and keeps
+ * the rest in this browser.
  */
 export async function claimVisitorReminders() {
   const kept = visitorReminders()

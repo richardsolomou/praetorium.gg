@@ -9,12 +9,7 @@ const ANDROID_CHANNEL = 'default'
 const testBuild = Boolean(process.env.EXPO_PUBLIC_NATIVE_AUTH_TEST_APP_URL)
 const TEST_TOKEN = 'ExponentPushToken[native-auth-simulator]'
 
-/**
- * This device's permission and, once granted, its push token.
- *
- * The system prompt appears only when `prompt` is true and the player has never
- * answered it; a refusal is theirs to change in the system settings.
- */
+/** The system prompt appears only when `prompt` is true and the player has never answered it. */
 export async function pushAnswer(prompt: boolean): Promise<NativePushAnswer> {
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync(ANDROID_CHANNEL, {

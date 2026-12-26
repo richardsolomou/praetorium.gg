@@ -14,15 +14,14 @@ import { sideDisposition, type BattleState } from '../../core/battle'
 import { catalogueEditionId } from '../../core/catalogueEdition'
 import { untilAborted } from '../../lib/untilAborted'
 
-/** Whether the device holds construction data, which every saved download carries, without decoding any. */
+/** Every saved download carries construction data, so none is decoded to answer. */
 export const hasLocalConstruction = () => Boolean(referenceData())
 
 type LocalRules = { revision: string; rules: LoadedRules }
 let rules: { download: OfflineReferenceData['download']; value: Promise<LocalRules | null>; loaded?: LocalRules | null } | null = null
 
 /**
- * The current rules battles on this device are validated with, decoded from the download's rules part alone: battles
- * never read catalogues. Without terrain layouts, which `battleRules` adds for one battle.
+ * Decoded from the download's rules part alone and without terrain layouts, which `battleRules` adds for one battle.
  */
 export function loadLocalRules(): Promise<LocalRules | null> {
   const saved = referenceData()
@@ -48,13 +47,12 @@ export function loadLocalRules(): Promise<LocalRules | null> {
   return rules.value
 }
 
-/** `loadLocalRules()` once settled, never loading it: undefined until then, null when the rules could not be read. */
+/** Never loads them: undefined until settled, null when they could not be read. */
 export function localRules() {
   const saved = referenceData()
   return saved && rules?.download === saved.download ? rules.loaded : undefined
 }
 
-/** Loads the battle rules once the page has a download, so the first command does not wait for them. */
 export function warmLocalRules() {
   const warm = () => void loadLocalRules()
   const handle = window.setTimeout(warm, 0)
@@ -65,12 +63,11 @@ export function warmLocalRules() {
   }
 }
 
-/** The current rules with the terrain layouts of a battle's matchup, which its setup is validated against. */
 export async function battleRules(state: BattleState): Promise<LocalRules | null> {
   const loaded = await loadLocalRules()
   if (!loaded) return null
   const sides = [...new Set(state.players.map((player) => player.side))].toSorted((left, right) => left - right)
-  // The device loads a battle's layouts by its matchup, as it always has, never by the Colosseum's; a pack can still set it.
+  // Laid out by matchup, never by the Colosseum's; a pack can still set it.
   const matchups = battlefieldMatchupIds(
     { kotc: false, missionPackId: state.settings.missionPackId },
     sides.flatMap((side) => sideDisposition(state, side) ?? []),
@@ -93,10 +90,7 @@ let local: {
   retired: Set<string>
 } | null = null
 
-/**
- * A rules version's catalogues and rules decoded on this thread, for offline work the construction worker has not
- * prepared. Each version builds once per download, decoding the current rules' catalogues once for all of them.
- */
+/** For offline work the construction worker has not prepared; each version builds once per download. */
 export function localConstruction(catalogueId?: string): Promise<Built | null> {
   const saved = referenceData()
   if (!saved) return Promise.resolve(null)
@@ -131,16 +125,15 @@ export function localConstruction(catalogueId?: string): Promise<Built | null> {
   return entry.value
 }
 
-/** `localConstruction(catalogueId)` once it has built, never building it. */
+/** Never builds it. */
 export function builtConstruction(catalogueId?: string) {
   const saved = referenceData()
   return (saved && local?.download === saved.download && local.built.get(editionKey(catalogueId))?.loaded) || null
 }
 
 /**
- * A read the server answers and the device can answer from construction data, which returns what the server would.
  * A device that has prepared the read answers it, online or not; otherwise the server does, or the downloaded rules on
- * this thread when the server cannot.
+ * this thread when it cannot.
  */
 export function constructionRead<K extends ConstructionReadName, T>(
   name: K,
@@ -149,7 +142,7 @@ export function constructionRead<K extends ConstructionReadName, T>(
   catalogueId?: string,
   signal?: AbortSignal,
   serverTimeoutMs?: number,
-  /** Asks the server first even where the device has prepared the read, as for an answer only the server holds. */
+  /** For an answer only the server holds, even where the device has prepared the read. */
   serverFirst = false,
 ): Promise<T> {
   const remote = () =>

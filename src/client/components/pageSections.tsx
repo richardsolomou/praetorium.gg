@@ -9,7 +9,6 @@ const HOME: Section = {
   label: 'Go home',
 }
 
-/** What a missing page was, by its address's first segment, and the list its reader goes back to. */
 const SECTIONS: Record<string, Section> = {
   battles: {
     missing: 'No such battle',
@@ -72,7 +71,7 @@ const SECTIONS: Record<string, Section> = {
 
 export const pageSection = (pathname: string): Section => SECTIONS[pathname.split('/')[1] ?? ''] ?? HOME
 
-/** The way back to the list a page belongs to, beside whatever else its state offers; a full load, so it also recovers a page that failed. */
+/** A full load, so it also recovers a page that failed. */
 export function SectionLink({ section, variant = 'outline' }: { section: Section; variant?: 'outline' | 'default' }) {
   return (
     <a href={section.home} className={buttonClass({ variant })}>

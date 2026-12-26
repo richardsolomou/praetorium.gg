@@ -2,14 +2,13 @@ import { PHASES, type Phase } from './battlePhases'
 import type { Slot } from './phaseReminders'
 
 type Narrowed = { recipientKeywords?: string[]; excludedKeywords?: string[]; withinInches?: number; conditional?: true }
-/** What a rule changes about enemy units outside attacks, as VS Data's `enemyChanges` types it. */
 type EnemyChange = Narrowed & {
   kind: 'change'
   units: 'within' | 'engaged' | 'hit' | 'selected'
   visible?: true
   select?: 'one'
   when?: { phase: 'command' | 'movement' | 'shooting' | 'charge' | 'fight'; turn: 'own' | 'opponent' | 'any' }
-  after?: 'shooting' | 'fighting'
+  after?: 'shooting' | 'fighting' | 'stratagem-used'
   weapon?: string
   roll?: { min: number }
   lasts?: 'phase' | 'turn' | 'next-own-turn' | 'next-own-movement-phase' | 'next-own-shooting-phase' | 'next-opponent-turn-end'
@@ -25,7 +24,6 @@ type EnemyChange = Narrowed & {
     detectionRange?: number
   }
 }
-/** What enemy units must do when they Fall Back, as VS Data's `fall-back` movement types it. */
 type EnemyFallBack = Narrowed & {
   kind: 'fall-back'
   must: 'desperate-escape' | 'remain-stationary'
@@ -41,7 +39,7 @@ const OUTLASTS_COMMAND = new Set<EnemyChange['lasts']>(['next-own-movement-phase
 const TURN = { own: 'your-turn', opponent: 'opponent-turn', any: 'either' } as const
 const signed = (value: number) => `${value < 0 ? '−' : '+'}${Math.abs(value)}`
 
-/** When the rule's player does it, and each phase the change then counts in, as its holder's turns run. */
+/** As its holder's turns run. */
 export function enemyEffectSlots(effect: EnemyEffect): Slot[] {
   // Units Fall Back in their own Movement phase.
   if (effect.kind === 'fall-back') return [{ phase: 'movement', turn: 'opponent-turn' }]
@@ -115,7 +113,7 @@ function lastsWords(lasts: EnemyChange['lasts'], { own, ownTurn }: Reader) {
   return ` until ${until}`
 }
 
-/** One effect in a line's few words, said of "your units" to the player whose units they are. */
+/** Said of "your units" to the player whose units they are. */
 function effectWords(effect: EnemyEffect, reader: Reader) {
   const { recipientKeywords, excludedKeywords, withinInches } = effect
   const only = recipientKeywords ? `${recipientKeywords.join(' or ')} ` : ''

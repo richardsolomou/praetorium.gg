@@ -83,8 +83,8 @@ const queryFamilies = {
     'notifications',
   ],
   groups: ['groups', 'group', 'group-standings', 'group-league', 'battle-groups', 'achievement-news', 'notifications'],
-  // Standings and rankings change only when a battle finishes, which the public standings signal reports.
-  // Battle counts follow the reader's own signals, not every public battle's: see battleCountsQuery.
+  // Standings and rankings change only when a battle finishes, which the public standings signal reports, and counts
+  // follow the reader's own signals (`battleCountsQuery`).
   battles: [
     'battles',
     'battle-counts',
@@ -100,7 +100,7 @@ const queryFamilies = {
     'saved-roster-plays',
   ],
   simulator: ['recent-matchups', 'achievement-news'],
-  // Medals a player earns in battle, or by someone else's hand, such as a like.
+  // Medals can be earned by someone else's hand, such as a like.
   achievements: ['achievement-news', 'player-achievements'],
   notifications: ['notifications'],
 } as const
@@ -153,7 +153,7 @@ const followRosterSignals = new Set<string>([
   'rosters-lent-to-me',
   'saved-lists',
 ])
-/** What a roster write refreshes; live roster signals refresh discovery and loans, so the write does not wait on them. */
+/** Live roster signals refresh discovery and loans, so the write does not wait on them. */
 export const savedRosterFamilies = new Set<string>(queryFamilies.rosters.filter((family) => !followRosterSignals.has(family)))
 
 const operationScopes = {
@@ -205,7 +205,6 @@ const operationScopes = {
   createSealedEventBattle: ['battles', 'sealed-events'],
 } as const satisfies Record<OfflineActionKind | 'saveRoster' | 'deleteRoster' | 'battleCommand', readonly ProductScope[]>
 
-/** Matches a query whose key starts with one of these families. */
 export const inFamilies =
   (families: ReadonlySet<string>) =>
   ({ queryKey }: { queryKey: QueryKey }) =>
@@ -214,11 +213,8 @@ export const inFamilies =
 const synced = new Set<string>()
 
 /**
- * Refreshes what the synced operations could have changed on the server, once per operation.
- *
- * The sync engine and the sync status both report the same acknowledgement, so a second report is a no-op instead of
- * cancelling the first refetch and starting it again. Catalogue reads and roster prices depend only on their inputs,
- * so no sync refreshes them.
+ * Once per operation, since the sync engine and the sync status both report the same acknowledgement; catalogue reads
+ * and prices depend only on their inputs, so no sync refreshes them.
  */
 export function invalidateSyncedQueries(queryClient: QueryClient, operations: readonly Pick<LocalOperation, 'id' | 'kind' | 'resource'>[]) {
   const fresh = operations.filter(({ id }) => !synced.has(id))
@@ -242,20 +238,20 @@ export function invalidateSyncedQueries(queryClient: QueryClient, operations: re
 }
 
 /**
- * How a write's own refresh treats a refetch already running: it joins it. The write's realtime signal usually arrives
- * before its response and has already refetched past the write, and a signal arriving later still cancels a stale fetch.
+ * The write's realtime signal usually arrives first and has already refetched past it, so its own refresh joins a
+ * running refetch.
  */
 export const AFTER_WRITE = { cancelRefetch: false } as const
 
 export const productFamilies = (scope?: string): readonly string[] =>
   scope && scope in queryFamilies ? queryFamilies[scope as ProductScope] : Object.values(queryFamilies).flat()
 
-/** Whether live signals keep this query current, or its fallback refresh while there is no connection. */
+/** By live signals, or their fallback refresh while there is no connection. */
 export const isSignalled = inFamilies(
   new Set<string>([...Object.values(queryFamilies).flat(), ...Object.values(publicQueryFamilies).flat()]),
 )
 
-/** The player's own lists and battles, as the screens show them, and an order that moves with opens and copies, unsignalled. */
+/** The player's own lists and battles, and an order that moves with opens and copies, unsignalled. */
 const rereadOnReturn = new Set<string>([
   'battles',
   'home-rosters',
@@ -268,9 +264,8 @@ const rereadOnReturn = new Set<string>([
 ])
 
 /**
- * Whether a return to the page leaves this query to the live connection, which says what changed meanwhile. Reread at once
- * instead are the player's own lists and battles, since a change made on another device then shows before the connection is
- * back, and a query that failed or was due before the player left, which nothing published later would name.
+ * Own lists and battles are reread at once instead, to show another device's change before the connection is back, as
+ * is a query that failed or was already due, which no later signal would name.
  */
 export const waitsForSignals = (query: Pick<Query, 'queryKey' | 'state'>) =>
   isSignalled(query) && !inFamilies(rereadOnReturn)(query) && !query.state.isInvalidated && query.state.status !== 'error'
@@ -281,9 +276,8 @@ export const publicProductFamilies = (scope?: string): readonly string[] =>
     : Object.values(publicQueryFamilies).flat()
 
 /**
- * Refreshes the families of every signal that arrives in one task with a single invalidation. One write moves several
- * account and public scopes whose families overlap, and refreshing each apart would refetch a query once per scope,
- * every request cancelling the one before while the server still answers them all.
+ * One write moves several scopes whose families overlap, so refreshing each apart would refetch a query once per scope,
+ * each request cancelling the one before.
  */
 export function batchedInvalidation(queryClient: QueryClient) {
   let batch: { families: Set<string>; flushed: Promise<void> } | null = null
@@ -302,10 +296,8 @@ export function batchedInvalidation(queryClient: QueryClient) {
 }
 
 /**
- * Refreshes every product query once, for a connection that cannot tell what changed before it arrived.
- *
- * Several query families sit in both the account and the public lists, so refreshing the two lists apart would
- * fetch those twice, the second request cancelling the first.
+ * For a connection that cannot tell what changed before it arrived; one pass, since several families sit in both the
+ * account and the public lists.
  */
 export function invalidateEveryProductQuery(queryClient: QueryClient, signedIn: boolean) {
   const keys = new Set<string>([...Object.values(publicQueryFamilies).flat(), ...(signedIn ? Object.values(queryFamilies).flat() : [])])
@@ -318,10 +310,8 @@ export function invalidateAdminProductQueries(queryClient: QueryClient, scope?: 
 }
 
 /**
- * Runs an invalidation at once, then at most once more per window for the same scope however many signals arrive.
- *
- * Every command in any public battle moves the public battles signal, so an open tab would otherwise refetch the
- * feed on each one.
+ * At once, then at most once per window for a scope, as every command in any public battle moves the public battles
+ * signal.
  */
 export function coalescedBy(windowMs: number, run: (scope?: string) => void) {
   const windows = new Map<string, { opening: boolean; pending: boolean; timer: ReturnType<typeof setTimeout> }>()
@@ -349,7 +339,7 @@ export function coalescedBy(windowMs: number, run: (scope?: string) => void) {
     for (const { timer } of windows.values()) clearTimeout(timer)
     windows.clear()
   }
-  /** Runs what is still waiting for its window and ends every window, so the next signal runs at once. */
+  /** The next signal then runs at once. */
   coalesced.flush = () => {
     const waiting = [...windows].filter(([, { pending }]) => pending)
     coalesced.cancel()

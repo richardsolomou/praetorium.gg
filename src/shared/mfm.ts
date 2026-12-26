@@ -5,7 +5,9 @@ const tierSchema = z.object({
   range: z.string(),
   label: z.string().optional(),
   costs: z.array(costSchema),
-  /** Model counts the table prints with no one price, as a size VS Data prices by its mix of models. */
+  /**
+   * Model counts the table prints with no one price, as a size VS Data prices by its mix of models.
+   */
   unpriced: z.array(z.number().int().positive()).optional(),
 })
 const unitSchema = z.object({
@@ -17,14 +19,20 @@ const unitSchema = z.object({
 export type MfmUnit = z.infer<typeof unitSchema>
 
 const UPGRADE_MARK = /\s*\((?:upgrade|upgarde)\)\s*$/i
-/** Upgrades are listed among a detachment's enhancements, their names marked "(upgrade)", or "(Upgarde)" in older app data. */
+/**
+ * Upgrades are listed among a Detachment's Enhancements, their names marked "(upgrade)", or
+ * "(Upgarde)" in older app data.
+ */
 export const isUpgrade = (name: string) => UPGRADE_MARK.test(name)
 export const withoutUpgrade = (name: string) => name.replace(UPGRADE_MARK, '')
 
-/** Sources disagree on which printed qualifiers an enhancement's name carries, so names are joined without them. */
+/**
+ * Sources disagree on which printed qualifiers an Enhancement's name carries, so names are joined
+ * without them.
+ */
 export const enhancementKey = (name: string) => joinKey(name.replace(/\s*\((?:aura|upgrade|upgarde|one per army|psychic)\)/gi, ''))
 
-/** A Detachment's price for the Enhancement `name`, or null where none or several of its own name it. */
+/** Null where none or several of its own name it. */
 export function mfmEnhancementPoints(detachment: { enhancements?: readonly { name: string; points: number }[] }, name: string) {
   const matched = detachment.enhancements?.filter((enhancement) => enhancementKey(enhancement.name) === enhancementKey(name)) ?? []
   return matched.length === 1 ? matched[0]!.points : null
@@ -54,7 +62,8 @@ export function mfmPrice(unit: MfmUnit, models: number, copy: number): number | 
   const costs = tiers[0]!.costs.filter((cost) => !cost.addon).toSorted((left, right) => left.models - right.models)
   const prices = costs.filter((cost) => cost.models === models)
   if (prices.length) return prices.length === 1 ? prices[0]!.points : null
-  // MFM Starting Strength guidance (https://mfm.warhammer-community.com/en): only a two-row table charges counts between its rows, at the upper row.
+  // MFM Starting Strength guidance (https://mfm.warhammer-community.com/en): only a two-row table
+  // charges counts between its rows, at the upper row.
   return costs.length === 2 && !tiers[0]!.unpriced?.length && models > costs[0]!.models && models < costs[1]!.models
     ? costs[1]!.points
     : null

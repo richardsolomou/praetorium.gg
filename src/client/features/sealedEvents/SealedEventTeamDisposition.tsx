@@ -7,11 +7,7 @@ import { useSealedEventRefresh } from './sealedEvent'
 import { Problem } from '../../components/Problem'
 import { SectionHeading } from '../../components/SectionHeading'
 
-/**
- * The one Force Disposition a fixed pair plays, chosen before the reveal from every card either sealed roster offers.
- *
- * Choosing it here, while the other side's rosters are still hidden, is the point: once the rosters are out it is fixed.
- */
+/** Chosen while the other side's rosters are still hidden, and fixed once they are out. */
 export function TeamDispositionPanel({
   token,
   eventToken,

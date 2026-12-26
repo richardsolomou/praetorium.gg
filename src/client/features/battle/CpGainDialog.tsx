@@ -1,7 +1,7 @@
 import { BellRing } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import type { CpGainCondition } from '../../../core/abilityCp'
+import type { CpGainCondition, CpGainRoll } from '../../../core/abilityCp'
 import type { DueCpGain } from '../../../core/battle'
 import { DialogBody, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { DropdownMenuItem } from '../../components/Menu'
@@ -12,16 +12,17 @@ import type { SendCommand } from './useCommand'
 /** Skipping a gain lasts the battle round it came in, or the rest of the battle for a player who doesn't mark losses. */
 export type CpGainSkip = 'round' | 'battle'
 
-/** Our own words for what a gain asks of its holder; the ability's rules text is never copied. */
+/** Our own wording: the ability's rules text is never copied. */
 const CONDITION_HINTS: Record<CpGainCondition, string> = {
   'on-battlefield': 'Available while this unit is on the battlefield.',
   warlord: 'Available while this unit is your Warlord.',
 }
 
-/** The dismissal key a side's typed CP gain is skipped under, kept with the battle's reminder dismissals. */
+const rollHint = ({ min, dice, bonus }: CpGainRoll) =>
+  `Roll ${dice ? `${dice}D6` : 'a D6'} first: a ${min}+ gains the CP.${bonus ? ` Its rule says when to add ${bonus}.` : ''}`
+
 export const cpGainDismissalKey = (side: number, ability: string) => `cp-gain|${side}|${ability}`
 
-/** Asks whether to take the 1 CP a unit's ability gains now that its moment has come, recorded as an `adjust-cp` naming it. */
 export function CpGainDialog({
   side,
   due,
@@ -34,13 +35,16 @@ export function CpGainDialog({
   side: Side
   due: DueCpGain
   moment: string
-  /** The side that gains the CP, named when the viewer plays more than one. */
   sideName?: string
   pending: boolean
   send: SendCommand
   onSkip: (scope: CpGainSkip) => void
 }) {
-  const hint = due.condition ? CONDITION_HINTS[due.condition] : null
+  const hints = [
+    due.condition ? CONDITION_HINTS[due.condition] : '',
+    due.roll ? rollHint(due.roll) : '',
+    due.conditional ? 'The rule has a condition to check first.' : '',
+  ].filter(Boolean)
   return (
     <BattlePromptDialog open minimizedLabel="Command point gain">
       <BattleDialogContent showCloseButton={false}>
@@ -55,7 +59,11 @@ export function CpGainDialog({
           <article className="phone-bleed border-y border-edge bleed-px-0 py-3">
             <h3 className="text-sm font-semibold text-bone">{due.ability}</h3>
             <p className="mt-0.5 text-xs text-dim">{due.unit}</p>
-            {hint ? <p className="mt-2 text-xs">{hint}</p> : null}
+            {hints.map((hint) => (
+              <p key={hint} className="mt-2 text-xs">
+                {hint}
+              </p>
+            ))}
           </article>
         </DialogBody>
 

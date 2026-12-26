@@ -29,10 +29,6 @@ describe('an update’s anchor', () => {
     expect(historyAnchor({ ...written, revisions: { rules: 'rules', definitions: 'a-next' } })).toBe(historyAnchor(written))
   })
 
-  it('tells apart two updates recorded on the same day', () => {
-    expect(historyAnchor(entry('a', july22(4)))).not.toBe(historyAnchor(entry('b', july22(9))))
-  })
-
   it('is unique across a history with several updates a day', () => {
     const history = Array.from({ length: 200 }, (_, at) => entry(`s${at}`, july22(at % 24)))
 

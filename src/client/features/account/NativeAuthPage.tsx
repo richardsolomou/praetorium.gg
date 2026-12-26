@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 
-/** What a browser shows at the verified return, which the app takes before it loads: nothing to collect, only a way back. */
+/** The app takes the verified return before it loads, so only a browser shows this. */
 export function NativeAuthReturnPage() {
   return (
     <main className="grid place-items-center p-6 text-center">

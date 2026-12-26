@@ -1,4 +1,4 @@
-/** Names as printed, compared by their letters and digits alone: the sources differ in case, spacing, hyphens and commas. */
+/** The sources differ in case, spacing, hyphens and commas. */
 export const sameName = (name: string) =>
   name
     .normalize('NFKD')
@@ -8,12 +8,9 @@ export const sameName = (name: string) =>
 type Named = { id: string; name: string }
 
 /**
- * The unit a datasheet is in a book of `book.faction` that reaches it from another faction's catalogue, where VS Data
- * gives the book's faction a unit of its own by that name: the one such unit among `units` named as `unit` is. The
- * Deathwatch book links Watch Master from Agents of the Imperium, whose BSData ID VS Data aliases to the Agents unit; in
- * that book it is the Deathwatch Watch Master. A datasheet of the book's own or parent faction, one its faction has no
- * unit of, or one whose unit is a Legends or Crucible unit, as the Agents' Legends Indomitor Kill Team, whose profile is
- * not the current Deathwatch datasheet's, is no other unit.
+ * A book can link a datasheet from another faction whose ID VS Data aliases to that faction's unit: the Deathwatch book's Watch
+ * Master comes from Agents of the Imperium but is the Deathwatch one. Legends and Crucible units never stand in, as the Agents'
+ * Legends Indomitor Kill Team has another profile than Deathwatch's.
  */
 export function ownUnitInBook(
   book: { faction: string; parent?: string },

@@ -7,6 +7,6 @@ export function disambiguatedPlayerLabels(players: readonly { id: string; name: 
   )
 }
 
-/** Sealed event entrants keyed by user, told apart the same way wherever they are listed. */
+/** Keyed by user. */
 export const entrantLabels = (entries: readonly { userId: string; name: string }[]) =>
   disambiguatedPlayerLabels(entries.map((entry) => ({ id: entry.userId, name: entry.name })))

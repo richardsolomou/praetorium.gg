@@ -46,8 +46,8 @@ function retainedRevision(root: string) {
 }
 
 /**
- * The source data a new compiler prepares from: the revision last published for releases when a cache holds it, so the
- * release's prepared outputs match, otherwise the newest working cache with the same authoring configuration.
+ * Prefers the revision last published for releases, so the release's prepared outputs match, over the newest working cache with
+ * the same authoring configuration.
  */
 export function retainedCatalogueCache(root: string, authoring: string) {
   const published = path.join(path.dirname(root), 'live-sources')

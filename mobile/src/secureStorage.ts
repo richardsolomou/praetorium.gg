@@ -4,7 +4,6 @@ const memoryValues = new Map<string, string>()
 // Native-auth test builds never touch the keychain; Expo inlines this literal access at build time.
 const memoryOnly = Boolean(process.env.EXPO_PUBLIC_NATIVE_AUTH_TEST_APP_URL)
 
-/** Runs `secure` against the keychain, or `memory` in test builds and in development when the keychain fails. */
 async function withKeychain<T>(secure: () => Promise<T>, memory: () => T) {
   if (memoryOnly) return memory()
   try {

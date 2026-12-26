@@ -13,11 +13,7 @@ import { RemoveFromCollection } from '../../collection/RemoveFromCollection'
 
 const ROW = 'flex min-h-10 w-full items-center gap-2.5 rounded-md px-2 text-left text-sm transition-colors hover:bg-accent'
 
-/**
- * A datasheet's Add to action for favourites or the player's collection.
- *
- * A popover rather than a menu, because the collection row holds the model count.
- */
+/** A popover rather than a menu, because the collection row holds the model count. */
 export function DatasheetAddMenu({ entryId, listedAs, name }: { entryId: string; listedAs?: ListedEntries; name: string }) {
   const [open, setOpen] = useState(false)
   const [removing, setRemoving] = useState(false)

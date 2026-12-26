@@ -2,10 +2,10 @@ import type { AwardTrigger } from './scoring'
 
 export const title = (value: string) => value.replaceAll('-', ' ').replaceAll(/\b\w/g, (letter) => letter.toLocaleUpperCase())
 
-/** When an award is claimed, in the words a mission card's page, the scoring prompt and the Discord bot share. */
 export function timingLabel(trigger: AwardTrigger) {
   if (trigger.timing === 'end-of-battle') return 'End of battle'
   if (trigger.timing === 'end-of-turn-or-final-round') return 'End of your opponent’s turn or the fifth battle round'
+  if (trigger.timing === 'when-met') return 'As soon as it happens'
   const owner =
     trigger.playerTurn === 'your-turn'
       ? 'your'
@@ -37,6 +37,5 @@ export function roundLabel(trigger: AwardTrigger): string | null {
   return `Through battle round ${max}`
 }
 
-/** When an award is claimed, every moment of it, for a line of text. */
 export const momentsLabel = (triggers: readonly AwardTrigger[]) =>
   triggers.map((trigger) => [timingLabel(trigger), roundLabel(trigger)].filter(Boolean).join(' · ')).join(' or ')

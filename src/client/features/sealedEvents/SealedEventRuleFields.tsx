@@ -62,7 +62,7 @@ const offeredAllowances = (rule: SealedEventRuleValue): SealedEventRuleValue => 
   sharedPoints: rule.format === '2v2' && rule.sharedPoints,
 })
 
-/** What a team shape asks of an entrant's roster; a duel's points say it all. A tournament's organizer seats entrants, a group's players seat themselves. */
+/** A tournament's organizer seats entrants, a group's players seat themselves. */
 export const ROSTER_RULE: Partial<Record<TableShape, string>> = {
   '2v1': 'You give each player the solo seat or a place in the pair before they seal.',
   '2v2': 'You pair players into teams of two before they seal. Team-wide limits are yours to check.',
@@ -182,11 +182,8 @@ export function SealedEventRuleFields({
 }
 
 /**
- * What each army may spend at a team event. A 2v1 pair spends its side's points between them, so only the solo player
- * may be set apart, to 1,750 against the pair's 2,000, say; doubles players take a number each and may share it.
- *
- * Most events play the battle size on each side, so it reads as one line until the organizer asks for the boxes or has
- * set their own numbers. A box left empty plays an even share of the battle size, which its placeholder shows.
+ * A 2v1 pair spends its side's points between them, so only the solo player may be set apart; a box left empty plays an even
+ * share of the battle size, which its placeholder shows.
  */
 function ArmyPointsFields({
   value,
@@ -282,7 +279,6 @@ function ArmyPointsFields({
   )
 }
 
-/** Open play lets entrants choose their opponents; Swiss rounds have the organizer pair each round on the scores so far. */
 function Pairing({
   value,
   disabled,
@@ -338,7 +334,6 @@ function Pairing({
   )
 }
 
-/** Whether Swiss rounds pair players or teams, and for teams how big each is and how a team match is won. */
 function Teams({
   value,
   disabled,
@@ -410,10 +405,7 @@ const SQUAD_DEFAULT_SIZE: SquadSize = 5
 
 const SWISS_DEFAULT_ROUNDS = 3
 
-/**
- * The event's restrictions read as the roster picker's menu does, ticked while enforced, so an organizer unticks what
- * lists may switch off. Legends, Crucible and custom units are the other way round: ticked is what lists may bring.
- */
+/** A ticked restriction is enforced, while ticked Legends, Crucible and custom units are what lists may bring. */
 function HouseRules({
   value,
   disabled,

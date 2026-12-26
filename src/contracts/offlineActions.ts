@@ -17,7 +17,8 @@ export const offlineActionSchemas = {
   setAbilityReminder: schemas.setAbilityReminderSchema,
   removeAbilityReminder: schemas.removeAbilityReminderSchema,
   setPlayerDefaults: schemas.playerDefaultsSchema,
-  // A folder change an app from before tags queued, kept only so the server can refuse it with a call to update.
+  // A folder change an app from before tags queued, kept only so the server can refuse it with a
+  // call to update.
   changeRosterFolders: z.looseObject({ kind: z.enum(['add', 'rename', 'move', 'remove', 'file']) }),
   changeRosterTags: rosterTagChangeSchema,
   setPushNotifications: schemas.pushPreferenceSchema,

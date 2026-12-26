@@ -3,22 +3,17 @@ import { AgentTools } from '../src/server/agentTools'
 import { combatCalculationPool } from '../src/server/combatCalculationPool'
 import { registerRosterComparisonTools, type compareRosters } from '../src/server/rosterComparison'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
+import { served } from './lib/servedSnapshot.fixtures'
 import { snapshotCombatSource } from './lib/snapshotCombatSource'
 import { bookNamed, firstPick, holdsVsData, unitNamed } from './lib/vsSnapshotPicks'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
 // compare_rosters reads catalogues through the app, which the snapshot serves here; its worker pool runs as it does live.
-const served = vi.hoisted(() => ({ source: null as ReturnType<typeof snapshotCombatSource> | null }))
-vi.mock('../src/server/app', () => ({
-  app: () => ({
-    catalogueFor: (id: string) => served.source!.catalogues.catalogueFor(id),
-    rulesFor: (id: string) => served.source!.catalogues.rulesFor(id),
-  }),
-}))
+vi.mock('../src/server/app', async () => ({ app: (await import('./lib/servedSnapshot.fixtures')).servedApp }))
 vi.mock('../src/server/servedVsData', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/server/servedVsData')>()),
-  servedVsDataUnits: (id: string) => served.source!.catalogues.vsDataUnits(id),
+  ...(await import('./lib/servedSnapshot.fixtures')).servedUnits,
 }))
 
 type Input = Parameters<typeof compareRosters>[0]

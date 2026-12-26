@@ -10,7 +10,6 @@ import { NOTICES_PER_USER } from '../../core/notificationConfig'
 import { z } from 'zod'
 import { webPushSubscriptionSchema } from '../../core/notifications'
 
-/** Whether this instance sends notifications to the app, and the key a browser subscribes with when it sends them there too. */
 export const notificationSettings = createServerFn({ method: 'GET' }).handler(() =>
   rpc(async () => {
     await requireUserId()
@@ -26,12 +25,11 @@ export const unregisterPushDevice = createServerFn({ method: 'POST' })
   .validator(pushDeviceForgetSchema)
   .handler(({ data }) => unregisterPushDeviceRequest(getRequest(), data.token))
 
-/** The signed-in player's notices, newest first; none signed out. */
+/** Newest first; none signed out. */
 export const notices = createServerFn({ method: 'GET' }).handler(() =>
   rpc(() => forSignedIn([], (id) => app().service.preferencesService.notices(id))),
 )
 
-/** The signed-in player has read these notices, on whichever device. */
 export const markNoticesRead = createServerFn({ method: 'POST' })
   .validator(z.object({ ids: z.array(z.string().max(20)).min(1).max(NOTICES_PER_USER) }))
   .handler(({ data }) =>

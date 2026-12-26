@@ -10,7 +10,7 @@ type Waiter = { keys: string[]; resolve: () => void; reject: (error: Error) => v
 /** A worker holds the whole catalogue, so one left idle this long is stopped and rebuilt by the next read. */
 export const CONSTRUCTION_WORKER_IDLE_MS = 3 * 60_000
 
-/** Reads that list a faction's whole picker, which the worker prepares once per faction. */
+/** The worker prepares a faction's whole picker once for these. */
 const UNIT_READS = new Set<ConstructionReadName>(['units', 'booksOffering'])
 
 type Running = {
@@ -19,9 +19,8 @@ type Running = {
   worker: Worker | null
   queue: ConstructionWorkerRequest[]
   pending: Map<number, Pending>
-  /** Preparations, by `preparation` key, the worker has finished. */
+  /** By `preparation` key. */
   ready: Set<string>
-  /** Preparations the worker is working on. */
   preparing: Set<string>
   waiters: Waiter[]
   idle?: ReturnType<typeof setTimeout>
@@ -29,21 +28,20 @@ type Running = {
 
 let running: Running | null = null
 const unavailable = new Set<string>()
-/** Preparations asked for before the download was known to be current, started once it is. */
+/** Asked for before the download was known to be current, and started once it is. */
 const wanted = new Map<string, { catalogueId?: string; units: boolean }>()
 let nextId = 0
 let outdated = false
 let watching = false
 
 const buildKey = (catalogueId?: string) => `build:${(catalogueId && catalogueEditionId(catalogueId)) ?? ''}`
-/** What a read needs prepared: its rules version's construction data, and for unit reads its faction's picker. */
 const preparation = (catalogueId: string | undefined, units: boolean) =>
   units && catalogueId ? [buildKey(catalogueId), `units:${catalogueId}`] : [buildKey(catalogueId)]
 
-/** Whether the server can answer instead; otherwise the device is all there is, so a read waits for it to prepare. */
+/** Without the server the device is all there is, so a read waits for it to prepare. */
 const connected = () => navigator.onLine && !offlineData()
 
-/** Stops device construction once a release changes its code: this page's rules code would no longer match the server's. */
+/** After a release changes the construction code, this page's rules would no longer match the server's. */
 export function retireDeviceConstruction() {
   outdated = true
   wanted.clear()
@@ -64,10 +62,7 @@ function stop(error: Error) {
   running = null
 }
 
-/**
- * The construction data the worker may answer from. Connected, it is the download the service still publishes;
- * disconnected, it is whatever the page holds.
- */
+/** Connected, only the download the service still publishes; disconnected, whatever the page holds. */
 function deviceSource(): ConstructionWorkerSource | null {
   if (typeof Worker === 'undefined' || outdated) return null
   const saved = connected() ? currentReference() : referenceData()
@@ -87,9 +82,8 @@ function deviceSource(): ConstructionWorkerSource | null {
 }
 
 /**
- * Answers a construction read in a worker holding the downloaded construction data, once the worker has prepared
- * what the read needs. Connected, an unprepared read returns null, so the server answers alone, and starts that
- * preparation for the next read: nothing is calculated twice. Disconnected, the read waits for the preparation.
+ * Connected, an unprepared read returns null so the server answers alone, and starts that preparation for the next one;
+ * disconnected, it waits.
  */
 export function deviceConstructionRead<K extends ConstructionReadName>(
   name: K,
@@ -115,10 +109,7 @@ export function deviceConstructionRead<K extends ConstructionReadName>(
   return prepared(workerFor(source), keys).then(ask)
 }
 
-/**
- * Prepares construction data on the device, and a faction's picker for `units`, ahead of the reads that need them.
- * Asked before the download is known to be current, it starts once the service confirms it.
- */
+/** Asked before the download is known to be current, it starts once the service confirms it. */
 export function prepareDeviceConstruction(catalogueId?: string, units = false) {
   const source = deviceSource()
   if (!source) {
@@ -133,9 +124,8 @@ export function prepareDeviceConstruction(catalogueId?: string, units = false) {
 }
 
 /**
- * Streams a loadout search's candidate batches from the worker as newline-delimited JSON, as the page reads them.
- * The search runs on the device whenever it holds construction data, waiting for it to load, because the service
- * would otherwise run the same search; null without any.
+ * Runs on the device whenever it holds construction data, waiting for it to load, because the service would otherwise
+ * run the same search.
  */
 export function deviceLoadoutSearch(input: { catalogueId: string }, signal: AbortSignal): Response | null {
   const source = deviceSource()
@@ -189,19 +179,18 @@ function want(catalogueId: string | undefined, units: boolean) {
   })
 }
 
-/** Records the event the server would have recorded for a read the device answered: sampled alike, signed in only. */
+/** The event the server would have recorded, sampled alike and signed in only. */
 function record(event: ConstructionReadEvent | undefined) {
   if (!event || (event.sampleRate !== undefined && Math.random() >= event.sampleRate)) return
   if (posthog.get_property('$user_state') === 'identified') posthog.capture(event.name, event.properties)
 }
 
-/** Resolves once the worker has prepared every key, or rejects once it cannot. */
 function prepared(current: Running, keys: string[]) {
   if (keys.every((key) => current.ready.has(key))) return Promise.resolve()
   return new Promise<void>((resolve, reject) => current.waiters.push({ keys, resolve, reject }))
 }
 
-/** Sends a request and resolves with the worker's answer to `id`: a read's value, or a search's next batch. */
+/** `id` ties the worker's answer, a read's value or a search's next batch, to its request. */
 function call<T>(current: Running, id: number, message: ConstructionWorkerRequest) {
   return new Promise<T>((resolve, reject) => {
     current.pending.set(id, { resolve: resolve as (value: unknown) => void, reject })

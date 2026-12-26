@@ -1,6 +1,5 @@
 import { cn } from '@/lib/utils'
 
-/** A place in a table as a large figure: the top three carry a short green bar under it, and an unplaced row reads faint. */
 export function RankFigure({ place, placed = true, className }: { place?: number; placed?: boolean; className?: string }) {
   const podium = placed && place !== undefined && place <= 3
   return (

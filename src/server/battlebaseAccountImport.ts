@@ -42,7 +42,6 @@ export async function importBattlebaseHistory(userId: string, username?: string,
       battlebaseContext(parsed, { loaded, rules, factions: read, names }),
     ),
   )
-  // Each battle streams its outcome as it comes in; the totals follow the last.
   const counts = Promise.all(outcomes).then((done) => {
     const tally = { imported: 0, joined: 0, alreadyImported: 0, unfinished: 0, skipped: 0 }
     for (const outcome of done) tally[outcome]++

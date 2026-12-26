@@ -5,7 +5,9 @@ import { ruleSummaryFinder } from './referenceSummaries'
 import type { ReferenceCorpus } from './referenceCorpus'
 import { missionMatchup, referenceRecord, referenceUnits, referenceFaction } from './referenceService'
 import type { LoadedRules } from '../shared/rules'
-import { spaceMarines, intercessorSquad, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
+import { editionCatalogueId } from '../core/catalogueEdition'
+import { intercessorSquad, pricedUnit, spaceMarines, VS_ONLY_RULES_VERSION, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
+import { record } from '../core/vsRecord.fixtures'
 
 const lordsCorpus = (): ReferenceCorpus => ({
   catalogue: {
@@ -37,19 +39,17 @@ const lordsCorpus = (): ReferenceCorpus => ({
   summaries: ruleSummaryFinder(null),
 })
 
-const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
-
 /** A one-model unit of `faction` a release defines and prices at 60 points, as `vsOnlyLoaded` takes it. */
-const pricedUnit = (id: string, name: string, faction: string, keywords: string[]) => ({
+const pricedRecords = (id: string, name: string, faction: string, keywords: string[]) => ({
   definitions: {
     unit: { [id]: record(name, { faction, coreAbilities: [], factionKeywords: [keywords.at(-1)!], keywords, sizes: [1] }) },
     model: { [`${id}.model`]: record(name, { unit: id, min: 1, max: 1, wargear: {} }) },
   },
-  factions: [{ id: faction, detachments: [], units: [{ id, name, tiers: [{ copies: { from: 1 }, costs: [{ models: 1, points: 60 }] }] }] }],
+  factions: [{ id: faction, detachments: [], units: [pricedUnit(id, name, 1, 60)] }],
 })
 
 const chaplain = 'space-marines.reliquary-chaplain'
-const reliquaryChaplain = pricedUnit(chaplain, 'Reliquary Chaplain', spaceMarines.faction, ['INFANTRY', 'CHARACTER', 'ADEPTUS ASTARTES'])
+const reliquaryChaplain = pricedRecords(chaplain, 'Reliquary Chaplain', spaceMarines.faction, ['INFANTRY', 'CHARACTER', 'ADEPTUS ASTARTES'])
 
 /** The reference corpus of a Space Marines book that files the Intercessor Squad's page, and `copies` filed elsewhere. */
 const spaceMarinesCorpus = (...copies: object[]) =>
@@ -118,7 +118,7 @@ it("cites an ally's page under the book of its VS Data faction when no BSData bo
   const callidus = { entryId: '8d21-12d5-3726-38c8', unit: 'imperial-agents.callidus-assassin' }
   const agentsBook = 'b00-cd86-4b4c-97ba'
   const custodesBook = '1f19-6509-d906-ca10'
-  const assassin = pricedUnit(callidus.unit, 'Callidus Assassin', 'imperial-agents', ['INFANTRY', 'CHARACTER', 'IMPERIAL AGENTS'])
+  const assassin = pricedRecords(callidus.unit, 'Callidus Assassin', 'imperial-agents', ['INFANTRY', 'CHARACTER', 'IMPERIAL AGENTS'])
   const loaded = vsOnlyCatalogue(
     vsOnlyLoaded({
       ...assassin,
@@ -148,6 +148,48 @@ it("cites an ally's page under the book of its VS Data faction when no BSData bo
     referenceUnits(corpus, loaded, spaceMarines.catalogueId, {}, current)?.units.find((unit) => unit.name === 'Callidus Assassin')
       ?.referenceId,
   ).toBe('datasheet:agents:callidus-assassin')
+})
+
+// The current rules serve Space Marines under a rules version's ID and the Titans under their book's own, and every army
+// lists an allied Reaver Titan by another entry ID than that book does.
+it("cites an ally's page in a current book of plain ID, whatever entry ID that book lists it by", () => {
+  const reaver = { allied: '3d92-c50-b2c2-1635', own: 'e20a-8101-443d-6ae8', unit: 'titan-legions.reaver-titan' }
+  const titans = 'bdc0-c0d-72d7-87e2'
+  const titan = pricedRecords(reaver.unit, 'Reaver Titan', 'titan-legions', ['VEHICLE', 'ADEPTUS TITANICUS'])
+  const loaded = vsOnlyCatalogue(
+    vsOnlyLoaded({
+      ...titan,
+      definitions: {
+        ...titan.definitions,
+        faction: {
+          [spaceMarines.faction]: record('Adeptus Astartes', { allies: [{ units: [reaver.unit] }] }),
+          'titan-legions': record('Adeptus Titanicus'),
+        },
+      },
+    }),
+  )
+  const marines = editionCatalogueId(VS_ONLY_RULES_VERSION, spaceMarines.catalogueId)
+  const served = {
+    ...loaded,
+    factions: loaded.factions.map((book) => (book.id === spaceMarines.catalogueId ? { ...book, id: marines } : book)),
+  }
+  const page = (id: string, catalogueId: string, faction: string, slug: string) => ({
+    id,
+    slug,
+    catalogueId,
+    faction,
+    referenceRoute: { catalogueId: faction, slug },
+    keywords: [],
+    attachments: [],
+    leaders: [],
+    supporters: [],
+  })
+  const corpus = spaceMarinesCorpus(
+    page(intercessorSquad.entryId, marines, 'marines', 'intercessor-squad'),
+    page(reaver.own, titans, 'titans', 'reaver-titan'),
+  )
+  const cited = referenceUnits(corpus, served, marines, { nonMatchedPlay: true }, new Set([marines, titans]))
+  expect(cited?.units.find((unit) => unit.name === 'Reaver Titan')?.referenceId).toBe('datasheet:titans:reaver-titan')
 })
 
 it('rejects a detachment outside the requested faction', () => {

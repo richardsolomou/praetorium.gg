@@ -18,7 +18,6 @@ import type { BattleSetup } from './useBattleSetup'
 const points = (value: number) => value.toLocaleString('en')
 const nextFor = (setup: BattleSetup, id: string) => setup.next?.id === id
 
-/** One army on its side's card: the ways to bring it while it is missing, then the list and what the table sets on it. */
 export function ArmySetup({ setup, side, army }: { setup: BattleSetup; side: Side; army: Army }) {
   if (!setup.settingUp && !setup.byHand) return null
   const next = nextFor(setup, `army-${army.playerId}`)
@@ -69,10 +68,6 @@ export function ArmySetup({ setup, side, army }: { setup: BattleSetup; side: Sid
   return <ArmyLine setup={setup} side={side} army={army} />
 }
 
-/**
- * An army that is in, as one line to press: its list, what it costs, and what the table set on it. Everything that can still
- * change about it is behind that press.
- */
 function ArmyLine({ setup, side, army }: { setup: BattleSetup; side: Side; army: Army }) {
   const body = (
     <>
@@ -99,7 +94,6 @@ function ArmyLine({ setup, side, army }: { setup: BattleSetup; side: Side; army:
   )
 }
 
-/** What an army costs against its own limit, and how many units it fields. */
 function armyCost({ view }: BattleSetup, side: Side, army: Army) {
   const built = army.roster!.built
   if (!built) return 'Imported army'
@@ -111,7 +105,6 @@ function armyCost({ view }: BattleSetup, side: Side, army: Army) {
   return `${points(army.points ?? 0)}${limit === null ? '' : ` of ${points(limit)}`} pts · ${countLabel(army.unitCount, 'unit')}${view.sealedEventToken ? ' · sealed' : ''}`
 }
 
-/** What the table set on an army, in one line. */
 export function armySummary({ settingUp }: BattleSetup, army: Army) {
   const units = attachedUnitList(army.units)
   const held = units.filter((unit) => unit.host.formation !== 'battlefield').length
@@ -123,19 +116,20 @@ export function armySummary({ settingUp }: BattleSetup, army: Army) {
     .join(' · ')
 }
 
-/** Whose Warlord leads a side whose allies brought one each. */
-export function WarlordToggle({
-  side,
-  army,
-  busy,
-  send,
-}: {
+type WarlordTogglesProps = {
   side: Side
-  army: Army
   /** While another press is worked out, when one more would be ignored. */
   busy: boolean
   send: (command: Command) => void
-}) {
+}
+
+export function WarlordToggles({ side, busy, send }: WarlordTogglesProps) {
+  return side.armies
+    .filter((army) => side.warlordChoices.includes(army.playerId))
+    .map((army) => <WarlordToggle key={army.playerId} side={side} army={army} busy={busy} send={send} />)
+}
+
+function WarlordToggle({ side, army, busy, send }: WarlordTogglesProps & { army: Army }) {
   const unit = army.units.find((candidate) => candidate.warlord)?.name ?? 'Warlord'
   const leads = side.warlord === army.playerId
   return (
@@ -155,7 +149,6 @@ export function WarlordToggle({
   )
 }
 
-/** Everything about an army that is in: its list, what the table sets on it, and the ways to replace it or take it away. */
 export function ArmyDetails({
   setup,
   side,
@@ -213,7 +206,6 @@ export function ArmyDetails({
   )
 }
 
-/** What a side's armies spend together, and what stops them. */
 export function SideFooter({ setup, side }: { setup: BattleSetup; side: number }) {
   const { view, table } = setup
   if (!setup.settingUp && !setup.byHand) return null
@@ -233,7 +225,6 @@ export function SideFooter({ setup, side }: { setup: BattleSetup; side: number }
   )
 }
 
-/** Who sits across the table and how they joined, with the way to change it for whoever opened the battle. */
 export function SeatLine({ setup, side, army }: { setup: BattleSetup; side: Side; army: Army }) {
   if (army.isViewer || setup.readOnly) return null
   const changes = setup.settingUp && !side.isViewer && Boolean(setup.inviteInstead(side.index) || setup.mayRemovePlayer(army.playerId))
@@ -275,7 +266,6 @@ export function SidePlaces({ setup, side }: { setup: BattleSetup; side: number }
   ) : null
 }
 
-/** The way a player leaves the table, or a place closes, beside the name it takes away. */
 export function LeaveSeat({ setup, side, army, last }: { setup: BattleSetup; side: Side; army: Army; last: boolean }) {
   const removePlace = last && !setup.open[side.index] ? setup.removePlace(side.index) : undefined
   if (removePlace) return <RemovePlace label={`Remove ${army.playerName}’s place`} onClick={removePlace} busy={setup.busy} />
@@ -295,7 +285,6 @@ function RemovePlace({ label, onClick, busy }: { label: string; onClick: () => v
   )
 }
 
-/** A place nobody has joined, on its side's card, with every way to fill it. */
 export function OpenPlaces({
   setup,
   side,
@@ -369,7 +358,6 @@ export function OpenPlaces({
   )
 }
 
-/** The side nobody sits on yet, as a card of its own beside the battle. */
 export function EmptySide({ setup, side, className }: { setup: BattleSetup; side: number; className?: string }) {
   return (
     <section

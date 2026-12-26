@@ -1,14 +1,12 @@
-// Public ECR and Docker Hub refuse anonymous pulls once GitHub's shared runner addresses use up their quota, so CI pulls
-// pinned images from GHCR copies, which the workflow token reads and writes. Each digest is copied once, unchanged, and
-// files keep the source references, so Dependabot still bumps them.
+// Copies pinned images to GHCR, since Public ECR and Docker Hub refuse anonymous pulls from GitHub's shared runners; files keep
+// the source references, so Dependabot still bumps them. It runs before installs, on Node's own type stripping.
 //
-//   node scripts/mirrorImages.ts services                  sets the `images` output: the local stack's images, as copies
-//   node scripts/mirrorImages.ts names                     prints those copies' names without checking that they exist
-//   node scripts/mirrorImages.ts dockerfile <from> <to>    writes <from> to <to> with each pinned base image as its copy
+// node scripts/mirrorImages.ts services                  sets the `images` output to the local stack's images, as copies
+// node scripts/mirrorImages.ts names                     prints those copies' names without checking that they exist
+// node scripts/mirrorImages.ts dockerfile <from> <to>    writes <from> to <to> with each pinned base image as its copy
 //
-// IMAGE_MIRROR names the GHCR prefix, and Docker must be signed in to it. A service image the mirror can't serve fails the
-// command, since workflow services can't sign in to GHCR for one image and not another; a base image the mirror can't serve
-// keeps its source reference, so the build pulls as it did before. Runs with Node's own type stripping, before installs.
+// IMAGE_MIRROR names the GHCR prefix, and Docker must be signed in to it. A missing service image fails the command, since
+// workflow services can't sign in for one image and not another; a missing base image keeps its source reference.
 import { execFile } from 'node:child_process'
 import { appendFile, readFile, writeFile } from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -26,7 +24,7 @@ const present = (reference: string) =>
     () => false,
   )
 
-/** The reference to pull for `source`: its GHCR copy, copied now if missing, or with `fallBack`, `source` if that fails. */
+/** With `fallBack`, `source` itself if it can't be copied. */
 async function served(source: string, fallBack: boolean) {
   const copy = mirroredImage(source, mirror!)
   if (await present(copy)) return copy

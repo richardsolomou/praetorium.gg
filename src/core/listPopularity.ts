@@ -1,6 +1,6 @@
 import { groupBy } from './collections'
 
-/** How many of the lists take each thing, most first and then by name: a list counts once, however many copies it takes. */
+/** Most first and then by name; a list counts once, however many copies it takes. */
 export function takenBy<List, Taken extends { id: string; name: string }>(
   lists: readonly List[],
   takenIn: (list: List) => readonly Taken[],

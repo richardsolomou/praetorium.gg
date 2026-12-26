@@ -5,7 +5,6 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/compon
 import { datasheetMatchup } from '../../../contracts/simulatorState'
 import { DropdownMenuItem } from '../../components/Menu'
 
-/** Opens the simulator with this datasheet on the side the reader picks, the other side left to choose. */
 export function SimulateDatasheet({ catalogueId, entryId }: { catalogueId: string; entryId: string }) {
   return (
     <DropdownMenu>

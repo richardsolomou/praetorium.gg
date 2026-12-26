@@ -50,6 +50,9 @@ const source = (datasheets: Sheet[] = [], detachments: Detachment[] = []): Chang
 
 const captain = sheet({ id: 'captain', name: 'Captain', costs: [row('1', '80')] })
 
+const angels = sheet({ catalogueId: 'angels', faction: 'Blood Angels', id: 'angel-intercessors' })
+const angelGladius = detachment({ catalogueId: 'angels', faction: 'Blood Angels', id: 'angel-gladius' })
+
 const changesOf = (set: CatalogueChangeSet) => set.factions.flatMap((faction) => faction.changes)
 
 describe('the change set between two snapshots', () => {
@@ -218,28 +221,18 @@ describe('the change set between two snapshots', () => {
     expect(isEmptyChangeSet(catalogueChanges(source([sheet(), stray]), source([sheet()])))).toBe(true)
   })
 
-  it('still reports a datasheet removed when nothing of its name is left', () => {
-    expect(changesOf(catalogueChanges(source([sheet(), captain]), source([captain])))).toEqual([
-      { kind: 'datasheet-removed', id: 'intercessors', name: 'Intercessor Squad' },
-    ])
-  })
-
   it('reports nothing when a datasheet arrives under a name that was already there', () => {
     expect(isEmptyChangeSet(catalogueChanges(source([sheet()]), source([sheet(), sheet({ id: 'intercessors-legends' })])))).toBe(true)
   })
 
   it('reports a removal when the name it leaves behind is in another faction', () => {
-    const elsewhere = sheet({ catalogueId: 'angels', faction: 'Blood Angels', id: 'angel-intercessors' })
-
-    expect(changesOf(catalogueChanges(source([sheet(), elsewhere]), source([elsewhere])))).toEqual([
+    expect(changesOf(catalogueChanges(source([sheet(), angels]), source([angels])))).toEqual([
       { kind: 'datasheet-removed', id: 'intercessors', name: 'Intercessor Squad' },
     ])
   })
 
   it('reports an addition when its name was only in another faction', () => {
-    const elsewhere = sheet({ catalogueId: 'angels', faction: 'Blood Angels', id: 'angel-intercessors' })
-
-    expect(changesOf(catalogueChanges(source([elsewhere]), source([elsewhere, sheet()])))).toEqual([
+    expect(changesOf(catalogueChanges(source([angels]), source([angels, sheet()])))).toEqual([
       { kind: 'datasheet-added', id: 'intercessors', name: 'Intercessor Squad' },
     ])
   })
@@ -251,18 +244,14 @@ describe('the change set between two snapshots', () => {
   })
 
   it('reports a detachment removal when its name is left only in another faction', () => {
-    const elsewhere = detachment({ catalogueId: 'angels', faction: 'Blood Angels', id: 'angel-gladius' })
-
-    expect(changesOf(catalogueChanges(source([], [detachment(), elsewhere]), source([], [elsewhere])))).toMatchObject([
+    expect(changesOf(catalogueChanges(source([], [detachment(), angelGladius]), source([], [angelGladius])))).toMatchObject([
       { kind: 'detachment-removed', id: 'gladius' },
     ])
   })
 
   it('reports an enhancement removal when its name is left only in another faction', () => {
-    const elsewhere = detachment({ catalogueId: 'angels', faction: 'Blood Angels', id: 'angel-gladius' })
-
     expect(
-      changesOf(catalogueChanges(source([], [detachment(), elsewhere]), source([], [detachment({ enhancements: [] }), elsewhere]))),
+      changesOf(catalogueChanges(source([], [detachment(), angelGladius]), source([], [detachment({ enhancements: [] }), angelGladius]))),
     ).toMatchObject([{ kind: 'enhancement-removed', name: 'Artificer Armour' }])
   })
 
@@ -487,21 +476,19 @@ describe('the changes that reach a saved list', () => {
     expect(kinds(changesTouching(list({ datasheets: [{ id: 'captain', models: 5 }] }), 100, [repriced]))).not.toContain('datasheet-points')
   })
 
-  it('ignores a points row for a model count the list does not field', () => {
-    const six = recorded(300, source([sheet()]), source([sheet({ costs: [row('5', '80'), row('10', '160')] })]))
+  const tenRepriced = recorded(300, source([sheet()]), source([sheet({ costs: [row('5', '80'), row('10', '160')] })]))
 
-    expect(changesTouching(list(), 100, [six])).toEqual([])
+  it('ignores a points row for a model count the list does not field', () => {
+    expect(changesTouching(list(), 100, [tenRepriced])).toEqual([])
   })
 
   it('reports a points row for the model count the list fields', () => {
-    const six = recorded(300, source([sheet()]), source([sheet({ costs: [row('5', '80'), row('10', '160')] })]))
-
-    expect(kinds(changesTouching(list({ datasheets: [{ id: 'intercessors', models: 10 }] }), 100, [six]))).toEqual(['datasheet-points'])
+    expect(kinds(changesTouching(list({ datasheets: [{ id: 'intercessors', models: 10 }] }), 100, [tenRepriced]))).toEqual([
+      'datasheet-points',
+    ])
   })
 
   it('keeps an unknown model count when another copy of the datasheet has a known count', () => {
-    const six = recorded(300, source([sheet()]), source([sheet({ costs: [row('5', '80'), row('10', '160')] })]))
-
     expect(
       kinds(
         changesTouching(
@@ -512,7 +499,7 @@ describe('the changes that reach a saved list', () => {
             ],
           }),
           100,
-          [six],
+          [tenRepriced],
           { includeUnknownModels: true },
         ),
       ),

@@ -12,14 +12,13 @@ import {
   screenChanges,
 } from '../core/battleParts'
 
-/** The device's copy of a battle beside its log. */
 type DeviceCopy = Omit<BattleWorkspace, 'log'>
 
-/** What a page that sent `since` is answered: the parts it lacks, or the screen in full with the marks to send next time. */
+/** A page that sent `since` gets the parts it lacks, or the screen in full with the marks to send next time. */
 type AnswerSince<Screen> =
   | { changes: BattleChanges<DeviceCopy>; screen?: undefined; marks?: undefined; workspace?: undefined }
   | { changes?: undefined; screen: Screen; marks: BattleMarks; workspace?: BattleWorkspace }
-/** The same, or today's answer for a page that sent no `since`: the screen, and its workspace where it asked. */
+/** A page that sent no `since` gets the whole screen, and its workspace where it asked. */
 export type ScreenAnswer<Screen> =
   | AnswerSince<Screen>
   | { changes?: undefined; screen: Screen; marks?: undefined; workspace?: BattleWorkspace }
@@ -27,9 +26,8 @@ export type ScreenAnswer<Screen> =
 const digest = (hash: Hash) => hash.digest('base64url').slice(0, 22)
 
 /**
- * What a reader's log (`visibleBattleLog`) adds to the one a page holds, and the mark of where it now ends. The entries
- * follow the page's last one only while the log up to there is still, entry for entry, what this reader would be sent; an
- * army rewritten in place or a removed command changes that, and then the whole log comes, as for a page that holds none.
+ * Only the new entries follow while the log up to the page's last one is still, entry for entry, what this reader would
+ * be sent; an army rewritten in place or a removed command sends the whole log.
  */
 export function logChanges(log: readonly LoggedCommand[], since: true | LogMark): { mark: LogMark; changes: LogChanges } {
   const hash = createHash('sha256')
@@ -43,10 +41,6 @@ export function logChanges(log: readonly LoggedCommand[], since: true | LogMark)
   return { mark, changes: { ...mark, from, entries: log.filter((entry) => entry.seq > from), count: log.length } }
 }
 
-/**
- * `screen`, the finished answer for its reader, as a page holding what `since` marks is sent it, with the log where the
- * page asked for one and `workspace`, the reader's own copy of the history, has it.
- */
 export function answerSince<Screen extends PartedScreen>(
   since: BattleSince,
   screen: Screen,

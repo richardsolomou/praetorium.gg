@@ -39,13 +39,17 @@ const saved = (entryIds: string[], limit = 1_000) => ({
 const judged = (roster: ReturnType<typeof saved>) =>
   rosterVerdict(roster, calculateRosterPrice(savedRosterPriceInput(roster), loaded, rulesWithout))
 
-const repricedSquad = {
-  recordedAt: 200,
-  changes: catalogueChanges(
-    { datasheets: [{ catalogueId: 'cat', faction: 'Test', id: 'squad', name: 'Squad', points: 70, costs: [] }], detachments: [] },
-    { datasheets: [{ catalogueId: 'cat', faction: 'Test', id: 'squad', name: 'Squad', points: 80, costs: [] }], detachments: [] },
-  ),
+type PricedSheet = Parameters<typeof catalogueChanges>[0]['datasheets'][number]
+/** An update that changed only the Squad, from one price to another. */
+const squadUpdate = (recordedAt: number, from: Partial<PricedSheet>, to: Partial<PricedSheet>) => {
+  const priced = (price: Partial<PricedSheet>) => ({
+    datasheets: [{ catalogueId: 'cat', faction: 'Test', id: 'squad', name: 'Squad', points: null, costs: [], ...price }],
+    detachments: [],
+  })
+  return { recordedAt, changes: catalogueChanges(priced(from), priced(to)) }
 }
+const squadPriced = (recordedAt: number, from: number, to: number) => squadUpdate(recordedAt, { points: from }, { points: to })
+const repricedSquad = squadPriced(200, 70, 80)
 
 describe('the verdict on a saved list', () => {
   it.each([
@@ -126,13 +130,6 @@ describe('the verdict on a saved list', () => {
 })
 
 describe('the library row for a saved list', () => {
-  const squadPriced = (recordedAt: number, from: number, to: number) => ({
-    recordedAt,
-    changes: catalogueChanges(
-      { datasheets: [{ catalogueId: 'cat', faction: 'Test', id: 'squad', name: 'Squad', points: from, costs: [] }], detachments: [] },
-      { datasheets: [{ catalogueId: 'cat', faction: 'Test', id: 'squad', name: 'Squad', points: to, costs: [] }], detachments: [] },
-    ),
-  })
   const row = (sets: Parameters<typeof rosterStatus>[2]) => {
     const roster = { ...saved(['squad']), id: 'list' }
     return rosterStatus(roster, judged(roster), sets)
@@ -165,43 +162,13 @@ describe('changes that do not need roster pricing', () => {
 
   it('prices a list before claiming a changed row for a different model count', () => {
     const roster = saved(['squad'])
-    const update = {
-      recordedAt: 200,
-      changes: catalogueChanges(
-        {
-          datasheets: [
-            {
-              catalogueId: 'cat',
-              faction: 'Test',
-              id: 'squad',
-              name: 'Squad',
-              points: null,
-              costs: [
-                { models: '1', cost: '40', keyword: null, faction: null, detachment: null },
-                { models: '6', cost: '175', keyword: null, faction: null, detachment: null },
-              ],
-            },
-          ],
-          detachments: [],
-        },
-        {
-          datasheets: [
-            {
-              catalogueId: 'cat',
-              faction: 'Test',
-              id: 'squad',
-              name: 'Squad',
-              points: null,
-              costs: [
-                { models: '1', cost: '40', keyword: null, faction: null, detachment: null },
-                { models: '6', cost: '190', keyword: null, faction: null, detachment: null },
-              ],
-            },
-          ],
-          detachments: [],
-        },
-      ),
-    }
+    const sizes = (six: string) => ({
+      costs: [
+        { models: '1', cost: '40', keyword: null, faction: null, detachment: null },
+        { models: '6', cost: six, keyword: null, faction: null, detachment: null },
+      ],
+    })
+    const update = squadUpdate(200, sizes('175'), sizes('190'))
 
     expect({
       fallback: rosterChangeWithoutPricing(roster, [update]),
@@ -259,16 +226,7 @@ describe('changes that do not need roster pricing', () => {
   })
 
   it('does not report a change that was undone', () => {
-    const unchanged = {
-      ...repricedSquad,
-      recordedAt: 300,
-      changes: catalogueChanges(
-        { datasheets: [{ catalogueId: 'cat', faction: 'Test', id: 'squad', name: 'Squad', points: 80, costs: [] }], detachments: [] },
-        { datasheets: [{ catalogueId: 'cat', faction: 'Test', id: 'squad', name: 'Squad', points: 70, costs: [] }], detachments: [] },
-      ),
-    }
-
-    expect(rosterChangeWithoutPricing(saved(['squad']), [repricedSquad, unchanged])).toBe('unchanged')
+    expect(rosterChangeWithoutPricing(saved(['squad']), [repricedSquad, squadPriced(300, 80, 70)])).toBe('unchanged')
   })
 
   it('leaves an enhancement-only change for the priced fallback', () => {
@@ -290,16 +248,11 @@ describe('changes that do not need roster pricing', () => {
     })
   })
 
-  it('skips an option change in another detachment', () => {
-    expect(rosterChangeWithoutPricing({ ...saved(['lord']), detachmentIds: ['detachment'] }, [optionChange('cat', 'other')])).toBe(
-      'unchanged',
-    )
-  })
-
-  it('skips an option change in another faction', () => {
-    expect(rosterChangeWithoutPricing({ ...saved(['lord']), detachmentIds: ['detachment'] }, [optionChange('ally', 'detachment')])).toBe(
-      'unchanged',
-    )
+  it.each([
+    ['detachment', optionChange('cat', 'other')],
+    ['faction', optionChange('ally', 'detachment')],
+  ])('skips an option change in another %s', (_other, update) => {
+    expect(rosterChangeWithoutPricing({ ...saved(['lord']), detachmentIds: ['detachment'] }, [update])).toBe('unchanged')
   })
 
   it('ignores updates from before the roster was saved', () => {

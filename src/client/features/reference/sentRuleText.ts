@@ -9,9 +9,8 @@ import { sentRulesKey } from '../../queries/queryKeys'
 const TEXT_BUDGET_MS = 500
 
 /**
- * Sends the summaries a page shows with the page, so its text is in the first frame. Only a page the server draws sends
- * any: a move within the app, and a page left without them, reads them as it opens. The page still reads the answer they
- * are part of (`useVsDataSummaries`, `useRuleEntrySummaries`), so nothing on it is older than it would have been.
+ * Only a page the server draws sends any, and it still reads the answer they are part of, so nothing on it is older than it
+ * would have been.
  */
 async function send(queryClient: QueryClient, edition: string | null, read: Promise<Record<string, RuleSummary>>) {
   const late = new Promise<null>((resolve) => setTimeout(resolve, TEXT_BUDGET_MS, null))
@@ -24,7 +23,6 @@ async function send(queryClient: QueryClient, edition: string | null, read: Prom
 const found = (ids: readonly (string | undefined)[], summaryOf: (id: string) => RuleSummary | undefined) =>
   Object.fromEntries(ids.flatMap((id) => (id && summaryOf(id) ? [[id, summaryOf(id)!] as const] : [])))
 
-/** The summaries of these VS Data abilities, as a page in the rules version of `catalogueId` shows them. */
 export async function sendAbilityText(queryClient: QueryClient, catalogueId: string, ids: readonly (string | undefined)[]) {
   if (!import.meta.env.SSR) return
   const edition = catalogueEditionId(catalogueId)
@@ -37,7 +35,6 @@ export async function sendAbilityText(queryClient: QueryClient, catalogueId: str
   await send(queryClient, edition, read())
 }
 
-/** The rules of one section of a rules document, and the clarifications of each. */
 export const sectionRuleIds = (section: Pick<RuleSection, 'entries'>) =>
   section.entries.flatMap((entry) => [entry.id, ...entry.clarifications.map((clarification) => clarification.id)])
 

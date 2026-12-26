@@ -1,11 +1,6 @@
 /**
- * Carries the data-update history into the snapshot about to be packed.
- *
- *   pnpm catalogue:history
- *
- * Run by the publisher after the sources are synced into `catalogue-data` and before
- * `pnpm catalogue:snapshot pack`. Normal updates carry forward unreadable history; an
- * explicit `--repair-last` fails if it cannot verify both snapshots it compares.
+ * Runs after the sources are synced and before `pnpm catalogue:snapshot pack`; an unreadable history is carried forward unless
+ * `--repair-last` asks to verify it.
  */
 
 import { fork } from 'node:child_process'
@@ -35,7 +30,6 @@ const base = catalogueBaseUrl()
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-history-'))
 const repairLast = process.argv.includes('--repair-last')
 
-/** Compiles a catalogue directory in its own process, so the published and the new catalogue compile at once. */
 function compileApart(task: WorkerTask) {
   const worker = fork(path.join(import.meta.dirname, 'catalogueHistoryWorker.ts'), [], {
     execArgv: ['--import', 'tsx', '--max-old-space-size=8192'],

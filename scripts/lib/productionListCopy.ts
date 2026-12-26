@@ -1,13 +1,11 @@
 import { createReadStream, createWriteStream } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { pipeline } from 'node:stream/promises'
-import { createGzip } from 'node:zlib'
+import { createGunzip, createGzip } from 'node:zlib'
 
 /**
- * The product tables that hold players' lists and units, by the names the copy's readers know them: saved rosters, battle
- * commands (lists fielded into a battle), sealed entries and saved unit loadouts, plus each sealed event's ID and reveal
- * time alone, so a reader can tell an entry still sealed from one whose event was revealed, and each battle freeze cache
- * row's status and size alone. A table with no rows still writes its product, so a reader can tell it from an older copy.
+ * The product names the copy's readers know. Sealed events are kept for their reveal time, and a table with no rows still writes
+ * its product, which tells it from an older copy.
  */
 const KEPT = {
   rosters: 'rosters',
@@ -15,16 +13,12 @@ const KEPT = {
   sealed_event_entries: 'sealedEventEntries',
   unit_loadouts: 'unitLoadouts',
   sealed_events: 'sealedEvents',
-  battle_combat_freezes: 'battleCombatFreezes',
-  // Who sits on which side of each battle, which its log doesn't say: only in a copy read over SSH (`seatedTables`).
+  // Its log doesn't say who sits where, and only a copy read over SSH holds it (`seatedTables`).
   battle_users: 'battleSeats',
 }
 type KeptTable = keyof typeof KEPT
-/** The columns kept of a table the copy reads only in part; every other table is kept whole. */
 const COLUMNS: Partial<Record<KeptTable, string>> = {
   sealed_events: 'id, revealed_at',
-  // A freeze's status and size, not the freeze, which only `backfillCombatFreezes.ts` reads, and only these.
-  battle_combat_freezes: 'key, battle_id, roster_seq, status, coalesce(octet_length(body), 0) AS body_bytes',
   // Never a guest's name.
   battle_users: 'battle_id, user_id, side, joined_at, claimed_seat',
 }
@@ -32,14 +26,13 @@ const PAGE = 1_000
 
 /** The tables a copy of a restored backup reads, so CI restores these alone: never the seats, which hold guests' names. */
 export const keptTables = (): KeptTable[] => (Object.keys(KEPT) as KeptTable[]).filter((table) => table !== 'battle_users')
-/** The tables a copy read over SSH reads: the seats too, for `scripts/savedBattlefields.ts`. */
 export const seatedTables = (): KeptTable[] => [...keptTables(), 'battle_users']
 
 const camel = (name: string) => name.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase())
 
 /**
- * The tables read in one read-only snapshot, for `psql -qAt -v ON_ERROR_STOP=1`: one JSON value per output line, the
- * snapshot's time first, then each table's name followed by its rows.
+ * For `psql -qAt -v ON_ERROR_STOP=1`: one JSON value per line, the snapshot's time first, then each table's name followed by its
+ * rows.
  */
 export const listCopyQuery = (tables: readonly KeptTable[] = keptTables()) =>
   [
@@ -52,10 +45,7 @@ export const listCopyQuery = (tables: readonly KeptTable[] = keptTables()) =>
     'COMMIT;',
   ].join('\n')
 
-/**
- * Writes the copy from `listCopyQuery`'s output for the same tables, gzipped: each line is `{ product, rows }` with the
- * rows' fields in camel case, and the last is `{ end, capturedAt }`, when the snapshot was taken.
- */
+/** Each line is `{ product, rows }` with fields in camel case, and the last is `{ end, capturedAt }`. */
 export async function writeListCopy(rows: string, file: string, tables: readonly KeptTable[] = keptTables()) {
   async function* records() {
     let table: KeptTable | undefined
@@ -89,4 +79,12 @@ export async function writeListCopy(rows: string, file: string, tables: readonly
     yield `${JSON.stringify({ end: capturedAt, capturedAt })}\n`
   }
   await pipeline(records, createGzip(), createWriteStream(file, { mode: 0o600 }))
+}
+
+export async function* listCopyRecords(file: string) {
+  for await (const line of createInterface({ input: createReadStream(file).pipe(createGunzip()), crlfDelay: Infinity })) {
+    if (!line) continue
+    const { product, rows = [] } = JSON.parse(line) as { product?: string; rows?: Record<string, unknown>[] }
+    yield { product, rows }
+  }
 }

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { freshDatabase } from '../db/testDatabase'
 import { ProductOperator } from './productOperator'
+import { rosterSave } from './rosterSave.fixtures'
 
 describe.skipIf(!process.env.DATABASE_URL)('roster loans', () => {
   let fresh: Awaited<ReturnType<typeof freshDatabase>>
@@ -16,24 +17,7 @@ describe.skipIf(!process.env.DATABASE_URL)('roster loans', () => {
     const borrower = randomUUID()
     const rosterId = randomUUID()
     const now = Date.now()
-    await operator.saveRoster({
-      id: rosterId,
-      userId: owner,
-      name: 'Lent roster',
-      catalogueId: 'catalogue-proof',
-      detachmentId: null,
-      disposition: null,
-      limit: 1_000,
-      picks: '[]',
-      prep: null,
-      tags: '[]',
-      waivedRules: '[]',
-      optionalRules: '[]',
-      borrowedDetachmentId: null,
-      visibility: 'private',
-      source: 'editable',
-      now,
-    })
+    await operator.saveRoster(rosterSave({ id: rosterId, userId: owner, now }))
     const befriend = async () => {
       await operator.requestFriend(owner, borrower, now)
       await operator.acceptFriend(owner, borrower, now + 1)

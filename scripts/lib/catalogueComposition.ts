@@ -16,10 +16,8 @@ import {
 } from '../../src/server/catalogueSnapshot'
 
 /**
- * Composes the materialized sources in `directory` into a snapshot root: the base rules version reads them as pinned,
- * and every other rules version is kept whole from the published snapshot it pins. Overlays and per-version source
- * replacements only ever applied to the BSData catalogue tree (`definitions`), a retired source, so a composition that
- * still names one is refused rather than building without it.
+ * Overlays and per-version source replacements only ever applied to the retired BSData tree (`definitions`), so a composition
+ * naming one is refused.
  */
 export async function composeCatalogue(
   directory: string,
@@ -57,7 +55,6 @@ export async function composeCatalogue(
       fs.cpSync(retained, target, { recursive: true })
     } else await fetchSnapshot(target, catalogueBaseUrl(), snapshot, report)
   }
-  // The frozen ID maps sit beside the patches, in the `catalogue/` checkout whose configuration this composes.
   const configuration = path.join(patches, '..')
   const prices = composition.editions.map((entry) => [entry.edition.id, pricesRevisionOf(directory, entry, configuration)])
   fs.writeFileSync(path.join(directory, PRICES_FILE), `${JSON.stringify(Object.fromEntries(prices), null, 2)}\n`)

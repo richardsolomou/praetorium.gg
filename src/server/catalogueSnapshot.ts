@@ -169,7 +169,6 @@ function sourceDirectoryComplete(directory: string, name: SnapshotSourceName) {
 
 function includedSources(directory: string, disabled: ReadonlySet<SnapshotSourceName>) {
   const revisions = readRevisions(directory)
-  // `summaries` is optional, so a catalogue configured without it packs without it.
   const included = SNAPSHOT_SOURCE_NAMES.filter((name) => !disabled.has(name) && catalogueSources[name])
   for (const name of included) {
     if (!revisions[name]) throw new Error(`catalogue snapshot has no ${name} revision`)
@@ -184,8 +183,8 @@ export function distributableCatalogueFile(name: string): boolean {
   if (editionFile) return editionFile === 'revision.json' || distributableCatalogueFile(editionFile)
   if (name === 'revision.json' || name === 'provenance.json' || name === '.snapshot.json' || name === '.snapshot-manifest.json')
     return false
-  // Retired sources, which a materialized directory or a rules version kept whole from an older snapshot may still
-  // hold: no snapshot built now carries them, so a stale BSData tree never rides into a package.
+  // A directory or rules version kept whole from an older snapshot may still hold retired sources, which must never
+  // ride into a package.
   return !RETIRED_SOURCE_NAMES.some((source) => name.startsWith(`${source}/`))
 }
 
@@ -215,14 +214,13 @@ function provenance(
   }
 }
 
-/** The sources a package leaves out: those `CATALOGUE_DISABLED_SOURCES` disables and those `revocations.json` revokes. */
 export function excludedCatalogueSources(): ReadonlySet<SnapshotSourceName> {
   return new Set([...disabledCatalogueSources(), ...catalogueRevocations.sources])
 }
 
 /**
- * Whether the directory still holds the retired BSData catalogue tree, as one materialized before the catalogue was
- * built from VS Data alone does. A reference catalogue compiled there would read the tree, so none is compiled or packed.
+ * Such a directory still holds the retired BSData tree a reference catalogue compiled there would read, so none is
+ * compiled or packed.
  */
 export function holdsRetiredCatalogueTree(directory: string) {
   return fs.existsSync(path.join(directory, 'definitions'))
@@ -549,9 +547,8 @@ export function verifyInstalledSnapshot(directory: string): SnapshotPointer {
 }
 
 /**
- * The sources an installed snapshot carries, read as history rather than as the data to
- * serve: a revision for a source this code no longer has is passed over, since nothing reads
- * it. An instance never installs this way; `installedSnapshot` refuses such a snapshot.
+ * A revision for a source this code no longer has is passed over; `installedSnapshot` refuses such a snapshot, so an
+ * instance never installs this way.
  */
 export function historicalSnapshotSources(directory: string): SnapshotSourceName[] | null {
   return installedSnapshotDetails(directory, true)?.sources ?? null
@@ -681,7 +678,7 @@ export function catalogueUpdateMode(value = process.env.CATALOGUE_UPDATE_MODE): 
   return mode
 }
 
-/** Downloads a snapshot archive, starting again when the connection drops or stalls mid-body, which `fetchWithRetry` cannot see. */
+/** Starts again when the connection drops or stalls mid-body, which `fetchWithRetry` cannot see. */
 async function saveSnapshotArchive(baseUrl: string, pointer: SnapshotPointer, file: string) {
   await pRetry(
     async () => {

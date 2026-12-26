@@ -15,7 +15,7 @@ const noBooks: (UnitBook & { icon?: ReactNode })[] = []
 
 const unitValue = (catalogueId: string, entryId: string) => JSON.stringify([catalogueId, entryId])
 
-/** Datasheets grouped by army, each marked with its faction. A unit held under several entry IDs has one row (`listedAs`), which any of them selects. */
+/** A unit held under several entry IDs has one row (`listedAs`), which any of them selects. */
 export function UnitPicker({
   index,
   extraBooks = noBooks,
@@ -24,14 +24,13 @@ export function UnitPicker({
   ...props
 }: Omit<ComponentProps<typeof SearchableSelect>, 'groups' | 'virtualized' | 'value' | 'onValueChange'> & {
   index: UnitBook[]
-  /** Listed before the index, each with its own icon. */
   extraBooks?: (UnitBook & { icon?: ReactNode })[]
   selected?: { catalogueId: string; entryId: string }
   onUnitChange: (catalogueId: string, entryId: string) => void
 }) {
   const factions = useQuery(factionIndexQuery())
   const hidden = useHiddenDatasheetSources()
-  // Every datasheet of every army: rebuilt only when the books change, not on each redraw of the page holding the picker.
+  // Every datasheet of every army, so rebuilt only when the books change.
   const groups = useMemo(
     () =>
       [

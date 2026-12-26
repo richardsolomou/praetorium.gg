@@ -51,10 +51,7 @@ export const BattleSetupProvider = SetupContext.Provider
 /** The battle's setup, or null outside a battle page that offers it, as the sample battle's. */
 export const useSetup = () => useContext(SetupContext)
 
-/**
- * Everything the battle page needs to fill a battle in, before the first turn or while it is played: what is in, what is
- * missing, and the writes that change it. Without `send`, as for a reader with no seat, it only reads.
- */
+/** Without `send`, as for a reader with no seat, it only reads. */
 export function useBattleSetup({
   view,
   table,
@@ -152,7 +149,6 @@ export function useBattleSetup({
   // Whoever plays every side holds an ally place they add too, and gives one up by leaving it before closing it.
   const playingAll = Boolean(settings.places) && playsEverySide(view)
   const refresh = () => refreshTable(queryClient, token)
-  // A press on a side's card or in the Format dialog has nowhere of its own to say it failed.
   const said = { onError: (error: Error) => toast.error(errorMessage(error)) }
   const fill = usePlayEverySide(token)
   const share = useShareBattle(token)
@@ -196,8 +192,8 @@ export function useBattleSetup({
     table.length === 2 && standing.sides.every((side) => side.mission ?? table.find(({ index }) => index === side.side)?.mission)
   const owed = items.find((item) => item.kind === 'missions')?.owed
   /*
-   * Every seated device writes the cards the armies settle as soon as they are in. A shared answer pressed in that moment
-   * would race those writes and come back stale, and a battle begun then would start scored by hand, so both wait.
+   * A shared answer pressed while every seated device writes the settled cards would come back stale, and
+   * a battle begun then would start scored by hand, so both wait.
    */
   const dealing =
     settingUp &&
@@ -210,7 +206,6 @@ export function useBattleSetup({
     standing.scoring !== 'dealt'
 
   const armyProblem = armed ? teamArmyProblems(view)[0] : undefined
-  /** What stops one side's armies, said on its own card. */
   const sideProblem = (index: number) => {
     if (!active) return undefined
     if (armyProblem?.side === index)
@@ -219,8 +214,8 @@ export function useBattleSetup({
         : sharedSidePoints(view, index) !== null
           ? `Allies spend more than their ${pointsLabel(sharedSidePoints(view, index)!)}.`
           : `An army spends more than its ${pointsLabel(armyPointsFor(view, index)!)}.`
-    // A faction-only army stays at a table that no longer takes one, until a saved list replaces it. A sealed event's lists
-    // drop their saved IDs, so a sealed list with no units is never one.
+    // A faction-only army stays at a table that no longer takes one, until a saved list replaces it; a
+    // sealed event's lists drop their saved IDs, so a sealed list with no units is never one.
     if (allowsFactionOnly(view) || view.sealedEventToken || !table.find((side) => side.index === index)?.armies.some(unitless))
       return undefined
     return settings.teamBattle ? 'Every army in a team battle needs a list.' : 'Choose a saved list for this battle.'
@@ -252,14 +247,10 @@ export function useBattleSetup({
     sizeNote,
     standing,
     items,
-    /** Ticks a deployment step off on this device, or takes the tick back. */
     tick,
     unitPlaced,
-    /** Before the first turn. */
     settingUp,
-    /** Under way, and scored by hand until its armies and missions are in. */
     byHand,
-    /** Whether anything about setup still shows: in setup, scored by hand for now, or with a part missing in play. */
     active: active || items.length > 0,
     left: leftToSetUp(items),
     /** The first part this reader can fill in now, which the page marks; another player's army is theirs to choose. */
@@ -277,7 +268,6 @@ export function useBattleSetup({
     loadingReferences,
     patrol,
     packProblem,
-    /** Loads the armies' rules again where they failed, which the missions wait on. */
     retryRules: rulesFailed ? () => failedRules.forEach((result) => void result.refetch()) : undefined,
     twists,
     primaryShared,

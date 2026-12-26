@@ -6,7 +6,6 @@ import { necronsOfficial } from '../src/core/rosterText.necrons.fixture'
 import { blackTemplarsNewRecruit } from '../src/core/rosterText.blackTemplars.fixture'
 import { salamandersOfficial } from '../src/core/rosterText.salamanders.fixture'
 import {
-  confirmRosterSetup,
   chooseBattlefield,
   seededRoster,
   retryUntilVisible,
@@ -18,6 +17,7 @@ import {
   openLibraryShare,
   openImport,
   spelledAttribute,
+  pressDisposition,
 } from './account'
 import { carries, joined } from './exportText'
 import { screenshot } from './screenshots'
@@ -289,13 +289,10 @@ Exported with BattleBase, Data Version: v20260812`)
   await chooseBattlefield(page)
 
   await page.goto(roster)
-  const setup = page.getByRole('dialog', { name: 'Edit roster setup' })
   for (const disposition of ['Take and Hold', 'Reconnaissance']) {
-    await chooseRosterAction(page, 'Edit roster setup')
-    await setup.getByRole('button', { name: disposition, exact: true }).click()
-    await waitForRosterSave(page, () => confirmRosterSetup(setup))
+    await waitForRosterSave(page, () => pressDisposition(page, disposition))
     await page.reload()
-    await expect(page.getByText(disposition, { exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: `Force disposition: ${disposition}`, exact: true })).toBeVisible()
     await chooseRosterAction(page, 'Export')
     const exported = page.getByRole('dialog', { name: 'Export roster' })
     await expect(exported.locator('pre')).toContainText(`Force Disposition: ${disposition}\n`)

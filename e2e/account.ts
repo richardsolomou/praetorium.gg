@@ -1,5 +1,5 @@
 import { createHmac } from 'node:crypto'
-import type { BrowserContextOptions, Locator, Page, Request, Response } from '@playwright/test'
+import type { APIRequestContext, Browser, BrowserContextOptions, Locator, Page, Request, Response } from '@playwright/test'
 import { expect } from '@playwright/test'
 import { PHASES } from '../src/core/battle'
 import type { RosterPick } from '../src/core/roster'
@@ -11,6 +11,19 @@ import { screenshot } from './screenshots'
 
 export const desktopContext = { viewport: { width: 1440, height: 900 } } satisfies BrowserContextOptions
 
+/** A page with `page`'s session and no scripts, so it holds only what the server draws. */
+export async function serverDrawnPage(browser: Browser, page: Page, options: BrowserContextOptions = {}) {
+  const context = await browser.newContext({ ...options, javaScriptEnabled: false, storageState: await page.context().storageState() })
+  return context.newPage()
+}
+
+/** Refuses every write until the route is lifted, while reads still answer. */
+export const refuseWrites = (page: Page) =>
+  page.route('**/_serverFn/**', async (route) => {
+    if (route.request().method() === 'POST') await route.abort()
+    else await route.continue()
+  })
+
 function newAccount(name: string) {
   return {
     email: `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${crypto.randomUUID()}@example.test`,
@@ -19,11 +32,8 @@ function newAccount(name: string) {
 }
 
 /**
- * Makes an account through the endpoint the sign-up form posts to, so the page's next load is signed into it.
- *
- * A battle, a roster and a seat all belong to an account, so there is no way to
- * reach any of them otherwise. The email is unique per call because the suite
- * shares one database across specs.
+ * Signs up through the endpoint the form posts to; the email is unique per call because the suite shares one database across
+ * specs.
  */
 export async function signUp(page: Page, name: string) {
   const account = newAccount(name)
@@ -33,7 +43,6 @@ export async function signUp(page: Page, name: string) {
   return account
 }
 
-/** Makes an account through the sign-up form and waits on the signed-in home page, for tests about signing up. */
 export async function signUpThroughForm(page: Page, name: string) {
   const account = newAccount(name)
   await page.goto('/sign-in')
@@ -51,7 +60,6 @@ export async function signUpThroughForm(page: Page, name: string) {
   return account
 }
 
-/** Submits the sign-in form for an existing account. */
 export async function signIn(page: Page, email: string, password: string) {
   await page.goto('/sign-in')
   await page.getByLabel('Email').fill(email)
@@ -59,13 +67,12 @@ export async function signIn(page: Page, email: string, password: string) {
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
 }
 
-/** Signs into the seeded preview player, who is an administrator. */
+/** The seeded preview player is an administrator. */
 export async function signInAsPreview(page: Page) {
   await signIn(page, PREVIEW_EMAIL, PREVIEW_PASSWORD)
   await page.waitForURL('/')
 }
 
-/** Signs up and saves a private copy of the preview Necrons list under a new name. */
 export async function savedArmy(
   page: Page,
   label: string,
@@ -80,13 +87,11 @@ export async function savedArmy(
   return { id, userId, operator }
 }
 
-/** Chooses the visibility new rosters, copies and imports start with, and waits until it leaves the device. */
 export async function chooseRosterDefault(page: Page, name: 'Private' | 'Unlisted' | 'Public') {
   await page.goto('/profile')
   await choosePlayerDefault(page, 'Roster visibility', name)
 }
 
-/** Presses a profile default on the open profile page until it reads as pressed, and waits until the account holds it. */
 export async function choosePlayerDefault(page: Page, setting: 'Roster visibility' | 'Battle size', name: string) {
   const group = page.getByRole('group', { name: setting })
   const choice = new RegExp(`^${name}`)
@@ -105,7 +110,6 @@ export async function choosePlayerDefault(page: Page, setting: 'Roster visibilit
   }).toPass()
 }
 
-/** Saves a small picture as the signed-in player's avatar. */
 export async function uploadAvatar(page: Page) {
   await page.goto('/profile')
   // A file chosen before hydration never reaches the form, which leaves Save profile disabled.
@@ -122,7 +126,7 @@ export async function uploadAvatar(page: Page) {
   await expect(page.getByText('Profile saved.')).toBeVisible()
 }
 
-/** Signs out and waits until the app has, so the page a test opens next is a visitor's. */
+/** Waits until the app has signed out, so the page a test opens next is a visitor's. */
 export async function signOut(page: Page) {
   await pressSignOut(page)
   await expect(page.getByRole('link', { name: 'Sign in', exact: true }).first()).toBeVisible()
@@ -154,22 +158,80 @@ export async function retryUntilVisible(outcome: Locator, action: () => Promise<
   }).toPass({ timeout: 30_000 })
 }
 
-/** A visitor's roster setup, opened from the rosters page as a signed-in player opens theirs. */
-export async function visitorSetup(page: Page) {
-  await page.goto('/rosters')
-  await page.waitForLoadState('networkidle')
-  const setup = page.getByRole('dialog', { name: 'Create roster' })
-  await retryUntilVisible(setup, () => page.getByRole('button', { name: 'New roster', exact: true }).click())
-  return setup
+/** A roster open in the builder, rather than the page a new one starts from. */
+const BUILDER_URL = /\/rosters\/(?!new(?:[?#]|$))[^/?#]+(?:[?#]|$)/
+
+/** Chooses the faction on a new roster's page, which opens the roster, pressing again if hydration swallowed the first press. */
+export async function buildFaction(page: Page, faction: string) {
+  const choice = page.getByRole('button', { name: `Build ${faction}`, exact: true }).first()
+  await expect(async () => {
+    if (!BUILDER_URL.test(page.url())) await choice.click({ timeout: 5_000 })
+    await page.waitForURL(BUILDER_URL, { timeout: 5_000 })
+  }).toPass({ timeout: 30_000 })
+  await expect(page.locator('[data-slot="roster-setup-bar"]').getByRole('combobox', { name: 'Faction' })).toBeVisible()
 }
 
-/** The roster page's share dialog holds these, so choosing one goes through Share… first. */
+type SetupPart = 'Detachments' | 'Force disposition' | 'Battle size'
+
+/** Opens one of the pickers on a roster's bar. */
+export async function openSetupPart(page: Page, part: SetupPart) {
+  const picker = page.getByRole('dialog', { name: part, exact: true })
+  const opener = page.locator('[data-slot="roster-setup-bar"]').getByRole('button', { name: new RegExp(`^${part}: `) })
+  // A retry pressing a picker that opened late would close it again.
+  await retryUntilVisible(picker, async () => {
+    if ((await opener.getAttribute('aria-expanded')) !== 'true') await opener.click()
+  })
+  return picker
+}
+
+/** Presses each detachment in turn, giving back one already taken, and finishes with Done; a costly change then opens its review. */
+export async function pressDetachments(page: Page, ...names: string[]) {
+  const picker = await openSetupPart(page, 'Detachments')
+  for (const name of names) await picker.getByRole('button', { name: `Select ${name}`, exact: true }).click()
+  await picker.getByRole('button', { name: 'Done', exact: true }).click()
+  await expect(picker).toBeHidden()
+}
+
+export async function pressDisposition(page: Page, name: string) {
+  const picker = await openSetupPart(page, 'Force disposition')
+  await picker.getByRole('button', { name, exact: true }).click()
+  await expect(picker).toBeHidden()
+}
+
+/** Presses a battle size, which saves, opens its review, or asks for detachments that fit it. */
+export async function pressBattleSize(page: Page, size: RegExp) {
+  const picker = await openSetupPart(page, 'Battle size')
+  await picker.getByRole('button', { name: size }).click()
+  await expect(picker).toBeHidden()
+}
+
+export const setupReview = (page: Page) => page.getByRole('dialog', { name: 'Review roster changes' })
+
+export async function confirmSetupReview(page: Page) {
+  const review = setupReview(page)
+  await expect(review.getByLabel('Roster change preview')).toBeVisible()
+  await review.getByRole('button', { name: 'Confirm changes', exact: true }).click()
+  await expect(review).toBeHidden()
+}
+
+/** A new roster from its page, with a detachment and maybe one of the dispositions it offers, left open in the builder. */
+export async function startRoster(
+  page: Page,
+  {
+    faction = 'Necrons',
+    detachment = 'Awakened Dynasty',
+    disposition,
+  }: { faction?: string; detachment?: string; disposition?: string } = {},
+) {
+  await page.goto('/rosters/new')
+  await buildFaction(page, faction)
+  await pressDetachments(page, detachment)
+  if (disposition) await pressDisposition(page, disposition)
+}
+
 const SHARED_ROSTER_ACTIONS = new Set(['Exchange code', 'Print'])
 
-/**
- * Chooses an item from a roster's Roster actions menu, reopening the menu until the item shows: a press before
- * hydration opens nothing. Export, exchange code and print are chosen from the share dialog the menu opens.
- */
+/** Export, exchange code and print live in the share dialog, so choosing one goes through Share… first. */
 export async function chooseRosterAction(page: Page, item: string | RegExp) {
   if (typeof item === 'string' && SHARED_ROSTER_ACTIONS.has(item)) {
     const dialog = await openRosterShare(page)
@@ -181,7 +243,6 @@ export async function chooseRosterAction(page: Page, item: string | RegExp) {
   await choice.click()
 }
 
-/** Opens the roster page's share dialog from its Roster actions menu. */
 export async function openRosterShare(page: Page) {
   // The item also names the roster's visibility, after the label.
   await chooseRosterAction(page, /^Share…/)
@@ -190,7 +251,6 @@ export async function openRosterShare(page: Page) {
   return dialog
 }
 
-/** Opens the import dialog from the rosters page once its text box answers. */
 export async function openImport(page: Page) {
   await page.goto('/rosters')
   const dialog = page.getByRole('dialog', { name: 'Import roster', exact: true })
@@ -198,14 +258,12 @@ export async function openImport(page: Page) {
   return dialog
 }
 
-/** Chooses an item from a library row's actions menu, reopening the menu until the item shows. */
 export async function chooseLibraryAction(page: Page, roster: string, item: string | RegExp) {
   const choice = page.getByRole('menuitem', { name: item, exact: true })
   await retryUntilVisible(choice, () => page.getByRole('button', { name: `Actions for ${roster}`, exact: true }).click())
   await choice.click()
 }
 
-/** Adds `names` to a library row's tags through Tags…, each typed and entered, then closes the picker. */
 export async function tagLibraryRoster(page: Page, roster: string, names: readonly string[]) {
   await chooseLibraryAction(page, roster, 'Tags…')
   const search = page.getByLabel('Find or create a tag')
@@ -222,7 +280,6 @@ export async function tagLibraryRoster(page: Page, roster: string, names: readon
   await expect(search).toBeHidden()
 }
 
-/** Opens a library row's share dialog, which holds its visibility, link, export, exchange code and print. */
 export async function openLibraryShare(page: Page, roster: string) {
   await chooseLibraryAction(page, roster, /^Share…/)
   const dialog = page.getByRole('dialog', { name: `Share ${roster}` })
@@ -238,26 +295,23 @@ export async function followLink(link: Locator, url: string | RegExp) {
   }).toPass({ timeout: 10_000 })
 }
 
-/** `text` as pattern source that either catalogue's spelling of it matches, for `spelled`. */
-const spellingSource = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replaceAll(/['’]/g, "['’]")
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const spellingSource = (text: string) => escapeRegExp(text).replaceAll(/['’]/g, "['’]")
 
 /**
- * Matches a catalogue name as either catalogue spells it: anywhere in a name, at its `start`, or only whole with `exact`.
- * VS Data writes `C’tan` and `Bloat-Drone` where the tree wrote `C'tan` and `Bloat-drone`. Keep UI copy, such as a
- * keyword in a match explanation, out of it: players should keep seeing that as they do today.
+ * Matches a catalogue name in either catalogue's spelling (`C'tan` or `C’tan`, `Bloat-drone` or `Bloat-Drone`); keep UI copy out
+ * of it.
  */
 export function spelled(text: string, { exact = false, start = false } = {}) {
   const source = spellingSource(text)
   return new RegExp(exact ? `^${source}$` : start ? `^${source}` : source, 'i')
 }
 
-/** A CSS selector for an element whose `attribute` holds catalogue `value` in either catalogue's spelling. */
 export function spelledAttribute(attribute: string, value: string) {
   const plain = value.replaceAll('’', "'")
   return `:is([${attribute}="${plain}" i], [${attribute}="${plain.replaceAll("'", '’')}" i])`
 }
 
-/** The catalogue unit picker lists every faction's units behind one search; each option names its faction. */
 export async function chooseUnit(page: Page, side: string, faction: string, name: string) {
   const search = page.getByPlaceholder('Search units…')
   await retryUntilVisible(search, () => page.getByRole('combobox', { name: `${side} unit`, exact: true }).click())
@@ -268,18 +322,15 @@ export async function chooseUnit(page: Page, side: string, faction: string, name
 }
 
 export async function befriend(requester: Page, recipient: Page) {
-  const accountMenu = (page: Page) => page.locator('[data-web-app-chrome] button[aria-label^="Account menu for "]')
   await recipient.goto('/friends')
-  const recipientName = (await accountMenu(recipient).getAttribute('aria-label'))?.replace('Account menu for ', '')
+  const recipientName = await accountName(recipient)
   await requester.goto('/friends')
-  const requesterName = (await accountMenu(requester).getAttribute('aria-label'))?.replace('Account menu for ', '')
-  if (!requesterName || !recipientName) throw new Error('Both players must be signed in before becoming friends.')
+  const requesterName = await accountName(requester)
   const sent = requester.locator('section').filter({ hasText: 'Sent requests' }).filter({ hasText: recipientName })
   await retryUntilVisible(sent, async () => {
     await requester.getByPlaceholder('Search by account name').fill('')
     await requester.getByPlaceholder('Search by account name').fill(recipientName)
-    // The row for this player, not whoever the search happens to be showing: results
-    // narrow a request behind the typing, and every player found offers the same button.
+    // The recipient's own row, since results lag the typing and every player found offers the same button.
     await requester.locator(`[data-person="${recipientName}"]`).getByRole('button', { name: 'Add friend' }).click({ timeout: 1_000 })
   })
   await recipient.goto('/friends')
@@ -291,13 +342,12 @@ export async function befriend(requester: Page, recipient: Page) {
   await expect(requester.locator('section').filter({ hasText: 'Friends' }).filter({ hasText: recipientName })).toBeVisible()
 }
 
-/** A roster save, told apart from a price request by the fields only a saved list carries. */
+/** Tells a roster save from a price request by the fields only a saved list carries. */
 export function isRosterSave(request: Request) {
   const body = request.postData()
   return request.method() === 'POST' && Boolean(body?.includes('"visibility"') && body.includes('"picks"'))
 }
 
-/** Every roster save a page sends from now on. */
 export function recordSaves(page: Page) {
   const saves: string[] = []
   page.on('request', (request) => {
@@ -306,11 +356,11 @@ export function recordSaves(page: Page) {
   return saves
 }
 
+const builderSaved = (page: Page) => expect(page.locator('[data-roster-builder]')).toHaveAttribute('data-saving', 'false')
+
 export async function waitForRosterSave(page: Page, action: () => Promise<unknown>, expectedText?: string) {
-  // Autosaves are serialized. Let an earlier render finish before deciding which
-  // response belongs to this action, otherwise a fast setup save can satisfy the
-  // waiter for a later name or unit change.
-  await expect(page.locator('[data-roster-builder]')).toHaveAttribute('data-saving', 'false')
+  // Lets an earlier autosave finish first, or its response would satisfy the waiter for a later change.
+  await builderSaved(page)
   // Whichever tab holds the sync lease sends the save, so listen across the whole context.
   const saved = page
     .context()
@@ -323,16 +373,15 @@ export async function waitForRosterSave(page: Page, action: () => Promise<unknow
     )
   await action()
   await saved
-  await expect(page.locator('[data-roster-builder]')).toHaveAttribute('data-saving', 'false')
+  await builderSaved(page)
 }
 
 /**
- * Names the open roster and waits for a save that carries the name. Hydration can put the saved name back over one
- * typed before it, which then never saves, so the name is typed again until a save carries it.
+ * Hydration can put the saved name back over one typed before it, which then never saves, so the name is typed until a save
+ * carries it.
  */
 export async function renameRoster(page: Page, name: string) {
-  const builder = page.locator('[data-roster-builder]')
-  await expect(builder).toHaveAttribute('data-saving', 'false')
+  await builderSaved(page)
   let saved = false
   const onResponse = (response: Response) => {
     if (response.ok() && isRosterSave(response.request()) && response.request().postData()?.includes(name)) saved = true
@@ -348,10 +397,9 @@ export async function renameRoster(page: Page, name: string) {
   } finally {
     page.context().off('response', onResponse)
   }
-  await expect(builder).toHaveAttribute('data-saving', 'false')
+  await builderSaved(page)
 }
 
-/** Saves an ability alert and waits for the account to accept it, so a battle fielded next carries it. */
 export async function saveAlert(editor: Locator, ability: string) {
   const saved = editor
     .page()
@@ -362,10 +410,9 @@ export async function saveAlert(editor: Locator, ability: string) {
     })
   await editor.getByRole('button', { name: 'Save alert' }).click()
   await saved
-  await expect(editor.page().locator('[data-roster-builder]')).toHaveAttribute('data-saving', 'false')
+  await builderSaved(editor.page())
 }
 
-/** Adds a unit by name from the roster's search and waits for the save to leave the device. */
 export async function addUnit(page: Page, name: string) {
   await page.getByLabel('Add a unit').fill(name)
   await waitForRosterSave(page, () =>
@@ -376,7 +423,6 @@ export async function addUnit(page: Page, name: string) {
   )
 }
 
-/** Picks a faction in an open roster setup, reopening the list if hydration swallowed the first press. */
 export async function chooseFaction(setup: Locator, faction: string) {
   const search = setup.page().getByPlaceholder('Search factions…')
   await retryUntilVisible(search, () => setup.getByRole('combobox', { name: 'Faction' }).click())
@@ -386,7 +432,6 @@ export async function chooseFaction(setup: Locator, faction: string) {
   await expect(search).toBeHidden()
 }
 
-/** Picks a battle size, choosing again when a click lands before the menu takes it. */
 export async function chooseBattleSize(setup: Locator, size: RegExp) {
   const box = setup.getByRole('combobox', { name: 'Battle size' })
   // Each standard size lists before the custom size that keeps its limits.
@@ -401,23 +446,18 @@ export async function chooseBattleSize(setup: Locator, size: RegExp) {
 
 export async function createRoster(
   page: Page,
-  { faction, detachment, name, size, rules }: { faction: string; detachment: RegExp; name?: string; size?: RegExp; rules?: string },
+  { faction, detachment, name, size }: { faction: string; detachment: string; name?: string; size?: RegExp },
 ) {
-  await page.goto('/rosters')
-  const dialog = page.getByRole('dialog', { name: 'Create roster' })
-  await retryUntilVisible(dialog, () => page.getByRole('button', { name: 'New roster', exact: true }).click())
-  await chooseFaction(dialog, faction)
-  if (rules) {
-    await dialog.getByRole('combobox', { name: 'Rules version' }).click()
-    await page.getByRole('option', { name: rules, exact: true }).click()
-  }
+  await page.goto('/rosters/new')
   // A 2v1 ally brings half the battle size, so the size is a choice rather than the default.
-  if (size) await chooseBattleSize(dialog, size)
-  await dialog.getByRole('button', { name: new RegExp(`^Select (?:${detachment.source})$`, detachment.flags) }).click()
-  const dispositions = dialog.getByRole('group', { name: 'Force disposition' }).getByRole('button')
-  if ((await dispositions.count()) > 1) await dispositions.first().click()
-  await dialog.getByRole('button', { name: 'Create roster' }).click()
-  await page.waitForURL(/\/rosters\/[^/]+$/)
+  if (size) await pressBattleSize(page, size)
+  await buildFaction(page, faction)
+  await pressDetachments(page, detachment)
+  if (await page.getByRole('button', { name: /^Force disposition: / }).count()) {
+    const dispositions = await openSetupPart(page, 'Force disposition')
+    await dispositions.locator('button[aria-pressed]').first().click()
+    await expect(dispositions).toBeHidden()
+  }
   const rosterName = name ?? `${faction} roster`
   await renameRoster(page, rosterName)
   await page.reload()
@@ -432,10 +472,7 @@ async function openedInBuilder(page: Page, name: string) {
   await expect(picker).toBeVisible()
 }
 
-/**
- * Each army's book and the id of each Detachment tests seed, with a Force Disposition it offers, as the current
- * rules version stores them: a book the default rules version reprints is stored under that version's id.
- */
+/** Ids as the current rules version stores them: a book the default version reprints is stored under that version's id. */
 const ARMIES = {
   Necrons: {
     catalogueId: 'b654-a18a-ea1-3bf2',
@@ -493,10 +530,7 @@ const ARMIES = {
 
 export type Army = keyof typeof ARMIES
 
-/**
- * Saves a roster straight into the signed-in player's account, as the roster setup would at their default visibility
- * and battle size, and opens it in the builder: for tests that need a roster, not the setup that makes one.
- */
+/** Saves straight into the signed-in player's account, for tests that need a roster rather than the setup that makes one. */
 export async function seededRoster(
   page: Page,
   {
@@ -538,19 +572,14 @@ export async function seededRoster(
   return name
 }
 
-/** A battle's own page, as opposed to the battles list or a join link. */
 export const BATTLE_PAGE = /\/battles\/(?!join\/)[^/?#]+$/
 
-const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-
-/** The signed-in player's account name, read from the account menu. */
 export async function accountName(page: Page) {
   const label = await page.locator('button[aria-label^="Account menu for "]').first().getAttribute('aria-label')
   if (!label) throw new Error('The page must be signed in.')
   return label.replace('Account menu for ', '')
 }
 
-/** Opens setup on a fresh draft from the battles page, with only this player at the table. */
 export async function newBattle(page: Page) {
   await page.goto('/battles')
   await expect(async () => {
@@ -568,7 +597,6 @@ const onPhone = (page: Page) => (page.viewportSize()?.width ?? 1280) < 1024
 /** One part of the battle's setup on its checklist, by its id: `missions`, `battlefield`, `attacker`, `pack`, `size`, `clock`, `format`. */
 export const setupRow = (page: Page, id: string) => page.locator(`[data-setup-row="${id}"]`)
 
-/** A side's own card, which a wide screen keeps beside the battle, before the first turn and after it. */
 export const sideCard = (page: Page, side: 0 | 1) => page.locator(`[data-panel][data-side="${side}"]`)
 
 const SETUP_DIALOGS = {
@@ -585,26 +613,24 @@ const SETUP_DIALOGS = {
   moves: 'Pre-battle moves',
 } as const
 
-/** Opens the dialog a part of the checklist is answered in, and returns it: by its words, as a box to tick has none. */
 export async function openSetup(page: Page, id: keyof typeof SETUP_DIALOGS) {
   const dialog = page.getByRole('dialog', { name: SETUP_DIALOGS[id], exact: true })
   await retryUntilVisible(dialog, () => setupRow(page, id).getByRole('button').filter({ hasText: /\w/ }).first().click({ timeout: 2_000 }))
   return dialog
 }
 
-/** Closes a setup dialog, which gives the page behind it back to role queries. */
 export async function closeSetup(dialog: Locator) {
   await dialog.getByRole('button', { name: 'Close', exact: true }).click()
   await expect(dialog).toBeHidden()
 }
 
-/** An army's place before the first turn: on its side's card, or its row in a phone's list. */
 export const armyPlace = (page: Page, side: 0 | 1) =>
   onPhone(page) ? page.locator(`[data-setup-row^="army-"][data-row-side="${side}"]`) : sideCard(page, side)
 
-/** Opens everything about an army that is in: its list, battle ready, and the ways to replace it. */
+const armyDialog = (page: Page) => page.getByRole('dialog').filter({ has: page.getByRole('switch', { name: /^Battle ready for / }) })
+
 export async function openArmy(page: Page, side: 0 | 1 = 0, name?: string) {
-  const dialog = page.getByRole('dialog').filter({ has: page.getByRole('switch', { name: /^Battle ready for / }) })
+  const dialog = armyDialog(page)
   const place = name ? armyPlace(page, side).filter({ hasText: name }) : armyPlace(page, side)
   await retryUntilVisible(dialog, () =>
     place
@@ -616,8 +642,7 @@ export async function openArmy(page: Page, side: 0 | 1 = 0, name?: string) {
   return dialog
 }
 
-/** Plays the battle without a mission pack, so the table scores it by hand. */
-export async function playWithoutPack(page: Page) {
+async function playWithoutPack(page: Page) {
   if ((await setupRow(page, 'pack').textContent())?.includes('Scored by hand')) return
   const dialog = await openSetup(page, 'pack')
   await dialog.getByRole('button', { name: /^None/ }).click()
@@ -625,15 +650,17 @@ export async function playWithoutPack(page: Page) {
   await expect(setupRow(page, 'pack')).toContainText('Scored by hand')
 }
 
-/** Shares the battle's link from the opponent's card, or their row on a phone, and returns it. */
+const playersDialog = (page: Page) => page.getByRole('dialog', { name: /^(Add your opponent|Players)$/ })
+const openPlaces = (page: Page) => page.locator('[data-setup-row^="place-"][data-done="false"]')
+
 export async function shareBattleLink(page: Page) {
-  const dialog = page.getByRole('dialog', { name: /^(Add your opponent|Players)$/ })
+  const dialog = playersDialog(page)
   const link = dialog.locator('p.font-mono')
   await expect(async () => {
     if (/^https?:/.test((await link.textContent({ timeout: 500 }).catch(() => '')) ?? '')) return
     if (!(await dialog.isVisible())) {
       const open = onPhone(page)
-        ? page.locator('[data-setup-row^="place-"][data-done="false"]').getByRole('button').first()
+        ? openPlaces(page).getByRole('button').first()
         : page.getByRole('button', { name: /^(Share a link|Show the link|Add them|Add your .+)$/ }).first()
       await open.click({ timeout: 1_000 })
     }
@@ -646,7 +673,6 @@ export async function shareBattleLink(page: Page) {
   return url
 }
 
-/** Opens a battle's link and joins it on `side`, choosing it where both sides have an open place. */
 export async function joinBattle(page: Page, link: string, side: 0 | 1) {
   await page.goto(link)
   await expect(page.getByRole('heading', { name: 'Join the battle' })).toBeVisible()
@@ -663,10 +689,6 @@ export async function joinBattle(page: Page, link: string, side: 0 | 1) {
   }).toPass({ timeout: 30_000 })
 }
 
-/** Every place somebody still has to take. */
-const openPlaces = (page: Page) => page.locator('[data-setup-row^="place-"][data-done="false"]')
-
-/** Adds an ally place to a side from the Format row: an empty one, or one of their own for a player playing every side. */
 export async function addAllyPlace(page: Page, side: 0 | 1) {
   const dialog = await openSetup(page, 'format')
   const add = dialog.locator(`[data-format-side="${side}"]`).getByRole('button', { name: 'Add ally' })
@@ -682,9 +704,8 @@ export async function addAllyPlace(page: Page, side: 0 | 1) {
   if (playingAll) await expect(openPlaces(page)).toHaveCount(0, { timeout: 15_000 })
 }
 
-/** Has this player track every side on this device, which fills every open place with one of their own. */
 export async function playBothSides(page: Page) {
-  const dialog = page.getByRole('dialog', { name: /^(Add your opponent|Players)$/ })
+  const dialog = playersDialog(page)
   await expect(setupRow(page, 'pack')).toBeVisible()
   await expect(async () => {
     if ((await openPlaces(page).count()) === 0) return
@@ -694,14 +715,12 @@ export async function playBothSides(page: Page) {
     } else await page.getByRole('button', { name: 'Track here', exact: true }).first().click({ timeout: 1_000 })
     await expect(openPlaces(page)).toHaveCount(0, { timeout: 5_000 })
   }).toPass({ timeout: 30_000 })
-  // Choosing it closes the dialog by itself, back to the checklist.
   await expect(dialog).toBeHidden()
 }
 
 /**
- * Opens a battle on a fresh draft, without a mission pack where `manual`, and fills its places: with the opener's own, or with
- * the players whose pages are given, who join through the shared link. The opener sits on the first side;
- * `yourAlly` joins them there, and `opponent`, `ally` and `secondOpponent` take the other side.
+ * `yourAlly` joins the opener on the first side; `opponent`, `ally` and `secondOpponent` take the other. A place with no page
+ * given is played by the opener.
  */
 export async function createBattle(
   page: Page,
@@ -737,10 +756,6 @@ export async function createBattle(
   return url
 }
 
-/**
- * Opens a battle the player plays alone with the roster on both sides, or another roster across the table. The other
- * side is then named after its roster.
- */
 export async function practiceBattle(page: Page, roster: string, { opponentRoster = roster }: { opponentRoster?: string } = {}) {
   const url = await createBattle(page, { practice: true })
   await attachRoster(page, roster)
@@ -748,7 +763,6 @@ export async function practiceBattle(page: Page, roster: string, { opponentRoste
   return url
 }
 
-/** Tests that are not about deployment order use the first side as the defender, unless one was chosen. */
 async function chooseDefender(page: Page) {
   const row = setupRow(page, 'attacker')
   await expect(async () => {
@@ -759,7 +773,6 @@ async function chooseDefender(page: Page) {
   }).toPass({ timeout: 20_000 })
 }
 
-/** Sides whose armies offer several Force Dispositions and name none play the first one offered. */
 async function settleDispositions(page: Page) {
   const row = setupRow(page, 'missions')
   await expect(row).toBeVisible()
@@ -777,7 +790,6 @@ async function settleDispositions(page: Page) {
   await closeSetup(dialog)
 }
 
-/** Presses Start battle and answers who goes first: the side named, or the first one. */
 export async function beginBattle(page: Page, firstSide?: string) {
   const start = page.locator('[data-start-battle]')
   const dialog = page.getByRole('dialog', { name: 'Who goes first?', exact: true })
@@ -793,9 +805,8 @@ export async function beginBattle(page: Page, firstSide?: string) {
 }
 
 /**
- * Attaches a saved list to an army from its side's card, or its row on a phone: your own by default, a named player's, or
- * the first one still without a list on `side`, such as a place you play yourself, which is named after its list once it
- * has one.
+ * Defaults to your own army; `side` alone picks the first army there without a list, which is named after its list once it has
+ * one.
  */
 export async function attachRoster(page: Page, name: string, { forPlayer, side }: { forPlayer?: string; side?: 0 | 1 } = {}) {
   const phone = onPhone(page)
@@ -813,11 +824,10 @@ export async function attachRoster(page: Page, name: string, { forPlayer, side }
         name: player === undefined ? /^Choose army( for .+)?$/ : new RegExp(`^Choose army( for ${escapeRegExp(player)})?$`),
       })
   const attached = place.getByText(name, { exact: true }).filter({ visible: true }).first()
-  const army = page.getByRole('dialog').filter({ has: page.getByRole('switch', { name: /^Battle ready for / }) })
+  const army = armyDialog(page)
   const chooser = page.getByRole('dialog', { name: /roster$/ })
   const choice = chooser.getByRole('button', { name: new RegExp(`^${escapeRegExp(name)}\\b`) })
-  // Every choice stays disabled until the server answers, which can outlast a short wait on a
-  // loaded runner; a stale shared setup redraws and leaves the chooser open to press again.
+  // Choices stay disabled until the server answers, and a stale shared setup leaves the chooser open to press again.
   await expect(async () => {
     if (!(await chooser.isVisible())) {
       // Behind the army's own dialog its place leaves the accessibility tree, but not the page.
@@ -842,8 +852,8 @@ export async function chooseBattlefield(page: Page) {
   const row = setupRow(page, 'battlefield')
   if ((await row.getAttribute('data-done')) === 'true') return
   await settleDispositions(page)
-  // By position, not by name: which layouts a matchup offers follows the pinned rules data.
-  // A choice that loses a race with the other device redraws without it, so press again.
+  // By position, since the pinned rules data decides the layouts; a choice that loses a race with the other device needs another
+  // press.
   await expect(async () => {
     if ((await row.getAttribute('data-done')) === 'true') return
     const dialog = await openSetup(page, 'battlefield')
@@ -856,10 +866,8 @@ export async function chooseBattlefield(page: Page) {
   await expect(page.getByRole('dialog', { name: 'Battlefield', exact: true })).toBeHidden()
 }
 
-/** The button that ends the current phase or passes the turn. */
 export const advanceButton = (page: Page) => page.getByRole('button', { name: /^(End the .+ phase|Pass the turn)$/ })
 
-/** Confirms a scoring prompt, first answering every card the test left untouched with nothing scored. */
 export async function confirmScoring(prompt: Locator, name: string | RegExp) {
   await expect(prompt.locator('section[data-due]').first()).toBeVisible()
   // Every card is listed once up front: a list filtered on the answer shrinks as each is answered.
@@ -871,12 +879,14 @@ export async function confirmScoring(prompt: Locator, name: string | RegExp) {
 
 /** The hand being dealt: this table's own, or that of a side it is also playing. */
 export const drawPrompt = (page: Page) => page.getByRole('dialog', { name: /secondary missions$/ })
-/** What the turn the other side just finished owed this one, asked as the turn arrives. */
 const owedPrompt = (page: Page) => page.getByRole('dialog', { name: /^Scoring end of (their turn|battle)/ })
 
+const reminderPrompt = (page: Page) => page.getByRole('dialog', { name: /^Battle reminders?$/ })
+const shown = (locator: Locator) => locator.isVisible().catch(() => false)
+
 async function dismissBattleReminder(page: Page) {
-  const reminder = page.getByRole('dialog', { name: /^Battle reminders?$/ })
-  if (!(await reminder.isVisible().catch(() => false))) return false
+  const reminder = reminderPrompt(page)
+  if (!(await shown(reminder))) return false
   await reminder.getByRole('button', { name: /^(Dismiss|End the phase|Continue to end of turn)$/ }).click()
   await expect(reminder).toBeHidden()
   return true
@@ -933,16 +943,8 @@ export async function selectOrdinaryMissions(prompt: Locator) {
   throw new Error('Not enough ordinary mission cards for this test hand')
 }
 
-/**
- * Clears whatever a turn opens with: what their turn owed, and the hand this one deals.
- * Compact prompts leave the board accessible; journeys expecting a particular
- * settlement must wait for that prompt before calling this helper.
- */
-/**
- * Skips the optional mission choices a random hand or a marker primary can open, which a test about something else
- * meets by chance; tests about a choice answer it themselves before calling a turn helper.
- */
-export async function skipMissionChoices(page: Page) {
+/** A random hand or marker primary can open these, so a test about a choice answers it before calling a turn helper. */
+async function skipMissionChoices(page: Page) {
   const choice = page.getByRole('dialog', { name: / · choices$/ })
   for (let guard = 0; guard < 5 && (await choice.isVisible()); guard += 1) {
     const name = await choice.getAttribute('aria-labelledby')
@@ -953,23 +955,25 @@ export async function skipMissionChoices(page: Page) {
 
 const cpGainPrompt = (page: Page) => page.getByRole('dialog', { name: 'Command point ability', exact: true })
 
-/**
- * Skips, for the rest of the battle, each ability CP gain the tracker asks about once the turn's other prompts close,
- * which a list holding such an ability meets at the start of every command phase. Skipping writes no command and leaves
- * CP untouched, so tests about something else keep their CP and command counts.
- */
+/** Lists with such an ability are asked every command phase; skipping writes no command and leaves CP untouched. */
 async function skipCpGains(page: Page) {
   const prompt = cpGainPrompt(page)
-  for (let guard = 0; guard < 4 && (await prompt.isVisible().catch(() => false)); guard += 1) {
+  for (let guard = 0; guard < 4 && (await shown(prompt)); guard += 1) {
     // The description names the side when the table plays both, so it tells two sides' same ability apart.
     const asked = await prompt.textContent()
     await prompt.getByRole('button', { name: /^Skip .+ for a period$/ }).click()
     await page.getByRole('menuitem', { name: 'This battle', exact: true }).click()
     // A closing dialog still counts as visible, so wait for this one to go rather than for the prompt to hide.
-    await expect.poll(async () => (await prompt.isVisible().catch(() => false)) && (await prompt.textContent()) === asked).toBe(false)
+    await expect.poll(async () => (await shown(prompt)) && (await prompt.textContent()) === asked).toBe(false)
   }
 }
 
+async function settleOwed(prompt: Locator) {
+  await confirmScoring(prompt, /^(Take the turn|Finish battle)$/)
+  await expect(prompt).toBeHidden()
+}
+
+/** Compact prompts leave the board accessible, so a test expecting a particular settlement waits for it before calling this. */
 export async function takeTheTurn(page: Page, { keepChoices = false }: { keepChoices?: boolean } = {}) {
   for (let guard = 0; guard < 3; guard += 1) {
     const seen = await Promise.race([
@@ -979,8 +983,8 @@ export async function takeTheTurn(page: Page, { keepChoices = false }: { keepCho
       drawPrompt(page)
         .waitFor({ state: 'visible', timeout: 8_000 })
         .then(() => 'drawn'),
-      // A reminder or mission choice is modal, hiding the board's buttons until the caller answers it. A page that has
-      // not yet heard the other side pass still shows their end phase, whose button would pass a turn already passed.
+      // A reminder is modal, and a page that has not yet heard the other side pass still shows an end-phase button that would
+      // pass a turn already passed.
       page
         .locator('[data-scoreboard] h1', { hasNotText: /^end/ })
         .waitFor({ state: 'visible', timeout: 8_000 })
@@ -998,54 +1002,60 @@ export async function takeTheTurn(page: Page, { keepChoices = false }: { keepCho
       // The CP prompt waits for every mission choice to close, so it can open only once the last one is skipped.
       await advanceButton(page)
         .or(cpGainPrompt(page))
-        .or(page.getByRole('dialog', { name: /^Battle reminders?$/ }))
+        .or(reminderPrompt(page))
         .first()
         .waitFor({ state: 'visible', timeout: 8_000 })
         .catch(() => undefined)
       return skipCpGains(page)
     }
-    const prompt = seen === 'owed' ? owedPrompt(page) : drawPrompt(page)
-    if (seen === 'drawn') await clearDrawPrompt(prompt)
-    else {
-      await confirmScoring(prompt, /^(Take the turn|Finish battle)$/)
-      await expect(prompt).toBeHidden()
-    }
+    await (seen === 'owed' ? settleOwed(owedPrompt(page)) : clearDrawPrompt(drawPrompt(page)))
   }
 }
 
-/**
- * Ends the current phase, clearing whatever stands in front of it.
- *
- * A tactical hand is dealt as a turn opens, a personal reminder can appear at a
- * phase boundary, and a card that pays at the end of the phase or turn asks for
- * its points as that moment passes. Each blocks the board until it is answered,
- * while application navigation remains available on compact screens.
- */
+const phaseHeading = (page: Page) => page.locator('[data-scoreboard] h1')
+
+/** Answers whatever ending the `before` phase asks, until the board shows the next one. */
+async function settlePhaseEnd(page: Page, before: string | null, dismissReminders: boolean) {
+  const phase = phaseHeading(page)
+  const scoring = page.getByRole('dialog', { name: /^Scoring end of (turn|command|movement|shooting|charge|fight) / })
+  const discard = page.getByRole('dialog', { name: 'Discard tactical secondaries?' })
+  const owed = owedPrompt(page)
+  const prompts = [...(dismissReminders ? [reminderPrompt(page)] : []), scoring, discard, owed]
+  for (let guard = 0; guard < 8; guard += 1) {
+    await expect
+      .poll(async () => {
+        for (const prompt of prompts) if (await shown(prompt)) return true
+        return (await phase.textContent()) !== before
+      })
+      .toBe(true)
+    if ((await phase.textContent()) !== before) break
+    if (dismissReminders && (await dismissBattleReminder(page))) continue
+    if (await shown(scoring)) {
+      await confirmScoring(scoring, /^(Pass the turn|End the phase)$/)
+      await expect(scoring).toBeHidden()
+    } else if (await shown(discard)) {
+      await discard.getByRole('button', { name: 'Keep hand' }).click()
+      await expect(discard).toBeHidden()
+    } else await settleOwed(owed)
+  }
+  await expect.poll(() => phase.textContent()).not.toBe(before)
+}
+
+/** A tactical hand, a reminder and a card that pays as the moment passes each block the board until answered. */
 export async function advance(
   page: Page,
   { dismissReminders = true, keepChoices = false }: { dismissReminders?: boolean; keepChoices?: boolean } = {},
 ) {
-  const reminder = page.getByRole('dialog', { name: /^Battle reminders?$/ })
   for (let guard = 0; guard < 3; guard += 1) {
     if (dismissReminders && (await dismissBattleReminder(page))) continue
     if (!keepChoices) await skipMissionChoices(page)
     await skipCpGains(page)
-    for (const [kind, prompt] of [
-      ['owed', owedPrompt(page)],
-      ['draw', drawPrompt(page)],
-    ] as const) {
-      if (!(await prompt.isVisible().catch(() => false))) continue
-      if (kind === 'draw') await clearDrawPrompt(prompt)
-      else {
-        await confirmScoring(prompt, /^(Take the turn|Finish battle)$/)
-        await expect(prompt).toBeHidden()
-      }
-    }
-    const phase = page.locator('[data-scoreboard] h1')
-    const before = await phase.textContent()
+    if (await shown(owedPrompt(page))) await settleOwed(owedPrompt(page))
+    if (await shown(drawPrompt(page))) await clearDrawPrompt(drawPrompt(page))
+    const before = await phaseHeading(page).textContent()
     // The button stays disabled until the last command lands, and a prompt opening instead hides it.
     const ready = advanceButton(page).and(page.locator(':enabled'))
-    await expect(ready.or(reminder).or(owedPrompt(page)).or(drawPrompt(page)).or(cpGainPrompt(page)).first()).toBeVisible()
+    await expect(ready.or(reminderPrompt(page)).or(owedPrompt(page)).or(drawPrompt(page)).or(cpGainPrompt(page)).first()).toBeVisible()
     // A prompt opening as the turn starts can cover the button; giving up quickly lets the next pass answer it.
     const clicked =
       (await ready.isVisible()) &&
@@ -1054,41 +1064,7 @@ export async function advance(
         .then(() => true)
         .catch(() => false))
     if (clicked) {
-      const scoring = page.getByRole('dialog', { name: /^Scoring end of (turn|command|movement|shooting|charge|fight) / })
-      const discard = page.getByRole('dialog', { name: 'Discard tactical secondaries?' })
-      const owed = owedPrompt(page)
-      for (let promptGuard = 0; promptGuard < 8; promptGuard += 1) {
-        await expect
-          .poll(async () =>
-            dismissReminders && (await reminder.isVisible().catch(() => false))
-              ? 'reminder'
-              : (await scoring.isVisible().catch(() => false))
-                ? 'scoring'
-                : (await discard.isVisible().catch(() => false))
-                  ? 'discard'
-                  : (await owed.isVisible().catch(() => false))
-                    ? 'owed'
-                    : (await phase.textContent()) === before
-                      ? 'waiting'
-                      : 'advanced',
-          )
-          .not.toBe('waiting')
-        if ((await phase.textContent()) !== before) break
-        if (dismissReminders && (await dismissBattleReminder(page))) continue
-        if (await scoring.isVisible().catch(() => false)) {
-          await confirmScoring(scoring, /^(Pass the turn|End the phase)$/)
-          await expect(scoring).toBeHidden()
-          continue
-        }
-        if (await discard.isVisible().catch(() => false)) {
-          await discard.getByRole('button', { name: 'Keep hand' }).click()
-          await expect(discard).toBeHidden()
-          continue
-        }
-        await confirmScoring(owed, /^(Take the turn|Finish battle)$/)
-        await expect(owed).toBeHidden()
-      }
-      await expect.poll(() => phase.textContent()).not.toBe(before)
+      await settlePhaseEnd(page, before, dismissReminders)
       if (!keepChoices) await skipMissionChoices(page)
       await skipCpGains(page)
       break
@@ -1101,6 +1077,22 @@ export const scoreboard = (page: Page) => page.getByRole('region', { name: 'Batt
 
 export const playerPanel = (scope: Page | Locator, side: 0 | 1) => scope.locator(`[data-panel="player"][data-side="${side}"]`)
 
+/** Opens a side's Units list in battle. */
+export const openUnits = (page: Page, side: 0 | 1, roster: string) =>
+  playerPanel(page, side)
+    .getByRole('button', { name: `Units: ${roster}`, exact: true })
+    .click()
+
+/** Opens a unit's datasheet from the first side's Units list, and returns the pane showing it. */
+export async function openFieldedUnit(page: Page, roster: string, unit: string) {
+  const army = page.locator('[data-army-roster]')
+  await retryUntilVisible(army, () => openUnits(page, 0, roster))
+  const select = army.locator(`[data-army-list] [data-unit="${unit}"] button[aria-pressed]`).first()
+  await select.click()
+  await expect(select).toHaveAttribute('aria-pressed', 'true')
+  return army.locator('[data-army-loadout]')
+}
+
 /** Concedes the open battle from its options menu, reopening the menu until it shows: a press before hydration opens nothing. */
 export async function concede(page: Page) {
   const choice = page.getByRole('menuitem', { name: 'Concede battle', exact: true })
@@ -1109,7 +1101,6 @@ export async function concede(page: Page) {
   await page.getByRole('alertdialog').getByRole('button', { name: 'Concede battle', exact: true }).click()
 }
 
-/** Ends all six phases of the current turn. */
 export async function playTurn(page: Page) {
   for (let phase = 0; phase < PHASES.length; phase += 1) await advance(page)
 }
@@ -1120,17 +1111,15 @@ export async function startBattle(page: Page, firstSide?: string, takeOpeningTur
   // Every side's cards are recorded, so the battle starts with its missions dealt rather than scored by hand.
   await expect(page.locator('[data-start-battle]')).toHaveAttribute('data-scoring', 'dealt')
   await beginBattle(page, firstSide)
-  // The hand is dealt over the board, and a modal hides the board from the accessibility
-  // tree, so the prompt has to be cleared before the phase can be read.
+  // The hand's modal hides the board from the accessibility tree, so it is cleared before the phase can be read.
   await expect(
-    page
-      .getByRole('dialog', { name: /secondary missions$/ })
+    drawPrompt(page)
       .or(page.getByRole('heading', { name: 'command phase' }))
       .first(),
   ).toBeVisible()
   if (takeOpeningTurn) {
     if (openingSecondaries.length) {
-      const prompt = page.getByRole('dialog', { name: /secondary missions$/ })
+      const prompt = drawPrompt(page)
       await prompt.getByRole('button', { name: 'Select missions' }).click()
       for (const card of openingSecondaries) await prompt.getByRole('button', { name: `Select ${card}`, exact: true }).click()
       await prompt.getByRole('button', { name: 'Add selected missions' }).click()
@@ -1140,16 +1129,6 @@ export async function startBattle(page: Page, firstSide?: string, takeOpeningTur
     await takeTheTurn(page)
     await expect(page.getByRole('heading', { name: 'command phase' })).toBeVisible()
   }
-}
-
-/** A visitor's Necrons roster, left open in the builder. */
-export async function startVisitorRoster(page: Page) {
-  const setup = await visitorSetup(page)
-  await chooseFaction(setup, 'Necrons')
-  await setup.getByRole('button', { name: /^Select (?:Awakened Dynasty)$/ }).click()
-  await setup.getByRole('group', { name: 'Force disposition' }).getByRole('button', { name: 'Take and Hold' }).click()
-  await setup.getByRole('button', { name: 'Create roster' }).click()
-  await page.waitForURL(/\/rosters\/[^/]+$/)
 }
 
 /** Two new players with a roster each, the first Death Guard and the second Necrons. */
@@ -1163,7 +1142,6 @@ export async function rosteredPlayers(alice: Page, bob: Page) {
   return { aliceName, bobName, aliceRoster, bobRoster }
 }
 
-/** Two new players, the first hosting Necrons against the second's Death Guard. */
 export async function twoPlayerBattle(alice: Page, bob: Page) {
   const aliceName = uniqueName('Alice')
   const bobName = uniqueName('Bob')
@@ -1207,14 +1185,6 @@ export async function setupBattle(
   return url
 }
 
-export async function confirmRosterSetup(dialog: Locator) {
-  await dialog.getByRole('button', { name: /^(Review changes|Convert roster)$/ }).click()
-  const review = dialog.page().getByRole('dialog', { name: 'Review roster changes' })
-  await expect(review.getByLabel('Roster change preview')).toBeVisible()
-  await review.getByRole('button', { name: 'Confirm changes', exact: true }).click()
-  await expect(review).toBeHidden()
-}
-
 export async function scrollSearchResultIntoView(page: Page, result: Locator) {
   const scroller = page
     .getByRole('dialog')
@@ -1223,7 +1193,6 @@ export async function scrollSearchResultIntoView(page: Page, result: Locator) {
   const list = await scroller
   await expect(async () => {
     if (!(await result.isVisible()))
-      // The results share one scrolling area with whatever leads them.
       await list.evaluate((element) => {
         element.parentElement!.scrollTop += element.parentElement!.clientHeight / 2
       })
@@ -1234,10 +1203,7 @@ export async function scrollSearchResultIntoView(page: Page, result: Locator) {
   }).toPass({ timeout: 15000 })
 }
 
-/**
- * Opens a combobox and picks one of its options, reopening it if hydration swallowed the first press. Waits for the
- * list to close, so a next pick from a list offering the same option cannot land on this one as it leaves.
- */
+/** Waits for the list to close, so a next pick from a list with the same option cannot land on this one as it leaves. */
 export async function chooseOption(page: Page, control: string, name: string | RegExp) {
   const option = page.getByRole('option', { name, exact: true })
   const combobox = page.getByRole('combobox', { name: control, exact: true })
@@ -1245,18 +1211,14 @@ export async function chooseOption(page: Page, control: string, name: string | R
   await retryUntilVisible(option, async () => {
     if ((await combobox.getAttribute('aria-expanded')) !== 'true') await combobox.click()
   })
-  // On a busy runner a press can reach a list the browser has not drawn yet and leave it open with the option only
-  // highlighted, so press it again until the list closes; a press that took closes it, and the option is not pressed twice.
+  // A press can reach a list not drawn yet and only highlight the option, so press until the list closes.
   await expect(async () => {
     if (await option.isVisible()) await option.click()
     await expect(option).toBeHidden({ timeout: 5_000 })
   }).toPass({ timeout: 30_000 })
 }
 
-/**
- * Takes a model's wargear: from whichever of the scope's dropdowns offers it, as a character's or a sergeant's weapon
- * swap, or by pressing its row where it only adds, as a vehicle's hunter-killer missile.
- */
+/** A swap is offered by one of the scope's dropdowns; wargear that only adds is a row to press. */
 export async function takeWargear(scope: Locator, name: string | RegExp) {
   const page = scope.page()
   const listbox = page.getByRole('listbox')
@@ -1286,22 +1248,17 @@ export async function takeWargear(scope: Locator, name: string | RegExp) {
   await scope.getByRole('button', { name, exact: true }).click()
 }
 
-export async function openRosterSetup(page: Page) {
-  await chooseRosterAction(page, 'Edit roster setup')
-  return page.getByRole('dialog', { name: 'Edit roster setup' })
-}
-
-/** Changes who can open the roster and waits until the saved roster says so. */
-export async function setRosterAccess(page: Page, name: string, value: string) {
-  const setup = await openRosterSetup(page)
-  await setup.getByRole('combobox', { name: 'Access' }).click()
-  await page.getByRole('option', { name }).click()
-  await waitForRosterSave(page, () => confirmRosterSetup(setup), `"${value}"`)
+/** Changes who can open the open roster from its share dialog, and waits until it says so. */
+export async function setRosterAccess(page: Page, access: 'Private' | 'Unlisted' | 'Public') {
+  const share = await openRosterShare(page)
+  await share.getByText(access, { exact: true }).click()
+  await expect(share.getByRole('radio', { name: new RegExp(`^${access}`) })).toBeChecked()
+  await page.keyboard.press('Escape')
+  await expect(share).toBeHidden()
 }
 
 export const PHONE = { width: 390, height: 844 }
 
-/** Saves the page at desktop and phone widths, checking neither scrolls sideways. */
 export async function shotAtWidths(page: Page, name: string, { fullPage = false } = {}) {
   const before = page.viewportSize()!
   for (const [label, size] of [
@@ -1315,16 +1272,13 @@ export async function shotAtWidths(page: Page, name: string, { fullPage = false 
   await page.setViewportSize(before)
 }
 
-/** The page is no wider than its viewport; a failure shows by how much it overflows. */
 export async function expectNoPageOverflow(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
 }
 
 /**
- * Whether every rendered element fits its own width, allowing a pixel of subpixel rounding. On a phone a `phone-bleed`
- * list pulls out through every wrapper to the screen's edge, so its run past an element's padding box is allowed up to
- * that edge, never past it: a clipping wrapper would hide the rest from `expectNoPageOverflow`. Self-contained:
- * Playwright sends its source to the page.
+ * Allows a pixel of rounding, and a `phone-bleed` list its run to the screen's edge but never past it, where a clipping wrapper
+ * would hide it. Self-contained: Playwright sends its source to the page.
  */
 export function fitsBesideBleed(target: Element | Element[]) {
   const screen = document.documentElement.clientWidth
@@ -1337,18 +1291,12 @@ export function fitsBesideBleed(target: Element | Element[]) {
   })
 }
 
-/**
- * No rendered element the locator matches scrolls sideways, beyond a `phone-bleed` list's run to the screen's edge. A
- * closed details skips layout, so its content keeps the geometry of whatever width the page last laid it out at.
- */
+/** A closed details skips layout, so its content keeps the geometry of the width it was last laid out at. */
 export async function expectNoHorizontalOverflow(scope: Locator) {
   expect(await scope.evaluateAll(fitsBesideBleed)).toBe(true)
 }
 
-/**
- * A Necrons pick that carries its VS Data models beside its legacy entry ID, so it builds from VS Data on every catalogue,
- * with or without the tree that the entry ID names.
- */
+/** Carries VS Data models beside a legacy entry ID, so it builds whether or not the catalogue has the tree that ID names. */
 function necronPick(tree: RosterPick, unit: string, model: string, count = 1, warlord = false): RosterPick {
   const id = `necrons.${unit}.${model}`
   return { ...tree, vs: { models: { [id]: count }, options: {}, ...(warlord ? { warlord: id } : {}) } }
@@ -1359,7 +1307,6 @@ const NECRON_UNITS = {
   'Lokhust Destroyers': necronPick({ entryId: 'd8f0-1727-fcdd-7ee9' }, 'lokhust-destroyers', 'lokhust-destroyer'),
 }
 
-/** A Skorpekh Lord as the list's Warlord. */
 const SKORPEKH_LORD = necronPick(
   { entryId: '6733-60f-2fbe-e3bd', toggles: { '6f49-3919-b28c-3c0d': 1 } },
   'skorpekh-lord',
@@ -1369,9 +1316,8 @@ const SKORPEKH_LORD = necronPick(
 )
 
 /**
- * A legal 1,000-point Necrons list that spends most of its points, as Discover asks of a community roster before it shows
- * it: 935 points and no Immortals, so a test can add a squad of them, as one row, and stay inside 90% to 110% of its limit.
- * The seeded battles field its Detachment too, so Discover's filters offer that before a new count finds this list.
+ * Discover shows a community roster within 90% to 110% of its limit; at 935 points without Immortals, a test can still add a
+ * squad.
  */
 export async function discoverableRoster(page: Page, name: string) {
   const warriors = necronPick({ entryId: '5c25-2188-d5fe-ef0d', models: 20 }, 'necron-warriors', 'necron-warrior', 20)
@@ -1392,7 +1338,6 @@ export async function discoverableRoster(page: Page, name: string) {
   })
 }
 
-/** The smallest Necrons list an event will seal, a Skorpekh Lord as its Warlord, opened in the builder, and its roster id. */
 export async function sealableRoster(
   page: Page,
   name: string,
@@ -1415,9 +1360,8 @@ export async function makeWarlord(page: Page, unit: string) {
   await expect(make.or(held)).toBeVisible()
   if (await make.isVisible()) await make.click()
   await expect(held).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.locator('[data-roster-builder]')).toHaveAttribute('data-saving', 'false')
-  // The builder may crown the unit itself and syncs saves in the background, so an idle builder does not yet mean the
-  // saved roster a seal or battle reads holds the Warlord.
+  await builderSaved(page)
+  // An idle builder does not mean the saved roster a seal or battle reads holds the Warlord yet.
   const id = new URL(page.url()).pathname.match(/^\/rosters\/([^/]+)$/)?.[1]
   if (!id) return
   const product = await productOperator()
@@ -1429,16 +1373,10 @@ export async function makeWarlord(page: Page, unit: string) {
     .toBe(true)
 }
 
-/** Waits two frames, long enough for a layout change to paint. */
 export const nextFrames = (page: Page) =>
   page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
 
-/**
- * Moves the timeline to its first event once the page answers keys.
- *
- * A key pressed before hydration moves only the native input, which then already sits
- * at its minimum, so End comes first to give Home a change to report.
- */
+/** A key pressed before hydration leaves the native input at its minimum, so End comes first to give Home a change to report. */
 export async function rewind(slider: Locator) {
   await expect(async () => {
     await slider.press('End')
@@ -1456,7 +1394,6 @@ function decodeBase32(value: string) {
   return Buffer.from(bits.match(/.{8}/g)?.map((byte) => Number.parseInt(byte, 2)) ?? [])
 }
 
-/** The authenticator code an app scanning `uri` would show now. */
 export function currentTotp(uri: string) {
   const secret = new URL(uri).searchParams.get('secret')
   if (!secret) throw new Error('The authenticator URI has no secret.')
@@ -1467,4 +1404,20 @@ export function currentTotp(uri: string) {
   return ((digest.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).toString().padStart(6, '0')
 }
 
-/** Leaves only the layout's published distances on, the ones these counts were taken from. */
+/** Enables the authenticator the open two-factor setup offers, up to its recovery codes. */
+export async function enableAuthenticator(page: Page, request: APIRequestContext, uri: string) {
+  const setup = page.getByRole('dialog', { name: 'Set up two-factor authentication' })
+  // Verifying replaces the session, and the old one's revocation reaches the page over the live connection before this
+  // response carries the new cookie. Holding the response makes that order certain; it must not read as a sign-out.
+  // `route.fetch` would store the new cookie in the page's context at once, so a separate request context sends it.
+  const verification = '**/api/auth/two-factor/verify-totp'
+  await page.route(verification, async (route) => {
+    const response = await request.fetch(route.request(), { headers: await route.request().allHeaders() })
+    await new Promise((resolve) => setTimeout(resolve, 2_000))
+    await route.fulfill({ response })
+  })
+  await setup.getByLabel('Authenticator code').fill(currentTotp(uri))
+  await setup.getByRole('button', { name: 'Verify and enable' }).click()
+  await expect(setup.getByText('Save these one-time recovery codes somewhere secure.')).toBeVisible()
+  await page.unroute(verification)
+}

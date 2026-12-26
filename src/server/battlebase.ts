@@ -1,10 +1,10 @@
-import { createHash } from 'node:crypto'
+import { hash } from 'node:crypto'
 import { z } from 'zod'
 import { fetchWithRetry } from './fetch'
 
 /**
- * BattleBase publishes no API; this is the one its own web app reads, which answers public battles without signing in.
- * `BATTLEBASE_URL` points a local stack at a stand-in.
+ * BattleBase publishes no API; this is the one its own web app reads, which answers public battles without signing in,
+ * and `BATTLEBASE_URL` points a local stack at a stand-in.
  */
 const endpoint = () => process.env.BATTLEBASE_URL || 'https://www.battlebase.app/graphql'
 const PAGE = 50
@@ -34,7 +34,7 @@ async function query<T extends z.ZodType>(
   return data.data
 }
 
-/** A BattleBase player by the name they go by now, or by the id that stays theirs when they rename. */
+/** The id stays theirs when they rename. */
 export async function battlebasePlayer(by: { username: string } | { id: string }, signal?: AbortSignal) {
   const { user } = await query(
     z.object({ user: player.nullable() }),
@@ -47,7 +47,7 @@ export async function battlebasePlayer(by: { username: string } | { id: string }
   return user
 }
 
-/** Every public battle a player has on BattleBase, newest first, left unparsed so one unreadable battle skips only itself. */
+/** Newest first, left unparsed so one unreadable battle skips only itself. */
 export async function battlebaseBattles(id: string) {
   const battles: { id: string }[] = []
   for (let before: string | undefined; battles.length < MAX_BATTLES;) {
@@ -69,7 +69,7 @@ export async function battlebaseBattlePage(id: string, limit: number, before?: s
   return (user?.battles ?? []).slice(0, limit)
 }
 
-/** A player's public BattleBase rosters, newest first; null when no player has that name. */
+/** Newest first; null when no player has that name. */
 export async function battlebaseRosters(username: string) {
   const { user } = await query(
     z.object({
@@ -84,11 +84,9 @@ export async function battlebaseRosters(username: string) {
 }
 
 /**
- * The code a player puts in their BattleBase tagline to show the account is theirs.
- *
- * It is bound to the Praetorium account and the BattleBase name, so a code shown to one
- * player proves nothing about anyone else's battles.
+ * Bound to the Praetorium account and the BattleBase name, so a code shown to one player proves nothing about anyone
+ * else's battles.
  */
 export function battlebaseCode(userId: string, username: string) {
-  return `praetorium-${createHash('sha256').update(`${userId}:${username.toLowerCase()}`).digest('hex').slice(0, 10)}`
+  return `praetorium-${hash('sha256', `${userId}:${username.toLowerCase()}`).slice(0, 10)}`
 }

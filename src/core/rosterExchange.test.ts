@@ -102,11 +102,6 @@ describe('roster exchange codes', () => {
     ).toEqual([true, true, false])
   })
 
-  it.each([7])('refuses format %i, which it does not read', async (version) => {
-    const code = await encodeRosterExchange(roster)
-    expect(await problemOf(code.replace(/^PR1\./, `PR${version}.`))).toBe('unsupported-version')
-  })
-
   it('keeps a roster without a custom points budget in format 1, which older apps read', async () => {
     expect((await encodeRosterExchange(roster)).startsWith('PR1.')).toBe(true)
   })
@@ -163,9 +158,10 @@ describe('roster exchange codes', () => {
     expect(await problemOf(await codeFor(JSON.stringify({ ...roster, limit: 600, pointsBudget: 750 }), 2))).toBe('malformed')
   })
 
-  it('names the format version it cannot read', async () => {
-    const code = await encodeRosterExchange(roster)
-    await expect(decodeRosterExchange(code.replace(/^PR1\./, 'PR7.'))).rejects.toThrow('uses format 7')
+  it('refuses and names a format version it cannot read', async () => {
+    const code = (await encodeRosterExchange(roster)).replace(/^PR1\./, 'PR7.')
+    expect(await problemOf(code)).toBe('unsupported-version')
+    await expect(decodeRosterExchange(code)).rejects.toThrow('uses format 7')
   })
 
   it('refuses a truncated code as damaged', async () => {

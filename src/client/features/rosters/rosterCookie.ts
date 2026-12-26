@@ -14,10 +14,7 @@ export function keptRosterRows(value: string | undefined) {
   return Number.isInteger(rows) ? Math.min(Math.max(rows, 1), ROSTER_LIBRARY_BATCH_SIZE) : DEFAULT_ROSTER_ROWS
 }
 
-/**
- * Sets for a year a cookie the `/rosters` page reads to draw its first frame. A choice back at its default writes the
- * default: the iOS shell keeps a copy of every cookie and restores it on launch, but never drops one the page expires.
- */
+/** A choice back at its default writes the default: the iOS shell keeps a copy of every cookie and never drops one the page expires. */
 export function setRosterCookie(name: string, value: string) {
   if (typeof document === 'undefined') return
   const secure = location.protocol === 'https:' ? '; Secure' : ''
@@ -30,10 +27,7 @@ export const keepRosterNotices = (notices: RosterNotices) => setRosterCookie(ROS
 /** Remembers how many rows the plain library showed, so the next visit's skeleton draws that many. */
 export const keepRosterRows = (rows: number) => setRosterCookie(ROSTER_ROWS_COOKIE, String(rows))
 
-/**
- * A choice kept in a `/rosters` cookie: the loader's on the server and during hydration, then the
- * browser's own, which a cached loader result can predate. Reading it here spares invalidating the route, which scrolls to the top.
- */
+/** Read here because a cached loader result can predate the browser's own cookie, and invalidating the route would scroll to the top. */
 export function useRosterCookieChoice<T extends string>(loaded: T, name: string, read: (value: string | undefined) => T) {
   const stored = useClientValue(() => {
     const cookie = document.cookie

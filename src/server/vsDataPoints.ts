@@ -24,7 +24,7 @@ import { definedEntries, legacyImportIds } from './legacyNames'
 import { shareRecordsSteps } from './sharedJson'
 import { completeSteps, type Steps } from '../shared/steps'
 
-/** The frozen map from each BSData datasheet, or `<book>/<datasheet>`, to its VS Data unit (`catalogue/legacy-ids/units.json`). */
+/** Keyed by BSData datasheet or `<book>/<datasheet>`. */
 export const legacyUnitIds = legacyIdsSchema.parse(rawUnits).ids
 
 const frozenEnhancements = legacyIdsSchema.parse(rawEnhancements)
@@ -37,8 +37,7 @@ const ids: VsDataIds = {
 }
 
 /**
- * A rules version's VS Data prices, from the construction file its own release keeps beside its summaries in the
- * snapshot `directory` is, or is under for a rules version; null where the snapshot has none.
+ * `directory` is the snapshot, or is under it for a rules version; null where the snapshot has no construction file.
  */
 export function vsPointsIn(
   directory: string,
@@ -57,10 +56,8 @@ export function vsPointsIn(
 }
 
 /**
- * A rules version's VS Data stat lines, attachments and transport capacities, from its own release's construction file,
- * with weapon keywords spelled by `glossary`; null where the snapshot has none, and for a rules version `reads` leaves
- * out. Only the current rules version's are read so far: the earlier releases print many lines otherwise than the
- * catalogue, in both directions.
+ * Weapon keywords are spelled by `glossary`; null where the snapshot has none, and for a rules version `reads` leaves
+ * out, since the earlier releases print many lines otherwise than the catalogue.
  */
 export function vsProfilesIn(
   directory: string,
@@ -81,8 +78,8 @@ export function vsProfilesIn(
 }
 
 /**
- * The base rules version's VS Data by VS Data's own IDs, from its release's construction file in the snapshot
- * `directory` and the frozen ID and name maps alone, building no catalogue; null where the snapshot has none.
+ * From the release's construction file and the frozen ID and name maps alone, building no catalogue; null where the
+ * snapshot has none.
  */
 export function vsCurrentIn(directory: string): VsCurrent | null {
   const rulesVersion = baseRulesVersionIn(directory)
@@ -90,35 +87,29 @@ export function vsCurrentIn(directory: string): VsCurrent | null {
   return roster && rulesVersion ? vsCurrentOf(roster, rulesVersion) : null
 }
 
-/** A BSData entry's name in a rules version, or undefined where it names none. */
+/** Undefined where the ID names no entry. */
 export type EntryName = (entryId: string) => string | undefined
 
 /**
- * Entry names frozen from the catalogue (`catalogue/legacy-ids/*-names.json`) for the entries the rules version
- * `rulesVersion` defines (`definedEntries`): its own spelling where the freeze keyed one under it, otherwise the
- * base version's, in its newest spelling.
+ * Only for the entries the rules version defines (`definedEntries`): its own spelling where the freeze keyed one,
+ * otherwise the base version's newest.
  */
 export function frozenNameIn(rulesVersion: string | undefined): EntryName {
   return frozenNameOf(legacyImportIds, rulesVersion ? definedEntries.get(rulesVersion) : undefined, rulesVersion)
 }
 
-/** The ID of the base rules version of the snapshot `directory` is. */
 export const baseRulesVersionIn = (directory: string) => baseEditionIn(directory)?.id
 
-/** The base rules version of the snapshot `directory` is, which its plain book IDs read as. */
+/** Plain book IDs read as the base rules version. */
 export const baseEditionIn = (directory: string) => readCatalogueComposition(directory)?.editions.find((entry) => entry.base)?.edition
 
-/**
- * The rules version a catalogue loaded from the snapshot `directory` is named for: its own `edition`, else the base one
- * its plain book IDs read as, where the snapshot names one.
- */
+/** Falls back to the base rules version, which its plain book IDs read as. */
 export function loadedEditionIn(directory: string, edition?: CatalogueEdition): Pick<LoadedCatalogue, 'edition' | 'servedEdition'> {
   if (edition) return { edition }
   const base = baseEditionIn(directory)
   return base ? { servedEdition: { id: base.id, name: base.name } } : {}
 }
 
-/** The rules version a construction file is read for: a composition entry, or a retired release line (`constructionIn`). */
 type ConstructionEntry = Pick<CatalogueComposition['editions'][number], 'base' | 'summaries'> & { edition: { id: string } }
 
 /** A release line's ID, as `summaries/<id>.construction.json` names its file. */
@@ -126,7 +117,7 @@ const RELEASE_LINE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 
 const constructionPartsSchema = vsDataConstructionSchema.extend({ definitions: z.record(z.string(), z.unknown()) })
 
-/** Reads and checks a construction file, sharing its records with the other releases read so far. */
+/** Shares its records with the other releases read so far. */
 function* constructionSteps(file: string): Steps<VsDataConstruction> {
   const content = fs.readFileSync(file)
   yield
@@ -134,7 +125,7 @@ function* constructionSteps(file: string): Steps<VsDataConstruction> {
   yield
   const json: unknown = JSON.parse(text)
   yield
-  // The definitions are nearly all of the file, so they are checked a kind at a time, and the rest as the whole file is.
+  // The definitions are nearly all of the file, so they are checked a kind at a time.
   const parts = constructionPartsSchema.parse(json)
   const definitions: VsDataConstruction['definitions'] = {}
   for (const [kind, records] of Object.entries(parts.definitions)) {
@@ -147,10 +138,9 @@ function* constructionSteps(file: string): Steps<VsDataConstruction> {
 }
 
 /**
- * A rules version's own construction file, or with `folded` the one of the release VS Data folded it into, read from the
- * snapshot `directory` is, or is under for a rules version. A retired rules version no composition entry names still
- * reads its own file where the snapshot pins its release (`summaries.earlier`), so a saved pick holding its VS IDs is
- * built as it was; nothing lists the version, so it is never offered.
+ * With `folded`, the file of the release VS Data folded this version into; a retired version no composition entry names
+ * still reads its own where the snapshot pins its release (`summaries.earlier`), so a saved pick holding its VS IDs is
+ * built as it was.
  */
 function constructionFileIn(
   directory: string,
@@ -173,7 +163,7 @@ function constructionFileIn(
   return fs.existsSync(file) ? { entry, file } : null
 }
 
-/** Reads construction files, each parsed once however many reads of it one load makes. */
+/** Each file is parsed once however many reads of it one load makes. */
 export function constructionReader(constructions = new Map<string, VsDataConstruction>()) {
   return (directory: string, editionId: string | undefined, folded = false) => {
     const found = constructionFileIn(directory, editionId, folded)
@@ -182,7 +172,6 @@ export function constructionReader(constructions = new Map<string, VsDataConstru
   }
 }
 
-/** A `constructionReader` that already holds the rules version's own file, read a step at a time. */
 export function* constructionReaderSteps(directory: string, editionId: string | undefined): Steps<ReturnType<typeof constructionReader>> {
   const found = constructionFileIn(directory, editionId)
   return constructionReader(new Map(found ? [[found.file, yield* constructionSteps(found.file)]] : []))
@@ -193,7 +182,7 @@ const shells = new Map<string, ReturnType<typeof vsShellOf>>()
 
 const sharedOptions = legacySharedOptionsSchema.parse(rawShared).options
 
-/** The VS Data options `options-shared.json` lists for each choice they take, under which `vsShellOf` also files it. */
+/** Listed for each choice they take, under which `vsShellOf` also files it. */
 function takersIn(construction: VsDataConstruction) {
   const takers: Record<string, string[]> = {}
   for (const [option, { data }] of Object.entries(construction.definitions['roster-option'] ?? {}))
@@ -204,15 +193,14 @@ function takersIn(construction: VsDataConstruction) {
 const legacyAllegiances = legacyIdsSchema.parse(rawUnits).allegiances ?? {}
 
 /**
- * A rules version's roster definitions and points: what VS Data's checker reads of a list and what a VS pick is built and
- * priced from, with the datasheets sworn to one god there, and the current version's shell (`vsShellOf`), the only one
- * the options map covers.
+ * What VS Data's checker reads of a list and a VS pick is built and priced from; only the current version has a shell
+ * (`vsShellOf`), as the options map covers no other.
  */
 export function vsRosterDefinitionsIn(...args: Parameters<typeof vsRosterDefinitionsSteps>): VsRosterWithShell | null {
   return completeSteps(vsRosterDefinitionsSteps(...args))
 }
 
-/** `vsRosterDefinitionsIn`, a step at a time from reading the construction file on, where `constructionIn` does not hold it. */
+/** `vsRosterDefinitionsIn`, a step at a time from reading the construction file on. */
 export function* vsRosterDefinitionsSteps(
   directory: string,
   nameOf: EntryName,

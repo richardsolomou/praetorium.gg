@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import { ChevronLeft, Crosshair, ScrollText } from 'lucide-react'
-import { SearchableSelect } from '../../components/SearchableSelect'
+import { SearchableSelect, ungrouped } from '../../components/SearchableSelect'
 import { UnitPicker } from '../../components/UnitPicker'
 import { priceQuery } from '../../queries'
 import type { SessionSide } from './simulatorSession'
@@ -21,10 +21,8 @@ type CombatShelf = Awaited<ReturnType<typeof combatUnits>>[number]
 
 type RosterGroup = { label: string; options: readonly RosterOption[] }
 
-/** What a side can do with the rosters its player can open. */
 export type RosterNavigation = {
   groups: readonly RosterGroup[]
-  /** The roster this side fields, by its source key. */
   current: string | null
   owner?: RosterOwner
   load: (key: string) => Promise<CombatRoster | null>
@@ -46,10 +44,7 @@ const WHOLE = 'whole'
 
 type Level = { kind: 'units' } | { kind: 'rosters' } | { kind: 'roster'; key: string }
 
-/**
- * A side's unit, chosen from every datasheet or, a level down, from one of the player's rosters.
- * Each level is its own list, opened in place of the last, so search starts afresh on every level.
- */
+/** Each level is its own list, so search starts afresh on every level. */
 export function SideUnitPicker({
   side,
   combatant,
@@ -191,10 +186,6 @@ export function SideUnitPicker({
   )
 }
 
-/**
- * One roster's units: this side's own from its loaded state, another's once it is opened and priced.
- * `onWhole` lists the whole roster first, as the alternative to fielding one of its units.
- */
 export function RosterUnits({
   rosterKey,
   combatant,
@@ -283,12 +274,7 @@ export function RosterUnits({
       }
       groups={[
         ...(onWhole
-          ? [
-              {
-                label: '',
-                items: [{ value: WHOLE, label: 'The whole roster', icon: <ScrollText className="size-4 text-info" aria-hidden /> }],
-              },
-            ]
+          ? ungrouped([{ value: WHOLE, label: 'The whole roster', icon: <ScrollText className="size-4 text-info" aria-hidden /> }])
           : []),
         { label: 'Roster units', items },
       ]}
@@ -296,7 +282,6 @@ export function RosterUnits({
   )
 }
 
-/** A row above a level's list that opens another level in its place. */
 export function LevelLink({ onClick, detail, children }: { onClick: () => void; detail?: string; children: ReactNode }) {
   return (
     <div className="border-b border-edge p-1">

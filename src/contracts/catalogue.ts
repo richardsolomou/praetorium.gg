@@ -1,9 +1,9 @@
-import type { StratagemWindow } from '../core/battlePhases'
 import type { Attachment, AttachmentLimits } from '../core/attach'
 import type { UnitGroup } from '../core/unitGroups'
 import type { Datasheet, StructuredDatasheetProfile } from '../core/datasheet'
 import type { DatasheetSearchFields, DatasheetSearchReason } from '../core/datasheetSearch'
 import type { NonMatchedPlayKind } from '../core/name'
+import type { DetachmentRulesDetail } from './factions'
 import type { RuleDocument } from './rules'
 
 export type {
@@ -19,7 +19,7 @@ export type UnitSummary = {
   slug: string
   name: string
   points: number | null
-  /** The second and later copies' prices, set when the points table charges copies differently. */
+  /** Set when the points table charges the second and later copies differently. */
   laterCopyPoints?: number[]
   group: UnitGroup
   limit: number | null
@@ -31,7 +31,6 @@ export type UnitSummary = {
   fuzzy?: boolean
 }
 
-/** A row of a faction's datasheet page, which filters by keyword. */
 export type FactionDatasheet = UnitSummary & { keywords: string[] }
 
 export type PickerUnit = UnitSummary & {
@@ -39,14 +38,16 @@ export type PickerUnit = UnitSummary & {
   attachment?: Attachment | null
   attachmentLimits?: AttachmentLimits
   attachmentCategories?: string[]
-  unattachable?: true
-  /** Its VS Data unit, as its book names it, which an attach menu matches a host name against (`Attachment.hostUnits`). */
+  /** An attach menu matches a host name against this (`Attachment.hostUnits`). */
   vsUnit?: string
-  /** The entry ID the picker lists its unit by, where this one is another of the same unit's (`listedAsIn`). */
+  /** Set where the picker lists this unit by another of its entry IDs (`listedAsIn`). */
   listedAs?: string
 }
 
-/** Listed as values, so the reference API's OpenAPI document publishes the same names a datasheet's provenance holds. */
+/**
+ * Listed as values, so the reference API's OpenAPI document publishes the same names a datasheet's
+ * provenance holds.
+ */
 export const CANONICAL_SOURCE_NAMES = ['definitions', 'points', 'rules', 'datacards', 'battlemaster', 'summaries'] as const
 export type CanonicalSourceName = (typeof CANONICAL_SOURCE_NAMES)[number]
 
@@ -69,7 +70,7 @@ export type CanonicalDatasheet = Omit<Datasheet, 'profiles'> & {
   faction: string
   attribution: string | null
   profiles: StructuredDatasheetProfile[]
-  /** Where each field comes from. No upstream catalogue or datacard revision: the reference names VS Data's in `revisions`. */
+  /** No upstream catalogue or datacard revision: the reference names VS Data's in `revisions`. */
   provenance: {
     rules: { revision: string; unitId: string; resolution: 'external-reference' } | null
     fields: {
@@ -98,32 +99,25 @@ export type CanonicalDetachment = {
   name: string
   points: number | null
   dispositions: string[]
-  /** A card's `vsDataId` is the VS Data ability whose summary it shows, as a published Stratagem's `id` is. */
-  /** A rule only the catalogue prints carries its `bsdataId`, by which VS Data's alias names its record. */
+  /**
+   * `vsDataId` is the VS Data ability whose summary the card shows; `bsdataId` is set on a rule only
+   * the catalogue prints, by which VS Data's alias names its record.
+   */
   rules: { name: string; description: string | null; vsDataId?: string; bsdataId?: string }[]
   /**
-   * `bearer` says who may take it beyond the keywords its summary's Bearer line names (`enhancementBearerOf`). Served only:
-   * it is added as the reference is read, never compiled into the catalogue.
+   * Who may take it beyond the keywords its summary's Bearer line names (`enhancementBearerOf`),
+   * added as the reference is read, never compiled into the catalogue.
    */
   enhancements: { name: string; points: number | null; description: string | null; vsDataId?: string; bearer?: string }[]
   upgrades: { name: string; points: number | null; description: string | null; vsDataId?: string }[]
-  stratagems: {
-    id: string
-    name: string
-    /** Null for a Stratagem its build prints that VS Data does not publish yet. */
-    cp: number | null
-    type: string | null
-    phases: string[]
-    turn: string | null
-    /** Each phase with its own turn, where they differ; then it decides over `phases` and `turn`. */
-    windows?: StratagemWindow[]
-  }[]
+  stratagems: DetachmentRulesDetail['stratagems']
   keywordRules: { name: string; description: string; vsDataId?: string }[]
   attribution: string
 }
 
 export type CanonicalCatalogueIssue = {
-  // Compilers before 83 also reported each datasheet's Game Datacards join; an audit still reads those artifacts.
+  // Compilers before 83 also reported each datasheet's Game Datacards join; an audit still reads
+  // those artifacts.
   kind:
     | 'missing-source-record'
     | 'source-name-fallback'
@@ -231,6 +225,7 @@ export type CanonicalCatalogue = {
     | 89
     | 90
     | 91
+    | 92
   revisions: Record<string, string>
   datasheets: CanonicalDatasheet[]
   detachments: CanonicalDetachment[]

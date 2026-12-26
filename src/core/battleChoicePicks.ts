@@ -1,18 +1,15 @@
 import { z } from 'zod'
 import { attachedUnits, standingAttachments } from './attachedUnits'
 
-/** How many lists and battles a player's in-battle picks are kept for, on a device or with their account; the oldest go first. */
+/** On a device or with an account; the oldest go first. */
 export const BATTLE_CHOICE_SCOPE_LIMIT = 100
 
-/** Whose picks these are: `roster:<id>` for a list, or `battle:<player>:<fielded at>` for a fielded list with no saved roster. */
+/** `roster:<id>` for a list, or `battle:<player>:<fielded at>` for a fielded list with no saved roster. */
 export const battleChoiceScopeSchema = z.string().min(1).max(300)
 
 const byRule = z.record(z.string().min(1).max(600), z.array(z.string().min(1).max(200)).max(10))
 
-/**
- * The options a player picked for a list or a battle: the army-wide ones by rule, and each unit's by its place and rule,
- * kept only for the line-up they were picked in so adding, removing or moving a unit drops them rather than moving them.
- */
+/** Unit picks are kept by place, only for the line-up they were picked in, so changing the units drops them rather than moving them. */
 export const battleChoicePicksSchema = z.object({ army: byRule, lineUp: z.string().max(20_000), units: byRule })
 export type BattleChoicePicks = z.infer<typeof battleChoicePicksSchema>
 
@@ -23,14 +20,9 @@ export const NO_BATTLE_CHOICE_PICKS: BattleChoicePicks = { army: {}, lineUp: '',
 type Placed = readonly { attachedTo?: number }[]
 type Units = BattleChoicePicks['units']
 
-/**
- * The battle a list's picks are read and kept in: the list as fielded, which fielding of it this is, so the same list
- * fielded in another battle keeps its parts' picks apart, and for each place of the list the seqs of the commands that
- * destroyed it or brought it back, oldest first, as the battle's log orders them (`UnitState.destroyedSeqs`).
- */
+/** `fielding` tells the same list's battles apart, and `changes` holds each place's `UnitState.destroyedSeqs`. */
 export type PicksBattle = { fielded: Placed; fielding: number; changes: readonly (readonly number[] | undefined)[] }
 
-/** Every place the Attached unit at `pickIndex` is kept in, its host first. */
 const partsOf = (placed: Placed, pickIndex: number) =>
   attachedUnits(
     placed.map((pick, key) => ({ key, attachedTo: pick.attachedTo })),
@@ -40,10 +32,8 @@ const partsOf = (placed: Placed, pickIndex: number) =>
 const contains = (outer: readonly number[], inner: readonly number[]) => inner.every((place) => outer.includes(place))
 
 /**
- * What a stored key keeps a pick for under `rule` on the unit as fielded at `whole`: the whole unit, under any one of
- * its places, as every pick outside a battle is; or a part a loss cut from it, as `[2,5]@<fielding>/<seq>:<rule>`, in
- * one fielding and after the loss or return logged at `seq`. A part kept before picks followed the battle's log, as
- * `[2,5]:<rule>`, names no fielding, so no battle reads it.
+ * A key names the whole unit under any one of its places, or a part a loss cut from it as `[2,5]@<fielding>/<seq>:<rule>`; an older
+ * `[2,5]:<rule>` names no fielding, so no battle reads it.
  */
 function keptFor(
   key: string,
@@ -62,7 +52,6 @@ function keptFor(
 
 type Shown = Map<number, { options: string[]; order: number }>
 
-/** The newest pick among `group`'s places. */
 function newest(shown: Shown, group: readonly number[]) {
   let found: { options: string[]; order: number } | undefined
   for (const place of group) {
@@ -73,16 +62,13 @@ function newest(shown: Shown, group: readonly number[]) {
 }
 
 /**
- * Each place's pick as the battle's log orders picks among the unit's losses and returns. The unit starts from its
- * whole pick; a pick sets every group its places stood in as the log stood when it was made; and each loss or return
- * settles every group it leaves standing on the newest pick among the group's places. So a part cut off starts from
- * what its unit showed at that moment and keeps its own picks after, and a unit brought back shows the newest pick any
- * of its parts made, which it hands on if it is cut apart again. A place that falls keeps the pick it had, for when it
- * stands again.
+ * Replays picks among the unit's losses and returns: a pick sets every group its places stood in, and each loss or return settles every
+ * group left standing on its newest pick, so a part cut off keeps what the unit showed and a returned unit takes the newest any part
+ * made.
  */
 function replayed(units: Units, whole: readonly number[], rule: string, battle: PicksBattle, picked: string[], from: number): Shown {
   const shown: Shown = new Map(whole.map((place) => [place, { options: picked, order: -1 }]))
-  // Keys are newest last, and the sort is stable, so picks made after the same change keep the order they were made in.
+  // Keys are newest last and the sort is stable, so picks made after the same change keep their order.
   const picks = Object.entries(units)
     .slice(from)
     .flatMap(([key, options]) => {
@@ -93,8 +79,8 @@ function replayed(units: Units, whole: readonly number[], rule: string, battle: 
   let stands = (_index: number) => true
   let placed = battle.fielded
   let made = 0
-  // A pick follows the log rather than the screen it was made on, which can show a loss not yet recorded: so a pick
-  // made on a Leader while its Bodyguard's loss was still being sent is the whole unit's, as the log had it whole.
+  // A pick follows the log rather than the screen, which can show a loss not yet recorded, so one made on a Leader while its Bodyguard's
+  // loss was being sent is the whole unit's.
   const pickBefore = (seq: number) => {
     for (; made < picks.length && picks[made]!.after < seq; made++) {
       const pick = { options: picks[made]!.options, order: made }
@@ -118,23 +104,15 @@ function replayed(units: Units, whole: readonly number[], rule: string, battle: 
   return shown
 }
 
-/**
- * The options picked for a rule on the unit at `pickIndex`, with `standing` placing the list as it stands. Outside a
- * battle that is the list itself; in one, a loss cuts the unit's attachments.
- *
- * An Attached unit is one unit, so a pick made on any part of it is the whole unit's. Once a loss cuts it apart, each
- * group reads its places' picks as the battle's log orders them among the unit's losses and returns (`replayed`). A
- * clear is an empty pick.
- */
+/** A pick made on any part of an Attached unit is the whole unit's, until a loss cuts it apart (`replayed`); a clear is an empty pick. */
 export function unitPicksOf(units: Units, standing: Placed, pickIndex: number, rule: string, battle?: PicksBattle) {
   const whole = partsOf(battle?.fielded ?? standing, pickIndex)
   if (!whole.length) return undefined
-  // The whole unit's own key first, then, as before it had one, the first pick kept under one of its parts.
+  // Before the whole unit had a key of its own, a pick was kept under the first part's.
   const [hostKey, ...partKeys] = whole.map((place) => `${place}:${rule}`)
   const wholeKey = units[hostKey!] ? hostKey : partKeys.find((key) => units[key]?.length)
   const picked = (wholeKey && units[wholeKey]) || []
-  // Every writer puts its key last, so a part's pick kept before the whole unit's is older than it: a client from
-  // before part picks followed the log keeps them when it picks for the whole unit, and its pick replaces them.
+  // Every writer puts its key last, so a part's pick kept before the whole unit's is the older one.
   const from = wholeKey ? Object.keys(units).indexOf(wholeKey) + 1 : 0
   const options = battle
     ? (newest(replayed(units, whole, rule, battle, picked, from), partsOf(standing, pickIndex))?.options ?? [])
@@ -143,11 +121,8 @@ export function unitPicksOf(units: Units, standing: Placed, pickIndex: number, r
 }
 
 /**
- * `units` with the options for a rule on the unit at `pickIndex` set for its Attached unit as it stands, or cleared when
- * none. A pick for the whole unit is newer than any its parts kept, so it replaces them all, and a clear of it leaves
- * nothing. A part cut from it keeps its pick, even a clear as an empty pick, after the unit's newest loss or return,
- * so the battle's log places it among them; it replaces only its own earlier pick after the same change, so the list's
- * part picks in another battle, and those a client from before picks followed the log reads, stay.
+ * A pick for the whole unit replaces every part's; a cut-off part keeps its pick, even an empty one, keyed by the unit's newest loss or
+ * return, and replaces only its own earlier pick after the same change.
  */
 export function withUnitPicks(units: Units, standing: Placed, pickIndex: number, rule: string, options: string[], battle?: PicksBattle) {
   const whole = partsOf(battle?.fielded ?? standing, pickIndex)
@@ -159,7 +134,7 @@ export function withUnitPicks(units: Units, standing: Placed, pickIndex: number,
   }
   const after = Math.max(0, ...whole.flatMap((place) => battle.changes[place] ?? []))
   const own = `[${[...group].sort((a, b) => a - b).join(',')}]@${battle.fielding}/${after}:${rule}`
-  // Its own key goes last, as every writer's does, which is how a reader tells which of two picks is newer.
+  // Written last, which is how a reader tells which of two picks is newer.
   const next = Object.fromEntries(Object.entries(units).filter(([key]) => key !== own))
   return { ...next, [own]: options }
 }

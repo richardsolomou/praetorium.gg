@@ -10,26 +10,11 @@ it('completes a task the player has already done', () => {
   expect(progress.completedTasks).toEqual(['roster'])
 })
 
-it('completes a tour nothing else records', () => {
-  const stored: StoredOnboarding = { tasks: [{ task: 'reference', state: 'completed' }] }
-
-  expect(onboardingProgress(stored, NOTHING_DONE).completedTasks).toEqual(['reference'])
-})
-
-it('does not complete a tour the player skipped', () => {
-  const stored: StoredOnboarding = { tasks: [{ task: 'reference', state: 'skipped' }] }
-
-  expect(onboardingProgress(stored, NOTHING_DONE).completedTasks).toEqual([])
-})
-
-it('ignores a stored task this release does not know', () => {
-  const stored: StoredOnboarding = { tasks: [{ task: 'painting', state: 'completed' }] }
-
-  expect(onboardingProgress(stored, NOTHING_DONE).completedTasks).toEqual([])
-})
-
-it('does not complete a task the player has not done because storage says so', () => {
-  const stored: StoredOnboarding = { tasks: [{ task: 'roster', state: 'completed' }] }
-
-  expect(onboardingProgress(stored, NOTHING_DONE).completedTasks).toEqual([])
+it.each<[string, StoredOnboarding['tasks'][number], string[]]>([
+  ['completes a tour nothing else records', { task: 'reference', state: 'completed' }, ['reference']],
+  ['does not complete a tour the player skipped', { task: 'reference', state: 'skipped' }, []],
+  ['ignores a stored task this release does not know', { task: 'painting', state: 'completed' }, []],
+  ['does not complete a task the player has not done because storage says so', { task: 'roster', state: 'completed' }, []],
+])('%s', (_, stored, completed) => {
+  expect(onboardingProgress({ tasks: [stored] }, NOTHING_DONE).completedTasks).toEqual(completed)
 })

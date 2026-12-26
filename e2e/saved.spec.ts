@@ -4,7 +4,6 @@ import { recordEvents } from './telemetry.harness'
 import { add, arrangeByRole, expectNoHorizontalOverflow } from './builder.harness'
 import {
   chooseRosterAction,
-  confirmRosterSetup,
   attachRoster,
   createBattle,
   createRoster,
@@ -15,16 +14,17 @@ import {
   waitForRosterSave,
   renameRoster,
   expectNoPageOverflow,
-  openRosterSetup,
   recordSaves,
   chooseLibraryAction,
   tagLibraryRoster,
   openLibraryShare,
   PHONE,
-  startVisitorRoster,
+  startRoster,
   spelled,
   openArmy,
+  serverDrawnPage,
   sideCard,
+  pressDetachments,
 } from './account'
 import { productOperator, productSql, userIdFor, lastPathSegment } from './storage'
 import { screenshot } from './screenshots'
@@ -33,8 +33,7 @@ test('the server sends the roster library’s rows, and a move to it reserves th
   await signUp(savedPage, 'Loading')
   const rosterName = await seededRoster(savedPage, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Loading roster' })
 
-  const firstFrameContext = await browser.newContext({ javaScriptEnabled: false, storageState: await savedPage.context().storageState() })
-  const firstFrame = await firstFrameContext.newPage()
+  const firstFrame = await serverDrawnPage(browser, savedPage)
   await firstFrame.goto('/rosters')
   const firstFrameRubric = firstFrame.locator('main section').last().locator('.rubric')
   await expect(firstFrameRubric.getByText('Rosters', { exact: true })).toBeVisible()
@@ -43,13 +42,12 @@ test('the server sends the roster library’s rows, and a move to it reserves th
   await expect(sentRow).toContainText('Necrons · Awakened Dynasty')
   await expect(sentRow).toContainText('Take and Hold')
   await expect(sentRow).toContainText(/\d+\/\d{4}/)
-  await expect(firstFrame.getByRole('button', { name: 'New roster', exact: true })).toBeVisible()
+  await expect(firstFrame.getByRole('link', { name: 'New roster', exact: true })).toBeVisible()
   await expect(firstFrame.getByLabel('Loading roster creation options')).toHaveCount(0)
   await screenshot(firstFrame, 'roster-library-no-js.png', { fullPage: true })
   await firstFrame.setViewportSize(PHONE)
   await expectNoPageOverflow(firstFrame)
   await screenshot(firstFrame, 'roster-library-no-js-phone.png', { fullPage: true })
-  await firstFrameContext.close()
 
   const coldContext = await browser.newContext({ storageState: await savedPage.context().storageState() })
   const page = await coldContext.newPage()
@@ -70,12 +68,7 @@ test('the server sends the roster library’s rows, and a move to it reserves th
     const libraryRubric = page.locator('main section').last().locator('.rubric')
     await expect(libraryRubric.getByText('Rosters', { exact: true })).toBeVisible()
     await expect(libraryRubric.getByLabel('Loading roster count')).toBeVisible()
-    const createRosterButton = page.getByRole('button', { name: 'New roster', exact: true })
-    await expect(createRosterButton).toBeVisible()
-    await expect(page.getByLabel('Loading roster creation options')).toHaveCount(0)
-    await createRosterButton.click()
-    await expect(page.getByRole('heading', { name: 'Create roster' })).toBeVisible()
-    await page.keyboard.press('Escape')
+    await expect(page.getByRole('link', { name: 'New roster', exact: true })).toBeVisible()
     await screenshot(page, 'loading-roster-library.png', { fullPage: true })
     await page.setViewportSize(PHONE)
     await expectNoPageOverflow(page)
@@ -141,7 +134,7 @@ test('the roster library counts every saved list and shows more rows as the play
 test('opening an unchanged list saves nothing, and an edit still saves', async ({ page }) => {
   await signUp(page, 'Unchanged')
   // Creating the list and naming it are both saves; `createRoster` waits for the name's.
-  const rosterName = await createRoster(page, { faction: 'Necrons', detachment: /Awakened Dynasty/, name: 'Unchanged roster' })
+  const rosterName = await createRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Unchanged roster' })
   const saves = recordSaves(page)
 
   await page.reload()
@@ -156,14 +149,12 @@ test('opening an unchanged list saves nothing, and an edit still saves', async (
 
 test('automatic roster names are saved with edits and a player can override or restore them', async ({ page }) => {
   await signUp(page, 'Automatic roster')
-  await startVisitorRoster(page)
+  await startRoster(page, { disposition: 'Take and Hold' })
   const name = page.getByLabel('List name')
   await expect(name).toHaveValue('')
   await expect(name).toHaveAttribute('placeholder', 'AD 2K')
 
-  await waitForRosterSave(page, async () => {
-    await add(page, 'Immortals')
-  })
+  await waitForRosterSave(page, () => add(page, 'Immortals'))
   await expect(name).toHaveAttribute('placeholder', 'AD 2K - Immortals')
   await page.reload()
   await expect(name).toHaveValue('')
@@ -251,8 +242,7 @@ test('renaming a tag to another tag’s name asks first, then merges them for ev
   await expect(tagsOf(page, 'Dynasty 2k')).toHaveText(/^\s*Tags:\s*Casual\s*$/)
   // Another browser, with none of this one's queued saves, sees the merge once the server holds it.
   const { cookies } = await page.context().storageState()
-  const elsewhere = await browser.newContext({ storageState: { cookies, origins: [] } })
-  const other = await elsewhere.newPage()
+  const other = await (await browser.newContext({ storageState: { cookies, origins: [] } })).newPage()
   await expect(async () => {
     await other.goto('/rosters')
     await expect(tagsOf(other, 'Dynasty 2k')).toHaveText(/^\s*Tags:\s*Casual\s*$/, { timeout: 5_000 })
@@ -261,7 +251,6 @@ test('renaming a tag to another tag’s name asks first, then merges them for ev
   // The loaded library, not its skeleton, so the absence is the filter's answer.
   await expect(other.getByText('No rosters match these filters')).toBeVisible()
   await expect(other.locator('[data-roster="Dynasty 2k"]')).toHaveCount(0)
-  await elsewhere.close()
 })
 
 test('on the narrowest phone, a selection takes tags through Actions and the picker stays on the screen', async ({ page }) => {
@@ -318,9 +307,7 @@ test('folders saved before tags open as tags and stay as they were saved', async
 test('a roster variant is numbered and grouped under its base without renaming', async ({ browser, page }) => {
   await signUp(page, 'Variant roster')
   await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Dynasty 2k' })
-  await waitForRosterSave(page, async () => {
-    await add(page, 'Immortals')
-  })
+  await waitForRosterSave(page, () => add(page, 'Immortals'))
   await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Another list' })
 
   await page.goto('/rosters')
@@ -384,17 +371,11 @@ test('a roster variant is numbered and grouped under its base without renaming',
   await chooseRosterAction(page, 'Create variant')
   await expect(page.getByLabel('List name')).toHaveValue('Dynasty 2k · 3')
   await expect(page.locator('[data-unit="Immortals"]')).toBeVisible()
-  const setup = await openRosterSetup(page)
-  await setup.getByRole('button', { name: 'Select Awakened Dynasty', pressed: true }).click()
-  await setup.getByRole('button', { name: 'Select Cursed Legion' }).click()
-  await setup.getByRole('button', { name: 'Select Skyshroud Spearhead' }).click()
-  await waitForRosterSave(page, () => confirmRosterSetup(setup))
+  await waitForRosterSave(page, () => pressDetachments(page, 'Awakened Dynasty', 'Cursed Legion', 'Skyshroud Spearhead'))
 
-  const firstFrameContext = await browser.newContext({ javaScriptEnabled: false, storageState: await page.context().storageState() })
-  const firstFrame = await firstFrameContext.newPage()
+  const firstFrame = await serverDrawnPage(browser, page)
   await firstFrame.goto(page.url())
   await expect(firstFrame.getByRole('button', { name: 'Variants (3)' })).toBeVisible()
-  await firstFrameContext.close()
 
   await page.setViewportSize(PHONE)
   await expect(page.getByRole('button', { name: 'Variants (3)' })).toBeVisible()
@@ -488,9 +469,7 @@ test('a roster variant is numbered and grouped under its base without renaming',
 test('a battle’s roster chooser tells a variant apart from its base', async ({ page }) => {
   await signUp(page, 'Variant chooser')
   await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Dynasty 2k' })
-  await waitForRosterSave(page, async () => {
-    await add(page, 'Immortals')
-  })
+  await waitForRosterSave(page, () => add(page, 'Immortals'))
   await chooseRosterAction(page, 'Create variant')
   await expect(page.getByLabel('List name')).toHaveValue('Dynasty 2k · 2')
   await waitForRosterSave(page, async () => {
@@ -541,9 +520,7 @@ test('a connected legacy shell roster follows other tabs without replacing an un
   await expect(viewer.getByLabel('List name')).toHaveValue('Updated live roster')
 
   await viewer.getByRole('button', { name: 'Edit', exact: true }).click()
-  await waitForRosterSave(page, async () => {
-    await add(page, 'Immortals')
-  })
+  await waitForRosterSave(page, () => add(page, 'Immortals'))
   await expect(viewer.locator('[data-unit="Immortals"]')).toBeVisible()
 
   const { promise: heldSave, resolve: releaseSave } = Promise.withResolvers<void>()
@@ -584,9 +561,7 @@ test('the roster library reprices a saved list edited in another tab', async ({ 
   const row = viewer.locator(`[data-roster="${rosterName}"]`)
   await expect(row.getByText('0/2000', { exact: true })).toBeVisible()
 
-  await waitForRosterSave(page, async () => {
-    await add(page, 'Immortals')
-  })
+  await waitForRosterSave(page, () => add(page, 'Immortals'))
 
   await expect(row.getByText(/^[1-9]\d*\/2000$/)).toBeVisible()
   await viewer.close()
@@ -599,12 +574,10 @@ test('a roster saved on the root ID of a current book opens its builder from the
   const [stored] = await productSql<{ catalogue_id: string }>`SELECT catalogue_id FROM rosters WHERE id = ${id}`
   await productSql`UPDATE rosters SET catalogue_id = ${stored.catalogue_id.split('~').at(-1)!} WHERE id = ${id}`
 
-  const firstFrameContext = await browser.newContext({ javaScriptEnabled: false, storageState: await page.context().storageState() })
-  const firstFrame = await firstFrameContext.newPage()
+  const firstFrame = await serverDrawnPage(browser, page)
   await firstFrame.goto(`/rosters/${id}`)
   await expect(firstFrame.getByLabel('List name')).toHaveValue('Root book roster')
   await expect(firstFrame.getByText('Army book replaced')).toHaveCount(0)
-  await firstFrameContext.close()
 
   await page.reload()
   await expect(page.getByLabel('List name')).toHaveValue('Root book roster')
@@ -756,23 +729,21 @@ test('a saved list is reopened, duplicated, shared and published', async ({ brow
   await expect(printedRoster.locator('html')).toHaveAttribute('data-print-called', 'true')
   await printedRoster.close()
 
-  await chooseLibraryAction(page, 'Copy of Nurgle 2k', 'Edit roster setup')
-  const setup = page.getByRole('dialog', { name: 'Edit roster setup' })
-  await setup.getByRole('combobox', { name: 'Access' }).click()
-  await page.getByRole('option', { name: 'Unlisted — anyone with the link' }).click()
+  const setup = await openLibraryShare(page, 'Copy of Nurgle 2k')
   const promoted = page.waitForResponse((response) => response.ok() && Boolean(response.request().postData()?.includes('"unlisted"')))
-  await confirmRosterSetup(setup)
+  await setup.getByText('Unlisted', { exact: true }).click()
   await promoted
+  await expect(setup.getByRole('radio', { name: /^Unlisted/ })).toBeChecked()
+  await page.keyboard.press('Escape')
 
   // Public reads exactly as unlisted does. What it adds is being listed on the
   // owner's profile, which is the only place the two values look different.
-  await chooseLibraryAction(page, 'Copy of Nurgle 2k', 'Edit roster setup')
-  const publishing = page.getByRole('dialog', { name: 'Edit roster setup' })
-  await publishing.getByRole('combobox', { name: 'Access' }).click()
-  await page.getByRole('option', { name: 'Public — listed on your profile' }).click()
+  const publishing = await openLibraryShare(page, 'Copy of Nurgle 2k')
   const published = page.waitForResponse((response) => response.ok() && Boolean(response.request().postData()?.includes('"public"')))
-  await confirmRosterSetup(publishing)
+  await publishing.getByText('Public', { exact: true }).click()
   await published
+  await expect(publishing.getByRole('radio', { name: /^Public/ })).toBeChecked()
+  await page.keyboard.press('Escape')
 
   await page.getByRole('button', { name: 'Account menu for Alice' }).click()
   await page.getByRole('menuitem', { name: 'My profile' }).click()
@@ -785,25 +756,21 @@ test('a saved list is reopened, duplicated, shared and published', async ({ brow
 
   // Back to unlisted, so the rest of this test reads the link the way it did before.
   await page.goto('/rosters')
-  await chooseLibraryAction(page, 'Copy of Nurgle 2k', 'Edit roster setup')
-  const reverting = page.getByRole('dialog', { name: 'Edit roster setup' })
-  await reverting.getByRole('combobox', { name: 'Access' }).click()
-  await page.getByRole('option', { name: 'Unlisted — anyone with the link' }).click()
+  const reverting = await openLibraryShare(page, 'Copy of Nurgle 2k')
   const relisted = page.waitForResponse((response) => response.ok() && Boolean(response.request().postData()?.includes('"unlisted"')))
-  await confirmRosterSetup(reverting)
+  await reverting.getByText('Unlisted', { exact: true }).click()
   await relisted
+  await expect(reverting.getByRole('radio', { name: /^Unlisted/ })).toBeChecked()
+  await page.keyboard.press('Escape')
 
-  const firstFrameContext = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1600, height: 900 } })
-  const firstFrame = await firstFrameContext.newPage()
+  const firstFrame = await (await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1600, height: 900 } })).newPage()
   await firstFrame.goto(sharedUrl)
   await expect(firstFrame.locator('[data-unit="Immortals"]')).toBeVisible()
   await expect(firstFrame.locator('[data-unit="Overlord"]')).toBeVisible()
   await expect(firstFrame.getByText('This roster has no units.')).toHaveCount(0)
   await expect(firstFrame.getByLabel('Loading roster units')).toHaveCount(0)
-  await firstFrameContext.close()
 
-  const guestContext = await browser.newContext({ viewport: { width: 1600, height: 900 } })
-  const guest = await guestContext.newPage()
+  const guest = await (await browser.newContext({ viewport: { width: 1600, height: 900 } })).newPage()
   await arrangeByRole(guest)
   await guest.goto(sharedUrl)
   await expect(guest.getByLabel('List name')).toHaveValue('Copy of Nurgle 2k')
@@ -868,5 +835,4 @@ test('a saved list is reopened, duplicated, shared and published', async ({ brow
   const duplicated = guest.locator('[data-roster="Copy of Copy of Nurgle 2k"]')
   await expect(duplicated).toBeVisible()
   await expect(duplicated).toContainText('Public')
-  await guestContext.close()
 })

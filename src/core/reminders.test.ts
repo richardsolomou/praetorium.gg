@@ -19,6 +19,7 @@ import {
   reminderTimingLabel,
   reminderTimingSchema,
   roundReminderMoment,
+  type ReminderTiming,
   suggestReminderTimings,
   suggestReminderWhileDestroyed,
 } from './reminders'
@@ -53,94 +54,96 @@ it('counts every configured alert timing on a unit', () => {
 })
 
 describe('suggestReminderTimings', () => {
-  it('suggests both Battle Focus round boundaries', () => {
-    expect(
-      suggestReminderTimings(
-        'If your Army Faction is Asuryani, at the start of the battle round, you receive Battle Focus tokens. At the end of the battle round, all unspent tokens are lost.',
-      ),
-    ).toEqual([
-      { moment: 'round-start', phase: null, turn: 'either' },
-      { moment: 'round-end', phase: null, turn: 'either' },
-    ])
-  })
+  const roundStart = { moment: 'round-start', phase: null, turn: 'either' }
+  const phaseStart = (phase: string, turn = 'your-turn') => ({ moment: 'phase-start', phase, turn })
 
-  it.each(['each', 'every', 'a'])('reads the start of %s battle round', (scope) => {
-    expect(suggestReminderTimings(`At the start of ${scope} battle round, select one unit.`)).toEqual([
-      { moment: 'round-start', phase: null, turn: 'either' },
-    ])
-  })
-
-  it('excludes round expiry clauses from suggestions', () => {
-    expect(suggestReminderTimings('This effect lasts until the end of the battle round.')).toEqual([])
-  })
-
-  it('reads the start of your command phase', () => {
-    expect(suggestReminderTimings('At the start of your Command phase, select one enemy unit.')).toEqual([
-      { moment: 'phase-start', phase: 'command', turn: 'your-turn' },
-    ])
-  })
-
-  it('suggests the start for an ability used during your shooting phase', () => {
-    expect(suggestReminderTimings('In your Shooting phase, select one enemy unit within 18".')).toEqual([
-      { moment: 'phase-start', phase: 'shooting', turn: 'your-turn' },
-    ])
-  })
-
-  it('reads the end of your opponents turn', () => {
-    expect(suggestReminderTimings('At the end of your opponent’s turn, place this unit into Strategic Reserves.')).toEqual([
-      { moment: 'turn-end', phase: null, turn: 'opponent-turn' },
-    ])
-  })
-
-  it('uses an activation before its expiry', () => {
-    expect(
-      suggestReminderTimings(
-        'At the end of your Movement phase, select one enemy unit. Until the start of your next Command phase, mark it.',
-      ),
-    ).toEqual([{ moment: 'phase-end', phase: 'movement', turn: 'your-turn' }])
-  })
-
-  it('does not invent timing for event-driven prose', () => {
-    expect(suggestReminderTimings('Each time a model in this unit makes an attack, re-roll the Hit roll.')).toEqual([])
-  })
-
-  it('keeps an independent turn scope for every named phase', () => {
-    expect(suggestReminderTimings('In your Shooting phase or the Fight phase, select one enemy unit.')).toEqual([
-      { moment: 'phase-start', phase: 'shooting', turn: 'your-turn' },
-      { moment: 'phase-start', phase: 'fight', turn: 'either' },
-    ])
-  })
-
-  it("treats each player's phase as either turn", () => {
-    expect(suggestReminderTimings("At the start of each player's Command phase, select one objective marker.")).toEqual([
-      { moment: 'phase-start', phase: 'command', turn: 'either' },
-    ])
+  it.each([
+    [
+      'both Battle Focus round boundaries',
+      'If your Army Faction is Asuryani, at the start of the battle round, you receive Battle Focus tokens. At the end of the battle round, all unspent tokens are lost.',
+      [roundStart, { moment: 'round-end', phase: null, turn: 'either' }],
+    ],
+    ['the start of each battle round', 'At the start of each battle round, select one unit.', [roundStart]],
+    ['the start of every battle round', 'At the start of every battle round, select one unit.', [roundStart]],
+    ['the start of a battle round', 'At the start of a battle round, select one unit.', [roundStart]],
+    ['nothing for a round expiry clause', 'This effect lasts until the end of the battle round.', []],
+    ['the start of your command phase', 'At the start of your Command phase, select one enemy unit.', [phaseStart('command')]],
+    [
+      'the start for an ability used during your shooting phase',
+      'In your Shooting phase, select one enemy unit within 18".',
+      [phaseStart('shooting')],
+    ],
+    [
+      'the end of your opponent’s turn',
+      'At the end of your opponent’s turn, place this unit into Strategic Reserves.',
+      [{ moment: 'turn-end', phase: null, turn: 'opponent-turn' }],
+    ],
+    [
+      'an activation before its expiry',
+      'At the end of your Movement phase, select one enemy unit. Until the start of your next Command phase, mark it.',
+      [{ moment: 'phase-end', phase: 'movement', turn: 'your-turn' }],
+    ],
+    ['nothing for event-driven prose', 'Each time a model in this unit makes an attack, re-roll the Hit roll.', []],
+    [
+      'an independent turn scope for every named phase',
+      'In your Shooting phase or the Fight phase, select one enemy unit.',
+      [phaseStart('shooting'), phaseStart('fight', 'either')],
+    ],
+    [
+      'either turn for each player’s phase',
+      "At the start of each player's Command phase, select one objective marker.",
+      [phaseStart('command', 'either')],
+    ],
+    [
+      'a first-round restriction for Singular Purpose',
+      'At the start of the first battle round, select one enemy unit.',
+      [{ ...roundStart, firstRoundOnly: true }],
+    ],
+    ['the start of any phase', 'At the start of any phase, you can use this ability.', [phaseStart('any', 'either')]],
+    ['the end of any phase', 'At the end of any phase, you can use this ability.', [{ moment: 'phase-end', phase: 'any', turn: 'either' }]],
+    [
+      'the end of each phase for Grotesque Regeneration',
+      'At the end of each phase, regain lost wounds.',
+      [{ moment: 'phase-end', phase: 'any', turn: 'either' }],
+    ],
+    [
+      'no trigger for a reference to an earlier round choice',
+      'At the start of your Command phase, select the Benediction you did not select at the start of the first battle round.',
+      [phaseStart('command')],
+    ],
+    ['nothing for a generic phase expiry', 'Until the end of any phase, this effect applies.', []],
+  ])('suggests %s', (_title, description, timings) => {
+    expect(suggestReminderTimings(description)).toEqual(timings)
   })
 })
 
 describe('reminderDue', () => {
-  it('matches a phase on the configured side of the table', () => {
-    expect(
-      reminderDue(
-        { moment: 'phase-start', phase: 'shooting', turn: 'opponent-turn' },
-        { moment: 'phase-start', phase: 'shooting', turn: 'opponent-turn' },
-      ),
-    ).toBe(true)
+  const shooting = { moment: 'phase-start', phase: 'shooting', turn: 'opponent-turn' } as const
+  const anyPhaseEnd = { moment: 'phase-end', phase: 'any', turn: 'either' } as const
+  it.each<[string, ReminderTiming, ReminderTiming, boolean]>([
+    ['matches a phase on the configured side of the table', shooting, shooting, true],
+    ['does not match the same phase on your turn', shooting, { ...shooting, turn: 'your-turn' }, false],
+    [
+      'matches either turn',
+      { moment: 'turn-end', phase: null, turn: 'either' },
+      { moment: 'turn-end', phase: null, turn: 'opponent-turn' },
+      true,
+    ],
+    ['matches a broad phase alert in a named phase', anyPhaseEnd, { moment: 'phase-end', phase: 'charge', turn: 'opponent-turn' }, true],
+    [
+      'keeps turn ownership for a broad phase alert',
+      { ...anyPhaseEnd, turn: 'your-turn' },
+      { moment: 'phase-end', phase: 'fight', turn: 'opponent-turn' },
+      false,
+    ],
+    ['does not match a broad phase alert to a turn boundary', anyPhaseEnd, { moment: 'turn-end', phase: null, turn: 'either' }, false],
+  ])('%s', (_title, configured, reached, due) => {
+    expect(reminderDue(configured, reached, 1)).toBe(due)
   })
 
-  it('does not match the same phase on your turn', () => {
-    expect(
-      reminderDue(
-        { moment: 'phase-start', phase: 'shooting', turn: 'opponent-turn' },
-        { moment: 'phase-start', phase: 'shooting', turn: 'your-turn' },
-      ),
-    ).toBe(false)
-  })
-
-  it('matches either turn', () => {
-    expect(
-      reminderDue({ moment: 'turn-end', phase: null, turn: 'either' }, { moment: 'turn-end', phase: null, turn: 'opponent-turn' }),
-    ).toBe(true)
+  it.each([1, 2, undefined])('restricts first-round alerts in round %s', (round) => {
+    const start = { moment: 'round-start', phase: null, turn: 'either' } as const
+    expect(reminderDue({ ...start, firstRoundOnly: true }, start, round)).toBe(round === 1)
   })
 
   it('fires one reminder at each independently configured phase', () => {
@@ -160,16 +163,12 @@ describe('reminderDue', () => {
   })
 })
 
-it('keys a datasheet ability by its id, whichever unit shows it', () => {
-  expect(reminderKey({ id: 'living-lightning-id', kind: 'datasheet', name: 'Living Lightning' })).toBe('datasheet:living-lightning-id')
-})
-
-it('keys a faction ability by its name', () => {
-  expect(reminderKey({ id: 'faction-copy', kind: 'faction', name: 'Oath of Moment' })).toBe('faction:oath-of-moment')
-})
-
-it('keys a core ability by its name, since every datasheet links it under its own id', () => {
-  expect(reminderKey({ id: 'per-datasheet-link', kind: 'core', name: 'Deep Strike' })).toBe('core:deep-strike')
+it.each([
+  ['a datasheet ability by its id, whichever unit shows it', 'datasheet', 'Living Lightning', 'datasheet:own-id'],
+  ['a faction ability by its name', 'faction', 'Oath of Moment', 'faction:oath-of-moment'],
+  ['a core ability by its name, since every datasheet links it under its own id', 'core', 'Deep Strike', 'core:deep-strike'],
+] as const)('keys %s', (_title, kind, name, key) => {
+  expect(reminderKey({ id: 'own-id', kind, name })).toBe(key)
 })
 
 it('keys a detachment rule by its detachment', () => {
@@ -425,9 +424,15 @@ describe('remindersForDetachments', () => {
   })
 })
 
-it('describes configured timing in player-facing words', () => {
-  expect(reminderTimingLabel({ moment: 'turn-end', phase: null, turn: 'opponent-turn' })).toBe("End of opponent's turn")
-  expect(reminderTimingLabel({ moment: 'phase-start', phase: 'command', turn: 'your-turn' })).toBe('Start of your Command phase')
+it.each<[ReminderTiming, string]>([
+  [{ moment: 'turn-end', phase: null, turn: 'opponent-turn' }, "End of opponent's turn"],
+  [{ moment: 'phase-start', phase: 'command', turn: 'your-turn' }, 'Start of your Command phase'],
+  [{ moment: 'round-start', phase: null, turn: 'either' }, 'Start of round'],
+  [{ moment: 'round-end', phase: null, turn: 'either' }, 'End of round'],
+  [{ moment: 'round-start', phase: null, turn: 'either', firstRoundOnly: true }, 'Start of round · First round only'],
+  [{ moment: 'phase-end', phase: 'any', turn: 'either' }, 'End of any phase'],
+])('describes %j in player-facing words', (timing, label) => {
+  expect(reminderTimingLabel(timing)).toBe(label)
 })
 
 describe('round reminder timings', () => {
@@ -444,13 +449,6 @@ describe('round reminder timings', () => {
   })
 
   it.each([
-    ['round-start', 'Start of round'],
-    ['round-end', 'End of round'],
-  ] as const)('labels %s without turn ownership', (moment, label) => {
-    expect(reminderTimingLabel({ moment, phase: null, turn: 'either' })).toBe(label)
-  })
-
-  it.each([
     ['command', 0, 0, 'round-start'],
     ['command', 1, 0, null],
     ['end', 1, 0, 'round-end'],
@@ -463,83 +461,7 @@ describe('round reminder timings', () => {
   })
 })
 
-describe('restricted and broad reminders', () => {
-  it('suggests a first-round restriction for Singular Purpose', () => {
-    expect(suggestReminderTimings('At the start of the first battle round, select one enemy unit.')).toEqual([
-      { moment: 'round-start', phase: null, turn: 'either', firstRoundOnly: true },
-    ])
-  })
-
-  it.each(['start', 'end'] as const)('suggests the %s of any phase', (boundary) => {
-    expect(suggestReminderTimings(`At the ${boundary} of any phase, you can use this ability.`)).toEqual([
-      { moment: boundary === 'start' ? 'phase-start' : 'phase-end', phase: 'any', turn: 'either' },
-    ])
-  })
-
-  it('suggests the end of each phase for Grotesque Regeneration', () => {
-    expect(suggestReminderTimings('At the end of each phase, regain lost wounds.')).toEqual([
-      { moment: 'phase-end', phase: 'any', turn: 'either' },
-    ])
-  })
-
-  it('does not turn a reference to an earlier round choice into a trigger', () => {
-    expect(
-      suggestReminderTimings(
-        'At the start of your Command phase, select the Benediction you did not select at the start of the first battle round.',
-      ),
-    ).toEqual([{ moment: 'phase-start', phase: 'command', turn: 'your-turn' }])
-  })
-
-  it('does not suggest a generic phase expiry', () => {
-    expect(suggestReminderTimings('Until the end of any phase, this effect applies.')).toEqual([])
-  })
-
-  it.each([1, 2, undefined])('restricts first-round alerts in round %s', (round) => {
-    expect(
-      reminderDue(
-        { moment: 'round-start', phase: null, turn: 'either', firstRoundOnly: true },
-        { moment: 'round-start', phase: null, turn: 'either' },
-        round,
-      ),
-    ).toBe(round === 1)
-  })
-
-  it('matches a broad phase alert in a named phase', () => {
-    expect(
-      reminderDue(
-        { moment: 'phase-end', phase: 'any', turn: 'either' },
-        { moment: 'phase-end', phase: 'charge', turn: 'opponent-turn' },
-        1,
-      ),
-    ).toBe(true)
-  })
-
-  it('keeps turn ownership for a broad phase alert', () => {
-    expect(
-      reminderDue(
-        { moment: 'phase-end', phase: 'any', turn: 'your-turn' },
-        { moment: 'phase-end', phase: 'fight', turn: 'opponent-turn' },
-        1,
-      ),
-    ).toBe(false)
-  })
-
-  it('does not match a broad phase alert to a turn boundary', () => {
-    expect(reminderDue({ moment: 'phase-end', phase: 'any', turn: 'either' }, { moment: 'turn-end', phase: null, turn: 'either' }, 1)).toBe(
-      false,
-    )
-  })
-
-  it('labels a first-round alert', () => {
-    expect(reminderTimingLabel({ moment: 'round-start', phase: null, turn: 'either', firstRoundOnly: true })).toBe(
-      'Start of round · First round only',
-    )
-  })
-
-  it('labels a broad phase alert', () => {
-    expect(reminderTimingLabel({ moment: 'phase-end', phase: 'any', turn: 'either' })).toBe('End of any phase')
-  })
-
+describe('suggestReminderWhileDestroyed', () => {
   it('suggests retaining a resurrection reminder while destroyed', () => {
     expect(suggestReminderWhileDestroyed('At the start of the battle round, if this model is destroyed, you can return it.')).toBe(true)
   })

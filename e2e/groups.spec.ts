@@ -44,10 +44,8 @@ const expectGroupBattle = (battleId: string) =>
   expect.poll(async () => (await productSql`SELECT group_id FROM group_battles WHERE battle_id = ${battleId}`).length).toBe(1)
 
 test('group members choose their group at battle setup', async ({ browser }) => {
-  const ownerContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
-  const memberContext = await browser.newContext()
-  const owner = await ownerContext.newPage()
-  const member = await memberContext.newPage()
+  const owner = await (await browser.newContext({ viewport: { width: 1440, height: 1000 } })).newPage()
+  const member = await (await browser.newContext()).newPage()
   const ownerName = uniqueName('Group owner')
   const memberName = uniqueName('Group member')
   await signUp(owner, ownerName)
@@ -92,16 +90,11 @@ test('group members choose their group at battle setup', async ({ browser }) => 
   await expect(table.locator('[data-standing]')).toHaveCount(2)
   await expect(table.locator('[data-standing]').first()).toContainText(ownerName)
   await screenshot(owner, 'group-page.png', { fullPage: true })
-
-  await ownerContext.close()
-  await memberContext.close()
 })
 
 test('members who are not friends start a group game from the group page', async ({ browser }) => {
-  const ownerContext = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
-  const memberContext = await browser.newContext()
-  const owner = await ownerContext.newPage()
-  const member = await memberContext.newPage()
+  const owner = await (await browser.newContext({ viewport: { width: 1440, height: 1000 } })).newPage()
+  const member = await (await browser.newContext()).newPage()
   await signUp(owner, uniqueName('Group host'))
   const memberName = uniqueName('Group regular')
   await signUp(member, memberName)
@@ -116,17 +109,13 @@ test('members who are not friends start a group game from the group page', async
   await owner.waitForURL(/\/battles\/[^/]+$/)
   const battleId = await battleIdFor(lastPathSegment(owner.url()))
   await expectGroupBattle(battleId)
-  await ownerContext.close()
-  await memberContext.close()
 })
 
 test('a group seals lists for a game night and plays them from the group page', async ({ browser }) => {
   test.setTimeout(180_000)
-  const ownerContext = await browser.newContext({ viewport: { width: 1440, height: 1000 }, timezoneId: 'Asia/Nicosia' })
-  const memberContext = await browser.newContext()
-  const owner = await ownerContext.newPage()
+  const owner = await (await browser.newContext({ viewport: { width: 1440, height: 1000 }, timezoneId: 'Asia/Nicosia' })).newPage()
   await owner.clock.install({ time: new Date() })
-  const member = await memberContext.newPage()
+  const member = await (await browser.newContext()).newPage()
   const memberName = uniqueName('Sealed regular')
   const ownerName = uniqueName('Sealed host')
   await signUp(owner, ownerName)
@@ -209,8 +198,6 @@ test('a group seals lists for a game night and plays them from the group page', 
   await screenshot(owner, 'group-game-after-midnight.png', { fullPage: true })
   await game.locator(`a[href="${battlePath}"]`).click()
   await expect(owner.getByText('Host army').filter({ visible: true }).first()).toBeVisible()
-  await ownerContext.close()
-  await memberContext.close()
 })
 
 test('a group plays a solo-vs-pair hidden-list game, its players taking their own sides', async ({ browser }) => {
@@ -284,7 +271,6 @@ test('a group plays a solo-vs-pair hidden-list game, its players taking their ow
   await game(solo).getByRole('button', { name: 'Start battle' }).click()
   await solo.waitForURL(/\/battles\/[^/]+$/)
   await expect(solo.getByText('Solo army').filter({ visible: true }).first()).toBeVisible()
-  await Promise.all(contexts.map((context) => context.close()))
 })
 
 test('group team rows keep their actions inside the card at narrow widths', async ({ page }) => {
@@ -449,7 +435,6 @@ test('an ended league stays readable under past leagues and another can start', 
   await expect(past.getByRole('table').getByText(names[2])).toBeVisible()
   await expect(owner.getByRole('button', { name: 'Start a league' })).toBeVisible()
   await screenshot(owner, 'past-leagues.png', { fullPage: true })
-  await Promise.all(contexts.map((context) => context.close()))
 })
 
 test('a league seals every list before it starts and plays its fixtures with them', async ({ browser }) => {
@@ -539,8 +524,6 @@ test('a league seals every list before it starts and plays its fixtures with the
     expect(kinds.slice(0, 2)).toEqual(['set-battle-group', 'configure-battle'])
     expect(kinds).toContain('lock-sealed-event-rosters')
   }
-
-  await Promise.all(contexts.map((context) => context.close()))
 })
 
 /** Starts a league from the League tab, sealing lists before it starts when asked. */

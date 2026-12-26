@@ -3,7 +3,6 @@ import { nameColour } from '../../playerName'
 import { SealedChip } from '../sealedEvents/SealedEventEntrants'
 import { memberNameOf, type Group } from './group'
 
-/** A member's row while lists are hidden: whether they have sealed, and the viewer's own list by name. */
 export function SealingPlayer({
   group,
   userId,

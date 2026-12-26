@@ -5,19 +5,12 @@ import { test } from './test'
 
 const DIRECTORY = 'src/client/features/docs/screenshots'
 
-/**
- * Sizes a docs screenshot spec. The specs overwrite committed images, so `playwright.config.ts` ignores
- * them unless asked: `DOCS_SCREENSHOTS=1 pnpm exec playwright test e2e/docs-screenshots`.
- */
+/** These specs overwrite committed images, so they run only with `DOCS_SCREENSHOTS=1`. */
 export function docsScreenshots() {
   test.use({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: SCREENSHOT_SCALE })
 }
 
-/**
- * Saves `frame` as the docs screenshot `name`, outlining `highlight` in Field Green
- * so the image shows which control the doc is pointing at. `padded` adds room around
- * a frame whose controls sit flush with its edge, where the outline would be cut off.
- */
+/** `padded` adds room where a control sits flush with the frame's edge, which would cut its outline off. */
 export async function capture(name: string, frame: Locator, highlight?: Locator, { padded = false } = {}) {
   await frame.scrollIntoViewIfNeeded()
   if (padded) await frame.evaluate((element) => ((element as HTMLElement).style.padding = '12px'))

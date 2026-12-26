@@ -4,10 +4,7 @@ import { LIBRARY_FACETS } from './rosterSearch'
 
 type LibraryFacet = (typeof LIBRARY_FACETS)[number]
 
-/**
- * A list in the library as its filters read it. A filter's facts are missing while they load, or while nothing has
- * asked for them yet, such as the price of a list no filter has needed.
- */
+/** A filter's facts are missing while they load, or while nothing has asked for them, such as the price of a list no filter has needed. */
 export type LibraryCountRow = {
   id: string
   baseRosterId: string | null
@@ -20,10 +17,7 @@ export type LibraryCounts = {
   tags: { all?: number; byTag?: Record<string, number> }
 }
 
-/**
- * How many lists each choice on Mine would show beside the search and the other filters. The rows are every list the
- * search and period keep, archived ones included, so a tag only archived lists carry can still be opened.
- */
+/** `rows` are every list the search and period keep, archived ones included, so a tag only archived lists carry can still be opened. */
 export function libraryCounts(rows: readonly LibraryCountRow[], facets: Partial<Record<LibraryFacet, Facet>>): LibraryCounts {
   const counting = (chosen: Partial<Record<LibraryFacet, Facet>>): FacetCounting<LibraryCountRow, LibraryFacet> => ({
     keys: LIBRARY_FACETS,

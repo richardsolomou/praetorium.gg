@@ -6,7 +6,7 @@ export const DEFAULT_PAGE_SIZE = 25
 const ADMIN_TABS = ['players', 'leaderboard', 'photos'] as const
 export type AdminTab = (typeof ADMIN_TABS)[number]
 
-/** The tab and the players table's search, filter, order and page; defaults stay out of the address. */
+/** Defaults stay out of the address. */
 export type AdminSearch = {
   tab?: AdminTab
   q?: string
@@ -15,7 +15,6 @@ export type AdminSearch = {
   sort?: AdminUserSort
   /** Absent for the descending order every column starts with. */
   order?: 'asc'
-  /** One-based, as a reader would count it. */
   page?: number
   size?: number
 }

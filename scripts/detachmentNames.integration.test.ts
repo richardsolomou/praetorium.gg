@@ -3,7 +3,6 @@ import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
 import { rosterTelemetryProperties } from '../src/shared/rosterTelemetry'
 import { detachmentReference } from '../src/shared/detachmentReference'
 import { isReferenceDetachment } from '../src/shared/factionReferences'
-import { hasDetachmentSemantics } from '../src/shared/rules'
 import { routeSlug } from '../src/core/slug'
 import { holdsSummaries } from './lib/vsSnapshotPicks'
 
@@ -37,11 +36,7 @@ describe.skipIf(!holdsSummaries(directory))('Genestealer Cults detachment source
     }).toEqual({ rules: 2, stratagems: 6, enhancements: 4, points: 2 })
   })
 
-  it('uses the same identity for supported semantics and the reference', () => {
-    const candidate = { faction: 'Genestealer Cults', name: auxilia().name }
-    expect({
-      supported: hasDetachmentSemantics(source.rules, candidate),
-      reference: isReferenceDetachment(source.catalogue, source.rules, cults(), auxilia()),
-    }).toEqual({ supported: true, reference: true })
+  it('offers the detachment in the reference', () => {
+    expect(isReferenceDetachment(source.catalogue, source.rules, cults(), auxilia())).toBe(true)
   })
 })

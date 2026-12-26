@@ -9,14 +9,12 @@ import { mayReloadCancelledLoad, reloadModuleRoute, reloadStaleBuild, routeError
 import { FullPageState } from './PageState'
 import { pageSection, SectionLink } from './pageSections'
 
-/** Asks whoever handles feedback to report a failure, with what the player saw as the event's detail. */
+/** The event's detail is what the player saw. */
 export const REPORT_PROBLEM_EVENT = 'praetorium:report-problem'
 
 /**
- * A loader that joined a read whose last viewer unmounted mid-flight sees it cancelled, not failed, so the route loads
- * again instead of showing an error. Signing in in the mobile app does this: the refetch it starts loses its screen.
- * A page built before the deployed release can fail on the newer server's responses, which only its code can fix.
- * A page the router is already reloading skips that check: its request fails as the page unloads.
+ * A read cancelled when its last viewer unmounted reloads the route, and a page from before the deployed release that
+ * fails reloads for its new code, unless the router is already reloading it.
  */
 export function RouteError({ error }: ErrorComponentProps) {
   const router = useRouter()

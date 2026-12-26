@@ -20,32 +20,23 @@ type Server = (context: Record<string, unknown>) => unknown
 const server = (middleware: { options: { server?: unknown } }) => middleware.options.server as Server
 
 describe('canonical redirects', () => {
-  it('leaves requests on the canonical host alone', () => {
-    expect(canonicalRedirect('http://app.example/path', 'https://app.example')).toBeNull()
-  })
-
-  it('does nothing without a canonical origin', () => {
-    expect(canonicalRedirect('https://old.example/path', undefined)).toBeNull()
-  })
-
-  it('keeps the path, query, and fragment', () => {
-    expect(canonicalRedirect('http://old.example/path?one=two#three', 'https://app.example')).toBe('https://app.example/path?one=two#three')
-  })
-
   // Centrifugo's connect proxy calls over loopback; Go's client turns a redirected POST into a GET that lands on the page shell.
-  it.each(['http://127.0.0.1:3001/api/realtime', 'http://[::1]:3001/api/realtime', 'http://localhost:3001/api/realtime'])(
-    'serves the internal caller at %s without redirecting',
-    (url) => {
-      expect(canonicalRedirect(url, 'https://app.example')).toBeNull()
-    },
-  )
-
-  it('still redirects a hostname that merely starts with loopback digits', () => {
-    expect(canonicalRedirect('http://127.example.com/path', 'https://app.example')).toBe('https://app.example/path')
+  it.each([
+    ['a request on the canonical host', 'http://app.example/path', 'https://app.example'],
+    ['any request without a canonical origin', 'https://old.example/path', undefined],
+    ['an internal caller on 127.0.0.1', 'http://127.0.0.1:3001/api/realtime', 'https://app.example'],
+    ['an internal caller on [::1]', 'http://[::1]:3001/api/realtime', 'https://app.example'],
+    ['an internal caller on localhost', 'http://localhost:3001/api/realtime', 'https://app.example'],
+    ['the health check on any host', 'http://container:3000/api/health', 'https://app.example'],
+  ])('leaves %s alone', (_case, url, canonical) => {
+    expect(canonicalRedirect(url, canonical)).toBeNull()
   })
 
-  it('serves the health check on any host', () => {
-    expect(canonicalRedirect('http://container:3000/api/health', 'https://app.example')).toBeNull()
+  it.each([
+    ['keeps the path, query and fragment', 'http://old.example/path?one=two#three', 'https://app.example/path?one=two#three'],
+    ['redirects a hostname that merely starts with loopback digits', 'http://127.example.com/path', 'https://app.example/path'],
+  ])('%s', (_case, url, redirected) => {
+    expect(canonicalRedirect(url, 'https://app.example')).toBe(redirected)
   })
 
   it('redirects with a permanent status from the middleware without calling the application', () => {

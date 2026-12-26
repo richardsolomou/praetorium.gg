@@ -2,12 +2,9 @@ import { customUnitSchema } from '../../../core/commands'
 import { type CustomUnit, isCustomPick } from '../../../core/customUnits'
 
 /**
- * The customisation as a save sends it, in exactly the form the stored list returns: what the stored schema parses it
- * to, its trimmed text and its key order at every level, the stats and grants a player set in any order included,
- * without an ability still waiting for its name, which the schema refuses. The autosave compares the two, so any other
- * form would read as someone else's edit and reload the builder over what the player is changing; the builder keeps the
- * raw text and the unnamed ability for the player to finish. One the schema refuses anyway goes as written, for the save
- * to refuse.
+ * Exactly the form the stored list returns (trimmed text, key order, no ability still waiting for its name), since the
+ * autosave compares the two and any other form would reload the builder over the player's edit; one the schema refuses
+ * goes as written, for the save to refuse.
  */
 export function savedCustom(custom: CustomUnit | undefined): CustomUnit | undefined {
   if (!custom) return custom
@@ -20,9 +17,8 @@ export function savedCustom(custom: CustomUnit | undefined): CustomUnit | undefi
 export const CUSTOM_POINTS_MAX = 1000
 
 /**
- * The total a player typed for a unit costing `printed` before its customisation, or null while the entry is no total the
- * stored schema takes, such as nothing yet, a minus sign, a decimal or more than 1000 points from `printed`: such an entry
- * saves nothing, and leaving the field puts back the total saved. A unit never costs less than 0.
+ * Null while the entry is no total the stored schema takes, such as a minus sign, a decimal or more than 1000 points
+ * from `printed`; a unit never costs less than 0.
  */
 export function typedTotal(text: string, printed: number): number | null {
   const trimmed = text.trim()
@@ -31,9 +27,7 @@ export function typedTotal(text: string, printed: number): number | null {
   return Math.abs(total - printed) > CUSTOM_POINTS_MAX ? null : total
 }
 
-/** Whether a pick shows as a custom unit, reading it as a save would send it. */
 export const shownCustom = (pick: { custom?: CustomUnit } | undefined) => isCustomPick({ custom: savedCustom(pick?.custom) })
 
-/** The abilities a player wrote, named as the card names Enhancements. */
 export const customAbilityNames = (custom: CustomUnit | undefined) =>
   savedCustom(custom)?.abilities?.map((ability) => ability.name.trim()) ?? []

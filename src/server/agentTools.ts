@@ -29,8 +29,8 @@ type RegisteredTool = {
 }
 
 /**
- * A tool's answer as agents get it: facts and VS Data's summaries of the rules it names, never the words.
- * JSON text mirrors the structured answer, so it gets the same; any other text only loses its tokens.
+ * Agents get facts and VS Data's summaries, never the printed words; JSON text mirrors the structured answer, and any
+ * other text only loses its tokens.
  */
 function published(result: CallToolResult): CallToolResult {
   return {
@@ -42,7 +42,6 @@ function published(result: CallToolResult): CallToolResult {
   }
 }
 
-/** A thrown Response is a refusal the HTTP routes answer with a status; MCP answers it as a tool error instead. */
 async function mcpResult(execute: () => Promise<CallToolResult>): Promise<CallToolResult> {
   try {
     return await execute()
@@ -52,7 +51,7 @@ async function mcpResult(execute: () => Promise<CallToolResult>): Promise<CallTo
   }
 }
 
-/** A refusal the site shows the player becomes the tool's answer; server faults still throw. */
+/** Server faults still throw. */
 export async function refusalsAsErrors(work: () => Promise<CallToolResult>): Promise<CallToolResult> {
   try {
     return await work()
@@ -63,9 +62,8 @@ export async function refusalsAsErrors(work: () => Promise<CallToolResult>): Pro
 }
 
 /**
- * Which tools need an account, and the challenge an unauthorized one carries. A client links the account from the
- * declared scheme and the challenge on the tool result, so the session keeps its public tools; a transport 401 would
- * make some clients drop the whole server.
+ * A client links the account from the declared scheme and the challenge on the tool result, so the session keeps its
+ * public tools, where a transport 401 would make some clients drop the whole server.
  */
 export type McpAuth = {
   scopes: Readonly<Record<string, string>>
@@ -102,7 +100,9 @@ export function toolError(type: ToolErrorType, text: string, structuredContent?:
   }
 }
 
-/** A refused HTTP-style answer as a tool error; server faults keep their detail out of the result. */
+export const armyDataUnavailable = () => toolError('unavailable', 'Praetorium army data is temporarily unavailable.')
+
+/** Server faults keep their detail out of the result. */
 export async function responseToolError(response: Response) {
   const { status } = response
   if (status >= 500) return toolError(status === 503 ? 'unavailable' : 'internal', 'Praetorium could not complete this request.')
@@ -111,7 +111,7 @@ export async function responseToolError(response: Response) {
   return toolError(type, await response.text())
 }
 
-/** An answer whose JSON text mirrors its structured content, for clients that read only the text. */
+/** The JSON text mirrors the structured content for clients that read only the text. */
 export function structured<T extends Record<string, unknown>>(result: T, outcome?: ToolOutcome) {
   return {
     content: [{ type: 'text' as const, text: JSON.stringify(result) }],
@@ -121,13 +121,12 @@ export function structured<T extends Record<string, unknown>>(result: T, outcome
 }
 
 /**
- * A refused call also says which arguments the tool takes, by name, and which of them it got wrong: the MCP SDK's own
- * refusal lists only what each argument expected, so an agent that sent `roster` where the tool takes `id` cannot tell
- * which name to use. Every name a tool publishes keeps working; the refinement runs only on a refused call and leaves
- * the published JSON Schema as it was.
+ * The MCP SDK's own refusal lists only what each argument expected, so an agent that sent `roster` where the tool takes
+ * `id` could not tell which name to use; this runs only on a refused call and leaves the published JSON Schema as it
+ * was.
  */
 function withArgumentNames<Shape extends z.ZodRawShape>(name: string, schema: z.ZodObject<Shape>): z.ZodObject<Shape> {
-  // Required as the published listing says it, read only when a call is refused.
+  // Read only when a call is refused.
   let said: string | undefined
   const takes = () => {
     if (said) return said
@@ -138,20 +137,45 @@ function withArgumentNames<Shape extends z.ZodRawShape>(name: string, schema: z.
   }
   return schema.superRefine(
     (_input, context) => {
-      const wrong = [...new Set(context.issues.flatMap((issue) => (issue.path?.length ? [String(issue.path[0])] : [])))]
-      context.addIssue({ code: 'custom', message: wrong.length ? `${takes()} Check ${wrong.join(', ')}.` : takes() })
+      const names = [...new Set(context.issues.flatMap((issue) => (issue.path?.length ? [String(issue.path[0])] : [])))]
+      const inside = [...new Set(context.issues.flatMap((issue) => insideUnion(issue, [])))]
+      const shown = inside.slice(0, MAX_FIELDS_SHOWN)
+      const more = inside.length > shown.length ? `; and ${inside.length - shown.length} more` : ''
+      const fields = shown.length ? ` At ${shown.join('; ')}${more}.` : ''
+      context.addIssue({ code: 'custom', message: names.length ? `${takes()} Check ${names.join(', ')}.${fields}` : takes() })
     },
     { when: (payload) => payload.issues.length > 0 },
   )
 }
 
-/** A tool's arguments as its listing publishes them. */
+const MAX_FIELDS_SHOWN = 3
+
+/**
+ * Zod refuses a union with only "Invalid input" at the argument whenever each branch failed outright, which a roster
+ * object missing one field does, as the id-or-link branch fails too. The branch whose type the input matched is the
+ * one the caller meant, so its own issues name the field. A union with no such branch, or several, adds nothing at the
+ * argument and only its path inside a branch.
+ * Messages are Zod's and the schemas' own, which name fields and expected types, never the values sent.
+ */
+function insideUnion(issue: z.core.$ZodRawIssue | z.core.$ZodIssue, path: PropertyKey[]): string[] {
+  if (issue.code !== 'invalid_union') return []
+  // A branch failed only at its root, such as a string or a literal given an object or a number, is one the input never
+  // took the shape of.
+  const meant = issue.errors.filter((branch) => branch.some((inner) => inner.path.length > 0))
+  if (meant.length !== 1) return []
+  const at = [...path, ...(issue.path ?? [])]
+  return meant[0]!.flatMap((inner) => {
+    const nested = insideUnion(inner, at)
+    if (nested.length) return nested
+    return [`${[...at, ...inner.path].map(String).join('.')}: ${inner.message.replace(/^Invalid input: /, '')}`]
+  })
+}
+
 const toolInputSchema = (schema: z.ZodType) => z.toJSONSchema(schema, { io: 'input', target: 'draft-07', unrepresentable: 'any' })
 
 /**
- * A tool's JSON Schema without the descriptions an earlier argument of the same name already gave word for word, as a
- * defender's fields repeat an attacker's: an agent reads every listing before it calls anything. Only descriptions go,
- * never structure, and nothing becomes a `$ref`, which some clients cannot follow.
+ * An agent reads every listing before it calls anything, so a description an earlier argument of the same name already
+ * gave is dropped; structure never goes, and nothing becomes a `$ref`, which some clients cannot follow.
  */
 function describedOnce(schema: Record<string, unknown>) {
   const said = new Set<string>()
@@ -176,7 +200,6 @@ function describedOnce(schema: Record<string, unknown>) {
 }
 const VALUE_KEYWORDS = new Set(['const', 'default', 'enum', 'examples', 'required'])
 
-/** The same schema, parsing as before, whose JSON Schema describes each argument once however it is listed. */
 function withDescriptionsOnce<Schema extends z.ZodType>(schema: Schema): Schema {
   // Given its definition, the clone has no parent; Zod's conversion looks for one it never visits under this override.
   const listed = schema.clone(schema._zod.def)
@@ -189,7 +212,7 @@ export class AgentTools {
   private readonly tools = new Map<string, RegisteredTool>()
   private category: string | undefined
 
-  /** Registers a group of tools under one category, which analytics breaks usage down by. */
+  /** Analytics breaks usage down by category. */
   section(category: string, register: () => void) {
     this.category = category
     try {
@@ -266,7 +289,7 @@ export class AgentTools {
     }))
   }
 
-  /** Every registered name, so analytics can tell a real tool from a probe for one that does not exist. */
+  /** So analytics can tell a real tool from a probe for one that does not exist. */
   names(): ReadonlySet<string> {
     return new Set(this.tools.keys())
   }

@@ -49,6 +49,17 @@ it('reads a frozen army’s core Stratagems apart from its Detachment’s', () =
   expect(frozenDetachmentRules(frozen).core).toEqual([reroll])
 })
 
+const poolOf = (pool: Pick<BattleDetachmentData, 'options' | 'records'> & Partial<BattleDetachmentData>): BattleDetachmentData => ({
+  patrols: {},
+  live: new Map(),
+  details: new Map(),
+  core: [],
+  coreDetails: [],
+  keywordRules: {},
+  dataslate: null,
+  ...pool,
+})
+
 // The freezer reads the pool as the battle does, by the bought Detachment's VS Data record, so a borrowed Detachment
 // whose cards its own book doesn't print freezes, and plays once frozen, with the limit and windows VS Data types.
 it('freezes a bought borrowed Detachment’s recorded Stratagems as they played, and none of one stored but not bought', () => {
@@ -60,20 +71,14 @@ it('freezes a bought borrowed Detachment’s recorded Stratagems as they played,
     windows: [{ phase: 'shooting' as const, turn: 'opponent-turn' as const }],
   }
   const rot = { key: 'chaos-daemons.plague-legion.rot', name: 'Rot', cp: 1, limit: 'phase' as const }
-  const data: BattleDetachmentData = {
+  const data = poolOf({
     options: { blood: 'Blood Legion', plague: 'Plague Legion' },
     records: {
       blood: { stratagems: [shroud], written: [{ id: shroud.key, type: 'Battle Tactic' }] },
       plague: { stratagems: [rot], written: [] },
     },
-    patrols: {},
-    live: new Map(),
-    details: new Map(),
     core: [reroll],
-    coreDetails: [],
-    keywordRules: {},
-    dataslate: null,
-  }
+  })
   const borrowed = frozenArmyRulesSchema.parse(
     frozenArmyRules(faction, selectedBattleDetachmentData(data, ['Blood Legion'], ['plague', 'blood'])),
   )
@@ -87,17 +92,10 @@ it('freezes a bought borrowed Detachment’s recorded Stratagems as they played,
 // A card only the VS Data releases type has no written words, but its record's ID still names its published summary.
 it('freezes the VS Data ID of a recorded Stratagem no rules card writes', () => {
   const unfiled = { key: 'death-guard.flyblown-host.unfiled', name: 'Unfiled', cp: 2, limit: 'battle' as const }
-  const data: BattleDetachmentData = {
+  const data = poolOf({
     options: { d1: 'Flyblown Host' },
     records: { d1: { stratagems: [unfiled], written: [{ id: unfiled.key, type: null }] } },
-    patrols: {},
-    live: new Map(),
-    details: new Map(),
-    core: [],
-    coreDetails: [],
-    keywordRules: {},
-    dataslate: null,
-  }
+  })
   const rules = frozenArmyRulesSchema.parse(frozenArmyRules(faction, selectedBattleDetachmentData(data, ['Flyblown Host'], ['d1'])))
   expect(rules.stratagems).toEqual([{ ...unfiled, type: null, core: false, vsDataId: unfiled.key }])
 })
@@ -107,24 +105,15 @@ const EDITIONS = new Map([
   ['mfm-1-6', 'served'],
 ] as const)
 
-it('leaves an army fielded on the current rules version under its version’s own ID unfrozen', () => {
-  expect(fieldedArmyVersion({ catalogueId: 'mfm-1-6~1f19-6509-d906-ca10', revision: 'r' }, EDITIONS)).toEqual({
-    kind: 'current',
-  })
-})
-
-it('freezes an army fielded on a retired rules version, on that version', () => {
-  expect(fieldedArmyVersion({ catalogueId: 'retired~470a-6daa-9014-12df', revision: 'r' }, EDITIONS)).toEqual({
-    kind: 'retired',
-    catalogueId: 'retired~470a-6daa-9014-12df',
-  })
-})
-
-it('refuses to guess at an army on a rules version the snapshot does not know', () => {
-  expect(fieldedArmyVersion({ catalogueId: 'gone~470a-6daa-9014-12df', revision: 'r' }, EDITIONS)).toEqual({
-    kind: 'unknown',
-  })
-})
+it.each([
+  ['leaves an army fielded on the current rules version', 'mfm-1-6~1f19-6509-d906-ca10', { kind: 'current' }],
+  [
+    'freezes an army fielded on a retired rules version',
+    'retired~470a-6daa-9014-12df',
+    { kind: 'retired', catalogueId: 'retired~470a-6daa-9014-12df' },
+  ],
+  ['refuses to guess at one on a rules version the snapshot does not know', 'gone~470a-6daa-9014-12df', { kind: 'unknown' }],
+])('%s', (_case, catalogueId, expected) => expect(fieldedArmyVersion({ catalogueId, revision: 'r' }, EDITIONS)).toEqual(expected))
 
 describe('an army on a plain book ID, once a new base replaced the version it named', () => {
   const replaced = { edition: 'retired', until: 1_796_810_400_000, revisions: new Set(['recorded']) }
@@ -133,28 +122,17 @@ describe('an army on a plain book ID, once a new base replaced the version it na
     ['new-pin', 'mfm-1-6'],
     ['dropped-pin', 'gone'],
   ])
-  const plain = (revision: string) => fieldedArmyVersion({ catalogueId: '5108-f98-63c2-53cb', revision }, EDITIONS, replaced, served)
-
-  // An old server fielding during the deploy, on a pin no server-timed army recorded before the release (only an offline one).
-  it('freezes one on a pin of the replaced version on that version', () => {
-    expect(plain('old-pin')).toEqual({ kind: 'retired', catalogueId: 'retired~5108-f98-63c2-53cb' })
-  })
-
-  it('freezes one on a revision no pin records that a server recorded before the release', () => {
-    expect(plain('recorded')).toEqual({ kind: 'retired', catalogueId: 'retired~5108-f98-63c2-53cb' })
-  })
-
-  it('freezes one on the pin of a base the snapshot no longer holds on the replaced version, which it has read as since', () => {
-    expect(plain('dropped-pin')).toEqual({ kind: 'retired', catalogueId: 'retired~5108-f98-63c2-53cb' })
-  })
+  const retired = { kind: 'retired', catalogueId: 'retired~5108-f98-63c2-53cb' }
 
   // Dated by revision alone, so a device clock that reads before the release can't move it.
-  it('leaves one on a pin of the new base unfrozen', () => {
-    expect(plain('new-pin')).toEqual({ kind: 'current' })
-  })
-
-  it('refuses one on a revision nothing places', () => {
-    expect(plain('live')).toEqual({ kind: 'unknown' })
+  it.each([
+    ['a pin of the replaced version', 'old-pin', retired],
+    ['a revision no pin records that a server recorded before the release', 'recorded', retired],
+    ['the pin of a base the snapshot no longer holds', 'dropped-pin', retired],
+    ['a pin of the new base', 'new-pin', { kind: 'current' }],
+    ['a revision nothing places', 'live', { kind: 'unknown' }],
+  ])('dates one on %s', (_case, revision, expected) => {
+    expect(fieldedArmyVersion({ catalogueId: '5108-f98-63c2-53cb', revision }, EDITIONS, replaced, served)).toEqual(expected)
   })
 })
 

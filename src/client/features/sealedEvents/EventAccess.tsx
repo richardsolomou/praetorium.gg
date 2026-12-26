@@ -4,7 +4,7 @@ import type { SealedEventAdmission, SealedEventVisibility } from '../../../core/
 import { PlayerAvatar } from '../../components/PlayerAvatar'
 import { nameColour } from '../../playerName'
 
-/** Who can find a sealed event or group. A card labels the icon; a page header already says it in words beside it. */
+/** A card labels the icon; a page header already says it in words beside it. */
 export function VisibilityIcon({ visibility, labelled = false }: { visibility: SealedEventVisibility; labelled?: boolean }) {
   if (!labelled)
     return visibility === 'private' ? <LockKeyhole className="size-3.5" aria-hidden /> : <Eye className="size-3.5" aria-hidden />
@@ -20,7 +20,6 @@ export const admissionLabel = (admission: SealedEventAdmission) => (admission ==
 export const accessSummary = (visibility: SealedEventVisibility, admission: SealedEventAdmission, closed = false) =>
   `${visibility === 'private' ? 'Private link' : 'Public'} · ${closed ? 'Entry closed' : admissionLabel(admission)}`
 
-/** The people running a sealed event or group, each linking to their profile. */
 export function OrganizerLinks({
   title,
   organizers,

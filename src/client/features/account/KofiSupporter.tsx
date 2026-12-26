@@ -4,11 +4,7 @@ import { KOFI } from '../../projectLinks'
 import { kofiSupportQuery } from '../../queries'
 import { SupporterStatus } from './SupporterStatus'
 
-/**
- * Ko-fi support through the player's linked Discord account, beside the Discord
- * sign-in method. Ko-fi sends each payment as it happens, so there is nothing to
- * refresh.
- */
+/** Ko-fi sends each payment as it happens, so there is nothing to refresh. */
 export function KofiSupporter() {
   const { data: status } = useQuery(kofiSupportQuery())
   const { date } = useDateFormatting()

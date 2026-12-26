@@ -3,6 +3,7 @@ import type { RosterPick, VsPick } from '../core/roster'
 import { isUnitCompositionChoice, VS_ALLEGIANCE, VS_ENHANCEMENT, VS_MODELS, VS_UPGRADE } from '../core/unitChoices'
 import { vsPickStrays } from '../core/vsPickUpgrade'
 import { vsDefinitionsOf, vsUnitIdOf } from '../shared/vsDataBuild'
+import { pickBookOf } from '../shared/vsDataPoints'
 import { isOfferedToLists, vsOfferedPickOf } from '../shared/vsDataPicks'
 import { blockingErrors, rosterProblems } from '../core/rosterLegality'
 import { fieldedUnits, startingEmbarks } from '../core/battle'
@@ -34,9 +35,9 @@ import {
   patrolWargear,
 } from '../core/combatPatrol'
 import { listPatrol } from '../shared/combatPatrols'
-import { READ_ONLY_TOOL, structured, toolError, type AgentTools } from './agentTools'
+import { READ_ONLY_TOOL, armyDataUnavailable, structured, toolError, type AgentTools } from './agentTools'
 import { app } from './app'
-import { CombatRefusal, detachmentId, namedUnit } from './combatTools'
+import { combatRefusalError, detachmentId, namedUnit } from './combatTools'
 import { activeReferenceCorpus } from './referenceApi'
 import { withRecordSummary } from './referenceSummaries'
 import {
@@ -52,14 +53,11 @@ type SummarisedRoster = Parameters<typeof savedRosterPriceInput>[0] & { name: st
 
 type Priced = NonNullable<ReturnType<typeof calculateRosterPrice>>
 
-/**
- * The IDs a VS pick holds that its unit doesn't offer, each with the IDs it does, as simulate_combat names an option a
- * unit lacks; none for a pick of a datasheet VS Data doesn't define here.
- */
+/** Each with the IDs its unit does offer; none for a pick of a datasheet VS Data doesn't define here. */
 function strayIds(loaded: LoadedCatalogue, catalogueId: string, pick: RosterPick) {
   const definitions = vsDefinitionsOf(loaded)
   // A pick kept from another rules version is that release's to read, as pricing reads it.
-  const unit = pick.vs && !pick.rulesVersion && definitions && vsUnitIdOf(loaded, pick.catalogueId ?? catalogueId, pick.entryId)
+  const unit = pick.vs && !pick.rulesVersion && definitions && vsUnitIdOf(loaded, pickBookOf(catalogueId, pick.catalogueId), pick.entryId)
   if (!pick.vs || !definitions || !unit) return []
   return vsPickStrays(definitions, unit, pick.vs).map(({ field, kind, id, offered }) =>
     offered.length
@@ -69,10 +67,9 @@ function strayIds(loaded: LoadedCatalogue, catalogueId: string, pick: RosterPick
 }
 
 /**
- * What stops the list being fielded, as check_roster and get_my_roster word it. A saved choice or datasheet the data no
- * longer offers tells the player to reselect it; in a pick the caller wrote (`written`, by position) the answer names
- * each ID the unit doesn't offer instead, with those it does, as the caller wrote the ID and can correct it. A list playing
- * without the list rules has the rules it breaks in `waivedProblems`, so no agent takes it for a legal one.
+ * A stray ID in a pick the caller wrote (`written`, by position) is named with those its unit offers, so the caller can
+ * correct it, while any other tells the player to reselect; a list playing without the list rules has the rules it
+ * breaks in `waivedProblems`, so no agent takes it for a legal one.
  */
 function listProblems(
   roster: SummarisedRoster,
@@ -80,7 +77,6 @@ function listProblems(
   loaded: LoadedCatalogue,
   written: readonly number[],
 ): { problems: string[]; waivedProblems?: string[] } {
-  // A patrol its book no longer offers has said so, and names no unit to count as missing.
   if (isPatrolList(roster)) return { problems: rosterProblems(priced, roster).map((problem) => problem.message) }
   const strays = new Map(
     written.flatMap((at) => {
@@ -89,12 +85,12 @@ function listProblems(
     }),
   )
   const built = new Set(priced.units.map((unit) => unit.key))
-  // A pick VS Data alone builds, as in a book BSData has no catalogue for, is left unbuilt by a stray ID, which it names.
+  // A stray ID leaves such a pick unbuilt, and names it.
   const missing = roster.picks.filter((_, at) => !built.has(at) && !strays.has(at)).length
   const errors = priced.errors.flatMap((error) => {
     if (error.message !== SAVED_CHOICE_UNAVAILABLE && error.message !== SAVED_DATASHEET_UNAVAILABLE) return [error]
-    // Pricing names the picks an error stands for; VS Data's checker says it once for every copy of the datasheet, so a
-    // fine copy beside a stray one keeps its error too, rather than risk hiding one this can't place.
+    // VS Data's checker states an error once for every copy of the datasheet, so a fine copy beside a stray one keeps
+    // it too, rather than risk hiding one this can't place.
     const stated =
       ('picks' in error && Array.isArray(error.picks) && error.picks) ||
       ('unavailable' in error && Array.isArray(error.unavailable) && error.unavailable.map((problem) => problem.pickIndex))
@@ -110,7 +106,6 @@ function listProblems(
   const blocking = new Set(blockingErrors(errors, roster.waivedRules))
   const waived = errors.filter((error) => !blocking.has(error)).map((error) => `${error.entryName}: ${error.message}`)
   const problems = [
-    // Pricing's error and the checker's can both name one pick, so a stray ID is said once.
     ...uniqueBy(rosterProblems({ ...priced, errors }, roster), (problem) => problem.message).map((problem) => problem.message),
     ...(missing > 0 ? [`${missing} ${missing === 1 ? 'unit is' : 'units are'} missing from the current army data`] : []),
     ...embarkProblems(roster, priced, loaded),
@@ -119,9 +114,8 @@ function listProblems(
 }
 
 /**
- * Each unit the list starts embarked in a transport that can't take it, as battle setup judges it and then leaves the
- * unit out of the transport: over its capacity, or of a kind it doesn't carry. The builder never saves one, so only a
- * list written another way, as over MCP, holds one.
+ * As battle setup judges it and then leaves the unit out of the transport; the builder never saves one, so only a list
+ * written another way, as over MCP, holds one.
  */
 function embarkProblems(roster: SummarisedRoster, priced: Priced, loaded: LoadedCatalogue) {
   if (!roster.picks.some((pick) => pick.embarkedIn !== undefined)) return []
@@ -130,7 +124,7 @@ function embarkProblems(roster: SummarisedRoster, priced: Priced, loaded: Loaded
     roster.catalogueId,
     roster.picks.map((pick) => pick.entryId),
   )
-  // Setup's units follow the priced units, whose keys are the picks' positions.
+  // The priced units' keys are the picks' positions.
   return startingEmbarks(fieldedUnits(frozenUnits(roster.picks, priced.units, details))).flatMap((unit, at) =>
     unit.startingEmbarkRefused
       ? [`${unit.name} (entry ${priced.units[at]!.key + 1}) can't start embarked as saved: ${unit.startingEmbarkRefused}`]
@@ -139,10 +133,8 @@ function embarkProblems(roster: SummarisedRoster, priced: Priced, loaded: Loaded
 }
 
 /**
- * A roster an agent is about to save, checked as its reader will read it: each unit holding a choice the reader would
- * leave out, as the builder's unavailable selections do (an id get_unit_options never offered it, an Enhancement from a
- * Detachment the list doesn't take), which a save must refuse rather than report as saved. Empty while its army data
- * is unavailable.
+ * Names each choice the reader would leave out, which a save must refuse rather than report as saved; empty while its
+ * army data is unavailable.
  */
 export async function rosterSaveCheck(roster: SummarisedRoster) {
   const instance = app()
@@ -150,10 +142,9 @@ export async function rosterSaveCheck(roster: SummarisedRoster) {
   const input = savedRosterPriceInput(roster)
   const priced = loaded && calculateRosterPrice(input, loaded, rules)
   if (!priced) return []
-  // A datasheet the data no longer holds is kept and shown as unavailable, not dropped, so only its selections count.
-  // A VS pick whose datasheet VS Data still defines and can't build fails on its own ids, which the reader resets. A pick
-  // without vs is left out: the save may keep a translation get_my_roster served beside it, which this check can't see;
-  // one kept from an earlier rules version is that release's to read, as pricing leaves it.
+  // A datasheet the data no longer holds is kept and shown as unavailable, so only its selections count; a pick without
+  // `vs` is left out, since the save may keep a served translation this check can't see, as is one kept from an earlier
+  // rules version.
   const dropped = (selection: ReturnType<typeof unavailablePriceSelections>[number]) => {
     if (selection.kind !== 'datasheet') return true
     const pick = roster.picks[selection.pickIndex]
@@ -177,10 +168,8 @@ export async function rosterSaveCheck(roster: SummarisedRoster) {
 }
 
 /**
- * The picks an agent saves. One sent back with the translation get_my_roster served beside it, and no `vs` of its own,
- * keeps that translation as its `vs` where VS Data builds its unit, as the builder's edits keep it (`editedPick`): the
- * save keeps a served translation only beside a pick left exactly as stored (`withKeptTranslations`), so any edit, a
- * nickname included, would lose it. Any other served translation is dropped, as the builder drops it.
+ * A pick sent back with the translation get_my_roster served beside it keeps it as its `vs`, as the builder's edits do
+ * (`editedPick`), since the save keeps a served translation only beside a pick left exactly as stored.
  */
 export async function withSentTranslations<T extends RosterPick>(roster: SummarisedRoster & { picks: readonly T[] }) {
   const picks: readonly T[] = roster.picks
@@ -188,7 +177,6 @@ export async function withSentTranslations<T extends RosterPick>(roster: Summari
   if (!picks.some((pick) => pick.translatedVs && !pick.vs)) return sent
   const instance = app()
   const [loaded, rules] = await Promise.all([instance.catalogueFor(roster.catalogueId), instance.rulesFor(roster.catalogueId)])
-  // Priced as the builder prices a list it edits, each served translation standing in for the `vs` its pick lacks.
   const read: readonly RosterPick[] = picks
   const priced = loaded && calculateRosterPrice(savedRosterPriceInput({ ...roster, picks: read.map(withHeldVs) }), loaded, rules)
   const builtByVs = new Set(priced ? priced.units.flatMap((unit) => (unit.vs ? [unit.key] : [])) : [])
@@ -196,9 +184,8 @@ export async function withSentTranslations<T extends RosterPick>(roster: Summari
 }
 
 /**
- * Why a save can't answer as done, when the roster read back after it doesn't hold each unit where the save sent it;
- * null when it does. A save stores every pick it is sent, so a difference means another write reached the roster
- * between this save and its read, and the agent must hear that rather than a success.
+ * A save stores every pick it is sent, so a difference means another write reached the roster between this save and its
+ * read, which the agent must hear.
  */
 export function unsavedEntries(
   sent: { catalogueId: string; detachmentIds: readonly string[]; picks: readonly RosterPick[] },
@@ -216,7 +203,10 @@ export function unsavedEntries(
   return `Saved, but the roster read back holds ${what}. Another change to it may have landed at the same time. Read it with get_my_roster, then save the whole roster again.`
 }
 
-/** A list as the readable export names it, so an agent never has to resolve catalogue ids itself; null while its army data is unavailable. */
+/**
+ * Named as the readable export names it, so an agent never has to resolve catalogue ids; null while its army data is
+ * unavailable.
+ */
 export async function rosterSummary(roster: SummarisedRoster, written: readonly number[] = []) {
   const instance = app()
   const [loaded, rules] = await Promise.all([instance.catalogueFor(roster.catalogueId), instance.rulesFor(roster.catalogueId)])
@@ -237,16 +227,13 @@ export async function rosterSummary(roster: SummarisedRoster, written: readonly 
     ),
     ...(records.length ? { records } : {}),
     ...listProblems(roster, priced, loaded, written),
-    // What the builder warns under "Could not check every rule": not proven illegal, so not a problem.
+    // The builder warns of these under "Could not check every rule": not proven illegal, so not a problem.
     unchecked: priced.unhandled,
     ...wargearLeftOff(roster, loaded, rules, priced.units),
   }
 }
 
-/**
- * What a patrol unit's own datasheet prints, in the shape `get_datasheet` answers any other unit's, which holds none of
- * these: a patrol's units are fielded only there.
- */
+/** In the shape `get_datasheet` answers, which holds no patrol's units, as they are fielded only there. */
 const patrolStats = ({ profiles, keywords, modelKeywords, abilities, attachments }: NonNullable<PatrolUnit['sheet']>) => ({
   profiles: profiles.map(({ name, type, count, values }) => ({ name, type, ...(count === undefined ? {} : { count }), values })),
   keywords,
@@ -255,7 +242,7 @@ const patrolStats = ({ profiles, keywords, modelKeywords, abilities, attachments
   ...(attachments.length ? { leads: attachments.map(({ name }) => name) } : {}),
 })
 
-/** A Combat Patrol as `rosterSummary` gives any other list: its units come with the patrol, so none is a pick to change. */
+/** Its units come with the patrol, so none is a pick to change. */
 function patrolSummary(roster: SummarisedRoster, patrol: CombatPatrol, loaded: LoadedCatalogue) {
   const enhancement = patrolEnhancement(patrol, roster.picks)
   const told: ReturnType<typeof listProblems> & ReturnType<typeof wargearLeftOff> = {
@@ -289,10 +276,7 @@ function patrolSummary(roster: SummarisedRoster, patrol: CombatPatrol, loaded: L
   }
 }
 
-/**
- * The VS Data records a list's facts read, for an agent to name: each Detachment it takes that VS Data defines, in the
- * list's order, then the points snapshots its rules version prices from, the current update first.
- */
+/** Its Detachments in list order, then the points snapshots its rules version prices from, the current update first. */
 function vsRecordsOf(loaded: LoadedCatalogue, detachments: readonly { id: string }[]): VsDataRecordRef[] {
   const definitions = vsDefinitionsOf(loaded)
   if (!definitions) return []
@@ -307,8 +291,8 @@ function vsRecordsOf(loaded: LoadedCatalogue, detachments: readonly { id: string
 }
 
 /**
- * Optional wargear a list's units leave off that costs no points and replaces nothing: freely, where taking it would
- * leave no model worse off, or as a trade-off with the changes it makes, such as Shieldvanes' better save for less Move.
+ * Costs no points and replaces nothing: free where taking it would leave no model worse off, or a trade-off with the
+ * changes it makes, such as Shieldvanes' better save for less Move.
  */
 function wargearLeftOff(
   roster: SummarisedRoster,
@@ -317,8 +301,8 @@ function wargearLeftOff(
   units: NonNullable<ReturnType<typeof calculateRosterPrice>>['units'],
 ) {
   const picks = roster.picks.map(({ embarkedIn: _transport, ...pick }) => ({ catalogueId: roster.catalogueId, ...pick }))
-  // Wargear on one unit changes only the unit it fields in, so each is fielded with just its leaders and support units,
-  // not with the whole list behind it, which keeps a summary quick.
+  // Wargear changes only the unit it fields in, so each is fielded with just its leaders and support units, which keeps
+  // a summary quick.
   const alone = new Map<number, { position: (key: number) => number; changes: ReturnType<typeof freeWargearChangesIn> } | null>()
   const freeWargearChanges = (
     unit: (typeof units)[number],
@@ -337,8 +321,8 @@ function wargearLeftOff(
     return group ? group.changes({ ...unit, key: group.position(unit.key) }, choice, option) : null
   }
   const leftOff = units.flatMap((unit) => {
-    // Options can share a limit on one item, as a Legionaries unit's champion and legionaries do on its one Chaos Icon,
-    // so an item is named once, and not where its limit leaves no room.
+    // Options can share a limit on one item, as a Legionaries unit's one Chaos Icon, so an item is named once, and not
+    // where its limit leaves no room.
     const open = new Set(freeWargear(unit, vsDefinitionsOf(loaded)).filter((option) => !option.count && option.max > 0))
     const offered = unit.choices.flatMap((choice) =>
       choice.options.filter((option) => open.has(option)).map((option) => ({ choice, option })),
@@ -362,7 +346,7 @@ function wargearLeftOff(
   }
 }
 
-/** A saved roster as save_roster takes it back: an automatically named one sends no name, so saving it keeps the generated title. */
+/** An automatically named roster sends no name, so saving it keeps the generated title. */
 export const reusableRoster = <T extends { name: string; automaticName: boolean }>(roster: T) =>
   roster.automaticName ? { ...roster, name: '' } : roster
 
@@ -372,8 +356,6 @@ const rosterInput = {
   ),
   patch: rosterPatchSchema.optional(),
 }
-
-const unavailable = () => toolError('unavailable', 'Praetorium army data is temporarily unavailable.')
 
 const MAX_OPTION_UNITS = 12
 const unitOptionsInput = {
@@ -400,7 +382,6 @@ const unitOptionsInput = {
 
 type PricedUnit = NonNullable<ReturnType<typeof calculateRosterPrice>>['units'][number]
 
-/** Where a VS pick saves each of its choices, by the choice's key. */
 const vsField = (key: string) =>
   key === VS_MODELS
     ? 'vs.models'
@@ -410,12 +391,19 @@ const vsField = (key: string) =>
         ? 'vs.allegiance'
         : 'vs.options'
 
-/** The VS Data record an option is, where pricing files one under it: every Enhancement and Detachment upgrade. */
+const shownOption = (option: PricedUnit['choices'][number]['options'][number]) => ({
+  name: option.name,
+  id: option.id,
+  ...(option.points ? { points: option.points } : {}),
+  taken: option.count,
+  min: option.min,
+  max: option.max,
+})
+
 const optionRecord = (option: object) => ('vsDataId' in option && typeof option.vsDataId === 'string' ? option.vsDataId : undefined)
 
 /**
- * A priced unit's decisions as a pick sets them: names first, the ids a pick takes beside them, and nothing a rules text
- * says. Each Enhancement and Detachment upgrade carries what it does (`summarized`), as its Detachment's page says it.
+ * Nothing a rules text says: names, the ids a pick takes, and each Enhancement's and upgrade's summary (`summarized`).
  */
 function unitOptions(unit: PricedUnit, summarized: <T extends object>(option: T, record: string | undefined) => T, vs?: VsPick) {
   if (vs)
@@ -445,15 +433,7 @@ function unitOptions(unit: PricedUnit, summarized: <T extends object>(option: T,
         ...(choice.least ? { least: choice.least } : {}),
         ...(choice.uniform ? { uniform: true } : {}),
         options: choice.options.map((option) => {
-          const shown = {
-            name: option.name,
-            id: option.id,
-            ...(option.points ? { points: option.points } : {}),
-            taken: option.count,
-            min: option.min,
-            max: option.max,
-          }
-          // A VS pick's Enhancement or upgrade option is its VS Data record.
+          const shown = shownOption(option)
           const special = choice.key === VS_ENHANCEMENT || choice.key === VS_UPGRADE
           return special ? summarized(shown, optionRecord(option) ?? option.id) : shown
         }),
@@ -477,14 +457,7 @@ function unitOptions(unit: PricedUnit, summarized: <T extends object>(option: T,
         room: choice.room,
         ...(choice.least ? { least: choice.least } : {}),
         options: choice.options.map((option) => {
-          const shown = {
-            name: option.name,
-            id: option.id,
-            ...(option.points ? { points: option.points } : {}),
-            taken: option.count,
-            min: option.min,
-            max: option.max,
-          }
+          const shown = shownOption(option)
           return kind === 'enhancement' || kind === 'upgrade' ? summarized(shown, optionRecord(option)) : shown
         }),
       }
@@ -492,14 +465,14 @@ function unitOptions(unit: PricedUnit, summarized: <T extends object>(option: T,
   }
 }
 
-/** The named units priced together as one list, so detachment costs and army-wide limits shape their options. */
+/** Priced as one list, so detachment costs and army-wide limits shape their options. */
 export async function unitOptionsFor({ faction, units, battleSize, detachment }: z.output<z.ZodObject<typeof unitOptionsInput>>) {
   const corpus = await activeReferenceCorpus()
-  if (!corpus) return unavailable()
+  if (!corpus) return armyDataUnavailable()
   try {
     const named = await Promise.all(units.map((wanted) => namedUnit(corpus, faction, wanted.unit)))
     const { faction: found, loaded, rules } = named[0]!
-    // list_units leaves out what this rules version offers no list, so its options aren't given either.
+    // list_units leaves these out too.
     const unoffered = named.filter((entry) => !isOfferedToLists(loaded, found.id, entry.unit.id)).map((entry) => entry.unit.name)
     if (unoffered.length)
       return toolError(
@@ -518,7 +491,7 @@ export async function unitOptionsFor({ faction, units, battleSize, detachment }:
       loaded,
       rules,
     )
-    if (!priced) return unavailable()
+    if (!priced) return armyDataUnavailable()
     const summarized = <T extends object>(option: T, record: string | undefined) =>
       withRecordSummary(corpus.summaries, found.id, option, record)
     return structured({
@@ -531,14 +504,12 @@ export async function unitOptionsFor({ faction, units, battleSize, detachment }:
       units: picks.map((pick, index) => {
         const unit = priced.units.find((candidate) => candidate.key === index)
         if (!unit) return { name: named[index]!.unit.name, entryId: pick.entryId, unavailable: true }
-        // What a transport carries, as get_datasheet states it, so a list's embarks need no guess at its capacity.
         const transport = vsDatasheetTransportLinesOf(loaded, found.id, pick.entryId)?.join(' ')
         return { ...unitOptions(unit, summarized, pick.vs), ...(transport ? { transport } : {}) }
       }),
     })
   } catch (error) {
-    if (error instanceof CombatRefusal) return toolError(error.type, error.reasons.join(' '))
-    throw error
+    return combatRefusalError(error)
   }
 }
 
@@ -556,7 +527,9 @@ export function registerRosterTools(server: AgentTools, reader: PrivateRosterRea
       const read = await rosterFromSource(source, patch, reader)
       if ('refusal' in read) return read.refusal
       const summary = await rosterSummary(read.roster, read.written)
-      return summary ? structured({ summary, ...(await rosterReadFacts(read)) }, { problems: summary.problems.length }) : unavailable()
+      return summary
+        ? structured({ summary, ...(await rosterReadFacts(read)) }, { problems: summary.problems.length })
+        : armyDataUnavailable()
     },
   )
   server.registerTool(

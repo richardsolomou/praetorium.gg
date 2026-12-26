@@ -4,10 +4,8 @@ import { bundledPostHog } from '../../../contracts/posthog'
 import { afterPaint } from '../../afterPaint'
 import { compactChrome } from './useCompactChrome'
 
-// A frozen screen is a copy of what a screen showed when the player left it, put up in the frame of the tap that
-// returns to it while the router draws the real screen underneath, then taken away. Only the visible part is copied:
-// elements above the viewport keep their box as an empty stand-in so what follows stays in place, and elements below it
-// are dropped, so a screen of hundreds of rows copies a hundred or so nodes.
+// A copy of a screen as the player left it, shown while the router draws the real one; elements above the viewport become empty
+// stand-ins and those below are dropped, so hundreds of rows copy as a hundred or so nodes.
 
 type Frozen = {
   header: Element | null
@@ -106,7 +104,6 @@ function copyVisible(element: Element, bottom: number): Element {
   return copy
 }
 
-/** Keeps the screen on display under its address, to show when the player comes back to it. */
 export function freezeScreen(href: string) {
   const content = document.querySelector<HTMLElement>('[data-native-app-content]')
   if (!content || shown) return
@@ -186,17 +183,14 @@ export function frozenScreenPanned() {
   return Boolean(shown?.panned)
 }
 
-/** What a tapped control does: a link by where it goes, a button by its name. Empty for a control with neither. */
+/** Empty for a control with neither an address nor a name. */
 function controlOf(element: Element) {
   const name =
     element instanceof HTMLAnchorElement ? element.getAttribute('href') : element.getAttribute('aria-label') || element.textContent?.trim()
   return name ? `${element.tagName} ${name}` : ''
 }
 
-/**
- * Puts the copy of `href` over the page in this task, so the next frame shows it. A copy left scrolled down can't stand
- * in for a page that opens at its top. Returns the copy on screen, if one is up.
- */
+/** A copy left scrolled down can't stand in for a page that opens at its top (`atTop`). */
 export function showFrozenScreen(href: string, { atTop = false } = {}): Shown | null {
   discardFrozenScreen()
   const screen = screens.get(href)
@@ -206,8 +200,8 @@ export function showFrozenScreen(href: string, { atTop = false } = {}): Shown | 
   const overlay = document.createElement('div')
   overlay.setAttribute('data-frozen-screen', '')
   overlay.setAttribute('aria-hidden', 'true')
-  // Under the tab bar (z-50), over the header and the page. `clip` rather than `hidden`, so the overlay is no scroll
-  // container and a pan on it scrolls the page underneath.
+  // Under the tab bar (z-50); `clip` rather than `hidden`, so the overlay is no scroll container and a pan on it scrolls the page
+  // underneath.
   overlay.style.cssText = `position:fixed;inset:0;z-index:45;overflow:clip;background:${screen.background}`
   if (screen.header) {
     screen.header.setAttribute('inert', '')
@@ -229,8 +223,7 @@ export function showFrozenScreen(href: string, { atTop = false } = {}): Shown | 
     const control = target && controlOf(target)
     if (control) state.tap = { x: event.clientX, y: event.clientY, control }
   })
-  // Passive, so the browser scrolls the page underneath without waiting for the router's render to finish. A scroll
-  // takes the copy away once the real page is there, as the copy itself can't scroll.
+  // Passive, so the browser scrolls the page underneath without waiting for the router's render to finish.
   const pan = () => {
     state.panned = true
     if (state.rendered) releaseFrozenScreen()
@@ -268,9 +261,8 @@ export function showFrozenScreen(href: string, { atTop = false } = {}): Shown | 
 }
 
 /**
- * Takes the copy away. A tap made on it is handed to the live control under the same point once the page is drawn, if
- * that control does the same: a link to the same address, or a header button of that name. Buttons in the page act on
- * what their row shows, which may have changed under the copy, so a tap on one is dropped.
+ * A tap made on the copy goes to the live control under the same point only if that does the same, since a button in the page
+ * acts on what its row shows, which may have changed.
  */
 function releaseFrozenScreen() {
   const current = shown
@@ -287,10 +279,7 @@ function releaseFrozenScreen() {
 
 const pathOf = (href: string) => href.split(/[?#]/, 1)[0]!.replace(/\/$/, '') || '/'
 
-/**
- * Takes `state`'s copy away at once when a move through history, such as a back swipe, lands anywhere but `href`, as it
- * would otherwise cover that screen and take its taps until the watchdog. The tab's own move to `href` keeps it.
- */
+/** Otherwise it would cover the screen a back swipe lands on and take its taps until the watchdog. */
 export function discardOnHistoryMove(state: Shown, href: string) {
   const moved = () => {
     if (shown === state && pathOf(window.location.pathname) !== pathOf(href)) discardFrozenScreen()
@@ -325,9 +314,8 @@ export function releaseWhenRendered(router: AnyRouter, href: string, state: Show
 }
 
 /**
- * Back, Forward and the back swipe show the copy of the screen they return to. Each push keeps the screen it leaves, and
- * a move through history reaches the router only after the copy has painted: the browser history hands it on through
- * its `notify` property, and the router draws within that call.
+ * A move through history reaches the router only after the copy has painted: the browser history hands it on through its
+ * `notify` property, and the router draws within that call.
  */
 export function freezeOnHistory(history: RouterHistory, router: AnyRouter) {
   // What is on screen: pushes can run ahead of drawing, such as the parents a tab pushes in one tap.

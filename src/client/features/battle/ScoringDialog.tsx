@@ -15,7 +15,6 @@ import { tint } from './battleTints'
 import { UndoLatest, type UndoTarget } from './UndoLatest'
 import { askFinalApart, isFinal, type ScoringAnswers, type SheetCard } from './sheetCards'
 
-/** Which side a prompt is recording for, in the colours it wears to say so. */
 type Tone = ReturnType<typeof tint>
 
 type Props = {
@@ -28,15 +27,10 @@ type Props = {
   referenceFor: (key: string) => ReferenceCard | undefined
   onDone: (completedSecondaryKeys: string[], scored: boolean) => void
   onCancel?: () => void
-  /** What pressing through the prompt does next. */
   confirmLabel: string
-  /**
-   * The battle round these points belong to. Not always the one being played: a turn
-   * that has already ended owes its points to the round that turn was in.
-   */
+  /** Not always the round being played: a turn that has already ended owes its points to its own round. */
   round: number
   undo: UndoTarget
-  /** What has been pressed so far, on this phone or another seated one. */
   answers: ScoringAnswers
   onAnswersChange: (answers: ScoringAnswers) => void
 }
@@ -44,12 +38,8 @@ type Props = {
 const CATEGORIES = ['primary', 'secondary'] as const
 
 /**
- * What each card asks, at the moment it asks it.
- *
- * A card states its conditions and what meeting each one pays, and the player answers
- * for the board. Which of those answers can stand together is the card's to say: it
- * groups the payouts that are tiers of one thing, and only the better tier scores.
- * Everything it leaves ungrouped a card can pay at the same time.
+ * The card groups the payouts that are tiers of one thing, of which only the better scores; everything it
+ * leaves ungrouped can pay at the same time.
  */
 export function ScoringDialog({
   side,
@@ -76,10 +66,8 @@ export function ScoringDialog({
       0,
     )
 
-  // Every ceiling is the one this side's own mission states, never the viewer's, and
-  // it belongs to the mission rather than to a card: two secondary cards due at once
-  // draw from the one shared pool, the same way the rules book counts it. Worked out
-  // once here, because every number below has to mean the same ceiling.
+  // Every ceiling is the one this side's own mission states, and belongs to the mission rather than to a
+  // card: two secondaries due at once draw from one shared pool.
   const roundSoFar = side.rounds[round - 1] ?? { primary: 0, secondary: 0 }
   const room = {
     primary: capRoom(
@@ -92,10 +80,8 @@ export function ScoringDialog({
     ),
   }
 
-  // One calculation behind both what this shows and what it sends: a card the board
-  // truthfully paid is still claimed in full, and the excess simply does not add up.
-  // A fixed card also has a ceiling of its own, counted against what that one card has
-  // already banked rather than against the side's pool.
+  // A card is still claimed in full past the ceiling and the excess simply does not add up; a fixed card
+  // also has a ceiling of its own, counted against what that card has already banked.
   const cardCap = side.secondaryMode === 'fixed' ? (side.mission?.fixedSecondaryCap ?? null) : null
   const cardRoom = (card: DueCard) =>
     cardCap === null || card.category !== 'secondary'
@@ -112,14 +98,8 @@ export function ScoringDialog({
   const finalScoring = settled.reduce((sum, entry) => sum + (entry.finalScoring ?? 0), 0)
   const finalClaimed = due.filter((card) => card.category === 'primary').reduce((sum, card) => sum + finalClaimedFor(card), 0)
 
-  // Only the categories this prompt can actually pay into, so a round cap is stated
-  // where it applies and nowhere else.
   const asking = CATEGORIES.filter((category) => due.some((card) => card.category === category))
 
-  // Where the category stands against whichever ceiling is the one actually refusing
-  // more, because a player who can only bank 11 of the 13 the board paid should know
-  // that while choosing. It counts what is pressed here, so it fills as they press and
-  // stops at the number that stops them.
   const allowances = asking.flatMap((category) => {
     const limit = room[category]
     if (!limit) return []
@@ -142,7 +122,6 @@ export function ScoringDialog({
     ]
   })
 
-  // Said once for the category that is full, rather than under every payout it refuses.
   const capNotes = asking.flatMap((category) => {
     const limit = room[category]
     const over = settled
@@ -226,8 +205,6 @@ export function ScoringDialog({
               mode={card.category === 'secondary' ? side.secondaryMode : undefined}
               className={colours.text}
             />
-            {/* Which card the ceiling actually took from, so unpicking a payout
-              elsewhere is a move the player can see is theirs to make. */}
             <span className="readout shrink-0 text-xs text-dim">
               {claimed > scoring
                 ? `+${scoring} of ${claimed} VP`
@@ -327,7 +304,6 @@ export function ScoringDialog({
               Back
             </Button>
           ) : null}
-          {/* Answers only what is still open, so pressing through stays two deliberate presses. */}
           {unanswered ? (
             <Button
               variant="outline"
@@ -352,7 +328,6 @@ export function ScoringDialog({
   )
 }
 
-/** One condition, and what meeting it pays. A counted one carries how many times. */
 function AwardRow({
   card,
   award,
@@ -364,11 +339,9 @@ function AwardRow({
 }: {
   card: SheetCard
   award: MissionAward
-  /** Whether this replaces the payout above or can score alongside it. */
   join: 'or' | 'plus' | null
   times: number
   pending: boolean
-  /** The side these points go to, so every mark in the prompt names the same one. */
   tone: Tone
   onAnswer: (times: number) => void
 }) {
@@ -431,7 +404,6 @@ function AwardRow({
 
 const VP = 'inline-flex shrink-0 items-center justify-center rounded-md border px-2 text-sm font-medium tabular-nums'
 
-/** The payout itself is the control: pressing the number is how it is claimed. */
 function Chip({
   label,
   chosen,
@@ -477,11 +449,8 @@ export function dueForAdvance(view: BattleView, side: Side, awardsFor: (key: str
 }
 
 /**
- * What the turn the other side just finished owes this one.
- *
- * `hand` is what this side was holding when that turn ended. A card dealt after it was
- * not in play for it, so it is not asked about — otherwise the prompt opens about a
- * card the player has not even been shown yet.
+ * `hand` is what this side held when that turn ended: a card dealt afterwards was not in play for it, so
+ * it is not asked about.
  */
 export function dueFromTheirTurn(
   round: number,
@@ -505,7 +474,6 @@ export function dueFromTheirTurn(
   )
 }
 
-/** A side's primary and whatever is still live in its hand, with the payouts each carries. */
 function playable(side: Side, awardsFor: (key: string, mode?: string) => MissionAward[]) {
   return [
     ...(side.primaryCard

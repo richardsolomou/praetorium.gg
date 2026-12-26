@@ -1,6 +1,6 @@
 import { useCallback, useSyncExternalStore } from 'react'
 
-/** Whether `query` matches, re-rendering as it changes; `server` on the server and while hydrating. */
+/** `server` on the server and while hydrating. */
 export function useMediaQuery(query: string, server = false) {
   const subscribe = useCallback(
     (changed: () => void) => {
@@ -17,5 +17,5 @@ export function useMediaQuery(query: string, server = false) {
   )
 }
 
-/** Whether the reader has asked for less motion, read at the moment of a scroll or animation. */
+/** Read at the moment of a scroll or animation. */
 export const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches

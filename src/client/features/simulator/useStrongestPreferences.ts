@@ -16,9 +16,8 @@ export type MatchupReads = {
 const ESTIMATE_WAIT_MS = 1_500
 
 /**
- * Weapon choices the player left open take the option that does most against this defender; only their own picks are saved.
- * The server works them out with the result in one answer (`estimateMatchup`), asked for with the units themselves, which
- * stands only where it was worked out from what they turned out to be. `answer` is then the matchup's own result.
+ * Only the player's own picks are saved; the server's `estimateMatchup` answer stands only where it was
+ * worked out from what the units turned out to be, and `answer` is then the matchup's own result.
  */
 export function useStrongestPreferences({
   attacker,

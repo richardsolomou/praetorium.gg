@@ -27,6 +27,7 @@ const PAGE_ADDRESSES = [
   ['/rosters?view=friends', 'rosters'],
   ['/rosters?view=discover', 'rosters-discover'],
   ['/rosters?view=tournament-lists', 'rosters-discover'],
+  ['/rosters/new', 'new-roster'],
   ['/rosters/a-roster', 'roster'],
   ['/rosters/winning/a-list', 'roster'],
   ['/rosters/a-roster/', 'roster'],
@@ -221,7 +222,7 @@ describe('onboarding targets', () => {
    * One marker per target, except where one control is drawn in two shapes: the picker
    * a phone opens from its own button, the filters and results Discover and
    * Tournament lists each draw for the same guide, and the public game Home shows a
-   * visitor in its public shelf and a player in Latest battles.
+   * visitor in its public shelf and a player in Friends and public games.
    */
   it('marks one control per target, except where a screen draws that control two ways', () => {
     expect([...markers].filter(([, count]) => count > 1).toSorted(([left], [right]) => left.localeCompare(right))).toEqual([

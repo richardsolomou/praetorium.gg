@@ -20,13 +20,11 @@ import { useSurvivingUnits } from './useSurvivingUnits'
 const ROW = cn('py-2', PANEL_INSET)
 const ICON = { attack: Swords, defence: Shield, penalty: null, ability: null }
 
-/** What a side's units can do in the phase the battle is in, and in the other player's turn, for each army it fields. */
 export function PhaseReminders({ view, side }: { view: BattleView; side: Side }) {
   if (view.status !== 'playing') return null
   return side.armies.map((army) => <ArmyReminders key={army.playerId} view={view} side={side} army={army} />)
 }
 
-/** Whether the round opens or closes in the phase the battle is in. */
 function atRoundEdge({ phase, players, activePlayerId, firstPlayerId }: BattleView) {
   const sideOf = (id: string | null) => players.find((player) => player.id === id)?.side
   const active = sideOf(activePlayerId)
@@ -38,7 +36,7 @@ function ArmyReminders({ view, side, army }: { view: BattleView; side: Side; arm
   const [opened, setOpened] = useState<PhaseLine | null>(null)
   const token = storedBattleToken(view.token)
   const built = army.roster?.built
-  // The same read as Threats, so opening it asks for nothing more.
+  // Shares the read Threats makes.
   const { rows, reads, data, error } = useSurvivingUnits(army, token)
   const units = useMemo(() => phaseUnits(rows, data), [rows, data])
   const standing = useMemo(
@@ -144,7 +142,6 @@ function ArmyReminders({ view, side, army }: { view: BattleView; side: Side; arm
 
 const reactionsTitle = (side: Side) => (side.isActive ? (side.isViewer ? 'In their turn' : 'In your turn') : 'Later this turn')
 
-/** One thing to remember, which opens its rule: marked as a mission's name is, its condition and what it does to enemies quiet beside it. */
 function Line({
   line,
   conditions,

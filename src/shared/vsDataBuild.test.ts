@@ -6,23 +6,17 @@ import { rosterDatasheetSelections } from './rosterDatasheetContext'
 import { textFactsOfVsData } from './vsDataEffects'
 import { vsRosterData } from './vsDataLegality'
 import { onRoster } from '../server/catalogue.fixtures'
+import { record, releaseOf } from '../core/vsRecord.fixtures'
 
-const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
 const vsRoster = vsRosterData(
-  {
-    release: 'test',
-    rulesVersion: { edition: '11th', update: 'test' },
-    unavailable: [],
-    points: [],
-    definitions: {
-      faction: { host: record('Host', {}) },
-      unit: { 'host.mob': record('Mob', { faction: 'host', keywords: ['INFANTRY'], sizes: [10, 20] }) },
-      model: {
-        'host.mob.grunt': record('Grunt', { unit: 'host.mob', min: 10, max: 20, wargear: {} }),
-        'host.mob.boss': record('Boss', { unit: 'host.mob', min: 0, max: 1, wargear: {}, keywords: ['CHARACTER'] }),
-      },
+  releaseOf({
+    faction: { host: record('Host', {}) },
+    unit: { 'host.mob': record('Mob', { faction: 'host', keywords: ['INFANTRY'], sizes: [10, 20] }) },
+    model: {
+      'host.mob.grunt': record('Grunt', { unit: 'host.mob', min: 10, max: 20, wargear: {} }),
+      'host.mob.boss': record('Boss', { unit: 'host.mob', min: 0, max: 1, wargear: {}, keywords: ['CHARACTER'] }),
     },
-  },
+  }),
   { books: { 'bs-host': 'host' }, detachments: {}, units: { 'bs-mob': 'host.mob' }, enhancements: {} },
   null,
   () => 'Mob',
@@ -65,20 +59,14 @@ describe('a VS pick’s keywords', () => {
 describe('a VS pick holding an upgrade that removes a keyword', () => {
   const mounted = {
     ...vsRosterData(
-      {
-        release: 'test',
-        rulesVersion: { edition: '11th', update: 'test' },
-        unavailable: [],
-        points: [],
-        definitions: {
-          faction: { host: record('Host', {}) },
-          unit: {
-            'host.mob': record('Mob', { faction: 'host', keywords: ['INFANTRY'], sizes: [10, 20], wargear: { 'host.mob.steed': 1 } }),
-          },
-          model: { 'host.mob.grunt': record('Grunt', { unit: 'host.mob', min: 10, max: 20, wargear: {}, keywords: ['INFANTRY'] }) },
-          wargear: { 'host.mob.steed': record('Steed', { rules: ['host.mob.ride'] }) },
+      releaseOf({
+        faction: { host: record('Host', {}) },
+        unit: {
+          'host.mob': record('Mob', { faction: 'host', keywords: ['INFANTRY'], sizes: [10, 20], wargear: { 'host.mob.steed': 1 } }),
         },
-      },
+        model: { 'host.mob.grunt': record('Grunt', { unit: 'host.mob', min: 10, max: 20, wargear: {}, keywords: ['INFANTRY'] }) },
+        wargear: { 'host.mob.steed': record('Steed', { rules: ['host.mob.ride'] }) },
+      }),
       { books: { 'bs-host': 'host' }, detachments: {}, units: { 'bs-mob': 'host.mob' }, enhancements: {} },
       null,
       () => 'Mob',
@@ -113,20 +101,14 @@ describe('a VS pick holding a rule that lets it join units', () => {
       { revision: 'test-revision', detachments: new Map() },
       {
         ...vsRosterData(
-          {
-            release: 'test',
-            rulesVersion: { edition: '11th', update: 'test' },
-            unavailable: [],
-            points: [],
-            definitions: {
-              faction: { host: record('Host', {}) },
-              unit: {
-                'host.mob': record('Mob', { faction: 'host', keywords: ['INFANTRY'], sizes: [10, 20], wargear: { 'host.mob.steed': 1 } }),
-              },
-              model: { 'host.mob.grunt': record('Grunt', { unit: 'host.mob', min: 10, max: 20, wargear: {}, keywords: ['INFANTRY'] }) },
-              wargear: { 'host.mob.steed': record('Steed', { rules: ['host.mob.ride'] }) },
+          releaseOf({
+            faction: { host: record('Host', {}) },
+            unit: {
+              'host.mob': record('Mob', { faction: 'host', keywords: ['INFANTRY'], sizes: [10, 20], wargear: { 'host.mob.steed': 1 } }),
             },
-          },
+            model: { 'host.mob.grunt': record('Grunt', { unit: 'host.mob', min: 10, max: 20, wargear: {}, keywords: ['INFANTRY'] }) },
+            wargear: { 'host.mob.steed': record('Steed', { rules: ['host.mob.ride'] }) },
+          }),
           { books: { 'bs-host': 'host' }, detachments: {}, units: { 'bs-mob': 'host.mob' }, enhancements: {} },
           null,
           () => 'Mob',
@@ -156,17 +138,11 @@ describe('a VS pick holding a rule that lets it join units', () => {
 
 describe('a roster unit only VS Data defines', () => {
   const beasts = vsRosterData(
-    {
-      release: 'test',
-      rulesVersion: { edition: '11th', update: 'test' },
-      unavailable: [],
-      points: [],
-      definitions: {
-        faction: { host: record('Host', {}) },
-        unit: { 'host.beast': record('Beast', { faction: 'host', keywords: ['MONSTER'], sizes: [1] }) },
-        model: { 'host.beast.beast': record('Beast', { unit: 'host.beast', min: 1, max: 1, wargear: {} }) },
-      },
-    },
+    releaseOf({
+      faction: { host: record('Host', {}) },
+      unit: { 'host.beast': record('Beast', { faction: 'host', keywords: ['MONSTER'], sizes: [1] }) },
+      model: { 'host.beast.beast': record('Beast', { unit: 'host.beast', min: 1, max: 1, wargear: {} }) },
+    }),
     { books: { 'bs-host': 'host' }, detachments: {}, units: {}, enhancements: {} },
     null,
     () => 'Beast',

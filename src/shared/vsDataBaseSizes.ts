@@ -6,8 +6,8 @@ type Plain = Exclude<VsDataSingleBase, { alternatives: unknown }>
 const FLYING_BASES = { large: 'Large Flying Base', small: 'Small Flying Base' } as const
 
 /**
- * A named flying base's diameter: VS Data's own, which no official source prints, or the size Games Workshop sells
- * that flying base at where an older release leaves it out.
+ * VS Data's own, which no official source prints, or the size Games Workshop sells that flying base
+ * at where an older release leaves it out.
  */
 export const flyingBaseDiameter = (size: Extract<Plain, { flyingBase: unknown }>) =>
   size.diameter ?? { large: 60, small: 32 }[size.flyingBase]
@@ -25,14 +25,14 @@ const singleText = (size: VsDataSingleBase) =>
   typeof size === 'object' && 'alternatives' in size ? size.alternatives.map(plainText).join(', ') : plainText(size)
 
 /**
- * The Base characteristic of one VS Data stat line, as a datasheet's Unit profile prints it for its models: the size a
- * base gives those of `modelIds` it names, else the base the line's models take without other wargear. Null where VS
- * Data types none.
+ * The size given to the `modelIds` it names, else the base the line's models take without other
+ * wargear; null where VS Data types none.
  */
 export function lineBaseText(size: VsDataBaseSize | null | undefined, modelIds: readonly string[] | undefined): string | null {
   if (!size) return null
   if (typeof size === 'object' && 'byModel' in size) {
-    // A line that stands for models of different bases prints each, as one line for a Sergeant and their squad.
+    // A line that stands for models of different bases prints each, as one line for a Sergeant and
+    // their squad.
     const parts = size.byModel.filter((each) => modelIds?.some((model) => each.models.includes(model)))
     const texts = [...new Set((parts.length ? parts : size.byModel.slice(0, 1)).flatMap((part) => lineBaseText(part.size, modelIds) ?? []))]
     return texts.length ? texts.join(', ') : null
@@ -40,10 +40,10 @@ export function lineBaseText(size: VsDataBaseSize | null | undefined, modelIds: 
   return singleText(typeof size === 'object' && 'withWargear' in size ? size.size : size)
 }
 
-/** Models or wargear as a line names them, each once, as several E-COGs are one. */
+/** Each once, as several E-COGs are one. */
 const named = (names: readonly string[]) => [...new Set(names)].join(', ')
 
-/** A base's lines, each labelled with what takes it where the line is not the whole unit's. */
+/** Each labelled with what takes it where the line is not the whole unit's. */
 function lines(size: VsDataBaseSize, label: string | null): [string | null, string][] {
   if (typeof size === 'object' && 'byModel' in size) return size.byModel.flatMap((part) => lines(part.size, named(part.models)))
   if (typeof size === 'object' && 'withWargear' in size)
@@ -58,23 +58,22 @@ function lines(size: VsDataBaseSize, label: string | null): [string | null, stri
 }
 
 /**
- * The base size a datasheet shows for a unit, from VS Data: one line where every model shares it, else a line for
- * each of its models or wargear, as `Model: 32mm`. Null where VS Data gives the unit no base or leaves any of its
- * stat lines without one, as no official source prints most Warhammer Legends bases.
+ * One line where every model shares it, else one each as `Model: 32mm`; null where any stat line
+ * has none, as no official source prints most Warhammer Legends bases.
  */
 export function baseSizeText(bases: VsDataUnit['bases']): string | null {
   if (!bases?.length || bases.some((base) => base.size === null)) return null
   const shown = bases.flatMap((base) => lines(base.size!, base.models ? named(base.models) : null))
-  // Models whose stat lines differ but whose bases do not, as an Exarch and the Aspect Warriors it leads, share one line.
+  // Models whose stat lines differ but whose bases do not, as an Exarch and the Aspect Warriors it
+  // leads, share one line.
   if (new Set(shown.map(([, text]) => text)).size === 1) return shown[0]![1]
   return shown.map(([label, text]) => (label ? `${label}: ${text}` : text)).join('\n')
 }
 
 /**
- * Each unit's base size text from a compacted release, by the BSData entry ids VS Data aliases the unit by, and by each
- * datasheet the frozen units map (`units`, read as `idsIn` reads it) joins to the unit, as its stat lines are joined: a
- * copy another book prints, or an entry no alias names. An alias decides an entry both name. A book's own key is left
- * out, since a datasheet's base is read by its entry alone (`baseSizeOf`).
+ * By the BSData entry IDs VS Data aliases the unit by, then those the frozen units map joins to it,
+ * as a copy another book prints; a book's own key is left out, since a base is read by its entry
+ * alone (`baseSizeOf`).
  */
 export function baseSizesByEntry(
   release: Pick<VsDataSummariesFile, 'units' | 'entries'>,
@@ -98,5 +97,4 @@ export function baseSizesByEntry(
   return Object.fromEntries([...joined, ...aliased])
 }
 
-/** The base size a datasheet shows: VS Data's for its unit, or null where VS Data gives it none. */
 export const baseSizeOf = (loaded: Pick<VsLoaded, 'baseSizes'>, entryId: string) => loaded.baseSizes?.[entryId] ?? null

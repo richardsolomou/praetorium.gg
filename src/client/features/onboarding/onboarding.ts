@@ -18,6 +18,7 @@ type OnboardingPage =
   | 'home'
   | 'rosters'
   | 'rosters-discover'
+  | 'new-roster'
   | 'roster'
   | 'friends'
   | 'battles'
@@ -50,10 +51,8 @@ export const onboardingStepIds = [
   'battle-live-report',
   'roster-start',
   'roster-faction',
-  'roster-size',
   'roster-detachment',
-  'roster-optional-rules',
-  'roster-create',
+  'roster-size',
   'roster-picker',
   'roster-search',
   'roster-add',
@@ -302,64 +301,42 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
     page: 'rosters',
     href: '/rosters',
     title: 'Start an army',
-    description: 'Create a roster you can edit, price and field. Setup asks for its army and its rules first.',
+    description: 'Create a roster you can edit, price and field. All it asks for first is the army.',
     placement: 'bottom-end',
     next: 'roster-faction',
   },
   'roster-faction': {
     task: 'roster',
     target: 'setup-faction',
-    page: 'rosters',
-    href: '/rosters',
+    page: 'new-roster',
+    href: '/rosters/new',
     title: 'Choose the army',
-    description: 'The faction decides which units, detachments and enhancements the builder will offer you.',
-    placement: 'right',
-    next: 'roster-size',
-  },
-  'roster-size': {
-    task: 'roster',
-    target: 'setup-size',
-    page: 'rosters',
-    href: '/rosters',
-    title: 'Set the battle size',
-    description: 'Battle size sets the army’s points limit and detachment-point budget. The setup shows how many DP your choices use.',
-    placement: 'right',
+    description: 'The faction decides which units, detachments and enhancements you can take. Choosing one opens the roster.',
+    placement: 'top',
     next: 'roster-detachment',
   },
   'roster-detachment': {
     task: 'roster',
     target: 'setup-detachments',
-    page: 'rosters',
+    page: 'roster',
     href: '/rosters',
     title: 'Pick a detachment',
     description:
-      'Each detachment brings rules, enhancements, and stratagems. Take one at any DP cost, or combine detachments within your DP budget. Its icon opens the reference.',
-    placement: 'right',
-    next: 'roster-optional-rules',
-  },
-  'roster-optional-rules': {
-    task: 'roster',
-    target: 'setup-optional-rules',
-    page: 'rosters',
-    href: '/rosters',
-    title: 'Optional rules',
-    description:
-      'At battle sizes that offer them, such as King of the Colosseum, this control turns on the optional rules for that format.',
-    placement: 'right',
-    next: 'roster-create',
+      'Each detachment brings rules, enhancements, and stratagems. Take one at any DP cost, or combine detachments within your DP budget. Its book icon opens the reference.',
+    placement: 'bottom',
+    next: 'roster-size',
     nextLabel: 'Next',
-    optional: true,
   },
-  'roster-create': {
+  'roster-size': {
     task: 'roster',
-    target: 'setup-create',
-    page: 'rosters',
+    target: 'setup-size',
+    page: 'roster',
     href: '/rosters',
-    title: 'Create the roster',
-    description:
-      'Creating opens the builder, where you add units and can rename the roster. You choose a Force disposition before each battle, or pick one here to have it chosen already.',
-    placement: 'top',
+    title: 'Set the battle size',
+    description: 'Battle size sets the army’s points limit and detachment-point budget. Everything on this line can be changed later.',
+    placement: 'bottom',
     next: 'roster-picker',
+    nextLabel: 'Next',
   },
   'roster-picker': {
     task: 'roster',
@@ -1030,36 +1007,25 @@ export function focusAfterOnboardingNavigation(focus: OnboardingFocus | undefine
   return { task: focus.task, step: step.next } satisfies OnboardingFocus
 }
 
-/** Optional controls can be absent without the guide losing its place. */
 export function onboardingStepPastAbsentTarget(step: OnboardingStepId): OnboardingStepId | undefined {
   const current = ONBOARDING_UI[step]
   return current.optional ? current.next : undefined
 }
 
 /**
- * Whether the compact prompt would rather sit at the top of the screen.
- *
- * A phone puts the card at the foot of the window, which is exactly where the roster
- * keeps its points and its Add units button — so a card describing one of those would
- * cover it. It moves out of the way rather than the control moving.
+ * A phone's card at the foot of the window would cover the roster's points and its Add units button, so the card moves out of
+ * the way.
  */
 export function onboardingPromptAtTop(targetBottom: number | undefined, viewportHeight: number) {
   return targetBottom !== undefined && targetBottom > viewportHeight * 0.6
 }
 
-/** A stretch of the screen from top to bottom, in pixels from the top of the window. */
+/** In pixels from the top of the window. */
 export type OnboardingSpan = { top: number; bottom: number }
 
 /**
- * Where a prompt goes so it stays on screen without covering the control it describes,
- * and how far that control first scrolls (negative moves it down the screen).
- *
- * `screen` is where the prompt may sit, below the header. An `attached` prompt sits `gap`
- * above or below its control, as a popover does; a card sits at the top or the foot of `screen`.
- * A side the prompt would leave the screen or cover the control on gives way to the other. A control
- * too tall for either, such as a list longer than the screen, scrolls as far as `slack` lets it (the
- * distance its page can still scroll up and down) and the prompt takes the side that covers the least of it,
- * above first: a list that moves down until the prompt fits above it is read from its start.
+ * A side that would leave `screen` or cover the control gives way to the other, and a control too tall for either scrolls
+ * within `slack` (negative moves it down) to the side that covers the least of it, above first.
  */
 export function onboardingPromptRoom({
   target,
@@ -1096,7 +1062,7 @@ export function onboardingPromptRoom({
   return coveredAbove <= coveredBelow ? { above: true, scroll: lift ? -lift : 0 } : { above: false, scroll: down }
 }
 
-/** The address a step needs, which is nothing at all when the player is already reading its page. */
+/** Nothing when the player is already reading the step's page. */
 export function onboardingHrefFor(step: OnboardingStepId, page: OnboardingPage | undefined): string | undefined {
   return ONBOARDING_UI[step].page === page ? undefined : ONBOARDING_UI[step].href
 }
@@ -1126,6 +1092,7 @@ export function onboardingPage(href: string): OnboardingPage | undefined {
   if (pathname === '/friends') return 'friends'
   if (pathname === '/rosters' || pathname === '/rosters/')
     return DISCOVERY_VIEWS.has(searchParams.get('view') ?? '') ? 'rosters-discover' : 'rosters'
+  if (/^\/rosters\/new\/?$/.test(pathname)) return 'new-roster'
   if (/^\/rosters\/(?:winning\/)?[^/]+\/?$/.test(pathname)) return 'roster'
   if (pathname === '/battles' || pathname === '/battles/') return 'battles'
   if (pathname === '/tournaments' || pathname === '/tournaments/') return 'tournaments'

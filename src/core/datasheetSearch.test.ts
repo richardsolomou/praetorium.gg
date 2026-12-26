@@ -24,46 +24,43 @@ const fields = {
   wargear: ['Canoptek cloak'],
 }
 
+const withAbility = (name: string, description: string, over: Partial<DatasheetSearchFields> = {}): DatasheetSearchFields => ({
+  ...fields,
+  abilityDescriptions: [{ name, description }],
+  ...over,
+})
+const empty: DatasheetSearchFields = { name: 'Overlord', keywords: [], abilities: [], weapons: [], weaponKeywords: [], wargear: [] }
+
 describe('datasheet search', () => {
   it.each([
     ['advance and charge', 'This unit can declare a charge even if it Advanced this turn.'],
     ['fight on death', 'Each time a model is destroyed, it can fight before it is removed.'],
   ])('finds common effect phrasing in publisher wording: %s', (query, description) => {
-    expect(matchDatasheet(query, { ...fields, abilityDescriptions: [{ name: 'Special ability', description }] })?.reasons).toEqual([
+    expect(matchDatasheet(query, withAbility('Special ability', description))?.reasons).toEqual([
       { kind: 'ability', value: 'Special ability' },
     ])
   })
 
   it('ranks a complete ability-effect match ahead of words spread across fields', () => {
-    const complete = matchDatasheet('gain 1cp', { ...fields, abilityDescriptions: [{ name: 'Strategist', description: 'You gain 1CP.' }] })
+    const complete = matchDatasheet('gain 1cp', withAbility('Strategist', 'You gain 1CP.'))
     const scattered = matchDatasheet('gain 1cp', { ...fields, abilities: ['Gain'], weapons: ['1 CP'] })
     expect(complete!.score).toBeLessThan(scattered!.score)
   })
 
   it('does not match regaining wounds as gaining CP', () => {
-    expect(
-      matchDatasheet('gain 1cp', { ...fields, abilityDescriptions: [{ name: 'Repair', description: 'Regain 1 wound by spending CP.' }] }),
-    ).toBeNull()
+    expect(matchDatasheet('gain 1cp', withAbility('Repair', 'Regain 1 wound by spending CP.'))).toBeNull()
   })
   it.each(['gain 1cp', 'gain 1 CP', 'gain 1 command point', 'gain 1cp command phase'])(
     'finds command-point abilities by their effect: %s',
     (query) => {
-      expect(
-        matchDatasheet(query, {
-          ...fields,
-          abilityDescriptions: [{ name: 'Grand Strategist', description: 'At the start of your Command phase, you gain 1 CP.' }],
-        })?.reasons,
-      ).toEqual([{ kind: 'ability', value: 'Grand Strategist' }])
+      expect(matchDatasheet(query, withAbility('Grand Strategist', 'At the start of your Command phase, you gain 1 CP.'))?.reasons).toEqual(
+        [{ kind: 'ability', value: 'Grand Strategist' }],
+      )
     },
   )
 
   it.each([2, 12])('does not confuse gaining %i command points with gaining one', (amount) => {
-    expect(
-      matchDatasheet('gain 1cp', {
-        ...fields,
-        abilityDescriptions: [{ name: 'Grand Strategist', description: `In your Command phase, you gain ${amount}CP.` }],
-      }),
-    ).toBeNull()
+    expect(matchDatasheet('gain 1cp', withAbility('Grand Strategist', `In your Command phase, you gain ${amount}CP.`))).toBeNull()
   })
   it('filters loaded picker entries with the same ranking and match reasons', () => {
     const entries = [
@@ -84,11 +81,7 @@ describe('datasheet search', () => {
       { name: 'Intercessor Squad', search: { ...fields, name: 'Intercessor Squad' } },
       {
         name: 'Lieutenant',
-        search: {
-          ...fields,
-          name: 'Lieutenant',
-          abilityDescriptions: [{ name: 'Leader', description: 'This model can lead an Intercessor Squad.' }],
-        },
+        search: withAbility('Leader', 'This model can lead an Intercessor Squad.', { name: 'Lieutenant' }),
       },
     ]
     expect(searchDatasheetEntries(entries, 'intercessor squad', (entry) => entry.search).map(({ name }) => name)).toEqual([
@@ -100,7 +93,7 @@ describe('datasheet search', () => {
     const entries = [
       {
         name: 'Imotekh',
-        search: { ...fields, name: 'Imotekh', abilityDescriptions: [{ name: 'Grand Strategist', description: 'You gain 1CP.' }] },
+        search: withAbility('Grand Strategist', 'You gain 1CP.', { name: 'Imotekh' }),
       },
     ]
     expect(searchDatasheetEntries(entries, 'gain 1cp', (entry) => entry.search).map(({ name }) => name)).toEqual(['Imotekh'])
@@ -138,12 +131,11 @@ describe('datasheet search', () => {
   it('returns no more than three reasons', () => {
     expect(
       matchDatasheet('one two three four', {
-        name: 'Overlord',
+        ...empty,
         keywords: ['One'],
         abilities: ['Two'],
         weapons: ['Three'],
         weaponKeywords: ['Four'],
-        wargear: [],
       })?.reasons,
     ).toEqual([
       { kind: 'keyword', value: 'One' },
@@ -155,12 +147,9 @@ describe('datasheet search', () => {
   it('returns the smallest set of reasons that explains the query', () => {
     expect(
       matchDatasheet('destroyer cult', {
+        ...empty,
         name: 'Hexmark',
         keywords: ['Destroyer Cult', 'Hexmark Destroyer'],
-        abilities: [],
-        weapons: [],
-        weaponKeywords: [],
-        wargear: [],
       })?.reasons,
     ).toEqual([{ kind: 'keyword', value: 'Destroyer Cult' }])
   })
@@ -168,12 +157,10 @@ describe('datasheet search', () => {
   it('finds the smallest explanation when a greedy choice would use three reasons', () => {
     expect(
       matchDatasheet('alpha beta gamma delta epsilon zeta', {
-        name: 'Overlord',
+        ...empty,
         keywords: ['Alpha beta gamma delta'],
         abilities: ['Alpha beta epsilon'],
         weapons: ['Gamma delta zeta'],
-        weaponKeywords: [],
-        wargear: [],
       })?.reasons,
     ).toEqual([
       { kind: 'ability', value: 'Alpha beta epsilon' },
@@ -184,12 +171,10 @@ describe('datasheet search', () => {
   it('bounds explanation search for queries with many words', () => {
     expect(
       matchDatasheet('alpha beta gamma delta epsilon zeta eta theta iota', {
-        name: 'Overlord',
+        ...empty,
         keywords: ['Alpha beta gamma delta eta'],
         abilities: ['Alpha beta epsilon zeta eta'],
         weapons: ['Gamma delta theta iota'],
-        weaponKeywords: [],
-        wargear: [],
       })?.reasons,
     ).toEqual([
       { kind: 'keyword', value: 'Alpha beta gamma delta eta' },
@@ -201,7 +186,7 @@ describe('datasheet search', () => {
   it('bounds explanation search when many fields match', () => {
     expect(
       matchDatasheet('alpha beta gamma delta epsilon zeta', {
-        name: 'Overlord',
+        ...empty,
         keywords: ['Alpha beta gamma delta'],
         abilities: ['Alpha beta epsilon'],
         weapons: ['Gamma delta zeta'],

@@ -21,41 +21,30 @@ describe('what a payout is worth', () => {
     expect(awardLimit(per(2, 5))).toBe(3)
   })
 
-  it('stops paying at the ceiling', () => {
-    expect(awardTotal(per(2, 5), 3)).toBe(5)
-  })
-
-  it('pays per something up to the ceiling', () => {
-    expect(awardTotal(per(2, 5), 2)).toBe(4)
-  })
-
   it('leaves an uncapped payout unbounded', () => {
     expect(awardLimit(per(3, null))).toBeNull()
-    expect(awardTotal(per(3, null), 4)).toBe(12)
   })
 
-  it('pays a flat payout once however many times it is counted', () => {
-    expect(awardTotal({ vp: 5, max: null, per: null }, 3)).toBe(5)
-  })
-
-  it('pays nothing when the condition was not met', () => {
-    expect(awardTotal(per(2, 5), 0)).toBe(0)
+  it.each([
+    { pays: 'nothing when the condition was not met', award: per(2, 5), count: 0, total: 0 },
+    { pays: 'per something up to the ceiling', award: per(2, 5), count: 2, total: 4 },
+    { pays: 'no more than the ceiling', award: per(2, 5), count: 3, total: 5 },
+    { pays: 'every count of an uncapped payout', award: per(3, null), count: 4, total: 12 },
+    { pays: 'a flat payout once however many times it is counted', award: { vp: 5, max: null, per: null }, count: 3, total: 5 },
+  ])('pays $pays', ({ award, count, total }) => {
+    expect(awardTotal(award, count)).toBe(total)
   })
 })
 
 describe('how a card pays', () => {
   const tier = (group: string | null, each: string | null = null) => ({ group, per: each })
 
-  it('treats payouts the card grouped together as tiers of one thing', () => {
-    expect(alternatives(tier('centre-hold'), tier('centre-hold'))).toBe(true)
-  })
-
-  it('lets a card pay two things it never grouped', () => {
-    expect(alternatives(tier(null), tier(null))).toBe(false)
-  })
-
-  it('keeps payouts in different groups independent', () => {
-    expect(alternatives(tier('fronts-fixed'), tier('fronts-tactical'))).toBe(false)
+  it.each([
+    { payouts: 'payouts the card grouped together', one: tier('centre-hold'), other: tier('centre-hold'), tiers: true },
+    { payouts: 'payouts it never grouped', one: tier(null), other: tier(null), tiers: false },
+    { payouts: 'payouts in different groups', one: tier('fronts-fixed'), other: tier('fronts-tactical'), tiers: false },
+  ])('treats $payouts as tiers of one thing: $tiers', ({ one, other, tiers }) => {
+    expect(alternatives(one, other)).toBe(tiers)
   })
 
   it('counts a payout per something the card left ungrouped', () => {
@@ -66,11 +55,7 @@ describe('how a card pays', () => {
     expect(counted(tier('beacon-position', 'beacon-unit-on-battlefield-not-in-own-territory'))).toBe(false)
   })
 
-  it('labels grouped payouts as alternatives', () => {
-    expect(payoutJoin(tier('centre-hold'), tier('centre-hold'))).toBe('or')
-  })
-
-  it('labels an independent payout as additional', () => {
-    expect(payoutJoin(tier(null), tier('centre-hold'))).toBe('plus')
+  it('labels grouped payouts as alternatives and an independent one as additional', () => {
+    expect([payoutJoin(tier('centre-hold'), tier('centre-hold')), payoutJoin(tier(null), tier('centre-hold'))]).toEqual(['or', 'plus'])
   })
 })

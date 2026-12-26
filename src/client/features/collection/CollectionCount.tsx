@@ -7,13 +7,11 @@ import { useCollectionCountMutation } from '../../useCollection'
 export function CollectionCount({
   entryId,
   name,
-  compact = false,
   row = false,
   caption,
 }: {
   entryId: string
   name: string
-  compact?: boolean
   row?: boolean
   caption?: string
 }) {
@@ -27,7 +25,6 @@ export function CollectionCount({
       inputLabel={`${name} models owned`}
       max={MAX_COLLECTION_MODELS}
       blocked={`Up to ${MAX_COLLECTION_MODELS.toLocaleString()} models`}
-      compact={compact}
       row={row}
       caption={caption}
       onChange={(next) => mutation.mutateAsync({ entryId, models: next })}

@@ -174,9 +174,8 @@ function describedAbilities(file: Document) {
 type Described = ReturnType<typeof describedAbilities>[number]
 
 /**
- * The record each description in the file stands for (`RosterFileDescription`), where the answer names them for exactly
- * the descriptions the file holds, in its order and under the same units; null for an answer from before it named them,
- * as an offline download keeps, which is read by each description's unit, id and text.
+ * The record of each description in the file, only where the answer names them in the file's order under the same units;
+ * null for an answer from before records, as an offline download keeps.
  */
 export function recordsOf(abilities: readonly Described[], records: readonly RosterFileDescription[] | undefined) {
   if (!records || records.length !== abilities.length) return null
@@ -198,9 +197,8 @@ export type RosterFileSources = {
 }
 
 /**
- * The record a BSData id stands for on its own unit, never another unit's: its unit's frozen record, then the alias where
- * the unit holds it or VS Data shares it with the unit, then the unit's own record of the alias's rule. Where the unit has
- * none of these, nothing, as a profile two units repeat would otherwise read the other unit's alias.
+ * Its unit's frozen record, then the alias where the unit holds it or VS Data shares it, then the unit's own record of
+ * that rule, and never another unit's, as two units can repeat a profile.
  */
 function ownedAlias(units: VsDataUnits, owner: string, id: string) {
   const frozen = units.aliases[`${owner}/${id}`]
@@ -213,10 +211,8 @@ function ownedAlias(units: VsDataUnits, owner: string, id: string) {
 }
 
 /**
- * Each description's summary. With records: its VS Data ability in its unit's own book, then its unit's own record by its
- * id or name (`ownedAlias`, `datasheetAbilitySummary` with no id), so a release's own wording stands, then its
- * core or weapon ability by `kind:id`, then the core ability so named. Where its book's units are unanswered, only the
- * exact records: its VS Data id, its `kind:id`, the core ability of its name. Without records: as a datasheet reads it.
+ * Tries the unit's own book before core and weapon abilities, so a release's own wording stands; where that book is
+ * unanswered, only exact records count, and without records it reads as a datasheet does.
  */
 export function describedSummaries(
   abilities: readonly Described[],
@@ -242,10 +238,7 @@ export function describedSummaries(
   })
 }
 
-/**
- * Swaps each description in `file` for its summary's plain text, or `—` where it has none, led by the condition its record
- * names, as "Only on 1 of 3 models."; how many had a summary.
- */
+/** Swaps each description for its summary's plain text, or `—`, led by the condition its record names, as "Only on 1 of 3 models." */
 export function summariseRosterFile(
   file: Document,
   descriptions: readonly RosterFileDescription[] | undefined,
@@ -265,10 +258,7 @@ export function summariseRosterFile(
 
 const unique = <T,>(values: readonly T[]) => [...new Set(values)]
 
-/**
- * The file arrives with each ability's text as tokens, swapped here for its VS Data summary, so it never carries a
- * source's own wording.
- */
+/** The file arrives with tokens for each ability's text, so it never carries a source's own wording. */
 function TabletopExport({
   name,
   file,
@@ -374,7 +364,6 @@ function TabletopExport({
   )
 }
 
-/** One numbered assembly step, hung from the runner that joins it to the next. */
 function Step({ number, title, last = false, children }: { number: number; title: string; last?: boolean; children: ReactNode }) {
   return (
     <li className="relative grid grid-cols-[2.5rem_minmax(0,1fr)] gap-x-3 pb-4 last:pb-0">

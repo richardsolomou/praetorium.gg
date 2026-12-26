@@ -36,8 +36,8 @@ type PhotoRepository = Pick<
 >
 
 /**
- * Collection photos live in the private bucket and are served through the app, so revoking one takes effect on the next read.
- * The product database records every dropped photo in the same transaction as its row; `drainDeletions` removes those objects.
+ * Photos live in the private bucket and are served through the app, so revoking one takes effect on the next read; the
+ * product database records every dropped photo in its row's transaction, and `drainDeletions` removes those objects.
  */
 export function collectionPhotoStore(
   repository: PhotoRepository,
@@ -75,7 +75,7 @@ export function collectionPhotoStore(
     }
   }
 
-  /** Names each photo's owner, keeping a deleted owner's photo reviewable. */
+  /** Keeps a deleted owner's photo reviewable. */
   async function withOwners<Row extends { userId: string }>(rows: Row[]) {
     const owners = await repository.namesByIds(rows.map((row) => row.userId))
     return rows.map(({ userId, ...photo }) => ({ ...photo, owner: owners.get(userId) ?? { id: userId, name: 'Deleted player' } }))
@@ -112,7 +112,7 @@ export function collectionPhotoStore(
       return repository.removeCollectionPhoto(userId, photoId)
     },
 
-    /** A datasheet's gallery, named for each photo's owner; a photo whose owner has no account is left out. */
+    /** A photo whose owner has no account is left out. */
     async gallery(entryId: string, viewerId: string | null) {
       const rows = await repository.datasheetPhotos(entryId, viewerId, DATASHEET_GALLERY_SIZE)
       const owners = await repository.namesByIds(rows.map((row) => row.userId))
@@ -130,7 +130,9 @@ export function collectionPhotoStore(
       return repository.removeCollectionPhotoById(photoId)
     },
 
-    /** Holds the photo from everyone but its owner and administrators until one keeps or removes it; a kept photo is only flagged. */
+    /**
+     * Hidden from everyone but its owner and administrators until one decides; a photo already kept is only flagged.
+     */
     report(userId: string, photoId: string) {
       return repository.reportCollectionPhoto({ userId, photoId })
     },
@@ -139,23 +141,22 @@ export function collectionPhotoStore(
       return repository.keepCollectionPhoto(photoId)
     },
 
-    /** Reported photos awaiting a decision, oldest first. */
+    /** Oldest first. */
     async held() {
       return withOwners(await repository.heldCollectionPhotos(HELD_LIST_SIZE))
     },
 
-    /** A page of the photos no report holds, newest first, so administrators can remove one nobody has reported yet. */
+    /** Newest first, without held photos, so administrators can remove one nobody has reported yet. */
     async browse(before: AdminCollectionPhotosCursor | null) {
       const page = await repository.adminCollectionPhotos({ before, limit: ADMIN_PAGE_SIZE })
       return { photos: await withOwners(page.photos), nextCursor: page.nextCursor }
     },
 
-    /** Whether `viewerId` may see the photo, and whose it is. */
     visibleTo(photoId: string, viewerId: string | null) {
       return repository.collectionPhoto(photoId, viewerId)
     },
 
-    /** Administrators see every photo, including those reports hold. */
+    /** Administrators see every photo, held ones included. */
     async response(photoId: string, viewerId: string | null, admin = false, request?: Request) {
       if (!z.uuid().safeParse(photoId).success) return notFound()
       const photo = admin ? await repository.collectionPhotoForAdmin(photoId) : await repository.collectionPhoto(photoId, viewerId)
@@ -207,7 +208,7 @@ export function collectionPhotoStore(
       }
     },
 
-    /** Deletes stored objects whose photos are gone; safe to run on every replica at once, since deleting twice is harmless. */
+    /** Safe to run on every replica at once, since deleting twice is harmless. */
     async drainDeletions() {
       const objects = privateObjects()
       if (!objects) return 0
@@ -226,7 +227,7 @@ export function collectionPhotoStore(
 
 export type CollectionPhotoStore = ReturnType<typeof collectionPhotoStore>
 
-/** The email administrators receive when a player reports a photo; the reporter comes from the server session. */
+/** The reporter comes from the server session. */
 export function collectionPhotoReportEmail(
   report: { photoId: string; ownerId: string; reason: string },
   reporter: { name: string; email: string },

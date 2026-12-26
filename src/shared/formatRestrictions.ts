@@ -11,16 +11,14 @@ type KotcUnit = {
   warlord: boolean
 }
 
-/** What is wrong with how many Warlords an army names: the core rules ask for exactly one. */
+/** The core rules ask for exactly one Warlord. */
 export const warlordCountProblem = (warlords: number) =>
   warlords === 0 ? 'needs a Warlord' : warlords > 1 ? `needs exactly 1 Warlord, has ${warlords}` : null
 
 /**
- * KOTC 2.0 army-construction changes layered over normal Incursion legality.
- *
- * Every rule here is named in `formatRules`, and a roster that has waived one is not
- * told about it: the restriction the player switched off is the restriction they
- * agreed with their table not to play.
+ * KOTC 2.0 army-construction changes layered over normal Incursion legality, each named in
+ * `formatRules`; a roster that has waived one is not told about it, as the player agreed with their
+ * table not to play it.
  */
 export function kotcViolations(
   detachments: number,
@@ -53,13 +51,12 @@ export function kotcViolations(
   }
   for (const unit of units) {
     for (const message of kotcUnitExclusions(unit, waived)) add(message, unit)
-    // Only worth saying while a Toughness rule is being enforced: with the cap
-    // waived, a Toughness this catalogue cannot state changes no answer.
+    // With the cap waived, a Toughness this catalogue cannot state changes no answer.
     if (enforces(waived, 'kotc-toughness') && unit.toughness === null) add('cannot verify its Toughness from the synced catalogue', unit)
   }
-  // The format restricts "Datasheets with a T (toughness) characteristic of higher than 9", so
-  // only the datasheet's printed Toughness counts: an attached leader or an enhancement that
-  // raises it in the battle does not.
+  // The format restricts "Datasheets with a T (toughness) characteristic of higher than 9", so only
+  // the datasheet's printed Toughness counts: an attached leader or an Enhancement that raises it
+  // in the battle does not.
   const toughnessNine = units.filter((unit) => unit.toughness === 9)
   if (enforces(waived, 'kotc-toughness') && toughnessNine.length > 1)
     add(`allows at most 1 Toughness 9 unit, has ${toughnessNine.length}`, undefined, { max: 1, measured: toughnessNine.length })
@@ -73,18 +70,6 @@ export function kotcViolations(
       add(`allows at most ${allowance} of this datasheet, has ${copies.length}`, copies[0], { max: allowance, measured: copies.length })
   }
   return errors
-}
-
-/**
- * Whether a limit was broken by the catalogue building a unit rather than by a
- * player. Only ever true inside a unit the catalogue composes itself, and only for
- * a limit being exceeded: anything else is still the player's to answer for.
- */
-export function isCatalogueSelfContradiction(
-  error: Pick<EvaluationError, 'entryId' | 'limit'>,
-  composedByCatalogue: ReadonlyMap<string, string>,
-) {
-  return composedByCatalogue.has(error.entryId) && error.limit !== undefined
 }
 
 const hasKeyword = (unit: KotcUnit, keyword: string) => unit.keywords.some((candidate) => candidate.trim().toLocaleLowerCase() === keyword)

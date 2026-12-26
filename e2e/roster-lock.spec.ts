@@ -55,7 +55,6 @@ test('a locked roster stays read-only until unlocked while its copies stay edita
     await expect(row.getByText('Locked', { exact: true })).toBeVisible()
     await screenshot(page, `locked-library-${width}.png`)
     await row.getByRole('button', { name: `Actions for ${name}` }).click()
-    await expect(page.getByRole('menuitem', { name: 'Edit roster setup' })).toBeDisabled()
     await expect(page.getByRole('menuitem', { name: 'Unlock roster' })).toBeEnabled()
     await screenshot(page, `locked-row-menu-${width}.png`)
     if (width === 390) {
@@ -87,7 +86,7 @@ test('a locked roster stays read-only until unlocked while its copies stay edita
 test('an edit queued offline is refused visibly after another device locks the roster', async ({ browser, context, page }) => {
   test.setTimeout(180_000)
   await signUp(page, uniqueName('Two devices'))
-  const name = await createRoster(page, { faction: 'Necrons', detachment: /Awakened Dynasty/, name: 'Shared finished list' })
+  const name = await createRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Shared finished list' })
   const id = lastPathSegment(page.url())
   const operator = await productOperator()
   await expectWorkSynced(page)

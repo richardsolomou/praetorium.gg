@@ -1,9 +1,6 @@
 /**
- * Whether a change can affect a CI lane, so a ready pull request runs only the lanes and browser specs it can move.
- *
- * `node scripts/laneScope.ts <lane>` reads BASE_SHA and HEAD_SHA and writes `needed=true|false` to GITHUB_OUTPUT, and
- * for `e2e` also `specs`: `all`, or the spec files to run. A lane depends on the repository files its entries import and
- * on inputs it reads from disk; anything else cannot change its result. Any other event runs every lane in full.
+ * `node scripts/laneScope.ts <lane>` writes to GITHUB_OUTPUT whether BASE_SHA..HEAD_SHA can affect a CI lane: through files its
+ * entries import or inputs it reads from disk. For `e2e` it also writes `specs`, `all` or the files to run.
  */
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -68,12 +65,11 @@ export function laneNeeded(lane: Lane, files: readonly string[], reached: Readon
   return files.some((file) => affects(lane, file, reached))
 }
 
-/** Specs to run for a change: those of the specs it edits, the client features it changes, or its catalogue data. */
-export type Selection = { anyFeature: string[]; catalogue: string[]; features: Record<string, string[] | 'all'> }
+export type Selection = { anyFeature: string[]; features: Record<string, string[] | 'all'> }
 
 const featureOf = (file: string) => /^src\/client\/features\/([^/]+)\//.exec(file)?.[1]
 
-/** The client features a feature file reaches through imports, or `all` when code outside them imports it; routes only mount features. */
+/** `all` when code outside the features imports the file; routes only mount features. */
 function featuresReaching(file: string, closures: ReadonlyMap<string, readonly string[]>): Set<string> | 'all' {
   const features = new Set([featureOf(file)!])
   for (const [entry, closure] of closures) {
@@ -106,9 +102,8 @@ export function browserSpecs(
         if (listed === undefined || listed === 'all') return 'all'
         for (const name of [...listed, ...selection.anyFeature]) specs.add(name)
       }
-    } else if (catalogueData.test(file)) {
-      for (const name of selection.catalogue) specs.add(name)
     } else {
+      // Catalogue data too: any spec can wait for a name or number the snapshot holds.
       return 'all'
     }
   }

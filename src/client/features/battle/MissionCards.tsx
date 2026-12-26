@@ -19,11 +19,9 @@ import { countLabel } from '../../text'
 import { NewOrders } from './NewOrders'
 import { PANEL_BAND, PANEL_INSET } from './panelBand'
 
-/** A card, and the action it names, because the reader prints both. */
 export type ReferenceCard = ComponentProps<typeof MissionCardReference>['card'] & { actions: MissionAction[] }
 export type MissionDetails = { name: string; card: ReferenceCard; type: string; mode?: string }
 
-/** What a stratagem's card adds to its row: its type, and where its summary is read. */
 export type StratagemText = {
   type: string | null
   /** The rules version it is written for, whose release summarizes a card the build has only in its app. */
@@ -37,7 +35,6 @@ type Props = {
   send: (command: Command) => void
   referenceFor: (key: string) => ReferenceCard | undefined
   guides: { primary: number; secondary: number }
-  /** Names and totals only, for a side the reader follows rather than plays; each card still opens in full. */
   compact?: boolean
 }
 
@@ -139,7 +136,6 @@ export function SecondaryMissions({ view, side, pending, send, referenceFor, gui
   const showingResolved = showResolved ?? view.status === 'finished'
   // A pack that gives primaries by Detachment, as Combat Patrol, deals no secondaries, so there is no hand to show.
   if (side.mission?.byDetachment) return null
-  // A card put back into the deck was never really held, so it does not belong in this list at all.
   const drawn = side.secondaries.filter((secondary) => secondary.status !== 'returned')
   const resolved = drawn.filter((secondary) => secondary.status !== 'active')
   const visible = showingResolved ? drawn : drawn.filter((secondary) => secondary.status === 'active')
@@ -151,7 +147,6 @@ export function SecondaryMissions({ view, side, pending, send, referenceFor, gui
       <div className={cn(PANEL_BAND, 'justify-between')}>
         <p>
           Secondary missions
-          {/* Every card in the hand is drawn the same way, so the mode is said once rather than on each card. */}
           {side.secondaryMode ? (
             <span className="font-normal text-dim"> · {side.secondaryMode === 'fixed' ? 'Fixed' : 'Tactical'}</span>
           ) : null}
@@ -160,7 +155,6 @@ export function SecondaryMissions({ view, side, pending, send, referenceFor, gui
       </div>
       <EnteredByHand points={side.captain.handScored?.secondary} className={PANEL_INSET} />
       {visible.length ? null : <p className={cn('py-1 text-xs text-dim', PANEL_INSET)}>No active missions.</p>}
-      {/* A discarded card stays in the list, struck through, so the hand reads as it was played. */}
       <ul className={cn('divide-y divide-edge border-b border-edge', visible.length ? '' : 'hidden')}>
         {visible.map((secondary) => {
           const scoredRounds = secondary.rounds.flatMap((points, index) => (points !== 0 ? [{ round: index + 1, points }] : []))
@@ -238,8 +232,8 @@ export function SecondaryMissions({ view, side, pending, send, referenceFor, gui
         </Button>
       ) : null}
       {newOrders || deckLeft ? (
-        // One row, so the section's spacing between its blocks does not push the second control down. New Orders comes
-        // last because it shows only in the Command phase, and the deck control should not move when it appears.
+        // New Orders comes last because it shows only in the Command phase, and the deck control should not
+        // move when it appears.
         <div className="flex flex-wrap items-center gap-x-1">
           {deckLeft ? (
             <BattlePromptDialog minimizedLabel="Remaining secondary missions">
@@ -280,7 +274,6 @@ function ScoredRounds({ rounds }: { rounds: { round: number; points: number }[] 
   )
 }
 
-/** A running total against the ceiling it plays to, or with its unit when nothing caps it. */
 /** Points a total holds from before its battle dealt missions, which no card scored. */
 function EnteredByHand({ points, className }: { points: number | undefined; className?: string }) {
   if (!points) return null
@@ -300,7 +293,6 @@ function Total({ total, cap, stat, small = false }: { total: number; cap?: numbe
   )
 }
 
-/** Rounds played on a solid underline, the one being played on a heavy green one over a raised ground, the rest on a hairline. */
 function RoundScores({
   view,
   scores,
@@ -360,10 +352,8 @@ export function MissionName({
   name: string
   card?: ReferenceCard
   type: string
-  /** The side's secondary mode, so a card that pays two ways shows only the one in play. */
   mode?: string
   onRead?: (details: MissionDetails) => void
-  /** A tint for the places where the card belongs to a named side rather than to the reader. */
   className?: string
 }) {
   if (!card) return <span className={cn(CARD_NAME, className)}>{name}</span>

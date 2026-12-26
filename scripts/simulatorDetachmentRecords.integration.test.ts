@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { LoadedCatalogue } from '../src/shared/catalogueIndex'
 import { pickerUnitsFor } from '../src/shared/pickerUnits'
-import { combatRuleRecord, type CombatRule } from '../src/core/combatRules'
+import { combatRuleNotCalculated, type CombatRule } from '../src/core/combatRules'
 import { rosterCombatants } from '../src/shared/rosterCombatants'
 import type { LoadedRules } from '../src/shared/rules'
 import type { TextFacts } from '../src/core/textFacts'
@@ -44,6 +44,10 @@ describe.skipIf(!holdsVsData(directory))('the rules a simulated list fights with
     const rule = read.find((each) => each.name === name)
     return rule && [rule.scope, Boolean(rule.reading?.compiled)]
   }
+
+  /** For each rule of that name, whether the simulator reports it as not calculated. */
+  const notCalculated = (read: CombatRule[], name: string) =>
+    read.filter((rule) => rule.name === name).map((rule) => combatRuleNotCalculated(rule, ['attacker', 'defender']))
 
   // VS Data records an aura apart from the rule that grants it, and both play, each by its own record: Changehost of
   // Deceit's aura where Infernal Pacts calculates nothing, Pantheon of Woe's beside Cosmic Distortion.
@@ -109,10 +113,7 @@ describe.skipIf(!holdsVsData(directory))('the rules a simulated list fights with
   it('reports a Stratagem its record reads nothing for once as not calculated', { timeout: 60_000 }, () => {
     const tau = book("Xenos - T'au Empire")
     const read = combatantOf(tau, [option(tau, 'Kroot Hunting Pack')], 'Kroot Carnivores')?.rules ?? []
-    expect([
-      read.filter((rule) => rule.name === 'A Trap Well Laid').length,
-      combatRuleRecord([read], {}).unsupported.includes('A Trap Well Laid'),
-    ]).toEqual([1, true])
+    expect(notCalculated(read, 'A Trap Well Laid')).toEqual([true])
   })
 
   // Skitarii Vanguard led by Inquisitor Draxus, an ally, and a Skitarii Marshal. Doctrina Imperatives is the Skitarii units'
@@ -148,7 +149,7 @@ describe.skipIf(!holdsVsData(directory))('the rules a simulated list fights with
     const { [`ability:${aura}`]: _read, ...facts } = loaded.vsRoster!.facts ?? {}
     const unread: LoadedCatalogue = { ...loaded, vsRoster: { ...loaded.vsRoster!, facts } }
     const combatant = combatantOf(thousandSons, [changehost], undefined, unread)
-    expect(combatRuleRecord([combatant?.rules ?? []], {}).unsupported).toContain('Daemonic Illusions (Aura)')
+    expect(notCalculated(combatant?.rules ?? [], 'Daemonic Illusions (Aura)')).toContain(true)
   })
 
   // A rule VS Data says takes no part in combat beyond granting Fights First is applied where the unit's sheet already has

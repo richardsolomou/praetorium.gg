@@ -2,6 +2,7 @@ import { memo } from 'react'
 import { EllipsisVertical } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { cpGainTermsWords } from '../../../core/abilityCp'
 import { MAX_EXEMPT_CP } from '../../../core/battle'
 import { DropdownMenuItem, MenuSection } from '../../components/Menu'
 import { cn } from '@/lib/utils'
@@ -41,14 +42,8 @@ type Props = {
 }
 
 /**
- * One side of the table, drawn the same way whoever is looking at it.
- *
- * Command points, victory points, mission cards and stratagems belong to the side.
- * A 2v1 ally does not get a second copy of them, which is why an allied pair fills
- * one of these rather than two.
- *
- * Memoized: every prop keeps its identity while the battle stands still, so a
- * dialog opening in the centre column does not redraw both armies.
+ * Memoized: every prop keeps its identity while the battle stands still, so a dialog opening in the centre
+ * column does not redraw both armies.
  */
 export const SidePanel = memo(function SidePanel({
   view,
@@ -76,11 +71,8 @@ export const SidePanel = memo(function SidePanel({
     send,
     referenceFor,
     guides,
-    // The other side's cards are read, not played, so they keep to names and totals.
-    // Before the first turn there are no rounds to read either.
     compact: !side.played || settingUp,
   }
-  // The side's command points head what they are spent on, so the count sits beside the stratagems rather than on a row of its own.
   const commandPoints = (
     <div className={PANEL_BAND}>
       <h3>{side.stratagems.length ? 'Stratagems' : 'Command points'}</h3>
@@ -90,7 +82,6 @@ export const SidePanel = memo(function SidePanel({
         </span>
         <span className="text-xs">CP</span>
       </p>
-      {/* Only the people playing a side gain its command points, so the other side's panel just shows the count. */}
       {side.played && !settingUp ? (
         <GainCp
           side={side}
@@ -116,8 +107,6 @@ export const SidePanel = memo(function SidePanel({
       />
     </div>
   ) : null
-  // Each army's own picks, as allies keep their own Combat Doctrines; the other side's read, not played. They follow the
-  // reminders, which carry what this phase asks of the player.
   const choiceUses =
     view.status === 'setup'
       ? null
@@ -139,18 +128,8 @@ export const SidePanel = memo(function SidePanel({
       data-onboarding={side.isViewer ? 'battle-live-side' : undefined}
       data-panel="player"
       data-side={side.index}
-      // On a phone the side's rule runs to the screen's edges, its contents kept on the gutter.
       className={cn('phone-bleed min-w-0 space-y-5 border-t-2 bleed-px-0 pt-3', colours.edge, className)}
     >
-      {/*
-       * Who is on this side: each player pictured and named, with the army they
-       * brought under their own name. A 2v1 lists two of these rather than two names
-       * over two armies, so a pair fielding the same faction still shows which list
-       * belongs to whom.
-       *
-       * From `lg` up both panels are on screen beside the scoreboard, so this is the
-       * only place the players are written and the scoreboard is left to the score.
-       */}
       <div className="space-y-2">
         {side.armies.map((army) => (
           <div key={army.playerId} className="min-w-0">
@@ -160,12 +139,6 @@ export const SidePanel = memo(function SidePanel({
             </h2>
             {setup?.settingUp ? <SeatLine setup={setup} side={side} army={army} /> : null}
             <ArmyIdentity army={army} className="mt-0.5" />
-            {/*
-             * The list itself, over the battle rather than away from it, and where its
-             * losses are recorded. Casualties are a live action, so setup and a finished
-             * battle open the same army with nothing to press.
-             */}
-            {/* Read and recorded during the game; before it, all of this is behind the army's own line below. */}
             {settingUp && setup ? null : (
               <ArmyRoster
                 token={view.token}
@@ -223,10 +196,8 @@ export const SidePanel = memo(function SidePanel({
 })
 
 /**
- * The one additional command point a side can gain each round, and beside it the gains a rule exempts from that limit,
- * which stay open once the round's CP is gained. A Detachment rule that gains 1 CP on an event the battle doesn't track,
- * and a rule whose CP a roll, an event or a choice decides, is claimed there by its name, so the report credits it, while
- * the round's CP is unspent. `className` styles the +1 CP button.
+ * The gains a rule exempts from the one-a-round limit stay open once the round's CP is gained; one the
+ * battle can't track, or that a roll or choice decides, is claimed by name so the report credits it.
  */
 export function GainCp({ side, pending, send, className }: Pick<Props, 'side' | 'pending' | 'send'> & { className?: string }) {
   const exempt = EXEMPT_CP_STEPS.map((delta) => (
@@ -241,7 +212,7 @@ export function GainCp({ side, pending, send, className }: Pick<Props, 'side' | 
   const events = side.eventCpGains
   const claims = side.claimCpGains
   const named = events.length > 0 || claims.length > 0
-  const claim = (name: string, field: 'ability' | 'claim', hint?: string) => (
+  const claim = (name: string, field: 'ability' | 'claim', hint?: string, terms?: string) => (
     <DropdownMenuItem
       key={name}
       disabled={pending || !side.canGainCp}
@@ -250,7 +221,10 @@ export function GainCp({ side, pending, send, className }: Pick<Props, 'side' | 
         send({ kind: 'adjust-cp', delta: 1, playerId: side.captain.id, ...(field === 'claim' ? { claim: name } : { ability: name }) })
       }
     >
-      Gain 1 CP from {name}
+      <span className="min-w-0">
+        Gain 1 CP from {name}
+        {terms ? <span className="block text-xs text-dim">{terms}</span> : null}
+      </span>
     </DropdownMenuItem>
   )
   return (
@@ -281,7 +255,14 @@ export function GainCp({ side, pending, send, className }: Pick<Props, 'side' | 
               ) : null}
               {claims.length ? (
                 <MenuSection label="Roll, event or choice">
-                  {claims.map((gain) => claim(gain.ability, 'claim', 'Check the rule: a roll, an event or a choice decides this CP'))}
+                  {claims.map((gain) =>
+                    claim(
+                      gain.ability,
+                      'claim',
+                      'Check the rule: a roll, an event or a choice decides this CP',
+                      gain.terms && cpGainTermsWords(gain.terms),
+                    ),
+                  )}
                 </MenuSection>
               ) : null}
               <MenuSection label="Exempt from the limit">{exempt}</MenuSection>

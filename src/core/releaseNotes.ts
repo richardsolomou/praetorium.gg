@@ -1,4 +1,4 @@
-/** The parts of the app a change can belong to, by the tag that opens its changeset, such as `[simulator]`. */
+/** Each key is the tag that opens a changeset, such as `[simulator]`. */
 export const RELEASE_AREAS = {
   rosters: 'Army building',
   simulator: 'Simulator',
@@ -11,30 +11,25 @@ export const RELEASE_AREAS = {
 
 export type ReleaseArea = keyof typeof RELEASE_AREAS
 
-/** One changelog entry; `area` is null for one written before entries were tagged. */
+/** `area` is null for an entry written before tags. */
 export type ReleaseChange = { area: ReleaseArea | null; text: string }
 
-/** One app release; `date` is the UTC day it shipped, `features` its minor or major changesets and `fixes` its patches. */
+/** `date` is the UTC day it shipped, `features` its minor or major changesets and `fixes` its patches. */
 export type ReleaseNote = { version: string; date: string | null; features: ReleaseChange[]; fixes: ReleaseChange[] }
 
 const areaTag = /^\[(\w+)\]\s+/
 
-/** An entry's area from its leading tag, and its text without it. */
 export function releaseChange(entry: string): ReleaseChange {
   const tag = areaTag.exec(entry)?.[1]
   if (!tag || !Object.hasOwn(RELEASE_AREAS, tag)) return { area: null, text: entry }
   return { area: tag as ReleaseArea, text: entry.replace(areaTag, '') }
 }
 
-/** How many release days What's new lists, enough to cover the weekly notice when it is a few days late. */
+/** Enough to cover the weekly notice when it is a few days late. */
 export const RELEASE_DAYS = 14
 
 const releaseHeading = /^## (\d+\.\d+\.\d+)(?: \((\d{4}-\d{2}-\d{2})\))?\s*$/
 
-/**
- * The newest app releases in a Changesets changelog that have any entries, each change
- * without its commit prefix.
- */
 export function parseReleaseNotes(changelog: string, limit: number): ReleaseNote[] {
   const releases: ReleaseNote[] = []
   let changes: ReleaseChange[] = []
@@ -59,17 +54,13 @@ export function parseReleaseNotes(changelog: string, limit: number): ReleaseNote
   return releases.filter((release) => release.features.length + release.fixes.length).slice(0, limit)
 }
 
-/** Every release from the newest `days` release days that have any entries. */
 export function recentReleaseNotes(changelog: string, days: number) {
   const notes = parseReleaseNotes(changelog, Infinity)
   const recent = new Set([...new Set(notes.map((note) => note.date))].slice(0, days))
   return notes.filter((note) => recent.has(note.date))
 }
 
-/**
- * `changelog` cut to the releases `recentReleaseNotes` keeps, and the releases below them as
- * changelog text by the month each shipped.
- */
+/** `current` holds the releases `recentReleaseNotes` keeps; the rest archive by the month each shipped. */
 export function archiveChangelog(changelog: string, days: number) {
   const lines = changelog.split('\n')
   const oldest = recentReleaseNotes(changelog, days).at(-1)
@@ -85,7 +76,6 @@ export function archiveChangelog(changelog: string, days: number) {
   return { current: lines.slice(0, end).join('\n'), archived }
 }
 
-/** Dates every undated release heading with `date`, as each release is versioned on the day it ships. */
 export function dateReleaseHeadings(changelog: string, date: string) {
   return changelog.replace(/^## (\d+\.\d+\.\d+)[ \t]*$/gm, `## $1 (${date})`)
 }

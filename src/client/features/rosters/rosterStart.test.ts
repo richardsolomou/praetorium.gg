@@ -1,14 +1,11 @@
 import { expect, it } from 'vitest'
-import { rosterStartSearch } from './rosterStart'
+import { newRosterSearch } from './rosterStart'
 
-it.each(['mission-pack', 'mission-matchup'])('keeps the bounded %s source when opening setup', (reference) => {
-  expect(rosterStartSearch({ new: 'true', reference })).toEqual({ new: true, reference })
+it.each(['mission-pack', 'mission-matchup'])('keeps the bounded %s source of a new roster', (reference) => {
+  expect(newRosterSearch({ reference })).toEqual({ reference })
 })
 
-it('drops unknown source values', () => {
-  expect(rosterStartSearch({ new: true, reference: 'private mission name' })).toEqual({ new: true })
-})
-
-it('drops source values without a setup request', () => {
-  expect(rosterStartSearch({ reference: 'mission-pack' })).toEqual({})
+it('drops unknown sources and sizes no list is built at', () => {
+  expect(newRosterSearch({ reference: 'private mission name', limit: 1234 })).toEqual({})
+  expect(newRosterSearch({ limit: '2000' })).toEqual({ limit: 2000 })
 })

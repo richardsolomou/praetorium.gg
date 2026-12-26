@@ -21,7 +21,7 @@ import { RuleText, SummaryById, SummaryByName } from '../../../components/RuleTe
 import { DatasheetUnit, datasheetUnit } from '../../../components/UnitFromVsData'
 import { type Army, NO_UNITS, type Side, unitless } from '../../../sides'
 import { cn } from '@/lib/utils'
-import { formationLabel, offPhone, SetupNote, SetupSidePanel } from './chrome'
+import { ArmyName, formationLabel, offPhone, SetupNote, SetupSidePanel } from './chrome'
 import { reserveSections, reserveUnitLabel } from './reservesModel'
 import { halfModels, type SplitCommand, splitsOpen, SplitUnitPanel, transportsSplitting } from './SplitUnit'
 import { asSentence, countLabel } from '../../../text'
@@ -38,24 +38,19 @@ type Props = {
   /** The unit row that sent the latest move, owned by the page so a move elsewhere clears it. */
   sentFrom: string | null
   onSent: (row: string) => void
-  /** The side a phone shows, where a wide screen shows both. */
   shown?: number
-  /** While another press is worked out, when one more would be ignored. */
   busy: boolean
 }
-/** Everything a unit row needs to judge and send a move, and to say why one was refused. */
 type Moves = {
   view: BattleView
   busy: boolean
   /** Sends a move, remembering which unit row it came from. */
   move: (row: string, command: FormationCommand | PickCommand | SplitCommand) => void
-  /** The server's refusal of the latest move, for the row it came from. */
   refusalFor: (row: string) => string | null
   /** The unit row redrawn under the other heading while its split button had the focus, which the button there takes back. */
   refocusRef: RefObject<string | null>
 }
 
-/** Where every unit starts, with both sides’ units and formation controls always visible. */
 export function ReservesStep({ view, sides, send, problem, sentFrom, onSent, shown, busy }: Props) {
   const refocusRef = useRef<string | null>(null)
   const moves: Moves = {
@@ -109,12 +104,8 @@ function ArmySetup({ army, multiple, moves }: { army: Army; multiple: boolean; m
 
   return (
     <article className="space-y-2">
-      {/* Inside a `phone-bleed` side its rules, and its units' below, run to the screen's edges, their text on the gutter. */}
       <div className="phone-bleed flex flex-wrap items-baseline justify-between gap-2 border-b border-edge bleed-px-0 pb-1">
-        <span className="min-w-0">
-          <span className="block break-words text-sm font-semibold">{army.roster?.name ?? 'No army chosen'}</span>
-          {multiple ? <span className="block text-3xs text-dim">{army.playerName}</span> : null}
-        </span>
+        <ArmyName army={army} multiple={multiple} />
         <span className="flex max-w-full shrink-0 flex-wrap justify-end gap-x-3 text-xs text-dim">
           {unitless(army) ? null : <span>{countLabel(units.length, 'unit')}</span>}
           {multiple || reserveLimit === undefined || unitless(army) ? null : (
@@ -152,13 +143,6 @@ function DroppedEmbarks({ army, units }: { army: Army; units: AttachedUnit<Army[
   )
 }
 
-/**
- * Where one unit starts, and the ways to move it.
- *
- * Its placement is stated rather than being one pressed button among equals: a row of
- * three that all look alike makes a player read every one to find out where the unit
- * already is. So the current one is a line, and the others are the things to press.
- */
 function UnitFormationRow({
   army,
   unit,
@@ -179,7 +163,6 @@ function UnitFormationRow({
   const [splitting, setSplitting] = useState(false)
   const halved = isFirstHalf(host)
   const splittable = splitsOpen(moves.view) && (halved || transportsSplitting(army, host).length > 0)
-  // The button that splits the unit or changes its halves, which takes the focus back as the panel closes.
   const opener = useRef<HTMLButtonElement>(null)
   const closePanel = () => {
     setSplitting(false)
@@ -221,7 +204,6 @@ function UnitFormationRow({
       <div className="flex flex-wrap items-baseline justify-between gap-x-2 px-0.5">
         <span className="min-w-0">
           <span className="block text-sm font-semibold">{host.name}</span>
-          {/* Named rather than counted, because which character is with them is the fact. */}
           {joined.length ? <span className="block text-3xs text-dim">{joinedWith(joined.map((character) => character.name))}</span> : null}
           {host.splitFrom ? <span className="block text-3xs text-dim">{halfModels(host) ?? countLabel(host.models, 'model')}</span> : null}
         </span>
@@ -229,10 +211,6 @@ function UnitFormationRow({
           <span className="text-xs text-discarded">{unit.prebattleRules.map(formationLabel).join(' · ')}</span>
         ) : null}
       </div>
-      {/*
-       * Where it starts is a fact about the unit named above it, so it is drawn inside
-       * the same box rather than run together underneath.
-       */}
       <div className="mt-1.5">
         <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
           <span className="inline-flex min-w-0 items-center gap-1.5">
@@ -316,8 +294,8 @@ function UnitFormationRow({
 }
 
 /**
- * The rules that let the player pick this unit as the battle begins for a deployment ability it lacks, as Thunderhawk
- * Insertion's Deep Strike: each picks it or takes the pick back, up to the rule's count across the army.
+ * For a rule that lets the player pick this unit as the battle begins for a deployment ability it lacks,
+ * as Thunderhawk Insertion's Deep Strike, up to the rule's count across the army.
  */
 function GrantPicks({ army, unit, row, moves }: { army: Army; unit: AttachedUnit<Army['units'][number]>; row: string; moves: Moves }) {
   const reasonId = useId()
@@ -371,7 +349,6 @@ function GrantPicks({ army, unit, row, moves }: { army: Army; unit: AttachedUnit
   )
 }
 
-/** The refusal the server would give this move, judged against the view of the same battle. */
 function formationRefusal(view: BattleView, command: FormationCommand): string | null {
   const player = view.players.find((candidate) => candidate.id === command.playerId)
   const refusal = player ? unitFormationRefusal(view, player, command) : null
@@ -394,8 +371,7 @@ function TransportBoarding({
   const reasonId = useId()
   const [open, setOpen] = useState(false)
   const name = transportLabel(army.units, transport.key) ?? transport.name
-  // The rule's summary is VS Data's record of the unit's Transport ability; a battle recorded before units kept their
-  // datasheet still reads it by its words.
+  // A battle recorded before units kept their datasheet reads the rule by its words.
   const built = army.roster?.built
   const pick = transport.entryId ? built?.picks?.find((candidate) => candidate.entryId === transport.entryId) : undefined
   const owner = built && transport.entryId ? datasheetUnit(pick?.catalogueId ?? built.catalogueId, transport.entryId) : null

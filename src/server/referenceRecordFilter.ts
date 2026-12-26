@@ -1,6 +1,6 @@
 /**
- * Narrows a get_reference_record answer to the parts an assistant asks for, because a terrain layout's geometry, a
- * mission pack's missions or a large datasheet outgrows what many assistants read in one tool result.
+ * A terrain layout's geometry, a mission pack's missions or a large datasheet outgrows what many assistants read in one
+ * tool result.
  */
 
 import type { ReferenceDocument } from '../contracts/reference'
@@ -10,13 +10,11 @@ type ReferenceRecord = { document: ReferenceDocument; data: unknown }
 export type ReferenceRecordFilter = { sections?: readonly string[]; layout?: string }
 
 /**
- * Above this many characters an unfiltered answer names its largest sections and how to ask for fewer. Measured
- * records: a deployment about 11,000, a mission about 14,000, a force disposition about 20,000, a Knight datasheet about
- * 53,000, a terrain layout about 92,000 and a mission pack about 141,000.
+ * Measured records run from about 11,000 characters (a deployment) through 53,000 (a Knight datasheet) to 141,000 (a
+ * mission pack).
  */
 export const LARGE_RECORD_CHARACTERS = 25_000
 
-/** Fields that identify and cite a record, which every filtered answer keeps. */
 const ALWAYS_KEPT = [
   'id',
   'kind',
@@ -55,7 +53,7 @@ const layoutIds = (field: keyof typeof LAYOUT_FIELDS, value: unknown) =>
     ? entries(value).map((entry) => entry.terrainId)
     : entries(value).flatMap((setup) => entries(setup.terrain).map((terrain) => terrain.id))
 
-/** The record cut to the asked sections and layout, or the refusal naming the valid options. */
+/** A refusal names the valid options. */
 export function filterReferenceRecord(record: ReferenceRecord, { sections, layout }: ReferenceRecordFilter) {
   const { document } = record
   const data = isEntry(record.data) ? record.data : {}
@@ -90,7 +88,6 @@ export function filterReferenceRecord(record: ReferenceRecord, { sections, layou
   }
 }
 
-/** For an unfiltered answer past LARGE_RECORD_CHARACTERS, the note telling an assistant how to read less of it. */
 export function largeRecordNote(record: ReferenceRecord, characters: number) {
   if (characters <= LARGE_RECORD_CHARACTERS) return null
   const data = isEntry(record.data) ? record.data : {}

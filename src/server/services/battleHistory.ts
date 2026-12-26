@@ -2,7 +2,6 @@ import { reduceBattle, refereeSeat } from '../../core/battle'
 import { battleFoldArgs } from '../../core/offlineBattle'
 import type { BattleHistory, BattleSeats, RepositoryPort } from '../productRepository'
 
-/** Every battle with a seated player is open to watch; a table nobody sits at is not. */
 export function mayWatch(history: BattleSeats) {
   return history.players.length > 0
 }
@@ -11,17 +10,14 @@ export function isSeated(seats: BattleSeats, userId: string) {
   return seats.players.some((player) => player.id === userId)
 }
 
-/**
- * The seat `userId`'s commands are recorded as: their own, or the opener's for the battle's referee; null for anyone else.
- * The service also checks a referee still organizes the battle's group.
- */
+/** The opener's seat for the battle's referee; the service also checks a referee still organizes the battle's group. */
 export function actingSeatIn(history: BattleHistory, userId: string): string | null {
   if (isSeated(history, userId)) return userId
-  // `refereeId` as the fold keeps it, read without folding: the core accepts one `appoint-referee`, in setup, and never undoes it.
+  // `refereeId` as the fold keeps it, read without folding: the core accepts one `appoint-referee`, in setup, and never undoes
+  // it.
   return refereeSeat({ refereeId: refereeIdIn(history), players: history.players }, userId)
 }
 
-/** Who referees the battle, as its log names them. */
 export function refereeIdIn(history: BattleHistory): string | null {
   for (const { command } of history.log) if (command.kind === 'appoint-referee') return command.refereeId
   return null
@@ -37,7 +33,7 @@ export async function mustFindBattle(repository: RepositoryPort, token: string):
   return history
 }
 
-/** Finishes a battle with a score typed in for a game that wasn't tracked here, `vp` in the order of `players`. */
+/** `vp` is in the order of `players`. */
 export async function reportScore(
   repository: RepositoryPort,
   {

@@ -40,7 +40,7 @@ export function picksAfterSetupChange<T extends RosterPick>(
   return picksAfterDetachmentChange(moved, units, current(source.detachmentIds), current(next.detachmentIds))
 }
 
-/** Whether a setup change takes away a Detachment of the same army, which clears the Enhancements it gave (`picksAfterSetupChange`). */
+/** Such a removal clears the Enhancements the Detachment gave (`picksAfterSetupChange`). */
 export function setupRemovesDetachment(
   source: { catalogueId: string; detachmentIds: readonly string[] },
   next: { catalogueId: string; detachmentIds: readonly string[] },
@@ -76,7 +76,7 @@ type RosterSetupFields = {
   prep: unknown
 }
 
-/** What a variant saved from a reviewed conversion takes from it; its name, access and group stay its own. */
+/** A variant's name, access and group stay its own. */
 export function convertedSetup<T extends RosterSetupFields>(setup: T): Pick<T, keyof ConvertedSetup> {
   const { catalogueId, detachmentIds, disposition, borrowedDetachmentId, limit, pointsBudget, picks, waivedRules, optionalRules, prep } =
     setup

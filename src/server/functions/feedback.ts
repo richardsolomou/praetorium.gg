@@ -13,7 +13,7 @@ import { fixedWindowRateLimit } from '../rateLimit'
 import { mutationRpc, rpc } from '../rpc'
 
 const screenshotRateLimit = fixedWindowRateLimit('too many screenshot uploads', 3)
-// Error tracking keeps every report a New Recruit batch of 20 lists can send; the email spares the administrators' inbox.
+// Error tracking keeps every report a New Recruit batch of 20 lists can send, while the email is spared.
 const reportRateLimit = fixedWindowRateLimit('too many import reports', 30)
 const emailRateLimit = fixedWindowRateLimit('too many feedback emails', 5)
 
@@ -27,16 +27,13 @@ export const uploadFeedbackScreenshot = createServerFn({ method: 'POST' })
     }),
   )
 
-/** One issue per gap: the same reason and the same unmatched entries, whatever the order or the rest of the input. */
+/** The same reason and unmatched entries make one issue, whatever the order or the rest of the input. */
 const reportFingerprint = ({ reason, entries }: ImportReportInput) =>
   createHash('sha256')
     .update(JSON.stringify([reason, [...new Set(entries)].sort()]))
     .digest('hex')
 
-/**
- * Keeps the report in error tracking as an `ImportReport` exception named after its first line; false when PostHog
- * refused it or could not be reached, which the server log records.
- */
+/** False when PostHog refused the report or could not be reached, which the server log records. */
 async function keptInErrorTracking(data: ImportReportInput, distinctId: string | undefined, sessionId: string | undefined) {
   try {
     await captureAccepted({
@@ -64,9 +61,8 @@ async function keptInErrorTracking(data: ImportReportInput, distinctId: string |
 }
 
 /**
- * Keeps every automatic import report in PostHog error tracking, tied to the player, then emails it to every
- * administrator while the sender is under the email limit. A report PostHog did not keep is emailed past the limit, so
- * it always reaches someone or the request fails.
+ * Emails administrators while the sender is under the email limit, and past it for a report PostHog did not keep, so it
+ * always reaches someone or the request fails.
  */
 export const sendImportReport = createServerFn({ method: 'POST' })
   .validator(importReportSchema)
@@ -94,10 +90,7 @@ export const sendImportReport = createServerFn({ method: 'POST' })
     }),
   )
 
-/**
- * Proves to PostHog Support that this browser belongs to the signed-in account, so its feedback conversations follow
- * the player to every device; null for a guest or where this instance has no support secret.
- */
+/** Null for a guest or where this instance has no support secret. */
 export const supportIdentity = createServerFn({ method: 'GET' }).handler(() =>
   rpc(() =>
     forSignedIn(null, (id) => {

@@ -23,6 +23,7 @@ import { VS_ENHANCEMENT, VS_MODELS } from '../../../../core/unitChoices'
 import { grenadierRecords, grenadierSquad, headtakerRecords, headtakers } from '../../../../core/vsCompositions.fixtures'
 import { vsDataDefinitions } from '../../../../core/vsDataConstruction'
 import { vsPickReadIn } from '../../../../core/vsPickUpgrade'
+import { record } from '../../../../core/vsRecord.fixtures'
 
 /** The group a model's heavy weapon is chosen from, and a choice nested under it. */
 const group = 'members/heavy-terminator/heavy-weapon'
@@ -104,7 +105,6 @@ describe('a unit two entry IDs name', () => {
 it('keeps a resized unit on the datasheet its saved one was split into', () => {
   const lances = 'adeptus-custodes.venatari-with-verutum-lances'
   const destroyers = 'adeptus-custodes.venatari-with-kinetic-destroyers'
-  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const split = vsDataDefinitions({
     release: 'test',
     rulesVersion: { edition: '11th', update: 'test' },
@@ -1064,7 +1064,6 @@ describe('a VS Data swap pressed step by step', () => {
 
 describe('what a press changes a VS Data unit’s points by', () => {
   // Two suits that start with a priced pod, as Crisis Fireknives do, each swapping it for a free rifle or a dearer lance.
-  const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
   const id = 'host.suits'
   const [suit, swap] = [`${id}.suit`, `${id}.swap`]
   const [pod, rifle, lance] = ['host.pod', 'host.rifle', 'host.lance'] as const
@@ -1152,7 +1151,6 @@ describe('what a press changes a VS Data unit’s points by', () => {
 
 describe('a VS Data patron that counts toward a minimum', () => {
   // A Daemonic Charioteer's shape: Plague counts as its melee weapon, and another patron's weapons need that patron taken.
-  const record = (name: string, data: Record<string, unknown> = {}) => ({ name, data: { formatVersion: 2, ...data } })
   const id = 'host.chariot'
   const [chariot, patron, blades] = [`${id}.chariot`, `${id}.patron`, `${id}.blades`]
   const records = vsUnitRecords(

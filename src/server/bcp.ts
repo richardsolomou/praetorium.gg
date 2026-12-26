@@ -9,12 +9,12 @@ import type { ExternalLinkState } from './productOperator/battles'
 const ENDPOINT = 'https://newprod-api.bestcoastpairings.com/v1'
 const HEADERS = { 'client-id': 'web-app', env: 'bcp' }
 const PAGE = 50
-/** What one import may ask BCP for, retries included, so a long history ends the run with the newest events in rather than holding the server. */
+/** Retries included, so a long history ends the run with the newest events in rather than holding the server. */
 const MAX_REQUESTS = 60
 const MAX_MS = 25_000
 /**
- * Finding a player's events stops at this many pages, or once it has spent this many requests,
- * so the rest of the allowance is left to read the events it found.
+ * Finding events stops at this many pages or requests, so the rest of the allowance is left to read the events it
+ * found.
  */
 const DISCOVERY_PAGES = 10
 const DISCOVERY_REQUESTS = MAX_REQUESTS / 2
@@ -22,24 +22,18 @@ const DISCOVERY_REQUESTS = MAX_REQUESTS / 2
 const UNEXPECTED = () => new Response('Best Coast Pairings did not answer as expected. Try again later.', { status: 502 })
 const TOO_SLOW = () => new Response('Best Coast Pairings is taking too long. Try again shortly.', { status: 503 })
 
-/** What is left of one import's allowance of BCP requests and time. */
 export type BcpBudget = { readonly signal: AbortSignal; readonly deadline: AbortSignal; requests: number }
 
-/** Thrown once a run has spent its requests or its time. */
 class BudgetSpent extends Error {}
 
-/**
- * One import's allowance: `MAX_REQUESTS` attempts in all and one `deadline`, which also ends any
- * request, body read or wait between retries still running. `signal` stops it sooner.
- */
+/** `deadline` also ends any request, body read or wait between retries still running; `signal` stops it sooner. */
 export function bcpBudget(signal?: AbortSignal, deadline: AbortSignal = AbortSignal.timeout(MAX_MS)): BcpBudget {
   return { signal: signal ? AbortSignal.any([signal, deadline]) : deadline, deadline, requests: 0 }
 }
 
 /**
- * One BCP answer read through `schema`. A 404 is null only where `allowNotFound` says a missing
- * thing is an answer; anywhere else it, like any failure BCP's own, is a bad gateway. No attempt,
- * retries included, goes past the run's `maxRequests`th request.
+ * A 404 is null only where `allowNotFound` says a missing thing is an answer; anywhere else it, like any failure BCP's
+ * own, is a bad gateway.
  */
 async function get<T extends z.ZodType>(
   path: string,
@@ -72,7 +66,6 @@ async function get<T extends z.ZodType>(
     // The run's own deadline, rather than whoever called it, cut this request short.
     if (budget.deadline.aborted && budget.signal.reason === budget.deadline.reason) throw new BudgetSpent()
     if (budget.signal.aborted || error instanceof Response || error instanceof BudgetSpent) throw error
-    // Retries spent on BCP failing or the network dropping: a bad gateway, never the raw error.
     throw UNEXPECTED()
   }
 }
@@ -86,7 +79,7 @@ const user = z.object({
 })
 export type BcpUser = z.infer<typeof user>
 
-/** A BCP user by id; null when BCP has none. */
+/** Null when BCP has none. */
 export async function bcpUser(bcpUserId: string, budget = bcpBudget()) {
   try {
     return await get(`/users/${encodeURIComponent(bcpUserId)}`, user, budget, { allowNotFound: true })
@@ -96,62 +89,45 @@ export async function bcpUser(bcpUserId: string, budget = bcpBudget()) {
   }
 }
 
-/** The name a linked BCP account shows under: its nickname, else its name, else its id. */
 export const bcpAccountLabel = (account: BcpUser) =>
   (account.nickname?.trim() || [account.firstName, account.lastName].filter(Boolean).join(' ').trim() || account.id).slice(
     0,
     PROFILE_NAME_MAX_LENGTH,
   )
 
-/** A page of a player's registrations, each read on its own so one BCP records oddly leaves the rest of the page readable. */
+/** Left unparsed, so one registration BCP records oddly leaves the rest of the page readable. */
 const players = z.object({ data: z.array(z.unknown()), nextKey: z.string().nullish() })
-/** A registration for an event. */
 const eventRegistration = z.looseObject({ eventId: bcpId })
-/**
- * A team or standalone registration, which BCP lists among the rest and which names no event. Like
- * every registration BCP answers, it carries an id of its own and its player's.
- */
+/** A team or standalone registration, which BCP lists among the rest and which names no event. */
 const otherRegistration = z.looseObject({ eventId: z.null().optional(), id: bcpId, userId: bcpId })
 const seat = z.looseObject({ user: z.looseObject({ id: bcpId }).nullish() })
 /**
- * A table with an id, whoever sat at it; the rest stays unparsed until `bcpTable` reads it. A seat
- * nobody sat in, as the second of a bye, is null; a table naming neither seat is one BCP recorded oddly.
+ * A seat nobody sat in, as the second of a bye, is null, while a table naming neither seat is one BCP recorded oddly;
+ * the rest stays unparsed until `bcpTable` reads it.
  */
 const bcpRowSchema = z
   .looseObject({ id: bcpId, player1: seat.nullish(), player2: seat.nullish() })
   .refine((row) => row.player1 !== undefined || row.player2 !== undefined)
-/** Each table is read on its own, so one BCP records oddly leaves the rest of its round readable. */
+/** Left unparsed, so one table BCP records oddly leaves the rest of its round readable. */
 const pairings = z.object({ active: z.array(z.unknown()) })
 
 /**
- * The tables a BCP user sat at in 40k events of one player a side, newest event first, left
- * unparsed past who sat there.
- *
- * `truncated` says the run reached its limit, having spent its budget or found more events than it
- * reads in one run. `leftOut` says it passed over registrations, events or rounds it could not read:
- * one BCP no longer has (a 404, as for an event since deleted that the history still lists), one BCP
- * failed to answer or answered oddly, or a registration or table it recorded oddly. Either way the
- * run keeps what it read.
- *
- * `roundsRead` counts the rounds of eligible events whose tables it read. A run that read none and
- * was cut short or failed somewhere fails, so an account is never linked to an empty history the
- * importer never got to read: 503 when its budget ran out, else 502. A page of registrations or a
- * round none of whose entries reads is a failure. Events and rounds BCP no longer
- * has are gone for good, so they alone never fail a run, which would lock out a player whose only
- * other events are not 40k; a player with no eligible games and nothing failed links with none.
+ * Newest event first; `truncated` says the run reached its limit and `leftOut` that it passed over entries it could not
+ * read, and a run that read nothing and failed somewhere throws, so an account is never linked to a history the
+ * importer never read, while events BCP no longer has never fail a run, which would lock out a player whose only other
+ * events are not 40k.
  */
 export async function bcpBattles(bcpUserId: string, budget = bcpBudget()) {
-  /** The run spent its time, or its requests while reading events, so it reads nothing more. */
+  /** The budget is spent, so the run reads nothing more. */
   let spent = false
   let truncated = false
   let leftOut = false
-  /** A page, event or round BCP failed to answer or answered oddly, as opposed to one it no longer has. */
+  /** As opposed to a page, event or round BCP no longer has. */
   let failed = false
 
   const eventIds: string[] = []
   const seenCursors = new Set<string>()
   for (let cursor: string | null | undefined, pages = 0; ; pages++) {
-    // Past this the run would have nothing left to read the events with.
     if (pages >= DISCOVERY_PAGES || budget.requests >= DISCOVERY_REQUESTS) {
       truncated = true
       break
@@ -172,7 +148,6 @@ export async function bcpBattles(bcpUserId: string, budget = bcpBudget()) {
     for (const entry of page.data) {
       const registration = eventRegistration.safeParse(entry)
       if (registration.success) eventIds.push(registration.data.eventId)
-      // A registration recorded oddly is passed over alone, keeping the rest of the history.
       else if (!otherRegistration.safeParse(entry).success) {
         leftOut = true
         continue
@@ -196,10 +171,7 @@ export async function bcpBattles(bcpUserId: string, budget = bcpBudget()) {
   const battles: { event: BcpEvent; pairing: unknown }[] = []
   const unique = [...new Set(eventIds)].toReversed()
   let roundsRead = 0
-  /**
-   * One event or round: null when BCP no longer has it or failed to answer, so the run reads on
-   * without it; `spent` once the run has spent its budget, so it reads nothing more.
-   */
+  /** Null when BCP no longer has it or failed to answer, so the run reads on without it. */
   const read = async <T extends z.ZodType>(path: string, schema: T) => {
     try {
       const answer = await get(path, schema, budget, { allowNotFound: true })
@@ -249,9 +221,8 @@ const CHALLENGE_TTL_MS = 30 * 60_000
 const CHALLENGE_MAX = 10_000
 
 /**
- * The code each Praetorium account was last shown to prove a BCP account is theirs, by account.
- * Bounded and held in this process, as `rateLimit` holds its windows: one replica serves the app,
- * and a code lost to a restart only means asking for another.
+ * Held in this process, as `rateLimit` holds its windows: one replica serves the app, and a code lost to a restart only
+ * means asking for another.
  */
 const challenges = new Map<string, { bcpUserId: string; code: string; expiresAt: number; expectedLink: ExternalLinkState }>()
 
@@ -259,13 +230,9 @@ const sameLink = (a: ExternalLinkState, b: ExternalLinkState) =>
   a.revision === b.revision && a.owner === b.owner && a.userPlayerId === b.userPlayerId && a.userRevision === b.userRevision
 
 /**
- * The code a player puts in their BCP profile bio to show the account is theirs. It is random,
- * so it says nothing of either account; it lasts `CHALLENGE_TTL_MS`, proves only the BCP account
- * it was shown for, and is the account's only code, so asking for another drops the last. It
- * keeps `expectedLink`, the BCP account's link revision and holder and the player's own linked
- * account and its revision when it was shown, and links it only while all of that holds: a code
- * another process issued before either link changed since, and so never dropped, moves nothing,
- * even once either account is back with whoever held it.
+ * Random, so it says nothing of either account, and the account's only code; it links only while `expectedLink`, both
+ * accounts' links and revisions when it was shown, still holds, so a code issued before either link changed moves
+ * nothing even once the account is back with whoever held it.
  */
 export function issueBcpChallenge(userId: string, bcpUserId: string, expectedLink: ExternalLinkState) {
   const now = Date.now()
@@ -281,7 +248,7 @@ export function issueBcpChallenge(userId: string, bcpUserId: string, expectedLin
   return code
 }
 
-/** The unexpired code this account was shown for this BCP account and the link state then, when `bio` shows the code; else null. */
+/** Null when `bio` lacks the code or either account's link has changed since it was shown. */
 export function matchBcpChallenge(userId: string, bcpUserId: string, bio: string | null | undefined) {
   const challenge = challenges.get(userId)
   if (!challenge || challenge.bcpUserId !== bcpUserId || challenge.expiresAt <= Date.now() || !bio?.includes(challenge.code)) return null
@@ -289,9 +256,8 @@ export function matchBcpChallenge(userId: string, bcpUserId: string, bio: string
 }
 
 /**
- * Whether `code` is still the unexpired code this account was shown for this BCP account. A run
- * checks it again just before it links, since the code can expire, or give way to one for another
- * account, while the run reads the history.
+ * Checked again just before linking, since the code can expire, or give way to one for another account, while the run
+ * reads the history.
  */
 export function hasBcpChallenge(userId: string, bcpUserId: string, code: string) {
   const challenge = challenges.get(userId)
@@ -299,24 +265,18 @@ export function hasBcpChallenge(userId: string, bcpUserId: string, code: string)
 }
 
 /**
- * Drops the code `code` shown to this account, once a link refused it. Another player's code bound
- * to the same link state is theirs and may still hold, and a code this player was shown since is kept.
+ * Another player's code bound to the same link state may still hold, and a code this player was shown since is kept.
  */
 export function discardBcpChallenge(userId: string, code: string) {
   if (challenges.get(userId)?.code === code) challenges.delete(userId)
 }
 
-/**
- * Drops every code shown for a BCP account at or before link revision `through`, once a link moved
- * the account past it, so a code left in its bio proves nothing more. A code shown since, bound to
- * the account's newer revision, is kept.
- */
+/** A code shown since, bound to the account's newer revision, is kept. */
 export function invalidateBcpChallenges(bcpUserId: string, through: string) {
   for (const [key, challenge] of challenges)
     if (challenge.bcpUserId === bcpUserId && BigInt(challenge.expectedLink.revision) <= BigInt(through)) challenges.delete(key)
 }
 
-/** Drops every code; for tests. */
 export function clearBcpChallenges() {
   challenges.clear()
 }

@@ -2,13 +2,14 @@ import { expect, test } from './test'
 import {
   waitForRosterSave,
   chooseRosterAction,
-  openRosterSetup,
-  chooseOption,
   isRosterSave,
   takeWargear,
   PHONE,
   spelled,
   spelledAttribute,
+  openSetupPart,
+  pressBattleSize,
+  pressDetachments,
 } from './account'
 import { shot, expectNoHorizontalOverflow, expectNotAttachable, openBuilder, add, arrangeByRole, attach } from './builder.harness'
 import { screenshot } from './screenshots'
@@ -546,22 +547,25 @@ test('detachment combinations follow the 11th edition allowance', async ({ page 
   await openBuilder(page)
   await add(page, 'Immortals')
 
-  const setup = await openRosterSetup(page)
-  await chooseOption(page, 'Battle size', /^Incursion/)
-  await setup.getByRole('button', { name: 'Select Awakened Dynasty', exact: true, pressed: true }).click()
-  await setup.getByRole('button', { name: 'Select Awakened Dynasty', exact: true }).click()
+  await pressBattleSize(page, /^Incursion/)
+  await expect(page.getByRole('button', { name: 'Battle size: Incursion', exact: true })).toBeVisible()
+  // One detachment is allowed at any cost, so it still fits; nothing joins it.
+  let setup = await openSetupPart(page, 'Detachments')
   await expect(setup.getByText('3 DP used', { exact: true })).toBeVisible()
-  await expect(setup.getByRole('button', { name: 'Review changes' })).toBeEnabled()
+  await expect(setup.getByRole('button', { name: 'Done', exact: true })).toBeEnabled()
   await expect(setup.getByRole('button', { name: 'Select Cryptek Conclave, unavailable' })).toHaveAccessibleDescription(
     'Needs 2 DP, 0 left',
   )
-  await chooseOption(page, 'Battle size', /^Strike Force/)
-  await setup.getByRole('button', { name: 'Select Awakened Dynasty', pressed: true }).click()
-  await setup.getByRole('button', { name: 'Select Cryptek Conclave' }).click()
-  await setup.getByRole('button', { name: 'Select Hand of the Dynasty' }).click()
-  await chooseOption(page, 'Battle size', /^Incursion/)
+  await page.keyboard.press('Escape')
+  await pressBattleSize(page, /^Strike Force/)
+  await expect(page.getByRole('button', { name: 'Battle size: Strike Force', exact: true })).toBeVisible()
+  await pressDetachments(page, 'Awakened Dynasty', 'Cryptek Conclave', 'Hand of the Dynasty')
+  // Detachments that no longer fit are the player's to choose between, before the smaller size saves.
+  await pressBattleSize(page, /^Incursion/)
+  setup = page.getByRole('dialog', { name: 'Detachments', exact: true })
   await expect(setup.getByRole('alert')).toContainText('This combination costs 3 DP')
-  await expect(setup.getByRole('button', { name: 'Review changes' })).toBeDisabled()
+  await expect(setup.getByRole('button', { name: 'Done', exact: true })).toBeDisabled()
+  await expect(page.locator('[data-slot="roster-meta"]')).toContainText('Strike Force')
   await screenshot(page, 'detachment-points.png', { fullPage: true })
   await page.setViewportSize(PHONE)
   const firstDetachment = setup.getByRole('button', { name: 'Select Cryptek Conclave', pressed: true })
@@ -570,4 +574,8 @@ test('detachment combinations follow the 11th edition allowance', async ({ page 
   const bounds = await firstDetachment.boundingBox()
   expect(bounds && bounds.x + bounds.width).toBeLessThanOrEqual(390)
   await screenshot(page, 'detachment-points-phone.png', { fullPage: true })
+  await setup.getByRole('button', { name: 'Select Hand of the Dynasty', pressed: true }).click()
+  await setup.getByRole('button', { name: 'Done', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Battle size: Incursion', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Detachments: Cryptek Conclave', exact: true })).toBeVisible()
 })

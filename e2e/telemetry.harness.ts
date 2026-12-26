@@ -2,7 +2,6 @@ import type { Page } from '@playwright/test'
 
 export type Event = { name: string; properties: Record<string, unknown> }
 
-/** Records the browser client's captures on this page from now on, without sending them. */
 export async function recordEvents(page: Page) {
   const events: Event[] = []
   await page.exposeFunction('recordTelemetry', (name: string, properties: Record<string, unknown> = {}) =>
@@ -52,9 +51,8 @@ type SupportMessage = {
 type SupportTicket = { id: string; status: string; messages: SupportMessage[]; unread: number }
 
 /**
- * Stands in for PostHog Support on this page, which browser test stacks cannot reach: tickets live in the page,
- * and the returned helpers read what the player sent and answer as the team. Seed existing conversations before
- * exposing the client so its first read sees them.
+ * Browser test stacks cannot reach PostHog Support, so tickets live in the page; earlier ones are seeded before the client's
+ * first read.
  */
 export async function stubSupport(page: Page, earlier = 0) {
   await page.evaluate(async (initial) => {

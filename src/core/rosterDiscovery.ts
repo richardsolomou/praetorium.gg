@@ -13,10 +13,8 @@ export const ROSTER_DISCOVERY_MAX_PAGE_SIZE = 50
 export const ROSTER_DISCOVERY_MAX_SCOPE_IDS = 1_000
 
 /**
- * Whether a community roster spends its points closely enough to show on Discover: from 90% of its points cap, so
- * half-built lists stay out, to 10% over it, so lists today's points have pushed far past their size stay out too.
- * Tournament lists skip this, since every data update since their event has repriced them, and so do fielded armies,
- * which were played as they stood. A list today's data cannot price at all is left out.
+ * From 90% of its points cap, so half-built lists stay out, to 10% over it, so lists today's points pushed past their size
+ * do too; tournament lists and fielded armies skip this, as they were played as they stood.
  */
 export function spendsItsPoints(points: number | null, army: { limit: number; pointsBudget?: number | null }) {
   if (points === null) return false
@@ -31,12 +29,11 @@ export type RosterAudience = (typeof ROSTER_AUDIENCES)[number]
 export const RULES_VERSION_STATUSES = ['current', 'archived', 'preview'] as const
 export type RulesVersionStatus = (typeof RULES_VERSION_STATUSES)[number]
 
-/** The longest roster ID a discovery request names, and the longest roster name its cursor carries. */
 export const ROSTER_DISCOVERY_ID_MAX_LENGTH = 128
 export const ROSTER_DISCOVERY_CURSOR_NAME_MAX_LENGTH = 1_000
 const id = z.string().min(1).max(ROSTER_DISCOVERY_ID_MAX_LENGTH)
 
-/** The last roster a page showed, by the facts any order compares; `at` is its update time. The defaults read a cursor from a web build that paged only by update time. */
+/** `at` is the update time; the defaults read a cursor from a web build that paged only by update time. */
 export const rosterDiscoveryCursorSchema = z.object({
   at: z.number().int().nonnegative(),
   id,
@@ -85,10 +82,8 @@ export const ROSTER_POINTS_BANDS = [
 ] as const
 
 /**
- * Whether a list fields the units a filter asks for, by the datasheet IDs it stores: saved lists and battle lists store
- * current ones from ingress on, and winning lists are imported against the current catalogue. A filter asking for a
- * loadout waits for the list's price, which `fieldsLoadout` reads. A unit its book names by several IDs (`listedAs`) is found
- * by any of them.
+ * Reads the datasheet IDs lists store, by any ID its book names the unit by (`listedAs`); a loadout filter waits for the
+ * list's price (`fieldsLoadout`).
  */
 export const fieldsUnits = (unit: Facet | undefined, entryIds: readonly string[], listedAs?: ListedEntries) =>
   [...(unit?.in ?? []), ...(unit?.out ?? [])].some(isLoadout) ||
@@ -112,10 +107,7 @@ export function matchesRosterAssessment(filter: RosterAssessmentFilter, assessme
   return facetMatches(filter.legality, values.legality) && facetMatches(filter.points, values.points)
 }
 
-/**
- * What the product database is asked for: the saved IDs a roster inside the filter is stored under, and whose rosters.
- * The public audience leaves out the viewer's own; the friends audience holds only the viewer's accepted friends'.
- */
+/** Asks by saved IDs; `public` leaves out the viewer's own rosters and `friends` holds only accepted friends'. */
 export const rosterDiscoveryQuerySchema = z.strictObject({
   audience: z.enum(ROSTER_AUDIENCES).default('public'),
   viewerId: id.nullable().default(null),
@@ -132,19 +124,18 @@ export const rosterDiscoveryQuerySchema = z.strictObject({
   namedCatalogueIds: z.array(id).max(ROSTER_DISCOVERY_MAX_SCOPE_IDS).optional(),
   namedDetachmentIds: z.array(id).max(ROSTER_DISCOVERY_MAX_SCOPE_IDS).optional(),
   /**
-   * The current price revision of each catalogue (`PriceRevisions`): leaves out each roster whose stored price answers for
-   * its version under its catalogue's revision and falls outside its points range (`spendsItsPoints`). A roster with no
-   * such price stays in, for its reader to price and check.
+   * Leaves out rosters whose current stored price falls outside their points range (`spendsItsPoints`); one with no such
+   * price stays in, for its reader to price and check.
    */
   inPointsRangeUnder: priceRevisionsSchema.optional(),
   before: rosterDiscoveryCursorSchema.nullable(),
   limit: z.number().int().min(1).max(ROSTER_DISCOVERY_MAX_PAGE_SIZE),
-  /** Also tally the whole audience, which a tab's filter counts read; a web build older than counts leaves it out. */
+  /** A web build older than counts leaves it out. */
   tally: z.boolean().optional(),
 })
 export type RosterDiscoveryQuery = z.infer<typeof rosterDiscoveryQuerySchema>
 
-/** Rosters of the audience alike in every fact a tab's filters count by, so a count reply grows with variety rather than rosters. */
+/** Groups rosters alike in every fact the filters count by, so a count reply grows with variety rather than rosters. */
 export type DiscoveryGroup = {
   catalogueId: string
   /** As saved, which can name several detachments. */
@@ -155,10 +146,7 @@ export type DiscoveryGroup = {
   count: number
 }
 
-/**
- * Whether a discovery search finds a roster: by its name, or as a list of an owner, faction or detachment the search
- * names, whose names the product database does not hold, so its reader looks them up first (`namedArmyIds`).
- */
+/** The product database holds no owner, faction or detachment names, so its reader looks them up first (`namedArmyIds`). */
 export function discoverySearch(query: Pick<RosterDiscoveryQuery, 'q' | 'namedOwnerIds' | 'namedCatalogueIds' | 'namedDetachmentIds'>) {
   const namedOwners = new Set(query.namedOwnerIds)
   const namedCatalogues = new Set(query.namedCatalogueIds)
@@ -171,12 +159,7 @@ export function discoverySearch(query: Pick<RosterDiscoveryQuery, 'q' | 'namedOw
     matchesSearch(roster.name, query.q)
 }
 
-/**
- * One page of discoverable rosters in the requested order.
- *
- * Choosing Public is the owner's consent to be listed; unlisted rosters are links their
- * owner handed to somebody, so they never appear. Only `limit + 1` rows are held at once.
- */
+/** Only Public is consent to be listed, so unlisted rosters never appear; only `limit + 1` rows are held at once. */
 export function discoveryPage<
   T extends {
     id: string
@@ -241,7 +224,7 @@ export function discoveryPage<
   const last = shown.at(-1)
   return {
     rows: shown,
-    /** Every roster the filter finds, across all pages. */
+    /** Across all pages. */
     total,
     ...(query.tally ? { groups: [...tally.values()] } : {}),
     nextCursor:

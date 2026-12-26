@@ -4,14 +4,10 @@ import { type ListTextRoster, type ListTextUnit, readableWargear, toListText } f
 
 export const SEALED_COPIES_NOTICE = 'Sealed copies as revealed; later edits to players’ saved rosters are not included.'
 
-/** An entrant's sealed list, or why the file has none of theirs, so nobody drops out unnoticed. */
+/** An entrant without a list says why, so nobody drops out unnoticed. */
 export type BundledRoster = { player: string } & ({ roster: Roster; faction: string } | { absent: string })
 
-/**
- * An event's revealed lists in one readable text file, headed by the event, when it was captured and what it holds.
- *
- * Each list is written from its sealed cards and totals, never repriced against today's data.
- */
+/** Written from the sealed cards and totals, never repriced against today's data. */
 export function sealedEventRosterBundle({
   event,
   capturedAt,
@@ -35,10 +31,7 @@ export function sealedEventRosterBundle({
   return [[event, `Captured ${capturedAt.toISOString()}`, SEALED_COPIES_NOTICE].join('\n'), ...sections].join('\n\n') + '\n'
 }
 
-/**
- * One sealed list as its readable text (`toListText`), as the bundle writes each one but without its headings, from its
- * sealed cards and totals. A list sealed as text alone is copied as it was sealed.
- */
+/** Written from its sealed cards and totals; a list sealed as text alone is copied as it was sealed. */
 export function sealedRosterText(roster: Roster, faction: string, dispositionName: (id: string) => string | undefined, version: string) {
   const built = roster.built
   if (!built) return roster.text
@@ -76,8 +69,8 @@ function sealedTextRoster(
 type Relations = { attachedTo?: number; embarkedIn?: number }
 
 /**
- * Which unit each sealed unit joined and starts embarked in, by place. A list sealed before its units named whom they
- * joined keeps it in its frozen picks; its words are no guide, as they were written by place and a skipped pick moves them.
+ * A list sealed before units named whom they joined keeps it in its frozen picks; its words are no guide, as they were
+ * written by place and a skipped pick moves them.
  */
 function sealedRelations(built: BuiltRoster): Relations[] {
   const { units } = built

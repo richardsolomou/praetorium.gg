@@ -74,13 +74,7 @@ export type MissionChoiceView = MissionSelectionPrompt & {
   marked?: MissionObjectiveRef[]
 }
 
-/**
- * The attached list as a screen reads it.
- *
- * The frozen units are deliberately absent: `units` on the same player carries
- * every submitted field plus the battle state, so `built.units` beside it would
- * send both armies twice in every read of every battle.
- */
+/** `built.units` is left out because the player's `units` carries every field of it, and both would send each army twice. */
 export type RosterView = Omit<Roster, 'built' | 'reminders' | 'remindersEnabled'> & {
   built?: Omit<BuiltRoster, 'units'>
   reminders?: Roster['reminders']
@@ -97,18 +91,15 @@ export type BattleView = {
   phase: Phase
   rounds: number
   endOfBattle: boolean
-  /** What a command must carry to be accepted. Anything older is a stale client. */
+  /** What a command must carry to be accepted. */
   seq: number
   viewerId: PlayerId
   creatorId: PlayerId
   activePlayerId: PlayerId | null
   attackerId: PlayerId | null
-  /** Who takes the first turn, from the roll-off recorded before the battle begins. */
+  /** From the roll-off recorded before the battle begins. */
   firstPlayerId: PlayerId | null
-  /**
-   * Whose turn a finished battle ended in, which reopening it resumes; null before it ends. Absent from an older server's
-   * view, which a reader takes as not said.
-   */
+  /** Whose turn a finished battle ended in, which reopening resumes; null before it ends, absent from an older server's view. */
   resumePlayerId?: PlayerId | null
   settlementRound: number | null
   /** The side captain whose previous-turn scoring is being settled, visible to every seat. */
@@ -118,10 +109,10 @@ export type BattleView = {
   momentSeq: number
   drawAcknowledged: boolean
   settings: BattleSettings
-  /** What the battle has and misses, and what may be recorded now; absent from views an older server drew or a device cached. */
+  /** Absent from views an older server drew or a device cached. */
   setup?: BattleSetupStanding
   result: { reason: BattleEndReason; concededBy: PlayerId | null } | null
-  /** Whether the page says the battle doesn't count on the leaderboard (`saysOffLeaderboard`), and never why. */
+  /** Never says why (`saysOffLeaderboard`). */
   offLeaderboard?: true
   missionChoices?: MissionChoiceView[]
   players: {
@@ -129,45 +120,38 @@ export type BattleView = {
     side: number
     name: string
     image: string | null
-    /** The colour the player chose, or null for the one worked out from their id. */
+    /** Null for the one worked out from their id. */
     colour: string | null
     isViewer: boolean
-    /** A seat nobody signs in to, so the players facing it are the ones who play it. */
+    /** A seat nobody signs in to, which the players facing it play. */
     automated: boolean
     isActive: boolean
-    /**
-     * The Force Disposition this player's side plays, which is the side's rather than
-     * this list's: an allied pair fields one army between them and plays one card.
-     * Null where two allies brought different cards and have not settled which.
-     */
+    /** The side's rather than this list's; null where two allies brought different cards and have not settled which. */
     disposition: string | null
-    /** The cards the side could still choose between, where its allies offered more than one and no sealed event sealed its card. */
+    /** Empty unless its allies offered more than one and no sealed event sealed the card. */
     dispositionChoices: string[]
-    /** The player whose Warlord leads this player's side; null while allies have not chosen. */
+    /** Null while allies have not chosen. */
     warlord: PlayerId | null
-    /** The allies the side could still choose between, where each list names a Warlord and no sealed event sealed the choice. */
+    /** Empty unless each ally's list names a Warlord and no sealed event sealed the choice. */
     warlordChoices: PlayerId[]
     cp: number
     cpGained: number
     cpSpent: number
     cpByRound: number[]
     canGainCp: boolean
-    /** The typed CP gains the side may claim now (`dueAbilityCpGains`), which the player is prompted for; absent from an older server's view. */
+    /** What the player is prompted for; absent from an older server's view. */
     dueCpGains?: DueCpGain[]
-    /** The rules' CP gains on an event the side may claim whenever it happens (`eventAbilityCpGains`); absent from an older server's view. */
+    /** Absent from an older server's view. */
     eventCpGains?: EventCpGain[]
-    /** The rules' CP gains a roll, an event or a choice decides, which the side claims by name (`claimAbilityCpGains`); absent from an older server's view. */
+    /** Absent from an older server's view. */
     claimCpGains?: ClaimCpGain[]
     primary: number
     secondary: number
     total: number
     painted: boolean
     /**
-     * Each round's use of the army's army-wide picks, with the phase and turn of each, whether it was rolled and the round it
-     * was completed in: each rule's for the army in the order of their moments, and otherwise in the order they were
-     * recorded or moved, as a correction keeps its use's place, so a unit's newest is its last, why the army's limits block one that synced
-     * over them (`overLimit`), and whether a press kept it from an earlier round (`carried`). Absent from an older server's view, whose
-     * uses carry no phase or turn, `rolled`, `completed`, `overLimit` or `carried`.
+     * Ordered as `BattleState` keeps them, so a unit's newest is its last; absent from an older server's view, whose uses carry none of
+     * the optional fields.
      */
     choiceUses?: ArmyChoiceUse[]
     paintedPoints: number
@@ -176,14 +160,12 @@ export type BattleView = {
     /** The seq of the command that fielded `roster`, which names that attachment where its time may not. */
     rosterSeq?: number | null
     units: UnitState[]
-    /** The split units as the list fielded them, whole, by which a reader finds a half's name, wargear and sizes; absent where none is split. */
+    /** The split units as fielded, by which a reader finds a half's name, wargear and sizes; absent where none is split. */
     splitOriginals?: SubmittedUnit[]
-    /** What is still on the table, for the line a player actually glances at. */
     standing: number
-    /** How many units the army plays after attachments are formed. */
+    /** Counted after attachments are formed. */
     unitCount: number
     deployed: number
-    /** Each stratagem with whether it can be used right now, and why not when it cannot. */
     stratagems: {
       key: string
       name: string
@@ -191,17 +173,13 @@ export type BattleView = {
       limit: StratagemLimit
       phases?: Phase[]
       turn?: TurnScope
-      /** The detachment that prints it, where the pool recorded one. */
       detachment?: string
       uses: number
       refusal: string | null
-      /** Why it cannot be played now even for 0 CP, so a changed price is refused only for what it costs; absent from older servers. */
+      /** Why it cannot be played even for 0 CP, so a changed price is refused only for what it costs; absent from older servers. */
       refusalAtAnyCost?: string | null
     }[]
-    /**
-     * The tactical mission sequence's New Orders, and why it cannot be used now; absent from older servers, whose pools
-     * list it among `stratagems` instead.
-     */
+    /** Absent from older servers, whose pools list it among `stratagems` instead. */
     newOrders?: { cp: number; refusal: string | null }
     secondaries: {
       key: string
@@ -215,38 +193,30 @@ export type BattleView = {
     primaryCard: Secondary | null
     missionSelections?: MissionSelectionView[]
     finalPrimary: number
-    /** What the side scored by hand before its battle dealt missions, on no card, corrections aside; absent where nothing changed over. */
+    /** What the side scored by hand before its battle dealt missions, on no card, corrections aside. */
     handScored?: { primary: number; secondary: number }
     secondaryMode: SecondaryMode
-    /** Whether this side has a secondary deck, without exposing the cards in it. */
+    /** Never exposes the cards in it. */
     secondaryDeckReady: boolean
     remainingSecondaries: Secondary[]
-    /**
-     * The cards this side's turn has dealt, out of `TACTICAL_HAND_SIZE`.
-     *
-     * Named, so the prompt can tell what a turn just dealt from what a hand has been
-     * carrying — only the first may be put back. Masked exactly like the hand itself,
-     * so a side reading across the table counts the draws without learning the cards.
-     */
+    /** Named so the prompt can tell this turn's cards, which may be put back, from the rest, and masked like the hand itself. */
     secondariesDrawnThisTurn: string[]
     secondaryDrawTarget: number
     secondariesToReview: string[]
   }[]
-  /** The ceilings shown beside a total whose side's mission states none: its pack's, else the conventional ones. */
+  /** Shown beside a total whose side's mission states no ceiling: its pack's, else the conventional ones. */
   guides: { primary: number; secondary: number }
   deploymentId: string | null
-  /** The organizer chose the battlefield, so the setup only shows it. */
   battlefieldFixed: boolean
-  /** The organizer set the chess clock limit, so the setup only shows it. */
   clockFixed: boolean
   sealedEventToken: string | null
   eventToken: string | null
   groupId: string | null
-  /** The group organizer refereeing the battle without a seat; absent from views an older server drew. */
+  /** Absent from views an older server drew. */
   referee?: { id: PlayerId; name: string } | null
-  /** The viewer referees the battle, so this device plays every army; absent from views an older server drew. */
+  /** The viewer referees, so this device plays every army; absent from views an older server drew. */
   refereeing?: boolean
-  /** The earlier moments a missed action may still be recorded for, oldest first; absent from older servers. */
+  /** Oldest first; absent from older servers. */
   missedMoments?: BattleMoment[]
   /** The latest active command any seated player may take back. */
   undoable: number | null
@@ -255,10 +225,8 @@ export type BattleView = {
 }
 
 /**
- * Whether a battle's page says it doesn't count on the leaderboard: a finished one whose score was entered by hand, as it
- * was played or afterwards, or that an administrator keeps off. All read the same, so neither the page nor its data
- * singles out one kept off. A battle with a seat the table plays never says it, and nor does an imported one that
- * wouldn't count anyway, kept off or not.
+ * A finished battle scored by hand and one an administrator keeps off read the same, so neither the page nor its data singles out one
+ * kept off; a battle with an automated seat or an imported one that wouldn't count never says it.
  */
 export function saysOffLeaderboard(
   state: Pick<BattleState, 'status' | 'result' | 'settings'>,
@@ -270,15 +238,8 @@ export function saysOffLeaderboard(
 }
 
 /**
- * The only place visibility is decided.
- *
- * Every route and every server function reads a battle through here, so a new field
- * cannot leak by being added to a shape someone else assembled by hand. Kept apart
- * from `battle.ts` for that reason: what a player may see is one question with one
- * answer, and it is easier to hold to when it has a file of its own.
- *
- * Cards, lists and points are public to both players. Only each player's personal
- * reminders and unit notes are held back here, from a referee too, who sits in no seat.
+ * The only place visibility is decided: every route and server function reads a battle through here, and only personal reminders and unit
+ * notes are held back, from a referee too.
  */
 
 export function battleView(
@@ -286,7 +247,7 @@ export function battleView(
   players: readonly { id: PlayerId; name: string; image?: string | null; colour?: string | null; automated?: boolean }[],
   state: BattleState,
   viewerId: PlayerId,
-  /** The referee's name, which only the account database knows. */
+  /** Known only to the account database. */
   refereeName: string | null = null,
   /** What only the rules know (`battleViewRules`). */
   {
@@ -355,8 +316,8 @@ export function battleView(
     players: state.players.map((player) => {
       const resources = sideCaptain(state, player.side)
       const units = battleUnitCounts(player.units)
-      // A battle scored by hand plays no cards, so those chosen for later show only in `setup`: a screen that found them here,
-      // an older one included, would deal or score them.
+      // A battle scored by hand plays no cards, so those chosen for later show only in `setup`, or an older screen would deal or score
+      // them.
       const cards = state.settings.missionsLater ? { ...resources, secondaries: [], secondaryDeck: null } : resources
       return {
         id: player.id,
@@ -384,11 +345,7 @@ export function battleView(
         total: resources.primary + resources.secondary + (state.status === 'setup' ? 0 : sidePaintedPoints(state, player.side)),
         painted: player.painted,
         choiceUses: player.choiceUses,
-        /**
-         * What the bonus pays this player's side. It joins the total when the battle
-         * begins, and it is the side's rather than the seat's — so every seat on a side
-         * reads the same number, the way they read the same command points.
-         */
+        /** The side's rather than the seat's, so allies read the same number; it joins the total when the battle begins. */
         paintedPoints: sidePaintedPoints(state, player.side),
         rounds: Array.from({ length: BATTLE_ROUNDS }, (_, round) => ({
           round: round + 1,
@@ -403,13 +360,11 @@ export function battleView(
         unitCount: units.total,
         standing: units.standing,
         deployed: units.deployed,
-        // The whole pool, New Orders' old card included, since Prep, deck repair and the spectator's tally read it. The card
-        // refuses a plain use, and the screen plays it through `newOrders` instead.
+        // New Orders' old card stays in the pool for Prep, deck repair and the spectator's tally, but refuses a plain use, as the screen
+        // plays it through `newOrders`.
         stratagems: resources.stratagems.map((stratagem) => ({
           ...stratagem,
           uses: resources.uses.filter((use) => use.key === stratagem.key).length,
-          // The same rule the server enforces, so the interface never offers what
-          // would be refused.
           refusal: validate(state, player.id, { kind: 'use-stratagem', key: stratagem.key }),
           refusalAtAnyCost: validate(state, player.id, { kind: 'use-stratagem', key: stratagem.key, cp: 0 }),
         })),
@@ -454,7 +409,7 @@ export function battleView(
   }
 }
 
-/** The units of an army that are split, as fielded, with the notes only their owner reads. */
+/** With the notes only their owner reads. */
 function splitOriginals({ roster, units }: Pick<BattleState['players'][number], 'roster' | 'units'>, own: boolean) {
   const split = new Set(units.flatMap((unit) => unit.splitFrom?.key ?? []))
   if (!split.size) return {}
@@ -462,10 +417,7 @@ function splitOriginals({ roster, units }: Pick<BattleState['players'][number], 
   return { splitOriginals: own ? originals : withoutUnitNotes(originals) }
 }
 
-/**
- * The roster without its frozen units, which travel once as the player's `units`, or what the simulator froze of them,
- * which only its battle read returns.
- */
+/** The frozen units travel once as the player's `units`, and what the simulator froze only through its own battle read. */
 function viewRoster(roster: Roster | null, units: readonly UnitState[], own: boolean): RosterView | null {
   if (!roster) return null
   const { reminders, remindersEnabled, frozenCombat: _combat, ...visible } = roster
@@ -473,7 +425,7 @@ function viewRoster(roster: Roster | null, units: readonly UnitState[], own: boo
     ? {
         reminders: reminders?.filter((reminder) => {
           if (!reminder.unit) return true
-          // The list's units keep their places, a split one's first half its own; an alert lasts while either half holds its rule.
+          // A split unit's first half keeps its place in the list; an alert lasts while either half holds its rule.
           const fielded = units[reminder.unit.index]?.key
           return units.some(
             (unit) =>

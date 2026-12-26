@@ -18,29 +18,6 @@
     "telemetry.spec.ts",
     "translation.spec.ts"
   ],
-  "catalogue": [
-    "army-roster.spec.ts",
-    "battle-quick-start.spec.ts",
-    "battle-sample.spec.ts",
-    "builder.rules.spec.ts",
-    "combat-service.spec.ts",
-    "custodes-codex.spec.ts",
-    "datasheet-keywords.spec.ts",
-    "doubled-wargear.spec.ts",
-    "exclusive-detachments.spec.ts",
-    "faction-rules.spec.ts",
-    "marine-detachments.spec.ts",
-    "navigation.spec.ts",
-    "points-budget.spec.ts",
-    "reference-discovery.spec.ts",
-    "reference-roster.spec.ts",
-    "roster-exchange.spec.ts",
-    "rules-text.spec.ts",
-    "search.spec.ts",
-    "simulator.spec.ts",
-    "telemon-loadout.spec.ts",
-    "vs-data-summaries.spec.ts"
-  ],
   "features": {
     "account": [
       "account-seats.spec.ts",

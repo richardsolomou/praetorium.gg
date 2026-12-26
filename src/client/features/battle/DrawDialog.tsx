@@ -28,17 +28,13 @@ type Props = {
   onSelectionChange: (selection: DrawSelection) => void
 }
 
-/** A drawn or held card, one hairline row each. */
 const ROW = 'phone-bleed border-b border-edge bleed-px-0 py-2.5 first-of-type:border-t'
 
 export type DrawSelection = { selecting: boolean; selected: string[] }
 
 /**
- * The tactical hand, drawn at the top of a turn.
- *
- * Random draws stay server-chosen. Manual selection keeps a corrected command log
- * aligned with a physical hand. The named side owns either draw, including a
- * practice opponent's hand.
+ * Random draws stay server-chosen; manual selection keeps a corrected command log aligned with a physical
+ * hand.
  */
 export function DrawDialog({
   side,
@@ -55,12 +51,8 @@ export function DrawDialog({
   const colours = tint(side.index)
   const held = side.secondaries.filter((card) => card.status === 'active')
   /**
-   * What this turn dealt, apart from what the hand was already carrying.
-   *
-   * A hand keeps its unscored cards from turn to turn, so most turns open with cards
-   * that were not drawn now — and a card may only be put back the moment it is drawn.
-   * Listing all of them as one deal would say the turn dealt four cards when it dealt
-   * two, and offer a card from two turns ago back to the deck.
+   * A hand keeps its unscored cards from turn to turn, and a card may only be put back the moment it is
+   * drawn, so the turn's deal is kept apart from what was carried.
    */
   const dealtNow = new Set(side.secondariesToReview)
   const drawn = held.filter((card) => dealtNow.has(card.key))
@@ -75,11 +67,8 @@ export function DrawDialog({
   const needsDraw = owed > 0
   const requiredReturn = drawn.some((card) => redrawOffer(whenDrawnFor(card.key), round, held)?.required)
   /**
-   * What this prompt has already asked the deck for.
-   *
-   * A request is in flight for a moment before the hand it fills comes back, and the
-   * effect can run again inside that moment. Counting the asks rather than watching a
-   * request flag is what stops a hand of one being dealt back up to three.
+   * A request is in flight for a moment before its hand comes back and the effect can run again inside it,
+   * so asks are counted, or a hand of one is dealt back up to three.
    */
   const asked = useRef(new Set<string>())
   const recordSelection = (next: DrawSelection) => {
@@ -93,10 +82,8 @@ export function DrawDialog({
     recordSelection({ selecting: false, selected: [] })
   }
 
-  // A refused ask — the hand filled from elsewhere before this one landed — never
-  // appears in `side.secondaries`, so nothing about the view changes to prompt a
-  // cleanup. The round trip finishing is the only reliable signal that it is safe
-  // to check whether an ask paid off or was refused.
+  // A refused ask never appears in `side.secondaries`, so the round trip finishing is the only reliable
+  // signal to check whether it paid off.
   useEffect(() => {
     if (pending) return
     for (const key of asked.current) {
@@ -104,9 +91,8 @@ export function DrawDialog({
     }
   }, [pending, side.secondaries])
 
-  // Once random drawing is chosen, what to ask for is decided here rather than during
-  // a render: two renders can be prepared before either effect runs, and both would
-  // read the same tally and ask the deck twice.
+  // Asked in an effect, not a render: two renders prepared before either effect runs would read the same
+  // tally and ask the deck twice.
   useEffect(() => {
     if (paused) return
     const requested = new Set(asked.current)
@@ -137,7 +123,6 @@ export function DrawDialog({
     )
   }, [side.secondariesDrawnThisTurn, side.secondaryDrawTarget, paused, side.captain.id, side.secondaries, side.remainingSecondaries, send])
 
-  // A card that leaves the deck leaves the selection.
   const stillInDeck = selected.filter((key) => side.remainingSecondaries.some((card) => card.key === key))
   if (stillInDeck.length !== selected.length) setSelected(stillInDeck)
 
@@ -242,11 +227,6 @@ export function DrawDialog({
                   </div>
                 )
               })}
-            {/*
-             * Named for what they are: still in hand, and not this turn's to put back.
-             * Drawn under the new cards rather than above them, because the question the
-             * prompt is asking is about the ones that just arrived.
-             */}
             {!selecting && carried.length ? (
               <>
                 <p className="eyebrow pt-1">Still in hand</p>

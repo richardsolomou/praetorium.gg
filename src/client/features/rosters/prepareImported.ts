@@ -4,9 +4,8 @@ import { importedSetup, type MatchedImport } from './importedSetup'
 import { normalisePicks } from './rosterPicks'
 
 /**
- * Reads what the builder shows of an import beside the list itself, its price and its faction, while the player checks the
- * review. The save leaves the list on this device (`projectLocalState`), so with these the builder opens at once; it asks
- * for whatever failed here itself.
+ * The save leaves the list on this device (`projectLocalState`), so with its price and faction read during the review
+ * the builder opens at once; it asks for whatever failed here itself.
  */
 export async function prepareImported(queryClient: QueryClient, imported: MatchedImport) {
   await Promise.all([

@@ -9,11 +9,8 @@ import { pressedClass } from '../../../components/pressedClass'
 const smallChip = `${pressedClass} min-h-6 px-1.5 py-0`
 
 /**
- * A unit's own picks of an army-wide rule under the army's on its datasheet, one for each ability or Enhancement giving
- * one, named by it, as "Strategic Acumen, this unit only": only the options the unit may take, its pick now pressed, and
- * one line saying whether it replaces the army's pick or adds to it, and for how long. A unit held to some options says
- * so whatever the army picks, and one with no pick VS Data records can open one For this unit. `onPress` is absent where
- * this device only reads the unit, as the opponent's does.
+ * A unit held to some options says so whatever the army picks, one with no pick VS Data records can open one For this
+ * unit, and `onPress` is absent where this device only reads the unit.
  */
 export function UnitPick({
   choice,
@@ -106,10 +103,6 @@ export function UnitPick({
   )
 }
 
-/**
- * A group as its heading names it: the unit's own, "Strategic Acumen, this unit only"; another unit's, "Master Tactician,
- * from Marneus Calgar"; a Stratagem's, "Adaptive Strategy, Stratagem".
- */
 function groupName(rule: string, group: UnitPickGroup) {
   const source = group.source ?? rule
   if (!group.from) return `${source}, this unit only`
@@ -120,7 +113,6 @@ function groupName(rule: string, group: UnitPickGroup) {
 const copiedLine = ({ ability, from }: { ability: string; from: string[] }) =>
   from.length ? `Copies ${ability} from ${formatList(from)}` : `Copies ${ability}: no unit holds one now`
 
-/** The window a giver's pick another unit holds is spent for, as the line under it says it. */
 function windowWords(window: PickWindow | undefined) {
   switch (window) {
     case 'phase':

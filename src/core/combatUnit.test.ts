@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_COMBAT_OPTIONS, calculateCombat, calculateCombatSequence, type CombatInput } from './combat'
+import { flat, profileValues } from './combat.fixtures'
 import type { CombatAdjustments } from './combatAdjustments'
 import { attackSequence, sampleCombat } from './combatReference.fixtures'
 import { combatUnitTarget, combatUnitSequenceError, type CombatMember } from './combatUnit'
@@ -31,29 +32,32 @@ function member(name: string, models = 1, save = '7+'): CombatMember {
         id: `${name}:model`,
         name,
         type: 'Unit',
-        values: Object.entries({ T: '4', Sv: save, W: '2' }).map(([characteristic, value]) => ({ name: characteristic, value })),
+        values: profileValues({ T: '4', Sv: save, W: '2' }),
       },
       {
         id: `${name}:weapon`,
         name: 'Rifle',
         type: 'Ranged Weapons',
         count: models,
-        values: Object.entries({ A: '1', BS: '3+', S: '4', AP: '0', D: '1' }).map(([characteristic, value]) => ({
-          name: characteristic,
-          value,
-        })),
+        values: profileValues({ A: '1', BS: '3+', S: '4', AP: '0', D: '1' }),
       },
     ],
   })
   return { sheet, models, carriers: [{ name, models, weapons: [{ name: 'Rifle', count: models, profileIds: [`${name}:weapon`] }] }] }
 }
 
+/** A member with companions attached to it. */
+const attach = (unit: CombatMember, ...companions: CombatMember[]): CombatMember => ({ ...unit, companions })
+const attacksOf = (unit: CombatMember, preferences: Record<string, string> = {}, keywords: string[] = []) =>
+  combatAttacks(unit, { keywords, rules: [] }, preferences, noExclusions())
+const noChoices = { preferences: {}, excluded: noExclusions(), allocation: [] }
+
 it('includes squad, leader and support attacks without sharing personal buffs', () => {
   const squad = member('Squad', 5)
   const leader = member('Leader')
   leader.rules = [{ name: 'Personal accuracy', effects: [{ role: 'attacker', phases: ['ranged'], options: { hitModifier: 1 } }] }]
   squad.companions = [leader, member('Support')]
-  const attacks = combatAttacks(squad, { keywords: [], rules: [] }, {}, { ranged: [], melee: [] })
+  const attacks = attacksOf(squad)
   const base = attacks.ranged.base
   // By profile, so the leader's buff stays pinned to the leader whatever order the weapons attack in.
   expect(Object.fromEntries(base?.profileIds.map((id, at) => [id, base.weapons[at]!.hitModifier ?? 0]) ?? [])).toEqual({
@@ -71,8 +75,7 @@ describe('shooting type', () => {
     squad.companions = [leader]
     return squad
   }
-  const shots = (preferences: Record<string, string>) =>
-    combatAttacks(attached(), { keywords: [], rules: [] }, preferences, { ranged: [], melee: [] }).ranged
+  const shots = (preferences: Record<string, string>) => attacksOf(attached(), preferences).ranged
   it('is one choice for the whole attached unit, from what any member carries', () => {
     expect(
       shots({})
@@ -82,9 +85,7 @@ describe('shooting type', () => {
   })
   it('offers shooting at an engaged target only against a Monster or Vehicle', () => {
     const offered = (keywords: string[]) =>
-      combatAttacks(attached(), { keywords, rules: [] }, {}, { ranged: [], melee: [] }).ranged.plan.choices[0]?.options.map(
-        (option) => option.value,
-      )
+      attacksOf(attached(), {}, keywords).ranged.plan.choices[0]?.options.map((option) => option.value)
     expect({ infantry: offered(['Infantry']), vehicle: offered(['Vehicle']) }).toEqual({
       infantry: ['normal', 'close-quarters'],
       vehicle: ['normal', 'engaged-target', 'close-quarters'],
@@ -112,7 +113,7 @@ it('rolls each per-model mortal wound effect the whole attached unit shares as o
         rolls: 1,
         perModel: true,
         limit: 3,
-        outcomes: [{ min: 3, max: 6, damage: { dice: 0, sides: 6, bonus: 1 } }],
+        outcomes: [{ min: 3, max: 6, damage: flat(1) }],
       },
     })),
   })
@@ -121,7 +122,7 @@ it('rolls each per-model mortal wound effect the whole attached unit shares as o
   squad.rules = [pooled()]
   leader.rules = [pooled()]
   squad.companions = [leader]
-  const { base } = combatAttacks(squad, { keywords: [], rules: [] }, {}, { ranged: [], melee: [] }).ranged
+  const { base } = attacksOf(squad).ranged
   expect(base?.mortalWounds.map(({ timing, rolls, limit }) => [timing, rolls, limit])).toEqual([
     ['before', 6, 3],
     ['after', 6, 3],
@@ -140,13 +141,13 @@ const sacrifice = (unit: CombatMember) => {
             timing: 'before',
             rolls: 1,
             sacrifice: 1,
-            outcomes: [{ min: 2, max: 6, damage: { dice: 0, sides: 6, bonus: 1 } }],
+            outcomes: [{ min: 2, max: 6, damage: flat(1) }],
           },
         },
       ],
     },
   ]
-  const { base } = combatAttacks(unit, { keywords: [], rules: [] }, {}, { ranged: [], melee: [] }).ranged
+  const { base } = attacksOf(unit).ranged
   return [base?.weapons.map((weapon) => weapon.count), base?.mortalWounds.length]
 }
 
@@ -167,12 +168,7 @@ it('preserves separate weapon mode choices for each attached model', () => {
     unit.carriers[0]!.weapons[0]!.profileIds!.push(`${unit.sheet.id}:alternate`)
   }
   squad.companions = [leader]
-  const attacks = combatAttacks(
-    squad,
-    { keywords: [], rules: [] },
-    { 'attached:1:ranged:0:rifle': 'Leader:alternate' },
-    { ranged: [], melee: [] },
-  )
+  const attacks = attacksOf(squad, { 'attached:1:ranged:0:rifle': 'Leader:alternate' })
   expect(attacks.ranged.plan.active.map((entry) => entry.profile.id)).toEqual(['Squad:weapon', 'Leader:alternate'])
 })
 
@@ -207,7 +203,7 @@ describe('a Feel No Pain a joined model gives to models with a keyword', () => {
       id: 'Command:officer',
       name: 'Officer',
       type: 'Unit',
-      values: Object.entries({ T: '4', Sv: '7+', W: '3' }).map(([characteristic, value]) => ({ name: characteristic, value })),
+      values: profileValues({ T: '4', Sv: '7+', W: '3' }),
     })
     squad.sheet.abilities.push({
       id: 'granted:bodyguard',
@@ -230,8 +226,7 @@ describe('a Feel No Pain a joined model gives to models with a keyword', () => {
 
   it('protects only the models with that keyword, while its source stands', () => {
     const { squad, protector } = command()
-    squad.companions = [protector]
-    expect(sources(squad)).toEqual([
+    expect(sources(attach(squad, protector))).toEqual([
       ['Command', 1, [{ unit: 'Protector', value: 4 }]],
       ['Command', 2, []],
       ['Protector', 1, []],
@@ -239,9 +234,7 @@ describe('a Feel No Pain a joined model gives to models with a keyword', () => {
   })
 
   it('protects nobody without its source in the unit', () => {
-    const { squad } = command()
-    squad.companions = [member('Other')]
-    expect(sources(squad)).toEqual([
+    expect(sources(attach(command().squad, member('Other')))).toEqual([
       ['Command', 1, []],
       ['Command', 2, []],
       ['Other', 1, []],
@@ -250,15 +243,11 @@ describe('a Feel No Pain a joined model gives to models with a keyword', () => {
 })
 
 it('refuses an attached member whose surviving weapons need allocation', () => {
-  const squad = member('Squad')
-  squad.companions = [{ ...member('Leader'), allocationRequired: true }]
-  expect(combatUnitTarget(squad).target).toBeNull()
+  expect(combatUnitTarget(attach(member('Squad'), { ...member('Leader'), allocationRequired: true })).target).toBeNull()
 })
 
 it('bounds the total models across all attached members', () => {
-  const squad = member('Squad', 100)
-  squad.companions = [member('Leader')]
-  expect(combatUnitTarget(squad).target).toBeNull()
+  expect(combatUnitTarget(attach(member('Squad', 100), member('Leader'))).target).toBeNull()
 })
 
 const sharedProtection: CombatRule = {
@@ -275,33 +264,26 @@ it('tracks shared defensive profile changes already applied by projection', () =
 })
 
 it('refuses combined estimates when a shared defence already in a characteristic can be destroyed', () => {
-  const squad = member('Squad')
-  squad.companions = [{ ...member('Leader'), appliedDefenceSources: ['Squad'] }]
-  expect(combatUnitSequenceError(squad)).toMatch(/shared defensive ability/)
+  expect(combatUnitSequenceError(attach(member('Squad'), { ...member('Leader'), appliedDefenceSources: ['Squad'] }))).toMatch(
+    /shared defensive ability/,
+  )
 })
 
 it('permits a shared defensive source allocated after every other member', () => {
-  const squad = member('Squad')
-  squad.appliedDefenceSources = ['Leader']
-  squad.companions = [member('Leader')]
-  expect(combatUnitSequenceError(squad)).toBeUndefined()
+  expect(combatUnitSequenceError(attach({ ...member('Squad'), appliedDefenceSources: ['Leader'] }, member('Leader')))).toBeUndefined()
 })
 
 describe('a defence the bodyguards share with their leader', () => {
   const guarded = () => {
-    const squad = member('Squad')
     const leader = member('Leader')
     leader.rules = [{ name: 'Guard', source: 'Squad', effects: [{ role: 'defender', phases: ['ranged', 'melee'], invulnerable: 2 }] }]
-    squad.companions = [leader]
-    return squad
+    return attach(member('Squad'), leader)
   }
 
   it('keeps the combined estimate', () => expect(combatUnitSequenceError(guarded())).toBeUndefined())
 
   it('leaves the leader in melee once shooting destroys them', () => {
-    const request = combatMatchup(member('Attacker', 5), guarded(), { preferences: {}, excluded: noExclusions(), allocation: [] }).request(
-      {},
-    )
+    const request = combatMatchup(member('Attacker', 5), guarded(), noChoices).request({})
     expect(request.meleeAfterLosses?.map(({ units, input }) => [units, input.target.groups.at(-1)?.invulnerable])).toEqual([
       [['Squad'], null],
     ])
@@ -316,9 +298,7 @@ describe('a defence the bodyguards share with their leader', () => {
         ],
         feelNoPain: null,
       },
-      weapons: [
-        { ...structuredClone(scenario().weapons[0]!), torrent: true, strength: 100, attacks: { dice: 0, sides: 6, bonus: attacks } },
-      ],
+      weapons: [{ ...structuredClone(scenario().weapons[0]!), torrent: true, strength: 100, attacks: flat(attacks) }],
       options: DEFAULT_COMBAT_OPTIONS,
     })
     const unguarded = (input: CombatInput) => {
@@ -333,6 +313,8 @@ describe('a defence the bodyguards share with their leader', () => {
     expect(calculateCombatSequence([phase(1), longer], undefined, [[], unguarded(longer)]).meanDamage).toBeCloseTo(955 / 432, 12)
   })
 })
+
+const mean = ({ damage }: { damage: number[] }) => damage.reduce((total, chance, wounds) => total + chance * wounds, 0)
 
 function bodyguardProtection(): CombatInput {
   const squad = member('Bodyguard')
@@ -371,8 +353,7 @@ it('retains a better personal Feel No Pain after the bodyguard is destroyed', ()
 it('matches the independent roller with bodyguard-granted Feel No Pain', () => {
   const input = bodyguardProtection()
   input.weapons[0]!.attacks.bonus = 2
-  const sampled = sampleCombat(input, 40_000)
-  expect(sampled.damage.reduce((total, chance, wounds) => total + chance * wounds, 0)).toBeCloseTo(95 / 72, 1)
+  expect(mean(sampleCombat(input, 40_000))).toBeCloseTo(95 / 72, 1)
 })
 
 it('keeps a surviving source’s Feel No Pain when another source is destroyed', () => {
@@ -404,18 +385,14 @@ it('refuses a shared Feel No Pain grant without its source', () => {
   expect(() => calculateCombat(input)).toThrow('missing from the target')
 })
 
-for (const timing of ['before', 'after'] as const) {
-  it(`refuses unresolved shared defence timing around separate ${timing}-attack mortal wounds`, () => {
-    const input = bodyguardProtection()
-    input.mortalWounds = [{ timing, rolls: 1, outcomes: [{ min: 1, max: 6, damage: { dice: 0, sides: 6, bonus: 1 } }] }]
-    expect(() => calculateCombat(input)).toThrow('during separate mortal-wound abilities')
-  })
-}
+it.each(['before', 'after'] as const)('refuses unresolved shared defence timing around separate %s-attack mortal wounds', (timing) => {
+  const input = bodyguardProtection()
+  input.mortalWounds = [{ timing, rolls: 1, outcomes: [{ min: 1, max: 6, damage: flat(1) }] }]
+  expect(() => calculateCombat(input)).toThrow('during separate mortal-wound abilities')
+})
 
 it('permits combined estimates with personal defensive protections', () => {
-  const squad = member('Squad')
-  squad.companions = [member('Leader')]
-  expect(combatUnitSequenceError(squad)).toBeUndefined()
+  expect(combatUnitSequenceError(attach(member('Squad'), member('Leader')))).toBeUndefined()
 })
 
 function scenario(): CombatInput {
@@ -428,7 +405,7 @@ function scenario(): CombatInput {
       ],
       feelNoPain: null,
     },
-    weapons: combatAttacks(squad, { keywords: [], rules: [] }, {}, { ranged: [], melee: [] }).ranged.base!.weapons,
+    weapons: attacksOf(squad).ranged.base!.weapons,
     options: DEFAULT_COMBAT_OPTIONS,
   }
 }
@@ -447,15 +424,13 @@ it('matches independent dice rolling across personal protections and wounded cha
   input.target.groups[1]!.damage = 1
   input.weapons[0]!.attacks.bonus = 4
   input.weapons[0]!.damage.bonus = 3
-  const exact = calculateCombat(input)
-  const sampled = sampleCombat(input, 40_000)
-  expect(sampled.damage.reduce((total, chance, wounds) => total + chance * wounds, 0)).toBeCloseTo(exact.meanDamage, 1)
+  expect(mean(sampleCombat(input, 40_000))).toBeCloseTo(calculateCombat(input).meanDamage, 1)
 })
 
 it('applies mortal wound prevention to the current recipient after spilling through the squad', () => {
   const input = scenario()
   input.weapons = []
-  input.mortalWounds = [{ timing: 'before', rolls: 1, outcomes: [{ min: 1, max: 6, damage: { dice: 0, sides: 6, bonus: 2 } }] }]
+  input.mortalWounds = [{ timing: 'before', rolls: 1, outcomes: [{ min: 1, max: 6, damage: flat(2) }] }]
   expect(calculateCombat(input).meanDamage).toBeCloseTo(1 + 4 / 6, 12)
 })
 
@@ -463,7 +438,7 @@ it('starts only the first model in a wounded defence group with lost wounds', ()
   const input = scenario()
   input.target.groups = [{ models: 2, toughness: 4, save: 7, invulnerable: null, wounds: 2, damage: 1 }]
   input.weapons = []
-  input.mortalWounds = [{ timing: 'before', rolls: 1, outcomes: [{ min: 1, max: 6, damage: { dice: 0, sides: 6, bonus: 3 } }] }]
+  input.mortalWounds = [{ timing: 'before', rolls: 1, outcomes: [{ min: 1, max: 6, damage: flat(3) }] }]
   expect(attackSequence(input, () => 0)).toEqual({ damage: 3, killed: 2 })
 })
 
@@ -480,9 +455,7 @@ it('keeps devastating damage reduction on the model receiving the packet', () =>
   input.weapons[0]!.damage.bonus = 3
   input.weapons[0]!.devastating = true
   input.weapons[0]!.criticalWound = 2
-  const exact = calculateCombat(input)
-  const sampled = sampleCombat(input, 40_000)
-  expect(sampled.damage.reduce((total, chance, wounds) => total + chance * wounds, 0)).toBeCloseTo(exact.meanDamage, 1)
+  expect(mean(sampleCombat(input, 40_000))).toBeCloseTo(calculateCombat(input).meanDamage, 1)
 })
 
 it('applies a leader’s reduction only after the bodyguard takes damage', () => {
@@ -513,7 +486,7 @@ describe('a leader’s bearer-only effect', () => {
         effects: [{ role: 'attacker', phases: ['ranged'], bearerOnly: true, characteristic: { kind: 'strength', add: 2 } }],
       },
     ])
-    const attacks = combatAttacks(squad, { keywords: [], rules: [] }, {}, { ranged: [], melee: [] })
+    const attacks = attacksOf(squad)
     expect(byCount(attacks.ranged.base?.weapons, (weapon) => weapon.strength)).toEqual([
       [1, 6],
       [5, 4],
@@ -528,8 +501,7 @@ describe('a leader’s bearer-only effect', () => {
 })
 
 describe('a change for every so many models in the attacking unit', () => {
-  const strengths = (unit: CombatMember) =>
-    combatAttacks(unit, { keywords: [], rules: [] }, {}, { ranged: [], melee: [] }).ranged.base?.weapons.map((weapon) => weapon.strength)
+  const strengths = (unit: CombatMember) => attacksOf(unit).ranged.base?.weapons.map((weapon) => weapon.strength)
   const powered = (models: number): CombatMember => ({
     ...member('Squad', models),
     rules: [
@@ -544,13 +516,7 @@ describe('a change for every so many models in the attacking unit', () => {
     expect(strengths(powered(10))).toEqual([6])
   })
   it('counts the leader of an attached unit among them', () =>
-    expect(
-      byCount(
-        combatAttacks({ ...powered(4), companions: [member('Leader')] }, { keywords: [], rules: [] }, {}, { ranged: [], melee: [] }).ranged
-          .base?.weapons,
-        (weapon) => weapon.strength,
-      ),
-    ).toEqual([
+    expect(byCount(attacksOf(attach(powered(4), member('Leader'))).ranged.base?.weapons, (weapon) => weapon.strength)).toEqual([
       [1, 4],
       [4, 5],
     ]))
@@ -583,8 +549,7 @@ describe('a defence against attacks by some models alone', () => {
         },
       ],
     }
-    return combatMatchup(attacker, defender, { preferences: {}, excluded: noExclusions(), allocation: [] }).defencesIn('ranged', {})
-      ?.groups[0]?.invulnerable
+    return combatMatchup(attacker, defender, noChoices).defencesIn('ranged', {})?.groups[0]?.invulnerable
   }
   it('holds against an attacker with one of those keywords', () => expect(invulnerable(['Daemon'])).toBe(4))
   it('does not hold against any other attacker', () => expect(invulnerable([])).toBeNull())
@@ -601,7 +566,7 @@ describe('a defence against attacks by some models alone', () => {
         },
       ],
     }
-    const matchup = combatMatchup(member('Attacker', 5), defender, { preferences: {}, excluded: noExclusions(), allocation: [] })
+    const matchup = combatMatchup(member('Attacker', 5), defender, noChoices)
     expect(matchup.defencesIn('ranged', {})?.groups[0]?.invulnerable).toBe(6)
   })
 })
@@ -615,7 +580,7 @@ describe('an effect for some models in a unit', () => {
       name: 'Sword',
       type: 'Melee Weapons',
       count: 1,
-      values: Object.entries({ A: '2', WS: '3+', S: '4', AP: '0', D: '1' }).map(([name, value]) => ({ name, value })),
+      values: profileValues({ A: '2', WS: '3+', S: '4', AP: '0', D: '1' }),
     })
     return {
       ...unit,
@@ -643,9 +608,7 @@ describe('an effect for some models in a unit', () => {
     const unit = squad([
       { name: 'Drill', effects: [{ role: 'attacker', phases: ['melee'], modelKeywords: ['SERGEANT'], options: { hitReroll: 'failed' } }] },
     ])
-    expect(
-      combatAttacks(unit, { keywords: [], rules: [] }, {}, { ranged: [], melee: [] }).melee.base?.weapons.map((weapon) => weapon.hitReroll),
-    ).toEqual(['failed'])
+    expect(attacksOf(unit).melee.base?.weapons.map((weapon) => weapon.hitReroll)).toEqual(['failed'])
   })
 
   it("protects only the models holding the wargear whose bearer's it is", () => {
@@ -717,10 +680,7 @@ describe('a choice that needs some copies of a piece of wargear', () => {
       name,
       type: 'Melee Weapons',
       count,
-      values: Object.entries({ A: '4', WS: '3+', S: '7', AP: '-2', D: '2' }).map(([characteristic, value]) => ({
-        name: characteristic,
-        value,
-      })),
+      values: profileValues({ A: '4', WS: '3+', S: '7', AP: '-2', D: '2' }),
     })
     const sheet = datasheetFixture({
       id: 'Talos',
@@ -732,11 +692,7 @@ describe('a choice that needs some copies of a piece of wargear', () => {
           id: 'Talos:model',
           name: 'Talos',
           type: 'Unit',
-          values: [
-            { name: 'T', value: '9' },
-            { name: 'Sv', value: '3+' },
-            { name: 'W', value: '7' },
-          ],
+          values: profileValues({ T: '9', Sv: '3+', W: '7' }),
         },
         melee(
           'Talos:scalpel',
@@ -772,8 +728,7 @@ describe('a choice that needs some copies of a piece of wargear', () => {
     }
     return { sheet, models: scalpels.length, carriers, rules: activeCombatRules([rule], {}) }
   }
-  const twinLinked = (unit: CombatMember) =>
-    combatAttacks(unit, { keywords: [], rules: [] }, {}, { ranged: [], melee: [] }).melee.base?.weapons.map((weapon) => weapon.twinLinked)
+  const twinLinked = (unit: CombatMember) => attacksOf(unit).melee.base?.weapons.map((weapon) => weapon.twinLinked)
 
   it('gives a shared macro-scalpel line no Twin-linked where one model carries only one', () =>
     expect(twinLinked(talos([2, 1]))).toEqual([false]))
@@ -788,7 +743,7 @@ describe('a shield’s Wounds in the line the catalogue prints for its bearers',
       id: 'Squad:shield',
       name: 'Squad w/ Storm Shield',
       type: 'Unit',
-      values: Object.entries({ T: '4', Sv: '7+', W: '3' }).map(([characteristic, value]) => ({ name: characteristic, value })),
+      values: profileValues({ T: '4', Sv: '7+', W: '3' }),
     })
     if (bearerLines) squad.sheet.bearerLines = bearerLines
     squad.carriers = [
@@ -873,11 +828,7 @@ describe('a shield’s Wounds in the line the catalogue prints for its bearers',
 
 describe('Command Re-rolls in a matchup', () => {
   // A defender who can make its 4+ save, so a save re-roll changes the outcome.
-  const matchup = combatMatchup(member('Attacker', 5), member('Defender', 5, '4+'), {
-    preferences: {},
-    excluded: noExclusions(),
-    allocation: [],
-  })
+  const matchup = combatMatchup(member('Attacker', 5), member('Defender', 5, '4+'), noChoices)
   const damage = (adjustments: CombatAdjustments) => calculateCombat(matchup.request(adjustments).ranged!).meanDamage
 
   it("spends the defender's on a save beside the attacker's own", () => {

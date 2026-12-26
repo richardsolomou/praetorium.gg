@@ -1,10 +1,9 @@
-/** Picks reference each other by position: a leader or support unit by `attachedTo`, a passenger by `embarkedIn`. */
+/** Both are positions in the pick list. */
 type Positioned = { attachedTo?: number; embarkedIn?: number }
 
 /**
- * A change to a list's picks in one step. `remove` and `replace` name entries from 1, as `check_roster` numbers
- * them. A pick's `attachedTo` and `embarkedIn` index the list's picks followed by the added
- * ones, as they stand before anything is removed.
+ * `remove` and `replace` number entries from 1, as `check_roster` does; a pick's positions index the picks followed by the
+ * added ones, before anything is removed.
  */
 export type RosterPatch<T> = {
   remove?: readonly number[]
@@ -12,11 +11,7 @@ export type RosterPatch<T> = {
   add?: readonly T[]
 }
 
-/**
- * The picks with the patch applied and every `attachedTo` and `embarkedIn` renumbered once removed entries close up,
- * or why the patch can't apply: an entry the list doesn't have, one entry changed twice, or a pick left pointing at
- * an entry the patch removes.
- */
+/** Renumbers positions once removed entries close up, and refuses a pick left pointing at an entry the patch removes. */
 export function patchedPicks<T extends Positioned>(picks: readonly T[], patch: RosterPatch<T>): { picks: T[] } | { refused: string } {
   const { remove = [], replace = [], add = [] } = patch
   const entries = [...remove, ...replace.map((swap) => swap.entry)]

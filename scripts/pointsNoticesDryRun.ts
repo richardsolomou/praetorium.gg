@@ -3,13 +3,8 @@ import { parseArgs } from 'node:util'
 import type { RosterPointsMark } from '../src/core/rosterPointsMarks'
 
 /**
- * Runs the points-notice job (`src/server/rosterPointsNotices.ts`) once against a database and catalogue directory without
- * sending a notice or writing a mark: each page's marks stand in for the ones storing would replace, so it counts what a
- * run would send. It skips the store's rollback guard, so it can only count more notices than a run would send.
- *
- * Prints counts only: lists checked, lists repriced, notices it would send, and rules versions that are not the default
- * pricing loaded (a server reads its faction list from the compiled runtime, so the faction list this script builds from
- * every version is left out). Exits non-zero when it would send a notice or loaded such a version.
+ * Counts what the points-notice job would send, without sending or writing a mark; it skips the store's rollback guard, so it
+ * can only count more. Exits non-zero when it would send a notice or loaded pricing for a rules version that is not the default.
  *
  *   DATABASE_URL=… pnpm exec tsx scripts/pointsNoticesDryRun.ts <catalogue directory>
  */
@@ -18,8 +13,7 @@ const [given] = positionals
 if (!given || positionals.length !== 1) throw new Error('Usage: DATABASE_URL=… pointsNoticesDryRun.ts <catalogue directory>')
 const directory = path.resolve(given)
 
-// Telemetry reads its project from the environment, so with none it exports nothing; it is cleared before anything that
-// reports is imported.
+// Telemetry reads its project from the environment, so it is cleared before anything that reports is imported.
 for (const name of ['VITE_POSTHOG_PROJECT_TOKEN', 'VITE_POSTHOG_HOST']) delete process.env[name]
 const [
   { connect, databaseUrl },

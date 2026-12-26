@@ -4,10 +4,10 @@ import * as server from '../../server/functions'
 import type { SavedCopyRead } from '../../server/functions/savedCopies'
 import { isCopying } from './copying'
 
-// The server functions as the device reads them: the same ones, except that a read for the offline copy shares its request.
+// The server functions, except that a read for the offline copy shares its request.
 export * from '../../server/functions'
 
-/** How long a batch gathers, since each read first looks at what the device already holds. */
+/** Long enough for each read's look at what the device already holds. */
 const GATHER_MS = 50
 
 type Waiting = {

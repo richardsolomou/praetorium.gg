@@ -11,28 +11,16 @@ export class SocialService {
     private readonly notifier: Notifier,
   ) {}
 
-  /** Use one opponent list for both battle creation and its picker; friend search can include strangers and must not serve this path. */
+  /** Friend search can include strangers, so battle creation and its picker both read this list instead. */
   async opponents(userId: string): Promise<{ id: string; name: string; image: string | null; colour: string | null }[]> {
     return sortedFriends(await this.repository.relationships(userId), userId).friends
   }
 
-  /**
-   * Everyone this player is connected to or waiting on.
-   *
-   * One query whatever the count, with the other party already named. Strangers
-   * are not in it: who else exists is a search, because reading the instance's
-   * whole user table to open this page grows with the instance.
-   */
   async friendships(userId: string) {
     return sortedFriends(await this.repository.relationships(userId), userId)
   }
 
-  /**
-   * The players a typed name could mean, minus everyone it would be pointless to ask.
-   *
-   * A name too short to narrow anything matches most of the instance, so it is
-   * answered with nothing rather than the first page of whoever is there.
-   */
+  /** A name too short to narrow anything matches most of the instance, so it finds nobody. */
   async searchPlayers(userId: string, query: string) {
     const term = query.trim()
     if (term.length < PLAYER_SEARCH_MIN_LENGTH) return []

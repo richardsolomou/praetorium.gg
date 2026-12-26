@@ -22,9 +22,8 @@ const PASSED = ['cache-control', 'content-length', 'content-type', 'etag', 'last
 type Bucket = { base: string; fetch: (url: string, init: RequestInit) => Promise<Response> }
 
 /**
- * Serves, from the shared asset bucket's API, a build file another release named: a tab keeps the chunks of the release
- * it opened with, and either replica of a rolling deploy may answer it. The release's own files, and every other path,
- * are left to the application (`false`), as is a file the bucket lacks too, whose miss the application answers uncached.
+ * A tab keeps the chunks of the release it opened with, and either replica of a rolling deploy may answer it. Returns `false`
+ * for anything the application answers, a missing file included.
  */
 export function bucketAssets(directory: string, bucket: Bucket) {
   const own = new Set(existsSync(directory) ? readdirSync(directory) : [])

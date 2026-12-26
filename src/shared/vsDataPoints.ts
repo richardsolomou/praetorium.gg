@@ -1,6 +1,7 @@
 import type { PointsCost, VsDataConstruction, VsDataDefinitions } from '../core/vsDataConstruction'
 import { circumstance, costRowFor, pointsAt, sameName } from '../core/vsDataPoints'
 import { groupBy } from '../core/collections'
+import { bareBookId } from '../core/bareBookId'
 import { modelLine } from './vsDataUnitLines'
 import type { MfmUnit } from './mfm'
 
@@ -11,17 +12,14 @@ type Tier = {
     points: number
     composition?: string
     mix?: Readonly<Record<string, number>>
-    /** The models a `mix` holds, as a datasheet's composition writes them: "3 × Wolf Guard Headtaker, 3 × Hunting Wolf". */
+    /** As a datasheet's composition writes them: "3 × Wolf Guard Headtaker, 3 × Hunting Wolf". */
     mixNames?: string
   }[]
 }
 
 /**
- * A rules version's VS Data prices, by the BSData IDs its saved lists hold: each datasheet VS Data defines with the
- * cost rows of the unit it is (by `<book>/<ID>` where it is another unit in that book, null where VS Data cannot price
- * that unit, read through `inBook`), each
- * Detachment with its Detachment points and its Enhancements under their BSData names, and each book's faction, which
- * decides the cost row a unit fielded in another faction's army takes.
+ * By the BSData IDs saved lists hold, a unit null where VS Data cannot price it, and each book's
+ * faction deciding the cost row a unit fielded in another faction's army takes.
  */
 export type VsPointsIndex = {
   books: Record<string, string>
@@ -34,23 +32,23 @@ export type VsPointsIndex = {
       name: string
       dp: number | null
       enhancements: { name: string; points: number; id: string }[]
-      /** The VS Data ID of each of its Enhancement options, by BSData option ID; a download saved before them has none. */
+      /** By BSData option ID; a download saved before them has none. */
       enhancementIds?: Record<string, string>
     }
   >
 }
 
-/** The frozen maps from BSData IDs to VS Data's (`catalogue/legacy-ids/`). */
+/** Frozen from BSData IDs to VS Data's (`catalogue/legacy-ids/`). */
 export type VsDataIds = Record<'books' | 'detachments' | 'units' | 'enhancements', Readonly<Record<string, string>>> & {
-  /** The BSData Enhancements whose VS Data record the base rules version retires, as `enhancements.json` files them under `retired`. */
+  /** As `enhancements.json` files them under `retired`. */
   retiredEnhancements?: Readonly<Record<string, string>>
 }
 
 const priced = (points: PointsCost['points']) => (typeof points === 'number' ? points : null)
 
 /**
- * The IDs a rules version's saved lists hold, each with the VS Data ID it reads as there: its own key first, then the
- * bare one. A datasheet one ID stands for in several factions is also held as `<book>/<ID>`, read through `inBook`.
+ * A rules version's own key wins over the bare one, and a datasheet one ID stands for in several
+ * factions is also held as `<book>/<ID>`, read through `inBook`.
  */
 export function idsIn<T = string>(map: Readonly<Record<string, T>>, edition: string | null) {
   const read = new Map<string, T>()
@@ -60,13 +58,13 @@ export function idsIn<T = string>(map: Readonly<Record<string, T>>, edition: str
   return read
 }
 
-/** The `entryId` a saved pick names a unit by that VS Data defines and no catalogue datasheet stands for. */
+/** The prefix of an `entryId` for a unit VS Data defines and no catalogue datasheet stands for. */
 export const VS_ONLY_ENTRY = 'vs:'
 export const isVsOnlyEntry = (entryId: string) => entryId.startsWith(VS_ONLY_ENTRY)
 
 /**
- * A datasheet's entry in what is keyed as `idsIn` keys units, for a list of the book `catalogueId`: the book's own key
- * first. A book key held as null reads as none, never as the datasheet's unit in other books.
+ * The book's own key comes first, and one held as null reads as none, never as the datasheet's unit
+ * in other books.
  */
 export function inBook<T>(
   held: ReadonlyMap<string, T | null> | Readonly<Record<string, T | null>> | undefined,
@@ -77,17 +75,15 @@ export function inBook<T>(
   const scoped = get(bookKey(catalogueId, entryId))
   if (scoped !== undefined) return scoped ?? undefined
   const plain = get(entryId)
-  // A book named with a rules version's prefix reads, last, the datasheets only that version's keys map (`retiredUnitKeys`).
+  // A book named with a rules version's prefix reads, last, the datasheets only that version's keys
+  // map (`retiredUnitKeys`).
   return (plain === undefined && catalogueId.includes('~') ? get(`${catalogueId}/${entryId}`) : plain) ?? undefined
 }
 
 /**
- * The units a list of a book named with another rules version's prefix (`<version>~<book>`) holds by a datasheet that
- * only that version's keys map (`<version>~<datasheet>`), none plainly or by book: each keyed as the list names the
- * book with the datasheet (`<version>~<book>/<datasheet>`), for every book of the unit's faction, which `inBook` reads
- * only where nothing else reads the datasheet. A list of the Adeptus Custodes saved under a retired version keeps its
- * Aquilon Custodians, a datasheet the current codex replaced. A unit `definitions` doesn't define or offers none is
- * left out.
+ * Keyed as such a list names the book with the datasheet (`<version>~<book>/<datasheet>`), so a
+ * list saved under a retired version keeps a datasheet the current codex replaced, as Aquilon
+ * Custodians.
  */
 export function retiredUnitKeys(
   definitions: VsDataDefinitions,
@@ -109,26 +105,23 @@ export function retiredUnitKeys(
 }
 
 /**
- * The book a list of `catalogueId` reads a pick of its own book by: the pick's own `catalogueId` where it names that
- * book with a rules version's prefix, which reads every datasheet as the bare book does save the ones only that
- * version's keys map (`retiredUnitKeys`); the list's otherwise.
+ * The pick's own `catalogueId` where it names the list's book with a rules version's prefix, which
+ * alone reads the datasheets only that version's keys map (`retiredUnitKeys`).
  */
 export const pickBookOf = (catalogueId: string, own: string | undefined) =>
-  own && own.slice(own.indexOf('~') + 1) === catalogueId.slice(catalogueId.indexOf('~') + 1) ? own : catalogueId
+  own && bareBookId(own) === bareBookId(catalogueId) ? own : catalogueId
 
-/** The key `idsIn` keys a datasheet's unit under for the book `catalogueId` alone, which `inBook` reads first. */
-export const bookKey = (catalogueId: string, entryId: string) => `${catalogueId.slice(catalogueId.indexOf('~') + 1)}/${entryId}`
+/** `inBook` reads this key first. */
+export const bookKey = (catalogueId: string, entryId: string) => `${bareBookId(catalogueId)}/${entryId}`
 
-/** The book a book's own key (`bookKey`) names, or none for a bare datasheet ID. */
+/** None for a bare datasheet ID. */
 export const bookOfKey = (key: string) => (key.includes('/') ? key.slice(0, key.indexOf('/')) : undefined)
 
-/** The datasheet ID a key of `idsIn`'s units names, without its book. */
 export const datasheetOf = (key: string) => key.slice(key.indexOf('/') + 1)
 
 /**
- * The price index of one rules version. `nameOf` names a BSData entry: an Enhancement option, so a Detachment's
- * Enhancements are priced under the names the builder shows, with the "(Upgrade)" mark the field manual gives an
- * upgrade; and a datasheet.
+ * `nameOf` names a BSData entry, so a Detachment's Enhancements are priced under the names the
+ * builder shows, with the field manual's "(Upgrade)" mark.
  */
 export function vsPointsIndex(
   definitions: VsDataDefinitions,
@@ -190,17 +183,12 @@ export function vsPointsIndex(
   return { books, factions, units, detachments }
 }
 
-/** The faction of the unit `saved` reads as now (`current`), where the release defines and offers it. */
 function vsUnitFaction(definitions: VsDataDefinitions, saved: string) {
   const id = definitions.current(saved)
   return definitions.unavailable.has(id) ? undefined : definitions.get('unit', id)?.data.faction
 }
 
-/**
- * A current VS Data unit's price as the points index holds a datasheet's (`VsPointsIndex['units']`), by its own ID, as
- * a unit only VS Data defines (`vs:<unit>`) is held; null where the release prices it nowhere or its sizes need mixes no
- * row names.
- */
+/** Null where the release prices it nowhere or its sizes need mixes no row names. */
 export function vsUnitPrice(definitions: VsDataDefinitions, id: string): VsPointsIndex['units'][string] {
   const unit = definitions.get('unit', id)
   if (!unit || definitions.unavailable.has(id)) return null
@@ -229,8 +217,8 @@ export function vsUnitPrice(definitions: VsDataDefinitions, id: string): VsPoint
           ]
     }),
   }))
-  // A size priced by a mix of models no `mix` names, which the field manual's shape cannot say, leaves the datasheet to
-  // it; one whose rows give their mixes leaves only that size unpriced, for a pick read by its size alone.
+  // The field manual's shape can't say a size priced by an unnamed mix of models, which leaves the
+  // datasheet to it, while rows that give their mixes leave only that size unpriced.
   if (
     tiers.some((tier) =>
       tier.costs.some(
@@ -254,8 +242,8 @@ export function vsUnitPrice(definitions: VsDataDefinitions, id: string): VsPoint
 const rangeOf = ({ from, to }: Tier['copies']) => (to === undefined ? `[${from},)` : `[${from},${to}]`)
 
 /**
- * A datasheet's VS Data prices in the field manual's shape, for a list of the book `catalogueId` with `detachments`:
- * at each size, the cost row `costRowFor` takes there. A size whose rows leave the price open is `unpriced`.
+ * Each size takes the cost row `costRowFor` picks for the list; one whose rows leave the price open
+ * is `unpriced`.
  */
 export function vsMfmUnit(
   index: VsPointsIndex | undefined,
@@ -265,7 +253,7 @@ export function vsMfmUnit(
 ): MfmUnit | null {
   const unit = inBook(index?.units, catalogueId, entryId)
   if (!index || !unit) return null
-  const faction = index.books[catalogueId.slice(catalogueId.indexOf('~') + 1)]
+  const faction = index.books[bareBookId(catalogueId)]
   const parent = faction ? index.factions[faction]?.parent : undefined
   const armies = [faction, parent].flatMap((id) => (id ? [id.replaceAll('-', ' '), index.factions[id]?.name ?? id] : []))
   const context = { detachments: detachments.flatMap((id) => index.detachments[id]?.name ?? []), armies }
@@ -281,7 +269,8 @@ export function vsMfmUnit(
       return {
         range: rangeOf(tier.copies),
         costs: sizes.flatMap(({ models, points }) => (points === null ? [] : [{ models, points }])),
-        // A size its rows leave open stays in the table, so no count is charged between the sizes either side of it.
+        // A size its rows leave open stays in the table, so no count is charged between the sizes
+        // either side of it.
         ...(unpriced.length ? { unpriced } : {}),
       }
     }),
@@ -289,10 +278,8 @@ export function vsMfmUnit(
 }
 
 /**
- * A datasheet's VS Data cost rows as its page prints them, for a list of the book `catalogueId`: every size of every
- * copy tier, its `copies` as that tier's range, and a row for another army, a Detachment or an army it is taken into
- * labelled with VS Data's name for it, or for one mix of models with their names (`mix`). A unit only VS Data defines,
- * which the index holds no datasheet key for, passes its own price (`vsUnitPrice`).
+ * A row for another army, a Detachment or a mix of models is labelled with its circumstance; a unit
+ * only VS Data defines, which the index holds no key for, passes its own price (`vsUnitPrice`).
  */
 export function vsCostRows(
   index: VsPointsIndex | undefined,
@@ -304,7 +291,7 @@ export function vsCostRows(
   if (!index || !unit) return null
   const armyOf = (name: string) =>
     Object.entries(index.factions).find(([id, faction]) => sameName(id.replaceAll('-', ' '), name) || sameName(faction.name, name))
-  const own = index.books[catalogueId.slice(catalogueId.indexOf('~') + 1)]
+  const own = index.books[bareBookId(catalogueId)]
   const owners = new Set([own, own ? index.factions[own]?.parent : undefined].filter(Boolean))
   // Only another army is a condition: the datasheet's own army's row is what its list pays.
   const army = (name: string) => {
@@ -313,7 +300,7 @@ export function vsCostRows(
   }
   const detachment = (name: string) => Object.values(index.detachments).find((entry) => sameName(entry.name, name))?.name ?? name
   const inArmy = (composition = '') => (composition.startsWith('in an army of ') ? composition.slice('in an army of '.length) : null)
-  // Whether a row is what the datasheet's own list pays at its size: its own army's, or one naming no circumstance.
+  // Its own army's row, or one naming no circumstance.
   const ownRow = (composition?: string) => {
     const named = inArmy(composition)
     return named ? army(named) === null : !circumstance(composition)
@@ -323,7 +310,8 @@ export function vsCostRows(
     if (inDetachment) return { faction: null, detachment: detachment(inDetachment[1]!) }
     const named = inArmy(composition)
     if (named) return { faction: army(named), detachment: null }
-    // A row for other armies is the one its own list pays where no row is its own army's, as for an Assassin.
+    // A row for other armies is the one its own list pays where no row is its own army's, as for an
+    // Assassin.
     const allied = composition?.startsWith('as ') && siblings.some((other) => ownRow(other.composition))
     return { faction: null, detachment: null, ...(allied ? { allied: composition!.slice('as '.length) } : {}) }
   }
@@ -340,17 +328,16 @@ export function vsCostRows(
       ...(tier.copies.from === 1 && tier.copies.to === undefined ? {} : { copies: rangeOf(tier.copies) }),
     })),
   )
-  // Rows a release tells apart only by the models their composition names, which `vsPointsIndex` keeps one price of, print once.
+  // Rows told apart only by the models their composition names, which `vsPointsIndex` keeps one
+  // price of, print once.
   return [...new Map(rows.map((row) => [JSON.stringify(row), row])).values()]
 }
 
-/** A Detachment's VS Data points and Enhancements in the field manual's shape. */
 export const vsMfmDetachment = (index: VsPointsIndex | undefined, detachmentId: string) => {
   const detachment = index?.detachments[detachmentId]
   return detachment && detachment.dp !== null ? { name: detachment.name, dp: detachment.dp, enhancements: detachment.enhancements } : null
 }
 
-/** Whether VS Data prices the datasheet differently in some Detachment, so a list price must be read in the list's. */
 export const vsDetachmentPriced = (index: VsPointsIndex | undefined, catalogueId: string, entryId: string) =>
   Boolean(
     inBook(index?.units, catalogueId, entryId)?.tiers.some((tier) =>
@@ -359,9 +346,8 @@ export const vsDetachmentPriced = (index: VsPointsIndex | undefined, catalogueId
   )
 
 /**
- * The official app data build a rules version's prices are copied from unchanged, read from its current update's points
- * snapshot; none where a field manual amends that build's points ("data build 995, rules site release 1.7"), so no app
- * export prints them. Read from the construction file, which a device's download carries too.
+ * None where a field manual amends the build's points ("data build 995, rules site release 1.7"),
+ * so no app export prints them.
  */
 export function pointsAppBuild(construction: Pick<VsDataConstruction, 'points'> | undefined): number | undefined {
   const source = construction?.points[0]?.source as { revision?: unknown } | undefined

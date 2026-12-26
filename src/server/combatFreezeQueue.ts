@@ -1,8 +1,6 @@
 /**
- * Runs `freeze` for one battle's fielded armies at a time, off the player's click (`freezeFieldedLater`): a request already
- * waiting is not queued twice, and a failed freeze is logged and leaves the queue running. A server told to stop finishes
- * what waits (`shutdown`), since the next one may serve another catalogue and could not freeze it. What a crash or the
- * deadline drops stays `pending`, and a sweep queues it again (`sweepPendingFreezes`).
+ * A server told to stop finishes what waits, since the next one may serve another catalogue and could not freeze it;
+ * what a crash or the deadline drops stays `pending` for the sweep (`sweepPendingFreezes`).
  */
 export function combatFreezeQueue(freeze: (battleId: string, rosterSeq: number | undefined, stopping: AbortSignal) => Promise<void>) {
   const stopping = new AbortController()
@@ -19,7 +17,7 @@ export function combatFreezeQueue(freeze: (battleId: string, rosterSeq: number |
       })
       .catch((error: unknown) => console.error({ event: 'combat_freeze_failed', when: 'background', error }))
   }
-  /** Settles once everything queued has frozen, without rests between their steps, or after `timeoutMs`. */
+  /** Drops the rests between steps, and gives up after `timeoutMs`. */
   const shutdown = async (timeoutMs: number) => {
     stopping.abort()
     let deadline: NodeJS.Timeout | undefined
@@ -29,12 +27,11 @@ export function combatFreezeQueue(freeze: (battleId: string, rosterSeq: number |
   return Object.assign(queue, { shutdown })
 }
 
-/** How many `pending` freezes the sweep reads at a time. */
 export const SWEEP_PAGE = 200
 
 /**
- * Queues every army still marked `pending` by its own key, a page at a time in key order, each page after the last key of
- * the one before, so a sweep reads every pending row once however many there are.
+ * Each page starts after the last key of the one before, so a sweep reads every pending row once however many there
+ * are.
  */
 export async function sweepPendingFreezes(
   repository: {

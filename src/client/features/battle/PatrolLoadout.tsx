@@ -5,7 +5,6 @@ import { PatrolDatasheet } from '../rosters/PatrolDatasheet'
 import { patrolDetachmentRules } from '../rosters/PatrolRules'
 import { standingWargear, useSoughtRow } from './ArmyLoadout'
 
-/** A Combat Patrol unit's datasheet in battle, with its losses marked on its weapons as `ArmyLoadout` marks any other unit's. */
 export function PatrolLoadout({
   catalogueId,
   sheet,

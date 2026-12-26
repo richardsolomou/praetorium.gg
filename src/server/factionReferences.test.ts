@@ -1,28 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { bookOf } from './catalogue.fixtures'
+import { bookOf, categories, detachmentWrapper, testVsRoster } from './catalogue.fixtures'
 import { detachmentNamed, detachmentsOffering, factionIndexFor, factionsFor, isReferenceDetachment } from '../shared/factionReferences'
 import type { LoadedRules } from '../shared/rules'
-import { vsRosterData } from '../shared/vsDataLegality'
 import { referenceFactionDatasheets } from './referenceCatalogue'
+import { record } from '../core/vsRecord.fixtures'
 
 describe('joining catalogue detachments to their rules reference', () => {
-  it('joins the verified singular BSData label to the plural Game Datacards label', () => {
+  it.each([
+    ['the verified singular BSData label to the plural Game Datacards one', 'brood-brothers-auxilia', 'Brood Brother Auxilia', true],
+    ['no other singular name to its plural', 'plague-hosts', 'Plague Host', false],
+    ['a name spaced differently', 'haloscreed-battle-clade', 'Haloscreed Battleclade', true],
+    ['a name whose accents an upstream id omits', 'delve-assault-shift', 'Dêlve Assault Shift', true],
+  ])('joins %s', (_, id, name, joined) => {
     const reference = { points: 2 }
-    expect(detachmentNamed(new Map([['brood-brothers-auxilia', reference]]), 'Brood Brother Auxilia')).toBe(reference)
-  })
-
-  it('does not infer aliases for other singular and plural detachment names', () => {
-    expect(detachmentNamed(new Map([['plague-hosts', []]]), 'Plague Host')).toBeUndefined()
-  })
-
-  it('tolerates a spacing-only name difference', () => {
-    const haloscreed = { points: 3 }
-    expect(detachmentNamed(new Map([['haloscreed-battle-clade', haloscreed]]), 'Haloscreed Battleclade')).toBe(haloscreed)
-  })
-
-  it('finds battle stratagem maps across the same compact-name difference', () => {
-    const stratagems = [{ key: 'stratagem' }]
-    expect(detachmentNamed(new Map([['haloscreed-battle-clade', stratagems]]), 'Haloscreed Battleclade')).toBe(stratagems)
+    expect(detachmentNamed(new Map([[id, reference]]), name)).toBe(joined ? reference : undefined)
   })
 
   it.each([
@@ -30,28 +21,16 @@ describe('joining catalogue detachments to their rules reference', () => {
     ["Forgefather's Seekers", 'salamanders', false],
   ])('links %s to the book that plays its VS Data record’s faction', (name, owner, expected) => {
     const loaded = bookOf({ name: 'Space Marines', selectionEntries: [{ id: 'unit', name: 'Unit', type: 'unit' }] })
-    const record = (recordName: string, data: Record<string, unknown>) => ({ name: recordName, data: { formatVersion: 2, ...data } })
-    const vsRoster = vsRosterData(
+    const vsRoster = testVsRoster(
       {
-        release: 'test',
-        rulesVersion: { edition: '11th', update: 'test' },
-        unavailable: [],
-        points: [],
         definitions: {
           faction: { 'space-marines': record('Space Marines', {}), salamanders: record('Salamanders', { parent: 'space-marines' }) },
           detachment: { [`${owner}.detachment`]: record(name, { faction: owner }) },
         },
       },
-      { books: { cat: 'space-marines' }, detachments: { detachment: `${owner}.detachment` }, units: {}, enhancements: {} },
-      null,
-      () => undefined,
+      { books: { cat: 'space-marines' }, detachments: { detachment: `${owner}.detachment` } },
     )
     expect(isReferenceDetachment({ ...loaded, vsRoster }, null, loaded.factions[0]!, { id: 'detachment', name })).toBe(expected)
-  })
-
-  it('tolerates accents omitted by an upstream id', () => {
-    const delve = { points: 2 }
-    expect(detachmentNamed(new Map([['delve-assault-shift', delve]]), 'Dêlve Assault Shift')).toBe(delve)
   })
 
   it('does not guess between compact names that collide', () => {
@@ -68,25 +47,13 @@ describe('joining catalogue detachments to their rules reference', () => {
       name: 'Death Guard',
       selectionEntries: [{ id: 'plague-marine', name: 'Plague Marine', type: 'unit' }],
       sharedSelectionEntries: [
-        {
-          id: 'wrapper',
-          name: 'Detachment',
-          type: 'upgrade',
-          selectionEntryGroups: [
-            {
-              id: 'choices',
-              name: 'Detachment',
-              selectionEntries: [
-                {
-                  id: 'flyblown-host',
-                  name: 'Flyblown Host',
-                  type: 'upgrade',
-                  categoryLinks: [{ id: 'disruption', name: 'Disruption', targetId: 'disruption' }],
-                },
-              ],
-            },
-          ],
-        },
+        detachmentWrapper([
+          {
+            id: 'flyblown-host',
+            name: 'Flyblown Host',
+            categoryLinks: categories('Disruption'),
+          },
+        ]),
       ],
     })
     const rules = {
@@ -105,34 +72,16 @@ describe('joining catalogue detachments to their rules reference', () => {
 })
 
 it('counts each Enhancement and Upgrade a Detachment page lists once, as its VS Data record lists them', () => {
-  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
   const book = bookOf({
     name: 'Deathwatch',
     selectionEntries: [{ id: 'unit', name: 'Unit', type: 'unit' }],
-    sharedSelectionEntries: [
-      {
-        id: 'wrapper',
-        name: 'Detachment',
-        type: 'upgrade',
-        selectionEntryGroups: [
-          {
-            id: 'choices',
-            name: 'Detachment',
-            selectionEntries: [{ id: 'black-spear', name: 'Black Spear Task Force', type: 'upgrade' }],
-          },
-        ],
-      },
-    ],
+    sharedSelectionEntries: [detachmentWrapper([{ id: 'black-spear', name: 'Black Spear Task Force' }])],
   })
   const thief = 'deathwatch.black-spear.thief-of-secrets'
   const eye = 'deathwatch.black-spear.assassins-eye'
   const vigil = 'deathwatch.black-spear.vigil'
-  const vsRoster = vsRosterData(
+  const vsRoster = testVsRoster(
     {
-      release: 'test',
-      rulesVersion: { edition: '11th', update: 'test' },
-      unavailable: [],
-      points: [],
       definitions: {
         faction: { deathwatch: record('Deathwatch', {}) },
         detachment: {
@@ -149,9 +98,7 @@ it('counts each Enhancement and Upgrade a Detachment page lists once, as its VS 
         },
       },
     },
-    { books: { cat: 'deathwatch' }, detachments: { 'black-spear': 'deathwatch.black-spear' }, units: {}, enhancements: {} },
-    null,
-    () => undefined,
+    { books: { cat: 'deathwatch' }, detachments: { 'black-spear': 'deathwatch.black-spear' } },
   )
   const loaded = { ...book, vsRoster }
   // VS Data prices the card's "The Thief of Secrets" and "Assassins’ Eye" under its own names.
@@ -197,36 +144,19 @@ it('counts each Enhancement and Upgrade a Detachment page lists once, as its VS 
 })
 
 it("reads a chapter's army rules and Detachment pages from its VS Data records, never from a card alone", () => {
-  const record = (name: string, data: Record<string, unknown>) => ({ name, data: { formatVersion: 2, ...data } })
-  const option = (id: string, name: string) => ({ id, name, type: 'upgrade' as const })
   const book = bookOf({
     name: 'Deathwatch',
     selectionEntries: [{ id: 'unit', name: 'Unit', type: 'unit' }],
     sharedSelectionEntries: [
-      {
-        id: 'wrapper',
-        name: 'Detachment',
-        type: 'upgrade',
-        selectionEntryGroups: [
-          {
-            id: 'choices',
-            name: 'Detachment',
-            selectionEntries: [
-              option('black-spear', 'Black Spear Task Force'),
-              option('gladius', 'Gladius Task Force'),
-              option('crusade', 'Crusade Task Force'),
-            ],
-          },
-        ],
-      },
+      detachmentWrapper([
+        { id: 'black-spear', name: 'Black Spear Task Force' },
+        { id: 'gladius', name: 'Gladius Task Force' },
+        { id: 'crusade', name: 'Crusade Task Force' },
+      ]),
     ],
   })
-  const vsRoster = vsRosterData(
+  const vsRoster = testVsRoster(
     {
-      release: 'test',
-      rulesVersion: { edition: '11th', update: 'test' },
-      unavailable: [],
-      points: [],
       definitions: {
         faction: {
           deathwatch: record('Deathwatch', { parent: 'space-marines' }),
@@ -238,14 +168,7 @@ it("reads a chapter's army rules and Detachment pages from its VS Data records, 
         },
       },
     },
-    {
-      books: { cat: 'deathwatch' },
-      detachments: { 'black-spear': 'deathwatch.black-spear', gladius: 'space-marines.gladius' },
-      units: {},
-      enhancements: {},
-    },
-    null,
-    () => undefined,
+    { books: { cat: 'deathwatch' }, detachments: { 'black-spear': 'deathwatch.black-spear', gladius: 'space-marines.gladius' } },
   )
   const loaded = { ...book, vsRoster }
   const faction = loaded.factions[0]!
@@ -309,18 +232,12 @@ describe('detachments offering a force disposition', () => {
     ])
   })
 
-  it('omits a faction whose detachments offer other dispositions', () => {
-    expect(detachmentsOffering([faction('orks', [detachment('war-horde', ['disruption'])])], 'purge-the-foe')).toEqual([])
-  })
-
-  it('omits a detachment a chapter repeats from its parent', () => {
-    const factions = [faction('blood-angels', [detachment('gladius', ['take-and-hold'])], [])]
-    expect(detachmentsOffering(factions, 'take-and-hold')).toEqual([])
-  })
-
-  it('omits a detachment without a reference page', () => {
-    const factions = [faction('orks', [detachment('war-horde', ['disruption'], null)])]
-    expect(detachmentsOffering(factions, 'disruption')).toEqual([])
+  it.each([
+    ['whose detachments offer other dispositions', faction('orks', [detachment('war-horde', ['disruption'])])],
+    ['that repeats the detachment from its parent', faction('orks', [detachment('war-horde', ['take-and-hold'])], [])],
+    ['whose detachment has no reference', faction('orks', [detachment('war-horde', ['take-and-hold'], null)])],
+  ])('omits a faction %s', (_, only) => {
+    expect(detachmentsOffering([only], 'take-and-hold')).toEqual([])
   })
 
   it('lists a faction once, from its default rules version', () => {

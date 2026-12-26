@@ -24,7 +24,7 @@ import { UnsealRoster } from './SealedEventUnseal'
 import { OUTLINE_TAG } from '../../components/rosterSetup'
 import { nameColour } from '../../playerName'
 
-/** One titled side or team of rosters, or a duel's single untitled run. */
+/** A duel's one group is untitled. */
 export type ArmyGroup = { key: string; title?: string; detail?: string; squadId?: string; entries: RevealedEntry[] }
 
 export type RevealedEntry = SealedEventEntryView & {
@@ -33,13 +33,7 @@ export type RevealedEntry = SealedEventEntryView & {
   sealedAt: number | null
 }
 
-/**
- * Every revealed roster as a row: whose it is and what army it fields, with the full roster a tap away.
- *
- * This is what a reveal is for, so it leads the page once the rosters are out. `groups` splits the
- * rosters by 2v1 side or doubles team as the entrant list does, and one untitled group holds a duel's;
- * `onSimulate` is offered only to a reader with a sealed roster of their own to set against another.
- */
+/** `onSimulate` is offered only to a reader with a sealed roster of their own to set against another. */
 export function SealedEventArmies({
   token,
   eventToken,
@@ -61,7 +55,6 @@ export function SealedEventArmies({
   viewerId: string | null
   revealedBy: string | null
   label: (entry: SealedEventEntryView) => string
-  /** The organizer's: sends a revealed roster back to its player to seal a replacement. */
   canUnseal: boolean
   /** In Swiss rounds, who the viewer may take out of later rounds: anyone as an organizer, or only themselves. */
   dropBy: 'organizer' | 'player' | null
@@ -75,9 +68,8 @@ export function SealedEventArmies({
   // Until hydrated, `native` is the server's false, so the app would offer an export that then copies.
   const hydrated = useHydrated()
   const entries = groups.flatMap((group) => group.entries)
-  // Every tap reads the lists afresh, so one unsealed or sealed again since the page loaded is never handed over from
-  // before the change. The read goes to the clipboard as text still on its way, a write started during the tap, which
-  // keeps the tap's permission in the app, where iOS refuses a write started once the network answers.
+  // Every tap reads the lists afresh, and the clipboard write starts during the tap, because iOS refuses one started once the
+  // network answers.
   const openRosters = () => openRevealedSealedEventRosters({ data: { token, eventToken } })
   type SealedRosters = Awaited<ReturnType<typeof openRosters>>
   const dispositionName = (id: string) => dispositionIn(references, id)?.name
@@ -192,12 +184,6 @@ export function SealedEventArmies({
   )
 }
 
-/**
- * Revealed lists as compact rows, split into side-by-side columns by 2v1 side or doubles team. A titled side is simulated
- * as a whole from its heading; a duel's untitled run leaves simulating to each row. `bare` keeps only the rule above, for
- * a list that follows other rows, and `actions` adds anything a row offers first, such as playing that opponent.
- */
-/** What a revealed entry plays: its faction's mark, the list and its points, or why there is none to show. */
 export function SealedListLine({
   entry,
   faction,
@@ -248,7 +234,7 @@ export function SealedListLine({
   )
 }
 
-/** The faction a revealed entry plays; the server names a sealed army even when today's catalogue index no longer lists its catalogue. */
+/** The server names a sealed army even when today's catalogue index no longer lists its catalogue. */
 export function useRevealedFaction() {
   const { data: factions } = useQuery(factionIndexQuery())
   return (entry: RevealedEntry) => entry.armyFaction ?? (entry.army?.catalogueId ? factionFor(factions, entry.army.catalogueId) : undefined)
@@ -273,7 +259,6 @@ export function RevealedLists({
   viewerId: string | null
   label: (entry: SealedEventEntryView) => string
   onSimulate: ((userId: string) => void) | null
-  /** The organizer's: sends a revealed roster back to its player to seal a replacement. */
   canUnseal?: boolean
   /** In Swiss rounds, who the viewer may take out of later rounds: anyone as an organizer, or only themselves. */
   dropBy?: 'organizer' | 'player' | null

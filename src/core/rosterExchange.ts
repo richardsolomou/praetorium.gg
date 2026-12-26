@@ -18,11 +18,9 @@ import { isPatrolList } from './combatPatrol'
 import { changesWeaponRows, isCustomPick, removesAbilities } from './customUnits'
 
 /**
- * Format 2 adds a custom points budget and format 3 custom units, so a code with neither stays format 1 and older apps
- * still read it, and an older app refuses a custom unit's code rather than dropping the customisation. Format 4 is one
- * whose weapons have a custom range or abilities, which an app that reads format 3 would drop. Format 5 is a Combat
- * Patrol, which an app that reads format 4 would take for a list of one unavailable unit. Format 6 is one whose units lost
- * printed abilities, which an app that reads format 4 would give back. An app may read 6 and not 5.
+ * Each roster is written at the lowest format that can hold it, so older apps refuse what they would drop: 2 a custom
+ * points budget, 3 custom units, 4 custom weapon ranges or abilities, 5 Combat Patrols, 6 removed printed abilities; an app
+ * may read 6 and not 5.
  */
 const ROSTER_EXCHANGE_VERSIONS: ReadonlySet<number> = new Set([1, 2, 3, 4, 5, 6])
 const ROSTER_EXCHANGE_BUDGET_VERSION = 2
@@ -57,10 +55,7 @@ const payloadSchema = z.object({
 })
 const exchangeSchema = payloadSchema.refine((payload) => !pointsBudgetError(payload.limit, payload.pointsBudget))
 
-/**
- * A roster's contents, unit nicknames and customisations, and rules identity; owner, visibility, preparation, reminders
- * and unit notes are never part of it.
- */
+/** Owner, visibility, preparation, reminders and unit notes are never part of it. */
 export type RosterExchange = z.infer<typeof payloadSchema>
 
 type RosterExchangeProblem = 'malformed' | 'oversized' | 'unsupported-version'
@@ -131,7 +126,7 @@ export async function encodeRosterExchange(roster: {
 /** The import page link a QR code carries; the fragment keeps the roster out of server logs. */
 export const rosterExchangeLink = (origin: string, code: string) => `${origin}/rosters#code=${code}`
 
-/** Whether pasted text is meant as an exchange code, either bare or inside its import link. */
+/** Either bare or inside its import link. */
 export const isRosterExchangeCode = (text: string) => CODE.test(text.trim())
 
 export async function decodeRosterExchange(text: string): Promise<RosterExchange> {
@@ -169,7 +164,7 @@ export async function decodeRosterExchange(text: string): Promise<RosterExchange
   return sentRosterIds(parsed.data)
 }
 
-/** The army text in another site's import link: zlib-compressed UTF-8 in URL-safe base64. Null when it cannot be read. */
+/** zlib-compressed UTF-8 in URL-safe base64; null when it cannot be read. */
 export async function decodeImportLinkText(encoded: string) {
   try {
     const bytes = await transform(fromBase64Url(encoded), new DecompressionStream('deflate'), MAX_LINK_TEXT_BYTES)

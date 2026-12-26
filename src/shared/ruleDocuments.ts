@@ -10,9 +10,9 @@ export const coreRulesFirst = <T extends { slug: string }>(documents: readonly T
   documents.toSorted((left, right) => Number(right.slug === CORE_RULES_SLUG) - Number(left.slug === CORE_RULES_SLUG))
 
 /**
- * The rules documents a VS Data release outlines, core rules first: each document's sections in reading order, each
- * rule with its clarifications beneath it, and a core Stratagem's CP from its release's record. `formerAnchors` names
- * the addresses a rule had before, which older links still use.
+ * Core rules first, each rule with its clarifications beneath it and a core Stratagem's CP from its
+ * release's record; `formerAnchors` names the addresses a rule had before, which older links still
+ * use.
  */
 export function vsDataRuleDocuments(
   rules: readonly VsDataCoreRule[],
@@ -62,8 +62,8 @@ export function vsDataRuleDocuments(
 }
 
 /**
- * A section is addressed by its name without the number it is printed under, and by
- * the numbered name where two sections would otherwise answer to one address.
+ * By its name without the number it is printed under, or the numbered name where two sections would
+ * otherwise share an address.
  */
 function withSlugs(sections: Omit<RuleSection, 'id' | 'slug'>[]): RuleSection[] {
   const taken = new Set<string>()

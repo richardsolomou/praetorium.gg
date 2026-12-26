@@ -10,6 +10,7 @@ import { listFamilyId } from '../../../core/catalogueEdition'
 import { byId, uniqueBy } from '../../../core/collections'
 import { ROSTER_SEARCH_MAX_LENGTH } from '../../../core/rosterDiscovery'
 import { PageContent, PageHeader } from '../../components/Page'
+import { LoadFailed } from '../../components/LoadFailed'
 import { PageState } from '../../components/PageState'
 import { Problem } from '../../components/Problem'
 import { ungrouped } from '../../components/SearchableSelect'
@@ -27,7 +28,7 @@ import { VirtualRosterRows } from './VirtualRosterRows'
 import { RosterActivityCounts } from './RosterActivityCounts'
 import type { RosterActivity } from '../../../core/rosterTrending'
 import { useAccountPrompt } from './AccountPrompt'
-import { factionSelectGroups } from './builder/factions'
+import { factionSlugGroups } from './builder/factions'
 import { CreateRoster } from './CreateRoster'
 import { factionFamilies } from '../../../core/factionFamilies'
 import { peekGuestDraft } from './guestDraft'
@@ -71,8 +72,7 @@ type FirstPage = QueryData<typeof tournamentListsQuery>
 const NO_FACTIONS: NonNullable<QueryData<typeof factionIndexQuery>>['factions'] = []
 const byLabel = new Intl.Collator().compare
 
-/** The Detachments and units an answer offers, each wearing the emblem of the faction it belongs to. */
-function tournamentChoices(first: FirstPage | undefined, factionGroups: ReturnType<typeof factionSelectGroups>) {
+function tournamentChoices(first: FirstPage | undefined, factionGroups: ReturnType<typeof factionSlugGroups>) {
   const chosen = first?.asked?.faction?.in ?? []
   /** The faction a Detachment or unit belongs to or, where several do, the book they share a heading with. */
   const emblemOf = (every: readonly string[]) => {
@@ -92,7 +92,6 @@ function tournamentChoices(first: FirstPage | undefined, factionGroups: ReturnTy
   return { detachmentChoices: named(first?.choices?.detachments), unitChoices: named(first?.choices?.units) }
 }
 
-/** Tournament lists that import into a roster with nothing to fix, legal today or not, each ready to duplicate. */
 export function WinningListsPage({ search }: { search: WinningSearch }) {
   const navigate = useNavigate()
   const { data: me } = useQuery(meQuery())
@@ -115,13 +114,7 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
   const updating = result.isPlaceholderData
 
   // Kept between draws, as hundreds of choices take a phone longer to name and sort than the page takes to draw them.
-  const factionGroups = useMemo(() => {
-    const families = factionFamilies(factions)
-    return factionSelectGroups(
-      families.map((faction) => ({ ...faction, id: faction.slug })),
-      new Set(families.filter((faction) => favourites.has(faction.id)).map((faction) => faction.slug)),
-    )
-  }, [factions, favourites])
+  const factionGroups = useMemo(() => factionSlugGroups(factionFamilies(factions), favourites), [factions, favourites])
   const { detachmentChoices, unitChoices } = useMemo(() => tournamentChoices(first, factionGroups), [first, factionGroups])
   // While a new answer is on its way, the last one is read under the filters it was counted for.
   const counted = first?.asked ?? facets
@@ -218,7 +211,7 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
         actions={
           <>
             <RosterImport onImport={me ? undefined : create.keepImported} blocked={another} />
-            <CreateRoster factionOptions={factions} blocked={another} />
+            <CreateRoster blocked={another} />
           </>
         }
       >
@@ -265,15 +258,10 @@ export function WinningListsPage({ search }: { search: WinningSearch }) {
           </p>
           <div className={cn('mt-3 space-y-3', updatingClass(updating))}>
             {result.isError && !result.isFetchNextPageError ? (
-              <PageState
-                headingLevel={2}
+              <LoadFailed
                 title="Could not load tournament lists"
                 explanation="The tournament lists could not be loaded. Try again."
-                action={
-                  <Button variant="outline" onClick={() => void result.refetch()} disabled={result.isFetching}>
-                    Try again
-                  </Button>
-                }
+                result={result}
               />
             ) : result.isPending || lists === null || (checking && !lists.length && !active) ? (
               <PageState
@@ -382,7 +370,6 @@ export function WinningListCard({
   disabled: boolean
   onDuplicate: () => void
   discoverySearch?: DiscoverSearch
-  /** Opened from Saved, so the list's page leads back there. */
   fromSaved?: boolean
   onOpen?: () => void
   /** Null leaves the counts out, for a row shown outside Discover's feed. */

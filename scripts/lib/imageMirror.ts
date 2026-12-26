@@ -13,16 +13,12 @@ export function mirroredImage(reference: string, mirror: string) {
   return `${mirror}/${name}@${imageDigest(reference)}`
 }
 
-/**
- * Where to copy a pinned image from, in order. Public ECR's copies of Docker Hub images answer a multi-platform copy with
- * 429s, so Google's Docker Hub mirror goes first; a digest names the same bytes in any registry that has it.
- */
+/** Public ECR's copies of Docker Hub images answer a multi-platform copy with 429s, so Google's Docker Hub mirror goes first. */
 export function copySources(reference: string) {
   const ecr = /^public\.ecr\.aws\/(?:docker\/)?(.+)$/.exec(reference)?.[1]
   return ecr ? [`mirror.gcr.io/${ecr}`, reference] : [reference]
 }
 
-/** Every image a Dockerfile's FROM lines name, leaving out earlier stages. */
 export function baseImages(dockerfile: string) {
   const stages = new Set<string>()
   const images = new Set<string>()
@@ -34,8 +30,8 @@ export function baseImages(dockerfile: string) {
 }
 
 /**
- * The images to pull, with any that `overrides` (CI's JSON `SERVICE_IMAGES`) replaces by name. A replacement must name the
- * same digest, so a mirror changes where an image comes from and never what it is.
+ * `overrides` is CI's JSON `SERVICE_IMAGES`; a replacement must name the same digest, so a mirror never changes what an image
+ * is.
  */
 export function servedImages<T extends Record<string, string>>(images: T, overrides: string | undefined): T {
   if (!overrides) return images

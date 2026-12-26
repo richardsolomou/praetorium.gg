@@ -11,7 +11,6 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Problem } from './Problem'
 
-/** One question asked before an action, which stays open while the action is pending and shows why it failed. */
 export function ConfirmDialog({
   open = true,
   title,

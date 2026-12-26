@@ -1,12 +1,6 @@
 /**
- * The whole domain: what a battle is, what may happen to it, and who may see what.
- *
- * State is never stored. It is folded from an append-only command log, so the
- * server and both clients derive the same numbers from the same history, and
- * "who may do this" has exactly one implementation — `validate` — used by the
- * server to accept a command and by the UI to decide what to offer.
- *
- * No IO and no framework imports belong in this file.
+ * State is only ever folded from the append-only command log, so server and clients derive the same battle, and `validate` is the one
+ * authority on who may do what.
  */
 
 import type { NonMatchedPlayKind } from './name'
@@ -106,6 +100,7 @@ import {
   type FrozenClaimCpGain,
   type FrozenCpGain,
   type FrozenEventCpGain,
+  mergedClaims,
 } from './abilityCp'
 import { nicknamedUnit } from './unitNotes'
 import { type SplitsUnit, type UnitSplit, unitsAfterSplit, unitSplitRefusal } from './unitSplit'
@@ -213,65 +208,42 @@ export { sideOwes, secondaryDrawTarget, undrawnSecondaries, scoringDue, atBattle
 export { mayRebase, rebasesOver } from './battleRebase'
 export { missedMoments } from './battleMoments'
 
-/** The CP each side gains in every Command phase (Gain Core CP). */
 export const COMMAND_PHASE_CP = 1
 /** The most CP one gain the rules exempt from the additional-gain limit may record (`adjust-cp` with `exempt`). */
 export const MAX_EXEMPT_CP = 3
 
-/**
- * The longest label naming where a stratagem came from.
- *
- * An army fielding several detachments names them together, so this is what those
- * names join to. Bounded at one name it would refuse the pool outright, and a
- * refused pool is a side playing with no stratagems at all.
- */
+/** Sized for every detachment an army fields joined together, since a pool over the limit is refused outright. */
 export const STRATAGEM_SOURCE_MAX_LENGTH = DETACHMENTS_MAX * (ROSTER_NAME_MAX_LENGTH + 3)
 export const ROSTER_MAX_LENGTH = 20_000
 
 export type PlayerId = string
 
 /**
- * What a player is fielding.
- *
- * `text` is the submitted artefact and is always present — it is what an opponent
- * reads, and it works whether the list was pasted or built. `built` is added when
- * it came from catalogue data, and carries the revision it was validated against
- * so both players can be shown the same legality. Nothing derived is stored here:
- * the points follow from the selections and the revision, and are worked out on
- * read.
+ * `text` is always present and is what an opponent reads; `built` is added for a list from catalogue data, with the revision it was
+ * validated against.
  */
 export type Roster = {
   name: string
   text: string
-  /** The saved list this came from, when it came from one. */ id?: string
-  /** The friend who lent the saved list, named as they were when it was fielded. */
+  id?: string
   lentBy?: { id: string; name: string }
   /** Player-authored prompts frozen with the army, hidden from the other side. */
   reminders?: RosterReminder[]
   remindersEnabled?: boolean
   built?: BuiltRoster
-  /** What its rules version said once that version retired, which the battle reads instead of the catalogue. */
+  /** What its rules version said, frozen once that version retired, which the battle reads instead of the catalogue. */
   frozenRules?: FrozenArmyRules
-  /** What the simulator reads of the army's units as fielded, which the server alone writes and reads. */
+  /** What the simulator reads of the units as fielded, which only the server writes and reads. */
   frozenCombat?: FrozenCombat
-  /** When the battle took the list, set by the fold rather than sent: it dates a list on a plain book ID to its rules version. */
+  /** Set by the fold, never sent: it dates a list on a plain book ID to its rules version. */
   fieldedAt?: number
 }
 
-/**
- * What the catalogue said about the list at the moment it was attached.
- *
- * The expansion the price came from is deliberately not here. Nothing reads it —
- * the fold keeps `units`, the opponent reads `text`, and `id` points back at the
- * saved list — and carrying it would make every read of every log parse a
- * selection tree on behalf of no one.
- */
+/** What the catalogue said about the list when it was attached. */
 export type BuiltRoster = {
   catalogueId: string
   edition?: Pick<CatalogueEdition, 'id' | 'name' | 'status'>
-  /** The catalogue revision this list was priced and validated against. */
   revision: string
-  /** The battle size the list was built to, which sets every size-dependent limit. */
   limit: number
   /** A custom points budget the list was priced against; absent means the battle size's own total. */
   pointsBudget?: number
@@ -279,45 +251,35 @@ export type BuiltRoster = {
   strategicReserveLimit?: number
   /** Named for display, since an opponent's device may have no catalogue loaded. */
   detachment: string | null
-  /** Ordered detachment purchases. */
   detachments?: { name: string; points: number | null }[]
   /** The Enhancement a Combat Patrol plays, which belongs to the whole patrol; absent from every other list. */
   patrolEnhancement?: string
-  /** The 11th-edition detachment-point allowance for this battle size. */
   detachmentPointBudget?: number | null
   /** The chosen force disposition; the pair decides the mission. */
   disposition: string | null
-  /** Every Force Disposition the list's detachments offered, which a side of allies chooses its one card from; absent from older snapshots. */
+  /**
+   * Every Force Disposition the list's detachments offered, for a side of allies to choose its one card from; absent from older
+   * snapshots.
+   */
   dispositions?: string[]
-  /** Frozen selections let a battle roster open the same applied datasheets as a shared roster. */
   detachmentIds?: string[]
-  /** The format restrictions the list was built without, so it prices in the battle as it did in the builder. */
+  /** The format restrictions the list was built without, so it prices as it did in the builder. */
   waivedRules?: FormatRuleId[]
   picks?: RosterPick[]
   /** Fielded by code that starts a choice on its printed default; picks fielded before keep their cheapest. */
   printedDefaults?: true
-  /** The 1 CP its Detachments' rules gain each time an event happens, by VS Data's `cpGain`; absent from older logs. */
+  /** The 1 CP its Detachments' rules gain each time an event happens; absent from older logs. */
   eventCpGains?: FrozenEventCpGain[]
-  /** The 1 CP the rules its units and Detachments hold gain on a roll, an event or a choice, by name; absent from older logs. */
+  /** The 1 CP its units' and Detachments' rules gain on a roll, an event or a choice; absent from older logs. */
   claimCpGains?: FrozenClaimCpGain[]
-  /**
-   * How the army picks its rules' options (`withFrozenChoiceLimits`), each rule by name: what the battle blocks, keeps
-   * active and lets run out. Absent from older logs and for a rule no limit was recorded for, which nothing limits.
-   */
+  /** How the army picks its rules' options (`withFrozenChoiceLimits`); absent from older logs and for a rule nothing limits. */
   choiceLimits?: FrozenChoiceLimit[]
   /**
-   * The Detachment a valid King of the Colosseum borrow takes its Force Disposition from, as a readable list names it.
-   * Frozen with a sealed list only; absent where it borrows none, elsewhere, and from lists sealed before.
+   * The Detachment a King of the Colosseum borrow takes its Force Disposition from; only in sealed lists, and absent from ones sealed
+   * before the field.
    */
   borrowedDetachment?: string
-  /**
-   * The units as submitted, fixed at the moment the list was attached.
-   *
-   * This is the one place a derived thing is kept, and deliberately: the command
-   * log points at these keys when a unit is marked destroyed, so they cannot be
-   * re-derived later without the log meaning something different. It also lets an
-   * opponent read the list on an instance that has no catalogue loaded.
-   */
+  /** Kept though derived, since the log's commands name these keys and must never come to mean another unit. */
   units: SubmittedUnit[]
 }
 
@@ -327,104 +289,80 @@ export const builtDetachments = (built: Pick<BuiltRoster, 'detachment' | 'detach
 export type SubmittedUnit = {
   key: string
   name: string
-  /** Frozen from the saved pick; the note reaches only its owner's view. */
+  /** The note reaches only its owner's view. */
   nickname?: string
   note?: string
-  /** A custom unit, as `isCustomPick` read its pick when the list was fielded; its customisation stays on `built.picks`. */
+  /** A custom unit, as `isCustomPick` read its pick on fielding. */
   custom?: true
   points: number
   models: number
-  /**
-   * What one model of this unit can take, frozen with the rest of the list.
-   *
-   * Absent for two reasons, and the difference does not matter to anything reading
-   * it: a log written before this was recorded, or a datasheet whose models do not
-   * all have the same wounds. A squad of a sergeant and his veterans has no single
-   * answer, and a unit is one row here, so the honest reply is to say nothing and
-   * let the models be counted instead of naming a number that is wrong for most of
-   * them.
-   */
+  /** Absent from older logs and where the unit's models differ in wounds. */
   wounds?: number
   /**
-   * The unit's models split by what they are and carry, when it holds more than one
-   * kind: a sergeant, a plasma gunner and the troopers. Casualties then name a line,
-   * so the log knows who fell. Absent for a unit of one kind, and from logs written
-   * before this was recorded, which count the unit as a whole.
+   * The unit's models split by what they are and carry; absent for a unit of one kind and from older logs, which count the unit whole.
    */
   modelLines?: ModelLine[]
-  /** Frozen roster-card details, absent from battle logs created before snapshots had a full roster view. */
+  /** Absent, with the fields below, from battles logged before snapshots had a full roster view. */
   entryId?: string
   group?: UnitGroup
   warlord?: boolean
   warlordEligible?: boolean
-  /** Whether it was a Legends or Crucible copy as pricing read it, record first, or null for a matched-play one; absent on a list frozen before. */
+  /** As pricing read it, null for a matched-play datasheet; absent on a list frozen before the field. */
   nonMatchedPlay?: NonMatchedPlayKind | null
   wargear?: HeldWargear[]
   enhancements?: string[]
   upgrades?: string[]
   joined?: { label: string; name: string }[]
-  /**
-   * How it joins the unit `attachedTo` names, as a readable list tags it. Frozen with a sealed list only; absent elsewhere
-   * and from lists sealed before, which say it in `joined`.
-   */
+  /** How it joins the unit `attachedTo` names; only in sealed lists, and older ones say it in `joined`. */
   joinRole?: JoinRole
-  /**
-   * The unit this character joined, by key.
-   *
-   * `joined` says the same thing in words for a player to read, and two squads of
-   * Plague Marines are two units with one name — so the key is what a screen groups
-   * an attached unit by. Absent from logs written before it was recorded, which read
-   * as an army of units standing alone.
-   */
+  /** The key of the unit this character joined, since two squads can share the name `joined` gives; absent from older logs. */
   attachedTo?: string
   formationOptions?: UnitFormation[]
   prebattleRules?: ('infiltrators' | 'scouts')[]
-  /** The rules that let the player pick this unit as the battle begins for a deployment ability it lacks, as Thunderhawk Insertion. */
+  /** The rules that let the player pick this unit for a deployment ability it lacks, as Thunderhawk Insertion. */
   grantPicks?: GrantPick[]
-  /** A selected rule says this unit's points do not count towards the starting reserve limit. */
+  /** Its points don't count towards the starting reserve limit. */
   strategicReserveExempt?: boolean
-  /** Whether the frozen datasheet can carry other units. */
   transport?: boolean
-  /** The transport's printed rule, frozen with the roster: its text in older logs, a token for it in newer ones. */
+  /** The printed rule: its text in older logs, a token for it in newer ones. */
   transportRule?: string
   /**
-   * The VS Data id of the transport's Transport ability, whose summary stands for its rule in place of `transportRule`;
-   * absent from older logs and for a transport VS Data links no such ability to.
+   * The VS Data id of its Transport ability, whose summary replaces `transportRule`; absent from older logs and where VS Data links none.
    */
   transportAbility?: string
-  /** What the printed rule states, frozen with the roster since its text is published only as a token; absent from older logs. */
+  /** What the printed rule states, frozen since its text is published only as a token; absent from older logs. */
   transportCapacity?: PrintedTransport
-  /** The units this transport's rule splits in two before the battle, one half starting in it; absent from older logs. */
+  /** The units this transport's rule splits in two before the battle; absent from older logs. */
   splitsUnit?: SplitsUnit
-  /** The datasheet's keywords, which a transport's rule names to say who may ride; absent from older logs. */
+  /** What a transport's rule names to say who may ride; absent from older logs. */
   keywords?: string[]
   /**
-   * The book an allied unit is borrowed from, as players name it, or null for one of the army's own. Frozen with a sealed
-   * list only; absent elsewhere and from lists sealed before, which take their books from the current rules when read
-   * (`withAlliedBooks`).
+   * The book an allied unit is borrowed from, or null for the army's own; only in sealed lists, and older ones take it from the current
+   * rules (`withAlliedBooks`).
    */
   alliedFaction?: string | null
-  /** A VS pick's sworn allegiance, which `wargear` also lists last. Frozen with a sealed list only; absent where it swears none, elsewhere, and from lists sealed before. */
+  /**
+   * A VS pick's sworn allegiance, which `wargear` also lists last; only in sealed lists, and absent from ones sealed before the field.
+   */
   allegiance?: string
   /**
-   * Its models by kind as a readable list writes them, never named for their wargear as `modelLines` are, each line with
-   * what it carries under the names `wargear` holds it by. Frozen with a sealed list only; absent elsewhere and from older
-   * snapshots, which write the unit's wargear whole.
+   * Its models by kind as a readable list writes them, never named for their wargear as `modelLines` are; only in sealed lists, and
+   * absent from older ones.
    */
   kindLines?: KindLine[]
-  /** The transport the list starts this unit in, by key; setup judges it again through `startingEmbarks`. */
+  /** The key of the transport the list starts this unit in, which setup judges again through `startingEmbarks`. */
   startsEmbarkedIn?: string
   /** While joined to a unit, this one can embark within any transport that unit can. */
   embarksWithBodyguard?: boolean
   /** The space each model takes in a transport it rides by `embarksWithBodyguard`, when its ability fixes one. */
   embarkedSpace?: number
-  /** The CP its abilities gain at a fixed moment, by VS Data's `cpGain`, which its side is prompted to claim; absent from older logs. */
+  /** The CP its abilities gain at a fixed moment, which its side is prompted to claim; absent from older logs. */
   cpGains?: FrozenCpGain[]
 }
 
 /**
- * A deployment ability a rule gives up to `count` units the player picks as the battle begins, by the rule's name; one an
- * attached unit takes reaches every unit in it. `withinInches` of the rule's bearer and `limited` are for the player to check.
+ * A deployment ability a rule gives up to `count` picked units and every unit attached to them; `withinInches` and `limited` are for the
+ * player to check.
  */
 export type GrantPick = {
   rule: string
@@ -434,75 +372,55 @@ export type GrantPick = {
   limited?: true
 }
 
-/** How a unit joins another: as its Leader, in Support, or as part of it outside both roles. */
+/** `joins` is part of the unit without being its Leader or Support. */
 export const JOIN_ROLES = ['leader', 'support', 'joins'] as const
 export type JoinRole = (typeof JOIN_ROLES)[number]
 
-/** A line of a unit's models by kind, as a readable list writes it. */
 export type KindLine = { name: string; models: number; wargear: { name: string; count: number }[] }
 
 export type ModelLine = {
   name: string
   models: number
-  /** The VS Data model these are, kept where some transport sizes it by ID (`transportSizedModels`); absent from older logs. */
+  /** The VS Data model these are, kept only where a transport sizes it by ID (`transportSizedModels`); absent from older logs. */
   model?: string
-  /** Each model's wounds, where the line's differ from the rest of the unit's and the datasheet gives one number. */
+  /** Each model's wounds, where they differ from the rest of the unit's. */
   wounds?: number
   wargear: HeldWargear[]
 }
 
-/** `either` marks, on a half of a split unit, wargear the list doesn't say which of the unit's models carry, so either half may hold it. */
+/** `either` marks, on half of a split unit, wargear the list doesn't tie to a model, so either half may hold it. */
 export type HeldWargear = { name: string; count: number; either?: true }
 
-/** A unit's standing in the battle. Attached rosters begin on the battlefield. */
 export type UnitState = SubmittedUnit & {
   destroyed: boolean
   /**
-   * The seqs of the commands that destroyed this unit or brought it back, oldest first, so a reader can order something
-   * kept outside the log, as an in-battle pick, among its losses. Casualties are never undone, only corrected by another
-   * command, so these are the order the table recorded them in.
+   * The seqs of the commands that destroyed or restored this unit, oldest first, which date records kept outside the log, as an in-battle
+   * pick, among its losses.
    */
   destroyedSeqs?: number[]
   deployed: boolean
   formation: UnitFormation
-  /** The key of this unit's transport when embarked. */
   embarkedIn?: string
-  /** Why setup could not start this unit where its list said, until the table moves it. */
+  /** Why setup could not start this unit where its list said. */
   startingEmbarkRefused?: string
-  /** Whether the unit was on the battlefield when the first-turn roll was recorded. */
   deployedAtRollOff?: boolean
-  /** The unit entered reserves after deployment, when the mission rules exempt it from the starting cap. */
+  /** It entered reserves after deployment, which exempts it from the starting cap. */
   postDeploymentReserve?: boolean
-  /** The rules the player picked this unit for as the battle began, and whether the pick added the ability it gives. */
+  /** The rules the player picked this unit for, and whether the pick added the ability it gives. */
   picked?: { rule: string; ability: GrantPick['ability']; added: boolean }[]
-  /**
-   * Models still standing in the unit. A unit is destroyed when this reaches zero,
-   * so losing the last model and losing the unit are the same event rather than two
-   * things that can disagree.
-   */
+  /** A unit is destroyed when this reaches zero, so the two can never disagree. */
   alive: number
-  /**
-   * Wounds already suffered by the model currently taking them, below `wounds`.
-   *
-   * Damage lands on one model at a time, so this is the front model's alone and the
-   * ones behind it are whole. Always zero for a unit whose wounds the log does not
-   * know: there is nothing for a wound to be counted against.
-   */
+  /** Wounds on the one model currently taking them; always zero for a unit whose wounds the log doesn't know. */
   damage: number
   /** Each of `modelLines`' standing, in its order; `alive` and `damage` are their sums. */
   lines?: { alive: number; damage: number }[]
   /**
-   * Set on both halves of a split unit: the key of the unit they were fielded as, which the first half keeps, and the
-   * abilities this half lost to the other. A half keeps every model line in the original's order, with none of the models
-   * the other half took, so a line's index means the same on both.
+   * Set on both halves of a split unit: the fielded unit's key, which the first half keeps, and the abilities this half lost to the
+   * other.
    */
   splitFrom?: { key: string; without?: string[] }
 }
 
-/**
- * A stratagem from the verified rules sources, with the cost, timing and usage limit
- * needed to validate its use during a battle.
- */
 export type Stratagem = {
   key: string
   name: string
@@ -510,77 +428,41 @@ export type Stratagem = {
   limit: StratagemLimit
   phases?: Phase[]
   turn?: TurnScope
-  /** Each phase with its own turn, where the stratagem's phases fall in different turns; it then decides alone. */
+  /** Set where its phases fall in different turns; it then decides the timing alone. */
   windows?: StratagemWindow[]
   /**
-   * The detachment that prints it, where one does. Recorded because a side of allies
-   * pools two detachments and their rules do not pool with them — each ally's
-   * detachment affects their own army and the enemy, never their ally's — so the
-   * pool has to be able to say which of them a card came from. Absent on a core
-   * stratagem, and on every pool written before this was recorded.
+   * The detachment that prints it, since an ally's detachment never affects the other ally's army; absent on core stratagems and in older
+   * pools.
    */
   detachment?: string
 }
 
-/** How often a stratagem may be used. Every limit except `battle` resets at its named boundary. */
 export const STRATAGEM_LIMITS = ['phase', 'turn', 'battle-round', 'battle', 'unlimited'] as const
 export type StratagemLimit = (typeof STRATAGEM_LIMITS)[number]
 
-/**
- * The last section of setup, which is what a `set-setup-step` or `set-setup-checked` may name.
- *
- * The sections themselves are the interface's, not the domain's — this only bounds
- * the number so a command cannot point at nothing.
- */
+/** Bounds the number only; the sections themselves belong to the interface. */
 export const SETUP_STEP_MAX = 9
 
-/**
- * How many stratagems one side may hold.
- *
- * A side's pool is every detachment its armies field plus the core cards, so a 2v1
- * pools two armies rather than one and the ceiling has to hold both.
- */
+/** One side's pool holds the core cards and every detachment of both armies in a 2v1. */
 export const STRATAGEMS_MAX = 48
 export const STRATAGEM_CP_MAX = 6
 
-/** A secondary mission, named by the player because the deck is not in the data either. */
 export type Secondary = { key: string; name: string; awards?: MissionAward[]; selection?: MissionSelectionKind }
 
-/** A card as a `set-prep` command carries it, without whatever else its reference holds. */
+/** A card as `set-prep` carries it, without whatever else its reference holds. */
 export const asSecondary = ({ key, name, awards }: Pick<Secondary, 'key' | 'name' | 'awards'>): Secondary => ({ key, name, awards })
 export type SecondaryStatus = 'active' | 'achieved' | 'discarded' | 'returned'
 
-/**
- * How many secondaries a side playing fixed takes.
- *
- * The mission pack says two, in the prose of its own setup sequence: "If using Fixed
- * Missions, they also note down which two Fixed Missions they will use." At most,
- * not exactly, because a player picking them sends each choice as it is made.
- *
- * This is the rule, so `validate` is where it is held. It is deliberately not the
- * schema's bound: a log written when this app allowed six still has six in it, and
- * a rule that tightened would make those battles unreadable rather than illegal.
- */
+/** The mission pack's rule, enforced as a maximum in `validate`, since a player picking them sends each choice as it is made. */
 export const FIXED_SECONDARIES = 2
 
-/**
- * How many a stored `set-prep` may carry, which is not the same question.
- *
- * The command schema is the storage contract as well as the wire one, so it has to
- * keep reading whatever was written. Loosening the rule is a rule change; loosening
- * this is not, and tightening it is a migration.
- */
+/** The storage bound rather than the rule: older logs hold six, so lowering it would make them unreadable. */
 export const SECONDARIES_MAX = 6
 export const SECONDARY_DECK_MAX = 60
 const SECONDARY_HISTORY_MAX = 30
-/** One primary score plus every secondary the bounded battle history can hold. */
 export const SCORE_SETTLEMENT_MAX = SECONDARY_HISTORY_MAX + 1
 
-/**
- * Fixed secondaries are chosen once and scored all game; tactical ones are drawn as
- * play goes on. A card's payouts differ between the two, so the battle records which
- * is being played.
- */
+/** A card's payouts differ between the two. */
 export type SecondaryMode = 'fixed' | 'tactical'
 
 export const SECONDARY_MODES: SecondaryMode[] = ['tactical', 'fixed']
@@ -592,7 +474,7 @@ type BattlePrep = {
   secondaryMode: SecondaryMode
 }
 
-/** The other side's cards in the `set-prep` that deals a battle's missions, and a seat on that side. */
+/** The other side's cards, and a seat on that side. */
 type DealtPrep = BattlePrep & { playerId: PlayerId }
 
 export type BattleEndReason = 'completed' | 'finished-early' | 'conceded' | 'reported'
@@ -601,36 +483,30 @@ export type BattleSettings = {
   limit: number | null
   sizeFromRosters?: boolean
   /**
-   * Each side plays to its lists added together and the bigger side sets the size, so a side may play under it. Without
-   * it, as in older logs, a duel's lists match the size and a team battle takes its biggest list's.
+   * Each side's lists add up and the bigger side sets the size; without it, as in older logs, a duel's lists match the size and a team
+   * battle takes its biggest list's.
    */
   sizeFromSides?: boolean
   missionPackId: string | null
   terrainLayoutId: string | null
   twistId: string | null
-  /**
-   * The battle plays the primaries its twist gives the players. Absent in a battle set up before Praetorium applied them,
-   * whose players recorded their own primaries, so its log folds as it was played.
-   */
+  /** The battle plays the primaries its twist gives; absent from older battles, whose players recorded their own. */
   twistPrimaries?: true
   /** The primary both sides play under a twist that gives them one shared primary, which they agreed on or rolled for. */
   twistPrimaryId?: string
   teamBattle: boolean
   playerCount: 2 | 3 | 4
-  /** How many players each side seats, set while the table is still filling; absent where the seats were filled at creation. */
+  /** How many players each side seats while the table fills; absent where the seats were filled at creation. */
   places?: [number, number]
-  /** What each army on a side may spend in a team battle, by side; absent splits the battle size evenly. */
+  /** What each army on a side may spend in a team battle; absent splits the battle size evenly. */
   armyPoints?: number[]
-  /** Doubles allies spend their side's points between them, in any split, rather than each army its own share; a 2v1 pair always does. */
+  /** Doubles allies spend their side's points in any split, as a 2v1 pair always does. */
   sharedArmyPoints?: boolean
   /** The table keeps its own score: no mission pack, cards, caps, automatic CP or battle ready bonus. */
   manual?: boolean
-  /**
-   * The battle began before both sides' armies and missions were in (`begin-battle` with `missions: 'later'`), so the table
-   * scores it by hand (`manual`) until a player deals them: the `set-prep` with `deals` takes both away (`dealMissions`).
-   */
+  /** Begun with `missions: 'later'`, so it is scored by hand (`manual`) until a `set-prep` with `deals` clears both (`dealMissions`). */
   missionsLater?: true
-  /** The time each side has for the whole battle on its chess clock; absent means no limit. */
+  /** The time each side has for the whole battle; absent means no limit. */
   clockLimitMinutes?: number
 }
 
@@ -644,24 +520,14 @@ const DEFAULT_SETTINGS: BattleSettings = {
 }
 
 /**
- * The conventional matched-play ceilings, shown as guidance and never enforced, for a battle under no mission pack or a
- * pack that states no cap; a pack's own caps take their place (`scoreGuides`).
- *
- * Refusing a score on a number this file is not certain of would stop a real game
- * at a real table, which is far worse than displaying a total that has gone past
- * what the mission allows.
+ * Matched-play ceilings shown as guidance, never enforced, where no pack states its own (`scoreGuides`), since a wrong cap would stop a
+ * real game.
  */
 export const PRIMARY_GUIDE = 50
 export const SECONDARY_GUIDE = 40
 export const PAINTED_ARMY_POINTS = 10
 
-/**
- * What the battle ready bonus pays a side, which is the same for one army or two.
- *
- * A side of allies fields one army between them, so it claims the bonus once and only
- * when all of it is painted — an ally who brought an unpainted half costs the side the
- * whole bonus, exactly as an unpainted half of one player's army would.
- */
+/** A side of allies claims the bonus once, and only when both armies are painted. */
 export function sidePaintedPoints(state: BattleState, side: number): number {
   if (state.settings.manual) return 0
   const seated = sidePlayers(state, side)
@@ -670,7 +536,6 @@ export function sidePaintedPoints(state: BattleState, side: number): number {
 
 type OnBehalfOf = { playerId?: PlayerId }
 
-/** A moment of play: the battle round, the phase, and a player whose side was taking that turn. */
 export type BattleMoment = { round: number; phase: Phase; turn: PlayerId }
 /** The earlier moment an action recorded late belongs to; absent means the moment being played. */
 type Missed = { missed?: BattleMoment }
@@ -686,9 +551,7 @@ export type Command =
       twistPrimaryId?: string | null
       teamBattle?: boolean
       playerCount?: 2 | 3 | 4
-      /** How many players each side seats, which the battle's open places are counted from. */
       places?: [number, number]
-      /** A team battle's points per army, by side; absent or null splits the battle size evenly. */
       armyPoints?: number[] | null
       sharedArmyPoints?: boolean
       sizeFromSides?: boolean
@@ -698,7 +561,7 @@ export type Command =
   | { kind: 'reset-setup' }
   /** Only older logs carry it; setup progress is otherwise derived from the log. */
   | { kind: 'set-setup-step'; step: number }
-  /** Marks a setup section whose default is already a valid answer as done, or not, for the whole table. */
+  /** Marks a setup section whose default is already a valid answer. */
   | { kind: 'set-setup-checked'; step: number; checked: boolean }
   | { kind: 'set-attacker'; attackerId: PlayerId }
   | { kind: 'set-first-turn'; firstPlayerId: PlayerId }
@@ -706,7 +569,7 @@ export type Command =
   | { kind: 'set-side-warlord'; side: number; playerId: PlayerId }
   | ({ kind: 'attach-roster'; roster: Roster; prep?: BattlePrep | null; painted?: boolean } & OnBehalfOf)
   | ({ kind: 'detach-roster' } & OnBehalfOf)
-  /** The group whose table this battle counts on, by internal id since every battle is public and a group's token is its invite. */
+  /** By internal id, since every battle is public and a group's token is its invite. */
   | { kind: 'set-battle-group'; groupId: string | null }
   /** A group organizer who keeps the whole game from their own device without a seat; only battle creation sends it. */
   | { kind: 'appoint-referee'; refereeId: PlayerId }
@@ -714,40 +577,27 @@ export type Command =
       kind: 'lock-sealed-event-rosters'
       sealedEventToken: string
       eventToken?: string
-      /** Each allied side's card, sealed with the event's rosters so it cannot be chosen after seeing the opponent's list. */
+      /** Sealed with the event's rosters, so neither can be chosen after seeing the opponent's list. */
       dispositions?: { side: number; disposition: string }[]
-      /** Each allied side's Warlord, by player, sealed with the event's rosters for the same reason. */
       warlords?: { side: number; playerId: PlayerId }[]
     }
   | ({ kind: 'set-unit'; unitKey: string; destroyed: boolean } & OnBehalfOf)
-  /** `line` names which of the unit's `modelLines` the models belong to, and is required when it has them. */
+  /** `line` names which of the unit's `modelLines`, and is required when it has them. */
   | ({ kind: 'wound-unit'; unitKey: string; delta: number; line?: number } & OnBehalfOf)
-  /** `delta` is the change in wounds left, so a unit taking damage is negative, like models. */
+  /** `delta` is the change in wounds left, so damage is negative. */
   | ({ kind: 'damage-unit'; unitKey: string; delta: number; line?: number } & OnBehalfOf)
   | ({ kind: 'deploy-unit'; unitKey: string; deployed: boolean } & OnBehalfOf)
   | ({ kind: 'set-unit-formation'; unitKey: string; formation: UnitFormation; transportKey?: string } & OnBehalfOf)
-  /**
-   * Splits a unit by the rule of a transport in its army, the first half starting in that transport, or with null puts its
-   * halves back together. Sent for a split unit, it replaces the split.
-   */
+  /** Splits a unit by the rule of a transport, the first half starting in it; null rejoins the halves. */
   | ({ kind: 'split-unit'; unitKey: string; split: UnitSplit | null } & OnBehalfOf)
-  /** Picks a unit, and every unit attached to it, for a rule's deployment ability as the battle begins, or takes the pick back. */
+  /** Picks a unit, and every unit attached to it, for a rule's deployment ability. */
   | ({ kind: 'pick-unit-grant'; unitKey: string; rule: string; picked: boolean } & OnBehalfOf)
   | ({ kind: 'set-painted'; painted: boolean } & OnBehalfOf)
   /**
-   * The option of an army-wide pick, as a Combat Doctrine, the army used this battle round, for the whole army or, with
-   * `unitKey`, for one unit, as a Captain's Strategic Acumen gives; it replaces that round's open uses, and null takes
-   * them back, a completed use staying as it is. `alongside` names the round's uses that stay beside it, for a rule allowing several at once, as Blessings of
-   * Khorne: the round's uses become those and the option. A live use the limits its army's list froze block
-   * (`choiceChangeBlocks`) is refused; one synced from an offline queue is kept and marked over the limit. One past the
-   * most uses of a rule a battle can hold (`ARMY_CHOICE_USES_MAX`) is refused either way.
-   * `rolled` says whether the option was rolled or chosen; absent, the player didn't say. With `corrects`, it instead
-   * corrects that round's use of `corrects.option`, which keeps its place and moment: the option replaces it, and null
-   * takes it back. `missed` records the option at an earlier moment of the battle instead, beside that round's others, as
-   * a use the player forgot; with `corrects`, the corrected use moves there. `corrects.completes` marks that round's use
-   * completed, as a Murderous Agenda Contract: it names the use's option as its own and sends its `rolled` unchanged, so a
-   * bundle that doesn't know it reads a correction that changes nothing. `source` names the ability or Stratagem giving a
-   * unit's pick, so a press replaces only that source's use of the round.
+   * Records the option of an army-wide pick used this round, for the army or one unit; null takes the round's open uses back. `alongside`
+   * names the uses that stay beside it; without `rolled` the player didn't say; `corrects` rewrites that round's use in place; `missed`
+   * records or moves it to an earlier moment; `corrects.completes` ends the use, naming its own option and `rolled` so an older bundle
+   * reads no change; `source` limits the press to that ability's or Stratagem's use.
    */
   | ({
       kind: 'use-army-choice'
@@ -762,13 +612,13 @@ export type Command =
     } & OnBehalfOf)
   | { kind: 'set-deployment'; patternId: string | null }
   | { kind: 'set-battlefield'; patternId: string; terrainLayoutId: string }
-  /** The organizer's battlefield for a tournament table, which its players can't change. */
+  /** The organizer's choice, which the table's players can't change. */
   | { kind: 'fix-battlefield'; patternId: string; terrainLayoutId: string }
-  /** The organizer's chess clock limit for an event's battle, which its players can't change; null hands the choice back to them. */
+  /** The organizer's choice, which the table's players can't change. */
   | { kind: 'fix-clock'; minutes: number | null }
   /**
-   * A side's cards. With `deals`, the other side's beside them, it turns a battle scored by hand until its missions are in
-   * (`missionsLater`) into one that deals them: one command, so one undo takes it all back and no side is dealt alone.
+   * With `deals`, the other side's cards, it deals the missions of a battle scored by hand (`missionsLater`) for both sides in one
+   * command that one undo takes back.
    */
   | ({
       kind: 'set-prep'
@@ -779,12 +629,9 @@ export type Command =
       secondaryMode: SecondaryMode
       deals?: DealtPrep
     } & OnBehalfOf)
-  /** `cp` overrides the printed cost, for the stratagems whose price depends on the board. */
+  /** `cp` overrides the printed cost, where the price depends on the board. */
   | ({ kind: 'use-stratagem'; key: string; cp?: number } & OnBehalfOf & Missed)
-  /**
-   * New Orders, a rule of tactical secondaries. `stratagemKey` names the New Orders card in the side's pool, which only
-   * commands from before the rule replaced the card carry.
-   */
+  /** `stratagemKey` names the New Orders card, only in commands from before the rule replaced it. */
   | ({ kind: 'use-new-orders'; stratagemKey?: string; secondaryKey: string; secondary: Secondary; cp?: number } & OnBehalfOf)
   | ({ kind: 'score-secondary'; key: string; delta: number } & OnBehalfOf)
   | ({
@@ -793,12 +640,7 @@ export type Command =
         | { category: 'primary'; delta: number; final?: { claims: number[]; delta: number } }
         | { category: 'secondary'; key: string; delta: number; status?: 'achieved' }
       )[]
-      /**
-       * The battle round these points belong to, when a turn that has already ended
-       * owed them. Absent means the round being played, which is what the settlement
-       * of the current turn always means and what every log written before this
-       * field existed meant.
-       */
+      /** The round these points belong to, when a turn that already ended owed them; absent means the round being played. */
       round?: number
     } & OnBehalfOf &
       Missed)
@@ -808,19 +650,15 @@ export type Command =
   | ({ kind: 'select-mission'; cardKey: string; occurrence: number; selection: MissionSelection } & OnBehalfOf)
   | ({ kind: 'acknowledge-draw' } & OnBehalfOf)
   | ({ kind: 'acknowledge-scoring' } & OnBehalfOf)
-  /** Only in logs from before secret missions were retired: the card folds as an ordinary draw, and its reveal as nothing. */
+  /** Only in older logs: the card folds as an ordinary draw, and its reveal as nothing. */
   | ({ kind: 'select-secret'; secondary: Secondary } & OnBehalfOf)
   | ({ kind: 'reveal-secret' } & OnBehalfOf)
   /**
-   * `missions` says whether the battle deals its missions from the start or is scored by hand until they are in
-   * (`missionsLater`); either way it may begin without a battlefield or an Attacker, who then stays unnamed. A command
-   * without it, as every one before the field existed, needs the whole table set and names an Attacker for one left out.
+   * `missions` lets the battle begin without a battlefield or an Attacker; without it, as in older logs, the whole table must be set and
+   * an Attacker left out is named.
    */
   | { kind: 'begin-battle'; firstPlayerId: PlayerId; attackerId?: PlayerId; missions?: 'dealt' | 'later' }
-  /**
-   * `ability` names what a gain came from, such as a typed CP gain claimed from its prompt (`dueAbilityCpGains`). `exempt`
-   * marks a gain of 1 to `MAX_EXEMPT_CP` the rules exempt from the 1 CP a battle round beyond Core CP.
-   */
+  /** `ability` and `claim` name the rule a gain came from; `exempt` marks a gain outside the 1 CP a battle round beyond Core CP. */
   | ({ kind: 'adjust-cp'; delta: number; ability?: string; claim?: string; exempt?: true } & OnBehalfOf & Missed)
   | ({ kind: 'resolve-tactical-hand'; keys?: string[]; gainCp?: boolean } & OnBehalfOf)
   | ({ kind: 'score'; category: 'primary' | 'secondary'; delta: number } & OnBehalfOf)
@@ -831,19 +669,19 @@ export type Command =
   | ({ kind: 'advance' } & OnBehalfOf)
   | { kind: 'pause-clock' }
   | { kind: 'resume-clock' }
-  /** Hands the clock to a side, such as for a reaction in the other side's turn, until the phase ends. */
+  /** For a reaction in the other side's turn, until the phase ends. */
   | { kind: 'switch-clock'; side: number }
   | { kind: 'end-battle'; reason?: BattleEndReason; concededBy?: PlayerId }
   | { kind: 'reopen-battle' }
-  /** A tournament table's final score, for a game that wasn't tracked here. `vp` is each seat's total. */
+  /** For a tournament game not tracked here; `vp` is each seat's total. */
   | { kind: 'report-result'; vp: Record<PlayerId, number> }
   | { kind: 'add-note'; text: string }
   | { kind: 'undo'; target: number }
 
-/** The longest battle note, which joins the report every reader of the battle sees. */
+/** It joins the report every reader of the battle sees. */
 export const NOTE_MAX_LENGTH = 500
 
-/** Mission, card and stratagem automation that a manually tracked battle does not play. */
+/** What a manually tracked battle does not play. */
 const GUIDED_COMMANDS: ReadonlySet<Command['kind']> = new Set([
   'select-mission',
   'set-attacker',
@@ -868,7 +706,7 @@ const GUIDED_COMMANDS: ReadonlySet<Command['kind']> = new Set([
   'cancel-advance',
 ])
 
-/** The setup answers a battle scored by hand until its missions are in still takes while it is played. */
+/** What a battle scored by hand until its missions are in still takes during play. */
 const OPEN_SETUP_COMMANDS: ReadonlySet<Command['kind']> = new Set([
   'set-attacker',
   'set-side-disposition',
@@ -878,10 +716,8 @@ const OPEN_SETUP_COMMANDS: ReadonlySet<Command['kind']> = new Set([
 ])
 
 /**
- * Why a command was refused, as a stable name that carries no unit, card, number, or player text.
- *
- * Telemetry and agents may read it where the message may not travel. `unclassified`
- * is a product database refusal this release's rules do not reproduce.
+ * Stable names that carry no player text, for telemetry and agents; `unclassified` is a product database refusal these rules don't
+ * reproduce.
  */
 export type RefusalCode =
   | 'ability-not-due'
@@ -1025,7 +861,7 @@ export type RefusalCode =
 
 export type Refusal = { code: RefusalCode; message: string }
 
-/** `stale` carries the sequence the caller should have had; `refused` carries the domain reason as a code and a message. */
+/** `stale` carries the sequence the caller should have had. */
 export type SubmitResult =
   | { outcome: 'appended'; seq: number }
   | { outcome: 'stale'; seq: number }
@@ -1041,11 +877,11 @@ export type PlayerState = {
   cpGained: number
   cpSpent: number
   cpByRound: number[]
-  /** Additional rules-limited gains, excluding the command-phase grant and corrections. */
+  /** Rules-limited gains, excluding Core CP and corrections. */
   bonusCpByRound: number[]
   /**
-   * The fewest CP held during each moment played and the CP it closed with, keyed by
-   * `momentOrder`, so a missed spend placed at the end of its moment cannot overdraw any moment since.
+   * The fewest CP held during each moment and the CP it closed with, keyed by `momentOrder`, so a missed spend can't overdraw any moment
+   * since.
    */
   cpByMoment: Record<number, { fewest: number; last: number }>
   primary: number
@@ -1055,53 +891,38 @@ export type PlayerState = {
   /** Empty for a pasted list: nothing there names the units. */
   units: UnitState[]
   stratagems: Stratagem[]
-  /** Every use, with when it happened, so a limit can be judged against the log. */
   uses: StratagemUse[]
   secondaries: Secondary[]
-  /**
-   * The cards this side's current turn has dealt, in the order they came off the deck.
-   *
-   * The keys and not a tally, because a card may only be put back the moment it is
-   * drawn: a hand carries unscored cards from turn to turn, and a count cannot tell
-   * the two apart. It is also what says which draw a card put back was using, so
-   * putting one back frees the slot it took rather than any slot at all.
-   */
+  /** In the order dealt, as keys rather than a count, since only a card drawn this turn may be put back, freeing its slot. */
   secondariesDrawnThisTurn: string[]
   additionalSecondaryDrawsThisTurn: number
   secondariesToReview: string[]
   secondaryDrawSeq: Record<string, number>
-  /** The moment each drawn card arrived, so a missed score cannot predate the card. */
+  /** The seq each card was drawn at, so a missed score cannot predate it. */
   secondaryDrawnAt: Record<string, number>
   missionSelections: SavedMissionSelection[]
-  /** This side's primary mission for its ordered disposition matchup. */
   primaryCard: Secondary | null
   secondaryMode: SecondaryMode
   secondaryDeck: Secondary[] | null
-  /** What each named secondary has scored, keyed the same way. */
   scored: Record<string, number>
-  /** Per-round ledgers are folded from score commands, never stored separately. */
   primaryByRound: number[]
   finalPrimary: number
   secondaryByRound: number[]
   scoredByRound: Record<string, number[]>
   secondaryStatus: Record<string, SecondaryStatus>
   painted: boolean
-  /** Each round's use of the army's army-wide picks, in the order they were recorded (`use-army-choice`). */
   choiceUses: ArmyChoiceUse[]
-  /** What the side scored by hand before its battle dealt missions, corrections aside; absent where nothing changed over. */
+  /** What the side scored by hand before its battle dealt missions, corrections aside. */
   handScored?: { primary: number; secondary: number }
   corrections: { cp: number; primary: number; secondary: number }
   correctionByRound: { primary: number[]; secondary: number[] }
 }
 
 /**
- * One battle round's use of an army-wide pick's option, for the whole army or, with `unitKey`, for one unit: the phase
- * and turn it was recorded in, whether it was `rolled` (true) or chosen (false), absent when the player didn't say, and
- * the round it was `completed` in, from which it is out of its round. One an older server folded has no phase or turn.
- * `overLimit` marks one past the army's frozen limits as the folded log leaves its uses (`overLimitUses`), as one synced
- * from an offline queue is kept as recorded, and why. `carried` marks an option a press kept active from an earlier round
- * beside a pick another rule adds (`carriedOver`): it is in the round's uses, but no new pick. `source` names the ability
- * or Stratagem giving a unit's pick, where the press named one, so each source keeps its own pick of the round.
+ * One round's use of an army-wide pick's option. `phase` and `turn` are absent from uses an older server folded and `rolled` where the
+ * player didn't say; from `completed` on it is out of its round; `overLimit` says why it is past the frozen limits (`overLimitUses`);
+ * `carried` marks one kept from an earlier round (`carriedOver`), so no new pick; `source` is the ability or Stratagem giving a unit's
+ * pick.
  */
 export type ArmyChoiceUse = {
   rule: string
@@ -1117,7 +938,7 @@ export type ArmyChoiceUse = {
   carried?: true
 }
 
-/** `name` and `cp` are what the use said at the time, so a later pool or price change cannot rewrite it. */
+/** `name` and `cp` as they were at the time, so a later pool or price change cannot rewrite them. */
 type StratagemUse = { key: string; name: string; cp: number; round: number; phase: Phase; turn: PlayerId | null }
 
 export const BATTLE_STATUSES = ['setup', 'playing', 'finished'] as const
@@ -1125,37 +946,24 @@ export type BattleStatus = (typeof BATTLE_STATUSES)[number]
 
 export type BattleState = {
   status: BattleStatus
-  /** The shared setup section shown on every seated device. */
   setupStep: number
-  /** The setup sections the table has marked done, in ascending order. */
   setupChecked: number[]
-  /** 0 during setup, then 1 through `BATTLE_ROUNDS`. */
+  /** 0 during setup. */
   round: number
   phase: Phase
   activePlayerId: PlayerId | null
   turnSeq: number
-  /** The command that brought the battle to its current round, turn, phase and owed settlement, so a phase undone and played again is a new moment. */
+  /** The seq that brought the battle to its current moment, so a phase undone and played again is a new moment. */
   momentSeq: number
   firstPlayerId: PlayerId | null
   attackerId: PlayerId | null
-  /**
-   * The Force Disposition each side plays, where its armies offered more than one.
-   *
-   * A side of allies fields one army between them and plays one card, chosen from
-   * those either list's detachments offered. A lone army plays its list's own card,
-   * which is why this is empty for every duel.
-   */
+  /** Only for a side whose armies offered more than one: allies play one card between them. */
   sideDispositions: Record<number, string>
-  /** Set when a sealed event lock sealed every side's card, which setup can then no longer change. */
+  /** Set when a sealed event's lock sealed every side's card, which setup can then no longer change. */
   dispositionsSealed: boolean
-  /**
-   * The army whose Warlord leads each side of allies, by player.
-   *
-   * Every list names its own Warlord so it can be played alone or alongside another,
-   * and allies who combine theirs field one Warlord between them.
-   */
+  /** The army whose Warlord leads each side of allies, by player. */
   sideWarlords: Record<number, PlayerId>
-  /** Set when a sealed event lock sealed every side's Warlord, which setup can then no longer change. */
+  /** Set when a sealed event's lock sealed every side's Warlord, which setup can then no longer change. */
   warlordsSealed: boolean
   resumePlayerId: PlayerId | null
   pendingSettlement: { playerId: PlayerId; round: number } | null
@@ -1163,58 +971,41 @@ export type BattleState = {
   advanceRequested: boolean
   scoringAcknowledged: boolean
   drawAcknowledged: boolean
-  /** The battlefield both players are using. Shared, so either may set it. */
+  /** Shared, so either player may set it. */
   deploymentId: string | null
   sealedEventToken: string | null
-  /** An organizer chose this battlefield, so the players can't change it. */
   battlefieldFixed: boolean
-  /** An organizer set the chess clock limit, so the players can't change it. */
   clockFixed: boolean
-  /** What a reported score replaced, so reopening it puts the table back where it was. */
+  /** What a reported score replaced, which reopening restores. */
   beforeReport: ReportedFrom | null
   eventToken: string | null
   groupId: string | null
-  /** The account refereeing the battle without a seat, which acts from its opener's seat (`refereeSeat`). */
+  /** Acts from the opener's seat (`refereeSeat`). */
   refereeId: PlayerId | null
   settings: BattleSettings
   result: { reason: BattleEndReason; concededBy: PlayerId | null } | null
   players: PlayerState[]
-  /** Shared by the table, so a break counts against nobody's turn. */
   clockPaused: boolean
   /** The side a switch handed the clock to in this phase; null gives it to the side taking the turn. */
   clockSide: number | null
-  /**
-   * The newest command still standing. Undo reaches only this one, which keeps
-   * the log linear: there is never a hole in the middle to reason about.
-   */
+  /** The newest standing command, the only one undo reaches, so the log never gets a hole in the middle. */
   undoable: { seq: number; by: PlayerId; kind: Command['kind'] } | null
-  /** The highest seq in the log, undone commands included. The concurrency token. */
+  /** The highest seq in the log, undone commands included: the concurrency token. */
   seq: number
-  /**
-   * The typed CP gains whose moment this battle round reached while their holder qualified (`reachMoment`), for the prompt
-   * that offers them (`dueAbilityCpGains`); a new round clears them.
-   */
+  /** The typed CP gains reached this battle round while their holder qualified (`reachMoment`). */
   cpGainsReached: ReachedCpGain[]
-  /** Begun with `missions`, so it may have started without a battlefield or an Attacker, each still recorded once in play. */
+  /** Begun with `missions`, so a missing battlefield or Attacker may still be recorded once in play. */
   begunOpen?: true
-  /** The moment a battle scored by hand began dealing missions (`dealMissions`); absent where it never changed over. */
+  /** Absent where the battle never changed over from hand scoring. */
   dealtFrom?: BattleMoment
 }
 
-/** A typed CP gain whose moment came this battle round while its holder qualified: the side, the holder, and the gain. */
 export type ReachedCpGain = { side: number; playerId: PlayerId; unitKey: string; ability: string; condition?: CpGainCondition }
 
-/**
- * The picks a fielded list plays with, as the fold and the freeze both read them: one fielded before choices started on
- * their printed default keeps the cheapest of each it never made.
- */
+/** A list fielded before choices started on their printed default keeps the cheapest of each it never made. */
 export const fieldedPicks = (built: Pick<BuiltRoster, 'picks' | 'printedDefaults'>) =>
   built.picks && !built.printedDefaults ? flooredPicks(built.picks) : built.picks
 
-/**
- * Folds the log into current state. Undo is itself a command, so history is only
- * ever appended to; a command it names is skipped by the fold rather than removed.
- */
 export function reduceBattle(
   playerIds: readonly PlayerId[],
   log: readonly LoggedCommand[],
@@ -1229,21 +1020,16 @@ export function reduceBattle(
   return state
 }
 
-/** One command as it actually happened, and what the fold knew either side of it. */
 export type BattleStep = {
   entry: LoggedCommand
   before: { round: number; phase: Phase; active: PlayerId | null; byHand: boolean }
-  /** The army the command changed, which is not always the one that sent it. */
+  /** Not always the army that sent the command. */
   army: PlayerState | undefined
 }
 
 /**
- * Replays the log into `state`, one standing command at a time.
- *
- * Undo is itself a command, so a command it names is skipped rather than removed —
- * which is why replaying is the only way to know what actually happened. The state
- * yielded through is the live fold, so a caller reads it during its own step and
- * never keeps it.
+ * Replays the log into `state`, skipping commands an undo names; each step yields the live fold, so read it during its own step and never
+ * keep it.
  */
 export function* replay(state: BattleState, log: readonly LoggedCommand[]): Generator<BattleStep> {
   const undone = new Set<number>()
@@ -1258,7 +1044,6 @@ export function* replay(state: BattleState, log: readonly LoggedCommand[]): Gene
   }
 }
 
-/** Folds one standing command into `state`, the live fold, as `replay` does each of a log's. */
 export function stepOnto(state: BattleState, entry: LoggedCommand): BattleStep {
   const before = { round: state.round, phase: state.phase, active: state.activePlayerId, byHand: missionsOpen(state) }
   applyEntry(state, entry)
@@ -1271,11 +1056,7 @@ export function stepOnto(state: BattleState, entry: LoggedCommand): BattleStep {
   }
 }
 
-/**
- * The battle as a live fold stands now, finished as `reduceBattle` finishes one, for a reader that then folds on. It shares
- * everything below the seats' own fields with the fold, so it is read before the next command, and only those fields of it
- * may be replaced.
- */
+/** Shares everything below the seats' own fields with the live fold, so read it before the next command and replace only those fields. */
 export function standingBattle(live: BattleState): BattleState {
   const state = { ...live, players: live.players.map((player) => ({ ...player })) }
   markOverLimit(state)
@@ -1285,10 +1066,9 @@ export function standingBattle(live: BattleState): BattleState {
 const turnMoment = (state: BattleState) =>
   JSON.stringify([state.round, state.activePlayerId, state.phase, state.pendingSettlement?.round, state.pendingSettlement?.playerId])
 
-/** Commands that change what is left of a unit, which the table corrects by pressing the opposite control. */
+/** Corrected through their own counters, so tapping one never takes Undo away from the last action. */
 const CASUALTY_COMMANDS: readonly Command['kind'][] = ['set-unit', 'wound-unit', 'damage-unit']
 
-/** Applies one command that is standing when it is folded, and records whether undo may name it. */
 export function applyEntry(state: BattleState, entry: LoggedCommand) {
   const moment = turnMoment(state)
   apply(state, entry.by, entry.command, entry.seq, entry.at)
@@ -1320,7 +1100,6 @@ export function applyEntry(state: BattleState, entry: LoggedCommand) {
       'pause-clock',
       'resume-clock',
       'switch-clock',
-      // Casualties are corrected through their own counters, so tapping one never takes Undo away from the last action.
       ...CASUALTY_COMMANDS,
     ].includes(entry.command.kind)
   ) {
@@ -1328,7 +1107,6 @@ export function applyEntry(state: BattleState, entry: LoggedCommand) {
   }
 }
 
-/** A seat before anything has happened to it. */
 function freshPlayer(id: PlayerId, side: number, automated: boolean): PlayerState {
   return {
     id,
@@ -1370,7 +1148,6 @@ function freshPlayer(id: PlayerId, side: number, automated: boolean): PlayerStat
   }
 }
 
-/** A battle before anything has happened in it, which is what a replay folds into. */
 export function emptyBattle(
   playerIds: readonly PlayerId[],
   playerSides?: readonly number[],
@@ -1417,20 +1194,14 @@ export function emptyBattle(
 }
 
 /**
- * Why `by` may not run `command` against `state`, as the message a player reads, or null when they may. `queued` for a
- * command synced from an offline queue, which a pick's limits never refuse (`pickLimitRefusal`).
+ * Why `by` may not run `command`, or null; `queued` is a command from an offline queue, which a pick's limits never refuse
+ * (`pickLimitRefusal`).
  */
 export function validate(state: BattleState, by: PlayerId, command: Command, organizer = false, queued = false): string | null {
   return commandRefusal(state, by, command, organizer, queued)?.message ?? null
 }
 
-/**
- * The prompts a table works through before play moves on, which another tracker recorded
- * the game without: settling and reviewing each turn, drawing a full hand, and the cap on
- * extra command points. Skipping them changes no total the fold reaches. A game copied with
- * a list its catalogue could not rebuild names that army by its faction alone, and was
- * already played that way.
- */
+/** Prompts another tracker recorded the game without; skipping them changes no total the fold reaches. */
 const IMPORTED_GATES: ReadonlySet<RefusalCode> = new Set([
   'settlement-owed',
   'cards-owed',
@@ -1443,8 +1214,8 @@ const IMPORTED_GATES: ReadonlySet<RefusalCode> = new Set([
 ])
 
 /**
- * `validate` for a battle copied from another tracker. It may also have ended a game early
- * without a concession, the way older logs here still do, and report a score outside a tournament.
+ * `validate` for a battle copied from another tracker, which may also have ended early without a concession or report a score outside a
+ * tournament.
  */
 export function importedCommandRefusal(state: BattleState, by: PlayerId, command: Command): string | null {
   if (command.kind === 'end-battle' && command.reason === 'finished-early' && state.status === 'playing') return null
@@ -1452,7 +1223,6 @@ export function importedCommandRefusal(state: BattleState, by: PlayerId, command
   return refusal && !IMPORTED_GATES.has(refusal.code) ? refusal.message : null
 }
 
-/** Why `by` may not report `vp` as the result, wherever the battle is played. */
 function reportRefusal(state: BattleState, by: PlayerId, vp: Record<PlayerId, number>, organizer: boolean): Refusal | null {
   if (state.status === 'finished') return refuse('battle-over', 'the battle is over')
   if (!organizer && !state.players.some((candidate) => candidate.id === by)) return refuse('not-seated', 'you are not in this battle')
@@ -1463,14 +1233,8 @@ function reportRefusal(state: BattleState, by: PlayerId, vp: Record<PlayerId, nu
 }
 
 /**
- * Why `by` may not run `command` against `state`, or null when they may.
- *
- * Every rule about turn order, ownership and legality lives here. The server
- * calls it before appending; the UI calls it to decide what to render enabled.
- *
- * `organizer` says that `by` runs the event or league fixture this battle plays, which
- * only the caller can know. Without a seat, an organizer may only report its score
- * or reopen the finished battle, so that its players can correct the result.
+ * The one place for turn order, ownership and legality. `organizer`, which only the caller can know, says `by` runs the event or fixture,
+ * and without a seat allows only reporting its score or reopening it.
  */
 export function commandRefusal(state: BattleState, by: PlayerId, command: Command, organizer = false, queued = false): Refusal | null {
   if (command.kind === 'report-result') {
@@ -1613,8 +1377,7 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
         const detachmentError = detachmentPointsError(built.detachments ?? [], built.detachmentPointBudget, built.waivedRules)
         if (detachmentError) return refuse('invalid-detachments', 'invalid detachment combination')
       }
-      // Checked again here, where the append checks the live seats, so a place handed back to the link in another tab
-      // meanwhile never takes the faction-only army fielded for it.
+      // Checked again against the live seats, since the place may have gone back to the link in another tab.
       if (isFactionOnlyArmy({ roster: command.roster, units: command.roster.built?.units ?? [] }) && !allowsFactionOnly(state))
         return refuse(
           'faction-only-army',
@@ -1628,9 +1391,7 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
     }
     case 'detach-roster': {
       if (state.sealedEventToken) return refuse('sealed-event-sealed', 'these rosters are sealed')
-      // Correcting a list mid-battle stays allowed, because a corrected list is still
-      // an army. Taking one away is not: the units on the table would have nothing
-      // behind them, so a seat is only emptied while the table is being set.
+      // A corrected list is still an army, but taking one away mid-battle would leave its units with nothing behind them.
       if (state.status !== 'setup') return refuse('battle-started', 'the battle has started')
       if (!player.roster) return refuse('no-roster', 'that seat has no army')
       return null
@@ -1691,20 +1452,16 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
     case 'adjust-cp': {
       if (state.status !== 'playing') return refuse('battle-not-running', 'the battle is not running')
       if (!Number.isInteger(command.delta) || command.delta === 0) return refuse('invalid-amount', 'command points move in whole steps')
-      // Ability, exempt and late gains all measure against the guided battle round's allowance, which a manually tracked
-      // battle doesn't keep.
+      // Ability, exempt and late gains all measure against the round's allowance, which a manually tracked battle doesn't keep.
       const named = command.ability ?? command.claim
       if ((named !== undefined || command.exempt || command.missed) && state.settings.manual)
         return refuse('manual-tracking', 'a manually tracked battle records command points as they change')
-      // A gain the rules exempt from the 1 CP a battle round beyond Core CP, as some abilities and missions grant, leaves that
-      // allowance (`bonusCpRefusal`) for the round's other gains.
       if (command.exempt) {
         if (named !== undefined) return refuse('invalid-amount', 'an ability’s command point counts towards the battle round’s limit')
         if (command.delta < 1 || command.delta > MAX_EXEMPT_CP)
           return refuse('invalid-amount', `exempt command point gains are 1 to ${MAX_EXEMPT_CP} CP`)
       }
-      // A claim naming an ability is the 1 CP its prompt offers, in its own battle round, while that ability is still due; one
-      // naming a rule a roll, an event or a choice decides (`claim`) is the same 1 CP while the side's lists hold the rule.
+      // An `ability` must still be due; a `claim` holds while the side's lists hold the rule.
       if (named !== undefined) {
         if (command.ability !== undefined && command.claim !== undefined)
           return refuse('invalid-amount', 'a command point is claimed from one ability')
@@ -1745,10 +1502,8 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
       if (state.status !== 'playing') return refuse('battle-not-running', 'the battle is not running')
       if (!Number.isInteger(command.delta) || command.delta === 0) return refuse('invalid-amount', 'victory points move in whole steps')
       if (player[command.category] + command.delta < 0) return refuse('below-zero', 'that would go below zero')
-      // Once secondaries are named, they are scored by name: two ways of adding to
-      // the same total is how a breakdown stops adding up.
-      // Fixed cards already chosen in a battle still scored by hand score nothing until its missions are in. One dealt its
-      // missions mid-game may hold a deck and no card yet, and its next card's score would drop points no card holds.
+      // Once secondaries are named, points must go to a card, or the breakdown stops adding up; a battle dealt its missions mid-game may
+      // hold a deck and no card yet.
       const named = player.secondaries.length > 0 || (state.dealtFrom !== undefined && Boolean(player.secondaryDeck?.length))
       if (command.category === 'secondary' && named && !state.settings.missionsLater)
         return refuse('score-by-name', 'score the secondary by name')
@@ -1812,8 +1567,7 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
     }
     case 'end-battle': {
       if (state.status !== 'playing') return refuse('battle-not-running', 'the battle is not running')
-      // A practice battle has no opponent whose result counts, so its player may stop it where it stands; any other
-      // battle ends after its last turn or by concession, though older logs still replay the ones called early.
+      // A practice battle has no opponent whose result counts, so its player may stop it at any point.
       if (command.reason === 'finished-early' && !command.concededBy && state.players.some(isPracticeSeat)) return null
       if (command.reason !== 'conceded') return refuse('concession-required', 'a battle ends after its last turn or by concession')
       if (!command.concededBy) return refuse('concession-required', 'choose who conceded')
@@ -1896,7 +1650,6 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
           : refuse('use-unchanged', 'nothing was used this round to take back')
       return choiceUsesFullRefusal(state, player, command) ?? pickLimitRefusal(state, player, command, queued)
     }
-    // The bonus is for a painted army, settled before the battle and paid as it begins.
     case 'set-painted':
       return setupOpen(state) ? null : refuse('battle-started', 'the battle ready bonus is set before the battle begins')
     case 'wound-unit':
@@ -1905,8 +1658,7 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
       return casualtyRefusal(player.units, command)
     case 'set-deployment':
     case 'set-battlefield': {
-      // The battlefield is shared, so either player may set it, before the first turn or while a battle under way is still
-      // scored by hand. After that only one never recorded may be, as moving the deployment zones mid-battle is not a thing.
+      // After the battle begins deployment zones can't move, so only a battlefield never recorded may still be set.
       const unrecorded =
         state.deploymentId === null ||
         (command.kind === 'set-battlefield' && state.settings.terrainLayoutId === null && command.patternId === state.deploymentId)
@@ -1920,8 +1672,7 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
       if (command.deals) return dealsRefusal(state, player, command, command.deals)
       if (state.status === 'playing' && !missionsOpen(state) && !canRepairPlayingPrep(player, command))
         return refuse('cards-settled', 'cards are settled before the battle begins')
-      // Scored by hand, a side records only how it plays its secondaries: its primary comes with the cards that deal the
-      // missions, so no write a device makes by itself can deal them.
+      // Its primary comes with the cards that deal the missions, so no automatic write can deal them.
       if (missionsOpen(state) && command.primary)
         return refuse('cards-settled', 'a battle scored by hand takes its primaries as its missions are dealt')
       return prepRefusal(state, command)
@@ -1977,8 +1728,7 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
         const refusal = missedScoreRefusal(state, by, player, command, command.missed)
         if (refusal) return refusal
       } else if (command.round !== undefined && command.round !== state.round) {
-        // Naming a round is only ever answering the turn that is waiting to be settled.
-        // Anything else is a second way to say which round a score belongs to.
+        // Naming a round only ever answers the turn waiting to be settled.
         const pending = state.pendingSettlement
         if (!pending || pending.playerId !== player.id || pending.round !== command.round) {
           return refuse('wrong-settlement-turn', 'that is not the turn waiting to be settled')
@@ -2097,7 +1847,7 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
       if (state.undoable.seq !== command.target) return refuse('undo-not-latest', 'only the last action can be undone')
       return null
     }
-    // A new command kind breaks this assignment rather than being quietly allowed.
+    // A new command kind fails to compile here until it is handled.
     default: {
       const unhandled: never = command
       return refuse('unknown-command', `unknown command ${JSON.stringify(unhandled)}`)
@@ -2112,14 +1862,13 @@ function missingRosterRefusal(state: BattleState): Refusal | null {
   return refuse('missing-roster', state.settings.teamBattle ? 'every army needs a list' : 'both armies need a list')
 }
 
-/** Why the armies on the table can't play a battle that deals missions, wherever its missions are dealt from. */
+/** Why the armies can't play a battle that deals missions. */
 export function armiesRefusal(state: BattleState): Refusal | null {
   const unlisted = missingRosterRefusal(state)
   if (unlisted) return unlisted
   if (state.settings.sizeFromRosters && state.settings.limit === null)
     return refuse('roster-format-mismatch', 'choose matching roster formats for each side')
-  // A side of allies plays one Force Disposition, and it decides the primary each
-  // side is set. Starting without it would hand the answer to whichever seat is first.
+  // The Force Disposition decides each side's primary, so it must be settled first.
   if (
     state.players.some((candidate) => sideDispositionChoices(state, candidate.side).length > 1 && !sideDisposition(state, candidate.side))
   )
@@ -2132,9 +1881,7 @@ export function armiesRefusal(state: BattleState): Refusal | null {
     return refuse('roster-format-mismatch', 'choose matching points budgets for each side')
   const armyProblem = teamArmyProblems(state)[0]
   if (armyProblem) return refuse(armyProblem.code, armyProblem.message)
-  // A faction-only army stays at a table that no longer takes one, once its places go back to the link or an ally
-  // joins, until a saved list replaces it. A sealed event's lists drop their saved IDs when they are sealed, so a
-  // sealed list with no units is never one.
+  // A sealed event's lists drop their saved IDs, so a sealed list with no units is never a faction-only army.
   if (!state.sealedEventToken && !allowsFactionOnly(state) && state.players.some(isFactionOnlyArmy))
     return refuse(
       'faction-only-army',
@@ -2143,7 +1890,7 @@ export function armiesRefusal(state: BattleState): Refusal | null {
   return null
 }
 
-/** The reserve cap counts what starts off the table, so a battle already under way is never held to it. */
+/** Counts what starts off the table, so a battle already under way is never held to it. */
 function startingReserveRefusal(state: BattleState): Refusal | null {
   for (const candidate of state.players) {
     const refusal = strategicReserveSideError(state, candidate)
@@ -2154,7 +1901,7 @@ function startingReserveRefusal(state: BattleState): Refusal | null {
 
 type MissionCards = Pick<PlayerState, 'primaryCard' | 'secondaryMode' | 'secondaries' | 'secondaryDeck'>
 
-/** Whether a side's cards are in: its primary and a deck to draw from or both fixed cards. A pack that deals no secondaries records no deck. */
+/** A pack that deals no secondaries records no deck. */
 export function sideMissionsIn(cards: MissionCards): boolean {
   if (!cards.primaryCard) return false
   if (cards.secondaryMode === 'tactical') return Boolean(cards.secondaryDeck?.length)
@@ -2163,17 +1910,10 @@ export function sideMissionsIn(cards: MissionCards): boolean {
 
 const captains = (state: BattleState) => [...new Set(state.players.map((player) => player.side))].map((side) => sideCaptain(state, side))
 
-/**
- * Whether a battle can deal its missions as it begins: a mission pack, every army and each side's cards.
- */
 export function missionsIn(state: BattleState): boolean {
   return state.settings.missionPackId !== null && state.players.every((player) => player.roster) && captains(state).every(sideMissionsIn)
 }
 
-/**
- * Why these cards for both sides can't turn a battle scored by hand into one that deals its missions: it isn't one, its armies
- * could not have begun the battle, or a side's cards are not all there.
- */
 function dealsRefusal(state: BattleState, player: PlayerState, command: Extract<Command, { kind: 'set-prep' }>, deals: DealtPrep) {
   if (state.status === 'setup') return refuse('battle-not-started', 'a battle not yet begun deals its missions as it begins')
   if (!missionsOpen(state)) return refuse('cards-settled', 'this battle already deals its missions')
@@ -2199,7 +1939,6 @@ function prepRefusal(state: BattleState, prep: BattlePrep): Refusal | null {
   return validatePrep(prep)
 }
 
-/** What a battle under way and still scored by hand may not change: its size, seats, points and clock. */
 function playingSettingsRefusal(state: BattleState, command: Extract<Command, { kind: 'configure-battle' }>): Refusal | null {
   const { settings } = state
   const kept = (left: unknown, right: unknown) => JSON.stringify(left ?? null) === JSON.stringify(right ?? null)
@@ -2240,7 +1979,6 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
   }
   const actor = state.players.find((candidate) => candidate.id === by)
   if (!actor) return
-  // A player removed from an open place before the start takes what was done for them with them, rather than handing it to whoever acted.
   if (
     state.settings.places &&
     'playerId' in command &&
@@ -2323,13 +2061,7 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
       state.attackerId = command.attackerId
       return
     }
-    /**
-     * The roll-off both sides watched, recorded before the battle begins.
-     *
-     * Logged rather than held on the device that saw it, because the section that
-     * asks for it and the section that starts the battle are two steps apart: a
-     * private answer would let two devices show the table different ones.
-     */
+    /** Logged rather than kept on the device that saw it, so every device shows the same roll-off. */
     case 'set-first-turn': {
       if (!state.firstPlayerId) {
         for (const candidate of state.players) {
@@ -2363,13 +2095,10 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
       const fielded = fieldedUnits(command.roster.built?.units ?? [])
       // A list corrected mid-battle has already deployed, so where it starts no longer applies.
       player.units = state.status === 'setup' ? startingEmbarks(fielded) : fielded
-      // A unit's own uses name it by its place in the list (`unitKey`), which a corrected list can give another unit; the
-      // army's own uses stay, as its rules do.
+      // A unit's own uses name it by its place in the list, which a corrected list can give another unit.
       player.choiceUses = player.choiceUses.filter((use) => use.unitKey === undefined)
       if (command.prep !== undefined && !state.settings.manual) applyPrep(player, command.prep)
-      // Most armies on a table are painted, so a list arrives claiming the bonus and
-      // the few that are not turn it off. Only when the command says so: a log from
-      // before this carries no claim, and folding one must not invent it a bonus.
+      // Absent from older logs, which must not fold into a bonus nobody claimed.
       if (command.painted !== undefined) player.painted = command.painted
       if (state.status === 'setup') {
         state.deploymentId = null
@@ -2420,7 +2149,6 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
       return
     }
     case 'set-unit-formation': {
-      // The character and the unit he joined start together, so one press moves both.
       const attached = attachedUnits(player.units, command.unitKey)
       const redeployed = redeploysToReserves(state, attached, command.formation)
       for (const unit of attached) {
@@ -2484,7 +2212,7 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
       return
     }
     case 'use-new-orders': {
-      // A command from before the rule replaced the card spends that card, exactly as it was folded then.
+      // A command from before the rule replaced the card spends that card.
       const stratagem =
         command.stratagemKey === undefined ? NEW_ORDERS : player.stratagems.find((candidate) => candidate.key === command.stratagemKey)
       if (!stratagem) return
@@ -2504,8 +2232,7 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
       return
     }
     case 'score-settlement': {
-      // A payout the previous turn owed belongs to the round that turn was in, which
-      // the second player passing the turn has already moved the battle out of.
+      // The second player passing the turn has already moved the battle out of the round this payout belongs to.
       const round = pointsRound(state, command)
       for (const score of command.scores) {
         if (score.category === 'primary') {
@@ -2523,9 +2250,7 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
       return
     }
     case 'set-secondary-status': {
-      // A card put back or discarded the moment it is drawn is replaced, not spent: it
-      // never occupied one of this turn's two draws, so the count backs off to let the
-      // replacement in.
+      // A card put back the moment it is drawn never occupied one of this turn's two draws.
       const wasActive = (player.secondaryStatus[command.key] ?? 'active') === 'active'
       player.secondaryStatus = { ...player.secondaryStatus, [command.key]: command.status }
       if (wasActive && command.status !== 'active') {
@@ -2567,12 +2292,12 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
       state.status = 'playing'
       state.round = 1
       state.firstPlayerId = command.firstPlayerId
-      // A duel of faction-only armies may start without a Defender, so it has no Attacker rather than one made up from
-      // the first turn; every other battle folds as it always has.
+      // A duel of faction-only armies may start without a Defender, so it has no Attacker; every other battle folds one from the first
+      // turn.
       state.attackerId =
         command.attackerId ?? state.attackerId ?? (command.missions || rosterlessDuel(state) ? null : command.firstPlayerId)
       if (command.missions) state.begunOpen = true
-      // A battle its table chose to track by hand for good stays so, whichever way it begins.
+      // A battle its table chose to track by hand stays so, whichever way it begins.
       if (command.missions === 'later' && !state.settings.manual) {
         state.settings = { ...state.settings, manual: true, missionsLater: true }
         // Primaries are recorded only as they are dealt, against the armies and pack the battle then has.
@@ -2629,7 +2354,7 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
       return
     }
     case 'request-advance': {
-      // Undo passes over a request, so taking back the cards that dealt the missions can leave one with nothing to review.
+      // Undo passes over a request, so taking back the dealt cards can leave one with nothing to review.
       if (state.settings.missionsLater) return
       state.advanceRequested = true
       state.scoringAcknowledged = false
@@ -2643,7 +2368,7 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
     case 'advance': {
       state.advanceRequested = false
       state.scoringAcknowledged = false
-      // Ending a phase is the turn's own action, so a reaction's clock never carries into the next phase.
+      // A reaction's clock never carries into the next phase.
       state.clockSide = null
       const next = PHASES.indexOf(state.phase) + 1
       if (next < PHASES.length) {
@@ -2715,9 +2440,7 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
 }
 
 /**
- * The army's open uses of the command's rule this battle round, for the whole army or for the command's unit. A use
- * completed by then is out of its round: a press neither replaces it nor takes it back, and its option may be used
- * again. One completed in a later round still held in this one.
+ * The army's or the unit's open uses this round; a completed use is out of its round, so a press neither replaces it nor takes it back.
  */
 function roundChoiceUses(
   state: Pick<BattleState, 'round'>,
@@ -2734,7 +2457,6 @@ function roundChoiceUses(
   )
 }
 
-/** Folds a `use-army-choice` into the army's uses (`choiceUses`), as the command's comment says. */
 function applyArmyChoice(state: BattleState, player: PlayerState, command: Extract<Command, { kind: 'use-army-choice' }>) {
   if (command.corrects?.completes) {
     const completed = correctedChoiceUse(player, command, command.corrects)
@@ -2742,13 +2464,11 @@ function applyArmyChoice(state: BattleState, player: PlayerState, command: Extra
     return
   }
   if (command.missed && command.option !== null) {
-    // A use recorded late goes before the rule's first army use at a later moment, so the army's keep the order of
-    // their moments, and otherwise last, as a changed use goes; a corrected one leaves its place for it. It is always
-    // the army's (`missedChoiceRefusal`). A unit's use never places it: a press moves the army's uses last, past
-    // a unit's that came later.
+    // A late use goes before the rule's first army use at a later moment, and otherwise last; a unit's use never places it, since a press
+    // moves the army's uses past a unit's that came later.
     const corrected = command.corrects && correctedChoiceUse(player, command, command.corrects)
     const { round, phase, turn } = command.missed
-    // The copies later rounds carried of a moved use follow it, and those it now comes after go (`correctedCarries`).
+    // The copies later rounds carried of a moved use follow it, and those it now comes after go.
     const carries = correctedCarries(player.choiceUses, corrected, command.option, round)
     const late: ArmyChoiceUse = {
       rule: command.rule,
@@ -2767,9 +2487,8 @@ function applyArmyChoice(state: BattleState, player: PlayerState, command: Extra
     return
   }
   if (command.corrects) {
-    // A correction rewrites the use where it stands, so it keeps its round, moment and place among the uses.
+    // A correction rewrites the use where it stands, keeping its round, moment and place.
     const corrected = correctedChoiceUse(player, command, command.corrects)
-    // The copies later rounds carried of it follow it, or go with it (`correctedCarries`).
     const carries = correctedCarries(player.choiceUses, corrected, command.option)
     player.choiceUses = player.choiceUses.flatMap((use) => {
       if (use !== corrected) return carriedAs(carries, use)
@@ -2784,8 +2503,7 @@ function applyArmyChoice(state: BattleState, player: PlayerState, command: Extra
     })
     return
   }
-  // The round's open uses move last, the command's own option newest, so the latest use recorded is read last. One
-  // kept beside it stays as it was recorded, in its own moment, and one kept from an earlier round is carried.
+  // The round's open uses move last, the command's own option newest, since the last one is read as the latest.
   const now = roundChoiceUses(state, player, command)
   const carried = armyCarriedOver(state, player, command)
   player.choiceUses = player.choiceUses.filter((use) => !now.includes(use))
@@ -2807,20 +2525,16 @@ function applyArmyChoice(state: BattleState, player: PlayerState, command: Extra
   }
 }
 
-/** A use as a correction leaves it: the copy it changes a carried one to, none where it drops one, else the use itself. */
+/** The use after a correction: its changed copy, null where a carried one is dropped, else itself. */
 function carriedAs(carries: ReadonlyMap<ArmyChoiceUse, ArmyChoiceUse | null>, use: ArmyChoiceUse): ArmyChoiceUse[] {
   if (!carries.has(use)) return [use]
   const copy = carries.get(use)
   return copy ? [copy] : []
 }
 
-/**
- * Whether a press for the whole army carries an option it keeps from an earlier round (`carriedOver`), as the uses stand
- * before it. A unit's own pick carries nothing.
- */
+/** Whether the press carries an option from an earlier round (`carriedOver`), as the uses stand before it. */
 function armyCarriedOver(state: BattleState, player: PlayerState, command: Extract<Command, { kind: 'use-army-choice' }>) {
-  // Only an option kept beside the press's own can carry. The army's uses are read only for a rule that can carry, as a
-  // seated player's log may name a new rule with every press.
+  // The army's uses are read only for a rule that can carry, as a hostile log may name a new rule with every press.
   if (command.unitKey !== undefined || !command.alongside?.length) return () => false
   const clock = armyChoiceClock(state, player)
   if (!clock) return () => false
@@ -2831,13 +2545,12 @@ function armyCarriedOver(state: BattleState, player: PlayerState, command: Extra
   )
 }
 
-/** What a correction keeps of the use it rewrites to `option`: no `rolled`, and no carry where it changes the option. */
 function correctedFields(use: ArmyChoiceUse, option: string) {
   const { rolled: _, carried, ...rest } = use
   return { ...rest, ...(carried && option === rest.option ? { carried } : {}) }
 }
 
-/** The clock an army reads its picks by, in the turn being played or `playing`'s, or null before a turn is played. */
+/** Null before a turn is played. */
 function armyChoiceClock(state: BattleState, player: PlayerState, playing = state.activePlayerId): ChoiceClock | null {
   if (!playing) return null
   return {
@@ -2848,10 +2561,8 @@ function armyChoiceClock(state: BattleState, player: PlayerState, playing = stat
 }
 
 /**
- * Marks each army use the frozen limits of its list put past them as the folded log leaves the uses (`overLimitUses`),
- * once the log is folded: a correction or an undo of an earlier use, or the list fielded again with other limits, so
- * changes a mark, and a battle's uses are checked once a fold rather than again after each command. A finished battle
- * reads its turns by the turn it ended in.
+ * Run once after the fold, since a correction, an undo or a refielded list changes marks already set; a finished battle reads its turns
+ * by the turn it ended in.
  */
 function markOverLimit(state: BattleState) {
   for (const player of state.players) {
@@ -2859,8 +2570,7 @@ function markOverLimit(state: BattleState) {
     const clock = armyChoiceClock(state, player, state.activePlayerId ?? state.resumePlayerId)
     if (!limits || !clock) continue
     const marks = new Map<ArmyChoiceUse, ChoiceBlock>()
-    // Each of the list's limits once, as the uses match it, never each spelling a log gives its rule: a hostile log
-    // spelling one rule a different way each use would otherwise check all its uses once per spelling.
+    // Once per limit, never per spelling a log gives its rule, or a hostile log could multiply the checks.
     for (const limit of limits) {
       if (choiceLimitOf(limits, limit.rule) !== limit) continue
       const uses = armyChoiceUsesOf(player.choiceUses, limit.rule)
@@ -2871,16 +2581,12 @@ function markOverLimit(state: BattleState) {
 }
 
 /**
- * The most uses of one rule an army's whole battle can hold, well past any legal battle: a pick as each of the 5 battle
- * rounds begins and in each of its 12 phases, two at once as the most the rules VS Data records take, is 130, and a pick
- * another rule adds still falls within the rest. It bounds what a hostile log can make the authority check, as each fold
- * checks every use against the ones before it (`overLimitUses`).
+ * Well past any legal battle (5 rounds of 13 picks, two at once, is 130), it bounds what a hostile log can make `overLimitUses` check.
  */
 const ARMY_CHOICE_USES_MAX = 200
 
-/** A use for the whole army past the most its rule can hold (`ARMY_CHOICE_USES_MAX`), refused live and from a queue alike. */
+/** Refused live and from a queue alike. */
 function choiceUsesFullRefusal(state: BattleState, player: PlayerState, command: Extract<Command, { kind: 'use-army-choice' }>) {
-  // A correction rewrites a use in its place, and a unit's own pick is its unit's.
   if (command.unitKey !== undefined || command.corrects) return null
   const adds = command.missed ? 1 : roundChoiceOptions(command).length - roundChoiceUses(state, player, command).length
   return adds > 0 && armyChoiceUsesOf(player.choiceUses, command.rule).length + adds > ARMY_CHOICE_USES_MAX
@@ -2888,13 +2594,12 @@ function choiceUsesFullRefusal(state: BattleState, player: PlayerState, command:
     : null
 }
 
-/** The latest use a correcting `use-army-choice` names: its rule, for the army or its unit, in that round, of that option. */
 const correctedChoiceUse = (
   player: PlayerState,
   command: Extract<Command, { kind: 'use-army-choice' }>,
   corrects: { round: number; option: string },
 ) =>
-  // A unit's pick given by two sources may hold one option twice in a round; the correction's source names which.
+  // A unit's pick given by two sources may hold one option twice in a round.
   player.choiceUses.findLast(
     (use) =>
       use.rule === command.rule &&
@@ -2904,10 +2609,7 @@ const correctedChoiceUse = (
       use.option === corrects.option,
   )
 
-/**
- * A correction names a use already recorded, by round and option, and changes it to another option or takes it back;
- * the round's others stay as they are, so it keeps none beside it.
- */
+/** A correction names a use already recorded, by round and option, and keeps no others beside it. */
 function choiceCorrectionRefusal(
   state: BattleState,
   player: PlayerState,
@@ -2918,7 +2620,6 @@ function choiceCorrectionRefusal(
   if (corrects.round > state.round) return refuse('out-of-range', 'that round has not been played yet')
   const corrected = correctedChoiceUse(player, command, corrects)
   if (!corrected) return refuse('nothing-to-correct', `${corrects.option} was not used that round`)
-  // Naming the same option changes only whether it was rolled, which the fold then takes from the correction.
   if (command.option === corrects.option)
     return command.rolled === corrected.rolled ? refuse('use-unchanged', 'that use is already recorded so') : null
   if (command.option !== null && roundChoiceUses({ round: corrects.round }, player, command).some((use) => use.option === command.option))
@@ -2927,8 +2628,7 @@ function choiceCorrectionRefusal(
 }
 
 /**
- * A completion names a use already recorded, by round and option, as its own option too, and keeps its `rolled`, so a
- * bundle that doesn't know `completes` reads it as correcting the use to itself.
+ * A completion repeats the use's option and `rolled`, so a bundle that doesn't know `completes` reads a correction that changes nothing.
  */
 function choiceCompletionRefusal(
   state: BattleState,
@@ -2945,27 +2645,23 @@ function choiceCompletionRefusal(
   return command.rolled === completed.rolled ? null : refuse('invalid-correction', 'a completion keeps how the use was picked')
 }
 
-/**
- * A use recorded late (`missed`) names its option at any earlier moment of the battle, as a pick's limits never turn on
- * when it was recorded, and keeps no others beside it; with `corrects`, it moves that use there.
- */
+/** Any earlier moment of the battle is allowed, since a pick's limits never turn on when it was recorded. */
 function missedChoiceRefusal(
   state: BattleState,
   player: PlayerState,
   command: Extract<Command, { kind: 'use-army-choice' }>,
   missed: BattleMoment,
 ): Refusal | null {
-  // A line an attached unit shares shows whichever of its units changed a use last, which a use placed by its moment
-  // would hide, so a unit's own pick is recorded only as it happens until unit picks have their own limits.
+  // An attached unit shows whichever of its units changed a use last, which a use placed by its moment would hide, so a unit's own pick
+  // is never recorded late.
   if (command.unitKey !== undefined) return refuse('invalid-correction', 'a unit’s own use is recorded only as it happens')
   if (command.option === null || command.alongside)
     return refuse('invalid-correction', 'a use recorded late names one option and keeps no others beside it')
   const now = playedMoment(state)
   if (!now || !state.players.some((seated) => seated.id === missed.turn))
     return refuse('missed-moment', 'a use recorded late belongs to an earlier moment of this battle')
-  // A move may name this moment, as a Blood Tithe buy recorded in the other player's Command phase belongs in this one:
-  // two commands would do it, but one undo would then take the pick back instead of moving it, and a completed one would
-  // lose its completion. A late use is the same use recorded now, so it names an earlier moment.
+  // Only a move may name this moment, as a Blood Tithe buy recorded in the other player's Command phase: as two commands, one undo would
+  // lose the pick or its completion.
   const order = momentOrder(state, missed) - momentOrder(state, now)
   if (command.corrects ? order > 0 : order >= 0)
     return refuse(
@@ -2990,9 +2686,8 @@ function missedChoiceRefusal(
 }
 
 /**
- * What a `use-army-choice` for the whole army changes in its uses of the rule, as `apply` folds it, and why the limits its
- * list froze block each use it records (`choiceChangeBlocks`). A unit's own pick never spends the army's, so it is left
- * to its unit, as is a completion, which records nothing new.
+ * Why the frozen limits block each use this command records (`choiceChangeBlocks`), mirroring `applyArmyChoice`; a unit's own pick and a
+ * completion never spend the army's.
  */
 function armyChoiceBlocks(state: BattleState, player: PlayerState, command: Extract<Command, { kind: 'use-army-choice' }>) {
   const limit = choiceLimitOf(player.roster?.built?.choiceLimits, command.rule)
@@ -3005,10 +2700,9 @@ function armyChoiceBlocks(state: BattleState, player: PlayerState, command: Extr
   if (command.missed || corrected) {
     if (command.option === null || (command.corrects && !corrected)) return new Map<string, ChoiceBlock>()
     const { rolled: _, overLimit: _stale, carried: _carried, ...kept } = corrected ?? { rule: command.rule, round: now.round }
-    // A correction in place keeps the carry of a use it leaves on its option, as the fold does; one recorded late is new.
+    // As the fold does: a correction in place keeps the carry of a use left on its option, and one recorded late is new.
     const carried = !command.missed && corrected && correctedFields(corrected, command.option).carried
     const added = { ...kept, ...command.missed, option: command.option, ...rolled, ...(carried ? { carried } : {}) }
-    // The copies later rounds carried of it change with it, as the fold changes them.
     const carries = correctedCarries(player.choiceUses, corrected, command.option, command.missed?.round)
     const copies = [...carries.values()].filter((copy): copy is ArmyChoiceUse => copy !== null)
     return choiceChangeBlocks(limit, uses, clock, {
@@ -3016,8 +2710,7 @@ function armyChoiceBlocks(state: BattleState, player: PlayerState, command: Extr
       added: [added, ...copies],
     })
   }
-  // The command's own option is always recorded anew, with its `rolled`, as the fold records it: a drug rolled this
-  // round and pressed again as chosen is a chosen use. Those it keeps beside it stay as they were.
+  // The command's own option is recorded anew with its `rolled`, so a rolled option pressed again as chosen is a chosen use.
   const round = roundChoiceUses(state, player, command)
   const next = roundChoiceOptions(command)
   const kept = (option: string) => option !== command.option && next.includes(option) && round.some((use) => use.option === option)
@@ -3030,10 +2723,7 @@ function armyChoiceBlocks(state: BattleState, player: PlayerState, command: Extr
   return choiceChangeBlocks(limit, uses, clock, { removed: round.filter((use) => !kept(use.option)), added })
 }
 
-/**
- * A live pick the limits its army's list froze block (`armyChoiceBlocks`), refused with why. One synced from an offline
- * queue (`queued`) is accepted, as a refusal would hold back every later command of that queue, and the fold marks it.
- */
+/** A queued command is accepted and marked by the fold, as refusing it would hold back the rest of its queue. */
 function pickLimitRefusal(
   state: BattleState,
   player: PlayerState,
@@ -3044,19 +2734,18 @@ function pickLimitRefusal(
   const [blocked] = armyChoiceBlocks(state, player, command)
   if (!blocked) return null
   const selection = choiceLimitOf(player.roster?.built?.choiceLimits, command.rule)?.selection
-  // A device on the authority never offers what it refuses, so a player who meets this is on an older app, or raced
-  // another device's press.
+  // A current device never offers this, so whoever meets it is on an older app or lost a race with another device.
   return refuse(
     'pick-limit',
     `${choiceBlockMessage(blocked[1], command.rule, blocked[0], selection)}. Update Praetorium if it still offers this pick`,
   )
 }
 
-/** Each use's place in the battle: its moment's, or for one an older server folded without one, its round's start. */
+/** A use an older server folded without a moment takes its round's start. */
 const choiceUseOrder = (state: BattleState) => (use: ArmyChoiceUse) =>
   use.phase && use.turn ? momentOrder(state, { round: use.round, phase: use.phase, turn: use.turn }) : (use.round - 1) * 2 * PHASES.length
 
-/** The options a `use-army-choice` leaves used this round: those it keeps, then its own; a log written before `alongside` names one at most. */
+/** A log written before `alongside` names one option at most. */
 const roundChoiceOptions = ({ option, alongside = [] }: Extract<Command, { kind: 'use-army-choice' }>) => [
   ...new Set([...alongside, ...(option === null ? [] : [option])]),
 ]
@@ -3085,7 +2774,6 @@ function detachRoster(state: BattleState, player: PlayerState) {
   applyPrep(player, null)
 }
 
-/** Changes the pack and twist of a battle scored by hand, and its size where the lists left it open; everything else stands. */
 function changeMissions(state: BattleState, command: Extract<Command, { kind: 'configure-battle' }>) {
   const { twistPrimaries: _primaries, twistPrimaryId: _primary, ...kept } = state.settings
   const packChanged = kept.missionPackId !== command.missionPackId
@@ -3105,11 +2793,7 @@ function changeMissions(state: BattleState, command: Extract<Command, { kind: 'c
   }
 }
 
-/**
- * Turns a battle scored by hand into one that deals missions, from the moment being played on. The points it holds stay
- * totals of their rounds, on no card. CP comes with the next Command phase, and the round's extra gain is open again, as
- * hand scoring never told one from the CP every Command phase brings.
- */
+/** From the moment being played on: the points so far stay on no card, and CP comes with the next Command phase. */
 function dealMissions(state: BattleState, { playerId, ...prep }: DealtPrep) {
   const other = state.players.find((player) => player.id === playerId)
   if (other) applyPrep(sideCaptain(state, other.side), prep)
@@ -3186,7 +2870,7 @@ function canRepairPlayingPrep(player: PlayerState, prep: BattlePrep) {
   return sameKeys(prep.secondaries, player.secondaries)
 }
 
-/** Whether a stratagem's allowance is spent at a moment. `turn` and `phase` reset as play moves on. */
+/** `turn` and `phase` reset as play moves on. */
 function limitReached(state: BattleState, player: PlayerState, stratagem: Stratagem, moment: BattleMoment): boolean {
   if (stratagem.limit === 'unlimited') return false
   // The rule and the card it replaced are one New Orders, whichever key a use was recorded under.
@@ -3200,9 +2884,8 @@ function limitReached(state: BattleState, player: PlayerState, stratagem: Strata
 export const isNewOrders = (stratagem: Pick<Stratagem, 'name'>) => stratagem.name.trim().toLocaleLowerCase() === 'new orders'
 
 /**
- * New Orders as the tactical mission sequence prints it: once per battle, at the end of your Command phase, 1 CP to
- * discard an active Secondary Mission card and draw a new one. MFM 1.7 dropped the stratagem card that repeated it, so
- * the rule holds for every tactical side, and a pool that still has the card plays it through this.
+ * MFM 1.7 dropped the stratagem card that repeated this rule, so it holds for every tactical side, and a pool that still has the card
+ * plays it through this.
  */
 export const NEW_ORDERS: Stratagem = {
   key: 'new-orders',
@@ -3213,7 +2896,7 @@ export const NEW_ORDERS: Stratagem = {
   turn: 'your-turn',
 }
 
-/** Why the side cannot use New Orders now, before a card to discard is named, or null when it can. */
+/** Asked before a card to discard is named. */
 export function newOrdersRefusal(state: BattleState, player: PlayerState, cp?: number): Refusal | null {
   if (state.status !== 'playing') return refuse('battle-not-running', 'the battle is not running')
   if (player.secondaryMode !== 'tactical') return refuse('not-tactical', 'New Orders requires tactical secondary missions')
@@ -3264,7 +2947,7 @@ function applyStratagemUse(state: BattleState, player: PlayerState, stratagem: S
   player.uses.push({ key: stratagem.key, name: stratagem.name, cp: spent, round: moment.round, phase: moment.phase, turn: moment.turn })
 }
 
-/** The fewest CP the side held from the end of a moment until now, which a missed spend may not exceed. */
+/** The bound on a missed spend. */
 function fewestCpSince(state: BattleState, player: PlayerState, moment: BattleMoment): number {
   const from = momentOrder(state, moment)
   return Object.entries(player.cpByMoment).reduce((fewest, [key, cp]) => {
@@ -3273,8 +2956,7 @@ function fewestCpSince(state: BattleState, player: PlayerState, moment: BattleMo
   }, player.cp)
 }
 
-/** A gain beyond the side's own Command phase, which the rules cap at one a battle round. */
-/** A hand is worth reviewing only while discarding can still gain the round's CP, or a card must go for its lost beacon. */
+/** Worth reviewing only while discarding can still gain the round's CP, or a card must go for its lost beacon. */
 function tacticalHandToReview(state: BattleState, player: PlayerState) {
   if (player.secondaryMode !== 'tactical') return false
   const active = activeTacticalSecondaries(player)
@@ -3282,6 +2964,7 @@ function tacticalHandToReview(state: BattleState, player: PlayerState) {
   return state.settings.manual === true || !bonusCpRefusal(player, state.round, 1) || active.some((card) => beaconLost(player, card.key))
 }
 
+/** The rules cap these at one a battle round. */
 function bonusCpRefusal(player: PlayerState, round: number, delta: number): Refusal | null {
   return (player.bonusCpByRound[round - 1] ?? 0) + delta > 1
     ? refuse('cp-gain-limit', 'a side can gain at most 1 additional command point per battle round')
@@ -3303,14 +2986,9 @@ function adjustCp(
   recordCpChange(state, player, delta, missed)
 }
 
-/** How far a transition reaches: into a new phase, a new turn as well, or a new battle round too. */
 type MomentDepth = 'phase' | 'turn' | 'round'
 
-/**
- * The starts a transition enters, round first. Entering the End phase reaches its turn's end too, and the battle round's
- * after the second turn, as the alerts read the End phase as "End of turn", so a gain at either is claimed before the
- * next turn or battle round begins.
- */
+/** The End phase also reaches its turn's end, and after the second turn the round's, so either gain is claimed before play moves on. */
 function startMoments(state: BattleState, depth: MomentDepth) {
   const side = sideInTurn(state)
   if (depth === 'round') reachMoment(state, 'round-start', null, null)
@@ -3323,7 +3001,6 @@ function startMoments(state: BattleState, depth: MomentDepth) {
 
 const sideInTurn = (state: BattleState) => state.players.find((candidate) => candidate.id === state.activePlayerId)?.side ?? null
 
-/** Whether a holder meets what its gain asks of it now: not destroyed, and on the battlefield or its side's Warlord. */
 function cpGainHolderQualifies(state: BattleState, player: PlayerState, unit: UnitState, condition?: CpGainCondition) {
   if (unit.destroyed) return false
   if (condition === 'on-battlefield') return onTheTable(unit)
@@ -3331,10 +3008,7 @@ function cpGainHolderQualifies(state: BattleState, player: PlayerState, unit: Un
   return true
 }
 
-/**
- * Records each fielded gain (`cpGains`) that comes at this moment while its holder qualifies, so a holder that arrives
- * from Reserves after its moment, or becomes the Warlord after it, is never offered that moment's CP.
- */
+/** Recorded only while the holder qualifies, so one that arrives or becomes the Warlord later is never offered that moment's CP. */
 function reachMoment(state: BattleState, moment: ReminderMoment, phase: Phase | null, side: number | null) {
   if (state.settings.manual) return
   const boundary: CpBoundary = { moment, round: state.round, phase, side }
@@ -3342,7 +3016,7 @@ function reachMoment(state: BattleState, moment: ReminderMoment, phase: Phase | 
     for (const unit of player.units) {
       for (const gain of unit.cpGains ?? []) {
         if (!cpGainAt(gain.timing, boundary, player.side) || !cpGainHolderQualifies(state, player, unit, gain.condition)) continue
-        // Trimmed as a claim's ability is (`commandSchema`), so a name the catalogue pads still matches its claim.
+        // Trimmed as `commandSchema` trims a claim's ability, so a name the catalogue pads still matches.
         const ability = gain.ability.trim()
         const reached = state.cpGainsReached.some(
           (entry) =>
@@ -3361,15 +3035,11 @@ function reachMoment(state: BattleState, moment: ReminderMoment, phase: Phase | 
   }
 }
 
-/** A typed CP gain `side` may claim now: the ability, the unit holding it as the table names it, and what it asks of it. */
-export type DueCpGain = { ability: string; unit: string; condition?: CpGainCondition }
+export type DueCpGain = { ability: string; unit: string } & Pick<FrozenCpGain, 'condition' | 'roll' | 'conditional'>
 
 /**
- * The gains whose 1 CP `side` may claim now, one per ability, for the prompt that records one as an `adjust-cp` naming it:
- * in a guided battle under way, while the side's 1 CP beyond Core CP this battle round is unspent (`bonusCpRefusal`), each
- * gain whose moment came this round while its holder qualified (`cpGainsReached`, in the order reached), by a holder that
- * still holds that gain and still qualifies: not destroyed, set up on the battlefield for an `on-battlefield` gain, the
- * side's Warlord for a `warlord` one. A manually tracked battle records its CP by hand, as it does Core CP.
+ * The reached gains `side` may still claim, one per ability, while its 1 CP a battle round is unspent and the holder still qualifies; a
+ * manual battle has none.
  */
 export function dueAbilityCpGains(state: BattleState, side: number): DueCpGain[] {
   if (state.settings.manual || state.status !== 'playing') return []
@@ -3380,30 +3050,29 @@ export function dueAbilityCpGains(state: BattleState, side: number): DueCpGain[]
     const player = state.players.find((candidate) => candidate.id === reached.playerId)
     const unit = player?.units.find((candidate) => candidate.key === reached.unitKey)
     if (!player || !unit || !cpGainHolderQualifies(state, player, unit, reached.condition)) continue
-    // A list replaced mid-battle keeps its unit keys, so the unit under this key may no longer hold the gain.
-    if (!unit.cpGains?.some((gain) => gain.ability.trim() === reached.ability && gain.condition === reached.condition)) continue
-    const name = nicknamedUnit(unit.name, unit.nickname)
-    due.push(
-      reached.condition ? { ability: reached.ability, unit: name, condition: reached.condition } : { ability: reached.ability, unit: name },
-    )
+    // A list replaced mid-battle keeps its unit keys, so this unit may no longer hold the gain.
+    const gain = unit.cpGains?.find((held) => held.ability.trim() === reached.ability && held.condition === reached.condition)
+    if (!gain) continue
+    due.push({
+      ability: reached.ability,
+      unit: nicknamedUnit(unit.name, unit.nickname),
+      ...(reached.condition ? { condition: reached.condition } : {}),
+      ...(gain.roll ? { roll: gain.roll } : {}),
+      ...(gain.conditional ? { conditional: true } : {}),
+    })
   }
   return due
 }
 
-/** A rule's CP gain on an event its side may claim (`eventAbilityCpGains`): the rule, and whether only some events count. */
+/** `conditional` means only some of the events count. */
 export type EventCpGain = { ability: string; conditional?: true }
 
-/**
- * The gains on an event the lists of `side` hold (`eventCpGains`), one per rule, which the side claims as an `adjust-cp`
- * naming it whenever the event happens: the battle tracks no such event, so each stays claimable through a guided battle,
- * under the round's 1 CP beyond Core CP (`bonusCpRefusal`) like every other gain. A manually tracked battle has none.
- */
+/** The battle tracks no such event, so each gain stays claimable through a guided battle under `bonusCpRefusal`. */
 export function eventAbilityCpGains(state: BattleState, side: number): EventCpGain[] {
   if (state.settings.manual) return []
   const gains: EventCpGain[] = []
   for (const player of sidePlayers(state, side)) {
     for (const gain of player.roster?.built?.eventCpGains ?? []) {
-      // Trimmed as a claim's ability is (`commandSchema`), so a name the catalogue pads still matches its claim.
       const ability = gain.ability.trim()
       if (gains.some((held) => held.ability === ability)) continue
       gains.push(gain.conditional ? { ability, conditional: true } : { ability })
@@ -3412,26 +3081,13 @@ export function eventAbilityCpGains(state: BattleState, side: number): EventCpGa
   return gains
 }
 
-/** A rule's CP gain that a roll, an event or a choice decides, which its side may claim by name (`claimAbilityCpGains`). */
-export type ClaimCpGain = { ability: string }
+export type ClaimCpGain = FrozenClaimCpGain
 
-/**
- * The gains a roll, an event or a choice decides that the lists of `side` hold (`claimCpGains`), one per rule, which the
- * side claims as an `adjust-cp` naming it when the rule gives the CP. The battle can't tell when that is, so each stays
- * claimable through a guided battle, under the round's 1 CP beyond Core CP (`bonusCpRefusal`) like every other gain, and
- * the player checks the rule. A manually tracked battle has none.
- */
+/** The battle can't tell when the rule gives the CP, so each gain stays claimable through a guided battle under `bonusCpRefusal`. */
 export function claimAbilityCpGains(state: BattleState, side: number): ClaimCpGain[] {
   if (state.settings.manual) return []
-  const gains: ClaimCpGain[] = []
-  for (const player of sidePlayers(state, side)) {
-    for (const gain of player.roster?.built?.claimCpGains ?? []) {
-      // Trimmed as a claim's ability is (`commandSchema`).
-      const ability = gain.ability.trim()
-      if (ability && !gains.some((held) => held.ability === ability)) gains.push({ ability })
-    }
-  }
-  return gains
+  const claims = sidePlayers(state, side).flatMap((player) => player.roster?.built?.claimCpGains ?? [])
+  return mergedClaims(claims.map((gain) => ({ ...gain, ability: gain.ability.trim() })).filter((gain) => gain.ability))
 }
 
 /** Carries a CP change through every moment since the one it belongs to. */
@@ -3446,7 +3102,6 @@ function recordCpChange(state: BattleState, player: PlayerState, delta: number, 
   player.cpByRound[state.round - 1] = player.cp
 }
 
-/** The round a settlement's points belong to. */
 export function pointsRound(state: BattleState, command: Extract<Command, { kind: 'score-settlement' }>): number {
   return command.missed?.round ?? command.round ?? state.round
 }
@@ -3457,7 +3112,7 @@ type ReportedFrom = {
   seats: Pick<PlayerState, 'primary' | 'secondary' | 'painted'>[]
 }
 
-/** The score stands alone: it replaces what was tracked and earns no battle-ready bonus on top. */
+/** It replaces what was tracked and earns no battle-ready bonus on top. */
 function reportResult(state: BattleState, vp: Record<PlayerId, number>) {
   state.beforeReport = {
     status: state.status,
@@ -3487,7 +3142,7 @@ function reopenBattle(state: BattleState) {
   state.clockPaused = false
 }
 
-/** Ends the battle, remembering whose turn it was so reopening it resumes there. */
+/** Remembers whose turn it was, so reopening resumes there. */
 function finishBattle(state: BattleState, result: NonNullable<BattleState['result']>) {
   state.status = 'finished'
   state.result = result
@@ -3496,13 +3151,12 @@ function finishBattle(state: BattleState, result: NonNullable<BattleState['resul
   state.clockSide = null
 }
 
-/** The side whose clock runs while the battle is in play, or null outside play. */
+/** Null outside play. */
 export function clockSide(state: BattleState): number | null {
   if (state.status !== 'playing' || state.completionPending) return null
   return state.clockSide ?? state.players.find((candidate) => candidate.id === state.activePlayerId)?.side ?? null
 }
 
-/** Puts a card into the hand as the side's own deck holds it, and returns its key. */
 function drawCard(state: BattleState, player: PlayerState, card: Secondary, seq: number): string {
   const secondary = { ...(player.secondaryDeck?.find((candidate) => candidate.key === card.key) ?? card) }
   player.secondaries.push(secondary)
@@ -3569,10 +3223,7 @@ function validatePrep(prep: BattlePrep): Refusal | null {
   return null
 }
 
-/**
- * Why a rule cannot pick this attached unit: no unit in it is one the rule names, the rule has picked as many as it may,
- * or taking the pick back would leave the unit in a formation only the pick allowed.
- */
+/** Why a rule cannot pick this attached unit, or why taking the pick back would leave a formation only the pick allowed. */
 export function grantPickRefusal(
   player: Pick<PlayerState, 'units'>,
   attached: readonly UnitState[],
@@ -3603,6 +3254,6 @@ export function grantPickRefusal(
   return null
 }
 
-/** The unit a list froze under this key, which both halves of a split one come from. */
+/** The unit both halves of a split one were fielded as. */
 const fieldedOriginal = (player: Pick<PlayerState, 'roster'>, unitKey: string) =>
   player.roster?.built?.units.find((unit) => unit.key === unitKey)

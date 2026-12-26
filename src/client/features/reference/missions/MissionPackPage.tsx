@@ -21,8 +21,7 @@ export function MissionPackPage({ packId }: { packId: string }) {
   if (byDetachment) return <DetachmentPackPage pack={byDetachment} />
   const pack = data?.packs.find((entry) => entry.id === packId)
   if (!data || !pack) return null
-  // The highest any mission in the pack states, and only what one of them actually
-  // states. Read as a pair per category, because nothing says the two must agree.
+  // The highest any mission in the pack states, read per category, because nothing says the two must agree.
   const missions = pack.missions
   const capOf = (pick: (mission: (typeof missions)[number]) => number | null | undefined) =>
     Math.max(0, ...missions.map((entry) => pick(entry) ?? 0))
@@ -148,7 +147,7 @@ export function MissionPackPage({ packId }: { packId: string }) {
   )
 }
 
-/** A pack whose primaries go by Detachment, as Combat Patrol: each army plays its own Detachment's primary. */
+/** In a pack such as Combat Patrol each army plays its own Detachment's primary. */
 function DetachmentPackPage({ pack }: { pack: DetachmentPack }) {
   return (
     <main className="w-full">
@@ -181,7 +180,6 @@ function DetachmentPackPage({ pack }: { pack: DetachmentPack }) {
   )
 }
 
-/** Whose army plays a Detachment-picked primary: its Detachment where VS Data names it, else its faction, linked where the reference has a page. */
 function PrimaryPlace({ primary }: { primary: DetachmentPrimary }) {
   const { detachment, faction } = primary
   if (detachment.page)

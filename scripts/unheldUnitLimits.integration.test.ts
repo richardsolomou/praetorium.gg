@@ -13,7 +13,7 @@ const emperorsChampion = 'ce18-4cb9-c844-c869'
 const ultramarines = '4029-9237-e8db-af55'
 const marneusCalgar = '984d-c25b-86dd-9970'
 
-describe.skipIf(!holdsVsData(directory))('the Emperor’s Champion fielded by VS Data', () => {
+describe.skipIf(!holdsVsData(directory))('a character VS Data limits by his name keyword', () => {
   let loaded: LoadedCatalogue
   let rules: LoadedRules | null
 
@@ -21,31 +21,13 @@ describe.skipIf(!holdsVsData(directory))('the Emperor’s Champion fielded by VS
     ;({ catalogue: loaded, rules } = sharedSnapshot(directory))
   })
 
-  it('is taken once, by VS Data’s limit on his name keyword', () => {
-    const list = { catalogueId: blackTemplars, detachmentIds: [assaultBrethren] }
-    const pick = { entryId: emperorsChampion, vs: vsFirstPickOf(loaded, list, emperorsChampion) }
+  it.each([
+    ["Emperor's Champion", blackTemplars, emperorsChampion, ['a roster holds at most 1 EMPEROR’S CHAMPION units']],
+    ['Marneus Calgar', ultramarines, marneusCalgar, ['is limited to 1 per roster', 'a roster holds at most 1 MARNEUS CALGAR units']],
+  ])('is taken once, as %s', (name, catalogueId, entryId, refusals) => {
+    const list = { catalogueId, detachmentIds: [assaultBrethren] }
+    const pick = { entryId, vs: vsFirstPickOf(loaded, list, entryId) }
     const { errors } = calculateRosterPrice({ ...list, disposition: null, limit: 2000, units: [pick, pick] }, loaded, rules)!
-    expect(errors.flatMap((error) => (error.entryName === "Emperor's Champion" ? [error.message] : []))).toEqual([
-      'a roster holds at most 1 EMPEROR’S CHAMPION units',
-    ])
-  })
-})
-
-describe.skipIf(!holdsVsData(directory))('Marneus Calgar fielded by VS Data', () => {
-  let loaded: LoadedCatalogue
-  let rules: LoadedRules | null
-
-  beforeAll(() => {
-    ;({ catalogue: loaded, rules } = sharedSnapshot(directory))
-  })
-
-  it('is held by VS Data’s limit on his name keyword alone', () => {
-    const list = { catalogueId: ultramarines, detachmentIds: [assaultBrethren] }
-    const pick = { entryId: marneusCalgar, vs: vsFirstPickOf(loaded, list, marneusCalgar) }
-    const { errors } = calculateRosterPrice({ ...list, disposition: null, limit: 2000, units: [pick, pick] }, loaded, rules)!
-    expect(errors.flatMap((error) => (error.entryName === 'Marneus Calgar' ? [error.message] : []))).toEqual([
-      'is limited to 1 per roster',
-      'a roster holds at most 1 MARNEUS CALGAR units',
-    ])
+    expect(errors.flatMap((error) => (error.entryName === name ? [error.message] : []))).toEqual(refusals)
   })
 })

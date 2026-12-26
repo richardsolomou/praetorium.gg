@@ -1,5 +1,5 @@
 import { expect, test } from './test'
-import { retryUntilVisible } from './account'
+import { refuseWrites, retryUntilVisible } from './account'
 import { screenshot } from './screenshots'
 
 for (const token of ['preview-casual-strike-force', 'preview-tournament-battle-duel']) {
@@ -74,10 +74,7 @@ test('an unavailable loadout leaves the frozen army readable', async ({ page }) 
   await page.goto('/battles/preview-casual-strike-force')
   const army = page.locator('[data-army-roster]')
   await retryUntilVisible(army, () => page.getByRole('button', { name: 'Units: Taktikal Stompa 2K' }).click())
-  await page.route('**/_serverFn/**', async (route) => {
-    if (route.request().method() === 'POST') await route.abort()
-    else await route.continue()
-  })
+  await refuseWrites(page)
   await army.getByRole('button', { name: 'Ghazghkull Thraka', exact: true }).click()
   await expect(army.getByRole('alert')).toContainText('This loadout could not be loaded')
   await expect(army.locator('[data-army-list] [data-unit="Ghazghkull Thraka"]')).toContainText('Mork’s Roar')

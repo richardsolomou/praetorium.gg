@@ -1,7 +1,7 @@
 import { cn } from '@/lib/utils'
 import { signedLabel } from '../text'
 
-/** What a battle did to a player's leaderboard rating, signed so a gain and a loss read apart without the colour. */
+/** Signed, so a gain and a loss read apart without the colour. */
 export function RatingChange({ change }: { change: number }) {
   return (
     <span

@@ -43,11 +43,22 @@ const rules = {
   ]),
   fixedSecondaryCaps: new Map<string, number>(),
 }
+const bareRules = { ...rules, deployments: [], terrainLayouts: [], primaries: [], secondaries: [] } as unknown as LoadedRules
+const ARMIES: [string, Command][] = [
+  [ALICE, builtRoster('First', [])],
+  [BOB, builtRoster('Second', [])],
+]
+const configure = (over: Partial<Extract<Command, { kind: 'configure-battle' }>> = {}): Command => ({
+  kind: 'configure-battle',
+  limit: 2000,
+  missionPackId: null,
+  terrainLayoutId: null,
+  twistId: null,
+  clockLimitMinutes: null,
+  ...over,
+})
 const state = () => {
-  const value = reduceBattle(
-    PLAYERS,
-    log([ALICE, builtRoster('First', [])], [BOB, builtRoster('Second', [])], [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }]),
-  )
+  const value = reduceBattle(PLAYERS, log(...ARMIES, [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }]))
   value.round = 5
   value.phase = 'end'
   value.activePlayerId = BOB
@@ -116,38 +127,23 @@ it('does not subtract later final awards from an earlier round settlement', () =
   ).toBe('score-cap-round')
 })
 
+const missedInRoundFour: Command = {
+  kind: 'score-settlement',
+  playerId: BOB,
+  scores: [{ category: 'primary', delta: 1 }],
+  missed: { round: 4, phase: 'end', turn: BOB },
+}
+
 it('caps a missed score against the round it belongs to', () => {
   const value = state()
   value.players[1]!.primaryByRound[3] = 15
-  expect(
-    scoringCapError(
-      value,
-      ALICE,
-      {
-        kind: 'score-settlement',
-        playerId: BOB,
-        scores: [{ category: 'primary', delta: 1 }],
-        missed: { round: 4, phase: 'end', turn: BOB },
-      },
-      rules,
-    )?.message,
-  ).toBe('that would score past battle round 4’s 15 VP cap for primary mission')
+  expect(scoringCapError(value, ALICE, missedInRoundFour, rules)?.message).toBe(
+    'that would score past battle round 4’s 15 VP cap for primary mission',
+  )
 })
 
 it('does not cap a missed score by the round being played', () => {
-  expect(
-    scoringCapError(
-      state(),
-      ALICE,
-      {
-        kind: 'score-settlement',
-        playerId: BOB,
-        scores: [{ category: 'primary', delta: 1 }],
-        missed: { round: 4, phase: 'end', turn: BOB },
-      },
-      rules,
-    ),
-  ).toBeNull()
+  expect(scoringCapError(state(), ALICE, missedInRoundFour, rules)).toBeNull()
 })
 
 const selectionRules = {
@@ -196,20 +192,8 @@ const manualBattle = (started = true) =>
   reduceBattle(
     PLAYERS,
     log(
-      [
-        ALICE,
-        {
-          kind: 'configure-battle',
-          limit: 2000,
-          missionPackId: null,
-          terrainLayoutId: null,
-          twistId: null,
-          clockLimitMinutes: null,
-          manual: true,
-        },
-      ],
-      [ALICE, builtRoster('First', [])],
-      [BOB, builtRoster('Second', [])],
+      [ALICE, configure({ manual: true })],
+      ...ARMIES,
       ...(started ? [[ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }] as [string, Command]] : []),
     ),
   )
@@ -232,18 +216,15 @@ it('resolves no primary mission for a manually tracked battle', () => {
 })
 
 it('starts a manually tracked battle without a battlefield or mission cards', () => {
-  const loaded = { ...rules, deployments: [], terrainLayouts: [], primaries: [], secondaries: [] } as unknown as LoadedRules
-  expect(setupReferenceError(manualBattle(false), loaded)).toBeNull()
+  expect(setupReferenceError(manualBattle(false), bareRules)).toBeNull()
 })
 
 it('still asks a guided battle for its battlefield', () => {
-  const loaded = { ...rules, deployments: [], terrainLayouts: [], primaries: [], secondaries: [] } as unknown as LoadedRules
-  const guided = reduceBattle(PLAYERS, log([ALICE, builtRoster('First', [])], [BOB, builtRoster('Second', [])]))
-  expect(setupReferenceError(guided, loaded)?.code).toBe('missing-deployment')
+  const guided = reduceBattle(PLAYERS, log(...ARMIES))
+  expect(setupReferenceError(guided, bareRules)?.code).toBe('missing-deployment')
 })
 
 it('starts a practice battle whose every army is a faction and Detachment alone without a battlefield, but checks one it chose', () => {
-  const loaded = { ...rules, deployments: [], terrainLayouts: [], primaries: [], secondaries: [] } as unknown as LoadedRules
   const armies: [string, Command][] = [
     [ALICE, factionOnly('First')],
     [ALICE, { ...factionOnly('Second'), playerId: BOB }],
@@ -251,13 +232,13 @@ it('starts a practice battle whose every army is a faction and Detachment alone 
   const rosterless = (...after: [string, Command][]) => reduceBattle(PLAYERS, log(...armies, ...after), undefined, [BOB])
   expect([
     validate(rosterless(), ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }),
-    setupReferenceError(rosterless(), loaded)?.code ?? null,
-    setupReferenceError(rosterless([ALICE, { kind: 'set-deployment', patternId: 'nowhere' }]), loaded)?.code,
+    setupReferenceError(rosterless(), bareRules)?.code ?? null,
+    setupReferenceError(rosterless([ALICE, { kind: 'set-deployment', patternId: 'nowhere' }]), bareRules)?.code,
   ]).toEqual([null, null, 'unknown-deployment'])
 })
 
 it('meets the current pack with the Game Datacards IDs a battle saved its battlefield by', () => {
-  const saved = reduceBattle(PLAYERS, log([ALICE, builtRoster('First', [])], [BOB, builtRoster('Second', [])]))
+  const saved = reduceBattle(PLAYERS, log(...ARMIES))
   const dispositions = [0, 1].flatMap((side) => sideDisposition(saved, side) ?? [])
   const loaded = {
     ...rules,
@@ -296,16 +277,12 @@ const twisted = (replacesPrimary: PrimaryReplacement, twistPrimaryId?: string, t
     log(
       [
         ALICE,
-        {
-          kind: 'configure-battle',
-          limit: 2000,
+        configure({
           missionPackId: 'pack',
-          terrainLayoutId: null,
           twistId: 'twist',
           ...(twistPrimaries ? { twistPrimaries } : {}),
           ...(twistPrimaryId ? { twistPrimaryId } : {}),
-          clockLimitMinutes: null,
-        },
+        }),
       ],
       [ALICE, attach('First', 'reconnaissance')],
       [BOB, attach('Second', 'purge')],
@@ -365,25 +342,7 @@ it('gives each side of a Combat Patrol battle the primary it picked, and holds t
   })
   const patrol = (...picks: [string, Command][]) => onPatrol(2000, ...picks)
   const onPatrol = (limit: number, ...picks: [string, Command][]) =>
-    reduceBattle(
-      PLAYERS,
-      log(
-        [
-          ALICE,
-          {
-            kind: 'configure-battle',
-            limit,
-            missionPackId: 'combat-patrol',
-            terrainLayoutId: null,
-            twistId: null,
-            clockLimitMinutes: null,
-          },
-        ],
-        [ALICE, builtRoster('First', [])],
-        [BOB, builtRoster('Second', [])],
-        ...picks,
-      ),
-    )
+    reduceBattle(PLAYERS, log([ALICE, configure({ limit, missionPackId: 'combat-patrol' })], ...ARMIES, ...picks))
   const primary = (key: string) => ({
     key,
     name: key,
@@ -451,15 +410,7 @@ it('shows the caps of the pack a battle is played under beside its totals, and t
     secondaries: [],
   } as unknown as LoadedRules
   const guides = (missionPackId: string | null, manual = false) => {
-    const history = log(
-      [
-        ALICE,
-        { kind: 'configure-battle', limit: 2000, missionPackId, terrainLayoutId: null, twistId: null, clockLimitMinutes: null, manual },
-      ],
-      [ALICE, builtRoster('First', [])],
-      [BOB, builtRoster('Second', [])],
-      [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
-    )
+    const history = log([ALICE, configure({ missionPackId, manual })], ...ARMIES, [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }])
     const players = NAMES.map((player, side) => ({ ...player, side, automated: false }))
     return workspaceScreen({ battle: { id: 'battle', token: 'token', createdAt: 0 }, players, log: history }, ALICE, loaded).view.guides
   }
@@ -492,11 +443,7 @@ it('begins a battle with its missions only on the primary each side’s matchup 
       primary: card(primary),
       secondaryMode: 'tactical',
     })
-    const armies: [string, Command][] = [
-      [ALICE, builtRoster('First', [])],
-      [BOB, builtRoster('Second', [])],
-    ]
-    const table = reduceBattle(PLAYERS, log(...armies, [ALICE, cards(ALICE, 'mission')], [BOB, cards(BOB, theirs)]))
+    const table = reduceBattle(PLAYERS, log(...ARMIES, [ALICE, cards(ALICE, 'mission')], [BOB, cards(BOB, theirs)]))
     return setupReferenceError(table, loaded, 'dealt')?.code ?? null
   }
   expect([refusal('mission'), refusal('other')]).toEqual([null, 'mission-cards-unprepared'])
@@ -530,18 +477,7 @@ it('deals a battle scored by hand only the primary its matchup sets, on a device
     deals: cards(BOB, other, deck),
   })
   let history = log(
-    [
-      ALICE,
-      {
-        kind: 'configure-battle',
-        limit: null,
-        missionPackId: 'pack',
-        terrainLayoutId: null,
-        twistId: null,
-        sizeFromSides: true,
-        clockLimitMinutes: null,
-      },
-    ],
+    [ALICE, configure({ limit: null, missionPackId: 'pack', sizeFromSides: true })],
     [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE, missions: 'later' }],
   )
   const send = (command: Command) => {
@@ -579,8 +515,7 @@ it('fills in mission cards without writing to the saved history it reads, which 
     battle: { id: 'battle', token: 'token', createdAt: 0 },
     players: NAMES.map((player, side) => ({ ...player, side, automated: false })),
     log: log(
-      [ALICE, builtRoster('First', [])],
-      [BOB, builtRoster('Second', [])],
+      ...ARMIES,
       [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
       [
         ALICE,

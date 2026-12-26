@@ -18,7 +18,8 @@ import { VS_DATA_ATTRIBUTION } from './vsData'
 import { bookNameIn } from './factionNames'
 
 export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules, catalogueId: string, detachmentSlug: string) {
-  // A Detachment's page sits under a book the rules version lists, as a catalogue with no BSData books lists VS Data's.
+  // A Detachment's page sits under a book the rules version lists, as a catalogue with no BSData
+  // books lists VS Data's.
   const bookName = bookNameIn(loaded, catalogueId)
   if (!bookName) return null
   const option = loaded.detachments.get(catalogueId)?.options.find((candidate) => routeSlug(candidate.name) === detachmentSlug)
@@ -26,9 +27,8 @@ export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules,
   const rulesId = rulesFaction(rules, routeSlug(bookName))
   const detail = detachmentNamed(rules.detachmentDetails.get(rulesId), option.name)
   const record = vsDetachmentRecord(loaded, rules, option.id)
-  // Which rules, Enhancements and Upgrades the Detachment has, and their names, is its VS Data record's alone: each shows
-  // its record's summary, never a card's or the catalogue's words. Its Stratagems are the release's typed cards
-  // (`loadRules`), which the record orders and completes.
+  // The VS Data record alone says which rules, Enhancements and Upgrades it has; its Stratagems are
+  // the release's typed cards (`loadRules`), which the record orders and completes.
   const listed = withVsDetachmentRecord(
     {
       rules: [] as CanonicalDetachment['rules'],
@@ -38,8 +38,8 @@ export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules,
     },
     record,
   )
-  // An Enhancement or Upgrade costs what VS Data prices it at, by its VS Data id: as the builder offers it, else, for one no
-  // catalogue option offers, as VS Data's points price its record. One VS Data does not price has no points to show.
+  // As the builder offers it, else as VS Data's points price its record; one VS Data does not price
+  // has no points to show.
   const priced = vsMfmDetachment(loaded.vsPoints, option.id)?.enhancements ?? []
   const definitions = vsDefinitionsOf(loaded)
   const vsFaction = record && definitions?.get('detachment', record.vsDataId)?.data.faction
@@ -52,7 +52,7 @@ export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules,
   }
   const pointsOf = ({ vsDataId: id }: { vsDataId?: string }) =>
     id === undefined ? null : (priced.find((entry) => entry.id === id)?.points ?? recordPoints(id))
-  // Each Enhancement and Upgrade shows its record's summary (`vsDataId`), so it carries no words of its own.
+  // Each shows its record's summary (`vsDataId`), so it carries no words of its own.
   const enhancements: CanonicalDetachment['enhancements'] = listed.enhancements
     .map((enhancement) => ({
       name: enhancement.name,
@@ -71,8 +71,8 @@ export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules,
   const stratagems = listed.stratagems.toSorted((left, right) => compareText(left.name, right.name))
   const vsDataId = loaded.vsRoster?.detachments[option.id]
   const vsRules = vsDetachmentRules(loaded, catalogueId, option.id)
-  // A rule VS Data holds under another Army Faction than the book's does nothing in its lists, so it suggests no alert: its
-  // empty suggestion keeps the alert editor from guessing one.
+  // A rule held under another Army Faction does nothing in the book's lists, and an empty
+  // suggestion keeps the alert editor from guessing one.
   const outside = (record?.rules ?? []).filter((rule) => !vsRules?.some(({ id }) => id === rule.id))
   return {
     ...detail,
@@ -80,8 +80,7 @@ export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules,
     ...(vsDataId ? { vsDataId } : {}),
     points: vsMfmDetachment(loaded.vsPoints, option.id)?.dp ?? null,
     dispositions: detachmentDispositions(loaded, detail, option).map((disposition) => rules.dispositions?.get(disposition) ?? disposition),
-    // An alert for a rule suggests when the rule's VS Data record says it acts (`reminderSuggestionOf`). A record the
-    // Detachment's VS Data rules miss still reads its own facts.
+    // A record the Detachment's VS Data rules miss still reads its own facts.
     rules: listed.rules.map((rule) => {
       const sameRule = (candidate: { id: string; name: string }) =>
         rule.vsDataId ? rule.vsDataId === candidate.id : sameRuleName(rule.name, candidate.name)
@@ -94,7 +93,6 @@ export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules,
     enhancements,
     upgrades,
     stratagems,
-    // A rule, Stratagem, Enhancement or Upgrade names the rules its VS Data record references.
     keywordRules: rulesNamed(loaded, [
       ...[
         ...listed.rules.map((rule) => rule.vsDataId),
@@ -103,7 +101,6 @@ export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules,
         ...stratagems.map(({ id }) => id),
       ].flatMap((recordId) => (recordId ? (vsRecordFactsOf(loaded, `ability:${recordId}`)?.references ?? []) : [])),
     ]),
-    // Everything its page lists is VS Data's, by its record or its rules version's release (`loadRules`), and no card's.
     attribution: detail || record ? VS_DATA_ATTRIBUTION : '',
   }
 }

@@ -1,39 +1,33 @@
 import { expect, it } from 'vitest'
 import { photoRow, photosShowing, rankCollectionPhotos } from './collectionPhotos'
 
-const ids = (photos: { photoId: string }[]) => photos.map((photo) => photo.photoId)
-
-it('puts the most liked photo first', () => {
-  expect(
-    ids(
-      rankCollectionPhotos([
-        { photoId: 'newer', at: 2, likes: 0 },
-        { photoId: 'liked', at: 1, likes: 3 },
-      ]),
-    ),
-  ).toEqual(['liked', 'newer'])
-})
-
-it('orders photos with the same likes newest first', () => {
-  expect(
-    ids(
-      rankCollectionPhotos([
-        { photoId: 'older', at: 1n, likes: 1 },
-        { photoId: 'newer', at: 2n, likes: 1 },
-      ]),
-    ),
-  ).toEqual(['newer', 'older'])
-})
-
-it('breaks a full tie by photo id so every reader sees one order', () => {
-  expect(
-    ids(
-      rankCollectionPhotos([
-        { photoId: 'b', at: 1, likes: 0 },
-        { photoId: 'a', at: 1, likes: 0 },
-      ]),
-    ),
-  ).toEqual(['a', 'b'])
+it.each<[string, Parameters<typeof rankCollectionPhotos>[0], string[]]>([
+  [
+    'the most liked photo first',
+    [
+      { photoId: 'newer', at: 2, likes: 0 },
+      { photoId: 'liked', at: 1, likes: 3 },
+    ],
+    ['liked', 'newer'],
+  ],
+  [
+    'photos with the same likes newest first',
+    [
+      { photoId: 'older', at: 1n, likes: 1 },
+      { photoId: 'newer', at: 2n, likes: 1 },
+    ],
+    ['newer', 'older'],
+  ],
+  [
+    'a full tie by photo id, so every reader sees one order',
+    [
+      { photoId: 'b', at: 1, likes: 0 },
+      { photoId: 'a', at: 1, likes: 0 },
+    ],
+    ['a', 'b'],
+  ],
+])('ranks %s', (_, photos, ranked) => {
+  expect(rankCollectionPhotos(photos).map((photo) => photo.photoId)).toEqual(ranked)
 })
 
 it('finds photos of a datasheet kept with a row that counts as it', () => {

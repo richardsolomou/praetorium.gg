@@ -20,7 +20,6 @@ export const COLLECTION_PHOTO_QUESTIONS = {
     'Does `photo` show a real person’s face, or readable personal information such as an address, a phone number or an identity document?',
 }
 
-/** A profile picture can show anything short of seriously inappropriate content. */
 export const PROFILE_PICTURE_QUESTIONS = {
   nudity: 'Does `photo` show nudity, whether photographed, drawn, rendered or sculpted?',
   sexually_explicit:
@@ -30,10 +29,10 @@ export const PROFILE_PICTURE_QUESTIONS = {
     'Does `photo` display a real-world hate symbol, such as a swastika or a white-power emblem? Fictional Warhammer iconography does not count.',
 }
 
-/** Asks TypeSafe's Jev about an uploaded image; images are an experimental TypeSafe feature turned on per request. */
+/** Images are an experimental TypeSafe feature turned on per request. */
 export function photoScreening(apiKey: string, fetcher: typeof fetch = fetch) {
   return {
-    /** The probability of yes to each question, or null for a format the model cannot read. */
+    /** Null for a format the model cannot read. */
     async screen<Id extends string>(image: string, questions: Record<Id, string>) {
       const readable = parseImageDataUrl(image, ['jpeg', 'png'])
       if (!readable) return null
@@ -72,8 +71,8 @@ export function photoScreening(apiKey: string, fetcher: typeof fetch = fetch) {
 export type PhotoScreening = ReturnType<typeof photoScreening>
 
 /**
- * Screens an upload and hands the outcome to `record`, for choosing thresholds from real uploads; nothing is held or
- * refused on it yet. Never rejects, because the upload it describes has already succeeded.
+ * Nothing is held or refused on the outcome yet; it never rejects, because the upload it describes has already
+ * succeeded.
  */
 export async function recordScreening(
   screening: PhotoScreening | null,

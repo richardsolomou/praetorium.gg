@@ -3,16 +3,12 @@ import { sameRandomDraw } from './battleSecondaries'
 import { commandArmy } from './battleSides'
 import { missionsOpen } from './battleSeats'
 
-/** Whether `rebasesOver` could accept this command at all, so the service folds a stale history only for one that might. */
+/** Lets the service fold a stale history only for a command `rebasesOver` might accept. */
 export function mayRebase(command: Command): boolean {
   return (command.kind === 'draw-secondaries' && !command.selected) || command.kind === 'attach-roster'
 }
 
-/**
- * Whether a command worked out against `before` means the same against `after`, so the service may append it at the newer
- * sequence instead of answering stale. Only commands whose meaning can be pinned to a few facts qualify; every other
- * command, and any change to those facts, stays stale.
- */
+/** Only a command whose meaning can be pinned to a few unchanged facts may be appended at the newer sequence; every other stays stale. */
 export function rebasesOver(before: BattleState, after: BattleState, by: PlayerId, command: Command): boolean {
   if (command.kind === 'draw-secondaries') return sameRandomDraw(before, after, by, command)
   if (command.kind === 'attach-roster')
@@ -21,12 +17,9 @@ export function rebasesOver(before: BattleState, after: BattleState, by: PlayerI
 }
 
 /**
- * A roster chosen during setup while the other seat ticked its own checklist still lands as chosen. The attach reads its
- * seat, its side's Force Disposition and Warlord, the settings and every seat's list (a list is chosen against the other
- * side's, and a battle sized by its rosters takes its size from all of them), and clears the first turn and the
- * battlefield, so a write to any of those since is a real conflict: the player chose without seeing it, or the attach
- * would silently undo it. Who sits where comes from the seat rows, not the log, so the sequence never covered it.
- * A list corrected mid-battle meets units and targets the other side keeps changing, so it never rebases.
+ * Setup only: the attach reads its seat, its side's Force Disposition and Warlord, the settings and every seat's list, and clears the
+ * first turn and battlefield, so a write to any of those is a real conflict; seats themselves come from the seat rows, outside the
+ * sequence.
  */
 function sameRosterSeat(before: BattleState, after: BattleState, by: PlayerId, command: Command): boolean {
   if (before.status !== 'setup') return false
@@ -54,9 +47,8 @@ function sameRosterSeat(before: BattleState, after: BattleState, by: PlayerId, c
 }
 
 /**
- * An army brought into a battle already played, to a seat that has none, still lands as chosen while the other side scores
- * or moves the phase on: nothing recorded since can name its units. It reads who has which list, the settings and each side's
- * Force Disposition and Warlord, so a change to any of those stays stale.
+ * For a seat without an army in play: nothing recorded since can name its units, so only who has which list, the settings and each side's
+ * Force Disposition and Warlord matter.
  */
 function sameEmptySeat(before: BattleState, after: BattleState, by: PlayerId, command: Command): boolean {
   const facts = (state: BattleState) => {

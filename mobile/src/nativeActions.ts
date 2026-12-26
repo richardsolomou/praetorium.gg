@@ -4,12 +4,12 @@ import { MAX_APP_SNAPSHOT_BYTES, parseAppSnapshot, type AppSnapshot } from '../.
 import { scriptJson } from '../../src/contracts/embeddedReference'
 import { MAX_LOCAL_STATE_BYTES, parseLocalState, parseUnmeasuredState, type LocalState } from '../../src/contracts/localState'
 
-import { HAPTICS, NATIVE_EVENTS, type Haptic, type NativeEvent } from '../../src/contracts/nativeBridge'
+import { HAPTICS, NATIVE_EVENTS, type AppUpdate, type Haptic, type NativeEvent } from '../../src/contracts/nativeBridge'
 import { NOTICE_ID, NOTICES_PER_USER } from '../../src/core/notificationConfig'
 import { MAX_WATCH_MESSAGE_BYTES, parseWatchBattle, type WatchBattle } from '../../src/contracts/watchBattle'
 import { MAX_HOME_WIDGET_BYTES, parseHomeWidget, type HomeWidget } from '../../src/contracts/homeWidget'
 
-/** The id a request carries so its answer can find it, and the local state epoch, which is shaped the same. */
+/** The local state epoch has the same shape. */
 const isRequestId = (value: unknown): value is string => typeof value === 'string' && /^[\w-]{1,64}$/.test(value)
 const MAX_SHARE_TITLE_LENGTH = 160
 const MAX_SHARE_URL_LENGTH = 2_048
@@ -42,7 +42,7 @@ export type NativeActionRequest =
   | { kind: 'notices'; readIds: string[]; unread: number }
   | { kind: 'share'; title?: string; url: string }
 
-/** Whether every document and field of the state was kept, not one newer than this shell: only the full answer shows that loss. */
+/** Only the full answer shows that a newer page's field or document was dropped. */
 const keptWhole = (kept: LocalState, given: unknown) => {
   const { documents, ...fields } = given as Record<string, unknown>
   return (
@@ -204,7 +204,11 @@ export const NATIVE_BRIDGE_SCRIPT = `(() => {
   };
 })(); true;`
 
-/** Adds or removes a capability that depends on what this device or build has, such as a paired watch. */
+/** Runs after `NATIVE_BRIDGE_SCRIPT`. */
+export function nativeUpdateScript(update: AppUpdate | null) {
+  return update ? `window.PraetoriumNative = Object.freeze({ ...window.PraetoriumNative, update: ${scriptJson(update)} }); true;` : ''
+}
+
 export function nativeCapabilityScript(
   capability: 'battle-activity' | 'home-widget' | 'screen-cover' | 'verified-auth' | 'verified-auth-unsupported' | 'watch-battle',
   enabled: boolean,

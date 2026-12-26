@@ -104,7 +104,7 @@ async function writePreview() {
   await replaceFile(previewFile, (temporary) => writeFile(temporary, JSON.stringify(preview), { mode: 0o600 }))
 }
 
-/** This data directory's secrets, and whether they were just made, which means no database belongs to it yet. */
+/** Freshly made secrets mean no database belongs to this directory yet. */
 async function credentials(): Promise<{ value: Credentials; fresh: boolean }> {
   try {
     return { value: JSON.parse(await readFile(credentialsPath, 'utf8')) as Credentials, fresh: false }
@@ -117,7 +117,7 @@ async function credentials(): Promise<{ value: Credentials; fresh: boolean }> {
   return { value, fresh: true }
 }
 
-/** Waits for the server's first start to seed the preview players, which Vite would otherwise compete with for memory. */
+/** Vite would otherwise compete with the server's first seed for memory. */
 async function waitForSeed(url: string) {
   const database = connect(url)
   try {
@@ -133,6 +133,12 @@ async function waitForSeed(url: string) {
   }
 }
 
+async function reserve(...port: Parameters<typeof reserveLocalPort>) {
+  const reservation = await reserveLocalPort(...port)
+  reservations.push(reservation)
+  return reservation
+}
+
 async function main() {
   const startedAt = performance.now()
   const timings: Record<string, number | boolean> = {}
@@ -145,19 +151,14 @@ async function main() {
     throw new Error('Development data must stay inside this worktree')
   }
   await new Promise<void>((resolve, reject) => controller.once('error', reject).listen(controlPort, '0.0.0.0', resolve))
-  const app = await reserveLocalPort(
+  const app = await reserve(
     Number(process.env.LOCAL_APP_PORT ?? savedPreview?.appPort ?? (testMode ? 0 : 3000)),
     !testMode && !process.env.LOCAL_APP_PORT && !savedPreview?.ready,
   )
-  reservations.push(app)
-  const internal = await reserveLocalPort(Number(process.env.LOCAL_INTERNAL_PORT ?? savedPreview?.internalPort ?? 0))
-  reservations.push(internal)
-  const postgres = await reserveLocalPort(Number(process.env.LOCAL_POSTGRES_PORT ?? savedPreview?.postgresPort ?? 0))
-  reservations.push(postgres)
-  const centrifugo = await reserveLocalPort(Number(process.env.LOCAL_CENTRIFUGO_PORT ?? savedPreview?.centrifugoPort ?? 0))
-  reservations.push(centrifugo)
-  const valkey = await reserveLocalPort(Number(process.env.LOCAL_VALKEY_PORT ?? savedPreview?.valkeyPort ?? 0))
-  reservations.push(valkey)
+  const internal = await reserve(Number(process.env.LOCAL_INTERNAL_PORT ?? savedPreview?.internalPort ?? 0))
+  const postgres = await reserve(Number(process.env.LOCAL_POSTGRES_PORT ?? savedPreview?.postgresPort ?? 0))
+  const centrifugo = await reserve(Number(process.env.LOCAL_CENTRIFUGO_PORT ?? savedPreview?.centrifugoPort ?? 0))
+  const valkey = await reserve(Number(process.env.LOCAL_VALKEY_PORT ?? savedPreview?.valkeyPort ?? 0))
   const appUrl = `http://127.0.0.1:${app.port}`
   const publicUrl =
     process.env.LOCAL_PUBLIC_URL ??

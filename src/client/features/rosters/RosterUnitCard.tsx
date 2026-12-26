@@ -15,7 +15,6 @@ export type AttachDirection = 'join' | 'host'
 
 type BuilderUnitCardProps = {
   unit: ComponentProps<typeof UnitCard>['unit']
-  /** How many models the unit fields, beside its name. */
   models: number
   warlord?: boolean
   nickname?: string
@@ -23,14 +22,12 @@ type BuilderUnitCardProps = {
   /** The pick's customisation for narrative play, as the builder holds it. */
   custom?: CustomUnit
   check?: string
-  /** The card's last row, as one the army may not take says so. */
   status?: ComponentProps<typeof UnitCard>['status']
   index: number
   joined: ReturnType<typeof attachmentRows>
   canJoin: AttachChoice[]
   canHost: AttachChoice[]
   embark: EmbarkCard
-  /** Drawn in an attached unit, which offers the unit's own joiners and embark instead. */
   inAttachedUnit: boolean
   alliedFaction: ComponentProps<typeof UnitCard>['alliedFaction']
   selected: boolean
@@ -147,10 +144,7 @@ export const BuilderUnitCard = memo(function BuilderUnitCard({
   )
 })
 
-/**
- * What an attached unit does as one, drawn once below its cards rather than on each of its cards: who else may join it,
- * and where it starts embarked. `host` is the bodyguard, whose card the unit's embark is told on.
- */
+/** Drawn once below the attached unit's cards; `host` is the bodyguard, whose card the unit's embark is told on. */
 export function AttachedUnitActions({
   host,
   name,
@@ -214,7 +208,6 @@ export function useCardRelationships(
   picks: readonly KeyedPick[],
   units: Parameters<typeof attachmentRows>[1],
   discovery: AttachDiscovery | null,
-  /** Each card's starting embarks, by pick key. */
   embarks: ReadonlyMap<number, EmbarkCard> | null,
 ) {
   const computed = useMemo(() => {
@@ -253,8 +246,8 @@ export function useCardRelationships(
     }
     return next
   }, [picks, units, discovery, embarks])
-  // A card whose relationships read the same keeps the same object, so it does not redraw; this is React's pattern for
-  // keeping information from the previous render in state.
+  // A card whose relationships read the same keeps the same object, so it does not redraw; set during render, as React
+  // allows for state kept from the previous one.
   const [kept, setKept] = useState({ from: computed, relationships: computed })
   if (kept.from !== computed) {
     const relationships = new Map<number, CardRelationships>()

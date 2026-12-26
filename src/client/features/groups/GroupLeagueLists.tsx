@@ -23,10 +23,8 @@ type League = NonNullable<Awaited<ReturnType<typeof groupLeague>>>
 type LeagueGame = NonNullable<League['game']>
 type LeagueRule = Parameters<typeof SealedEventRuleFields>[0]['value']
 
-/** What every list in a league must be built to. */
 export const leaguePoints = (game: LeagueGame) => pointsLabel(game.pointsBudget ?? game.rosterLimit ?? SEALED_EVENT_DEFAULT_ROSTER_LIMIT)
 
-/** An organizer's start of a league, which can have every player seal a list before the draw is published. */
 export function StartLeagueDialog({ group, open, onClose }: { group: Group; open: boolean; onClose: () => void }) {
   const refresh = useGroupRefresh(group.token)
   const [sealed, setSealed] = useState(false)
@@ -105,7 +103,7 @@ export function StartLeagueDialog({ group, open, onClose }: { group: Group; open
   )
 }
 
-/** A member's way into a draft league that seals lists, where sealing one is joining, or back into a running one whose list was unsealed. */
+/** In a draft league that seals lists, sealing one is joining. */
 export function SealLeagueList({ group, game, sealed, primary }: { group: Group; game: LeagueGame; sealed: boolean; primary: boolean }) {
   const refreshGame = useSealedEventRefresh(game.token)
   const refreshGroup = useGroupRefresh(group.token)
@@ -140,7 +138,6 @@ export function SealLeagueList({ group, game, sealed, primary }: { group: Group;
   )
 }
 
-/** Who has sealed a list for a draft league, with the viewer's own by name. */
 export function LeagueSealing({
   group,
   league,
@@ -171,10 +168,6 @@ export function LeagueSealing({
   )
 }
 
-/**
- * Every player's list, revealed when the league was published, for the league table to show under each name; while it
- * runs, organizers can send one back to be resealed, and a player whose list was sent back reseals it from `own`.
- */
 export function useLeagueLists({
   group,
   game,

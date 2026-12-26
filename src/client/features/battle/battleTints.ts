@@ -1,23 +1,14 @@
-/**
- * Side 0 is the player who opened the battle, and it stays on the left on every
- * device. At arm's length across a table the tint is what tells you whose number
- * you are reading before you have read the name.
- */
+/** Side 0 is the player who opened the battle, and stays on the left on every device. */
 const SIDE_TINTS = [
   {
     text: 'text-side-a',
-    /** A figure the whole side owns, such as its score, in every one of its players' colours. */
     score: 'text-blend [--text-blend:var(--side-a-blend)]',
     edge: 'edge-blend [--edge-blend:var(--side-a-blend)]',
     rail: 'bg-side-a bg-(image:--side-a-blend)',
-    /** The colour a line-form rail draws in for this side. */
     line: '[--line-colour:var(--color-side-a)] [--line-blend:var(--side-a-blend)]',
     glow: 'ring-side-a/40',
-    /** A control that acts for this side, so pressing it already says whose it is. */
     fill: 'bg-side-a-fill text-side-a-ink hover:bg-side-a-fill/80 disabled:bg-raised disabled:text-faint disabled:opacity-100',
-    /** The edge of a dialog that belongs to this side, read before its title is. */
     border: 'border-side-a/70',
-    /** A choice recorded for this side, and the hint that pressing one will be. */
     mark: 'border-side-a bg-side-a/15 text-side-a',
     hint: 'hover:border-side-a hover:text-side-a',
   },
@@ -37,8 +28,6 @@ const SIDE_TINTS = [
 
 export const tint = (index: number) => SIDE_TINTS[index] ?? SIDE_TINTS[0]
 
-/** A mission or stratagem: a named card you can act on, as a part. */
 export const CARD = 'part px-2.5 py-2'
-/** A card's name; underlined dotted where pressing it opens the card. */
 export const CARD_NAME = 'text-sm leading-tight font-semibold text-bone'
 export const CARD_NAME_LINK = 'underline decoration-runner-hi decoration-dotted decoration-2 underline-offset-4 hover:decoration-parchment'

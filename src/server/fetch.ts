@@ -19,7 +19,6 @@ class RetryableResponseError extends Error {
   }
 }
 
-/** A bounded request policy shared by every community-data download. */
 export function fetchWithRetry(
   input: string | URL,
   init: RequestInit = {},
@@ -45,7 +44,7 @@ export function fetchWithRetry(
         return response
       },
       {
-        // The caller's signal also ends the wait between attempts, and stops any further one.
+        // The caller's signal also ends the wait between attempts.
         signal: init.signal ?? undefined,
         retries: 2,
         minTimeout: minTimeoutMs,

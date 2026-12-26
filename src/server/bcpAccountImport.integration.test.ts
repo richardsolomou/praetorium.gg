@@ -92,6 +92,18 @@ function serveBcp(bios: Record<string, string>, tables: Table[]) {
   return control
 }
 
+/** Holds the next run while it reads the history: `reached` settles once it is there, and `open` lets it go on. */
+function holdHistory(bcp: ReturnType<typeof serveBcp>) {
+  let open = () => {}
+  bcp.gate = new Promise<void>((resolve) => {
+    open = () => resolve()
+  })
+  const reached = new Promise<void>((resolve) => {
+    bcp.reached = () => resolve()
+  })
+  return { reached, open }
+}
+
 describe.skipIf(!process.env.DATABASE_URL)('importing from Best Coast Pairings', () => {
   let fresh: Awaited<ReturnType<typeof freshDatabase>>
   let repository: ProductRepository
@@ -273,13 +285,7 @@ describe.skipIf(!process.env.DATABASE_URL)('importing from Best Coast Pairings',
     const bcp = serveBcp({ [me!.bcp]: await bcpChallenge(me!.id, me!.bcp) }, [
       { id: randomUUID(), seats: [me!.bcp, them!.bcp], points: [72, 60] },
     ])
-    let open = () => {}
-    bcp.gate = new Promise<void>((resolve) => {
-      open = () => resolve()
-    })
-    const reached = new Promise<void>((resolve) => {
-      bcp.reached = () => resolve()
-    })
+    const { reached, open } = holdHistory(bcp)
     const proving = importBcpHistory(me!.id, me!.bcp)
     await reached
     await change(me!.id)
@@ -321,13 +327,7 @@ describe.skipIf(!process.env.DATABASE_URL)('importing from Best Coast Pairings',
     await imported(me!.id, me!.bcp)
 
     // Hold the next run while it reads the history, once it holds both the player and the account.
-    let open = () => {}
-    bcp.gate = new Promise<void>((resolve) => {
-      open = () => resolve()
-    })
-    const reached = new Promise<void>((resolve) => {
-      bcp.reached = () => resolve()
-    })
+    const { reached, open } = holdHistory(bcp)
     const running = importBcpHistory(me!.id)
     await reached
     bios[me!.bcp] = await bcpChallenge(rival!.id, me!.bcp)
@@ -465,13 +465,7 @@ describe.skipIf(!process.env.DATABASE_URL)('importing from Best Coast Pairings',
   it('refuses a proof that lands once the player’s account is being deleted, leaving nothing of theirs behind', async () => {
     const [me] = await players(1)
     const bcp = serveBcp({ [me!.bcp]: await bcpChallenge(me!.id, me!.bcp) }, [])
-    let open = () => {}
-    bcp.gate = new Promise<void>((resolve) => {
-      open = () => resolve()
-    })
-    const reached = new Promise<void>((resolve) => {
-      bcp.reached = () => resolve()
-    })
+    const { reached, open } = holdHistory(bcp)
     const proving = importBcpHistory(me!.id, me!.bcp)
     await reached
     // The account's data goes while the run reads the history; its sign-in row is removed only after that.
@@ -516,13 +510,7 @@ describe.skipIf(!process.env.DATABASE_URL)('importing from Best Coast Pairings',
 
     // A code a draining replica showed before the second player linked the account, refused once the run reaches the link.
     bios[account] = issueBcpChallenge(first!.id, account, UNLINKED)
-    let open = () => {}
-    bcp.gate = new Promise<void>((resolve) => {
-      open = () => resolve()
-    })
-    const reached = new Promise<void>((resolve) => {
-      bcp.reached = () => resolve()
-    })
+    const { reached, open } = holdHistory(bcp)
     const stale = importBcpHistory(first!.id, account)
     await reached
     // Meanwhile the player asks for a code here, bound to the account as it is now.

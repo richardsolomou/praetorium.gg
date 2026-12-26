@@ -19,10 +19,7 @@ type Options = {
   sleep?: (ms: number) => Promise<void>
 }
 
-/**
- * Submits the pages a deploy added or re-dated in the sitemap. A missing key, or no earlier
- * sitemap to compare with, submits nothing rather than every page on the site.
- */
+/** Without a key, or an earlier sitemap to compare with, it submits nothing rather than every page on the site. */
 export async function submitIndexNow({ key: configured, revision, origin, before, afterFile, request = fetch, sleep = delay }: Options) {
   const key = indexNowKey(configured)
   if (!key) return console.log('IndexNow is not configured; nothing submitted')

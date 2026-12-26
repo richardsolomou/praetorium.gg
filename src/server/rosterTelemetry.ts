@@ -26,8 +26,7 @@ export async function captureRosterCreated(
 const VARIANT_READ_DEADLINE_MS = 1_000
 
 /**
- * Whether a saved list is a variant, or a base other lists vary, and how many lists its variant group holds (itself
- * included). Null for a list that is gone or, given an `owner`, one they do not own; a failed read throws.
+ * How many lists the variant group holds includes this one; null for a list that is gone or not the given `owner`'s.
  */
 async function variantFacts(rosterId: string, owner?: string) {
   const instance = app()
@@ -49,10 +48,7 @@ async function withinDeadline<T>(work: Promise<T>) {
   }
 }
 
-/**
- * A saved list's variant facts for an event, so plays, seals and deletes can be told apart by variant without naming a
- * list. A list that is gone, not the `owner`'s, slow or failing to read reports nothing rather than a guess.
- */
+/** A list that is gone, not the `owner`'s, slow or failing to read reports nothing rather than a guess. */
 export async function rosterVariantProperties(rosterId: string | undefined, { owner }: { owner?: string } = {}) {
   if (!rosterId) return {}
   try {
@@ -62,7 +58,7 @@ export async function rosterVariantProperties(rosterId: string | undefined, { ow
   }
 }
 
-/** The battle's armies counted by the saved lists they were fielded from; nothing at all when any read fails, so a zero is a zero. */
+/** Nothing at all when any read fails, so a zero is a zero. */
 export async function armyVariantCounts(rosterIds: readonly (string | undefined)[]) {
   try {
     const armies = await withinDeadline(Promise.all(rosterIds.map((id) => (id ? variantFacts(id) : Promise.resolve(null)))))

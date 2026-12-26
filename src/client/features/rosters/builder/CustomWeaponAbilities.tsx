@@ -31,11 +31,7 @@ import { printedValue } from './CustomStats'
 
 type Profile = Datasheet['profiles'][number]
 
-/**
- * Each weapon's abilities while its player customises it, in the place the weapon prints them: a tap takes one away or
- * puts a printed one back, and Ability opens every one the simulator applies. What an Enhancement or a rule gives the
- * weapon stays beside them, as it isn't the weapon's own to change.
- */
+/** What an Enhancement or a rule gives the weapon stays beside its abilities, as it isn't the weapon's own to change. */
 export function customWeaponAbilities({
   printed,
   custom,

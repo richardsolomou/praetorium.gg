@@ -508,8 +508,7 @@ test('what a player opens or sets while a new unit loads stays once its figures 
 })
 
 test('simulator first frame reserves its layout', async ({ browser, baseURL }) => {
-  const context = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1440, height: 1000 } })
-  const page = await context.newPage()
+  const page = await (await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1440, height: 1000 } })).newPage()
   await page.goto(`${baseURL}/simulator`)
   await expect(page.getByRole('heading', { name: 'Combat simulator', exact: true })).toBeVisible()
   const initialAttacker = page.getByRole('region', { name: 'Attacker', exact: true })
@@ -546,7 +545,6 @@ test('simulator first frame reserves its layout', async ({ browser, baseURL }) =
     expect(await interactive.getByRole('region', { name: 'Attacker', exact: true }).boundingBox()).toEqual(serverBounds)
   }
   await interactive.close()
-  await context.close()
 })
 
 test('printed Feel No Pain applies, an extra one only improves it, and it swaps with the unit', async ({ page }) => {

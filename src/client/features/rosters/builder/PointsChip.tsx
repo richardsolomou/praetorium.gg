@@ -4,10 +4,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 export const pointsOver = (points: number | null | undefined, room: number | null) =>
   room !== null && points != null && points > room ? points - room : null
 
-/**
- * A price as a plain right-aligned figure, at a minimum width so a column of them lines up; still loading while
- * `points` is undefined, and nothing when null. The unit is only spoken, since a column of numbers needs no label.
- */
+/** At a minimum width so a column of them lines up; still loading while `points` is undefined, and nothing when null. */
 export function PointsChip({ points, over = null }: { points?: number | null; over?: number | null }) {
   if (points === undefined) return <Skeleton className="h-5 w-12 shrink-0" />
   return points === null ? null : (

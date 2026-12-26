@@ -1,18 +1,9 @@
 /**
- * Splits the end-to-end suite across CI runners by recorded test duration.
+ * Packs tests onto CI runners by recorded duration, since Playwright shards by count and a few long journeys decide how long a
+ * runner takes.
  *
- * Playwright shards by test count, and a handful of long journeys decide how long a
- * runner takes, so count-based shards finished minutes apart. Packing the longest
- * tests first onto the least-loaded runner keeps every runner near the mean, and
- * sizing the runner count by the tests' total weight keeps a small selection from
- * paying every runner's startup.
- *
- * `tsx scripts/e2eShard.ts --plan <tests.json> <dir> <most runners>` reads the JSON
- * reporter's `--list` output, writes each runner's tests to `<dir>/<runner>.txt` for
- * `playwright test --test-list`, and prints how many runners it planned.
- * `tsx scripts/e2eShard.ts --record <report.json>...` updates e2e/durations.json from
- * JSON reports, taking each test's median across the runs they cover and dropping tests
- * the reports no longer list; a test missing from it weighs as much as the median.
+ *   tsx scripts/e2eShard.ts --plan <playwright --list JSON> <dir> <most runners>   writes <dir>/<runner>.txt for --test-list and prints the count
+ *   tsx scripts/e2eShard.ts --record <report.json>...                             updates e2e/durations.json
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -38,7 +29,7 @@ export function specsOf(report: Report) {
 
 export const testTitles = (report: Report) => specsOf(report).map(({ title }) => title)
 
-/** Seconds each passing test took; a failure or timeout says nothing about its usual length. */
+/** A failure or timeout says nothing about a test's usual length. */
 export function recordedDurations(report: Report): Durations {
   const durations: Durations = {}
   for (const { title, spec } of specsOf(report)) {
@@ -50,7 +41,6 @@ export function recordedDurations(report: Report): Durations {
   return durations
 }
 
-/** Each test's median across several runs' reports, so one slow runner does not set its weight. */
 export function medianDurations(reports: readonly Report[]): Durations {
   const seconds = new Map<string, number[]>()
   for (const report of reports)
@@ -65,12 +55,11 @@ export function medianDurations(reports: readonly Report[]): Durations {
 }
 
 /**
- * Seconds of tests each worker of a runner takes on, set so the full suite fills the 16 runners ci-browser-build.yml allows,
- * although each runner spends about a minute more on its setup and stack. It follows from e2e/durations.json, whose times grow
- * with `runnerWorkers`, so set it again after recording them.
+ * Fills the 16 runners ci-browser-build.yml allows with the full suite; set it again after recording e2e/durations.json, whose
+ * times grow with `runnerWorkers`.
  */
 export const runnerSeconds = 120
-/** Tests a runner has going at once. A third shortens a runner's tests by about 8%, since two leave its processors idle a quarter of the time. */
+/** Two workers leave a runner's processors idle a quarter of the time; the third saves about 8%. */
 export const runnerWorkers = 3
 
 export function planShards(titles: readonly string[], durations: Durations, mostRunners: number) {

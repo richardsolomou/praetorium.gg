@@ -1,7 +1,7 @@
 import { editionFamilyId } from './catalogueEdition'
 import { routeSlug } from './slug'
 
-/** Each faction's own colour, by its family id, as its mark, page header and link preview paint it. */
+/** By family id. */
 const FACTION_COLOURS: Record<string, string> = {
   'adepta-sororitas': '#a6192e',
   'adeptus-custodes': '#bf9b30',
@@ -41,7 +41,7 @@ const FACTION_COLOURS: Record<string, string> = {
   'world-eaters': '#c42126',
 }
 
-/** A faction's colour by its id, or by its name for a rules version whose ids name no family; grey for one with neither. */
+/** By name for a rules version whose ids name no family; grey for one with neither. */
 export function factionColour(id: string, name?: string) {
   return FACTION_COLOURS[editionFamilyId(id)] ?? (name ? FACTION_COLOURS[routeSlug(name)] : undefined) ?? '#8b918a'
 }
@@ -51,7 +51,7 @@ const channel = (hex: string) => {
   return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
 }
 
-/** A `#rrggbb` colour's relative luminance, from 0 for black to 1 for white, or null for any other form of colour. */
+/** From 0 for black to 1 for white; null for anything but `#rrggbb`. */
 export function relativeLuminance(colour: string) {
   if (!/^#[0-9a-f]{6}$/i.test(colour)) return null
   return 0.2126 * channel(colour.slice(1, 3)) + 0.7152 * channel(colour.slice(3, 5)) + 0.0722 * channel(colour.slice(5, 7))

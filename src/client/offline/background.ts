@@ -52,7 +52,7 @@ type Connection = EventTarget & { effectiveType?: string; saveData?: boolean }
 
 const networkConnection = () => (navigator as Navigator & { connection?: Connection }).connection
 
-/** Whether fetching ahead of need is worth it: online, without Data Saver, on a connection the browser reports as fast. */
+/** Online, without Data Saver, on a connection the browser reports as fast. */
 export function usableConnection() {
   const connection = networkConnection()
   return navigator.onLine && !connection?.saveData && (!connection?.effectiveType || connection.effectiveType === '4g')

@@ -4,14 +4,13 @@ import type { CustomUnit } from './customUnits'
 
 type Grants = NonNullable<NonNullable<CustomUnit['abilities']>[number]['grants']>
 
-/** A Sustained Hits amount as a weapon keyword prints it, as `Sustained Hits D3`. */
 function amountText(amount: NonNullable<Grants['sustained']>) {
   if (typeof amount === 'number') return String(amount)
   if (!amount.dice) return String(amount.bonus)
   return `${amount.dice > 1 ? amount.dice : ''}D${amount.sides}${amount.bonus ? `+${amount.bonus}` : ''}`
 }
 
-/** What an ability's grants do in both phases, each effect the bearer's alone unless the ability reaches its attached unit. */
+/** Each effect is the bearer's alone unless the ability reaches its attached unit. */
 function grantedEffects(grants: Grants | undefined, attachedUnit: boolean): CombatRuleEffect[] {
   if (!grants) return []
   const reach = attachedUnit ? {} : { bearerOnly: true as const }
@@ -35,11 +34,8 @@ function grantedEffects(grants: Grants | undefined, attachedUnit: boolean): Comb
 }
 
 /**
- * The abilities a player wrote for a custom unit named `source`, the member `owner` names in its attached unit, as rules
- * read by their grants alone, never their words: each applies its grants unless switched off, and one granting nothing is
- * listed as not calculated. With `attached`, they are the rules it brings the other members of the attached unit it
- * stands in. Each is one rule by its owner and place wherever it is listed, so its copies share one switch and another
- * member's never stands for it.
+ * Read by their grants alone, never their words; each keeps one id by owner and place wherever it is listed (`attached`:
+ * the rules it brings other members), so copies share one switch and another member's never stands for it.
  */
 export function customAbilityRules(custom: CustomUnit | undefined, source: string, owner: string, attached = false): CombatRule[] {
   return (custom?.abilities ?? []).map((ability, at) => {

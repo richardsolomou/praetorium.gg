@@ -7,7 +7,7 @@ import { notificationSettingsQuery } from '../../queries'
 import { Problem } from '../../components/Problem'
 import { SettingsSection } from './SettingsSection'
 
-/** Whether this browser gets notices, and the taps that change it. Null until the browser has answered, or where it never can. */
+/** Null until the browser has answered, or where it never can. */
 export function useBrowserNotifications(surface: 'home' | 'profile') {
   const { data: settings } = useQuery(notificationSettingsQuery())
   const key = settings?.webPushKey ?? null

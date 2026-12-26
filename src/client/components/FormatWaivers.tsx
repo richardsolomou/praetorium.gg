@@ -16,38 +16,22 @@ import { useBattleSizes } from './battleSizes'
 import { countLabel } from '../text'
 import { buttonClass } from './buttonClass'
 
-/**
- * How a list says it is not playing all of its format.
- *
- * A waiver is the owner's decision and a fact about the army their opponent is about
- * to face, so it is drawn the same way in both directions: on the list in the
- * library and the builder, on the row being chosen for a seat or sealed into a
- * sealed event, and on the army once it is attached. One module, so a waived list cannot
- * be loud in the place it is chosen and silent in the place it is faced, and so the
- * four places that name a restriction all name it the same way.
- */
+/** Waivers are drawn here alone, so a list reads the same to its owner and to the opponent about to face it. */
 export function rosterWaivers(
   roster: { limit: number; pointsBudget?: number | null; waivedRules?: readonly string[] | null; catalogueId?: string } | null | undefined,
-  /** The battle sizes the list's rules version records, which a restriction's description reads its allowance from. */
   sizes?: readonly BattleSize[],
 ): FormatRule[] {
   return roster ? waivedFormatRules(roster.limit, roster.waivedRules ?? [], roster.pointsBudget, sizes) : []
 }
 
-/** The waived restrictions as one readable list, for a sentence that names them. */
 const waiverLabels = (rules: readonly FormatRule[]) => rules.map((rule) => rule.label).join(', ')
 
 const switchedOff = (rules: readonly FormatRule[]) =>
   `${rules.length} format ${rules.length === 1 ? 'restriction is' : 'restrictions are'} switched off`
 
 /**
- * A mark beside a list's identity, which says what it is on hover.
- *
- * The identity line is what a list is, and every other thing on it is a fact about
- * the army rather than a caveat; spelling the waivers out there would make the caveat
- * the loudest thing on the line. The mark holds the place, and the reader asks for the
- * rest. Wherever a list is being decided about, chosen for a seat or sealed into a
- * sealed event, the full sentence is still written out.
+ * Only a mark on the identity line, so the caveat never outweighs what the list is; places that decide about a list
+ * write the sentence out.
  */
 export function WaiverChip({ rules }: { rules: readonly FormatRule[] }) {
   if (!rules.length) return null
@@ -56,7 +40,7 @@ export function WaiverChip({ rules }: { rules: readonly FormatRule[] }) {
     <Tooltip>
       <TooltipTrigger render={<span className="relative inline-flex shrink-0 items-center text-discarded" />}>
         <TriangleAlert className="size-4" aria-hidden />
-        {/* The mark shows on hover and the tooltip is not read aloud, so the sentence travels with it. */}
+        {/* The tooltip is not read aloud, so the sentence travels with the mark. */}
         <span className="sr-only">{summary}</span>
       </TooltipTrigger>
       <TooltipContent className="block max-w-80">
@@ -76,16 +60,11 @@ export function WaiverChip({ rules }: { rules: readonly FormatRule[] }) {
   )
 }
 
-/** The same fact as a line, where a row or an army has room for one. */
 export function WaiverNote({ rules }: { rules: readonly FormatRule[] }) {
   if (!rules.length) return null
   return <p className="mt-1 text-xs text-discarded">Format restrictions off: {waiverLabels(rules)}</p>
 }
 
-/**
- * Each waived restriction on its own line, for the moment someone has to decide
- * about them, so nobody has to count commas to find out what they are agreeing to.
- */
 function WaiverList({ rules }: { rules: readonly FormatRule[] }) {
   return (
     <ul className="my-3 min-w-0 space-y-1.5 border border-discarded/40 bg-discarded/5 p-2.5">
@@ -104,7 +83,7 @@ function WaiverList({ rules }: { rules: readonly FormatRule[] }) {
 
 type WaivingRoster = Parameters<typeof rosterWaivers>[0] & { id: string; name: string }
 
-/** Asks before a waiving list is brought anyway; `consequence` finishes "Praetorium does not hold the list to them, so …". */
+/** `consequence` finishes "Praetorium does not hold the list to them, so …". */
 export function WaiverConfirmDialog<Roster extends WaivingRoster>({
   roster,
   noun,

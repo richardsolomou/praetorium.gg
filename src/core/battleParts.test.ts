@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { commandRefusal, reduceBattle, type Command, type LoggedCommand } from './battle'
-import { ALICE, BOB, builtRoster, NAMES, PLAYERS } from './battle.fixtures'
+import { ALICE, BOB, builtRoster, configureBattle, NAMES, PLAYERS } from './battle.fixtures'
 import { battleClock } from './battleClock'
 import { applyChanges, type BattleMarks, heldFrom, type PartedScreen, screenChanges, sinceOf } from './battleParts'
 import { battleReport } from './battleReport'
@@ -51,15 +51,7 @@ function played(seed: number, length: number) {
     const { undoable, players } = reduceBattle(PLAYERS, log)
     const unitKey = players.find((player) => player.id === by)?.units[0]?.key ?? ''
     const commands: Command[] = [
-      {
-        kind: 'configure-battle',
-        limit: 2_000,
-        missionPackId: null,
-        terrainLayoutId: null,
-        twistId: null,
-        clockLimitMinutes: null,
-        manual: true,
-      },
+      configureBattle({ limit: 2_000, manual: true }),
       builtRoster('Marines again', random(2) ? ['Squad'] : ['Squad', 'Captain', 'Scouts'], { models: 5 }),
       { kind: 'begin-battle', firstPlayerId: by },
       { kind: 'wound-unit', unitKey, delta: -1, playerId: by },

@@ -5,7 +5,6 @@ import type { VsDataBaseSize, VsDataSingleBase, VsDataUnit } from '../../../../s
 import { flyingBaseDiameter } from '../../../../shared/vsDataBaseSizes'
 import { loadoutFixedCount, loadoutRowCount, modelCount, type LoadoutUnit } from './loadoutModel'
 
-/** One base size, without the choice between sizes the sources leave to the player. */
 export type PlainBase = Exclude<VsDataSingleBase, { alternatives: unknown }>
 
 /** One kind of base a loadout needs: how many, where VS Data says whose it is, its sizes, and the models or wargear that take it. */
@@ -13,10 +12,7 @@ export type BaseNeed = { count: number | null; sizes: PlainBase[]; who: string |
 
 type CountedUnit = Pick<LoadoutUnit, 'models' | 'choices'>
 
-/**
- * A kind of model the pick fields: its name, how many, and how many of them certainly hold some wargear, or null where
- * the pick doesn't say which of them do.
- */
+/** `holding` is how many of them certainly hold some wargear, or null where the pick doesn't say which of them do. */
 export type BaseKind = { name: string; count: number; holding: (wargear: readonly string[]) => number | null }
 
 const plains = (size: VsDataSingleBase): PlainBase[] => (typeof size === 'object' && 'alternatives' in size ? size.alternatives : [size])
@@ -35,10 +31,9 @@ const sameHead = (named: string, kind: string) => key(withoutWargear(named)) ===
 const names = (wargear: readonly string[], piece: string) => wargear.some((name) => sameWargear(piece, name))
 
 /**
- * How a base line can name a kind, most specific first: by its full name; as the model with the wargear the kind is told
- * apart by, where VS Data spells out more of it ("Kill Team Infiltrator w/ bolt sniper rifle" is VS Data's "Kill Team
- * Infiltrator with Bolt Sniper Rifle, Bolt Pistol and …"); as the bare model the kind is that model with some wargear
- * of ("Jakhal w/ mauler chainblade" is a Jakhal); and by the model's name alone.
+ * Most specific first: the full name; the model with the wargear the kind is told apart by, where VS Data spells out
+ * more of it; the bare model the kind is with some wargear ("Jakhal w/ mauler chainblade" is a Jakhal); and the model's
+ * name alone.
  */
 const MATCHES: ((named: string, kind: string) => boolean)[] = [
   (named, kind) => key(named) === key(kind),
@@ -79,9 +74,8 @@ export const basesTellModelsApart = (bases: VsDataUnit['bases']) =>
   Boolean(bases?.length) && bases!.every((base) => base.size !== null) && sharedSize(baseLines(bases!)) === null
 
 /**
- * The loadout's model cards as kinds. A model holds wargear it took through a choice, since a choice counts the models
- * taking it; and wargear every model of the card carries one of. Where some carry more than one, or one model could
- * hold two of the pieces a base names, the pick doesn't say how many models hold it.
+ * A choice counts the models taking its wargear; where some carry more than one piece every model has, or one model
+ * could hold two a base names, the pick doesn't say how many hold it.
  */
 export function loadoutKinds(unit: CountedUnit): BaseKind[] {
   return unit.models.map((model) => {
@@ -105,10 +99,8 @@ export function loadoutKinds(unit: CountedUnit): BaseKind[] {
 }
 
 /**
- * The pick's resolved models, from the loadout's read, for a unit the loadout shows no model cards for because it has
- * nothing to choose: each line of models as priced, which says how many of each model there are but not, for wargear
- * some of them hold, which. A pick VS Data built counts only from VS Data's own lines, each naming its VS Data model:
- * the catalogue's tree for the same datasheet can field other models, as a Canis Rex's tree also holds Sir Hekhtur.
+ * For a unit with nothing to choose, from the loadout's read; a pick VS Data built counts only VS Data's own lines,
+ * since the catalogue's tree can field other models, as a Canis Rex's also holds Sir Hekhtur.
  */
 export function carrierKinds(
   read: { carriers: readonly CombatCarrier[]; vsCarriers?: readonly CombatCarrier[] } | null | undefined,
@@ -123,10 +115,7 @@ export function carrierKinds(
   }))
 }
 
-/**
- * The models a loadout counts bases from: its model cards, or, for a unit the loadout shows none for because it has
- * nothing to choose, the models its pick resolved to, from the loadout's read (`carrierKinds`).
- */
+/** A unit with nothing to choose shows no model cards, so its models come from the loadout's read (`carrierKinds`). */
 export function pickKinds(unit: CountedUnit, read: Parameters<typeof carrierKinds>[0], vsPick: boolean): BaseKind[] {
   return unit.models.length ? loadoutKinds(unit) : carrierKinds(read, vsPick)
 }
@@ -139,30 +128,26 @@ function counted(kinds: readonly BaseKind[], label: (name: string) => string = w
 }
 
 /**
- * The bases a pick needs, from VS Data's sizes and the pick's own models: each line counts the models it names, wargear
- * moves the models certainly holding it to its own size, and a line naming nobody takes whoever no line names. A count
- * shows only where it is certain: a model no line or more than one size could name leaves every count out, and where the
- * counts would not add up to the pick's models, none show. Null where VS Data gives the unit no base, or leaves any of
- * its stat lines without one.
+ * A line naming nobody takes whoever no line names; counts show only where certain, so a model several sizes could name,
+ * or counts that miss the pick's total, leaves them all out; null where VS Data gives the unit no base, or leaves any
+ * stat line without one.
  */
 export function baseNeeds(bases: VsDataUnit['bases'], kinds: readonly BaseKind[], models: number): BaseNeed[] | null {
   if (!bases?.length || bases.some((base) => base.size === null)) return null
   // A pick of no models needs no base, whatever models a read made for its last state still count.
   if (models === 0) return []
   const fielded = kinds.filter((kind) => kind.count > 0)
-  // A pick that names no models is its models, all alike.
   const pick = fielded.length ? fielded : [{ name: '', count: models, holding: () => null }]
   // Models counted for another state of the pick, as while a resized pick's datasheet loads, add up to another total, so
-  // their counts say nothing of this pick's, not even in a line's names.
+  // their counts say nothing of this one.
   const total = sum(pick.map((kind) => kind.count)) === models ? models : null
 
   const lines = baseLines(bases).map((line) => ({ ...line, kinds: [] as BaseKind[] }))
 
   const sizeOf = (line: (typeof lines)[number]) => JSON.stringify(line.size)
-  // Where every line takes one size, the whole pick stands on it, whichever models the lines name: a Bike Squad's
-  // Sergeant, whom no line names, rides the bikers' base too, and an Attack Bike it doesn't field needs none. The row
-  // names the pick's own models where it has them, and nobody where no line names anyone. Until then it names the lines'
-  // models only where every line names some: Hell's Last's unnamed line holds the heroes beside Minka Lesk.
+  // Where every line takes one size the whole pick stands on it, as a Bike Squad's Sergeant no line names; before its
+  // models are read the row names the lines' models only where every line names some, as Hell's Last's unnamed line
+  // holds the heroes beside Minka Lesk.
   const shared = sharedSize(lines)
   if (shared) {
     const named = lines.every((line) => line.names?.length) ? [...new Set(lines.flatMap((line) => line.names!))].join(', ') : null
@@ -170,8 +155,8 @@ export function baseNeeds(bases: VsDataUnit['bases'], kinds: readonly BaseKind[]
     return [{ count: total, sizes: plains(shared), who }]
   }
 
-  // Each kind takes the line its most specific match names. It stays unplaced where lines of different sizes name it
-  // alike, or where it names no wargear and another size names its model with some: its models may be split between them.
+  // A kind takes the line its most specific match names, and stays unplaced where lines of different sizes name it alike
+  // or its models may be split between them.
   const unmatched: BaseKind[] = []
   let unplaced = false
   for (const kind of pick) {
@@ -193,8 +178,8 @@ export function baseNeeds(bases: VsDataUnit['bases'], kinds: readonly BaseKind[]
   const unnamed = lines.filter((line) => !line.names)
   if (unmatched.length && unnamed.length === 1) unnamed[0]!.kinds.push(...unmatched.splice(0))
   const placed = !unplaced && !unmatched.length && total !== null
-  // A model whose name without its wargear another size's model shares keeps its first piece, so a Spectrus Kill Team's
-  // 40mm Infiltrators with Bolt Sniper Rifles read apart from its 32mm ones.
+  // A model whose bare name another size's model shares keeps its first piece, so a Spectrus Kill Team's 40mm
+  // Infiltrators with Bolt Sniper Rifles read apart from its 32mm ones.
   const sizesByHead = new Map<string, Set<string>>()
   for (const line of lines)
     for (const kind of line.kinds) {

@@ -16,10 +16,7 @@ type Props = {
   backLabel?: string
   onClose: () => void
   actions?: ReactNode
-  /**
-   * Icon buttons about the subject rather than its settings, kept beside the title so they hold one place. Where the
-   * pane covers the screen and a long title needs their room, `usePaneToolsFolded` tells them to fold some behind one button.
-   */
+  /** Where the pane covers the screen and a long title needs their room, `usePaneToolsFolded` tells them to fold some behind one button. */
   tools?: ReactNode
   children: ReactNode
   drawer?: boolean
@@ -91,11 +88,7 @@ export function Pane({
   const closeButton = useRef<HTMLButtonElement>(null)
   const returnFocus = useRef<HTMLElement>(null)
   const compactLoadout = !useMediaQuery(LOADOUT_INLINE, true) && variant === 'loadout'
-  /*
-   * A compact loadout is a screen wherever the application tab bar is visible and
-   * a dialog at intermediate web widths. A screen does not take the page hostage:
-   * keeping `aria-modal` and a focus trap here would hide tabs a thumb can reach.
-   */
+  /* Compact, the loadout is a screen, not a dialog: keeping `aria-modal` and a focus trap would hide tabs a thumb can reach. */
   const screen = useCompactChrome() && compactLoadout
   const { folded, header, heading, toolsRow } = useFoldedTools(compactLoadout && Boolean(tools), title)
 
@@ -239,10 +232,7 @@ const ToolsFolded = createContext(false)
 /** Whether the pane's tools should fold some of themselves behind one button, so a long title has room. */
 export const usePaneToolsFolded = () => useContext(ToolsFolded)
 
-/**
- * Whether a title needs the room its tools take: when the title, laid on one line, would not fit beside all of them.
- * The tools' unfolded width is kept from the last unfolded layout, since folded they take less.
- */
+/** The tools' unfolded width is kept from the last unfolded layout, since folded they take less. */
 function useFoldedTools(enabled: boolean, title: string) {
   const header = useRef<HTMLDivElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)

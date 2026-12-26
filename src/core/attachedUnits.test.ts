@@ -7,12 +7,8 @@ const SUPPORT = { key: 'support', attachedTo: 'marines', formationOptions: [], p
 const RHINO = { key: 'rhino', formationOptions: [], prebattleRules: [] }
 
 describe('attachedUnits', () => {
-  it('answers a character with the unit it joined', () => {
-    expect(attachedUnits([MARINES, LORD], 'lord').map((unit) => unit.key)).toEqual(['marines', 'lord'])
-  })
-
-  it('answers a joined unit with the characters attached to it', () => {
-    expect(attachedUnits([MARINES, LORD], 'marines').map((unit) => unit.key)).toEqual(['marines', 'lord'])
+  it.each(['lord', 'marines'])('answers %s with the whole attached unit', (key) => {
+    expect(attachedUnits([MARINES, LORD], key).map((unit) => unit.key)).toEqual(['marines', 'lord'])
   })
 
   it('leaves a character naming a unit the log does not hold standing alone', () => {
@@ -38,12 +34,11 @@ describe('attachedUnits', () => {
 })
 
 describe('attachedUnitList', () => {
-  it('lists an attached unit once, under the unit that was joined', () => {
-    expect(attachedUnitList([MARINES, LORD, RHINO]).map((unit) => unit.host.key)).toEqual(['marines', 'rhino'])
-  })
-
-  it('names the characters standing with the unit they joined', () => {
-    expect(attachedUnitList([MARINES, LORD])[0]?.joined.map((unit) => unit.key)).toEqual(['lord'])
+  it('lists an attached unit once, under the unit that was joined, with the characters standing with it', () => {
+    expect(attachedUnitList([MARINES, LORD, RHINO]).map(({ host, joined }) => [host.key, joined.map((unit) => unit.key)])).toEqual([
+      ['marines', ['lord']],
+      ['rhino', []],
+    ])
   })
 
   it('keeps a deployment ability every part of the unit has', () => {

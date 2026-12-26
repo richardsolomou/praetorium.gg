@@ -4,10 +4,7 @@ import { ShelfLine } from './ShelfLine'
 
 type Totals = { owned: number; built: number; painted: number }
 
-/**
- * An army's heading on a shelf; owned models get their shelf line as the heading’s rule. An army the player only wants from
- * or is only suggested has no shelf line, and one only suggested carries no totals, since every one would read zero.
- */
+/** An army only suggested carries no totals, since every one would read zero. */
 export function ArmyHeader({
   name,
   faction,
@@ -17,7 +14,7 @@ export function ArmyHeader({
 }: {
   name: string
   faction?: FactionPresentation
-  /** What the army holds, such as "2 datasheets"; absent for an army only suggested. */
+  /** Absent for an army only suggested. */
   detail?: string
   totals: (Totals & { wanted?: number }) | { wanted?: number }
   pending?: boolean

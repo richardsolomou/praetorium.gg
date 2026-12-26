@@ -17,8 +17,7 @@ function onlyPackages(from: string, modules: Modules) {
 }
 
 /**
- * How the client build groups modules into files. Left to itself it gives each shared module, down to a single icon, a
- * file of its own, and a page then loads up to 280 of them. What every page loads goes into two files, apart because a
+ * Ungrouped, each shared module gets its own file and a page loads up to 280. What every page loads goes into two files, since a
  * release changes the app's code far more often than its packages.
  */
 export const clientChunkGroups: ChunkGroup[] = [

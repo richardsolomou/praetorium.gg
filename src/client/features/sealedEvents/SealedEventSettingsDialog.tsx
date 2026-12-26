@@ -17,10 +17,7 @@ import { sealedEventFormValid, SealedEventFormFields, type SealedEventFormValue 
 import { eventLink, sealedEventNoun, type SealedEvent } from './sealedEvent'
 import { Problem } from '../../components/Problem'
 
-/**
- * `create` opens a tournament, or a group's hidden-list game when given the group's token, and `edit` changes one. Both are
- * the same form, so every setting lives in one place.
- */
+/** `create` opens a group's hidden-list game when given the group's token, a tournament otherwise. */
 type SealedEventSettingsMode = { kind: 'create'; groupToken?: string } | { kind: 'edit'; token: string }
 
 const SAVE = ['sealed-event-settings']

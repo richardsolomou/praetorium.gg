@@ -120,7 +120,7 @@ beforeEach(() => {
   recordMcpUse.mockClear()
 })
 
-const toolRequest = (name: string, args: object = {}) =>
+const mcpRequest = (body: unknown) =>
   new Request('https://praetorium.gg/mcp', {
     method: 'POST',
     headers: {
@@ -128,19 +128,27 @@ const toolRequest = (name: string, args: object = {}) =>
       'Content-Type': 'application/json',
       'MCP-Protocol-Version': '2025-06-18',
     },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
+    body: JSON.stringify(body),
   })
 
-const rpcRequest = (method: string, params?: object) =>
-  new Request('https://praetorium.gg/mcp', {
-    method: 'POST',
-    headers: {
-      Accept: 'application/json, text/event-stream',
-      'Content-Type': 'application/json',
-      'MCP-Protocol-Version': '2025-06-18',
-    },
-    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, ...(params ? { params } : {}) }),
-  })
+const rpcRequest = (method: string, params?: object) => mcpRequest({ jsonrpc: '2.0', id: 1, method, ...(params ? { params } : {}) })
+
+const toolRequest = (name: string, args: object = {}) => rpcRequest('tools/call', { name, arguments: args })
+
+/** What the server sends PostHog in production while it answers `request`, with its answer. */
+async function capturedAnswering(request: Request) {
+  vi.stubEnv('NODE_ENV', 'production')
+  vi.stubEnv('VITE_POSTHOG_PROJECT_TOKEN', 'phc_test')
+  vi.stubEnv('VITE_POSTHOG_HOST', 'https://us.i.posthog.com')
+  const capture = vi.spyOn(PostHog.prototype, 'capture').mockImplementation(() => undefined)
+  try {
+    const response = await handleReferenceMcp(request)
+    return { response, toolCall: capture.mock.calls.map(([event]) => event).find(({ event }) => event === '$mcp_tool_call') }
+  } finally {
+    capture.mockRestore()
+    vi.unstubAllEnvs()
+  }
+}
 
 it('serves the same reference document through MCP', async () => {
   const response = await handleReferenceMcp(toolRequest('get_reference', { id: document.id }))
@@ -250,71 +258,66 @@ it('treats an inherited object name as an unknown tool', async () => {
 })
 
 it('captures only anonymous MCP usage in production without changing the result', async () => {
-  vi.stubEnv('NODE_ENV', 'production')
-  vi.stubEnv('VITE_POSTHOG_PROJECT_TOKEN', 'phc_test')
-  vi.stubEnv('VITE_POSTHOG_HOST', 'https://us.i.posthog.com')
-  const capture = vi.spyOn(PostHog.prototype, 'capture').mockImplementation(() => undefined)
-  try {
-    const request = toolRequest('search_reference', { query: 'battlefield' })
-    request.headers.set('User-Agent', 'claude-user/1.0 (+https://www.anthropic.com)')
-    const response = await handleReferenceMcp(request)
+  const request = toolRequest('search_reference', { query: 'battlefield' })
+  request.headers.set('User-Agent', 'claude-user/1.0 (+https://www.anthropic.com)')
+  const { response, toolCall } = await capturedAnswering(request)
 
-    expect({
-      result: await response.json(),
-      event: capture.mock.calls.find(([input]) => input.event === '$mcp_tool_call')?.[0],
-    }).toMatchObject({
-      result: { result: { structuredContent: { results: [{ id: document.id }] } } },
-      event: {
-        event: '$mcp_tool_call',
-        properties: {
-          $mcp_tool_name: 'search_reference',
-          $mcp_tool_category: 'reference',
-          $mcp_client_name: 'claude-user',
-        },
-        options: { process_person_profile: false },
+  expect({ result: await response.json(), event: toolCall }).toMatchObject({
+    result: { result: { structuredContent: { results: [{ id: document.id }] } } },
+    event: {
+      event: '$mcp_tool_call',
+      properties: {
+        $mcp_tool_name: 'search_reference',
+        $mcp_tool_category: 'reference',
+        $mcp_client_name: 'claude-user',
       },
-    })
-    expect(capture.mock.calls.find(([input]) => input.event === '$mcp_tool_call')?.[0].properties).not.toHaveProperty('$mcp_parameters')
-  } finally {
-    capture.mockRestore()
-    vi.unstubAllEnvs()
-  }
+      options: { process_person_profile: false },
+    },
+  })
+  expect(toolCall?.properties).not.toHaveProperty('$mcp_parameters')
 })
 
 it.each([
   ['an unknown reference id', 'get_reference', { id: 'Move Units' }, 'not_found'],
   ['arguments the schema rejects', 'search_reference', { query: 'x' }, 'validation'],
 ])('reports %s as a bounded failure type', async (_case, tool, args, type) => {
-  vi.stubEnv('NODE_ENV', 'production')
-  vi.stubEnv('VITE_POSTHOG_PROJECT_TOKEN', 'phc_test')
-  vi.stubEnv('VITE_POSTHOG_HOST', 'https://us.i.posthog.com')
-  const capture = vi.spyOn(PostHog.prototype, 'capture').mockImplementation(() => undefined)
-  try {
-    await handleReferenceMcp(toolRequest(tool, args))
+  const { toolCall } = await capturedAnswering(toolRequest(tool, args))
+  expect(toolCall?.properties).toMatchObject({ $mcp_is_error: true, $mcp_error_type: type })
+})
 
-    expect(capture.mock.calls.find(([input]) => input.event === '$mcp_tool_call')?.[0].properties).toMatchObject({
-      $mcp_is_error: true,
-      $mcp_error_type: type,
-    })
-  } finally {
-    capture.mockRestore()
-    vi.unstubAllEnvs()
-  }
+// A roster object whose third pick names its unit `unitId`: a call refused for that alone must say where to look.
+const misnamedPick = {
+  name: 'Army',
+  catalogueId: 'cat',
+  detachmentIds: [],
+  disposition: null,
+  limit: 2000,
+  prep: null,
+  picks: [{ entryId: 'unit' }, { entryId: 'unit' }, { unitId: 'unit' }],
+}
+it.each([
+  ['check_roster', { roster: misnamedPick }, 'roster'],
+  ['compare_rosters', { attacker: 'collectors-roster', defender: misnamedPick }, 'defender'],
+])('names the wrong field inside a roster %s refuses', async (tool, args, side) => {
+  const response = await handleReferenceMcp(toolRequest(tool, args))
+  const { result } = (await response.json()) as { result: { isError: boolean; content: { text: string }[] } }
+  expect(result.isError).toBe(true)
+  expect(result.content[0]!.text).toContain(`${side}.picks.2.entryId`)
+  expect(result.content[0]!.text).toContain('"unitId"')
+})
+
+// A choice takes an option id or '', so a number fits neither and the refusal must not ask for ''.
+it('names a wrong choice inside a roster without picking one of its options', async () => {
+  const roster = { ...misnamedPick, picks: [{ entryId: 'unit', choices: { group: 42 } }] }
+  const response = await handleReferenceMcp(toolRequest('check_roster', { roster }))
+  const text = ((await response.json()) as { result: { content: { text: string }[] } }).result.content[0]!.text
+  expect(text).toContain('roster.picks.0.choices.group: Invalid input')
+  expect(text).not.toContain('expected ""')
 })
 
 it('records no tool call for a tool the server does not register', async () => {
-  vi.stubEnv('NODE_ENV', 'production')
-  vi.stubEnv('VITE_POSTHOG_PROJECT_TOKEN', 'phc_test')
-  vi.stubEnv('VITE_POSTHOG_HOST', 'https://us.i.posthog.com')
-  const capture = vi.spyOn(PostHog.prototype, 'capture').mockImplementation(() => undefined)
-  try {
-    await handleReferenceMcp(toolRequest('__mcpcheckup_probe_nonexistent_tool__'))
-
-    expect(capture.mock.calls.map(([input]) => input.event)).not.toContain('$mcp_tool_call')
-  } finally {
-    capture.mockRestore()
-    vi.unstubAllEnvs()
-  }
+  const { toolCall } = await capturedAnswering(toolRequest('__mcpcheckup_probe_nonexistent_tool__'))
+  expect(toolCall).toBeUndefined()
 })
 
 it('serves search and faction discovery through the shared corpus', async () => {
@@ -464,18 +467,10 @@ it('offers each skill as a prompt', async () => {
 
 it('rejects JSON-RPC batches', async () => {
   const response = await handleReferenceMcp(
-    new Request('https://praetorium.gg/mcp', {
-      method: 'POST',
-      headers: {
-        Accept: 'application/json, text/event-stream',
-        'Content-Type': 'application/json',
-        'MCP-Protocol-Version': '2025-06-18',
-      },
-      body: JSON.stringify([
-        { jsonrpc: '2.0', id: 1, method: 'tools/list' },
-        { jsonrpc: '2.0', id: 2, method: 'tools/list' },
-      ]),
-    }),
+    mcpRequest([
+      { jsonrpc: '2.0', id: 1, method: 'tools/list' },
+      { jsonrpc: '2.0', id: 2, method: 'tools/list' },
+    ]),
   )
 
   expect({ status: response.status, body: await response.json() }).toMatchObject({
@@ -485,17 +480,7 @@ it('rejects JSON-RPC batches', async () => {
 })
 
 it('rejects MCP request bodies over the byte limit', async () => {
-  const response = await handleReferenceMcp(
-    new Request('https://praetorium.gg/mcp', {
-      method: 'POST',
-      headers: {
-        Accept: 'application/json, text/event-stream',
-        'Content-Type': 'application/json',
-        'MCP-Protocol-Version': '2025-06-18',
-      },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list', padding: 'x'.repeat(64 * 1024) }),
-    }),
-  )
+  const response = await handleReferenceMcp(mcpRequest({ jsonrpc: '2.0', id: 1, method: 'tools/list', padding: 'x'.repeat(64 * 1024) }))
 
   expect({ status: response.status, body: await response.json() }).toMatchObject({
     status: 413,

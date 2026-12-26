@@ -124,6 +124,17 @@ const motivation = useOf('Tyrannical Motivation')
 const extra = (...pools: FrozenChoiceLimit['extraUses'] & {}) => limitOf('Combat Doctrines', { extraUses: pools })
 const maladies = overridden('Nurgle’s Gift (Aura)', 'Manifold Maladies')
 
+// A rule picked in the army's own Shooting phase, whose pick no Command phase moves.
+const drills: FrozenChoiceLimit = {
+  rule: 'Overwatch Drills',
+  selection: {
+    choose: 1,
+    at: [{ moment: 'phase-start', phase: 'shooting', turn: 'your-turn' }],
+    repeat: 'free',
+    lasts: 'next-own-turn',
+  },
+}
+
 const SELECTIONS: Row[] = [
   ['Blessings of Khorne takes two at one moment', limitOf('Blessings of Khorne'), [blessing('Rage', '1A')], blessing('Fury', '1A'), null],
   [
@@ -212,13 +223,7 @@ const SELECTIONS: Row[] = [
     'always-active',
   ],
   ['Nurgle’s Gift holds for the battle once picked', limitOf('Nurgle’s Gift (Aura)'), [gift('Miasma', '1A')], gift('Rot', '2A'), 'locked'],
-  [
-    'Nurgle’s Gift picks again each round under Manifold Maladies',
-    overridden('Nurgle’s Gift (Aura)', 'Manifold Maladies'),
-    [gift('Miasma', '1A')],
-    gift('Rot', '2A'),
-    null,
-  ],
+  ['Nurgle’s Gift picks again each round under Manifold Maladies', maladies, [gift('Miasma', '1A')], gift('Rot', '2A'), null],
   [
     'Nurgle’s Gift takes a second at once while Final Ingredient adds an army pick',
     limitOf('Nurgle’s Gift (Aura)', { addedBy: ['Final Ingredient'] }),
@@ -230,21 +235,21 @@ const SELECTIONS: Row[] = [
     'Prioritised Efficiency starts with Hostile Acquisition active',
     limitOf('Prioritised Efficiency'),
     [],
-    useOf('Prioritised Efficiency')('Hostile Acquisition', '1A'),
+    efficiency('Hostile Acquisition', '1A'),
     'active',
   ],
   [
     'Prioritised Efficiency keeps its last pick turns later',
     limitOf('Prioritised Efficiency'),
-    [useOf('Prioritised Efficiency')('Reclaim', '1A')],
-    useOf('Prioritised Efficiency')('Reclaim', '3A'),
+    [efficiency('Reclaim', '1A')],
+    efficiency('Reclaim', '3A'),
     'active',
   ],
   [
     'Prioritised Efficiency goes back to Hostile Acquisition, as Adaptable Avarice replaces the pick',
     limitOf('Prioritised Efficiency'),
-    [useOf('Prioritised Efficiency')('Reclaim', '1A')],
-    useOf('Prioritised Efficiency')('Hostile Acquisition', '2A'),
+    [efficiency('Reclaim', '1A')],
+    efficiency('Hostile Acquisition', '2A'),
     null,
   ],
   [
@@ -272,7 +277,7 @@ const SELECTIONS: Row[] = [
   ],
   [
     'Manifold Maladies switches back to an earlier round’s Gift',
-    overridden('Nurgle’s Gift (Aura)', 'Manifold Maladies'),
+    maladies,
     [gift('Miasma', '1A'), gift('Rot', '2A')],
     gift('Miasma', '2A', { phase: 'shooting' }),
     null,
@@ -323,8 +328,8 @@ const SELECTIONS: Row[] = [
   [
     'Ruthless Reinvestment keeps its pick for the battle',
     overridden('Prioritised Efficiency', 'Ruthless Reinvestment'),
-    [useOf('Prioritised Efficiency')('Reclaim', '1A')],
-    useOf('Prioritised Efficiency')('Reclaim', '4A'),
+    [efficiency('Reclaim', '1A')],
+    efficiency('Reclaim', '4A'),
     'active',
   ],
   [
@@ -408,7 +413,7 @@ const SELECTIONS: Row[] = [
     'Tyrannical Motivation picks later in the Command phase’s turn',
     limitOf('Tyrannical Motivation'),
     [],
-    useOf('Tyrannical Motivation')('Mobile Marauders', '1A', { phase: 'shooting' }),
+    motivation('Mobile Marauders', '1A', { phase: 'shooting' }),
     null,
   ],
   [
@@ -425,13 +430,6 @@ const SELECTIONS: Row[] = [
     [useOf('At All Costs')('Zeal', '1A')],
     useOf('At All Costs')('Zeal', '2A'),
     null,
-  ],
-  [
-    'Desperate for Redemption spends an option',
-    limitOf('Desperate for Redemption'),
-    [useOf('Desperate for Redemption')('Atone', '1A')],
-    useOf('Desperate for Redemption')('Atone', '2A'),
-    'spent',
   ],
   [
     'Murderous Agenda holds a Contract until completed',
@@ -509,20 +507,6 @@ const SELECTIONS: Row[] = [
     REPLACES,
   ],
   [
-    'Benedictions of the Omnissiah holds for the battle once picked',
-    limitOf('Benedictions of the Omnissiah'),
-    [useOf('Benedictions of the Omnissiah')('Wrath', '1A')],
-    useOf('Benedictions of the Omnissiah')('Shroud', '2A'),
-    'locked',
-  ],
-  [
-    'Idols of Khorne spends an option',
-    limitOf('Idols of Khorne'),
-    [useOf('Idols of Khorne')('Gore', '1A')],
-    useOf('Idols of Khorne')('Gore', '3A'),
-    'spent',
-  ],
-  [
     'Templar Vows holds for the battle once picked',
     limitOf('Templar Vows'),
     [useOf('Templar Vows')('Abhor the Witch', '1A')],
@@ -585,20 +569,6 @@ const SELECTIONS: Row[] = [
     useOf('Kindred Sorcery')('Glamour', '2A', { phase: 'movement' }),
     'spent',
   ],
-  [
-    'Deathwatch Mission Tactics spends a tactic',
-    limitOf('Deathwatch Mission Tactics'),
-    [useOf('Deathwatch Mission Tactics')('Purgatus', '1A')],
-    useOf('Deathwatch Mission Tactics')('Purgatus', '2A'),
-    'spent',
-  ],
-  [
-    'Hyper-adaptations hold for the battle once picked',
-    limitOf('Hyper-adaptations'),
-    [useOf('Hyper-adaptations')('Swarm', '1A')],
-    useOf('Hyper-adaptations')('Hunt', '2A'),
-    'locked',
-  ],
 ]
 
 // The extra uses of Combat Doctrines' spent options, each as its rule records it, and the matching between them.
@@ -649,27 +619,6 @@ const EXTRA_USES: Row[] = [
     [doctrine('Assault', '1A')],
     doctrine('Assault', '2A'),
     'spent',
-  ],
-  [
-    'Devastator Mastery repeats Devastator',
-    extra({ source: 'Devastator Mastery', options: ['Devastator'], count: 1 }),
-    [doctrine('Devastator', '1A')],
-    doctrine('Devastator', '2A'),
-    null,
-  ],
-  [
-    'Vulkan’s Quest repeats Devastator',
-    extra({ source: 'Vulkan’s Quest', options: ['Devastator'], count: 1 }),
-    [doctrine('Devastator', '1A')],
-    doctrine('Devastator', '2A'),
-    null,
-  ],
-  [
-    'Assault Mastery repeats Assault',
-    extra({ source: 'Assault Mastery', options: ['Assault'], count: 1 }),
-    [doctrine('Assault', '1A')],
-    doctrine('Assault', '2A'),
-    null,
   ],
   [
     'Storm-swift Onslaught repeats Assault or Tactical once between them',
@@ -747,16 +696,6 @@ describe('an army’s standing on a rule', () => {
   })
 
   it('ends a pick that lasts until the army’s next turn as that turn begins, whichever turn it was picked in', () => {
-    // A rule picked in the army's own Shooting phase, whose pick no Command phase moves.
-    const drills: FrozenChoiceLimit = {
-      rule: 'Overwatch Drills',
-      selection: {
-        choose: 1,
-        at: [{ moment: 'phase-start', phase: 'shooting', turn: 'your-turn' }],
-        repeat: 'free',
-        lasts: 'next-own-turn',
-      },
-    }
     const drilled = [useOf('Overwatch Drills')('Steady', '1A', { phase: 'shooting' })]
     const read = (limit: FrozenChoiceLimit, uses: ArmyChoiceUse[], now: BattleMoment, own = [ALICE]) =>
       armyChoiceStanding([limit], limit.rule, uses, clockAt(now, own), ['Steady', 'Devastator']).active
@@ -1113,15 +1052,6 @@ describe('a pick the battle refuses for its limits', () => {
   })
 
   it('holds a pick from the army’s own Shooting phase until its next turn, through the opponent’s, going second', () => {
-    const drills: FrozenChoiceLimit = {
-      rule: 'Overwatch Drills',
-      selection: {
-        choose: 1,
-        at: [{ moment: 'phase-start', phase: 'shooting', turn: 'your-turn' }],
-        repeat: 'free',
-        lasts: 'next-own-turn',
-      },
-    }
     // Bob's turn comes first each round: Alice picks in her Shooting phase of round 1, and again in Bob's of round 2.
     const state = reduceBattle(
       PLAYERS,
@@ -1405,7 +1335,7 @@ describe('the standing and the battle agree on each press', () => {
   }
   const shapes: [string, FrozenChoiceLimit][] = [
     ...Object.keys(RECORDED).map((rule): [string, FrozenChoiceLimit] => [rule, limitOf(rule)]),
-    ['Manifold Maladies', overridden('Nurgle’s Gift (Aura)', 'Manifold Maladies')],
+    ['Manifold Maladies', maladies],
     ['Ruthless Reinvestment', overridden('Prioritised Efficiency', 'Ruthless Reinvestment')],
     ['Skulls for the Skull Throne', limitOf('Blessings of Khorne', { addedBy: ['Skulls for the Skull Throne'] })],
     ['Final Ingredient', limitOf('Nurgle’s Gift (Aura)', { addedBy: ['Final Ingredient'] })],

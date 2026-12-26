@@ -21,10 +21,7 @@ function drawNext() {
   })
 }
 
-/**
- * Whether a list's row draws its controls yet: at once for the `first` ones, and for the rest once they come within a
- * screen or so of view, which is before a scroll, a tab stop or a screen reader gets there.
- */
+/** The rest draw a screen or so ahead, before a scroll, a tab stop or a screen reader gets there. */
 export function useDrawnControls<Row extends Element>(first: boolean) {
   const row = useRef<Row>(null)
   const [drawn, setDrawn] = useState(first)

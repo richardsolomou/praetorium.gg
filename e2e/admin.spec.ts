@@ -1,6 +1,17 @@
 import { expect, test } from './test'
 import { PREVIEW_EMAIL } from '../scripts/seedPreview'
-import { befriend, currentTotp, signIn, signInAsPreview, signUp, uniqueName, signOut, PHONE } from './account'
+import {
+  befriend,
+  currentTotp,
+  enableAuthenticator,
+  serverDrawnPage,
+  signIn,
+  signInAsPreview,
+  signUp,
+  uniqueName,
+  signOut,
+  PHONE,
+} from './account'
 import { PREVIEW_PLAYER_NAME } from '../scripts/lib/previewPeople'
 import { screenshot } from './screenshots'
 
@@ -21,22 +32,9 @@ test('a player secures an account with an authenticator app', async ({ page, req
   await screenshot(page, 'two-factor-setup-phone.png', { fullPage: true })
   const uri = await setup.locator('code').textContent()
   if (!uri) throw new Error('The authenticator URI was not rendered.')
-  // Verifying replaces the session, and the old one's revocation reaches the page over
-  // the live connection before this response carries the new cookie. Holding the
-  // response makes that order certain; it must not read as a sign-out. `route.fetch`
-  // would store the new cookie in the page's context at once, so a separate request
-  // context sends it.
-  await page.route('**/api/auth/two-factor/verify-totp', async (route) => {
-    const response = await request.fetch(route.request(), { headers: await route.request().allHeaders() })
-    await new Promise((resolve) => setTimeout(resolve, 2_000))
-    await route.fulfill({ response })
-  })
-  await setup.getByLabel('Authenticator code').fill(currentTotp(uri))
-  await setup.getByRole('button', { name: 'Verify and enable' }).click()
-  await expect(setup.getByText('Save these one-time recovery codes somewhere secure.')).toBeVisible()
+  await enableAuthenticator(page, request, uri)
   await setup.getByRole('button', { name: 'I saved my recovery codes' }).click()
   await expect(page.getByText('Enabled · Protects password sign-in', { exact: true })).toBeVisible()
-  await page.unroute('**/api/auth/two-factor/verify-totp')
 
   await signOut(page)
   await page.waitForURL('/')
@@ -53,8 +51,7 @@ test('an administrator finds and manages a player', async ({ baseURL, browser, p
   // Joining before the support player and signing in after it makes the two sort orders differ.
   const earlier = { name: `${supportName} Earlier`, email: `${crypto.randomUUID()}@example.test`, password: 'a-long-enough-password' }
   expect((await request.post('/api/auth/sign-up/email', { data: earlier })).ok()).toBe(true)
-  const supportContext = await browser.newContext()
-  const supportPage = await supportContext.newPage()
+  const supportPage = await (await browser.newContext()).newPage()
   const { email: supportEmail } = await signUp(supportPage, supportName)
   const friendContext = await browser.newContext()
   const friendPage = await friendContext.newPage()
@@ -69,12 +66,10 @@ test('an administrator finds and manages a player', async ({ baseURL, browser, p
 
   await signInAsPreview(page)
   await expect(page.getByRole('button', { name: `Account menu for ${PREVIEW_PLAYER_NAME}` })).toBeVisible()
-  const serverContext = await browser.newContext({ javaScriptEnabled: false, storageState: await page.context().storageState() })
-  const serverPage = await serverContext.newPage()
+  const serverPage = await serverDrawnPage(browser, page)
   await serverPage.goto('/admin')
   await expect(serverPage.locator('[data-slot="skeleton"]').first()).toBeVisible()
   await expect(serverPage.getByText(PREVIEW_EMAIL, { exact: true })).toHaveCount(0)
-  await serverContext.close()
 
   await page.goto('/admin')
   await expect(page.getByRole('heading', { name: 'Administration' })).toBeVisible()
@@ -160,5 +155,4 @@ test('an administrator finds and manages a player', async ({ baseURL, browser, p
   await details.getByRole('button', { name: 'Delete account' }).click()
   await confirm.getByRole('button', { name: 'Delete account' }).click()
   await expect(page.getByText('No players match this search.')).toBeVisible()
-  await supportContext.close()
 })

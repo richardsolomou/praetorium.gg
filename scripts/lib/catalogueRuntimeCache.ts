@@ -22,11 +22,7 @@ export function runtimeCacheKey(directory: string, compiler: string) {
   return `${catalogueRuntimeFingerprint(directory)}-${compiler.slice(0, 16)}`
 }
 
-/**
- * Prepares the runtime at `output` from the first of: this machine's cache, the shared store, a
- * compile. A compile costs minutes and the result is the same for everyone with the same key, so
- * it is cached here and uploaded for every other build, deployment and worktree.
- */
+/** A compile costs minutes and is the same for everyone with the same key, so its result is cached here and uploaded. */
 export async function prepareCatalogueRuntime(
   directory: string,
   output: string,

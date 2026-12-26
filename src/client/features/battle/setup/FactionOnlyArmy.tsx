@@ -14,10 +14,8 @@ import { BattleSizeSelect } from './FormatStep'
 const EMPTY = { catalogueId: '', detachmentIds: [] as string[], limit: DEFAULT_GAME_LIMIT as number }
 
 /**
- * Fielding an army for a place the viewer plays, either side, from its faction and Detachments alone, for a game where
- * that army keeps no list here. Opened from the place's card by `useHistoryDialog('faction-only-army')`. The battle sets
- * the army's size where it has one (`factionOnlyFormat`), else `limit` is null and the dialog asks for it; the Mission
- * step asks for its Force Disposition.
+ * For a game where that army keeps no list here; the battle sets the army's size where it has one
+ * (`factionOnlyFormat`), else `limit` is null and the dialog asks for it.
  */
 export function FactionOnlyArmyChooser({
   limit,
@@ -25,7 +23,6 @@ export function FactionOnlyArmyChooser({
   pending,
   problem,
 }: {
-  /** The size the table sets, or null while nothing at it does, when the army names the size it is built at. */
   limit: number | null
   attachRoster: (command: RosterAttachment) => Promise<boolean>
   pending: boolean
@@ -35,8 +32,7 @@ export function FactionOnlyArmyChooser({
   const open = playerId !== null
   const [setup, setSetup] = useState(EMPTY)
   const chosenLimit = limit ?? setup.limit
-  // Setup's one `problem` holds whatever was refused last, so the picker shows it only once it has sent this army itself,
-  // never a refusal it opened over.
+  // Setup's one `problem` holds whatever was refused last, so it shows only once this army itself was sent.
   const [sent, setSent] = useState(false)
   const [wasOpen, setWasOpen] = useState(open)
   if (open !== wasOpen) {

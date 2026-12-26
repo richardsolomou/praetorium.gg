@@ -14,19 +14,15 @@ describe('mutation origin guard', () => {
     expect(() => requireSameOrigin(post({ origin: 'https://app.example', 'sec-fetch-site': 'same-origin' }))).not.toThrow()
   })
 
-  it('rejects a cross-origin request', () => {
-    expect(() => requireSameOrigin(post({ origin: 'https://attacker.example', 'sec-fetch-site': 'cross-site' }))).toThrow(
-      expect.objectContaining({ status: 403 }),
-    )
-  })
-
-  it('rejects a request without an origin', () => {
-    expect(() => requireSameOrigin(post({}))).toThrow(expect.objectContaining({ status: 403 }))
-  })
-
-  it('rejects a spoofed forwarded origin when the proxy is not trusted', () => {
-    const request = post({ origin: 'https://attacker.example', 'x-forwarded-host': 'attacker.example', 'x-forwarded-proto': 'https' })
-    expect(() => requireSameOrigin(request)).toThrow(expect.objectContaining({ status: 403 }))
+  it.each<[string, Record<string, string>]>([
+    ['a cross-origin request', { origin: 'https://attacker.example', 'sec-fetch-site': 'cross-site' }],
+    ['a request without an origin', {}],
+    [
+      'a spoofed forwarded origin when the proxy is not trusted',
+      { origin: 'https://attacker.example', 'x-forwarded-host': 'attacker.example', 'x-forwarded-proto': 'https' },
+    ],
+  ])('rejects %s', (_case, headers) => {
+    expect(() => requireSameOrigin(post(headers))).toThrow(expect.objectContaining({ status: 403 }))
   })
 
   it('rejects a same-site sibling', () => {

@@ -11,7 +11,7 @@ import { vsOnlyUnitsIn } from '../../src/shared/vsDataOffers'
 
 const priced = ({ name, points }: { name: string; points: number | null }) => ({ name, points })
 
-/** Only what the diff reads, so a compiled catalogue costs little to hold or to pass between processes. */
+/** Only what the diff reads, so it costs little to hold or pass between processes. */
 const changeSource = (catalogue: ChangeSource, datasheetOffers: NonNullable<ChangeSource['datasheetOffers']>): ChangeSource => ({
   datasheets: catalogue.datasheets.map(({ catalogueId, faction, id, name, points, costs }) => ({
     catalogueId,
@@ -34,11 +34,8 @@ const changeSource = (catalogue: ChangeSource, datasheetOffers: NonNullable<Chan
 })
 
 /**
- * A catalogue directory's reference data, compiled from its sources with today's code.
- *
- * Any compiled catalogue the directory packages is ignored: two publishes compiled by
- * different compiler versions would otherwise differ where the data does not. A directory
- * missing a source the compile reads is refused, because its part would compile empty.
+ * Ignores any compiled catalogue the directory packages, since two compiler versions would differ where the data does not, and
+ * refuses a missing source, whose part would compile empty.
  */
 export function compiledChangeSource(
   directory: string,
@@ -108,7 +105,6 @@ function compiledEditionChangeSource(
   }
 }
 
-/** The revisions a snapshot says it holds, without any source this code no longer has. */
 export const knownRevisions = (directory: string): Record<string, string> =>
   Object.fromEntries(
     Object.entries(JSON.parse(fs.readFileSync(path.join(directory, 'revision.json'), 'utf8')) as Record<string, string>).filter(([name]) =>

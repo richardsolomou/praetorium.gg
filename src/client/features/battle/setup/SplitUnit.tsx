@@ -20,11 +20,9 @@ type Unit = Army['units'][number]
 /** Whether the setup may still split units or put them back together, which the first-turn roll ends. */
 export const splitsOpen = (view: Pick<BattleView, 'status' | 'firstPlayerId'>) => view.status === 'setup' && view.firstPlayerId === null
 
-/** The transports whose rule splits this whole unit, empty where it is a half or its army has none. */
 export const transportsSplitting = (army: Army, unit: Unit) =>
   unit.splitFrom || unit.models < 2 || canTransport(unit) ? [] : splittingTransports(army.units, unit)
 
-/** A half's models in words, by the kinds the list tells apart. */
 export function halfModels(half: Unit): string | null {
   const kinds = half.modelLines?.flatMap((line) => (line.models ? [`${line.models}× ${line.name}`] : []))
   return kinds?.length ? kinds.join(', ') : null
@@ -60,11 +58,7 @@ const partyOf = (army: Army, member: Unit): string[] => [
   ...army.units.filter((unit) => unit.attachedTo === member.key).flatMap((unit) => partyOf(army, unit)),
 ]
 
-/**
- * Splits a unit between a transport and wherever its other half starts: how many of each kind of model ride, who goes with
- * which half, and which keeps an ability only one can. It opens on an even split, and names what the rules refuse in the
- * words the service would.
- */
+/** What the rules refuse is named in the words the service would use. */
 export function SplitUnitPanel({
   view,
   army,
@@ -75,9 +69,7 @@ export function SplitUnitPanel({
 }: {
   view: BattleView
   army: Army
-  /** The whole unit, or its first half to change how it is split. */
   unit: Unit
-  /** While another press is worked out, when one more would be ignored. */
   busy: boolean
   onSave: (command: SplitCommand) => void
   onCancel: () => void
@@ -109,7 +101,6 @@ export function SplitUnitPanel({
   const lines = original.modelLines ?? [{ name: original.name, models: original.models, wargear: [] }]
   const riding = split.models.reduce((total, count) => total + count, 0)
   const refusal = refusalOf(split)
-  // Everyone who joined the unit, with whichever half they are now.
   const riders = army.units.filter((member) => member.attachedTo === unit.key || (secondHalf && member.attachedTo === secondHalf.key))
   const place = `the ${transport?.name ?? 'transport'}`
 
@@ -204,7 +195,6 @@ export function SplitUnitPanel({
   )
 }
 
-/** One two-way or transport choice of the panel: what it is about, and its options beside it. */
 function Choice({ label, children }: { label: string; children: ReactNode }) {
   return (
     <fieldset aria-label={label} className="flex flex-wrap items-center justify-between gap-2 border-b border-edge py-1.5 last:border-0">

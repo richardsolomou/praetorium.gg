@@ -1,4 +1,4 @@
-/** Every element the guide can point at. A step names one of these; a screen marks it with `data-onboarding`. */
+/** A step names one of these, and a screen marks it with `data-onboarding`. */
 export const onboardingTargets = [
   'simulator-attacker',
   'simulator-defender',
@@ -17,7 +17,6 @@ export const onboardingTargets = [
   'setup-faction',
   'setup-size',
   'setup-detachments',
-  'setup-create',
   'roster-picker',
   'picker-search',
   'picker-add',
@@ -48,7 +47,6 @@ export const onboardingTargets = [
   'collection-menu',
   'collection-wishlist',
   'collection-exchange',
-  'setup-optional-rules',
   'picker-format-restrictions',
   'roster-unit-card',
   'roster-unit-attach',

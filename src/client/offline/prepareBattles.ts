@@ -6,7 +6,7 @@ import { nextTask } from '../../shared/nextTask'
 import { copied } from './copying'
 import { localVersion } from './localRuntime'
 
-/** Downloads each listed battle the device does not already hold at the version its row names, a batch each time the page is idle. */
+/** A batch each time the page is idle, skipping battles already held at the version their row names. */
 export async function prepareBattles(
   client: QueryClient,
   battles: readonly { token: string; serverSeq: number }[],

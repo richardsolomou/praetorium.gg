@@ -1,11 +1,9 @@
 import { picksAfterSetupChange, setupRemovesDetachment } from '../../../core/rosterSetup'
-import { withHeldVs } from '../../../core/savedPicks'
 import { requireReviewedRoster, type ReviewedServerSave } from '../../offline/reviewedRoster'
 import { localEngine, localOwner } from '../../offline/localRuntime'
 import { ACCOUNT_CHANGED_AFTER_REVIEW } from '../../offline/rosterMessages'
 import { priceRoster, sharedRoster } from '../../functions'
 import type { RosterDraft } from './rosterDraft'
-import { rosterContentSchema } from '../../../contracts/schemas'
 import type { RosterSetup } from './RosterSetupDialog'
 
 type SetupPrice = NonNullable<Awaited<ReturnType<typeof priceRoster>>>
@@ -27,28 +25,18 @@ async function priceSetup(draft: RosterDraft) {
   return price
 }
 
-export async function reviewRosterSetup(source: RosterDraft | string, setup: RosterSetup): Promise<RosterSetupReview> {
+export async function reviewRosterSetup(source: RosterDraft, setup: RosterSetup): Promise<RosterSetupReview> {
   const ownerId = localOwner()?.id ?? null
-  const serverOnly = Boolean(ownerId && !localEngine())
-  const id = typeof source === 'string' ? source : source.id
-  const loaded = typeof source === 'string' || serverOnly ? (id ? await sharedRoster({ data: { id } }) : null) : null
-  if (typeof source === 'string' && !loaded) throw new Error('This roster is no longer available.')
-  // The schema drops a pick's served translation, which the stored copy this review is saved against still holds; the
-  // pick reads as the VS pick the builder prices and the server keeps in its place on the first save after.
-  const original =
-    typeof source === 'string'
-      ? rosterContentSchema.parse({ ...loaded, name: loaded!.automaticName ? '' : loaded!.name, picks: loaded!.picks.map(withHeldVs) })
-      : source
   let serverSave: ReviewedServerSave | undefined
-  if (serverOnly) {
+  if (ownerId && !localEngine()) {
+    const loaded = source.id ? await sharedRoster({ data: { id: source.id } }) : null
     if (!loaded) throw new Error('This roster is no longer available.')
-    requireReviewedRoster(loaded, original)
+    requireReviewedRoster(loaded, source)
     serverSave = { expectedVersion: loaded.updatedAt, operationId: crypto.randomUUID() }
   }
-  const captured = structuredClone(original)
-  // A VS pick can still hold the catalogue choices it was saved with, which pricing reads beside it: a removed
-  // Detachment clears the Enhancement from both, and only a catalogue reading names the catalogue choice's key. An
-  // explicit empty selection holds none. The reading needs nothing the list's own pricing gives, so the two run together.
+  const captured = structuredClone(source)
+  // A VS pick can still hold catalogue choices that pricing reads beside it: a removed Detachment clears the Enhancement
+  // from both, and only a catalogue reading names that choice's key.
   const holdsChoices = (pick: RosterDraft['picks'][number]) => Boolean(pick.vs && Object.values(pick.choices ?? {}).some(Boolean))
   const [before, catalogue] = await Promise.all([
     priceSetup(captured),

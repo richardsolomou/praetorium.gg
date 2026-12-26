@@ -7,7 +7,6 @@ import { Problem } from '../../components/Problem'
 import { declineRosterSharing, setRosterVisibility } from '../../functions'
 import { invalidateSavedRosters, savedRosterSummariesQuery } from '../../queries'
 
-/** The one way every screen asks a player to make a saved roster public. */
 export function RosterSharingCard({
   name,
   note,
@@ -18,7 +17,6 @@ export function RosterSharingCard({
   className,
 }: {
   name: string
-  /** A line on what exactly gets shared, where that can differ from what the screen shows. */
   note?: ReactNode
   pending: 'publish' | 'decline' | null
   error: unknown
@@ -56,7 +54,6 @@ export function RosterSharingCard({
   )
 }
 
-/** Asks the reader to make one of their saved rosters public, unless it already is or they said No thanks to it. */
 export function RosterSharingPrompt({ rosterId }: { rosterId: string }) {
   const queryClient = useQueryClient()
   const roster = useQuery({ ...savedRosterSummariesQuery(), select: (rosters) => rosters.find(({ id }) => id === rosterId) }).data

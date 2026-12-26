@@ -2,9 +2,12 @@ export type Point = { x: number; y: number }
 
 export const KOTC_MATCHUP_ID = 'king-of-the-colosseum'
 export const COMBAT_PATROL_MATCHUP_ID = 'combat-patrol'
-/** The Combat Patrol mission pack, by the ID a battle's settings name it by: a battle on it plays the pack's own battlefields. */
+/** The ID a battle's settings name the pack by. */
 export const COMBAT_PATROL_PACK_ID = 'combat-patrol'
-/** A King of the Colosseum game is played in the Colosseum, or on a Combat Patrol battlefield of the same size of army. */
+/**
+ * A King of the Colosseum game may be played on a Combat Patrol battlefield, for the same size of
+ * army.
+ */
 export const KOTC_BATTLEFIELD_MATCHUP_IDS = [KOTC_MATCHUP_ID, COMBAT_PATROL_MATCHUP_ID]
 
 export type TerrainPiece = {
@@ -18,7 +21,7 @@ export type TerrainPiece = {
   parentAreaId: string | null
 }
 
-/** A distance from a board edge to where something stands. */
+/** From a board edge. */
 export type TerrainMeasurement = {
   from: Point
   to: Point
@@ -28,7 +31,7 @@ export type TerrainMeasurement = {
 }
 
 export type TerrainGeometry = {
-  /** The board in inches, landscape: `width` is the long edge on a rectangular board. */
+  /** In inches, landscape: `width` is the long edge on a rectangular board. */
   board: { width: number; height: number }
   /** Distances the card prints to no one footprint, such as deployment depths. */
   measurements?: TerrainMeasurement[]
@@ -37,9 +40,14 @@ export type TerrainGeometry = {
     name: string
     points: Point[]
     markers: { label: string; position: Point }[]
-    /** The layout may classify an objective as central independently of whether it shares a marker. */
+    /**
+     * The layout may classify an objective as central independently of whether it shares a marker.
+     */
     objective: { position: Point; group: string | null; central?: boolean } | null
-    /** Footprints sharing a group form one terrain area; null when the footprint is a terrain area on its own. */
+    /**
+     * Footprints sharing a group form one terrain area; null when the footprint is a terrain area
+     * on its own.
+     */
     group: string | null
     measurements: TerrainMeasurement[]
     parts: {
@@ -77,7 +85,7 @@ export type TerrainLayout = {
   deploymentId: string | null
   pieces: TerrainPiece[]
   geometry: TerrainGeometry | null
-  /** Confirmed scoring markers for this layout. Null means its setup could not be verified. */
+  /** Null means this layout's setup could not be verified. */
   objectives?: MissionObjective[] | null
   objectiveSource?: { title: string; page?: string; url?: string }
   publisherObjectiveUrl?: string

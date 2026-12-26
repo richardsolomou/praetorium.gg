@@ -69,11 +69,8 @@ export const myBattles = createServerFn({ method: 'GET' })
   )
 
 /**
- * The battles anyone may watch, most recently started first.
- *
- * Signed out as well as signed in: this is what the home page shows a visitor who
- * has never played, so it must answer without an account. The viewer, when there
- * is one, only narrows it — their own games are already above it on that page.
+ * Readable signed out, as the home page shows it to a visitor who has never played; a viewer only narrows it, since
+ * their own games are already above it on that page.
  */
 export const publicBattles = createServerFn({ method: 'GET' })
   .validator(battlesFeedSchema)
@@ -89,7 +86,6 @@ export const publicBattles = createServerFn({ method: 'GET' })
     }),
   )
 
-/** The battles this player's friends are in and they are not. */
 export const friendBattles = createServerFn({ method: 'GET' })
   .validator(battlesFeedSchema)
   .handler(({ data }) =>
@@ -107,9 +103,8 @@ export const friendBattles = createServerFn({ method: 'GET' })
   )
 
 /**
- * How many battles of one feed each filter value would show beside the rest of the filter, read as that feed reads
- * them; null when the feed holds more battles than one count walks, or is not this reader's to see. A read of its own,
- * so the feeds' shared cached answers keep their shape.
+ * Null when the feed holds more battles than one count walks, or is not this reader's to see; a read of its own, so the
+ * feeds' shared cached answers keep their shape.
  */
 export const battleFeedCounts = createServerFn({ method: 'GET' })
   .validator(battleCountsSchema)
@@ -135,18 +130,12 @@ export const battleFeedCounts = createServerFn({ method: 'GET' })
   )
 
 /**
- * The standings rated from finished public battles. Signed out too, for the same reason.
- *
- * `battleFactions` names the armies, the same index the battle list is given, so a
- * faction table is headed with a name a player recognises and addressed by its
- * slug. An instance with no catalogue synced still answers with the overall table.
+ * Readable signed out; `battleFactions` names the armies, so a faction table is addressed by its slug, and an instance
+ * with no catalogue synced still answers with the overall table.
  */
 export const standings = createServerFn({ method: 'GET' }).handler(() => rpc(async () => app().service.standingsService.standings()))
 
-/**
- * One player's profile: the battles this reader may see them in, their record, and
- * what the record can be narrowed by. Signed out too, the same as their name is.
- */
+/** Readable signed out; only the battles this reader may see count towards it. */
 export const playerProfile = createServerFn({ method: 'GET' })
   .validator(playerProfileSchema)
   .handler(({ data }) =>
@@ -158,7 +147,7 @@ export const playerProfile = createServerFn({ method: 'GET' })
     }),
   )
 
-/** A page of the battles one player's profile lists, narrowed as the battles page is. Signed out too. */
+/** Readable signed out. */
 export const playerBattles = createServerFn({ method: 'GET' })
   .validator(playerBattlesSchema)
   .handler(({ data }) =>
@@ -174,34 +163,32 @@ export const playerBattles = createServerFn({ method: 'GET' })
     }),
   )
 
-/** Where one player sits in the leaderboard's tables, read from the same stored ratings the leaderboard pages. */
+/** Read from the same stored ratings the leaderboard pages. */
 export const playerRankings = createServerFn({ method: 'GET' })
   .validator(userSchema)
   .handler(({ data }) => rpc(async () => app().service.standingsService.playerRankings(data.userId)))
 
-/** What one player has earned and when, the same for every reader. Signed out too. */
+/** The same for every reader, signed out too. */
 export const playerAchievements = createServerFn({ method: 'GET' })
   .validator(userSchema)
   .handler(({ data }) => rpc(async () => app().service.standingsService.playerAchievements(data.userId)))
 
-/** The medals the signed-in player has earned and not yet been told of. */
 export const newAchievements = createServerFn({ method: 'GET' }).handler(() =>
   rpc(() => forSignedIn([], (id) => app().service.standingsService.newAchievements(id))),
 )
 
-/** The signed-in player has been told of these medals, on whichever device. */
 export const markAchievementsSeen = createServerFn({ method: 'POST' })
   .validator(z.object({ achievementIds: z.array(z.string().max(64)).max(100) }))
   .handler(({ data }) => mutationRpc(async () => app().repository.markAchievementsSeen(await requireUserId(), data.achievementIds)))
 
-/** How far a finished battle moved each player's leaderboard rating, or null when it does not count. */
+/** Null when the battle does not count. */
 export const battleRatingChanges = createServerFn({ method: 'GET' })
   .validator(tokenSchema)
   .handler(({ data }) => rpc(async () => app().service.standingsService.battleRatingChanges(data.token)))
 
 /**
- * A battle's screen. A page that sends `since` gets what differs from the copy it holds (`kind: 'changes'`), or the
- * screen with its marks and, where it asked for the log, its copy of the history beside it.
+ * A page that sends `since` gets what differs from the copy it holds (`kind: 'changes'`), or the screen with its marks
+ * and, where it asked, the log.
  */
 export const openBattle = createServerFn({ method: 'GET' })
   .validator(tokenSchema.extend({ since: battleSinceSchema }))
@@ -242,7 +229,7 @@ export const createBattle = createServerFn({ method: 'POST' })
   .validator(createBattleSchema)
   .handler(({ data }) => signedInAction(productActions.createBattle, data))
 
-/** A group organizer seats other members, one or two a side, and referees the game, which every player can still join in. */
+/** The organizer seats one or two members a side, and every player can still join in. */
 export const refereeBattle = createServerFn({ method: 'POST' })
   .validator(refereeBattleSchema)
   .handler(({ data }) => mutationRpc(async () => refereeGroupBattle(await requireUserId(), data)))
@@ -276,12 +263,11 @@ export const battleReport = createServerFn({ method: 'GET' })
   .validator(tokenSchema)
   .handler(({ data }) => rpc(async () => app().service.report(data.token, await requireUserId(), await app().rulesFor())))
 
-/** A new battle with only its creator at the table, or their untouched draft. */
+/** Hands back the creator's untouched draft when there is one. */
 export const startDraft = createServerFn({ method: 'POST' })
   .validator(startDraftSchema)
   .handler(({ data }) => mutationRpc(async () => startDraftBattle(await requireUserId(), data.missionPackId)))
 
-/** Whether a battle is still a draft, with its link and invitations for a player in it. */
 export const battleDraft = createServerFn({ method: 'GET' })
   .validator(tokenSchema)
   .handler(({ data }) => rpc(async () => app().service.battleDraft(data.token, await currentUserId())))
@@ -298,12 +284,12 @@ export const inviteToBattle = createServerFn({ method: 'POST' })
   .validator(inviteToBattleSchema)
   .handler(({ data }) => mutationRpc(async () => inviteFriendToBattle(await requireUserId(), data.token, data.friendId)))
 
-/** The battle a link joins, readable signed out so the page can say who invited them before they sign in. */
+/** Readable signed out, so the page can say who invited them before they sign in. */
 export const battleInvitation = createServerFn({ method: 'GET' })
   .validator(battleInviteSchema)
   .handler(({ data }) => rpc(async () => app().service.battleInvitation(data.invite, await currentUserId())))
 
-/** The battle a retired guest seat link leads to, for its holder to watch. */
+/** A retired guest seat link still leads its holder to watch the battle. */
 export const guestInviteBattle = createServerFn({ method: 'GET' })
   .validator(battleInviteSchema)
   .handler(({ data }) => rpc(() => app().service.guestInviteBattle(data.invite)))
@@ -320,7 +306,6 @@ export const removeBattlePlayer = createServerFn({ method: 'POST' })
   .validator(removeBattlePlayerSchema)
   .handler(({ data }) => mutationRpc(async () => removePlayerFromBattle(await requireUserId(), data.token, data.playerId)))
 
-/** The drafts the signed-in player is in, which Battles offers to continue rather than listing. */
 export const myDrafts = createServerFn({ method: 'GET' }).handler(() =>
   rpc(() =>
     forSignedIn([], async (id) => {
@@ -330,11 +315,10 @@ export const myDrafts = createServerFn({ method: 'GET' }).handler(() =>
   ),
 )
 
-// Each request replays every command the visitor played, so one address gets about one a second: more than a player
-// taps, and few enough that nobody can keep the server replaying.
+// Each request replays every command the visitor played, so the limit is about one a second: more than a player taps.
 const sampleRateLimit = fixedWindowRateLimit('too many sample battle moves', 60)
 
-/** The sample battle after the visitor's commands. Nothing is stored and no account is needed. */
+/** Nothing is stored and no account is needed. */
 export const sampleBattle = createServerFn({ method: 'POST' })
   .validator(z.object({ commands: z.array(commandSchema).max(SAMPLE_COMMAND_LIMIT) }))
   .handler(({ data }) =>
@@ -345,7 +329,6 @@ export const sampleBattle = createServerFn({ method: 'POST' })
     }),
   )
 
-/** Skips setup on the caller's own new draft with the sample armies, as a practice battle against a seat they play. */
 export const quickStartPractice = createServerFn({ method: 'POST' })
   .validator(tokenSchema)
   .handler(({ data }) => mutationRpc(async () => (await import('../sampleBattle')).quickStartPractice(data.token, await requireUserId())))

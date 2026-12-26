@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react'
 import type { AppSnapshot } from '../contracts/appSnapshot'
 import type { WatchBattle } from '../contracts/watchBattle'
 import type { HomeWidget } from '../contracts/homeWidget'
-import { NATIVE_EVENTS, type Haptic, type NativeEvent, type NativePushAnswer } from '../contracts/nativeBridge'
+import { NATIVE_EVENTS, type AppUpdate, type Haptic, type NativeEvent, type NativePushAnswer } from '../contracts/nativeBridge'
 
 export type { NativePushAnswer }
 
@@ -24,9 +24,8 @@ type NativeCapability =
   | 'offline-reference'
   | 'screen-cover'
   | 'share'
-  /** Signs in with a provider only through an attested start and a verified https return. */
   | 'verified-auth'
-  /** A verified shell on a device that can't prove itself, which offers passwords alone. */
+  /** A device that can't prove itself, which offers passwords alone. */
   | 'verified-auth-unsupported'
   | 'watch-battle'
 
@@ -35,6 +34,8 @@ declare global {
     PraetoriumNative?: {
       bridgeVersion: number
       capabilities?: readonly NativeCapability[]
+      /** Absent in shells from before they named it, and in development. */
+      update?: AppUpdate
     }
     ReactNativeWebView?: { postMessage(message: string): void }
   }
@@ -42,6 +43,10 @@ declare global {
 
 export function nativeBridgeVersion() {
   return typeof window === 'undefined' ? undefined : window.PraetoriumNative?.bridgeVersion
+}
+
+export function nativeAppUpdate() {
+  return typeof window === 'undefined' ? undefined : window.PraetoriumNative?.update
 }
 
 function supports(capability: NativeCapability) {
@@ -60,10 +65,7 @@ function send(capability: NativeCapability, message: Record<string, unknown>) {
 
 type NativeAnswer = Record<string, unknown>
 
-/**
- * Posts a request carrying a fresh id and waits for the shell to dispatch `event` with an answer that has the same
- * id and that `read` accepts, giving up after `timeoutMs`; `'unsent'` when this shell cannot take the request.
- */
+/** The answer must carry the request's id and pass `read`; `'unsent'` when this shell cannot take the request. */
 function askNative<T>(
   capability: NativeCapability,
   event: NativeEvent,
@@ -96,7 +98,7 @@ export function supportsNativeLocalState() {
   return supports('local-state')
 }
 
-/** Whether the shell says it holds the work it was just given, rather than a copy an older one dropped parts of. */
+/** An older shell drops the parts of the work it does not know. */
 const holdsAll = (held: LocalState | null, given: LocalState) =>
   held?.owner === given.owner &&
   held.revision === given.revision &&
@@ -105,9 +107,8 @@ const holdsAll = (held: LocalState | null, given: LocalState) =>
   Object.keys(held.documents).length === Object.keys(given.documents).length
 
 /**
- * Reads this account's work from the shell, or gives it work to keep. A save it took answers with the very state this page
- * gave, which it checked as it was made; the copy the shell sends back is only compared with it, and anything else the
- * shell holds is checked in full.
+ * The shell's answer to a save is only compared with the state this page already checked; anything else it holds is
+ * checked in full.
  */
 export async function requestNativeLocalState(
   owner: string,
@@ -159,20 +160,19 @@ export function setNativeBattleActive(active: boolean) {
 }
 
 /**
- * Plays `haptic` on a shell that knows the feels. An older one plays only its single confirmation, so it hears only
- * the commands that confirmed one before, never a tick or a refusal.
+ * An older shell plays only its single confirmation, so it hears only the commands that confirmed before the feels
+ * existed.
  */
 export function requestNativeHaptic(haptic: Haptic) {
   if (supports('haptic-styles')) return send('haptic-styles', { type: 'native-haptic', haptic })
   return haptic === 'light' || haptic === 'success' ? send('haptic', { type: 'native-haptic' }) : false
 }
 
-/** Whether the shell may take one history step without leaving the current tab. */
 export function setNativeHistoryBack(enabled: boolean) {
   return send('back-gesture', { type: 'native-back-gesture', enabled })
 }
 
-/** Freezes the screen under a still picture of it while `covered`, so screens the page passes through stay unseen. */
+/** So screens the page passes through stay unseen. */
 export function setNativeScreenCover(covered: boolean) {
   return send('screen-cover', { type: 'native-screen-cover', covered })
 }
@@ -209,17 +209,13 @@ function nativePushAnswer(answer: NativeAnswer): NativePushAnswer | null {
 }
 
 /**
- * Ask the shell for this device's push token, showing the system prompt only when `prompt` says so.
- *
- * Null when the shell cannot answer, or does not within the time given: a prompt
- * waits on a person, a silent check only on the operating system.
+ * Null when the shell cannot answer in time: a prompt waits on a person, a silent check only on the operating system.
  */
 export async function requestNativePush(prompt: boolean, timeoutMs = prompt ? 120_000 : 10_000): Promise<NativePushAnswer | null> {
   const answer = await askNative('notifications', NATIVE_EVENTS.push, { type: 'native-push', prompt }, timeoutMs, nativePushAnswer)
   return typeof answer === 'string' ? null : answer
 }
 
-/** Tells the shell which notices are read, so it clears their delivered pushes, and how many are not, for its icon badge. */
 export function syncNativeNotices(readIds: readonly string[], unread: number) {
   return send('notice-sync', { type: 'native-notices', readIds, unread })
 }
@@ -252,12 +248,11 @@ export async function requestNativeOfflineSave(doc: { html: string; savedAt: num
   )
 }
 
-/** Hands the shell the battle it follows on a paired Watch (`watch-battle`) or the Lock Screen (`battle-activity`). */
 export function setNativeWatchBattle(snapshot: WatchBattle | null) {
   return send(supports('watch-battle') ? 'watch-battle' : 'battle-activity', { type: 'native-watch-battle', snapshot })
 }
 
-/** Hands the shell what its home screen widget shows; null empties it for a signed-out device. */
+/** Null empties it for a signed-out device. */
 export function setNativeHomeWidget(widget: HomeWidget | null) {
   return send('home-widget', { type: 'native-home-widget', widget })
 }
@@ -267,7 +262,7 @@ function subscribeCapabilities(changed: () => void) {
   return () => window.removeEventListener(NATIVE_EVENTS.capabilities, changed)
 }
 
-/** Whether the shell follows a live battle anywhere: `watch` when a paired Watch is among the places. */
+/** `watch` when a paired Watch is among the places. */
 export function useNativeBattleFollowing() {
   return useSyncExternalStore(
     subscribeCapabilities,
@@ -276,7 +271,6 @@ export function useNativeBattleFollowing() {
   )
 }
 
-/** Whether `shareLink` opens the system share sheet rather than copying the link. */
 export function useNativeShare() {
   return useSyncExternalStore(
     subscribeCapabilities,

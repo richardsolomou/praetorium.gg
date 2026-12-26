@@ -39,10 +39,7 @@ import {
 const takesAll = () => true
 const unpriced = () => undefined
 
-/**
- * A VS Data card as its choices: each in a box headed by what it allows, the weapons the model starts with among its
- * rows, so a press never needs to say what it takes away. The reasoning lives in `loadoutChoices.ts`.
- */
+/** Weapons the model starts with stand among each box's rows, so a press never needs to say what it takes away. */
 export function ChoiceCard({
   model,
   choices,
@@ -76,7 +73,6 @@ export function ChoiceCard({
   priceChange?: (presses: readonly WargearPress[], after?: readonly WargearPress[]) => number | undefined
   editable: boolean
   controlsDisabled?: boolean
-  /** Something to say beside an option, as the simulator's odds for it. */
   optionNote?: OptionNote
   /** Whether the card names its kind of model and how many there are, which only a unit of several kinds needs. */
   named: boolean
@@ -86,8 +82,7 @@ export function ChoiceCard({
 }) {
   const bodies = modelCount(model, choices)
   const card = choiceCard(model, choices)
-  // A lone model's weapons and optional wargear are slots; what's left, as a squad's counted swaps, stays boxed.
-  // The simulator's odds compare every option side by side, so where they are shown the card keeps its boxes.
+  // The simulator's odds compare every option side by side, so where they are shown the card keeps its boxes in place of slots.
   const { slots, rest } = optionNote ? { slots: [], rest: card } : weaponSlots(card, bodies, { orb: rosterEditor })
   const twins = twinNotes(card)
   const squad = squadLoadout(card, bodies, (option) => optionAbilities(option, abilities).length > 0)
@@ -120,18 +115,15 @@ export function ChoiceCard({
         }
       : undefined
 
-  /**
-   * What one more of an option changes the unit's points by: now, or in a full group once it is emptied. An option already
-   * taken that has no room for more changes nothing, so its row keeps its own price.
-   */
+  /** An option already taken with no room for more changes nothing, so its row keeps its own price. */
   const moreChange = (choice: LoadoutChoice, option: LoadoutOption) => {
     const more = [[choice.key, oneMore(choice, option)]] as const
     return priceChange(more) ?? (option.count ? undefined : priceChange(more, [[choice.key, noneOf(choice)]]))
   }
 
   /**
-   * What giving one model a squad's starting weapon back adds, where every swap of it held says the same. A saving is said
-   * by the swap that would be put down, as the weapon's own row has nothing to press.
+   * Shown only where every held swap says the same, while a saving is said by the swap itself, as the weapon's own row
+   * has nothing to press.
    */
   const backChange = (answers: readonly ChoiceGroup[]) => {
     const changes = new Set(
@@ -320,8 +312,8 @@ export function ChoiceCard({
       ]
     }
     const lone = key === 'optional'
-    // Keeping the weapons a box's one choice replaces is an answer of its own (the empty one), so its odds stand beside
-    // them as each other answer's do beside its row; else the best answer could be the one row that says nothing.
+    // Keeping the replaced weapons is an answer of its own (the empty one), so its odds stand beside them; else the best
+    // answer could be the one row that says nothing.
     const kept = firstGroup && inside.length === 1 ? optionNote?.(firstGroup.choice.key, '') : undefined
     const whole = inside.some(({ rows }) => rows.some((counted) => counted.mode === 'whole'))
     // A rule several rows carry, as a Lieutenant's Storm Shield, is said once under them rather than under each.
@@ -329,8 +321,7 @@ export function ChoiceCard({
     const found = answers.flatMap((one) => optionAbilities(one, abilities))
     const shared = found.filter((ability, at) => found.findIndex((other) => other.id === ability.id) !== at)
     const sharedIds = [...new Set(shared.map((ability) => ability.id))]
-    // What the unit must hold for a choice to stay offered, as "Only for a unit that takes Terminator Armour."
-    // The header says it only when it holds for the whole box; else each group says its own above its rows.
+    // The header says what the unit must hold only when it holds for the whole box; else each group says its own above its rows.
     const needs = (group: (typeof inside)[number]) => group.choice.prerequisites ?? []
     const first = inside[0]
     const boxNeeds =
@@ -444,10 +435,7 @@ export function ChoiceCard({
     )
   }
 
-  /**
-   * A specialist's row: what it holds beyond weapons, and whether it keeps the squad's weapon. `label` names the place of
-   * the choices offering it, where its box names none.
-   */
+  /** `label` names the place of the choices offering it, where its box names none. */
   const specialRow = (special: Special, weapon: string, label: string | undefined) => {
     const { option, swap, addOn, form, most } = special
     const own = (group: ChoiceGroup) => group.rows.find((counted) => counted.option.id === option.id)!.option
@@ -500,7 +488,7 @@ export function ChoiceCard({
             ) : null}
             {both && held ? (
               // `relative` holds the hidden checkbox inside the scrolled panel: positioned against the scroll area's
-              // clipped root instead, focusing it scrolls that root and hides the whole loadout.
+              // clipped root, focusing it would hide the whole loadout.
               <label className="relative mt-1 flex w-fit cursor-pointer items-center gap-1.5 text-xs text-bone has-disabled:cursor-default has-disabled:text-dim has-focus-visible:outline-2 has-focus-visible:outline-primary">
                 <input
                   type="checkbox"
@@ -585,8 +573,7 @@ export function ChoiceCard({
             />
           ) : undefined
         }
-        // Two of the same weapon held in one place, as a Nob's pair of pistols, say how many; one says nothing, nor does a
-        // menu, whose name already says it.
+        // Two of the same weapon held in one place say how many; one says nothing, nor does a menu, whose name already says it.
         control={count > 1 && !menu ? undefined : <span />}
         {...described({ name, pieces: held?.pieces }, count)}
       />
@@ -738,7 +725,7 @@ function WeaponPick({
   placeholder?: string
   value: string | null
   disabled: boolean
-  /** Each answer, with what taking it changes the points by and what else it does, as a set's other weapons. */
+  /** `note` says what else taking it does, as a set's other weapons. */
   items: readonly { option: Pick<LoadoutOption, 'id' | 'name'> & { note?: string; points?: number }; take: (() => void) | undefined }[]
   /** Why an answer the unit refuses can't be picked. */
   unavailable?: string

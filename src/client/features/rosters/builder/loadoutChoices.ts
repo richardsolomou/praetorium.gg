@@ -3,24 +3,16 @@ import { sameWargear } from '../../../../core/wargearNames'
 import { type LoadoutChoice, loadoutFixedCount, type LoadoutModel, type LoadoutOption, modelCount, type SpreadUpdate } from './loadoutModel'
 
 /**
- * A VS Data card read as its choices, the way a player reads them: each model's weapons that nothing replaces, then every
- * choice in a box headed by what it allows, holding the weapons the model starts with beside the options that can take
- * their place. Options that stand in for one weapon share that weapon's box, so one offered in two places, as a
- * Lieutenant's Power Fist for his fists or his bolter, has a row in each; one that replaces several weapons at once gets
- * a box of its own that names them.
- */
-
-/**
- * How a row is answered: `whole` the squad at once, `pick` one answer of a group with room for one, `toggle` each of a
- * single model's pieces on or off, `step` a count of the bodies or mounts holding it.
+ * `whole` the squad at once, `pick` one answer of a group with room for one, `toggle` each of a single model's pieces,
+ * `step` a count of the bodies or mounts holding it.
  */
 export type CountedMode = 'whole' | 'pick' | 'toggle' | 'step'
 
 export type CountedRow = { option: LoadoutOption; mode: CountedMode }
 
 /**
- * A cap the rows under it share, said before the first press and counted as presses land, unless it is `bare`: no cap at
- * all. `label` is the place or role its rows fill, said before the text, which is empty where the label is all it says.
+ * Counted as presses land unless it is `bare`, which is no cap at all; `label` is the place or role its rows fill, and
+ * `text` is empty where the label is all it says.
  */
 export type CapLine = { text: string; taken: number; of: number; bare?: true; label?: string }
 
@@ -28,20 +20,15 @@ export type CapLine = { text: string; taken: number; of: number; bare?: true; la
 export type ChoiceGroup = { choice: LoadoutChoice; rows: CountedRow[]; line: CapLine | null }
 
 /**
- * A weapon the model starts with, and how many could hold it, or the weapons a group only ever replaces together, as a
- * Boltgun and Close combat weapon, read as one. `answers` are the groups that replace it, which pressing it puts down
- * where a press can: on a lone model, or a whole squad's swap.
+ * `pieces` are weapons a group only ever replaces together, read as one, and `answers` the groups that replace it, which
+ * pressing it puts down where a press can.
  */
 export type Standing = { name: string; pieces?: string[]; count: number; of: number | null; answers: ChoiceGroup[] }
 
-/**
- * One choice: the line saying what it allows, the weapons it starts with, and its options. `replacedBy` names the
- * answers elsewhere that have taken its starting weapons away, as a Lieutenant's sets do his bolter's.
- */
+/** `replacedBy` names the answers elsewhere that have taken its starting weapons away, as a Lieutenant's sets do his bolter's. */
 export type ChoiceBox = { key: string; line: CapLine; standing: Standing[]; groups: ChoiceGroup[]; replacedBy: string[] }
 
 export type CardEntry =
-  /** A weapon no choice replaces. */
   | { kind: 'carried'; name: string; count: number }
   /** A weapon only answers that replace several at once can replace, which has no box of its own. */
   | { kind: 'standing'; standing: Standing }
@@ -124,9 +111,8 @@ function capLine(choice: LoadoutChoice, rows: readonly CountedRow[], bodies: num
 export const bare = (text: string): CapLine => ({ text, taken: 0, of: 0, bare: true })
 
 /**
- * A box with its choices' place said beside its own line, where every choice in it fills the same one. A box whose
- * choices fill different places, or only some of them one, says none, so a place never reads as covering another
- * choice's rows.
+ * A box whose choices fill different places, or only some of them one, says none, so a place never reads as covering
+ * another choice's rows.
  */
 function labelled(box: ChoiceBox): ChoiceBox {
   const [first] = box.groups.map(({ choice }) => choice.slotLabel)
@@ -302,7 +288,6 @@ export const oneLess =
   (counts) =>
     (counts[option.id] ?? 0) > 0 ? { ...counts, [option.id]: (counts[option.id] ?? 0) - 1 } : null
 
-/** The counts of a group putting down everything it holds. */
 export const noneOf =
   (choice: LoadoutChoice): SpreadUpdate =>
   () =>
@@ -332,17 +317,14 @@ export const moveTo =
     from !== to && (counts[from] ?? 0) > 0 ? { ...counts, [from]: 0, [to]: (counts[to] ?? 0) + counts[from]! } : null
 
 /**
- * One more of an option, leaving the unit to say whether it has room: an option's own maximum counts what the unit holds
- * now, so it reads none left for a specialist that is only moving from one form to the other.
+ * Leaves the unit to say whether it has room: an option's own maximum reads none left for a specialist that is only
+ * moving from one form to the other.
  */
 export const oneAdded =
   (optionId: string): SpreadUpdate =>
   (counts) => ({ ...counts, [optionId]: (counts[optionId] ?? 0) + 1 })
 
-/**
- * A specialist: an answer that takes a model of its own, offered as a swap, an add-on or both; `form` is the one taken,
- * and `most` how many the unit has room for.
- */
+/** `form` is the one taken, and `most` how many the unit has room for. */
 export type Special = {
   option: LoadoutOption
   swap?: ChoiceGroup
@@ -356,9 +338,8 @@ export type Special = {
 }
 
 /**
- * A squad whose weapon swap and add-ons each model answers only one of, as a Tempestus Command Squad, read model by model:
- * those keeping the weapon, groups swapping it for another weapon, and each specialist once, though its option may be
- * offered both as a swap and on top of the weapon. `addOns` are the boxes the specialists stand for.
+ * A squad whose models each answer only one of a weapon swap and its add-ons, as a Tempestus Command Squad; `addOns` are
+ * the boxes the specialists stand for, each listed once though offered both ways.
  */
 export type SquadLoadout = {
   key: string
@@ -372,10 +353,7 @@ export type SquadLoadout = {
   addOns: string[]
 }
 
-/**
- * What the squad's swaps allow, said over them: their shared caps and, where those caps hold all of them, a meter that
- * counts the specialists a limit names with them.
- */
+/** A meter counts the specialists a limit names with the swaps, where their shared caps hold all of them. */
 function swapHeader(weapon: string, choice: LoadoutChoice, weapons: readonly CountedRow[], specials: readonly Special[]): CapLine {
   const shared = sharedCaps(
     choice,
@@ -466,10 +444,7 @@ export function squadLoadout(card: readonly CardEntry[], bodies: number, special
   return null
 }
 
-/**
- * The Overlord's Resurrection Orb: whether it is taken, what it adds, and the answer that takes or puts it down, which
- * only a weapon it comes with gives.
- */
+/** `steps` takes or puts it down, which only a weapon it comes with gives. */
 export type Orb = { taken: boolean; points?: number; steps?: [string, string][] }
 
 /** VS Data stores the Overlord's Orb with each compatible weapon. Keep those IDs when editing either piece. */
@@ -498,10 +473,8 @@ export function overlordWeapons(choice: LoadoutChoice) {
 export type SlotOffer = { key: string; name: string; pieces?: readonly string[]; points?: number; note?: string; steps: [string, string][] }
 
 /**
- * One place on a lone model's card: what it holds and how many, or `null` for optional wargear not taken, and what it
- * offers in its place. `replaces` names the weapons a swap or set took away; `line` says what an optional choice allows;
- * `label` names the place its box fills, as a tank's Sponsons; `orb` is the Overlord's Resurrection Orb, taken beside
- * the weapon the slot holds.
+ * `held` is `null` for optional wargear not taken, `replaces` the weapons a swap or set took away, `line` what an
+ * optional choice allows, `label` the place its box fills, and `orb` the Overlord's Resurrection Orb beside the weapon.
  */
 export type WeaponSlot = {
   key: string
@@ -516,10 +489,9 @@ export type WeaponSlot = {
 }
 
 /**
- * A lone model's choices read as slots, as a character or a vehicle holds its wargear: one per weapon it holds, each
- * offering its swaps and every set that replaces it, a set taken in place of the weapons it replaced, and optional
- * wargear starting on None. What adds on its own and anything counted stay boxes, in `rest`. With `orb`, the Overlord's
- * weapons are offered without the Resurrection Orb VS Data pairs them with, which the slot carries as its own toggle.
+ * A set taken stands in place of the weapons it replaced, optional wargear starts on None, and what adds on its own or
+ * is counted stays a box in `rest`; with `orb`, the Overlord's weapons are offered without the Orb VS Data pairs them
+ * with.
  */
 export function weaponSlots(
   card: readonly CardEntry[],
@@ -534,10 +506,7 @@ export function weaponSlots(
       card.flatMap((entry) => (entry.kind === 'box' ? entry.box.groups : entry.kind === 'standing' ? entry.standing.answers : [])),
     ),
   ].filter(picks)
-  /**
-   * `option` offered under the name of `shown`, as the Overlord's Voidscythe that keeps the Orb it comes with, noting
-   * what else it takes away and what the unit must hold for it to stay offered.
-   */
+  /** Offered under the name of `shown`, as the Overlord's Voidscythe that keeps the Orb it comes with. */
   const offer = (group: ChoiceGroup, option: LoadoutOption, note?: string, shown: LoadoutOption = option): SlotOffer => {
     const needs = group.choice.prerequisites?.join(' ')
     const said = note && needs ? `${note}. ${needs}` : (note ?? needs)
@@ -575,9 +544,7 @@ export function weaponSlots(
       continue
     }
     if (entry.kind === 'standing') {
-      // Only a set replaces it, so it is held until one is taken, and that set's slot stands in its place. A counted set
-      // keeps its box instead, so the weapon keeps its slot while another set's menu still offers to replace it, saying
-      // what took it.
+      // A set taken stands in this weapon's place, but a counted set keeps its box, so the weapon keeps its slot and says what took it.
       const { standing } = entry
       const sets = setsFor(standing.pieces ?? [standing.name], [])
       const taken = takenAll(standing.answers)
@@ -610,8 +577,7 @@ export function weaponSlots(
       const taken = takenAll(box.groups)
       const from = slots.length
       if (standing.count === 0 && box.replacedBy.length) {
-        // A set holding this weapon's place is drawn as the set's own slot. One counted keeps its box, so the weapon keeps
-        // its slot, and the swaps in its menu, saying what took it.
+        // A counted set keeps its box, so the weapon keeps its slot and the swaps in its menu, saying what took it.
         const drawn = groups.some(
           (group) => isSet(group) && !box.groups.includes(group) && takenIn([group]) && pieces.some((name) => replacing(group, name)),
         )
@@ -646,8 +612,6 @@ export function weaponSlots(
       }
       if (paired && slots[from]) slots[from] = { ...slots[from], orb: paired.orb }
     } else if (box.groups.every(isSet)) {
-      // A set not taken is offered from each weapon it replaces; one taken holds their place, offering them back, each
-      // one's own swaps and the other sets over them.
       const taken = takenIn(box.groups)
       if (!taken) continue
       const gone = taken.group.choice.replaces!.map((piece) => piece.name)
@@ -690,9 +654,8 @@ export function weaponSlots(
 export type TwinNote = { form: string; taken: string | null; rules: boolean }
 
 /**
- * Each row of an option the card offers both in place of a weapon and on top of what the model holds, as a Tempestus
- * Scion's Medi-pack: which form it is, what holds it when another form is taken, and whether it says the option's rules.
- * The add-on gives all a swap does and keeps the weapons, so it says them unless a swap is the form taken.
+ * For options offered both in place of a weapon and on top of it, as a Tempestus Scion's Medi-pack; the add-on gives all
+ * a swap does and keeps the weapons, so it says the rules unless a swap is the form taken.
  */
 export function twinNotes(card: readonly CardEntry[]): Map<string, TwinNote> {
   const groups = card.flatMap((entry) => (entry.kind === 'box' ? entry.box.groups : []))

@@ -7,11 +7,12 @@ import {
   signInAsPreview,
   signUp,
   uniqueName,
-  visitorSetup,
   waitForRosterSave,
-  chooseFaction,
   isRosterSave,
   PHONE,
+  buildFaction,
+  openSetupPart,
+  startRoster,
 } from './account'
 import { add, attach, expectInsideHorizontalBounds, expectNoHorizontalOverflow } from './builder.harness'
 import { chooseCombatUnit } from './combat'
@@ -181,17 +182,17 @@ test('each failed import reports only its reason and format, and a matched impor
     await page.getByRole('button', { name: 'Import pasted roster' }).click()
   }
 
+  const expectFailedImport = (outcome: { reason: string; format: string }) =>
+    expect
+      .poll(() => events)
+      .toEqual([
+        { name: 'roster_import_started', properties: { input: 'text' } },
+        { name: 'roster_import_submitted', properties: { input: 'text' } },
+        { name: 'roster_import_failed', properties: { ...outcome, input: 'text' } },
+      ])
+
   await importText('private unmatched roster')
-  await expect
-    .poll(() => events)
-    .toEqual([
-      { name: 'roster_import_started', properties: { input: 'text' } },
-      { name: 'roster_import_submitted', properties: { input: 'text' } },
-      {
-        name: 'roster_import_failed',
-        properties: { reason: 'catalogue_unmatched', input: 'text', format: 'unrecognized' },
-      },
-    ])
+  await expectFailedImport({ reason: 'catalogue_unmatched', format: 'unrecognized' })
   await expect
     .poll(() => reports)
     .toEqual([
@@ -203,38 +204,20 @@ test('each failed import reports only its reason and format, and a matched impor
   // A New Recruit link that cannot be opened asks for the exported text and reports no list contents.
   await importText('https://www.newrecruit.eu/app/list/AbC123xyz')
   await expect(page.getByText('export the list as text and paste the text here.')).toBeVisible()
-  await expect
-    .poll(() => events)
-    .toEqual([
-      { name: 'roster_import_started', properties: { input: 'text' } },
-      { name: 'roster_import_submitted', properties: { input: 'text' } },
-      { name: 'roster_import_failed', properties: { reason: 'share_link', input: 'text', format: 'newrecruit' } },
-    ])
+  await expectFailedImport({ reason: 'share_link', format: 'newrecruit' })
 
   // A Listhammer link asks for the list text and sends no automatic report.
   await importText('https://listhammer.info/list/a1b2c3')
   await expect(
     page.getByText("Listhammer links can't be read. Open the list on Listhammer, copy its text, and paste that here.", { exact: true }),
   ).toBeVisible()
-  await expect
-    .poll(() => events)
-    .toEqual([
-      { name: 'roster_import_started', properties: { input: 'text' } },
-      { name: 'roster_import_submitted', properties: { input: 'text' } },
-      { name: 'roster_import_failed', properties: { reason: 'share_link', input: 'text', format: 'listhammer' } },
-    ])
+  await expectFailedImport({ reason: 'share_link', format: 'listhammer' })
   expect(reports).toHaveLength(1)
 
   // A pasted roster file asks for the exported text and reports only its format.
   await importText('<?xml version="1.0"?>\n<roster name="Private roster file">')
   await expect(page.getByText('That looks like a .ros roster file')).toBeVisible()
-  await expect
-    .poll(() => events)
-    .toEqual([
-      { name: 'roster_import_started', properties: { input: 'text' } },
-      { name: 'roster_import_submitted', properties: { input: 'text' } },
-      { name: 'roster_import_failed', properties: { reason: 'structured_file', input: 'text', format: 'ros' } },
-    ])
+  await expectFailedImport({ reason: 'structured_file', format: 'ros' })
 
   await importText(`Private imported army (2000 Points)
 
@@ -295,7 +278,7 @@ Exported with BattleBase, Data Version: v20260812`)
 test('building reports embarks, the roster layout and menu choices without naming units', async ({ page }) => {
   test.setTimeout(240_000)
   await signUp(page, uniqueName('Embark telemetry'))
-  await newRoster(page, { faction: 'Space Marines', detachment: /Gladius Task Force/ })
+  await newRoster(page, { faction: 'Space Marines', detachment: 'Gladius Task Force' })
   for (const name of ['Intercessor Squad', 'Rhino', 'Captain']) await addUnit(page, name)
   await attach(page, 'Captain', 'Intercessor Squad')
   const events = await recordEvents(page)
@@ -312,8 +295,7 @@ test('building reports embarks, the roster layout and menu choices without namin
   await page.getByRole('menuitemcheckbox', { name: 'Group attached units' }).click()
   await page.getByRole('button', { name: 'Roster actions' }).click()
   await page.getByRole('menuitemcheckbox', { name: 'Show as list' }).click()
-  await page.getByRole('button', { name: 'Roster actions' }).click()
-  await page.getByRole('menuitem', { name: 'Edit roster setup', exact: true }).click()
+  await openSetupPart(page, 'Battle size')
   await page.keyboard.press('Escape')
 
   await expect
@@ -323,18 +305,17 @@ test('building reports embarks, the roster layout and menu choices without namin
       { name: 'roster_embark_updated', properties: { embarked: false } },
       { name: 'roster_arrangement_changed', properties: { arrangement: 'role' } },
       { name: 'roster_layout_changed', properties: { layout: 'list' } },
-      { name: 'roster_setup_opened', properties: {} },
+      { name: 'roster_setup_opened', properties: { part: 'size' } },
     ])
 })
 
 test('cancelled creation forms report intent without submissions, and opening the simulator reports its source', async ({ page }) => {
   await signUp(page, uniqueName('Feature analytics'))
   await page.goto('/rosters')
-  await page.getByRole('button', { name: 'New roster', exact: true }).waitFor()
+  await page.waitForLoadState('networkidle')
   const events = await recordEvents(page)
-  const createRoster = page.getByRole('dialog', { name: 'Create roster' })
-  await retryUntilVisible(createRoster, () => page.getByRole('button', { name: 'New roster', exact: true }).click())
-  await createRoster.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await page.getByRole('link', { name: 'New roster', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'New roster', exact: true })).toBeVisible()
   await page.locator('[data-web-app-chrome]').getByRole('link', { name: 'Tournaments', exact: true }).click()
   await page.getByRole('button', { name: 'New tournament', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click()
@@ -386,10 +367,6 @@ test('a datasheet reader who starts a roster or the simulator is attributed to t
   await page.waitForLoadState('networkidle')
   const events = await recordEvents(page)
   await page.getByRole('button', { name: 'Add to roster', exact: true }).click()
-  const setup = page.getByRole('dialog', { name: 'Create roster' })
-  await setup.getByRole('button', { name: 'Select Awakened Dynasty' }).click()
-  await setup.getByRole('group', { name: 'Force disposition' }).getByRole('button', { name: 'Take and Hold' }).click()
-  await setup.getByRole('button', { name: 'Create roster' }).click()
   await expect
     .poll(() =>
       events.filter((event) =>
@@ -399,7 +376,7 @@ test('a datasheet reader who starts a roster or the simulator is attributed to t
     .toEqual([
       { name: 'roster_add_started', properties: { reference: 'datasheet' } },
       { name: 'roster_creation_started', properties: { reference: 'datasheet' } },
-      { name: 'guest_roster_started', properties: { limit: 2000, detachment_count: 1, reference: 'datasheet' } },
+      { name: 'guest_roster_started', properties: { limit: 2000, detachment_count: 0, reference: 'datasheet' } },
       { name: 'roster_unit_added', properties: { unit_count: 1, reference: 'datasheet' } },
     ])
   await page.goBack()
@@ -414,21 +391,16 @@ for (const [reference, path, signedIn, width] of [
   ['mission-pack', '/missions/chapter-approved-2026-2027', false, 390],
   ['mission-matchup', '/missions/chapter-approved-2026-2027/matchups/take-and-hold/disruption', true, 1440],
 ] as const) {
-  test(`${reference} attributes setup and creation after clearing the handoff URL`, async ({ page }) => {
+  test(`${reference} attributes the new roster and its creation`, async ({ page }) => {
     if (signedIn) await signUp(page, uniqueName('Mission reference'))
     await page.setViewportSize({ width, height: 900 })
     await page.goto(path)
     await page.waitForLoadState('networkidle')
     const events = await recordEvents(page)
-    const setup = page.getByRole('dialog', { name: 'Create roster' })
     await page.getByRole('link', { name: 'Build a roster', exact: true }).click()
-    await expect(setup).toBeVisible()
-    await expect(page).toHaveURL(/\/rosters$/)
-    await chooseFaction(setup, 'Necrons')
-    await setup.getByRole('button', { name: 'Select Awakened Dynasty' }).click()
-    await setup.getByRole('group', { name: 'Force disposition' }).getByRole('button', { name: 'Take and Hold' }).click()
+    await expect(page.getByRole('heading', { name: 'New roster', exact: true })).toBeVisible()
     await screenshot(page, `${reference}-setup.png`)
-    await setup.getByRole('button', { name: 'Create roster', exact: true }).click()
+    await buildFaction(page, 'Necrons')
     await expect(page.getByRole('heading', { name: 'Add your first unit', exact: true })).toBeVisible()
     if (width < 768) await page.getByRole('button', { name: 'Add units', exact: true }).click()
     await expect(page.getByLabel('Add a unit')).toBeVisible()
@@ -449,7 +421,7 @@ for (const [reference, path, signedIn, width] of [
         { name: 'roster_creation_started', properties: { reference } },
         signedIn
           ? { name: 'roster_creation_submitted', properties: { reference } }
-          : { name: 'guest_roster_started', properties: { reference, limit: 2000, detachment_count: 1 } },
+          : { name: 'guest_roster_started', properties: { reference, limit: 2000, detachment_count: 0 } },
         { name: 'roster_unit_added', properties: { unit_count: 1 } },
       ])
     await page.reload()
@@ -457,15 +429,16 @@ for (const [reference, path, signedIn, width] of [
   })
 }
 
-test('cancelling a mission setup does not attribute a later generic setup to it', async ({ page }) => {
+test('leaving a mission’s new roster does not attribute a later one to it', async ({ page }) => {
   await page.goto('/missions/chapter-approved-2026-2027')
   await page.waitForLoadState('networkidle')
   const events = await recordEvents(page)
   await page.getByRole('link', { name: 'Build a roster', exact: true }).click()
-  const setup = page.getByRole('dialog', { name: 'Create roster' })
-  await setup.getByRole('button', { name: 'Cancel', exact: true }).click()
-  await page.getByRole('button', { name: 'New roster', exact: true }).click()
-  await expect(setup).toBeVisible()
+  const heading = page.getByRole('heading', { name: 'New roster', exact: true })
+  await expect(heading).toBeVisible()
+  await page.locator('[data-web-app-chrome]').getByRole('link', { name: 'Rosters', exact: true }).click()
+  await page.getByRole('link', { name: 'New roster', exact: true }).click()
+  await expect(heading).toBeVisible()
   await expect
     .poll(() => events.filter((event) => event.name === 'roster_creation_started'))
     .toEqual([
@@ -475,12 +448,8 @@ test('cancelling a mission setup does not attribute a later generic setup to it'
 })
 
 test('a guest save attempt reports the fielded units of the current draft', async ({ page }) => {
-  const setup = await visitorSetup(page)
-  await chooseFaction(setup, 'Necrons')
-  await setup.getByRole('button', { name: 'Select Awakened Dynasty' }).click()
-  await setup.getByRole('group', { name: 'Force disposition' }).getByRole('button', { name: 'Take and Hold' }).click()
+  await startRoster(page)
   const events = await recordEvents(page)
-  await setup.getByRole('button', { name: 'Create roster' }).click()
   await expect(page.getByLabel('Add a unit')).toBeVisible()
   const save = page.getByRole('button', { name: 'Save roster', exact: true })
   await expect(save).toBeDisabled()

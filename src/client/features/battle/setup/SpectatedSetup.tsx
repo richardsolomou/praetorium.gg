@@ -25,7 +25,6 @@ import { useBattleSetup } from './useBattleSetup'
 
 const ignoreCommand: SendCommand = () => {}
 
-/** A battle still being set up, for a reader with no seat: the players' own page, with their answers and none of the controls. */
 export function SpectatedSetup({
   view,
   clock,
@@ -91,7 +90,6 @@ export function SpectatedSetup({
     </section>
   )
   return (
-    // Its phone gutter is named, so the sides' rules can run out over it to the screen's edges.
     <main className="w-full space-y-3 px-3 pb-28 [--gutter:--spacing(3)]">
       {combatSelection ? <BattleCombatDialog view={view} selection={combatSelection} onClose={() => setCombatSelection(null)} /> : null}
       <Scoreboard view={view} clock={clock} sides={table} />

@@ -1,4 +1,6 @@
-/** The part of a faction index entry a roster row names its army with, so a page showing a few rows needn't ship the whole index. */
+/**
+ * What a roster row names its army with, so a page showing a few rows needn't ship the whole index.
+ */
 export const rosterFaction = <Edition>(faction: {
   slug: string
   displayName: string

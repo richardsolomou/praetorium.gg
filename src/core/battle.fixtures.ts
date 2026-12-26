@@ -5,7 +5,7 @@
  * to a battle that has already begun. Imported only by tests, so nothing here ships.
  */
 
-import type { Command, LoggedCommand, UnitFormation } from './battle'
+import { type Command, type LoggedCommand, reduceBattle, type UnitFormation } from './battle'
 import type { battleReport } from './battleReport'
 
 export const ALICE = 'alice'
@@ -22,7 +22,42 @@ export function log(...entries: [PlayerId: string, command: Command][]): LoggedC
   return entries.map(([by, command], index) => ({ seq: index + 1, by, at: index, command }))
 }
 
-export const roster = (name: string): Command => ({ kind: 'attach-roster', roster: { name, text: '10 Intercessors' } })
+type AttachRoster = Extract<Command, { kind: 'attach-roster' }>
+type AttachBuiltRoster = AttachRoster & { roster: { built: NonNullable<AttachRoster['roster']['built']> } }
+
+/** The battle between Alice and Bob that a log of these commands folds into. */
+export const fold = (...entries: [playerId: string, command: Command][]) => reduceBattle(PLAYERS, log(...entries))
+
+/** The log with one more command, sequenced after the last. */
+export const append = (history: LoggedCommand[], by: string, command: Command): LoggedCommand[] => [
+  ...history,
+  { seq: history.length + 1, by, at: history.length, command },
+]
+
+/** Fixed secondaries with nothing chosen, but for what a test sets. */
+export const setPrep = (chosen: Partial<Extract<Command, { kind: 'set-prep' }>> = {}): Extract<Command, { kind: 'set-prep' }> => ({
+  kind: 'set-prep',
+  stratagems: [],
+  secondaries: [],
+  primary: null,
+  secondaryMode: 'fixed',
+  ...chosen,
+})
+
+/** A 2000 point battle with no mission, terrain, twist or clock, but for what a test sets. */
+export const configureBattle = (
+  chosen: Partial<Extract<Command, { kind: 'configure-battle' }>> = {},
+): Extract<Command, { kind: 'configure-battle' }> => ({
+  kind: 'configure-battle',
+  limit: 2000,
+  missionPackId: null,
+  terrainLayoutId: null,
+  twistId: null,
+  clockLimitMinutes: null,
+  ...chosen,
+})
+
+export const roster = (name: string): AttachRoster => ({ kind: 'attach-roster', roster: { name, text: '10 Intercessors' } })
 
 /**
  * A list built from the catalogue, whose units the battle can then track.
@@ -30,7 +65,7 @@ export const roster = (name: string): Command => ({ kind: 'attach-roster', roste
  * `wounds` is left out by default, because most of what is tested here is a squad
  * counted in models, and a datasheet whose models disagree records none.
  */
-export const builtRoster = (name: string, units: string[], each: { models?: number; wounds?: number } = {}): Command => ({
+export const builtRoster = (name: string, units: string[], each: { models?: number; wounds?: number } = {}): AttachBuiltRoster => ({
   kind: 'attach-roster',
   roster: {
     name,
@@ -53,8 +88,8 @@ export const builtRoster = (name: string, units: string[], each: { models?: numb
 })
 
 /** A faction-only army as `factionOnlyArmy` fields it: a built list with no saved ID and no units, its text the header alone. */
-export const factionOnly = (name: string): Extract<Command, { kind: 'attach-roster' }> => {
-  const army = builtRoster(name, []) as Extract<Command, { kind: 'attach-roster' }>
+export const factionOnly = (name: string): AttachBuiltRoster => {
+  const army = builtRoster(name, [])
   return { ...army, roster: { ...army.roster, text: '0 / 2000 pts\nPrimary detachment: Flyblown Host (1 DP)\n' } }
 }
 
@@ -64,7 +99,9 @@ export const factionOnly = (name: string): Extract<Command, { kind: 'attach-rost
  * `formations` is what each datasheet says on its own, so a test can give the
  * character somewhere to be that the unit he joined cannot follow him to.
  */
-export const attachedRoster = (formations: { marines: UnitFormation[]; lord: UnitFormation[] } = { marines: [], lord: [] }): Command => ({
+export const attachedRoster = (
+  formations: { marines: UnitFormation[]; lord: UnitFormation[] } = { marines: [], lord: [] },
+): AttachBuiltRoster => ({
   kind: 'attach-roster',
   roster: {
     name: 'Death Guard',
@@ -94,8 +131,8 @@ export const attachedRoster = (formations: { marines: UnitFormation[]; lord: Uni
 export const advance = (): Command => ({ kind: 'advance' })
 
 /** Both lists in, Alice going first. */
-export const started = (): [string, Command][] => [
-  [ALICE, roster('Ultramarines')],
+export const started = (army: Command = roster('Ultramarines')): [string, Command][] => [
+  [ALICE, army],
   [BOB, roster('Death Guard')],
   [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
 ]

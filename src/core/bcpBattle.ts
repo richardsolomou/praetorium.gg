@@ -2,16 +2,14 @@ import { z } from 'zod'
 import { applyEntry, type Command, emptyBattle, importedCommandRefusal, isGameSize, type PlayerId, type Roster } from './battle'
 import { reportedVp } from './commands'
 
-/** Best Coast Pairings' id for Warhammer 40,000, the one game system an import reads. */
+/** Best Coast Pairings' id for Warhammer 40,000. */
 export const BCP_40K = 'WGMSzfKFYA'
-/** What an opponent who has not linked their account sits as; their real name never comes across. */
+/** An unlinked opponent's real name never comes across. */
 export const BCP_GUEST_NAME = 'BCP opponent'
 
-/** A BCP id, as its links and answers name users, events and tables. */
 export const BCP_ID = /^[A-Za-z0-9_-]{1,64}$/
 const BCP_HOSTS = new Set(['www.bestcoastpairings.com', 'bestcoastpairings.com'])
 
-/** The BCP user id a profile link names, as `https://www.bestcoastpairings.com/user/<id>`; null for anything else. */
 export function parseBcpProfileUrl(input: string): string | null {
   let url: URL
   try {
@@ -29,7 +27,6 @@ export const bcpId = z.string().regex(BCP_ID)
 const seat = z.object({ faction: text.nullish(), user: z.object({ id: bcpId }).nullish() })
 const game = z.object({ points: z.number().nullish() })
 
-/** The part of a BCP event an import reads. */
 export const bcpEventSchema = z.object({
   id: bcpId,
   // Dates are read by `validTimestamp`, so one BCP records oddly falls back to the next rather than refusing the rest.
@@ -55,19 +52,17 @@ const bcpPairingSchema = z.object({
 
 export type BcpEvent = z.infer<typeof bcpEventSchema>
 
-/** Whether an event's games can come across: a 40k event of one player a side, with rounds. */
 export const bcpEventImportable = (event: BcpEvent) =>
   event.gameSystemId === BCP_40K && !event.doublesEvent && !event.teamEvent && (event.numberOfRounds ?? 0) >= 1
 
-/** The event's points limit when it is a battle size this app plays; never one made up for it. */
+/** Never a battle size made up for the event. */
 const bcpLimit = (event: BcpEvent) => (typeof event.pointsValue === 'number' && isGameSize(event.pointsValue) ? event.pointsValue : null)
 
 const isoTimestamp = z.union([z.iso.datetime({ offset: true }), z.iso.date()])
 
 /**
- * An ISO date or date and time BCP gives as text, as milliseconds a battle can store, which never
- * come before 1970; null for anything else. `Date.parse` alone reads `"0"` as 2000 and rolls
- * 31 February into March, so the format and the calendar day are checked first.
+ * `Date.parse` alone reads `"0"` as 2000 and rolls 31 February into March, so format and calendar day are checked first;
+ * stored times never come before 1970.
  */
 function validTimestamp(raw: unknown) {
   const value = isoTimestamp.safeParse(raw)
@@ -83,21 +78,15 @@ function validTimestamp(raw: unknown) {
 export type BcpTable = {
   sourceId: string
   createdAt: number
-  /** The opponent's BCP user id, which the guest seat stands for. */
   opponentId: string
   ownFaction: string | null
   opponentFaction: string | null
   myPoints: number
   theirPoints: number
-  /** The event's points limit when this app plays that size. */
   limit: number | null
 }
 
-/**
- * Reads one table of an event as BCP answers it and turns it to face the importer, once: what
- * every later step reads. A table another pair played is `not-a-player`; one that cannot come
- * across, such as a bye or a score `report-result` cannot take, is `skipped`.
- */
+/** Another pair's table is `not-a-player`; a bye or a score `report-result` cannot take is `skipped`. */
 export function bcpTable(event: BcpEvent, raw: unknown, bcpUserId: string): BcpTable | 'skipped' | 'unfinished' | 'not-a-player' {
   if (!bcpEventImportable(event)) return 'skipped'
   const parsed = bcpPairingSchema.safeParse(raw)
@@ -114,7 +103,7 @@ export function bcpTable(event: BcpEvent, raw: unknown, bcpUserId: string): BcpT
   const mine = reportedVp.safeParse(ownGame?.points)
   const theirs = reportedVp.safeParse(opponentGame?.points)
   if (!mine.success || !theirs.success) return 'skipped'
-  // When the table was paired, on the day; a score an organiser corrects later moves `updated_at` past it.
+  // `updated_at` moves past the day when an organiser corrects a score later.
   const createdAt = validTimestamp(pairing.created_at) ?? validTimestamp(pairing.updated_at) ?? validTimestamp(event.eventDate)
   if (createdAt === null) return 'skipped'
   return {
@@ -129,10 +118,7 @@ export function bcpTable(event: BcpEvent, raw: unknown, bcpUserId: string): BcpT
   }
 }
 
-/**
- * A finished BCP table as the commands of a manually tracked battle that reports the final scores:
- * BCP records each side's faction and points, and no list, mission, round or command point to replay.
- */
+/** BCP records only factions and points, so the battle is manually tracked with the final scores reported. */
 export function bcpTableCommands(
   table: BcpTable,
   seats: { userId: PlayerId; guestId: PlayerId },
@@ -152,7 +138,7 @@ export function bcpTableCommands(
     },
     { kind: 'attach-roster', roster: armies.own },
     { kind: 'attach-roster', roster: armies.opponent, playerId: seats.guestId },
-    // Keyed by this app's seats, which a claimed seat renames; BCP's ids stay with the import record.
+    // A claimed seat renames these keys, so they are this app's seats; BCP's ids stay with the import record.
     { kind: 'report-result', vp: { [seats.userId]: table.myPoints, [seats.guestId]: table.theirPoints } },
   ]
   const state = emptyBattle([seats.userId, seats.guestId], [0, 1])

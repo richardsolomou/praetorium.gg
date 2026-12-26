@@ -8,8 +8,8 @@ import { rowProjections, survivingUnits } from './threats'
 type Answer = Awaited<ReturnType<typeof combatantDatasheets>>
 
 /**
- * An army's surviving units with their datasheets, read as the battle froze them, so the screens that list them share one
- * answer. `token` is the stored battle, absent for the sample one. `data` is undefined until every unit's read is in.
+ * `token` is the stored battle, absent for the sample one; `data` is undefined until every unit's read is
+ * in.
  */
 export function useSurvivingUnits(army: Army, token: string | undefined, enabled = true) {
   const built = army.roster?.built

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { type BattleMoment, type Command, commandRefusal, type LoggedCommand, reduceBattle } from './battle'
+import { type BattleMoment, type Command, commandRefusal, type LoggedCommand } from './battle'
 import { battleReport } from './battleReport'
 import { battleTimeline } from './battleReplay'
 import { battleView } from './battleView'
-import { ALICE, BOB, NAMES, PLAYERS, log, roster, started, turns } from './battle.fixtures'
+import { ALICE, BOB, fold, log, NAMES, PLAYERS, roster, setPrep, started, turns } from './battle.fixtures'
 
 const GRENADE = { key: 'grenade', name: 'Grenade', cp: 1, limit: 'phase' as const }
 const SMOKE = { key: 'smoke', name: 'Smokescreen', cp: 1, limit: 'turn' as const }
@@ -22,25 +22,19 @@ const LATER_CARD = { key: 'later', name: 'Cleanse' }
 
 const at = (round: number, phase: BattleMoment['phase'], turn = ALICE): BattleMoment => ({ round, phase, turn })
 
+/** A Stratagem whose use was missed in an earlier phase. */
+const use = (key: string, missed: BattleMoment): Command => ({ kind: 'use-stratagem', key, missed })
+
 const armed = (...after: [string, Command][]): [string, Command][] => [
   ...started(),
-  [
-    ALICE,
-    {
-      kind: 'set-prep',
-      stratagems: [GRENADE, SMOKE, BRAVERY, OVERWATCH, NEW_ORDERS],
-      secondaries: [CARD],
-      primary: null,
-      secondaryMode: 'fixed',
-    },
-  ],
+  [ALICE, setPrep({ stratagems: [GRENADE, SMOKE, BRAVERY, OVERWATCH, NEW_ORDERS], secondaries: [CARD] })],
   ...after,
 ]
 
 /** Alice's second turn, with both sides having gained a command point for each turn since. */
 const roundTwo = (): [string, Command][] => [...turns(6, ALICE), ...turns(6, BOB)]
 
-const state = (history: [string, Command][]) => reduceBattle(PLAYERS, log(...history))
+const state = (history: [string, Command][]) => fold(...history)
 const refusal = (history: [string, Command][], command: Command, by = ALICE) => commandRefusal(state(history), by, command)
 const alice = (history: [string, Command][]) => state(history).players.find((player) => player.id === ALICE)!
 
@@ -52,102 +46,80 @@ const accepted = (history: [string, Command][], command: Command, by = ALICE): [
 }
 
 describe('missed stratagems', () => {
-  it('belong to the phase they were missed in', () => {
-    const history = accepted(armed(...turns(1, ALICE)), { kind: 'use-stratagem', key: 'grenade', missed: at(1, 'command') })
-    expect(alice(history).uses.at(-1)).toMatchObject({ round: 1, phase: 'command', turn: ALICE })
-  })
-
-  it('spend command points when they are recorded', () => {
-    const history = accepted(armed(...turns(1, ALICE)), { kind: 'use-stratagem', key: 'grenade', missed: at(1, 'command') })
-    expect(alice(history).cp).toBe(0)
+  it('belong to the phase they were missed in and spend command points when they are recorded', () => {
+    const { cp, uses } = alice(accepted(armed(...turns(1, ALICE)), use('grenade', at(1, 'command'))))
+    expect({ cp, uses }).toMatchObject({ cp: 0, uses: [{ round: 1, phase: 'command', turn: ALICE }] })
   })
 
   it('lower the command points recorded for the round they belong to', () => {
     const before = armed(...roundTwo())
-    const history = accepted(before, { kind: 'use-stratagem', key: 'grenade', missed: at(1, 'fight', BOB) })
+    const history = accepted(before, use('grenade', at(1, 'fight', BOB)))
     expect(alice(history).cpByRound[0]).toBe(alice(before).cpByRound[0]! - 1)
   })
 
-  it('are refused for the moment being played', () => {
-    expect(refusal(armed(...turns(1, ALICE)), { kind: 'use-stratagem', key: 'grenade', missed: at(1, 'movement') })?.code).toBe(
-      'missed-moment',
-    )
-  })
-
-  it('are refused for a moment that has not happened yet', () => {
-    expect(refusal(armed(...turns(1, ALICE)), { kind: 'use-stratagem', key: 'grenade', missed: at(1, 'shooting') })?.code).toBe(
-      'missed-moment',
-    )
+  it.each([
+    ['being played', 'movement'],
+    ['that has not happened yet', 'shooting'],
+  ] as const)('are refused for the moment %s', (_title, phase) => {
+    expect(refusal(armed(...turns(1, ALICE)), use('grenade', at(1, phase)))?.code).toBe('missed-moment')
   })
 
   it('are refused before the previous battle round', () => {
     const history = armed(...roundTwo(), ...roundTwo())
-    expect(refusal(history, { kind: 'use-stratagem', key: 'grenade', missed: at(1, 'fight', BOB) })?.message).toBe(
+    expect(refusal(history, use('grenade', at(1, 'fight', BOB)))?.message).toBe(
       'a missed action belongs to an earlier phase of this battle round or the previous one',
     )
   })
 
   it('are allowed throughout the previous battle round', () => {
     const history = armed(...roundTwo(), ...roundTwo())
-    expect(refusal(history, { kind: 'use-stratagem', key: 'grenade', missed: at(2, 'command') })).toBeNull()
+    expect(refusal(history, use('grenade', at(2, 'command')))).toBeNull()
   })
 
   it('are refused in a phase the stratagem cannot be used in', () => {
-    expect(refusal(armed(...turns(2, ALICE)), { kind: 'use-stratagem', key: 'bravery', missed: at(1, 'movement') })?.message).toBe(
+    expect(refusal(armed(...turns(2, ALICE)), use('bravery', at(1, 'movement')))?.message).toBe(
       'Insane Bravery cannot be used in that phase',
     )
   })
 
   it('are allowed in the phase the stratagem is used in, from a later phase', () => {
-    expect(refusal(armed(...turns(2, ALICE)), { kind: 'use-stratagem', key: 'bravery', missed: at(1, 'command') })).toBeNull()
+    expect(refusal(armed(...turns(2, ALICE)), use('bravery', at(1, 'command')))).toBeNull()
   })
 
   it('are refused in the opponent’s turn when the stratagem is used on your own', () => {
-    expect(refusal(armed(...roundTwo()), { kind: 'use-stratagem', key: 'bravery', missed: at(1, 'command', BOB) })?.message).toBe(
-      'Insane Bravery is used on your turn',
-    )
+    expect(refusal(armed(...roundTwo()), use('bravery', at(1, 'command', BOB)))?.message).toBe('Insane Bravery is used on your turn')
   })
 
   it('are allowed in the opponent’s turn when the stratagem is used then', () => {
-    expect(refusal(armed(...roundTwo()), { kind: 'use-stratagem', key: 'overwatch', missed: at(1, 'shooting', BOB) })).toBeNull()
+    expect(refusal(armed(...roundTwo()), use('overwatch', at(1, 'shooting', BOB)))).toBeNull()
   })
 
   it('are refused in your own turn when the stratagem is used on your opponent’s', () => {
-    expect(refusal(armed(...roundTwo()), { kind: 'use-stratagem', key: 'overwatch', missed: at(1, 'shooting') })?.code).toBe(
-      'stratagem-wrong-turn',
-    )
+    expect(refusal(armed(...roundTwo()), use('overwatch', at(1, 'shooting')))?.code).toBe('stratagem-wrong-turn')
   })
 
   it('are refused once a once-per-battle stratagem has been used later', () => {
     const history = accepted(armed(...roundTwo()), { kind: 'use-stratagem', key: 'bravery' })
-    expect(refusal(history, { kind: 'use-stratagem', key: 'bravery', missed: at(1, 'command') })?.message).toBe(
-      'Insane Bravery has been used this battle',
-    )
+    expect(refusal(history, use('bravery', at(1, 'command')))?.message).toBe('Insane Bravery has been used this battle')
   })
 
   it('are refused in a phase that already used its allowance', () => {
     const history = accepted(armed([ALICE, { kind: 'adjust-cp', delta: 1 }]), { kind: 'use-stratagem', key: 'grenade' })
-    expect(refusal([...history, ...turns(1, ALICE)], { kind: 'use-stratagem', key: 'grenade', missed: at(1, 'command') })?.message).toBe(
-      'Grenade has been used that phase',
-    )
+    expect(refusal([...history, ...turns(1, ALICE)], use('grenade', at(1, 'command')))?.message).toBe('Grenade has been used that phase')
   })
 
   it('are allowed in another phase that has not used its allowance', () => {
     const history = accepted([...armed(), [ALICE, { kind: 'adjust-cp', delta: 1 }]], { kind: 'use-stratagem', key: 'grenade' })
-    expect(refusal([...history, ...turns(2, ALICE)], { kind: 'use-stratagem', key: 'grenade', missed: at(1, 'movement') })).toBeNull()
+    expect(refusal([...history, ...turns(2, ALICE)], use('grenade', at(1, 'movement')))).toBeNull()
   })
 
   it('take the allowance the current moment would otherwise use', () => {
-    const history = accepted([...armed(...turns(2, ALICE)), [ALICE, { kind: 'adjust-cp', delta: 1 }]], {
-      kind: 'use-stratagem',
-      key: 'smoke',
-      missed: at(1, 'command'),
-    })
+    const history = accepted([...armed(...turns(2, ALICE)), [ALICE, { kind: 'adjust-cp', delta: 1 }]], use('smoke', at(1, 'command')))
     expect(refusal(history, { kind: 'use-stratagem', key: 'smoke' })?.message).toBe('Smokescreen has been used this turn')
   })
 
   it('are refused when the same missed use is submitted twice', () => {
-    const missed: Command = { kind: 'use-stratagem', key: 'grenade', missed: at(1, 'command') }
+    const missed: Command = use('grenade', at(1, 'command'))
     const history = accepted(armed([ALICE, { kind: 'adjust-cp', delta: 1 }], ...turns(1, ALICE)), missed)
     expect(refusal(history, missed)?.code).toBe('stratagem-limit')
   })
@@ -155,7 +127,7 @@ describe('missed stratagems', () => {
   it('are refused when a later moment could not have afforded them', () => {
     const spent = accepted(armed(), { kind: 'use-stratagem', key: 'grenade' })
     const history: [string, Command][] = [...spent, ...turns(6, ALICE)]
-    expect([alice(history).cp, refusal(history, { kind: 'use-stratagem', key: 'smoke', missed: at(1, 'movement') })?.message]).toEqual([
+    expect([alice(history).cp, refusal(history, use('smoke', at(1, 'movement')))?.message]).toEqual([
       1,
       'that would leave too few command points at a later moment',
     ])
@@ -164,21 +136,19 @@ describe('missed stratagems', () => {
   it('are placed at the end of their phase, after a gain within it', () => {
     const spent = accepted(armed(), { kind: 'use-stratagem', key: 'grenade' })
     const history: [string, Command][] = [...spent, [ALICE, { kind: 'adjust-cp', delta: 1 }], ...turns(1, ALICE)]
-    expect(refusal(history, { kind: 'use-stratagem', key: 'smoke', missed: at(1, 'command') })).toBeNull()
+    expect(refusal(history, use('smoke', at(1, 'command')))).toBeNull()
   })
 
   it('are allowed when every moment since could afford them', () => {
-    expect(refusal(armed(...turns(6, ALICE)), { kind: 'use-stratagem', key: 'smoke', missed: at(1, 'movement') })).toBeNull()
+    expect(refusal(armed(...turns(6, ALICE)), use('smoke', at(1, 'movement')))).toBeNull()
   })
 
   it("refuse New Orders' old card, which only the mission rule spends", () => {
-    expect(refusal(armed(...turns(1, ALICE)), { kind: 'use-stratagem', key: 'new-orders', missed: at(1, 'command') })?.code).toBe(
-      'new-orders-own-action',
-    )
+    expect(refusal(armed(...turns(1, ALICE)), use('new-orders', at(1, 'command')))?.code).toBe('new-orders-own-action')
   })
 
   it('are taken back by undo with their command points', () => {
-    const history = accepted(armed(...turns(1, ALICE)), { kind: 'use-stratagem', key: 'grenade', missed: at(1, 'command') })
+    const history = accepted(armed(...turns(1, ALICE)), use('grenade', at(1, 'command')))
     const undone: [string, Command][] = [...history, [BOB, { kind: 'undo', target: history.length }]]
     expect([alice(undone).cp, alice(undone).uses]).toEqual([1, []])
   })
@@ -242,9 +212,9 @@ describe('missed command point gains', () => {
     })
 
     it('pay for a missed spend in a later moment', () => {
-      const prep: Command = { kind: 'set-prep', stratagems: [GRENADE, SMOKE], secondaries: [], primary: null, secondaryMode: 'fixed' }
+      const prep: Command = setPrep({ stratagems: [GRENADE, SMOKE] })
       const spent = play(...begun(prep), [ALICE, { kind: 'use-stratagem', key: 'grenade' }], ...turns(6, ALICE))
-      const smoke: Command = { kind: 'use-stratagem', key: 'smoke', missed: at(1, 'movement') }
+      const smoke: Command = use('smoke', at(1, 'movement'))
       const gained = accepted(spent, { kind: 'adjust-cp', delta: 2, exempt: true, missed: at(1, 'command') })
 
       expect([refusal(spent, smoke)?.code, refusal(gained, smoke)]).toEqual(['not-enough-cp', null])
@@ -254,7 +224,7 @@ describe('missed command point gains', () => {
   it('pay for a missed spend in a moment after the gain', () => {
     const spent = accepted(armed(), { kind: 'use-stratagem', key: 'grenade' })
     const gained = accepted([...spent, ...turns(6, ALICE)], { kind: 'adjust-cp', delta: 1, missed: at(1, 'command') })
-    expect(refusal(gained, { kind: 'use-stratagem', key: 'smoke', missed: at(1, 'movement') })).toBeNull()
+    expect(refusal(gained, use('smoke', at(1, 'movement')))).toBeNull()
   })
 })
 
@@ -320,8 +290,7 @@ describe('missed scores', () => {
 })
 
 describe('missed actions in the record', () => {
-  const recorded = (): LoggedCommand[] =>
-    log(...accepted(armed(...turns(2, ALICE)), { kind: 'use-stratagem', key: 'grenade', missed: at(1, 'command') }))
+  const recorded = (): LoggedCommand[] => log(...accepted(armed(...turns(2, ALICE)), use('grenade', at(1, 'command'))))
 
   it('name the moment they belong to', () => {
     expect(battleReport(NAMES, recorded()).at(-1)?.text).toBe(

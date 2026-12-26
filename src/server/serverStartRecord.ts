@@ -5,8 +5,8 @@ import { reportServerFailure } from './serverTelemetry'
 import { replaceFileSync } from './replaceFile'
 
 /**
- * Reports a production start on the revision and deploy run of the previous one, which is a restart no deploy explains. The
- * run (`scripts/configureDokployNode.ts`) tells a redeploy of the live revision from a crash.
+ * A production start on the previous one's revision and deploy run is a restart no deploy explains; the run
+ * (`scripts/configureDokployNode.ts`) tells a redeploy from a crash.
  */
 export function recordServerStart(environment: NodeJS.ProcessEnv = process.env) {
   const revision = environment.GITHUB_SHA?.trim()

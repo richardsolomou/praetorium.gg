@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
 import { DisclosureChevron } from '../../components/DisclosureChevron'
 
-/** One unit's rules and buffs under its own controls, as each unit holds them once several attack. */
 export function UnitBuffs({ initiallyOpen, children }: { initiallyOpen?: boolean; children: ReactNode }) {
   return (
     <details data-unit-buffs open={initiallyOpen}>

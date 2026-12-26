@@ -1,6 +1,6 @@
 import { downloadOfflineAppAtOnce, waitForOfflineApp } from './offline'
-import { visitorSetup, chooseFaction, PHONE, desktopContext } from './account'
-import { expect, test, type Locator, type Page } from './test'
+import { PHONE, desktopContext, buildFaction, openSetupPart } from './account'
+import { expect, test, type Page } from './test'
 import { add, expectNoHorizontalOverflow } from './builder.harness'
 import { screenshot } from './screenshots'
 
@@ -10,21 +10,21 @@ test('Custodes codex presentation', async ({ page, context }) => {
   await downloadOfflineAppAtOnce(page)
   test.setTimeout(240_000)
   await page.setViewportSize(desktopContext.viewport)
-  const setup = await visitorSetup(page)
-  await chooseFaction(setup, 'Adeptus Custodes')
-  await expect(setup.getByRole('combobox', { name: 'Rules version' })).toHaveCount(0)
-  await expectSetup(setup)
+  await page.goto('/rosters/new')
+  await buildFaction(page, 'Adeptus Custodes')
+  let setup = await openSetupPart(page, 'Detachments')
+  await expectSetup(page)
   await setup.getByRole('button', { name: 'Select Aquilan Shield', exact: true }).click()
-  await setup.getByRole('group', { name: 'Force disposition' }).getByRole('button', { name: 'Take and Hold' }).click()
   for (const viewport of [desktopContext.viewport, phone]) {
     await page.setViewportSize(viewport)
-    if (viewport === phone) await expectSetup(setup)
-    await setup.getByRole('combobox', { name: 'Faction' }).scrollIntoViewIfNeeded()
+    // Its sheet on a phone is another element than the popover, holding the same choice.
+    setup = await openSetupPart(page, 'Detachments')
+    if (viewport === phone) await expectSetup(page)
     await screenshot(page, `custodes-setup-${viewport.width}.png`)
   }
   await page.setViewportSize(desktopContext.viewport)
-  await setup.getByRole('button', { name: 'Create roster' }).click()
-  await page.waitForURL(/\/rosters\/[^/]+$/)
+  await setup.getByRole('button', { name: 'Done', exact: true }).click()
+  await expect(setup).toBeHidden()
   const builder = page.url()
   await add(page, 'Allarus Custodians')
   await page.getByRole('button', { name: 'Allarus Custodians', exact: true }).click()
@@ -121,8 +121,8 @@ const storedPick = (page: Page) =>
         | undefined,
   )
 
-async function expectSetup(setup: Locator) {
-  await expect(setup.locator('[data-faction-mark]')).toHaveCSS('background-color', 'rgb(191, 155, 48)')
+async function expectSetup(page: Page) {
+  await expect(page.locator('[data-slot="roster-setup-bar"] [data-faction-mark]')).toHaveCSS('background-color', 'rgb(191, 155, 48)')
 }
 
 async function expectLoadout(page: Page) {
@@ -133,8 +133,7 @@ async function expectLoadout(page: Page) {
 }
 
 test('faction index cards work with touch', async ({ browser }) => {
-  const context = await browser.newContext({ viewport: PHONE, isMobile: true, hasTouch: true })
-  const page = await context.newPage()
+  const page = await (await browser.newContext({ viewport: PHONE, isMobile: true, hasTouch: true })).newPage()
   await page.goto('/factions')
   const row = page.locator('[data-faction="Adeptus Custodes"]')
   await row.scrollIntoViewIfNeeded()
@@ -146,5 +145,4 @@ test('faction index cards work with touch', async ({ browser }) => {
   await page.goto('/factions/adeptus-custodes/rules/unknown-version')
   await expect(page).toHaveURL(/\/factions\/adeptus-custodes$/)
   await expect(page.getByRole('heading', { level: 1, name: 'Adeptus Custodes', exact: true })).toBeVisible()
-  await context.close()
 })

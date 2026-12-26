@@ -5,10 +5,7 @@ type ReachMember = { sheet: Pick<Datasheet, 'profiles'>; companions?: readonly {
 
 const members = (unit: ReachMember) => [unit, ...(unit.companions ?? [])]
 
-/** The slowest model's name, its printed Move and the rules that change it. */
-export type MoveSource = { model: string; base: number; modifiers: string[] }
-
-/** The distance every model can move together, including slower attachments. */
+/** The slowest member's, attachments included, as every model moves together. */
 export const unitMove = (unit: ReachMember) =>
   Math.min(
     ...members(unit).flatMap((member) => {
@@ -19,21 +16,7 @@ export const unitMove = (unit: ReachMember) =>
     }),
   )
 
-/** Where the slowest model's Move comes from, or null when no model prints one. */
-export function unitMoveFrom(unit: ReachMember): MoveSource | null {
-  let slowest: { inches: number; source: MoveSource } | null = null
-  for (const member of members(unit))
-    for (const profile of datasheetProfilesByKind(member.sheet).unit) {
-      const value = profile.values.find((candidate) => candidate.kind === 'movement')
-      const inches = Number.parseInt(value?.value ?? '', 10)
-      if (!value || !Number.isFinite(inches) || (slowest && slowest.inches <= inches)) continue
-      const base = Number.parseInt(value.baseValue ?? value.value, 10)
-      slowest = { inches, source: { model: profile.name, base: Number.isFinite(base) ? base : inches, modifiers: value.modifiers ?? [] } }
-    }
-  return slowest?.source ?? null
-}
-
-/** The longest range any ranged weapon in the unit or its attachments prints; null when none prints a number. */
+/** Null when no ranged weapon prints a number. */
 export function unitRange(unit: ReachMember): number | null {
   const ranges = members(unit).flatMap((member) =>
     datasheetProfilesByKind(member.sheet).ranged.flatMap((profile) => {
@@ -44,5 +27,5 @@ export function unitRange(unit: ReachMember): number | null {
   return ranges.length ? Math.max(...ranges) : null
 }
 
-/** The movement tool a standing rule letting a unit charge in a turn it Advanced reads as. */
+/** The movement tool a rule letting a unit charge in a turn it Advanced reads as. */
 export const ADVANCE_AND_CHARGE = 'Advance and charge'

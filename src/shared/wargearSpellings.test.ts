@@ -31,41 +31,21 @@ describe('vsSpelling', () => {
 })
 
 describe('withoutBsdataExtras', () => {
+  const blade = 'close-combat-weapon'
   const voidscarred = 'aeldari.corsair-voidscarred'
   // A ten-model squad with one each of the three models BSData alone arms with a close combat weapon.
   const specialists = (name: string) => (['shaderunner', 'soulweaver', 'wayseeker'].includes(name) ? 1 : 0)
-  const bag = (entries: [string, number][]) => new Map(entries)
+  const surplus: [string, number] = ['power-sword', 11]
 
-  it("drops the copies BSData gives the squad's specialists", () => {
-    const held = bag([['close-combat-weapon', 10]])
-    withoutBsdataExtras(held, voidscarred, 10, specialists)
-    expect(held.get('close-combat-weapon')).toBe(7)
-  })
-
-  it('keeps every copy where the squad fields none of those models', () => {
-    const held = bag([['close-combat-weapon', 10]])
-    withoutBsdataExtras(held, voidscarred, 10, () => 0)
-    expect(held.get('close-combat-weapon')).toBe(10)
-  })
-
-  it('keeps every copy where the squad holds other than one per model', () => {
-    const held = bag([['close-combat-weapon', 9]])
-    withoutBsdataExtras(held, voidscarred, 10, specialists)
-    expect(held.get('close-combat-weapon')).toBe(9)
-  })
-
-  it('leaves another unit as BSData arms it', () => {
-    const held = bag([['close-combat-weapon', 10]])
-    withoutBsdataExtras(held, 'aeldari.corsair-voidreavers', 10, specialists)
-    expect(held.get('close-combat-weapon')).toBe(10)
-  })
-
-  it('leaves any other surplus for translation to refuse', () => {
-    const held = bag([
-      ['close-combat-weapon', 10],
-      ['power-sword', 11],
-    ])
-    withoutBsdataExtras(held, voidscarred, 10, specialists)
-    expect(held.get('power-sword')).toBe(11)
+  it.each<[string, string, [string, number][], typeof specialists, [string, number][]]>([
+    ["drops the copies BSData gives the squad's specialists", voidscarred, [[blade, 10]], specialists, [[blade, 7]]],
+    ['keeps every copy where the squad fields none of those models', voidscarred, [[blade, 10]], () => 0, [[blade, 10]]],
+    ['keeps every copy where the squad holds other than one per model', voidscarred, [[blade, 9]], specialists, [[blade, 9]]],
+    ['leaves another unit as BSData arms it', 'aeldari.corsair-voidreavers', [[blade, 10]], specialists, [[blade, 10]]],
+    ['leaves any other surplus for translation to refuse', voidscarred, [[blade, 10], surplus], specialists, [[blade, 7], surplus]],
+  ])('%s', (_case, unit, armed, fielded, expected) => {
+    const held = new Map(armed)
+    withoutBsdataExtras(held, unit, 10, fielded)
+    expect([...held]).toEqual(expected)
   })
 })

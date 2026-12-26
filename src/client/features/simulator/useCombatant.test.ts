@@ -1,3 +1,6 @@
+// @vitest-environment happy-dom
+import { act, createElement } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SimulatorSide } from '../../../contracts/simulatorState'
 import type { UnitState } from '../../../core/battle'
@@ -8,7 +11,8 @@ import { useLoadoutOptimizer } from './useLoadoutOptimizer'
 import { rosterCombatant } from '../../../shared/rosterCombatRules'
 import { preferenceBook } from '../../../server/combatPreferences.fixtures'
 import { battleCombatRoster } from './battleCombatRoster'
-import { type CombatRoster, useCombatant } from './useCombatant'
+import { type LoadoutOptimization, LoadoutOptimizationContext } from './LoadoutOdds'
+import { type Combatant, type CombatRoster, useCombatant } from './useCombatant'
 import { COMBAT_BATCH_SIZE, matchupEstimateSchema } from '../../../contracts/combatCalculation'
 import {
   type CombatAnswer,
@@ -22,15 +26,8 @@ import { estimateMatchup } from '../../../server/functions/simulation'
 import { matchupInputs } from '../../../shared/matchupInputs'
 
 const hooks = vi.hoisted(() => ({
-  cursor: 0,
-  slots: [] as unknown[],
-  dependencies: [] as (readonly unknown[] | undefined)[],
-  effects: [] as (() => void)[],
   loading: false,
-  settled: null as readonly RosterPick[] | null,
-  changes: 0,
   sheets: vi.fn(),
-  optimization: null as unknown,
   stream: vi.fn(),
   worker: vi.fn(),
   /** How many calculations the server's pool holds now, and the most it held at once. */
@@ -45,60 +42,13 @@ vi.mock('./combatWorker', () => ({
     return hooks.worker()
   },
 }))
-vi.mock('react', () => ({
-  useContext: () => hooks.optimization,
-  createContext: () => ({}),
-  // Components the hook's modules declare lazily at load; this test never renders them.
-  lazy: () => () => null,
-  useState: (initial: unknown) => {
-    const index = hooks.cursor++
-    if (!(index in hooks.slots)) hooks.slots[index] = typeof initial === 'function' ? initial() : initial
-    return [
-      hooks.slots[index],
-      (update: unknown) => {
-        const previous = hooks.slots[index]
-        const next = typeof update === 'function' ? update(previous) : update
-        if (!Object.is(previous, next)) hooks.changes++
-        hooks.slots[index] = next
-      },
-    ]
-  },
-  useRef: (initial: unknown) => {
-    const index = hooks.cursor++
-    return (hooks.slots[index] ??= { current: initial })
-  },
-  useMemo: (factory: () => unknown, dependencies: readonly unknown[]) => {
-    const index = hooks.cursor++
-    if (!hooks.dependencies[index] || dependencies.some((value, at) => !Object.is(value, hooks.dependencies[index]![at]))) {
-      hooks.slots[index] = factory()
-      hooks.dependencies[index] = dependencies
-    }
-    return hooks.slots[index]
-  },
-  useCallback: (callback: unknown) => callback,
-  // Layout effects finish before any passive effect or event handler can run, so the double runs them at once.
-  useLayoutEffect: (effect: () => void, dependencies: readonly unknown[]) => {
-    const index = hooks.cursor++
-    if (!hooks.dependencies[index] || dependencies.some((value, at) => !Object.is(value, hooks.dependencies[index]![at]))) {
-      effect()
-      hooks.dependencies[index] = dependencies
-    }
-  },
-  useEffect: (effect: () => void, dependencies: readonly unknown[]) => {
-    const index = hooks.cursor++
-    if (!hooks.dependencies[index] || dependencies.some((value, at) => !Object.is(value, hooks.dependencies[index]![at]))) {
-      hooks.effects.push(effect)
-      hooks.dependencies[index] = dependencies
-    }
-  },
-}))
 vi.mock('../../queries', () => ({
   priceQuery: (...args: unknown[]) => ({ kind: 'price', args }),
   combatantDatasheetQuery: (...args: unknown[]) => ({ kind: 'sheets', args }),
   combatLoadoutsQuery: () => ({ kind: 'loadouts' }),
   factionQuery: () => ({ kind: 'faction' }),
 }))
-vi.mock('../../useSettled', () => ({ useSettled: (picks: readonly RosterPick[]) => hooks.settled ?? picks }))
+vi.mock('../../useSettled', () => ({ useSettled: <T>(picks: T) => picks }))
 // Rules here carry their words, so nothing needs loading.
 vi.mock('../../sourceText', () => ({ useSourceTexts: () => ({ chosen: false, loaded: 0 }), loadedWords: (text: string) => text }))
 vi.mock('@tanstack/react-query', async (actual) => ({
@@ -147,12 +97,19 @@ const initial: SimulatorSide = {
   attached: [{ entryId: 'leader' }, { entryId: 'support' }],
   preferences: { 'attached:2:ranged:0:plasma': 'attached:2:support-spread' },
 }
-function render(side = initial) {
-  hooks.cursor = 0
-  hooks.effects = []
-  const combatant = useCombatant(undefined, side)
-  return { ...combatant, settle: () => hooks.effects.forEach((effect) => effect()) }
+
+;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+let root: Root
+let current: Combatant
+const keep = (combatant: Combatant) => void (current = combatant)
+const Side = ({ roster, side }: { roster?: CombatRoster; side?: SimulatorSide }) => (keep(useCombatant(roster, side)), null)
+function draw(roster?: CombatRoster, side?: SimulatorSide) {
+  act(() => root.render(createElement(Side, { roster, side })))
+  return current
 }
+const render = (side = initial) => draw(undefined, side)
+const renderBattle = (roster: CombatRoster) => draw(roster)
+
 function battleRoster(pickIndex: number, units: { models: number; available?: boolean }[]): CombatRoster {
   return {
     catalogueId: 'cat',
@@ -176,19 +133,14 @@ function battleRoster(pickIndex: number, units: { models: number; available?: bo
     },
   }
 }
-function renderBattle(roster: CombatRoster) {
-  hooks.cursor = 0
-  hooks.effects = []
-  return useCombatant(roster)
-}
 beforeEach(() => {
-  hooks.slots = []
-  hooks.dependencies = []
+  root = createRoot(document.createElement('div'))
   hooks.loading = false
-  hooks.settled = null
-  hooks.changes = 0
   const book = preferenceBook()
   hooks.sheets.mockImplementation((data) => rosterCombatant(book, null, data))
+})
+afterEach(() => {
+  act(() => root.unmount())
 })
 
 describe('a loadout search', () => {
@@ -227,33 +179,47 @@ describe('a loadout search', () => {
       attachmentOptions: [],
     })
     const apply = vi.fn()
-    hooks.optimization = { key: 'matchup', scoring: {}, preferences: {}, excluded: { ranged: [], melee: [] }, results: undefined, apply }
-    const optimizer = useLoadoutOptimizer(render({ ...initial, attached: undefined, preferences: {} }))
-    const finished = optimizer.optimize()
-    // The current loadout is scored alone before its rivals.
-    await vi.waitFor(() => expect(asked).toHaveLength(1))
-    asked[0]!.answer(0.1)
-    await vi.waitFor(() => expect(asked).toHaveLength(3))
-    return { optimizer, finished, first: asked[1]!, second: asked[2]!, apply }
+    const matchup = { key: 'matchup', scoring: {}, preferences: {}, excluded: { ranged: [], melee: [] }, apply }
+    const side = { ...initial, attached: undefined, preferences: {} }
+    let optimizer!: ReturnType<typeof useLoadoutOptimizer>
+    const keepOptimizer = (found: typeof optimizer) => void (optimizer = found)
+    const Optimizer = () => (keepOptimizer(useLoadoutOptimizer(useCombatant(undefined, side))), null)
+    act(() =>
+      root.render(
+        createElement(LoadoutOptimizationContext.Provider, { value: matchup as unknown as LoadoutOptimization }, createElement(Optimizer)),
+      ),
+    )
+    let finished!: Promise<void>
+    await act(async () => {
+      finished = optimizer.optimize()
+      // The current loadout is scored alone before its rivals.
+      await vi.waitFor(() => expect(asked).toHaveLength(1))
+      asked[0]!.answer(0.1)
+      await vi.waitFor(() => expect(asked).toHaveLength(3))
+    })
+    return { cancel: () => act(() => optimizer.cancel()), finished, first: asked[1]!, second: asked[2]!, apply }
   }
   afterEach(() => {
-    hooks.optimization = null
     vi.unstubAllGlobals()
   })
 
   it('keeps the loadout it found first of two that tie, however soon the other is scored', async () => {
     const { finished, first, second, apply } = await searching()
-    second.answer(0.5)
-    first.answer(0.5)
-    await finished
+    await act(async () => {
+      second.answer(0.5)
+      first.answer(0.5)
+      await finished
+    })
     expect(apply).toHaveBeenCalledExactlyOnceWith({ gun: 'first' })
   })
 
   it('keeps the best loadout scored when the player cancels before a slower one is', async () => {
-    const { optimizer, second, apply } = await searching()
-    second.answer(0.5)
-    await new Promise((resolve) => setTimeout(resolve))
-    optimizer.cancel()
+    const { cancel, second, apply } = await searching()
+    await act(async () => {
+      second.answer(0.5)
+      await new Promise((resolve) => setTimeout(resolve))
+    })
+    cancel()
     expect(apply).toHaveBeenCalledExactlyOnceWith({ gun: 'second' })
   })
 })
@@ -275,42 +241,37 @@ it("fields a shared link's detachment and shares it again", () => {
 })
 
 it('fields a chosen detachment', () => {
-  render().selectDetachments(['vanguard'])
   render()
+  act(() => current.selectDetachments(['vanguard']))
   expect(hooks.sheets).toHaveBeenLastCalledWith(expect.objectContaining({ detachmentIds: ['vanguard'] }))
 })
 
 it("leaves a chosen detachment behind for another faction's unit", () => {
-  render().selectDetachments(['vanguard'])
-  render().selectUnit('other', 'squad')
-  expect(render().detachmentIds).toEqual([])
+  render()
+  act(() => current.selectDetachments(['vanguard']))
+  act(() => current.selectUnit('other', 'squad'))
+  expect(current.detachmentIds).toEqual([])
 })
 
 it('retains version-one preferences while the selected sheets are loading', () => {
   hooks.loading = true
-  const waiting = render()
-  waiting.setWeaponPreferences({})
-  waiting.settle()
-  expect(render().weaponPreferences).toEqual(initial.preferences)
+  render()
+  act(() => current.setWeaponPreferences({}))
+  expect(current.weaponPreferences).toEqual(initial.preferences)
 })
 
 it('cannot write a stale ready callback while an edit is unsettled', () => {
-  render().settle()
   const before = render()
   hooks.loading = true
   render()
-  before.setWeaponPreferences({})
-  expect(render().weaponPreferences).toEqual(initial.preferences)
+  act(() => before.setWeaponPreferences({}))
+  expect(current.weaponPreferences).toEqual(initial.preferences)
 })
 
 it('repeated identical settings keep the same stored state', () => {
-  render().settle()
-  const ready = render()
-  const before = hooks.changes
-  ready.setWeaponPreferences(ready.weaponPreferences)
-  render().settle()
-  render().setWeaponPreferences(ready.weaponPreferences)
-  expect(hooks.changes).toBe(before)
+  const { weaponPreferences, setWeaponPreferences } = render()
+  act(() => setWeaponPreferences({ ...weaponPreferences }))
+  expect(render().weaponPreferences).toBe(weaponPreferences)
 })
 
 it('follows the battle to a surviving unit when the selected unit is destroyed', () => {
@@ -319,12 +280,14 @@ it('follows the battle to a surviving unit when the selected unit is destroyed',
 })
 
 it('a live casualty replaces the casualty count set in the simulator', () => {
-  renderBattle(battleRoster(0, [{ models: 5 }, { models: 1 }])).setHealth({ models: 3 })
+  renderBattle(battleRoster(0, [{ models: 5 }, { models: 1 }]))
+  act(() => current.setHealth({ models: 3 }))
   expect(renderBattle(battleRoster(0, [{ models: 4 }, { models: 1 }])).models).toBe(4)
 })
 
 it('keeps the casualty count set in the simulator while the battle is unchanged', () => {
-  renderBattle(battleRoster(0, [{ models: 5 }, { models: 1 }])).setHealth({ models: 3 })
+  renderBattle(battleRoster(0, [{ models: 5 }, { models: 1 }]))
+  act(() => current.setHealth({ models: 3 }))
   expect(renderBattle(battleRoster(0, [{ models: 5 }, { models: 1 }])).models).toBe(3)
 })
 
@@ -334,9 +297,6 @@ it('detaches a leader the battle reports destroyed', () => {
     picks: [{ entryId: 'squad' }, leader],
   })
   renderBattle(attached({ entryId: 'leader', attachedTo: 0 }))
-  hooks.effects.forEach((effect) => effect())
-  renderBattle(attached({ entryId: 'leader' }))
-  hooks.effects.forEach((effect) => effect())
   expect(renderBattle(attached({ entryId: 'leader' })).picks.positioned[1]?.attachedTo).toBeUndefined()
 })
 
@@ -379,8 +339,6 @@ describe('a unit attached through another to a split half', () => {
     return { ...roster, pickIndex: SUPPORT }
   }
   const shown = (roster: CombatRoster) => {
-    renderBattle(roster)
-    hooks.effects.forEach((effect) => effect())
     const { pickIndex, models, picks } = renderBattle(roster)
     return { pickIndex, models, attachedTo: picks.positioned.map((pick) => pick.attachedTo) }
   }
@@ -440,17 +398,16 @@ describe('a rule whose option the battle recorded for the unit', () => {
 
   it('starts on it for the whole attached unit, and follows a new one', () => {
     expect(given(renderBattle(recorded('Devastator Doctrine')))).toEqual([['Assault'], ['Assault']])
-    renderBattle(recorded('Tactical Doctrine'))
     expect(given(renderBattle(recorded('Tactical Doctrine')))).toEqual([['Heavy'], ['Heavy']])
   })
 
   it('keeps the player’s own choice until it is put back on the battle’s, which nothing shares', () => {
     const roster = recorded('Devastator Doctrine')
-    renderBattle(roster).selectRule('doctrines', 0)
-    expect(given(renderBattle(roster))).toEqual([[], []])
-    renderBattle(roster).selectRule('doctrines', BATTLE_PICK)
-    const back = renderBattle(roster)
-    expect([given(back), back.shared?.rules]).toEqual([[['Assault'], ['Assault']], {}])
+    renderBattle(roster)
+    act(() => current.selectRule('doctrines', 0))
+    expect(given(current)).toEqual([[], []])
+    act(() => current.selectRule('doctrines', BATTLE_PICK))
+    expect([given(current), current.shared?.rules]).toEqual([[['Assault'], ['Assault']], {}])
   })
 })
 
@@ -496,14 +453,13 @@ it('shares an unsaved roster’s unit on its own, so a battle check can be reope
 })
 
 it('restores rule choices to the saved roster unit the link names', () => {
-  hooks.cursor = 0
   const side: SimulatorSide = {
     catalogueId: 'cat',
     pick: { entryId: 'leader' },
     rules: { command: 2 },
     roster: { id: 'roster-1', pickIndex: 1 },
   }
-  expect(useCombatant(savedRoster(1), side).ruleSelections).toEqual({ command: 2 })
+  expect(draw(savedRoster(1), side).ruleSelections).toEqual({ command: 2 })
 })
 
 it('is worked out by the server from the units the screen fields, with the choices and result the screen would reach', async () => {
@@ -553,8 +509,8 @@ it('is worked out by the server from the units the screen fields, with the choic
     attachmentOptions: [],
   }))
   const side = (over: Partial<SimulatorSide>) => {
-    hooks.slots = []
-    hooks.dependencies = []
+    act(() => root.unmount())
+    root = createRoot(document.createElement('div'))
     return render({ ...initial, preferences: {}, ...over })
   }
   const attacker = side({})

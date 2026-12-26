@@ -4,36 +4,21 @@ import type { RosterPick } from '../src/core/roster'
 import { pickerUnitsFor } from '../src/shared/pickerUnits'
 import { vsFirstPickOf } from '../src/shared/vsDataPicks'
 import { sharedSnapshot } from './lib/catalogueSnapshotLoad'
+import { served } from './lib/servedSnapshot.fixtures'
 import { bookNamed, holdsVsData } from './lib/vsSnapshotPicks'
 import { snapshotCombatSource } from './lib/snapshotCombatSource'
 
 const directory = process.env.CATALOGUE_DIR ?? 'catalogue-data'
 
 // The combat tools read catalogues, saved rosters and reference units through the app; here the snapshot serves them.
-const served = vi.hoisted(() => ({
-  source: null as ReturnType<typeof snapshotCombatSource> | null,
-  rosters: new Map<string, object>(),
-}))
-vi.mock('../src/server/app', () => ({
-  app: () => ({
-    catalogueFor: (id: string) => served.source!.catalogues.catalogueFor(id),
-    rulesFor: (id: string) => served.source!.catalogues.rulesFor(id),
-    combatUnitsFor: () => served.source!.catalogues.combatUnitsFor(),
-    service: {
-      rosterService: {
-        rosterAccess: async (id: string) => (served.rosters.has(id) ? { roster: served.rosters.get(id), editable: false } : null),
-      },
-    },
-  }),
-}))
+vi.mock('../src/server/app', async () => ({ app: (await import('./lib/servedSnapshot.fixtures')).servedApp }))
 vi.mock('../src/server/referenceApi', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/server/referenceApi')>()),
-  activeReferenceCorpus: async () => served.source!.corpus,
-  currentFactionIds: () => served.source!.catalogues.currentFactionIds(),
+  ...(await import('./lib/servedSnapshot.fixtures')).servedReferences,
 }))
 vi.mock('../src/server/servedVsData', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/server/servedVsData')>()),
-  servedVsDataUnits: (id: string) => served.source!.catalogues.vsDataUnits(id),
+  ...(await import('./lib/servedSnapshot.fixtures')).servedUnits,
 }))
 
 const FURIOUS_ASSAULT = 'space-marines.assault-brethren.furious-assault-upgrade'

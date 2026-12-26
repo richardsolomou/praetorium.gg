@@ -20,12 +20,17 @@ describe('profileUpdate', () => {
     expect(await profileUpdate({ name: '  Alice  ' })).toEqual({ ok: true, data: { name: 'Alice' } })
   })
 
-  it('rejects an empty display name', async () => {
-    expect(await profileUpdate({ name: '   ' })).toEqual({ ok: false, error: 'Enter a display name.' })
-  })
-
-  it('rejects a player colour outside the palette', async () => {
-    expect(await profileUpdate({ colour: 'gold' })).toEqual({ ok: false, error: 'Choose one of the offered colours.' })
+  it.each([
+    ['an empty display name', { name: '   ' }, 'Enter a display name.'],
+    ['a player colour outside the palette', { colour: 'gold' }, 'Choose one of the offered colours.'],
+    [
+      'an arbitrary URL that never went through an upload',
+      { image: 'https://evil.example/tracker.png' },
+      'Choose a JPEG, PNG or WebP profile picture.',
+    ],
+    ['an image that is not a string', { image: 42 }, 'Choose a JPEG, PNG or WebP profile picture.'],
+  ])('rejects %s', async (_case, update, error) => {
+    expect(await profileUpdate(update)).toEqual({ ok: false, error })
   })
 
   it('accepts a name change that leaves the picture undefined', async () => {
@@ -44,20 +49,6 @@ describe('profileUpdate', () => {
     storeProfileImage.mockClear()
     expect(await profileUpdate({ image: STORED_URL })).toEqual({ ok: true, data: { image: STORED_URL } })
     expect(storeProfileImage).not.toHaveBeenCalled()
-  })
-
-  it('rejects an arbitrary URL that never went through an upload', async () => {
-    expect(await profileUpdate({ image: 'https://evil.example/tracker.png' })).toEqual({
-      ok: false,
-      error: 'Choose a JPEG, PNG or WebP profile picture.',
-    })
-  })
-
-  it('rejects an image that is not a string', async () => {
-    expect(await profileUpdate({ image: 42 })).toEqual({
-      ok: false,
-      error: 'Choose a JPEG, PNG or WebP profile picture.',
-    })
   })
 
   it('leaves a cleared image alone', async () => {

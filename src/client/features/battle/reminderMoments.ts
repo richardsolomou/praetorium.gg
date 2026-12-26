@@ -24,9 +24,8 @@ export const sameSeenMoment = (left: SeenMoment, right: SeenMoment) =>
 const phasesBetween = (from: Phase, to?: Phase) => PHASES.slice(PHASES.indexOf(from), to && PHASES.indexOf(to))
 
 /**
- * The moments a battle passed through between two, oldest first, from `previous` up to but not including `current`.
- * Only the previous turn's and this turn's count: a device away for longer gets this turn's alone, and an undone
- * moment passes nothing.
+ * From `previous` up to but not including `current`, oldest first; a device away for more than a turn gets
+ * this turn's alone, and an undone moment passes nothing.
  */
 export function passedMoments(previous: SeenMoment, current: SeenMoment): SeenMoment[] {
   if (current.order < previous.order) return []

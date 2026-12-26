@@ -34,10 +34,7 @@ const NO_ROWS: AttachmentRow[] = []
 const ROLE_ROWS = new WeakMap<readonly AttachmentRow[], AttachmentRow[]>()
 const roleRowsOf = (joined: readonly AttachmentRow[]) => remember(ROLE_ROWS, joined, () => unitRoleRows(joined))
 
-/**
- * A card for each unit on the list: the fielded ones of a frozen list, or the priced ones of a list being built, each at its
- * own pick. A saved pick the price could not build keeps its card, named as the price names it, once the price is settled.
- */
+/** A saved pick the price could not build keeps its card, named as the price names it, once the price is settled. */
 export const rosterCards = (
   frozen: FrozenRoster | undefined,
   units: ReturnType<typeof useRosterPrice>['units'],
@@ -115,10 +112,7 @@ type PricedCard = {
   /** Built, but its army may not take it, as an ally its faction's rules leave out. */
   refused?: boolean
 }
-/**
- * A saved pick the settled price could not build: named, unpriced, and only ever deleted; or, where it was kept as last
- * built (`kept`), shown and priced as that, to reselect.
- */
+/** Unpriced and only ever deleted; or, where it was kept as last built (`kept`), shown and priced as that, to reselect. */
 type UnavailableCard = Omit<PricedCard, 'unit' | 'unavailable' | 'group'> & {
   group: 'other'
   unit: {
@@ -165,11 +159,7 @@ type RosterCard = ReturnType<typeof rosterCards>[number]
 const ShelfRows = ({ cards, children }: { cards: boolean; children: ReactNode }) =>
   cards ? <div className="phone-bleed">{children}</div> : children
 
-/**
- * The roster's units, shelved by role with attached units drawn together, or what
- * stands in for them while the list loads or before it holds any. Memoised: the workspace redraws for every open and
- * close of a pane, which leaves the cards as they were.
- */
+/** Memoised: the workspace redraws for every open and close of a pane, which leaves the cards as they were. */
 export const RosterUnitShelves = memo(function RosterUnitShelves({
   cards,
   arrangement,
@@ -213,7 +203,6 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
   frozen?: FrozenRoster
   frozenEmbarks: ReadonlyMap<number, EmbarkCard> | null
   picks: readonly KeyedPick[]
-  /** What the owner should check on each unit, by its position. */
   checks: readonly (CarrierCheck | undefined)[]
   units: ReturnType<typeof useRosterPrice>['units']
   catalogueId: string
@@ -236,9 +225,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
   onSaveAttachedUnit?: (index: number) => void
   onDetach: (index: number) => void
   onReport: (index: number) => void
-  /** Turns customise mode on for a unit. */
   onCustomise?: (index: number) => void
-  /** Asks to put a customised unit back as its datasheet prints it. */
   onRemoveCustom?: (index: number) => void
   onAttach: (index: number, direction: AttachDirection, choice: AttachChoice) => void
   onEmbark: (passengerKey: number, transportKey: number | undefined) => void

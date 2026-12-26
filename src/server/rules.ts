@@ -35,20 +35,16 @@ export function* loadRulesSteps(
     base: baseRules,
   }: {
     iconDirectory?: string
-    /** The snapshot root, holding the VS Data releases and the composition that says where its files live upstream. */
     snapshotDirectory?: string
-    /** The rules version whose Stratagems these rules read. */
     rulesVersion?: string
-    /** The catalogue already read: its VS Data records, which every faction and Detachment is. */
     catalogue?: Pick<LoadedCatalogue, 'vsRoster'>
-    /** The base's rules, for the rules version that is the base's own: its cards and packs are from the same release. */
+    /** Passed for the rules version that is the base's own, whose cards and packs are from the same release. */
     base?: LoadedRules | null
   } = {},
 ): Steps<LoadedRules | null> {
   if (baseRules && rulesVersion && !freezesOwnIds(legacyImportIds, rulesVersion)) return baseRules
-  // Missions are the current pack's whatever the rules version. Stratagems are the rules version's own, each Detachment's
-  // the ones its release lists for it; a listed card its release does not type plays as the base release types it. No
-  // card is read here: a Stratagem's or Enhancement's words are its VS Data summary, and its combat is its record's facts.
+  // Missions are the current pack's whatever the rules version, while Stratagems are its own, a listed card its release
+  // does not type playing as the base release types it.
   const vsData = readVsDataRelease(snapshotDirectory)
   yield
   const releases = [rulesVersion ? readVsDataRelease(snapshotDirectory, rulesVersion) : null, vsData].filter((release) => release !== null)
@@ -63,9 +59,8 @@ export function* loadRulesSteps(
     if (!own || !listing) return { cards: uniqueBy(filed, (card) => card.key), unlisted: [], listing: null }
     const typed = (id: string) => own.byId(id) ?? base?.byId(id)
     const listed = listing.stratagems.flatMap((id) => typed(id) ?? [])
-    // A card the build prints that the release does not publish plays as a release's card of that name: the one this
-    // Detachment files first, then one its own faction's or parent's Detachment files, as another faction's card of the
-    // name can name its own units, then any; one no release types stays a name.
+    // Plays as a release's card of that name: the one this Detachment files first, then its own faction's or parent's,
+    // as another faction's card can name its own units, then any; one no release types stays a name.
     const unlisted = listing.stratagemsUnlisted.map((card) => {
       const named = pools.flatMap((pool) => pool.named(card))
       return (
@@ -99,9 +94,7 @@ export function* loadRulesSteps(
   })
   const packs = vsData?.missionPacks ?? []
   const { detachmentPacks, ...missions } = vsDataMissions(packs, vsData?.missionActions ?? [])
-  // A Detachment-picked primary names its Detachment by VS Data ID, `<faction>.<detachment>`: shown by its record's name
-  // where VS Data has one (none has for Combat Patrol), and by its faction's, each linked to its page where the reference
-  // lists it.
+  // By VS Data ID, `<faction>.<detachment>`; VS Data has no record naming a Combat Patrol's.
   const placeOf = (id: string) => {
     const detachment = definitions?.get('detachment', id)
     const faction = definitions?.get('faction', detachment?.data.faction ?? id.split('.')[0]!)
@@ -127,13 +120,11 @@ export function* loadRulesSteps(
   deployments.push(...patrol.deployments)
   terrainLayouts.push(...patrol.terrainLayouts)
 
-  // The dataset is optional, and an instance without its two headline parts has
-  // nothing to offer from it. Reporting that is what lets the app fall back cleanly.
+  // The dataset is optional, and reporting its absence is what lets the app fall back cleanly.
   if (!factions.byDetachment.size && !missions.secondaries.length) return null
 
   return {
     factionKeys: factions.factionKeys,
-    factionParents: factions.factionParents,
     byDetachment: factions.byDetachment,
     unfiledStratagems: unfiledStratagems(
       releases.map((release) => release.stratagems),
@@ -166,7 +157,6 @@ export function* loadRulesSteps(
     terrainLayouts,
     terrainTemplates: [],
     dataslate: null,
-    // A list is read in the rules version it is imported into, which the release beside the base one describes.
     importNames: importNamesOf(releases[0]?.names, releases[0]?.entries ?? {}, legacyImportIds, rulesVersion),
     ...(releases[0]?.dataBuild ? { appDataBuild: releases[0].dataBuild } : {}),
   }

@@ -33,26 +33,20 @@ type Props = {
   army: Army
   side: Side
   onSimulate: (selection: BattleCombatSelection) => void
-  /** A finished battle simulates every unit, destroyed ones included. */
   finished: boolean
-  /** Casualties are recorded only while the battle is running. */
   actionable: boolean
   pending: boolean
-  /** A parked prompt holds every battle-changing control, casualties included, until it is resumed or closed. */
   blocked?: boolean
   send: SendCommand
-  /** The battle whose frozen copy of this army the Roster link opens. */
   token: string
   /** The round a running battle is in, which an army-wide pick on a datasheet records this round's use for; 0 records none. */
   choiceRound?: number
-  /** The battle's moment and seats, and whose turn it ended in, which a unit's own pick on its datasheet is read against. */
   battle?: Parameters<typeof unitPickClock>[0]
 }
 
 type CasualtyCommand = Parameters<typeof casualtyOutcome>[1]
 type Press = (command: CasualtyCommand) => void
 
-/** What every unit row needs to show and record its losses. */
 type UnitControls = {
   army: Army
   actionable: boolean
@@ -63,10 +57,9 @@ type UnitControls = {
 }
 
 /**
- * Casualty presses shown before the service answers, so a squad can be counted down
- * tap after tap. Each press is still its own queued command; one the service refuses
- * leaves the overlay and the count falls back to the authoritative screen. A press the
- * screen worked out on this device already shows leaves it too, or it would count twice.
+ * Casualty presses shown before the service answers, each still its own queued command; one the service
+ * refuses, or that the screen already worked out on this device, leaves the overlay, or it would count
+ * twice.
  */
 function usePendingCasualties(units: UnitState[], send: SendCommand) {
   const [presses, setPresses] = useState<{ id: number; command: CasualtyCommand }[]>([])
@@ -87,7 +80,7 @@ function usePendingCasualties(units: UnitState[], send: SendCommand) {
   return { units: shown, press }
 }
 
-/** Show the frozen roster from the battle log in place, with current losses; either seated side can record either army’s losses. */
+/** Either seated side can record either army's losses. */
 export function ArmyRoster({
   army,
   side,
@@ -178,11 +171,6 @@ export function ArmyRoster({
           </div>
         </Section>
       ))}
-      {/*
-       * Off the shelves and under them: a unit that is gone is not part of the
-       * army being read any more, and it is kept only so a mistaken loss can be
-       * taken back.
-       */}
       {lost.length ? (
         <Section title="Destroyed" count={lost.length} open={destroyedOpen} onOpenChange={setDestroyedOpen}>
           <div className="phone-bleed">{halvesTogether(lost, (unit) => unit).map((unit) => card(unit))}</div>
@@ -200,7 +188,6 @@ export function ArmyRoster({
   return (
     <>
       <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
-        {/* Units is the army as it stands on the table; Roster is the list as it was fielded, with its points and wargear. */}
         <Button variant="secondary" size="xs" onClick={() => setOpen(true)} aria-label={`Units: ${roster.name}`}>
           <Shield aria-hidden /> Units
         </Button>
@@ -215,7 +202,6 @@ export function ArmyRoster({
             <Scroll aria-hidden /> Roster
           </Link>
         ) : null}
-        {/* Read across the table mid-game, so only an opposing army in a running battle offers it. */}
         {actionable && !finished && !side.isViewer ? <ArmyThreats army={army} side={side} token={stored} /> : null}
         {units.some(canSimulate) ? (
           <Button variant="secondary" size="xs" onClick={() => simulate()} aria-label={`Simulate ${army.playerName}'s combat`}>
@@ -223,7 +209,6 @@ export function ArmyRoster({
           </Button>
         ) : null}
       </div>
-      {/* What is left of it, so the number worth glancing at needs no dialog to read. */}
       {army.units.length ? (
         <p className="readout mt-1 text-2xs text-dim">
           <span data-army-units>
@@ -261,7 +246,6 @@ export function ArmyRoster({
               </Button>
             ) : null}
             <div className="min-w-0 space-y-1.5">
-              {/* A compact screen shows the datasheet without its card, so the header names the unit and the army it is in. */}
               <DialogTitle className="truncate">
                 <span className={selected ? 'max-[859px]:hidden' : ''}>{army.playerName}'s units</span>
                 {selected ? <span className="min-[860px]:hidden">{selected.name}</span> : null}
@@ -274,16 +258,10 @@ export function ArmyRoster({
           </DialogHeader>
 
           {sheets ? (
-            /*
-             * The army and the selected unit's datasheet side by side where there is
-             * room, so reading a datasheet never moves the list. A compact screen shows
-             * one at a time.
-             */
             <div className="grid min-h-0 flex-auto grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] min-[860px]:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
               <DialogBody data-army-list className={`min-[860px]:border-r min-[860px]:border-edge ${selected ? 'max-[859px]:hidden' : ''}`}>
                 {list}
               </DialogBody>
-              {/* Keyed so another unit's datasheet starts from the top. */}
               <DialogBody key={selected?.key} data-army-detail className={selected ? 'p-0' : 'max-[859px]:hidden'}>
                 {selected && selectedPatrolSheet ? (
                   <PatrolLoadout
@@ -340,18 +318,15 @@ function BattleUnit({
 }: {
   selected: boolean
   onSelect?: () => void
-  /** Opens the unit's datasheet at the wargear of one of its model lines. */
   onSeek?: (line: number) => void
   onSimulate?: () => void
   unit: UnitState
   warlord: boolean
-  /** Drawn inside its attached unit's block, which already shows the units it joined. */
   inUnit: boolean
 } & UnitControls) {
   const { actionable } = controls
   // A bodyguard unit kept in its block for the characters who joined it is only a name; bringing it back is the Destroyed shelf's.
   const fallen = inUnit && unit.destroyed
-  // A whole unit on the table with nothing to press has nothing to report, so it says nothing.
   const worthSaying = actionable || unit.destroyed || unit.alive < unit.models || unit.damage > 0 || !onTheTable(unit)
 
   return (
@@ -432,7 +407,6 @@ function UnitStatus({
 
   return (
     <>
-      {/* Where a unit is, when it is anywhere but on the table. */}
       {onTheTable(unit) ? null : (
         <span className={`${OUTLINE_TAG} shrink-0 border-edge text-dim`}>
           {formationLabel(unit.formation)}
@@ -452,7 +426,6 @@ function UnitStatus({
         </Button>
       ) : null}
       {unit.modelLines && unit.lines ? (
-        // The rows below change the count; this keeps the whole unit readable at a glance.
         <span className="flex shrink-0 items-center gap-1.5">
           <Readout noun="models" left={unit.alive} of={unit.models} />
         </span>
@@ -514,7 +487,6 @@ function UnitStatus({
   )
 }
 
-/** One row per kind of model, so a squad records which of its sergeant, specialists and troopers fell. */
 function ModelLines({
   unit,
   lines,
@@ -601,11 +573,8 @@ function ModelLines({
 }
 
 /**
- * One count of what a unit has left, and the two presses that change it.
- *
- * `whole` rather than `left === of`, because a squad's front model can be back to
- * full wounds with three of its fellows already dead, and there is nothing left to
- * heal on it.
+ * `whole` rather than `left === of`: a squad's front model can be back to full wounds with others already
+ * dead, leaving nothing to heal.
  */
 function Counter({
   noun,

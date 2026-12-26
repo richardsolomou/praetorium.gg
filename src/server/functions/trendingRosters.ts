@@ -28,7 +28,7 @@ export const discoverActivityCounts = createServerFn({ method: 'POST' })
   .validator(z.array(rosterActivityKeySchema).min(1).max(ROSTER_ACTIVITY_BATCH_SIZE))
   .handler(({ data }) => rpc(() => readRosterActivity(data)))
 
-/** This browser's reader key, kept for the counting window so a visitor counts once per list however often they come back. */
+/** Kept for the counting window, so a visitor counts once per list however often they come back. */
 function visitorReader() {
   const visitor = visitorId.safeParse(getCookie(VISITOR_COOKIE)).data ?? randomUUID()
   setCookie(VISITOR_COOKIE, visitor, {
@@ -60,9 +60,8 @@ export const recordDiscoveryOpen = createServerFn({ method: 'POST' })
   )
 
 /**
- * A visitor's copy, which their device keeps rather than an account, so no save tells the server of it. Copies rank
- * Trending, so a visitor's counts once per network address rather than per cookie a script could throw away. A
- * signed-in player's copy is counted when the server saves it, against the list it was made from.
+ * A visitor's copy lives on their device, so no save tells the server of it; it counts once per network address rather
+ * than per cookie a script could throw away, and a signed-in player's copy is counted when the server saves it.
  */
 export const recordDiscoveryCopy = createServerFn({ method: 'POST' })
   .validator(discoverListSchema)

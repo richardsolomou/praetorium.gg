@@ -32,7 +32,6 @@ const PHASE_LABELS: Record<string, string> = {
   end: 'End',
 }
 
-/** The moment a run of lines belongs to, said once above them rather than beside every line. */
 const momentOf = (entry: ReportEntry) => (entry.round ? `Round ${entry.round} · ${PHASE_LABELS[entry.phase] ?? entry.phase}` : 'Setup')
 
 const NO_PLAYERS: readonly ReportPlayer[] = []
@@ -43,13 +42,6 @@ type UsedStratagem = NonNullable<ReportEntry['stratagem']>
 /** The log grows all game and refetches on every change; only this many lines render until asked. */
 const WINDOW = 100
 
-/**
- * The account of the battle, read back out of the log.
- *
- * Nothing is stored to make this possible — the log is already a complete record,
- * so this is a rendering of it. Newest first, and windowed, because it grows all
- * game and the page refetches on every change.
- */
 export function Report({
   token,
   players = NO_PLAYERS,
@@ -102,8 +94,8 @@ export function Report({
         {visible.length ? (
           <ol className="w-full space-y-3">
             {groupsOf(visible, date).map((group, index, groups) => (
-              // A report a v0.304.0 server drew, cached or served by an older replica, can hold a CP an ability gained at
-              // round rollover under its command's seq, opening the next round's group.
+              // A report drawn by a v0.304.0 server, cached or from an older replica, can hold a CP an
+              // ability gained at round rollover under its command's seq, opening the next round's group.
               <Fragment key={`${group.entries[0]!.seq}:${group.moment}`}>
                 {index === 0 || groups[index - 1]!.day !== group.day ? <li className="text-xs text-faint">{group.day}</li> : null}
                 <li data-report-group>
@@ -111,8 +103,8 @@ export function Report({
                   <ol className="mt-1.5 space-y-1">
                     {group.entries.map((entry, at) => (
                       <li
-                        // Such a report also gives each ability's CP line its command's seq, so a repeated seq keys by
-                        // how many times it came before; a fresh report's seqs are unique, so its keys stay stable.
+                        // Such a report also repeats a command's seq on each ability's CP line, so a
+                        // repeated seq is keyed by how many came before it.
                         key={group.keys[at]}
                         className={cn(
                           'grid w-full grid-cols-[4.25rem_minmax(0,1fr)] gap-2 text-sm sm:gap-3',
@@ -181,9 +173,8 @@ function EventScroller({
       tabIndex={0}
       ref={ref}
       onScroll={(event) => (scrollTop.current = event.currentTarget.scrollTop)}
-      // A phone scrolls the log with the page: a second scroller inside it traps the thumb and hides the end of the page.
-      // There it also reaches the screen's edges, so its moments' rules can run to them past its clip, its text on the gutter.
-      // The focus ring is drawn inside, where the fade's mask leaves it.
+      // A second scroller inside a phone's page traps the thumb, so the log scrolls with the page there,
+      // and the focus ring is drawn inside, where the fade's mask leaves it.
       className={cn(
         'phone-bleed mt-3 overflow-x-clip bleed-px-0 -outline-offset-2 focus-visible:outline-2 focus-visible:outline-primary lg:overflow-y-auto lg:pr-1',
         // Its events never make the column longer: it has at least its usual height, and grows only into what is left.
@@ -196,7 +187,6 @@ function EventScroller({
   )
 }
 
-/** Neighbouring lines from the same day, round and phase, which share one heading. */
 function groupsOf(entries: readonly ReportEntry[], date: (at: number) => string) {
   const groups: { day: string; moment: string; entries: ReportEntry[] }[] = []
   for (const entry of entries) {
@@ -225,7 +215,6 @@ function sideHolding(sides: readonly Side[], used: UsedStratagem) {
   )
 }
 
-/** A line with its stratagem's name made into the way to read that stratagem. */
 function EntryText({
   text,
   stratagem,
@@ -275,7 +264,6 @@ function StratagemDialog({ side, used, onClose }: { side: Side; used: UsedStrata
   )
 }
 
-/** The time a phase took, beside the line that ends it, and the turn's when the line ends that too. */
 function TimeTaken({ elapsed }: { elapsed: NonNullable<ReportEntry['elapsed']> }) {
   return (
     <span className="readout ml-1.5 inline-flex items-center gap-1 align-baseline text-xs whitespace-nowrap text-dim">
@@ -309,7 +297,6 @@ function ReportSkeleton() {
   )
 }
 
-/** Each player keeps one colour across both devices, so a line says who acted before you read it. */
 function colourNames(text: string, players: readonly ReportPlayer[]) {
   const named = players.filter((player) => player.name).toSorted((a, b) => b.name.length - a.name.length)
   if (!named.length) return text

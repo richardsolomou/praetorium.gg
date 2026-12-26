@@ -23,7 +23,7 @@ import type { QueryData } from '../../queries'
 
 type GroupRow = QueryData<typeof groupsQuery>[number]
 
-/** The groups the player belongs to or asked to join: the ones played in most recently first, a request still waiting last. */
+/** Most recently played first, a request still waiting last. */
 export function homeMemberships(groups: readonly GroupRow[]) {
   return groups
     .filter(({ ownMember }) => ownMember)
@@ -33,7 +33,7 @@ export function homeMemberships(groups: readonly GroupRow[]) {
     )
 }
 
-/** The groups whose place and league game home sums up, which the loader and the page must name alike to share the read. */
+/** The loader and the page must name these alike to share the read. */
 export function summarisedGroups(memberships: readonly GroupRow[]) {
   return memberships
     .filter(({ ownMember }) => ownMember?.status === 'accepted')
@@ -44,7 +44,6 @@ export function summarisedGroups(memberships: readonly GroupRow[]) {
 /** How long the loader waits, from its start, for the record and the changed lists before leaving them to the client. */
 const RECORD_BUDGET_MS = 300
 
-/** Fetches the home feeds so the first frame has its final layout. */
 export async function loadHome(queryClient: QueryClient) {
   const startedAt = performance.now()
   const durations: Record<string, number> = {}
@@ -56,9 +55,8 @@ export async function loadHome(queryClient: QueryClient) {
       durations[name] = Math.round(performance.now() - started)
     }
   }
-  // The record folds every battle the player has played, and the changed lists compare every list with the data
-  // history, so each joins the first frame only within a budget and otherwise loads on the client. Left pending in the
-  // cache, either would hold the streamed page, and its hydration, open until it settled.
+  // Each joins the first frame only within a budget: left pending in the cache, it would hold the streamed page, and its
+  // hydration, open until it settled.
   const budgeted: Promise<(() => void) | undefined>[] = []
   const withinBudget = <T>(work: Promise<T>, fill: (value: T) => void) =>
     budgeted.push(

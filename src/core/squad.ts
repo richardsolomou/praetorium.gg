@@ -2,25 +2,19 @@ import { z } from 'zod'
 import type { SwissMatch } from './swiss'
 
 /**
- * Team tournaments: teams of the same size meet in Swiss rounds, and each meeting's pairing process decides which of
- * their players play each other. In code a tournament team is a squad, since `team` names a 2v1 or 2v2 pair.
- *
- * Each stage of the process, both teams choose in secret and the two choices are revealed together: a defender; then
- * two attackers to send against the other team's defender; then which of those two attackers their own defender
- * plays. Both defenders and both accepted attackers leave the pool, and the refused attackers return to it. Each stage
- * pairs two games until three or four players are left; the last stage also pairs the two refused attackers, and
- * the two players nobody chose.
+ * In code a tournament team is a squad, since `team` names a 2v1 or 2v2 pair; at each stage both teams choose in secret and
+ * reveal together a defender, two attackers, then which attacker their defender plays, and the last stage also pairs the
+ * refused attackers and the players nobody chose.
  */
 
 export const SQUAD_SIZES = [3, 4, 5, 6, 7, 8] as const
 export type SquadSize = (typeof SQUAD_SIZES)[number]
 export const SQUAD_NAME_MAX_LENGTH = 60
 
-/** How a team match is won: by more of its games won, a draw counting half, or by more victory points across them. */
+/** By more games won, a draw counting half, or by more victory points across them. */
 export const SQUAD_SCORINGS = ['games', 'points'] as const
 export type SquadScoring = (typeof SQUAD_SCORINGS)[number]
 
-/** A team tournament's teams: how many play for each, and how a team match is won. */
 export const squadRuleSchema = z.object({ size: z.union(SQUAD_SIZES.map((size) => z.literal(size))), scoring: z.enum(SQUAD_SCORINGS) })
 export type SquadRule = z.infer<typeof squadRuleSchema>
 
@@ -33,20 +27,18 @@ export const squadStepCount = (size: number) => squadStages(size) * SQUAD_STEPS.
 
 type Pair<T> = readonly [T, T]
 
-/** What both teams chose in one stage so far, each pair in the two teams' order. */
+/** Each pair is in the two teams' order. */
 export type SquadStage = { defenders?: Pair<string>; attackers?: Pair<readonly string[]>; accepted?: Pair<string> }
 
 export type SquadPairingState = {
-  /** The choice both teams make next, or null once every game is paired. */
+  /** Null once every game is paired. */
   step: { index: number; kind: SquadStep } | null
-  /** Each team's players not yet paired. */
   pools: Pair<readonly string[]>
   stages: SquadStage[]
-  /** Each game as the first team's player and the second's. */
   games: Pair<string>[]
 }
 
-/** Where two teams' pairing stands after the choices both have revealed, one pair of picks per step. */
+/** `revealed` holds one pair of picks per step. */
 export function squadPairing(members: Pair<readonly string[]>, revealed: readonly Pair<readonly string[]>[]): SquadPairingState {
   const size = members[0].length
   const pools: [string[], string[]] = [[...members[0]], [...members[1]]]
@@ -82,11 +74,9 @@ export function squadPairing(members: Pair<readonly string[]>, revealed: readonl
   }
 }
 
-/** The stage the next step belongs to, so far as both teams have revealed it. */
 export const currentSquadStage = (state: SquadPairingState & { step: object }) =>
   state.stages[Math.floor(state.step.index / SQUAD_STEPS.length)]
 
-/** How many players one team picks at the next step, and from whom. */
 export function squadStepChoices(state: SquadPairingState & { step: NonNullable<SquadPairingState['step']> }, side: 0 | 1) {
   const stage = currentSquadStage(state)
   const pool = state.pools[side]
@@ -95,7 +85,7 @@ export function squadStepChoices(state: SquadPairingState & { step: NonNullable<
   return { count: 1, from: stage!.attackers![1 - side]! }
 }
 
-/** Why one team's choice cannot be their next pick, or null when it can. */
+/** Null when it can be their next pick. */
 export function squadPickRefusal(state: SquadPairingState, side: 0 | 1, pick: readonly string[]): 'paired' | 'not-available' | null {
   if (!state.step) return 'paired'
   const choices = squadStepChoices({ ...state, step: state.step }, side)
@@ -103,7 +93,7 @@ export function squadPickRefusal(state: SquadPairingState, side: 0 | 1, pick: re
   return valid ? null : 'not-available'
 }
 
-/** A team match's result from its games, each scored as the first team's player against the second's. */
+/** Each game is scored as the first team's player against the second's. */
 export function squadMatch(
   games: readonly { outcome: 'a' | 'b' | 'draw' | null; vp: Pair<number> }[],
   size: number,
@@ -117,16 +107,16 @@ export function squadMatch(
   return { outcome: score[0] > score[1] ? 'a' : score[1] > score[0] ? 'b' : 'draw', score }
 }
 
-/** Whether a meeting's two teams are still choosing who plays whom; a bye has nothing to choose. */
+/** A bye has nothing to choose. */
 export const squadMeetingChoosing = (match: { bId: string | null; revealed: readonly unknown[] }, size: number) =>
   match.bId !== null && match.revealed.length < squadStepCount(size)
 
-/** The tables a meeting's games sit at: consecutive, after those of the meetings before it in its round. */
+/** Consecutive, after those of the meetings before it in its round. */
 export const squadTables = (meetingTable: number, size: number) => ({ first: (meetingTable - 1) * size + 1, last: meetingTable * size })
 
 type SquadPick = { round: number; table: number; squadId: string; step: number; userIds: readonly string[] }
 
-/** What a meeting's two teams have revealed, step by step in the meeting's order: each step once both teams chose it. */
+/** In the meeting's team order, each step only once both teams chose it. */
 export function revealedSquadPicks(match: { round: number; table: number; aId: string; bId: string | null }, picks: readonly SquadPick[]) {
   const at = (squadId: string | null, step: number) =>
     picks.find((pick) => pick.round === match.round && pick.table === match.table && pick.squadId === squadId && pick.step === step)
@@ -137,7 +127,7 @@ export function revealedSquadPicks(match: { round: number; table: number; aId: s
   return { revealed, chosen: (squadId: string | null) => at(squadId, revealed.length) ?? null }
 }
 
-/** Each team meeting as a Swiss result, scored from the games at its tables; its score stands in for victory points, so ties break on it. */
+/** A team match's score stands in for victory points, so ties break on it. */
 export function squadSwissMatches(
   matches: readonly { round: number; table: number; aId: string; bId: string | null }[],
   games: readonly { round: number; table: number; outcome: 'a' | 'b' | 'draw' | null; vp: Pair<number> }[],

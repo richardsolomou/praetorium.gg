@@ -2,12 +2,12 @@ import { toBase64Url } from '../core/base64'
 import { canonicalJson, compareText } from '../core/text'
 import type { Deployment, TerrainGeometry, TerrainLayout, TerrainTemplate } from '../contracts/terrain'
 
-/** Each value as its canonical JSON, in a fixed order, for collections whose order means nothing. */
+/** For collections whose order means nothing. */
 const unordered = <T>(values: readonly T[]) => values.map((value) => canonicalJson(value)).toSorted(compareText)
 
 /**
- * Every terrain area as drawn, grouped as the layout groups them, with no ID, name, label or measurement. A group's
- * footprints, and the objectives sharing a marker, are told apart by what they hold rather than by their source IDs.
+ * With no ID, name, label or measurement: footprints and objectives sharing a marker are told apart
+ * by what they hold rather than by source IDs.
  */
 function terrain(geometry: TerrainGeometry) {
   const sharing = new Map<string, unknown[]>()
@@ -69,9 +69,8 @@ function sketch(layout: TerrainLayout, templates: readonly TerrainTemplate[]) {
 }
 
 /**
- * The battlefield a deployment plan's models stand on, as the planner draws it: the board, its terrain, the confirmed
- * objectives, and the deployment's zones, territory and markers. Names, IDs, sources and measurements are left out,
- * so only a change to the board itself changes it.
+ * Names, IDs, sources and measurements are left out, so only a change to the board itself changes
+ * it.
  */
 function plannedBattlefield(layout: TerrainLayout, deployment: Deployment | undefined, templates: readonly TerrainTemplate[]) {
   return {
@@ -96,9 +95,8 @@ function plannedBattlefield(layout: TerrainLayout, deployment: Deployment | unde
 }
 
 /**
- * A fingerprint of the battlefield a deployment plan was placed on (`plannedBattlefield`), which the device that drew it
- * and the server compute alike, so a plan reopened on a revised layout can tell. Unpadded base64url SHA-256. Saved
- * plans and `LEGACY_PLAN_BATTLEFIELDS` hold these, so changing what it covers reads every saved plan as stale.
+ * The device and the server compute this alike, as unpadded base64url SHA-256; saved plans and
+ * `LEGACY_PLAN_BATTLEFIELDS` hold it, so changing what it covers reads every saved plan as stale.
  */
 export async function battlefieldDigest(layout: TerrainLayout, deployment: Deployment | undefined, templates: readonly TerrainTemplate[]) {
   const bytes = new TextEncoder().encode(canonicalJson(plannedBattlefield(layout, deployment, templates)))

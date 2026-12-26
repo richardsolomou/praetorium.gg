@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
 
-/** One hairline row on an account surface: a marked tile, a name with a line under it, and what can be done to it, which wraps below when the name needs the room. */
 export function SettingRow({
   icon,
   title,
@@ -12,7 +11,7 @@ export function SettingRow({
   title: ReactNode
   detail?: ReactNode
   action?: ReactNode
-  /** Off for a mark with its own shape, such as an avatar, which a square tile would box in. */
+  /** Off for a mark with its own shape, such as an avatar. */
   tile?: boolean
 }) {
   return (

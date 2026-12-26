@@ -10,6 +10,7 @@ import { commandSchema } from '../../../core/commands'
 import { standingsViewQuery, compareStandings, currentRating } from '../../../core/standings'
 import { isGuestSeat } from '../../../core/newBattle'
 import { claimedLog } from '../../../core/guestSession'
+import { battleFoldArgs } from '../../../core/offlineBattle'
 import { groupBy, remember } from '../../../core/collections'
 import { historyCopy } from '../../../core/historyIds'
 import { IMPORT_SOURCES } from '../../../core/importSources'
@@ -51,7 +52,6 @@ import {
   pageCursorInput,
   removeBattlePlayerIn,
   safeNumber,
-  seatPlayerIn,
   stopBattleInviteIn,
   touchBattle,
   touchProduct,
@@ -61,11 +61,8 @@ import {
 
 type SeatRow = RowOf<typeof schema.battleUsers>
 
-/** A battle's seats in seating order. */
 export function seatedFrom(battle: RowOf<typeof schema.battles>, seatRows: readonly SeatRow[], practiceIds: ReadonlySet<string>) {
-  const rows = [...seatRows].sort(
-    (left, right) => left.side - right.side || (left.joinedAt > right.joinedAt ? 1 : left.joinedAt < right.joinedAt ? -1 : 0),
-  )
+  const rows = [...seatRows].sort((left, right) => left.side - right.side || Number(left.joinedAt - right.joinedAt))
   const seats = rows.map((seat) => ({
     id: seat.userId,
     side: seat.side,
@@ -80,7 +77,6 @@ async function practiceIdsAmong(ctx: Context, seats: readonly SeatRow[]) {
   return new Set((await ctx.db.practiceOpponents.userId.filterAny([...new Set(seats.map((seat) => seat.userId))])).map((row) => row.userId))
 }
 
-/** A battle and its seats in seating order, as every product read names them. */
 export async function battleSeats(ctx: Context, battleId: string) {
   const battle = await ctx.db.battles.id.find(battleId)
   if (!battle) throw new SenderError('Battle unavailable')
@@ -97,10 +93,10 @@ export async function battleData(ctx: Context, battleId: string, seated?: Battle
 
 type ParsedCommand = { command: Command; operationId?: string } | null
 const parsedCommands = new WeakMap<Context, Map<string, ParsedCommand>>()
-/** The stored commands this transaction has parsed, by their text, since a write folds its battle's log again as it commits. */
+/** Parsed commands by their text, since a write folds its battle's log again as it commits. */
 const parsedIn = (ctx: Context) => remember(parsedCommands, ctx, () => new Map<string, ParsedCommand>())
 
-/** A stored command as its schema reads it, or null for one it can't, which every reader leaves out of the log. */
+/** Null for a stored command its schema can't read, which every reader leaves out of the log. */
 function parsedCommand(stored: string): ParsedCommand {
   const body: unknown = JSON.parse(stored)
   const command = commandSchema.safeParse(body)
@@ -108,7 +104,6 @@ function parsedCommand(stored: string): ParsedCommand {
   return command.success ? { command: command.data, ...(operationId ? { operationId } : {}) } : null
 }
 
-/** A battle's log from its command rows, in order, with each claimed guest seat's commands under the account that claimed it. */
 export function battleLog(
   commands: readonly RowOf<typeof schema.commands>[],
   rows: readonly SeatRow[],
@@ -127,19 +122,12 @@ export function battleLog(
   )
 }
 
-/** A battle's seats and log with the state they fold to. */
 export async function battleState(ctx: Context, battleId: string, seated?: BattleSeats) {
   const { seats, log } = await battleData(ctx, battleId, seated)
-  const state = reduceBattle(
-    seats.map((seat) => seat.id),
-    log,
-    seats.map((seat) => seat.side),
-    seats.filter((seat) => seat.automated).map((seat) => seat.id),
-  )
-  return { seats, log, state }
+  return { seats, log, state: reduceBattle(...battleFoldArgs(seats, log)) }
 }
 
-/** Drops every scoring draft of the battle, except those written for `keep`, so a draft never outlives its prompt. */
+/** Keeps only drafts written for `keep`, so a draft never outlives its prompt. */
 export async function dropScoringDrafts(ctx: Context, battleId: string, keep: string | null = null) {
   for (const draft of await ctx.db.scoringDrafts.battleId.filter(battleId))
     if (keep === null || scoringDraftSchema.safeParse(JSON.parse(draft.body)).data?.moment !== keep) {
@@ -150,7 +138,6 @@ export async function dropScoringDrafts(ctx: Context, battleId: string, keep: st
 
 export const hasScoringDrafts = async (ctx: Context, battleId: string) => (await ctx.db.scoringDrafts.battleId.filter(battleId)).length > 0
 
-/** Appends a command an event's organizer sends to one of its battles, as `commandRefusal`'s `organizer` allows. */
 export async function appendOrganizerCommand(
   ctx: Context,
   { battleId, seats, state }: { battleId: string } & Awaited<ReturnType<typeof battleState>>,
@@ -163,7 +150,7 @@ export async function appendOrganizerCommand(
     battleId,
     seq,
     userId: by,
-    at: nowMs(ctx),
+    at: ctx.now,
     body: JSON.stringify(command),
   })
   signalBattle(ctx, battleId, 'log', seq)
@@ -173,7 +160,7 @@ export async function appendOrganizerCommand(
   if (state.status === 'finished') await dropBattleSummaries(ctx, battleId)
 }
 
-/** Brings a battle still in setup to its event's chess clock limit; one already begun keeps the clock it started with. */
+/** A battle already begun keeps the clock it started with. */
 export async function fixClock(ctx: Context, battleId: string, minutes: number | null, by: string) {
   if (await hasBegun(ctx, battleId)) return
   const battle = { battleId, ...(await battleState(ctx, battleId)) }
@@ -185,7 +172,6 @@ export async function fixClocks(ctx: Context, eventId: string, minutes: number |
   for (const { battleId } of await ctx.db.eventBattles.eventId.filter(eventId)) await fixClock(ctx, battleId, minutes, by)
 }
 
-/** What lists read of a battle without its log. */
 type BattleSummary = { at: bigint; begun: boolean; finishedAt: bigint | undefined; digest: BattleDigest }
 
 const summaryKey = (battleId: string) => `battle-summary:${battleId}`
@@ -203,14 +189,13 @@ async function foldSummary(ctx: Context, seated: BattleSeats): Promise<BattleSum
   }
 }
 
-/** Whether a stored summary still holds: this transaction has not changed the battle, and no other digest version folded it. */
+/** Whether this transaction has not changed the battle and no other digest version folded it. */
 const summaryCurrent = (ctx: Context, row: { battleId: string; version: number }) =>
   row.version === BATTLE_DIGEST_VERSION && !ctx.beforeCommit.has(summaryKey(row.battleId))
 
 /**
- * A stored summary, unless this transaction changed the battle or another digest version folded it. Each seat's copy is
- * read through the history reader (`historyCopy`), since a digest stored before a fold or retired-ID map holds the IDs it
- * read then, and refolding every stored digest for one would cost more than reading them.
+ * Each seat's copy is read through `historyCopy`, since a digest holds the IDs its fold read then, and refolding them all would
+ * cost more.
  */
 function storedSummary(ctx: Context, row: RowOf<typeof schema.battleSummaries> | null | undefined): BattleSummary | undefined {
   if (!row || !summaryCurrent(ctx, row)) return undefined
@@ -219,10 +204,7 @@ function storedSummary(ctx: Context, row: RowOf<typeof schema.battleSummaries> |
   return { at: row.at, begun: row.begun, finishedAt: row.finishedAt, digest: { ...digest, seats } }
 }
 
-/**
- * Refolds the battle's summary just before the transaction commits, once every write to it is in. Every change to a
- * battle's log or seats calls this, so reads never fold or write.
- */
+/** Runs just before the transaction commits, once every write to the battle is in, so reads never fold or write. */
 export function resummarize(ctx: Context, battleId: string) {
   ctx.beforeCommit.set(summaryKey(battleId), async () => {
     const battle = await ctx.db.battles.id.find(battleId)
@@ -248,7 +230,6 @@ export async function battleSummary(ctx: Context, battleId: string) {
   return storedSummary(ctx, await ctx.db.battleSummaries.battleId.find(battleId)) ?? foldSummary(ctx, await battleSeats(ctx, battleId))
 }
 
-/** The summaries of those of these battles that exist. */
 export async function summariesOf(ctx: Context, battleIds: readonly string[]) {
   const found = new Map<string, BattleSummary>()
   const held = new Set((await ctx.db.battles.id.filterAny(battleIds)).map((battle) => battle.id))
@@ -260,7 +241,7 @@ export async function summariesOf(ctx: Context, battleIds: readonly string[]) {
   return found
 }
 
-/** When each of these battles that exists finished, null for one still being played, without reading its digest. */
+/** Null for a battle still being played; one that doesn't exist is left out. */
 export async function finishesOf(ctx: Context, battleIds: readonly string[]) {
   const finishes = new Map<string, number | null>()
   const held = (await ctx.db.battles.id.filterAny([...new Set(battleIds)])).map((battle) => battle.id)
@@ -270,12 +251,11 @@ export async function finishesOf(ctx: Context, battleIds: readonly string[]) {
   return finishes
 }
 
-/** When a battle last had a command, or its creation before its first. */
 export async function lastActivity(ctx: Context, battleId: string) {
   return (await battleSummary(ctx, battleId)).at
 }
 
-/** Battles as a list reads them, in the order given and skipping deleted ones: their seats and digests, without their logs. */
+/** Keeps the order given and skips deleted battles. */
 export async function battleCards(ctx: Context, battleIds: readonly string[]) {
   const [battleRows, seatRows, summaryRows, revisions] = await Promise.all([
     ctx.db.battles.id.filterAny(battleIds),
@@ -314,19 +294,17 @@ export const newBattle = z.strictObject({
   guestNames: z.array(z.string().trim().min(1).max(PROFILE_NAME_MAX_LENGTH)).max(2).default([]),
   initialCommands: z.array(commandSchema).max(1_000),
   now: z.number().int().nonnegative(),
-  /** A finished battle copied from another tracker, with when each of its commands happened there. */
+  /** Each command's time is when it happened in the source. */
   imported: z
     .strictObject({
       source: z.enum(IMPORT_SOURCES),
       sourceId: idInput,
       times: z.array(z.number().int().nonnegative()).max(1_000),
-      /** Each seat's player in the source, the importing account's first and then the guest's. */
+      /** The importing account's player comes first, then the guest's. */
       players: z.tuple([idInput, idInput]),
     })
     .optional(),
-  /** Started by its creator alone, with the other places open for players to join. */
   draft: z.boolean().optional(),
-  /** The group league fixture this battle plays, which it is linked to as it starts. */
   fixtureKey: z
     .string()
     .max(MAX_ID_LENGTH * 2)
@@ -334,8 +312,6 @@ export const newBattle = z.strictObject({
 })
 
 export const createBattle = procedure({ payload: t.string() }, (tx, { payload }) => createBattleIn(tx, [payload]))
-
-export const seatBattlePlayer = procedure({ payload: t.string() }, (tx, { payload }) => seatPlayerIn(tx, [payload]))
 
 export const removeBattlePlayer = procedure({ battleId: t.string(), by: t.string(), userId: t.string() }, (tx, input) =>
   removeBattlePlayerIn(tx, [input.battleId, input.by, input.userId]),
@@ -350,9 +326,8 @@ export const stopBattleInvite = procedure({ battleId: t.string(), by: t.string()
 )
 
 /**
- * Keeps the answers to the scoring prompt open now for `draft.playerId`'s side, from whichever seated phone pressed
- * last. Answers written for a moment the battle has already left, such as ones a device kept while offline after the
- * scoring landed, answer `stale` and leave the stored draft alone.
+ * Answers written for a moment the battle has left, such as ones a device kept offline, answer `stale` and leave the stored draft
+ * alone.
  */
 export const saveScoringDraft = procedure({ battleId: t.string(), userId: t.string(), body: t.string() }, async (tx, input) => {
   if (input.body.length > 16_000) throw new SenderError('Scoring draft is too large')
@@ -370,13 +345,11 @@ export const saveScoringDraft = procedure({ battleId: t.string(), userId: t.stri
     // Kept in microseconds, the unit players' saved drafts already carry.
     updatedAt: tx.now * 1_000n,
   }
-  if (await tx.db.scoringDrafts.key.find(key)) await tx.db.scoringDrafts.key.update(row)
-  else await tx.db.scoringDrafts.insert(row)
+  await tx.db.scoringDrafts.key.upsert(row)
   signalBattle(tx, input.battleId, 'drafts')
   return { outcome: 'saved', updatedAt: safeNumber(row.updatedAt) }
 })
 
-/** The unconfirmed scoring answers in a battle, one draft per side's prompt, with when each was last written. */
 export const scoringDrafts = readProcedure({ battleId: t.string() }, async (tx, { battleId }) =>
   (await tx.db.scoringDrafts.battleId.filter(battleId)).flatMap((row) => {
     const draft = scoringDraftSchema.safeParse(JSON.parse(row.body))
@@ -384,7 +357,6 @@ export const scoringDrafts = readProcedure({ battleId: t.string() }, async (tx, 
   }),
 )
 
-/** Whether a battle is a draft, and the link and invitations that fill it. */
 export const battleDraftState = readProcedure({ battleId: t.string() }, async (tx, { battleId }) => {
   const invite = await tx.db.battleInvites.battleId.find(battleId)
   return {
@@ -393,13 +365,11 @@ export const battleDraftState = readProcedure({ battleId: t.string() }, async (t
   }
 })
 
-/** The battle a link joins, as a seated player reads it, or null once the link is retired. */
 export const battleByInvite = readProcedure({ invite: t.string() }, async (tx, { invite }) => {
   const row = await tx.db.battleInvites.invite.find(invite)
   return row && (await tx.db.battles.id.find(row.battleId)) ? await battleData(tx, row.battleId) : null
 })
 
-/** The drafts a player sits in, most recently changed first, as a list reads them. */
 export const draftsByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
   const rows = await tx.sql
     .select({ battleId: battleSummaries.battleId })
@@ -414,7 +384,6 @@ export const draftsByUser = readProcedure({ userId: t.string() }, async (tx, { u
   )
 })
 
-/** Deletes drafts nobody has changed since `before`, and says how many. */
 export const sweepDrafts = procedure({ before: t.u64() }, async (tx, { before }) => {
   let swept = 0
   for (const { battleId } of await tx.db.battleDrafts.iter()) {
@@ -429,7 +398,7 @@ export const sweepDrafts = procedure({ before: t.u64() }, async (tx, { before })
   return swept
 })
 
-/** A battle and who sits in it, for the reads that need no more: its log is most of what a battle holds. */
+/** Leaves out the log, which is most of what a battle holds. */
 export const battleSeatsByToken = readProcedure({ token: t.string() }, async (tx, { token }) => {
   const battle = await tx.db.battles.token.find(token)
   return battle ? { battle, seats: (await battleSeats(tx, battle.id)).seats } : null
@@ -447,8 +416,11 @@ export const battleByToken = readProcedure({ token: t.string() }, async (tx, { t
   }
 })
 
-/** How long a battle nobody has started stays in the public and friends feeds after its last command; its players and its event still list it. */
-export const UNSTARTED_FEED_MS = 48 * 60 * 60 * 1_000
+/**
+ * How long an unstarted battle stays in the public and friends feeds after its last command; its players and its event still list
+ * it.
+ */
+const UNSTARTED_FEED_MS = 48 * 60 * 60 * 1_000
 
 export const battleFeedQuery = z.strictObject({
   scope: z.enum(['user', 'sealed-event', 'group', 'group-league', 'public', 'friends', 'profile']),
@@ -562,7 +534,7 @@ export const battleFeed = readProcedure({ payload: t.string() }, async (tx, { pa
           : undefined,
         feed
           ? or(
-              gte(battleSummaries.at, nowMs(tx) - BigInt(UNSTARTED_FEED_MS)),
+              gte(battleSummaries.at, tx.now - BigInt(UNSTARTED_FEED_MS)),
               battleSummaries.begun,
               exists(
                 tx.sql
@@ -592,28 +564,19 @@ export const battleFeed = readProcedure({ payload: t.string() }, async (tx, { pa
   }
 })
 
-/**
- * Each of these battles' `battle_changes` revision, which every change to its log or seats moves, a removed command's
- * included; 0 for one no change has touched since the table began.
- */
+/** A removed command moves a battle's revision too; 0 for one no change has touched since the table began. */
 async function changeRevisions(ctx: Context, battleIds: readonly string[]) {
   return new Map((await ctx.db.battleChanges.battleId.filterAny(battleIds)).map((row) => [row.battleId, safeNumber(row.revision)]))
 }
 
-/** The highest revision `battle_changes` holds, which every battle change moves. */
-async function battleChangesRevision(ctx: Context) {
+export async function battleChangesRevision(ctx: Context) {
   const [row] = await ctx.sql.execute<{ value: string }>(sql`select coalesce(max(revision), 0) as value from battle_changes`)
   return BigInt(row!.value)
 }
 
-/** The revision every battle change moves, read without indexing anything, so a reader learns whether any battle changed. */
 export const battleChangesRevisionNow = readProcedure({}, async (tx) => battleChangesRevision(tx))
 
-/**
- * The battles whose log or seats changed after revision `after`, deleted ones included after a nonzero cursor, and the
- * revision read up to.
- * Read from zero, it first indexes the battles older than `battle_changes`.
- */
+/** Lists deleted battles too, except when read from zero, which first indexes the battles older than `battle_changes`. */
 export const battleChanges = procedure({ after: t.u64() }, async (tx, { after }) => {
   if (after === 0n)
     for (const battle of await tx.db.battles.iter())
@@ -621,13 +584,11 @@ export const battleChanges = procedure({ after: t.u64() }, async (tx, { after })
   const battleIds: string[] = []
   // A reader from zero holds nothing to evict, so it skips the markers deleted battles leave.
   const revision = await battleChangesRevision(tx)
-  // A battle's row holds the revision it last changed at.
   for (const row of await tx.db.battleChanges.revision.from(after + 1n))
     if (after > 0n || (await tx.db.battles.id.find(row.battleId))) battleIds.push(row.battleId)
   return { cursor: revision, battleIds }
 })
 
-/** The battles still held among these ids. */
 export const battlesForOperator = readProcedure({ battleIds: t.array(t.string()) }, async (tx, { battleIds }) => {
   if (battleIds.length > 500) throw new SenderError('Too many battles')
   const held = []
@@ -635,11 +596,7 @@ export const battlesForOperator = readProcedure({ battleIds: t.array(t.string())
   return held
 })
 
-/**
- * Those of these battles the public feed may show as played, with their seats: still held, not a draft, with no practice
- * opponent seated, and not held unfinished by a stored summary of this digest version's, as `battleSummary` reads it.
- * One with no such summary (`stored`) is finished only if its log says so.
- */
+/** A candidate without `stored`, a summary of this digest version's, is finished only if its log says so. */
 async function playedCandidates(ctx: Context, battleIds: readonly string[]) {
   const ids = [...new Set(battleIds)]
   if (!ids.length) return []
@@ -658,11 +615,7 @@ async function playedCandidates(ctx: Context, battleIds: readonly string[]) {
   })
 }
 
-/**
- * Those of these battles the public feed shows as played (`playedCandidates`), with their seats and logs. One with no
- * summary of this digest version's is folded from the log read here, since a replica on another version may have written
- * the one stored. The same six reads however many battles it is given.
- */
+/** Folds the log when no summary of this digest version's is stored, since a replica on another version may have written it. */
 async function playedInPublicAmong(ctx: Context, battleIds: readonly string[]) {
   const candidates = await playedCandidates(ctx, battleIds)
   if (!candidates.length) return []
@@ -671,14 +624,7 @@ async function playedInPublicAmong(ctx: Context, battleIds: readonly string[]) {
   const commandsOf = groupBy(commandRows, (row) => row.battleId)
   return candidates.flatMap(({ stored, ...seated }) => {
     const log = battleLog(commandsOf.get(seated.battle.id) ?? [], seated.rows)
-    const finished = stored
-      ? stored.finishedAt !== undefined
-      : reduceBattle(
-          seated.seats.map((seat) => seat.id),
-          log,
-          seated.seats.map((seat) => seat.side),
-          seated.seats.filter((seat) => seat.automated).map((seat) => seat.id),
-        ).status === 'finished'
+    const finished = stored ? stored.finishedAt !== undefined : reduceBattle(...battleFoldArgs(seated.seats, log)).status === 'finished'
     return finished ? [{ ...seated, log, revision: revisions.get(seated.battle.id) ?? 0 }] : []
   })
 }
@@ -686,9 +632,7 @@ async function playedInPublicAmong(ctx: Context, battleIds: readonly string[]) {
 export const playedInPublic = async (ctx: Context, battleId: string) => (await playedInPublicAmong(ctx, [battleId])).length > 0
 
 /**
- * Those of these battles the public feed still shows `viewerId` as played, with their logs, at most 500, in the same few
- * reads however many: a feed page or digest read earlier may since have been reopened, hidden or joined by a practice
- * opponent. An empty `viewerId` reads for nobody in particular.
+ * Checked again because a feed page or digest read earlier may since have been reopened, hidden or joined by a practice opponent.
  */
 export const playedBattlesForOperator = readProcedure(
   { battleIds: t.array(t.string()), viewerId: t.string() },
@@ -700,10 +644,7 @@ export const playedBattlesForOperator = readProcedure(
   },
 )
 
-/**
- * The `battle_changes` revision of each of these battles `playedBattlesForOperator` would give this reader, told from its
- * stored summary without its log; a battle with no summary of this digest version's is left out, since only its log can tell.
- */
+/** A battle with no summary of this digest version's is left out, since only its log can tell. */
 export const playedRevisionsForOperator = readProcedure(
   { battleIds: t.array(t.string()), viewerId: t.string() },
   async (tx, { battleIds, viewerId }) => {
@@ -719,7 +660,6 @@ export const playedRevisionsForOperator = readProcedure(
   },
 )
 
-/** Refolds up to `limit` battles whose summary is missing or from another digest version, and says how many. */
 export const refreshBattleSummaries = procedure({ limit: t.u32() }, async (tx, { limit }) => {
   const stale = await tx.sql
     .select({ id: battles.id })
@@ -731,14 +671,13 @@ export const refreshBattleSummaries = procedure({ limit: t.u32() }, async (tx, {
   return stale.length
 })
 
-export const STANDINGS = 'standings'
+const STANDINGS = 'standings'
 export const ACHIEVEMENTS = 'achievements'
-/** How long one server holds the standings refresh before another may take it over. */
 export const STANDINGS_HOLD_MS = 120_000n
 /** How long ratings another catalogue's armies named are left alone, so two releases serving through a deploy do not take turns replaying. */
-export const VERSIONS_SETTLE_MS = 600_000n
-export const RESULTS_PER_WRITE = 500
-export const STEPS_PER_WRITE = 2_000
+const VERSIONS_SETTLE_MS = 600_000n
+const RESULTS_PER_WRITE = 500
+const STEPS_PER_WRITE = 2_000
 
 export async function derivedState(ctx: Context, name: string) {
   const current = await ctx.db.derivedState.name.find(name)
@@ -759,26 +698,18 @@ export async function derivedState(ctx: Context, name: string) {
   return created
 }
 
-export function nowMs(ctx: Context) {
-  return ctx.now
-}
-
-/** The standings state, refusing a server that no longer holds the refresh, and holding it a while longer for one that does. */
-export async function heldStandings(ctx: Context, holder: string) {
+async function heldStandings(ctx: Context, holder: string) {
   const state = await derivedState(ctx, STANDINGS)
   if (!holder || state.holder !== holder) throw new SenderError('Standings refresh not held')
-  const held = { ...state, heldUntil: nowMs(ctx) + STANDINGS_HOLD_MS }
+  const held = { ...state, heldUntil: ctx.now + STANDINGS_HOLD_MS }
   await ctx.db.derivedState.name.update(held)
   return held
 }
 
-/**
- * Rises with every write that can change a stored result or rating, and with every refresh that changed one, so a refresh
- * is needed only once it has moved and a server can hold one leaderboard read until it does.
- */
-export const standingsRevision = async (ctx: Context) => (await ctx.db.publicRevisions.scope.find('standings'))?.revision ?? 0n
+/** Rises with every write that can change a stored result or rating, so a server can hold one leaderboard read until it moves. */
+const standingsRevision = async (ctx: Context) => (await ctx.db.publicRevisions.scope.find('standings'))?.revision ?? 0n
 
-/** Ratings must be replayed from this finish on; the count tells a refresh that read an earlier ask that another came since. */
+/** `replays` tells a refresh that read an earlier ask that another came since. */
 export async function replayRatingsFrom(ctx: Context, from: bigint) {
   const state = await derivedState(ctx, STANDINGS)
   await ctx.db.derivedState.name.update({
@@ -805,7 +736,6 @@ export async function practiceChanged(ctx: Context, userId: string) {
   }
 }
 
-/** The accounts among `ids`, or every account. */
 async function accountIds(ctx: Context, ids?: readonly string[]) {
   const rows = await ctx.sql
     .select({ id: user.id })
@@ -814,10 +744,7 @@ async function accountIds(ctx: Context, ids?: readonly string[]) {
   return rows.map((row) => row.id)
 }
 
-/**
- * A write that could change what these players have earned; `signal` tells their devices to look, for writes no other signal
- * reports. Guests and deleted accounts have no account to read medals for.
- */
+/** `signal` tells the players' devices to look, for writes no other signal reports. */
 export async function recheckAchievements(ctx: Context, userIds: string | Iterable<string>, signal = false) {
   const asked = [...new Set(typeof userIds === 'string' ? [userIds] : userIds)].filter((userId) => !isGuestSeat(userId))
   const held = asked.length ? await accountIds(ctx, asked) : []
@@ -830,8 +757,7 @@ export async function recheckAchievements(ctx: Context, userIds: string | Iterab
   if (signal) for (const userId of held) await touchProduct(ctx, userId, 'achievements')
 }
 
-/** Everyone whose medals a battle's result can move: its seats, its group's members and its event's players and organizers. */
-export async function battleAchievers(ctx: Context, battleId: string, seats: readonly string[]) {
+async function battleAchievers(ctx: Context, battleId: string, seats: readonly string[]) {
   const users = new Set(seats)
   const link = await ctx.db.eventBattles.battleId.find(battleId)
   const event = link && (await ctx.db.sealedEvents.id.find(link.eventId))
@@ -850,12 +776,12 @@ export async function battleAchievers(ctx: Context, battleId: string, seats: rea
 }
 
 export const storedResult = z.looseObject({ playerIds: z.array(z.string()) })
-export const resultWrite = z.object({
+const resultWrite = z.object({
   holder: z.string(),
   results: z.array(battleResultWriteSchema).max(RESULTS_PER_WRITE),
   removed: z.array(z.string()).max(RESULTS_PER_WRITE),
 })
-export const stepWrite = z.object({
+const stepWrite = z.object({
   holder: z.string(),
   from: z.number().int().nonnegative(),
   first: z.boolean(),
@@ -880,18 +806,17 @@ export const stepWrite = z.object({
     .max(STEPS_PER_WRITE),
 })
 
-export type RatingStep = RowOf<typeof schema.ratingSteps>
+type RatingStep = RowOf<typeof schema.ratingSteps>
 
-export const laterStep = (one: { finishedAt: bigint; battleId: string }, other: { finishedAt: bigint; battleId: string }) =>
+const laterStep = (one: { finishedAt: bigint; battleId: string }, other: { finishedAt: bigint; battleId: string }) =>
   one.finishedAt > other.finishedAt || (one.finishedAt === other.finishedAt && one.battleId > other.battleId)
 
-/** Newest first, as `laterStep` orders two steps: IDs compare by code point rather than by the database's language. */
+/** IDs compare by code point, as `laterStep` does, rather than by the database's language. */
 const newestStep = [desc(ratingSteps.finishedAt), sql`${ratingSteps.battleId} collate "C" desc`] as const
 
 /** `values` as one parameter, since a replay names more players than a statement takes parameters. */
 const anyOf = (column: PgColumn, values: readonly string[]) => sql`${column} = any(${sql.param(values)}::text[])`
 
-/** Points each of these holders' rows at their latest step, or removes the row of one who has none left. */
 async function settleStandings(ctx: Context, holders: readonly string[]) {
   await ctx.sql.delete(standingRows).where(anyOf(standingRows.holder, holders))
   await ctx.sql.insert(standingRows).select(
@@ -922,28 +847,21 @@ export function standingOf({ key: _key, change: _change, ...step }: RatingStep) 
   return step
 }
 
-export function standingsAreFresh(
-  state: RowOf<typeof schema.derivedState>,
-  revision: bigint,
-  versions: { results: string; ratings: string },
-) {
+function standingsAreFresh(state: RowOf<typeof schema.derivedState>, revision: bigint, versions: { results: string; ratings: string }) {
   return (
     state.version === versions.results && state.ratings === versions.ratings && state.ratingsFrom === undefined && state.seen === revision
   )
 }
 
 /**
- * Takes the standings refresh for `holder` unless nothing that could change a result or rating has happened since the last
- * one with these versions, or another server holds it. A new results version rereads every battle; a new ratings version
- * replays every rating. During a deploy two releases can hold different versions, so an older one, one without a catalogue,
- * or one whose catalogue names armies differently from ratings written in the last few minutes reads what is stored
- * rather than undo the other's work.
+ * An older release, one without a catalogue, or one naming armies differently from ratings just written answers `busy`, so two
+ * releases never undo each other's work during a deploy.
  */
 export const claimStandingsRefresh = procedure({ holder: t.string(), results: t.string(), ratings: t.string() }, async (tx, input) => {
   const state = await derivedState(tx, STANDINGS)
   const standings = await standingsRevision(tx)
   if (standingsAreFresh(state, standings, input)) return { state: 'fresh', standings }
-  const now = nowMs(tx)
+  const now = tx.now
   const generation = (version: string) => Number(version.split(':')[0]) || 0
   const armies = (version: string) => version.split(':')[1] ?? ''
   const outdated =
@@ -980,11 +898,7 @@ export const claimStandingsRefresh = procedure({ holder: t.string(), results: t.
   }
 })
 
-/**
- * Stores the results the refresh folded and drops those of battles no longer finished. Each result that changed moves
- * the replay point back to its finish and has everyone whose medals it can move checked again. Answers the replay point,
- * how often a replay was asked for, and whether any result changed.
- */
+/** Each result that changed moves the replay point back to its finish and has everyone whose medals it can move checked again. */
 export const saveBattleResults = procedure({ payload: t.string() }, async (tx, { payload }) => {
   const input = decodePayload(resultWrite, payload, 'Invalid battle results')
   await heldStandings(tx, input.holder)
@@ -1027,7 +941,7 @@ export const saveBattleResults = procedure({ payload: t.string() }, async (tx, {
   return { ratingsFrom: state.ratingsFrom ?? null, replays: state.replays, changed: from !== undefined }
 })
 
-/** Stored results that finished after the one named, oldest first, a page at a time; an empty id starts at `afterAt` itself. */
+/** An empty id starts at `afterAt` itself. */
 export const battleResultsAfter = readProcedure({ afterAt: t.u64(), afterId: t.string(), limit: t.u32() }, async (tx, input) => {
   const after = { finishedAt: input.afterAt, battleId: input.afterId }
   const rows = (await tx.db.battleResults.finishedAt.from(input.afterAt))
@@ -1037,7 +951,6 @@ export const battleResultsAfter = readProcedure({ afterAt: t.u64(), afterId: t.s
   return rows
 })
 
-/** Each of these players' latest step in each table before `from`, which a replay from there starts them on. */
 export const ratingsBefore = readProcedure({ from: t.u64(), playerIds: t.array(t.string()) }, async (tx, input) => {
   if (input.playerIds.length > 500) throw new SenderError('Too many players')
   const latest = await tx.sql
@@ -1048,10 +961,7 @@ export const ratingsBefore = readProcedure({ from: t.u64(), playerIds: t.array(t
   return latest.map(standingOf)
 })
 
-/**
- * Writes replayed steps in the order their battles finished. The first write of a replay drops every step from `from` on,
- * and each write points the players it moves at their latest step.
- */
+/** Steps arrive in the order their battles finished, and the first write of a replay drops every step from `from` on. */
 export const saveRatingSteps = procedure({ payload: t.string() }, async (tx, { payload }) => {
   const input = decodePayload(stepWrite, payload, 'Invalid rating steps')
   await heldStandings(tx, input.holder)
@@ -1073,8 +983,8 @@ export const saveRatingSteps = procedure({ payload: t.string() }, async (tx, { p
   if (rows.length) {
     const keys = rows.map((row) => row.key)
     await tx.sql.delete(ratingSteps).where(anyOf(ratingSteps.key, keys))
-    // One parameter for them all: naming each value cost the thread more than rating the battles did. The columns are named,
-    // so one a later release adds takes its default while this release still serves.
+    // One parameter for them all, since naming each cost more than rating the battles, with columns named so one a later release
+    // adds takes its default.
     const columns = sql.join(
       Object.values(getTableColumns(ratingSteps)).map((column) => sql.identifier(column.name)),
       sql`, `,
@@ -1088,11 +998,7 @@ export const saveRatingSteps = procedure({ payload: t.string() }, async (tx, { p
   return true
 })
 
-/**
- * Records how far the refresh read, the standings revision it claimed at and its versions, then lets go of it. The replay
- * point clears only if nothing asked for another replay since the refresh last read it. A refresh that changed anything
- * raises the standings signal, so readers that found it busy, and their clients, read again.
- */
+/** The replay point clears only if nothing asked for another replay since the refresh last read it. */
 export const finishStandingsRefresh = procedure(
   {
     holder: t.string(),
@@ -1113,7 +1019,7 @@ export const finishStandingsRefresh = procedure(
       seen: input.seen,
       version: input.results,
       ratings: input.ratings,
-      versionsAt: versioned ? nowMs(tx) : state.versionsAt,
+      versionsAt: versioned ? tx.now : state.versionsAt,
       ratingsFrom: input.replayed && state.replays === input.replays ? undefined : state.ratingsFrom,
       holder: '',
       heldUntil: 0n,
@@ -1123,7 +1029,6 @@ export const finishStandingsRefresh = procedure(
   },
 )
 
-/** A stored standing as a table lists it at `now`. */
 export const standingRow = (
   row: {
     playerId: string
@@ -1150,10 +1055,10 @@ export const standingRow = (
   lastPlayed: safeNumber(row.finishedAt),
 })
 
-/** Every table's players who played since `activeSince`, best first, the first `limit` of each, and how many seats each table has rated. */
+/** `seats` counts every seat the table has rated, whenever it was played. */
 export const leaderboard = readProcedure({ activeSince: t.u64(), limit: t.u32() }, async (tx, input) => {
   const tables = new Map<string, { seats: number; rows: ReturnType<typeof standingRow>[] }>()
-  const now = safeNumber(nowMs(tx))
+  const now = safeNumber(tx.now)
   for (const row of await tx.db.standings.iter()) {
     const held = tables.get(row.table) ?? { seats: 0, rows: [] }
     tables.set(row.table, held)
@@ -1165,14 +1070,13 @@ export const leaderboard = readProcedure({ activeSince: t.u64(), limit: t.u32() 
   )
 })
 
-/** Where one player sits in each table they are ranked in and played in since `activeSince`, and their overall rating after each counted battle. */
 export const playerStandings = readProcedure(
   { userId: t.string(), activeSince: t.u64() },
   async (tx, input) => await playerStandingsFor(tx, input),
 )
 
-export async function playerStandingsFor(tx: Context, input: { userId: string; activeSince: bigint }) {
-  const now = safeNumber(nowMs(tx))
+async function playerStandingsFor(tx: Context, input: { userId: string; activeSince: bigint }) {
+  const now = safeNumber(tx.now)
   const places = []
   for (const own of await tx.db.standings.playerId.filter(input.userId)) {
     if (own.finishedAt < input.activeSince) continue
@@ -1193,10 +1097,9 @@ export async function playerStandingsFor(tx: Context, input: { userId: string; a
   return { places, history }
 }
 
-/** How far each of these battles moved each seat's overall rating, for the battles the leaderboard counts. */
 export const ratingChanges = readProcedure({ tokens: t.array(t.string()) }, async (tx, { tokens }) => await ratingChangesFor(tx, tokens))
 
-export async function ratingChangesFor(tx: Context, tokens: readonly string[]) {
+async function ratingChangesFor(tx: Context, tokens: readonly string[]) {
   if (tokens.length > 500) throw new SenderError('Too many battles')
   const changes = []
   for (const token of tokens) {
@@ -1207,7 +1110,6 @@ export async function ratingChangesFor(tx: Context, tokens: readonly string[]) {
   return changes
 }
 
-/** The stored results of every finished battle this player sits in. */
 export const battleResultsByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
   const seats = await tx.db.battleUsers.userId.filter(userId)
   const results = await tx.db.battleResults.battleId.filterAny(seats.map((seat) => seat.battleId))
@@ -1215,10 +1117,9 @@ export const battleResultsByUser = readProcedure({ userId: t.string() }, async (
   return seats.flatMap((seat) => byBattle.get(seat.battleId) ?? [])
 })
 
-/** A player's stored medals, and whether a write since their last check could have changed them. */
 export const achievementStatus = readProcedure({ userId: t.string() }, async (tx, { userId }) => await achievementStatusFor(tx, userId))
 
-export async function achievementStatusFor(tx: Context, userId: string) {
+async function achievementStatusFor(tx: Context, userId: string) {
   const check = await tx.db.achievementChecks.userId.find(userId)
   return {
     revision: check?.revision ?? 0n,
@@ -1229,7 +1130,7 @@ export async function achievementStatusFor(tx: Context, userId: string) {
   }
 }
 
-/** Reads a view with the freshness check in the same transaction; a miss leaves the refresh to the caller. */
+/** Checks freshness in the read's own transaction; a miss leaves the refresh to the caller. */
 export const currentStandingsView = procedure(
   { results: t.string(), ratings: t.string(), payload: t.string() },
   async (tx, { payload, ...versions }) => {
@@ -1242,7 +1143,7 @@ export const currentStandingsView = procedure(
   },
 )
 
-export const achievementWrite = z.object({
+const achievementWrite = z.object({
   userId: z.string(),
   revision: z.number().int().nonnegative(),
   definitions: z.string(),
@@ -1250,9 +1151,8 @@ export const achievementWrite = z.object({
 })
 
 /**
- * Stores what a check found, unless a write since the revision it started from could have changed it, or it checked
- * against other medals than the ones every player was last checked against. A medal new to the player is unseen unless
- * the check is quiet, and one they no longer hold goes without a word.
+ * Stores nothing if a write since the revision it started from could have changed it, or it checked against other medals than
+ * every player was last checked against.
  */
 export const saveAchievements = procedure({ payload: t.string() }, async (tx, { payload }) => {
   const input = decodePayload(achievementWrite, payload, 'Invalid achievements')
@@ -1301,7 +1201,7 @@ export const markAchievementsSeen = procedure({ userId: t.string(), achievementI
   return moved
 })
 
-/** Has every player checked again, quietly, when the medals on offer change, and answers whether they had. */
+/** The recheck is quiet, so medals new to the offer arrive already seen. */
 export const syncAchievementDefinitions = procedure({ version: t.string() }, async (tx, { version }) => {
   const state = await derivedState(tx, ACHIEVEMENTS)
   if (state.version === version) return false

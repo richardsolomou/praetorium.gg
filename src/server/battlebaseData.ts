@@ -3,9 +3,8 @@ import type { BattlebaseNames } from '../core/battlebaseRoster'
 import { fetchWithRetry } from './fetch'
 
 /**
- * BattleBase ships its army data inside its web app's script chunks: the newest data and a
- * few earlier versions that still name what older rosters picked. Ids stay stable across
- * versions, so the names of every version together read rosters back to the start of the edition.
+ * BattleBase ships its army data in its web app's script chunks, newest plus a few earlier versions; ids stay stable
+ * across versions, so every version's names together read rosters back to the start of the edition.
  */
 const origin = () => process.env.BATTLEBASE_APP_URL || 'https://www.battlebase.app'
 const HELD_MS = 24 * 60 * 60 * 1000
@@ -28,7 +27,6 @@ const armyData = z.object({
     stratagems: z.array(z.object({ title: z.string() })),
   }),
 })
-/** One chunk's share of a dataset: some of its tables, by name. */
 const datasetPart = z.object({ data: z.record(z.string(), z.unknown()) })
 
 let held: { until: number; names: Promise<BattlebaseNames> } | null = null
@@ -101,8 +99,8 @@ async function readNames(): Promise<BattlebaseNames> {
 }
 
 /**
- * The chunk files the app names `rosterData-<date>` or `rosterData-latest`, each maybe split into
- * parts `-<n>`, grouped by dataset: oldest data first and the app's current data last.
+ * Named `rosterData-<date>` or `rosterData-latest`, each maybe split into parts `-<n>`, and grouped by dataset with the
+ * oldest first.
  */
 function dataChunks(main: string): string[][] {
   const map = /\{([^{}]*)\}\[e\]\|\|e\)\+"\."\+\{([^{}]*)\}\[e\]\+"\.chunk\.js"/.exec(main)
@@ -137,7 +135,6 @@ export function jsonPayloads(script: string): unknown[] {
 
 const ESCAPES: Record<string, string> = { n: '\n', r: '\r', t: '\t', b: '\b', f: '\f', v: '\v', '0': '\0' }
 
-/** A single-quoted JavaScript string's value, read from just after its opening quote. */
 function singleQuoted(script: string, start: number): string | null {
   let value = ''
   for (let at = start; at < script.length; at++) {
