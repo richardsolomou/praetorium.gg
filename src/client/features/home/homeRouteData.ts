@@ -17,7 +17,7 @@ import {
   savedRosterChangedIdsQuery,
   standingsQuery,
 } from '../../queries'
-import { OfflineRefusal } from '../../offline/offlineRefusal'
+import { isOffline } from '../../offline/reads'
 import { warnIfSlow } from '../shell/slowLoader'
 import { byLatestGame, HOME_GROUPS_SHOWN } from '../../../core/group'
 import type { QueryData } from '../../queries'
@@ -43,12 +43,12 @@ export function summarisedGroups(memberships: readonly GroupRow[]) {
 }
 
 /**
- * Leaves out a section this device never saved. The player's own battles and lists never go through it, since Home would
+ * Offline, leaves out a section this device never saved. The player's own battles and lists never go through it, since Home would
  * say that they have none.
  */
 const ifSaved = <T>(work: Promise<T>) =>
   work.catch((error: unknown) => {
-    if (error instanceof OfflineRefusal) return null
+    if (isOffline()) return null
     throw error
   })
 

@@ -5,7 +5,7 @@ vi.hoisted(() => {
   vi.stubGlobal('window', {})
   vi.stubGlobal('navigator', { onLine: false })
 })
-vi.mock('../../../server/functions', () => ({}))
+vi.mock('../../../server/functions', () => ({ listGroups: async () => Promise.reject(new TypeError('Failed to fetch')) }))
 vi.mock('../../../server/functions/offline', () => ({}))
 vi.mock('../../nativeBridge', () => ({ nativeBridgeVersion: () => undefined }))
 import { configureLocalRuntime } from '../../offline/localRuntime'
