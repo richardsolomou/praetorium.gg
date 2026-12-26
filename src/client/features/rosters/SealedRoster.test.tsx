@@ -46,7 +46,7 @@ const sealed: Roster = {
     detachment: null,
     disposition: null,
     strategicReserveLimit: 1_000,
-    picks: [],
+    picks: [{ entryId: 'squad', embarkedIn: 2 }, { entryId: 'veterans' }, { entryId: 'rhino' }],
     units: [
       unit('squad', 'Intercessor Squad', { plannedStart: EMBARKED }),
       unit('veterans', 'Terminator Squad', { formationOptions: ['deep-strike'] }),
