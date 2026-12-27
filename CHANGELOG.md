@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.385.2 (2026-12-27)
+
+### Patch Changes
+
+- 997b9c1: [battles] Every unit choice in a battle shows nicknames beside unit names, so you can tell matching squads apart.
+
 ## 0.385.1 (2026-12-27)
 
 ### Patch Changes
