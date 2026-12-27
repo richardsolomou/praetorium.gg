@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.384.1 (2026-12-27)
+
+### Patch Changes
+
+- 02ddbd8: [assistant] Assistants read the options of every unit in a large list at once, at the points the whole list pays.
+
 ## 0.384.0 (2026-12-27)
 
 ### Minor Changes
