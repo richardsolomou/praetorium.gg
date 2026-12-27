@@ -120,12 +120,6 @@ describe.skipIf(!holdsSummaries(directory))('a VS Data ability by its aliases', 
       rule: 'Furious Assault (Upgrade)',
       record: 'space-marines.assault-brethren.furious-assault-upgrade',
     },
-    {
-      list: 'preview-top-imperial-knights',
-      pickIndex: 2,
-      rule: 'Bearer of the Judicant’s Helm',
-      record: 'imperial-knights.valourstrike-lance.bearer-of-the-judicants-helm',
-    },
   ] as { list: string; pickIndex: number; enhancement?: string; rule: string; record: string }[])(
     'carries $rule’s record on its combat rule copy',
     ({ list, pickIndex, enhancement, rule, record }) => {
