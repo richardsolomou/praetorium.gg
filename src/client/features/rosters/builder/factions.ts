@@ -1,5 +1,6 @@
 import { byShelfOrder, catalogueLeafName, factionShelfName } from '../../../../shared/factionNames'
 import { groupBy } from '../../../../core/collections'
+import { routeSlug } from '../../../../core/slug'
 import type { FactionPresentation } from '../../../components/FactionMark'
 /** The last segment of a lineage such as "Imperium - Adeptus Astartes - Dark Angels", since a dozen books begin alike. */
 export const shortName = (name: string) => catalogueLeafName(name) ?? name
@@ -46,12 +47,12 @@ export function factionSelectGroups<T extends SelectableFaction>(factions: reado
   return favourite.length ? [{ label: 'Favourites', items: favourite.map(option) }, ...groups] : groups
 }
 
-/** The same groups, each faction chosen by its slug, as an address names it; `favourites` are still IDs. */
-export const factionSlugGroups = <T extends SelectableFaction & { slug: string }>(
+/** The same groups, each faction chosen by its name's slug, as an address names it; `favourites` are still IDs. */
+export const factionSlugGroups = <T extends SelectableFaction & { displayName: string }>(
   factions: readonly T[],
   favourites: ReadonlySet<string>,
 ) =>
   factionSelectGroups(
-    factions.map((faction) => ({ ...faction, id: faction.slug })),
-    new Set(factions.filter((faction) => favourites.has(faction.id)).map((faction) => faction.slug)),
+    factions.map((faction) => ({ ...faction, id: routeSlug(faction.displayName) })),
+    new Set(factions.filter((faction) => favourites.has(faction.id)).map((faction) => routeSlug(faction.displayName))),
   )

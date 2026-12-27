@@ -6,6 +6,7 @@ import { countBy } from '../../../core/collections'
 import { type FacetAddress, facetMatches, facetText } from '../../../core/listFilter'
 import { matchesRosterAssessment, rosterAssessmentFilterActive, ROSTER_SEARCH_MAX_LENGTH } from '../../../core/rosterDiscovery'
 import { compareRosters, type RosterSort } from '../../../core/rosterSort'
+import { routeSlug } from '../../../core/slug'
 import { useFavouriteFactions } from '../../favouriteFactions'
 import { useListFactions } from '../../listFactions'
 import { countedDimension, FilterBar, type FilterDimension } from '../../components/FilterBar'
@@ -36,14 +37,18 @@ export function useRosterChoiceFilter({ rosters, lent }: { rosters: readonly Sav
   const facets = facetsOf(search, FACETS)
   const needsAssessment = rosterAssessmentFilterActive(facets)
   const factionOf = (roster: SavedRoster) => listFactions.factionOf(roster.catalogueId)
+  const armyOf = (roster: SavedRoster) => {
+    const faction = factionOf(roster)
+    return faction ? routeSlug(faction.displayName) : null
+  }
   const searched = (roster: SavedRoster) => {
     const faction = factionOf(roster)
     return !search.q || matchesSearch(`${rosterTitle(roster, faction)} ${faction?.displayName ?? ''}`, search.q)
   }
   const matches = (roster: SavedRoster) => {
-    const faction = factionOf(roster)
+    const army = armyOf(roster)
     return (
-      facetMatches(facets.faction, faction ? [faction.slug] : []) &&
+      facetMatches(facets.faction, army ? [army] : []) &&
       facetMatches(facets.detachment, roster.detachmentIds) &&
       facetMatches(facets.size, [listSizeKey(roster)]) &&
       searched(roster)
@@ -64,7 +69,7 @@ export function useRosterChoiceFilter({ rosters, lent }: { rosters: readonly Sav
   // Lists are priced only while legality or points is chosen, and a count that could include an unpriced one shows no
   // number rather than a nought.
   const countRow = (roster: SavedRoster, assessment: SavedRosterCountRow['assessment']): SavedRosterCountRow => ({
-    faction: index ? (factionOf(roster)?.slug ?? null) : undefined,
+    faction: index ? armyOf(roster) : undefined,
     detachmentIds: roster.detachmentIds,
     size: listSizeKey(roster),
     assessment,

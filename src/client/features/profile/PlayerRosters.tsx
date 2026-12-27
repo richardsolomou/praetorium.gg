@@ -1,9 +1,10 @@
 import { Link } from '@tanstack/react-router'
 import { listSizeChoices } from '../../../core/battle'
 import { listSizeKey } from '../../../core/combatPatrol'
-import { facetMatches, facetText } from '../../../core/listFilter'
+import { facetMatches } from '../../../core/listFilter'
 import { matchesRosterAssessment, ROSTER_SEARCH_MAX_LENGTH } from '../../../core/rosterDiscovery'
 import { sortRosters } from '../../../core/rosterSort'
+import { routeSlug } from '../../../core/slug'
 import { countedDimension, FilterBar, type FilterDimension } from '../../components/FilterBar'
 import { NoFilterMatches } from '../../components/NoFilterMatches'
 import { ungrouped } from '../../components/SearchableSelect'
@@ -12,6 +13,7 @@ import type { QueryData, factionIndexQuery } from '../../queries'
 import { facetsOf } from '../../searchParams'
 import { PLAYER_ROSTER_FACETS, type PlayerRosterSearch } from './profileSearch'
 import { countLabel, matchesSearch } from '../../text'
+import { armyAddressing } from '../rosters/armyAddress'
 import { NO_MATCHES_BESIDE_FILTERS, RosterSortMenu, ROSTER_POINTS_DIMENSION, rosterArmyDimensions } from '../rosters/RosterFilters'
 import { ROSTER_ROW, rosterCardStyle, ROSTER_ROW_LINK, ROSTER_ROWS, RosterSummary, rosterTitle } from '../rosters/RosterSummary'
 import type { SavedRoster } from '../rosters/rosterLibrary'
@@ -37,21 +39,26 @@ export function PlayerRosters({
   search: PlayerRosterSearch
   onChange: (next: PlayerRosterSearch) => void
 }) {
-  const facets = facetsOf(search, PLAYER_ROSTER_FACETS)
+  const armies = armyAddressing(factions)
+  const facets = facetsOf(armies.read(search), PLAYER_ROSTER_FACETS)
   const listFactions = useListFactions(
     { factions },
     rosters.map((roster) => roster.catalogueId),
   )
   const factionOf = (roster: SavedRoster) => listFactions.factionOf(roster.catalogueId)
+  const armyOf = (roster: SavedRoster) => {
+    const faction = factionOf(roster)
+    return faction ? routeSlug(faction.displayName) : null
+  }
   const searched = rosters.filter((roster) => {
     const faction = factionOf(roster)
     return !search.q || matchesSearch(`${rosterTitle(roster, faction)} ${faction?.displayName ?? ''}`, search.q)
   })
   const shown = sortRosters(
     searched.filter((roster) => {
-      const faction = factionOf(roster)
+      const army = armyOf(roster)
       return (
-        facetMatches(facets.faction, faction ? [faction.slug] : []) &&
+        facetMatches(facets.faction, army ? [army] : []) &&
         facetMatches(facets.detachment, roster.detachmentIds) &&
         facetMatches(facets.size, [listSizeKey(roster)]) &&
         // A list the totals have not priced passes only an exclusion, as everywhere else rosters are narrowed by points.
@@ -64,7 +71,7 @@ export function PlayerRosters({
   // The totals arrive with the lists, so a list they leave unpriced counts under no points band.
   const counts = savedRosterCounts(
     searched.map((roster) => ({
-      faction: factionsLoading ? undefined : (factionOf(roster)?.slug ?? null),
+      faction: factionsLoading ? undefined : armyOf(roster),
       detachmentIds: roster.detachmentIds,
       size: listSizeKey(roster),
       assessment: { points: totals.get(roster.id)?.points ?? null },
@@ -96,7 +103,7 @@ export function PlayerRosters({
           maxQueryLength={ROSTER_SEARCH_MAX_LENGTH}
           dimensions={dimensions}
           value={facets}
-          onChange={(key, facet) => onChange({ ...search, [key]: facetText(facet) })}
+          onChange={(key, facet) => onChange({ ...search, [key]: armies.write(key, facet) })}
           onClear={() => onChange({ sort })}
           sort={<RosterSortMenu value={sort ?? 'updated-desc'} onChange={(next) => onChange({ ...search, sort: next })} />}
           summary={countLabel(shown.length, 'roster')}

@@ -87,6 +87,8 @@ import { errorMessage } from '../../queryClient'
 import { Problem } from '../../components/Problem'
 import { countLabel } from '../../text'
 import { useLoadNear } from '../../components/LoadMore'
+import { armyAddressing } from './armyAddress'
+import { routeSlug } from '../../../core/slug'
 import { LIBRARY_FACETS, type RosterLibrarySearch, UNTAGGED } from './rosterSearch'
 import { DeleteRostersDialog } from './DeleteRostersDialog'
 import { groupedBy } from './libraryGroups'
@@ -172,7 +174,8 @@ export function RosterLibraryPage({
     drawn && savedResult.data ? new Set(saved.map((roster) => roster.baseRosterId ?? roster.id)) : undefined,
   )
   const { search, picking, setPicking, managingTags, setManagingTags, namingTag, setNamingTag } = useLibraryTagState(address, tagOwner)
-  const facets = facetsOf(search, LIBRARY_FACETS)
+  const armies = armyAddressing(available?.factions ?? [])
+  const facets = facetsOf(armies.read(search), LIBRARY_FACETS)
   const pageKey = JSON.stringify([search, selectedSort, selectedGrouping])
   const staging = useLightFirstPaint()
   const [page, setPage] = useState({ key: pageKey, visibleCount: staging ? FIRST_PAINT_ROWS : ROSTER_LIBRARY_BATCH_SIZE })
@@ -213,7 +216,7 @@ export function RosterLibraryPage({
     return {
       tag: tagActions.filterValuesOf(roster),
       limit: [listSizeKey(roster)],
-      faction: faction ? [faction.slug] : [],
+      faction: faction ? [routeSlug(faction.displayName)] : [],
       detachment: roster.detachmentIds,
       visibility: [roster.visibility],
       disposition: roster.disposition ? [roster.disposition] : [],
@@ -940,7 +943,7 @@ function RosterLibraryFilters({
       dimensions={dimensions}
       // The open tag is the strip's, not a filter's, so it neither shows Clear filters nor goes when they are cleared.
       value={{ ...facets, tag: undefined }}
-      onChange={(key, facet) => onChange({ ...search, [key]: facetText(facet) })}
+      onChange={(key, facet) => onChange({ ...search, [key]: armyAddressing(factions).write(key, facet) })}
       period={{
         label: 'Updated',
         value: periodSearch(search),

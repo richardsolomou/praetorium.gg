@@ -54,14 +54,16 @@ const NO_LISTS: readonly TournamentList[] = []
 function readLists(lists: readonly TournamentList[], factions: readonly Faction[]) {
   const factionById = byId(factions)
   const families = factionFamilies(factions)
-  const slugOfFamily = new Map(families.map(({ family, slug }) => [family, slug]))
-  // Faction choices are slugs of any rules version; a list carries every slug of its faction
-  // family.
-  const slugsOfFamily = groupBy(factions, (faction) => editionFamilyId(faction.id))
+  const slugOfFamily = new Map(families.map(({ family, displayName }) => [family, routeSlug(displayName)]))
+  // A choice names a faction by its name's slug or, from an app that has not updated, by any rules
+  // version's index slug, so a list carries every one of its faction family.
+  const slugsOf = (faction: Faction) => [routeSlug(faction.displayName), faction.slug]
+  const booksOfFamily = groupBy(factions, (faction) => editionFamilyId(faction.id))
   // A Detachment several chapters share is read among all of theirs.
   const offeredBy = new Map<string, Set<string>>()
-  for (const { slug, detachments } of families)
-    for (const { name } of detachments) offeredBy.set(routeSlug(name), (offeredBy.get(routeSlug(name)) ?? new Set()).add(slug))
+  for (const { displayName, detachments } of families)
+    for (const { name } of detachments)
+      offeredBy.set(routeSlug(name), (offeredBy.get(routeSlug(name)) ?? new Set()).add(routeSlug(displayName)))
   const fieldedBy = new Map<string, Set<string>>()
   const read = lists.map((list) => {
     const family = listFamilyId(list)
@@ -74,7 +76,7 @@ function readLists(lists: readonly TournamentList[], factions: readonly Faction[
     const slug = slugOfFamily.get(family)
     if (slug && faction) for (const { id } of list.datasheets) fieldedBy.set(id, (fieldedBy.get(id) ?? new Set()).add(slug))
     const facts: WinningListFacts = {
-      faction: (slugsOfFamily.get(family) ?? []).map((entry) => entry.slug),
+      faction: [...new Set((booksOfFamily.get(family) ?? []).flatMap(slugsOf))],
       detachment: detachments.map((detachment) => detachment.slug),
       // By each of a unit's entry IDs, so a link naming the one no row shows still finds its lists.
       unit: list.datasheets.flatMap((datasheet) => unitEntryIds(datasheet.id, faction?.listedAs)),
@@ -94,7 +96,7 @@ function readLists(lists: readonly TournamentList[], factions: readonly Faction[
       .toLocaleLowerCase()
     return { list, listedAs: faction?.listedAs, detachments, facts, text, playedAt: Date.parse(list.event.date) }
   })
-  return { read, slugs: new Set(factions.map((faction) => faction.slug)), offeredBy, fieldedBy }
+  return { read, slugs: new Set(factions.flatMap(slugsOf)), offeredBy, fieldedBy }
 }
 
 type Tally = {

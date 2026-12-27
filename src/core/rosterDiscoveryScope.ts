@@ -1,4 +1,5 @@
 import { editionFamilyId, listFamilyId, rulesVersionDetails, type CatalogueEdition } from './catalogueEdition'
+import { factionNamed } from './factionSlug'
 import { facetActive, facetMatches, type Facet } from './listFilter'
 import { ROSTER_DISCOVERY_MAX_SCOPE_IDS, type RosterDiscoveryFilter, type RulesVersionStatus } from './rosterDiscovery'
 import { matchesSearch } from './text'
@@ -57,9 +58,9 @@ export function namedArmyIds(
 }
 
 /** As families, so a slug finds the faction under any rules version; an unknown slug stays as it is and matches nothing. */
-export function againstFamilies(facet: Facet, factions: readonly (IndexedFaction & { slug: string })[]): Facet {
+export function againstFamilies(facet: Facet, factions: readonly (IndexedFaction & { slug: string; displayName: string })[]): Facet {
   const family = (slug: string) => {
-    const named = factions.find((faction) => faction.slug === slug)
+    const named = factionNamed(factions, slug)
     return named ? editionFamilyId(named.id) : slug
   }
   return { in: facet.in.map(family), out: facet.out.map(family) }

@@ -75,17 +75,26 @@ export const Route = createFileRoute('/rosters/')({
   loader: async ({ context, location }) => {
     const { view, sort, ...address } = rostersSearch(location.search)
     const me = await context.queryClient.query({ ...meQuery(), staleTime: 'static' })
-    if (view === 'tournament-lists')
-      await Promise.all([
-        context.queryClient.query({ ...factionIndexQuery(), staleTime: 'static' }),
-        context.queryClient.infiniteQuery({ ...tournamentListsQuery(address), staleTime: 'static' }),
-      ])
-    else if (view) {
+    if (view === 'tournament-lists') {
+      const index = await context.queryClient.query({ ...factionIndexQuery(), staleTime: 'static' })
+      const { withFactionsNamed } = await import('../client/features/rosters/armyAddress')
+      await context.queryClient.infiniteQuery({
+        ...tournamentListsQuery(withFactionsNamed(address, index?.factions ?? [])),
+        staleTime: 'static',
+      })
+    } else if (view) {
       const index = await context.queryClient.query({ ...factionIndexQuery(), staleTime: 'static' })
       const factions = index?.factions ?? []
-      const [{ chosenFactionsOf, discoverSources, discoveryFilter, playedFilter, tournamentFilter, trendingFilters }, { unitAddressing }] =
-        await Promise.all([import('../client/features/rosters/discoveryFilters'), import('../client/features/rosters/unitAddress')])
-      // The address names units by slug, and the filters read the IDs of the units the chosen factions offer.
+      const [
+        { chosenFactionsOf, discoverSources, discoveryFilter, playedFilter, tournamentFilter, trendingFilters },
+        { unitAddressing },
+        { armyAddressing },
+      ] = await Promise.all([
+        import('../client/features/rosters/discoveryFilters'),
+        import('../client/features/rosters/unitAddress'),
+        import('../client/features/rosters/armyAddress'),
+      ])
+      // The address names units and Detachments by slug, and the filters read IDs, a unit's among what the chosen factions offer.
       const units = address.unit
         ? await Promise.all(
             chosenFactionsOf(discoveryFilter(address, factions), factions).map((faction) =>
@@ -93,7 +102,7 @@ export const Route = createFileRoute('/rosters/')({
             ),
           )
         : []
-      const search = unitAddressing(units.flat().filter((unit) => !unit.nonMatchedPlay)).read(address)
+      const search = armyAddressing(factions).read(unitAddressing(units.flat().filter((unit) => !unit.nonMatchedPlay)).read(address))
       if (view === 'discover') {
         const sources = discoverSources(search)
         await Promise.allSettled([

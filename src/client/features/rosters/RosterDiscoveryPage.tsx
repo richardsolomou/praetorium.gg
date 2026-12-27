@@ -95,6 +95,8 @@ import { shortName } from './builder/factions'
 import { isLoadout } from '../../../core/fieldedUnits'
 import { detachmentFilter, useUnitFilter } from './discoveryArmyFilters'
 import { UnitLikeDialog } from './UnitLikeDialog'
+import { routeSlug } from '../../../core/slug'
+import { armyAddressing } from './armyAddress'
 import { unitAddressing } from './unitAddress'
 
 type IndexedFactions = NonNullable<QueryData<typeof factionIndexQuery>>['factions']
@@ -132,6 +134,7 @@ export function RosterDiscoveryPage({
   const { data: me } = useQuery(meQuery())
   const indexResult = useQuery(factionIndexQuery())
   const factions = indexResult.data?.factions ?? []
+  const armies = armyAddressing(factions)
   const chosenFactions = chosenFactionsOf(discoveryFilter(address, factions), factions)
   // Keep the full set for resolving unit filters from saved links and offer only the visible sources in the picker.
   const unitLists = useQueries({ queries: chosenFactions.map((faction) => unitsQuery(faction.id)) })
@@ -144,10 +147,11 @@ export function RosterDiscoveryPage({
   )
   // An entry ID one chosen army lists and another holds as its unit's second keeps its row.
   const unique = uniqueBy([...offered.filter((unit) => !unit.listedAs), ...offered.filter((unit) => unit.listedAs)], (unit) => unit.id)
-  // The address names units by slug, which the filters read as the IDs of the units the chosen factions offer.
+  // The address names units and Detachments by slug, which the filters read as IDs, a unit's among what the chosen factions offer.
   const addressing = unitAddressing(offered)
-  const search = addressing.read(address)
-  const ready = (!search.faction || indexResult.isSuccess) && (!address.unit || unitLists.every((list) => list.isSuccess))
+  const search = armies.read(addressing.read(address))
+  const ready =
+    (!(search.faction || search.against) || indexResult.isSuccess) && (!address.unit || unitLists.every((list) => list.isSuccess))
   const filter = discoveryFilter(search, factions)
   const facets = facetsOf(search, [...DISCOVER_FACETS, ...DISCOVERY_FACETS])
   const { favourites } = useFavouriteFactions(Boolean(me))
@@ -252,7 +256,7 @@ export function RosterDiscoveryPage({
   const counts: Partial<Record<string, Record<string, number>>> | null | undefined = discover ? wholeTally(discoverTally) : viewTally
   // Faction choices are slugs, and a tab counts the family, whichever rules version each list used.
   const bySlug = (tally: Readonly<Record<string, number>>) =>
-    Object.fromEntries(families.map((faction) => [faction.slug, tallyOf(tally, faction.family)]))
+    Object.fromEntries(families.map((faction) => [routeSlug(faction.displayName), tallyOf(tally, faction.family)]))
   // A choice that finds no lists cannot be chosen, while one the tally leaves uncounted says no number and refuses
   // nothing; only published lists say shares.
   const countedUnder = (
@@ -271,7 +275,7 @@ export function RosterDiscoveryPage({
     })
   const counted = countedUnder(counts, tournamentOnly ? discoverTally?.outOf : undefined)
   const sort = search.sort ?? 'updated-desc'
-  // Filters are read by unit ID and written back by slug.
+  // Filters are read by unit and Detachment ID and written back by slug.
   const choose = (next: DiscoverSearch, ranked = trending) =>
     void navigate({
       to: '/rosters',
@@ -279,6 +283,7 @@ export function RosterDiscoveryPage({
         view,
         sort: search.sort,
         ...next,
+        detachment: armies.write('detachment', parseFacet(next.detachment)),
         unit: addressing.write(parseFacet(next.unit)),
         order: ranked ? 'trending' : undefined,
       },

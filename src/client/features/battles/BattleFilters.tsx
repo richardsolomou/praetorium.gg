@@ -22,6 +22,7 @@ import { facetsOf, periodSearch } from '../../searchParams'
 import { localWorkQuery, useOnline } from '../../offline/reads'
 import { holdsBattleWork } from '../../../contracts/localState'
 import { factionFamilies } from '../../../core/factionFamilies'
+import { routeSlug } from '../../../core/slug'
 import { factionSlugGroups } from '../rosters/builder/factions'
 import { battleFilterOf, type BattleListSearch } from './battleSearch'
 import { DropdownMenuRadioItem } from '../../components/Menu'
@@ -127,7 +128,7 @@ export function BattleFilters({
   const detachmentsOf = (chosen: readonly string[] | undefined): SearchableGroup[] => {
     const names = new Set(
       factions
-        .filter((faction) => chosen?.includes(faction.slug))
+        .filter((faction) => chosen?.includes(routeSlug(faction.displayName)))
         .flatMap((faction) => faction.detachments.map((detachment) => detachment.name)),
     )
     return ungrouped([...names].toSorted().map((name) => ({ label: name, value: name })))
