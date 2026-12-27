@@ -60,7 +60,7 @@ test('the deployment checklist identifies two Land Raiders by their passengers',
   // Reading a unit's datasheet leaves its tick alone, and Back returns to the checklist.
   await deploy.getByRole('button', { name: 'Land Raider datasheet', exact: true }).last().click()
   const sheet = page.locator('[data-unit-sheet]')
-  await expect(sheet).toContainText('Godhammer lascannon')
+  await expect(sheet).toContainText('Godhammer Lascannon')
   await page.goBack()
   await expect(sheet).toHaveCount(0)
   await expect(first).toHaveAttribute('aria-pressed', 'true')
