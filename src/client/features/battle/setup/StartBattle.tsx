@@ -113,6 +113,8 @@ export function StartDialog({ setup }: { setup: BattleSetup }) {
   const asking = useRef(false)
   useEffect(() => {
     asking.current = setup.dialog === 'start'
+    // Pre-battle moves can record another answer before this opens again.
+    if (!asking.current) setChosen(null)
   }, [setup.dialog])
   const first = chosen ?? recorded
   const dealt = standing.scoring === 'dealt' && !openCount
