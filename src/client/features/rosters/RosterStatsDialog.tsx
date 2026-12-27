@@ -176,7 +176,13 @@ function Speed({ units }: { units: readonly MeasuredUnit[] }) {
     >
       <Rows>
         {moves.map(({ move, units: names }) => (
-          <StatRow key={move} label={move} value={countLabel(names.length, 'unit')} names={names} />
+          <StatRow
+            key={move}
+            label={move}
+            value={countLabel(names.length, 'unit')}
+            names={names}
+            share={units.length ? names.length / units.length : 0}
+          />
         ))}
       </Rows>
     </StatsSection>

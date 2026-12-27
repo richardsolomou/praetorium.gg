@@ -118,6 +118,24 @@ export function AwardCondition({ award, className }: { award: Award; className: 
   return <span className="min-w-0 flex-1" />
 }
 
+/** What a card in hand pays, a line for each award, for a screen that has no room for the card itself. */
+export function MissionPayouts({ awards, mode }: { awards: readonly Award[]; mode?: string }) {
+  const paying = awardsOnce(awards.filter((candidate) => appliesInMode(candidate, mode)))
+  return (
+    <ul className="space-y-1.5">
+      {paying.map(({ award }, at) => (
+        <li key={`${award.vp}-${award.criteria ?? at}`} className="flex items-baseline justify-between gap-4">
+          <AwardCondition award={award} className="mt-0 min-w-0 text-sm text-dim" />
+          <span className="figure shrink-0 text-base leading-none text-bone">
+            {award.vp}
+            <span className="font-sans text-xs font-normal text-dim"> VP</span>
+          </span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 function AwardJoin({ join }: { join: 'or' | 'plus' }) {
   return (
     <div className="flex items-center gap-2" aria-label={join === 'or' ? 'Alternative objective' : 'Additional objective'}>

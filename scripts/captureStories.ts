@@ -138,7 +138,7 @@ const STORY_FRAMES: Record<string, (page: Page, origin: string) => Promise<Locat
       .first()
       .click()
     await page.getByRole('button', { name: /^Threats from/ }).click()
-    return page.locator('[data-army-threats] table')
+    return page.locator('[data-army-threats] ul').first()
   },
   'stream-overlay': async (page, origin) => {
     await page.goto(`${origin}/battles/preview-public-live/overlay`)

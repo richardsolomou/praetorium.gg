@@ -6,7 +6,9 @@ import { nextDraw } from '../../scoring'
 import { type Side, sideName } from '../../sides'
 import type { WhenDrawn } from '../../../contracts/missions'
 import { redrawOffer } from './drawOffer'
+import { MissionPayouts } from '../../components/MissionCardReference'
 import { RuleSummaryText } from '../../components/RuleSummaryText'
+import { SectionHeading } from '../../components/SectionHeading'
 import { summaryBlocks } from '../../../core/summaryMarkdown'
 import { MissionDetailsDialog, MissionName, type MissionDetails, type ReferenceCard } from './MissionCards'
 import { tint } from './battleTints'
@@ -28,7 +30,8 @@ type Props = {
   onSelectionChange: (selection: DrawSelection) => void
 }
 
-const ROW = 'phone-bleed border-b border-edge bleed-px-0 py-2.5 first-of-type:border-t'
+const HEADING = 'phone-bleed mb-0 border-b border-edge bleed-px-0'
+const ROW = 'space-y-2 bleed-px-0 py-3'
 
 export type DrawSelection = { selecting: boolean; selected: string[] }
 
@@ -126,9 +129,25 @@ export function DrawDialog({
   const stillInDeck = selected.filter((key) => side.remainingSecondaries.some((card) => card.key === key))
   if (stillInDeck.length !== selected.length) setSelected(stillInDeck)
 
-  const cardName = (card: { key: string; name: string }) => (
-    <MissionName name={card.name} card={referenceFor(card.key)} type="Secondary mission" mode={side.secondaryMode} onRead={setInspected} />
+  const cardName = (card: { key: string; name: string }, className?: string) => (
+    <MissionName
+      name={card.name}
+      card={referenceFor(card.key)}
+      type="Secondary mission"
+      mode={side.secondaryMode}
+      onRead={setInspected}
+      className={className}
+    />
   )
+  const heldCard = (card: { key: string; name: string }) => {
+    const reference = referenceFor(card.key)
+    return (
+      <>
+        {cardName(card, 'text-[1.0625rem]')}
+        {reference ? <MissionPayouts awards={reference.awards} mode={side.secondaryMode} /> : null}
+      </>
+    )
+  }
 
   const toggleSelected = (key: string) =>
     recordSelection({
@@ -164,7 +183,7 @@ export function DrawDialog({
               {countLabel(side.remainingSecondaries.length, 'card')} left.
             </DialogDescription>
           </DialogHeader>
-          <DialogBody className="gap-2">
+          <DialogBody className={selecting ? 'gap-2' : undefined}>
             {selecting && needsDraw ? (
               <>
                 <p className="eyebrow">
@@ -197,45 +216,51 @@ export function DrawDialog({
                 </ul>
               </>
             ) : null}
-            {!selecting && carried.length ? <p className="eyebrow">Drawn this turn</p> : null}
-            {!selecting &&
-              drawn.map((card) => {
-                const rule = whenDrawnFor(card.key)
-                const offer = redrawOffer(rule, round, held)
-                return (
-                  <div key={card.key} data-drawn={card.key} className={`${ROW} space-y-1.5`}>
-                    {cardName(card)}
-                    {offer ? (
-                      <>
-                        <RuleSummaryText
-                          summary={{ blocks: summaryBlocks(offer.message), questions: [] }}
-                          className="mt-0 text-2xs text-dim"
-                        />
-                        <Button
-                          variant="outline"
-                          size="xs"
-                          className="text-discarded"
-                          disabled={pending || !side.remainingSecondaries.length}
-                          onClick={() =>
-                            send({ kind: 'set-secondary-status', key: card.key, status: offer.status, playerId: side.captain.id })
-                          }
-                        >
-                          {offer.label}
-                        </Button>
-                      </>
-                    ) : null}
-                  </div>
-                )
-              })}
+            {!selecting && drawn.length ? (
+              <section>
+                <SectionHeading title="Drawn this turn" count={drawn.length} className={HEADING} />
+                <ul className="phone-bleed divide-y divide-edge border-b border-edge">
+                  {drawn.map((card) => {
+                    const offer = redrawOffer(whenDrawnFor(card.key), round, held)
+                    return (
+                      <li key={card.key} data-drawn={card.key} className={ROW}>
+                        {heldCard(card)}
+                        {offer ? (
+                          <>
+                            <RuleSummaryText
+                              summary={{ blocks: summaryBlocks(offer.message), questions: [] }}
+                              className="mt-0 text-2xs text-dim"
+                            />
+                            <Button
+                              variant="outline"
+                              size="xs"
+                              className="text-discarded"
+                              disabled={pending || !side.remainingSecondaries.length}
+                              onClick={() =>
+                                send({ kind: 'set-secondary-status', key: card.key, status: offer.status, playerId: side.captain.id })
+                              }
+                            >
+                              {offer.label}
+                            </Button>
+                          </>
+                        ) : null}
+                      </li>
+                    )
+                  })}
+                </ul>
+              </section>
+            ) : null}
             {!selecting && carried.length ? (
-              <>
-                <p className="eyebrow pt-1">Still in hand</p>
-                {carried.map((card) => (
-                  <div key={card.key} data-held={card.key} className={ROW}>
-                    {cardName(card)}
-                  </div>
-                ))}
-              </>
+              <section>
+                <SectionHeading title="Still in hand" count={carried.length} className={HEADING} />
+                <ul className="phone-bleed divide-y divide-edge border-b border-edge">
+                  {carried.map((card) => (
+                    <li key={card.key} data-held={card.key} className={ROW}>
+                      {heldCard(card)}
+                    </li>
+                  ))}
+                </ul>
+              </section>
             ) : null}
           </DialogBody>
           <DialogFooter>

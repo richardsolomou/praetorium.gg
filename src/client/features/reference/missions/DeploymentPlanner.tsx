@@ -234,12 +234,12 @@ export function DeploymentPlanner({
   const showing = Boolean(selected && selectedUnit?.bases && selectedModels)
   // Pinned at the top of the board's scroll, edge to edge of the dialog, sticking where the dialog's padding begins.
   const strip =
-    'sticky top-[calc(var(--gutter)*-1)] z-10 -mx-(--gutter) flex min-h-12 min-w-0 items-center justify-between gap-3 border-b border-edge bg-popover/95 px-(--gutter) py-2 backdrop-blur'
+    'sticky top-[calc(var(--gutter)*-1)] z-10 -mx-(--gutter) flex min-h-12 min-w-0 flex-wrap items-center justify-between gap-3 border-b border-edge bg-popover/95 px-(--gutter) py-2 backdrop-blur'
   const toolbar =
     showing && selectedUnit && selected ? (
       <div className={strip}>
         {wide ? (
-          <div className="min-w-0 flex-1">
+          <div className="min-w-40 flex-1">
             <p className="truncate text-sm">
               <span className="font-semibold text-bone">{(selectedGroup ?? selectedUnit).name}</span>{' '}
               <span className="text-xs text-dim">
@@ -366,7 +366,7 @@ export function DeploymentPlanner({
       // Board and panel each scroll on their own, so a long unit list never scrolls the board away.
       <div className="grid min-h-0 flex-auto grid-cols-[minmax(0,1fr)_18rem] grid-rows-[minmax(0,1fr)]">
         <DialogBody>
-          <div className="grid min-w-0 gap-4">
+          <div className="grid min-w-0 grid-cols-1 gap-4">
             {measureRow}
             {/* No gap between them, so the strip reads as the board's own top edge. */}
             <div>

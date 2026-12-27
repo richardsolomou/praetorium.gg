@@ -3,11 +3,12 @@ import { posthog } from 'posthog-js'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { DialogBody, DialogDescription, DialogHeader, DialogTitle } from '../../components/Dialog'
+import { BarKey } from '../../components/BarKey'
 import { Problem } from '../../components/Problem'
 import type { Army, Side } from '../../sides'
 import { BattleDialogContent, BattlePromptDialog } from './BattlePromptDialog'
 import { onTheTable } from '../../../core/battle'
-import { armyThreats, threatReach } from './threats'
+import { armyThreats, type Threat, threatReach } from './threats'
 import { useSurvivingUnits } from './useSurvivingUnits'
 import { formationLabel } from './setup/chrome'
 import { tint } from './battleTints'
@@ -20,6 +21,8 @@ export function ArmyThreats({ army, side, token }: { army: Army; side: Side; tok
   const { rows, data, error, loading } = useSurvivingUnits(army, token, open)
   if (!rows.length) return null
   const threats = armyThreats(rows, data)
+  const arrived = threats.filter(onTheTable)
+  const waiting = threats.filter((threat) => !onTheTable(threat))
 
   return (
     <>
@@ -44,12 +47,10 @@ export function ArmyThreats({ army, side, token }: { army: Army; side: Side; tok
           <DialogHeader>
             <DialogTitle>Threats</DialogTitle>
             <DialogDescription>
-              {army.playerName}'s surviving units, sorted by Move plus their longest ranged weapon. Range includes what a rule that always
-              applies adds, such as a leader's. Advance, charges, terrain and abilities used during play are not counted, and a unit in
-              strategic reserves or a transport has no total until it is on the battlefield.
+              How far each of {army.playerName}'s units can move and then shoot, before Advance, charges and terrain.
             </DialogDescription>
           </DialogHeader>
-          <DialogBody>
+          <DialogBody className="gap-6">
             {error instanceof RetiredRulesVersion ? (
               <p className="mb-2 text-xs text-faint">
                 The datasheets for the rules version this army was played under are no longer available.
@@ -57,43 +58,24 @@ export function ArmyThreats({ army, side, token }: { army: Army; side: Side; tok
             ) : error ? (
               <Problem className="mb-2 text-xs">The datasheets could not be loaded. Try again shortly.</Problem>
             ) : null}
-            {/* On a phone the table runs to the dialog's edges, its first and last columns' text on the dialog's padding. */}
-            <div className="phone-bleed">
-              <table className="w-full border-collapse border-y border-edge text-sm">
-                <thead>
-                  <tr className="border-b border-edge text-left text-xs text-dim">
-                    <th scope="col" className="bleed-px-2 py-1.5 font-normal">
-                      Unit
-                    </th>
-                    <th scope="col" className="w-14 px-2 py-1.5 text-right font-normal">
-                      Move
-                    </th>
-                    <th scope="col" className="w-14 px-2 py-1.5 text-right font-normal">
-                      Range
-                    </th>
-                    <th scope="col" className="w-14 bleed-px-2 py-1.5 text-right font-medium text-bone">
-                      Total
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {threats.map((threat) => (
-                    <tr key={threat.key} data-threat={threat.name} className="border-b border-edge last:border-0 hover:bg-raised">
-                      <th scope="row" className="bleed-px-2 py-2 text-left font-normal">
-                        <span className="mr-1.5">{threat.name}</span>
-                        {/* Off the table it reaches nothing until it arrives, so it shows where it is in place of a total. */}
-                        {onTheTable(threat) ? null : (
-                          <span className={`${OUTLINE_TAG} border-edge text-dim`}>{formationLabel(threat.formation)}</span>
-                        )}
-                      </th>
-                      <Inches value={threat.move} loading={loading} />
-                      <Inches value={threat.range} loading={loading} />
-                      <Inches value={threatReach(threat)} loading={loading} strong />
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            {arrived.length ? (
+              <section aria-label="On the battlefield" className="space-y-2">
+                <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-dim">
+                  <BarKey mark={<span className="h-1 w-5 bg-bone" />}>Move</BarKey>
+                  <BarKey mark={<span className="h-1 w-5 bg-info" />}>Longest range</BarKey>
+                </p>
+                <ThreatRows threats={arrived} loading={loading} />
+              </section>
+            ) : null}
+            {waiting.length ? (
+              <section className="space-y-2">
+                <div>
+                  <h3 className="font-display text-lg leading-tight font-bold text-bone">Not on the battlefield</h3>
+                  <p className="mt-0.5 text-xs text-dim">Their reach depends on where they arrive.</p>
+                </div>
+                <ThreatRows threats={waiting} loading={loading} />
+              </section>
+            ) : null}
           </DialogBody>
         </BattleDialogContent>
       </BattlePromptDialog>
@@ -101,10 +83,50 @@ export function ArmyThreats({ army, side, token }: { army: Army; side: Side; tok
   )
 }
 
-function Inches({ value, loading, strong = false }: { value: number | null; loading: boolean; strong?: boolean }) {
+function ThreatRows({ threats, loading }: { threats: readonly Threat[]; loading: boolean }) {
+  const longest = Math.max(1, ...threats.map((threat) => threatReach(threat) ?? 0))
   return (
-    <td className={`readout px-2 py-2 text-right last:bleed-px-2 ${strong ? 'font-medium text-bone' : 'text-dim'}`}>
-      {value === null ? (loading ? '…' : '–') : `${value}"`}
-    </td>
+    <ul className="phone-bleed divide-y divide-edge border-y border-edge">
+      {threats.map((threat) => (
+        <ThreatRow key={threat.key} threat={threat} longest={longest} loading={loading} />
+      ))}
+    </ul>
+  )
+}
+
+/** The bar shares one scale down the list, so its end is how far the unit reaches beside the others. */
+function ThreatRow({ threat, longest, loading }: { threat: Threat; longest: number; loading: boolean }) {
+  const { name, formation, move, range } = threat
+  const reach = threatReach(threat)
+  const inches = (value: number | null) => (value === null ? (loading ? '…' : '–') : `${value}"`)
+  return (
+    <li data-threat={name} className="bleed-px-0 py-2.5">
+      <div className="flex items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <p className="text-sm leading-snug font-semibold text-bone">{name}</p>
+          <p className="readout mt-0.5 text-xs text-dim">
+            {`Move ${inches(move)}`} · {range === null && !loading ? 'No ranged weapon' : `Range ${inches(range)}`}
+          </p>
+        </div>
+        {onTheTable(threat) ? (
+          <span className="figure shrink-0 text-2xl leading-none text-bone">
+            <span className="sr-only">Reach </span>
+            {inches(reach)}
+          </span>
+        ) : (
+          <span className={`${OUTLINE_TAG} border-edge text-dim`}>{formationLabel(formation)}</span>
+        )}
+      </div>
+      {onTheTable(threat) ? (
+        <span aria-hidden className="mt-2 flex h-1 bg-edge">
+          {reach === null ? null : (
+            <>
+              <span className="bg-bone" style={{ width: `${((move ?? 0) / longest) * 100}%` }} />
+              <span className="bg-info" style={{ width: `${((range ?? 0) / longest) * 100}%` }} />
+            </>
+          )}
+        </span>
+      ) : null}
+    </li>
   )
 }
