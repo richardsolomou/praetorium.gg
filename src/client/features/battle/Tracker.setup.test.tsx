@@ -14,7 +14,6 @@ import { ALICE, BOB, builtRoster, log, NAMES } from '../../../core/battle.fixtur
 import { battleView } from '../../../core/battleView'
 import type { MissionAward } from '../../../core/scoring'
 import { deploymentsQuery, gameReferencesQuery, terrainReferencesQuery } from '../../queries'
-import { writeStoredValue } from '../../storedValue'
 import { battleMatchupIds } from './battlefieldLayout'
 import { Tracker } from './Tracker'
 import type { SendCommand } from './useCommand'
@@ -101,12 +100,10 @@ afterEach(async () => {
   // Toasts are kept outside React, so one left open would show in the next test file on this worker.
   toast.dismiss()
   vi.resetAllMocks()
-  // The page remembers what it wrote whatever storage holds, so the next test's battle would open on this one's ticks.
-  for (const key of ['praetorium.deploy-steps.test', 'praetorium.placed.test']) writeStoredValue(key, null)
   localStorage.clear()
 })
 
-/** Renders the battle page, as Alice unless told otherwise; `show` swaps in the battle as the service answers once a command is appended. */
+/** Renders the battle page, as Alice unless told otherwise. Ticks are appended as they are made; `show` swaps in the battle as the service answers once a command is appended. */
 async function renderBattle(start: Entries, { players = [ALICE, BOB], viewer = ALICE, packsLoaded = true } = {}) {
   const names = NAMES.filter(({ id }) => players.includes(id))
   const battle = (entries: Entries) => ({
@@ -116,6 +113,7 @@ async function renderBattle(start: Entries, { players = [ALICE, BOB], viewer = A
   const sent: Command[] = []
   const asked: Parameters<SendCommand>[1][] = []
   const first = battle(start)
+  let entries = start
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
   client.setQueryData(deploymentsQuery().queryKey, [before, after])
   client.setQueryData(terrainReferencesQuery(battleMatchupIds(first.view)).queryKey, { layouts: [layout], templates: [] })
@@ -128,6 +126,10 @@ async function renderBattle(start: Entries, { players = [ALICE, BOB], viewer = A
   }
   if (packsLoaded) client.setQueryData(gameReferencesQuery().queryKey, references as never)
   let setShown: (shown: typeof first) => void = () => {}
+  const showLog = (next: Entries) => {
+    entries = next
+    setShown(battle(next))
+  }
   function Page() {
     const [shown, set] = useState(first)
     setShown = set
@@ -140,6 +142,7 @@ async function renderBattle(start: Entries, { players = [ALICE, BOB], viewer = A
           send={(command, options) => {
             sent.push(command)
             asked.push(options)
+            if (command.kind === 'set-setup-checked') showLog([...entries, [viewer, command]])
           }}
           attachRoster={async () => true}
           pending={false}
@@ -171,7 +174,9 @@ async function renderBattle(start: Entries, { players = [ALICE, BOB], viewer = A
     sent,
     /** Answers the latest press, as the device showing its result or the service does. */
     answer: (reply: (options: NonNullable<Parameters<SendCommand>[1]>) => void) => act(async () => reply(asked.at(-1)!)),
-    show: (entries: Entries) => act(async () => setShown(battle(entries))),
+    show: (next: Entries) => act(async () => showLog(next)),
+    /** The battle as it stands with what another player appended. */
+    adds: (...more: Entries) => act(async () => showLog([...entries, ...more])),
     button,
     press: (name: string) => act(async () => button(name)!.click()),
     open: (row: string) => act(async () => document.querySelector<HTMLButtonElement>(`[data-setup-row="${row}"] button`)!.click()),
@@ -283,7 +288,7 @@ it('goes back to the checklist once every side is tracked on this device', async
 })
 
 it('moves a step the player ticks off under what is left, until another list is on the table', async () => {
-  const { open, show, settles, press } = await renderBattle(armies)
+  const { open, adds, settles, press } = await renderBattle(armies)
   const rows = () =>
     [...document.querySelectorAll<HTMLElement>('[data-setup-checklist] [data-setup-row]')].map((row) => row.dataset.setupRow)
   const left = () => document.querySelector('[data-start-battle]')!.textContent
@@ -301,7 +306,7 @@ it('moves a step the player ticks off under what is left, until another list is 
   await press('Done')
   await settles(() => expect(left()).toContain(`${count - 2} left`))
 
-  await show([...armies, [BOB, builtRoster('Another list', ['Plague Marines'])]])
+  await adds([BOB, builtRoster('Another list', ['Plague Marines'])])
   await settles(() => expect(left()).toContain(`${count} left`))
 })
 
@@ -365,7 +370,7 @@ it('ticks deployment off while every unit on the table is placed, and lets the p
 })
 
 it('takes a tick made early back as a unit comes up, and starts afresh for a list brought again', async () => {
-  const { show, settles } = await renderBattle(armies)
+  const { adds, settles } = await renderBattle(armies)
   const deploy = () => document.querySelector<HTMLElement>('[data-setup-row="deploy"]')!
   const units = () => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] [data-unit-tick]')]
   await act(async () => deploy().querySelectorAll('button')[1]!.click())
@@ -378,7 +383,7 @@ it('takes a tick made early back as a unit comes up, and starts afresh for a lis
 
   for (const at of [0, 1]) await act(async () => units()[at]!.click())
   expect(deploy().dataset.done).toBe('true')
-  await show([...armies, [BOB, builtRoster('Theirs', ['Plague Marines'])]])
+  await adds([BOB, builtRoster('Theirs', ['Plague Marines'])])
   expect(deploy().dataset.done).toBe('false')
   expect(deploy().textContent).toContain('1 of 2 units placed')
 })

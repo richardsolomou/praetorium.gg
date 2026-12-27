@@ -94,7 +94,12 @@ it('ticks off over a press that landed between its read and its append', async (
     .mockResolvedValueOnce({ result: { outcome: 'stale', seq: newer.length }, log: newer })
     .mockResolvedValue({ result: { outcome: 'appended', seq: newer.length + 1 }, log: newer })
   const read = vi.fn().mockResolvedValue(history)
-  const service = new PraetoriumService({ battleHistoryByToken: read, battleByToken: read, submit } as unknown as RepositoryPort)
+  const repository = { battleHistoryByToken: read, battleByToken: read, submit } as unknown as RepositoryPort
+  const service = new PraetoriumService(
+    repository,
+    () => 10,
+    () => 0,
+  )
   await service.submit('token', ALICE, setup.length, tick())
   expect(submit.mock.calls.map(([input]) => input.expectedSeq)).toEqual([setup.length, newer.length])
 })

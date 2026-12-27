@@ -1,5 +1,5 @@
 import { useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
-import { useCallback, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 
 type DialogLocationState = { historyDialog?: { hash: string; value: string }; historyDialogOver?: string }
 
@@ -60,6 +60,10 @@ export function useDialogOverHistoryDialog() {
   const router = useRouter()
   const value = useRouterState({ select: (state) => (state.location.state as DialogLocationState).historyDialogOver ?? null })
   const leaving = useRef<string | undefined>(undefined)
+  // The browser's Forward opens the entry it left again, which has to close too.
+  useEffect(() => {
+    if (value === null) leaving.current = undefined
+  }, [value])
 
   const open = useCallback(
     (next: string) =>
