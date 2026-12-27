@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.384.3 (2026-12-27)
+
+### Patch Changes
+
+- 638abaf: [battles] Open any unit's datasheet from the Deployment and Pre-battle moves lists while you set up.
+
 ## 0.384.2 (2026-12-27)
 
 ### Patch Changes
