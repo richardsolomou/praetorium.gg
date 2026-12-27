@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.385.1 (2026-12-27)
+
+### Patch Changes
+
+- aae8825: [simulator] When an attached unit can’t load, the message now names the unit instead of showing a code.
+- aae8825: [simulator] Manual modifiers now say Max when a value can go no higher.
+
 ## 0.385.0 (2026-12-27)
 
 ### Minor Changes
