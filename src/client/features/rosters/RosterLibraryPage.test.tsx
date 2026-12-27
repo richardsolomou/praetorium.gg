@@ -14,8 +14,9 @@ import { hydrateRoot, type Root } from 'react-dom/client'
 import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ROSTER_GROUPING_COOKIE } from '../../../contracts/rosterCookies'
+import { rosterBatchSchema } from '../../../contracts/schemas'
 import type { RosterGrouping } from '../../../core/rosterGrouping'
-import { ROSTER_BATCH_CHANGES, type RosterBatchAction } from '../../../core/rosterLibrary'
+import { ROSTER_BATCH_CHANGES } from '../../../core/rosterLibrary'
 import { meQuery } from '../../queries'
 import { loadLibrary } from './libraryRouteData'
 import { RosterLibraryPage } from './RosterLibraryPage'
@@ -57,8 +58,19 @@ const VOTANN = { ...NECRONS, id: 'votann', slug: 'votann', name: 'Votann', displ
 const DAY_MS = 24 * 60 * 60 * 1_000
 /** The reads that fail while the server draws the page; they answer the browser afterwards. */
 const failing = vi.hoisted(() => new Set<string>())
-/** The player's lists and plays, when a test sets its own; and the reads that fail in the browser too. */
-const held = vi.hoisted(() => ({ rosters: undefined as unknown[] | undefined, plays: [] as unknown[], down: new Set<string>() }))
+type Price = { points: number | null; problem: 'over-limit' | 'not-legal' | null }
+/**
+ * The player's lists, plays, prices by list and lists an update changed, when a test sets its own; the reads that fail in the
+ * browser too; and the reads that never answer.
+ */
+const held = vi.hoisted(() => ({
+  rosters: undefined as unknown[] | undefined,
+  plays: [] as unknown[],
+  prices: {} as Record<string, Price>,
+  changed: [] as string[],
+  down: new Set<string>(),
+  stalled: new Set<string>(),
+}))
 
 // The server: it answers the library's own reads, and every other read of the page never arrives.
 vi.mock('../../functions', async (importOriginal) => {
@@ -70,6 +82,7 @@ vi.mock('../../functions', async (importOriginal) => {
   )
   const answer = (name: string, data: (input: { data: { ids: string[] } }) => unknown) => async (input: { data: { ids: string[] } }) => {
     if (failing.has(name) || held.down.has(name)) throw new Error(`${name} failed`)
+    if (held.stalled.has(name)) return new Promise(() => {})
     return data(input)
   }
   const rosters = () => (held.rosters ?? [ROSTER]) as (typeof ROSTER)[]
@@ -79,7 +92,7 @@ vi.mock('../../functions', async (importOriginal) => {
     savedRosterPage: answer('points', ({ data }) =>
       rosters()
         .filter(({ id }) => data.ids.includes(id))
-        .map(({ id, name }) => ({ id, points: 1985, problem: null, label: name, changes: 0, differences: null })),
+        .map(({ id, name }) => ({ id, points: 1985, problem: null, ...held.prices[id], label: name, changes: 0, differences: null })),
     ),
     savedRosterPlays: answer('plays', () => held.plays),
     // A book the index leaves out, which the server cannot name either.
@@ -88,11 +101,13 @@ vi.mock('../../functions', async (importOriginal) => {
     factionIndex: answer('factions', () => ({ revision: 'rules', battleSizes: {}, factions: [NECRONS, VOTANN] })),
     gameReferences: answer('references', () => ({ dispositions: [] })),
     // A change refreshes every saved-list read the page holds, so those it starts answer too.
-    savedRosterChangedIds: answer('changed', () => []),
+    savedRosterChangedIds: answer('changed', () => held.changed),
     rostersLentToMe: answer('lent', () => []),
-    // Changes the lists it is sent, so the page that reads them back shows what the server now holds.
+    // Changes the lists it is sent, so the page that reads them back shows what the server now holds. As the server does, it
+    // refuses a batch its schema refuses, and changes nothing when one list is not the player's.
     changeRosters: answer('change', ({ data }) => {
-      const { ids, action } = data as { ids: string[]; action: RosterBatchAction }
+      const { ids, action } = rosterBatchSchema.parse(data)
+      if (!ids.every((id) => rosters().some((roster) => roster.id === id))) throw new Error('you do not own every one of these rosters')
       held.rosters = rosters().flatMap((roster) =>
         !ids.includes(roster.id) ? [roster] : action === 'delete' ? [] : [{ ...roster, ...ROSTER_BATCH_CHANGES[action] }],
       )
@@ -169,7 +184,10 @@ afterEach(async () => {
   failing.clear()
   held.rosters = undefined
   held.plays = []
+  held.prices = {}
+  held.changed = []
   held.down.clear()
+  held.stalled.clear()
   document.cookie = `${ROSTER_GROUPING_COOKIE}=; max-age=0`
   vi.unstubAllEnvs()
 })
@@ -237,6 +255,71 @@ describe('a read only a filter needs', () => {
     await quiet()
     expect(rows()).toEqual(['Alpha'])
     expect(container.textContent).not.toContain('Could not load rosters')
+  })
+})
+
+describe('the legality and points filters', () => {
+  beforeEach(() => {
+    held.rosters = [
+      listed('Legal', { updatedAt: 4 }),
+      listed('Over', { updatedAt: 3 }),
+      listed('Small', { updatedAt: 2 }),
+      listed('Unpriced'),
+    ]
+    held.prices = {
+      Over: { points: 2050, problem: 'over-limit' },
+      Small: { points: 950, problem: null },
+      Unpriced: { points: null, problem: null },
+    }
+  })
+
+  // A list the current data could not price is neither legal nor in a band, so only an exclusion shows it.
+  it.each([
+    { search: { legality: 'legal' }, shown: ['Legal', 'Small'] },
+    { search: { legality: '!legal' }, shown: ['Over', 'Unpriced'] },
+    { search: { points: '1500-1999' }, shown: ['Legal'] },
+    { search: { points: '!under-1000' }, shown: ['Legal', 'Over', 'Unpriced'] },
+  ])('$search shows $shown', async ({ search, shown }) => {
+    await open({ search })
+    await settled(() => expect(rows()).toEqual(shown))
+  })
+
+  it('judges every list it could show, not only the first batch of rows', async () => {
+    held.rosters = [...Array.from({ length: 21 }, (_, index) => listed(`List ${index}`, { updatedAt: 30 - index })), listed('Last')]
+    held.prices = { Last: { points: 1985, problem: 'not-legal' } }
+    await open({ search: { legality: 'not-legal' } })
+    await settled(() => expect(rows()).toEqual(['Last']))
+  })
+})
+
+describe('a read a filter waits for', () => {
+  const STATES = ['Loading your rosters…', 'Could not load rosters', 'Retry roster points and legality']
+  const states = () => STATES.filter((text) => container.textContent?.includes(text))
+
+  it.each([
+    { read: 'points', fault: 'stalled', search: { legality: 'legal' }, shown: [], says: ['Loading your rosters…'] },
+    { read: 'points', fault: 'stalled', search: {}, shown: ['Ash', 'Bone'], says: [] },
+    { read: 'points', fault: 'down', search: { points: '1500-1999' }, shown: [], says: ['Could not load rosters'] },
+    { read: 'points', fault: 'down', search: {}, shown: ['Ash', 'Bone'], says: ['Retry roster points and legality'] },
+    // The changed read starts at once for its filter, rather than after the rows on screen are priced.
+    { read: 'points', fault: 'stalled', search: { updates: 'changed' }, shown: ['Bone'], says: [] },
+    { read: 'changed', fault: 'stalled', search: { updates: 'changed' }, shown: [], says: ['Loading your rosters…'] },
+    { read: 'changed', fault: 'stalled', search: {}, shown: ['Ash', 'Bone'], says: [] },
+    { read: 'changed', fault: 'down', search: { updates: 'changed' }, shown: [], says: ['Could not load rosters'] },
+    { read: 'changed', fault: 'down', search: {}, shown: ['Ash', 'Bone'], says: [] },
+  ])('with $read $fault, $search shows $shown and says $says', async ({ read, fault, search, shown, says }) => {
+    held.rosters = [listed('Ash', { updatedAt: 2 }), listed('Bone')]
+    held.changed = ['Bone']
+    if (fault === 'down') held.down.add(read)
+    else {
+      held.stalled.add(read)
+      // Any read of it the server makes fails at once, so the browser asks for it itself and waits.
+      failing.add(read)
+    }
+    await open({ search })
+    // Long enough for a read the page does not wait for to have let the rows through.
+    await quiet()
+    await settled(() => expect([rows(), states()]).toEqual([shown, says]))
   })
 })
 
