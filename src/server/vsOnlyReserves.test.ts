@@ -121,6 +121,14 @@ describe('the units a rule offers for a deployment ability as the battle begins'
     expect(squadPicks(captainHolding(cloak))).toBeUndefined()
   })
 
+  it('offers an Enhancement’s pick to the unit beside a bearer that already has the ability, and not to the bearer', () => {
+    const loaded = catalogueWith([], { coreAbilities: [{ ability: 'infiltrators' }] })
+    const [captainUnit, squadUnit] = pricedUnits(loaded, [captainHolding(beacon), squad])
+    expect(captainUnit!.prebattleRules).toEqual(['infiltrators'])
+    expect(captainUnit!).not.toHaveProperty('grantPicks')
+    expect(squadUnit!.grantPicks).toEqual([{ rule: 'Homing Beacon', ability: 'infiltrators', count: 1 }])
+  })
+
   it('offers no pick for an ability that deploys nothing', () => {
     const stealthRule = rule(dropAssault, 'Drop Assault', pickedGrant('Stealth', { count: 1 }))
     expect(pricedUnits(catalogueWith([stealthRule]), [captainHolding(), squad]).map((unit) => unit.grantPicks)).toEqual([
