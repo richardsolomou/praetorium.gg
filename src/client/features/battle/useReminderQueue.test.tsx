@@ -1,0 +1,237 @@
+// @vitest-environment happy-dom
+import { act } from 'react'
+import { createRoot, type Root } from 'react-dom/client'
+import { afterEach, describe, expect, it } from 'vitest'
+import { reduceBattle, type Command, type Roster } from '../../../core/battle'
+import { advance, ALICE, BOB, log, NAMES, PLAYERS, roster, setPrep, turns } from '../../../core/battle.fixtures'
+import { battleView, type BattleView } from '../../../core/battleView'
+import type { ReminderPhase, ReminderTiming, RosterReminder } from '../../../core/reminders'
+import { sides } from '../../sides'
+import { writeStoredValue } from '../../storedValue'
+import type { ReferenceCard } from './MissionCards'
+import { useReminderQueue } from './useReminderQueue'
+
+;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+type Entries = [string, Command][]
+
+const timing = (moment: 'phase-start' | 'phase-end', phase: ReminderPhase): ReminderTiming => ({ moment, phase, turn: 'your-turn' })
+const reminder = (key: string, ...timings: ReminderTiming[]): RosterReminder => ({ key, ability: key, description: '', timings })
+const army = (reminders: RosterReminder[], more: Partial<Roster> = {}): Command => ({
+  kind: 'attach-roster',
+  roster: { name: 'Ultramarines', text: '10 Intercessors', reminders, ...more },
+})
+const BEGIN: [string, Command] = [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }]
+/** Alice and Bob fielded, Alice going first, so the battle opens on Alice's Command phase in the first round. */
+const started = (reminders: RosterReminder[], more?: Partial<Roster>): Entries => [
+  [ALICE, army(reminders, more)],
+  [BOB, roster('Death Guard')],
+  BEGIN,
+]
+const battle = (entries: Entries, { token = 'test', viewer = ALICE } = {}) =>
+  battleView({ token }, NAMES, reduceBattle(PLAYERS, log(...entries)), viewer)
+
+/** The primary card's one action, started in the Command phase of its holder's turn. */
+const referenceFor = (key: string): ReferenceCard | undefined =>
+  key === 'take' ? ({ actions: [{ id: 'raise', name: 'Raise Banners', starts: { phase: 'command', turn: 'own' } }] } as never) : undefined
+
+let queue: Queue
+let root: Root | null = null
+type Queue = ReturnType<typeof useReminderQueue>
+function Probe({ view, seen }: { view: BattleView; seen: (queue: Queue) => void }) {
+  seen(
+    useReminderQueue(
+      view,
+      sides(view).find((side) => side.isActive),
+      referenceFor,
+    ),
+  )
+  return null
+}
+const show = (view: BattleView) => {
+  root ??= createRoot(document.createElement('div'))
+  act(() => root!.render(<Probe view={view} seen={(latest) => (queue = latest)} />))
+}
+const close = () => {
+  act(() => root?.unmount())
+  root = null
+}
+/** The page opened again on the same device, which reads back only what it stored. */
+const reopen = (view: BattleView) => {
+  close()
+  show(view)
+}
+const moments = () => queue.prompts.map((prompt) => prompt.moment)
+const keys = () => queue.prompt?.reminders.map((each) => each.key) ?? []
+
+afterEach(() => {
+  close()
+  // Stored values stay in memory whatever `localStorage` holds, so clear both.
+  for (const token of ['test', 'other'])
+    for (const kind of ['reminder-moment', 'reminders', 'action-reminders']) writeStoredValue(`praetorium.${kind}.${token}`, null)
+  localStorage.clear()
+})
+
+describe('catching up on a reopened battle', () => {
+  it('queues the moments passed since this device last looked ahead of the current one, without the start it already showed', () => {
+    const entries = started([
+      reminder('command-start', timing('phase-start', 'command')),
+      reminder('command-end', timing('phase-end', 'command')),
+      reminder('movement-start', timing('phase-start', 'movement')),
+      reminder('shooting-start', timing('phase-start', 'shooting')),
+    ])
+    show(battle(entries))
+    expect(keys()).toEqual(['command-start'])
+
+    reopen(battle([...entries, ...turns(2, ALICE)]))
+    expect(moments()).toEqual(['End of your Command phase', 'Start of your Movement phase', 'Start of your Shooting phase'])
+    expect(queue.promptIsNow).toBe(false)
+
+    act(() => {
+      for (const passed of queue.prompts.slice(0, 2)) for (const each of passed.reminders) queue.dismiss(each.key, 'phase', passed.context)
+    })
+    expect(moments()).toEqual(['Start of your Shooting phase'])
+    expect(queue.promptIsNow).toBe(true)
+  })
+
+  it.each([
+    ['phase', ['Start of your Shooting phase']],
+    ['turn', []],
+  ] as const)('a %s dismissal hides the reminder from every queued moment it covers, and stays after reopening', (scope, left) => {
+    const entries = started([reminder('every-phase', timing('phase-start', 'any'))])
+    show(battle(entries))
+    const shooting = battle([...entries, ...turns(2, ALICE)])
+    reopen(shooting)
+    expect(moments()).toEqual(['Start of your Movement phase', 'Start of your Shooting phase'])
+
+    act(() => queue.dismiss('every-phase', scope, queue.prompt!.context))
+    expect(moments()).toEqual(left)
+    reopen(shooting)
+    expect(moments()).toEqual(left)
+  })
+})
+
+describe('dismissing', () => {
+  it('keeps every dismissal made in one handler', () => {
+    const view = battle(
+      started([reminder('first', timing('phase-start', 'command')), reminder('second', timing('phase-start', 'command'))]),
+    )
+    show(view)
+    expect(keys()).toEqual(['first', 'second'])
+
+    act(() => {
+      queue.dismiss('first', 'battle', queue.context)
+      queue.dismiss('second', 'battle', queue.context)
+    })
+    expect(queue.prompt).toBeNull()
+    reopen(view)
+    expect(queue.prompt).toBeNull()
+  })
+
+  it("shows a round's reminders alone first, then the phase's own once they are dismissed", () => {
+    show(
+      battle(
+        started([
+          reminder('round', { moment: 'round-start', phase: null, turn: 'either' }),
+          reminder('command', timing('phase-start', 'command')),
+        ]),
+      ),
+    )
+    expect(queue.prompt).toMatchObject({ moment: 'Start of round', reminders: [{ key: 'round' }] })
+
+    act(() => queue.dismiss('round', 'round', queue.context))
+    expect(queue.prompt).toMatchObject({ moment: 'Your turn · Command phase', reminders: [{ key: 'command' }] })
+    expect(queue.promptIsNow).toBe(true)
+  })
+
+  it('alerts again after undoing back into a moment it was dismissed in', () => {
+    const entries = started([reminder('command', timing('phase-start', 'command'))])
+    show(battle(entries))
+    act(() => queue.dismiss('command', 'phase', queue.context))
+    const advanced: Entries = [...entries, [ALICE, advance()]]
+    show(battle(advanced))
+    expect(queue.prompt).toBeNull()
+
+    show(battle([...advanced, [ALICE, { kind: 'undo', target: advanced.length }]]))
+    expect(keys()).toEqual(['command'])
+  })
+})
+
+describe('what leaves the queue', () => {
+  const entries = started([reminder('command', timing('phase-start', 'command'))])
+
+  it('drops a reminder taken off the roster', () => {
+    show(battle(entries))
+    expect(keys()).toEqual(['command'])
+    show(battle([...entries, [ALICE, army([])]]))
+    expect(queue.prompts).toEqual([])
+  })
+
+  it("drops the last battle's prompts in another battle", () => {
+    show(battle(entries))
+    expect(keys()).toEqual(['command'])
+    show(battle([...entries, [ALICE, advance()]], { token: 'other' }))
+    expect(queue.prompts).toEqual([])
+  })
+
+  it('shows none of a roster whose reminders are turned off', () => {
+    show(battle(started([reminder('command', timing('phase-start', 'command'))], { remindersEnabled: false })))
+    expect(queue.prompt).toBeNull()
+  })
+})
+
+describe('mission actions', () => {
+  const entries: Entries = [
+    [ALICE, army([])],
+    [BOB, roster('Death Guard')],
+    [ALICE, setPrep({ primary: { key: 'take', name: 'Take and Hold' } })],
+    BEGIN,
+  ]
+  const abilities = () => queue.prompt?.reminders.map((each) => each.ability) ?? []
+
+  it('reminds the active player while no advance is asked, and not once the setting is off', () => {
+    show(battle(entries))
+    expect(abilities()).toEqual(['Take and Hold: Raise Banners'])
+    const requested: Entries = [...entries, [ALICE, { kind: 'request-advance' }]]
+    show(battle(requested))
+    expect(queue.prompt).toBeNull()
+    const cancelled = battle([...requested, [ALICE, { kind: 'cancel-advance' }]])
+    show(cancelled)
+    expect(abilities()).toEqual(['Take and Hold: Raise Banners'])
+
+    act(() => queue.setActionsEnabled(false))
+    expect(queue.prompt).toBeNull()
+    reopen(cancelled)
+    expect(queue.prompt).toBeNull()
+  })
+
+  it('does not remind the player whose turn it is not', () => {
+    show(battle(entries, { viewer: BOB }))
+    expect(queue.prompt).toBeNull()
+  })
+})
+
+describe('remindBeforeAdvance', () => {
+  it.each([
+    ['command', 0, 'End of your Command phase', 'End the phase'],
+    ['fight', 4, 'End of your Fight phase', 'Continue to end of turn'],
+  ] as const)('queues the end of the %s phase, labelled for the advance it leads to', (phase, advances, moment, confirmLabel) => {
+    show(battle([...started([reminder('end', timing('phase-end', phase))]), ...turns(advances, ALICE)]))
+    let asked = false
+    act(() => {
+      asked = queue.remindBeforeAdvance()
+    })
+    expect(asked).toBe(true)
+    expect(queue.prompt).toMatchObject({ moment, confirmLabel, advanceAfterDismissal: true, reminders: [{ key: 'end' }] })
+  })
+
+  it('answers false and queues nothing when no reminder is due as the phase ends', () => {
+    show(battle(started([reminder('end', timing('phase-end', 'movement'))])))
+    let asked = true
+    act(() => {
+      asked = queue.remindBeforeAdvance()
+    })
+    expect(asked).toBe(false)
+    expect(queue.prompts).toEqual([])
+  })
+})
