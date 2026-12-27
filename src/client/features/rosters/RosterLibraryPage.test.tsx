@@ -301,7 +301,7 @@ describe('a read a filter waits for', () => {
     { read: 'points', fault: 'stalled', search: {}, shown: ['Ash', 'Bone'], says: [] },
     { read: 'points', fault: 'down', search: { points: '1500-1999' }, shown: [], says: ['Could not load rosters'] },
     { read: 'points', fault: 'down', search: {}, shown: ['Ash', 'Bone'], says: ['Retry roster points and legality'] },
-    // The changed read starts at once for its filter, rather than after the rows on screen are priced.
+    // The filter shows only the changed list, and never waits on the prices to say which that is.
     { read: 'points', fault: 'stalled', search: { updates: 'changed' }, shown: ['Bone'], says: [] },
     { read: 'changed', fault: 'stalled', search: { updates: 'changed' }, shown: [], says: ['Loading your rosters…'] },
     { read: 'changed', fault: 'stalled', search: {}, shown: ['Ash', 'Bone'], says: [] },
