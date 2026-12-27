@@ -27,7 +27,7 @@ import {
 import { compareOrders, compareOutcomes, EXHAUSTIVE_SEQUENCE, insertions, permutations, type LoadoutSides } from './combatLoadouts'
 import { SHOOTING_TYPE_KEY, type CombatWeaponChoice } from './combatProfiles'
 import { combatTextKey } from './combatRuleCompiler'
-import { combatRuleOptions, ruleInSequence, snapShootingRoll, withMemberAttacks } from './combatRules'
+import { combatRuleOptions, companionWeaponDefences, ruleInSequence, snapShootingRoll, withMemberAttacks } from './combatRules'
 import { combatAttackInput, combatAttacks, sequenceKey, sequencePreference, withoutAttackOrder } from './combatScenario'
 import { combatUnitKeywords, combatUnitSequenceError, combatUnitTarget, type CombatMember } from './combatUnit'
 
@@ -411,7 +411,7 @@ function phaseMatchup(
 ) {
   const { order, labels, target } = targetInOrder(defender, allocation)
   const attackRules = attacker?.rules ?? []
-  const defenceRules = defender?.rules ?? []
+  const defenceRules = [...(defender?.rules ?? []), ...companionWeaponDefences(defender?.companions)]
   const attackerKeywords = attacker ? combatUnitKeywords(attacker) : []
   const unitDefences = (phase: CombatPhase) => {
     if (!target?.target || !defender) return null

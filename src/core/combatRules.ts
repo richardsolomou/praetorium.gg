@@ -13,6 +13,7 @@ import {
   type CombatTargetGroup,
   type CombatOptions,
   type CombatWeapon,
+  type CombatWeaponDefence,
   type CombatPhase,
   type DiceExpression,
 } from './combat'
@@ -203,6 +204,8 @@ export type CombatRuleEffect = {
    */
   mortalWounds?: NonNullable<CombatInput['mortalWounds']>[number] & {
     perModel?: boolean
+    /** With `perModel`, how many models roll where not every one does. */
+    bearers?: number
     perToughness?: boolean
     sacrifice?: number
     /** On a defender's effect: the unit whose attacks destroyed the rule's model suffers them (`combatRetaliations`). */
@@ -1242,14 +1245,10 @@ export function combatRuleDefences(
   /** The defending member's place in an attached unit, which keeps a bearer's own uses apart from its namesake's. */
   member = 0,
 ): CombatInput['target'] {
-  // A defence against some weapons alone, as a 4+ invulnerable save against Psychic attacks, is left out, since the unit's defences hold
-  // for every weapon of the attack.
-  const defending = (effect: CombatRuleEffect) =>
-    effect.role === 'defender' &&
-    effect.phases.includes(phase) &&
-    answersAttacker(effect, attackerKeywords) &&
-    !effect.requiresWeaponKeyword &&
-    !effect.lacksWeaponKeyword
+  const answering = (effect: CombatRuleEffect) =>
+    effect.role === 'defender' && effect.phases.includes(phase) && answersAttacker(effect, attackerKeywords)
+  // The unit's defences hold for every weapon of the attack, so those against some weapons alone stay apart (`weaponDefences`).
+  const defending = (effect: CombatRuleEffect) => answering(effect) && !weaponScoped(effect)
   const within = (where: (effect: CombatRuleEffect) => boolean) =>
     rules.map((rule) => ({ ...rule, effects: rule.effects.filter((effect) => defending(effect) && where(effect)) }))
   const everywhere = within((effect) => target.groups.every((_, at) => reaches(effect, at)))
@@ -1270,11 +1269,13 @@ export function combatRuleDefences(
         )
       const limited = effects.length > everywhere.flatMap((rule) => rule.effects).length
       const zeroDamage = zeroDamageOf(own, member)
+      const weaponDefences = weaponDefencesOf(rules, (effect) => answering(effect) && reaches(effect, at))
       const woundsSet = effects.some((effect) => effect.unitStat?.kind === 'wounds' && effect.unitStat.set !== undefined)
       return {
         ...group,
         ...(limited ? unitDefences(own, { ...printed, ...definedOf(group) }) : {}),
         ...(zeroDamage.length ? { zeroDamage } : {}),
+        ...(weaponDefences.length ? { weaponDefences } : {}),
         invulnerable: bestRoll(group.invulnerable),
         save: Math.max(
           2,
@@ -1304,6 +1305,63 @@ export function combatRuleDefences(
     ...saveRerollOf(everywhere, target.saveReroll),
   }
 }
+
+const WEAPON_DEFENCES = ['invulnerable', ...UNIT_DEFENCES] as const
+
+/** What a defence against some weapons alone gives, where the calculation can hold it apart from the unit's own. */
+function weaponDefenceOf(effect: CombatRuleEffect): Omit<CombatWeaponDefence, 'key'> | undefined {
+  if (effect.role !== 'defender' || !weaponScoped(effect)) return undefined
+  const given = WEAPON_DEFENCES.flatMap((field) => (effect[field] === undefined ? [] : [[field, effect[field]] as const]))
+  return given.length ? Object.fromEntries(given) : undefined
+}
+
+/** Defences the joined models hold for themselves, which the attack's weapons meet though the led unit has none of their other effects. */
+export const companionWeaponDefences = (companions: readonly { rules?: readonly ActiveCombatRule[] }[] = []): ActiveCombatRule[] =>
+  companions.flatMap(({ rules = [] }) =>
+    rules.flatMap((rule) => {
+      const effects = rule.effects.flatMap((effect) => {
+        const defence = weaponDefenceOf(effect)
+        if (!defence) return []
+        const { role, phases, weapon, excludedWeapons, requiresWeaponKeyword, lacksWeaponKeyword } = effect
+        const { attackerKeywords, targetKeywords, excludedTargetKeywords } = effect
+        return [
+          {
+            role,
+            phases,
+            weapon,
+            excludedWeapons,
+            requiresWeaponKeyword,
+            lacksWeaponKeyword,
+            attackerKeywords,
+            targetKeywords,
+            excludedTargetKeywords,
+            ...defence,
+          },
+        ]
+      })
+      return effects.length ? [{ ...rule, effects }] : []
+    }),
+  )
+
+/** Everything that decides which weapons the defence holds against, so equal keys hold against the same ones. */
+const weaponDefenceKey = ({ weapon, excludedWeapons, requiresWeaponKeyword, lacksWeaponKeyword, ...effect }: CombatRuleEffect) =>
+  JSON.stringify([
+    weapon,
+    excludedWeapons,
+    requiresWeaponKeyword,
+    lacksWeaponKeyword,
+    effect.attackerKeywords,
+    effect.targetKeywords,
+    effect.excludedTargetKeywords,
+  ])
+
+const weaponDefencesOf = (rules: readonly ActiveCombatRule[], holds: (effect: CombatRuleEffect) => boolean): CombatWeaponDefence[] =>
+  uniqueBy(rules, (rule) => rule.name).flatMap((rule) =>
+    rule.effects.flatMap((effect) => {
+      const defence = holds(effect) && weaponDefenceOf(effect)
+      return defence ? [{ key: weaponDefenceKey(effect), ...defence }] : []
+    }),
+  )
 
 /**
  * Each rule's changes of an attack's Damage to 0. Groups the same rule covers name the same `use`, as do the members of an attached unit
@@ -1398,8 +1456,8 @@ export const combatRuleSacrifices = (rules: readonly ActiveCombatRule[], phase: 
     .reduce((total, effect) => total + (effect.mortalWounds?.sacrifice ?? 0), 0)
 
 /**
- * One rolled per model or for attacking the target also names its `mortalPool`, which another member of an attached unit shares when it
- * rolls the same effect.
+ * Each names its `mortalPool`, which another member of an attached unit shares when it rolls the same effect; null for one each member
+ * rolls for itself.
  */
 export function combatRuleMortalSources(
   rules: readonly ActiveCombatRule[],
@@ -1427,20 +1485,25 @@ export function combatRuleMortalSources(
       const range = Math.max(...reached.map(({ weapon }) => weapon?.range ?? Infinity))
       const ability = {
         ...mortals,
-        rolls: mortals.perToughness ? toughness! : mortals.perModel ? models : mortals.rolls,
+        rolls: mortals.perToughness ? toughness! : mortals.perModel ? (mortals.bearers ?? models) : mortals.rolls,
         ...(mortals.withAttacks && Number.isFinite(range) ? { range } : {}),
       }
-      return [{ pool: mortals.perModel || mortals.withAttacks ? mortalPool(rule.name, effect.weapon, mortals) : null, ability }]
+      return [{ pool: mortalPool(rule, effect.weapon, mortals), ability }]
     }),
   )
 }
 
-function mortalPool(rule: string, weapon: string | undefined, mortals: NonNullable<CombatRuleEffect['mortalWounds']>) {
-  const { timing, limit, psychic, sacrifice } = mortals
+function mortalPool(rule: ActiveCombatRule, weapon: string | undefined, mortals: NonNullable<CombatRuleEffect['mortalWounds']>) {
+  const { timing, limit, psychic, sacrifice, perModel, withAttacks } = mortals
+  const once = !perModel && !withAttacks
+  // Every member holding the rule loses a model of its own for it (`combatRuleSacrifices`), so each rolls too.
+  if (once && sacrifice) return null
   const outcomes = mortals.outcomes
     .map(({ min, max, damage }) => [min, max, damage.dice, damage.sides, damage.bonus])
     .toSorted(([left], [right]) => left! - right!)
-  return `${rule}\0${JSON.stringify({ weapon: weapon && weaponKey(weapon), timing, limit, psychic, sacrifice, outcomes })}`
+  // Two units' own rules of one name, rolled once for each, are two rolls, while a rule one of them shares keeps its source.
+  const source = once ? rule.source : undefined
+  return `${rule.name}\0${JSON.stringify({ source, weapon: weapon && weaponKey(weapon), timing, limit, psychic, sacrifice, outcomes })}`
 }
 
 type RuledMember = { sheet: Datasheet; rules?: readonly ActiveCombatRule[] }
@@ -1518,7 +1581,7 @@ export function withModelAttacks<Member extends CarriedMember>(member: Member): 
     if (!total) return []
     if (counts.every(({ carrier, reached }) => reached === carrier.models)) return [free]
     if (free.mortalWounds && !free.weapon)
-      return [{ ...free, mortalWounds: { ...free.mortalWounds, ...(free.mortalWounds.perModel ? { rolls: total, perModel: false } : {}) } }]
+      return [{ ...free, mortalWounds: { ...free.mortalWounds, ...(free.mortalWounds.perModel ? { bearers: total } : {}) } }]
     const onlyReached = (name: string) => {
       const same = weapons.filter((profile) => weaponKey(profile.name) === weaponKey(name))
       const bearers = counts.filter(({ carrier }) => same.some((profile) => carriedCount(carrier, profile) > 0))
@@ -1586,10 +1649,12 @@ export function combatRuleWeapons(
         if (!applies(effect)) continue
         // Printed or given by another of the rules.
         const holds = (ability: string) => {
+          const wanted = combatKeywordKind(ability)
+          // A weapon with [ANTI-INFANTRY 4+] is an [ANTI] weapon whatever it attacks.
+          const anyTarget = wanted === 'anti' && !combatKeyword(ability)
           const matches = (keyword: string) => {
             const held = combatKeyword(keyword)
-            const wanted = combatKeyword(ability)
-            return Boolean(held && wanted && held.kind === wanted.kind && combatKeywordApplies(held, targetKeywords))
+            return Boolean(held && held.kind === wanted && (anyTarget || combatKeywordApplies(held, targetKeywords)))
           }
           const original = source.profiles.find((candidate) => candidate.id === profile.id)
           const keywords = splitWeaponKeywords(
@@ -1612,6 +1677,7 @@ export function combatRuleWeapons(
         }
         if (effect.requiresWeaponKeyword && !holds(effect.requiresWeaponKeyword)) continue
         if (effect.lacksWeaponKeyword && holds(effect.lacksWeaponKeyword)) continue
+        if (weaponDefenceOf(effect)) next.meets = [...new Set([...(next.meets ?? []), weaponDefenceKey(effect)])]
         if (effect.damageReroll && next.damageReroll !== 'any') next.damageReroll = effect.damageReroll
         for (const field of ['criticalHit', 'criticalWound'] as const) {
           const threshold = effect[field]

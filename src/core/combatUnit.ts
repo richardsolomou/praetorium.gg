@@ -139,9 +139,11 @@ export function combatUnitTarget(
     : { target: null, labels: [], members: [], error: 'This attached unit exceeds the supported model or defence-group limit.' }
 }
 
-/** Whether both phases meet the same defences in a readout, which shows no change of an attack's Damage to 0. */
+/** Whether both phases meet the same defences in a readout, which shows no change of an attack's Damage to 0 or defence against some weapons. */
 export function sameDefences(ranged: CombatInput['target'], melee: CombatInput['target']) {
-  const [left, right] = [ranged, melee].map(({ groups }) => JSON.stringify(groups.map(({ zeroDamage: _zeroDamage, ...group }) => group)))
+  const [left, right] = [ranged, melee].map(({ groups }) =>
+    JSON.stringify(groups.map(({ zeroDamage: _zeroDamage, weaponDefences: _weaponDefences, ...group }) => group)),
+  )
   return left === right
 }
 

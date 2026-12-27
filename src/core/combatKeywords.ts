@@ -84,8 +84,9 @@ function parseCombatKeyword(text: string): CombatKeyword | null {
 /** Equal however each is printed: BLAST is Blast 1, but no Sustained Hits 2 a 1. */
 export const combatKeywordKey = (text: string) => JSON.stringify(combatKeyword(text) ?? normalizeCombatKeyword(text))
 
-/** With or without its amount, as "Rapid Fire weapons" names it. */
-export const combatKeywordKind = (text: string) => (combatKeyword(text) ?? combatKeyword(`${text} 1`))?.kind
+/** With or without its amount or target, as "Rapid Fire weapons" and "[ANTI] weapons" name theirs. */
+export const combatKeywordKind = (text: string): KeywordKind | undefined =>
+  combatKeyword(text)?.kind ?? numberedKinds.find((kind) => kind === normalizeCombatKeyword(text))
 
 /** A rule scoped to one of these never touches melee. */
 export const rangedKeywordKinds: ReadonlySet<KeywordKind | undefined> = new Set<KeywordKind>([

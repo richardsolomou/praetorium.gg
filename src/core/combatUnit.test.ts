@@ -129,6 +129,27 @@ it('rolls each per-model mortal wound effect the whole attached unit shares as o
   ])
 })
 
+describe('a mortal wound effect rolled once for the unit', () => {
+  const siren = (source: string, extra: object = {}): NonNullable<CombatMember['rules']>[number] => ({
+    name: 'Siren',
+    source,
+    effects: [
+      {
+        role: 'attacker',
+        phases: ['ranged'],
+        mortalWounds: { timing: 'before', rolls: 3, outcomes: [{ min: 4, max: 6, damage: flat(1) }], ...extra },
+      },
+    ],
+  })
+  const rolls = (squadRule: ReturnType<typeof siren>, leaderRule: ReturnType<typeof siren>, squad = member('Squad', 5)) =>
+    attacksOf(attach({ ...squad, rules: [squadRule] }, { ...member('Leader'), rules: [leaderRule] })).ranged.base?.mortalWounds.map(
+      (ability) => ability.rolls,
+    )
+  it('rolls once for a leader and the squad it shares the effect with', () => expect(rolls(siren('Leader'), siren('Leader'))).toEqual([3]))
+  it('rolls for each of two members with a rule of their own by that name', () =>
+    expect(rolls(siren('Squad'), siren('Leader'))).toEqual([3, 3]))
+})
+
 const sacrifice = (unit: CombatMember) => {
   unit.rules = [
     {
@@ -564,7 +585,7 @@ describe('a defence against attacks by some models alone', () => {
   }
   it('holds against an attacker with one of those keywords', () => expect(invulnerable(['Daemon'])).toBe(4))
   it('does not hold against any other attacker', () => expect(invulnerable([])).toBeNull())
-  it('takes no defence that holds against some weapons alone, as the attack may make none of them', () => {
+  it('keeps a defence that holds against some weapons alone apart from those that hold against all', () => {
     const defender: CombatMember = {
       ...member('Inquisitor'),
       rules: [
@@ -580,6 +601,35 @@ describe('a defence against attacks by some models alone', () => {
     const matchup = combatMatchup(member('Attacker', 5), defender, noChoices)
     expect(matchup.defencesIn('ranged', {})?.groups[0]?.invulnerable).toBe(6)
   })
+})
+
+describe('one less Damage from attacks that are not Psychic', () => {
+  const damage = (keywords: string, rule: 'defender' | 'joined' | 'none') => {
+    const attacker = member('Attacker')
+    attacker.sheet.profiles[1]!.values = profileValues({ A: '1', BS: '3+', S: '4', AP: '0', D: '2', Keywords: keywords })
+    const formed = (unit: CombatMember): CombatMember => ({
+      ...unit,
+      rules: [
+        {
+          name: 'Impossible Form',
+          source: unit.sheet.name,
+          effects: [{ role: 'defender', phases: ['ranged', 'melee'], lacksWeaponKeyword: 'Psychic', damageReduction: 1, bearerOnly: true }],
+        },
+      ],
+    })
+    const defender = member('Defender')
+    const joined = member('Leader')
+    const target = rule === 'joined' ? attach(defender, formed(joined)) : rule === 'defender' ? formed(defender) : defender
+    const matchup = combatMatchup(attacker, target, noChoices)
+    const { target: faced, options } = matchup.phaseSetup('ranged', {})!
+    const base = matchup.attacks!.ranged.base!
+    // Only the member with the defence is left to attack.
+    const groups = rule === 'joined' ? faced.groups.slice(1).map((group) => ({ ...group, bodyguard: true })) : faced.groups
+    return calculateCombat({ target: { ...faced, groups }, weapons: base.weapons, options, mortalWounds: [] }).meanDamage
+  }
+  it('halves a two-damage weapon', () => expect(damage('', 'defender')).toBeCloseTo(damage('', 'none') / 2))
+  it('leaves a Psychic weapon alone', () => expect(damage('Psychic', 'defender')).toBeCloseTo(damage('Psychic', 'none')))
+  it('holds for a joined model whose own it is', () => expect(damage('', 'joined')).toBeCloseTo(damage('', 'none') / 2))
 })
 
 describe('an effect for some models in a unit', () => {

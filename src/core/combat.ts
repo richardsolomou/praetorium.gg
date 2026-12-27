@@ -43,6 +43,17 @@ const mortalWoundsSchema = z
     'Mortal-wound outcomes must not overlap.',
   )
 
+const weaponDefenceSchema = z.object({
+  /** Holds against the weapons whose `meets` names it. */
+  key: z.string().max(2_000),
+  invulnerable: rollTarget.optional(),
+  feelNoPain: rollTarget.optional(),
+  psychicFeelNoPain: rollTarget.optional(),
+  mortalFeelNoPain: rollTarget.optional(),
+  damageReduction: z.int().min(1).max(100).optional(),
+  damageDivisor: z.int().min(1).max(16).optional(),
+})
+
 const targetGroupSchema = z.object({
   models: z.int().min(1).max(MAX_COMBAT_MODELS),
   toughness: z.int().min(1).max(100),
@@ -80,6 +91,8 @@ const targetGroupSchema = z.object({
     )
     .max(20)
     .optional(),
+  /** Defences against some weapons alone, as one less Damage from attacks that aren't Psychic (`facedBy`). */
+  weaponDefences: z.array(weaponDefenceSchema).max(20).optional(),
 })
 
 export const combatSchema = z.object({
@@ -149,6 +162,8 @@ export const combatSchema = z.object({
         lance: z.boolean(),
         /** In inches, which `options.distance` measures against. */
         range: z.int().min(1).max(999).optional(),
+        /** The target's `weaponDefences` that hold against it. */
+        meets: z.array(z.string().max(2_000)).max(20).optional(),
       }),
     )
     .min(0)
@@ -193,6 +208,7 @@ export const combatSchema = z.object({
 export type CombatInput = z.infer<typeof combatSchema>
 export type CombatTargetGroup = CombatInput['target']['groups'][number]
 export type CombatWeapon = CombatInput['weapons'][number]
+export type CombatWeaponDefence = z.infer<typeof weaponDefenceSchema>
 export type CombatOptions = CombatInput['options']
 export type DiceExpression = z.infer<typeof diceSchema>
 export type CombatResult = {
@@ -279,6 +295,39 @@ export const saveSucceeds = (value: number, critical: boolean, group: CombatTarg
   value !== 1 &&
   (value + weapon.ap + (critical ? (weapon.criticalAp ?? 0) : 0) >= group.save ||
     (group.invulnerable !== null && value >= group.invulnerable))
+
+const lowest = (...rolls: (number | null | undefined)[]) => {
+  const best = Math.min(...rolls.map((roll) => roll ?? 7))
+  return best === 7 ? null : best
+}
+
+/** The target as one weapon meets it, with the `weaponDefences` that hold against it counted in each group's own. */
+export function facedBy(target: CombatInput['target'], weapon: Pick<CombatWeapon, 'meets'>): CombatInput['target'] {
+  const { meets } = weapon
+  const holding = (group: CombatTargetGroup) => group.weaponDefences?.filter(({ key }) => meets?.includes(key)) ?? []
+  if (!meets || !target.groups.some((group) => holding(group).length)) return target
+  return {
+    ...target,
+    groups: target.groups.map((group) => {
+      const held = holding(group)
+      if (!held.length) return group
+      const best = (field: 'feelNoPain' | 'psychicFeelNoPain' | 'mortalFeelNoPain') =>
+        lowest(group[field] === undefined ? target[field] : group[field], ...held.map((defence) => defence[field]))
+      return {
+        ...group,
+        invulnerable: lowest(group.invulnerable, ...held.map((defence) => defence.invulnerable)),
+        feelNoPain: best('feelNoPain'),
+        psychicFeelNoPain: best('psychicFeelNoPain'),
+        mortalFeelNoPain: best('mortalFeelNoPain'),
+        damageReduction: held.reduce(
+          (total, defence) => total + (defence.damageReduction ?? 0),
+          group.damageReduction ?? target.damageReduction ?? 0,
+        ),
+        damageDivisor: Math.max(group.damageDivisor ?? target.damageDivisor ?? 1, ...held.map((defence) => defence.damageDivisor ?? 1)),
+      }
+    }),
+  }
+}
 
 function hitRolls(weapon: CombatWeapon, options: CombatOptions) {
   const ranged = options.phase === 'ranged'
@@ -427,8 +476,9 @@ export function saveAdjustmentMatters(current: CombatInput, previous: CombatInpu
   return current.weapons.some((weapon, index) => {
     const before = previous.weapons[index]
     if (!before) return false
-    return current.target.groups.some((group, groupIndex) => {
-      const old = previous.target.groups[groupIndex]
+    const faced = facedBy(previous.target, before)
+    return facedBy(current.target, weapon).groups.some((group, groupIndex) => {
+      const old = faced.groups[groupIndex]
       return (
         old &&
         [false, true].some((critical) =>
@@ -1410,7 +1460,7 @@ function workOf(input: CombatInput, layout: Allocation) {
     0,
   )
   return input.weapons.reduce((total, weapon) => {
-    const plan = weaponPlan(weapon, input, layout.toughness[0] ?? 0)
+    const plan = weaponPlan(weapon, { ...input, target: facedBy(input.target, weapon) }, layout.toughness[0] ?? 0)
     const size = plan.events ** plan.dimensions.length
     const states = (layout.total + 1) * (maximum(weapon.damage) + maximum(weapon.melta) + 1)
     const saveCells = size / (plan.devastating ? plan.events : 1)
@@ -1571,6 +1621,7 @@ function resolveCombat(
         continue
       }
     }
+    const faced = { ...input, target: facedBy(target, weapon) }
     const next = new Map<number, State>()
     const into = (end: number) => {
       const existing = next.get(end)
@@ -1586,17 +1637,17 @@ function resolveCombat(
       parts.set(start, byToughness(from))
     }
     for (const toughness of new Set([...parts.values()].flatMap((part) => [...part.keys()]))) {
-      const plan = weaponPlan(weapon, input, toughness, models)
-      const attack = attackOutcomes(weapon, input, plan, space)
+      const plan = weaponPlan(weapon, faced, toughness, models)
+      const attack = attackOutcomes(weapon, faced, plan, space)
       for (const [start, part] of parts) {
         const before = part.get(toughness)
         if (!before) continue
         const onFailed = steps && ((mean: number) => (steps.unsaved += mean))
         for (const [end, pool] of attackPools(weapon, plan, models, space, attack, start))
-          addInto(into(end), resolvePool(before, weapon, input, layout, plan, pool, layers, onFailed))
+          addInto(into(end), resolvePool(before, weapon, faced, layout, plan, pool, layers, onFailed))
         if (!steps) continue
         const standing = before.reduce((total, weight) => total + weight, 0)
-        const means = poolSteps(weapon, input, plan, models, space, start)
+        const means = poolSteps(weapon, faced, plan, models, space, start)
         steps.attacks += standing * means.attacks
         steps.hits += standing * means.hits
         steps.wounds += standing * means.wounds

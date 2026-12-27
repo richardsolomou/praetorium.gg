@@ -624,6 +624,21 @@ describe('exact calculation', () => {
       ),
     ],
     [
+      'defences one of two weapons meets, on one of two groups',
+      scenario(
+        {
+          groups: [
+            squad({ models: 2, wounds: 3, weaponDefences: [{ key: 'ward', damageReduction: 1, invulnerable: 4, feelNoPain: 5 }] }),
+            squad({ models: 2, wounds: 3 }),
+          ],
+        },
+        [
+          weapon({ count: 2, attacks: flat(2), ap: -2, damage: D3, devastating: true, meets: ['ward'] }),
+          weapon({ count: 2, attacks: flat(2), ap: -2, damage: D3 }),
+        ],
+      ),
+    ],
+    [
       'separate mortal wounds before and after the attacks',
       scenario({ groups: [squad({ models: 4, wounds: 3 })], feelNoPain: 6 }, [weapon({ count: 2, attacks: flat(3), damage: D3 })], {}, [
         {
