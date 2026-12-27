@@ -1,5 +1,13 @@
 # praetorium
 
+## 0.385.4 (2026-12-27)
+
+### Patch Changes
+
+- cf420a5: [battles] Filtering battles by Space Marines, Blood Angels, Dark Angels, Salamanders or Adeptus Custodes now finds their games.
+- cf420a5: [reference] Data updates pages now have readable addresses for every army, such as `/data-updates/dark-angels`.
+- cf420a5: [rosters] Links to filtered lists now name the faction and Detachments, such as `faction=blood-angels`, instead of showing IDs.
+
 ## 0.385.3 (2026-12-27)
 
 ### Patch Changes
