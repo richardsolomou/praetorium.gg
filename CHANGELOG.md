@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.384.5 (2026-12-27)
+
+### Patch Changes
+
+- 7b75c49: [battles] Pre-battle moves asks who goes first, then lists that side's moves on top.
+
 ## 0.384.4 (2026-12-27)
 
 ### Patch Changes
