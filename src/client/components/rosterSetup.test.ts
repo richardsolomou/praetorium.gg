@@ -1,8 +1,20 @@
 import { expect, it } from 'vitest'
+import { battleColours } from '../../core/playerColours'
 import { detachmentConflict, detachmentRefusal, dispositionsFor, dispositionTone } from './rosterSetup'
 
 it('colors a display name like its disposition id', () => {
   expect(dispositionTone('Take and Hold')).toBe(dispositionTone('take-and-hold'))
+})
+
+it('keeps every disposition out of the colours a battle repaints for its players', () => {
+  const repainted = Object.keys(
+    battleColours([
+      { id: 'one', side: 0 },
+      { id: 'two', side: 1 },
+    ])!.variables,
+  ).map((variable) => variable.replace(/^--(color-)?/, ''))
+  for (const id of ['take-and-hold', 'purge-the-foe', 'disruption', 'reconnaissance', 'priority-assets'])
+    for (const chosen of [false, true]) for (const colour of repainted) expect(dispositionTone(id, chosen)).not.toContain(colour)
 })
 
 it('offers the dispositions of every selected detachment once', () => {
