@@ -101,7 +101,7 @@ function PunishmentChoice(props: MissionChoiceProps) {
             <ChoiceButton
               key={unit.value}
               aria-pressed={selected.includes(unit.value)}
-              className="min-h-10 justify-start py-2"
+              className="min-h-10 justify-start py-2 text-left"
               disabled={pending || (!selected.includes(unit.value) && selected.length >= most)}
               onClick={() => setSelected((current) => withMember(current, unit.value))}
             >
