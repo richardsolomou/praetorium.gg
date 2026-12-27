@@ -73,6 +73,17 @@ it('refuses the second attacker against defences that follow the defender’s wo
   expect(refusals[1]).toEqual([expect.stringContaining('changes how it defends as it loses wounds')])
 })
 
+it('refuses the second attacker in a phase against a defender that changes one attack’s Damage to 0, and not one in the next', () => {
+  const effects = [
+    { role: 'defender' as const, phases: ['ranged' as const, 'melee' as const], zeroDamage: { when: 'failed-save' as const, attacks: 1 } },
+  ]
+  const defender = side({ ...unit('1'), rules: [{ name: 'Ward', effects }] })
+  const attacker = side(unit('1'))
+  const { refusals } = focusFireSequence(defender, [shoots(attacker), shoots(attacker)])
+  expect(refusals).toEqual([[], [expect.stringContaining('cannot follow how many are left')]])
+  expect(focusFireSequence(defender, [shoots(attacker), fights(attacker)]).refusals).toEqual([[], []])
+})
+
 it('refuses one Stratagem used by two attackers in a phase', () => {
   const using = shoots(side(unit('1'), [stratagem('attacker')]))
   expect(focusFireOrderProblems([using, using])).toEqual([expect.stringContaining('Hold Fast is used once per shooting phase')])

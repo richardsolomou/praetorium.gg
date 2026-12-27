@@ -25,6 +25,18 @@ const ROLLED = new Set(['attacks', 'damage'])
  */
 function unappliable({ characteristic, unitStat, rolls, ...effect }: VsDataEffect) {
   return (
+    // The simulator changes the Damage of an attack to 0 whatever weapon made it.
+    Boolean(
+      effect.zeroDamage &&
+      (effect.role === 'attacker' ||
+        effect.weapon ||
+        effect.excludedWeapons ||
+        effect.weaponHas ||
+        effect.weaponLacks ||
+        effect.targetKeywords ||
+        effect.excludedTargetKeywords ||
+        effect.condition),
+    ) ||
     Boolean(rolls?.saveReroll && (effect.modelKeywords || effect.excludedModelKeywords || effect.bearerOnly)) ||
     // The simulator counts only the attacking unit's models, for a whole-number change.
     Boolean(

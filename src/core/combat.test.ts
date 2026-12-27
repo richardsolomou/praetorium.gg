@@ -16,6 +16,7 @@ import {
 import { D3, D6, flat, weaponFixture } from './combat.fixtures'
 import { attackSequence, sampleCombat } from './combatReference.fixtures'
 
+type ZeroDamage = NonNullable<CombatTargetGroup['zeroDamage']>[number]
 type Change = {
   weapon?: Partial<CombatWeapon>
   group?: Partial<CombatTargetGroup>
@@ -712,6 +713,10 @@ function enumerated(scenario: CombatInput) {
   return damage
 }
 
+const zeroing = (when: ZeroDamage['when'], change: Partial<ZeroDamage> = {}): Pick<CombatTargetGroup, 'zeroDamage'> => ({
+  zeroDamage: [{ use: 'Ward', when, attacks: 1, ...change }],
+})
+
 describe('exact calculation against every roll sequence', () => {
   const torrent = (overrides: Partial<CombatWeapon> = {}) => gun({ torrent: true, strength: 8, damage: flat(1), ...overrides })
   it.each<[string, Change]>([
@@ -840,6 +845,58 @@ describe('exact calculation against every roll sequence', () => {
         options: { singleRerolls: ['hit', 'damage'] },
       },
     ],
+    ...(['allocated', 'saving-throw', 'failed-save'] as const).flatMap((when) =>
+      [1, 2].map((attacks): [string, Change] => [
+        `the first ${attacks} of three attacks changed to Damage 0, ${when}`,
+        {
+          target: { groups: [oneModel({ models: 2, wounds: 3, save: 4, ...zeroing(when, { attacks }) })] },
+          weapons: [torrent({ attacks: flat(3), damage: flat(2) })],
+        },
+      ]),
+    ),
+    ...(['allocated', 'failed-save'] as const).flatMap((when): [string, Change][] => [
+      [
+        `Damage 0 with Devastating Wounds and D6 damage, ${when}`,
+        {
+          target: { groups: [oneModel({ wounds: 6, save: 4, ...zeroing(when) })] },
+          weapons: [torrent({ attacks: flat(2), strength: 4, devastating: true, criticalWound: 5, damage: D6 })],
+        },
+      ],
+      [
+        `Damage 0 spent across two weapons beside a damage re-roll and re-rolled saves, ${when}`,
+        {
+          target: { groups: [oneModel({ models: 2, wounds: 2, save: 4, ...zeroing(when) })], saveReroll: 'ones' },
+          options: { singleRerolls: ['damage'] },
+          weapons: [torrent({ damage: D3 }), torrent({ damage: D3 })],
+        },
+      ],
+      [
+        `Damage 0 against damage reduction and a group whose save differs, ${when}`,
+        {
+          target: {
+            groups: [oneModel({ save: 4, ...zeroing(when) }), oneModel({ save: 3, wounds: 2, ...zeroing(when) })],
+            damageReduction: 1,
+          },
+          weapons: [torrent({ attacks: flat(3), criticalWound: 5, criticalAp: -1 })],
+        },
+      ],
+    ]),
+    [
+      'Damage 0 for the last model alone beside one the whole target shares',
+      {
+        target: {
+          groups: [
+            oneModel({ save: 4, ...zeroing('failed-save') }),
+            oneModel({
+              save: 4,
+              wounds: 3,
+              zeroDamage: [...zeroing('failed-save').zeroDamage!, { use: 'Own', when: 'failed-save', attacks: 1 }],
+            }),
+          ],
+        },
+        weapons: [torrent({ attacks: flat(3), damage: flat(2) })],
+      },
+    ],
   ])(
     'matches %s',
     (_, change) => {
@@ -853,6 +910,76 @@ describe('exact calculation against every roll sequence', () => {
     // Fewer rolls would drop what they check: a damage re-roll shared across weapons shows only against a second model.
     20_000,
   )
+})
+
+describe('attacks changed to Damage 0', () => {
+  it('cover an attack that allows no save only as it is allocated', () => {
+    const scenario = (when: ZeroDamage['when']) =>
+      input({ group: zeroing(when), weapon: { torrent: true, strength: 8, devastating: true, criticalWound: 2, damage: flat(2) } })
+    expect(calculateCombat(scenario('failed-save')).meanDamage).toBeCloseTo((5 / 6) * 2)
+    expect(calculateCombat(scenario('allocated')).meanDamage).toBe(0)
+  })
+
+  it('leave out the uncapped means of a lone model, whose use the models imagined beside it may not share', () => {
+    const facing = (models: number) =>
+      calculateCombat(
+        input({ group: { models, wounds: 1, ...zeroing('failed-save') }, weapon: { torrent: true, strength: 8, attacks: flat(4) } }),
+      )
+    expect(facing(1).uncappedKills).toBeUndefined()
+    // A unit of several shares its one use however many models it has: four attacks wound 10/3 times, and at least once all but 1/6⁴ of the time.
+    expect(facing(2).uncappedKills).toBeCloseTo(10 / 3 - (1 - 1 / 6 ** 4))
+  })
+
+  it('leave mortal wounds alone', () => {
+    const outcomes = [{ min: 1, max: 6, damage: flat(2) }]
+    const scenario = input({ group: zeroing('allocated'), mortalWounds: [{ timing: 'before', rolls: 1, outcomes }] })
+    expect(calculateCombat(scenario).meanDamage).toBeCloseTo(2)
+  })
+
+  it('come back in the next phase', () => {
+    const phase = (kind: 'ranged' | 'melee') =>
+      input({ group: { models: 20, ...zeroing('failed-save') }, weapon: { attacks: flat(3) }, options: { phase: kind } })
+    const alone = calculateCombat(phase('ranged')).meanDamage
+    expect(calculateCombatSequence([phase('ranged'), phase('melee')]).meanDamage).toBeCloseTo(2 * alone)
+  })
+
+  it.each(['allocated', 'failed-save'] as const)(
+    'are counted over shooting and the fight together where they are the turn’s, %s',
+    (when) => {
+      const weapons = [gun({ torrent: true, attacks: flat(2), damage: flat(2) }), gun({ torrent: true, strength: 8, damage: D3 })]
+      const phase = (kind: 'ranged' | 'melee', weapon: CombatWeapon) =>
+        input({
+          group: { models: 2, wounds: 3, save: 4, ...zeroing(when, { per: 'turn', attacks: 2 }) },
+          weapons: [weapon],
+          options: { phase: kind },
+        })
+      // Both phases then spend one allowance, as the same attacks in one phase do.
+      const expected = enumerated({ ...phase('ranged', weapons[0]!), weapons })
+      const combined = calculateCombatSequence([phase('ranged', weapons[0]!), phase('melee', weapons[1]!)]).damage
+      expect(Math.max(...combined.map((weight, lost) => Math.abs(weight - (expected.get(lost) ?? 0))))).toBeLessThan(1e-10)
+    },
+  )
+
+  it('keep each weapon’s steps adding up to the damage done', () => {
+    const weapon = { attacks: flat(3), devastating: true, damage: D3 }
+    const scenario = input({
+      group: { save: 4, zeroDamage: [...zeroing('allocated').zeroDamage!, { use: 'Second', when: 'failed-save', attacks: 1 }] },
+      weapons: [gun(weapon), gun({ ...weapon, strength: 8 })],
+    })
+    const { breakdown, meanDamage } = calculateCombat(scenario, undefined, { breakdown: true })
+    expect(breakdown!.weapons.reduce((total, { damage }) => total + damage, 0)).toBeCloseTo(meanDamage, 12)
+  })
+
+  it.each([
+    ['as they are allocated to only some of the models', [oneModel(), oneModel(zeroing('allocated'))], 'only some of the unit'],
+    [
+      'by a use each of several models has',
+      [oneModel({ models: 2, ...zeroing('failed-save', { perModel: true }) })],
+      'each of several models',
+    ],
+  ])('are refused %s', (_, groups, message) => {
+    expect(() => calculateCombat(input({ target: { groups } }))).toThrow(message)
+  })
 })
 
 /** Two 3+ to-hit, 4+ to-wound attacks of Damage 1 against unsaved one-wound models. */
