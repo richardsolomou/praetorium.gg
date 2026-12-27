@@ -36,6 +36,10 @@ It ran out of time. You have the best loadout found so far.
 
 Praetorium can't calculate it yet, so it's left out rather than guessed.
 
+### A rule turns an attack's damage to 0
+
+The simulator uses it on the first attack it can: the first failed save, or the first attack to wound if the rule comes before the save. In a game you can hold it for a bigger hit.
+
 ### A buff does nothing
 
 Hover or tap it to see why. Rules about distance need a **Range** first.
