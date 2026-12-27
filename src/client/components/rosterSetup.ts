@@ -10,12 +10,12 @@ const dispositionTones: Record<string, { quiet: string; strong: string }> = {
     strong: 'border-achieved bg-achieved/25 text-bone',
   },
   'purge-the-foe': {
-    quiet: 'border-side-a/60 bg-side-a/10 text-side-a',
-    strong: 'border-side-a bg-side-a/25 text-bone',
+    quiet: 'border-purge/60 bg-purge/10 text-purge',
+    strong: 'border-purge bg-purge/25 text-bone',
   },
   disruption: {
-    quiet: 'border-side-b/60 bg-side-b/10 text-side-b',
-    strong: 'border-side-b bg-side-b/25 text-bone',
+    quiet: 'border-disruption/60 bg-disruption/10 text-disruption',
+    strong: 'border-disruption bg-disruption/25 text-bone',
   },
   reconnaissance: {
     quiet: 'border-admin/60 bg-admin/10 text-admin',

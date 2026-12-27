@@ -65,6 +65,9 @@
   --color-side-b: #5fc8ea;
   --color-side-b-fill: #5fc8ea;
   --color-side-b-ink: #0f1113;
+  /* Purge the Foe and Disruption: the stock side values under their own names, since a battle repaints the side colours for its players. */
+  --color-purge: #f57a7a;
+  --color-disruption: #5fc8ea;
   --color-achieved: #4fbf6a;
   --color-discarded: #e3ab52;
   --color-rust: #d0625a;

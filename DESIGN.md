@@ -8,6 +8,8 @@ colors:
   side-a-ink: '#0f1113'
   side-b-blue: '#5fc8ea'
   side-b-ink: '#0f1113'
+  purge-red: '#f57a7a'
+  disruption-blue: '#5fc8ea'
   signal-amber: '#e3ab52'
   map-green: '#4fbf6a'
   rust: '#d0625a'
@@ -142,7 +144,7 @@ components:
 
 - Code names: Field Green is `parchment` (`primary` and `ring` in generated components), Side A Red also `destructive`, Map Green `achieved`, Signal Amber `discarded`, Chart Blue `info`, Admin Violet `admin`, Supporter Gold `supporter`, Custom Gold `custom`, Saved Gold `saved`; Void is the page, Panel `panel`, Runner `runner`.
 - One job per colour, always paired with a label or form: Field Green action, selection, focus and current; Side A/B red and blue the two sides (red also danger, destructive actions and input errors), which a battle and its battle-list card repaint in each side's first player's colour, with every name in its own player's colour (`PlayerTint`) and a side's score and top rule in a blend through all its players' colours, the same colour every player's name wears outside battles through `nameColour` (`src/core/playerColours.ts`: a fixed palette whose neighbours differ in lightness or chroma as well as hue, kept clear of amber, gold and Bone; each colour has a text form readable on Panel and a fill, deep under Bone ink where the text form is too light to carry it, through `side-a-fill` and `side-a-ink`; the player's choice or one from their id, with any player moved off a colour whose family someone seated earlier already holds, or that protanopia, deuteranopia or tritanopia would make look the same as one); Map Green achieved, best and success, deeper and more saturated than Field Green so a result never reads as a control; Amber warnings and discarded, never a step still to do (Bone says what comes next); Rust losses, which red-green colour blindness pulls close to Map Green, so a won, drawn or lost mark also carries its letter, word or form; Chart Blue links, secondary information and what a bonus changes; violet and Supporter Gold role marks; Custom Gold what a player customised for narrative play (a changed figure or save, a changed stepper, the Custom tag) and, while customise mode is on, the mode itself (the pane's top edge, its Done, a written ability's edge and the dotted line under each figure to tap), Supporter Gold's value under its own name and never beside a role mark, with a figure a bonus also changes staying Chart Blue; Saved Gold, the same value again, only the filled bookmark of a list the player saved; `measure-*` the terrain board's distances, one per thing measured from, in hues the board itself never uses.
-- Force dispositions each wear one colour wherever they appear, chosen or tagged (`dispositionTone` in `src/client/components/rosterSetup.ts`): Take and Hold Map Green, Purge the Foe Side A Red, Disruption Side B Blue, Reconnaissance violet, Priority Assets amber.
+- Force dispositions each wear one colour wherever they appear, chosen or tagged (`dispositionTone` in `src/client/components/rosterSetup.ts`): Take and Hold Map Green, Purge the Foe red (`purge`), Disruption blue (`disruption`), Reconnaissance violet, Priority Assets amber. `purge` and `disruption` hold the stock side values under their own names, so a battle that repaints its sides leaves them alone.
 - Unit keywords are Field Green text on a faint green chip (`Keyword.tsx`).
 - What's new tints each app area with its own muted hue (`area-*`), on the area's icon and name only, used nowhere else.
 - Achievement medals carry their own bronze, silver, gold and platinum metals (`AchievementBadge.tsx`), used elsewhere only for the unit picker's top finishes trophy, bronze, silver or gold by how many of a faction's top finishes take the unit; a medal not yet earned is the same medal in grey.
@@ -234,7 +236,7 @@ components:
 ### Don't
 
 - **Don't** add a light theme.
-- **Don't** use Field Green beyond action, selection, focus, current, keywords and success, or side colours beyond the sides and their dispositions.
+- **Don't** use Field Green beyond action, selection, focus, current, keywords and success, or side colours beyond the sides.
 - **Don't** set headings or labels in tracked capitals, or put an eyebrow label above a heading; a label names a field or group in muted sentence case, or is itself the heading.
 - **Don't** wrap each list item in its own card, or nest a part inside a part.
 - **Don't** draw bevels, corner brackets, dashed or doubled rules, or runner rails with gates.
