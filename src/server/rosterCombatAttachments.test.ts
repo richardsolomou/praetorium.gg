@@ -96,8 +96,16 @@ describe('the units a VS pick fields with', () => {
   it('reports an attached member that cannot be projected instead of omitting it silently', () =>
     expect(fielded([squad, { entryId: 'missing', attachedTo: 0 }])?.attachmentErrors).toContainEqual({
       entryId: 'missing',
-      entryName: 'missing',
-      message: 'attached unit could not be loaded',
+      entryName: 'Attached unit',
+      message: 'could not be loaded',
+      unloaded: true,
+    }))
+
+  it('names an attached member that cannot be projected when its datasheet is known', () =>
+    expect(fielded([squad, { entryId: captainEntry, attachedTo: 0 }])?.attachmentErrors).toContainEqual({
+      entryId: captainEntry,
+      entryName: 'Captain in Gravis Armour',
+      message: 'could not be loaded',
       unloaded: true,
     }))
 

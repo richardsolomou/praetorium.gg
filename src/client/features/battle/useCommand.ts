@@ -320,9 +320,11 @@ async function sendQueued({
         for (const candidate of queued.current) drop(candidate)
         const signedOut = isSignedOut(error)
         const network = !signedOut && isFetchNetworkFailure(error)
+        const unusable = isRosterNotUsable(error)
         posthog.capture('battle_command_failed', {
           command: item.command.kind,
-          reason: signedOut ? 'signed_out' : network ? 'network' : 'error',
+          reason: signedOut ? 'signed_out' : network ? 'network' : unusable ? 'refused' : 'error',
+          ...(unusable ? { code: 'roster-not-usable' } : {}),
           dropped_count: queued.current.length,
           background: Boolean(item.background),
         })
@@ -339,8 +341,7 @@ async function sendQueued({
         } else if (network) {
           setProblem('Check your connection and try again.')
         } else {
-          if (!isRosterNotUsable(error) && !(error instanceof OfflineRefusal))
-            posthog.captureException(error, { operation: 'battle_command' })
+          if (!unusable && !(error instanceof OfflineRefusal)) posthog.captureException(error, { operation: 'battle_command' })
           setProblem(errorMessage(error))
         }
       }

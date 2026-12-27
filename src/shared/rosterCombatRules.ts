@@ -583,10 +583,11 @@ export function foughtCombatant(
       const pick = data.picks[pickIndex]!
       const unit = placedUnits(context.unitSelections).find((candidate) => candidate.pickIndex === pickIndex)
       const unavailable = () => {
+        const known = vsOnlyUnitOf(loaded, data.catalogueId, pick.entryId)
         projectionErrors.push({
           entryId: pick.entryId,
-          entryName: pick.entryId,
-          message: 'attached unit could not be loaded',
+          entryName: known ? vsUnitName(known) : 'Attached unit',
+          message: 'could not be loaded',
           unloaded: true,
         })
         return []

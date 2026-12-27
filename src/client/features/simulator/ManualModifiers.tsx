@@ -489,6 +489,8 @@ export function StepModifier<T>({
         format={(at) => options[at]![1]}
         onAdd={index < options.length - 1 ? () => set(index + 1) : undefined}
         onRemove={index > 0 ? () => set(index - 1) : undefined}
+        blocked={options.length > 1 ? 'Max' : null}
+        reasonBeside
         choices={options.map((_, at) => at)}
         onChoose={set}
         wide={wide}

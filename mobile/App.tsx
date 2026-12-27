@@ -7,6 +7,7 @@ import { readLocalState, storeLocalState } from './src/localStateStorage'
 import { appSnapshotScript, storeAppSnapshot } from './src/appSnapshotStorage'
 import { APP_URL } from './src/navigation'
 import { StatusBar } from 'expo-status-bar'
+import * as Device from 'expo-device'
 import * as KeepAwake from 'expo-keep-awake'
 import * as Notifications from 'expo-notifications'
 import * as Print from 'expo-print'
@@ -492,7 +493,8 @@ function AppShell() {
         break
       case 'push': {
         const answer = await pushAnswer(action.prompt).catch((error: unknown) => {
-          captureNativeException('native_push', error)
+          // Firebase gives an emulator few registrations, so one failing there says nothing of a player's phone.
+          if (Device.isDevice) captureNativeException('native_push', error)
           return { status: 'unavailable' } as const
         })
         tellPage(NATIVE_EVENTS.push, { id: action.id, ...answer })
