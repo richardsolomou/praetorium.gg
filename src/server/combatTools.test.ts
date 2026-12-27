@@ -173,6 +173,7 @@ import { AgentTools } from './agentTools'
 import { combatToolPool } from './combatCalculationPool'
 import { registerCombatTools, simulateCombat } from './combatTools'
 import { registerCompareUnitsTools } from './compareUnitsTools'
+import { registerRosterTools } from './rosterTools'
 
 beforeEach(() => {
   reference.corpus = corpus
@@ -295,5 +296,29 @@ describe('the worker the combat tools calculate on', () => {
     vi.spyOn(combatToolPool, 'run').mockRejectedValue(new Error('The calculation service is busy.'))
     const answer = await tools.execute(tool, input)
     expect(answer).toMatchObject({ isError: true, content: [{ text: expect.stringContaining('The simulator is busy just now.') }] })
+  })
+})
+
+// A tournament list at 2,000 points often holds 15 to 20 units, and one at 3,000 more, so an assistant asks for them all
+// at once: a list asked in parts prices a repeated datasheet as fewer copies than the list holds.
+describe('the unit options of a whole list', () => {
+  const tools = new AgentTools()
+  registerRosterTools(tools)
+  const options = (count: number) =>
+    tools.execute('get_unit_options', {
+      faction: 'Space Marines',
+      units: Array.from({ length: count }, () => ({ unit: 'Intercessor Squad' })),
+    })
+
+  it('reads the options of every unit of a large list in one call', async () => {
+    const answer = await options(40)
+    const units = (answer.structuredContent as { units: { entryId: string; choices: unknown[] }[] }).units
+    expect(units).toEqual(Array.from({ length: 40 }, () => expect.objectContaining({ entryId: intercessorSquad.entryId })))
+    expect(units.every((unit) => unit.choices.length > 0)).toBe(true)
+  })
+
+  it('still refuses more units than one call reads, naming how many it reads', async () => {
+    const refusal = await options(41).catch((response: Response) => response.text())
+    expect(refusal).toContain('expected array to have <=40 items')
   })
 })
