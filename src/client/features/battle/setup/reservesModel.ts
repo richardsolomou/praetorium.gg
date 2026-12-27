@@ -1,6 +1,5 @@
 import { attachedUnitList, attachedUnitName, attachedUnits, type AttachedUnit } from '../../../../core/attachedUnits'
-import { isFirstHalf, transportLabel } from '../../../../core/battle'
-import { nicknamedUnit } from '../../../../core/unitNotes'
+import { attachedUnitLabels, isFirstHalf } from '../../../../core/battle'
 import type { UnitSplit } from '../../../../core/unitSplit'
 import type { Army } from '../../../sides'
 import { shelvesOf } from '../../../unitGroups'
@@ -23,16 +22,10 @@ export function reserveSections(units: Army['units']) {
   ]
 }
 
-export function reserveUnitLabel(units: AttachedUnit<Army['units'][number]>[], unit: AttachedUnit<Army['units'][number]>): string {
-  const name =
-    transportLabel(
-      units.map((entry) => entry.host),
-      unit.host.key,
-    ) ?? unit.host.name
-  return attachedUnitName(
-    name,
-    unit.joined.map((entry) => nicknamedUnit(entry.name, entry.nickname)),
-  )
+/** Numbered by the whole army's own order, as the step's sections reorder their units. */
+export function reserveUnitLabel(army: Army['units'], unit: AttachedUnit<Army['units'][number]>): string {
+  const { name, joined } = attachedUnitLabels(army, unit)
+  return attachedUnitName(name, joined)
 }
 
 /** How a unit is split now, as a command to split it so would say it; null for a whole unit. */

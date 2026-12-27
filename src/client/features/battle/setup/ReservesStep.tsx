@@ -13,6 +13,7 @@ import {
   strategicReservePoints,
   strategicReserveSideTotals,
   transportAboard,
+  attachedUnitLabels,
   transportLabel,
   UNIT_FORMATIONS,
   unitFormationRefusal,
@@ -173,7 +174,7 @@ function StartingPlan({ army, units, moves }: { army: Army; units: AttachedUnit<
             : formationLabel(start.formation).toLocaleLowerCase()
         return (
           <SetupNote key={unitKey} className="ph-no-capture">
-            {reserveUnitLabel(units, unit)} starts on the battlefield: your plan puts it in {place}, but {refusal.message}.
+            {reserveUnitLabel(army.units, unit)} starts on the battlefield: your plan puts it in {place}, but {refusal.message}.
           </SetupNote>
         )
       })}
@@ -189,7 +190,7 @@ function DroppedEmbarks({ army, units }: { army: Army; units: AttachedUnit<Army[
   return units.flatMap((unit) =>
     unit.host.startingEmbarkRefused ? (
       <SetupNote key={unit.host.key}>
-        {reserveUnitLabel(units, unit)} starts on the battlefield: the list put it in{' '}
+        {reserveUnitLabel(army.units, unit)} starts on the battlefield: the list put it in{' '}
         {transportLabel(army.units, unit.host.startsEmbarkedIn ?? '') ?? 'a transport'}, but {unit.host.startingEmbarkRefused}.
       </SetupNote>
     ) : (
@@ -209,7 +210,8 @@ function UnitFormationRow({
   units: AttachedUnit<Army['units'][number]>[]
   moves: Moves
 }) {
-  const { host, joined } = unit
+  const { host } = unit
+  const { name, joined } = attachedUnitLabels(army.units, unit)
   const redeploy = moves.view.firstPlayerId !== null
   const row = `${army.playerId}:${host.key}`
   const reasonId = useId()
@@ -258,8 +260,8 @@ function UnitFormationRow({
     <div data-reserve-unit={host.name} className="phone-bleed border-b border-edge bleed-px-0 pb-2">
       <div className="flex flex-wrap items-baseline justify-between gap-x-2 px-0.5">
         <span className="min-w-0">
-          <span className="block text-sm font-semibold">{host.name}</span>
-          {joined.length ? <span className="block text-3xs text-dim">{joinedWith(joined.map((character) => character.name))}</span> : null}
+          <span className="block text-sm font-semibold wrap-anywhere">{name}</span>
+          {joined.length ? <span className="block text-3xs text-dim wrap-anywhere">{joinedWith(joined)}</span> : null}
           {host.splitFrom ? <span className="block text-3xs text-dim">{halfModels(host) ?? countLabel(host.models, 'model')}</span> : null}
         </span>
         {unit.prebattleRules.length ? (
@@ -282,7 +284,7 @@ function UnitFormationRow({
                 variant="outline"
                 size="xs"
                 aria-expanded={splitting}
-                aria-label={halved ? `Change models in ${host.name}` : `Split ${host.name}`}
+                aria-label={halved ? `Change models in ${name}` : `Split ${name}`}
                 onClick={() => setSplitting(!splitting)}
               >
                 {halved ? 'Change models' : 'Split unit'}
@@ -293,7 +295,7 @@ function UnitFormationRow({
                 variant="outline"
                 size="xs"
                 disabled={moves.busy}
-                aria-label={`Rejoin ${host.name}`}
+                aria-label={`Rejoin ${name}`}
                 onClick={() => {
                   closePanel()
                   moves.move(row, { kind: 'split-unit', unitKey: host.key, split: null, playerId: army.playerId })
@@ -311,7 +313,7 @@ function UnitFormationRow({
                   size="xs"
                   disabled={moves.busy || refusal !== null}
                   aria-describedby={refusal ? `${reasonId}-${reasons.indexOf(refusal)}` : undefined}
-                  aria-label={`${returning ? 'Redeploy' : 'Start'} ${host.name} ${returning ? 'into' : 'in'} ${formationLabel(formation)}`}
+                  aria-label={`${returning ? 'Redeploy' : 'Start'} ${name} ${returning ? 'into' : 'in'} ${formationLabel(formation)}`}
                   onClick={() => moves.move(row, command)}
                 >
                   {formation === 'battlefield'
@@ -383,7 +385,7 @@ function GrantPicks({ army, unit, row, moves }: { army: Army; unit: AttachedUnit
               aria-pressed={picked}
               disabled={moves.busy || reason !== null}
               aria-describedby={reason || offer.limited ? `${reasonId}-${index}` : undefined}
-              aria-label={`${picked ? 'Take back' : 'Pick'} ${unit.host.name} for ${offer.rule}`}
+              aria-label={`${picked ? 'Take back' : 'Pick'} ${attachedUnitLabels(army.units, unit).name} for ${offer.rule}`}
               onClick={() => moves.move(row, command)}
             >
               {label}
@@ -471,7 +473,7 @@ function TransportBoarding({
                   return (
                     <div key={unit.host.key} className="flex items-center justify-between gap-2 border-b border-edge py-1.5">
                       <div className="min-w-0">
-                        <p className="text-xs font-semibold text-bone">{reserveUnitLabel(units, unit)}</p>
+                        <p className="text-xs font-semibold text-bone">{reserveUnitLabel(army.units, unit)}</p>
                         <p className="text-3xs text-dim">{countLabel(models, 'model')}</p>
                         {refusal ? (
                           <p id={`${reasonId}-${unit.host.key}`} className="text-3xs text-discarded">
@@ -484,7 +486,7 @@ function TransportBoarding({
                         size="xs"
                         disabled={moves.busy || refusal !== null}
                         aria-describedby={refusal ? `${reasonId}-${unit.host.key}` : undefined}
-                        aria-label={`${embarked ? 'Disembark' : 'Embark'} ${reserveUnitLabel(units, unit)} ${embarked ? 'from' : 'in'} ${name}`}
+                        aria-label={`${embarked ? 'Disembark' : 'Embark'} ${reserveUnitLabel(army.units, unit)} ${embarked ? 'from' : 'in'} ${name}`}
                         onClick={() => moves.move(row, command)}
                       >
                         {embarked ? 'Remove' : 'Embark'}
@@ -510,7 +512,7 @@ function TransportBoarding({
       ) : null}
       <p className="mt-1 text-xs text-dim">{aboard === null ? 'Model capacity unavailable' : `${aboard} embarked`}</p>
       {passengers.length ? (
-        <p className="mt-2 text-xs text-bone">Embarked: {passengers.map((unit) => reserveUnitLabel(units, unit)).join(', ')}</p>
+        <p className="mt-2 text-xs text-bone">Embarked: {passengers.map((unit) => reserveUnitLabel(army.units, unit)).join(', ')}</p>
       ) : null}
     </div>
   )

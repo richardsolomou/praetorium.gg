@@ -258,6 +258,22 @@ describe('source-backed mission selections', () => {
     ])
   })
 
+  it('names units by nickname and datasheet, numbering repeats, both to choose from and once chosen', () => {
+    const squads = builtRoster('Alice', ['Squad', 'Squad', 'Captain'])
+    const [alpha, , captain] = squads.roster.built.units
+    alpha!.nickname = 'Alpha'
+    Object.assign(captain!, { nickname: 'Commander', attachedTo: 'u0' })
+    const entries = history([
+      [ALICE, { kind: 'draw-secondary', secondary: beacon }],
+      [ALICE, chooseBeacon],
+    ])
+    entries[0]!.command = squads
+    const battle = reduceBattle(PLAYERS, entries)
+    const alphaLabels = { name: 'Alpha · Squad #1', joined: ['Commander · Captain'] }
+    expect(missionUnitCandidates(battle, 0)).toMatchObject([alphaLabels, { name: 'Squad #2', joined: [] }])
+    expect(battle.players[0]!.missionSelections[0]!.units).toMatchObject([alphaLabels])
+  })
+
   it.each([
     ['accepts exactly three distinct qualified enemy groups', 3, undefined],
     ['refuses four otherwise valid enemy groups', 4, 'mission-selection-count'],

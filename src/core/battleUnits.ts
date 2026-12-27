@@ -47,6 +47,14 @@ export function transportLabel(units: readonly Pick<UnitState, 'key' | 'name' | 
   return nicknamedUnit(name, transport.nickname)
 }
 
+type Labelled = Pick<UnitState, 'key' | 'name' | 'nickname'>
+
+/** How a player picks a unit out of the army: its nickname and datasheet name, numbered where the army repeats it, with who joined it. */
+export const attachedUnitLabels = (units: readonly Labelled[], { host, joined }: { host: Labelled; joined: readonly Labelled[] }) => ({
+  name: transportLabel(units, host.key) ?? host.name,
+  joined: joined.map((unit) => nicknamedUnit(unit.name, unit.nickname)),
+})
+
 type Carrier = Pick<UnitState, 'transportRule' | 'transportCapacity' | 'wargear'> & Partial<Pick<UnitState, 'modelLines' | 'lines'>>
 
 /** Its wargear and standing models, as a Tidewall Shieldline's load grows while its Tidewall Defence Platform stands. */

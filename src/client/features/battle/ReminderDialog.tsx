@@ -5,7 +5,7 @@ import { DialogBody, DialogDescription, DialogFooter, DialogHeader, DialogTitle 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import type { UnitState } from '../../../core/battle'
 import { attachedUnits, joinedWith } from '../../../core/attachedUnits'
-import { transportLabel, unitsToReserves } from '../../../core/battleUnits'
+import { attachedUnitLabels, unitsToReserves } from '../../../core/battleUnits'
 import { groupedReminders, type RosterReminder } from '../../../core/reminders'
 import type { ReminderDismissalScope } from './reminderDismissals'
 import { RuleText } from '../../components/RuleText'
@@ -134,7 +134,10 @@ function LeavingUnits({
     <fieldset className="mt-2">
       <legend className="sr-only">Units to put into Strategic Reserves with {ability}</legend>
       {leaving.map((unit) => {
-        const joined = attachedUnits(army, unit.key).filter((each) => each !== unit && !each.destroyed)
+        const { name, joined } = attachedUnitLabels(army, {
+          host: unit,
+          joined: attachedUnits(army, unit.key).filter((each) => each !== unit && !each.destroyed),
+        })
         return (
           <label key={unit.key} className="flex min-h-11 cursor-pointer items-center gap-3 border-t border-edge py-1.5 text-sm">
             <input
@@ -145,8 +148,8 @@ function LeavingUnits({
               onChange={(event) => onTick(unit.key, event.target.checked)}
             />
             <span className="min-w-0">
-              <span className="block text-bone">{transportLabel(army, unit.key)}</span>
-              {joined.length ? <span className="block text-xs text-dim">{joinedWith(joined.map((each) => each.name))}</span> : null}
+              <span className="block text-bone">{name}</span>
+              {joined.length ? <span className="block text-xs text-dim">{joinedWith(joined)}</span> : null}
             </span>
           </label>
         )

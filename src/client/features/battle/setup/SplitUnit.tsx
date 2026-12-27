@@ -102,12 +102,13 @@ export function SplitUnitPanel({
   const riding = split.models.reduce((total, count) => total + count, 0)
   const refusal = refusalOf(split)
   const riders = army.units.filter((member) => member.attachedTo === unit.key || (secondHalf && member.attachedTo === secondHalf.key))
+  const named = unit.splitFrom ? nicknamedUnit(original.name, original.nickname) : nameOf(unit.key)
   const place = `the ${transport?.name ?? 'transport'}`
 
   return (
-    <section aria-label={unit.splitFrom ? `Change ${original.name}` : `Split ${original.name}`} className="mt-2 border border-runner">
+    <section aria-label={unit.splitFrom ? `Change ${named}` : `Split ${named}`} className="mt-2 border border-runner">
       <div className="space-y-1 p-3">
-        <h4 className="text-sm font-semibold">{unit.splitFrom ? 'Change models' : `Split ${original.name}`}</h4>
+        <h4 className="text-sm font-semibold">{unit.splitFrom ? 'Change models' : `Split ${named}`}</h4>
         <p className="text-xs text-dim">Choose who starts in {place}. The rest form the other half.</p>
         {transports.length > 1 ? (
           <Choice label="Transport">

@@ -154,26 +154,18 @@ export function PairedUnitsChoice({ battlefield, kind, ...props }: Props & { kin
         const value = units[objective.key] ?? ''
         const pick = (next: string) => setUnits((current) => ({ ...current, [objective.key]: next }))
         return (
-          <div
-            key={objective.key}
-            className={
-              guarding
-                ? 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1'
-                : 'grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)_auto] items-center gap-2'
-            }
-          >
-            <p className={guarding ? 'eyebrow col-span-2' : 'eyebrow'}>{objective.name}</p>
+          <div key={objective.key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1">
+            <p className="eyebrow col-span-2">{objective.name}</p>
             <MissionUnitSelect
               label={`${guarding ? 'Guard' : 'Consecration unit'} for ${objective.name}`}
               options={guarding ? options : options.filter((unit) => unit.value === value || !Object.values(units).includes(unit.value))}
               value={value}
               onChange={pick}
               disabled={pending}
-              className={guarding ? 'h-auto min-h-10 py-2 [&>svg]:shrink-0' : undefined}
             />
             <Button
               variant="ghost"
-              size={guarding ? 'icon' : 'icon-xs'}
+              size="icon"
               aria-label={`Clear ${guarding ? 'guard' : 'consecration unit'} for ${objective.name}`}
               disabled={pending || !value}
               onClick={() => pick('')}

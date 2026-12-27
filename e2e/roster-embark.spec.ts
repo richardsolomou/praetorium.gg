@@ -148,6 +148,9 @@ test('custom names distinguish planned squads and attached units on a phone', as
   const reserves = await usedPlan(page)
   await expect(reserves.getByText(`Embarked: ${alpha}`, { exact: true }).first()).toBeVisible()
   await expect(reserves.getByText('Embarked in Ironclad · Rhino', { exact: true })).toHaveCount(1)
+  const squads = reserves.locator(`[data-reserve-unit="${SQUAD}"]`)
+  await expect(squads.getByText(new RegExp(`^(Alpha|Bravo) · ${SQUAD} #[12]$`))).toHaveText([`Alpha · ${SQUAD} #1`, `Bravo · ${SQUAD} #2`])
+  await expect(squads.getByText('with Commander · Captain', { exact: true })).toBeVisible()
   await shot(reserves, 'roster-plan-used-phone.png')
 })
 
