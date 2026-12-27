@@ -360,7 +360,10 @@ const rosterInput = {
   patch: rosterPatchSchema.optional(),
 }
 
-const MAX_OPTION_UNITS = 12
+// Every unit of a whole list, so its repeated datasheets are priced as the list prices them: tournament lists at 2,000
+// points field up to about 23 units, and 3,000 needs about half as many again. Each unit adds a few milliseconds of
+// pricing on this thread and about 1 to 5 KB to the answer.
+const MAX_OPTION_UNITS = 40
 const unitOptionsInput = {
   faction: z.string().trim().min(1).max(160).describe('Faction id, URL slug, or display name from list_reference or list_units.'),
   units: z

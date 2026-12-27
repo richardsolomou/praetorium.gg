@@ -317,8 +317,8 @@ describe('the unit options of a whole list', () => {
     expect(units.every((unit) => unit.choices.length > 0)).toBe(true)
   })
 
-  it('still refuses more units than one call reads, naming the argument', async () => {
+  it('still refuses more units than one call reads, naming how many it reads', async () => {
     const refusal = await options(41).catch((response: Response) => response.text())
-    expect(refusal).toContain('Check units.')
+    expect(refusal).toContain('expected array to have <=40 items')
   })
 })
