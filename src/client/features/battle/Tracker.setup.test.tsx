@@ -422,13 +422,18 @@ it('asks again about the units that didn’t reach reserves, and holds the draw 
     ['u1', 'strategic-reserves'],
   ])
   // The first landed, then Bob passed the turn before the second could.
-  await show([...start, [ALICE, moves[0]!], ...passed])
+  const partly: Entries = [...start, [ALICE, moves[0]!], ...passed]
+  await show(partly)
   await answer((options) => options.complete?.(false))
   await settles(() => expect(boxes()).toHaveLength(1))
   expect(dialog()).toContain('Immortals')
   expect(dialog()).not.toContain('secondary missions')
 
-  await press('Keep all')
+  // It is still ticked, so the same press sends it again.
+  await press('Move 1 to reserves')
+  expect(sent.at(-1)).toMatchObject({ kind: 'set-unit-formation', unitKey: 'u1' })
+  await show([...partly, [ALICE, sent.at(-1)!]])
+  await answer((options) => options.complete?.(true))
   await settles(() => expect(dialog()).toContain('secondary missions'))
 })
 
