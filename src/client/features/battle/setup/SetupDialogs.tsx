@@ -24,6 +24,7 @@ import { DeployUnits, PrebattleUnits } from './PrebattleUnits'
 import { ReservesStep } from './ReservesStep'
 import { deployStepCount, isDeployStep } from './deploySteps'
 import { StartDialog } from './StartBattle'
+import { UnitSheetDialog } from './UnitSheetButton'
 import type { BattleSetup } from './useBattleSetup'
 
 const WAY: Record<string, Way> = { 'opponent-link': 'link', 'opponent-friend': 'friend', 'opponent-both': 'both' }
@@ -360,10 +361,11 @@ function DeployStepBody({ setup, step, sides, problem }: { setup: BattleSetup; s
           onSent={setSentFrom}
         />
       ) : step === 'deploy' ? (
-        <DeployUnits view={view} sides={sides} shown={shown} onPlace={(unit, down) => setup.tick('deploy', down, unit)} />
+        <DeployUnits sides={sides} shown={shown} onPlace={(unit, down) => setup.tick('deploy', down, unit)} />
       ) : (
-        <PrebattleUnits view={view} sides={sides} shown={shown} />
+        <PrebattleUnits sides={sides} shown={shown} />
       )}
+      {step === 'reserves' ? null : <UnitSheetDialog view={view} sides={sides} />}
     </>
   )
 }
