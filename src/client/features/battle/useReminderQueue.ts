@@ -210,7 +210,13 @@ export function useReminderQueue(view: BattleView, active: Side | undefined, ref
       setSeen({ battle: view.token, moment: now })
       if (previous && !sameSeenMoment(previous, now)) setPrompts(keepCurrentActions)
       for (const passed of previous ? passedMoments(previous, now) : []) {
-        if (!previous || !sameSeenMoment(passed, previous)) startPrompts(passed, NO_REMINDERS).forEach(enqueue)
+        const started = startPrompts(passed, NO_REMINDERS)
+        // One already shown keeps only what it asks about reserves, which an older prompt still open can have held back.
+        const missed =
+          previous && sameSeenMoment(passed, previous)
+            ? keepReminders(started, (reminder, each) => movesToReserves(reminder, each.timings, passed.round))
+            : started
+        missed.forEach(enqueue)
         enqueuePhaseEnd(passed, { confirmLabel: 'Dismiss' })
       }
     }

@@ -277,6 +277,28 @@ describe('a rule that can put units into Strategic Reserves', () => {
     expect(queue.prompt).toBeNull()
   })
 
+  it('counts a unit in Deep Strike as on the table, since players set it down without telling the app', () => {
+    const entries = [...fielded()]
+    const { roster: fieldedArmy } = entries[0]![1] as Extract<Command, { kind: 'attach-roster' }>
+    fieldedArmy.built = {
+      ...fieldedArmy.built!,
+      units: fieldedArmy.built!.units.map((unit) => ({ ...unit, formationOptions: ['deep-strike'] })),
+    }
+    entries.splice(2, 0, [BOB, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'deep-strike' }])
+    show(battle(entries, { viewer: BOB }))
+    show(battle([...entries, ...passed], { viewer: BOB }))
+    expect(keys()).toEqual(['tunnelling'])
+  })
+
+  it('asks after an older alert left open while the opponent passes phase by phase', () => {
+    const older = reminder('older', { moment: 'phase-start', phase: 'fight', turn: 'opponent-turn' })
+    const entries = fielded()
+    const { roster: fieldedArmy } = entries[0]![1] as Extract<Command, { kind: 'attach-roster' }>
+    fieldedArmy.reminders = [...fieldedArmy.reminders!, older]
+    for (const count of [4, 5, 6]) show(battle([...entries, ...turns(count, ALICE)], { viewer: BOB }))
+    expect(moments()).toEqual(["Start of opponent's Fight phase", "End of opponent's turn"])
+  })
+
   it('asks beside an alert for the end of the round, which the same moment closes', () => {
     const roundEnd = reminder('round', { moment: 'round-end', phase: null, turn: 'either' })
     const { built } = builtRoster('Necrons', ['Ophydian Destroyers']).roster

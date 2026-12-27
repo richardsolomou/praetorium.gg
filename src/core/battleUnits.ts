@@ -420,7 +420,7 @@ export function grantDeployment(unit: UnitState, rule: string, ability: GrantPic
 }
 
 /**
- * The units on the battlefield a reminder's rule can put into Strategic Reserves, each by the unit the ones attached to it move with; a
+ * The units on the table a reminder's rule can put into Strategic Reserves, each by the unit the ones attached to it move with; a
  * rule that names no units reaches any, as only its summary says which it allows.
  */
 export function unitsToReserves<T extends UnitState>(units: readonly T[], reminder: Pick<RosterReminder, 'unit' | 'toReserves'>): T[] {
@@ -428,10 +428,6 @@ export function unitsToReserves<T extends UnitState>(units: readonly T[], remind
   const places = reminder.unit ? [reminder.unit.index] : reminder.toReserves.units
   return [...new Set(units.map((unit) => attachedHost(units, unit)))].filter((host) => {
     const standing = attachedUnits(units, host.key).filter((unit) => !unit.destroyed)
-    return (
-      host.formation === 'battlefield' &&
-      standing.length > 0 &&
-      (!places || standing.some((unit) => places.includes(fieldedPlace(units, unit))))
-    )
+    return onTheTable(host) && standing.length > 0 && (!places || standing.some((unit) => places.includes(fieldedPlace(units, unit))))
   })
 }

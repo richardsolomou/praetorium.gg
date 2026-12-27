@@ -22,7 +22,7 @@ import {
   startBattle,
   openUnits,
 } from './account'
-import { battleLog, expectWorkSynced } from './storage'
+import { battleCommands, battleLog, expectWorkSynced } from './storage'
 import { screenshot } from './screenshots'
 
 /** The page fits at desktop and phone widths, leaving the viewport at the phone's. */
@@ -465,4 +465,7 @@ test('a unit that can leave as the opponent’s turn ends goes into reserves bef
   await page.reload()
   await expect(draw).toBeVisible()
   await expect(prompt).toBeHidden()
+  const { id } = await battleLog(page)
+  const moves = (await battleCommands(id)).map(({ body }) => body).filter((body) => body.kind === 'set-unit-formation')
+  expect(moves).toMatchObject([{ formation: 'strategic-reserves' }])
 })

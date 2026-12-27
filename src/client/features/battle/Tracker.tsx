@@ -244,14 +244,14 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
               : null
   const advanceBlocked = Boolean(blockReason)
   const discardable = active ? discardableSecondaries(active) : []
-  const advanceNow = () => {
+  const advanceNow = (options?: Parameters<SendCommand>[1]) => {
     if (promptMinimized || advanceBlocked || !active) return
     // Undoing an advance leaves its request and reviewed scoring standing, so the next press only advances.
     if (!view.advanceRequested && (due.length || (view.phase === 'end' && discardable.length))) {
-      send({ kind: 'request-advance', playerId: active.captain.id })
+      send({ kind: 'request-advance', playerId: active.captain.id }, options)
       return
     }
-    send({ kind: 'advance', playerId: active.captain.id })
+    send({ kind: 'advance', playerId: active.captain.id }, options)
   }
   const advance = () => {
     if (promptMinimized) return
@@ -323,11 +323,13 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
   // Reminders wait behind whatever the player already has open, so a decision in progress is never covered.
   const deciding = covered || activeScoringOpen || owedScoringOpen || discardOpen || drawOpen || missionChoiceOpen
   const reminderShown = deciding ? null : reminders.prompt
-  const dismissReminders = (dismissed: readonly RosterReminder[], scope: ReminderDismissalScope) => {
+  const dismissReminders = (dismissed: readonly RosterReminder[], scope: ReminderDismissalScope, moved = 0) => {
     if (!reminderShown) return
     for (const reminder of dismissed) reminders.dismiss(reminder.key, scope, reminderShown.context)
     const last = dismissed.length === reminderShown.reminders.length
-    if (last && reminderShown.advanceAfterDismissal && reminders.promptIsNow) advanceNow()
+    if (last && reminderShown.advanceAfterDismissal && reminders.promptIsNow)
+      // Only onto the history the moves left, so an opponent who ended the phase meanwhile never has the next one ended for them.
+      advanceNow(moved ? { onlyAt: view.seq + moved } : undefined)
   }
   const asksForReserves = (reminder: RosterReminder) =>
     reminderShown !== null && movesToReserves(reminder, reminderShown.timings, reminderShown.context.round)
@@ -348,7 +350,7 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
                 setMovingToReserves(false)
                 if (!appended) return
                 reservesAnswered('moved', unitKeys.length)
-                dismissReminders(reminderShown.reminders, 'phase')
+                dismissReminders(reminderShown.reminders, 'phase', unitKeys.length)
               },
             },
       ),
