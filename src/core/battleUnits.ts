@@ -2,6 +2,7 @@ import { groupBy } from './collections'
 import { nicknamedUnit } from './unitNotes'
 import { attachedUnitList, attachedHost, attachedUnits } from './attachedUnits'
 import { refuse, sidePlayers } from './battlePrimitives'
+import type { RosterReminder } from './reminders'
 import type { PlannedStart } from './startingPlan'
 import { countedIn, type Passenger, type TransportLoad, transportLoad, transportRule } from './transport'
 import type { GrantPick, SubmittedUnit, UnitState, Command, Refusal, BattleState } from './battle'
@@ -416,4 +417,21 @@ export function grantDeployment(unit: UnitState, rule: string, ability: GrantPic
   const added = !holdsDeployment(unit, ability)
   if (added) giveDeployment(unit, ability, true)
   unit.picked = [...(unit.picked ?? []), { rule, ability, added }]
+}
+
+/**
+ * The units on the battlefield a reminder's rule can put into Strategic Reserves, each by the unit the ones attached to it move with; a
+ * rule that names no units reaches any, as only its summary says which it allows.
+ */
+export function unitsToReserves<T extends UnitState>(units: readonly T[], reminder: Pick<RosterReminder, 'unit' | 'toReserves'>): T[] {
+  if (!reminder.toReserves) return []
+  const places = reminder.unit ? [reminder.unit.index] : reminder.toReserves.units
+  return [...new Set(units.map((unit) => attachedHost(units, unit)))].filter((host) => {
+    const standing = attachedUnits(units, host.key).filter((unit) => !unit.destroyed)
+    return (
+      host.formation === 'battlefield' &&
+      standing.length > 0 &&
+      (!places || standing.some((unit) => places.includes(fieldedPlace(units, unit))))
+    )
+  })
 }

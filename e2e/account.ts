@@ -919,13 +919,13 @@ export async function confirmScoring(prompt: Locator, name: string | RegExp) {
 export const drawPrompt = (page: Page) => page.getByRole('dialog', { name: /secondary missions$/ })
 const owedPrompt = (page: Page) => page.getByRole('dialog', { name: /^Scoring end of (their turn|battle)/ })
 
-const reminderPrompt = (page: Page) => page.getByRole('dialog', { name: /^Battle reminders?$/ })
+const reminderPrompt = (page: Page) => page.getByRole('dialog', { name: /^(Battle reminders?|Units to reserves)$/ })
 const shown = (locator: Locator) => locator.isVisible().catch(() => false)
 
 async function dismissBattleReminder(page: Page) {
   const reminder = reminderPrompt(page)
   if (!(await shown(reminder))) return false
-  await reminder.getByRole('button', { name: /^(Dismiss|End the phase|Continue to end of turn)$/ }).click()
+  await reminder.getByRole('button', { name: /^(Dismiss|End the phase|Continue to end of turn|Keep all)$/ }).click()
   await expect(reminder).toBeHidden()
   return true
 }
@@ -1028,7 +1028,7 @@ export async function takeTheTurn(page: Page, { keepChoices = false }: { keepCho
         .waitFor({ state: 'visible', timeout: 8_000 })
         .then(() =>
           advanceButton(page)
-            .or(page.getByRole('dialog', { name: /^Battle reminders?$| · choices$|^Command point ability$/ }))
+            .or(page.getByRole('dialog', { name: /^Battle reminders?$|^Units to reserves$| · choices$|^Command point ability$/ }))
             .first()
             .waitFor({ state: 'visible', timeout: 8_000 }),
         )

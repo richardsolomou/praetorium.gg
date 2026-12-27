@@ -12,7 +12,7 @@ export const REMINDER_PHASES = ['command', 'movement', 'shooting', 'charge', 'fi
 export const ROSTER_REMINDERS_MAX = 200
 export const ABILITY_REMINDERS_MAX = 200
 export const REMINDER_TIMINGS_MAX = 10
-const REMINDER_ABILITY_MAX_LENGTH = 80
+export const REMINDER_ABILITY_MAX_LENGTH = 80
 const REMINDER_DESCRIPTION_MAX_LENGTH = 10_000
 const UPGRADE_MARK = /\s*\(upgrade\)\s*$/i
 
@@ -53,11 +53,21 @@ export const rosterReminderSchema = z.object({
    * by an older reader, both of which read the words.
    */
   vsDataId: z.string().min(1).max(240).optional(),
+  /**
+   * When the rule can put units into Strategic Reserves (`reserveTimings`). `units` are the places in the list of the units an army rule
+   * is printed on; without it the rule reaches its own `unit`, or where it names none, any unit its summary allows.
+   */
+  toReserves: z
+    .object({
+      timings: z.array(reminderTimingSchema).min(1).max(REMINDER_TIMINGS_MAX),
+      units: z.array(z.number().int().min(0)).max(ROSTER_REMINDERS_MAX).optional(),
+    })
+    .optional(),
 })
 export type RosterReminder = z.infer<typeof rosterReminderSchema>
 
 /** Follows the ability wherever the player fields it; a battle freezes it per unit through `fieldedReminders`. */
-export const abilityReminderSchema = rosterReminderSchema.omit({ unit: true, vsDataId: true })
+export const abilityReminderSchema = rosterReminderSchema.omit({ unit: true, vsDataId: true, toReserves: true })
 export type AbilityReminder = z.infer<typeof abilityReminderSchema>
 
 export type ReminderSubject = {
@@ -228,7 +238,7 @@ export function abilityRemindersFromRosters(
 ): AbilityReminder[] {
   const settings = new Map<string, AbilityReminder>()
   for (const roster of rosters.toSorted((left, right) => right.updatedAt - left.updatedAt)) {
-    for (const { unit: _unit, vsDataId: _record, ...reminder } of roster.reminders) {
+    for (const { unit: _unit, vsDataId: _record, toReserves: _reserves, ...reminder } of roster.reminders) {
       const key = legacyAbilityKey(reminder)
       if (!settings.has(key)) settings.set(key, { ...reminder, key })
     }
@@ -341,6 +351,21 @@ export function reminderDue(timing: ReminderTiming, moment: ReminderTiming, roun
   if (timing.moment !== moment.moment || (timing.phase !== 'any' && timing.phase !== moment.phase)) return false
   return timing.turn === 'either' || timing.turn === moment.turn
 }
+
+/**
+ * The moments a rule VS Data times can put units into Strategic Reserves at, before their player's next turn: one that names Strategic
+ * Reserves among the rules it refers to and acts as the opponent's, or either player's, Fight phase or turn ends.
+ */
+export function reserveTimings(facts: { references?: readonly string[]; reminder?: ReminderSuggestion } | undefined): ReminderTiming[] {
+  if (!facts?.references?.includes('Strategic Reserves')) return []
+  return (facts.reminder?.timings ?? []).filter(
+    ({ moment, phase, turn }) => turn !== 'your-turn' && (moment === 'turn-end' || (moment === 'phase-end' && phase === 'fight')),
+  )
+}
+
+/** Whether the reminder asks, at one of these moments, which units go into Strategic Reserves. */
+export const movesToReserves = ({ toReserves }: Pick<RosterReminder, 'toReserves'>, moments: readonly ReminderTiming[], round?: number) =>
+  Boolean(toReserves?.timings.some((timing) => moments.some((moment) => reminderDue(timing, moment, round))))
 
 export function remindersDueAt(reminders: readonly RosterReminder[], moments: readonly ReminderTiming[], round?: number): RosterReminder[] {
   return reminders.filter((reminder) => reminder.timings.some((timing) => moments.some((moment) => reminderDue(timing, moment, round))))

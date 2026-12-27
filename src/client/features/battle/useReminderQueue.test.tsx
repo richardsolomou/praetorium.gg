@@ -3,7 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it } from 'vitest'
 import { reduceBattle, type Command, type Roster } from '../../../core/battle'
-import { advance, ALICE, BOB, log, NAMES, PLAYERS, roster, setPrep, turns } from '../../../core/battle.fixtures'
+import { advance, ALICE, BOB, builtRoster, log, NAMES, PLAYERS, roster, setPrep, turns } from '../../../core/battle.fixtures'
 import { battleView, type BattleView } from '../../../core/battleView'
 import type { ReminderPhase, ReminderTiming, RosterReminder } from '../../../core/reminders'
 import { sides } from '../../sides'
@@ -233,5 +233,57 @@ describe('remindBeforeAdvance', () => {
     })
     expect(asked).toBe(false)
     expect(queue.prompts).toEqual([])
+  })
+})
+
+describe('a rule that can put units into Strategic Reserves', () => {
+  const leaving: ReminderTiming = { moment: 'turn-end', phase: null, turn: 'opponent-turn' }
+  const fielded = (more: Partial<RosterReminder> = {}): Entries => {
+    const { built } = builtRoster('Necrons', ['Ophydian Destroyers', 'Immortals']).roster
+    const asking = {
+      ...reminder('tunnelling', leaving),
+      unit: { index: 0, name: 'Ophydian Destroyers' },
+      toReserves: { timings: [leaving] },
+      ...more,
+    }
+    return [[BOB, army([asking], { built })], [ALICE, roster('Death Guard')], BEGIN]
+  }
+  const passed: Entries = turns(6, ALICE)
+  const toReserves = (unitKey: string): [string, Command] => [BOB, { kind: 'set-unit-formation', unitKey, formation: 'strategic-reserves' }]
+  const shown = (entries: Entries) => {
+    show(battle(entries.slice(0, 3), { viewer: BOB }))
+    show(battle(entries, { viewer: BOB }))
+  }
+
+  it('still asks once the opponent has passed the turn, ahead of anything the new turn asks', () => {
+    shown([...fielded(), ...passed])
+    expect(moments()).toEqual(["End of opponent's turn"])
+    expect(queue.promptIsNow).toBe(false)
+  })
+
+  it('stops asking once the unit is off the battlefield', () => {
+    const entries = [...fielded(), ...passed]
+    shown(entries)
+    expect(keys()).toEqual(['tunnelling'])
+    show(battle([...entries, toReserves('u0')], { viewer: BOB }))
+    expect(queue.prompt).toBeNull()
+  })
+
+  it('asks for an army-wide rule while any unit is on the battlefield', () => {
+    const entries = [...fielded({ unit: undefined }), ...passed]
+    shown([...entries, toReserves('u0')])
+    expect(keys()).toEqual(['tunnelling'])
+    show(battle([...entries, toReserves('u0'), toReserves('u1')], { viewer: BOB }))
+    expect(queue.prompt).toBeNull()
+  })
+
+  it('asks beside an alert for the end of the round, which the same moment closes', () => {
+    const roundEnd = reminder('round', { moment: 'round-end', phase: null, turn: 'either' })
+    const { built } = builtRoster('Necrons', ['Ophydian Destroyers']).roster
+    const asking = { ...reminder('tunnelling', leaving), toReserves: { timings: [leaving] } }
+    const entries: Entries = [[ALICE, army([asking, roundEnd], { built })], [BOB, roster('Death Guard')], BEGIN, ...turns(6, ALICE)]
+    show(battle(entries))
+    show(battle([...entries, [BOB, { kind: 'settle-opponent-turn' }], ...turns(6, BOB)]))
+    expect(moments()).toEqual(['End of round', "End of opponent's turn"])
   })
 })

@@ -54,6 +54,10 @@ Units in reserves or transports show **Arrive** or **Disembark**.
 
 **Check rule** means there is a condition to read first.
 
+## Units that can leave
+
+If a rule like **Gate of Infinity** lets units go into Strategic Reserves, you're asked which ones as your opponent's Fight phase or turn ends, before you draw. Check the rule for how many can go.
+
 ## Notes, timer and reminders
 
 - **Battle note:** record a rules call. Anyone watching can read it.

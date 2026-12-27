@@ -2,9 +2,14 @@ import {
   chosenReminderAbilities,
   detachmentRuleSubject,
   fieldedReminders,
+  REMINDER_ABILITY_MAX_LENGTH,
+  REMINDER_TIMINGS_MAX,
   reminderKey,
+  reserveTimings,
+  savedAbilityReminder,
   type AbilityReminder,
   type ReminderSubject,
+  type RosterReminder,
 } from '../core/reminders'
 import type { RosterPick } from '../core/roster'
 import { abilitySummaryRecords } from './abilitySummaryRecords'
@@ -15,6 +20,7 @@ import { vsDetachmentRules } from './catalogue'
 import { detachmentReference } from './detachmentReference'
 import { boughtDetachmentIds } from './rosterDetachments'
 import type { LoadedRules } from './rules'
+import { vsRecordFactsOf } from './vsDataLegality'
 import { rosterDatasheetContext, rosterDatasheetSelections } from './rosterDatasheetContext'
 import { rosterLoadoutDatasheets } from './rosterReads'
 
@@ -49,7 +55,7 @@ export function datasheetReminderAbilities(
   return heldReminderAbilities(loaded, rules, roster).map(shownKeys)
 }
 
-type HeldAbility = { keys: string[]; record: string | undefined }
+type HeldAbility = { keys: string[]; name: string; record: string | undefined }
 const shownKeys = ([pickIndex, held]: [number, HeldAbility[]]): [number, string[], number[]] => [
   pickIndex,
   held.flatMap(({ keys }) => keys),
@@ -67,7 +73,14 @@ function heldReminderAbilities(loaded: LoadedCatalogue, rules: LoadedRules | nul
     const sheet = ownVsSheet(loaded, rules, roster, { pickIndex, catalogueId, entryId }, ownRosterOf)
     if (!sheet) return []
     return [
-      [pickIndex, sheet.abilities.map((ability) => ({ keys: alertKeysOf(ability), record: recordOf(ability, { entryId, catalogueId }) }))],
+      [
+        pickIndex,
+        sheet.abilities.map((ability) => ({
+          keys: alertKeysOf(ability),
+          name: ability.name,
+          record: recordOf(ability, { entryId, catalogueId }),
+        })),
+      ],
     ]
   })
 }
@@ -168,7 +181,61 @@ function currentDescriptions(
   return descriptions
 }
 
-/** In the pick positions `rosterSnapshot` reads, with their abilities' current text. */
+/**
+ * An alert for each rule of the list that can put units into Strategic Reserves before its player's next turn (`reserveTimings`), which
+ * every player is asked about, but for a rule they already set an alert on.
+ */
+function reserveSettings(
+  loaded: LoadedCatalogue,
+  held: readonly [number, readonly HeldAbility[]][],
+  units: readonly FieldedUnit[],
+  detachments: readonly FieldedDetachment[],
+  settings: readonly AbilityReminder[],
+): AbilityReminder[] {
+  const found = new Map<string, AbilityReminder>()
+  const add = (keys: readonly string[], name: string | undefined, record: string | undefined) => {
+    const [key] = keys
+    if (!key || !name || !record || found.has(key) || keys.some((each) => savedAbilityReminder(settings, each))) return
+    const timings = reserveTimings(vsRecordFactsOf(loaded, `ability:${record}`))
+    if (timings.length) found.set(key, { key, ability: name.slice(0, REMINDER_ABILITY_MAX_LENGTH), description: '', timings })
+  }
+  const nameOf = (record: string | undefined) => (record ? loaded.vsRoster?.abilities?.names[record] : undefined)
+  for (const [, abilities] of held) for (const { keys, name, record } of abilities) add(keys, name, record)
+  for (const { choices, fixedEnhancements = [] } of units) {
+    for (const choice of choices) {
+      const record = choice.options?.find((option) => option.id === choice.chosen)?.vsDataId
+      for (const keys of chosenReminderAbilities([choice])) add(keys, nameOf(record), record)
+    }
+    for (const enhancement of fixedEnhancements)
+      for (const keys of chosenReminderAbilities([], [enhancement])) add(keys, nameOf(enhancement.vsDataId), enhancement.vsDataId)
+  }
+  for (const { id, cards } of detachments)
+    for (const { name, vsDataId } of cards) add([reminderKey(detachmentRuleSubject(id, { name, description: null }))], name, vsDataId)
+  return [...found.values()]
+}
+
+/** Marked with when its rule moves units to reserves, so it comes up then even where its player timed their own alert otherwise. */
+function withReserves(
+  loaded: LoadedCatalogue,
+  reminder: RosterReminder,
+  held: readonly [number, readonly HeldAbility[]][],
+): RosterReminder {
+  const timings = reminder.vsDataId ? reserveTimings(vsRecordFactsOf(loaded, `ability:${reminder.vsDataId}`)) : []
+  if (!timings.length) return reminder
+  const own = reminder.timings.filter((timing) => !timings.some((each) => JSON.stringify(each) === JSON.stringify(timing)))
+  const printedOn = reminder.key.startsWith('faction:') && !reminder.unit
+  const units = held.flatMap(([unit, abilities]) => (abilities.some(({ record }) => record === reminder.vsDataId) ? [unit] : []))
+  return {
+    ...reminder,
+    timings: [...timings, ...own].slice(0, REMINDER_TIMINGS_MAX),
+    toReserves: { timings, ...(printedOn ? { units } : {}) },
+  }
+}
+
+/**
+ * In the pick positions `rosterSnapshot` reads, with their abilities' current text: the alerts the player set, and those that ask which
+ * units go into Strategic Reserves, which nobody has to set.
+ */
 export function fieldingReminders(
   loaded: LoadedCatalogue,
   rules: LoadedRules | null,
@@ -176,7 +243,6 @@ export function fieldingReminders(
   units: readonly FieldedUnit[],
   settings: readonly AbilityReminder[],
 ) {
-  if (!settings.length) return []
   const detachments = fieldedDetachments(loaded, rules, roster)
   const descriptions = currentDescriptions(loaded, rules, roster, units, detachments)
   // An alert saved for a rule the Detachment's page no longer lists, as Corsairs and Travelling
@@ -199,13 +265,14 @@ export function fieldingReminders(
   )
   const held = heldReminderAbilities(loaded, rules, roster)
   return fieldedReminders(
-    current,
+    // First, as a list past the most alerts a battle holds loses its last.
+    [...reserveSettings(loaded, held, units, detachments, current), ...current],
     { detachmentIds: detachments.map(({ id }) => id), units },
     held.map(shownKeys),
     warlordRules,
     detachmentRuleRecords(loaded, roster.catalogueId, detachments),
     unitReminderRecords(held, units),
-  )
+  ).map((reminder) => withReserves(loaded, reminder, held))
 }
 
 type FieldedDetachment = {
