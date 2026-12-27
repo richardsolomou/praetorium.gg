@@ -385,7 +385,7 @@ describe('combat rule effects', () => {
     const sheet = weapons()
     characteristic(sheet, 'Keywords').value = 'Anti-Infantry 4+'
     const active = inPlay({ ...rangedAttack, requiresWeaponKeyword: 'Anti', options: { hitReroll: 'failed' } })
-    expect(attackWith('ranged', active, sheet)?.hitReroll).toBe('failed')
+    expect(combatRuleWeapons(sheet, carried(sheet, 'ranged'), active, 'attacker', 'ranged', [])[0]?.hitReroll).toBe('failed')
   })
   it('sets a model’s Wounds before adding to them', () => {
     const target = defender({ toughness: 6, wounds: 3 })
