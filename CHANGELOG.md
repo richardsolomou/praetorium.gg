@@ -1,5 +1,13 @@
 # praetorium
 
+## 0.385.3 (2026-12-27)
+
+### Patch Changes
+
+- 5755658: [simulator] Rules for any Anti weapon, such as Splinter Racks, now change the odds of the weapons they name.
+- 5755658: [simulator] Defences against only some attacks, such as Magnus's Impossible Form, now lower the damage those attacks do.
+- 5755658: [simulator] Mortal wounds a leader's unit rolls once, as for Doom Siren, are no longer counted twice.
+
 ## 0.385.2 (2026-12-27)
 
 ### Patch Changes
