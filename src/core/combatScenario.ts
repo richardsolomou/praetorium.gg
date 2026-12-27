@@ -116,7 +116,8 @@ function ruledAttack(
   }
   const mortals = combatRuleMortalSources(rules, phase, defender.keywords, carried, models, highestToughness(attacker.sheet))
   const weapons = combatRuleWeapons(
-    attacker.sheet,
+    // The defender's rules meet each weapon with the abilities the attacker's rules gave it.
+    { ...attacker.sheet, profiles: carried.map(({ profile }) => profile) },
     combatRuleWeapons(attacker.sheet, carried, rules, 'attacker', phase, defender.keywords, scopedOptions).map((weapon, index) => ({
       weapon,
       count: weapon.count,
@@ -139,8 +140,8 @@ const attackOf = ({ weapons, mortals, profileIds }: ReturnType<typeof ruledAttac
 type MortalAbility = ReturnType<typeof combatRuleMortalSources>[number]['ability']
 
 /**
- * An attached unit rolls a per-model effect its members share once for every model in it, so a cap bounds the whole unit's rolls; one
- * rolled for attacking the target is rolled once and reaches as far as the farthest member.
+ * An attached unit rolls a per-model effect its members share once for every model in it, so a cap bounds the whole unit's rolls. Any
+ * other they share is rolled once: for attacking the target, as far as the farthest member reaches; by Toughness, for the toughest.
  */
 function pooledMortals(members: readonly ReturnType<typeof combatRuleMortalSources>[]) {
   const pooled = new Map<string, MortalAbility>()
@@ -155,7 +156,7 @@ function pooledMortals(members: readonly ReturnType<typeof combatRuleMortalSourc
       const held = pooled.get(key)
       if (held) {
         if (ability.withAttacks) held.range = held.range && ability.range && Math.max(held.range, ability.range)
-        else held.rolls += ability.rolls
+        else held.rolls = ability.perModel ? held.rolls + ability.rolls : Math.max(held.rolls, ability.rolls)
         return []
       }
       const own = { ...ability }

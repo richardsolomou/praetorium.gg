@@ -3,6 +3,7 @@ import {
   bestReroll,
   combatSchema,
   combatGroupProtection,
+  facedBy,
   rerollsDamage,
   rollSucceeds,
   saveSucceeds,
@@ -131,11 +132,12 @@ export function attackSequence({ target, weapons, options, mortalWounds = [] }: 
   }
   for (const weapon of weapons) {
     if (killed === models) return { damage, killed }
+    const faced = facedBy(target, weapon)
     const defending = toughness()
     const { skill, hitBonus, hitMinimum, rerolls: hitRerolls, criticals, woundBonus, wound } = attackRolls(weapon, options, defending)
     const halfRange = ranged && options.halfRange
     const inflict = (mortal = false) => {
-      const protection = combatGroupProtection(target, target.groups[current]!)
+      const protection = combatGroupProtection(faced, faced.groups[current]!)
       const feelNoPain = weapon.psychic
         ? Math.min(protection.feelNoPain ?? 7, protection.psychicFeelNoPain ?? 7)
         : (protection.feelNoPain ?? 7)
@@ -229,7 +231,7 @@ export function attackSequence({ target, weapons, options, mortalWounds = [] }: 
       }
     }
     // Re-rolls happen while the pool's saves are rolled, before any of them is allocated, so they judge the group current then.
-    const rolling = target.groups[current]!
+    const rolling = faced.groups[current]!
     const rolls = saves
       .map((critical) => {
         const value = d6(random)
@@ -245,7 +247,7 @@ export function attackSequence({ target, weapons, options, mortalWounds = [] }: 
     // Save rolls resolve from lowest to highest against whichever group is current (05.04); equal rolls take ordinary wounds first.
     for (const save of rolls) {
       if (killed === models) return { damage, killed }
-      if (saveSucceeds(save.value, save.critical, target.groups[current]!, weapon)) continue
+      if (saveSucceeds(save.value, save.critical, faced.groups[current]!, weapon)) continue
       if (zeroed(false)) continue
       inflict()
     }
