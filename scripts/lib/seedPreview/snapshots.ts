@@ -26,6 +26,12 @@ export async function previewSnapshots() {
   return { fielded, snapshots: verifiedSnapshots(catalogues, fielded) }
 }
 
+/** Throws where a roster is not legal at the installed catalogue's points. */
+export async function assertLegalRosters(rosters: readonly PreviewRoster[]) {
+  const catalogues = await previewCatalogue()
+  for (const roster of rosters) verifiedSnapshot(catalogues, roster)
+}
+
 /**
  * Fields each datasheet the builder adds as a VS Data pick as one, at the seeded size and Warlord, so the seeded lists draw what
  * a new list draws.
@@ -87,35 +93,36 @@ function verifiedSnapshots(catalogues: PreviewCatalogues, fielded: (roster: Prev
     PREVIEW_ACCOUNTS.flatMap((account) => account.rosters)
       .filter((roster) => !PREVIEW_TOURNAMENT_ROSTERS.includes(roster))
       .map(fielded)
-      .map((saved) => {
-        const { catalogue, rules } = catalogues(saved.catalogueId)
-        const priced = calculateRosterPrice(
-          {
-            catalogueId: saved.catalogueId,
-            detachmentIds: [...saved.detachmentIds],
-            disposition: saved.disposition,
-            limit: saved.limit,
-            units: saved.picks.map((pick) => ({ ...pick })),
-          },
-          catalogue,
-          rules,
-        )
-        const error = !priced
-          ? 'could not be priced'
-          : priced.points > saved.limit
-            ? `${priced.points} points exceed its ${saved.limit}-point limit`
-            : (priced.detachmentError ?? priced.errors[0]?.message)
-        if (!priced || error) throw new Error(`${saved.name} ${error}`)
-        const snapshot = rosterSnapshot(
-          { ...saved, detachmentIds: [...saved.detachmentIds], waivedRules: [], picks: saved.picks.map((pick) => ({ ...pick })) },
-          priced,
-          unitBattleDetailsIn(
-            catalogue,
-            saved.catalogueId,
-            saved.picks.map((pick) => pick.entryId),
-          ),
-        )
-        return [saved.id, snapshot] as const
-      }),
+      .map((saved) => [saved.id, verifiedSnapshot(catalogues, saved)] as const),
+  )
+}
+
+function verifiedSnapshot(catalogues: PreviewCatalogues, saved: PreviewRoster): Roster {
+  const { catalogue, rules } = catalogues(saved.catalogueId)
+  const priced = calculateRosterPrice(
+    {
+      catalogueId: saved.catalogueId,
+      detachmentIds: [...saved.detachmentIds],
+      disposition: saved.disposition,
+      limit: saved.limit,
+      units: saved.picks.map((pick) => ({ ...pick })),
+    },
+    catalogue,
+    rules,
+  )
+  const error = !priced
+    ? 'could not be priced'
+    : priced.points > saved.limit
+      ? `${priced.points} points exceed its ${saved.limit}-point limit`
+      : (priced.detachmentError ?? priced.errors[0]?.message)
+  if (!priced || error) throw new Error(`${saved.name} ${error}`)
+  return rosterSnapshot(
+    { ...saved, detachmentIds: [...saved.detachmentIds], waivedRules: [], picks: saved.picks.map((pick) => ({ ...pick })) },
+    priced,
+    unitBattleDetailsIn(
+      catalogue,
+      saved.catalogueId,
+      saved.picks.map((pick) => pick.entryId),
+    ),
   )
 }
