@@ -15,7 +15,7 @@ import { GuideHelp } from '../../onboarding/GuideHelp'
 import { armySummary } from './ArmySetup'
 import { Ring, TickBox } from './chrome'
 import { DealMissions } from './DealMissions'
-import { deployStepText, isDeployStep } from './deploySteps'
+import { awaitsRollOff, deployStepText, isDeployStep } from './deploySteps'
 import type { SetupItem } from './setupItems'
 import type { BattleSetup } from './useBattleSetup'
 
@@ -218,7 +218,7 @@ function ItemRow({ setup, item, settled = false }: { setup: BattleSetup; item: S
 
   if (isDeployStep(item.kind)) {
     const step = item.kind
-    const text = deployStepText(step, table)
+    const text = deployStepText(step, table, awaitsRollOff(view, table))
     return (
       <Row
         {...row}

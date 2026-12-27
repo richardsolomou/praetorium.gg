@@ -70,6 +70,38 @@ export function StartBattle({ setup, className }: { setup: BattleSetup; classNam
   )
 }
 
+/** Recorded as it is chosen, so the other devices see it, and a unit its rule redeploys after the roll can still be moved. */
+export function FirstTurnChoice({
+  setup: { table, send },
+  chosen,
+  disabled,
+  onChoose,
+}: {
+  setup: BattleSetup
+  chosen: number | null
+  disabled: boolean
+  onChoose?: (index: number) => void
+}) {
+  const viewerSide = table.find((side) => side.isViewer)?.index ?? 0
+  return (
+    <SetupSideChoice
+      label="First turn"
+      sides={table}
+      empty={[0, 1]
+        .filter((index) => !table.some((side) => side.index === index))
+        .map((index) => ({ index, name: index === viewerSide ? 'Your side' : 'Opponent' }))}
+      chosen={chosen}
+      roles={{ chosen: 'Takes the first turn', other: 'Takes the second turn' }}
+      disabled={disabled}
+      onChoose={(index) => {
+        onChoose?.(index)
+        const captain = table.find((side) => side.index === index)?.captain.id
+        if (captain) send?.({ kind: 'set-first-turn', firstPlayerId: captain })
+      }}
+    />
+  )
+}
+
 export function StartDialog({ setup }: { setup: BattleSetup }) {
   const { view, table, standing, openCount, send } = setup
   const queryClient = useQueryClient()
@@ -135,23 +167,8 @@ export function StartDialog({ setup }: { setup: BattleSetup }) {
           </DialogDescription>
         </DialogHeader>
         <DialogBody>
-          <SetupSideChoice
-            label="First turn"
-            sides={table}
-            empty={[0, 1]
-              .filter((index) => !table.some((side) => side.index === index))
-              .map((index) => ({ index, name: index === viewerSide ? 'Your side' : 'Opponent' }))}
-            chosen={first}
-            roles={{ chosen: 'Takes the first turn', other: 'Takes the second turn' }}
-            disabled={setup.busy || starting}
-            onChoose={(index) => {
-              setChosen(index)
-              // Recorded, so the other devices see it, and a unit its rule redeploys after the roll can still be moved.
-              const captain = table.find((side) => side.index === index)?.captain.id
-              if (captain) send?.({ kind: 'set-first-turn', firstPlayerId: captain })
-            }}
-          />
-          <PrebattleMoves sides={table} />
+          <FirstTurnChoice setup={setup} chosen={first} disabled={setup.busy || starting} onChoose={setChosen} />
+          <PrebattleMoves sides={table.toSorted((left, right) => Number(right.index === first) - Number(left.index === first))} />
           {openCount ? (
             <p className="text-sm text-dim">
               Nobody has joined{view.players.length > 1 ? ' every place' : ''}, so you track{' '}
