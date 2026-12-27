@@ -403,6 +403,8 @@ const reservesBattle = (): Entries => {
     ...turns(5, BOB),
   ]
 }
+/** Bob's turn passed and its scoring settled, which would otherwise be asked for ahead of Alice's draw. */
+const passed: Entries = [...turns(1, BOB), [ALICE, { kind: 'settle-opponent-turn' }]]
 
 it('asks again about the units that didn’t reach reserves, and holds the draw back until they are answered for', async () => {
   const start = reservesBattle()
@@ -420,7 +422,7 @@ it('asks again about the units that didn’t reach reserves, and holds the draw 
     ['u1', 'strategic-reserves'],
   ])
   // The first landed, then Bob passed the turn before the second could.
-  await show([...start, [ALICE, moves[0]!], ...turns(1, BOB)])
+  await show([...start, [ALICE, moves[0]!], ...passed])
   await answer((options) => options.complete?.(false))
   await settles(() => expect(boxes()).toHaveLength(1))
   expect(dialog()).toContain('Immortals')
@@ -440,7 +442,7 @@ it('closes the window for good once the picked units moved', async () => {
   const moved: Entries = [...start, [ALICE, sent.at(-1)!]]
   await show(moved)
   await answer((options) => options.complete?.(true))
-  await show([...moved, ...turns(1, BOB)])
+  await show([...moved, ...passed])
   await settles(() => expect(dialog()).toContain('secondary missions'))
   expect(dialog()).not.toContain('Units to reserves')
 })
