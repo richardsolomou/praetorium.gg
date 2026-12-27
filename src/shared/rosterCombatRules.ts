@@ -586,8 +586,8 @@ export function foughtCombatant(
         const known = vsOnlyUnitOf(loaded, data.catalogueId, pick.entryId)
         projectionErrors.push({
           entryId: pick.entryId,
-          entryName: known ? vsUnitName(known) : 'Attached unit',
-          message: 'could not be loaded',
+          entryName: known ? vsUnitName(known) : 'Unknown unit',
+          message: 'attached unit could not be loaded',
           unloaded: true,
         })
         return []
