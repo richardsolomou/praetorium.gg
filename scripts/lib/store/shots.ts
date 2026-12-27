@@ -126,9 +126,27 @@ type Scene = { name: string; open: (device: StoreDevice) => Promise<void>; play:
 /** The preview video's scenes in order. Only `play` is recorded. */
 export const STORE_SCENES: Scene[] = [
   { name: 'battle', open: openBattle, play: (device) => device.scroll(0.4) },
-  { name: 'threats', open: openOpponent, play: async (device) => void (await device.tap(/^Threats from/)) },
-  { name: 'roster', open: openRoster, play: async (device) => void ((await selectUnit(device)) || (await device.scroll(0.5))) },
-  { name: 'deployment', open: openBoard, play: async (device) => void (await device.tap('Place all')) },
+  {
+    name: 'threats',
+    open: openOpponent,
+    play: async (device) => {
+      await device.tap(/^Threats from/)
+    },
+  },
+  {
+    name: 'roster',
+    open: openRoster,
+    play: async (device) => {
+      if (!(await selectUnit(device))) await device.scroll(0.5)
+    },
+  },
+  {
+    name: 'deployment',
+    open: openBoard,
+    play: async (device) => {
+      await device.tap('Place all')
+    },
+  },
   { name: 'matchups', open: openMatchups, play: showBestTargets },
   {
     name: 'simulator',
