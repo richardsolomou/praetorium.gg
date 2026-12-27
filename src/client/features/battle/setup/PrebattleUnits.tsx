@@ -12,6 +12,7 @@ import { cn } from '@/lib/utils'
 import { ArmyName, formationLabel, offPhone, SetupSidePanel } from './chrome'
 import { onTable, placedId, placedSchema, unitsWith } from './deploySteps'
 import { reserveUnitLabel } from './reservesModel'
+import { UnitSheetButton } from './UnitSheetButton'
 import { OUTLINE_TAG } from '../../../components/rosterSetup'
 
 type Rule = 'infiltrators' | 'scouts'
@@ -197,6 +198,7 @@ function Shelves({
           rule={rule}
           placed={isPlaced?.(unit)}
           onToggle={onToggle && (() => onToggle(unit))}
+          sheet={<UnitSheetButton army={army} unit={unit.host} />}
         />
       ))}
     </section>
@@ -210,6 +212,7 @@ function UnitRow({
   rule,
   placed,
   onToggle,
+  sheet,
 }: {
   name: string
   unit: Standing
@@ -217,6 +220,7 @@ function UnitRow({
   rule: Rule
   placed?: boolean
   onToggle?: () => void
+  sheet: ReactNode
 }) {
   const { joined } = unit
   const body = (
@@ -243,18 +247,23 @@ function UnitRow({
   )
   // Inside a `phone-bleed` side a row runs to the screen's edges, as wide as the side and both gutters, its contents where they were.
   const row =
-    'phone-bleed flex w-full flex-wrap items-center justify-between gap-2 border-b border-edge px-[calc(--spacing(1)+var(--phone-bleed,0px))] py-1.5 text-left max-sm:w-[calc(100%+2*var(--phone-bleed))]'
-  return onToggle ? (
-    <button
-      type="button"
-      data-unit-tick
-      aria-pressed={placed}
-      className={`${row} hover:bg-raised ${placed ? 'opacity-70' : ''}`}
-      onClick={onToggle}
-    >
-      {body}
-    </button>
-  ) : (
-    <div className={row}>{body}</div>
+    'flex min-w-0 flex-auto flex-wrap items-center justify-between gap-2 py-1.5 pr-1 pl-[calc(--spacing(1)+var(--phone-bleed,0px))] text-left'
+  return (
+    <div className="phone-bleed flex w-full items-center border-b border-edge pr-(--phone-bleed,0px) max-sm:w-[calc(100%+2*var(--phone-bleed))]">
+      {onToggle ? (
+        <button
+          type="button"
+          data-unit-tick
+          aria-pressed={placed}
+          className={`${row} hover:bg-raised ${placed ? 'opacity-70' : ''}`}
+          onClick={onToggle}
+        >
+          {body}
+        </button>
+      ) : (
+        <div className={row}>{body}</div>
+      )}
+      {sheet}
+    </div>
   )
 }

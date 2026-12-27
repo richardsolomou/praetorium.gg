@@ -1,5 +1,4 @@
 import { Calculator, ChevronLeft, Minus, Plus, Scroll, Shield } from 'lucide-react'
-import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { ControlTooltip } from '../../components/ControlTooltip'
 import { useRef, useState } from 'react'
@@ -8,7 +7,6 @@ import { DialogBody, DialogDescription, DialogHeader, DialogTitle } from '../../
 import { BattleDialogContent, BattlePromptDialog } from './BattlePromptDialog'
 import { casualtyOutcome, type Command, onTheTable, transportLabel, type UnitState } from '../../../core/battle'
 import { battleUnitCounts } from '../../../core/attachedUnits'
-import { fieldedPatrolUnit, patrolIdOf } from '../../../core/combatPatrol'
 import { heldWargearName } from '../../../core/unitSplit'
 import type { SendCommand } from './useCommand'
 import { armyShelves, halvesTogether } from './armyUnits'
@@ -24,7 +22,7 @@ import { tint } from './battleTints'
 import { ArmyLoadout, standingWargearCounts } from './ArmyLoadout'
 import { ArmyThreats } from './ArmyThreats'
 import { PatrolLoadout } from './PatrolLoadout'
-import { combatPatrolQuery } from '../../queries'
+import { useUnitSheets } from './unitSheets'
 import { OUTLINE_TAG } from '../../components/rosterSetup'
 import { storedBattleToken } from '../../../contracts/battles'
 import type { unitPickClock } from '../../../core/unitChoicePicks'
@@ -100,9 +98,7 @@ export function ArmyRoster({
   const [destroyedOpen, setDestroyedOpen] = useState(false)
   const { units, press } = usePendingCasualties(army.units, send)
   const roster = army.roster
-  // None for an army whose rules version retired, which keeps no patrol, so its units show what the battle recorded.
-  const patrolId = roster?.frozenRules ? null : patrolIdOf(roster?.built)
-  const { data: patrol } = useQuery(combatPatrolQuery(roster?.built?.catalogueId ?? '', patrolId))
+  const { patrol, picked, patrolSheet, readable } = useUnitSheets(army)
   const stored = storedBattleToken(token)
   if (!roster) return null
 
@@ -112,9 +108,6 @@ export function ArmyRoster({
   }
   const standing = battleUnitCounts(units).standing
   const lost = units.filter((unit) => unit.destroyed)
-  const picked = (unit: UnitState) => Boolean(roster.built?.picks?.length && unit.entryId)
-  const patrolSheet = (unit: UnitState) => fieldedPatrolUnit(patrol, unit)?.sheet
-  const readable = (unit: UnitState) => picked(unit) || Boolean(patrolSheet(unit))
   const sheets = units.some(readable)
   const selected = units.find((unit) => unit.key === selectedKey && readable(unit)) ?? null
   const selectedPatrolSheet = selected && patrolSheet(selected)
