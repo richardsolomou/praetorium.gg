@@ -65,6 +65,7 @@ export async function captureBattleCommand(
     outcome: result.outcome,
     ...(result.outcome === 'refused' ? { reason: result.code } : {}),
     ...(command.kind === 'set-setup-step' || command.kind === 'set-setup-checked' ? { setup_step: command.step } : {}),
+    ...(command.kind === 'set-setup-checked' && command.tick ? { setup_part: command.tick.part } : {}),
     ...(command.kind === 'set-unit-formation' ? { formation: command.formation } : {}),
     ...(command.kind === 'configure-battle' ? { clock_limit_minutes: command.clockLimitMinutes } : {}),
     ...('missed' in command && command.missed ? { missed: true } : {}),

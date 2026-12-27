@@ -1,10 +1,10 @@
-import { openPlaces } from '../../../../core/battle'
+import { type DeployStep, openPlaces } from '../../../../core/battle'
 import { FIXED_SECONDARIES } from '../../../../core/battlePrep'
 import type { BattleSetupStanding } from '../../../../core/battleSetup'
 import type { BattleView } from '../../../../core/battleView'
 import { missionCardsReady, sideName, type Side } from '../../../sides'
 import { battleMatchupIds } from '../battlefieldLayout'
-import { deployStepsFor, type DeployStep } from './deploySteps'
+import { deployStepsFor } from './deploySteps'
 
 type SetupView = Pick<BattleView, 'status' | 'settings' | 'players' | 'deploymentId' | 'attackerId' | 'sealedEventToken'> & {
   setup?: BattleSetupStanding
@@ -134,7 +134,7 @@ export function setupItems(
     packProblem?: string
     /** An army's rules didn't load, which hold the stratagems its cards are recorded with. */
     rulesFailed?: boolean
-    /** Whether this device's player ticked a deployment step off; without it, as for a reader with no seat, none is listed. */
+    /** Whether a player ticked a deployment step off; without it, as for a reader with no seat, none is listed. */
     ticked?: (step: DeployStep) => boolean
   } = {},
 ): SetupItem[] {

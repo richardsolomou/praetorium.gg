@@ -107,6 +107,9 @@ type BattleScreen = SeatedScreen | SpectatorScreen | { kind: 'unavailable' }
 
 const SPECTATOR_ID = ''
 
+/** So a table pressing at once settles without one press waiting on every other. */
+const LOST_RACE_RETRIES = 3
+
 type RefereeBattleInput = { groupToken: string; sides: [string[], string[]]; missionPackId: string | null }
 
 /**
@@ -848,6 +851,7 @@ export class PraetoriumService {
 
   private async append(...[token, userId, expectedSeq, command, rules, sync, rebase = true, operationId]: SubmitArgs) {
     const { history, actor } = await this.mustAct(token, userId)
+    let seen = history.log
     // Fingerprinted at the sequence the device sent it at, which its replay carries too, before any rebase moves it.
     const operation =
       sync ??
@@ -862,39 +866,54 @@ export class PraetoriumService {
       groupId && !(await this.repository.battleGroups(history.battle.id)).options.some((group) => group.id === groupId)
         ? refuse('group-members-only', 'every player must be a member of the group')
         : null
-    // The other seat acts alongside this one, so its writes would otherwise make an automatic draw or roster choice stale;
-    // `rebasesOver` says which commands may move, and a queued offline command never does.
-    if (!sync && rebase && mayRebase(command) && (history.log.at(-1)?.seq ?? 0) > expectedSeq) {
-      const fold = (log: typeof history.log) => reduceBattle(...battleFoldArgs(history.players, log))
-      const current = fold(history.log)
-      if (rebasesOver(fold(battleLogThroughSeq(history.log, expectedSeq)), current, actor, command)) expectedSeq = current.seq
+    // The other seat acts alongside this one, so its writes would otherwise make an automatic draw, a roster choice or a unit ticked
+    // off stale; `rebasesOver` says which commands may move, and a queued offline command never does.
+    const movesTo = (log: typeof seen) => {
+      const since = log.filter((entry) => entry.seq > expectedSeq).map((entry) => entry.command)
+      if (sync || !rebase || !since.length || !mayRebase(command, since)) return null
+      const fold = (entries: typeof log) => reduceBattle(...battleFoldArgs(history.players, entries))
+      const current = fold(log)
+      return rebasesOver(fold(battleLogThroughSeq(log, expectedSeq)), current, actor, command, since) ? current.seq : null
     }
+    const appendAt = (at: number) =>
+      this.repository.submit(
+        {
+          battleId: history.battle.id,
+          userId: actor,
+          expectedSeq: at,
+          command,
+          now: this.clock(),
+          snapshot: { seats: history.players, log: seen },
+          ...operation,
+        },
+        (state) =>
+          groupRefusal ?? senderRefusal(state, userId, command) ?? (rules ? battleRulesRefusal(state, actor, command, rules) : null),
+        (state, submitted) => {
+          if (rules) hydrateAuthoritativeAwards(state, rules)
+          if (rules && (submitted.kind === 'set-prep' || submitted.kind === 'attach-roster'))
+            return withRulesCards(state, actor, submitted, rules)
+          // A synced offline command keeps the cards its device drew.
+          return sync ? submitted : withServerDraw(state, actor, submitted, this.randomIndex)
+        },
+      )
+    let at = movesTo(seen) ?? expectedSeq
     // The answer carries the log the append had in hand, so a refusal or lost race reports the state that refused it without a
     // second read.
-    const { result, log, applied, listed, freezePending } = await this.repository.submit(
-      {
-        battleId: history.battle.id,
-        userId: actor,
-        expectedSeq,
-        command,
-        now: this.clock(),
-        snapshot: { seats: history.players, log: history.log },
-        ...operation,
-      },
-      (state) => groupRefusal ?? senderRefusal(state, userId, command) ?? (rules ? battleRulesRefusal(state, actor, command, rules) : null),
-      (state, submitted) => {
-        if (rules) hydrateAuthoritativeAwards(state, rules)
-        if (rules && (submitted.kind === 'set-prep' || submitted.kind === 'attach-roster'))
-          return withRulesCards(state, actor, submitted, rules)
-        // A synced offline command keeps the cards its device drew.
-        return sync ? submitted : withServerDraw(state, actor, submitted, this.randomIndex)
-      },
-    )
+    let answer = await appendAt(at)
+    // Two players pressing at once both read the same history, so the one that loses the race moves again, as if it had come later.
+    for (let tries = 0; answer.result.outcome === 'stale' && tries < LOST_RACE_RETRIES; tries += 1) {
+      const next = movesTo(answer.log)
+      if (next === null || next <= at) break
+      seen = answer.log
+      at = next
+      answer = await appendAt(at)
+    }
+    const { result, log, applied, listed, freezePending } = answer
     // `markFreezePending` marks a list the append stored without a freeze, refused at fielding or past the battle's budget.
     if (result.outcome === 'appended' && freezePending) this.freezeLater(history.battle.id, result.seq)
     return {
       result,
-      previous: history,
+      previous: { ...history, log: seen },
       history: { ...history, log },
       application: applied === undefined ? {} : { applied },
       listed,

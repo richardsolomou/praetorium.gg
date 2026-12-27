@@ -121,6 +121,12 @@ export function choiceStands(view: BattleScreen['view'], command: SubmittedComma
     view.players.find((player) => player.id === ('playerId' in command && command.playerId ? command.playerId : view.viewerId))
   switch (command.kind) {
     case 'set-setup-checked':
+      if (command.tick) {
+        const { part, unit } = command.tick
+        if (!unit) return Boolean(view.deployTicked?.[part]) === command.checked
+        const army = view.players.find((player) => player.id === unit.playerId)
+        return Boolean(army?.units.find((candidate) => candidate.key === unit.key)?.placed) === command.checked
+      }
       return (view.setupChecked ?? []).includes(command.step) === command.checked
     case 'set-attacker':
       return view.attackerId === command.attackerId

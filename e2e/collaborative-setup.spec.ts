@@ -177,7 +177,7 @@ test('battle setup stays shared and does not wait for the other device', async (
   await alice.setViewportSize(PHONE)
   await expectNoPageOverflow(alice)
   await screenshot(alice, 'setup-reserves-phone.png', { fullPage: true })
-  // Done moves the step under what is left, on this device, and it stays there.
+  // Done moves the step under what is left, for both players, and it stays there.
   await reserves.getByRole('button', { name: 'Done', exact: true }).click()
   await expect(reserves).toBeHidden()
   await alice.reload()
@@ -185,6 +185,17 @@ test('battle setup stays shared and does not wait for the other device', async (
   await expect(setupRow(alice, 'reserves')).toHaveAttribute('data-done', 'true')
   await expect(setupRow(alice, 'reserves')).toContainText('Immortals in strategic reserves')
   await expect(start).toContainText('1 left to set up')
+  await expect(setupRow(bob, 'reserves')).toHaveAttribute('data-done', 'true')
+
+  // Either player ticks a unit off, and the other sees it without a reload.
+  const back = await openSetup(alice, 'reserves')
+  await back.getByRole('button', { name: 'Start Immortals in Battlefield', exact: true }).click()
+  await expect(back.getByText('0/1000 reserve points')).toBeVisible()
+  await closeSetup(back)
+  const [aliceDeploy, bobDeploy] = [await openSetup(alice, 'deploy'), await openSetup(bob, 'deploy')]
+  await bobDeploy.locator('[data-unit-tick]').click()
+  await expect(aliceDeploy.locator('[data-unit-tick]')).toHaveAttribute('aria-pressed', 'true')
+  await expect(setupRow(alice, 'deploy')).toHaveAttribute('data-done', 'true')
 })
 
 test('both devices settle mandatory tactical cards without racing', async ({ browser }) => {

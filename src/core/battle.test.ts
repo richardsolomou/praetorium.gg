@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  type BattleState,
   borrowedDispositionError,
   type Command,
   commandRefusal,
@@ -16,6 +17,7 @@ import {
   pointsBudgetError,
   waivedFormatRules,
   reduceBattle,
+  type SetupTick,
   sideDisposition,
   sideWarlord,
   sideDispositionChoices,
@@ -179,6 +181,48 @@ describe('setup', () => {
     )
 
     expect(battleView({ token: 'shared-checks' }, NAMES, state, ALICE).setupChecked).toEqual([2])
+  })
+
+  describe('ticking off what the table does with the models', () => {
+    const tick = (ticked: SetupTick, checked = true): Command => ({ kind: 'set-setup-checked', step: 9, checked, tick: ticked })
+    const placed = (state: BattleState, playerId: string, at = 0) =>
+      tick({ part: 'deploy', unit: { playerId, key: state.players.find((player) => player.id === playerId)!.units[at]!.key } })
+    const armies: [string, Command][] = [
+      [ALICE, builtRoster('Death Guard', ['Plague Marines'])],
+      [BOB, builtRoster('Necrons', ['Immortals'])],
+    ]
+    const seenBy = (viewer: string, ...entries: [string, Command][]) =>
+      battleView({ token: 'shared-ticks' }, NAMES, fold(...armies, ...entries), viewer)
+
+    it('shows each player what the other ticked, and drops the ticks once a list changes', () => {
+      const entries: [string, Command][] = [
+        [BOB, tick({ part: 'reserves' })],
+        [BOB, placed(fold(...armies), BOB)],
+      ]
+      const seen = seenBy(ALICE, ...entries)
+      expect(seen.deployTicked).toEqual({ reserves: true, deploy: false, moves: false })
+      expect(seen.players.map((player) => Boolean(player.units[0]!.placed))).toEqual([false, true])
+
+      const changed = seenBy(ALICE, ...entries, [ALICE, builtRoster('Orks', ['Boyz'])])
+      expect(changed.deployTicked?.reserves).toBe(false)
+      expect(changed.players.map((player) => Boolean(player.units[0]!.placed))).toEqual([false, true])
+    })
+
+    it('ticks deployment off by itself with every unit placed, until a player takes that back', () => {
+      const all: [string, Command][] = [
+        [ALICE, placed(fold(...armies), ALICE)],
+        [ALICE, placed(fold(...armies), BOB)],
+      ]
+      expect(seenBy(BOB, ...all).deployTicked?.deploy).toBe(true)
+      expect(seenBy(BOB, ...all, [BOB, tick({ part: 'deploy' }, false)]).deployTicked?.deploy).toBe(false)
+      expect(seenBy(BOB, ...all, [BOB, { ...placed(fold(...armies), BOB), checked: false } as Command]).deployTicked?.deploy).toBe(false)
+    })
+
+    it('refuses a unit no army fields', () => {
+      expect(commandRefusal(fold(...armies), ALICE, tick({ part: 'deploy', unit: { playerId: BOB, key: 'none' } }))?.code).toBe(
+        'unknown-unit',
+      )
+    })
   })
 
   it('records deployment order before the first-turn roll-off', () => {

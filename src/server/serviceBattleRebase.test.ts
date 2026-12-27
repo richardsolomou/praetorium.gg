@@ -66,6 +66,39 @@ it('keeps a roster checked at the sender’s sequence there, though the opponent
   expect(await appendedAt(setup, since, changed, false)).toBe(setup.length)
 })
 
+const tick = (checked = true): Command => ({ kind: 'set-setup-checked', step: 9, checked, tick: { part: 'reserves' } })
+
+it('records a choice over units the opponent ticked off meanwhile, but never an undo', async () => {
+  const since: [string, Command][] = [
+    [BOB, tick()],
+    [BOB, tick(false)],
+  ]
+  expect(await appendedAt(setup, since, { kind: 'set-attacker', attackerId: BOB })).toBe(setup.length + since.length)
+  expect(await appendedAt(setup, since, { kind: 'undo', target: setup.length })).toBe(setup.length)
+  expect(
+    await appendedAt(setup, [...since, [BOB, { kind: 'set-first-turn', firstPlayerId: BOB }]], { kind: 'set-attacker', attackerId: BOB }),
+  ).toBe(setup.length)
+})
+
+it('ticks off over anything the opponent recorded but a changed list', async () => {
+  expect(await appendedAt(setup, [[BOB, { kind: 'set-painted', painted: true }]], tick())).toBe(setup.length + 1)
+  expect(await appendedAt(setup, [[BOB, roster('Necrons')]], tick())).toBe(setup.length)
+})
+
+it('ticks off over a press that landed between its read and its append', async () => {
+  const seats = NAMES.map((player, side) => ({ ...player, side, automated: false }))
+  const history = { battle: { id: 'battle', token: 'token', createdAt: 0 }, players: seats, log: log(...setup) }
+  const newer = log(...setup, [BOB, tick()])
+  const submit = vi
+    .fn()
+    .mockResolvedValueOnce({ result: { outcome: 'stale', seq: newer.length }, log: newer })
+    .mockResolvedValue({ result: { outcome: 'appended', seq: newer.length + 1 }, log: newer })
+  const read = vi.fn().mockResolvedValue(history)
+  const service = new PraetoriumService({ battleHistoryByToken: read, battleByToken: read, submit } as unknown as RepositoryPort)
+  await service.submit('token', ALICE, setup.length, tick())
+  expect(submit.mock.calls.map(([input]) => input.expectedSeq)).toEqual([setup.length, newer.length])
+})
+
 it('stays stale when the same seat changed its roster meanwhile', async () => {
   expect(await appendedAt(setup, [[ALICE, roster('Blood Angels')]], changed)).toBe(setup.length)
 })

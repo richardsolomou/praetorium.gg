@@ -8,6 +8,7 @@ import {
   type BattleStep,
   type Command,
   commandTarget,
+  type DeployStep,
   emptyBattle,
   type LoggedCommand,
   type Phase,
@@ -15,6 +16,7 @@ import {
   type PlayerState,
   replay,
   pointsSize,
+  type SetupTick,
   transportLabel,
 } from './battle'
 import { NEW_ORDERS } from './battleStratagems'
@@ -154,6 +156,22 @@ function usedStratagem(command: Command, player: PlayerState | undefined) {
 const secondaryIn = (player: PlayerState | undefined, key: string) =>
   player?.secondaries.find((secondary) => secondary.key === key)?.name ?? 'a secondary'
 
+const DEPLOY_STEP_NAMES: Record<DeployStep, string> = { reserves: 'reserves', deploy: 'deployment', moves: 'pre-battle moves' }
+
+function tickText(
+  { part, unit }: SetupTick,
+  checked: boolean,
+  who: string,
+  by: PlayerId,
+  { players }: BattleState,
+  named: SeatNames['named'],
+) {
+  if (!unit) return `${who} marks ${DEPLOY_STEP_NAMES[part]} ${checked ? 'done' : 'not done'}`
+  const name = players.find((player) => player.id === unit.playerId)?.units.find(({ key }) => key === unit.key)?.name ?? 'a unit'
+  const whose = unit.playerId === by ? 'their' : `${named.get(unit.playerId) ?? 'another player'}’s`
+  return `${who} marks ${whose} ${name} ${checked ? 'placed' : 'not placed'}`
+}
+
 function describe(
   command: Command,
   after: BattleState,
@@ -182,6 +200,7 @@ function describe(
     case 'set-setup-step':
       return `${who} moves battle setup to step ${command.step + 1}`
     case 'set-setup-checked':
+      if (command.tick) return tickText(command.tick, command.checked, who, by, after, named)
       return `${who} marks setup step ${command.step + 1} ${command.checked ? 'done' : 'not done'}`
     case 'set-attacker':
       return `${who} names ${named.get(command.attackerId) ?? 'someone'} as the attacker`
