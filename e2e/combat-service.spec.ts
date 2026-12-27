@@ -125,6 +125,8 @@ test('a full roster matrix batches projections and uses the server without brows
   expect(calculations).toBe(before)
   const attackerSource = (await dialog.getByRole('group', { name: 'Attacking with' }).boundingBox())!
   const defenderSource = (await dialog.getByRole('group', { name: 'Defending with' }).boundingBox())!
-  expect(Math.abs(attackerSource.y - defenderSource.y)).toBeLessThan(2)
+  // A phone gives each side a line of its own, so the names of both rosters fit.
+  expect(defenderSource.y).toBeGreaterThanOrEqual(attackerSource.y + attackerSource.height)
+  expect(defenderSource.width).toBe(attackerSource.width)
   await screenshot(page, 'server-roster-matrix-phone.png')
 })

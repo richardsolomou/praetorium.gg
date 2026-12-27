@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
-import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { COMPARED_LISTS_MIN, type ListSpread, type Placing, placingAmong } from '../../../core/listComparison'
 import { countedNames, type MeasuredUnit, ROSTER_FIGURES, type RosterFigure, rosterFigures } from '../../../core/rosterStats'
+import { BarKey } from '../../components/BarKey'
 import { type QueryData, tournamentListComparisonQuery } from '../../queries'
 import { countLabel } from '../../text'
 
@@ -92,8 +92,8 @@ export function RosterStatsHeadline({
       ) : null}
       {spreads || reading ? (
         <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-dim">
-          <Key mark={<span className="h-1 w-5 bg-info" />}>Middle half of the lists</Key>
-          <Key mark={<span className="h-3 w-0.5 bg-bone" />}>Your roster</Key>
+          <BarKey mark={<span className="h-1 w-5 bg-info" />}>Middle half of the lists</BarKey>
+          <BarKey mark={<span className="h-3 w-0.5 bg-bone" />}>Your roster</BarKey>
         </p>
       ) : null}
       {/* Two lines are held on a phone, so the sections below stay put as the comparison comes in. */}
@@ -111,17 +111,6 @@ export function RosterStatsHeadline({
         ) : null}
       </output>
     </section>
-  )
-}
-
-function Key({ mark, children }: { mark: ReactNode; children: ReactNode }) {
-  return (
-    <span className="flex items-center gap-1.5">
-      <span aria-hidden className="flex">
-        {mark}
-      </span>
-      <span>{children}</span>
-    </span>
   )
 }
 

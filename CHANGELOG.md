@@ -1,5 +1,15 @@
 # praetorium
 
+## 0.384.6 (2026-12-27)
+
+### Patch Changes
+
+- 43ab7f6: [rosters] Selecting a model on a tablet's deployment board no longer pushes the board under the side panel.
+- 43ab7f6: [rosters] List stats draws a bar for how much of the list moves at each speed.
+- 43ab7f6: [battles] The secondary missions window lists what each card pays, and counts the cards drawn and still in hand.
+- 43ab7f6: [simulator] On a phone, Test targets gives Attacking with and Defending with a line each, so roster names fit.
+- 43ab7f6: [battles] Threats draws each unit's move and longest range as a bar, with units off the table in a group of their own.
+
 ## 0.384.5 (2026-12-27)
 
 ### Patch Changes

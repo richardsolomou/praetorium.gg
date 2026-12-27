@@ -378,12 +378,12 @@ export function RosterCombatComparison({
   ].map((group) => ({ ...group, options: group.options.map((source) => ({ ...source, icon: icon(source) })) }))
   const reversible = attackerIds.length > 0 && defenderIds.length > 0
   const sides = (
-    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-2 sm:gap-3">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:gap-x-3">
       {(['attacker', 'defender'] as const).map((side, index) => (
         <fieldset
           key={side}
           aria-label={index ? 'Defending with' : 'Attacking with'}
-          className={index ? 'col-start-3 row-start-1 min-w-0' : 'min-w-0'}
+          className={index ? 'col-start-1 row-start-2 min-w-0 sm:col-start-3 sm:row-start-1' : 'min-w-0'}
         >
           <p aria-hidden className="eyebrow mb-1">
             {index ? 'Defending with' : 'Attacking with'}
@@ -404,18 +404,19 @@ export function RosterCombatComparison({
         </fieldset>
       ))}
       {units.active ? null : (
-        <ControlTooltip label={reversible ? 'Swap attacker and defender' : 'Choose both sides first'}>
-          <Button
-            variant="outline"
-            size="icon-sm"
-            aria-label="Reverse direction"
-            className="col-start-2 row-start-1 mt-5"
-            disabled={!reversible}
-            onClick={() => select(defenderIds, attackerIds)}
-          >
-            <ArrowLeftRight aria-hidden />
-          </Button>
-        </ControlTooltip>
+        <div className="col-start-2 row-span-2 row-start-1 self-center sm:row-span-1 sm:mt-5 sm:self-start">
+          <ControlTooltip label={reversible ? 'Swap attacker and defender' : 'Choose both sides first'}>
+            <Button
+              variant="outline"
+              size="icon-sm"
+              aria-label="Reverse direction"
+              disabled={!reversible}
+              onClick={() => select(defenderIds, attackerIds)}
+            >
+              <ArrowLeftRight className="max-sm:rotate-90" aria-hidden />
+            </Button>
+          </ControlTooltip>
+        </div>
       )}
     </div>
   )

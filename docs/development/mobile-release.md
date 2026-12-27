@@ -51,7 +51,21 @@ Both return `200` `application/json` without a redirect, with the release team I
 - Short description: `Build Warhammer 40,000 armies and track games from setup to final score.`
 - Privacy policy `https://praetorium.gg/privacy`; account deletion `https://praetorium.gg/delete-account`; support `https://praetorium.gg/support`
 
-Keep the unofficial-product disclaimer and Games Workshop attribution in every locale; never use Games Workshop logos or imply sponsorship. Screenshots come from the signed release build (including a 13-inch iPad set) without private emails, invitation tokens, unrevealed rosters, or test-provider consent screens.
+Keep the unofficial-product disclaimer and Games Workshop attribution in every locale; never use Games Workshop logos or imply sponsorship. Screenshots come from the native app (including a 13-inch iPad set) without private emails, invitation tokens, unrevealed rosters, or test-provider consent screens.
+
+### Store pictures
+
+The screenshots, preview videos and artwork are scripted, so change a script and rerun it instead of taking one by hand. `scripts/lib/store/shots.ts` lists every shot and scene, and `scripts/lib/store/demo.ts` the legal rosters and the battle they show.
+
+1. Start the preview with `just dev`, then run `just store-demo <address>`.
+2. Install the native debug app on an iPhone 6.9-inch and an iPad 13-inch simulator and on an Android emulator, pointed at that address. Set each status bar to 9:41 with full signal and battery.
+3. Run `just store-screenshots "<agent-device command>" <directory>` for each device, where the command is [agent-device](https://github.com/callstack/agent-device) with the flags that pick the device. Add `--density 3` for the iPhone, `--density 2` for the iPad and `--serial <emulator>` for Android. Run the emulator on its own when memory is short.
+4. Run `just store-preview "<agent-device command>" <video.mp4> iphone`, and again with `ipad`. It needs `ffmpeg`.
+5. Run `just store-artwork <iPhone screenshots> <directory>`.
+
+Google Play takes eight screenshots of 9:16. Set the emulator with `adb shell wm size 1080x1920` and `wm density 380` for a phone, or `1440x2560` and `224` for a tablet, and `reset` both afterwards.
+
+App Store Connect takes new pictures only on a version being prepared for submission, and keeps the Apple Watch ones from the last version. Play Console saves them as a draft of the store listing. Upload Play's screenshots first and attach them in order afterwards, because an upload lists them in the order they finish.
 
 ## Privacy answers
 

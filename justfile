@@ -185,6 +185,22 @@ e2e-durations +runs:
 e2e-screenshots run:
     pnpm exec tsx scripts/e2eScreenshots.ts {{ run }}
 
+# Save the store pictures' demo rosters and battle on this worktree's running preview
+store-demo origin:
+    PRAETORIUM_LOCAL_DEV=true CATALOGUE_DIR="${CATALOGUE_DIR:-catalogue-data}" pnpm exec tsx scripts/storeDemo.ts {{ origin }}
+
+# Capture the store screenshots from a simulator or emulator, all or by name
+store-screenshots device out *args:
+    pnpm exec tsx scripts/storeScreenshots.ts --device "{{ device }}" --out "{{ out }}" {{ args }}
+
+# Record the App Store preview video for an iphone or ipad simulator
+store-preview device out size *scenes:
+    pnpm exec tsx scripts/storePreview.ts --device "{{ device }}" --out "{{ out }}" --size {{ size }} {{ scenes }}
+
+# Draw the store header, search and feature graphics around a set of iPhone screenshots
+store-artwork shots out:
+    pnpm exec tsx scripts/storeArtwork.ts --shots "{{ shots }}" --out "{{ out }}"
+
 # Build the native watch companion and capture its three screens with debug demo data
 watch-simulator:
     pnpm exec tsx scripts/watchSimulator.ts
