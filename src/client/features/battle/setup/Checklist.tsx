@@ -3,20 +3,26 @@ import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { battleSizeLabel, battleSizeText, battlePointsBudget, battleSizeOptionLabel, battleSizeTitle } from '../../../../core/battle'
+import {
+  type DeployStep,
+  battleSizeLabel,
+  battleSizeText,
+  battlePointsBudget,
+  battleSizeOptionLabel,
+  battleSizeTitle,
+} from '../../../../core/battle'
 import { isPatrolList } from '../../../../core/combatPatrol'
 import { isPracticeSeat } from '../../../../core/newBattle'
 import { clockLimitLabel } from '../../../components/ClockLimitChoice'
 import { battleGroupsQuery, deploymentsQuery } from '../../../queries'
 import { type Army, formatName, type Side, sideName, sideOf } from '../../../sides'
 import { deploymentFor } from '../../../battleSummary'
-import { parseStored, useStoredValue } from '../../../storedValue'
 import { formatList } from '../../../text'
 import { GuideHelp } from '../../onboarding/GuideHelp'
 import { armySummary } from './ArmySetup'
 import { Ring, TickBox } from './chrome'
 import { DealMissions } from './DealMissions'
-import { type DeployStep, deployStepText, isDeployStep, placedKey, placedSchema } from './deploySteps'
+import { deployStepText, isDeployStep } from './deploySteps'
 import type { SetupItem } from './setupItems'
 import type { BattleSetup } from './useBattleSetup'
 
@@ -205,7 +211,6 @@ const ON_SIDE_CARD = 'lg:hidden'
 function ItemRow({ setup, item, settled = false }: { setup: BattleSetup; item: SetupItem; settled?: boolean }) {
   const { table, view, draft } = setup
   const { data: deployments } = useQuery(deploymentsQuery())
-  const placed = new Set(parseStored(placedSchema, useStoredValue(placedKey(view.token))))
   const next = setup.next?.id === item.id
   const row = {
     id: item.id,
@@ -220,7 +225,7 @@ function ItemRow({ setup, item, settled = false }: { setup: BattleSetup; item: S
 
   if (isDeployStep(item.kind)) {
     const step = item.kind
-    const text = deployStepText(step, table, placed)
+    const text = deployStepText(step, table)
     return (
       <Row
         {...row}

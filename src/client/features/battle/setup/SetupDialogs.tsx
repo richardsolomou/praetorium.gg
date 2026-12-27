@@ -2,11 +2,10 @@ import { type ReactNode, useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { factionOnlyFormat } from '../../../../core/battle'
+import { type DeployStep, factionOnlyFormat } from '../../../../core/battle'
 import { ClockLimitChoice } from '../../../components/ClockLimitChoice'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../../components/Dialog'
 import { type Side, sideName } from '../../../sides'
-import { parseStored, useStoredValue } from '../../../storedValue'
 import type { BattleCombatSelection } from '../../simulator/BattleCombatDialog'
 import { MissionDetailsDialog, type MissionDetails } from '../MissionCards'
 import { SideDot } from '../PlayerName'
@@ -23,7 +22,7 @@ import { Missions } from './Missions'
 import { OpponentStep, RemovePlayerDialog, type Way } from './OpponentStep'
 import { DeployUnits, PrebattleUnits } from './PrebattleUnits'
 import { ReservesStep } from './ReservesStep'
-import { type DeployStep, deployStepCount, isDeployStep, placedKey, placedSchema } from './deploySteps'
+import { deployStepCount, isDeployStep } from './deploySteps'
 import { StartDialog } from './StartBattle'
 import { UnitSheetDialog } from './UnitSheetButton'
 import type { BattleSetup } from './useBattleSetup'
@@ -326,7 +325,6 @@ function DeployStepDialog({ setup, problem }: { setup: BattleSetup; problem: str
 function DeployStepBody({ setup, step, sides, problem }: { setup: BattleSetup; step: DeployStep; sides: Side[]; problem: string | null }) {
   const { view } = setup
   const [sentFrom, setSentFrom] = useState<string | null>(null)
-  const placed = new Set(parseStored(placedSchema, useStoredValue(placedKey(view.token))))
   const [chosen, setChosen] = useState<number | null>(null)
   const shown = sides.length > 1 ? (sides.find((side) => side.index === chosen) ?? sides[0])!.index : undefined
   return (
@@ -345,7 +343,7 @@ function DeployStepBody({ setup, step, sides, problem }: { setup: BattleSetup; s
                 ) : (
                   <span className="truncate">{sideName(side)}</span>
                 )}
-                <span className="readout text-xs text-dim">{deployStepCount(step, side, placed)}</span>
+                <span className="readout text-xs text-dim">{deployStepCount(step, side)}</span>
               </TabsTrigger>
             ))}
           </TabsList>
@@ -363,7 +361,7 @@ function DeployStepBody({ setup, step, sides, problem }: { setup: BattleSetup; s
           onSent={setSentFrom}
         />
       ) : step === 'deploy' ? (
-        <DeployUnits sides={sides} shown={shown} storageKey={placedKey(view.token)} onPlaced={setup.unitPlaced} />
+        <DeployUnits sides={sides} shown={shown} onPlace={(unit, down) => setup.tick('deploy', down, unit)} />
       ) : (
         <PrebattleUnits sides={sides} shown={shown} />
       )}

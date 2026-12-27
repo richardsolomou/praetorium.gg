@@ -1,16 +1,14 @@
 import { Check } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { attachedUnitList, joinedWith, type AttachedUnit } from '../../../../core/attachedUnits'
-import { canTransport, transportLabel } from '../../../../core/battle'
-import { toggled } from '../../../../core/collections'
+import { canTransport, type SetupTick, transportLabel } from '../../../../core/battle'
 import { formatList } from '../../../../core/text'
 import { FilterChip } from '../../../components/FilterChip'
 import { type Army, NO_UNITS, type Side, sideName, unitless } from '../../../sides'
-import { parseStored, useStoredValue, writeStoredValue } from '../../../storedValue'
 import { shelvesOf } from '../../../unitGroups'
 import { cn } from '@/lib/utils'
 import { ArmyName, formationLabel, offPhone, SetupSidePanel } from './chrome'
-import { onTable, placedId, placedSchema, unitsWith } from './deploySteps'
+import { onTable, unitsWith } from './deploySteps'
 import { reserveUnitLabel } from './reservesModel'
 import { UnitSheetButton } from './UnitSheetButton'
 import { OUTLINE_TAG } from '../../../components/rosterSetup'
@@ -66,7 +64,7 @@ export function PrebattleMoves({ sides }: { sides: Side[] }) {
           <ul>
             {units.map(({ army, unit, name }) => (
               <li
-                key={placedId(army, unit)}
+                key={`${army.playerId}:${unit.host.key}`}
                 className="flex flex-wrap items-center justify-between gap-2 py-1 text-sm font-medium text-bone"
               >
                 {name}
@@ -82,28 +80,17 @@ export function PrebattleMoves({ sides }: { sides: Side[] }) {
 
 type Shown = 'all' | 'waiting' | 'placed'
 
-/**
- * The ticks stay on this device: the models on the board are the record either side trusts, so the battle
- * keeps none of it.
- */
+/** Either player ticks either army's units, and both see it. */
 export function DeployUnits({
   sides,
-  storageKey,
-  onPlaced,
+  onPlace,
   shown: shownSide,
 }: {
   sides: Side[]
   shown?: number
-  storageKey: string
-  onPlaced: (down: boolean) => void
+  onPlace: (unit: NonNullable<SetupTick['unit']>, down: boolean) => void
 }) {
-  const placed = new Set(parseStored(placedSchema, useStoredValue(storageKey)))
   const [shown, setShown] = useState<Shown>('all')
-  const toggle = (id: string) => {
-    const next = toggled(placed, id)
-    writeStoredValue(storageKey, next.size ? JSON.stringify([...next]) : null)
-    onPlaced(next.has(id))
-  }
   const show = (choice: Exclude<Shown, 'all'>) => setShown(shown === choice ? 'all' : choice)
 
   return (
@@ -119,9 +106,8 @@ export function DeployUnits({
             {side.armies.map((army) => {
               const units = attachedUnitList(army.units)
               const standing = units.filter(onTable)
-              const down = standing.filter((unit) => placed.has(placedId(army, unit)))
-              const listed =
-                shown === 'all' ? standing : standing.filter((unit) => placed.has(placedId(army, unit)) === (shown === 'placed'))
+              const down = standing.filter((unit) => unit.host.placed)
+              const listed = shown === 'all' ? standing : standing.filter((unit) => Boolean(unit.host.placed) === (shown === 'placed'))
               return (
                 <ArmyUnits
                   key={army.playerId}
@@ -135,8 +121,8 @@ export function DeployUnits({
                       units={units}
                       listed={listed}
                       rule="infiltrators"
-                      isPlaced={(unit) => placed.has(placedId(army, unit))}
-                      onToggle={(unit) => toggle(placedId(army, unit))}
+                      isPlaced={(unit) => Boolean(unit.host.placed)}
+                      onToggle={(unit) => onPlace({ playerId: army.playerId, key: unit.host.key }, !unit.host.placed)}
                     />
                   ) : (
                     <p className="text-xs text-dim">

@@ -22,6 +22,8 @@ import {
   type Phase,
   sideCaptain,
   splitOriginKey,
+  type DeployStep,
+  deployStepsTicked,
   type SubmittedUnit,
   type UnitState,
   validate,
@@ -81,6 +83,8 @@ export type BattleView = {
   setupStep: number
   /** Absent from views an older server drew or a device cached before it existed. */
   setupChecked?: number[]
+  /** Which deployment steps either player ticked off; absent from an older server's answer. */
+  deployTicked?: Record<DeployStep, boolean>
   round: number
   phase: Phase
   rounds: number
@@ -268,6 +272,7 @@ export function battleView(
     status: state.status,
     setupStep: state.setupStep,
     setupChecked: state.setupChecked,
+    deployTicked: deployStepsTicked(state),
     round: state.round,
     phase: state.phase,
     rounds: BATTLE_ROUNDS,
