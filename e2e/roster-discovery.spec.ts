@@ -16,7 +16,7 @@ import { screenshot } from './screenshots'
 
 const UNIT = 'Immortals'
 const NOTE = 'Discovery note stays with the owner'
-const SPACE_MARINES_DISCOVER = '/rosters?view=discover&faction=mfm-1-7~e0af-67df-9d63-8fb7'
+const SPACE_MARINES_DISCOVER = '/rosters?view=discover&faction=space-marines'
 
 async function addNotedUnit(page: Page) {
   await addUnit(page, UNIT)
@@ -184,7 +184,7 @@ test('Discover names what a faction takes from the sources chosen, and the publi
   await expect(taken).toHaveAccessibleName(/, taken by \d+(%| lists?)/)
   await page.keyboard.press('Escape')
   await taken.click()
-  await expect(page).toHaveURL(/detachment=/)
+  await expect(page).toHaveURL(/detachment=\*?taktikal-brigade(&|$)/)
   await expect(taken).toHaveAttribute('aria-pressed', 'true')
   await page.goto('/rosters?view=public&faction=orks')
   await expect(page.getByRole('heading', { name: 'Public rosters' })).toBeVisible()

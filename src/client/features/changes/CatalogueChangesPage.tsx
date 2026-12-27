@@ -8,6 +8,7 @@ import type { IndexedUpdate } from '../../../contracts/catalogueChanges'
 import { editionFamilyId } from '../../../core/catalogueEdition'
 import { CHANGE_SECTIONS, type ChangeOutcome, type ChangeSection, changeOutcome, changeSection, changeTally } from '../../catalogueChanges'
 import type { FactionPresentation } from '../../components/FactionMark'
+import { routeSlug } from '../../../core/slug'
 import { factionColour } from '../../../core/factionColours'
 import { PageContent, PageHeader } from '../../components/Page'
 import { PageState } from '../../components/PageState'
@@ -170,11 +171,11 @@ export function CatalogueChangesPage({ before, faction }: { before?: string; fac
   )
 }
 
-function PageLink({ faction, before, children }: { faction?: { slug: string }; before?: string; children: ReactNode }) {
+function PageLink({ faction, before, children }: { faction?: { name: string }; before?: string; children: ReactNode }) {
   const search = before ? { before } : {}
   const className = 'text-info hover:text-bone'
   return faction ? (
-    <Link to="/data-updates/$catalogueId" params={{ catalogueId: faction.slug }} search={search} className={className}>
+    <Link to="/data-updates/$catalogueId" params={{ catalogueId: routeSlug(faction.name) }} search={search} className={className}>
       {children}
     </Link>
   ) : (

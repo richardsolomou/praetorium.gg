@@ -20,6 +20,7 @@ import {
   referenceAbilities,
 } from '../../../datasheet'
 import { useHiddenDatasheetSources } from '../../../datasheetSources'
+import { routeSlug } from '../../../../core/slug'
 import { datasheetSlugQuery, referenceChangesQuery, topFinishUnitListsQuery } from '../../../queries'
 import { baseFootprints } from './hobbyKitBases'
 import { HobbyKitCard } from '../../../components/HobbyKitCard'
@@ -174,7 +175,7 @@ export function FactionDatasheet() {
                 vsUnitId={sheet.vsUnitId}
               />
               <Relationships sheet={sheet} listedAs={faction.listedAs} abilityIds={relationshipAbilityIds} />
-              <TopFinishLists faction={faction} entryId={sheet.id} name={sheet.name} />
+              <TopFinishLists faction={faction} entryId={sheet.id} slug={sheet.slug} name={sheet.name} />
               <PointsChanges faction={faction} slug={sheet.slug} />
               <DatasheetPhotos entryId={sheet.id} name={sheet.name} />
               <FactionGames faction={faction} />
@@ -347,8 +348,8 @@ function DatasheetNextStep({ faction, sheet }: { faction: NonNullable<ReturnType
               search={{
                 view: 'discover',
                 source: 'tournament',
-                faction: faction.slug,
-                ...(winning.lists.length ? { unit: sheet.id } : {}),
+                faction: routeSlug(faction.displayName),
+                ...(winning.lists.length ? { unit: sheet.slug } : {}),
               }}
               className={linkClass}
             >
@@ -368,10 +369,12 @@ const SHOWN_LISTS = 5
 function TopFinishLists({
   faction,
   entryId,
+  slug,
   name,
 }: {
-  faction: { id: string; slug: string; displayName: string }
+  faction: { id: string; displayName: string }
   entryId: string
+  slug: string
   name: string
 }) {
   const { data } = useQuery(topFinishUnitListsQuery(faction.id, entryId))
@@ -421,7 +424,7 @@ function TopFinishLists({
       </ul>
       <Link
         to="/rosters"
-        search={{ view: 'discover', source: 'tournament', faction: faction.slug, unit: entryId }}
+        search={{ view: 'discover', source: 'tournament', faction: routeSlug(faction.displayName), unit: slug }}
         className="mt-2 inline-block text-sm text-dim underline decoration-runner-hi underline-offset-4 hover:text-bone"
       >
         {lists.length > SHOWN_LISTS ? `All ${countLabel(lists.length, 'list')}` : 'Discover tournament lists'}
@@ -537,7 +540,7 @@ function PointsChanges({ faction, slug }: { faction: { slug: string; displayName
       </ul>
       <Link
         to="/data-updates/$catalogueId"
-        params={{ catalogueId: faction.slug }}
+        params={{ catalogueId: routeSlug(faction.displayName) }}
         className="mt-2 inline-block text-sm text-dim underline decoration-runner-hi underline-offset-4 hover:text-bone"
       >
         All {faction.displayName} data updates

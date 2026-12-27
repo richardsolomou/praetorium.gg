@@ -261,7 +261,7 @@ describe('roster discovery counts', () => {
 })
 
 describe('played army opponents', () => {
-  const custodes = [{ id: '1f19-6509-d906-ca10', slug: 'adeptus-custodes' }]
+  const custodes = [{ id: '1f19-6509-d906-ca10', slug: 'adeptus-custodes', displayName: 'Adeptus Custodes' }]
 
   it('reads an Against slug as its faction family', () => {
     expect(againstFamilies({ in: ['adeptus-custodes'], out: [] }, custodes).in).toEqual(['1f19-6509-d906-ca10'])

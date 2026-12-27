@@ -3,6 +3,7 @@ import type { TrendingFilters } from '../../../core/rosterTrending'
 import type { DiscoverCountsFilter } from '../../../core/discoverCounts'
 import type { TournamentDiscoveryFilter } from '../../../core/tournamentDiscovery'
 import { facetActive, facetMatches } from '../../../core/listFilter'
+import { factionNamed } from '../../../core/factionSlug'
 import { editionFamilyId } from '../../../core/catalogueEdition'
 import type { factionIndexQuery, QueryData } from '../../queries'
 import { facetsOf, periodSearch } from '../../searchParams'
@@ -46,7 +47,7 @@ export function trendingFilters(search: DiscoverSearch, factions: IndexedFaction
 export function discoveryFilter(search: RosterDiscoverySearch, factions: IndexedFactions): RosterDiscoveryFilter {
   const { faction, detachment, size, disposition, legality, points, unit, owner } = facetsOf(search, DISCOVERY_FACETS)
   const familyOf = (slug: string) => {
-    const named = factions.find((entry) => entry.slug === slug)
+    const named = factionNamed(factions, slug)
     return named ? [editionFamilyId(named.id)] : []
   }
   const family = faction && { in: faction.in.flatMap(familyOf), out: faction.out.flatMap(familyOf) }

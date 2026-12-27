@@ -2,7 +2,7 @@ import { ALONE, isLoadout, parseUnitLike, unitLikeText, type Fielded, type UnitL
 import { groupBy } from '../../../core/collections'
 import { datasheetPageBySlug } from '../../../core/datasheetSlug'
 import { routeSlug } from '../../../core/slug'
-import { facetText, parseFacet, type Facet, type FacetAddress } from '../../../core/listFilter'
+import { facetText, mapFacet, parseFacet, type Facet, type FacetAddress } from '../../../core/listFilter'
 
 /**
  * A unit is its datasheet's slug with loadout parts joined by `.`, which no slug holds, as
@@ -74,12 +74,10 @@ export function unitAddressing(units: readonly { id: string; slug: string; liste
     const like = isLoadout(value) ? parseUnitLike(value) : null
     return like ? loadoutAddress(like) : slugOf(value)
   }
-  const mapped = (facet: Facet | undefined, each: (value: string) => string[]): Facet | undefined =>
-    facet && { ...facet, in: [...new Set(facet.in.flatMap(each))], out: [...new Set(facet.out.flatMap(each))] }
   return {
     /** The search with its Unit filter as the filters read it. */
-    read: <T extends { unit?: FacetAddress }>(search: T): T => ({ ...search, unit: facetText(mapped(parseFacet(search.unit), unitIds)) }),
+    read: <T extends { unit?: FacetAddress }>(search: T): T => ({ ...search, unit: facetText(mapFacet(parseFacet(search.unit), unitIds)) }),
     /** A Unit filter as the address writes it. */
-    write: (facet: Facet | undefined) => facetText(mapped(facet, (value) => [unitAddress(value)])),
+    write: (facet: Facet | undefined) => facetText(mapFacet(facet, (value) => [unitAddress(value)])),
   }
 }

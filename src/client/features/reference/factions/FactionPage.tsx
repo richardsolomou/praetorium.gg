@@ -65,11 +65,11 @@ export function FactionPage({ catalogueId }: { catalogueId: string }) {
               <ChevronRight className="size-4 text-faint" aria-hidden />
             </span>
           </FactionReferenceLink>
-          <Link to="/rosters" search={{ view: 'discover', faction: faction.slug }} className={STAT_LINK}>
+          <Link to="/rosters" search={{ view: 'discover', faction: routeSlug(faction.displayName) }} className={STAT_LINK}>
             <span className="eyebrow">Discover lists</span>
             <ChevronRight className="size-4 text-faint" aria-hidden />
           </Link>
-          <Link to="/data-updates/$catalogueId" params={{ catalogueId: faction.slug }} search={{}} className={STAT_LINK}>
+          <Link to="/data-updates/$catalogueId" params={{ catalogueId: routeSlug(faction.displayName) }} search={{}} className={STAT_LINK}>
             <span className="eyebrow">Data updates</span>
             <ChevronRight className="size-4 text-faint" aria-hidden />
           </Link>

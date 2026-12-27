@@ -1,6 +1,9 @@
 import type { FilterDimension } from '../../components/FilterBar'
 import { ungrouped } from '../../components/SearchableSelect'
+import { editionFamilyId } from '../../../core/catalogueEdition'
 import { countBy, groupBy } from '../../../core/collections'
+import { factionFamilies } from '../../../core/factionFamilies'
+import { routeSlug } from '../../../core/slug'
 import { ROSTER_POINTS_BANDS } from '../../../core/rosterDiscovery'
 import { ArrowDownUp, Rows3 } from 'lucide-react'
 import { Fragment } from 'react'
@@ -9,7 +12,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenu
 import type { RosterGrouping } from '../../../core/rosterGrouping'
 import type { RosterSort } from '../../../core/rosterSort'
 import { DropdownMenuLabel, DropdownMenuRadioItem } from '../../components/Menu'
-import { factionSelectGroups, shortName } from './builder/factions'
+import { type factionSelectGroups, factionSlugGroups } from './builder/factions'
 
 const SORT_GROUPS: { label: string; items: { label: string; value: RosterSort }[] }[] = [
   {
@@ -144,6 +147,7 @@ export const ROSTER_ASSESSMENT_DIMENSIONS: FilterDimension[] = [
 
 type FilterableFaction = Parameters<typeof factionSelectGroups>[0][number] & {
   slug: string
+  displayName: string
   detachments: readonly { id: string; name: string }[]
 }
 
@@ -161,27 +165,22 @@ export function rosterArmyDimensions<R extends { catalogueId: string; detachment
   return [rosterFactionDimension(filed, factions, favourites), rosterDetachmentDimension(filed, factions)]
 }
 
-/** The factions `rosters` are built for, each saying how many, chosen by slug. */
+/** The factions `rosters` are built for, each saying how many, chosen by its name's slug. */
 function rosterFactionDimension(
   rosters: readonly { catalogueId: string }[],
   factions: readonly FilterableFaction[],
   favourites: ReadonlySet<string>,
 ): FilterDimension {
-  const perFaction = countBy(rosters, (roster) => roster.catalogueId)
+  const perFamily = countBy(rosters, (roster) => editionFamilyId(roster.catalogueId))
+  const held = factionFamilies(factions).filter(({ family }) => perFamily.has(family))
+  const perSlug = new Map(held.map(({ displayName, family }) => [routeSlug(displayName), perFamily.get(family)]))
   return {
     key: 'faction',
     label: 'Faction',
     pinned: true,
-    groups: factionSelectGroups(
-      factions.filter((faction) => perFaction.has(faction.id)),
-      favourites,
-    ).map((group) => ({
+    groups: factionSlugGroups(held, favourites).map((group) => ({
       ...group,
-      items: group.items.map((item) => ({
-        ...item,
-        value: factions.find((faction) => faction.id === item.value)?.slug ?? item.value,
-        detail: String(perFaction.get(item.value) ?? 0),
-      })),
+      items: group.items.map((item) => ({ ...item, detail: String(perSlug.get(item.value) ?? 0) })),
     })),
   }
 }
@@ -208,7 +207,7 @@ function rosterDetachmentDimension(
         (left, right) =>
           (perFaction.get(`${id} ${right.id}`) ?? 0) - (perFaction.get(`${id} ${left.id}`) ?? 0) || left.name.localeCompare(right.name),
       )[0] ?? factions.find((faction) => faction.detachments.some((detachment) => detachment.id === id))
-    return home ? (home.displayName ?? shortName(home.name)) : OTHER_DETACHMENTS
+    return home ? home.displayName : OTHER_DETACHMENTS
   }
   const byFaction = groupBy(perDetachment, ([id]) => homeOf(id))
   return {

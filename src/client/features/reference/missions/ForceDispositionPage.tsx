@@ -1,3 +1,4 @@
+import { routeSlug } from '../../../../core/slug'
 import { FactionReferenceLink } from '../../../components/FactionReferenceLink'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
@@ -67,7 +68,7 @@ export function ForceDispositionPage({ dispositionId }: { dispositionId: string 
                 <article key={faction.slug} className="border-y border-edge">
                   <FactionReferenceLink
                     to="/factions/$catalogueId"
-                    params={{ catalogueId: faction.slug }}
+                    params={{ catalogueId: routeSlug(faction.displayName) }}
                     className="flex min-h-11 items-center gap-2 border-b border-edge bleed-px-2 py-2 font-semibold text-bone hover:bg-raised"
                   >
                     <FactionMark faction={faction} size="sm" />
@@ -78,7 +79,7 @@ export function ForceDispositionPage({ dispositionId }: { dispositionId: string 
                       <li key={detachment.slug}>
                         <FactionReferenceLink
                           to="/factions/$catalogueId/detachments/$detachmentId"
-                          params={{ catalogueId: faction.slug, detachmentId: detachment.slug }}
+                          params={{ catalogueId: routeSlug(faction.displayName), detachmentId: detachment.slug }}
                           className="flex min-h-9 items-center justify-between gap-3 bleed-px-2 py-1.5 text-sm hover:bg-raised"
                         >
                           <span className="min-w-0 truncate">{detachment.name}</span>

@@ -4,6 +4,7 @@ import { byId, chunks, groupBy } from '../../../core/collections'
 import { isLoadout } from '../../../core/fieldedUnits'
 import type { Facet } from '../../../core/listFilter'
 import { ROSTER_PICKS_MAX } from '../../../core/roster'
+import { routeSlug } from '../../../core/slug'
 import { detachmentRefusal } from '../../components/rosterSetup'
 import { showsOptionalDatasheet, useHiddenDatasheetSources } from '../../datasheetSources'
 import { type factionIndexQuery, type factionQuery, priceQuery, type QueryData, type unitsQuery } from '../../queries'
@@ -30,7 +31,7 @@ export function detachmentFilter(
         id,
         name,
         faction: faction.displayName,
-        emblem: emblemOf(faction.slug),
+        emblem: emblemOf(routeSlug(faction.displayName)),
         battleSizes: detail?.battleSizes,
       }))
     }),
@@ -121,7 +122,7 @@ export function useUnitFilter({
     priced.flatMap(({ data }, index) => (data ? settableUnits(data.units, available, priceBatches[index]!.faction) : [])),
   )
   const likeNames = loadoutNames(priced.flatMap(({ data }) => data?.units ?? []))
-  const own = new Map(factions.map((faction) => [faction.displayName, emblemOf(faction.slug)]))
+  const own = new Map(factions.map((faction) => [faction.displayName, emblemOf(routeSlug(faction.displayName))]))
   const groups = [...groupBy(available, (entry) => entry.from)]
     .toSorted(([left], [right]) => Number(own.has(right)) - Number(own.has(left)) || left.localeCompare(right))
     .map(([label, entries]) => ({

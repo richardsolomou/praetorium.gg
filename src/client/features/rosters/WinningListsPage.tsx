@@ -28,6 +28,7 @@ import { VirtualRosterRows } from './VirtualRosterRows'
 import { RosterActivityCounts } from './RosterActivityCounts'
 import type { RosterActivity } from '../../../core/rosterTrending'
 import { useAccountPrompt } from './AccountPrompt'
+import { withFactionsNamed } from './armyAddress'
 import { factionSlugGroups } from './builder/factions'
 import { CreateRoster } from './CreateRoster'
 import { factionFamilies } from '../../../core/factionFamilies'
@@ -92,11 +93,12 @@ function tournamentChoices(first: FirstPage | undefined, factionGroups: ReturnTy
   return { detachmentChoices: named(first?.choices?.detachments), unitChoices: named(first?.choices?.units) }
 }
 
-export function WinningListsPage({ search }: { search: WinningSearch }) {
+export function WinningListsPage({ search: address }: { search: WinningSearch }) {
   const navigate = useNavigate()
   const { data: me } = useQuery(meQuery())
   const factionIndex = useQuery(factionIndexQuery())
   const factions = factionIndex.data?.factions ?? NO_FACTIONS
+  const search = withFactionsNamed(address, factions)
   const { data: references } = useQuery(gameReferencesQuery())
   const { favourites } = useFavouriteFactions(Boolean(me))
   const result = useInfiniteQuery({ ...tournamentListsQuery(search), placeholderData: keepPreviousData })

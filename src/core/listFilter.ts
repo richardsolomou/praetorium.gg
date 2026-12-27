@@ -27,6 +27,9 @@ export function facetMatches(facet: Facet | undefined, values: readonly string[]
   return (!facet.in.length || (facet.all ? facet.in.every(carries) : facet.in.some(carries))) && !facet.out.some(carries)
 }
 
+export const mapFacet = (facet: Facet | undefined, each: (value: string) => readonly string[]): Facet | undefined =>
+  facet && { ...facet, in: [...new Set(facet.in.flatMap(each))], out: [...new Set(facet.out.flatMap(each))] }
+
 const decoded = (text: string) => {
   try {
     return decodeURIComponent(text)
