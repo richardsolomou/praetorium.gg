@@ -113,12 +113,15 @@ describe.skipIf(!holdsVsData(directory))('Bondsman Duties', () => {
         }
       )
     }
-    expect([dutiesOf(rulesOf(picks, 0)), dutiesOf(rulesOf(picks, 1)), read(duty.defender), read(duty.warden)]).toEqual([
+    expect([dutiesOf(rulesOf(picks, 0)), dutiesOf(rulesOf(picks, 1)), read(duty.defender)?.scope, read(duty.warden)]).toEqual([
       [],
       [],
-      { scope: 'nearby', notCalculated: true, choices: 0 },
+      'nearby',
       { scope: 'nearby', notCalculated: false, choices: 1 },
     ])
+    // VS Data gives the Defender's Duty no choice up to v1.9.0 and a defence from v1.10.0, so either pin passes.
+    const defender = rules.find((candidate) => dutyOf(candidate) === duty.defender)!
+    expect(combatRuleChoices(defender).flatMap(({ effects }) => effects.filter(({ role }) => role !== 'defender'))).toEqual([])
   })
 
   describe('in a battle', () => {

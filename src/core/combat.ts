@@ -62,6 +62,24 @@ const targetGroupSchema = z.object({
     .array(z.object({ unit: z.string().max(400), value: rollTarget }))
     .max(8)
     .optional(),
+  /**
+   * The phase's changes of an attack's Damage to 0 that can cover this group's models. Groups naming the same `use` share its `attacks`,
+   * and each is spent on the first attack `when` allows (`zeroDamageUses`).
+   */
+  zeroDamage: z
+    .array(
+      z.object({
+        use: z.string().max(2_000),
+        when: z.enum(['allocated', 'saving-throw', 'failed-save']),
+        attacks: z.int().min(1),
+        /** Counted over the shooting and fight phases of a turn together, rather than in each. */
+        per: z.literal('turn').optional(),
+        /** Each model has a use of its own, which no count shared by a group can follow. */
+        perModel: z.literal(true).optional(),
+      }),
+    )
+    .max(20)
+    .optional(),
 })
 
 export const combatSchema = z.object({
@@ -197,7 +215,10 @@ export type CombatWeaponSteps = {
   hits: number
   /** Those that need no roll included. */
   wounds: number
-  /** Those that allow no save included; dice left once the target is destroyed meet its last model's save. */
+  /**
+   * Those that allow no save included, but not one whose Damage a rule made 0 as it was allocated; dice left once the target is destroyed
+   * meet its last model's save.
+   */
   unsaved: number
   /** Wounds the target loses, so damage past a model's or the target's last wound is not counted. */
   damage: number
@@ -494,20 +515,135 @@ const sixFace = (kind: (value: number) => number, kinds: number) => tally([0, 0,
 const unrerolledFailures = (again: (value: number) => boolean, succeeds: (value: number) => boolean) =>
   [1, 2, 3, 4, 5, 6].filter((value) => !again(value) && !succeeds(value)).length / 6
 
-const REROLL_KINDS = ['attacks', 'hit', 'wound', 'save'] as const
+/** `allocated` is no re-roll: it counts the attacks whose Damage a rule makes 0 before any save, spent as they wound. */
+const REROLL_KINDS = ['attacks', 'hit', 'wound', 'save', 'allocated'] as const
 type RerollKind = (typeof REROLL_KINDS)[number]
 
 /** The Command Re-roll and those the attacker's rules grant. */
 export function singleRerollCounts(options: CombatOptions) {
-  const counts: Record<RerollKind | 'damage', number> = { attacks: 0, hit: 0, wound: 0, save: 0, damage: 0 }
+  const counts: Record<Exclude<RerollKind, 'allocated'> | 'damage', number> = { attacks: 0, hit: 0, wound: 0, save: 0, damage: 0 }
   for (const kind of options.singleRerolls ?? []) counts[kind]++
   if (options.commandReroll && options.commandReroll !== 'damage') counts[options.commandReroll]++
   return counts
 }
 
+/**
+ * How many attacks the target's rules can change to Damage 0 this phase, each spent on the first attack that allows it: `allocated` on the
+ * first to wound, Devastating Wounds included, before its save is rolled; `saved` on the first to fail a save. A defender who has seen the
+ * save spends nothing on one that succeeded, so 'saving-throw' gives what 'failed-save' does. An attack that allows no save never reaches
+ * either. `saved` holds one entry for each set of groups its uses cover, the smallest first, as a use for fewer models is spent before one
+ * for more. A use counted over the whole turn (`turn` names it) has an entry of its own and is spent after those that end with the phase;
+ * `turn` lists the ones within `allocated`. `refused` says why the uses cannot be followed.
+ */
+export function zeroDamageUses({ target: { groups }, weapons }: Pick<CombatInput, 'target' | 'weapons'>): {
+  allocated: number
+  turn: { use: string; attacks: number }[]
+  saved: { attacks: number; groups: number[]; turn?: string }[]
+  refused?: string
+} {
+  // Mortal wounds of their own are no attacks.
+  if (!weapons.length) return { allocated: 0, turn: [], saved: [] }
+  const uses = new Map<string, { allocated: boolean; attacks: number; perModel: boolean; turn: boolean; groups: number[] }>()
+  groups.forEach((group, at) => {
+    for (const { use, when, attacks, per, perModel = false } of group.zeroDamage ?? []) {
+      const held = uses.get(use)
+      if (!held) uses.set(use, { allocated: when === 'allocated', attacks, perModel, turn: per === 'turn', groups: [at] })
+      else if (!held.groups.includes(at)) held.groups.push(at)
+    }
+  })
+  let allocated = 0
+  let refused: string | undefined
+  const turn: { use: string; attacks: number }[] = []
+  const saved = new Map<string, { attacks: number; groups: number[]; turn?: string }>()
+  for (const [name, use] of uses) {
+    if (use.perModel && use.groups.reduce((total, at) => total + groups[at]!.models, 0) > 1) refused = ZERO_DAMAGE_PER_MODEL
+    if (use.allocated) {
+      if (use.groups.length < groups.length) refused ??= ZERO_DAMAGE_ALLOCATED
+      allocated += use.attacks
+      if (use.turn) turn.push({ use: name, attacks: use.attacks })
+      continue
+    }
+    const key = use.turn ? name : use.groups.join()
+    saved.set(key, {
+      attacks: (saved.get(key)?.attacks ?? 0) + use.attacks,
+      groups: use.groups,
+      ...(use.turn ? { turn: name } : {}),
+    })
+  }
+  return {
+    allocated,
+    turn,
+    saved: [...saved.values()].toSorted(
+      (left, right) => left.groups.length - right.groups.length || Number(left.turn !== undefined) - Number(right.turn !== undefined),
+    ),
+    ...(refused ? { refused } : {}),
+  }
+}
+const ZERO_DAMAGE_PER_MODEL =
+  'A rule that changes the Damage of an attack to 0 for each of several models is not calculated, since each model has its own use of it.'
+const ZERO_DAMAGE_ALLOCATED =
+  'A rule that changes the Damage of an attack to 0 as it is allocated is not calculated when it covers only some of the unit’s models, since which attack reaches them first depends on the saves before it.'
+
+/** The uses counted over the whole turn and how many attacks each can still change, by their `use`. */
+type TurnUses = ReadonlyMap<string, number>
+/** Wounds lost, told apart by what the phases so far left of `TurnUses`. */
+type Carried = { left: TurnUses; state: State }
+
+/** The same attacks at a target that has already spent some of its uses this turn. */
+function withTurnUses(input: CombatInput, left: TurnUses): CombatInput {
+  if (!left.size) return input
+  return {
+    ...input,
+    target: {
+      ...input.target,
+      groups: input.target.groups.map(({ zeroDamage, ...group }) => {
+        const unspent = zeroDamage?.flatMap((use) => {
+          const attacks = left.get(use.use) ?? use.attacks
+          return attacks ? [{ ...use, attacks }] : []
+        })
+        return { ...group, ...(unspent?.length ? { zeroDamage: unspent } : {}) }
+      }),
+    },
+  }
+}
+
+/**
+ * A state keeps one layer of wounds lost for each number of single damage re-rolls unspent and each number of `saved` uses unspent.
+ * `zeroed[layer][group]` is how many layers down an attack that fails its save against that group goes instead of doing damage, or 0
+ * where nothing covers it.
+ */
+type Layers = {
+  rerolls: number
+  size: number
+  zeroed?: readonly (readonly number[])[]
+  /** Those left in a layer. */
+  turn: (layer: number) => (readonly [use: string, left: number])[]
+}
+function layerCounts(input: Pick<CombatInput, 'options' | 'target' | 'weapons'>) {
+  const rerolls = singleRerollCounts(input.options).damage + 1
+  const { saved } = zeroDamageUses(input)
+  return { rerolls, saved, size: saved.reduce((size, { attacks }) => size * (attacks + 1), rerolls) }
+}
+function damageLayers(input: CombatInput): Layers {
+  const { rerolls, saved, size } = layerCounts(input)
+  if (!saved.length) return { rerolls, size, turn: () => [] }
+  let stride = rerolls
+  const uses = saved.map(({ attacks, groups, turn }) => {
+    const use = { stride, attacks, turn, groups: new Set(groups) }
+    stride *= attacks + 1
+    return use
+  })
+  const left = (layer: number, use: (typeof uses)[number]) => Math.floor(layer / use.stride) % (use.attacks + 1)
+  const zeroed = Array.from({ length: size }, (_, layer) =>
+    input.target.groups.map((_group, at) => uses.find((use) => use.groups.has(at) && left(layer, use))?.stride ?? 0),
+  )
+  return { rerolls, size, zeroed, turn: (layer) => uses.flatMap((use) => (use.turn === undefined ? [] : [[use.turn, left(layer, use)]])) }
+}
+
 /** Numbered so that spending a re-roll only lowers the number; `start` holds them all. */
-function rerollSpace({ options, weapons }: Pick<CombatInput, 'options' | 'weapons'>) {
-  const counts = singleRerollCounts(options)
+function rerollSpace(input: Pick<CombatInput, 'options' | 'weapons' | 'target'>) {
+  const { options, weapons } = input
+  const counts = { ...singleRerollCounts(options), allocated: zeroDamageUses(input).allocated }
   // A roll changed to an unmodified 6 is never held beside a re-roll, so it takes the slot one of its kind would.
   for (const kind of ['hit', 'wound'] as const) if (weapons.some((weapon) => weapon.unmodifiedSix === kind)) counts[kind] = 1
   const strides = {} as Record<RerollKind, number>
@@ -608,6 +744,10 @@ const tailsOf = new WeakMap<Weights, Weights>()
 type Losses = {
   readonly points: readonly (readonly Weights[])[]
   readonly spending?: readonly (readonly (readonly [kept: Weights, spent: Weights])[])[]
+  /** How many of a state's layers count single damage re-rolls (`Layers`). */
+  readonly rerolls: number
+  /** For attacks that failed a save. */
+  readonly zeroed?: Layers['zeroed']
 }
 
 /** Discards whatever exceeds the model's `room` wounds. */
@@ -618,13 +758,16 @@ function spread(result: State, at: number, weight: number, points: Weights, room
 }
 
 /**
- * A state holds one layer of `layout.total + 1` cells for each number of single damage re-rolls unspent, and spending one moves its share
- * down a layer.
+ * A state holds `Layers` of `layout.total + 1` cells. Spending a single damage re-roll moves its share down a layer, and an attack changed
+ * to Damage 0 moves its share down as `zeroed` says, wounds unchanged and no re-roll spent on it.
  */
 function inflict(state: State, lost: Losses, layout: Allocation, applies?: (at: number) => boolean) {
   const cells = layout.total + 1
   const result = new Float64Array(state.length)
   for (let base = 0; base < state.length; base += cells) {
+    const layer = base / cells
+    const zeroed = lost.zeroed?.[layer]
+    const rerolls = layer % lost.rerolls > 0
     result[base + layout.total] = state[base + layout.total]!
     for (let at = 0; at < layout.total; at++) {
       const weight = state[base + at]!
@@ -635,7 +778,11 @@ function inflict(state: State, lost: Losses, layout: Allocation, applies?: (at: 
       }
       const room = layout.remaining[at]!
       const group = layout.group[at]!
-      if (base && lost.spending) {
+      if (zeroed?.[group]) {
+        result[base - zeroed[group] * cells + at]! += weight
+        continue
+      }
+      if (rerolls && lost.spending) {
         const [kept, spent] = lost.spending[group]![room]!
         spread(result, base + at, weight, kept, room)
         spread(result, base - cells + at, weight, spent, room)
@@ -923,6 +1070,8 @@ function attackOutcomes(
   const none = new Map([[0, 1]])
   const just = (polynomial: Polynomial) => fixed(space, polynomial)
   const marked = (kind: 'hit' | 'wound', branches: Branches) => (marks ? both(just(new Map([[marks[kind], 1]])), branches) : branches)
+  /** An attack that wounded, unless a rule makes its Damage 0 as it is allocated: it then needs no save and does nothing more. */
+  const allocated = (resolved: Branches) => rerollable(space, 'allocated', just(none), resolved)
   const save = (critical: boolean): Branches => {
     if (plan.failChances) {
       const chance = plan.failChances[Number(critical)]!
@@ -943,9 +1092,9 @@ function attackOutcomes(
   const woundRoll = (shares: readonly number[]) =>
     either(
       [just(none), shares[0]!],
-      [marked('wound', just(new Map([[stride('devastating'), 1]]))), shares[1]!],
-      [marked('wound', save(false)), shares[2]!],
-      [marked('wound', save(true)), shares[3]!],
+      [marked('wound', allocated(just(new Map([[stride('devastating'), 1]])))), shares[1]!],
+      [marked('wound', allocated(save(false))), shares[2]!],
+      [marked('wound', allocated(save(true))), shares[3]!],
     )
   const wound = marked(
     'hit',
@@ -954,7 +1103,7 @@ function attackOutcomes(
       [rerollable(space, 'wound', woundRoll(plan.freshWounds), just(none)), plan.rerolledWoundFailures],
     ),
   )
-  const critical = weapon.lethal && input.options.lethal ? marked('hit', marked('wound', save(false))) : wound
+  const critical = weapon.lethal && input.options.lethal ? marked('hit', marked('wound', allocated(save(false)))) : wound
   let extra = just(new Map())
   let power = just(none)
   plan.sustained.forEach((weight, count) => {
@@ -1172,6 +1321,7 @@ function resolvePool(
   layout: Allocation,
   plan: ReturnType<typeof weaponPlan>,
   pool: Float64Array,
+  layers: Layers,
   onFailed?: (mean: number) => void,
 ) {
   const { target } = input
@@ -1188,7 +1338,10 @@ function resolvePool(
     })
     return {
       points: packets.map((packet) => packetLosses(weapon, packet[0], packet[1], plan.halfRange, packet[2])),
-      ...(state.length > cells
+      rerolls: layers.rerolls,
+      // Devastating Wounds allow no save, so no rule that waits for one covers them.
+      ...(mortal ? {} : { zeroed: layers.zeroed }),
+      ...(layers.rerolls > 1
         ? { spending: packets.map((packet) => packetSpending(weapon, packet[0], packet[1], plan.halfRange, packet[2])) }
         : {}),
     }
@@ -1250,6 +1403,7 @@ const mostMortalWounds = (ability: NonNullable<CombatInput['mortalWounds']>[numb
 
 function workOf(input: CombatInput, layout: Allocation) {
   const toughnesses = new Set(layout.toughness).size
+  const { size: layers } = layerCounts(input)
   const mortalWork = (input.mortalWounds ?? []).reduce(
     (total, ability) =>
       total + ability.rolls * (layout.total + 1) * (Math.max(...ability.outcomes.map((outcome) => maximum(outcome.damage))) + 1),
@@ -1266,7 +1420,7 @@ function workOf(input: CombatInput, layout: Allocation) {
     return (
       total +
       rerollSpace(input).pairs *
-        (singleRerollCounts(input.options).damage + 1) *
+        layers *
         toughnesses *
         (build + combine + saving * (input.target.saveReroll ? input.target.groups.length : 1))
     )
@@ -1304,6 +1458,8 @@ function checkedCombat(scenario: CombatInput) {
     throw new Error('Shared Feel No Pain source changes during separate mortal-wound abilities are not yet supported.')
   if (input.target.groups.some((group, index) => (group.damage ?? 0) + (index === 0 ? (input.target.damage ?? 0) : 0) >= group.wounds))
     throw new Error('The wounded model must have at least one wound remaining.')
+  const { refused } = zeroDamageUses(input)
+  if (refused) throw new Error(refused)
   // A save is the defender's roll, which no change to an unmodified 6 competes for.
   const attackRerolls = [...(input.options.singleRerolls ?? []), input.options.commandReroll].filter((kind) => kind && kind !== 'save')
   if (attackRerolls.length && input.weapons.some((weapon) => weapon.unmodifiedSix))
@@ -1342,7 +1498,7 @@ function resolveCombat(
   models: number,
   breakdown?: { weapons: CombatWeaponSteps[]; mortalWounds: number },
   openings?: CombatOpenings,
-) {
+): Carried[] {
   const { target } = input
   let state = initial
   const mortals = (timing: 'before' | 'after') => {
@@ -1386,7 +1542,8 @@ function resolveCombat(
   // Weapons resolve in order, so each single-die re-roll goes to the first that can use it.
   const space = rerollSpace(input)
   const cells = layout.total + 1
-  const layered = new Float64Array(cells * (singleRerollCounts(input.options).damage + 1))
+  const layers = damageLayers(input)
+  const layered = new Float64Array(cells * layers.size)
   layered.set(state, layered.length - cells)
   let held = new Map<number, State>([[space.start, layered]])
   const byToughness = (from: State) => {
@@ -1436,7 +1593,7 @@ function resolveCombat(
         if (!before) continue
         const onFailed = steps && ((mean: number) => (steps.unsaved += mean))
         for (const [end, pool] of attackPools(weapon, plan, models, space, attack, start))
-          addInto(into(end), resolvePool(before, weapon, input, layout, plan, pool, onFailed))
+          addInto(into(end), resolvePool(before, weapon, input, layout, plan, pool, layers, onFailed))
         if (!steps) continue
         const standing = before.reduce((total, weight) => total + weight, 0)
         const means = poolSteps(weapon, input, plan, models, space, start)
@@ -1453,10 +1610,36 @@ function resolveCombat(
     held = next
     resumed?.set(opening, held)
   }
-  state = new Float64Array(cells)
-  for (const part of held.values()) for (let index = 0; index < part.length; index++) state[index % cells]! += part[index]!
-  mortals('after')
-  return state
+  const { turn } = zeroDamageUses(input)
+  /** Those that end with the phase are spent first, so the turn's go once fewer are left than they hold, each as listed. */
+  const allocatedLeft = (end: number) => {
+    let spent = turn.reduce((total, { attacks }) => total + attacks, 0) - space.left(end, 'allocated')
+    return turn.map(({ use, attacks }) => {
+      const used = Math.min(Math.max(spent, 0), attacks)
+      spent -= used
+      return [use, attacks - used] as const
+    })
+  }
+  const ends = new Map<string, Carried>()
+  for (const [end, part] of held)
+    for (let layer = 0; layer < layers.size; layer++) {
+      const left = [...allocatedLeft(end), ...layers.turn(layer)]
+      addCarried(ends, new Map(left), part.subarray(layer * cells, (layer + 1) * cells))
+    }
+  return [...ends.values()].map(({ left, state: reached }) => {
+    state = reached
+    mortals('after')
+    return { left, state }
+  })
+}
+
+function addCarried(into: Map<string, Carried>, left: TurnUses, state: State) {
+  // One no roll leads to would be worked out again in the next phase for nothing.
+  if (left.size && !state.some(Boolean)) return
+  const key = JSON.stringify([...left])
+  const held = into.get(key) ?? { left, state: new Float64Array(state.length) }
+  addInto(held.state, state)
+  into.set(key, held)
 }
 
 function combatResult(state: State, layout: Allocation, target: CombatInput['target']): CombatResult {
@@ -1488,6 +1671,13 @@ function uncappedMeans(inputs: readonly CombatInput[], capped: CombatResult, max
   const models = targetModels(inputs[0]!.target)
   const reach = inputs.reduce((total, input) => total + mostKills(input, models), 0)
   if (reach <= models) return { uncappedKills: capped.meanKills, uncappedDamage: capped.meanDamage }
+  // Nothing says whether a lone model's change of an attack's Damage to 0 is its own or its unit's, and the models imagined beside it would
+  // each have one of their own in the first case.
+  const zeroes = (input: CombatInput) => {
+    const { allocated, saved } = zeroDamageUses(input)
+    return allocated > 0 || saved.length > 0
+  }
+  if (models === 1 && inputs.some(zeroes)) return undefined
   const extended = Math.min(MAX_COMBAT_MODELS, reach)
   const inflated = inputs.map((input) => ({
     ...input,
@@ -1629,46 +1819,50 @@ function resolveSequence(
   const layout = allocation(inputs[0]!.target)
   let state: State = new Float64Array(layout.total + 1)
   state[0] = 1
+  // A phase after one that spent some of the turn's changes to Damage 0 has only the rest of them, so each count left is worked out apart.
+  let carried: Carried[] = [{ left: new Map(), state }]
   const budget: CombatWorkBudget = typeof maxWork === 'number' ? { each: maxWork, left: maxWork } : maxWork
   let work = 0
   for (const [phase, base] of inputs.entries()) {
     const variants = afterLosses[phase] ?? []
     const named = [...new Set(variants.flatMap(({ units }) => units))]
-    const byModels = new Map<string, { models: number; input: CombatInput; state: State }>()
-    for (let at = 0; at < layout.total; at++) {
-      if (!state[at]) continue
-      const standing = (unit: string) => base.target.groups.some((group, index) => group.unit === unit && index >= layout.group[at]!)
-      // An ability a destroyed unit shared lasts until the attacks that destroyed it resolve, so it ends between phases.
-      const lost = named.filter((unit) => !standing(unit))
-      const variant = variants.findIndex(({ units }) => sameSet(lost, units))
-      const input = variant < 0 ? base : variants[variant]!.input
-      const varies = input.weapons.some((weapon) => weapon.blast || weapon.cleave)
-      const models = Math.max(0, attackModels - (varies ? layout.killed[at]! : 0))
-      const sources = [...new Set(input.target.groups.flatMap((group) => group.feelNoPainSources?.map((source) => source.unit) ?? []))]
-      const alive = sources.filter(standing)
-      const key = JSON.stringify([variant, models, alive])
-      const part = byModels.get(key) ?? {
-        models,
-        input: sources.length
-          ? {
-              ...input,
-              target: {
-                ...input.target,
-                groups: input.target.groups.map((group) => {
-                  const feelNoPain = Math.min(
-                    (group.feelNoPain === undefined ? input.target.feelNoPain : group.feelNoPain) ?? 7,
-                    ...(group.feelNoPainSources ?? []).filter((source) => alive.includes(source.unit)).map((source) => source.value),
-                  )
-                  return { ...group, feelNoPain: feelNoPain === 7 ? null : feelNoPain, feelNoPainSources: [] }
-                }),
-              },
-            }
-          : input,
-        state: new Float64Array(state.length),
+    const byModels = new Map<string, { models: number; input: CombatInput; left: TurnUses; state: State }>()
+    for (const [entry, { left, state: from }] of carried.entries())
+      for (let at = 0; at < layout.total; at++) {
+        if (!from[at]) continue
+        const standing = (unit: string) => base.target.groups.some((group, index) => group.unit === unit && index >= layout.group[at]!)
+        // An ability a destroyed unit shared lasts until the attacks that destroyed it resolve, so it ends between phases.
+        const lost = named.filter((unit) => !standing(unit))
+        const variant = variants.findIndex(({ units }) => sameSet(lost, units))
+        const input = withTurnUses(variant < 0 ? base : variants[variant]!.input, left)
+        const varies = input.weapons.some((weapon) => weapon.blast || weapon.cleave)
+        const models = Math.max(0, attackModels - (varies ? layout.killed[at]! : 0))
+        const sources = [...new Set(input.target.groups.flatMap((group) => group.feelNoPainSources?.map((source) => source.unit) ?? []))]
+        const alive = sources.filter(standing)
+        const key = JSON.stringify([entry, variant, models, alive])
+        const part = byModels.get(key) ?? {
+          models,
+          left,
+          input: sources.length
+            ? {
+                ...input,
+                target: {
+                  ...input.target,
+                  groups: input.target.groups.map((group) => {
+                    const feelNoPain = Math.min(
+                      (group.feelNoPain === undefined ? input.target.feelNoPain : group.feelNoPain) ?? 7,
+                      ...(group.feelNoPainSources ?? []).filter((source) => alive.includes(source.unit)).map((source) => source.value),
+                    )
+                    return { ...group, feelNoPain: feelNoPain === 7 ? null : feelNoPain, feelNoPainSources: [] }
+                  }),
+                },
+              }
+            : input,
+          state: new Float64Array(from.length),
+        }
+        part.state[at] = from[at]!
+        byModels.set(key, part)
       }
-      part.state[at] = state[at]!
-      byModels.set(key, part)
-    }
     // A variant can change a group's defences, so each part needs the layout of its own target.
     const parts = [...byModels.values()].map((part) => ({ ...part, layout: allocation(part.input.target) }))
     const cost = parts.reduce((total, part) => total + workOf(part.input, part.layout), 0)
@@ -1680,12 +1874,19 @@ function resolveSequence(
       throw new Error(TOO_LARGE)
     }
     budget.left -= cost
-    const next = new Float64Array(state.length)
-    next[layout.total] = state[layout.total]!
+    const next = new Map<string, Carried>()
+    for (const { state: from } of carried) {
+      const destroyed = new Float64Array(from.length)
+      destroyed[layout.total] = from[layout.total]!
+      addCarried(next, new Map(), destroyed)
+    }
     // The first phase always meets the target untouched, so its weapons alone say where they leave it.
     for (const part of parts)
-      addInto(next, resolveCombat(part.input, part.layout, part.state, part.models, breakdown, phase === 0 ? openings : undefined))
-    state = next
+      for (const end of resolveCombat(part.input, part.layout, part.state, part.models, breakdown, phase === 0 ? openings : undefined))
+        addCarried(next, new Map([...part.left, ...end.left]), end.state)
+    carried = [...next.values()]
+    state = new Float64Array(layout.total + 1)
+    for (const end of carried) addInto(state, end.state)
     resolved?.(state, layout)
   }
   return [state, layout] as const

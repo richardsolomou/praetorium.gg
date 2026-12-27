@@ -8,6 +8,7 @@ import {
   rerollRank,
   rollAdjustmentMatters,
   saveAdjustmentMatters,
+  zeroDamageUses,
   type CombatInput,
   type CombatOptions,
   type CombatPhase,
@@ -261,6 +262,7 @@ export function matchupModifiers(matchup: CombatMatchupView, adjustments: Combat
       sourced.push(`${sourceOptions.woundReroll === 'ones' ? 'Re-roll wound 1s' : 'Re-roll wounds'} from rules`)
     const oneRolls = sourceOptions.singleRerolls?.filter((kind) => kind !== 'hit' || !resolved.snapShooting) ?? []
     if (oneRolls.length) sourced.push(`Re-roll ${formatList(oneRolls.map((kind) => `one ${kind} roll`))} from rules`)
+    sourced.push(...zeroedAttacks(scenarios[phase], matchup.labels))
     for (const scope of ['all', phase] as const) {
       const name = scope === 'all' ? 'All' : PHASE_TITLES[phase]
       const attack = adjustments[scope] ?? {}
@@ -368,6 +370,28 @@ export function matchupModifiers(matchup: CombatMatchupView, adjustments: Combat
     return [...sourced, applied.length ? `Manual: ${applied.join(', ')}` : 'No manual overrides', ...limits]
   }
   return { modifierChoiceHasEffect, noEffect, noEffectReason, phaseSummary }
+}
+
+/** Which attacks the defender's rules change to Damage 0, as the calculation spends them. */
+function zeroedAttacks(input: CombatInput | null, labels: readonly string[]) {
+  if (!input) return []
+  const { allocated, turn, saved, refused } = zeroDamageUses(input)
+  if (refused) return []
+  const first = (attacks: number, one: string, against = '') =>
+    `${attacks === 1 ? `First ${one}` : `First ${attacks} ${one}s`}${against} ${attacks === 1 ? 'does' : 'do'} 0 damage from rules`
+  const inTurn = turn.reduce((total, { attacks }) => total + attacks, 0)
+  const ofTurn = ' of the turn'
+  return [
+    ...(allocated > inTurn ? [first(allocated - inTurn, 'wounding attack')] : []),
+    ...(inTurn ? [first(inTurn, 'wounding attack', ofTurn)] : []),
+    ...saved.map(({ attacks, groups, turn: held }) =>
+      first(
+        attacks,
+        'failed save',
+        `${groups.length < input.target.groups.length ? ` by ${formatList(groups.map((at) => labels[at] ?? 'some models'))}` : ''}${held ? ofTurn : ''}`,
+      ),
+    ),
+  ]
 }
 
 export type MatchupModifiers = ReturnType<typeof matchupModifiers>
