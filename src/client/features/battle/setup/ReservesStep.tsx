@@ -174,7 +174,7 @@ function StartingPlan({ army, units, moves }: { army: Army; units: AttachedUnit<
             : formationLabel(start.formation).toLocaleLowerCase()
         return (
           <SetupNote key={unitKey} className="ph-no-capture">
-            {reserveUnitLabel(units, unit)} starts on the battlefield: your plan puts it in {place}, but {refusal.message}.
+            {reserveUnitLabel(army.units, unit)} starts on the battlefield: your plan puts it in {place}, but {refusal.message}.
           </SetupNote>
         )
       })}
@@ -190,7 +190,7 @@ function DroppedEmbarks({ army, units }: { army: Army; units: AttachedUnit<Army[
   return units.flatMap((unit) =>
     unit.host.startingEmbarkRefused ? (
       <SetupNote key={unit.host.key}>
-        {reserveUnitLabel(units, unit)} starts on the battlefield: the list put it in{' '}
+        {reserveUnitLabel(army.units, unit)} starts on the battlefield: the list put it in{' '}
         {transportLabel(army.units, unit.host.startsEmbarkedIn ?? '') ?? 'a transport'}, but {unit.host.startingEmbarkRefused}.
       </SetupNote>
     ) : (
@@ -473,7 +473,7 @@ function TransportBoarding({
                   return (
                     <div key={unit.host.key} className="flex items-center justify-between gap-2 border-b border-edge py-1.5">
                       <div className="min-w-0">
-                        <p className="text-xs font-semibold text-bone">{reserveUnitLabel(units, unit)}</p>
+                        <p className="text-xs font-semibold text-bone">{reserveUnitLabel(army.units, unit)}</p>
                         <p className="text-3xs text-dim">{countLabel(models, 'model')}</p>
                         {refusal ? (
                           <p id={`${reasonId}-${unit.host.key}`} className="text-3xs text-discarded">
@@ -486,7 +486,7 @@ function TransportBoarding({
                         size="xs"
                         disabled={moves.busy || refusal !== null}
                         aria-describedby={refusal ? `${reasonId}-${unit.host.key}` : undefined}
-                        aria-label={`${embarked ? 'Disembark' : 'Embark'} ${reserveUnitLabel(units, unit)} ${embarked ? 'from' : 'in'} ${name}`}
+                        aria-label={`${embarked ? 'Disembark' : 'Embark'} ${reserveUnitLabel(army.units, unit)} ${embarked ? 'from' : 'in'} ${name}`}
                         onClick={() => moves.move(row, command)}
                       >
                         {embarked ? 'Remove' : 'Embark'}
@@ -512,7 +512,7 @@ function TransportBoarding({
       ) : null}
       <p className="mt-1 text-xs text-dim">{aboard === null ? 'Model capacity unavailable' : `${aboard} embarked`}</p>
       {passengers.length ? (
-        <p className="mt-2 text-xs text-bone">Embarked: {passengers.map((unit) => reserveUnitLabel(units, unit)).join(', ')}</p>
+        <p className="mt-2 text-xs text-bone">Embarked: {passengers.map((unit) => reserveUnitLabel(army.units, unit)).join(', ')}</p>
       ) : null}
     </div>
   )

@@ -180,7 +180,9 @@ function Shelves({
           key={unit.host.key}
           label={attachedUnitLabels(army.units, unit)}
           unit={unit}
-          passengers={units.filter(({ host }) => host.embarkedIn === unit.host.key).map((passenger) => reserveUnitLabel(units, passenger))}
+          passengers={units
+            .filter(({ host }) => host.embarkedIn === unit.host.key)
+            .map((passenger) => reserveUnitLabel(army.units, passenger))}
           rule={rule}
           placed={isPlaced?.(unit)}
           onToggle={onToggle && (() => onToggle(unit))}

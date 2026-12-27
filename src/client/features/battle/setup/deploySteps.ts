@@ -18,7 +18,7 @@ const fielded = (table: readonly Side[]): Fielded[] =>
   table.flatMap((side) =>
     side.armies.flatMap((army) => {
       const units = attachedUnitList(army.units)
-      return units.map((unit) => ({ army, unit, name: reserveUnitLabel(units, unit) }))
+      return units.map((unit) => ({ army, unit, name: reserveUnitLabel(army.units, unit) }))
     }),
   )
 

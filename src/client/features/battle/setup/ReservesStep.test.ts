@@ -25,25 +25,28 @@ const unit = (
 
 describe('reserve sections', () => {
   it('includes custom names when listing an attached passenger unit', () => {
-    const units = reserveSections([
+    const army = [
       { ...unit('first', 'Intercessor Squad', 'battleline'), nickname: 'Alpha' },
       unit('second', 'Intercessor Squad', 'battleline'),
       { ...unit('captain', 'Captain', 'character', false, 'first'), nickname: 'Commander' },
-    ]).flatMap((section) => section.units)
+    ]
+    const [first] = reserveSections(army).flatMap((section) => section.units)
 
-    expect(reserveUnitLabel(units, units[0]!)).toBe('Alpha · Intercessor Squad #1 with Commander · Captain')
+    expect(reserveUnitLabel(army, first!)).toBe('Alpha · Intercessor Squad #1 with Commander · Captain')
   })
 
   it('distinguishes identical units and names the leader who embarks with one', () => {
-    const sections = reserveSections([
+    const army = [
       unit('first', 'Intercessor Squad', 'battleline'),
-      unit('second', 'Intercessor Squad', 'battleline'),
+      unit('second', 'Intercessor Squad', 'battleline', true),
       unit('captain', 'Captain', 'character', false, 'first'),
-    ])
-    const units = sections.flatMap((section) => section.units)
+    ]
+    const units = reserveSections(army).flatMap((section) => section.units)
 
-    expect(units.map((entry) => reserveUnitLabel(units, entry))).toEqual(['Intercessor Squad #1 with Captain', 'Intercessor Squad #2'])
+    // Deep strike lists the second squad first, which keeps its number.
+    expect(units.map((entry) => reserveUnitLabel(army, entry))).toEqual(['Intercessor Squad #2', 'Intercessor Squad #1 with Captain'])
   })
+
   it('lists deep strike units first and every other unit in strategic reserves', () => {
     const sections = reserveSections([
       unit('tank', 'Tank', 'vehicle'),

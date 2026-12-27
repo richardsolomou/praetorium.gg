@@ -22,11 +22,9 @@ export function reserveSections(units: Army['units']) {
   ]
 }
 
-export function reserveUnitLabel(units: AttachedUnit<Army['units'][number]>[], unit: AttachedUnit<Army['units'][number]>): string {
-  const { name, joined } = attachedUnitLabels(
-    units.map((entry) => entry.host),
-    unit,
-  )
+/** Numbered by the whole army's own order, as the step's sections reorder their units. */
+export function reserveUnitLabel(army: Army['units'], unit: AttachedUnit<Army['units'][number]>): string {
+  const { name, joined } = attachedUnitLabels(army, unit)
   return attachedUnitName(name, joined)
 }
 
