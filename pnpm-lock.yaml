@@ -204,8 +204,8 @@ importers:
         specifier: 5.3.1
         version: 5.3.1
       '@modelcontextprotocol/sdk':
-        specifier: 1.32.2
-        version: 1.32.2(supports-color@8.1.1)(zod@4.6.7)
+        specifier: 1.32.3
+        version: 1.32.3(supports-color@8.1.1)(zod@4.6.7)
       '@opentelemetry/api':
         specifier: 1.10.0
         version: 1.10.0
@@ -220,10 +220,10 @@ importers:
         version: 3.1.2(@opentelemetry/api@1.10.0)
       '@posthog/mcp':
         specifier: 1.16.3
-        version: 1.16.3(@modelcontextprotocol/sdk@1.32.2(supports-color@8.1.1)(zod@4.6.7))(posthog-node@6.13.4(@opentelemetry/api@1.10.0))
+        version: 1.16.3(@modelcontextprotocol/sdk@1.32.3(supports-color@8.1.1)(zod@4.6.7))(posthog-node@6.13.5(@opentelemetry/api@1.10.0))
       '@posthog/react':
         specifier: 1.11.3
-        version: 1.11.3(@types/react@19.3.4)(posthog-js@1.467.8(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
+        version: 1.11.3(@types/react@19.3.4)(posthog-js@1.467.13(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)
       '@resvg/resvg-wasm':
         specifier: 2.6.2
         version: 2.6.2
@@ -309,11 +309,11 @@ importers:
         specifier: 4.3.0
         version: 4.3.0
       posthog-js:
-        specifier: 1.467.8
-        version: 1.467.8(@types/react@19.3.4)(react@19.3.1)
+        specifier: 1.467.13
+        version: 1.467.13(@types/react@19.3.4)(react@19.3.1)
       posthog-node:
-        specifier: 6.13.4
-        version: 6.13.4(@opentelemetry/api@1.10.0)
+        specifier: 6.13.5
+        version: 6.13.5(@opentelemetry/api@1.10.0)
       qrcode:
         specifier: ^1.5.4
         version: 1.5.4
@@ -347,7 +347,7 @@ importers:
     devDependencies:
       '@axe-core/playwright':
         specifier: ^4.14.1
-        version: 4.14.1(playwright-core@1.66.0)
+        version: 4.14.1(playwright-core@1.66.1)
       '@changesets/cli':
         specifier: 3.2.0
         version: 3.2.0
@@ -358,8 +358,8 @@ importers:
         specifier: ^10.6.0
         version: 10.6.0
       '@playwright/test':
-        specifier: 1.66.0
-        version: 1.66.0
+        specifier: 1.66.1
+        version: 1.66.1
       '@posthog/rollup-plugin':
         specifier: 1.8.1
         version: 1.8.1(rollup@4.63.2)
@@ -2059,8 +2059,8 @@ packages:
     resolution: {integrity: sha512-6QEf6yqFbETdwGITKq57aYoPfX/3K8XFNwsAlx0C1M7o8cb79sv1M3w+tWuWvIcSbNqrLF7OD7YpZMVVz335hQ==}
     engines: {node: '>=20.0.0'}
 
-  '@modelcontextprotocol/sdk@1.32.2':
-    resolution: {integrity: sha512-SWsVtH/0vULSQStoZ6xxH2K09Li8fXYTMC64ZeogCdpZ3XSi1eCPOByV1OpuJxuI3OcmHhosDWYyii07tpPsLw==}
+  '@modelcontextprotocol/sdk@1.32.3':
+    resolution: {integrity: sha512-S6tReHTa9RR8WYYnofFPnLG4nqKWAQV6Oso4565HRMaPf0UwwMnfjM1SM+7wwVWhnleXTxuf0C1C6CAqUjE90w==}
     engines: {node: '>=18'}
     peerDependencies:
       '@cfworker/json-schema': ^4.1.1
@@ -2506,8 +2506,8 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@playwright/test@1.66.0':
-    resolution: {integrity: sha512-P+EWb/ZNUIcVi5ohPAEZaNk1udV7Q+aW+AuQ4P2QKKOrU90AGjBL4TV0zZKNTON7KkEX6i7OQJisgwIqfozbAw==}
+  '@playwright/test@1.66.1':
+    resolution: {integrity: sha512-JDVkFvGJAOGyod8pCw6ts/Xz/IWaL0zo9VFLMRwZhrHocq2jEohmLJo1urZBTISHj2OGodaJX9y+O5Jpi85TgA==}
     engines: {node: '>=20'}
     hasBin: true
 
@@ -2515,8 +2515,8 @@ packages:
     resolution: {integrity: sha512-pOr5+q1fLYKwFN3LAJuGZEnfXDcQ73zqgDHMtGy+K+uIoUqyY+6MeDCWFwfu+4EFuq76I5EPFofoNAI+Bmmq4A==}
     engines: {node: '>=22.13'}
 
-  '@posthog/browser-common@0.16.17':
-    resolution: {integrity: sha512-fjLO3/a5t4AI1Sf56qd4Hs+v/o/c9izmtzLIOzvRpaSI/YI17FS3X72YXLgNhLlnv7JZ1Pk2JWoJfoUFO8MA2Q==}
+  '@posthog/browser-common@0.16.19':
+    resolution: {integrity: sha512-8xPcP87fhasNOA3Vn5PE6G16bqEXUHVCierRpYbiyoMnOpRUH7N/AejrggucFK+VyKqJ9HJGUjqW0IEP+Y28Ew==}
 
   '@posthog/cli@0.20.3':
     resolution: {integrity: sha512-95i9mV3/JJWZNO/ax89J6tbxvQC9b64JKS5W9TaUDOuyxd3onbYuaR9gRd7DGM5nRRfxHeK+0yqBsy4jR37DBg==}
@@ -2529,6 +2529,9 @@ packages:
 
   '@posthog/core@1.74.3':
     resolution: {integrity: sha512-Gtpm7ysRgBVgxi+HRcaAczeGvIr5fiz6xh1w6eNFSJMJQe601csq/tUlXzk8qF1VaKJiyiInAZXR23fNzntLyw==}
+
+  '@posthog/core@1.74.5':
+    resolution: {integrity: sha512-B7tID2oO24Vk/+dhlDCx+JFOuDyWXynmkCroeH8XK5We/ONJrQxE7yniGHhpNtq/S+iIHSd7WI0RqYrFqvDkeg==}
 
   '@posthog/hog-darwin-arm64@1.3.4':
     resolution: {integrity: sha512-/vgYaOHtyz9mYPE/CxltegTPYZMU+YFQWpsRhFx7dTyBmVl9RYq1Br8b2kLLmaJ+1wy0pPFPzr5wjQ2GBkFMXg==}
@@ -6476,13 +6479,13 @@ packages:
     resolution: {integrity: sha512-wQ0b/W4Fr01qtpHlqSqspcj3EhBvimsdh0KlHhH8HRZnMsEa0ea2fTULOXOS9ccQr3om+GcGRk4e+isrZWV8qQ==}
     engines: {node: '>=16.20.0'}
 
-  playwright-core@1.66.0:
-    resolution: {integrity: sha512-VjAtmvoI0E5oNYeas7l4sVNybr2Q0fW67YLQGdXQgYvG4YV2DivtSDRaKnVuJuRYhqE6lBs/Mbq7B0FELupSjA==}
+  playwright-core@1.66.1:
+    resolution: {integrity: sha512-lP5efAl+gYWinAxY57w9Nmrx84KG5xTxwNkMp+wygEFVXHLLjSIoVqRqW0DgJlLcTdr4qOKjyiyMb3tLHxJBAg==}
     engines: {node: '>=20'}
     hasBin: true
 
-  playwright@1.66.0:
-    resolution: {integrity: sha512-GG19jftmeefQi14e+ovv4xQP+ZSZubqV7ZMcszvP27vE9Ke2SX/RlwmToHvq+IWCTZnidHuEWgdG3j8tqgwTfg==}
+  playwright@1.66.1:
+    resolution: {integrity: sha512-dc9JMi1mUPTn0lNKkxLZQBFbFV3pU2xJjjCKx6mNi20ipII36WjWGsf+Yh/J7HrL5dxl4QtR3G892K/FLabMPw==}
     engines: {node: '>=20'}
     hasBin: true
 
@@ -6517,8 +6520,8 @@ packages:
     resolution: {integrity: sha512-szNqTXEd4J7oYteLv420B2uDz1dVciUuS15aLjiJUdLma3vRpgxXJgX6cbYiAK8BfLmSwhhdnqe8xgC5Dsuy2w==}
     engines: {node: '>=18'}
 
-  posthog-js@1.467.8:
-    resolution: {integrity: sha512-WoF+PDIki5efQj95/v3pKi9x7qtgAtuGqnMh5dYjdsfHf7BthvyDBdW3FoZqT09TD6+l3uhC9uksc0WfsLqqhQ==}
+  posthog-js@1.467.13:
+    resolution: {integrity: sha512-zP9xIYxx6r3MKpFl3Qt7aGO9CAyTgQGDx12BoipLmY1QFGuzqPkTSBjODHyOA/SJSgYcumjkU2k+NcUlRtB7hg==}
     peerDependencies:
       '@types/react': '>=16.8.0'
       react: '>=16.8.0'
@@ -6528,8 +6531,8 @@ packages:
       react:
         optional: true
 
-  posthog-node@6.13.4:
-    resolution: {integrity: sha512-dePaLtujaXExVI4NxGntk2WSs6j4Zy2N1pzKedcBwNav5Q2S47R9SCaoxd32leqy7eR9h1RhdEaJc+OuYOj56w==}
+  posthog-node@6.13.5:
+    resolution: {integrity: sha512-wb8SLgs8wsRqWTh54F8HSce87xPDq9yw89ieMsjR69gNW9ABE8TYbD8QKvO8poNNxWlQwFHK+sjElk6x9XpJNA==}
     engines: {node: '>=22.22.0'}
     peerDependencies:
       '@opentelemetry/api': ^1.2.0
@@ -7553,10 +7556,10 @@ snapshots:
     optionalDependencies:
       typescript: 6.0.3
 
-  '@axe-core/playwright@4.14.1(playwright-core@1.66.0)':
+  '@axe-core/playwright@4.14.1(playwright-core@1.66.1)':
     dependencies:
       axe-core: 4.14.1
-      playwright-core: 1.66.0
+      playwright-core: 1.66.1
 
   '@babel/code-frame@7.29.7':
     dependencies:
@@ -9113,7 +9116,7 @@ snapshots:
       tinyglobby: 0.2.17
       yaml: 2.9.1
 
-  '@modelcontextprotocol/sdk@1.32.2(supports-color@8.1.1)(zod@4.6.7)':
+  '@modelcontextprotocol/sdk@1.32.3(supports-color@8.1.1)(zod@4.6.7)':
     dependencies:
       '@hono/node-server': 2.1.8(hono@4.13.27)
       ajv: 8.20.0
@@ -9393,15 +9396,15 @@ snapshots:
   '@oxlint/binding-win32-x64-msvc@1.98.0':
     optional: true
 
-  '@playwright/test@1.66.0':
+  '@playwright/test@1.66.1':
     dependencies:
-      playwright: 1.66.0
+      playwright: 1.66.1
 
   '@pnpm/deps.graph-sequencer@1100.0.1': {}
 
-  '@posthog/browser-common@0.16.17':
+  '@posthog/browser-common@0.16.19':
     dependencies:
-      '@posthog/core': 1.74.3
+      '@posthog/core': 1.74.5
       '@posthog/types': 1.430.2
       dompurify: 3.5.0
       fflate: 0.4.9
@@ -9418,6 +9421,10 @@ snapshots:
       '@posthog/types': 1.428.1
 
   '@posthog/core@1.74.3':
+    dependencies:
+      '@posthog/types': 1.430.2
+
+  '@posthog/core@1.74.5':
     dependencies:
       '@posthog/types': 1.430.2
 
@@ -9445,12 +9452,12 @@ snapshots:
   '@posthog/hog-windows-x64@1.3.4':
     optional: true
 
-  '@posthog/mcp@1.16.3(@modelcontextprotocol/sdk@1.32.2(supports-color@8.1.1)(zod@4.6.7))(posthog-node@6.13.4(@opentelemetry/api@1.10.0))':
+  '@posthog/mcp@1.16.3(@modelcontextprotocol/sdk@1.32.3(supports-color@8.1.1)(zod@4.6.7))(posthog-node@6.13.5(@opentelemetry/api@1.10.0))':
     dependencies:
       '@posthog/core': 1.74.3
-      posthog-node: 6.13.4(@opentelemetry/api@1.10.0)
+      posthog-node: 6.13.5(@opentelemetry/api@1.10.0)
     optionalDependencies:
-      '@modelcontextprotocol/sdk': 1.32.2(supports-color@8.1.1)(zod@4.6.7)
+      '@modelcontextprotocol/sdk': 1.32.3(supports-color@8.1.1)(zod@4.6.7)
 
   '@posthog/plugin-utils@2.2.1':
     dependencies:
@@ -9462,9 +9469,9 @@ snapshots:
       react: 19.3.1
       react-native: 0.88.2(@babel/core@7.29.7(supports-color@8.1.1))(@types/react@19.3.4)(react@19.3.1)(supports-color@8.1.1)
 
-  '@posthog/react@1.11.3(@types/react@19.3.4)(posthog-js@1.467.8(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)':
+  '@posthog/react@1.11.3(@types/react@19.3.4)(posthog-js@1.467.13(@types/react@19.3.4)(react@19.3.1))(react@19.3.1)':
     dependencies:
-      posthog-js: 1.467.8(@types/react@19.3.4)(react@19.3.1)
+      posthog-js: 1.467.13(@types/react@19.3.4)(react@19.3.1)
       react: 19.3.1
     optionalDependencies:
       '@types/react': 19.3.4
@@ -13657,11 +13664,11 @@ snapshots:
 
   pkce-challenge@5.0.1: {}
 
-  playwright-core@1.66.0: {}
+  playwright-core@1.66.1: {}
 
-  playwright@1.66.0:
+  playwright@1.66.1:
     dependencies:
-      playwright-core: 1.66.0
+      playwright-core: 1.66.1
 
   plist@5.2.1:
     dependencies:
@@ -13690,10 +13697,10 @@ snapshots:
 
   postgres@4.3.0: {}
 
-  posthog-js@1.467.8(@types/react@19.3.4)(react@19.3.1):
+  posthog-js@1.467.13(@types/react@19.3.4)(react@19.3.1):
     dependencies:
-      '@posthog/browser-common': 0.16.17
-      '@posthog/core': 1.74.3
+      '@posthog/browser-common': 0.16.19
+      '@posthog/core': 1.74.5
       '@posthog/types': 1.430.2
       core-js: 3.51.0
       dompurify: 3.5.0
@@ -13707,9 +13714,9 @@ snapshots:
     transitivePeerDependencies:
       - preact-render-to-string
 
-  posthog-node@6.13.4(@opentelemetry/api@1.10.0):
+  posthog-node@6.13.5(@opentelemetry/api@1.10.0):
     dependencies:
-      '@posthog/core': 1.74.3
+      '@posthog/core': 1.74.5
     optionalDependencies:
       '@opentelemetry/api': 1.10.0
 
