@@ -2,7 +2,6 @@ import { Check } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { attachedUnitList, joinedWith, type AttachedUnit } from '../../../../core/attachedUnits'
 import { canTransport, transportLabel } from '../../../../core/battle'
-import type { BattleView } from '../../../../core/battleView'
 import { toggled } from '../../../../core/collections'
 import { formatList } from '../../../../core/text'
 import { FilterChip } from '../../../components/FilterChip'
@@ -24,7 +23,7 @@ type Standing = AttachedUnit<Army['units'][number]>
  * An attached unit is listed only for what every part of it carries, because Scouts asks that every model
  * in the unit has it.
  */
-export function PrebattleUnits({ view, sides, shown }: { view: BattleView; sides: Side[]; shown?: number }) {
+export function PrebattleUnits({ sides, shown }: { sides: Side[]; shown?: number }) {
   return (
     <div className={`grid items-start gap-6 ${sides.length > 1 ? 'md:grid-cols-2' : ''}`}>
       {sides.map((side) => (
@@ -41,7 +40,7 @@ export function PrebattleUnits({ view, sides, shown }: { view: BattleView; sides
                 multiple={side.armies.length > 1}
               >
                 {carrying.length ? (
-                  <Shelves view={view} army={army} units={units} listed={carrying} rule="scouts" />
+                  <Shelves army={army} units={units} listed={carrying} rule="scouts" />
                 ) : (
                   <p className="text-xs text-dim">{unitless(army) ? NO_UNITS : 'No unit has a pre-battle move.'}</p>
                 )}
@@ -88,13 +87,11 @@ type Shown = 'all' | 'waiting' | 'placed'
  * keeps none of it.
  */
 export function DeployUnits({
-  view,
   sides,
   storageKey,
   onPlaced,
   shown: shownSide,
 }: {
-  view: BattleView
   sides: Side[]
   shown?: number
   storageKey: string
@@ -134,7 +131,6 @@ export function DeployUnits({
                 >
                   {listed.length ? (
                     <Shelves
-                      view={view}
                       army={army}
                       units={units}
                       listed={listed}
@@ -176,7 +172,6 @@ function ArmyUnits({ army, chip, multiple, children }: { army: Army; chip: strin
 }
 
 function Shelves({
-  view,
   army,
   units,
   listed,
@@ -184,7 +179,6 @@ function Shelves({
   isPlaced,
   onToggle,
 }: {
-  view: BattleView
   army: Army
   units: Standing[]
   listed: Standing[]
@@ -204,7 +198,7 @@ function Shelves({
           rule={rule}
           placed={isPlaced?.(unit)}
           onToggle={onToggle && (() => onToggle(unit))}
-          sheet={<UnitSheetButton view={view} army={army} members={[unit.host, ...unit.joined]} />}
+          sheet={<UnitSheetButton army={army} unit={unit.host} />}
         />
       ))}
     </section>

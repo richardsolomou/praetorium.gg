@@ -1,7 +1,7 @@
 import { useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
 import { useCallback, useRef } from 'react'
 
-type DialogLocationState = { historyDialog?: { hash: string; value: string } }
+type DialogLocationState = { historyDialog?: { hash: string; value: string }; historyDialogOver?: string }
 
 /**
  * The dialog's value lives in its own history entry behind `#hash`, so Back closes it; only `open` pushes that entry,
@@ -50,6 +50,36 @@ export function useHistoryDialog(hash: string) {
         state: (state) => ({ ...state, historyDialog: undefined }),
       })
   }, [hash, navigate, router])
+
+  return [value, open, close] as const
+}
+
+/** A dialog opened over one `useHistoryDialog` holds, in an entry of its own that keeps the first one's, so Back closes only this one. */
+export function useDialogOverHistoryDialog() {
+  const navigate = useNavigate()
+  const router = useRouter()
+  const value = useRouterState({ select: (state) => (state.location.state as DialogLocationState).historyDialogOver ?? null })
+  const leaving = useRef<string | undefined>(undefined)
+
+  const open = useCallback(
+    (next: string) =>
+      void navigate({
+        to: '.',
+        search: true,
+        hash: true,
+        hashScrollIntoView: false,
+        resetScroll: false,
+        state: (state) => ({ ...state, historyDialogOver: next }) as typeof state,
+      }),
+    [navigate],
+  )
+
+  const close = useCallback(() => {
+    const entry = router.history.location.state as DialogLocationState & { __TSR_key?: string }
+    if (entry.historyDialogOver === undefined || leaving.current === entry.__TSR_key) return
+    leaving.current = entry.__TSR_key
+    router.history.back()
+  }, [router])
 
   return [value, open, close] as const
 }
