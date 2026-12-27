@@ -97,11 +97,14 @@ export function Stepper({
       {reason && !reasonBeside ? <BlockedReason id={reasonId}>{reason}</BlockedReason> : null}
     </span>
   )
-  return reasonBeside && reason ? (
+  // Wrapped with or without a reason, since a wrapper that came and went would rebuild the buttons and drop their focus.
+  return reasonBeside ? (
     <span className="flex min-w-0 items-center gap-1.5">
-      <BlockedReason id={reasonId} beside>
-        {reason}
-      </BlockedReason>
+      {reason ? (
+        <BlockedReason id={reasonId} beside>
+          {reason}
+        </BlockedReason>
+      ) : null}
       {stepper}
     </span>
   ) : (
