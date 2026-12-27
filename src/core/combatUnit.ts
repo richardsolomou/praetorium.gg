@@ -66,7 +66,7 @@ export function combatUnitTarget(
   const members = [unit, ...(unit.companions ?? [])] as readonly CombatMember[]
   if (members.some((member) => member.allocationRequired))
     return { target: null, labels: [], members: [], error: "Choose the defender's surviving models." }
-  const built = members.map((member) => {
+  const built = members.map((member, place) => {
     let ambiguous = false
     const grants = member.sheet.abilities.flatMap((ability) => {
       // VS Data's typed roll where the granted row holds one, else its name's (`feelNoPainRoll`).
@@ -98,7 +98,7 @@ export function combatUnitTarget(
       grants,
       target:
         printed.target && phase
-          ? combatRuleDefences(printed.target, limited.rules, phase, attackRules, reaches, attackerKeywords)
+          ? combatRuleDefences(printed.target, limited.rules, phase, attackRules, reaches, attackerKeywords, place)
           : printed.target,
     }
   })
@@ -139,6 +139,12 @@ export function combatUnitTarget(
     : { target: null, labels: [], members: [], error: 'This attached unit exceeds the supported model or defence-group limit.' }
 }
 
+/** Whether both phases meet the same defences in a readout, which shows no change of an attack's Damage to 0. */
+export function sameDefences(ranged: CombatInput['target'], melee: CombatInput['target']) {
+  const [left, right] = [ranged, melee].map(({ groups }) => JSON.stringify(groups.map(({ zeroDamage: _zeroDamage, ...group }) => group)))
+  return left === right
+}
+
 /**
  * Against no opponent's rules, as a readout shows them: the phases' groups and Feel No Pain where both phases agree, else the printed
  * ones.
@@ -146,8 +152,7 @@ export function combatUnitTarget(
 export function combatUnitDefences(unit: CombatMember) {
   const printed = combatUnitTarget(unit)
   const [ranged, melee] = [combatUnitTarget(unit, 'ranged'), combatUnitTarget(unit, 'melee')]
-  if (!printed.target || !ranged.target || !melee.target || JSON.stringify(ranged.target.groups) !== JSON.stringify(melee.target.groups))
-    return printed
+  if (!printed.target || !ranged.target || !melee.target || !sameDefences(ranged.target, melee.target)) return printed
   const feelNoPain = ranged.target.feelNoPain === melee.target.feelNoPain ? ranged.target.feelNoPain : printed.target.feelNoPain
   return { ...ranged, target: { ...ranged.target, feelNoPain } }
 }
@@ -165,6 +170,7 @@ const GROUP_DEFENCES = [
   'mortalFeelNoPain',
   'damageReduction',
   'damageDivisor',
+  'zeroDamage',
 ] as const satisfies readonly (keyof CombatRuleEffect)[]
 
 /**

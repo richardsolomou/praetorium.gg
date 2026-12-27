@@ -242,6 +242,77 @@ describe('a once-per-battle save that lasts one phase, as The Emperor’s Shield
   })
 })
 
+describe('a rule that changes the Damage of an attack to 0', () => {
+  const zeroed = (over: object = {}) => ({
+    role: 'defender',
+    attacks: ['ranged', 'melee'],
+    zeroDamage: { when: 'failed-save', attacks: 1 },
+    ...over,
+  })
+  const reading = (effect: object, conditions: object[] = [{ kind: 'activated', lasts: 'phase' }]) =>
+    textFactsOfVsData({
+      combat: {
+        readings: [{ choices: [{ conditions, effects: [effect] }], default: conditions.length ? 0 : 1, roles: ['defender'] }],
+        trees: [[{ reading: 0 }]],
+        contexts: { 'own.one.known': 0 },
+      },
+    })
+  /** Two automatic hits of Damage 3 in each phase, wounding on 2+, at a model without a save. */
+  const lost = (facts: Facts, choice?: number) => {
+    const placed = ruleOn(['Infantry'], { id: 'ward', models: 1 })
+    const rule = { ...placed, reading: combatReadingFor(facts.combat!, placed)! }
+    const weapon = (id: string, type: string) => ({
+      id,
+      name: id,
+      type,
+      count: 1,
+      values: values({ A: '2', BS: '2+', WS: '2+', S: '8', AP: '0', D: '3', Keywords: 'Torrent' }),
+    })
+    const snapshot: CombatantSnapshot = {
+      sheet: datasheetFixture({
+        keywords: ['Infantry'],
+        profiles: [
+          { id: 'model', name: 'Unit', type: 'Unit', values: values({ T: '4', Sv: '7+', W: '20' }) },
+          weapon('Gun', 'Ranged Weapons'),
+          weapon('Sword', 'Melee Weapons'),
+        ],
+      }),
+      models: 1,
+      carriers: [{ name: 'Unit', models: 1, weapons: ['Gun', 'Sword'].map((id) => ({ name: id, count: 1, profileIds: [id] })) }],
+    }
+    const rules = combatRuleSelections([rule], choice === undefined ? {} : { ward: choice }).active([rule])
+    const matchup = combatMatchup(snapshot, { ...snapshot, rules }, { preferences: {}, excluded: noExclusions(), allocation: [] })
+    const { ranged, melee, combined } = resolveCombatRequest(matchup.request({}))
+    return [ranged, melee, combined].map((phase) => phase!.result!.meanDamage)
+  }
+  // Each phase wounds 5/3 times on average, and at least once 35/36 of the time.
+  const [plain, spent] = [5, 5 - 3 * (35 / 36)] as const
+
+  it('starts off, then covers one attack in the phase it is used in', () => {
+    const facts = reading(zeroed())
+    const near = (expected: number[]) => expected.map((mean) => expect.closeTo(mean))
+    expect(lost(facts)).toEqual(near([plain, plain, 2 * plain]))
+    expect(lost(facts, 2)).toEqual(near([spent, spent, plain + spent]))
+  })
+
+  it('covers one in every phase where it always applies', () => {
+    expect(lost(reading(zeroed(), []))).toEqual([spent, spent, 2 * spent].map((mean) => expect.closeTo(mean)))
+  })
+
+  it('covers one in shooting and the fight together where it is counted by the turn', () => {
+    const facts = reading(zeroed({ zeroDamage: { when: 'failed-save', attacks: 1, per: 'turn' } }), [])
+    // Neither phase wounds 1/36² of the time, so one of the two spends it otherwise.
+    expect(lost(facts)).toEqual([spent, spent, 2 * plain - 3 * (1 - 1 / 36 ** 2)].map((mean) => expect.closeTo(mean)))
+  })
+
+  it.each([
+    ['against some weapons alone', { weaponHas: 'MELTA' }],
+    ['on an attacker', { role: 'attacker' }],
+  ])('is not calculated %s', (_, over) => {
+    expect(reading(zeroed(over)).combat!.leaves[0]!.compiled).toBeNull()
+  })
+})
+
 /** Grants given under one of a rule's options, to units the player picks each battle round. */
 const optionGrants = {
   abilities: [

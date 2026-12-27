@@ -253,7 +253,9 @@ export function RosterCombatTable({
                         const value = answer?.result?.[metric]
                         const reason =
                           answer?.error ??
-                          (answer?.result ? 'No uncapped estimate: the target has mixed profiles or too many possible kills.' : undefined)
+                          (answer?.result
+                            ? 'No uncapped estimate: the target has mixed profiles, a rule that turns damage to 0, or too many possible kills.'
+                            : undefined)
                         const bestTarget = highlight === 'targets' ? best.includes(column) : bestAttackers[column]!.includes(row)
                         const bestLabel = highlight === 'targets' ? 'Best target' : 'Best attacker'
                         const out = marked.has(pairKey(row, column))

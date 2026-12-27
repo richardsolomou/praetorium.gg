@@ -62,10 +62,15 @@ export function focusFireOrderProblems(attacks: readonly FocusFireTurn[]) {
 }
 
 /**
- * By the attacker it stops: rules that follow the defender's wounds, or a single re-roll it can spend once in a phase, can't be carried
- * between several attackers.
+ * By the attacker it stops: rules that follow the defender's wounds, or a single re-roll or a change of an attack's Damage to 0 it can
+ * spend once in a phase, can't be carried between several attackers.
  */
-function carryProblems(attacks: readonly FocusFireTurn[], defender: FocusFireSide, sequenceError: string | undefined) {
+function carryProblems(
+  attacks: readonly FocusFireTurn[],
+  defender: FocusFireSide,
+  sequenceError: string | undefined,
+  inputs: readonly (CombatInput | null)[],
+) {
   const problems = attacks.map((): string[] => [])
   if (attacks.length < 2) return problems
   if (sequenceError) problems[1]!.push(sequenceError)
@@ -97,6 +102,12 @@ function carryProblems(attacks: readonly FocusFireTurn[], defender: FocusFireSid
       problems[steps[1]!]!.push(
         `${defender.name ?? 'The defender'} re-rolls one roll once per ${name} phase, and the simulator cannot tell which ${name} attacker it is spent against.`,
       )
+    // The first attacker it holds against has every use of it still to meet.
+    const zeroing = steps.filter((at) => inputs[at]?.weapons.length && inputs[at].target.groups.some((group) => group.zeroDamage?.length))
+    if (zeroing.length > 1)
+      problems[zeroing[1]!]!.push(
+        `${defender.name ?? 'The defender'} can change the Damage of an attack to 0 only so many times, and the simulator cannot follow how many are left from one ${name} attacker to the next.`,
+      )
   }
   return problems
 }
@@ -123,11 +134,9 @@ export function focusFireSequence(defender: FocusFireSide, attacks: readonly Foc
     attacks.map(({ side, ...attack }) => ({ ...attack, attacker: side.snapshot })),
     allocation,
   )
-  const carried = carryProblems(attacks, defender, steps[0]?.matchup.sequenceError)
-  const overwatch = overwatchProblems(
-    attacks,
-    steps.map(({ input }) => input),
-  )
+  const inputs = steps.map(({ input }) => input)
+  const carried = carryProblems(attacks, defender, steps[0]?.matchup.sequenceError, inputs)
+  const overwatch = overwatchProblems(attacks, inputs)
   if (overwatch) carried[overwatch.at]!.push(overwatch.reason)
   const refusals = steps.map(({ matchup, input }, at) => {
     const plan = matchup.plans[attacks[at]!.phase]

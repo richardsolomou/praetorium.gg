@@ -117,6 +117,18 @@ const effectSchema = z.strictObject({
     .optional(),
   damageReroll: z.enum(['ones', 'any']).optional(),
   damageReduction: z.int().min(1).optional(),
+  /**
+   * On a defender's effect: an attack's Damage becomes 0, for at most `attacks` attacks in each phase, or in a whole turn's
+   * shooting and fight phases together (`per`). `when` is the earliest it can be used:
+   * as the attack is allocated, once its save is rolled, or once that save has failed.
+   */
+  zeroDamage: z
+    .strictObject({
+      when: z.enum(['allocated', 'saving-throw', 'failed-save']),
+      attacks: z.int().min(1),
+      per: z.literal('turn').optional(),
+    })
+    .optional(),
   unitStat: z
     .strictObject({
       kind: z.enum(['movement', 'toughness', 'wounds', 'leadership', 'objective-control']),
