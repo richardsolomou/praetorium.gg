@@ -10,10 +10,11 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import type { Deployment, TerrainLayout } from '../../../contracts/terrain'
 import { reduceBattle, type Command, type Secondary } from '../../../core/battle'
 import { battleClock } from '../../../core/battleClock'
-import { ALICE, BOB, builtRoster, log, NAMES } from '../../../core/battle.fixtures'
+import { ALICE, BOB, builtRoster, log, NAMES, turns } from '../../../core/battle.fixtures'
 import { battleView } from '../../../core/battleView'
 import type { MissionAward } from '../../../core/scoring'
 import { deploymentsQuery, gameReferencesQuery, terrainReferencesQuery } from '../../queries'
+import { writeStoredValue } from '../../storedValue'
 import { battleMatchupIds } from './battlefieldLayout'
 import { Tracker } from './Tracker'
 import type { SendCommand } from './useCommand'
@@ -100,6 +101,8 @@ afterEach(async () => {
   // Toasts are kept outside React, so one left open would show in the next test file on this worker.
   toast.dismiss()
   vi.resetAllMocks()
+  // Stored values stay in memory whatever `localStorage` holds, so clear both.
+  for (const kind of ['reminder-moment', 'reminders']) writeStoredValue(`praetorium.${kind}.test`, null)
   localStorage.clear()
 })
 
@@ -386,4 +389,68 @@ it('takes a tick made early back as a unit comes up, and starts afresh for a lis
   await adds([BOB, builtRoster('Theirs', ['Plague Marines'])])
   expect(deploy().dataset.done).toBe('false')
   expect(deploy().textContent).toContain('1 of 2 units placed')
+})
+
+const leaving = { moment: 'turn-end' as const, phase: null, turn: 'opponent-turn' as const }
+/** Alice's list can put its units into reserves as Bob's turn ends, and Bob goes first. */
+const reservesBattle = (): Entries => {
+  const army = builtRoster('Ours', ['Ophydian Destroyers', 'Immortals'])
+  const reminder = { key: 'phasing', ability: 'Hyperphasing', description: '', timings: [leaving], toReserves: { timings: [leaving] } }
+  return [
+    [ALICE, configure],
+    [ALICE, { ...army, roster: { ...army.roster, reminders: [reminder] } }],
+    [BOB, builtRoster('Theirs', ['Plague Marines'])],
+    [ALICE, prep()],
+    [BOB, prep({ secondaryMode: 'fixed', secondaries: deck })],
+    [ALICE, { kind: 'begin-battle', firstPlayerId: BOB }],
+    ...turns(5, BOB),
+  ]
+}
+/** Bob's turn passed and its scoring settled, which would otherwise be asked for ahead of Alice's draw. */
+const passed: Entries = [...turns(1, BOB), [ALICE, { kind: 'settle-opponent-turn' }]]
+
+it('asks again about the units that didn’t reach reserves, and holds the draw back until they are answered for', async () => {
+  const start = reservesBattle()
+  const { sent, answer, show, button, press, settles } = await renderBattle(start)
+  const dialog = () => document.querySelector('[role="dialog"]')?.textContent ?? ''
+  const boxes = () => [...document.querySelectorAll<HTMLInputElement>('[role="dialog"] input[type="checkbox"]')]
+  await settles(() => expect(dialog()).toContain('Units to reserves'))
+  expect(button('Keep all')).toBeDefined()
+
+  for (const at of [0, 1]) await act(async () => boxes()[at]!.click())
+  await press('Move 2 to reserves')
+  const moves = sent.filter((command) => command.kind === 'set-unit-formation')
+  expect(moves.map(({ unitKey, formation }) => [unitKey, formation])).toEqual([
+    ['u0', 'strategic-reserves'],
+    ['u1', 'strategic-reserves'],
+  ])
+  // The first landed, then Bob passed the turn before the second could.
+  const partly: Entries = [...start, [ALICE, moves[0]!], ...passed]
+  await show(partly)
+  await answer((options) => options.complete?.(false))
+  await settles(() => expect(boxes()).toHaveLength(1))
+  expect(dialog()).toContain('Immortals')
+  expect(dialog()).not.toContain('secondary missions')
+
+  // It is still ticked, so the same press sends it again.
+  await press('Move 1 to reserves')
+  expect(sent.at(-1)).toMatchObject({ kind: 'set-unit-formation', unitKey: 'u1' })
+  await show([...partly, [ALICE, sent.at(-1)!]])
+  await answer((options) => options.complete?.(true))
+  await settles(() => expect(dialog()).toContain('secondary missions'))
+})
+
+it('closes the window for good once the picked units moved', async () => {
+  const start = reservesBattle()
+  const { sent, answer, show, press, settles } = await renderBattle(start)
+  const dialog = () => document.querySelector('[role="dialog"]')?.textContent ?? ''
+  await settles(() => expect(dialog()).toContain('Units to reserves'))
+  await act(async () => document.querySelector<HTMLInputElement>('[role="dialog"] input[type="checkbox"]')!.click())
+  await press('Move 1 to reserves')
+  const moved: Entries = [...start, [ALICE, sent.at(-1)!]]
+  await show(moved)
+  await answer((options) => options.complete?.(true))
+  await show([...moved, ...passed])
+  await settles(() => expect(dialog()).toContain('secondary missions'))
+  expect(dialog()).not.toContain('Units to reserves')
 })

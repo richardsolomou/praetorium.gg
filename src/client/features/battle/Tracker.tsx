@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
 import { toast } from 'sonner'
+import { posthog } from 'posthog-js'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -17,7 +18,7 @@ import { sideName, type Side, type SideMission, sides } from '../../sides'
 import type { BattleClock } from '../../../core/battleClock'
 import type { ReportEntry } from '../../../core/battleReport'
 import type { BattleView, MissionChoiceView } from '../../../core/battleView'
-import { phaseName, type RosterReminder } from '../../../core/reminders'
+import { movesToReserves, phaseName, type RosterReminder } from '../../../core/reminders'
 import { useWatchBattle } from './useWatchBattle'
 import { BattleMenu } from './BattleMenu'
 import { type MissedActionDraft, MissedActionDialog } from './MissedActionDialog'
@@ -94,6 +95,7 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
   const [missedDraft, setMissedDraft] = useState<MissedActionDraft | null>(null)
   const [noteFocusRequest, setNoteFocusRequest] = useState<number | null>(null)
   const [promptMinimized, registerMinimized] = useMinimizedPrompts()
+  const [movingToReserves, setMovingToReserves] = useState(false)
   const [skippedChoices, setSkippedChoices] = useState<ReadonlySet<string>>(new Set())
   const sendAction: SendCommand = useCallback(
     (command, options) => {
@@ -242,14 +244,14 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
               : null
   const advanceBlocked = Boolean(blockReason)
   const discardable = active ? discardableSecondaries(active) : []
-  const advanceNow = () => {
+  const advanceNow = (options?: Parameters<SendCommand>[1]) => {
     if (promptMinimized || advanceBlocked || !active) return
     // Undoing an advance leaves its request and reviewed scoring standing, so the next press only advances.
     if (!view.advanceRequested && (due.length || (view.phase === 'end' && discardable.length))) {
-      send({ kind: 'request-advance', playerId: active.captain.id })
+      send({ kind: 'request-advance', playerId: active.captain.id }, options)
       return
     }
-    send({ kind: 'advance', playerId: active.captain.id })
+    send({ kind: 'advance', playerId: active.captain.id }, options)
   }
   const advance = () => {
     if (promptMinimized) return
@@ -321,11 +323,38 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
   // Reminders wait behind whatever the player already has open, so a decision in progress is never covered.
   const deciding = covered || activeScoringOpen || owedScoringOpen || discardOpen || drawOpen || missionChoiceOpen
   const reminderShown = deciding ? null : reminders.prompt
-  const dismissReminders = (dismissed: readonly RosterReminder[], scope: ReminderDismissalScope) => {
+  const dismissReminders = (dismissed: readonly RosterReminder[], scope: ReminderDismissalScope, moved = 0) => {
     if (!reminderShown) return
     for (const reminder of dismissed) reminders.dismiss(reminder.key, scope, reminderShown.context)
     const last = dismissed.length === reminderShown.reminders.length
-    if (last && reminderShown.advanceAfterDismissal && reminders.promptIsNow) advanceNow()
+    if (last && reminderShown.advanceAfterDismissal && reminders.promptIsNow)
+      // Only onto the history the moves left, so an opponent who ended the phase meanwhile never has the next one ended for them.
+      advanceNow(moved ? { onlyAt: view.seq + moved } : undefined)
+  }
+  const asksForReserves = (reminder: RosterReminder) =>
+    reminderShown !== null && movesToReserves(reminder, reminderShown.timings, reminderShown.context.round)
+  const reservesAnswered = (answer: 'moved' | 'kept' | 'hidden', moved = 0) => {
+    if (reminderShown?.reminders.some(asksForReserves)) posthog.capture('battle_reserves_prompt_answered', { answer, moved })
+  }
+  // Each unit is its own command, so each undoes on its own; one that doesn't land leaves the window asking about the rest.
+  const moveToReserves = (unitKeys: readonly string[]) => {
+    if (!viewer || !reminderShown) return
+    setMovingToReserves(true)
+    unitKeys.forEach((unitKey, at) =>
+      sendAction(
+        { kind: 'set-unit-formation', unitKey, formation: 'strategic-reserves', playerId: viewer.id },
+        at < unitKeys.length - 1
+          ? undefined
+          : {
+              complete: (appended) => {
+                setMovingToReserves(false)
+                if (!appended) return
+                reservesAnswered('moved', unitKeys.length)
+                dismissReminders(reminderShown.reminders, 'phase', unitKeys.length)
+              },
+            },
+      ),
+    )
   }
   // Asked only once every other prompt and reminder has closed, the side in its turn first; skips are kept
   // with the reminders' dismissals, so a reload doesn't ask again.
@@ -587,6 +616,7 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
 
           {reminderShown ? (
             <ReminderDialog
+              key={`${reminderShown.context.round}:${reminderShown.context.activePlayerId}:${reminderShown.moment}`}
               reminders={reminderShown.reminders}
               moment={reminderShown.moment}
               confirmLabel={reminderShown.confirmLabel}
@@ -602,8 +632,23 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
                   send,
                 }
               }
-              onDismiss={dismissReminders}
-              onDone={() => dismissReminders(reminderShown.reminders, 'phase')}
+              reserves={
+                viewer && {
+                  units: viewer.units,
+                  asks: asksForReserves,
+                  pending,
+                  moving: movingToReserves,
+                  onMove: moveToReserves,
+                }
+              }
+              onDismiss={(dismissed, scope) => {
+                if (dismissed.some(asksForReserves)) reservesAnswered('hidden')
+                dismissReminders(dismissed, scope)
+              }}
+              onDone={() => {
+                reservesAnswered('kept')
+                dismissReminders(reminderShown.reminders, 'phase')
+              }}
             />
           ) : null}
 

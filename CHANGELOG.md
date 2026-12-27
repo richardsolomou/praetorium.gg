@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.385.0 (2026-12-27)
+
+### Minor Changes
+
+- 793ce15: [battles] Decide which units go back into reserves before you draw, with a prompt for rules like Gate of Infinity.
+
 ## 0.384.6 (2026-12-27)
 
 ### Patch Changes

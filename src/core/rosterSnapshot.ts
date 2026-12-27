@@ -141,15 +141,25 @@ export function rosterSnapshot(saved: SavedRoster, priced: PricedRoster, details
 
 /** Pick positions become positions among the priced units. */
 export function frozenReminders(reminders: readonly RosterReminder[], units: readonly { key: number }[]): RosterReminder[] {
+  const placeOf = (key: number) => units.findIndex((unit) => unit.key === key)
   return reminders.flatMap((reminder) => {
+    const { toReserves } = reminder
     const unitIndex = reminder.unit?.index
-    const index = unitIndex === undefined ? 0 : units.findIndex((unit) => unit.key === unitIndex)
+    const index = unitIndex === undefined ? 0 : placeOf(unitIndex)
     if (index === -1) return []
     return [
       {
         ...reminder,
         ...(reminder.unit ? { unit: { ...reminder.unit, index } } : {}),
         timings: reminder.timings.map((timing) => ({ ...timing })),
+        ...(toReserves
+          ? {
+              toReserves: {
+                timings: toReserves.timings.map((timing) => ({ ...timing })),
+                ...(toReserves.units ? { units: toReserves.units.map(placeOf).filter((place) => place !== -1) } : {}),
+              },
+            }
+          : {}),
       },
     ]
   })

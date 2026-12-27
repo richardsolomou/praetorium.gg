@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { BattleView } from '../../../core/battleView'
-import { remindersDueAt, reminderTimingLabel, roundReminderMoment, type ReminderTiming, type RosterReminder } from '../../../core/reminders'
+import { unitsToReserves } from '../../../core/battleUnits'
+import {
+  movesToReserves,
+  remindersDueAt,
+  reminderTimingLabel,
+  roundReminderMoment,
+  type ReminderTiming,
+  type RosterReminder,
+} from '../../../core/reminders'
 import {
   MISSION_ACTION_REMINDER_PREFIX,
   missionActionReminderStorageKey,
@@ -30,6 +38,8 @@ type ReminderPrompt = {
   moment: string
   confirmLabel: string
   context: ReminderDismissalContext
+  /** The moments it was queued for. */
+  timings: readonly ReminderTiming[]
   advanceAfterDismissal?: boolean
 }
 
@@ -82,7 +92,17 @@ export function useReminderQueue(view: BattleView, active: Side | undefined, ref
       keepReminders(queued, (reminder, each) => !isActionReminder(reminder) || (actionWindow && sameContext(each.context, context))),
     [context, actionWindow],
   )
-  const current = useMemo(() => keepCurrentActions(prompts), [prompts, keepCurrentActions])
+  // Nobody is asked which units go into reserves while none on the battlefield can.
+  const units = viewer?.units
+  const canAsk = useCallback(
+    (reminder: RosterReminder, timings: readonly ReminderTiming[], round: number) =>
+      !movesToReserves(reminder, timings, round) || unitsToReserves(units ?? [], reminder).length > 0,
+    [units],
+  )
+  const current = useMemo(
+    () => keepReminders(keepCurrentActions(prompts), (reminder, each) => canAsk(reminder, each.timings, each.context.round)),
+    [prompts, keepCurrentActions, canAsk],
+  )
   const prompt = current[0] ?? null
   const dismissalKey = reminderDismissalStorageKey(view.token)
   const storedDismissals = useStoredValue(dismissalKey)
@@ -113,7 +133,9 @@ export function useReminderQueue(view: BattleView, active: Side | undefined, ref
       : NO_REMINDERS
 
   const remindersAt = (moments: readonly ReminderTiming[], at: ReminderDismissalContext) =>
-    remindersDueAt(rosterReminders, moments, at.round).filter((reminder) => !isDismissed(reminder.key, at))
+    remindersDueAt(rosterReminders, moments, at.round).filter(
+      (reminder) => !isDismissed(reminder.key, at) && canAsk(reminder, moments, at.round),
+    )
   const enqueue = (next: ReminderPrompt) =>
     setPrompts((queued) =>
       queued.some((each) => each.moment === next.moment && sameContext(each.context, next.context)) ? queued : [...queued, next],
@@ -125,21 +147,32 @@ export function useReminderQueue(view: BattleView, active: Side | undefined, ref
     if (at.phase === 'end') return false
     const moment: ReminderTiming = { moment: 'phase-end', phase: at.phase, turn: at.turn }
     const reminders = remindersAt([moment], at)
-    if (reminders.length) enqueue({ reminders, moment: reminderTimingLabel(moment), context: contextOf(at), ...confirm })
+    if (reminders.length) enqueue({ reminders, moment: reminderTimingLabel(moment), context: contextOf(at), timings: [moment], ...confirm })
     return reminders.length > 0
   }
   const firstSide = view.players.find((player) => player.id === view.firstPlayerId)?.side
-  const startPrompt = (
+  /** The round's first, then the turn's and phase's. */
+  const startPrompts = (
     moment: ReminderDismissalContext & Pick<SeenMoment, 'turn'>,
     extra: readonly RosterReminder[],
-  ): ReminderPrompt | null => {
+  ): ReminderPrompt[] => {
     const at = contextOf(moment)
     const activeSide = view.players.find((player) => player.id === moment.activePlayerId)?.side
     const roundMoment =
       firstSide === undefined || activeSide === undefined ? null : roundReminderMoment(moment.phase, activeSide, firstSide)
     const roundReminders = roundMoment ? remindersAt([roundMoment], at) : []
-    if (roundMoment && roundReminders.length)
-      return { reminders: roundReminders, moment: reminderTimingLabel(roundMoment), confirmLabel: 'Dismiss', context: at }
+    const ofRound: ReminderPrompt[] =
+      roundMoment && roundReminders.length
+        ? [
+            {
+              reminders: roundReminders,
+              moment: reminderTimingLabel(roundMoment),
+              confirmLabel: 'Dismiss',
+              context: at,
+              timings: [roundMoment],
+            },
+          ]
+        : []
     const moments: ReminderTiming[] =
       moment.phase === 'end'
         ? [{ moment: 'turn-end', phase: null, turn: moment.turn }]
@@ -148,16 +181,20 @@ export function useReminderQueue(view: BattleView, active: Side | undefined, ref
             ...(moment.phase === 'command' ? ([{ moment: 'turn-start', phase: null, turn: moment.turn }] as const) : []),
           ]
     const reminders = [...remindersAt(moments, at), ...extra]
-    if (!reminders.length) return null
-    return {
-      reminders,
-      moment:
-        moment.phase === 'command'
-          ? `${moment.turn === 'your-turn' ? 'Your' : "Opponent's"} turn · Command phase`
-          : reminderTimingLabel(moments[0]!),
-      confirmLabel: 'Dismiss',
-      context: at,
-    }
+    if (!reminders.length) return ofRound
+    return [
+      ...ofRound,
+      {
+        reminders,
+        moment:
+          moment.phase === 'command'
+            ? `${moment.turn === 'your-turn' ? 'Your' : "Opponent's"} turn · Command phase`
+            : reminderTimingLabel(moments[0]!),
+        confirmLabel: 'Dismiss',
+        context: at,
+        timings: moments,
+      },
+    ]
   }
 
   // The moment this device last showed is kept in storage, so moments passed while the battle is closed
@@ -173,8 +210,13 @@ export function useReminderQueue(view: BattleView, active: Side | undefined, ref
       setSeen({ battle: view.token, moment: now })
       if (previous && !sameSeenMoment(previous, now)) setPrompts(keepCurrentActions)
       for (const passed of previous ? passedMoments(previous, now) : []) {
-        const started = previous && sameSeenMoment(passed, previous) ? null : startPrompt(passed, NO_REMINDERS)
-        if (started) enqueue(started)
+        const started = startPrompts(passed, NO_REMINDERS)
+        // One already shown keeps only what it asks about reserves, which an older prompt still open can have held back.
+        const missed =
+          previous && sameSeenMoment(passed, previous)
+            ? keepReminders(started, (reminder, each) => movesToReserves(reminder, each.timings, passed.round))
+            : started
+        missed.forEach(enqueue)
         enqueuePhaseEnd(passed, { confirmLabel: 'Dismiss' })
       }
     }
@@ -189,7 +231,7 @@ export function useReminderQueue(view: BattleView, active: Side | undefined, ref
     writeStoredValue(dismissalKey, serializeReminderDismissals(pruned))
   }, [dismissalKey, ready, context])
 
-  const dueNow = turn ? startPrompt({ ...context, turn }, actionReminders) : null
+  const dueNow = (turn && startPrompts({ ...context, turn }, actionReminders)[0]) || null
   const dueKey = dueNow && JSON.stringify([dueNow.context, dueNow.reminders.map((reminder) => reminder.key)])
   // Forgotten once a moment has nothing due, so undoing back into an alerted moment alerts again.
   const [queuedKey, setQueuedKey] = useState<string | null>(null)

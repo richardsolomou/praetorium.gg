@@ -159,4 +159,57 @@ describe('a fielded Detachment rule’s alert', () => {
       ['detachment:guard/oath-of-steel:army', 'host.guard.oath'],
     ])
   })
+
+  // Nobody sets these: the rule's own timing and the rules it refers to say it moves units to reserves.
+  describe('that can put units into Strategic Reserves', () => {
+    const timing = { moment: 'phase-end' as const, phase: 'fight' as const, turn: 'opponent-turn' as const }
+    const arrival = { moment: 'phase-start' as const, phase: 'movement' as const, turn: 'your-turn' as const }
+    const withFacts = (facts: object) => {
+      const reading = readingOf({ 'host.guard.oath': 'Oath of Steel' })
+      return { ...reading, vsRoster: { ...reading.vsRoster, facts: { 'ability:host.guard.oath': facts } } } as unknown as LoadedCatalogue
+    }
+    const enhanced = (facts: object, settings: Parameters<typeof fieldingReminders>[4] = []) =>
+      fieldingReminders(
+        withFacts(facts),
+        null,
+        { catalogueId: 'cat', detachmentIds: [], picks: [] },
+        [
+          {
+            key: 2,
+            name: 'Lord',
+            choices: [{ kind: 'enhancement', chosen: 'veil', options: [{ id: 'veil', vsDataId: 'host.guard.oath' }] }],
+          },
+        ],
+        settings,
+      )
+
+    it('alerts without being set, only at the moment units leave', () => {
+      expect(enhanced({ references: ['Strategic Reserves'], reminder: { timings: [timing, arrival] } })).toEqual([
+        {
+          key: 'enhancement:veil:2',
+          ability: 'Oath of Steel',
+          description: '',
+          timings: [timing],
+          unit: { index: 2, name: 'Lord' },
+          vsDataId: 'host.guard.oath',
+          toReserves: { timings: [timing] },
+        },
+      ])
+    })
+
+    it('keeps the timings of an alert the player set on the same rule, and adds that moment', () => {
+      const [only, ...others] = enhanced({ references: ['Strategic Reserves'], reminder: { timings: [timing] } }, [
+        alert('enhancement:veil'),
+      ])
+      expect(others).toEqual([])
+      expect(only).toMatchObject({ timings: [timing, ...timings], toReserves: { timings: [timing] } })
+    })
+
+    it.each([
+      ['refers to no Strategic Reserves', { references: ['Fight Phase'], reminder: { timings: [timing] } }],
+      ['only brings units in', { references: ['Strategic Reserves'], reminder: { timings: [arrival] } }],
+    ])('adds none for a rule that %s', (_, facts) => {
+      expect(enhanced(facts)).toEqual([])
+    })
+  })
 })

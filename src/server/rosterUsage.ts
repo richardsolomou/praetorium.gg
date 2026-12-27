@@ -112,7 +112,8 @@ async function frozenRoster(
     {
       ...saved,
       ...(faction && { name: factionDisplayName(faction.name, rules.factionNames) }),
-      reminders: fieldingReminders(catalogue, rules, saved, priced.units, settings),
+      // A sealed list fields its player's alerts later (`fieldedSealedList`), and one known by its faction has no units to alert for.
+      reminders: options.sealing || options.factionOnly ? [] : fieldingReminders(catalogue, rules, saved, priced.units, settings),
     },
     priced,
     details,
@@ -307,11 +308,6 @@ export async function fieldedSealedList(roster: Roster, userId: string): Promise
       ? unit
       : { ...unit, modelLines: lines.map((line) => ({ ...line, wargear: line.wargear.map((piece) => ({ ...piece })) })) }
   })
-  return {
-    ...list,
-    built: { ...built, units },
-    ...(settings.length
-      ? { reminders: frozenReminders(fieldingReminders(catalogue, rules, saved, priced.units, settings), priced.units) }
-      : {}),
-  }
+  const reminders = frozenReminders(fieldingReminders(catalogue, rules, saved, priced.units, settings), priced.units)
+  return { ...list, built: { ...built, units }, ...(reminders.length ? { reminders } : {}) }
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { commandSchema } from './commands'
 import type { RosterPick } from './roster'
-import { rosterSnapshot } from './rosterSnapshot'
+import { frozenReminders, rosterSnapshot } from './rosterSnapshot'
 
 type Saved = Parameters<typeof rosterSnapshot>[0]
 type Priced = Parameters<typeof rosterSnapshot>[1]
@@ -305,4 +305,11 @@ describe('where a list plans to start its units', () => {
     const roster = snapshot([{ entryId: 'marines' }, { entryId: 'lord', attachedTo: 0, embarkedIn: 2 }, { entryId: 'rhino' }], [0, 1, 2])
     expect(roster.built?.units[1]).not.toHaveProperty('plannedStart')
   })
+})
+
+it('names the units an army rule moves to reserves by their place in the frozen list, leaving out one that can’t be built', () => {
+  const timing = { moment: 'phase-end' as const, phase: 'fight' as const, turn: 'opponent-turn' as const }
+  const gate = { key: 'faction:gate:army', ability: 'Gate of Infinity', description: '', timings: [timing] }
+  const [frozen] = frozenReminders([{ ...gate, toReserves: { timings: [timing], units: [0, 1, 3] } }], [{ key: 1 }, { key: 2 }, { key: 3 }])
+  expect(frozen?.toReserves).toEqual({ timings: [timing], units: [0, 2] })
 })
