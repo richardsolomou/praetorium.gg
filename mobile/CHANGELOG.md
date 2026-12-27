@@ -1,5 +1,11 @@
 # @praetorium/mobile
 
+## 1.6.5
+
+### Patch Changes
+
+- f96fd8f: The App Store and Google Play show the app's current screens in new screenshots, preview videos and artwork.
+
 ## 1.6.4
 
 ### Patch Changes
