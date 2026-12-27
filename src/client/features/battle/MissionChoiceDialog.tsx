@@ -170,19 +170,19 @@ export function missionUnitOptions({ view, choice }: Pick<MissionChoiceProps, 'v
     return {
       value: missionUnitChoiceKey(unit),
       label: `${prefix}${attachedUnitName(unit.name, unit.joined)}`,
-      content:
-        guarding || unit.joined.length ? (
-          <span className={guarding ? 'min-w-0 [overflow-wrap:anywhere] whitespace-normal' : 'truncate'}>
-            {prefix}
-            {unit.name}
-            {unit.joined.length ? (
-              <>
-                {' '}
-                <span className="text-dim">{joinedWith(unit.joined)}</span>
-              </>
-            ) : null}
-          </span>
-        ) : undefined,
+      // Wrapped rather than cut short, as an army's name and a nickname can push the datasheet's off a phone's row.
+      content: (
+        <span className="min-w-0 [overflow-wrap:anywhere] whitespace-normal">
+          {prefix}
+          {unit.name}
+          {unit.joined.length ? (
+            <>
+              {' '}
+              <span className="text-dim">{joinedWith(unit.joined)}</span>
+            </>
+          ) : null}
+        </span>
+      ),
     }
   })
 }
@@ -193,10 +193,9 @@ type MissionUnitSelectProps = {
   value: string
   onChange: (value: string) => void
   disabled: boolean
-  className?: string
 }
 
-export function MissionUnitSelect({ label, options, value, onChange, disabled, className }: MissionUnitSelectProps) {
+export function MissionUnitSelect({ label, options, value, onChange, disabled }: MissionUnitSelectProps) {
   return (
     <SearchableSelect
       ariaLabel={label}
@@ -206,7 +205,7 @@ export function MissionUnitSelect({ label, options, value, onChange, disabled, c
       placeholder="Select a unit"
       emptyText="No unit left to choose."
       disabled={disabled}
-      className={className}
+      className="h-auto min-h-10 py-2 [&>svg]:shrink-0"
     />
   )
 }
