@@ -362,9 +362,9 @@ function DeployStepBody({ setup, step, sides, problem }: { setup: BattleSetup; s
           onSent={setSentFrom}
         />
       ) : step === 'deploy' ? (
-        <DeployUnits sides={sides} shown={shown} storageKey={placedKey(view.token)} onPlaced={setup.unitPlaced} />
+        <DeployUnits view={view} sides={sides} shown={shown} storageKey={placedKey(view.token)} onPlaced={setup.unitPlaced} />
       ) : (
-        <PrebattleUnits sides={sides} shown={shown} />
+        <PrebattleUnits view={view} sides={sides} shown={shown} />
       )}
     </>
   )

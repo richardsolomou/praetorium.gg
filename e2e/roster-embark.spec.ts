@@ -57,6 +57,14 @@ test('the deployment checklist identifies two Land Raiders by their passengers',
   await expect(second).toHaveAttribute('aria-pressed', 'false')
   await first.scrollIntoViewIfNeeded()
   await screenshot(page, 'land-raiders-phone.png')
+  // Reading a unit's datasheet leaves its tick alone, and closing it returns to the checklist.
+  await deploy.getByRole('button', { name: 'Land Raider datasheet', exact: true }).last().click()
+  const sheet = page.locator('[data-unit-sheet]')
+  await expect(sheet).toContainText('Godhammer lascannon')
+  await sheet.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(sheet).toHaveCount(0)
+  await expect(first).toHaveAttribute('aria-pressed', 'true')
+  await expect(second).toHaveAttribute('aria-pressed', 'false')
 })
 
 /** The roster's cards, with the picker or loadout put away on a phone. */
