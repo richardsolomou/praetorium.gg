@@ -1,6 +1,7 @@
 import { attachedUnitList, type AttachedUnit } from '../../../../core/attachedUnits'
 import { DEPLOY_STEPS, type DeployStep, UNIT_FORMATIONS } from '../../../../core/battle'
-import type { Army, Side } from '../../../sides'
+import type { BattleView } from '../../../../core/battleView'
+import { type Army, type Side, sideOf } from '../../../sides'
 import { countLabel } from '../../../text'
 import { formationLabel } from './chrome'
 import { reserveUnitLabel } from './reservesModel'
@@ -25,6 +26,12 @@ const fielded = (table: readonly Side[]): Fielded[] =>
 export const unitsWith = (table: readonly Side[], rule: 'infiltrators' | 'scouts') =>
   fielded(table).filter(({ unit }) => onTable(unit) && unit.prebattleRules.includes(rule))
 
+export const firstTurnSide = (view: Pick<BattleView, 'firstPlayerId'>, table: readonly Side[]) => sideOf(table, view.firstPlayerId)?.index
+
+/** Whether the pre-battle moves wait on who goes first, which only a table with both sides can record. */
+export const awaitsRollOff = (view: Pick<BattleView, 'firstPlayerId'>, table: readonly Side[]) =>
+  table.length > 1 && firstTurnSide(view, table) === undefined
+
 /** The steps these armies have: none before a list with units is in, and no moves where no unit makes one. */
 export function deployStepsFor(table: readonly Side[]): DeployStep[] {
   if (!fielded(table).length) return []
@@ -34,7 +41,7 @@ export function deployStepsFor(table: readonly Side[]): DeployStep[] {
 const named = (units: Fielded[]) => (units.length === 1 ? units[0]!.name : countLabel(units.length, 'unit'))
 
 /** What each step comes to for the whole table, in one line, as its row reads it. */
-export function deployStepText(step: DeployStep, table: readonly Side[]) {
+export function deployStepText(step: DeployStep, table: readonly Side[], rollOff = false) {
   const units = fielded(table)
   if (step === 'reserves') {
     const held = UNIT_FORMATIONS.filter((formation) => formation !== 'battlefield').flatMap((formation) => {
@@ -44,7 +51,7 @@ export function deployStepText(step: DeployStep, table: readonly Side[]) {
     })
     return held.length ? held.join(' · ') : 'Every unit starts on the battlefield'
   }
-  if (step === 'moves') return `Scouts: ${named(unitsWith(table, 'scouts'))}`
+  if (step === 'moves') return `${rollOff ? 'Roll for the first turn, then ' : ''}Scouts: ${named(unitsWith(table, 'scouts'))}`
   const down = units.filter(({ unit }) => onTable(unit))
   const infiltrators = unitsWith(table, 'infiltrators')
   return [

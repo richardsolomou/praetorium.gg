@@ -22,8 +22,8 @@ import { Missions } from './Missions'
 import { OpponentStep, RemovePlayerDialog, type Way } from './OpponentStep'
 import { DeployUnits, PrebattleUnits } from './PrebattleUnits'
 import { ReservesStep } from './ReservesStep'
-import { deployStepCount, isDeployStep } from './deploySteps'
-import { StartDialog } from './StartBattle'
+import { awaitsRollOff, deployStepCount, firstTurnSide, isDeployStep } from './deploySteps'
+import { FirstTurnChoice, StartDialog } from './StartBattle'
 import { UnitSheetDialog } from './UnitSheetButton'
 import type { BattleSetup } from './useBattleSetup'
 
@@ -285,16 +285,19 @@ const STEP_DIALOGS: Record<DeployStep, { title: string; description: string }> =
     title: 'Deployment',
     description: 'Sides alternate setting up one unit at a time, the defender first. Tick them off as they go down.',
   },
-  moves: { title: 'Pre-battle moves', description: 'Resolved after the first turn is rolled, starting with whoever takes it.' },
+  moves: { title: 'Pre-battle moves', description: 'Roll off for the first turn, then make these moves, starting with whoever takes it.' },
 }
 
 function DeployStepDialog({ setup, problem }: { setup: BattleSetup; problem: string | null }) {
-  const { dialog, table, closeDialog, tick } = setup
+  const { view, dialog, table, closeDialog, tick } = setup
   const step = setup.items.find((item) => item.id === dialog && isDeployStep(item.kind))
   const kind = step && isDeployStep(step.kind) ? step.kind : undefined
+  const rolled = firstTurnSide(view, table)
+  // The moves are made by whoever goes first and then the other side; every other step opens on the reader's own.
+  const leads = (side: Side) => (kind === 'moves' && rolled !== undefined ? side.index === rolled : side.isViewer)
   const sides = table
     .filter((side) => side.armies.some((army) => army.units.length))
-    .toSorted((left, right) => Number(right.isViewer) - Number(left.isViewer))
+    .toSorted((left, right) => Number(leads(right)) - Number(leads(left)))
   return (
     <SetupDialog
       open={Boolean(kind)}
@@ -302,7 +305,7 @@ function DeployStepDialog({ setup, problem }: { setup: BattleSetup; problem: str
       title={kind ? STEP_DIALOGS[kind].title : ''}
       description={kind && STEP_DIALOGS[kind].description}
       footer={
-        kind && !step?.done ? (
+        kind && !step?.done && !(kind === 'moves' && awaitsRollOff(view, table)) ? (
           <Button
             className="h-11 w-full sm:w-auto"
             onClick={() => {
@@ -316,8 +319,24 @@ function DeployStepDialog({ setup, problem }: { setup: BattleSetup; problem: str
       }
       onClose={closeDialog}
     >
-      {kind ? <DeployStepBody key={kind} setup={setup} step={kind} sides={sides} problem={problem} /> : null}
+      {kind === 'moves' ? <FirstTurn setup={setup} /> : null}
+      {kind && !(kind === 'moves' && awaitsRollOff(view, table)) ? (
+        <DeployStepBody key={kind} setup={setup} step={kind} sides={sides} problem={problem} />
+      ) : null}
     </SetupDialog>
+  )
+}
+
+/** The roll-off comes before the pre-battle moves, so their step asks for it first, and starting the battle keeps the answer. */
+function FirstTurn({ setup }: { setup: BattleSetup }) {
+  const { view, table, busy } = setup
+  // With a place still open there is nobody to record it for, so only starting the battle asks.
+  if (table.length < 2) return null
+  return (
+    <section className="space-y-2">
+      <h3 className="text-base font-semibold text-bone">Who goes first?</h3>
+      <FirstTurnChoice setup={setup} chosen={firstTurnSide(view, table) ?? null} disabled={busy} />
+    </section>
   )
 }
 

@@ -1,3 +1,4 @@
+import type { Locator } from '@playwright/test'
 import { expect, type Page, test } from './test'
 import {
   addUnit,
@@ -20,6 +21,8 @@ const SQUAD = 'Intercessor Squad'
 
 const closeDialog = (page: Page) => page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click()
 
+const turnChoice = (dialog: Locator) => dialog.getByRole('group', { name: 'First turn' }).getByRole('button')
+
 /** Your side of the Reserves step, with your roster's starting plan used. */
 async function usedPlan(page: Page) {
   const reserves = (await openSetup(page, 'reserves')).locator('article').first()
@@ -32,7 +35,7 @@ test('the deployment checklist identifies two Land Raiders by their passengers',
   await page.setViewportSize(PHONE)
   await signUp(page, uniqueName('Land Raider passengers'))
   const roster = await seededRoster(page, { faction: 'Space Marines', detachment: 'Gladius Task Force' })
-  for (const name of ['Land Raider', 'Land Raider', SQUAD, 'Terminator Squad']) await addUnit(page, name)
+  for (const name of ['Land Raider', 'Land Raider', SQUAD, 'Terminator Squad', 'Scout Squad']) await addUnit(page, name)
   await closePicker(page)
   for (const [unit, number] of [
     [SQUAD, 1],
@@ -65,6 +68,29 @@ test('the deployment checklist identifies two Land Raiders by their passengers',
   await expect(sheet).toHaveCount(0)
   await expect(first).toHaveAttribute('aria-pressed', 'true')
   await expect(second).toHaveAttribute('aria-pressed', 'false')
+  await closeDialog(page)
+
+  // Whoever goes first moves first, so the list waits for the roll and opens on that side; starting the battle keeps the answer.
+  const moves = await openSetup(page, 'moves')
+  await expect(turnChoice(moves)).toHaveCount(2)
+  await expect(moves.getByText('Scout Squad', { exact: true })).toHaveCount(0)
+  await turnChoice(moves).last().click()
+  await expect(moves.getByText('Scout Squad', { exact: true }).filter({ visible: true })).toHaveCount(1)
+  await expect(moves.getByRole('tab', { selected: true })).toContainText('Opponent')
+  await moves.getByRole('button', { name: 'Done', exact: true }).click()
+  await page.getByRole('button', { name: 'Start battle', exact: true }).click()
+  const start = page.getByRole('dialog', { name: 'Who goes first?', exact: true })
+  await expect(turnChoice(start).last()).toHaveAttribute('aria-pressed', 'true')
+
+  // Either window changes the one answer.
+  await turnChoice(start).last().click()
+  await start.getByRole('button', { name: 'Close', exact: true }).click()
+  await turnChoice(await openSetup(page, 'moves'))
+    .first()
+    .click()
+  await closeDialog(page)
+  await page.getByRole('button', { name: 'Start battle', exact: true }).click()
+  await expect(turnChoice(start).first()).toHaveAttribute('aria-pressed', 'true')
 })
 
 /** The roster's cards, with the picker or loadout put away on a phone. */
