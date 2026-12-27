@@ -1,7 +1,7 @@
 import { Check } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { attachedUnitList, joinedWith, type AttachedUnit } from '../../../../core/attachedUnits'
-import { canTransport, type SetupTick, transportLabel } from '../../../../core/battle'
+import { attachedUnitLabels, type SetupTick } from '../../../../core/battle'
 import { formatList } from '../../../../core/text'
 import { FilterChip } from '../../../components/FilterChip'
 import { type Army, NO_UNITS, type Side, sideName, unitless } from '../../../sides'
@@ -178,7 +178,7 @@ function Shelves({
       {shelf.units.map((unit) => (
         <UnitRow
           key={unit.host.key}
-          name={canTransport(unit.host) ? (transportLabel(army.units, unit.host.key) ?? unit.host.name) : unit.host.name}
+          label={attachedUnitLabels(army.units, unit)}
           unit={unit}
           passengers={units.filter(({ host }) => host.embarkedIn === unit.host.key).map((passenger) => reserveUnitLabel(units, passenger))}
           rule={rule}
@@ -192,7 +192,7 @@ function Shelves({
 }
 
 function UnitRow({
-  name,
+  label: { name, joined },
   unit,
   passengers,
   rule,
@@ -200,7 +200,7 @@ function UnitRow({
   onToggle,
   sheet,
 }: {
-  name: string
+  label: ReturnType<typeof attachedUnitLabels>
   unit: Standing
   passengers: string[]
   rule: Rule
@@ -208,7 +208,6 @@ function UnitRow({
   onToggle?: () => void
   sheet: ReactNode
 }) {
-  const { joined } = unit
   const body = (
     <>
       <span className="flex min-w-0 items-center gap-2">
@@ -222,7 +221,7 @@ function UnitRow({
         ) : null}
         <span className="min-w-0">
           <span className="block wrap-break-word text-sm font-medium">{name}</span>
-          {joined.length ? <span className="block text-3xs text-dim">{joinedWith(joined.map((character) => character.name))}</span> : null}
+          {joined.length ? <span className="block text-3xs text-dim">{joinedWith(joined)}</span> : null}
           {passengers.length ? <span className="block wrap-break-word text-3xs text-dim">Embarked: {formatList(passengers)}</span> : null}
         </span>
       </span>

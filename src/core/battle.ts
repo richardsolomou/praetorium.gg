@@ -179,6 +179,7 @@ export {
   strategicReserveLimit,
   strategicReservePoints,
   transportLabel,
+  attachedUnitLabels,
   transportLoadOf,
   transportAboard,
   canTransport,

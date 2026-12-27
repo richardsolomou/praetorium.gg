@@ -1,7 +1,7 @@
 import { attachedUnits, attachedUnitList } from './attachedUnits'
 import type { BattleState, Command, PlayerState, Secondary } from './battle'
 import { answersForSide, opposingSide, refuse, sameSide } from './battlePrimitives'
-import { onTheTable } from './battleUnits'
+import { attachedUnitLabels, onTheTable } from './battleUnits'
 import { uniqueBy } from './collections'
 
 export const MISSION_SELECTION_KINDS = [
@@ -213,8 +213,7 @@ export function missionUnitCandidates(state: BattleState, side: number, battlefi
               playerId: player.id,
               unitKey: host.key,
               rosterSeq: player.rosterSeq!,
-              name: host.name,
-              joined: joined.map((unit) => unit.name),
+              ...attachedUnitLabels(player.units, { host, joined }),
               memberKeys: members.map((unit) => unit.key),
             },
           ]
@@ -260,7 +259,7 @@ function savedUnit(state: BattleState, ref: MissionUnitRef): SavedMissionUnit | 
   const members = attachedUnits(player.units, ref.unitKey)
   const host = members[0]
   return host?.key === ref.unitKey
-    ? { ...ref, name: host.name, joined: members.slice(1).map((unit) => unit.name), memberKeys: members.map((unit) => unit.key) }
+    ? { ...ref, ...attachedUnitLabels(player.units, { host, joined: members.slice(1) }), memberKeys: members.map((unit) => unit.key) }
     : null
 }
 

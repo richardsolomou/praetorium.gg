@@ -13,6 +13,7 @@ import {
   strategicReservePoints,
   strategicReserveSideTotals,
   transportAboard,
+  attachedUnitLabels,
   transportLabel,
   UNIT_FORMATIONS,
   unitFormationRefusal,
@@ -209,7 +210,8 @@ function UnitFormationRow({
   units: AttachedUnit<Army['units'][number]>[]
   moves: Moves
 }) {
-  const { host, joined } = unit
+  const { host } = unit
+  const { name, joined } = attachedUnitLabels(army.units, unit)
   const redeploy = moves.view.firstPlayerId !== null
   const row = `${army.playerId}:${host.key}`
   const reasonId = useId()
@@ -258,8 +260,8 @@ function UnitFormationRow({
     <div data-reserve-unit={host.name} className="phone-bleed border-b border-edge bleed-px-0 pb-2">
       <div className="flex flex-wrap items-baseline justify-between gap-x-2 px-0.5">
         <span className="min-w-0">
-          <span className="block text-sm font-semibold">{host.name}</span>
-          {joined.length ? <span className="block text-3xs text-dim">{joinedWith(joined.map((character) => character.name))}</span> : null}
+          <span className="block text-sm font-semibold wrap-anywhere">{name}</span>
+          {joined.length ? <span className="block text-3xs text-dim wrap-anywhere">{joinedWith(joined)}</span> : null}
           {host.splitFrom ? <span className="block text-3xs text-dim">{halfModels(host) ?? countLabel(host.models, 'model')}</span> : null}
         </span>
         {unit.prebattleRules.length ? (
@@ -282,7 +284,7 @@ function UnitFormationRow({
                 variant="outline"
                 size="xs"
                 aria-expanded={splitting}
-                aria-label={halved ? `Change models in ${host.name}` : `Split ${host.name}`}
+                aria-label={halved ? `Change models in ${name}` : `Split ${name}`}
                 onClick={() => setSplitting(!splitting)}
               >
                 {halved ? 'Change models' : 'Split unit'}
@@ -293,7 +295,7 @@ function UnitFormationRow({
                 variant="outline"
                 size="xs"
                 disabled={moves.busy}
-                aria-label={`Rejoin ${host.name}`}
+                aria-label={`Rejoin ${name}`}
                 onClick={() => {
                   closePanel()
                   moves.move(row, { kind: 'split-unit', unitKey: host.key, split: null, playerId: army.playerId })
@@ -311,7 +313,7 @@ function UnitFormationRow({
                   size="xs"
                   disabled={moves.busy || refusal !== null}
                   aria-describedby={refusal ? `${reasonId}-${reasons.indexOf(refusal)}` : undefined}
-                  aria-label={`${returning ? 'Redeploy' : 'Start'} ${host.name} ${returning ? 'into' : 'in'} ${formationLabel(formation)}`}
+                  aria-label={`${returning ? 'Redeploy' : 'Start'} ${name} ${returning ? 'into' : 'in'} ${formationLabel(formation)}`}
                   onClick={() => moves.move(row, command)}
                 >
                   {formation === 'battlefield'
@@ -383,7 +385,7 @@ function GrantPicks({ army, unit, row, moves }: { army: Army; unit: AttachedUnit
               aria-pressed={picked}
               disabled={moves.busy || reason !== null}
               aria-describedby={reason || offer.limited ? `${reasonId}-${index}` : undefined}
-              aria-label={`${picked ? 'Take back' : 'Pick'} ${unit.host.name} for ${offer.rule}`}
+              aria-label={`${picked ? 'Take back' : 'Pick'} ${attachedUnitLabels(army.units, unit).name} for ${offer.rule}`}
               onClick={() => moves.move(row, command)}
             >
               {label}
