@@ -1306,8 +1306,6 @@ export function combatRuleDefences(
   }
 }
 
-const WEAPON_DEFENCES = ['invulnerable', ...UNIT_DEFENCES] as const
-
 /** What a defence against some weapons alone gives, where the calculation can hold it apart from the unit's own. */
 function weaponDefenceOf(effect: CombatRuleEffect): Omit<CombatWeaponDefence, 'key'> | undefined {
   if (effect.role !== 'defender' || !weaponScoped(effect)) return undefined
@@ -1408,6 +1406,7 @@ type UnitDefences = Pick<
   'feelNoPain' | 'psychicFeelNoPain' | 'mortalFeelNoPain' | 'damageReduction' | 'damageDivisor'
 >
 const UNIT_DEFENCES = ['feelNoPain', 'psychicFeelNoPain', 'mortalFeelNoPain', 'damageReduction', 'damageDivisor'] as const
+const WEAPON_DEFENCES = ['invulnerable', ...UNIT_DEFENCES] as const
 /** Those a group sets for itself rather than taking the unit's. */
 const definedOf = (group: CombatInput['target']['groups'][number]) =>
   Object.fromEntries(UNIT_DEFENCES.flatMap((field) => (group[field] === undefined ? [] : [[field, group[field]]]))) as UnitDefences
