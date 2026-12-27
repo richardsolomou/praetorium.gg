@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.384.4 (2026-12-27)
+
+### Patch Changes
+
+- 021c652: [battles] Reserves, Deployment and Pre-battle moves ticks now show for both players as they are made.
+
 ## 0.384.3 (2026-12-27)
 
 ### Patch Changes
