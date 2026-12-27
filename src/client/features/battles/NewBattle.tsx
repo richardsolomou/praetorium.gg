@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { inviteToBattle, startDraft, submit } from '../../functions'
 import { isPatrolList } from '../../../core/combatPatrol'
+import { isRosterNotUsable } from '../../../core/rosterUse'
 import { battleQuery, myDraftsQuery, savedRosterSummariesQuery } from '../../queries'
 import { errorMessage } from '../../queryClient'
 import { asSentence } from '../../text'
@@ -48,7 +49,10 @@ export function useNewBattle() {
               return result.outcome === 'refused' ? result.reason : 'The setup changed while that was saving. Choose the roster again.'
             },
             (error: unknown) => {
-              posthog.capture('battle_roster_attach_failed', { reason: 'error' })
+              posthog.capture(
+                'battle_roster_attach_failed',
+                isRosterNotUsable(error) ? { reason: 'refused', code: 'roster-not-usable' } : { reason: 'error' },
+              )
               return errorMessage(error)
             },
           )

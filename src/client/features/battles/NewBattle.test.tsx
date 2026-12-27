@@ -2,6 +2,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
+import { posthog } from 'posthog-js'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { reduceBattle, type LoggedCommand } from '../../../core/battle'
@@ -146,4 +147,11 @@ it.each([
   const { opened, army, told } = await startFromRoster(rosterId)
   expect({ opened, army }).toEqual({ opened: 'opened', army: undefined })
   expect(told).toEqual([expect.stringContaining(reason)])
+})
+
+it('counts a list its own errors keep out as a refusal, not a fault', async () => {
+  const capture = vi.spyOn(posthog, 'capture').mockReturnValue(undefined)
+  await startFromRoster('saved-over-limit')
+  expect(capture).toHaveBeenCalledWith('battle_roster_attach_failed', { reason: 'refused', code: 'roster-not-usable' })
+  capture.mockRestore()
 })

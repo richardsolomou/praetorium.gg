@@ -206,6 +206,20 @@ describe('a command sent while the connection drops', () => {
   })
 })
 
+it('counts a list its own errors keep out of the battle as a refusal, not a fault', async () => {
+  submit.mockRejectedValueOnce(new Error('fix roster errors before using it: roster has 2010 points, over its 2000-point limit'))
+  captureException.mockClear()
+  await drain({ queued: { current: [{ command: { kind: 'attach-saved-roster', rosterId: 'r' } as never, basedOn: 0 }] } })
+  expect(capture).toHaveBeenLastCalledWith('battle_command_failed', {
+    command: 'attach-saved-roster',
+    reason: 'refused',
+    code: 'roster-not-usable',
+    dropped_count: 0,
+    background: false,
+  })
+  expect(captureException).not.toHaveBeenCalled()
+})
+
 describe('a write that holds only for the screen it was worked out from', () => {
   it('is sent against that screen once the command ahead of it has moved the history on', async () => {
     const settle = { command: { kind: 'settle-opponent-turn' } as never, basedOn: 4, background: true, onlyAt: 5 }
