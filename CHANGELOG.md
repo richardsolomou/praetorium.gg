@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.384.2 (2026-12-27)
+
+### Patch Changes
+
+- 52a0765: [battles] Purge the Foe and Disruption keep their own colours in a battle, whatever colours the players use.
+
 ## 0.384.1 (2026-12-27)
 
 ### Patch Changes
