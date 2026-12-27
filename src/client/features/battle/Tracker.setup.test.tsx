@@ -14,6 +14,7 @@ import { ALICE, BOB, builtRoster, log, NAMES, turns } from '../../../core/battle
 import { battleView } from '../../../core/battleView'
 import type { MissionAward } from '../../../core/scoring'
 import { deploymentsQuery, gameReferencesQuery, terrainReferencesQuery } from '../../queries'
+import { writeStoredValue } from '../../storedValue'
 import { battleMatchupIds } from './battlefieldLayout'
 import { Tracker } from './Tracker'
 import type { SendCommand } from './useCommand'
@@ -100,6 +101,8 @@ afterEach(async () => {
   // Toasts are kept outside React, so one left open would show in the next test file on this worker.
   toast.dismiss()
   vi.resetAllMocks()
+  // Stored values stay in memory whatever `localStorage` holds, so clear both.
+  for (const kind of ['reminder-moment', 'reminders']) writeStoredValue(`praetorium.${kind}.test`, null)
   localStorage.clear()
 })
 
