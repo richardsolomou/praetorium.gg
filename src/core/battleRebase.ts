@@ -37,9 +37,9 @@ export function rebasesOver(
   return false
 }
 
-/** A tick stands for the lists it was made for. */
+/** A tick stands for the lists it was made for; a seat whose list was taken away keeps the sequence it came at. */
 function sameLists(before: BattleState, after: BattleState): boolean {
-  const lists = ({ players }: BattleState) => JSON.stringify(players.map((player) => [player.id, player.rosterSeq]))
+  const lists = ({ players }: BattleState) => JSON.stringify(players.map((player) => [player.id, player.roster ? player.rosterSeq : null]))
   return after.status === 'setup' && lists(before) === lists(after)
 }
 

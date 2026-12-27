@@ -22,7 +22,8 @@ import { screenshot } from './screenshots'
 
 test('battle setup stays shared and does not wait for the other device', async ({ browser }) => {
   const alice = await (await browser.newContext()).newPage()
-  const bob = await (await browser.newContext()).newPage()
+  const bobContext = await browser.newContext()
+  const bob = await bobContext.newPage()
   const aliceName = uniqueName('Alice')
   const bobName = uniqueName('Bob')
 
@@ -185,14 +186,17 @@ test('battle setup stays shared and does not wait for the other device', async (
   await expect(setupRow(alice, 'reserves')).toHaveAttribute('data-done', 'true')
   await expect(setupRow(alice, 'reserves')).toContainText('Immortals in strategic reserves')
   await expect(start).toContainText('1 left to set up')
-  await expect(setupRow(bob, 'reserves')).toHaveAttribute('data-done', 'true')
+  // The opponent comes back to what was ticked while they were away.
+  const returned = await bobContext.newPage()
+  await returned.goto(url)
+  await expect(setupRow(returned, 'reserves')).toHaveAttribute('data-done', 'true')
 
   // Either player ticks a unit off, and the other sees it without a reload.
   const back = await openSetup(alice, 'reserves')
   await back.getByRole('button', { name: 'Start Immortals in Battlefield', exact: true }).click()
   await expect(back.getByText('0/1000 reserve points')).toBeVisible()
   await closeSetup(back)
-  const [aliceDeploy, bobDeploy] = [await openSetup(alice, 'deploy'), await openSetup(bob, 'deploy')]
+  const [aliceDeploy, bobDeploy] = [await openSetup(alice, 'deploy'), await openSetup(returned, 'deploy')]
   await bobDeploy.locator('[data-unit-tick]').click()
   await expect(aliceDeploy.locator('[data-unit-tick]')).toHaveAttribute('aria-pressed', 'true')
   await expect(setupRow(alice, 'deploy')).toHaveAttribute('data-done', 'true')

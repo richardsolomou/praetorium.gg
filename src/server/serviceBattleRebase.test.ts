@@ -83,6 +83,7 @@ it('records a choice over units the opponent ticked off meanwhile, but never an 
 it('ticks off over anything the opponent recorded but a changed list', async () => {
   expect(await appendedAt(setup, [[BOB, { kind: 'set-painted', painted: true }]], tick())).toBe(setup.length + 1)
   expect(await appendedAt(setup, [[BOB, roster('Necrons')]], tick())).toBe(setup.length)
+  expect(await appendedAt(setup, [[BOB, { kind: 'detach-roster' }]], tick())).toBe(setup.length)
 })
 
 it('ticks off over a press that landed between its read and its append', async () => {
