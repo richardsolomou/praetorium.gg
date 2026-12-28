@@ -71,6 +71,9 @@ test('a private roster can be shared, indexed only while public, and made privat
     await expect(dialog.getByRole('button', { name: 'Make unlisted and copy', exact: true })).toBeInViewport()
     await page.keyboard.press('Escape')
     await expect(dialog).toBeHidden()
+    await expect(page.getByRole('menu')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('menu')).toBeHidden()
   }
   await page.setViewportSize({ width: 1440, height: 900 })
   const share = await openLibraryShare(page, 'Shareable roster')
