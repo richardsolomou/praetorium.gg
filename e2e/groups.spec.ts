@@ -43,7 +43,7 @@ async function joinGroup(page: Page, groupUrl: string, name: string) {
 const expectGroupBattle = (battleId: string) =>
   expect.poll(async () => (await productSql`SELECT group_id FROM group_battles WHERE battle_id = ${battleId}`).length).toBe(1)
 
-test('group members choose their group at battle setup', async ({ browser }) => {
+test('a battle between group members counts for their group from setup', async ({ browser }) => {
   const owner = await (await browser.newContext({ viewport: { width: 1440, height: 1000 } })).newPage()
   const member = await (await browser.newContext()).newPage()
   const ownerName = uniqueName('Group owner')
@@ -60,9 +60,7 @@ test('group members choose their group at battle setup', async ({ browser }) => 
   const battleUrl = await createBattle(owner, { opponent: member })
   const choice = await openSetup(owner, 'group')
   const group = choice.getByRole('combobox', { name: 'Record for a group' })
-  await expect(group).toHaveText(/No group/)
-  await retryUntilVisible(owner.getByRole('option', { name: groupName }), () => group.click())
-  await owner.getByRole('option', { name: groupName }).click()
+  // The one group both are in is already chosen, and stays theirs to change.
   await expect(group).toHaveText(new RegExp(groupName))
   await group.scrollIntoViewIfNeeded()
   await screenshot(owner, 'group-setup.png')

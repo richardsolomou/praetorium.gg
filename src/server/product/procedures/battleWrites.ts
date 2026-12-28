@@ -34,6 +34,7 @@ import { externalPlayerKey } from '../../../core/importSources'
 import { SenderError, t, type Context, type RowOf, procedure, readProcedure } from '../runtime'
 import type * as schema from '../../../db/schema'
 import {
+  appendOrganizerCommand,
   markFreezePending,
   dropBattleSummaries,
   battleData,
@@ -417,9 +418,28 @@ export const seatBattlePlayer = procedure({ payload: t.string() }, async (tx, { 
   if (input.by !== input.userId) await dropBattleSummaries(tx, input.battleId)
   await resolveBattleNotices(tx, input.battleId, [input.userId])
   await touchBattle(tx, input.battleId)
+  await fillSharedGroup(tx, input.battleId, input.userId)
   await settleDraft(tx, input.battleId)
   return 'joined'
 })
+
+/**
+ * Once everyone is seated, a battle counts for the one group they all share unless somebody has already chosen, and stops counting
+ * for a group that a newcomer isn't in.
+ */
+async function fillSharedGroup(ctx: Context, battleId: string, by: string) {
+  const battle = { battleId, ...(await battleState(ctx, battleId)) }
+  const { seats, log, state } = battle
+  if (openPlaces(state).some(Boolean)) return
+  const shared = await battleGroupIds(ctx, seats)
+  const chosen = log.some((entry) => entry.command.kind === 'set-battle-group')
+  const groupId = state.groupId && !shared.includes(state.groupId) ? null : !chosen && shared.length === 1 ? shared[0]! : undefined
+  if (groupId === undefined) return
+  const command: Command = { kind: 'set-battle-group', groupId }
+  if (validate(state, by, command)) return
+  await appendOrganizerCommand(ctx, battle, by, command)
+  await indexGroupBattle(ctx, battleId)
+}
 
 /** A battle already listed goes back to being a draft until the place fills again. */
 export async function removeBattlePlayerIn(tx: Context, args: unknown[]) {

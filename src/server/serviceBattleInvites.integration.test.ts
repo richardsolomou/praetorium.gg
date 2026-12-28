@@ -133,6 +133,53 @@ describe.skipIf(!process.env.DATABASE_URL)('joining a battle through its link', 
     expect(await refusal(service.battleDraft(randomUUID(), ids.Alice))).toEqual({ status: 404, text: 'no such battle' })
   })
 
+  it('counts a full table for the one group everyone shares, unless a player has already chosen', async () => {
+    const { service, operator, ids, battleId, token, send } = await aliceDraft()
+    const group = async (name: string) => {
+      const { token: groupToken } = await service.groupService.createGroup(ids.Alice, {
+        name,
+        description: '',
+        visibility: 'private',
+        admission: 'automatic',
+      })
+      return groupToken
+    }
+    const join = async () => service.joinBattle((await service.shareBattle(token, ids.Alice)).invite, ids.Bob, 1)
+    const counted = async () => (await service.groupResultsService.battleGroups(token, ids.Alice)).current?.token ?? null
+    const leave = () => operator.removeBattlePlayer(battleId, ids.Alice, ids.Bob)
+
+    // Alice's own group says nothing about a game against somebody outside it.
+    const shared = await group('Thursday')
+    await join()
+    expect(await counted()).toBeNull()
+    await leave()
+
+    await service.groupService.joinGroup(shared, ids.Bob)
+    await join()
+    expect(await counted()).toBe(shared)
+
+    // A player's own choice outlasts the next seat taken.
+    await send(ids.Alice, { kind: 'set-battle-group', groupId: null })
+    await leave()
+    await join()
+    expect(await counted()).toBeNull()
+  })
+
+  it('leaves the group to the players when they share more than one', async () => {
+    const { service, ids, token } = await aliceDraft()
+    for (const name of ['Thursday', 'Sunday']) {
+      const details = { name, description: '', visibility: 'private', admission: 'automatic' } as const
+      const { token: groupToken } = await service.groupService.createGroup(ids.Alice, details)
+      await service.groupService.joinGroup(groupToken, ids.Bob)
+    }
+    await service.joinBattle((await service.shareBattle(token, ids.Alice)).invite, ids.Bob, 1)
+    const { current, options } = await service.groupResultsService.battleGroups(token, ids.Alice)
+    expect({ current, options: options.map((option) => option.name).toSorted() }).toEqual({
+      current: null,
+      options: ['Sunday', 'Thursday'],
+    })
+  })
+
   it('invites only a friend who is not at the table yet, and only from a seat in the battle', async () => {
     const { service, operator, notices, ids, token } = await aliceDraft({ friends: ['Bob'] })
     await operator.requestFriend(ids.Alice, ids.Carol, Date.now())

@@ -20,6 +20,8 @@ The owner can make members admins under **Edit group**.
 
 ![The New game dialog with Hide lists until everyone has sealed, Duel, Solo vs pair and Doubles, an opponent, and Start battle.](screenshot:groups-new-game 'Pick who plays, then Start battle')
 
+A **New battle** counts too when you all share one group. Change **Group** at setup if it shouldn't.
+
 Every player needs an account. Games scored by hand or tracked on one device don't count.
 
 ### Referee a game
