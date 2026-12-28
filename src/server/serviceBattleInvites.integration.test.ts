@@ -157,13 +157,16 @@ describe.skipIf(!process.env.DATABASE_URL)('joining a battle through its link', 
   }
 
   it('counts a full table for the one group everyone shares, whoever takes the seat', async () => {
-    const { ids, group, seat, remove } = await groupedDraft()
+    const { operator, battleId, ids, group, seat, remove, send } = await groupedDraft()
     // Alice's own group says nothing about a game against somebody outside it.
     const thursday = await group('Thursday', ids.Bob, ids.Dan)
     const sunday = await group('Sunday', ids.Carol)
     expect(await seat(ids.Bob)).toBe(thursday)
     await remove(ids.Bob)
     expect(await seat(ids.Dan)).toBe(thursday)
+    // Taking back something else says nothing about the group.
+    await send(ids.Alice, builtRoster('Necrons', ['Warriors']))
+    await send(ids.Alice, { kind: 'undo', target: (await operator.battleForOperator(battleId)).log.at(-1)!.seq })
     await remove(ids.Dan)
     expect(await seat(ids.Carol)).toBe(sunday)
   })

@@ -432,11 +432,9 @@ async function fillSharedGroup(ctx: Context, battleId: string) {
   const { seats, log, state } = battle
   if (openPlaces(state).some(Boolean)) return
   const shared = await battleGroupIds(ctx, seats)
-  const kinds = log.map((entry) => entry.command)
-  const filledAt = kinds.findIndex((command) => command.kind === 'set-battle-group' && command.filled)
-  const chosen =
-    kinds.some((command) => command.kind === 'set-battle-group' && !command.filled) ||
-    (filledAt !== -1 && kinds.slice(filledAt).some((command) => command.kind === 'undo'))
+  const undone = new Set(log.flatMap(({ command }) => (command.kind === 'undo' ? [command.target] : [])))
+  // A player's own choice that stands, or a fill a player took back.
+  const chosen = log.some(({ seq, command }) => command.kind === 'set-battle-group' && undone.has(seq) === Boolean(command.filled))
   const kept = state.groupId && shared.includes(state.groupId) ? state.groupId : null
   const [only, ...others] = state.settings.missionPackId === null ? [] : shared
   const groupId = kept ?? (chosen || others.length ? null : (only ?? null))
