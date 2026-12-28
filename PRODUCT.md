@@ -11,17 +11,17 @@ web
 ## Users
 
 - Warhammer 40,000 players, most often mid-game on a phone, tracking turns, scoring and casualties or checking a rule between rolls.
-- Away from the table: list building, simulation, rules reading; organizers run groups and tournaments.
+- Away from the table: list building, simulation, rules reading; friends run their groups.
 
 ## Product Purpose
 
-- Free army builder, combat simulator, battle tracker and rules reference that carries a game from list to final score, with 1v1, 2v1 and 2v2 games against friends or played alone, with every seat an account, group round robins, and tournaments with secretly sealed lists.
+- Free army builder, combat simulator, battle tracker and rules reference that carries a game from list to final score, with 1v1, 2v1 and 2v2 games against friends or played alone, with every seat an account, group round robins, and group games with secretly sealed lists.
 
 ## Positioning
 
 - Free and AGPL open source; nothing behind payment.
-- One place: builder, simulator, battles, groups, tournaments and reference share the same rosters and data.
-- Social play: friends, groups, tournaments, spectating, public battles, leaderboard.
+- One place: builder, simulator, battles, groups and reference share the same rosters and data.
+- Social play: friends, groups, spectating, public battles, leaderboard.
 
 ## Operating Context
 
@@ -33,7 +33,7 @@ web
 
 - Publish rule names, numbers, costs and computed results from verified community sources (VS Data), never authored rules prose; players read original VS Data summaries, never the official wording.
 - Report missing or unsupported rules; never guess them.
-- Tournaments pair Swiss rounds and groups run round robins with round deadlines; out of scope: matchmaking, chat, brackets, game appointments, locations, model positions, battle photos.
+- Groups run round robins with round deadlines; out of scope: running tournaments, matchmaking, chat, brackets, game appointments, locations, model positions, battle photos.
 - No account needed to watch public battles, read the leaderboard or reference, or try the builder.
 - Dark only.
 
@@ -51,7 +51,7 @@ web
 ## Product Principles
 
 1. The table comes first: in-game screens work at a glance, one-handed, on a phone.
-2. One connected flow: never re-enter data between list, simulation, battle and tournament.
+2. One connected flow: never re-enter data between list, simulation, battle and group.
 3. Truth over convenience: say plainly what the data does not support.
 4. Players own their data: battles and collections are public; each roster's access is the player's choice.
 5. No feature is gated behind payment.

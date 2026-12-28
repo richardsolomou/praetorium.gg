@@ -1,29 +1,12 @@
 import { z } from 'zod'
 import { TABLE_SHAPES } from '../../core/tableShape'
-import {
-  SEALED_EVENT_ADMISSIONS,
-  SEALED_EVENT_ENTRY_STATUSES,
-  SEALED_EVENT_VISIBILITIES,
-  parseSealedEventAllowances,
-} from '../../core/sealedEvent'
-import { GROUP_MEMBER_STATUSES, GROUP_ROLES } from '../../core/group'
-import { SQUAD_SCORINGS, SQUAD_SIZES } from '../../core/squad'
+import { SEALED_EVENT_ENTRY_STATUSES, parseSealedEventAllowances } from '../../core/sealedEvent'
+import { GROUP_ADMISSIONS, GROUP_MEMBER_STATUSES, GROUP_ROLES, GROUP_VISIBILITIES } from '../../core/group'
 import { sealedEventRosterSharingSchema } from '../../contracts/sealedEventRosterSharing'
 import type { ProductBase } from './client'
 
 const orNull = <S extends z.ZodType>(schema: S) => schema.nullish().transform((value) => value ?? null)
 
-const tournament = z.object({
-  token: z.string(),
-  ownerId: z.string(),
-  name: z.string(),
-  description: z.string(),
-  visibility: z.enum(SEALED_EVENT_VISIBILITIES),
-  admission: z.enum(SEALED_EVENT_ADMISSIONS),
-  playerLimit: z.number().int().nullable(),
-  createdAt: z.number().int(),
-  adminIds: z.array(z.string()),
-})
 // Empty columns read as absent, so each optional field below parses absent as its empty value.
 const eventPoints = z.number().int().nullable()
 const eventSharedPoints = z
@@ -42,32 +25,18 @@ const sealedEvent = z.object({
     .string()
     .nullable()
     .transform((value) => (value === null ? null : parseSealedEventAllowances(value))),
-  rounds: z.number().int().nullable(),
   pointsBudget: z.number().int().nullable(),
   soloPoints: eventPoints,
   allyPoints: eventPoints,
   sharedPoints: eventSharedPoints,
-  scheduleFirst: z
-    .boolean()
-    .nullable()
-    .transform((value) => value ?? false),
-  roundEndsAt: z.number().int().nullable(),
   clockLimitMinutes: orNull(z.number().int()),
   playsAt: z.number().int().nullable(),
   sealBy: z.number().int().nullable(),
   remindedAt: z.number().int().nullable(),
-  teamSize: orNull(z.union(SQUAD_SIZES.map((size) => z.literal(size)))),
-  teamScoring: z
-    .enum(SQUAD_SCORINGS)
-    .nullish()
-    .transform((value) => value ?? 'games'),
 })
-/** `token` addresses the host: the tournament, or the group whose game it is. */
 const eventHost = {
-  kind: z.enum(['tournament', 'group']),
   token: z.string(),
-  tournament: tournament.nullable(),
-  group: z.object({ token: z.string(), name: z.string() }).nullable(),
+  group: z.object({ token: z.string(), name: z.string() }),
   event: sealedEvent,
 }
 const roundPairing = z.object({
@@ -90,9 +59,6 @@ const sealedEventEntry = z.object({
   submittedAt: z.number().int().nullable(),
   requiredLimit: z.number().int().nullable(),
   teamId: z.string().nullable(),
-  droppedAt: z.number().int().nullable(),
-  checkedInAt: z.number().int().nullable(),
-  squadId: orNull(z.string()),
   startingPlan: orNull(z.string()),
 })
 const sealedEventRecord = z.object({
@@ -103,41 +69,16 @@ const sealedEventRecord = z.object({
   entries: z.array(sealedEventEntry),
   teams: z.array(z.object({ teamId: z.string(), disposition: z.string() })),
   teamWarlords: z.array(z.object({ teamId: z.string(), userId: z.string() })),
-  pairings: z.array(roundPairing),
-  squads: z
-    .array(z.object({ id: z.string(), name: z.string(), memberIds: z.array(z.string()) }))
-    .nullish()
-    .transform((value) => value ?? []),
-  squadMatches: z
-    .array(z.object({ round: z.number().int(), table: z.number().int(), aId: z.string(), bId: z.string().nullable() }))
-    .nullish()
-    .transform((value) => value ?? []),
-  squadPicks: z
-    .array(
-      z.object({
-        round: z.number().int(),
-        table: z.number().int(),
-        squadId: z.string(),
-        step: z.number().int(),
-        userIds: z.array(z.string()),
-      }),
-    )
-    .nullish()
-    .transform((value) => value ?? []),
   battlefields: z.array(z.object({ round: z.number().int(), table: z.number().int(), patternId: z.string(), terrainLayoutId: z.string() })),
 })
 const sealedEventAddress = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('tournament'), token: z.string() }),
   z.object({ kind: z.literal('group'), groupToken: z.string() }),
   z.object({ kind: z.literal('league'), groupToken: z.string() }),
   z.object({ kind: z.literal('hidden-list-game'), groupToken: z.string(), token: z.string() }),
 ])
 const visibleSealedEvent = z.object({
   ...eventHost,
-  personal: z.boolean(),
-  joined: z.number().int(),
   accepted: z.number().int(),
-  occupied: z.number().int(),
   ownEntry: sealedEventEntry.nullable(),
   pastAt: z.number().int().nullable(),
 })
@@ -157,7 +98,7 @@ const friendSealedEventRoster = z.object({
   catalogueId: z.string(),
   revealedAt: z.number(),
 })
-const outdatedSealedEventEntry = z.object({ token: z.string(), name: z.string(), group: z.object({ token: z.string() }).nullable() })
+const outdatedSealedEventEntry = z.object({ token: z.string(), name: z.string(), group: z.object({ token: z.string() }) })
 
 const group = z.object({
   id: z.string(),
@@ -165,8 +106,8 @@ const group = z.object({
   ownerId: z.string(),
   name: z.string(),
   description: z.string(),
-  visibility: z.enum(SEALED_EVENT_VISIBILITIES),
-  admission: z.enum(SEALED_EVENT_ADMISSIONS),
+  visibility: z.enum(GROUP_VISIBILITIES),
+  admission: z.enum(GROUP_ADMISSIONS),
   createdAt: z.number().int(),
 })
 const groupMember = z.object({
@@ -237,8 +178,8 @@ const visibleGroup = z.object({
   ownMember: groupMember.pick({ status: true, role: true }).nullable(),
 })
 
-export function withGroupsAndTournaments<B extends ProductBase>(Base: B) {
-  return class GroupAndTournamentOperations extends Base {
+export function withGroups<B extends ProductBase>(Base: B) {
+  return class GroupOperations extends Base {
     sealedEventNames(tokens: readonly string[]) {
       return this.namesByToken('sealed_event_names', tokens)
     }

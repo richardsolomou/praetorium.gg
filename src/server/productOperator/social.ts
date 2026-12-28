@@ -7,14 +7,13 @@ const productStat = z.object({
   userId: z.string(),
   rosterCount: z.number().int().nonnegative(),
   battleCount: z.number().int().nonnegative(),
-  tournamentCount: z.number().int().nonnegative(),
   friendCount: z.number().int().nonnegative(),
 })
 const invite = z.object({ token: z.string(), inviterId: z.string() })
 const acceptedInvite = z.union([z.enum(['missing', 'self', 'already-friends']), z.object({ inviterId: z.string() })])
 const onboarding = z.object({
   tasks: z.array(z.object({ task: z.string(), state: z.enum(['completed', 'skipped']) })),
-  facts: z.object({ roster: z.boolean(), friend: z.boolean(), battle: z.boolean(), tournament: z.boolean() }),
+  facts: z.object({ roster: z.boolean(), friend: z.boolean(), battle: z.boolean() }),
 })
 
 export function withSocial<B extends ProductBase>(Base: B) {

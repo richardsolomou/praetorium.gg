@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { z } from 'zod'
 import type { Command } from '../core/battle'
 import { builtRoster, configureBattle } from '../core/battle.fixtures'
 import { groups as groupRows } from '../db/schema'
@@ -28,7 +29,7 @@ describe.skipIf(!process.env.DATABASE_URL)('league scores, accounts and practice
    * is in no group.
    */
   async function league() {
-    const { service, ids } = await accounts()
+    const { service, operator, ids } = await accounts()
     const groups = service.groupService
     const { token } = await groups.createGroup(ids.Olivia, {
       name: 'Tuesday games',
@@ -48,7 +49,7 @@ describe.skipIf(!process.env.DATABASE_URL)('league scores, accounts and practice
     const played = fixtures.find((fixture) => fixture.round === 1 && fixture.bId !== null)!
     const bye = fixtures.find((fixture) => fixture.round === 1 && fixture.bId === null)!
     const fixtureFor = async (key: string) => (await read()).fixtures.find((fixture) => fixture.key === key)!
-    return { service, ids, token, played, bye, fixtureFor, read }
+    return { service, operator, ids, token, played, bye, fixtureFor, read }
   }
 
   it('finishes an unstarted fixture with the organizer’s score, in the order the fixture seats its players', async () => {
@@ -272,7 +273,7 @@ describe.skipIf(!process.env.DATABASE_URL)('league scores, accounts and practice
   })
 
   it('lets nobody in a group choose for another player in its hidden-list game', async () => {
-    const { service, ids, token } = await league()
+    const { service, operator, ids, token } = await league()
     const { sealedEventService: games } = service
     const game = await games.createHiddenListGame(ids.Olivia, { groupToken: token, rosterLimit: 2000, format: '1v1' })
     const former = randomUUID()
@@ -280,7 +281,11 @@ describe.skipIf(!process.env.DATABASE_URL)('league scores, accounts and practice
     // An offline device may still name the group by the token it had.
     for (const named of [token, former])
       for (const by of [ids.Olivia, ids.Alice])
-        expect(await refusal(games.moderateSealedEventEntry(named, by, ids.Bob, 'accepted', game.token))).toMatchObject({ status: 403 })
+        for (const op of ['moderate', 'add', 'admit', 'assign-team', 'assign-limit', 'drop']) {
+          const command = { op, token: named, eventToken: game.token, ownerId: by, userId: ids.Bob, userIds: [ids.Bob], status: 'accepted' }
+          expect(await operator.sealedEventCommand({ ...command, now: Date.now() }, z.unknown())).toBe('forbidden')
+        }
+    expect((await games.sealedEvent(game.token, ids.Bob))!.entries).toEqual([])
   })
 
   it('puts only the adder’s own friends in a group, and tells them', async () => {

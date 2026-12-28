@@ -191,7 +191,7 @@ it('checks the saved groups when a connection can’t say what it missed', async
 
 it.each([
   ['a change to the player’s groups that moves their events', { scopes: ['groups', 'sealed-events'] }, 1],
-  ['a change to their tournaments', { scopes: ['sealed-events', 'onboarding'] }, 0],
+  ['a change to their hidden-list games', { scopes: ['sealed-events', 'onboarding'] }, 0],
   ['a change to a group alone', { scopes: ['groups'] }, 0],
 ])('checks the saved groups after %s', async (_change, data, checks) => {
   await openProduct()

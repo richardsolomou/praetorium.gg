@@ -1,116 +1,19 @@
 import { Link } from '@tanstack/react-router'
-import { Calculator, Eye, Lock, LockOpen } from 'lucide-react'
+import { Calculator, Eye, Lock } from 'lucide-react'
 import type { ReactElement, ReactNode } from 'react'
 import { buttonClass } from '../../components/buttonClass'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { SealedEventEntryView } from '../../../core/sealedEvent'
-import { PlayerAvatar } from '../../components/PlayerAvatar'
 import { formatList } from '../../text'
 import { useDispositionNames } from '../battle/setup/chrome'
 import { entrantGroups, type SealedEvent } from './sealedEvent'
-import { nameColour } from '../../playerName'
 
-export function EntrantRow({
-  entry,
-  label,
-  detail,
-  sealing = false,
-  sample = false,
-  children,
-}: {
-  entry: SealedEventEntryView
-  label: string
-  detail: ReactNode
-  /** Before the reveal: a sealed roster shows its seal, and a player still owing one says so in faint type. */
-  sealing?: boolean
-  /** A made-up player in the sample tournament, who has no profile to open. */
-  sample?: boolean
-  children?: ReactNode
-}) {
-  const sealed = sealing && entry.submitted
-  // A seal status is short enough to sit beside the name on a phone.
-  const basis = sealing ? 'basis-28' : 'basis-44'
-  const person = (
-    <>
-      <PlayerAvatar name={entry.name} image={entry.image} className="size-8 text-xs" />
-      <span className="min-w-0">
-        <span
-          className="block truncate text-[0.9375rem] leading-tight font-semibold group-hover:underline"
-          style={nameColour({ id: entry.userId, colour: entry.colour })}
-        >
-          {label}
-        </span>
-        {sealing ? null : <span className="mt-0.5 block text-2xs text-dim">{detail}</span>}
-      </span>
-    </>
-  )
-  const status = !sealing ? null : sealed ? (
-    <SealedChip>{detail}</SealedChip>
-  ) : (
-    <span className="inline-flex shrink-0 items-center gap-1 text-xs text-faint">
-      <LockOpen className="size-3" aria-hidden /> {detail}
-    </span>
-  )
-  return (
-    <div
-      data-person={entry.name}
-      data-gate={entry.status === 'rejected' ? 'cut' : sealing && !entry.submitted ? 'pending' : undefined}
-      className="flex min-h-14 min-w-0 flex-wrap items-center gap-x-3 gap-y-2 bleed-px-2 py-2.5"
-    >
-      {sample ? (
-        <div className={`flex min-w-0 flex-1 items-center gap-3 ${basis}`}>{person}</div>
-      ) : (
-        <Link to="/users/$userId" params={{ userId: entry.userId }} className={`group flex min-w-0 flex-1 items-center gap-3 ${basis}`}>
-          {person}
-        </Link>
-      )}
-      {status || children ? (
-        <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5">
-          {status}
-          {children}
-        </div>
-      ) : null}
-    </div>
-  )
-}
-
-export function SealedChip({ children = 'Sealed' }: { children?: ReactNode }) {
+export function SealedChip() {
   return (
     <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-parchment/60 px-1.5 py-px text-xs font-semibold text-parchment">
-      <Lock className="size-3" aria-hidden /> {children}
+      <Lock className="size-3" aria-hidden /> Sealed
     </span>
-  )
-}
-
-export function EntrantList({ children }: { children: ReactNode }) {
-  return <div className="runner phone-bleed divide-y divide-edge border-y border-edge">{children}</div>
-}
-
-export function EntrantGroup({
-  group,
-  title,
-  detail,
-  action,
-  children,
-}: {
-  group: string
-  title: string
-  detail?: string
-  action?: ReactNode
-  children: ReactNode
-}) {
-  return (
-    <div data-group={group}>
-      <div className="mb-1.5 flex min-h-8 flex-wrap items-end justify-between gap-x-3 gap-y-1">
-        <div className="min-w-0">
-          <h3 className="eyebrow text-bone">{title}</h3>
-          {detail ? <p className="text-xs text-dim">{detail}</p> : null}
-        </div>
-        {action}
-      </div>
-      {children}
-    </div>
   )
 }
 
@@ -127,11 +30,6 @@ export function useEntrantGroups<T extends SealedEventEntryView>(
     const named = nameDisposition(card)?.name
     return [formatList(members.map(label)), named && `plays ${named}`].filter(Boolean).join(' · ')
   })
-}
-
-export function sealStatus(entry: Pick<SealedEventEntryView, 'submitted'>, revealed: boolean) {
-  if (revealed) return entry.submitted ? 'Roster revealed' : 'No roster'
-  return entry.submitted ? 'Roster sealed' : 'No roster yet'
 }
 
 export function ViewRosterButton({

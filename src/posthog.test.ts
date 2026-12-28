@@ -340,14 +340,6 @@ it.each(['/groups/:id', '/tournaments/$token', 'https://praetorium.gg/@tanstack-
   },
 )
 
-it.each([
-  'https://praetorium.gg/tournaments/sample',
-  'https://praetorium.gg/tournaments/%73ample?view=list',
-  'https://praetorium.gg/sign-in?next=%2Ftournaments%2F%2573ample',
-])('keeps the public sample tournament address %s', (sample) => {
-  expect(maskPrivateUrls(event({ $current_url: sample }))?.properties.$current_url).toBe(sample)
-})
-
 it('keeps the heatmap points of two pages whose addresses mask alike', () => {
   const point = (x: number) => ({ x, y: x, target_fixed: false, type: 'click' })
   const heatmap = {

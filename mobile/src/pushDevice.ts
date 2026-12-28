@@ -13,7 +13,7 @@ const TEST_TOKEN = 'ExponentPushToken[native-auth-simulator]'
 export async function pushAnswer(prompt: boolean): Promise<NativePushAnswer> {
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync(ANDROID_CHANNEL, {
-      name: 'Battles, friends, groups and tournaments',
+      name: 'Battles, friends and groups',
       importance: Notifications.AndroidImportance.DEFAULT,
     })
   }

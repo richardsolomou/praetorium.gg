@@ -40,7 +40,7 @@ import { BattleHistory, type HistoryNote } from '../friends/BattleHistory'
 import { AddPeopleDialog } from '../friends/PickFriends'
 import { recordLabel } from '../friends/PlayedWith'
 import { PlayedWithLayout } from '../friends/PlayedWithLayout'
-import { inviteFeedbackText, useInviteShare } from '../sealedEvents/SealedEventActions'
+import { inviteFeedbackText, useInviteShare } from './inviteShare'
 import { namesPhrase } from '../sealedEvents/sealedEvent'
 import { memberNameOf, useGroupRefresh, type Group, type GroupTab } from './group'
 import { GroupHiddenListGame, unplayedOpponents } from './GroupHiddenListGame'
@@ -90,7 +90,7 @@ function GroupScreen({
   const member = own?.status === 'accepted'
   const accepted = group.members.filter((candidate) => candidate.status === 'accepted')
   const others = accepted.filter((candidate) => candidate.userId !== viewerId)
-  const invite = useInviteShare(`/groups/${group.token}`, group.name, 'group_invite_shared')
+  const invite = useInviteShare(`/groups/${group.token}`, group.name)
   const shareLabel = shareButtonLabel(invite.feedback, useNativeShare(), 'invite')
   const now = useNow(group.games.map((game) => game.pastAt))
   const playing = new Set(table?.playing)

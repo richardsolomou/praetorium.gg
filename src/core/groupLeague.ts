@@ -1,9 +1,9 @@
 import type { BattleStatus } from './battle'
-import { seededRandom, shuffle } from './swiss'
+import { seededRandom, shuffle } from './seededRandom'
 
 /**
- * One round robin among members who joined before publishing, scored as Swiss (`swissStandings`); a bye scores nothing,
- * since every player has one.
+ * One round robin among members who joined before publishing, scored by `leagueStandings`; a bye scores nothing, since every
+ * player has one.
  */
 
 /** Where a group's fixtures are on its page, for a link that is about them rather than the group. */

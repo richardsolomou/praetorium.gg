@@ -1,31 +1,24 @@
 import { z } from 'zod'
 import * as forms from '../contracts/schemas'
-import { swissRound, tournamentNoShowIds } from '../core/sealedEvent'
 import { rosterTagChangeSchema } from '../core/rosterTags'
 import { battleInvitePath } from '../core/notifications'
 import { read, write } from './accountToolDefinition'
 import { app } from './app'
+import { battlefieldRules } from './battlefieldRules'
 import { battlebaseCode } from './battlebase'
 import { collectionNamesOf } from './collectionUnits'
 import { importBattlebaseHistory, linkedBattlebaseAccount } from './battlebaseAccountImport'
-import { captureMutation, checkInSealedEventEntrant, inviteFriendToBattle } from './mutationTelemetry'
+import { captureMutation, inviteFriendToBattle } from './mutationTelemetry'
 import { battlePath } from './pagePaths'
 import { productActions } from './productActions'
-import { reopenTournamentTable, tournamentBattlefieldRules } from './tournamentTableActions'
 
 const publicChange = { destructive: true, public: true }
 const empty = z.object({})
 
-const dropNoShowsInput = forms.dropNoShowsSchema.extend({
-  expectedUserIds: forms.addSealedEventEntrantsSchema.shape.userIds.describe('Exactly the organizer’s noShowIds from get_my_event.'),
-})
-
-const swapSeatsInput = forms.swapTableSeatsSchema.extend({
-  round: forms.tableBattlefieldsSchema.shape.round.min(1).describe('The current Swiss round from get_my_event.'),
-  tables: forms
-    .pair(forms.tableBattlefieldsSchema.shape.table.min(1))
-    .describe('The table numbers of the two players, in the same order as players.'),
-})
+// A hidden-list game plays on one table.
+const ONLY_TABLE = { round: 0, table: 0 }
+const battlefieldsInput = forms.tableBattlefieldsSchema.omit({ round: true, table: true })
+const setBattlefieldInput = forms.setTableBattlefieldSchema.omit({ round: true, table: true })
 
 export const workflowAccountTools = {
   list_my_battle_drafts: read(
@@ -66,110 +59,41 @@ export const workflowAccountTools = {
       return `Send ${friend.name} an in-app invite to ${screen.view.players.map(({ name }) => name).join(' vs ')}.`
     },
   ),
-  check_in_tournament_entrant: write(
-    'Check in a tournament entrant',
-    'An organizer marks an entrant from get_my_event as present or undoes their check-in before the first round is paired.',
-    forms.checkInSchema,
-    async (owner, { token, eventToken, userId, checkedIn }) => {
-      await checkInSealedEventEntrant(owner, token, eventToken ?? token, userId, checkedIn)
-      return { checkedIn }
-    },
-    publicChange,
-  ),
-  drop_tournament_no_shows: write(
-    'Drop tournament no-shows',
-    'Drops sealed entrants who have not checked in at a revealed solo Swiss tournament before the first round. If get_my_event returns a nonempty noShowIds list, confirm those players with the organizer before calling.',
-    dropNoShowsInput,
-    async (owner, { token, eventToken, expectedUserIds }) => {
-      await app().service.sealedEventService.dropNoShows(token, eventToken ?? token, owner, expectedUserIds)
-      captureMutation(owner, 'sealed_event_no_shows_dropped', {})
-    },
-    publicChange,
-    async (owner, input) => {
-      const { token, eventToken, expectedUserIds } = dropNoShowsInput.parse(input)
-      const event = await app().service.sealedEventService.sealedEvent(token, owner, eventToken)
-      if (!event?.organizer) throw new Response('Only the tournament organizer can drop no-shows.', { status: 403 })
-      const noShows = tournamentNoShowIds(event.entries)
-      const expected = expectedUserIds.toSorted()
-      if (noShows.length !== expected.length || noShows.some((id, index) => id !== expected[index]))
-        throw new Response('The no-show list changed. Read get_my_event again.', { status: 409 })
-      const names = event.entries.filter(({ userId }) => noShows.includes(userId)).map(({ name }) => name)
-      return `Drop ${names.join(', ')} for missing check-in at ${event.tournament?.name ?? 'this tournament'}.`
-    },
-  ),
-  swap_tournament_table_seats: write(
-    'Swap players between tournament tables',
-    'An organizer swaps two entrants in the current Swiss round. Use the round, table numbers and ordered player ids from get_my_event. Confirm the affected tables before calling.',
-    swapSeatsInput,
-    async (owner, { token, eventToken, players, round, tables }) => {
-      await app().service.sealedEventService.swapSeats(token, eventToken ?? token, owner, players, { round, tables })
-      captureMutation(owner, 'sealed_event_seats_swapped', {})
-    },
-    publicChange,
-    async (owner, input) => {
-      const { token, eventToken, players, round, tables } = swapSeatsInput.parse(input)
-      const event = await app().service.sealedEventService.sealedEvent(token, owner, eventToken)
-      if (!event?.organizer) throw new Response('Only the tournament organizer can swap seats.', { status: 403 })
-      if (round !== swissRound(event) || tables[0] === tables[1])
-        throw new Response('The tables changed. Read get_my_event again.', { status: 409 })
-      const seats = players.map((id, index) => {
-        const player = event.entries.find(({ userId }) => userId === id)
-        const pairing = event.pairings.find(({ round: at, table }) => at === round && table === tables[index])
-        if (!player || (pairing?.aId !== id && pairing?.bId !== id))
-          throw new Response('The tables changed. Read get_my_event again.', { status: 409 })
-        return `${player.name} at table ${tables[index]}`
-      })
-      return `Swap ${seats.join(' with ')} in round ${round} of ${event.tournament?.name ?? 'this tournament'}.`
-    },
-  ),
   list_tournament_table_battlefields: read(
-    'List battlefields for a tournament table',
-    'Lists the allowed deployments and terrain layouts after the table’s rosters are revealed. Use the event token, round and table from get_my_event.',
-    forms.tableBattlefieldsSchema,
-    async (owner, { token, eventToken, round, table, missionPackId }) => {
+    'List battlefields for a hidden-list game',
+    'Lists the allowed deployments and terrain layouts once a hidden-list game’s rosters are revealed, and the one assigned. Use the token from get_my_event.',
+    battlefieldsInput,
+    async (owner, { token, eventToken, missionPackId }) => {
       const instance = app()
       const event = await instance.service.sealedEventService.sealedEvent(token, owner, eventToken)
-      if (!event) throw new Response('Tournament or hidden-list game not found.', { status: 404 })
+      if (!event) throw new Response('Hidden-list game not found.', { status: 404 })
       const { options } = await instance.service.sealedEventService.tableBattlefields(
         token,
         eventToken,
         owner,
-        round,
-        table,
         missionPackId,
-        await tournamentBattlefieldRules(),
+        await battlefieldRules(),
       )
-      const assigned = event.battlefields.find((field) => field.round === round && field.table === table) ?? null
-      return { options, assigned }
+      return { options, assigned: event.battlefields[0] ?? null }
     },
   ),
   set_tournament_table_battlefield: write(
-    'Assign a battlefield to a tournament table',
+    'Assign a battlefield to a hidden-list game',
     'An organizer chooses a layout from list_tournament_table_battlefields. Use roll to draw an allowed layout or null to let the players choose.',
-    forms.setTableBattlefieldSchema,
-    async (owner, { token, eventToken, round, table, missionPackId, battlefield }) => {
+    setBattlefieldInput,
+    async (owner, { token, eventToken, missionPackId, battlefield }) => {
       const assigned = await app().service.sealedEventService.setTableBattlefield(
         token,
         eventToken ?? token,
         owner,
-        round,
-        table,
+        ONLY_TABLE.round,
+        ONLY_TABLE.table,
         missionPackId,
         battlefield,
-        await tournamentBattlefieldRules(),
+        await battlefieldRules(),
       )
       captureMutation(owner, 'sealed_event_battlefield_set', { rolled: battlefield === 'roll', cleared: battlefield === null })
       return { assigned }
-    },
-    publicChange,
-  ),
-  reopen_tournament_table: write(
-    'Reopen a finished tournament table',
-    'An organizer reopens a finished Swiss battle for score corrections, even if a later round has locked it. Use get_my_event with tableRound to find the battle token, then confirm the table.',
-    forms.reopenSwissTableSchema,
-    async (owner, data) => {
-      await reopenTournamentTable(owner, data)
-      return { token: data.battleToken, url: battlePath(data.battleToken) }
     },
     publicChange,
   ),

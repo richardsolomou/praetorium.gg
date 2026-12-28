@@ -25,7 +25,6 @@ import { simulatorPairing } from '../../../contracts/simulatorState'
 import { favouriteDetachmentFamily, pairingFamily, storedFactionRead } from '../../preferenceIds'
 import { isRetiredTourTask, onboardingTaskIds, tourTaskIds } from '../../../core/onboarding'
 import { alliedSealedEventRosterLimit } from '../../../core/sealedEvent'
-import { swissResultLocked } from '../../../core/swiss'
 import { FIXTURE_GROUP_LOCKED, HIDDEN_LIST_GAME_SIDES } from '../../../core/group'
 import { boundedProgress, countsAsList, MAX_COLLECTION_MODELS, MAX_COUNTS_AS, wishMove } from '../../../core/collection'
 import { groupBy } from '../../../core/collections'
@@ -49,7 +48,6 @@ import {
   deleteBattle,
   dropCollectionRowPhotos,
   endLoan,
-  finishedAt,
   fixClock,
   friendshipBetween,
   friendshipKey,
@@ -72,7 +70,6 @@ import {
   retireBattleInvite,
   safeNumber,
   seatExternalPlayer,
-  swissTable,
   signalBattle,
   touchAdmin,
   touchBattle,
@@ -338,11 +335,6 @@ export const importBattle = procedure({ payload: t.string() }, async (tx, { payl
 export async function removeBattleIn(tx: Context, args: unknown[]) {
   const [battleId, userId] = z.tuple([textArg, textArg]).parse(args)
   if ((await battleOpener(tx, battleId)) !== userId) return false
-  // Deleting a tournament result changes the standings as reopening it does, so the same lock holds, but a league pairs every
-  // round at once, and its players replay a fixture by deleting it.
-  const link = (await finishedAt(tx, battleId)) === null ? undefined : await tx.db.eventBattles.battleId.find(battleId)
-  const swiss = link && (await tx.db.sealedEvents.id.find(link.eventId)) ? await swissTable(tx, battleId) : null
-  if (swiss && swissResultLocked({ ...swiss, isOrganizer: swiss.organizerIds.includes(userId) })) return false
   await deleteBattle(tx, battleId)
   return true
 }

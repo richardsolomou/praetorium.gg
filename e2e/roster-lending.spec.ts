@@ -18,6 +18,8 @@ import {
 import type { Locator, Page } from '@playwright/test'
 import { screenshot } from './screenshots'
 import { openRosterList } from './combat'
+import { groupFixture, hiddenListGameFixture, openSealChooser } from './groupGames'
+import { userIdNamed } from './storage'
 
 /** A lent roster's line naming its owner, whose name is a link behind their avatar. */
 const lentBy = (rosters: Locator, owner: string) =>
@@ -105,24 +107,18 @@ test('a borrower seals and simulates a lent roster', async ({ browser }) => {
   await befriend(owner, borrower)
   await setLoan(owner, rosterUrl, borrowerName, true)
 
-  await borrower.goto('/tournaments')
-  const create = borrower.getByRole('dialog', { name: 'New tournament' })
-  await retryUntilVisible(create, () => borrower.getByRole('button', { name: 'New tournament' }).click({ timeout: 1_000 }))
-  const plays = create.getByRole('switch', { name: /I’m playing too/ })
-  if (!(await plays.isChecked())) await plays.click()
-  await create.getByLabel('Name').fill(uniqueName('Loan cup'))
-  await create.getByRole('button', { name: 'Create tournament' }).click()
-  await expect(borrower).toHaveURL(/\/tournaments\/[^/?]+/)
-
+  const borrowerId = await userIdNamed(borrowerName)
+  await borrower.goto((await hiddenListGameFixture(await groupFixture(borrowerId), borrowerId)).path)
+  const game = borrower.locator('[data-hidden-list-game]')
+  await openSealChooser(borrower, game)
   const chooser = borrower.getByRole('dialog', { name: 'Seal a roster' })
-  await retryUntilVisible(chooser, () => borrower.getByRole('button', { name: 'Choose a roster' }).click({ timeout: 1_000 }))
   const lent = chooser.locator('[data-lent-rosters]')
   await expect(lentBy(lent, ownerName)).toBeVisible()
   await lent.getByRole('button').first().click()
   await screenshot(chooser, 'roster-lending-seal-chooser.png')
   await chooser.getByRole('button', { name: 'Seal Sealed loan' }).click()
   await expect(chooser).toBeHidden()
-  await expect(borrower.getByRole('button', { name: 'Swap roster' })).toBeVisible()
+  await expect(game.getByRole('button', { name: 'Swap your list' })).toBeVisible()
 
   await borrower.goto('/simulator')
   await borrower.waitForLoadState('networkidle')

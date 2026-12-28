@@ -126,15 +126,6 @@ export const STORIES: readonly Story[] = [
     addedLater: true,
   },
   {
-    slug: 'swiss-tournaments',
-    date: '2026-10-25',
-    area: 'events',
-    title: 'Run a Swiss tournament',
-    summary: 'Players on the same score meet each round, and the standings follow.',
-    doc: { slug: 'run-a-tournament', section: 'swiss-rounds' },
-    addedLater: true,
-  },
-  {
     slug: 'compare-rosters',
     date: '2026-10-12',
     area: 'simulator',

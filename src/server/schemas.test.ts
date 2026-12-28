@@ -6,7 +6,6 @@ import {
   createBattleSchema,
   createSealedEventBattleSchema,
   createHiddenListGameSchema,
-  createSealedEventSchema,
   sealedEventBattleOptionsSchema,
   priceSchema,
   datasheetSchema,
@@ -98,61 +97,33 @@ it.each([
   expect(unitsSchema.safeParse({ catalogueId: 'necrons', battleSize }).success).toBe(accepted)
 })
 
-describe('sealedEvent creation input', () => {
-  const sealedEvent = { name: 'Autumn tournament', visibility: 'public', admission: 'approval' }
-  const update = { ...sealedEvent, token: 'tournament', description: '', playerLimit: null }
-
-  it('allows an optional bounded player limit', () => {
-    expect(createSealedEventSchema.parse({ ...sealedEvent, playerLimit: 16 })).toMatchObject({ playerLimit: 16 })
-    expect(createSealedEventSchema.safeParse({ ...sealedEvent, playerLimit: 1 }).success).toBe(false)
-  })
-
-  it('defaults a new sealed event to a 2,000-point 1v1 its organizer does not play in', () => {
-    expect(createSealedEventSchema.parse(sealedEvent)).toMatchObject({ format: '1v1', rosterLimit: 2_000, ownerPlays: false })
-  })
-
+describe('sealed event input', () => {
   it.each([
-    ['rejects a new 2v1 sealed event at King of the Colosseum', 600, false],
+    ['rejects a new 2v1 game at King of the Colosseum', 600, false],
     ['accepts the supported 2v1 roster-size pair', 2_000, true],
   ])('%s', (_, rosterLimit, accepted) => {
-    expect(createSealedEventSchema.safeParse({ ...sealedEvent, format: '2v1', rosterLimit }).success).toBe(accepted)
+    expect(createHiddenListGameSchema.safeParse({ groupToken: 'group', format: '2v1', rosterLimit }).success).toBe(accepted)
   })
 
   it('leaves the event rule alone when an update does not name one', () => {
-    expect(updateSealedEventSchema.parse(update)).not.toHaveProperty('rule')
-  })
-
-  it('refuses an update carrying only some of a tournament’s details', () => {
-    expect(updateSealedEventSchema.safeParse({ token: 'tournament', name: 'Autumn tournament' }).success).toBe(false)
-  })
-
-  it('refuses Swiss rounds for a group’s hidden-list game', () => {
-    expect(createHiddenListGameSchema.safeParse({ groupToken: 'group', rounds: 3 }).success).toBe(false)
+    expect(updateSealedEventSchema.parse({ token: 'game' })).not.toHaveProperty('rule')
   })
 
   it('refuses a solo player’s points at a doubles event', () => {
-    expect(updateSealedEventSchema.safeParse({ ...update, rule: { format: '2v2', rosterLimit: 2_000, soloPoints: 1_000 } }).success).toBe(
-      false,
-    )
+    expect(
+      updateSealedEventSchema.safeParse({ token: 'game', rule: { format: '2v2', rosterLimit: 2_000, soloPoints: 1_000 } }).success,
+    ).toBe(false)
   })
 
   it('accepts all four doubles seats', () => {
     expect(
       createSealedEventBattleSchema.safeParse({
-        token: 'tournament',
+        token: 'game',
         opponentId: 'solo',
         allyId: 'ally',
         secondOpponentId: 'other-ally',
       }).success,
     ).toBe(true)
-  })
-
-  it('takes an update that names every field', () => {
-    expect(updateSealedEventSchema.safeParse(update).success).toBe(true)
-  })
-
-  it.each(['token', 'description', 'playerLimit'] as const)('requires an explicit %s when editing', (field) => {
-    expect(updateSealedEventSchema.safeParse({ ...update, [field]: undefined }).success).toBe(false)
   })
 })
 

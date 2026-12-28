@@ -8,7 +8,6 @@ import {
   groupStandingsKey,
   sealedEventBattlesKey,
   sealedEventKey,
-  sealedEventResultsKey,
   meKey,
   sealedEventRosterKey,
 } from '../queries/queryKeys'
@@ -57,7 +56,6 @@ const screens = (group: string) => {
     [groupLeagueKey(group), {}],
     [[...groupLeagueKey(group), 'past'], []],
     [sealedEventKey(game), { group: { token: group } }],
-    [sealedEventResultsKey(game, game), {}],
     [sealedEventRosterKey(game, game, 'rival'), {}],
     [sealedEventBattlesKey(game, game), {}],
   ])
@@ -151,17 +149,12 @@ it('keeps a list saved without its event until the event itself says the player 
     // An old link names the group beside its event, and the group alone names none.
     return token === 'mine' && eventToken === 'mine-game' ? { group: { token: 'mine' } } : null
   })
-  const lists = [
-    ...(['cup', 'unreachable', 'mine'] as const).map((token) => sealedEventRosterKey(token, `${token}-game`, 'rival')),
-    sealedEventResultsKey('mine', 'mine-game'),
-  ]
+  const lists = [...(['cup', 'unreachable', 'mine'] as const).map((token) => sealedEventRosterKey(token, `${token}-game`, 'rival'))]
   const others = [
     sealedEventRosterKey('closed', 'closed-game', 'rival'),
     sealedEventBattlesKey('closed', 'closed-game'),
-    sealedEventResultsKey('closed', 'closed-game'),
     // Another game of the same group, deleted since: it goes alone.
     sealedEventRosterKey('mine', 'deleted-game', 'rival'),
-    sealedEventResultsKey('mine', 'deleted-game'),
   ]
   save([...lists, ...others].map((key) => [key, {}]))
 

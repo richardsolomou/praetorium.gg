@@ -115,20 +115,16 @@ describe.skipIf(!process.env.DATABASE_URL)('offline sync', () => {
     const id = randomUUID()
     const context = () => ({ id, owner, fingerprint, createdAt: Date.now(), identifiers: {}, wrote: false })
     await operator.saveRoster(row)
+    const groupToken = randomUUID()
+    const terms = { name: 'Offline group', description: '', visibility: 'private', admission: 'automatic' }
+    await operator.groupCommand({ op: 'create', id: randomUUID(), token: groupToken, ownerId: owner, ...terms, now: row.now }, z.unknown())
     await operator.sealedEventCommand(
       {
-        op: 'create',
-        id: randomUUID(),
-        token: sealedEventToken,
+        op: 'create-hidden-list-game',
         eventId: randomUUID(),
         eventToken: sealedEventToken,
         ownerId: owner,
-        ownerPlays: true,
-        name: 'Offline sealed event',
-        description: '',
-        visibility: 'private',
-        admission: 'automatic',
-        playerLimit: 2,
+        groupToken,
         format: '1v1',
         rosterLimit: 2000,
         now: row.now,

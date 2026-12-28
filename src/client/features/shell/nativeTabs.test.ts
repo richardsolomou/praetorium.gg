@@ -55,7 +55,7 @@ describe('native tab memory', () => {
   })
 
   it('has nothing to recall for a section this session has not visited', () => {
-    expect(recallTab('events')).toBeNull()
+    expect(recallTab('missions')).toBeNull()
   })
 
   it('remembers nothing for a location outside the tabbed sections', () => {

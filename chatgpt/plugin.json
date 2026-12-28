@@ -16,7 +16,7 @@
       "interface": {
         "displayName": "Praetorium",
         "shortDescription": "Warhammer 40K army builder",
-        "longDescription": "Praetorium is an open source Warhammer 40,000 army builder, combat simulator and battle tracker. Ask about any faction's units, points, detachments, enhancements, stratagems and missions, and get answers with links to the matching Praetorium page. Import, check and export an army list, study a faction's winning tournament lists, compare two lists unit by unit, look up the missions for a pairing of Force dispositions, and see what changed in each points update. Compare two units with Praetorium's combat simulator to see expected casualties and the odds of destroying the target. Sign in with your Praetorium account to read your saved rosters, collection, battles and record, build or edit a roster, manage a model collection, join and track a battle, or play in and organize groups, leagues and tournaments.\n\nPraetorium returns names, numbers, points, calculated results and its own plain-language summary of each rule, never the official rules text. Reference lookups and the simulator work without an account; roster and battle tools need sign-in, with read, change, and management access granted separately. Praetorium is unofficial and not affiliated with or endorsed by Games Workshop.",
+        "longDescription": "Praetorium is an open source Warhammer 40,000 army builder, combat simulator and battle tracker. Ask about any faction's units, points, detachments, enhancements, stratagems and missions, and get answers with links to the matching Praetorium page. Import, check and export an army list, study a faction's winning tournament lists, compare two lists unit by unit, look up the missions for a pairing of Force dispositions, and see what changed in each points update. Compare two units with Praetorium's combat simulator to see expected casualties and the odds of destroying the target. Sign in with your Praetorium account to read your saved rosters, collection, battles and record, build or edit a roster, manage a model collection, join and track a battle, or play in and organize groups and their round robins.\n\nPraetorium returns names, numbers, points, calculated results and its own plain-language summary of each rule, never the official rules text. Reference lookups and the simulator work without an account; roster and battle tools need sign-in, with read, change, and management access granted separately. Praetorium is unofficial and not affiliated with or endorsed by Games Workshop.",
         "developerName": "Richard Solomou",
         "category": "Entertainment",
         "capabilities": [
@@ -25,7 +25,7 @@
           "Import and check lists",
           "Simulate combat",
           "Manage rosters and battles",
-          "Play in and organize tournaments and leagues"
+          "Play round robins with a group of friends"
         ],
         "websiteURL": "https://praetorium.gg",
         "supportURL": "https://praetorium.gg/support",
@@ -95,7 +95,7 @@
         "commerce_description": "Praetorium is free and does not sell products or process payments."
       },
       "publication": {
-        "release_notes": "Praetorium's units, points, detachments and rule summaries now come from Praetorium's own rules data, with no third-party community datasheets. You can also join battles from invite links, record New Orders and outstanding scoring, manage model collections and roster loans, and run groups, leagues and tournaments from the assistant, including sealed league fixtures and tournament tables. Management actions need a separate permission."
+        "release_notes": "Praetorium's units, points, detachments and rule summaries now come from Praetorium's own rules data, with no third-party community datasheets. You can also join battles from invite links, record New Orders and outstanding scoring, manage model collections and roster loans, and run groups and their round robins from the assistant, including fixtures with sealed lists. Management actions need a separate permission."
       }
     }
   }

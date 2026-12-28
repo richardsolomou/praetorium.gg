@@ -113,7 +113,7 @@ export const battleFeedCounts = createServerFn({ method: 'GET' })
   .handler(({ data: { feed, filter = {} } }) =>
     rpc(async () => {
       const [viewerId, rules, factions] = await Promise.all([currentUserId(), app().rulesFor(), app().battleFactionsFor()])
-      const { battleFeedService, profileService, groupResultsService, sealedEventResultsService } = app().service
+      const { battleFeedService, profileService, groupResultsService, sealedEventBattlesService } = app().service
       switch (feed.view) {
         case 'mine':
           return viewerId ? battleFeedService.battleCounts(viewerId, filter, rules, factions) : null
@@ -126,7 +126,7 @@ export const battleFeedCounts = createServerFn({ method: 'GET' })
         case 'group':
           return groupResultsService.groupBattleCounts(feed.token, viewerId, filter, factions)
         case 'tournament':
-          return sealedEventResultsService.sealedEventBattleCounts(feed.token, feed.eventToken, filter, rules, factions, viewerId)
+          return sealedEventBattlesService.sealedEventBattleCounts(feed.token, feed.eventToken, filter, rules, factions, viewerId)
       }
     }),
   )

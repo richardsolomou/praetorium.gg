@@ -1,6 +1,8 @@
 import { AxeBuilder } from '@axe-core/playwright'
 import { expect, test, type Page } from './test'
 import { addUnit, seededRoster, practiceBattle, setupRow, signUp, startBattle, uniqueName } from './account'
+import { groupFixture, hiddenListGameFixture } from './groupGames'
+import { userIdNamed } from './storage'
 
 /**
  * Fails on the serious and critical WCAG A and AA violations axe finds on the page as it stands.
@@ -54,16 +56,11 @@ test('a datasheet has no serious accessibility violations', async ({ page }) => 
   await expectNoSeriousViolations(page)
 })
 
-test('a tournament has no serious accessibility violations', async ({ page }) => {
-  await signUp(page, 'Alice')
-  await page.goto('/tournaments')
-  const dialog = page.getByRole('dialog', { name: 'New tournament' })
-  await expect(async () => {
-    await page.getByRole('button', { name: 'New tournament' }).click()
-    await expect(dialog).toBeVisible({ timeout: 1_000 })
-  }).toPass({ timeout: 10_000 })
-  await dialog.getByLabel('Name').fill(uniqueName('Open'))
-  await dialog.getByRole('button', { name: 'Create tournament' }).click()
-  await expect(page.locator('[data-entry-status]')).toBeVisible()
+test('a hidden-list game has no serious accessibility violations', async ({ page }) => {
+  const name = uniqueName('Accessible host')
+  await signUp(page, name)
+  const ownerId = await userIdNamed(name)
+  await page.goto((await hiddenListGameFixture(await groupFixture(ownerId), ownerId)).path)
+  await expect(page.locator('[data-hidden-list-game]')).toBeVisible()
   await expectNoSeriousViolations(page)
 })

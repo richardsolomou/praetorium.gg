@@ -51,7 +51,7 @@ export function BrowserNotificationSettings() {
   if (!browser) return null
   const blocked = browser.permission === 'denied'
   return (
-    <SettingsSection title="Notifications" description="New battles, friend requests, and group and tournament updates.">
+    <SettingsSection title="Notifications" description="New battles, friend requests, and group updates.">
       <div className="space-y-3">
         <label htmlFor="browser-notifications" className="flex items-start justify-between gap-3">
           <span>

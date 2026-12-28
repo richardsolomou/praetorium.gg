@@ -229,9 +229,8 @@ export function SyncStatus() {
           <DialogHeader>
             <DialogTitle>Saved changes</DialogTitle>
             <DialogDescription>
-              Edits are saved on this device until they sync; invitations, tournament admissions, roster sealing and reveals take effect
-              once the server accepts them. {supportsNativeLocalState() ? 'Keep this app installed' : 'Keep this browser’s site data'} until
-              then.
+              Edits are saved on this device until they sync; invitations, roster sealing and reveals take effect once the server accepts
+              them. {supportsNativeLocalState() ? 'Keep this app installed' : 'Keep this browser’s site data'} until then.
             </DialogDescription>
           </DialogHeader>
           <DialogBody>
@@ -301,7 +300,7 @@ export function SyncStatus() {
   )
 }
 
-const RESOURCE_TITLES = { 'battle:': 'Battle', 'sealed-event:': 'Tournament', 'query:': 'Preferences' }
+const RESOURCE_TITLES = { 'battle:': 'Battle', 'sealed-event:': 'Hidden-list game', 'query:': 'Preferences' }
 
 function SavedChange({
   resource,

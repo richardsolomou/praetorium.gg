@@ -2,9 +2,8 @@ import { leagueComplete, leagueDraw, leagueFixtureOverdue, leagueFixtureStatus, 
 import { hiddenFromViewer } from '../../core/group'
 import { groupSummary } from '../../core/groupSummary'
 import type { BattleFilter, BattleOrder } from '../../core/battleFilter'
-import { isKeptOff, sideScore, standings } from '../../core/standings'
-import { swissStandings } from '../../core/swiss'
-import { SEALED_EVENT_RESULTS_BATTLE_LIMIT } from '../../core/sealedEventResults'
+import { leagueStandings, type LeagueMatch } from '../../core/leagueStandings'
+import { battleOutcome, isKeptOff, sideScore, standings, type StandingBattle } from '../../core/standings'
 import type { BattlesCursor } from '../../contracts/battles'
 import type { BattleFaction } from '../../shared/battleSummary'
 import type { BattleCard, RepositoryPort } from '../productRepository'
@@ -12,12 +11,12 @@ import { keptOffBy } from '../standingsRefresh'
 import type { BattleFeedService, FeedPage } from './battleFeedService'
 import { isSeated } from './battleHistory'
 import type { GroupService } from './groupService'
-import { swissMatches } from './sealedEventResultsService'
 
-/** Past this many pages of 500 battles, newest first, a group's table rates only those. */
+const STANDINGS_PAGE = 500
+/** Past this many pages, newest first, a group's table rates only those. */
 const STANDINGS_PAGES = 20
 /** Across every group, about 5 KB a battle; the group read longest ago is let go first. */
-const GROUP_BATTLES_HELD = STANDINGS_PAGES * SEALED_EVENT_RESULTS_BATTLE_LIMIT
+const GROUP_BATTLES_HELD = STANDINGS_PAGES * STANDINGS_PAGE
 const GROUP_RECENT_BATTLES = 6
 
 type VisibleGroup = NonNullable<Awaited<ReturnType<GroupService['groupWithLeague']>>>
@@ -172,7 +171,7 @@ export class GroupResultsService {
     let before: BattlesCursor | undefined
     for (let page = 0; page < STANDINGS_PAGES; page++) {
       const { battles: found, nextCursor } = await this.repository.battlesByGroup(token, {
-        limit: SEALED_EVENT_RESULTS_BATTLE_LIMIT,
+        limit: STANDINGS_PAGE,
         before,
       })
       battles.push(...found)
@@ -245,12 +244,11 @@ export class GroupResultsService {
       }
     })
     const table = published
-      ? swissStandings(
+      ? leagueStandings(
           league.players.map((player) => player.userId),
-          swissMatches(
+          leagueMatches(
             fixtures.filter((fixture) => fixture.status !== 'void' && fixture.status !== 'bye'),
             battles,
-            false,
           ),
         )
       : []
@@ -315,9 +313,9 @@ export class GroupResultsService {
       const battle = fixture.battleToken ? (byToken.get(fixture.battleToken) ?? null) : null
       return !['void', 'bye'].includes(leagueFixtureStatus({ ...fixture, battle }, (userId) => playing.has(userId)))
     })
-    return swissStandings(
+    return leagueStandings(
       league.players.map((player) => player.userId),
-      swissMatches(fixtures, battles, false),
+      leagueMatches(fixtures, battles),
     )
   }
 
@@ -335,6 +333,28 @@ export class GroupResultsService {
       locked,
     }
   }
+}
+
+function leagueMatches(
+  fixtures: readonly { aId: string; bId: string | null; battleToken: string | null }[],
+  battles: readonly (StandingBattle & { token: string })[],
+): LeagueMatch[] {
+  const byToken = new Map(battles.map((battle) => [battle.token, battle]))
+  return fixtures.flatMap(({ aId, bId, battleToken }): LeagueMatch[] => {
+    const battle = battleToken ? byToken.get(battleToken) : undefined
+    if (!bId || battle?.status !== 'finished') return []
+    const sideA = battle.sides[battle.playerIds.indexOf(aId)] ?? 0
+    const sideB = battle.sides[battle.playerIds.indexOf(bId)] ?? 1
+    const outcome = battleOutcome(battle, sideA)
+    return [
+      {
+        a: aId,
+        b: bId,
+        outcome: outcome === 'won' ? 'a' : outcome === 'lost' ? 'b' : 'draw',
+        vp: [sideScore(battle, sideA), sideScore(battle, sideB)],
+      },
+    ]
+  })
 }
 
 /** A game's battles name its event; one from before battles recorded events names only its sealed event, now this group. */

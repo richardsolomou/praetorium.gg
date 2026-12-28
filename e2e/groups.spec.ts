@@ -1,6 +1,6 @@
 import { call, installInspector, names as agentTools } from './webmcpInspector'
 import { recordEvents } from './telemetry.harness'
-import { expect, test, type Locator, type Page, type Route } from './test'
+import { expect, test, type Page, type Route } from './test'
 import {
   befriend,
   createBattle,
@@ -18,6 +18,7 @@ import type { Command } from '../src/core/battle'
 import { expectNoHorizontalOverflow } from './builder.harness'
 import { PREVIEW_ALLY_NAME, PREVIEW_OPPONENT_NAME, PREVIEW_PLAYER_NAME, PREVIEW_RIVAL_NAME } from '../scripts/lib/previewPeople'
 import { screenshot } from './screenshots'
+import { revealFromGroup, sealFromGroup } from './groupGames'
 
 test.setTimeout(120_000)
 
@@ -191,8 +192,7 @@ test('a group seals lists for a game night and plays them from the group page', 
 
   await owner.reload()
   await expect(game.getByRole('button', { name: /^Simulate against/ })).toHaveCount(0)
-  await game.getByRole('button', { name: 'Reveal lists' }).click()
-  await owner.getByRole('alertdialog', { name: 'Reveal every list?' }).getByRole('button', { name: 'Reveal lists' }).click()
+  await revealFromGroup(owner, game)
   await expect(game).toContainText('Regular army')
   await expect(game.locator('[data-table-battlefield]').getByRole('button', { name: 'Battlefield: not set' })).toBeVisible()
   await game.scrollIntoViewIfNeeded()
@@ -221,11 +221,8 @@ test('a group seals lists for a game night and plays them from the group page', 
   await expect(owner.getByText('Host army').filter({ visible: true }).first()).toBeVisible()
   const battlePath = new URL(owner.url()).pathname
 
-  // Hidden-list games stay off the tournaments page, and their own address opens them on the group, even once played.
+  // An address shared while the game had one of its own opens it on the group, even once played.
   const token = lastPathSegment(groupUrl)
-  await owner.goto('/tournaments')
-  await expect(owner.getByRole('heading', { name: 'Tournaments', exact: true })).toBeVisible()
-  await expect(owner.locator(`[data-sealed-event="${gameToken}"]`)).toHaveCount(0)
   await owner.goto(`/tournaments/${gameToken}`)
   await expect(owner).toHaveURL(new RegExp(`/groups/${token}\\?game=${gameToken}`))
   await expect(owner.locator(`[data-hidden-list-game="${gameToken}"]`)).toContainText('Regular army')
@@ -291,8 +288,7 @@ test('a group plays a solo-vs-pair hidden-list game, its players taking their ow
   if (await disposition.count()) await disposition.first().click()
 
   await solo.reload()
-  await game(solo).getByRole('button', { name: 'Reveal lists' }).click()
-  await solo.getByRole('alertdialog', { name: 'Reveal every list?' }).getByRole('button', { name: 'Reveal lists' }).click()
+  await revealFromGroup(solo, game(solo))
   await expect(game(solo)).toContainText('Second allied army')
 
   // The organizer sets the battlefield before anyone starts the battle, and the players can only read it.
@@ -580,7 +576,10 @@ test('a round robin seals every list before it starts and plays its fixtures wit
   const fixture = leagueResult.yourFixtures.find(({ start }) => start !== null)!
   expect(fixture.startTool).toBe('start_event_battle')
   const starting = call(owner, fixture.startTool!, fixture.start!)
-  await owner.getByRole('dialog', { name: 'Start my tournament battle' }).getByRole('button', { name: 'Approve change' }).click()
+  await owner
+    .getByRole('dialog', { name: /^Start my .*battle$/ })
+    .getByRole('button', { name: 'Approve change' })
+    .click()
   const started = await starting
   expect(started.isError).not.toBe(true)
   const battleId = await battleIdFor(started.structuredContent!.token as string)
@@ -622,14 +621,4 @@ async function setUpHiddenListGame(page: Page) {
   const dialog = await openNewBattle(page)
   await dialog.getByRole('button', { name: /^Hidden lists/ }).click()
   return dialog
-}
-
-/** Seals a saved roster from the group page's hidden-list game card, which also enters its player. */
-async function sealFromGroup(page: Page, game: Locator, rosterName: string) {
-  const chooser = page.getByRole('dialog', { name: 'Seal a roster' })
-  await retryUntilVisible(chooser, () => game.getByRole('button', { name: /^(Seal|Swap) your list$/ }).click({ timeout: 1_000 }))
-  await chooser.locator(`[data-roster="${rosterName}"]`).click()
-  await chooser.getByRole('button', { name: `Seal ${rosterName}` }).click()
-  await expect(chooser).toBeHidden()
-  await expect(game.getByRole('button', { name: 'Swap your list' })).toBeVisible()
 }

@@ -6,9 +6,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { Problem } from '../../components/Problem'
-import { reportTableResult } from '../../functions'
 import { useStartBattle } from '../battles/useStartBattle'
-import { useSealedEventRefresh } from './sealedEvent'
 
 const validScore = (text: string) => /^\d{1,3}$/.test(text)
 
@@ -66,33 +64,5 @@ export function EnterScore({
         </DialogContent>
       </Dialog>
     </>
-  )
-}
-
-export function ReportTableResult({
-  token,
-  eventToken,
-  round,
-  table,
-  names,
-}: {
-  token: string
-  eventToken: string
-  round: number
-  table: number
-  names: [ReactNode, ReactNode]
-}) {
-  const refresh = useSealedEventRefresh(token)
-  return (
-    <EnterScore
-      title={`Table ${table} score`}
-      label={`Enter score for table ${table}`}
-      description="For a game that wasn’t tracked here. It counts for this tournament’s standings but not the leaderboard."
-      names={names}
-      save={async (vp, missionPackId) => {
-        await reportTableResult({ data: { token, eventToken, round, table, vp, missionPackId } })
-        await refresh()
-      }}
-    />
   )
 }

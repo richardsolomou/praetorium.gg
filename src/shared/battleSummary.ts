@@ -111,7 +111,7 @@ export function battleSummary(
     ...(rules?.deployments ? { battlefield: deploymentName(digest.deploymentId, rules.deployments) } : {}),
     deploymentId: digest.deploymentId,
     settings: digest.settings,
-    // Whether it counts for a group or tournament, without naming one a private group keeps to its
+    // Whether it counts for a group, without naming one a private group keeps to its
     // players.
     organised: digest.groupId !== null || digest.eventToken !== null || digest.sealedEventToken !== null,
     result: digest.result,

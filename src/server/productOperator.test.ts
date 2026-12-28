@@ -184,13 +184,13 @@ describe('an answer carrying fields added after this build', () => {
     ],
     [
       'product stats',
-      [{ userId: 'user', rosterCount: 1, battleCount: 0, tournamentCount: 0, friendCount: 0, ...later }],
+      [{ userId: 'user', rosterCount: 1, battleCount: 0, friendCount: 0, ...later }],
       async (operator) => (await operator.productStats(['user'])).get('user')?.rosterCount,
       1,
     ],
     [
       'onboarding',
-      { tasks: [], facts: { roster: true, friend: false, battle: false, tournament: false, ...later } },
+      { tasks: [], facts: { roster: true, friend: false, battle: false, ...later } },
       async (operator) => (await operator.onboardingProgress('user')).completedTasks,
       ['roster'],
     ],

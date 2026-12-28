@@ -2,18 +2,15 @@ import { describe, expect, it } from 'vitest'
 import type { Roster } from './battle'
 import {
   alliedSealedEventRosterLimit,
-  byTournamentDate,
+  byEventDate,
   effectiveSealedEventAllowances,
   sealedEventAllowanceOptions,
   sealedEventAllowanceRefusal,
   parseSealedEventAllowances,
-  sealedEventMinimumPlaces,
-  sealedEventPlacesSeat,
   sealedEventWarlordRefusal,
   sealedEventWarlordValid,
   sealedEventWarlordWaived,
   sealedEventWarlords,
-  sealedEventRegistrationFull,
   sealedEventRevealChecklist,
   sealedEventStage,
   sealedEventArmy,
@@ -22,7 +19,6 @@ import {
   mayRemindSealedEvent,
   sealedEventReminderRecipients,
   SEALED_EVENT_REMINDER_COOLDOWN_MS,
-  isSealedEventOrganizer,
   sealedEventTableShape,
   matchesSealedRoster,
   readsAlliedSealedEventRoster,
@@ -96,8 +92,6 @@ const entryView = (userId: string, over: Partial<SealedEventEntryView> = {}): Se
   status: 'accepted',
   joinedAt: 1,
   submitted: false,
-  dropped: false,
-  checkedIn: false,
   rosterName: null,
   requiredLimit: null,
   sealedLimit: null,
@@ -225,69 +219,6 @@ describe('readsSealedRoster', () => {
   })
 })
 
-describe('sealedEventRegistrationFull', () => {
-  it.each([
-    { event: 'an automatic event at its player limit', admission: 'automatic', playerLimit: 4, accepted: 4, members: 4, full: true },
-    {
-      event: 'an automatic event without a limit below the cap',
-      admission: 'automatic',
-      playerLimit: null,
-      accepted: 127,
-      members: 127,
-      full: false,
-    },
-    {
-      event: 'an automatic event without a limit at the cap',
-      admission: 'automatic',
-      playerLimit: null,
-      accepted: 128,
-      members: 128,
-      full: true,
-    },
-    {
-      event: 'an approval event with requests beyond its places',
-      admission: 'approval',
-      playerLimit: 4,
-      accepted: 3,
-      members: 10,
-      full: false,
-    },
-    { event: 'an approval event with every place accepted', admission: 'approval', playerLimit: 4, accepted: 4, members: 4, full: true },
-    {
-      event: 'an approval event whose requests reach the cap',
-      admission: 'approval',
-      playerLimit: 4,
-      accepted: 3,
-      members: 128,
-      full: true,
-    },
-  ] as const)('reads $event as full: $full', ({ admission, playerLimit, accepted, members, full }) => {
-    expect(sealedEventRegistrationFull({ admission, playerLimit }, accepted, members)).toBe(full)
-  })
-})
-
-describe('sealedEvent places', () => {
-  it.each([
-    ['2v1', undefined, 3],
-    // A legacy event is a duel.
-    [null, undefined, 2],
-    // Entrants already accepted keep their places, and doubles round up to whole teams.
-    ['1v1', 5, 5],
-    ['2v2', 5, 6],
-  ] as const)('needs for a %s with %s accepted at least %i places', (format, accepted, places) => {
-    expect(sealedEventMinimumPlaces(format, accepted)).toBe(places)
-  })
-
-  it.each([
-    ['refuses an odd limit for doubles even when it is large enough', '2v2', 5, false],
-    ['accepts an even doubles limit', '2v2', 6, true],
-    ['refuses a limit below the shape', '2v1', 2, false],
-    ['seats any shape without a limit', '2v2', null, true],
-  ] as const)('%s', (_title, format, limit, seats) => {
-    expect(sealedEventPlacesSeat(format, limit)).toBe(seats)
-  })
-})
-
 const entry = (userId: string, over: Partial<SealedEventRevealEntry> = {}): SealedEventRevealEntry => ({
   userId,
   status: 'accepted',
@@ -313,7 +244,7 @@ describe('sealedEventRevealChecklist', () => {
     expect(sealedEventRevealChecklist(duel, [entry('a', { status: 'pending' })], 0)[0]).toMatchObject({ step: 'places', done: false })
   })
 
-  it('does not wait for a player limit to fill', () => {
+  it('counts the players in', () => {
     expect(sealedEventRevealChecklist(duel, [entry('a')], 0)[0]).toEqual({ step: 'places', done: true, accepted: 1 })
   })
 
@@ -390,16 +321,8 @@ describe('sealedEventRevealChecklist', () => {
     const check = (rows: SealedEventRevealEntry[], step: string) =>
       sealedEventRevealChecklist(doubles, rows, 0).find((candidate) => candidate.step === step)
 
-    it('is ready with two full teams and no waiting requests', () => {
+    it('is ready with two full teams', () => {
       expect(ready(sealedEventRevealChecklist(doubles, paired, 0))).toBe(true)
-    })
-
-    it('waits for every request to be answered', () => {
-      expect(check([...paired, entry('e', { status: 'pending', submitted: false })], 'requests')).toEqual({
-        step: 'requests',
-        done: false,
-        waiting: ['e'],
-      })
     })
 
     it('names the entrants without a full team', () => {
@@ -465,12 +388,8 @@ describe('sealedEventStage', () => {
   const solo = entry('a', { requiredLimit: 2_000 })
   const allied = (userId: string) => entry(userId, { requiredLimit: 1_000 })
   const teams = [...team('t1', 'a', 'b'), ...team('t2', 'c', 'd')]
-  const request = entry('e', { status: 'pending', submitted: false })
   const cases: [string, typeof open | typeof doubles | typeof trial, SealedEventRevealEntry[], ReturnType<typeof sealedEventStage>][] = [
     ['a duel nobody is in', open, [], 'empty'],
-    ['a duel with only requests waiting', open, [request], 'approving'],
-    ['a duel whose one sealed entrant could otherwise be revealed', open, [entry('a'), request], 'approving'],
-    ['doubles with a request unanswered', doubles, [...teams, request], 'approving'],
     ['a 2v1 whose rosters are sealed but sizes unassigned', trial, [entry('a'), entry('b'), entry('c')], 'sizing'],
     ['a 2v1 whose players all have a size but none plays solo', trial, [allied('a'), allied('b'), allied('c')], 'sizing'],
     ['a 2v1 whose allies are sized but not paired', trial, [solo, allied('b'), allied('c')], 'pairing'],
@@ -725,13 +644,12 @@ describe('what an event allows', () => {
 
 describe('mayRevealSealedEvent', () => {
   it.each([
-    ['lets the organizer reveal without playing', true, null, true, true],
-    ['lets anyone playing a hidden-list game reveal', false, { status: 'accepted' }, false, true],
-    ['leaves a tournament’s reveal to its organizer', false, { status: 'accepted' }, true, false],
-    ['keeps a waiting request from revealing', false, { status: 'pending' }, false, false],
-    ['keeps a reader outside the sealed event from revealing', false, null, false, false],
-  ] as const)('%s', (_title, organizer, own, tournament, may) => {
-    expect(mayRevealSealedEvent(organizer, own, tournament)).toBe(may)
+    ['lets the organizer reveal without playing', true, null, true],
+    ['lets anyone playing reveal', false, { status: 'accepted' }, true],
+    ['keeps a waiting request from revealing', false, { status: 'pending' }, false],
+    ['keeps a reader outside the sealed event from revealing', false, null, false],
+  ] as const)('%s', (_title, organizer, own, may) => {
+    expect(mayRevealSealedEvent(organizer, own)).toBe(may)
   })
 })
 
@@ -787,17 +705,6 @@ describe('sealedEventArmy', () => {
   })
 })
 
-describe('isSealedEventOrganizer', () => {
-  it.each([
-    ['counts the owner', 'owner', true],
-    ['counts an admin the owner chose', 'admin', true],
-    ['leaves out everyone else', 'player', false],
-    ['leaves out a signed-out reader', null, false],
-  ])('%s', (_title, reader, organizes) => {
-    expect(isSealedEventOrganizer({ ownerId: 'owner' }, ['admin'], reader)).toBe(organizes)
-  })
-})
-
 describe('2v1 pair points', () => {
   const event = { format: '2v1' as const, rosterLimit: 2_000, soloPoints: null, allyPoints: null }
 
@@ -818,35 +725,36 @@ describe('2v1 pair points', () => {
   })
 })
 
-describe('tournament order', () => {
+describe('event order', () => {
   const now = Date.parse('2026-11-17T12:00:00Z')
-  const tournament = (name: string, playsAt: string | null, createdAt = 0) => ({
+  const event = (name: string, playsAt: string | null, createdAt = 0) => ({
     name,
     playsAt: playsAt === null ? null : Date.parse(playsAt),
     createdAt,
   })
-  const order = (...tournaments: ReturnType<typeof tournament>[]) => tournaments.toSorted(byTournamentDate(now)).map(({ name }) => name)
+  const order = (...events: ReturnType<typeof event>[]) => events.toSorted(byEventDate(now)).map(({ name }) => name)
 
-  it('puts the soonest coming tournament first', () => {
-    expect(order(tournament('later', '2026-12-01T10:00:00Z'), tournament('sooner', '2026-11-20T10:00:00Z'))).toEqual(['sooner', 'later'])
+  it('puts the soonest coming event first', () => {
+    expect(order(event('later', '2026-12-01T10:00:00Z'), event('sooner', '2026-11-20T10:00:00Z'))).toEqual(['sooner', 'later'])
   })
 
-  it('keeps a tournament being played today ahead of upcoming ones', () => {
-    expect(order(tournament('upcoming', '2026-11-20T10:00:00Z'), tournament('today', '2026-11-17T09:00:00Z'))).toEqual([
-      'today',
-      'upcoming',
+  it('keeps an event being played today ahead of upcoming ones', () => {
+    expect(order(event('upcoming', '2026-11-20T10:00:00Z'), event('today', '2026-11-17T09:00:00Z'))).toEqual(['today', 'upcoming'])
+  })
+
+  it('puts undated events after dated ones, newest first', () => {
+    expect(order(event('old undated', null, 1), event('new undated', null, 2), event('dated', '2026-12-01T10:00:00Z'))).toEqual([
+      'dated',
+      'new undated',
+      'old undated',
     ])
   })
 
-  it('puts undated tournaments after dated ones, newest first', () => {
-    expect(
-      order(tournament('old undated', null, 1), tournament('new undated', null, 2), tournament('dated', '2026-12-01T10:00:00Z')),
-    ).toEqual(['dated', 'new undated', 'old undated'])
-  })
-
-  it('puts played tournaments last, most recent first', () => {
-    expect(
-      order(tournament('long ago', '2026-09-01T10:00:00Z'), tournament('last week', '2026-11-10T10:00:00Z'), tournament('undated', null)),
-    ).toEqual(['undated', 'last week', 'long ago'])
+  it('puts played events last, most recent first', () => {
+    expect(order(event('long ago', '2026-09-01T10:00:00Z'), event('last week', '2026-11-10T10:00:00Z'), event('undated', null))).toEqual([
+      'undated',
+      'last week',
+      'long ago',
+    ])
   })
 })

@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 
 /**
- * These words survive only in the shared links docs/development/groups-and-tournaments.md lists. Code still calls a round robin a
+ * These words survive only in the shared links docs/development/groups.md lists. Code still calls a round robin a
  * league, so only the player docs, which hold copy alone, are checked for that word.
  */
 const EXEMPT = [
@@ -13,7 +13,7 @@ const EXEMPT = [
   /^changelog\//,
   /^\.changeset\//,
   /^e2e\/durations\.json$/,
-  /^docs\/development\/groups-and-tournaments\.md$/,
+  /^docs\/development\/groups\.md$/,
   /^src\/routes\/clubs\./,
   /^scripts\/checkVocabulary\.ts$/,
 ]
@@ -55,7 +55,7 @@ const problems = files.flatMap((file) => {
 })
 
 if (problems.length) {
-  console.error('Say group, round robin, hidden-list game or tournament, as docs/development/groups-and-tournaments.md defines them:')
+  console.error('Say group, round robin or hidden-list game, as docs/development/groups.md defines them:')
   for (const problem of problems) console.error(`  ${problem}`)
   process.exit(1)
 }

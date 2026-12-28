@@ -47,7 +47,7 @@ const TYPES = [
   { label: 'With a guest', value: 'guest' },
   { label: 'Team (2v1, 2v2)', value: 'team' },
   { label: 'Scored by hand', value: 'manual' },
-  { label: 'Group or tournament', value: 'organised' },
+  { label: 'In a group', value: 'organised' },
 ]
 const SIZE = ungrouped(GAME_SIZES.map((size) => ({ label: battleSizeOptionLabel(size), value: String(size.limit) })))
 
@@ -105,7 +105,7 @@ export function BattleFilters({
   const { view } = feed
   const mine = view === 'mine'
   const seated = mine || view === 'player'
-  const organised = view === 'group' || view === 'tournament'
+  const organised = view === 'group'
   const { data: index } = useQuery(factionIndexQuery())
   const { data: references } = useQuery(gameReferencesQuery())
   const { data: deployments } = useQuery(deploymentsQuery())
@@ -155,7 +155,7 @@ export function BattleFilters({
       ),
     },
     { key: 'size', label: 'Battle size', groups: SIZE, pinned: true },
-    // Every battle of a group or tournament is organised, so asking for one would narrow nothing.
+    // Every battle of a group is organised, so asking for one would narrow nothing.
     { key: 'type', label: 'Kind of game', groups: ungrouped(organised ? TYPES.filter((type) => type.value !== 'organised') : TYPES) },
     {
       key: 'pack',

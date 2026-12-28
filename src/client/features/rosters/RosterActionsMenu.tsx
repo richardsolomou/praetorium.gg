@@ -146,7 +146,7 @@ export function RosterActionsMenu({
       <Hourglass /> Plan reserves
     </DropdownMenuItem>
   ) : null
-  // Both read the current data, so a list a battle or tournament froze offers neither.
+  // Both read the current data, so a list a battle or hidden-list game froze offers neither.
   const readItems = !frozen ? (
     <>
       <DropdownMenuItem disabled={!hasUnits || pricing} onClick={chosen('roster_phase_sheet_opened', onPhaseSheet)}>

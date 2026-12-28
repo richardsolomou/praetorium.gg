@@ -1,12 +1,18 @@
 import { randomInt, randomUUID } from 'node:crypto'
 import { randomToken } from '../random'
-import { byLatestGame, hiddenFromViewer, isGroupOrganizer, visibleGroupMembers } from '../../core/group'
+import {
+  byLatestGame,
+  type GroupAdmission,
+  type GroupVisibility,
+  hiddenFromViewer,
+  isGroupOrganizer,
+  visibleGroupMembers,
+} from '../../core/group'
 import { GROUP_LEAGUE_PLAYERS_MAX, GROUP_LEAGUE_PLAYERS_MIN, GROUP_LEAGUE_SEED_MAX } from '../../core/groupLeague'
-import type { SealedEventAdmission, SealedEventVisibility } from '../../core/sealedEvent'
 import type { Notifier } from '../pushNotifier'
 import type { RepositoryPort } from '../productRepository'
 
-type GroupDetails = { name: string; description: string; visibility: SealedEventVisibility; admission: SealedEventAdmission }
+type GroupDetails = { name: string; description: string; visibility: GroupVisibility; admission: GroupAdmission }
 
 type GroupRecord = Omit<NonNullable<Awaited<ReturnType<RepositoryPort['groupByToken']>>>, 'id' | 'league' | 'battlesRevision'>
 

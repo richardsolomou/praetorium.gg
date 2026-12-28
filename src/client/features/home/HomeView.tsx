@@ -9,7 +9,7 @@ import { AppCard, HomeAppCredits } from './HomeApps'
 import { PublicTables } from './HomeFeed'
 import { HomeResults, HomeWatched, watchedBattles } from './HomeBattles'
 import { HomeGetStarted } from './HomeGetStarted'
-import { type HomeGroup, HomeGroups, type HomeTournament } from './HomeGroups'
+import { type HomeGroup, HomeGroups } from './HomeGroups'
 import { HomeHero } from './HomeHero'
 import { HomeIntro } from './HomeIntro'
 import { HomeSteps } from './HomeSteps'
@@ -38,7 +38,6 @@ export type HomeData = {
   groups: readonly HomeGroup[]
   /** League games in the player's groups that nobody has started yet. */
   leagueGames: readonly LeagueGameDue[]
-  tournaments: readonly HomeTournament[]
   onboarding?: OnboardingProgress
   /** Only a visitor is shown it. */
   leaders: { rows: readonly Standing[] } | null
@@ -65,7 +64,6 @@ export function HomeView({
   record,
   groups,
   leagueGames,
-  tournaments,
   onboarding,
   leaders,
   newBattle,
@@ -147,7 +145,7 @@ export function HomeView({
                     }
                   />
                 ) : null}
-                <HomeGroups groups={groups} tournaments={tournaments} />
+                <HomeGroups groups={groups} />
                 <AppCard />
               </>
             }

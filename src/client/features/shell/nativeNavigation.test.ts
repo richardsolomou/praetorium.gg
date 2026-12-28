@@ -13,7 +13,6 @@ describe('native application navigation', () => {
   })
 
   it.each([
-    ['/tournaments', 'events', 'Tournaments'],
     ['/factions', 'factions', 'Factions'],
     ['/rules', 'rules', 'Rules'],
     ['/leaderboard', 'leaderboard', 'Leaderboard'],
@@ -25,7 +24,6 @@ describe('native application navigation', () => {
   it.each([
     ['/rosters/army-id', { back: '/rosters', section: 'rosters', title: 'Roster' }],
     ['/battles/battle-id', { back: '/battles', section: 'battles', title: 'Battle' }],
-    ['/tournaments/sealed-event-id', { back: '/tournaments', section: 'events', title: 'Tournament' }],
     ['/friends/friend-id', { back: '/friends', section: 'friends', title: 'Friend' }],
     ['/groups/group-id', { back: '/friends', section: 'friends', title: 'Group' }],
     ['/groups/group-id/games/game-id', { back: '/groups/group-id', section: 'friends', title: 'Hidden-list game' }],
@@ -81,7 +79,7 @@ describe('native application navigation', () => {
     expect(nativeNavigation(path)).toEqual(expected)
   })
 
-  it('returns a shared roster to the battle or tournament that opened it', () => {
+  it('returns a shared roster to the battle or hidden-list game that opened it', () => {
     expect(nativeNavigation('/rosters/roster-id', { battle: 'battle-token' }).back).toBe('/battles/battle-token')
     expect(nativeNavigation('/rosters/roster-id', { sealedEvent: 'sealed-event-token', event: 'event-token' }).back).toBe(
       '/tournaments/sealed-event-token?event=event-token',

@@ -306,22 +306,18 @@ test('building reports where units start, the roster layout and menu choices wit
     ])
 })
 
-test('cancelled creation forms report intent without submissions, and opening the simulator reports its source', async ({ page }) => {
+test('a cancelled roster reports intent without a submission, and opening the simulator reports its source', async ({ page }) => {
   await signUp(page, uniqueName('Feature analytics'))
   await page.goto('/rosters')
   await page.waitForLoadState('networkidle')
   const events = await recordEvents(page)
   await page.getByRole('link', { name: 'New roster', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'New roster', exact: true })).toBeVisible()
-  await page.locator('[data-web-app-chrome]').getByRole('link', { name: 'Tournaments', exact: true }).click()
-  await page.getByRole('button', { name: 'New tournament', exact: true }).click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click()
   await page.locator('[data-web-app-chrome]').getByRole('link', { name: 'Simulator', exact: true }).click()
   await expect
     .poll(() => events.filter((event) => event.name.includes('_creation_') || event.name === 'combat_simulator_opened'))
     .toEqual([
       { name: 'roster_creation_started', properties: {} },
-      { name: 'sealed_event_creation_started', properties: {} },
       { name: 'combat_simulator_opened', properties: { source: 'standalone' } },
     ])
 })

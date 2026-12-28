@@ -20,15 +20,13 @@ it('refuses to start a battle for a sealed list on a rules version the snapshot 
   const repository = {
     createSealedEventBattle: async (_input: unknown, prepare: (sealedEvent: unknown) => unknown) =>
       prepare({
-        token: 'tournament',
+        token: 'game',
         eventToken: 'event',
         format: '1v1',
         rosterLimit: 2_000,
         soloPoints: null,
         allyPoints: null,
         sharedPoints: false,
-        rounds: null,
-        paired: false,
         revealedAt: 1,
         entries: [entrant('player', 'army'), entrant('opponent', 'legacy-rosters~army')],
       }),
@@ -39,7 +37,7 @@ it('refuses to start a battle for a sealed list on a rules version the snapshot 
     { notify: () => {} },
     async (id) => id === 'legacy-rosters~army',
   )
-  await expect(service.createSealedEventBattle('player', 'tournament', 'opponent', null, 'event')).rejects.toMatchObject({ status: 409 })
+  await expect(service.createSealedEventBattle('player', 'game', 'opponent', null, 'event')).rejects.toMatchObject({ status: 409 })
 })
 
 it('freezes every army of a battle started only to record its result', async () => {
@@ -47,15 +45,13 @@ it('freezes every army of a battle started only to record its result', async () 
   const repository = {
     createSealedEventBattle: async (_input: unknown, prepare: (sealedEvent: unknown) => Promise<typeof prepared>) => {
       prepared = await prepare({
-        token: 'tournament',
+        token: 'game',
         eventToken: 'event',
         format: '1v1',
         rosterLimit: 2_000,
         soloPoints: null,
         allyPoints: null,
         sharedPoints: false,
-        rounds: null,
-        paired: false,
         revealedAt: 1,
         entries: [entrant('player', 'army'), entrant('opponent', 'army')],
       })
@@ -70,8 +66,8 @@ it('freezes every army of a battle started only to record its result', async () 
     async () => false,
     async (roster) => ({ ...roster, frozenCombat }),
   )
-  // As a tournament or league result report starts it: quiet, and fielding the lists as they were sealed.
-  await service.createSealedEventBattle('player', 'tournament', 'opponent', null, 'event', undefined, undefined, undefined, undefined, true)
+  // As a league result report starts it: quiet, and fielding the lists as they were sealed.
+  await service.createSealedEventBattle('player', 'game', 'opponent', null, 'event', undefined, undefined, undefined, undefined, true)
   const armies = prepared!.initialCommands.filter((command) => command.kind === 'attach-roster')
   expect(armies.map((command) => command.roster?.frozenCombat)).toEqual([frozenCombat, frozenCombat])
 })

@@ -1,4 +1,4 @@
-export type NativeSection = 'battles' | 'events' | 'factions' | 'friends' | 'home' | 'leaderboard' | 'missions' | 'rosters' | 'rules'
+export type NativeSection = 'battles' | 'factions' | 'friends' | 'home' | 'leaderboard' | 'missions' | 'rosters' | 'rules'
 
 type NativeNavigation = {
   /** A tab's own top screen has none: the tabs, not a back stack, are how a player leaves a section. */
@@ -32,11 +32,6 @@ export function nativeNavigation(path: string, search: Record<string, unknown> =
   }
   if (root === 'battles') {
     return id ? { back: '/battles', section: 'battles', title: 'Battle' } : { section: 'battles', title: 'Battles' }
-  }
-  if (root === 'tournaments') {
-    return id
-      ? { back: '/tournaments', section: 'events', title: 'Tournament' }
-      : { back: '/more', section: 'events', title: 'Tournaments' }
   }
   if (root === 'groups') {
     if (id && child === 'games' && detail) return { back: `/groups/${id}`, section: 'friends', title: 'Hidden-list game' }

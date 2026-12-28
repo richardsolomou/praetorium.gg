@@ -3,14 +3,14 @@ import { withAchievements } from './productOperator/achievements'
 import { withBattles } from './productOperator/battles'
 import { ProductClient } from './productOperator/client'
 import { withCollection } from './productOperator/collection'
-import { withGroupsAndTournaments } from './productOperator/groupsAndTournaments'
+import { withGroups } from './productOperator/groups'
 import { withNotifications } from './productOperator/notifications'
 import { withPreferences } from './productOperator/preferences'
 import { withRosters } from './productOperator/rosters'
 import { withSocial } from './productOperator/social'
 import { withStandings } from './productOperator/standings'
 
-export class ProductOperator extends withGroupsAndTournaments(
+export class ProductOperator extends withGroups(
   withNotifications(withPreferences(withCollection(withRosters(withSocial(withAchievements(withStandings(withBattles(ProductClient)))))))),
 ) {
   async health() {

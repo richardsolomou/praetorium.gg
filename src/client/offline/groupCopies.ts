@@ -18,11 +18,10 @@ const groupsIn = ([, first, ...rest]: QueryKey) => (first === 'home' || first ==
 
 const groupOf = (data: unknown) => (data as { group?: { token: string } | null } | null | undefined)?.group?.token
 
-const isEvent = ({ queryKey }: { queryKey: QueryKey }) => queryKey[0] === 'sealed-event' && queryKey[2] !== 'results'
+const isEvent = ({ queryKey }: { queryKey: QueryKey }) => queryKey[0] === 'sealed-event'
 
 /** An old link names a group, whose token covers each of its games, beside the event's own. */
-function eventIn([name, token, ...rest]: QueryKey): { token: string; eventToken: string | undefined } {
-  const named = name === 'sealed-event' && rest[0] === 'results' ? rest[1] : rest[0]
+function eventIn([, token, named]: QueryKey): { token: string; eventToken: string | undefined } {
   return { token: String(token), eventToken: typeof named === 'string' && named !== 'current' ? named : undefined }
 }
 type EventNames = ReturnType<typeof eventIn>

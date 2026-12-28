@@ -28,18 +28,6 @@ const SECTIONS: Record<string, Section> = {
     home: '/friends',
     label: 'Friends & groups',
   },
-  tournaments: {
-    missing: 'No such tournament',
-    explanation: "This tournament was deleted, or it isn't shared with you.",
-    home: '/tournaments',
-    label: 'Tournaments',
-  },
-  leagues: {
-    missing: 'No such tournament',
-    explanation: "This tournament was deleted, or it isn't shared with you.",
-    home: '/tournaments',
-    label: 'Tournaments',
-  },
   factions: {
     missing: 'Not in the current data',
     explanation: "This faction or datasheet isn't in the current data.",

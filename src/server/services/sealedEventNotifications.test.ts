@@ -9,27 +9,6 @@ function service(repository: Partial<RepositoryPort>) {
 }
 
 describe('sealedEvent notifications', () => {
-  it('notifies every organizer only for a new pending request', async () => {
-    const joinSealedEvent = vi
-      .fn()
-      .mockResolvedValueOnce({ status: 'pending', organizerIds: ['owner', 'admin'] })
-      .mockResolvedValueOnce('pending')
-    const { sealedEvent, notify } = service({ joinSealedEvent })
-
-    expect(await sealedEvent.joinSealedEvent('tournament', 'player', 'event')).toBe('pending')
-    await sealedEvent.joinSealedEvent('tournament', 'player', 'event')
-
-    expect(notify).toHaveBeenCalledExactlyOnceWith([
-      {
-        kind: 'sealed-event-entry-requested',
-        actorId: 'player',
-        recipientIds: ['owner', 'admin'],
-        sealedEventToken: 'tournament',
-        eventToken: 'event',
-      },
-    ])
-  })
-
   describe('table battlefields', () => {
     const roster = (disposition: string, dispositions: string[] = [disposition]) =>
       JSON.stringify({
@@ -56,13 +35,13 @@ describe('sealedEvent notifications', () => {
 
     it('reads a pair’s layouts from the card it sealed', async () => {
       const { sealedEvent } = service(table())
-      const { options } = await sealedEvent.tableBattlefields('t', 'e', null, 0, 0, null, rules)
+      const { options } = await sealedEvent.tableBattlefields('t', 'e', null, null, rules)
       expect(options).toEqual([{ patternId: 'dawn', terrainLayoutId: 'pair-pick' }])
     })
 
     it('offers nothing while a team event has more than two sides', async () => {
       const { sealedEvent } = service(table({ players: [...players, { ...players[0]!, userId: 'other' }] }))
-      expect((await sealedEvent.tableBattlefields('t', 'e', null, 0, 0, null, rules)).options).toEqual([])
+      expect((await sealedEvent.tableBattlefields('t', 'e', null, null, rules)).options).toEqual([])
     })
 
     it('tells every player at the table, not the organizer', async () => {
@@ -84,62 +63,5 @@ describe('sealedEvent notifications', () => {
       await sealedEvent.setTableBattlefield('t', 'e', 'organizer', 0, 0, null, null, rules)
       expect(notify.mock.calls[0]![0][0].kind).toBe('sealed-event-battlefield-cleared')
     })
-  })
-
-  it('notifies a rejected entrant and a teammate whose roster was cleared', async () => {
-    const { sealedEvent, notify } = service({
-      moderateSealedEventEntry: vi.fn().mockResolvedValue({ rejected: true, resealIds: ['teammate'] }),
-    })
-
-    await sealedEvent.moderateSealedEventEntry('tournament', 'owner', 'player', 'rejected', 'event')
-
-    expect(notify).toHaveBeenCalledExactlyOnceWith([
-      {
-        kind: 'sealed-event-entry-rejected',
-        actorId: 'owner',
-        recipientIds: ['player'],
-        sealedEventToken: 'tournament',
-        eventToken: 'event',
-      },
-      {
-        kind: 'sealed-event-roster-reseal',
-        actorId: 'owner',
-        recipientIds: ['teammate'],
-        sealedEventToken: 'tournament',
-        eventToken: 'event',
-      },
-    ])
-  })
-
-  it('does not repeat a rejection notice', async () => {
-    const { sealedEvent, notify } = service({ moderateSealedEventEntry: vi.fn().mockResolvedValue({ rejected: false, resealIds: [] }) })
-
-    await sealedEvent.moderateSealedEventEntry('tournament', 'owner', 'player', 'rejected', 'event')
-
-    expect(notify).not.toHaveBeenCalled()
-  })
-
-  it('notifies only entrants whose sealed rosters were cleared by a role or team change', async () => {
-    const { sealedEvent, notify } = service({
-      assignSealedEventRosterRequirement: vi.fn().mockResolvedValue({ resealIds: ['player'] }),
-      assignSealedEventTeam: vi.fn().mockResolvedValue({ resealIds: ['player', 'former-teammate'] }),
-    })
-
-    await sealedEvent.assignSealedEventRosterRequirement('tournament', 'owner', 'player', 1_000, 'event')
-    await sealedEvent.assignSealedEventTeam('tournament', 'owner', ['player', 'new-teammate'], 'event')
-
-    expect(notify.mock.calls.map(([notices]) => notices[0].recipientIds)).toEqual([['player'], ['player', 'former-teammate']])
-  })
-
-  it('sends nothing when a role or team assignment leaves rosters intact', async () => {
-    const { sealedEvent, notify } = service({
-      assignSealedEventRosterRequirement: vi.fn().mockResolvedValue({ resealIds: [] }),
-      assignSealedEventTeam: vi.fn().mockResolvedValue({ resealIds: [] }),
-    })
-
-    await sealedEvent.assignSealedEventRosterRequirement('tournament', 'owner', 'player', 1_000)
-    await sealedEvent.assignSealedEventTeam('tournament', 'owner', ['player', 'teammate'])
-
-    expect(notify).not.toHaveBeenCalled()
   })
 })

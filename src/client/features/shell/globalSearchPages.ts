@@ -14,7 +14,6 @@ const pages: GlobalSearchResult[] = [
     detail: 'Who you play with, and your score together',
     href: '/friends',
   },
-  { id: 'page:tournaments', group: 'Pages', label: 'Tournaments', detail: 'Events you run or play in', href: '/tournaments' },
   { id: 'page:factions', group: 'Pages', label: 'Factions', detail: 'Datasheets and detachment references', href: '/factions' },
   { id: 'page:missions', group: 'Pages', label: 'Missions', detail: 'Mission packs, scoring and deployments', href: '/missions' },
   { id: 'page:rules', group: 'Pages', label: 'Rules', detail: 'Core rules, missions and event rules', href: '/rules' },

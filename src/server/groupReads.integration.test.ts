@@ -130,13 +130,12 @@ describe.skipIf(!process.env.DATABASE_URL)('reading a group', () => {
       pastLeagues: await service.groupResultsService.groupPastLeagues(token, viewerId),
       pastLeague: await service.groupResultsService.groupPastLeague(token, pastLeague, viewerId),
       game: await service.sealedEventService.sealedEvent(game, viewerId, game),
-      gameBattles: await service.sealedEventResultsService.sealedEventBattles(game, game, { limit: 25 }, undefined, undefined, viewerId),
-      gameCounts: await service.sealedEventResultsService.sealedEventBattleCounts(game, game, {}, undefined, undefined, viewerId),
-      results: await service.sealedEventResultsService.sealedEventResults(game, game, undefined, undefined, viewerId),
+      gameBattles: await service.sealedEventBattlesService.sealedEventBattles(game, game, { limit: 25 }, undefined, undefined, viewerId),
+      gameCounts: await service.sealedEventBattlesService.sealedEventBattleCounts(game, game, {}, undefined, undefined, viewerId),
     })
     /** The counts of an event nobody played a battle in. */
     const countsOfNothing = (viewerId: string | null) =>
-      service.sealedEventResultsService.sealedEventBattleCounts(randomUUID(), randomUUID(), {}, undefined, undefined, viewerId)
+      service.sealedEventBattlesService.sealedEventBattleCounts(randomUUID(), randomUUID(), {}, undefined, undefined, viewerId)
     return { countsOfNothing, service, ids, token, groupId, game, leagues: [league, pastLeague], battles, answers }
   }
   type Setup = Awaited<ReturnType<typeof group>>
@@ -195,7 +194,6 @@ describe.skipIf(!process.env.DATABASE_URL)('reading a group', () => {
         game: null,
         gameBattles: { battles: [], nextCursor: null },
         gameCounts: await setup.countsOfNothing(viewerId),
-        results: null,
       })
       const text = JSON.stringify(answers)
       expect([setup.groupId, setup.game, ...setup.leagues, ...setup.battles].filter((name) => text.includes(name))).toEqual([])

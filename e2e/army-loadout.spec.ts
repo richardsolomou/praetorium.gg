@@ -5,7 +5,7 @@ import { screenshot } from './screenshots'
 // The finished battle opens the same dialog as the running one, so only one of them is read on a phone too.
 for (const [token, widths] of [
   ['preview-casual-strike-force', [1440, 390]],
-  ['preview-tournament-battle-duel', [1440]],
+  ['preview-casual-finished', [1440]],
 ] as const) {
   test(`spectators inspect army loadouts in ${token}`, async ({ page }) => {
     await page.goto(`/battles/${token}`)

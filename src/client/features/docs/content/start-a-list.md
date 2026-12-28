@@ -25,7 +25,7 @@ Your patrol opens filled in. Only its Enhancement is left to choose.
 
 Tap a unit to see its stats, weapons and abilities. Then [take it to a battle](/docs/set-up-the-table#combat-patrol).
 
-The simulator, tournaments, groups and Discover don't take Combat Patrols yet.
+The simulator, groups and Discover don't take Combat Patrols yet.
 
 ## Detachment points
 

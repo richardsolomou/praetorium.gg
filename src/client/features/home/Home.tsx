@@ -29,11 +29,9 @@ import { setNativeHomeWidget } from '../../nativeBridge'
 import { GroupsMoved } from './GroupsMoved'
 import { HomeNotifications } from './HomeNotifications'
 import { ContinueGuestDraft } from '../rosters/ContinueGuestDraft'
-import { ownEntryStatus } from '../sealedEvents/sealedEvent'
-import type { HomeGroup, HomeTournament } from './HomeGroups'
+import type { HomeGroup } from './HomeGroups'
 import type { LeagueGameDue } from './HomeInProgress'
 import { homeMemberships, summarisedGroups } from './homeRouteData'
-import { hiddenListGameOpen } from '../../../core/group'
 
 /** Only this half knows there is a server, so `HomeView` can be drawn from fixtures. */
 export function Home() {
@@ -75,13 +73,7 @@ export function Home() {
     const fixture = summaryOf.get(token)?.fixture
     return fixture ? [{ groupToken: token, groupName: name, ...fixture }] : []
   })
-  // A tournament the player was turned down for is not theirs, and one past its day of play is over.
   const [now] = useState(() => Date.now())
-  const tournaments = sealedEvents.flatMap(({ token, tournament, ownEntry, revealedAt, playsAt, pastAt }): HomeTournament[] =>
-    tournament && ownEntry && ownEntry.status !== 'rejected' && hiddenListGameOpen({ pastAt }, now)
-      ? [{ token, name: tournament.name, playsAt, status: ownEntryStatus(ownEntry, Boolean(revealedAt)) }]
-      : [],
-  )
   // Friends may have played all of the newest public games, so a stranger's can sit past the first page.
   const toRead = signedIn
     ? shelfPagesToRead(
@@ -122,7 +114,6 @@ export function Home() {
                 games: battlesFrom(mine).filter((battle) => underWay(battle, now - ABANDONED_AFTER)),
                 leagueGames,
                 rostersDue,
-                tournaments,
               },
               now,
             ),
@@ -152,7 +143,6 @@ export function Home() {
         }
         groups={groups}
         leagueGames={leagueGames}
-        tournaments={tournaments}
         onboarding={onboarding}
         leaders={standings ? { rows: standings.overall.rows } : null}
         newBattle={<NewBattle variant="outline" source="home" />}

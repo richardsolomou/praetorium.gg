@@ -38,9 +38,6 @@ const PAGE_ADDRESSES = [
   ['/simulator', 'simulator'],
   ['/simulator/', 'simulator'],
   ['/', 'home'],
-  ['/tournaments', 'tournaments'],
-  ['/tournaments/', 'tournaments'],
-  ['/tournaments/a-sealed-event', 'tournament'],
   ['/groups/a-group', 'group'],
   ['/collection', 'collection'],
   ['/data-updates', 'data-updates'],
@@ -270,6 +267,11 @@ describe('onboarding focus', () => {
     expect(storedOnboardingFocus('alice')).toBeUndefined()
   })
 
+  it('ignores a step this release does not have', () => {
+    withStoredFocus({ [onboardingFocusStorageKey('alice')]: JSON.stringify({ task: 'tournament', step: 'sealed-event-start' }) })
+    expect(storedOnboardingFocus('alice')).toBeUndefined()
+  })
+
   it('ignores storage a different release wrote', () => {
     withStoredFocus({ [onboardingFocusStorageKey('alice')]: '{"task":' })
     expect(storedOnboardingFocus('alice')).toBeUndefined()
@@ -299,7 +301,7 @@ describe('onboarding focus', () => {
   })
 
   it('leaves a step whose successor shares its page to the control that opens it', () => {
-    const focus = { task: 'tournament', step: 'sealed-event-start' } as const
-    expect(focusAfterOnboardingNavigation(focus, 'tournaments')).toBe(focus)
+    const focus = { task: 'friend', step: 'friend-start' } as const
+    expect(focusAfterOnboardingNavigation(focus, 'friends')).toBe(focus)
   })
 })

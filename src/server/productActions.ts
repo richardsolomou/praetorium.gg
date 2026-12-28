@@ -7,7 +7,7 @@ import { onboardingAnswer } from '../contracts/onboarding'
 import { app } from './app'
 import { previewFactionIds } from './preferenceIds'
 import { rosterForUse, fieldedSealedList } from './rosterUsage'
-import { captureMutation, captureBattleCreated, captureSealedEventCreated, captureSealedEventBattleCreated } from './mutationTelemetry'
+import { captureMutation, captureBattleCreated, captureSealedEventBattleCreated } from './mutationTelemetry'
 import { requireUserId } from './playerSession'
 import { mutationRpc } from './rpc'
 import { rosterVariantProperties } from './rosterTelemetry'
@@ -198,31 +198,6 @@ export const productActions = {
     captureMutation(owner, 'friend_invite_cancelled')
     return null
   }),
-  createSealedEvent: action(schemas.createSealedEvent, async (owner, data) => {
-    const result = await app().service.sealedEventService.createTournament(owner, data)
-    captureSealedEventCreated(owner, data)
-    return result
-  }),
-  joinSealedEvent: action(schemas.joinSealedEvent, async (owner, data) => {
-    const status = await app().service.sealedEventService.joinSealedEvent(data.token, owner, data.eventToken)
-    captureMutation(owner, 'sealed_event_joined', { status })
-    return status
-  }),
-  addSealedEventEntrants: action(schemas.addSealedEventEntrants, async (owner, data) => {
-    const result = await app().service.sealedEventService.addSealedEventEntrants(data.token, owner, data.userIds, data.eventToken)
-    captureMutation(owner, 'sealed_event_entrants_added', { count: result.added })
-    return result
-  }),
-  admitSealedEventEntries: action(schemas.admitSealedEventEntries, async (owner, data) => {
-    const { admitted } = await app().service.sealedEventService.admitSealedEventEntries(data.token, owner, data.userIds, data.eventToken)
-    captureMutation(owner, 'sealed_event_entries_admitted', { count: admitted.length })
-    return { admitted: admitted.length }
-  }),
-  moderateSealedEventEntry: action(schemas.moderateSealedEventEntry, async (owner, data) => {
-    await app().service.sealedEventService.moderateSealedEventEntry(data.token, owner, data.userId, data.status, data.eventToken)
-    captureMutation(owner, 'sealed_event_entry_moderated', { status: data.status })
-    return null
-  }),
   submitSealedEventRoster: action(submitRosterSchema, submitSealedEventRoster),
   setSealedEventTeamDisposition: action(schemas.setSealedEventTeamDisposition, async (owner, data) => {
     await app().service.sealedEventService.setSealedEventTeamDisposition(data.token, owner, data.disposition, data.eventToken)
@@ -244,45 +219,17 @@ export const productActions = {
     captureMutation(owner, 'sealed_event_roster_unsealed')
     return null
   }),
-  assignSealedEventRosterRequirement: action(schemas.assignSealedEventRosterRequirement, async (owner, data) => {
-    const result = await app().service.sealedEventService.assignSealedEventRosterRequirement(
-      data.token,
-      owner,
-      data.userId,
-      data.requiredLimit,
-      data.eventToken,
-    )
-    captureMutation(owner, 'sealed_event_roster_requirement_assigned', { required_limit: result.requiredLimit })
-    return null
-  }),
-  assignSealedEventTeam: action(schemas.assignSealedEventTeam, async (owner, data) => {
-    const result = await app().service.sealedEventService.assignSealedEventTeam(data.token, owner, data.userIds, data.eventToken)
-    captureMutation(owner, 'sealed_event_team_assigned', { team_size: result.teamSize })
-    return null
-  }),
   chooseSealedEventSide: action(schemas.chooseSealedEventSide, async (owner, data) => {
     const result = await app().service.sealedEventService.chooseSealedEventSide(data.token, owner, data.side, data.eventToken)
     captureMutation(owner, 'sealed_event_side_chosen', { side: result.side })
     return null
   }),
-  updateSealedEvent: action(schemas.updateSealedEvent, async (owner, { token, rule, schedule, clockLimitMinutes, ...details }) => {
-    const tournament = details.name === undefined ? undefined : (details as Required<typeof details>)
-    const { ruleChanged } = await app().service.sealedEventService.updateSealedEvent(token, owner, {
-      details: tournament,
-      rule,
-      schedule,
-      clockLimitMinutes,
-    })
-    if (tournament)
-      captureMutation(owner, 'tournament_updated', {
-        visibility: tournament.visibility,
-        admission: tournament.admission,
-        player_limit_set: tournament.playerLimit !== null,
-      })
-    if (ruleChanged && rule)
+  updateSealedEvent: action(schemas.updateSealedEvent, async (owner, { token, ...changes }) => {
+    const { ruleChanged } = await app().service.sealedEventService.updateSealedEvent(token, owner, changes)
+    if (ruleChanged && changes.rule)
       captureMutation(owner, 'sealed_event_updated', {
-        format: rule.format,
-        roster_limit: rule.rosterLimit,
+        format: changes.rule.format,
+        roster_limit: changes.rule.rosterLimit,
       })
     return null
   }),

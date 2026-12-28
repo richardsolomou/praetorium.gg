@@ -14,24 +14,22 @@ import { pointsBudgetError, pointsLabel, type Roster } from '../../core/battle'
 import { commandSchema, entryPlanSchema, parseRosterSnapshot, rosterSnapshotOrNull } from '../../core/commands'
 import { frozenCombatBytes, withinBattleFreeze } from '../../shared/frozenCombatBudget'
 import {
-  byTournamentDate,
+  byEventDate,
   eventTableSides,
   sealedEventArmyPointsError,
   sealedEventPlaysAlone,
   offeredSealedEventAllowances,
   sealedEventTableShape,
   SEALED_EVENT_DEFAULT_ROSTER_LIMIT,
-  SEALED_EVENT_MEMBER_MAX,
   SEALED_EVENT_TEAM_ROSTER_LIMITS,
   sealedEventWarlordRefusal,
   readsSealedRoster,
   visibleSealedEventEntries,
-  type SealedEventEntryStatus,
 } from '../../core/sealedEvent'
 import type { TableShape } from '../../core/tableShape'
 import { teamDisposition } from '../../core/teamDisposition'
 import type { SealedEventSide } from '../../contracts/schemas'
-import type { EventRuleInput, RepositoryPort, SealedEventSchedule, TournamentDetails } from '../productRepository'
+import type { EventRuleInput, RepositoryPort, SealedEventSchedule } from '../productRepository'
 import { type BattleFaction } from '../../shared/battleSummary'
 import { historyFaction } from '../../core/historyIds'
 import type { Notifier } from '../pushNotifier'
@@ -56,29 +54,6 @@ export class SealedEventService {
     private readonly alliedBooks: (roster: Roster) => Promise<Roster> = async (roster) => roster,
   ) {}
 
-  async createTournament(
-    ownerId: string,
-    input: TournamentDetails & EventRuleInput & { ownerPlays: boolean; schedule?: SealedEventSchedule; clockLimitMinutes?: number | null },
-  ) {
-    const { format, rosterLimit, allowances, rounds, teams, pointsBudget, soloPoints, allyPoints, sharedPoints, ...details } = input
-    const token = offlineIdentifier('tournamentToken', randomToken)
-    const eventToken = offlineIdentifier('eventToken', randomToken)
-    const rule = eventRule({ format, rosterLimit, allowances, rounds, teams, pointsBudget, soloPoints, allyPoints, sharedPoints })
-    const result = await this.repository.createTournament({
-      id: offlineIdentifier('tournamentId', randomUUID),
-      token,
-      eventId: offlineIdentifier('eventId', randomUUID),
-      eventToken,
-      ownerId,
-      ...details,
-      ...rule,
-      now: this.clock(),
-    })
-    if (result === 'too-small') throw new Response(tooFewPlaces(rule.format), { status: 409 })
-    if (result === 'forbidden') throw new Response('name the tournament', { status: 400 })
-    return { token, eventToken }
-  }
-
   /** Its address is its event's token. */
   async createHiddenListGame(
     ownerId: string,
@@ -88,7 +63,7 @@ export class SealedEventService {
       timeZone,
       clockLimitMinutes,
       ...input
-    }: Omit<EventRuleInput, 'rounds'> & {
+    }: EventRuleInput & {
       groupToken: string
       timeZone?: string
       schedule?: SealedEventSchedule
@@ -133,25 +108,18 @@ export class SealedEventService {
     token: string,
     ownerId: string,
     input: {
-      details?: TournamentDetails
       rule?: EventRuleInput & { format: TableShape; rosterLimit: number }
       schedule?: SealedEventSchedule
       clockLimitMinutes?: number | null
     },
   ) {
     const result = await this.repository.updateSealedEvent(token, ownerId, { ...input, rule: input.rule && eventRule(input.rule) })
-    if (typeof result === 'object') {
-      this.notifySealedEvent('sealed-event-entry-accepted', ownerId, result.admitted, token)
-      return { ruleChanged: result.ruleChanged }
-    }
+    if (typeof result === 'object') return result
     if (result === 'missing') throw new Response('no such event', { status: 404 })
     if (result === 'forbidden') throw new Response('only the organizer can edit this event', { status: 403 })
     if (result === 'closed') throw new Response('the event’s rules cannot change after reveal', { status: 409 })
     if (result === 'sealed') throw new Response('the event’s format and size cannot change once a list is sealed', { status: 409 })
-    if (result === 'misfit')
-      throw new Response('a sealed list would no longer fit; ask its player to reseal, or keep the current rules', { status: 409 })
-    if (result === 'team-minimum') throw new Response('the open team event needs a supported number of places', { status: 409 })
-    throw new Response('the player limit cannot be lower than the accepted entrant count', { status: 409 })
+    throw new Response('a sealed list would no longer fit; ask its player to reseal, or keep the current rules', { status: 409 })
   }
 
   async deleteSealedEvent(token: string, ownerId: string) {
@@ -161,21 +129,13 @@ export class SealedEventService {
     throw new Response('only the organizer can delete this event', { status: 403 })
   }
 
-  async setSealedEventAdmins(token: string, ownerId: string, userIds: readonly string[]) {
-    const result = await this.repository.setSealedEventAdmins(token, ownerId, userIds, this.clock())
-    if (typeof result === 'object') return result
-    if (result === 'missing') throw new Response('no such event', { status: 404 })
-    if (result === 'forbidden') throw new Response('only a tournament’s owner can choose its admins', { status: 403 })
-    throw new Response('admins must be your friends', { status: 403 })
-  }
-
   async sealedEvents(userId: string | null) {
-    return (await this.repository.sealedEventsVisibleTo(userId)).toSorted(byTournamentDate(this.clock()))
+    return (await this.repository.sealedEventsVisibleTo(userId)).toSorted(byEventDate(this.clock()))
   }
 
   async eventAddress(token: string, viewerId: string | null, eventToken?: string) {
     const address = await this.repository.eventAddress(token, eventToken)
-    return address && 'groupToken' in address && (await this.keepsGroupLink(address.groupToken, token, viewerId)) ? null : address
+    return address && (await this.keepsGroupLink(address.groupToken, token, viewerId)) ? null : address
   }
 
   /**
@@ -212,110 +172,6 @@ export class SealedEventService {
         return { ...entry, armyFaction: faction ? { slug: faction.slug, displayName: faction.displayName, icon: faction.icon } : null }
       }),
     }
-  }
-
-  async joinSealedEvent(token: string, userId: string, eventToken?: string) {
-    const result = await this.repository.joinSealedEvent(token, userId, this.clock(), SEALED_EVENT_MEMBER_MAX, eventToken)
-    if (typeof result === 'object') {
-      this.notifySealedEvent('sealed-event-entry-requested', userId, result.organizerIds, token, eventToken)
-      return result.status
-    }
-    if (result === 'missing') throw new Response('no such event', { status: 404 })
-    if (result === 'closed')
-      throw new Response('this event is closed to new players: its rosters are out or past their deadline', { status: 409 })
-    if (result === 'full') throw new Response('this event is full', { status: 409 })
-    if (result === 'members-only') throw new Response('only the group’s members can play its hidden-list games', { status: 403 })
-    return result
-  }
-
-  /**
-   * Enters players without asking them, as a battle seats friends: a tournament's organizer's friends, or a group game's members.
-   */
-  async addSealedEventEntrants(token: string, ownerId: string, userIds: readonly string[], eventToken?: string) {
-    const result = await this.repository.addSealedEventEntrants(token, ownerId, userIds, SEALED_EVENT_MEMBER_MAX, this.clock(), eventToken)
-    if (typeof result === 'object') {
-      this.notifySealedEvent('sealed-event-entry-added', ownerId, result.added, token, eventToken)
-      return { added: result.added.length }
-    }
-    if (result === 'missing') throw new Response('no such event', { status: 404 })
-    if (result === 'forbidden') throw new Response('only the organizer can add players', { status: 403 })
-    if (result === 'closed') throw new Response('players cannot be added after reveal', { status: 409 })
-    if (result === 'not-friends') throw new Response('you can only add your friends', { status: 403 })
-    if (result === 'not-members') throw new Response('you can only add the group’s members', { status: 403 })
-    throw new Response('there are not enough places left', { status: 409 })
-  }
-
-  async moderateSealedEventEntry(
-    token: string,
-    ownerId: string,
-    userId: string,
-    status: Extract<SealedEventEntryStatus, 'accepted' | 'rejected'>,
-    eventToken?: string,
-  ) {
-    const result = await this.repository.moderateSealedEventEntry(token, ownerId, userId, status, SEALED_EVENT_MEMBER_MAX, eventToken)
-    if (result === 'admitted') this.notifySealedEvent('sealed-event-entry-accepted', ownerId, [userId], token, eventToken)
-    if (typeof result === 'object') {
-      const notices = []
-      if (result.rejected)
-        notices.push({
-          kind: 'sealed-event-entry-rejected' as const,
-          actorId: ownerId,
-          recipientIds: [userId],
-          sealedEventToken: token,
-          eventToken,
-        })
-      if (result.resealIds.length)
-        notices.push({
-          kind: 'sealed-event-roster-reseal' as const,
-          actorId: ownerId,
-          recipientIds: result.resealIds,
-          sealedEventToken: token,
-          eventToken,
-        })
-      if (notices.length) this.notifier.notify(notices)
-      return
-    }
-    if (result === 'admitted' || result === 'updated') return
-    if (result === 'forbidden') throw new Response('only the organizer can change entrants', { status: 403 })
-    if (result === 'closed') throw new Response('this event’s lists are already out', { status: 409 })
-    if (result === 'full') throw new Response('this event is full', { status: 409 })
-    throw new Response('no such event entrant', { status: 404 })
-  }
-
-  async admitSealedEventEntries(token: string, ownerId: string, userIds: readonly string[], eventToken?: string) {
-    const result = await this.repository.admitSealedEventEntries(token, ownerId, userIds, eventToken)
-    if (typeof result === 'object') {
-      this.notifySealedEvent('sealed-event-entry-accepted', ownerId, result.admitted, token, eventToken)
-      return result
-    }
-    if (result === 'forbidden') throw new Response('only the organizer can change entrants', { status: 403 })
-    if (result === 'closed') throw new Response('this event’s lists are already out', { status: 409 })
-    throw new Response('no such event', { status: 404 })
-  }
-
-  async assignSealedEventRosterRequirement(token: string, ownerId: string, userId: string, requiredLimit: number, eventToken?: string) {
-    const result = await this.repository.assignSealedEventRosterRequirement(token, ownerId, userId, requiredLimit, eventToken)
-    if (typeof result === 'object') {
-      this.notifySealedEvent('sealed-event-roster-reseal', ownerId, result.resealIds, token, eventToken)
-      return { requiredLimit }
-    }
-    if (result === 'forbidden') throw new Response('only the organizer can assign roster sizes', { status: 403 })
-    if (result === 'closed') throw new Response('roster sizes cannot change after reveal', { status: 409 })
-    if (result === 'wrong-format') throw new Response('1v1 roster sizes are assigned automatically', { status: 409 })
-    if (result === 'wrong-limit') throw new Response('choose a roster size configured for this event', { status: 400 })
-    throw new Response('no such accepted event entrant', { status: 404 })
-  }
-
-  async assignSealedEventTeam(token: string, ownerId: string, userIds: readonly string[], eventToken?: string) {
-    const result = await this.repository.assignSealedEventTeam(token, ownerId, userIds, offlineIdentifier('teamId', randomUUID), eventToken)
-    if (typeof result === 'object') {
-      this.notifySealedEvent('sealed-event-roster-reseal', ownerId, result.resealIds, token, eventToken)
-      return { teamSize: userIds.length }
-    }
-    if (result === 'forbidden') throw new Response('only the organizer can assign teams', { status: 403 })
-    if (result === 'closed') throw new Response('teams cannot change after reveal', { status: 409 })
-    if (result === 'wrong-format') throw new Response('pairs are assigned only for 2v1 and 2v2 events', { status: 409 })
-    throw new Response('choose accepted event entrants', { status: 404 })
   }
 
   async chooseSealedEventSide(token: string, userId: string, side: SealedEventSide | null, eventToken?: string) {
@@ -361,7 +217,7 @@ export class SealedEventService {
       eventToken,
     })
     if (result.outcome === 'sealed') return result
-    if (result.outcome === 'unassigned') throw new Response('wait for the organizer to give you a size or team', { status: 409 })
+    if (result.outcome === 'unassigned') throw new Response('choose your side before you seal a roster', { status: 409 })
     if (result.outcome === 'disposition-dropped')
       throw new Response(
         'your team sealed a Force Disposition this list and your teammate’s no longer offer; choose a list that keeps it',
@@ -431,7 +287,7 @@ export class SealedEventService {
       this.notifySealedEvent('sealed-event-revealed', ownerId, result.entrantIds, token, eventToken)
       return
     }
-    if (result.outcome === 'forbidden') throw new Response('only the organizer can reveal a tournament’s rosters', { status: 403 })
+    if (result.outcome === 'forbidden') throw new Response('only the organizer can reveal the rosters', { status: 403 })
     if (result.outcome === 'invalid-warlords')
       throw new Response('each sealed roster must select exactly one eligible Warlord before reveal', { status: 409 })
     throw new Response('wait for every accepted list and every pair’s Force Disposition and Warlord before reveal', { status: 409 })
@@ -458,14 +314,6 @@ export class SealedEventService {
     if (result === 'forbidden') throw new Response('only the organizer can unseal a roster', { status: 403 })
     if (result === 'not-revealed') throw new Response('an entrant can swap their own roster until reveal', { status: 409 })
     throw new Response('no such revealed event roster', { status: 404 })
-  }
-
-  async dropSealedEventEntrant(token: string, eventToken: string, ownerId: string, userId: string) {
-    const result = await this.repository.dropSealedEventEntrant({ token, eventToken, ownerId, userId, now: this.clock() })
-    if (result === 'dropped') return
-    if (result === 'forbidden') throw new Response('only the organizer can drop another player', { status: 403 })
-    if (result === 'closed') throw new Response('players drop out of Swiss rounds once the rosters are out', { status: 409 })
-    throw new Response('no such player in this event', { status: 404 })
   }
 
   /**
@@ -543,99 +391,6 @@ export class SealedEventService {
     )
   }
 
-  async checkIn(token: string, eventToken: string, ownerId: string, userId: string, checkedIn: boolean) {
-    const result = await this.repository.checkInSealedEventEntrant({ token, eventToken, ownerId, userId, checkedIn, now: this.clock() })
-    this.checkInOutcome(result)
-  }
-
-  async dropNoShows(token: string, eventToken: string, ownerId: string, expectedUserIds?: string[]) {
-    const result = await this.repository.dropSealedEventNoShows({ token, eventToken, ownerId, expectedUserIds, now: this.clock() })
-    if (result === 'stale') throw new Response('The no-show list changed. Read get_my_event again.', { status: 409 })
-    this.checkInOutcome(result)
-  }
-
-  private checkInOutcome(result: 'ok' | 'closed' | 'missing' | 'forbidden') {
-    if (result === 'ok') return
-    if (result === 'missing') throw new Response('no such entrant', { status: 404 })
-    if (result === 'forbidden') throw new Response('only the organizer can do that for another player', { status: 403 })
-    throw new Response('check-in closes when the first round is paired', { status: 409 })
-  }
-
-  async setTiebreak(token: string, eventToken: string, ownerId: string, scheduleFirst: boolean) {
-    const result = await this.repository.setSealedEventTiebreak({ token, eventToken, ownerId, scheduleFirst })
-    if (result === 'set') return
-    if (result === 'missing') throw new Response('no such event', { status: 404 })
-    if (result === 'forbidden') throw new Response('only the organizer can change the tiebreak', { status: 403 })
-    throw new Response('the tiebreak is fixed once round 1 is paired', { status: 409 })
-  }
-
-  async setRoundTimer(token: string, eventToken: string, ownerId: string, minutes: number | null, fromEnd: number | null) {
-    const endsAt = minutes === null ? null : Math.max(this.clock(), fromEnd ?? 0) + minutes * 60_000
-    const result = await this.repository.setSealedEventRoundTimer({ token, eventToken, ownerId, endsAt })
-    if (result === 'set') return
-    if (result === 'missing') throw new Response('no such event', { status: 404 })
-    if (result === 'forbidden') throw new Response('only the organizer can run the round clock', { status: 403 })
-    throw new Response('pair a round before starting its clock', { status: 409 })
-  }
-
-  async swapSeats(
-    token: string,
-    eventToken: string,
-    ownerId: string,
-    players: [string, string],
-    expected?: { round: number; tables: [number, number] },
-  ) {
-    const result = await this.repository.swapSealedEventSeats({ token, eventToken, ownerId, players, expected })
-    if (result === 'swapped') return
-    if (result === 'missing') throw new Response('no such event', { status: 404 })
-    if (result === 'forbidden') throw new Response('only the organizer can change the pairings', { status: 403 })
-    if (result === 'started') throw new Response('one of those tables has already started its battle', { status: 409 })
-    throw new Response('those players aren’t at different tables this round', { status: 409 })
-  }
-
-  /** With null, takes the reader off their team. */
-  async setSquad(token: string, eventToken: string, ownerId: string, squad: { name: string } | { squadId: string } | null) {
-    const result = await this.repository.setSealedEventSquad({
-      token,
-      eventToken,
-      ownerId,
-      squad: squad === null ? null : 'name' in squad ? { create: { id: randomUUID(), name: squad.name } } : { join: squad.squadId },
-      now: this.clock(),
-    })
-    if (result === 'set') return
-    if (result === 'full') throw new Response('that team is full', { status: 409 })
-    if (result === 'taken') throw new Response('another team already has that name', { status: 409 })
-    if (result === 'closed') throw new Response('teams are fixed once the rosters are out', { status: 409 })
-    if (result === 'missing') throw new Response('no such team', { status: 404 })
-    throw new Response('only a tournament’s players join its teams', { status: 403 })
-  }
-
-  /** The choice shows once the other team has chosen too. */
-  async pickSquad(input: Parameters<RepositoryPort['pickSquad']>[0]) {
-    const result = await this.repository.pickSquad(input)
-    if (typeof result === 'object') {
-      this.notifier.notify([
-        {
-          kind: 'sealed-event-team-picks',
-          actorId: input.ownerId,
-          recipientIds: result.recipientIds,
-          sealedEventToken: input.token,
-          eventToken: input.eventToken,
-          round: input.round,
-          seated: result.outcome === 'seated',
-        },
-      ])
-      return { revealed: true }
-    }
-    if (result === 'chosen') return { revealed: false }
-    if (result === 'missing') throw new Response('no such meeting this round', { status: 404 })
-    if (result === 'forbidden')
-      throw new Response('only the two teams, or the organizer for one of them, choose its pairings', { status: 403 })
-    if (result === 'paired') throw new Response('every game of this meeting is already paired', { status: 409 })
-    if (result === 'not-available') throw new Response('choose from the players this step allows', { status: 400 })
-    throw new Response('the pairing moved on while you chose; check it and choose again', { status: 409 })
-  }
-
   async tableBattlefields(...args: Parameters<SealedEventService['seatedTable']>) {
     return (await this.seatedTable(...args)).battlefields
   }
@@ -644,12 +399,10 @@ export class SealedEventService {
     token: string,
     eventToken: string | undefined,
     viewerId: string | null,
-    round: number,
-    table: number,
     missionPackId: string | null,
     rules: LoadedRules,
   ) {
-    const seat = await this.repository.sealedEventTable(token, eventToken, viewerId, round, table)
+    const seat = await this.repository.sealedEventTable(token, eventToken, viewerId)
     if (!seat) throw new Response('no such event', { status: 404 })
     const sides = (seat.revealed && eventTableSides(seat.format, seat.players)) || []
     const armies = sides.map((side) => side.map((player) => parseRosterSnapshot(player.snapshot)))
@@ -677,7 +430,7 @@ export class SealedEventService {
     const {
       playerIds,
       battlefields: { options },
-    } = await this.seatedTable(token, eventToken, ownerId, round, table, missionPackId, rules)
+    } = await this.seatedTable(token, eventToken, ownerId, missionPackId, rules)
     const chosen = battlefield === 'roll' ? options[Math.floor(Math.random() * options.length)] : battlefield
     if (battlefield === 'roll' && !chosen) throw new Response('these armies have no battlefields to roll', { status: 409 })
     if (
@@ -695,7 +448,6 @@ export class SealedEventService {
       round,
       table,
       battlefield: chosen ?? null,
-      expectedPlayers: round > 0 ? playerIds : undefined,
     })
     if (result === 'set') {
       this.notifySealedEvent(
@@ -789,7 +541,7 @@ export class SealedEventService {
   }
 }
 
-type SealedEventNoticeKind = Exclude<Extract<Notice, { sealedEventToken: string }>, { round: number }>['kind']
+type SealedEventNoticeKind = Extract<Notice, { sealedEventToken: string }>['kind']
 
 /** Missing allowances stay missing, which an update reads as "leave them as they are". */
 function eventRule(rule: EventRuleInput) {
@@ -798,8 +550,6 @@ function eventRule(rule: EventRuleInput) {
   if (format !== '1v1' && !SEALED_EVENT_TEAM_ROSTER_LIMITS.some((limit) => limit === rosterLimit)) {
     throw new Response(`choose a supported ${format} roster size`, { status: 400 })
   }
-  if (rule.rounds != null && format !== '1v1') throw new Response('Swiss rounds pair duels only', { status: 400 })
-  if (rule.teams && rule.rounds == null) throw new Response('teams meet in Swiss rounds', { status: 400 })
   const pointsBudgetProblem =
     rule.pointsBudget == null
       ? null
@@ -813,17 +563,11 @@ function eventRule(rule: EventRuleInput) {
     format,
     rosterLimit,
     allowances: rule.allowances && offeredSealedEventAllowances(format, rosterLimit, rule.allowances),
-    rounds: rule.rounds,
-    teams: rule.teams,
     pointsBudget: rule.pointsBudget,
     soloPoints: rule.soloPoints,
     allyPoints: rule.allyPoints,
     sharedPoints: rule.sharedPoints,
   }
-}
-
-function tooFewPlaces(format: TableShape) {
-  return format === '2v2' ? 'a 2v2 event needs an even number of at least four places' : 'a 2v1 event needs at least three places'
 }
 
 function rosterSharingResult(result: Awaited<ReturnType<RepositoryPort['updateSealedEventRosterSharing']>>) {

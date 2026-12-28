@@ -9,20 +9,14 @@ import { withSealedEvents } from './sealedEvents'
 
 /** A private group's game, as anyone reaches it from one of its public battles: by the game's token alone. */
 const record = {
-  kind: 'group',
-  token: 'invite',
-  tournament: null,
+  token: 'game',
   group: { token: 'invite', name: 'Group' },
-  event: { token: 'game', format: '1v1', rosterLimit: 2000, revealedAt: 1, revealedBy: null, teamSize: null, teamScoring: null },
+  event: { token: 'game', format: '1v1', rosterLimit: 2000, revealedAt: 1, revealedBy: null },
   privateTo: ['member'],
   organizerIds: [],
   entries: [],
   teams: [],
   teamWarlords: [],
-  pairings: [],
-  squads: [],
-  squadMatches: [],
-  squadPicks: [],
   battlefields: [],
 }
 
@@ -44,7 +38,7 @@ it('opens a private group’s revealed lists to its members alone', async () => 
 it('offers a private group’s table battlefields to its members alone', async () => {
   const service = new SealedEventService(repository as unknown as RepositoryPort, () => 1, { notify: () => {} })
   const rules = { terrainLayouts: [], missions: new Map() } as unknown as LoadedRules
-  const reads = (viewerId: string | null) => service.tableBattlefields('game', undefined, viewerId, 0, 0, null, rules)
+  const reads = (viewerId: string | null) => service.tableBattlefields('game', undefined, viewerId, null, rules)
   expect(await reads('member')).toEqual({ matchupIds: [], options: [] })
   for (const viewerId of ['stranger', null]) await expect(reads(viewerId)).rejects.toMatchObject({ status: 404 })
   // Setting one tells a stranger nothing about what would fit the table, where a member learns that nothing does.

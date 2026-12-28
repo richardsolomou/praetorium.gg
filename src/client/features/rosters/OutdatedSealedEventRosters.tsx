@@ -28,7 +28,7 @@ export function OutdatedSealedEventRosters({ rosterId, saved }: { rosterId: stri
               {!saved ? (
                 <p className="text-parchment">Save changes before replacing it.</p>
               ) : (
-                <Link {...eventLink(entry, { choose: true })} className="text-info underline hover:text-bone">
+                <Link {...eventLink(entry)} className="text-info underline hover:text-bone">
                   Replace sealed roster
                 </Link>
               )}

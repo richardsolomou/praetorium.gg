@@ -12,11 +12,7 @@ export function NotificationsPage() {
   if (!me) return <SignInRequired title="Notifications" explanation="Sign in to see friend requests, new battles and event news." />
   return (
     <main className="w-full">
-      <PageHeader
-        title="Notifications"
-        description="Friend requests, new battles, and news from your groups and tournaments."
-        actions={<MarkAllRead />}
-      />
+      <PageHeader title="Notifications" description="Friend requests, new battles, and news from your groups." actions={<MarkAllRead />} />
       <PageContent>
         <NoticeList
           // First under the page's header, so on a phone it sits on the header's bottom rule rather than drawing a second one under it.
@@ -25,7 +21,7 @@ export function NotificationsPage() {
             <PageState
               headingLevel={2}
               title="Nothing new"
-              explanation="Friend requests, new battles, and news from your groups and tournaments show up here."
+              explanation="Friend requests, new battles, and news from your groups show up here."
               icon={Bell}
             />
           }

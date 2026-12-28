@@ -55,6 +55,11 @@ export function latestHiddenListGameSealedBy<
   return latest
 }
 
+export const GROUP_VISIBILITIES = ['public', 'private'] as const
+export type GroupVisibility = (typeof GROUP_VISIBILITIES)[number]
+export const GROUP_ADMISSIONS = ['automatic', 'approval'] as const
+export type GroupAdmission = (typeof GROUP_ADMISSIONS)[number]
+
 export const GROUP_MEMBER_STATUSES = ['pending', 'accepted'] as const
 export type GroupMemberStatus = (typeof GROUP_MEMBER_STATUSES)[number]
 

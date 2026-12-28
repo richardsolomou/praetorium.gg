@@ -57,7 +57,6 @@ it('leaves ended group games out of the matchups offered offline', async () => {
     pastAt,
     revealedAt: 1,
     format: '1v1',
-    tournament: null,
     group: { name: 'Group' },
     entries: ['alice', 'bob'].map((userId) => ({ userId, status: 'accepted', submitted: true })),
   })

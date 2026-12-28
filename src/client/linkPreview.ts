@@ -404,19 +404,6 @@ const SITE_PAGES = {
     title: 'Groups',
     description: 'A permanent leaderboard for your group or friend group, rating the battles members play each other.',
   },
-  '/tournaments': {
-    section: 'Tournaments',
-    name: 'Tournaments',
-    title: 'Tournaments',
-    description: 'Collect sealed rosters for a tournament, then reveal every accepted list together.',
-  },
-  '/tournaments/sample': {
-    section: 'Tournaments',
-    name: 'Sample tournament',
-    title: 'Sample tournament',
-    description:
-      'See how a Swiss tournament runs on Praetorium, from sealed lists and the reveal to paired rounds and standings, with made-up players.',
-  },
   '/simulator': {
     section: 'Tools',
     name: 'Combat simulator',
@@ -497,11 +484,11 @@ const SITE_PAGES = {
     title: 'Delete account',
     description: 'Permanently delete a Praetorium account and its associated data.',
   },
-  '/sign-in': accountPage('Sign in', 'Sign in to save army lists, track battles and play in groups and tournaments.'),
+  '/sign-in': accountPage('Sign in', 'Sign in to save army lists, track battles and play in groups.'),
   '/reset-password': accountPage('Reset password', 'Choose a new password for your Praetorium account.'),
   '/profile': accountPage('Profile', 'Your name, colour, sign-in methods and defaults on Praetorium.'),
   '/friends': accountPage('Friends & groups', 'The players you play with on Praetorium, and your score with each group of them.'),
-  '/notifications': accountPage('Notifications', 'Battle invitations, friend requests, group and tournament news, and points changes.'),
+  '/notifications': accountPage('Notifications', 'Battle invitations, friend requests, group news, and points changes.'),
   '/collection': accountPage('Collection', 'The Warhammer 40,000 miniatures you own, and how far along each one is.'),
   '/more': accountPage('More', 'Every other part of Praetorium, from the leaderboard and reference to your account.'),
   '/mcp-consent': accountPage('Connect an AI assistant', 'Let an AI assistant read and change your Praetorium lists and battles.'),
@@ -543,16 +530,6 @@ export function groupPreview(group: { name: string; description: string; members
   const members = group.members.filter((member) => member.status === 'accepted').length
   const description = typedDescription(group.description, 'A Warhammer 40,000 group on Praetorium.')
   return referencePage(`Group · ${countLabel(members, 'member')}`, group.name, clip(group.name), description, null)
-}
-
-export function tournamentPreview(
-  tournament: { name: string; description: string; playerLimit: number | null },
-  entries: readonly { status: string }[],
-): LinkPreview {
-  const players = entries.filter((entry) => entry.status === 'accepted').length
-  const filled = tournament.playerLimit ? `${players} of ${countLabel(tournament.playerLimit, 'player')}` : countLabel(players, 'player')
-  const description = typedDescription(tournament.description, 'A Warhammer 40,000 tournament on Praetorium.')
-  return referencePage(`Tournament · ${filled}`, tournament.name, clip(tournament.name), description, null)
 }
 
 /** Says only what the join page shows whoever opens it before they join. */

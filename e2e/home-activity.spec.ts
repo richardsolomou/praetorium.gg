@@ -41,8 +41,8 @@ async function featurePreviewBattle(page: Page, token: string) {
 
 test('shows the faction icon for an unqualified frozen army', async ({ page }) => {
   await signUp(page, uniqueName('Historical faction'))
-  await dateAhead('preview-tournament-battle-doubles', 30)
-  const battle = page.locator('[data-battle-shelf="Public games"] a[href="/battles/preview-tournament-battle-doubles"]')
+  await dateAhead('preview-casual-incursion', 30)
+  const battle = page.locator('[data-battle-shelf="Public games"] a[href="/battles/preview-casual-incursion"]')
   const mark = battle.locator('[data-faction-mark="space-marines"]').first()
   await expect(async () => {
     await page.goto('/battles?view=public')
@@ -143,7 +143,7 @@ test('explains how it works before public activity and opens an account-free mat
     'Play your way',
     'Ability reminders',
     'Replay and record',
-    'Groups and tournaments',
+    'Friends and groups',
     'King of the Colosseum',
   ]) {
     await expect(features.getByRole('heading', { name, exact: true })).toBeVisible()
@@ -203,11 +203,11 @@ test.describe('the featured battle', () => {
   })
 
   test('a finished featured battle omits the repeated result', async ({ page }) => {
-    await featurePreviewBattle(page, 'preview-tournament-battle-duel')
+    await featurePreviewBattle(page, 'preview-casual-finished')
     const featured = page.locator('[data-home-featured]')
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 900 })
-      await expect(featured).toHaveAttribute('href', '/battles/preview-tournament-battle-duel')
+      await expect(featured).toHaveAttribute('href', '/battles/preview-casual-finished')
       await expect(featured.getByText('35', { exact: true })).toBeVisible()
       await expect(featured).not.toContainText('wins')
       await featured.scrollIntoViewIfNeeded()

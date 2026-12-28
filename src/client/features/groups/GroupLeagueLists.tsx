@@ -9,7 +9,7 @@ import { Problem } from '../../components/Problem'
 import { drawGroupLeague, startSealedGroupLeague, type groupLeague } from '../../functions'
 import { sealedEventQuery } from '../../queries'
 import { useEntrantGroups } from '../sealedEvents/SealedEventEntrants'
-import { SealedListLine, useRevealedFaction } from '../sealedEvents/SealedEventArmies'
+import { SealedListLine, useRevealedFaction } from '../sealedEvents/SealedEventRevealedLists'
 import { UnsealRoster } from '../sealedEvents/SealedEventUnseal'
 import { useSealList } from '../sealedEvents/SealList'
 import { SealedEventRuleFields } from '../sealedEvents/SealedEventRuleFields'
@@ -32,8 +32,6 @@ export function useStartLeague({ group, onStarted }: { group: Group; onStarted: 
     format: '1v1',
     rosterLimit: SEALED_EVENT_DEFAULT_ROSTER_LIMIT,
     allowances: [],
-    rounds: null,
-    teams: null,
     pointsBudget: null,
     soloPoints: null,
     allyPoints: null,
@@ -72,7 +70,6 @@ export function useStartLeague({ group, onStarted }: { group: Group; onStarted: 
         {sealed ? (
           <SealedEventRuleFields
             value={rule}
-            pairing={false}
             duel
             shapeLock={null}
             disabled={start.isPending}
@@ -192,9 +189,7 @@ export function useLeagueLists({
       const entry = revealed.get(userId)
       if (!entry?.army) return null
       const named = nameOf(userId)
-      return running && group.organizer ? (
-        <UnsealRoster token={game.token} eventToken={game.token} userId={userId} label={named} labelled />
-      ) : null
+      return running && group.organizer ? <UnsealRoster token={game.token} eventToken={game.token} userId={userId} label={named} /> : null
     },
   }
 }

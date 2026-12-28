@@ -31,12 +31,6 @@ import { formatList } from './text'
 import { DAY_MS } from './listFilter'
 import { nicknamedUnit } from './unitNotes'
 
-export const SEALED_EVENT_VISIBILITIES = ['public', 'private'] as const
-export type SealedEventVisibility = (typeof SEALED_EVENT_VISIBILITIES)[number]
-
-export const SEALED_EVENT_ADMISSIONS = ['automatic', 'approval'] as const
-export type SealedEventAdmission = (typeof SEALED_EVENT_ADMISSIONS)[number]
-
 export const SEALED_EVENT_ENTRY_STATUSES = ['pending', 'accepted', 'rejected'] as const
 export type SealedEventEntryStatus = (typeof SEALED_EVENT_ENTRY_STATUSES)[number]
 
@@ -154,15 +148,7 @@ export function sealedEventSharesPoints(
   return event.format === '2v2' || (entry.requiredLimit !== null && entry.requiredLimit !== event.rosterLimit)
 }
 
-export const SEALED_EVENT_NAME_MAX_LENGTH = 100
-export const SEALED_EVENT_DESCRIPTION_MAX_LENGTH = 2_000
-export const SEALED_EVENT_MEMBER_MAX = 128
-export const SEALED_EVENT_MEMBER_MIN = 2
-
 export type SealedEventEntryView = SealedEventRevealEntry & {
-  /** Withdrew or was dropped from Swiss rounds after the reveal. */
-  dropped: boolean
-  checkedIn: boolean
   name: string
   image: string | null
   colour: string | null
@@ -171,34 +157,7 @@ export type SealedEventEntryView = SealedEventRevealEntry & {
   sealedLimit: number | null
 }
 
-const SEALED_EVENT_SHAPE_PLACES: Record<TableShape, number> = { '1v1': 2, '2v1': 3, '2v2': 4 }
-
-/** Never below its accepted entrants, and even for doubles, whose teams are pairs. */
-export function sealedEventMinimumPlaces(format: TableShape | null, accepted = 0) {
-  const shape = sealedEventTableShape(format)
-  const needed = Math.max(SEALED_EVENT_SHAPE_PLACES[shape], accepted)
-  return shape === '2v2' ? Math.ceil(needed / 2) * 2 : needed
-}
-
-/** No limit seats any shape. */
-export function sealedEventPlacesSeat(format: TableShape | null, playerLimit: number | null, accepted = 0) {
-  if (playerLimit === null) return true
-  return playerLimit >= sealedEventMinimumPlaces(format, accepted) && (sealedEventTableShape(format) !== '2v2' || playerLimit % 2 === 0)
-}
-
-/** As the join command decides it. */
-export function sealedEventRegistrationFull(
-  sealedEvent: { admission: SealedEventAdmission; playerLimit: number | null },
-  acceptedCount: number,
-  occupiedCount: number,
-  memberLimit: number = SEALED_EVENT_MEMBER_MAX,
-) {
-  return sealedEvent.admission === 'approval' && sealedEvent.playerLimit !== null
-    ? acceptedCount >= sealedEvent.playerLimit || occupiedCount >= memberLimit
-    : occupiedCount >= (sealedEvent.playerLimit ?? memberLimit)
-}
-
-/** `requiredLimit` is the organizer's 2v1 assignment. */
+/** `requiredLimit` is the size of the 2v1 seat they took. */
 export type SealedEventRevealEntry = {
   userId: string
   status: SealedEventEntryStatus
@@ -209,7 +168,6 @@ export type SealedEventRevealEntry = {
   dispositionOwed: boolean
   /** Both lists are sealed but the pair has not settled whose Warlord leads it. */
   warlordOwed: boolean
-  squadId?: string | null
 }
 
 /**
@@ -218,26 +176,21 @@ export type SealedEventRevealEntry = {
  */
 export type SealedEventRevealCheck =
   | { step: 'places'; done: boolean; accepted: number }
-  | { step: 'requests'; done: boolean; waiting: string[] }
-  /** `short` marks a size or pairing check that only more players can satisfy, whatever the organizer assigns. */
+  /** `short` marks a size or pairing check that only more players can satisfy. */
   | { step: 'sizes'; done: boolean; waiting: string[]; solo: number; allied: number; short: boolean }
   | { step: 'teams'; done: boolean; waiting: string[]; short: boolean }
-  /** Players join a full team themselves. */
-  | { step: 'squads'; done: boolean; waiting: string[]; short: boolean; size: number }
   | { step: 'lists'; done: boolean; waiting: string[] }
   | { step: 'dispositions'; done: boolean; waiting: string[] }
   | { step: 'warlords'; done: boolean; waiting: string[] }
 
 export function sealedEventRevealChecklist(
-  event: { format: TableShape | null; rosterLimit: number | null; sealBy?: number | null; teams?: { size: number } | null },
+  event: { format: TableShape | null; rosterLimit: number | null; sealBy?: number | null },
   entries: readonly SealedEventRevealEntry[],
   now: number,
 ): SealedEventRevealCheck[] {
   const accepted = sealedEventEligibleEntries(event, entries, now)
   const checks: SealedEventRevealCheck[] = [{ step: 'places', done: accepted.length > 0, accepted: accepted.length }]
   if (event.format === '2v2') {
-    const pending = entries.filter((entry) => entry.status === 'pending').map((entry) => entry.userId)
-    checks.push({ step: 'requests', done: pending.length === 0, waiting: pending })
     const teamSizes = countBy(
       accepted.flatMap((entry) => (entry.teamId ? [entry.teamId] : [])),
       (teamId) => teamId,
@@ -264,17 +217,6 @@ export function sealedEventRevealChecklist(
     const unpaired = allies.filter((entry) => !entry.teamId || allies.filter((ally) => ally.teamId === entry.teamId).length !== 2)
     checks.push({ step: 'teams', done: unpaired.length === 0, waiting: unpaired.map((entry) => entry.userId), short })
   }
-  if (event.teams) {
-    const { size } = event.teams
-    const squadSizes = countBy(
-      accepted.flatMap((entry) => (entry.squadId ? [entry.squadId] : [])),
-      (squadId) => squadId,
-    )
-    const loose = accepted.filter((entry) => !entry.squadId || squadSizes.get(entry.squadId) !== size).map((entry) => entry.userId)
-    // Two full teams are the fewest that can meet.
-    const short = accepted.length < size * 2
-    checks.push({ step: 'squads', done: !short && loose.length === 0, waiting: loose, short, size })
-  }
   const unsealed = accepted.filter((entry) => !entry.submitted).map((entry) => entry.userId)
   checks.push({ step: 'lists', done: unsealed.length === 0, waiting: unsealed })
   if (isTeamFormat(event.format)) {
@@ -290,56 +232,28 @@ export function sealedEventRevealChecklist(
  * Before the reveal it is the first check still holding the event up, so the page names the step the reveal command would
  * refuse on.
  */
-export type SealedEventStage =
-  | 'empty'
-  | 'approving'
-  | 'recruiting'
-  | 'sizing'
-  | 'pairing'
-  | 'forming'
-  | 'sealing'
-  | 'choosing'
-  | 'ready'
-  | 'playing'
-  | 'results'
+export type SealedEventStage = 'empty' | 'recruiting' | 'sizing' | 'pairing' | 'sealing' | 'choosing' | 'ready' | 'playing' | 'results'
 
 const STAGE_FOR_CHECK = {
   places: 'empty',
-  requests: 'approving',
   sizes: 'sizing',
   teams: 'pairing',
-  squads: 'forming',
   lists: 'sealing',
   dispositions: 'choosing',
   warlords: 'choosing',
 } as const satisfies Record<SealedEventRevealCheck['step'], SealedEventStage>
 
 export function sealedEventStage(
-  event: {
-    format: TableShape | null
-    rosterLimit: number | null
-    revealedAt: number | null
-    sealBy?: number | null
-    teams?: { size: number } | null
-  },
+  event: { format: TableShape | null; rosterLimit: number | null; revealedAt: number | null; sealBy?: number | null },
   entries: readonly SealedEventRevealEntry[],
   played: boolean,
   now: number,
 ): SealedEventStage {
   if (event.revealedAt) return played ? 'results' : 'playing'
-  // The reveal would turn waiting requests down, so answering them comes first even when nothing else holds it up.
-  if (entries.some((entry) => entry.status === 'pending')) return 'approving'
   const held = sealedEventRevealChecklist(event, entries, now).find((check) => !check.done)
   if (!held) return 'ready'
-  if ((held.step === 'sizes' || held.step === 'teams' || held.step === 'squads') && held.short) return 'recruiting'
+  if ((held.step === 'sizes' || held.step === 'teams') && held.short) return 'recruiting'
   return STAGE_FOR_CHECK[held.step]
-}
-
-/** Not counting its owner. */
-export const SEALED_EVENT_ADMIN_MAX = 16
-
-export function isSealedEventOrganizer(sealedEvent: { ownerId: string }, adminIds: readonly string[], userId: string | null) {
-  return userId !== null && (userId === sealedEvent.ownerId || adminIds.includes(userId))
 }
 
 export function sealedEventSealingClosed(event: { sealBy?: number | null }, now: number) {
@@ -373,12 +287,9 @@ export function mayRemindSealedEvent(remindedAt: number | null, now: number) {
   return remindedAt === null || now - remindedAt >= SEALED_EVENT_REMINDER_COOLDOWN_MS
 }
 
-/**
- * A tournament's reveal also closes entry, so its organizer alone may; in a hidden-list game anyone playing may too, so a
- * group need not wait for one person.
- */
-export function mayRevealSealedEvent(isOwner: boolean, entry: { status: SealedEventEntryStatus } | null, tournament: boolean) {
-  return isOwner || (!tournament && entry?.status === 'accepted')
+/** Anyone playing may as well as an organizer, so a group need not wait for one person. */
+export function mayRevealSealedEvent(organizer: boolean, entry: { status: SealedEventEntryStatus } | null) {
+  return organizer || entry?.status === 'accepted'
 }
 
 export function visibleSealedEventEntries<T extends SealedEventEntryView>(
@@ -682,7 +593,6 @@ export function sealedEventFormat(
  */
 export function sealedEventTitle(
   event: {
-    tournament: { name: string } | null
     group: { name: string } | null
     format: TableShape | null
     rosterLimit: number | null
@@ -690,49 +600,18 @@ export function sealedEventTitle(
   } & Partial<SealedEventArmyPoints>,
   { withGroup = true } = {},
 ) {
-  if (event.tournament) return event.tournament.name
   const game = sealedEventFormat(event) ?? 'Hidden-list game'
   return withGroup && event.group ? `${event.group.name}: ${game}` : game
 }
 
 type DatedEvent = { playsAt: number | null; createdAt: number }
 
-/**
- * Those still ahead soonest first, then undated ones newest first, then past ones latest first; a tournament stays ahead
- * for a day after it starts, since it has no timezone.
- */
-export function byTournamentDate(now: number) {
+/** Those still ahead soonest first, then undated ones newest first, then past ones latest first; one stays ahead for a day after it starts. */
+export function byEventDate(now: number) {
   const stage = ({ playsAt }: DatedEvent) => (playsAt === null ? 1 : now < playsAt + DAY_MS ? 0 : 2)
   return (one: DatedEvent, other: DatedEvent) => {
     const order = stage(one) - stage(other)
     if (order || one.playsAt === null || other.playsAt === null) return order || other.createdAt - one.createdAt
     return stage(one) === 0 ? one.playsAt - other.playsAt : other.playsAt - one.playsAt
   }
-}
-
-/** 0 before the first. */
-export const latestRound = (pairings: readonly { round: number }[]) => Math.max(0, ...pairings.map((pairing) => pairing.round))
-
-type SwissRounds = { pairings: readonly { round: number }[]; teams?: object | null; squadMatches?: readonly { round: number }[] }
-
-/** A team tournament pairs its teams first and their players' tables later, so its teams' rounds count. */
-export const swissRound = (sealedEvent: SwissRounds) =>
-  latestRound(sealedEvent.teams ? (sealedEvent.squadMatches ?? []) : sealedEvent.pairings)
-
-/** The latest round unless `round` names another. */
-export function ownTable<T extends { round: number; aId: string; bId: string | null; battleToken: string | null }>(
-  sealedEvent: Omit<SwissRounds, 'pairings'> & { pairings: readonly T[] },
-  userId: string | null,
-  round = swissRound(sealedEvent),
-) {
-  return sealedEvent.pairings.find((pairing) => pairing.round === round && (pairing.aId === userId || pairing.bId === userId))
-}
-
-export function tournamentNoShowIds(
-  entries: readonly { userId: string; status: string; submitted: boolean; checkedIn: boolean; dropped: boolean }[],
-) {
-  return entries
-    .filter(({ status, submitted, checkedIn, dropped }) => status === 'accepted' && submitted && !checkedIn && !dropped)
-    .map(({ userId }) => userId)
-    .sort()
 }

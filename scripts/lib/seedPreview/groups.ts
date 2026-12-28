@@ -1,7 +1,9 @@
 import type { SealedEventSide } from '../../../src/contracts/schemas'
 import type { Command } from '../../../src/core/battle'
 import { GROUP_DOOR, hiddenListGameOpen } from '../../../src/core/group'
-import { finished, type PreviewSeeder, type Seat } from './seeder'
+import { PREVIEW_CROWD_GROUP } from '../previewPeople'
+import { SEEDED_CROWD } from './accounts'
+import { finished, generatedResult, type PreviewSeeder, type Seat } from './seeder'
 
 const DAY = 86_400_000
 const LOGIN_GROUP = 'preview-group'
@@ -308,4 +310,29 @@ export async function seedGroupLeagues(seeder: PreviewSeeder) {
   await seedLoginLeague(seeder)
   await seedOpenLeague(seeder)
   await seedCompleteLeague(seeder)
+}
+
+/** A busy group beside the hand-built ones the tests rely on. */
+export async function seedCrowdGroup(seeder: PreviewSeeder, accountId: (email: string) => string) {
+  if (!SEEDED_CROWD.length) return
+  const crowd = SEEDED_CROWD.map((player) => ({ id: accountId(player.email), rosterId: player.rosters[0]!.id }))
+  const { repository, now, createGroup, publishLeague, leagueFixtures, playFixture } = seeder
+  const token = 'preview-crowd-group'
+  if (await repository.groupByToken(token)) return
+  const owner = crowd[0]!.id
+  await createGroup(token, owner, { ...PREVIEW_CROWD_GROUP, ...GROUP_DOOR })
+  for (const { id } of crowd.slice(1)) await repository.joinGroup(token, id, now())
+  await publishLeague(
+    token,
+    owner,
+    4,
+    crowd.slice(0, 8).map((player) => player.id),
+  )
+  const rosterOf = new Map(crowd.map((player) => [player.id, player.rosterId]))
+  const fixtures = await leagueFixtures(token)
+  // The first half played, so the table has standings and fixtures still to play.
+  for (const [index, fixture] of fixtures.slice(0, Math.floor(fixtures.length / 2)).entries()) {
+    const { winnerId, loserId, scores } = generatedResult(fixture.aId, fixture.bId!)
+    await playFixture(token, `${token}-league-battle-${index + 1}`, fixture, rosterOf, finished(winnerId, loserId, scores))
+  }
 }

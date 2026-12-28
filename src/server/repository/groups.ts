@@ -1,5 +1,4 @@
-import { GROUP_MEMBER_STATUSES } from '../../core/group'
-import type { SealedEventAdmission, SealedEventVisibility } from '../../core/sealedEvent'
+import { GROUP_MEMBER_STATUSES, type GroupAdmission, type GroupVisibility } from '../../core/group'
 import { z } from 'zod'
 import { forwarding, profileOf, type RepositoryBase } from './area'
 
@@ -11,8 +10,8 @@ export function withGroups<B extends RepositoryBase>(Base: B) {
       ownerId: string
       name: string
       description: string
-      visibility: SealedEventVisibility
-      admission: SealedEventAdmission
+      visibility: GroupVisibility
+      admission: GroupAdmission
       /** Friends of the owner, in the group from the start. */
       memberIds?: readonly string[]
       now: number

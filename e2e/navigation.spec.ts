@@ -67,7 +67,6 @@ test('the mobile website uses application navigation below 860 pixels', async ({
       '/missions',
       '/rules',
       '/docs',
-      '/tournaments',
       '/leaderboard',
       'https://discord.gg/RFUMZNFwMu',
       'https://github.com/richardsolomou/praetorium.gg',
@@ -106,7 +105,7 @@ test('the mobile website uses application navigation below 860 pixels', async ({
   const reference = page.getByRole('navigation', { name: 'Reference' })
   await expect(reference.getByRole('link')).toHaveText(['Factions', 'Missions', 'Rules'])
   await expect(page.getByRole('navigation', { name: 'Army' }).getByRole('link')).toHaveText(['Rosters', 'Simulator', 'Collection'])
-  await expect(page.getByRole('navigation', { name: 'Play' }).getByRole('link')).toHaveText(['Battles', 'Tournaments', 'Leaderboard'])
+  await expect(page.getByRole('navigation', { name: 'Play' }).getByRole('link')).toHaveText(['Battles', 'Leaderboard'])
   await expect(page.getByRole('navigation', { name: 'Community' }).getByRole('link')).toHaveText(['Discord', 'GitHub'])
   await expect(webRail).toHaveJSProperty('scrollWidth', await webRail.evaluate((rail) => rail.clientWidth))
   await page.setViewportSize({ width: 910, height: 844 })
@@ -130,6 +129,11 @@ test('the mobile website uses application navigation below 860 pixels', async ({
   await screenshot(page, 'navigation-desktop-1000.png')
 })
 
+test('an old tournaments address opens Friends & groups', async ({ page }) => {
+  await page.goto('/tournaments')
+  await expect(page).toHaveURL('/friends')
+})
+
 test('the More tab returns to the last screen opened from it until tapped again', async ({ page }) => {
   await page.setViewportSize(PHONE)
   await page.goto('/more')
@@ -137,13 +141,13 @@ test('the More tab returns to the last screen opened from it until tapped again'
   const more = sections.getByRole('link', { name: 'More' })
   await page
     .getByRole('main')
-    .getByRole('link', { name: /^Tournaments/ })
+    .getByRole('link', { name: /^Leaderboard/ })
     .click()
-  await expect(page).toHaveURL('/tournaments')
+  await expect(page).toHaveURL('/leaderboard')
   await sections.getByRole('link', { name: 'Battles' }).click()
   await expect(page).toHaveURL('/battles')
   await more.click()
-  await expect(page).toHaveURL('/tournaments')
+  await expect(page).toHaveURL('/leaderboard')
   await expect(more).toHaveAttribute('aria-current', 'page')
   await more.click()
   await expect(page).toHaveURL('/more')
@@ -223,7 +227,6 @@ document.addEventListener('DOMContentLoaded', () => { document.documentElement.d
   const morePage = page.getByRole('main')
   await expect(morePage.getByRole('heading', { name: 'More' })).toBeVisible()
   await expect(morePage.getByRole('link', { name: /^Factions/ })).toBeVisible()
-  await expect(morePage.getByRole('link', { name: /^Tournaments/ })).toBeVisible()
   await expect(morePage.getByRole('link', { name: /^Leaderboard/ })).toBeVisible()
   await expect(morePage.getByRole('link', { name: /^Rules/ })).toBeVisible()
   await expect(morePage.getByRole('button', { name: 'Search Praetorium' })).toHaveCount(0)
@@ -248,8 +251,8 @@ document.addEventListener('DOMContentLoaded', () => { document.documentElement.d
   await expect(page).toHaveURL('/rules')
   await expect(more).toHaveAttribute('aria-current', 'page')
   await more.click()
-  await morePage.getByRole('link', { name: /^Tournaments/ }).click()
-  await expect(page).toHaveURL('/tournaments')
+  await morePage.getByRole('link', { name: /^Leaderboard/ }).click()
+  await expect(page).toHaveURL('/leaderboard')
 
   await page.setViewportSize({ width: 1024, height: 768 })
   await expect(sections).toHaveCSS('flex-direction', 'column')

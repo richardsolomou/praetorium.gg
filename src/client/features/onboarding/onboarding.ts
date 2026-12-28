@@ -24,8 +24,6 @@ type OnboardingPage =
   | 'battles'
   | 'battle'
   | 'simulator'
-  | 'tournaments'
-  | 'tournament'
   | 'group'
   | 'collection'
   | 'data-updates'
@@ -83,14 +81,6 @@ export const onboardingStepIds = [
   'friend-list',
   'friend-invite',
   'battle-start',
-  'sealed-event-start',
-  'sealed-event-format',
-  'sealed-event-options',
-  'sealed-event-create',
-  'sealed-event-entrants',
-  'sealed-event-rosters',
-  'sealed-event-reveal',
-  'sealed-event-status',
   'reference-search',
   'community-public',
   'group-start',
@@ -130,7 +120,6 @@ export const FIRST_ONBOARDING_STEP: Record<OnboardingTaskId, OnboardingStepId> =
   roster: 'roster-start',
   friend: 'friend-start',
   battle: 'battle-start',
-  tournament: 'sealed-event-start',
   reference: 'reference-search',
   community: 'community-public',
   simulator: 'simulator-attacker',
@@ -665,7 +654,7 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
     page: 'friends',
     href: '/friends',
     title: 'Who you can play',
-    description: 'Confirmed friends are the players you can seat in a battle or bring into a tournament.',
+    description: 'Confirmed friends are the players you can seat in a battle or add to a group.',
     placement: 'top',
     next: 'friend-invite',
     nextLabel: 'Next',
@@ -689,95 +678,6 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
     description: 'New battle opens the battle itself. Set up what you like, then start.',
     placement: 'bottom-end',
     next: 'battle-setup-size',
-  },
-  'sealed-event-start': {
-    task: 'tournament',
-    target: 'create-sealed-event',
-    page: 'tournaments',
-    href: '/tournaments',
-    title: 'Run a tournament',
-    description:
-      'Everyone seals a roster in secret, the rosters open together, then you play each other and the results build up. A public tournament below can be joined instead.',
-    placement: 'bottom-end',
-    next: 'sealed-event-format',
-  },
-  'sealed-event-format': {
-    task: 'tournament',
-    target: 'sealed-event-format',
-    page: 'tournaments',
-    href: '/tournaments',
-    title: 'Format and points',
-    description: 'The tournament sets its table shape and the points every roster is built to. They lock once the first roster is sealed.',
-    placement: 'right',
-    next: 'sealed-event-options',
-    nextLabel: 'Next',
-  },
-  'sealed-event-options': {
-    task: 'tournament',
-    target: 'sealed-event-options',
-    page: 'tournaments',
-    href: '/tournaments',
-    title: 'Everything else can wait',
-    description:
-      'A private link anyone can join is the usual start. Open More options for details, a player limit, a public listing, or approving each player.',
-    placement: 'right',
-    next: 'sealed-event-create',
-    nextLabel: 'Next',
-  },
-  'sealed-event-create': {
-    task: 'tournament',
-    target: 'sealed-event-create',
-    page: 'tournaments',
-    href: '/tournaments',
-    title: 'Create it',
-    description: 'It opens straight away, and you land on its page, where you run the tournament and play in it.',
-    placement: 'top',
-    next: 'sealed-event-entrants',
-  },
-  'sealed-event-entrants': {
-    task: 'tournament',
-    target: 'sealed-event-entrants',
-    page: 'tournament',
-    href: '/tournaments',
-    title: 'Your entrants',
-    description: 'Requests to join wait above this list. Accepted players appear here, grouped by side or team when the format has them.',
-    placement: 'top',
-    next: 'sealed-event-rosters',
-    nextLabel: 'Next',
-  },
-  'sealed-event-rosters': {
-    task: 'tournament',
-    target: 'sealed-event-rosters',
-    page: 'tournament',
-    href: '/tournaments',
-    title: 'Before the reveal',
-    description:
-      'Everyone sees whose roster is sealed, and rosters stay hidden, from you as well. Once every roster is in, you or anyone playing can reveal them.',
-    placement: 'bottom',
-    next: 'sealed-event-reveal',
-    nextLabel: 'Next',
-  },
-  'sealed-event-reveal': {
-    task: 'tournament',
-    target: 'sealed-event-reveal',
-    page: 'tournament',
-    href: '/tournaments',
-    title: 'Reveal together',
-    description: 'One press opens every sealed roster at once, and entrants can start their battles from then on.',
-    placement: 'bottom-end',
-    next: 'sealed-event-status',
-    nextLabel: 'Next',
-    optional: true,
-  },
-  'sealed-event-status': {
-    task: 'tournament',
-    target: 'sealed-event-status',
-    page: 'tournament',
-    href: '/tournaments',
-    title: 'Your own place',
-    description: 'Players see this same page. This card is where you join, seal your roster, and start battles once the rosters are out.',
-    placement: 'bottom',
-    final: true,
   },
   'reference-search': {
     task: 'reference',
@@ -1052,10 +952,6 @@ export function onboardingPage(href: string): OnboardingPage | undefined {
   if (/^\/rosters\/new\/?$/.test(pathname)) return 'new-roster'
   if (/^\/rosters\/(?:winning\/)?[^/]+\/?$/.test(pathname)) return 'roster'
   if (pathname === '/battles' || pathname === '/battles/') return 'battles'
-  if (pathname === '/tournaments' || pathname === '/tournaments/') return 'tournaments'
-  // The sample is not a tournament the tour can run on.
-  if (/^\/tournaments\/sample\/?$/.test(pathname)) return undefined
-  if (/^\/tournaments\/[^/]+\/?$/.test(pathname)) return 'tournament'
   if (/^\/groups\/[^/]+\/?$/.test(pathname)) return 'group'
   if (pathname === '/collection' || pathname === '/collection/') return 'collection'
   if (/^\/data-updates(?:\/[^/]+)?\/?$/.test(pathname)) return 'data-updates'

@@ -28,6 +28,8 @@ Everyone picks a list in secret, then all lists open together.
 2. Everyone opens **Hidden lists** on the group and seals a list.
 3. Once the lists are revealed, press **Play** beside your opponent.
 
+If your list is refused, check it has a Warlord and fits the game's points. **House rules** say whether Legends and custom units can play. In doubles, limits across both lists are yours to check.
+
 **Remind players** nudges anyone who hasn't sealed, once a day.
 
 After the reveal, **Simulate** sets your list against another player's.

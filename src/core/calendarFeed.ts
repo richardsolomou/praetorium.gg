@@ -2,14 +2,13 @@ import { groupFixturesPath } from './groupLeague'
 
 export type CalendarFeedDates = {
   leagues: { groupToken: string; groupName: string; publishedAt: number; deadlines: (number | null)[] }[]
-  tournaments: { token: string; name: string; playsAt: number | null; sealBy: number | null }[]
 }
 
 type CalendarEntry = { uid: string; at: number; summary: string; url: string }
 
 export const CALENDAR_REFRESH = 'PT6H'
 
-export function calendarEntries({ leagues, tournaments }: CalendarFeedDates, origin: string): CalendarEntry[] {
+export function calendarEntries({ leagues }: CalendarFeedDates, origin: string): CalendarEntry[] {
   const host = new URL(origin).host
   const entries: CalendarEntry[] = []
   for (const league of leagues)
@@ -22,18 +21,6 @@ export function calendarEntries({ leagues, tournaments }: CalendarFeedDates, ori
           summary: `${league.groupName}: round ${index + 1} deadline`,
           url: `${origin}${groupFixturesPath(league.groupToken)}`,
         })
-  for (const tournament of tournaments) {
-    const url = `${origin}/tournaments/${tournament.token}`
-    if (tournament.sealBy !== null)
-      entries.push({
-        uid: `tournament-${tournament.token}-rosters@${host}`,
-        at: tournament.sealBy,
-        summary: `${tournament.name}: rosters due`,
-        url,
-      })
-    if (tournament.playsAt !== null)
-      entries.push({ uid: `tournament-${tournament.token}-play@${host}`, at: tournament.playsAt, summary: tournament.name, url })
-  }
   return entries.sort((one, other) => one.at - other.at)
 }
 

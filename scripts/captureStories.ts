@@ -13,7 +13,7 @@ const press = (button: Locator, arrived: () => Promise<unknown>) =>
     await arrived()
   }).toPass({ timeout: 60_000 })
 
-/** The seeded player, whose groups, tournaments and battles name only sample players. */
+/** The seeded player, whose groups and battles name only sample players. */
 async function signIn(page: Page, origin: string) {
   const data = { email: PREVIEW_EMAIL, password: PREVIEW_PASSWORD }
   const signedIn = await page.request.post(`${origin}/api/auth/sign-in/email`, { data, headers: { origin } })
@@ -128,9 +128,8 @@ const STORY_FRAMES: Record<string, (page: Page, origin: string) => Promise<Locat
   },
   threats: async (page, origin) => {
     await signIn(page, origin)
-    await page.goto(`${origin}/tournaments/preview-tournament-swiss`)
+    await page.goto(`${origin}/battles/preview-casual-strike-force`)
     const minimize = page.getByRole('button', { name: 'Minimize dialog', exact: true })
-    await press(page.getByText('Resume battle', { exact: true }).first(), () => minimize.waitFor({ timeout: 15_000 }))
     await minimize.click()
     await page
       .getByRole('tab', { name: 'Opponent' })
@@ -175,11 +174,6 @@ const STORY_FRAMES: Record<string, (page: Page, origin: string) => Promise<Locat
       .filter({ has: page.getByRole('heading', { name: 'Table', exact: true }) })
       .last()
   },
-  'swiss-tournaments': async (page, origin) => {
-    await signIn(page, origin)
-    await page.goto(`${origin}/tournaments/preview-tournament-swiss`)
-    return page.getByText('Round 2', { exact: true }).last().locator('xpath=ancestor::*[.//text()="Bye"][1]')
-  },
   collection: async (page, origin) => {
     await signIn(page, origin)
     await page.goto(`${origin}/collection`)
@@ -195,7 +189,7 @@ const STORY_FRAMES: Record<string, (page: Page, origin: string) => Promise<Locat
   },
   'compare-rosters': async (page, origin) => {
     await signIn(page, origin)
-    await page.goto(`${origin}/tournaments/preview-tournament-swiss`)
+    await page.goto(`${origin}/groups/preview-group-friday/games/preview-group-game-friday-duel`)
     const table = page.getByRole('region', { name: 'All unit matchups', exact: true })
     await press(page.getByRole('button', { name: 'Simulate against AshenOrk', exact: true }), () => table.waitFor({ timeout: 15_000 }))
     await page.getByText(/matchups · Complete$/).waitFor()

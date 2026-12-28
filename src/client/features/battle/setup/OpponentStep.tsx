@@ -379,14 +379,14 @@ function InviteFriend({
   invited: { id: string; name: string }[]
   onInvited: () => Promise<unknown>
 }) {
-  // Opens on a friend already invited, such as one a battle was started for, so a shared tournament is offered for them too.
+  // Opens on a friend already invited, such as one a battle was started for, so a shared hidden-list game is offered for them too.
   const [friendId, setFriendId] = useState(invited[0]?.id ?? '')
   const send = useMutation({
     mutationFn: (id: string) => inviteToBattle({ data: { token, friendId: id } }),
     onSuccess: onInvited,
   })
-  // A friend you share a tournament with may owe you that game instead, which is played from the tournament.
-  const { data: tournaments = [] } = useQuery({
+  // A friend in a hidden-list game with you may owe you that game instead, which is started from its group.
+  const { data: games = [] } = useQuery({
     queryKey: ['sealed-event-battle-options', friendId],
     queryFn: () => sealedEventBattleOptions({ data: { opponentIds: [friendId] } }),
     enabled: Boolean(friendId),
@@ -421,17 +421,17 @@ function InviteFriend({
           Invited {invited.map((friend) => friend.name).join(', ')}. They join from their notification; until then the place stays open.
         </p>
       ) : null}
-      {tournaments.map((match) => (
+      {games.map((match) => (
         <Link
           key={match.eventToken}
           to="/tournaments/$token"
           params={{ token: match.token }}
-          search={{ event: match.eventToken, start: true }}
+          search={{ event: match.eventToken }}
           className="phone-bleed flex items-center gap-3 border-y border-edge px-[calc(--spacing(1)+var(--phone-bleed,0px))] py-3 hover:bg-raised"
         >
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm font-semibold">{match.name}</span>
-            <span className="block text-xs text-dim">You are both in this tournament. Play your game there instead.</span>
+            <span className="block text-xs text-dim">You are both in this hidden-list game. Play it there instead.</span>
           </span>
           <ChevronRight className="size-4 shrink-0 text-parchment" aria-hidden />
         </Link>

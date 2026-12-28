@@ -16,7 +16,6 @@ const calendarFeedDates = z.object({
   leagues: z.array(
     z.object({ groupToken: z.string(), groupName: z.string(), publishedAt: z.number(), deadlines: z.array(z.number().nullable()) }),
   ),
-  tournaments: z.array(z.object({ token: z.string(), name: z.string(), playsAt: z.number().nullable(), sealBy: z.number().nullable() })),
 }) satisfies z.ZodType<CalendarFeedDates>
 const recentMatchupRow = recentMatchupSchema.extend({ at: z.number().int() })
 const favouriteDatasheetRow = z.object({ userId: z.string(), entryId: z.string(), at: z.number().int() })

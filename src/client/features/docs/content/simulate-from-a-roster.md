@@ -10,9 +10,9 @@ Choose **Simulate** on an army or one of its units. Units come in with the model
 
 To try something else, change the numbers. The battle doesn't change.
 
-## From a tournament
+## From a hidden-list game
 
-Once rosters are revealed, press **Simulate** beside another player's list.
+Once the lists are revealed, press **Simulate** beside another player's list.
 
 ## Offline
 

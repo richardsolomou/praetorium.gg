@@ -46,7 +46,7 @@ import {
 import { groupLeagueQuery, type groupPastLeaguesQuery, type QueryData } from '../../queries'
 import { countLabel, formatList } from '../../text'
 import { useNow } from '../../useNow'
-import { EnterScore } from '../sealedEvents/ReportTableResult'
+import { EnterScore } from './EnterScore'
 import { SealedEventResults } from '../sealedEvents/SealedEventResults'
 import { GuideHelp } from '../onboarding/GuideHelp'
 import { FOLD, leagueOutcome, useGroupRefresh, usePlayGroupGame, type Group } from './group'
@@ -148,8 +148,6 @@ function LeagueTable({
         event={group.name}
         title={title}
         rows={league.table}
-        format="league"
-        partial={false}
         entries={league.players}
         label={(player) => (player.withdrawn ? `${player.name} (withdrawn)` : player.name)}
         detail={lists?.detail}

@@ -46,12 +46,10 @@ import {
   byJoined,
   changeRosterTagsIn,
   decodePayload,
-  eventEntry,
   eventHosts,
   eventTitle,
   forgetMatchupIn,
   groupOrganizerIds,
-  hostOrganizerIds,
   idInput,
   moveHeartsToFavourites,
   namedHost,
@@ -803,7 +801,7 @@ export const webPushTargets = readProcedure({ userIds: t.array(t.string()) }, as
   return targets
 })
 
-/** Rows one write may add: a reveal tells every entrant of a large tournament at once. */
+/** Rows one write may add. */
 const NOTICE_ROWS_PER_WRITE = 1_000
 
 const noticeWrite = z.object({
@@ -863,12 +861,18 @@ export const storeNotices = procedure({ payload: t.string() }, async (tx, { payl
   return ids
 })
 
+const storedNoticeSchema = noticeSubjectSchema.and(z.object({ actorId: z.string(), subjectName: z.string().optional() }))
+
 /**
  * Reports whether any has expired instead of dropping it, as most reads find none, and one that writes nothing holds up no write.
  */
 export const noticesByUser = readProcedure({ userId: t.string(), now: t.u64() }, async (tx, { userId, now }) => {
   const { kept, expired } = await heldNotices(tx, userId, now)
-  const rows = kept.map((row) => ({ row, notice: JSON.parse(row.notice) as NoticeSubject }))
+  const rows = kept.flatMap((row) => {
+    const notice = storedNoticeSchema.safeParse(JSON.parse(row.notice))
+    // A kept row can be of a retired kind.
+    return notice.success ? [{ row, notice: notice.data }] : []
+  })
   const subjects = rows.map(({ notice }) => notice)
   const [events, groups, battles] = await Promise.all([
     eventHosts(
@@ -959,23 +963,7 @@ export async function resolveGroupRequests(ctx: Context, group: GroupRow, reques
 export const noticeAboutEvent = async (ctx: Context, notice: StoredNotice, host: EventHost) =>
   'sealedEventToken' in notice && (await namedHost(ctx, notice.sealedEventToken, notice.eventToken ?? ''))?.event.id === host.event.id
 
-export async function resolveEntryRequests(ctx: Context, host: EventHost, requesterIds: readonly string[]) {
-  await resolveNotices(
-    ctx,
-    await hostOrganizerIds(ctx, host),
-    async (notice) =>
-      notice.kind === 'sealed-event-entry-requested' &&
-      requesterIds.includes(notice.actorId) &&
-      (await noticeAboutEvent(ctx, notice, host)),
-  )
-}
-
-export const SEAL_NOTICE_KINDS = new Set<StoredNotice['kind']>([
-  'sealed-event-entry-added',
-  'sealed-event-roster-reseal',
-  'sealed-event-roster-unsealed',
-  'sealed-event-roster-reminder',
-])
+export const SEAL_NOTICE_KINDS = new Set<StoredNotice['kind']>(['sealed-event-roster-unsealed', 'sealed-event-roster-reminder'])
 
 export const markNoticesRead = procedure({ userId: t.string(), ids: t.array(t.string()), now: t.u64() }, async (tx, input) => {
   if (input.ids.length > NOTICES_PER_USER) throw new SenderError('Too many notices')
@@ -1005,8 +993,4 @@ export const operatorHealth = readProcedure({}, () => Promise.resolve(true))
 
 export async function sealedEventEntriesFor(ctx: Context, eventId: string) {
   return (await ctx.db.sealedEventEntries.eventId.filter(eventId)).sort(byJoined)
-}
-
-export async function droppedFrom(ctx: Context, eventId: string, userId: string) {
-  return (await eventEntry(ctx, eventId, userId))?.droppedAt !== undefined
 }

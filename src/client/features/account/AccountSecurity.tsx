@@ -281,7 +281,7 @@ export function AccountSecurity({ me, preferences }: { me: AccountIdentity; pref
       <SettingsSection
         title="Delete account"
         danger
-        description="Permanently deletes your rosters, friendships, tournaments, the groups you own and every battle you played."
+        description="Permanently deletes your rosters, friendships, the groups you own and every battle you played."
       >
         <Button variant="destructive" disabled={!methods} onClick={() => setDialog('delete-account')}>
           <Trash2 /> Delete account
@@ -315,7 +315,7 @@ export function AccountSecurity({ me, preferences }: { me: AccountIdentity; pref
       {dialog === 'delete-account' ? (
         <AccountDialog
           title="Delete your account"
-          description="This cannot be undone. Your rosters, friendships, tournament entries, the groups you own and every battle you played will be deleted."
+          description="This cannot be undone. Your rosters, friendships, sealed lists, the groups you own and every battle you played will be deleted."
           onClose={() => setDialog(undefined)}
         >
           <DeleteAccountForm hasPassword={hasPassword} />

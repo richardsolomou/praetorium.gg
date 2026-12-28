@@ -13,7 +13,7 @@ const event = (entry: { sealedAt: number | null; userId?: string }) => ({
   entries: [{ userId: entry.userId ?? 'rival', submitted: true, sealedAt: entry.sealedAt }],
 })
 const holdRoster = (roster: unknown, fetchedAt: number, userId = 'rival') =>
-  client.setQueryData(sealedEventRosterKey('tournament', 'event', userId), roster, { updatedAt: fetchedAt })
+  client.setQueryData(sealedEventRosterKey('game', 'event', userId), roster, { updatedAt: fetchedAt })
 const downloaded = () => mocks.openSealedEventRoster.mock.calls.map(([args]) => args.data.userId)
 
 beforeEach(() => {
@@ -24,7 +24,7 @@ afterEach(() => client.clear())
 
 async function prepare(entry: { sealedAt: number | null; userId?: string }) {
   mocks.openSealedEvent.mockResolvedValue(event(entry))
-  await prepareSealedEvents(client, [{ token: 'tournament', personal: true }], 'me', () => true)
+  await prepareSealedEvents(client, [{ token: 'game' }], 'me', () => true)
 }
 
 it('downloads a revealed roster the device does not hold', async () => {
@@ -52,7 +52,7 @@ it('downloads a roster the device read before the reveal let it see one', async 
 
 it('keeps the event itself in the saved screens', async () => {
   await prepare({ sealedAt })
-  expect(client.getQueryData(sealedEventKey('tournament'))).toMatchObject({ eventToken: 'event' })
+  expect(client.getQueryData(sealedEventKey('game'))).toMatchObject({ eventToken: 'event' })
 })
 
 it('downloads the viewer’s own revealed roster again while its plan can change on another device, and no longer once it can’t', async () => {
@@ -72,6 +72,6 @@ it('downloads the viewer’s own revealed roster again while its plan can change
 it('downloads the viewer’s own roster again after the reveal, which opens its plan', async () => {
   holdRoster({ name: 'held' }, sealedAt + SEALED_CLOCK_MARGIN_MS, 'me')
   mocks.openSealedEvent.mockResolvedValue({ ...event({ sealedAt, userId: 'me' }), revealedAt: sealedAt + 1 })
-  await prepareSealedEvents(client, [{ token: 'tournament', personal: true }], 'me', () => true)
+  await prepareSealedEvents(client, [{ token: 'game' }], 'me', () => true)
   expect(downloaded()).toEqual(['me'])
 })

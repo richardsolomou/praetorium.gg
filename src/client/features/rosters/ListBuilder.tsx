@@ -1319,7 +1319,7 @@ function PointsListBuilder({
           <ConfirmDialog
             open={deleting}
             title={`Delete ${shownName || 'this roster'}?`}
-            description="This removes the saved roster for good. Frozen copies in battles and tournaments are kept."
+            description="This removes the saved roster for good. Frozen copies in battles and hidden-list games are kept."
             cancel="Keep roster"
             confirm="Delete roster"
             pendingLabel="Deleting…"

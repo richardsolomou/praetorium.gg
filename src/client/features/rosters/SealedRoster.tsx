@@ -13,7 +13,7 @@ type Sealed = NonNullable<Awaited<ReturnType<typeof openSealedEventRoster>>>
 /** The service's own words as it refuses a change to a plan that has closed. */
 const PLAN_CLOSED = 'this list’s plan can’t change any more, as you have no battles left to play with it'
 
-/** A tournament or hidden-list game's list, whose own player may plan where its units start while they play on in it. */
+/** A hidden-list game's list, whose own player may plan where its units start while they play on in it. */
 export function SealedRoster({
   roster,
   address,

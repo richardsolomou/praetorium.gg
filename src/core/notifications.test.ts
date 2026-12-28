@@ -141,15 +141,6 @@ describe('notice messages', () => {
     ).toBe('Alice started a sealed-roster battle with you.')
   })
 
-  it('tells a player an organizer added them to seal a list in that event', () => {
-    expect(
-      noticeMessage(
-        { kind: 'sealed-event-entry-added', actorId: 'alice', sealedEventToken: 'tournament', eventToken: 'event' },
-        { actor: 'Alice', sealedEvent: 'Group night' },
-      ),
-    ).toEqual({ title: 'Group night', body: 'Alice added you as a player. Seal your list.', path: '/tournaments/tournament?event=event' })
-  })
-
   it('names a deleted player generically rather than dropping the notice', () => {
     expect(noticeMessage({ kind: 'friend-requested', actorId: 'gone' }, {})?.body).toBe('A player wants to be friends.')
   })
@@ -160,48 +151,20 @@ describe('notice messages', () => {
         {
           kind: 'sealed-event-roster-unsealed',
           actorId: 'alice',
-          sealedEventToken: 'tournament',
+          sealedEventToken: 'game',
           eventToken: 'event',
         },
-        { sealedEvent: 'Autumn tournament' },
+        { sealedEvent: 'Tuesday' },
       ),
     ).toEqual({
-      title: 'Autumn tournament',
+      title: 'Tuesday',
       body: 'The organizer unsealed your roster. Seal a replacement.',
-      path: '/tournaments/tournament?event=event',
+      path: '/tournaments/game?event=event',
     })
   })
 
-  it.each([
-    ['sealed-event-entry-requested', 'Alice requested to join. Review their entry.'],
-    ['sealed-event-entry-rejected', 'The organizer declined your entry.'],
-    ['sealed-event-roster-reseal', 'Your sealed list was cleared after a size or team change. Seal a replacement.'],
-  ] as const)('describes %s', (kind, body) => {
-    expect(
-      noticeMessage({ kind, actorId: 'alice', sealedEventToken: 'tournament' }, { actor: 'Alice', sealedEvent: 'Autumn tournament' })?.body,
-    ).toBe(body)
-  })
-
-  it('names the round a pairing notice is for', () => {
-    expect(
-      noticeMessage(
-        { kind: 'sealed-event-round-paired', actorId: 'alice', sealedEventToken: 'tournament', round: 2 },
-        { sealedEvent: 'Autumn tournament' },
-      )?.body,
-    ).toBe('Round 2 is paired. See your table.')
-  })
-
-  it('tells a team its games have tables once the last pick is out', () => {
-    expect(
-      noticeMessage(
-        { kind: 'sealed-event-team-picks', actorId: 'alice', sealedEventToken: 'tournament', round: 1, seated: true },
-        { sealedEvent: 'Winter Team Clash' },
-      )?.body,
-    ).toBe('Round 1: your team’s games are paired. See your table.')
-  })
-
   it('drops a sealed event notice whose sealed event no longer exists', () => {
-    expect(noticeMessage({ kind: 'sealed-event-revealed', actorId: 'alice', sealedEventToken: 'tournament' }, {})).toBeNull()
+    expect(noticeMessage({ kind: 'sealed-event-revealed', actorId: 'alice', sealedEventToken: 'game' }, {})).toBeNull()
   })
 })
 

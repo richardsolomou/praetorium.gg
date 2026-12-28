@@ -172,15 +172,6 @@ const paramValue = (depth: number, plain: string, codes: string) =>
  */
 const SEGMENT = `(?:[^%/?#&\\s"'\\\\]|%(?!(?:25){0,2}(?:2F|3F|23|26))[0-9A-F]{2})+`
 
-/**
- * The word `sample`, any letter percent-escaped as the router still reads it, also inside an address another one
- * carries.
- */
-const SAMPLE = 'sample'
-  .split('')
-  .map((letter) => `(?:${letter}|%(?:25){0,2}${letter.charCodeAt(0).toString(16)})`)
-  .join('')
-
 /** A route pattern's parameter, such as `/groups/:id` or `/groups/$token`, which names no invite: tokens are base64url. */
 const ROUTE_PATTERN = '(?![:$]|%(?:25){0,2}24)'
 
@@ -191,7 +182,7 @@ const PRIVATE_URL_PART = new RegExp(
       const paths = PRIVATE_URL_PATHS.map((path) => path.replace('/', slash)).join('|')
       return [
         `(${delimiter(depth, '[?&#]', '3F|26|23')}(?:${PRIVATE_URL_PARAMS.join('|')})${delimiter(depth, '=', '3D')})${paramValue(depth, '&#', '26|23')}`,
-        `(${slash}(?:${paths})${slash})${ROUTE_PATTERN}(?!(?<=tournaments${slash})${SAMPLE}(?!${SEGMENT}))${SEGMENT}`,
+        `(${slash}(?:${paths})${slash})${ROUTE_PATTERN}${SEGMENT}`,
       ]
     })
     .join('|'),

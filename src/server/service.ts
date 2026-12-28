@@ -63,7 +63,7 @@ import { type BattleMissionRules, type BattleReadRules, type LoadedRules } from 
 import type { Mission } from '../shared/rulesCards'
 import { type Notifier, silentNotifier } from './pushNotifier'
 import { SealedEventService } from './services/sealedEventService'
-import { SealedEventResultsService } from './services/sealedEventResultsService'
+import { SealedEventBattlesService } from './services/sealedEventBattlesService'
 import { GroupService } from './services/groupService'
 import { GroupResultsService } from './services/groupResultsService'
 import { RosterService } from './services/rosterService'
@@ -144,7 +144,7 @@ type SubmitArgs = [
 export class PraetoriumService {
   private readonly clocks = new BattleClocks()
   readonly sealedEventService: SealedEventService
-  readonly sealedEventResultsService: SealedEventResultsService
+  readonly sealedEventBattlesService: SealedEventBattlesService
   readonly groupService: GroupService
   readonly groupResultsService: GroupResultsService
   readonly rosterService: RosterService
@@ -185,15 +185,9 @@ export class PraetoriumService {
     this.rosterService = new RosterService(repository, clock, archived, planBattlefield)
     this.socialService = new SocialService(repository, clock, notifier)
     this.battleFeedService = new BattleFeedService(repository, clock, standingsRefresh)
-    this.sealedEventResultsService = new SealedEventResultsService(
-      repository,
-      clock,
-      notifier,
-      this.sealedEventService,
-      this.battleFeedService,
-    )
+    this.sealedEventBattlesService = new SealedEventBattlesService(repository, this.battleFeedService)
     this.groupResultsService = new GroupResultsService(repository, clock, this.groupService, this.battleFeedService)
-    this.standingsService = new StandingsService(repository, clock, battleFactions, standingsRefresh, this.sealedEventResultsService)
+    this.standingsService = new StandingsService(repository, clock, battleFactions, standingsRefresh)
     this.adminLeaderboardService = new AdminLeaderboardService(repository, standingsRefresh)
     this.profileService = new ProfileService(repository, this.battleFeedService, clock)
     this.preferencesService = new PreferencesService(repository, clock)
@@ -317,7 +311,6 @@ export class PraetoriumService {
       players: [fixture.aId, fixture.bId],
       vp,
       userId,
-      organizer: true,
       now: this.clock(),
     })
   }

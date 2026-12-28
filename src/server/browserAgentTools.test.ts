@@ -18,13 +18,10 @@ vi.mock('./app', () => ({
       sealedEventService: {
         ownRoster,
         sealedEvent: async () => ({
-          tournament: { name: 'Friday Swiss' },
-          rounds: 3,
           entries: [
             { userId: 'player-1', name: 'Me' },
             { userId: 'opponent-1', name: 'Ada' },
           ],
-          pairings: [{ round: 1, table: 1, aId: 'opponent-1', bId: 'player-1' }],
         }),
       },
       groupService: { createGroup, updateGroup },
@@ -82,11 +79,8 @@ it('exposes every MCP tool and both resources and prompts for a signed-in player
       'get_my_event',
       'join_group',
       'join_league',
-      'join_event',
       'submit_event_roster',
-      'check_in_event',
       'start_event_battle',
-      'report_table_result',
       'search_reference',
       'get_reference',
       'get_reference_record',
@@ -134,15 +128,12 @@ it('requires approval for each account write', async () => {
       ...Object.entries(additionalAccountScopes)
         .filter(([, scope]) => scope === 'mcp:manage')
         .map(([name]) => name),
-      'check_in_event',
       'copy_roster',
       'create_battle',
       'delete_battle',
       'delete_roster',
-      'join_event',
       'join_group',
       'join_league',
-      'report_table_result',
       'save_roster',
       'send_feedback',
       'set_roster_archived',
@@ -250,9 +241,9 @@ it('prepares a variant naming the visibility it will be saved with', async () =>
   )
 })
 
-it('names the paired opponent when an agent starts a Swiss table’s battle', async () => {
-  expect((await prepareBrowserAgentWrite('start_event_battle', { token: 'event-1' }, 'player-1')).summary).toBe(
-    'Start a battle against Ada in “Friday Swiss”.',
+it('names the opponent when an agent starts a hidden-list game’s battle', async () => {
+  expect((await prepareBrowserAgentWrite('start_event_battle', { token: 'event-1', opponentId: 'opponent-1' }, 'player-1')).summary).toBe(
+    'Start a battle against Ada in this hidden-list game.',
   )
 })
 
@@ -285,5 +276,5 @@ it.each([['2261-79a5-19d9-1668', '2261-79a5-19d9-1668']])('executes approved bro
 it('names a borrowed roster when approving an event seal', async () => {
   usableRoster.mockResolvedValueOnce({ roster: { id: 'loan', name: 'Lent army' }, lentBy: { userId: 'friend' } })
   const result = await prepareBrowserAgentWrite('submit_event_roster', { token: 'cup', rosterId: 'loan' }, 'player-1')
-  expect(result.summary).toBe('Seal “Lent army” as your list for “Friday Swiss”.')
+  expect(result.summary).toBe('Seal “Lent army” as your list for this hidden-list game.')
 })

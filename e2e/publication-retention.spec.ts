@@ -17,6 +17,7 @@ import {
   scoreboard,
 } from './account'
 import { battleCommands, productOperator, productSql, savedWork, userIdNamed, lastPathSegment, battleIdFor } from './storage'
+import { groupFixture, hiddenListGameFixture, revealFromGroup, sealFromGroup } from './groupGames'
 import { screenshot } from './screenshots'
 
 test.setTimeout(300_000)
@@ -51,43 +52,12 @@ async function seedCollection(userId: string, entryId: string) {
   return { collection: await product.collectionByUser(userId), favourites: await product.favouriteDatasheetsByUser(userId) }
 }
 
-async function sealedEventFixture(ownerId: string, members: string[]) {
-  const product = await productOperator()
-  const sealedEvent = { id: crypto.randomUUID(), token: crypto.randomUUID(), eventId: crypto.randomUUID(), eventToken: crypto.randomUUID() }
-  await product.sealedEventCommand(
-    {
-      op: 'create',
-      ...sealedEvent,
-      ownerId,
-      name: uniqueName('Retention tournament'),
-      description: '',
-      visibility: 'private',
-      admission: 'automatic',
-      playerLimit: null,
-      format: '1v1',
-      rosterLimit: 2_000,
-      now: Date.now(),
-    },
-    z.null(),
-  )
-  for (const userId of members) {
-    expect(
-      await product.sealedEventCommand(
-        { op: 'join', token: sealedEvent.token, eventToken: sealedEvent.eventToken, userId, memberLimit: 128, now: Date.now() },
-        z.string(),
-      ),
-    ).toBe('accepted')
-  }
-  return sealedEvent
-}
+type Game = Awaited<ReturnType<typeof hiddenListGameFixture>>
+const gameOn = (page: Page, game: Game) => page.locator(`[data-hidden-list-game="${game.token}"]`)
 
-async function sealThroughPage(page: Page, sealedEventToken: string, rosterName: string) {
-  await page.goto(`/tournaments/${sealedEventToken}`)
-  const chooser = page.getByRole('dialog', { name: 'Seal a roster' })
-  await retryUntilVisible(chooser, () => page.getByRole('button', { name: 'Choose a roster', exact: true }).click())
-  await chooser.locator(`[data-roster="${rosterName}"]`).click()
-  await chooser.getByRole('button', { name: `Seal ${rosterName}`, exact: true }).click()
-  await expect(chooser).toBeHidden()
+async function sealOnGroup(page: Page, game: Game, rosterName: string) {
+  await page.goto(game.path)
+  await sealFromGroup(page, gameOn(page, game), rosterName)
 }
 
 async function concedeAndSync(page: Page) {
@@ -117,17 +87,25 @@ async function expectRecord(page: Page, userId: string, played: number) {
   } else await expect(playedCount(page)).toHaveAttribute('data-record-battles', String(played))
 }
 
-test('saved roster deletion preserves its actual sealed and fielded copies until their containers are deleted', async ({ page }) => {
+test('saved roster deletion preserves its actual sealed and fielded copies until their containers are deleted', async ({
+  page,
+  browser,
+}) => {
   const name = uniqueName('Retained copies')
   await signUp(page, name)
   const userId = await userIdNamed(name)
   const rosterName = uniqueName('Original frozen roster')
   const rosterId = await sealableRoster(page, rosterName)
   const rosterUrl = page.url()
-  const sealedEvent = await sealedEventFixture(userId, [userId])
-  await sealThroughPage(page, sealedEvent.token, rosterName)
+  const opponent = await (await browser.newContext()).newPage()
+  const opponentName = uniqueName('Retained opponent')
+  await signUp(opponent, opponentName)
+  await sealableRoster(opponent, 'Opposing roster')
+  const game = await hiddenListGameFixture(await groupFixture(userId, [await userIdNamed(opponentName)]), userId)
+  await sealOnGroup(opponent, game, 'Opposing roster')
+  await sealOnGroup(page, game, rosterName)
   const sealedCopy = () =>
-    productSql`SELECT roster_snapshot FROM sealed_event_entries WHERE event_id = ${sealedEvent.eventId} AND user_id = ${userId}`
+    productSql`SELECT roster_snapshot FROM sealed_event_entries WHERE event_id = ${game.eventId} AND user_id = ${userId}`
   const sealedBefore = await sealedCopy()
   expect(sealedBefore).toHaveLength(1)
   expect(z.string().parse(sealedBefore[0]?.roster_snapshot)).toContain('Skorpekh Lord')
@@ -144,7 +122,7 @@ test('saved roster deletion preserves its actual sealed and fielded copies until
   await page.goto('/rosters')
   await chooseLibraryAction(page, 'Changed saved roster', 'Delete')
   const deletion = page.getByRole('alertdialog')
-  await expect(deletion).toContainText('Frozen copies in battles and tournaments are kept')
+  await expect(deletion).toContainText('Frozen copies in battles and hidden-list games are kept')
   await deletion.getByRole('button', { name: 'Keep roster', exact: true }).click()
   expect(await productSql`SELECT id FROM rosters WHERE id = ${rosterId}`).toEqual([{ id: rosterId }])
   await chooseLibraryAction(page, 'Changed saved roster', 'Delete')
@@ -154,16 +132,12 @@ test('saved roster deletion preserves its actual sealed and fielded copies until
   expect(await sealedCopy()).toEqual(sealedBefore)
 
   // Its owner still reads the sealed copy before the reveal, after the saved roster is gone.
-  await page.goto(`/rosters/${userId}?league=${sealedEvent.token}&event=${sealedEvent.eventToken}`)
+  await page.goto(`/rosters/${userId}?sealedEvent=${game.token}&event=${game.token}`)
   await expect(page.locator('[data-unit="Skorpekh Lord"]')).toBeVisible()
-  await page.goto(`/tournaments/${sealedEvent.token}`)
-  const viewSealed = page.getByRole('link', { name: `View ${name}’s roster`, exact: true })
-  const reveal = page.getByRole('alertdialog', { name: 'Reveal every roster?' })
-  await retryUntilVisible(reveal, () =>
-    page.locator('[data-entry-status]').getByRole('button', { name: 'Reveal all rosters', exact: true }).click(),
-  )
+  await page.goto(game.path)
+  const viewSealed = gameOn(page, game).getByRole('link', { name: `View ${name}’s roster`, exact: true })
   await expect(viewSealed).toHaveCount(0)
-  await reveal.getByRole('button', { name: 'Reveal all rosters', exact: true }).click()
+  await revealFromGroup(page, gameOn(page, game))
   await expect(viewSealed).toBeVisible()
   const sealedUrl = await viewSealed.getAttribute('href')
   if (!sealedUrl) throw new Error('Missing revealed roster link')
@@ -179,14 +153,14 @@ test('saved roster deletion preserves its actual sealed and fielded copies until
     await expect(page.locator('[data-unit="Skorpekh Lord"]')).toBeVisible()
     await screenshot(page, `retained-${kind}.png`)
   }
-  await page.goto(`/tournaments/${sealedEvent.token}`)
-  const deleteSealedEvent = page.getByRole('menuitem', { name: 'Delete tournament', exact: true })
-  await retryUntilVisible(deleteSealedEvent, () => page.getByRole('button', { name: /^More for Retention tournament-/ }).click())
-  await deleteSealedEvent.click()
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete tournament', exact: true }).click()
-  await expect.poll(() => productSql`SELECT id FROM tournaments WHERE id = ${sealedEvent.id}`).toEqual([])
-  expect(await productSql`SELECT id FROM sealed_events WHERE id = ${sealedEvent.eventId}`).toEqual([])
-  expect(await productSql`SELECT user_id FROM sealed_event_entries WHERE event_id = ${sealedEvent.eventId}`).toEqual([])
+  await page.goto(game.path)
+  const deleteGame = page.getByRole('menuitem', { name: 'Delete', exact: true })
+  await retryUntilVisible(deleteGame, () => gameOn(page, game).getByRole('button', { name: 'Hidden-list game options' }).click())
+  await deleteGame.click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect.poll(() => productSql`SELECT event_id FROM hidden_list_games WHERE event_id = ${game.eventId}`).toEqual([])
+  expect(await productSql`SELECT id FROM sealed_events WHERE id = ${game.eventId}`).toEqual([])
+  expect(await productSql`SELECT user_id FROM sealed_event_entries WHERE event_id = ${game.eventId}`).toEqual([])
   expect(await battleCommands(battleId)).toEqual(commandsBefore)
   await page.goto(sealedUrl)
   await expect(page.getByRole('heading', { name: 'No such roster', exact: true })).toBeVisible()
@@ -240,10 +214,11 @@ test('self-account deletion removes populated shared history and sealed entries 
     await attachRoster(opponent, opponentRoster)
     await attachRoster(owner, ownerRoster)
     const unrelated = await practiceBattle(opponent, opponentRoster)
-    const ownSealedEvent = await sealedEventFixture(ownerId, [ownerId])
-    const otherSealedEvent = await sealedEventFixture(opponentId, [ownerId, opponentId])
-    await sealThroughPage(owner, ownSealedEvent.token, ownerRoster)
-    await sealThroughPage(owner, otherSealedEvent.token, ownerRoster)
+    const otherGroup = await groupFixture(opponentId, [ownerId])
+    const ownGame = await hiddenListGameFixture(await groupFixture(ownerId), ownerId)
+    const otherGame = await hiddenListGameFixture(otherGroup, opponentId)
+    await sealOnGroup(owner, ownGame, ownerRoster)
+    await sealOnGroup(owner, otherGame, ownerRoster)
     const finishedId = await battleIdFor(lastPathSegment(finished))
     const otherId = await battleIdFor(lastPathSegment(otherCreated))
     expect(await productSql`SELECT user_id FROM battle_users WHERE user_id = ${ownerId}`).toHaveLength(2)
@@ -291,11 +266,11 @@ test('self-account deletion removes populated shared history and sealed entries 
     expect(await productSql`SELECT user_id FROM battle_users WHERE user_id = ${ownerId}`).toEqual([])
     expect(await productSql`SELECT id FROM battles WHERE id = ${finishedId} OR id = ${otherId}`).toEqual([])
     expect(await productSql`SELECT seq FROM commands WHERE battle_id = ${finishedId} OR battle_id = ${otherId}`).toEqual([])
-    expect(await productSql`SELECT id FROM tournaments WHERE owner_id = ${ownerId}`).toEqual([])
-    expect(await productSql`SELECT id FROM sealed_events WHERE id = ${ownSealedEvent.eventId}`).toEqual([])
+    expect(await productSql`SELECT id FROM groups WHERE owner_id = ${ownerId}`).toEqual([])
+    expect(await productSql`SELECT id FROM sealed_events WHERE id = ${ownGame.eventId}`).toEqual([])
     expect(await productSql`SELECT user_id FROM sealed_event_entries WHERE user_id = ${ownerId}`).toEqual([])
     expect(await productSql`SELECT id FROM rosters WHERE id = ${opponentRosterId}`).toEqual([{ id: opponentRosterId }])
-    expect(await productSql`SELECT id FROM tournaments WHERE id = ${otherSealedEvent.id}`).toEqual([{ id: otherSealedEvent.id }])
+    expect(await productSql`SELECT token FROM groups WHERE token = ${otherGroup}`).toEqual([{ token: otherGroup }])
     expect(await productSql`SELECT token FROM battles WHERE token = ${lastPathSegment(unrelated)}`).toEqual([
       { token: lastPathSegment(unrelated) },
     ])

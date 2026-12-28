@@ -63,8 +63,8 @@ const COLUMNS = [
       },
       {
         icon: Users,
-        title: 'Groups and tournaments',
-        text: 'Keep a running table with your group, or run a tournament where everyone seals a list first.',
+        title: 'Friends and groups',
+        text: 'Keep a running table with your group, or play a game where everyone seals a list first.',
       },
       {
         icon: Crosshair,

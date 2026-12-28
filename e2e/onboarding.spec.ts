@@ -205,23 +205,8 @@ test('the first-army guide stops after adding a unit', async ({ page }) => {
 })
 
 // One guide runs on a phone, where its anchors move into the application's own navigation.
-test('the tournament and group guides follow creation onto the new event', async ({ page }) => {
-  await signUpThroughForm(page, uniqueName('Event Guide'))
-  await page.goto('/tournaments')
-  await page.getByRole('button', { name: 'Tournament guide', exact: true }).click()
-  await expect(prompt(page)).toContainText('Run a tournament')
-  await page.getByRole('button', { name: 'New tournament', exact: true }).click()
-  await page.getByRole('dialog').getByLabel('Name', { exact: true }).fill(uniqueName('Guided tournament'))
-  await next(page, 'Format and points')
-  await next(page, 'Everything else can wait')
-  await page.locator('[data-onboarding="sealed-event-create"]').click()
-  await expect(page).toHaveURL(/\/tournaments\/[^/]+$/)
-  await next(page, 'Your entrants')
-  await next(page, 'Before the reveal')
-  await expect(prompt(page)).toContainText('Your own place')
-  await prompt(page).getByRole('button', { name: 'Finish tour' }).click()
-  await expect(prompt(page)).toBeHidden()
-
+test('the group guide follows creation onto the new group', async ({ page }) => {
+  await signUpThroughForm(page, uniqueName('Group Guide'))
   await page.setViewportSize({ width: 390, height: 900 })
   await launch(page, '/friends', 'Group guide')
   await expect(prompt(page)).toContainText('Group your friends')

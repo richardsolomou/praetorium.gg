@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query'
-import { EllipsisVertical, Eye, FileLock2, LogOut, Pencil, Swords, Trash2, UserPlus } from 'lucide-react'
+import { Download, EllipsisVertical, Eye, FileLock2, LogOut, Pencil, Swords, Trash2, UserPlus } from 'lucide-react'
 import { posthog } from 'posthog-js'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
@@ -23,13 +23,13 @@ import { useDateFormatting, useMoment } from '../../dates'
 import { countLabel } from '../../text'
 import { useNow } from '../../useNow'
 import { useEntrantGroups } from '../sealedEvents/SealedEventEntrants'
-import { RevealedLists } from '../sealedEvents/SealedEventArmies'
+import { RevealedLists } from '../sealedEvents/SealedEventRevealedLists'
 import { SealedEventRosterSharing } from '../sealedEvents/SealedEventRosterSharing'
 import { SealedEventCombatDialog } from '../sealedEvents/SealedEventCombatDialog'
 import { useSealList } from '../sealedEvents/SealList'
-import { RemindEntrants } from '../sealedEvents/SealedEventReadiness'
+import { RemindEntrants } from '../sealedEvents/RemindEntrants'
 import { OpenTableBattlefield } from '../sealedEvents/OpenTableBattlefield'
-import { SealedEventSettingsDialog } from '../sealedEvents/SealedEventSettingsDialog'
+import { EditSealedEventDialog } from '../sealedEvents/SealedEventSettingsDialog'
 import { TeamDispositionPanel } from '../sealedEvents/SealedEventTeamDisposition'
 import { TeamWarlordPanel } from '../sealedEvents/SealedEventTeamWarlord'
 import { eventName, namesPhrase, useSealedEventRefresh } from '../sealedEvents/sealedEvent'
@@ -40,6 +40,7 @@ import { useStartBattle } from '../battles/useStartBattle'
 import { warmLocalRules } from '../../offline/construction'
 import { DropdownMenuItem } from '../../components/Menu'
 import { SealingPlayer } from './SealingPlayer'
+import { useExportRevealedLists } from './exportRevealedLists'
 
 type Game = Group['games'][number]
 type Player = Game['players'][number]
@@ -99,7 +100,7 @@ export function GroupHiddenListGame({
   // A side to move to, or null to step out, held while a sealed player confirms losing their list.
   const [moving, setMoving] = useState<SealedEventSide | null | undefined>(undefined)
 
-  const gameName = eventName({ ...game, tournament: null, group })
+  const gameName = eventName({ ...game, group })
   const member = group.members.some((candidate) => candidate.userId === viewerId && candidate.status === 'accepted')
   const people = new Map(group.members.map((candidate) => [candidate.userId, candidate]))
   const nameOf = memberNameOf(group)
@@ -200,9 +201,9 @@ export function GroupHiddenListGame({
         <Swords /> Play
       </Button>
     )
-  // Revealed lists split by side or pair as a tournament's are, so the same game reads the same in either place.
   const revealedEntries = record?.entries.filter((entry) => sealed.some((player) => player.userId === entry.userId)) ?? []
   const revealedGroups = useEntrantGroups(record ?? undefined, revealedEntries, (entry) => nameOf(entry.userId))
+  const listExport = useExportRevealedLists({ token: game.token, event: gameName, entries: revealedEntries, nameOf })
   const sharing =
     viewerId && latestHiddenListGameSealedBy(group.games, viewerId)?.token === game.token ? (
       <SealedEventRosterSharing
@@ -213,16 +214,22 @@ export function GroupHiddenListGame({
       />
     ) : null
   const revealedLists = (
-    <RevealedLists
-      token={game.token}
-      eventToken={game.token}
-      groups={revealedGroups}
-      viewerId={viewerId}
-      label={(entry) => nameOf(entry.userId)}
-      onSimulate={member && own?.sealed ? setSimulating : null}
-      bare
-      actions={(entry) => (!embedded && !team && own?.sealed && entry.userId !== viewerId ? playAction(entry.userId) : null)}
-    />
+    <>
+      {listExport.problem ? <Problem>{listExport.problem}</Problem> : null}
+      {listExport.error ? <Problem error={listExport.error} /> : null}
+      {listExport.copied ? (
+        <output className="block px-4 max-sm:px-(--phone-bleed) pb-3 text-sm text-dim">Copied every list.</output>
+      ) : null}
+      <RevealedLists
+        token={game.token}
+        eventToken={game.token}
+        groups={revealedGroups}
+        viewerId={viewerId}
+        label={(entry) => nameOf(entry.userId)}
+        onSimulate={member && own?.sealed ? setSimulating : null}
+        actions={(entry) => (!embedded && !team && own?.sealed && entry.userId !== viewerId ? playAction(entry.userId) : null)}
+      />
+    </>
   )
   const row = (player: Player) => (
     <SealingPlayer
@@ -249,6 +256,11 @@ export function GroupHiddenListGame({
             <Pencil /> Edit
           </DropdownMenuItem>
         )}
+        {revealed && revealedEntries.length ? (
+          <DropdownMenuItem disabled={listExport.pending} onClick={listExport.exportLists}>
+            <Download /> {listExport.native ? 'Copy all lists' : 'Export all lists'}
+          </DropdownMenuItem>
+        ) : null}
         <DropdownMenuItem variant="destructive" onClick={() => (remove.reset(), setDeleting(true))}>
           <Trash2 /> Delete
         </DropdownMenuItem>
@@ -336,7 +348,6 @@ export function GroupHiddenListGame({
               token={game.token}
               organizes={group.organizer}
               battles={battles}
-              noun="game"
               className="border-t border-edge px-4 max-sm:px-(--phone-bleed) py-4"
             />
           ) : null}
@@ -448,7 +459,7 @@ export function GroupHiddenListGame({
         onClose={() => setDeleting(false)}
         onConfirm={() => remove.mutate()}
       />
-      {editing ? <SealedEventSettingsDialog mode={{ kind: 'edit', token: game.token }} open={editing} onOpenChange={setEditing} /> : null}
+      {editing ? <EditSealedEventDialog token={game.token} onClose={() => setEditing(false)} /> : null}
     </section>
   )
 }

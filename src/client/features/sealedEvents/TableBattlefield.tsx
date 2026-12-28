@@ -12,27 +12,27 @@ import { deploymentsQuery, terrainReferencesQuery } from '../../queries'
 import { TerrainBoard } from '../reference/missions/TerrainBoard'
 import { useSealedEventRefresh, type SealedEvent } from './sealedEvent'
 
+/** A game has one table, stored at round and table zero. */
+const ONLY_TABLE = { round: 0, table: 0 }
+
 type Props = {
   sealedEvent: Pick<SealedEvent, 'eventToken' | 'battlefields'>
   token: string
-  round: number
-  table: number
-  /** Whether this viewer runs the event and the table's battle has yet to start. */
+  /** Whether this viewer runs the event and its battle has yet to start. */
   canChange: boolean
-  label: string
 }
 
-export function TableBattlefield({ sealedEvent, token, round, table, canChange, label }: Props) {
+export function TableBattlefield({ sealedEvent, token, canChange }: Props) {
   const [open, setOpen] = useState(false)
   const { defaultMissionPackId: missionPackId } = useStartBattle()
   const refresh = useSealedEventRefresh(token)
-  const current = sealedEvent.battlefields.find((candidate) => candidate.round === round && candidate.table === table)
+  const current = sealedEvent.battlefields[0]
   const deployments = useQuery({ ...deploymentsQuery(), enabled: Boolean(current) || open })
   const available = useQuery({
-    queryKey: ['table-battlefields', token, round, table],
+    queryKey: ['table-battlefields', token],
     enabled: open,
     queryFn: async () =>
-      tableBattlefields({ data: { token, eventToken: sealedEvent.eventToken, round, table, missionPackId: await missionPackId() } }),
+      tableBattlefields({ data: { token, eventToken: sealedEvent.eventToken, ...ONLY_TABLE, missionPackId: await missionPackId() } }),
   })
   const offered = available.data?.matchupIds ?? []
   const references = useQuery({ ...terrainReferencesQuery(offered), enabled: Boolean(offered.length) })
@@ -43,7 +43,7 @@ export function TableBattlefield({ sealedEvent, token, round, table, canChange, 
   const set = useMutation({
     mutationFn: async (battlefield: { patternId: string; terrainLayoutId: string } | 'roll' | null) =>
       setTableBattlefield({
-        data: { token, eventToken: sealedEvent.eventToken, round, table, missionPackId: await missionPackId(), battlefield },
+        data: { token, eventToken: sealedEvent.eventToken, ...ONLY_TABLE, missionPackId: await missionPackId(), battlefield },
       }),
     onSuccess: refresh,
   })
@@ -68,7 +68,7 @@ export function TableBattlefield({ sealedEvent, token, round, table, canChange, 
         variant="ghost"
         size="sm"
         className="shrink-0"
-        aria-label={`${label}: ${current ? (name ?? 'set') : 'not set'}`}
+        aria-label={`Battlefield: ${current ? (name ?? 'set') : 'not set'}`}
         onClick={() => setOpen(true)}
       >
         <MapIcon /> {current ? (name ?? 'Battlefield') : 'Set battlefield'}
@@ -76,7 +76,7 @@ export function TableBattlefield({ sealedEvent, token, round, table, canChange, 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent size="md">
           <DialogHeader>
-            <DialogTitle>{label}</DialogTitle>
+            <DialogTitle>Battlefield</DialogTitle>
             <DialogDescription>
               {canChange
                 ? 'Players see this ahead of the game and can’t change it. You can change it until the battle starts.'

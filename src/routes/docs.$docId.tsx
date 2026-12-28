@@ -6,9 +6,12 @@ import { docPreview, referencePageHead } from '../client/linkPreview'
 /** Every slug that left `PRODUCT_DOCS`, so links shared before still land. */
 export const MOVED: Record<string, ProductDoc['slug']> = {
   clubs: 'groups',
-  'run-a-league': 'run-a-tournament',
-  'play-in-a-league': 'play-in-a-tournament',
-  'league-problems': 'tournament-problems',
+  'run-a-league': 'groups',
+  'play-in-a-league': 'groups',
+  'league-problems': 'groups',
+  'run-a-tournament': 'groups',
+  'play-in-a-tournament': 'groups',
+  'tournament-problems': 'groups',
   'play-with-a-guest': 'start-a-battle',
   'roster-grades': 'assistant-answers',
 }
