@@ -24,7 +24,7 @@ export function FriendRequests() {
       {friendships?.incoming.length ? (
         <People
           onboarding="friend-requests"
-          className="pt-4"
+          className="part my-4 px-4 pt-3 [--gutter:0px] [--phone-bleed:0px] lg:mx-4 [&_[data-person]:last-child]:border-b-0"
           title="Friend requests"
           people={friendships.incoming}
           action="Accept"

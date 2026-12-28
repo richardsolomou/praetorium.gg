@@ -130,6 +130,29 @@ function GroupScreen({
   }
   const { date } = useDateFormatting()
   const nameOf = memberNameOf(group)
+  const underWay = [
+    ...running.map((game) => ({
+      key: `game-${game.token}`,
+      icon: FileLock2,
+      title: 'Hidden lists',
+      detail: gameProgress(game),
+      todo: gameTodo(game, viewerId, now, nameOf),
+      onOpen: () => show({ game: game.token }),
+    })),
+    ...(league
+      ? [
+          {
+            key: FIXTURES_HASH,
+            icon: CalendarDays,
+            title: 'Round robin',
+            detail: leagueProgress(league),
+            todo: leagueTodo(league, viewerId, now, nameOf),
+            onOpen: () => show({ hash: FIXTURES_HASH }),
+          },
+        ]
+      : []),
+  ]
+  const waiting = underWay.filter((entry) => entry.todo)
   const rounds = new Map([
     ...(pastLeagues?.flatMap((ended) => ended.rounds) ?? []),
     ...(league?.fixtures.flatMap((fixture) => (fixture.battle ? [[fixture.battle.token, fixture.round] as const] : [])) ?? []),
@@ -242,39 +265,32 @@ function GroupScreen({
         {/* A read from before they were removed may still hold the group's score and battles. */}
         {member ? (
           <>
+            {waiting.length ? (
+              <section>
+                <h2 className="mb-2 text-xs font-bold text-parchment">Your turn</h2>
+                <ul className="part divide-y divide-edge overflow-hidden">
+                  {waiting.map(({ key, icon, title, todo, onOpen }) => (
+                    <li key={key}>
+                      <GroupRow data-running={key} icon={icon} title={todo!} detail={title} className="px-3 py-3.5" onOpen={onOpen} />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
             {table ? <GroupPlaces table={table} viewerId={viewerId} onAll={() => show({ tab: 'leaderboard' })} /> : null}
             <BattleHistory
               battles={battles}
               notes={notes}
               running={
-                running.length || league ? (
-                  <>
-                    {running.map((game) => (
-                      <li key={game.token}>
-                        <GroupRow
-                          data-running={`game-${game.token}`}
-                          icon={FileLock2}
-                          title="Hidden lists"
-                          detail={gameProgress(game)}
-                          todo={gameTodo(game, viewerId, now, nameOf)}
-                          onOpen={() => show({ game: game.token })}
-                        />
-                      </li>
-                    ))}
-                    {league ? (
-                      <li>
-                        <GroupRow
-                          data-running={FIXTURES_HASH}
-                          icon={CalendarDays}
-                          title="Round robin"
-                          detail={leagueProgress(league)}
-                          todo={leagueTodo(league, viewerId, now, nameOf)}
-                          onOpen={() => show({ hash: FIXTURES_HASH })}
-                        />
-                      </li>
-                    ) : null}
-                  </>
-                ) : null
+                waiting.length < underWay.length
+                  ? underWay
+                      .filter((entry) => !entry.todo)
+                      .map(({ key, icon, title, detail, onOpen }) => (
+                        <li key={key}>
+                          <GroupRow data-running={key} icon={icon} title={title} detail={detail} onOpen={onOpen} />
+                        </li>
+                      ))
+                  : null
               }
               viewerId={viewerId ?? undefined}
               label={gameLabel}

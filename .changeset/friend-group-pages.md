@@ -2,4 +2,4 @@
 'praetorium.gg': minor
 ---
 
-[events] A friend's or group's page is one simple list: tap a battle, hidden lists or a round robin to open it.
+[events] A friend's or group's page is one simple list: tap anything to open it. What waits on you leads in a card.
