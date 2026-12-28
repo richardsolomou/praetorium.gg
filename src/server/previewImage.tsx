@@ -142,12 +142,12 @@ function Frame({ card }: { card: FramedCard }) {
               key={index}
               mark={card.sides[index]?.armies.find((army) => drawable(army.mark))?.mark}
               size={520}
+              colour={sideAccent(card.sides[index], index)}
               style={{
                 position: 'absolute',
                 top: 55,
                 ...(index === 0 ? { left: -190 } : { right: -190 }),
                 opacity: 0.08,
-                backgroundColor: sideAccent(card.sides[index], index),
               }}
             />
           ))

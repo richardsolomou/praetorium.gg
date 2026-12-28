@@ -3,7 +3,14 @@ import type { PreviewCard } from '../contracts/linkPreview'
 import { previewSvg, renderPreview } from './previewImage'
 import { previewResponse } from './previewResponse'
 
-const icon = `data:image/svg+xml;base64,${btoa('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M0 0h24v24H0z"/></svg>')}`
+const shape = '<path d="M0 0h24v24H0z"/>'
+const icon = `data:image/svg+xml;base64,${btoa(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">${shape}</svg>`)}`
+
+/** The images in a drawn card that hold the icon's shape. */
+const iconImages = (svg: string) =>
+  [...svg.matchAll(/<image[^>]*href="data:image\/svg\+xml;base64,([^"]+)"[^>]*>/g)]
+    .filter(([, data]) => atob(data!).includes(shape))
+    .map(([image]) => image)
 
 const battle = (player: string): Extract<PreviewCard, { kind: 'battle' }> => ({
   kind: 'battle',
@@ -64,7 +71,21 @@ describe('preview images', () => {
       ],
     }
     // Once beside Ann's faction and once behind the side.
-    expect((await previewSvg(doubles)).split(icon)).toHaveLength(3)
+    expect(iconImages(await previewSvg(doubles))).toHaveLength(2)
+  })
+
+  it('tilt a faction icon with the phone it sits in, so none of it is cut off', async () => {
+    const page = (address: string | null): PreviewCard => ({
+      kind: 'page',
+      section: 'Faction',
+      title: 'Necrons',
+      description: 'Necrons army rules.',
+      screen: 'faction',
+      mark: { colour: '#16c467', icon: address },
+    })
+    const [drawn] = iconImages(await previewSvg(page(icon)))
+    expect(drawn).toMatch(/transform="matrix\(0\.99/)
+    expect(await renderPreview(page(icon))).not.toEqual(await renderPreview(page(null)))
   })
 
   it('serve a found card as a cacheable PNG', async () => {

@@ -57,26 +57,38 @@ export function visible(colour: string) {
   return lifted
 }
 
+const SVG_DATA = 'data:image/svg+xml;base64,'
+
 /** Only an icon the instance holds as markup, since a remote address would have the renderer fetch it. */
-export const drawable = (mark: PreviewFaction | null | undefined) => mark?.icon?.startsWith('data:image/svg+xml') ?? false
+export const drawable = (mark: PreviewFaction | null | undefined) => mark?.icon?.startsWith(SVG_DATA) ?? false
+
+/**
+ * The icon's shape in one colour, as an image of its own: Satori leaves a CSS mask in place when a parent is rotated,
+ * which cuts the icon off in the tilted phone. The markup is inlined because resvg draws no image inside another, and
+ * its root loses its size so it fits the square. resvg reads `mask-type` only as an attribute.
+ */
+function tinted(icon: string, colour: string) {
+  const source = atob(icon.slice(SVG_DATA.length))
+  const shape = source.slice(source.indexOf('<svg')).replace(/^<svg[^>]*>/, (root) => root.replace(/\s(?:width|height)="[^"]*"/g, ''))
+  return `${SVG_DATA}${btoa(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><mask id="tint" mask-type="alpha">${shape}</mask><rect width="100" height="100" fill="${colour}" mask="url(#tint)"/></svg>`,
+  )}`
+}
 
 /** Filled with one colour, whatever colours its source drew it in. */
-export function FactionIcon({ mark, size, style }: { mark: PreviewFaction | null | undefined; size: number; style?: CSSProperties }) {
-  if (!mark || !drawable(mark)) return null
+export function FactionIcon({
+  mark,
+  size,
+  colour,
+  style,
+}: {
+  mark: PreviewFaction | null | undefined
+  size: number
+  colour?: string
+  style?: CSSProperties
+}) {
+  if (!mark?.icon || !drawable(mark)) return null
   return (
-    <div
-      style={{
-        display: 'flex',
-        flexShrink: 0,
-        width: size,
-        height: size,
-        backgroundColor: visible(mark.colour),
-        maskImage: `url(${mark.icon})`,
-        maskSize: 'contain',
-        maskPosition: 'center',
-        maskRepeat: 'no-repeat',
-        ...style,
-      }}
-    />
+    <img src={tinted(mark.icon, colour ?? visible(mark.colour))} width={size} height={size} alt="" style={{ flexShrink: 0, ...style }} />
   )
 }
