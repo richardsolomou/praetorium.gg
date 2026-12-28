@@ -48,7 +48,8 @@ export function getRouter() {
   if (history) freezeOnHistory(history, router)
   if (typeof window !== 'undefined') {
     // The router reloads a page whose address repeats, as every dialog's history entry does, and offline that fails the page.
-    for (const route of Object.values<AnyRoute>(router.routesById))
+    const routes: AnyRoute[] = Object.values(router.routesById)
+    for (const route of routes)
       route.options.shouldReload ??= ({ location }) => (location.href === router.state.resolvedLocation?.href ? false : undefined)
     // A blocker sees the destination's history state before the router commits it, which a reload in place then keeps.
     // Once reloading, a second tap must not push another entry onto the back stack.

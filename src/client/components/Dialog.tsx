@@ -78,7 +78,7 @@ export function DialogContent({
   className,
   children,
   ...props
-}: ComponentProps<typeof GeneratedDialogContent> & {
+}: Omit<ComponentProps<typeof GeneratedDialogContent>, 'render'> & {
   size?: keyof typeof SIZES
   fill?: boolean
   fit?: boolean
