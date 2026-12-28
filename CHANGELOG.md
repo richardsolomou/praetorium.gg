@@ -1,5 +1,16 @@
 # praetorium
 
+## 0.389.0 (2026-12-28)
+
+### Minor Changes
+
+- 084e97e: [reference] Factions has its own tab on phones, so any datasheet is a few taps away.
+
+### Patch Changes
+
+- 4cbbb3d: [app] The phone header shows the logo alone when the full name has no room, instead of cutting it short.
+- 4cbbb3d: [reference] The faction list fits narrow phones at large text sizes, so the tabs stay on screen.
+
 ## 0.388.1 (2026-12-28)
 
 ### Patch Changes
