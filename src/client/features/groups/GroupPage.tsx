@@ -218,21 +218,21 @@ function GroupScreen({
                 <EllipsisVertical />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-56">
-                <DropdownMenuItem onClick={() => setOpen('add')}>
+                <DropdownMenuItem opens onClick={() => setOpen('add')}>
                   <UserPlus /> Add people
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={invite.share}>
                   <Link2 /> {shareLabel}
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setOpen('rename')}>
+                <DropdownMenuItem opens onClick={() => setOpen('rename')}>
                   <Pencil /> Rename
                 </DropdownMenuItem>
                 {isOwner ? (
-                  <DropdownMenuItem variant="destructive" onClick={() => (remove.reset(), setOpen('delete'))}>
+                  <DropdownMenuItem opens variant="destructive" onClick={() => (remove.reset(), setOpen('delete'))}>
                     <Trash2 /> Delete group
                   </DropdownMenuItem>
                 ) : (
-                  <DropdownMenuItem variant="destructive" onClick={() => (leave.reset(), setOpen('leave'))}>
+                  <DropdownMenuItem opens variant="destructive" onClick={() => (leave.reset(), setOpen('leave'))}>
                     <LogOut /> Leave group
                   </DropdownMenuItem>
                 )}

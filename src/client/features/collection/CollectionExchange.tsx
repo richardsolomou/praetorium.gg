@@ -13,7 +13,16 @@ import {
   type CollectionCsvRow,
   type ImportedRow,
 } from '../../../core/collectionCsv'
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
+import {
+  Dialog,
+  DialogBody,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../../components/Dialog'
 import { importCollection } from '../../functions'
 import {
   collectionCountsAsKey,
@@ -222,9 +231,7 @@ function ImportReview({
           )}
         </DialogBody>
         <DialogFooter>
-          <Button variant="outline" onClick={close}>
-            {save.data ? 'Done' : 'Cancel'}
-          </Button>
+          <DialogClose render={<Button variant="outline" />}>{save.data ? 'Done' : 'Cancel'}</DialogClose>
           {save.data ? null : (
             <Button
               disabled={!applying.length || save.isPending}

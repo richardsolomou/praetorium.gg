@@ -7,7 +7,16 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
 import { GROUP_NAME_MAX_LENGTH } from '../../../core/group'
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
+import {
+  Dialog,
+  DialogBody,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../../components/Dialog'
 import { PlayerAvatar } from '../../components/PlayerAvatar'
 import { Problem } from '../../components/Problem'
 import { SearchField } from '../../components/SearchField'
@@ -110,9 +119,9 @@ function NewGroup({ onClose, onCreated }: { onClose: () => void; onCreated?: OnC
           {create.error ? <Problem error={create.error} /> : null}
         </DialogBody>
         <DialogFooter>
-          <Button type="button" variant="outline" disabled={create.isPending} onClick={onClose}>
+          <DialogClose disabled={create.isPending} render={<Button variant="outline" />}>
             Cancel
-          </Button>
+          </DialogClose>
           <Button data-onboarding="group-create" type="submit" disabled={create.isPending || (!picked.length && !name.trim())}>
             {create.isPending ? 'Creating…' : picked.length ? `Create with ${countLabel(picked.length, 'friend')}` : 'Create'}
           </Button>
@@ -170,9 +179,9 @@ function AddPeople({ token, memberIds, onClose }: { token: string; memberIds: re
         {add.error ? <Problem error={add.error} /> : null}
       </DialogBody>
       <DialogFooter>
-        <Button variant="outline" disabled={add.isPending} onClick={onClose}>
+        <DialogClose disabled={add.isPending} render={<Button variant="outline" />}>
           Cancel
-        </Button>
+        </DialogClose>
         <Button disabled={add.isPending || !picked.length} onClick={() => add.mutate()}>
           {add.isPending ? 'Adding…' : picked.length ? `Add ${countLabel(picked.length, 'friend')}` : 'Add'}
         </Button>

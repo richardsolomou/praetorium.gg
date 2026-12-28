@@ -26,7 +26,7 @@ import { Label } from '@/components/ui/label'
 import { GROUP_LEAGUE_PLAYERS_MIN, leagueFixtureOverdue, leagueFixtureUnfinished } from '../../../core/groupLeague'
 import { ClockLimitChoice, clockLimitLabel } from '../../components/ClockLimitChoice'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
-import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '../../components/Dialog'
+import { Dialog, DialogBody, DialogClose, DialogContent, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { Problem } from '../../components/Problem'
 import { ScoreFigure } from '../../components/ScoreFigure'
 import { SectionHeading } from '../../components/SectionHeading'
@@ -166,7 +166,7 @@ function LeagueMenu({ children }: { children?: ReactNode }) {
 
 function ClockItem({ minutes, onClick }: { minutes: number | null; onClick: () => void }) {
   return (
-    <DropdownMenuItem onClick={onClick}>
+    <DropdownMenuItem opens onClick={onClick}>
       <Timer /> {minutes ? 'Change chess clock' : 'Set chess clock'}
     </DropdownMenuItem>
   )
@@ -200,7 +200,7 @@ function DraftLeague({ group, league, viewerId, member }: { group: Group; league
           <Shuffle /> Draw again
         </DropdownMenuItem>
       ) : null}
-      <DropdownMenuItem variant="destructive" disabled={pending} onClick={() => (discard.reset(), setConfirming('discard'))}>
+      <DropdownMenuItem opens variant="destructive" disabled={pending} onClick={() => (discard.reset(), setConfirming('discard'))}>
         <Trash2 /> Discard
       </DropdownMenuItem>
     </LeagueMenu>
@@ -315,23 +315,23 @@ function PublishedLeague({ group, league, viewerId, member }: { group: Group; le
         {league.organizer && !league.complete ? (
           <>
             <ClockItem minutes={league.clockLimitMinutes} onClick={() => setClocking(true)} />
-            <DropdownMenuItem onClick={() => setReordering(true)}>
+            <DropdownMenuItem opens onClick={() => setReordering(true)}>
               <ArrowUpDown /> Reorder rounds
             </DropdownMenuItem>
             {rounds.map((round) => (
-              <DropdownMenuItem key={round} onClick={() => setDeadlineRound(round)}>
+              <DropdownMenuItem key={round} opens onClick={() => setDeadlineRound(round)}>
                 <CalendarClock /> {league.deadlines[round - 1] == null ? `Set round ${round} deadline` : `Change round ${round} deadline`}
               </DropdownMenuItem>
             ))}
           </>
         ) : null}
         {playing ? (
-          <DropdownMenuItem variant="destructive" onClick={() => (withdraw.reset(), setConfirming('withdraw'))}>
+          <DropdownMenuItem opens variant="destructive" onClick={() => (withdraw.reset(), setConfirming('withdraw'))}>
             <LogOut /> Withdraw
           </DropdownMenuItem>
         ) : null}
         {league.organizer ? (
-          <DropdownMenuItem variant="destructive" onClick={() => (end.reset(), setConfirming('end'))}>
+          <DropdownMenuItem opens variant="destructive" onClick={() => (end.reset(), setConfirming('end'))}>
             <Trash2 /> End game
           </DropdownMenuItem>
         ) : null}
@@ -636,9 +636,9 @@ function ReorderRounds({ group, league, onClose }: { group: Group; league: Leagu
       {/* Kept in reach while a long schedule scrolls, above the phone's tab bar as the simulator's results are. */}
       <div className="phone-bleed sticky bottom-16 z-20 mt-4 flex flex-wrap items-center gap-2 border-t border-edge bg-sunken bleed-px-2 py-3 min-[860px]:bottom-0">
         <span className="mr-auto text-sm text-dim">{moved ? `${countLabel(moved, 'round')} moved` : 'Move rounds with the arrows'}</span>
-        <Button variant="ghost" disabled={save.isPending} onClick={onClose}>
+        <DialogClose disabled={save.isPending} render={<Button variant="ghost" />}>
           Cancel
-        </Button>
+        </DialogClose>
         <Button disabled={!moved || save.isPending} onClick={() => save.mutate()}>
           <Check /> {save.isPending ? 'Saving…' : 'Save order'}
         </Button>

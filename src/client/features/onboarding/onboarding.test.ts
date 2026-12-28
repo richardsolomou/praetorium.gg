@@ -181,7 +181,7 @@ function markersInSource() {
     const marker = match[1] ?? ''
     found.set(marker, (found.get(marker) ?? 0) + 1)
   }
-  for (const match of readSource().matchAll(/data-onboarding=\{[^}]*?'([a-z][a-z-]*)'[^}]*\}/g)) {
+  for (const match of readSource().matchAll(/\b(?:data-)?onboarding=\{[^}]*?'([a-z][a-z-]*)'[^}]*\}/g)) {
     const marker = match[1] ?? ''
     found.set(marker, (found.get(marker) ?? 0) + 1)
   }

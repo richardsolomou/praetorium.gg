@@ -9,6 +9,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { meQuery } from '../../queries'
 import { GuideHelp } from '../onboarding/GuideHelp'
 import { advanceOnboarding } from '../onboarding/onboarding'
+import { AddFriendDialog } from './AddFriend'
 import { FriendRequests } from './FriendRequests'
 import { NewGroupDialog } from './PickFriends'
 import { PlayedWith, usePlayedWith } from './PlayedWith'
@@ -70,6 +71,7 @@ export function FriendsLayout() {
 }
 
 function AddMenu() {
+  const [adding, setAdding] = useState(false)
   const [grouping, setGrouping] = useState(false)
   return (
     <>
@@ -88,10 +90,11 @@ function AddMenu() {
           <Plus />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem render={<Link to="/friends" hash="add-friend" />}>
+          <DropdownMenuItem opens onClick={() => setAdding(true)}>
             <UserPlus /> Add a friend
           </DropdownMenuItem>
           <DropdownMenuItem
+            opens
             onClick={() => {
               advanceOnboarding('group', 'group-start', 'group-create')
               setGrouping(true)
@@ -101,6 +104,7 @@ function AddMenu() {
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      <AddFriendDialog open={adding} onOpenChange={setAdding} />
       <NewGroupDialog open={grouping} onOpenChange={setGrouping} />
     </>
   )

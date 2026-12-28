@@ -6,7 +6,16 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { buttonClass } from '../../components/buttonClass'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
+import {
+  Dialog,
+  DialogBody,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../../components/Dialog'
 import { rostersLentToMeQuery, savedRosterSummariesQuery } from '../../queries'
 import { LentRosterList } from '../rosters/LentRosters'
 import { RosterChoices } from '../rosters/RosterChoices'
@@ -145,9 +154,9 @@ export function RosterChooser({
         </DialogBody>
         {choosable.length ? (
           <DialogFooter>
-            <Button variant="outline" disabled={pending} onClick={onClose}>
+            <DialogClose disabled={pending} render={<Button variant="outline" />}>
               Cancel
-            </Button>
+            </DialogClose>
             <Button className="max-w-full min-w-0" disabled={!selected || pending} onClick={() => selected && onChoose(selected)}>
               <FileLock2 />
               <span className="truncate">{pending ? 'Sealing…' : selected ? `Seal ${selected.name}` : 'Choose a roster to seal'}</span>
