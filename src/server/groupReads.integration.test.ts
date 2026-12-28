@@ -215,6 +215,7 @@ describe.skipIf(!process.env.DATABASE_URL)('reading a group', () => {
       listed: { battleCount: 3, lastBattleAt: expect.any(Number) },
       league: { published: true, players: [{ withdrawn: false }, { withdrawn: false }] },
       pastLeagues: [{ id: leagues[1], players: 2 }],
+      pastLeague: { players: [{ userId: ids.Member }, { userId: ids.Rival }] },
       game: { token: game },
       gameBattles: { battles: [{ token: battles[0] }] },
     })
@@ -237,7 +238,10 @@ describe.skipIf(!process.env.DATABASE_URL)('reading a group', () => {
     const former = randomUUID()
     await fresh.database.update(groups).set({ formerToken: former }).where(eq(groups.id, groupId))
     const address = (id: string | null) => service.sealedEventService.eventAddress(former, id)
-    expect((await service.groupService.group(former, ids.Member))?.token).toBe(token)
+    expect(await service.groupService.group(former, ids.Member)).toMatchObject({ token, formerToken: former })
+    const fixtures = async (named: string) => (await service.groupResultsService.groupLeague(named, ids.Member))!.fixtures
+    expect((await fixtures(former)).some((fixture) => fixture.battle)).toBe(true)
+    expect(await fixtures(former)).toEqual(await fixtures(token))
     expect(await address(ids.Member)).toEqual({ kind: 'group', groupToken: token })
     for (const id of [null, ids.Stranger, ids.Pending, ids.Removed])
       expect([await service.groupService.group(former, id), await address(id)]).toEqual([null, null])
@@ -251,5 +255,7 @@ describe.skipIf(!process.env.DATABASE_URL)('reading a group', () => {
     const found = (await service.groupService.group(token, ids.Owner))!
     expect(found).toMatchObject({ name: 'Renamed', visibility: 'private', admission: 'automatic' })
     expect(found.members.find((member) => member.userId === ids.Pending)?.status).toBe('pending')
+    // Nothing answers requests any more, so the link itself lets them in.
+    expect(await service.groupService.joinGroup(token, ids.Pending)).toBe('accepted')
   })
 })

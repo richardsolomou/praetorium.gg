@@ -1,6 +1,9 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 
-const { user, ownRoster, usableRoster, saveOwnedRoster } = vi.hoisted(() => ({
+const { user, ownRoster, usableRoster, saveOwnedRoster, createGroup, updateGroup, capture } = vi.hoisted(() => ({
+  createGroup: vi.fn(async () => ({ token: 'group-token' })),
+  updateGroup: vi.fn(async () => undefined),
+  capture: vi.fn(),
   user: vi.fn(),
   ownRoster: vi.fn(),
   usableRoster: vi.fn(),
@@ -24,8 +27,10 @@ vi.mock('./app', () => ({
           pairings: [{ round: 1, table: 1, aId: 'opponent-1', bId: 'player-1' }],
         }),
       },
+      groupService: { createGroup, updateGroup },
       rosterService: { usableRoster, rosterAccess: async () => ({ roster: { name: 'My army' } }) },
     },
+    telemetry: { posthog: { capture } },
     repository: { playerDefaults: async () => ({ rosterVisibility: 'public', battleSize: 2000 }) },
     catalogueFor: async () => null,
     rulesFor: async () => null,
@@ -176,6 +181,26 @@ it('validates tool input before reaching the shared service', async () => {
   ownRoster.mockClear()
   await expect(executeBrowserAgentTool('get_my_roster', { id: '' }, 'player-1')).rejects.toMatchObject({ status: 400 })
   expect(ownRoster).not.toHaveBeenCalled()
+})
+
+it('makes and edits only private groups, and refuses an assistant asking for a wider one', async () => {
+  const group = { name: 'Friday', description: '' }
+  await executeBrowserAgentTool('create_group', { ...group, memberIds: ['friend-1'] }, 'player-1')
+  expect(createGroup).toHaveBeenLastCalledWith('player-1', {
+    ...group,
+    memberIds: ['friend-1'],
+    visibility: 'private',
+    admission: 'automatic',
+  })
+  expect(capture).toHaveBeenLastCalledWith(
+    expect.objectContaining({ event: 'group_created', properties: expect.objectContaining({ members: 1 }) }),
+  )
+  await executeBrowserAgentTool('update_group', { ...group, token: 'group-token', visibility: 'private' }, 'player-1')
+  expect(updateGroup).toHaveBeenLastCalledWith('group-token', 'player-1', group)
+  for (const wider of [{ visibility: 'public' }, { admission: 'approval' }])
+    for (const [tool, input] of [['create_group', group] as const, ['update_group', { ...group, token: 'group-token' }] as const])
+      await expect(executeBrowserAgentTool(tool, { ...input, ...wider }, 'player-1')).rejects.toMatchObject({ status: 400 })
+  expect([createGroup, updateGroup].map((call) => call.mock.calls.length)).toEqual([1, 1])
 })
 
 it('returns the same source-unavailable result through the browser adapter', async () => {

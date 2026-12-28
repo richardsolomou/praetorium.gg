@@ -76,6 +76,12 @@ it('counts a battle of the sealed event the group once was, which names no event
   expect(await rows(fixture({ counted: lock('group') }))).toEqual([ALICE, BOB])
 })
 
+it('counts one that names the group by the token it had before its link was replaced', async () => {
+  const repository = repositoryFor({ counted: lock('former') })
+  repository.groupByToken.mockResolvedValue({ ...groupRecord([ALICE, BOB], 'private', '1:1'), formerToken: 'former' })
+  expect(await rows(serviceOf(repository))).toEqual([ALICE, BOB])
+})
+
 it('leaves out a battle of another event', async () => {
   expect(await rows(fixture({ counted: lock('group', 'elsewhere') }))).toEqual([])
 })
