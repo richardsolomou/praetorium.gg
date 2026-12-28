@@ -132,7 +132,7 @@ function NewGame({
 /** A group runs one at a time, so its choice says where that one stands; until that is known, starting one could redraw it. */
 function leagueDetail(league: League | undefined) {
   if (league === undefined) return 'Couldn’t check whether one is running. Close this and try again.'
-  if (!league) return 'Everyone plays everyone once, over as many weeks as you like.'
+  if (!league) return 'Everyone plays everyone once, in any order.'
   if (league.complete) return 'Play again from the final table on Overview.'
   return league.published ? 'One is already running on Overview.' : 'One is already being set up on Overview.'
 }
