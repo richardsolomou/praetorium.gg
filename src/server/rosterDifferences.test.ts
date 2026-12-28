@@ -149,3 +149,34 @@ it('reads a copy and the list it was made from alike where one holds as its own 
     ['old-copy', 'edited', 0],
   ])
 })
+
+it('reads a list and the one it was made from alike when translations finish loading while the second is read', async () => {
+  const translated: VsPick = { models: { 'squad.sergeant': 1, 'squad.trooper': 4 }, options: {} }
+  const unit = { entryId: intercessorSquad.entryId }
+  // Both saved before a rules version, so neither holds a translation.
+  const held = [
+    { ...list, id: 'root', name: 'Root', updatedAt: 1, picks: [unit], copiedFromRosterId: null },
+    { ...list, id: 'variant', name: 'Variant', updatedAt: 1, picks: [unit], copiedFromRosterId: 'root' },
+  ]
+  let reads = 0
+  vi.mocked(servedRoster).mockImplementation(<T>(roster: T) => {
+    const { picks } = roster as { picks: RosterPick[] }
+    // None served until the second read starts, as when the set lands mid-request.
+    return reads < 2 ? roster : { ...roster, picks: picks.map((pick) => ({ ...pick, translatedVs: translated })) }
+  })
+  vi.mocked(app).mockReturnValue({
+    catalogueFor: async () => loaded,
+    rulesFor: async () => null,
+    factionFor: async () => null,
+    service: {
+      rosterService: {
+        savedRostersByIds: async (_userId: string, ids: string[]) => {
+          reads += 1
+          return held.filter(({ id }) => ids.includes(id))
+        },
+      },
+    },
+  } as never)
+  const [variant] = await madeFromDifferences('player', ['variant'])
+  expect(variant?.differences).toMatchObject({ baseId: 'root', changed: [] })
+})

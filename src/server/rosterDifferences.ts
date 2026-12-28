@@ -56,18 +56,21 @@ export async function namedDifferences(before: Compared, after: Compared): Promi
 export async function madeFromDifferences(userId: string, ids: string[]) {
   const { rosterService } = app().service
   const lists = await rosterService.savedRostersByIds(userId, ids)
-  // Each list as a copy of it would be saved: as its owner is served it, a translation it holds kept as the pick's own, so
-  // a copy of a list saved before a rules version reads unchanged.
-  const asCopied = (list: (typeof lists)[number]): Compared => {
-    const served = servedRoster(list)
-    return { ...served, picks: served.picks.map(withHeldVs) }
-  }
-  const found = new Map<string, Compared>(lists.map((list) => [list.id, asCopied(list)]))
+  const asked = new Set(lists.map((list) => list.id))
   const sources = new Set(
-    lists.flatMap((list) => (list.copiedFromRosterId && !found.has(list.copiedFromRosterId) ? [list.copiedFromRosterId] : [])),
+    lists.flatMap((list) => (list.copiedFromRosterId && !asked.has(list.copiedFromRosterId) ? [list.copiedFromRosterId] : [])),
   )
-  for (const batch of chunks([...sources], ROSTER_LIBRARY_BATCH_SIZE))
-    for (const source of await rosterService.savedRostersByIds(userId, batch)) found.set(source.id, asCopied(source))
+  const read = [...lists]
+  for (const batch of chunks([...sources], ROSTER_LIBRARY_BATCH_SIZE)) read.push(...(await rosterService.savedRostersByIds(userId, batch)))
+  // Each list as a copy of it would be saved: as its owner is served it, a translation it holds kept as the pick's own, so
+  // a copy of a list saved before a rules version reads unchanged. Every list is prepared in one pass after the last read,
+  // so translations that finish loading during a read reach both sides of a comparison or neither.
+  const found = new Map<string, Compared>(
+    read.map((list) => {
+      const served = servedRoster(list)
+      return [list.id, { ...served, picks: served.picks.map(withHeldVs) }]
+    }),
+  )
   return Promise.all(
     lists.map(async (list) => {
       const from = list.copiedFromRosterId && list.copiedFromRosterId !== list.id ? found.get(list.copiedFromRosterId) : undefined
