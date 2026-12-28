@@ -751,7 +751,7 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
     page: 'friends',
     href: '/friends',
     title: 'Group your friends',
-    description: 'Battles between people in a group count towards their own score.',
+    description: 'Press + and choose New group. Battles between its people count towards their own score.',
     placement: 'bottom-end',
     next: 'group-create',
   },

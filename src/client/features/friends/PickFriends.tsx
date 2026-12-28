@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { Check, Plus } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -24,43 +24,38 @@ type Friend = { id: string; name: string; image?: string | null; colour?: string
 /** Past this many, finding a friend by name is quicker than reading down the list. */
 const SEARCHED_FROM = 8
 
+type OnCreated = (token: string) => void
+
 /** `onCreated` keeps the reader where they are; without it the new group opens. */
-export function NewGroupButton({
-  variant,
-  className,
-  onCreated,
-  children = 'New group',
-}: {
-  variant?: 'ghost' | 'outline'
-  className?: string
-  onCreated?: (token: string) => void
-  /** What it reads where space is short; it is always named New group. */
-  children?: ReactNode
-}) {
+export function NewGroupButton({ variant, onCreated }: { variant: 'ghost' | 'outline'; onCreated: OnCreated }) {
   const [open, setOpen] = useState(false)
   return (
     <>
-      <Button
-        data-onboarding={onCreated ? undefined : 'create-group'}
-        variant={variant}
-        className={className}
-        size={variant ? 'sm' : undefined}
-        aria-label="New group"
-        onClick={() => {
-          if (!onCreated) advanceOnboarding('group', 'group-start', 'group-create')
-          setOpen(true)
-        }}
-      >
-        <Plus /> {children}
+      <Button variant={variant} size="sm" onClick={() => setOpen(true)}>
+        <Plus /> New group
       </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        {open ? <NewGroup onClose={() => setOpen(false)} onCreated={onCreated} /> : null}
-      </Dialog>
+      <NewGroupDialog open={open} onOpenChange={setOpen} onCreated={onCreated} />
     </>
   )
 }
 
-function NewGroup({ onClose, onCreated }: { onClose: () => void; onCreated?: (token: string) => void }) {
+export function NewGroupDialog({
+  open,
+  onOpenChange,
+  onCreated,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onCreated?: OnCreated
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      {open ? <NewGroup onClose={() => onOpenChange(false)} onCreated={onCreated} /> : null}
+    </Dialog>
+  )
+}
+
+function NewGroup({ onClose, onCreated }: { onClose: () => void; onCreated?: OnCreated }) {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const { data: me } = useQuery(meQuery())

@@ -1,13 +1,16 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, Outlet, useLocation, useParams, useRouter } from '@tanstack/react-router'
-import { ChevronLeft, UserPlus } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { ChevronLeft, Plus, UserPlus, Users } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { buttonClass } from '../../components/buttonClass'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../components/Menu'
 import { meQuery } from '../../queries'
 import { GuideHelp } from '../onboarding/GuideHelp'
+import { advanceOnboarding } from '../onboarding/onboarding'
 import { FriendRequests } from './FriendRequests'
-import { NewGroupButton } from './PickFriends'
+import { NewGroupDialog } from './PickFriends'
 import { PlayedWith, usePlayedWith } from './PlayedWith'
 
 /** From a desktop's width the list and whoever is open fill the window side by side, each scrolling on its own. */
@@ -34,17 +37,7 @@ export function FriendsLayout() {
           <span className="mr-auto shrink-0 max-sm:hidden">
             <GuideHelp task="group">Group guide</GuideHelp>
           </span>
-          <NewGroupButton variant="outline" className="max-lg:h-9 max-sm:ml-auto">
-            <span className="max-[23rem]:sr-only">Group</span>
-          </NewGroupButton>
-          <Link
-            to="/friends"
-            hash="add-friend"
-            aria-label="Add friend"
-            className={buttonClass({ variant: 'outline', size: 'sm', className: 'max-lg:h-9' })}
-          >
-            <UserPlus /> <span className="max-[23rem]:sr-only lg:sr-only">Friend</span>
-          </Link>
+          <AddMenu />
         </header>
         <div className="min-h-0 flex-1 px-(--gutter) [--gutter:--spacing(3)] sm:px-4 lg:overflow-y-auto lg:overscroll-contain lg:p-0 lg:[--phone-bleed:--spacing(4)]">
           <FriendRequests />
@@ -73,6 +66,43 @@ export function FriendsLayout() {
         <Outlet />
       </div>
     </div>
+  )
+}
+
+function AddMenu() {
+  const [grouping, setGrouping] = useState(false)
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label="Add a friend or group"
+              data-onboarding="create-group"
+              className="shrink-0 max-sm:ml-auto"
+            />
+          }
+        >
+          <Plus />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem render={<Link to="/friends" hash="add-friend" />}>
+            <UserPlus /> Add a friend
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onClick={() => {
+              advanceOnboarding('group', 'group-start', 'group-create')
+              setGrouping(true)
+            }}
+          >
+            <Users /> New group
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <NewGroupDialog open={grouping} onOpenChange={setGrouping} />
+    </>
   )
 }
 
