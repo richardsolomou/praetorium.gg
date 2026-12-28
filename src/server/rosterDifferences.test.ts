@@ -143,7 +143,7 @@ it('reads a copy and the list it was made from alike where one holds as its own 
   } as never)
   // Only the copies are asked for, so each list they were made from is read in the second batch.
   const differences = await madeFromDifferences('player', ['copy', 'resized', 'old-copy'])
-  expect(differences.map(({ id, differences: found }) => [id, found?.baseId ?? null, found?.changed.length ?? null])).toEqual([
+  expect(differences.map(({ id, differences: found }) => [id, found?.baseId ?? null, found?.changed?.length ?? null])).toEqual([
     ['copy', 'base', 0],
     ['resized', 'base', 1],
     ['old-copy', 'edited', 0],
