@@ -52,7 +52,12 @@ function createDialogHistory(router: AnyRouter) {
     const index = here().__TSR_index
     // An entry already spare, such as one whose dialog is opening another or one a reload kept, serves as it is.
     const spare = vacant(index) || (isDialogEntry(here()) && !entries.has(index))
-    if (!spare) navigate({ href: history.location.href, state: (state) => ({ ...state, dialogEntry: index + 1 }) })
+    if (!spare) {
+      // The history joins what one tick writes into a single entry, but dialogs that open together each step back over one.
+      history.flush()
+      navigate({ href: history.location.href, state: (state) => ({ ...state, dialogEntry: index + 1 }) })
+      history.flush()
+    }
     const own = here().__TSR_index
     dialog.index = own
     entries.set(own, { key: here().__TSR_key, dialog })

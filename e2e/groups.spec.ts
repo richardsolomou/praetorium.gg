@@ -532,7 +532,8 @@ test('an ended round robin stays readable in the history and another can start',
   await owner.goto(url)
   await startLeague(owner)
   for (const page of [owner, second, third]) {
-    await page.goto(`${url}#fixtures`, { waitUntil: 'networkidle' })
+    // Starting it opened the fixtures for the owner.
+    if (page !== owner) await page.goto(`${url}#fixtures`, { waitUntil: 'networkidle' })
     const join = page.locator('[data-group-league]').getByRole('button', { name: 'Join', exact: true })
     if (page === second) {
       await page.route('**/_serverFn/**', (route) => (route.request().method() === 'POST' ? route.abort('failed') : route.continue()))
