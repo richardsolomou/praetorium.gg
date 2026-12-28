@@ -129,7 +129,7 @@ export function withGroups<B extends RepositoryBase>(Base: B) {
         { op: 'league-pick', token, actorId, ...input },
         z.union([
           z.object({ revealed: z.boolean(), round: z.number(), opponentId: z.string() }),
-          z.enum(['missing', 'forbidden', 'revealed', 'eliminated', 'chosen', 'unsealed']),
+          z.enum(['missing', 'forbidden', 'revealed', 'eliminated', 'chosen', 'unsealed', 'replacing']),
         ]),
       )
     }
