@@ -220,7 +220,7 @@ export function noticeMessage(
       return {
         title: names.group,
         body: `Round ${notice.round} is finished. Start the next one.`,
-        path: groupFixturesPath(notice.groupToken),
+        path: `/groups/${encodeURIComponent(notice.groupToken)}`,
       }
     case 'group-league-round':
       if (!names.group) return null
@@ -229,7 +229,7 @@ export function noticeMessage(
         body: notice.ready
           ? `Round ${notice.round}: both lists are out. You can start your game.`
           : `Round ${notice.round} is paired. See who you play.`,
-        path: groupFixturesPath(notice.groupToken),
+        path: `/groups/${encodeURIComponent(notice.groupToken)}`,
       }
     case 'group-league-complete':
       if (!names.group) return null
