@@ -12,9 +12,7 @@ const queryFamilies = {
     'saved-roster-summaries',
     'home-rosters',
     'saved-roster-page',
-    'roster-made-from-differences',
-    // Read once and kept, so the flatten's signal is what shows the notice to a player whose library is open while it runs.
-    'roster-variants-separated',
+    'roster-variant-comparison',
     // An open History pane reads its versions again with each save, sync or restore, from this device or another.
     'roster-history',
     'saved-roster-changed-ids',
@@ -156,8 +154,6 @@ const followRosterSignals = new Set<string>([
   'roster-loans',
   'rosters-lent-to-me',
   'saved-lists',
-  // Only the flatten changes it, never the player's own write.
-  'roster-variants-separated',
 ])
 /** Live roster signals refresh discovery and loans, so the write does not wait on them. */
 export const savedRosterFamilies = new Set<string>(queryFamilies.rosters.filter((family) => !followRosterSignals.has(family)))

@@ -31,7 +31,7 @@ test('a locked roster stays read-only until unlocked while its copies stay edita
   const listName = page.getByLabel('List name')
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 })
-    await expect(page.getByText('Locked. Unlock to edit, or duplicate it.')).toBeVisible()
+    await expect(page.getByText('Locked. Unlock to edit, or create a variant.')).toBeVisible()
     await expect(listName).not.toBeEditable()
     await listName.click()
     await page.keyboard.type(' edited')
@@ -68,11 +68,11 @@ test('a locked roster stays read-only until unlocked while its copies stay edita
   await expect(duplicate.getByText('Locked', { exact: true })).toHaveCount(0)
 
   await page.goto(`/rosters/${id}`)
-  await chooseRosterAction(page, 'Duplicate')
+  await chooseRosterAction(page, 'Create variant')
   await page.waitForURL((url) => !url.pathname.endsWith(id))
-  const copyId = lastPathSegment(page.url())
-  await renameRoster(page, 'Experimental copy')
-  await expect.poll(async () => (await operator.roster(copyId))?.name).toBe('Experimental copy')
+  const variantId = lastPathSegment(page.url())
+  await renameRoster(page, 'Experimental variant')
+  await expect.poll(async () => (await operator.roster(variantId))?.name).toBe('Experimental variant')
   expect((await operator.roster(id))?.name).toBe(name)
 
   await page.goto(`/rosters/${id}`)

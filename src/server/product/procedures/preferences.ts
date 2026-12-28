@@ -60,9 +60,9 @@ import {
   removeFavouriteDatasheetIn,
   removeFavouriteDetachmentIn,
   removeFavouriteFactionIn,
-  rosterTagsOfLists,
   setPlayerDefaultsIn,
   setPushEnabledIn,
+  storedRosterTags,
   timestampArg,
   touchBorrowers,
   touchProduct,
@@ -436,7 +436,7 @@ export const rosterFoldersByUser = readProcedure({ userId: t.string() }, async (
   return stored ? (JSON.parse(stored.folders) as unknown) : { folders: [], filed: {} }
 })
 
-export const rosterTagsByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => rosterTagsOfLists(tx, userId))
+export const rosterTagsByUser = readProcedure({ userId: t.string() }, async (tx, { userId }) => storedRosterTags(tx, userId))
 
 export const changeRosterTags = procedure({ userId: t.string(), change: t.string(), now: t.u64() }, (tx, input) =>
   changeRosterTagsIn(tx, [input.userId, input.change, input.now]),

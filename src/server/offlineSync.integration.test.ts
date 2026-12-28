@@ -36,6 +36,7 @@ describe.skipIf(!process.env.DATABASE_URL)('offline sync', () => {
     waivedRules: '[]',
     optionalRules: '[]',
     borrowedDetachmentId: null,
+    baseRosterId: null,
     visibility: 'private' as const,
     source: 'editable' as const,
     now: Date.now(),

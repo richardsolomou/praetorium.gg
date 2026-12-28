@@ -45,11 +45,9 @@ const edit = {
 it('builds a library summary from compact data without reading full rosters', async () => {
   const rostersByUser = vi.fn()
   const { picks: _picks, prep: _prep, tags: _tags, userId: _userId, ...fields } = row
-  const rosterSummariesByUser = vi.fn().mockResolvedValue([{ ...fields, locked: false, unitCount: 2, madeFrom: 'roster-0' }])
+  const rosterSummariesByUser = vi.fn().mockResolvedValue([{ ...fields, locked: false, unitCount: 2 }])
   const service = serviceWith({ rostersByUser, rosterSummariesByUser })
-  expect(await service.savedRosterSummaries('user-1')).toMatchObject([
-    { id: 'roster-1', unitCount: 2, name: 'Army', locked: false, madeFrom: 'roster-0' },
-  ])
+  expect(await service.savedRosterSummaries('user-1')).toMatchObject([{ id: 'roster-1', unitCount: 2, name: 'Army', locked: false }])
   expect(rostersByUser).not.toHaveBeenCalled()
 })
 
@@ -100,6 +98,23 @@ describe('a record as last built that a save sends', () => {
   it('is dropped where the roster stores none for that build', async () => {
     const edited = { ...pick, choices: { 'wargear-choice': 'power-fist' } }
     expect(await storing([{ ...pick, frozen }]).withIssuedRecords('user-1', [{ ...edited, frozen }], { id: 'roster-1' })).toEqual([edited])
+  })
+
+  it('comes from the variant group a new variant joins, read as rostersByIds takes it', async () => {
+    const group = Array.from({ length: 25 }, (_, at) => ({ id: `roster-${at}`, name: 'List', automaticName: false }))
+    const rostersByIds = vi.fn(async (_userId: string, ids: string[]) => {
+      if (new Set(ids).size !== ids.length || ids.length > 20) throw new Error('Invalid roster query')
+      return ids.map((id) => ({ ...row, id, picks: JSON.stringify(id === 'roster-24' ? [{ ...pick, frozen }] : []) }))
+    })
+    const service = serviceWith({ rosterGroupByUser: vi.fn().mockResolvedValue(group), rostersByIds })
+    const copied = { ...pick, frozen: { ...frozen, points: 5 } }
+    expect(await service.withIssuedRecords('user-1', [copied], { baseRosterId: 'roster-0' })).toEqual([{ ...pick, frozen }])
+  })
+
+  it('is not looked for in the variant group when the list the variant copies holds none', async () => {
+    const unread = () => Promise.reject(new Error('the variant group was read'))
+    const service = serviceWith({ rosterGroupByUser: unread, rostersByIds: unread })
+    expect(await service.withIssuedRecords('user-1', [pick], { baseRosterId: 'roster-0' })).toEqual([pick])
   })
 
   it('is never read from a roster somebody else owns', async () => {
@@ -210,13 +225,15 @@ describe.each([
   })
 })
 
-it("never tells a borrower the owner's answer to sharing a lent list", async () => {
-  const lent = { ...row, sharingDeclined: true, locked: false, archived: false, ownerId: 'user-1', lentAt: 3 }
+it("never tells a borrower which list a lent variant was built from, nor the owner's answer to sharing it", async () => {
+  const lent = { ...row, baseRosterId: 'base-1', sharingDeclined: true, locked: false, archived: false, ownerId: 'user-1', lentAt: 3 }
   const service = serviceWith({
     rostersLentTo: vi.fn().mockResolvedValue([lent]),
     namesByIds: vi.fn().mockResolvedValue(new Map([['user-1', { id: 'user-1', name: 'Owner' }]])),
   })
-  expect((await service.rostersLentTo('user-2')).map(({ summary }) => summary)).toMatchObject([{ id: 'roster-1', sharingDeclined: false }])
+  expect((await service.rostersLentTo('user-2')).map(({ summary }) => summary)).toMatchObject([
+    { id: 'roster-1', baseRosterId: null, sharingDeclined: false },
+  ])
 })
 
 describe('public roster discovery', () => {
@@ -234,7 +251,7 @@ describe('public roster discovery', () => {
       },
     ],
   })
-  const listed = { ...row, visibility: 'public' as const, picks, prep }
+  const listed = { ...row, visibility: 'public' as const, picks, prep, baseRosterId: 'unlisted-base' }
   const discover = async (
     rows: (typeof listed)[],
     names = new Map([['user-1', { id: 'user-1', name: 'Owner', image: 'https://example.com/owner.png' }]]),
@@ -266,6 +283,26 @@ describe('public roster discovery', () => {
   it('keeps unit notes and reminders out of a discovered roster summary', async () => {
     const [entry] = (await discover([listed])).rosters
     expect(JSON.stringify(entry!.summary)).not.toMatch(/Hold home|Pick a target/)
+  })
+
+  it('keeps the variant base out of a discovered roster summary', async () => {
+    expect((await discover([listed])).rosters[0]!.summary.baseRosterId).toBeNull()
+  })
+
+  it('keeps the variant base out of a public profile roster', async () => {
+    const publicRostersByUser = vi.fn().mockResolvedValue([listed])
+    const service = serviceWith({ publicRostersByUser })
+    expect((await service.publicRosters('user-1')).summaries[0]!.baseRosterId).toBeNull()
+  })
+
+  it('keeps the variant base from another reader of a public roster', async () => {
+    const service = serviceWith({ roster: vi.fn().mockResolvedValue(listed) })
+    expect((await service.rosterAccess('roster-1', 'user-2'))?.roster.baseRosterId).toBeNull()
+  })
+
+  it('shows the owner their own variant base', async () => {
+    const service = serviceWith({ roster: vi.fn().mockResolvedValue(listed) })
+    expect((await service.rosterAccess('roster-1', 'user-1'))?.roster.baseRosterId).toBe('unlisted-base')
   })
 })
 

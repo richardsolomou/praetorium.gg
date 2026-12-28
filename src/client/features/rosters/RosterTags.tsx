@@ -51,7 +51,7 @@ import { useNameLocale } from '../../useClientValue'
 import { UNTAGGED } from './rosterSearch'
 import { NO_MATCHES_BESIDE_FILTERS } from './RosterFilters'
 
-type Listed = { id: string }
+type Listed = { id: string; baseRosterId?: string | null }
 
 /**
  * Each change shows at once and is saved on its own, so the server applies it to whatever it holds by then rather than
@@ -83,7 +83,8 @@ export function useRosterTags(ownerId: string | undefined, groups: ReadonlySet<s
     if (current) queryClient.setQueryData(queryKey, applyRosterTagChange(current, change))
     save.mutate({ change, owner: ownerId })
   }
-  const namesOf = (roster: Listed) => tagsOn(saved, roster.id)
+  /** The tags on a list, a variant carrying its base's. */
+  const namesOf = (roster: Listed) => tagsOn(saved, roster.baseRosterId ?? roster.id)
   return {
     names: rosterTagNames(saved),
     namesOf,
@@ -107,7 +108,7 @@ export function useRosterTags(ownerId: string | undefined, groups: ReadonlySet<s
 
 export type RosterTagActions = ReturnType<typeof useRosterTags>
 
-/** The lists a picker tags, one or every selected one, and what its title calls them. */
+/** The lists a picker tags, one or every selected one, and what its title calls them. They are bases; variants follow them. */
 export type TagTarget = { rosterIds: string[]; title: string }
 
 type TagOption = { value: string; label: string; create: boolean }

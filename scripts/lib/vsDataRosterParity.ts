@@ -59,6 +59,7 @@ export async function savedLists(file: string): Promise<SavedList[]> {
           optionalRules: JSON.parse((row.optionalRules as string | null) ?? '[]') as never[],
           borrowedDetachmentId: (row.borrowedDetachmentId as string | null | undefined) ?? null,
           printedDefaults: row.printedDefaults === true,
+          baseRosterId: null,
           source: 'praetorium' as const,
           createdAt: u64(row.createdAt),
           updatedAt: u64(row.updatedAt),

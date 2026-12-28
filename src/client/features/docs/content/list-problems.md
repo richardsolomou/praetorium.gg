@@ -26,7 +26,7 @@ Your changes are saved, but Praetorium couldn't price them yet. Go back online, 
 
 ### "This roster is locked. Unlock it to add units."
 
-Unlock it from the roster's menu, or duplicate it.
+Unlock it from the roster's menu, or create a variant.
 
 ### "Check which model carries…"
 

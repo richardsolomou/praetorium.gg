@@ -1,16 +1,27 @@
 import { type NamedRosterDifferences, type RosterUnitChange, rosterDifferences } from '../core/rosterDifferences'
+import { byId } from '../core/collections'
 import { variantUnitName } from '../shared/variantNames'
 import { app } from './app'
-import { chunks } from '../core/collections'
-import { ROSTER_LIBRARY_BATCH_SIZE } from '../core/rosterLibrary'
-import { withHeldVs } from '../core/savedPicks'
-import { servedRoster } from './savedPicks'
 
-type Compared = Parameters<typeof rosterDifferences>[0] & { id: string; name: string }
+type Compared = Parameters<typeof rosterDifferences>[0] & { id: string; name: string; baseRosterId?: string | null }
+
+export async function variantDifferences(userId: string, rosters: readonly Compared[]) {
+  const variants = rosters.filter((roster) => roster.baseRosterId)
+  if (!variants.length) return new Map<string, NamedRosterDifferences>()
+  const known = byId(rosters)
+  const missing = [...new Set(variants.map((roster) => roster.baseRosterId!))].filter((id) => !known.has(id))
+  if (missing.length) for (const base of await app().service.rosterService.savedRostersByIds(userId, missing)) known.set(base.id, base)
+  const differences = new Map<string, NamedRosterDifferences>()
+  for (const variant of variants) {
+    const base = known.get(variant.baseRosterId!)
+    if (base) differences.set(variant.id, await namedDifferences(base, variant))
+  }
+  return differences
+}
 
 /**
- * What `after` changed from `before`, each unit and detachment named by its own list's book, so a detachment the list left
- * behind with its faction still reads by name.
+ * What `after` changed from `before`, a variant from its base or a list from one of its versions, each unit and detachment
+ * named by its own list's book, so a detachment the list left behind with its faction still reads by name.
  */
 export async function namedDifferences(before: Compared, after: Compared): Promise<NamedRosterDifferences> {
   const { added, removed, changed, ...rest } = rosterDifferences(before, after)
@@ -47,34 +58,4 @@ export async function namedDifferences(before: Compared, after: Compared): Promi
     removed: removed.map(name(earlier, before)),
     changed: changed.map(name(later, after)),
   }
-}
-
-/**
- * What each of the player's lists changed from the list it was made from, for the library's made-from groups; none for a
- * list made from another player's or from one deleted since, which the player can't compare.
- */
-export async function madeFromDifferences(userId: string, ids: string[]) {
-  const { rosterService } = app().service
-  const lists = await rosterService.savedRostersByIds(userId, ids)
-  const asked = new Set(lists.map((list) => list.id))
-  const sources = new Set(
-    lists.flatMap((list) => (list.copiedFromRosterId && !asked.has(list.copiedFromRosterId) ? [list.copiedFromRosterId] : [])),
-  )
-  const read = [...lists]
-  for (const batch of chunks([...sources], ROSTER_LIBRARY_BATCH_SIZE)) read.push(...(await rosterService.savedRostersByIds(userId, batch)))
-  // Each list as a copy of it would be saved: as its owner is served it, a translation it holds kept as the pick's own, so
-  // a copy of a list saved before a rules version reads unchanged. Every list is prepared in one pass after the last read,
-  // so translations that finish loading during a read reach both sides of a comparison or neither.
-  const found = new Map<string, Compared>(
-    read.map((list) => {
-      const served = servedRoster(list)
-      return [list.id, { ...served, picks: served.picks.map(withHeldVs) }]
-    }),
-  )
-  return Promise.all(
-    lists.map(async (list) => {
-      const from = list.copiedFromRosterId && list.copiedFromRosterId !== list.id ? found.get(list.copiedFromRosterId) : undefined
-      return { id: list.id, differences: from ? await namedDifferences(from, found.get(list.id)!) : null }
-    }),
-  )
 }

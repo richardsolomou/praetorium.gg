@@ -2,6 +2,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import { byId } from '../../../core/collections'
 import { ROSTER_LIBRARY_BATCH_SIZE } from '../../../core/rosterLibrary'
 import { sortRosters, type RosterSort } from '../../../core/rosterSort'
+import { variantGroups } from '../../../core/rosterVariants'
 import { faction, factionIndex, gameReferences, rosterTags, savedRosterPage, savedRosterSummaries } from '../../functions'
 import {
   factionIndexQuery,
@@ -27,7 +28,9 @@ export async function loadLibrary(queryClient: QueryClient, sort: RosterSort) {
   const summaries = savedRosterSummaries()
   const prices = summaries.then(async (rosters) => {
     const active = sortRosters(rosters, sort, FIRST_FRAME_LOCALE).filter((roster) => !roster.archived)
-    const ids = active.slice(0, ROSTER_LIBRARY_BATCH_SIZE).map((roster) => roster.id)
+    const ids = variantGroups(active)
+      .slice(0, ROSTER_LIBRARY_BATCH_SIZE)
+      .map(({ roster }) => roster.id)
     return { ids, rows: ids.length ? byId(await savedRosterPage({ data: { ids } })) : new Map() }
   })
   const index = factionIndex()

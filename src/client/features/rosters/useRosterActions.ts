@@ -15,6 +15,7 @@ import {
   setRosterArchived,
   setRosterLocked,
   setRosterVisibility,
+  splitRosterVariant,
 } from '../../functions'
 import { shareLink } from '../../nativeBridge'
 import { invalidateSavedRosters, playerDefaultsQuery } from '../../queries'
@@ -89,7 +90,7 @@ export function useRosterActions({
   const duplicateRoster = useMutation({
     scope: { id: 'roster-autosave' },
     mutationFn: async () => {
-      if (savedId && !fielded && signedIn) return copyRoster({ data: { id: savedId } })
+      if (savedId && !fielded && signedIn) return copyRoster({ data: { id: savedId, variant: false } })
       const copy = {
         ...setup,
         startingPlanShown: undefined,
@@ -114,6 +115,22 @@ export function useRosterActions({
     },
   })
 
+  // Queued behind the autosave, so the variant copies the row the page last sent.
+  const splitVariant = useMutation({
+    scope: { id: 'roster-autosave' },
+    mutationFn: (id: string) => splitRosterVariant({ data: { id } }),
+    onSuccess: () => invalidateSavedRosters(queryClient),
+  })
+  const createVariant = useMutation({
+    scope: { id: 'roster-autosave' },
+    mutationFn: (id: string) => copyRoster({ data: { id, variant: true } }),
+    onSuccess: async ({ id }) => {
+      posthog.capture('roster_duplicated', { unit_count: attachedUnitCount(picks), variant: true })
+      await invalidateSavedRosters(queryClient)
+      await navigate({ to: '/rosters/$id', params: { id } })
+      toast.success("You're editing the new variant. The original is unchanged.")
+    },
+  })
   // Queued behind the autosave, so a lock never lands between an edit and its save.
   const lockRoster = useMutation({
     scope: { id: 'roster-autosave' },
@@ -167,6 +184,8 @@ export function useRosterActions({
     take,
     exchange,
     duplicateRoster,
+    splitVariant,
+    createVariant,
     lockRoster,
     archiveRoster,
     removeRoster,

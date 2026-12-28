@@ -1,19 +1,125 @@
+import { ArrowLeftRight } from 'lucide-react'
+import type { ComponentProps, ReactNode } from 'react'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { countBy } from '../../../core/collections'
 import { type NamedRosterDifferences, sameRoster } from '../../../core/rosterDifferences'
-import { type SummaryPart, type ChangeTone, shownSummary, summaryWords } from '../../../core/variantSummary'
+import { dispositionTone } from '../../components/rosterSetup'
+import { type ChangeTone, type SummaryPart, shownSummary, summaryWords } from '../../../core/variantSummary'
 import { cn } from '@/lib/utils'
 import { countLabel } from '../../text'
 import { SETUP_WORDS } from './variantCompare'
 
 type UnitChange = NamedRosterDifferences['added'][number]
 
-/** What a list's differences name by id, as the list being edited reads them. */
-export type DifferenceSetup = {
+export type VariantSetup = {
   factionName?: string
   detachmentName: (id: string) => string | undefined
   disposition: { id: string; name: string } | null
 }
 
+const countedIds = (ids: readonly string[]) => [...countBy(ids, (id) => id)].map(([id, count]) => ({ id, count }))
+
 const counted = ({ name, count }: UnitChange) => (count > 1 ? `${name} ×${count}` : name)
+const total = (changes: readonly UnitChange[]) => changes.reduce((sum, change) => sum + change.count, 0)
+
+// Whitespace between flex items does not render, so the spaces below only keep the text readable to assistive technology.
+function Chip({
+  sign,
+  tone = '',
+  children,
+  ...props
+}: { sign?: '+' | '−' | 'replaced'; tone?: string; children?: ReactNode } & Omit<ComponentProps<'span'>, 'children'>) {
+  return (
+    <span {...props} className={`chip max-w-full gap-1 whitespace-nowrap ${tone}`.trimEnd()}>
+      {sign === 'replaced' ? (
+        <>
+          <ArrowLeftRight className="size-3 text-info" aria-hidden />
+          <span className="sr-only">Replaced by</span>
+        </>
+      ) : sign ? (
+        <span className={sign === '+' ? 'text-achieved' : 'text-destructive'}>{sign}</span>
+      ) : null}
+      {sign ? ' ' : null}
+      <span className="min-w-0 truncate">{children}</span>
+    </span>
+  )
+}
+
+/** A variant that kept none of its base's detachments shows only its replacements, since the base's row above names what they replaced. */
+function detachmentChips(differences: NamedRosterDifferences, setup: VariantSetup) {
+  const { added, removed, replaced } = differences.detachments
+  // A detachment held more times than the base holds it is named once, with how many extra copies.
+  const named = ({ id, count }: { id: string; count: number }) => `${setup.detachmentName(id) ?? id}${count > 1 ? ` ×${count}` : ''}`
+  const gained = countedIds(added)
+  const dropped = countedIds(removed)
+  if (replaced && gained.length)
+    return gained.map((detachment) => (
+      <Chip key={`detachment:${detachment.id}`} sign="replaced">
+        {named(detachment)}
+      </Chip>
+    ))
+  const chips = [
+    ...gained.map((detachment) => (
+      <Chip key={`detachment:+${detachment.id}`} sign="+">
+        {named(detachment)}
+      </Chip>
+    )),
+    ...dropped.map((detachment) => (
+      <Chip key={`detachment:−${detachment.id}`} sign="−">
+        {named(detachment)}
+      </Chip>
+    )),
+  ]
+  return chips.length ? chips : [<Chip key="detachment:borrowed">Borrowed detachment changed</Chip>]
+}
+
+/**
+ * The names are also in the accessible text, because a chip inside a library row's link cannot take focus, and in the
+ * editor's menu for touch screens.
+ */
+function UnitCount({ sign, changes }: { sign: '+' | '−'; changes: readonly UnitChange[] }) {
+  const units = total(changes)
+  return (
+    <Tooltip>
+      <TooltipTrigger render={<Chip sign={sign} />}>
+        {countLabel(units, 'unit')}
+        <span className="sr-only">: {changes.map(counted).join(', ')}</span>
+      </TooltipTrigger>
+      <TooltipContent side="bottom" className="block">
+        <ul className="space-y-0.5">
+          {changes.map((change) => (
+            <li key={change.name}>{counted(change)}</li>
+          ))}
+        </ul>
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
+/** The size is left out, because the points beside it already say it. */
+export function RosterDifferenceChips({ differences, setup }: { differences: NamedRosterDifferences; setup: VariantSetup }) {
+  const changed = new Set(differences.setup)
+  const chips = [
+    changed.has('faction') && setup.factionName ? <Chip key="faction">{setup.factionName}</Chip> : null,
+    ...(changed.has('detachment') ? detachmentChips(differences, setup) : []),
+    changed.has('disposition') && setup.disposition ? (
+      <Chip key="disposition" tone={dispositionTone(setup.disposition.id)}>
+        {setup.disposition.name}
+      </Chip>
+    ) : null,
+    changed.has('version') ? <Chip key="version">Rules version changed</Chip> : null,
+    changed.has('rules') ? <Chip key="rules">Rules changed</Chip> : null,
+    differences.added.length ? <UnitCount key="+" sign="+" changes={differences.added} /> : null,
+    differences.removed.length ? <UnitCount key="−" sign="−" changes={differences.removed} /> : null,
+    differences.loadouts ? <Chip key="loadouts">{countLabel(differences.loadouts, 'loadout')}</Chip> : null,
+  ].filter(Boolean)
+  return (
+    <span data-slot="roster-differences" className="flex min-w-0 flex-wrap items-center gap-1">
+      {chips.length ? chips.flatMap((chip, index) => (index ? [' ', chip] : [chip])) : null}
+      {sameRoster(differences) ? <span className="text-xs text-dim">No changes</span> : null}
+    </span>
+  )
+}
 
 const TONE: Record<ChangeTone, string> = { added: 'text-achieved', removed: 'text-destructive', changed: 'text-info' }
 
@@ -64,7 +170,7 @@ export function ChangeSummary({ parts }: { parts: readonly SummaryPart[] }) {
 }
 
 /** A changed datasheet is just its name in blue, so its "changed" is spoken but not shown, and the size is left to the points beside it. */
-export function RosterDifferenceLine({ differences, setup }: { differences: NamedRosterDifferences; setup: DifferenceSetup }) {
+export function RosterDifferenceLine({ differences, setup }: { differences: NamedRosterDifferences; setup: VariantSetup }) {
   const changed = new Set(differences.setup)
   const named = (id: string) => differences.detachmentNames?.[id] ?? setup.detachmentName(id) ?? id
   const { added, removed } = differences.detachments

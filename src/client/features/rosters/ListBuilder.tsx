@@ -46,9 +46,12 @@ import { OutdatedSealedEventRosters } from './OutdatedSealedEventRosters'
 import { DueSealedEventRosters } from './DueSealedEventRosters'
 import { draftKey, type RosterDraft, rosterSetupOf, savedDraft } from './rosterDraft'
 import { PickerPoints, RosterBuilderFooter } from './RosterBuilderFooter'
+import { type RosterVariant, RosterVariantMenu } from './RosterVariantMenu'
+import { CompareStrip, VariantsPanel } from './VariantsPanel'
+import { useVariantCompare } from './useVariantCompare'
 import { HistoryButton, RestoreVersionDialog, VersionHistoryPane, VersionStrip } from './VersionHistory'
 import { useVersionHistory } from './useVersionHistory'
-import { useMadeFrom } from './MadeFrom'
+import type { NamedRosterDifferences } from '../../../core/rosterDifferences'
 import { type CatalogueEdition, rulesVersionDetails, rulesVersionLabel } from '../../../core/catalogueEdition'
 import { reportDataProblem } from '../feedback/support'
 import { Problem } from '../../components/Problem'
@@ -142,6 +145,9 @@ type Props = {
    * version, while an opened unit is read on the current rules.
    */
   retiredFaction?: PresentedFaction
+  variants?: readonly RosterVariant[]
+  /** How this variant's saved row differs from its base's. */
+  differences?: NamedRosterDifferences | null
   /** The version of its history the owner's list is at, which each save sends back so a list restored since is kept. */
   revision?: string | null
   /** The friend lending this reader the roster, who can take it back or have it returned. */
@@ -179,6 +185,7 @@ export type FrozenRoster = {
 }
 
 const READ_ONLY_PREFERENCE = 'praetorium.roster-read-only'
+const NO_VARIANTS: readonly RosterVariant[] = []
 
 const leaveRead = () => writeStoredValue(READ_ONLY_PREFERENCE, 'false')
 
@@ -205,6 +212,8 @@ function PointsListBuilder({
   snapshotEdition,
   frozen,
   retiredFaction,
+  variants = NO_VARIANTS,
+  differences = null,
   revision,
   lentBy = null,
   editable = true,
@@ -343,7 +352,7 @@ function PointsListBuilder({
   })
 
   const account = useAccountPrompt()
-  const listDisposition = factionDisposition(faction, disposition)
+  const variantDisposition = factionDisposition(faction, disposition)
 
   const deviceCopyTakenIn = useDeviceCopyTakenIn(me && editable && !guest ? savedId : undefined, initial.updatedAt)
   const fielding = useMemo((): Fielded => (frozen ? { at: frozen.fieldedAt } : false), [frozen])
@@ -656,6 +665,20 @@ function PointsListBuilder({
   const cards = useMemo(() => rosterCards(frozen, units, picks, settledErrors), [frozen, units, picks, settledErrors])
   // By pick, as the cards are: after a pick the price could not build, each check stays on its own unit.
   const checks = useMemo(() => carrierChecks(picks, pickUnits, editable), [picks, pickUnits, editable])
+  const variantCompare = useVariantCompare({
+    savedId,
+    variants,
+    picks,
+    takenIn,
+    annotated,
+    units: priced && !pricePending ? units : null,
+    livePoints: priced && !pricePending ? priced.points : null,
+    // Until the price is in, the list as last priced stands, so only a price that set something aside says otherwise.
+    builtAsSaved: priced?.builtAsSaved ?? true,
+    listBook: catalogueId,
+    priceFailed: priceUnanswered,
+    retryPrice,
+  })
   const history = useVersionHistory({
     savedId,
     // Only the owner reads a list's history, never a friend it is lent to.
@@ -669,14 +692,11 @@ function PointsListBuilder({
     takenIn,
     annotated,
     units: priced && !pricePending ? units : null,
-    // Until the price is in, the list as last priced stands, so only a price that set something aside says otherwise.
     builtAsSaved: priced?.builtAsSaved ?? true,
     listBook: catalogueId,
     priceFailed: priceUnanswered,
     retryPrice,
   })
-  // Read from the library only once History opens, so the editor never waits on it.
-  const madeFrom = useMadeFrom(savedId ?? undefined, Boolean(me) && ownsSaved && !lentBy && history.panelShown)
   const selectedUnit = selected === null ? null : (pickUnits[selected] ?? null)
   const selectedPick = selected === null ? null : (picks[selected] ?? null)
   const evaluatedPick = selectedPick ? (evaluatedPicks.current.get(selectedPick.key) ?? null) : null
@@ -857,47 +877,83 @@ function PointsListBuilder({
     )
   if (printInput) return <RosterPrintPack input={printInput} onClose={() => setPrintInput(null)} />
 
-  const differenceSetup = {
+  const variantSetup = {
     factionName: faction?.displayName,
     detachmentName: (id: string) => faction?.detachments.find((entry) => entry.id === id)?.name,
-    disposition: listDisposition ? { id: listDisposition.id, name: listDisposition.name } : null,
+    disposition: variantDisposition ? { id: variantDisposition.id, name: variantDisposition.name } : null,
   }
+  const openOther = (target: string, against: string) => variantCompare.seed(target, against)
+  const variantMenu =
+    savedId && (editable || locked) ? (
+      <RosterVariantMenu
+        open={savedId}
+        variants={variants}
+        comparison={variantCompare.comparison}
+        status={variantCompare.status}
+        comparing={variantCompare.comparing}
+        against={variantCompare.against}
+        hold={saving}
+        onOpenChange={variantCompare.setListing}
+        // The unit pane shows one of the two, so comparing puts the history away.
+        onToggle={variantCompare.comparing ? variantCompare.stop : () => (history.close(), variantCompare.start())}
+        onOpenOther={openOther}
+        onCreate={() => actions.createVariant.mutate(savedId)}
+        creating={actions.createVariant.isPending}
+        onSplit={() => actions.splitVariant.mutate(savedId)}
+        splitting={actions.splitVariant.isPending}
+      />
+    ) : null
   const hasUnits = positioned.length > 0
   // An older battle's copy holds its units without the picks they were built from.
   const showsUnits = frozen ? frozen.units.length > 0 : hasUnits
-  const listBar = showsUnits ? (
-    <RosterListBar
-      units={fieldedUnitCount}
-      models={
-        frozen
-          ? frozen.units.reduce((count, unit) => count + unit.models, 0)
-          : priced
-            ? units.reduce((count, unit) => count + unit.size.models, 0)
-            : undefined
-      }
-      layout={layout}
-      display={
-        showsUnits ? (
-          <RosterDisplayMenu
-            layout={layout}
-            compactLoadout={compactLoadout}
-            arrangement={arrangement}
-            hasAttachedUnits={cards.some((card) => card.attachedTo !== undefined)}
-          />
-        ) : null
-      }
-    />
-  ) : null
-  // While the history is open, the unit pane holds it until a unit is chosen; a phone puts it away to read the roster.
+  const listBar =
+    showsUnits || (variantMenu && variants.length > 1) ? (
+      <RosterListBar
+        units={fieldedUnitCount}
+        models={
+          frozen
+            ? frozen.units.reduce((count, unit) => count + unit.models, 0)
+            : priced
+              ? units.reduce((count, unit) => count + unit.size.models, 0)
+              : undefined
+        }
+        variantMenu={variantMenu}
+        layout={layout}
+        display={
+          showsUnits ? (
+            <RosterDisplayMenu
+              layout={layout}
+              compactLoadout={compactLoadout}
+              arrangement={arrangement}
+              hasAttachedUnits={cards.some((card) => card.attachedTo !== undefined)}
+            />
+          ) : null
+        }
+      />
+    ) : null
+  // While comparing, the unit pane holds the Variants panel until a unit is chosen; a phone puts it away to read the roster.
+  const variantsShown =
+    variantCompare.comparing &&
+    variantCompare.panelShown &&
+    (showing === null || (showing === 'picker' && wideWorkspace) || (showing === 'loadout' && selected === null && !preview))
+  const backToVariants = () => {
+    closeAllPanes()
+    setSelected(null)
+    setPreview(null)
+    variantCompare.setPanelShown(true)
+  }
+  // The history holds the unit pane in the same way, and opening it ends a comparison of variants.
   const historyShown =
     history.panelShown &&
     (showing === null || (showing === 'picker' && wideWorkspace) || (showing === 'loadout' && selected === null && !preview))
   const backToHistory = () => {
+    if (variantCompare.comparing) variantCompare.stop()
     closeAllPanes()
     setSelected(null)
     setPreview(null)
     history.setPanelShown(true)
   }
+  const paneShown = variantsShown || historyShown
 
   const recordedUnit = (pick: number) => {
     const at = conversionPick(picks, pick, takenIn)
@@ -948,7 +1004,9 @@ function PointsListBuilder({
                 discoverySource={discoverySource}
                 archived={initial.archived}
                 visibility={visibility}
+                variantCount={variants.length}
                 actions={actions}
+                variantMenu={variantMenu}
                 historyButton={<HistoryButton history={history} shown={historyShown} onShow={backToHistory} />}
                 saveToggle={
                   // Someone else's list, opened from its link rather than as a battle or event fielded it.
@@ -1012,6 +1070,20 @@ function PointsListBuilder({
           {setupDialog}
         </RosterHeader>
 
+        {variantCompare.comparing ? (
+          <CompareStrip
+            open={savedId ?? ''}
+            variants={variants}
+            against={variantCompare.against}
+            onAgainst={variantCompare.setAgainst}
+            // A unit's card or a datasheet in the pane, or a phone's pane put away, leaves the strip a way back to the panel.
+            panelShown={variantsShown}
+            onShowPanel={backToVariants}
+            onDone={variantCompare.stop}
+            status={variantCompare.status}
+            onRetry={variantCompare.retry}
+          />
+        ) : null}
         <VersionStrip history={history} historyShown={historyShown} onShowHistory={backToHistory} />
         <RestoreVersionDialog history={history} />
 
@@ -1109,7 +1181,7 @@ function PointsListBuilder({
                 onChooseUnit={openPicker}
                 onReselect={pricePending ? undefined : edit.reselect}
                 canReselect={edit.canReselect}
-                marks={history.marks}
+                marks={history.open ? history.marks : variantCompare.marks}
               />
             </ListBar>
           </PricedMenu>
@@ -1117,20 +1189,36 @@ function PointsListBuilder({
           {loadoutAvailable ? (
             <Pane
               variant="loadout"
-              open={historyShown || (showing === 'loadout' && Boolean(selected !== null || preview))}
+              open={paneShown || (showing === 'loadout' && Boolean(selected !== null || preview))}
               threeColumn={editable}
-              customising={!historyShown && customising && !preview}
-              title={historyShown ? 'Version history' : (preview?.name ?? frozenSelected?.name ?? selectedUnit?.name ?? 'Unit')}
-              ariaLabel={historyShown ? 'Version history' : preview ? 'Datasheet' : 'Loadout'}
-              backLabel={
-                historyShown ? undefined : paneHistory?.pane === 'loadout' && paneHistory.returnToPicker ? 'Back to units' : undefined
+              customising={!paneShown && customising && !preview}
+              title={
+                historyShown
+                  ? 'Version history'
+                  : variantsShown
+                    ? 'Variants'
+                    : (preview?.name ?? frozenSelected?.name ?? selectedUnit?.name ?? 'Unit')
               }
-              // Put away while a version is chosen, so the roster shows its changes; otherwise it closes the history.
-              onClose={historyShown ? () => (history.viewing ? history.setPanelShown(false) : history.close()) : closePane}
+              ariaLabel={historyShown ? 'Version history' : variantsShown ? 'Variants' : preview ? 'Datasheet' : 'Loadout'}
+              backLabel={
+                paneShown ? undefined : paneHistory?.pane === 'loadout' && paneHistory.returnToPicker ? 'Back to units' : undefined
+              }
+              onClose={
+                historyShown
+                  ? // Put away while a version is chosen, so the roster shows its changes; otherwise it closes the history.
+                    () => (history.viewing ? history.setPanelShown(false) : history.close())
+                  : variantsShown
+                    ? () => variantCompare.setPanelShown(false)
+                    : closePane
+              }
               actions={
-                historyShown ? undefined : (
+                paneShown ? undefined : (
                   <>
-                    {history.open ? (
+                    {variantCompare.comparing ? (
+                      <Button variant="ghost" size="xs" onClick={backToVariants}>
+                        <ArrowLeft aria-hidden /> Variants
+                      </Button>
+                    ) : history.open ? (
                       <Button variant="ghost" size="xs" onClick={backToHistory}>
                         <ArrowLeft aria-hidden /> History
                       </Button>
@@ -1168,7 +1256,7 @@ function PointsListBuilder({
                 )
               }
               tools={
-                historyShown ? undefined : (
+                paneShown ? undefined : (
                   <LoadoutPaneTools
                     frozen={Boolean(frozen)}
                     preview={preview}
@@ -1193,7 +1281,20 @@ function PointsListBuilder({
               }
             >
               {historyShown ? (
-                <VersionHistoryPane history={history} setup={differenceSetup} madeFrom={madeFrom} />
+                <VersionHistoryPane history={history} setup={variantSetup} />
+              ) : variantsShown ? (
+                <VariantsPanel
+                  open={savedId ?? ''}
+                  variants={variants}
+                  comparison={variantCompare.comparison}
+                  status={variantCompare.status}
+                  against={variantCompare.against}
+                  hold={saving}
+                  differences={differences}
+                  setup={variantSetup}
+                  onShowOpen={variantCompare.inline ? undefined : () => variantCompare.setPanelShown(false)}
+                  onOpenOther={openOther}
+                />
               ) : preview ? (
                 <>
                   {limitFailure}

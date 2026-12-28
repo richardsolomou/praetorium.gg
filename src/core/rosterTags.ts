@@ -4,7 +4,7 @@ import { byId, uniqueBy } from './collections'
 export const ROSTER_TAG_NAME_MAX_LENGTH = 40
 export const ROSTER_TAGS_PER_LIST_MAX = 20
 export const ROSTER_TAGS_MAX = 200
-export const TAGGED_ROSTERS_MAX = 2_000
+const TAGGED_ROSTERS_MAX = 2_000
 const id = z.string().min(1).max(64)
 
 /** Case-insensitive, and ignores the reader's locale so a server and a browser in different languages agree. */

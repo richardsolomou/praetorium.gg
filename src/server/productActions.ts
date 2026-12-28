@@ -10,6 +10,7 @@ import { rosterForUse, fieldedSealedList } from './rosterUsage'
 import { captureMutation, captureBattleCreated, captureSealedEventBattleCreated } from './mutationTelemetry'
 import { requireUserId } from './playerSession'
 import { mutationRpc } from './rpc'
+import { rosterVariantProperties } from './rosterTelemetry'
 
 /** What an app from before tags hears when it changes a folder. */
 // Worded for both who meet it: a player on an app from before tags, and one whose updated app syncs a folder change the
@@ -58,6 +59,7 @@ export async function submitSealedEventRoster(owner: string, data: z.output<type
   captureMutation(owner, 'sealed_event_roster_submitted', {
     format: result.format,
     required_limit: result.requiredLimit,
+    ...(await rosterVariantProperties(saved.id, { owner })),
   })
   return null
 }

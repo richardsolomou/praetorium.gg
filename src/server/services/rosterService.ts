@@ -1,6 +1,7 @@
 import { PLAYER_SEARCH_MIN_LENGTH } from '../../core/playerSearch'
-import type { RosterBatchAction } from '../../core/rosterLibrary'
+import { ROSTER_LIBRARY_BATCH_SIZE, type RosterBatchAction } from '../../core/rosterLibrary'
 import { randomUUID } from 'node:crypto'
+import { chunks } from '../../core/collections'
 import { listUnitCount } from '../../core/attachedUnits'
 import { isCustomPick } from '../../core/customUnits'
 import { isPatrolList } from '../../core/combatPatrol'
@@ -46,7 +47,7 @@ function placedOn(plan: { layoutFingerprint: string | null }, layoutKey: string)
 /** Null when either battlefield isn't known. */
 const layoutChanged = (placed: string | null, current: string | null) => (placed && current ? placed !== current : null)
 
-type SummaryRow = Omit<Awaited<ReturnType<RepositoryPort['rosterSummariesByUser']>>[number], 'madeFrom'>
+type SummaryRow = Awaited<ReturnType<RepositoryPort['rosterSummariesByUser']>>[number]
 type FullRow = Awaited<ReturnType<RepositoryPort['rostersByUser']>>[number]
 
 function rosterSummaries(rows: readonly (SummaryRow | FullRow)[]) {
@@ -65,6 +66,7 @@ function rosterSummaries(rows: readonly (SummaryRow | FullRow)[]) {
       waivedRules: waivedRulesFrom(row.waivedRules),
       optionalRules: optionalRulesFrom(row.optionalRules),
       borrowedDetachmentId: row.borrowedDetachmentId,
+      baseRosterId: row.baseRosterId,
       locked: row.locked,
       archived: row.archived,
       sharingDeclined: row.sharingDeclined,
@@ -77,9 +79,12 @@ function rosterSummaries(rows: readonly (SummaryRow | FullRow)[]) {
   })
 }
 
-/** The owner's answer to sharing is theirs alone. */
+/**
+ * A variant's base can be private or unlisted, so no other reader learns which list it is, and the owner's answer to sharing is
+ * theirs alone.
+ */
 const readerSummaries = (rows: Parameters<typeof rosterSummaries>[0]) =>
-  rosterSummaries(rows).map((summary) => ({ ...summary, sharingDeclined: false }))
+  rosterSummaries(rows).map((summary) => ({ ...summary, baseRosterId: null, sharingDeclined: false }))
 
 /**
  * Before a write moves a roster past the version its translations read, makes the served ones its picks' own `vs`, so its owner
@@ -109,20 +114,29 @@ export class RosterService {
   async withIssuedRecords<Pick extends RosterPick>(
     userId: string,
     picks: readonly Pick[],
-    roster: { id?: string; copiedFromRosterId?: string | null; records?: readonly RosterPick[] },
+    roster: { id?: string; copiedFromRosterId?: string | null; baseRosterId?: string | null; records?: readonly RosterPick[] },
   ): Promise<Pick[]> {
     const sent = picks.map(({ frozen: _frozen, ...pick }) => pick as Pick)
     if (sent.every((pick) => pick.vs)) return sent
     const stored = roster.id ? await this.repository.roster(roster.id) : undefined
-    const { copiedFromRosterId } = roster
+    const { copiedFromRosterId, baseRosterId } = roster
     const sources = stored
       ? stored.userId === userId
         ? [rosterFromRow(stored)]
         : []
-      : copiedFromRosterId
-        ? [(await this.rosterAccess(copiedFromRosterId, userId))?.roster]
-        : []
+      : [
+          ...(copiedFromRosterId ? [(await this.rosterAccess(copiedFromRosterId, userId))?.roster] : []),
+          // A variant's picks are its device's copy of a list of the group; where that copy held no record, the group goes unread.
+          ...(baseRosterId && picks.some((pick) => pick.frozen) ? await this.savedGroup(userId, baseRosterId) : []),
+        ]
     return withHeldRecords(sent, [...(roster.records ?? []), ...sources.flatMap((source) => source?.picks ?? [])])
+  }
+
+  /** Read in batches, since `rostersByIds` takes at most one of unique ids. */
+  private async savedGroup(userId: string, baseRosterId: string) {
+    const ids = [...new Set([baseRosterId, ...(await this.repository.rosterGroupByUser(userId, baseRosterId)).map(({ id }) => id)])]
+    const batches = chunks(ids, ROSTER_LIBRARY_BATCH_SIZE)
+    return (await Promise.all(batches.map((batch) => this.savedRostersByIds(userId, batch)))).flat()
   }
 
   async saveRoster(
@@ -141,6 +155,8 @@ export class RosterService {
       waivedRules?: readonly FormatRuleId[]
       optionalRules?: readonly OptionalRuleId[]
       borrowedDetachmentId?: string | null
+      /** Only read when the roster is created; a variant keeps its group for life. */
+      baseRosterId?: string | null
       /** Only read when the roster is created: the roster this one was duplicated from. */
       copiedFromRosterId?: string | null
       /** Picks the server stored, as a version's, whose records the save keeps for the units it holds alike. */
@@ -198,10 +214,12 @@ export class RosterService {
     return rows.map((row) => rosterFromRow(row))
   }
 
-  /** Only the player's own library says what each list was made from, so a summary from anywhere else carries no `madeFrom`. */
-  async savedRosterSummaries(userId: string): Promise<(ReturnType<typeof rosterSummaries>[number] & { madeFrom?: string | null })[]> {
-    const rows = await this.repository.rosterSummariesByUser(userId)
-    return rosterSummaries(rows).map((summary, index) => ({ ...summary, madeFrom: rows[index]!.madeFrom }))
+  async rosterGroup(userId: string, roster: { id: string; baseRosterId: string | null }) {
+    return this.repository.rosterGroupByUser(userId, roster.baseRosterId ?? roster.id)
+  }
+
+  async savedRosterSummaries(userId: string) {
+    return rosterSummaries(await this.repository.rosterSummariesByUser(userId))
   }
 
   async homeRosters(userId: string) {
@@ -414,6 +432,17 @@ export class RosterService {
         ? new Response('That version is not yours, or its list was deleted.', { status: 404 })
         : new Response(restored.outcome === 'locked' ? LOCKED_ROSTER_MESSAGE : STALE_RESTORE_MESSAGE, { status: 409 })
     return { id: restored.rosterId, updatedAt: restored.updatedAt }
+  }
+
+  async splitRosterVariant(userId: string, id: string) {
+    // A split moves every member of the group on, not only the one leaving it.
+    const row = await this.repository.roster(id)
+    const group = row?.userId === userId ? await this.repository.rosterGroupByUser(userId, row.baseRosterId ?? row.id) : []
+    const members = new Set([id, ...group.map((member) => member.id)])
+    await Promise.all([...members].map((member) => keepServedTranslations(this.repository, member, userId)))
+    if (!(await this.repository.splitRosterVariant(id, userId, this.clock())))
+      throw new Response('you do not own this roster', { status: 403 })
+    return { updatedAt: await this.storedUpdatedAt(id, userId) }
   }
 
   async changeRosters(userId: string, ids: readonly string[], action: RosterBatchAction) {

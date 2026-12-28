@@ -4,15 +4,21 @@ import { UNTAGGED } from './rosterSearch'
 
 const row = (id: string, facts: LibraryCountRow['facts'], extra: Partial<LibraryCountRow> = {}): LibraryCountRow => ({
   id,
+  baseRosterId: null,
   facts: { limit: ['2000'], tag: [UNTAGGED], ...facts },
   ...extra,
 })
 
-test('a tag chip counts the lists it would open beside the other filters', () => {
-  const rows = [row('a', { tag: ['gt'] }), row('old', { tag: ['casual'], limit: ['1000'] }), row('b', { tag: ['gt'], limit: ['1000'] })]
+test('a tag chip counts the lists it would open beside the other filters, each with its variants once', () => {
+  const rows = [
+    row('a', { tag: ['gt'] }),
+    row('a2', { tag: ['gt'], limit: ['1000'] }, { baseRosterId: 'a' }),
+    row('old', { tag: ['casual'], limit: ['1000'] }),
+    row('b', { tag: ['gt'], limit: ['1000'] }),
+  ]
   // The open tag rules `casual` out and asks for every tag; a chip opens only its own tag, so neither carries over.
   const { tags } = libraryCounts(rows, { limit: { in: ['1000'], out: [] }, tag: { in: ['gt'], out: ['casual'], all: true } })
-  expect(tags).toEqual({ all: 2, byTag: { gt: 1, casual: 1 } })
+  expect(tags).toEqual({ all: 3, byTag: { gt: 2, casual: 1 } })
 })
 
 test('the open tag narrows what each filter counts', () => {

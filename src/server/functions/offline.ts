@@ -20,7 +20,7 @@ import { requireUser, requireUserId } from '../playerSession'
 import { mutationRpc, rpc } from '../rpc'
 import { rosterEditFields, saveRosterSchema } from '../../contracts/schemas'
 import { captureWrite } from '../mutationTelemetry'
-import { captureRosterCreated } from '../rosterTelemetry'
+import { captureRosterCreated, rosterVariantProperties } from '../rosterTelemetry'
 import { rosterSessionSchema } from '../../core/rosterRevisions'
 import { recordRosterEngagement } from '../trendingRosters'
 import { rosterRow } from '../rosterPersistence'
@@ -85,8 +85,6 @@ export const syncRoster = createServerFn({ method: 'POST' })
       deleted: z.boolean().default(false),
       roster: saveRosterSchema.safeExtend({
         id: idSchema,
-        // Still queued by apps from before variants became lists of their own: read as where a copy came from, so the list
-        // it makes stands on its own.
         baseRosterId: idSchema.nullable().optional(),
         copiedFromRosterId: idSchema.nullable().optional(),
         session: rosterSessionSchema.optional(),
@@ -104,21 +102,19 @@ export const syncRoster = createServerFn({ method: 'POST' })
       const reads = automaticName && !data.deleted ? await instance.catalogueSnapshot().forRequest(data.roster.catalogueId) : null
       const totals = reads ? calculateRosterTotals({ ...data.roster, units: data.roster.picks }, reads.catalogue, reads.rules) : null
       const held = data.deleted ? null : await keepServedTranslations(instance.repository, data.roster.id, player.id)
-      const { baseRosterId, expectedRevision, ...sent } = data.roster
-      // Kept only when the player can read the list named, which a copy made here always could, so a made-from line never
-      // tells apart another player's private list and an id no list has. Stored only when the list is created.
-      const named = sent.copiedFromRosterId ?? baseRosterId ?? null
-      const readable = named && !data.deleted ? await instance.service.rosterService.rosterAccess(named, player.id) : null
-      const roster = { ...sent, copiedFromRosterId: readable ? named : null }
-      const picks = await instance.service.rosterService.withIssuedRecords(player.id, roster.picks, roster)
+      const picks = await instance.service.rosterService.withIssuedRecords(player.id, data.roster.picks, data.roster)
+      // The version the editor read is checked beside the row, never stored in it.
+      const { expectedRevision, ...sent } = data.roster
       const row = {
-        ...rosterRow({ ...roster, picks: withKeptTranslations(picks, held) }),
+        ...rosterRow({ ...sent, picks: withKeptTranslations(picks, held) }),
         userId: player.id,
         automaticName,
-        name: roster.name || totals?.label || '',
-        session: roster.session ?? null,
+        name: data.roster.name || totals?.label || '',
+        session: data.roster.session ?? null,
         now: Date.now(),
       }
+      // Read before the delete applies, while the list still counts in its group.
+      const variant = data.deleted ? await rosterVariantProperties(data.roster.id, { owner: player.id }) : {}
       const result = await instance.repository.syncRoster({
         row: JSON.stringify(row),
         operationId: data.operationId,
@@ -131,13 +127,19 @@ export const syncRoster = createServerFn({ method: 'POST' })
       })
       if (result.outcome === 'applied') {
         if (result.lifecycle === 'created') {
-          await captureRosterCreated(instance, player.id, roster, { delivery: 'sync' })
-          if (roster.tournamentListId)
-            await recordRosterEngagement({ source: 'tournament', id: roster.tournamentListId }, player.id, 'keep', roster)
-          // A variant an older app queued was the player's own list, not a community list kept.
-          else if (sent.copiedFromRosterId && roster.copiedFromRosterId)
-            await recordRosterEngagement({ source: 'community', id: roster.copiedFromRosterId }, player.id, 'keep', roster)
-        } else if (result.lifecycle === 'deleted') captureWrite(player.id, 'roster_deleted', 'sync')
+          await captureRosterCreated(
+            instance,
+            player.id,
+            data.roster,
+            data.roster.baseRosterId || data.roster.copiedFromRosterId
+              ? { delivery: 'sync', variant: Boolean(data.roster.baseRosterId) }
+              : { delivery: 'sync' },
+          )
+          if (data.roster.tournamentListId)
+            await recordRosterEngagement({ source: 'tournament', id: data.roster.tournamentListId }, player.id, 'keep', data.roster)
+          else if (data.roster.copiedFromRosterId)
+            await recordRosterEngagement({ source: 'community', id: data.roster.copiedFromRosterId }, player.id, 'keep', data.roster)
+        } else if (result.lifecycle === 'deleted') captureWrite(player.id, 'roster_deleted', 'sync', variant)
         return result
       }
       const { cause, ...answer } = result

@@ -108,7 +108,7 @@ test(`repeated units keep their own custom names and private notes from the buil
   await expect(opponent.locator('body')).not.toContainText('Rot Prime')
 
   await owner.goto(`/rosters/${original}`)
-  await chooseRosterAction(owner, 'Duplicate')
+  await chooseRosterAction(owner, 'Create variant')
   await owner.waitForURL((url) => !url.pathname.endsWith(original))
   await expect(cards.nth(0)).toContainText(named('Rot Prime'))
   await expect(cards.nth(0)).toContainText('Rush the centre')

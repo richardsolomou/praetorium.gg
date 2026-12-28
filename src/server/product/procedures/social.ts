@@ -714,6 +714,11 @@ export const rosterInput = z
     waivedRules: z.string().max(10_000),
     optionalRules: z.string().max(10_000),
     borrowedDetachmentId: z.string().max(MAX_ID_LENGTH).nullable(),
+    baseRosterId: z
+      .string()
+      .max(MAX_ID_LENGTH)
+      .nullish()
+      .transform((value) => value ?? null),
     copiedFromRosterId: z
       .string()
       .max(MAX_ID_LENGTH)

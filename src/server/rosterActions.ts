@@ -10,7 +10,7 @@ import type {
 import type { RosterVisibility } from '../core/savedRoster'
 import { app } from './app'
 import { captureMutation } from './mutationTelemetry'
-import { captureRosterCreated } from './rosterTelemetry'
+import { captureRosterCreated, rosterVariantProperties } from './rosterTelemetry'
 import { copyRosterRevision, copySavedRoster, saveOwnedRoster } from './saveOwnedRoster'
 
 /** Where a version was restored or copied from: the editor's History pane, or an agent. */
@@ -29,14 +29,16 @@ export const rosterActions = {
     await instance.service.rosterService.setRosterVisibility(owner, data.id, data.visibility)
     captureMutation(owner, 'roster_visibility_updated', { visibility: data.visibility })
   },
-  /** A copy an app from before variants asks for as a variant is a copy too. */
   async copy(owner: string, data: z.infer<typeof copyRosterSchema>) {
-    const copied = await copySavedRoster(owner, data.id, data.setup)
+    const copied = await copySavedRoster(owner, data.id, data.variant, data.setup)
     if (!copied) throw new Response('roster not found', { status: 404 })
-    await captureRosterCreated(app(), owner, copied.data)
+    await captureRosterCreated(app(), owner, copied.data, { variant: data.variant })
     return { id: copied.id, visibility: copied.data.visibility }
   },
-  /** `visibility` and `versionKey` are what an agent's approval pinned (`copy_roster_version`). */
+  /**
+   * A list of its own, never a variant, even from a variant's version. `visibility` and `versionKey` are what an agent's
+   * approval pinned (`copy_roster_version`).
+   */
   async copyRevision(
     owner: string,
     data: z.infer<typeof copyRosterRevisionSchema> & { visibility?: RosterVisibility; versionKey?: string },
@@ -55,8 +57,10 @@ export const rosterActions = {
     return restored
   },
   async delete(owner: string, id: string) {
+    // Read before the delete, while the list still counts in its group.
+    const variant = await rosterVariantProperties(id, { owner })
     await app().service.rosterService.deleteRoster(owner, id)
-    captureMutation(owner, 'roster_deleted')
+    captureMutation(owner, 'roster_deleted', variant)
   },
   async setArchived(owner: string, data: z.infer<typeof rosterArchiveSchema>) {
     const saved = await app().service.rosterService.setRosterArchived(owner, data.id, data.archived)

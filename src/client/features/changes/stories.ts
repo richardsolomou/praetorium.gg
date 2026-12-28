@@ -28,7 +28,7 @@ export const STORIES: readonly Story[] = [
     area: 'rosters',
     title: 'Version history',
     summary: 'Go back to any earlier version of a list, or make one a roster of its own.',
-    doc: { slug: 'copy-and-share', section: 'history-copies-and-locking' },
+    doc: { slug: 'copy-and-share', section: 'variants-history-copies-and-locking' },
   },
   {
     slug: 'plan-reserves',

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, isNotNull, lt } from 'drizzle-orm'
+import { and, desc, eq, gt, lt } from 'drizzle-orm'
 import {
   ROSTER_REVISIONS_PAGE_SIZE,
   type RosterRevisionKind,
@@ -8,20 +8,9 @@ import {
   rosterRevisionContent,
   rosterRevisionNameSchema,
 } from '../../../core/rosterRevisions'
-import { type RosterTags, TAGGED_ROSTERS_MAX, rosterTagsSchema, tagsOn } from '../../../core/rosterTags'
-import { rosterRevisions, rosters } from '../../../db/schema'
+import { rosterRevisions } from '../../../db/schema'
 import { SenderError, t, type Context, procedure, readProcedure } from '../runtime'
-import {
-  type StoredRoster,
-  ownedRoster,
-  parseRoster,
-  saveRosterIn,
-  storedRosterTags,
-  saveRosterTags,
-  safeNumber,
-  touchProduct,
-  validId,
-} from '.'
+import { type StoredRoster, ownedRoster, parseRoster, saveRosterIn, safeNumber, touchProduct, validId } from '.'
 
 type RevisionRow = typeof rosterRevisions.$inferSelect
 
@@ -301,111 +290,3 @@ export async function recordRestoredRevision(tx: Context, after: StoredRoster, n
     })
   ).id
 }
-
-// ——— Variants become lists of their own ———
-
-const FLATTEN_PAGE_SIZE = 200
-
-/** Players with a list still in a variant group, after `after` in id order. */
-export const usersWithRosterVariants = readProcedure({ after: t.string() }, async (tx, { after }) => {
-  const rows = await tx.sql
-    .selectDistinct({ userId: rosters.userId })
-    .from(rosters)
-    .where(and(isNotNull(rosters.baseRosterId), gt(rosters.userId, after)))
-    .orderBy(asc(rosters.userId))
-    .limit(FLATTEN_PAGE_SIZE)
-  return rows.map((row) => row.userId)
-})
-
-type Header = Awaited<ReturnType<Context['db']['rosterHeaders']['userId']['filter']>>[number]
-
-const variantMembers = (headers: readonly Header[]) =>
-  headers.filter((row) => row.baseRosterId !== undefined && row.baseRosterId !== row.id)
-
-/**
- * The stored tags with each member carrying its group's, unless it has its own entry. Members past the cap on tagged lists
- * stay untagged rather than refuse the flatten, since a player who can't be flattened would keep variants forever.
- */
-function fannedTags(tags: RosterTags, headers: readonly Header[]) {
-  const lists = new Set(headers.map((row) => row.id))
-  // A group whose base was deleted keeps its tags on its members alone.
-  const tagged = new Map(Object.entries(tags.tagged).filter(([id]) => lists.has(id)))
-  let fanned = 0
-  let untagged = 0
-  for (const member of variantMembers(headers)) {
-    const names = tagsOn(tags, member.baseRosterId!)
-    if (!names.length || tagged.has(member.id)) continue
-    if (tagged.size >= TAGGED_ROSTERS_MAX) {
-      untagged++
-      continue
-    }
-    tagged.set(member.id, [...names])
-    fanned++
-  }
-  return { tagged, fanned, untagged }
-}
-
-/**
- * A player's tags as each list carries them. Until the flatten runs for a player, a variant reads its group's, so the
- * library, which no longer knows the groups, shows the tags the player gave them.
- */
-export async function rosterTagsOfLists(tx: Context, userId: string): Promise<RosterTags> {
-  const tags = await storedRosterTags(tx, userId)
-  if (!Object.keys(tags.tagged).length) return tags
-  const headers = await tx.db.rosterHeaders.userId.filter(userId)
-  return variantMembers(headers).length ? { tagged: Object.fromEntries(fannedTags(tags, headers).tagged) } : tags
-}
-
-/**
- * Every member of a player's variant groups becomes a list of its own, keeping its id, name, sharing, lock and archive, and
- * carrying its group's tags (from the folders saved before tags for a player with none yet), archived lists and lists whose
- * base was deleted included. Read from one snapshot of the groups and written in the same transaction, so a tag change never
- * lands between them; a list is not edited, so it keeps its version and no device's queued edit of it conflicts. Changes
- * nothing for a player already flattened.
- */
-export async function flattenRosterVariantsIn(tx: Context, userId: string, now: bigint) {
-  const headers = await tx.db.rosterHeaders.userId.filter(userId)
-  // A row naming itself as its base is no member, but is cleared too, so no player is left for the next run to find.
-  const grouped = headers.filter((row) => row.baseRosterId !== undefined)
-  if (!grouped.length) return { lists: 0, tagged: 0, untagged: 0 }
-  const members = variantMembers(headers)
-  // Read through the group mapping before it is cleared, so each group's key still names its tags.
-  const { tagged, fanned, untagged } = fannedTags(await storedRosterTags(tx, userId), headers)
-  if (fanned) {
-    const next = rosterTagsSchema.safeParse({ tagged: Object.fromEntries(tagged) })
-    if (!next.success) throw new SenderError('Flattening these variants would pass the tag limits')
-    await saveRosterTags(tx, userId, next.data, now)
-  }
-  // A variant keeps its base as the list it was made from, a base deleted since too, so the library still says where it
-  // came from; the list it was copied from before it was a variant is the older story.
-  for (const member of grouped) {
-    const row = await tx.db.rosters.id.find(member.id)
-    if (!row) continue
-    const madeFrom = row.baseRosterId !== undefined && row.baseRosterId !== row.id ? row.baseRosterId : row.copiedFromRosterId
-    await tx.db.rosters.id.update({ ...row, baseRosterId: undefined, copiedFromRosterId: madeFrom })
-  }
-  if (members.length && !(await tx.db.separatedRosterVariants.userId.find(userId)))
-    await tx.db.separatedRosterVariants.insert({ userId, at: now })
-  await touchProduct(tx, userId, 'rosters')
-  return { lists: members.length, tagged: fanned, untagged }
-}
-
-export const flattenRosterVariants = procedure({ userId: t.string(), now: t.u64() }, async (tx, { userId, now }) => {
-  if (!validId(userId)) throw new SenderError('Invalid user ID')
-  return flattenRosterVariantsIn(tx, userId, now)
-})
-
-export const rosterVariantsSeparated = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
-  if (!validId(userId)) throw new SenderError('Invalid user ID')
-  return Boolean(await tx.db.separatedRosterVariants.userId.find(userId))
-})
-
-/** What the flatten would change for a player, without changing it, for a dry run against a copy of the data. */
-export const rosterVariantsOf = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
-  if (!validId(userId)) throw new SenderError('Invalid user ID')
-  const headers = await tx.db.rosterHeaders.userId.filter(userId)
-  const members = variantMembers(headers)
-  if (!members.length) return { lists: 0, tagged: 0, untagged: 0 }
-  const { fanned, untagged } = fannedTags(await storedRosterTags(tx, userId), headers)
-  return { lists: members.length, tagged: fanned, untagged }
-})

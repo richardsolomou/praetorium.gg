@@ -39,7 +39,7 @@ describe.skipIf(!process.env.DATABASE_URL)('the production roster script', () =>
     })
     const snapshot = JSON.parse(stdout)
     expect(snapshot.rosters).toEqual([
-      expect.objectContaining({ id: 'roster', detachmentIds: ['detachment'], picks, source: 'editable', createdAt: 1, updatedAt: 10 }),
+      expect.objectContaining({ id: 'roster', detachmentIds: ['detachment'], picks, createdAt: 1, updatedAt: 10 }),
     ])
   })
 })

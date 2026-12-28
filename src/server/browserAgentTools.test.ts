@@ -247,9 +247,9 @@ it('prepares a deletion naming the owned roster it removes', async () => {
   expect((await prepareBrowserAgentWrite('delete_roster', { id: 'roster-1' }, 'player-1')).summary).toBe('Permanently delete “My army”.')
 })
 
-it('prepares a copy naming the visibility it will be saved with', async () => {
-  expect((await prepareBrowserAgentWrite('copy_roster', { id: 'roster-1' }, 'player-1')).summary).toBe(
-    'Save a copy of “My army” to your rosters. Visibility: public.',
+it('prepares a variant naming the visibility it will be saved with', async () => {
+  expect((await prepareBrowserAgentWrite('copy_roster', { id: 'roster-1', variant: true }, 'player-1')).summary).toBe(
+    'Save a variant of “My army” to your rosters. Visibility: public.',
   )
 })
 
