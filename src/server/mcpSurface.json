@@ -17,7 +17,7 @@
     "rankBy"
   ],
   "compare_units": ["attackers", "defenders", "modifiers", "mode"],
-  "copy_roster": ["id"],
+  "copy_roster": ["id", "variant"],
   "copy_roster_version": ["id", "name"],
   "create_battle": [
     "opponentId",

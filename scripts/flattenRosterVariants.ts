@@ -8,7 +8,9 @@ import { runningLocalDevPreview } from './localDevPreview'
  * Proves the flatten that makes every roster variant a list of its own on this worktree's running dev stack, as after
  * `just production-copy`, and prints counts only, never an id, a name or a tag. It reads every list, its sharing, lock,
  * archive, version and the tags the library shows on it, runs the flatten, reads them again, then runs it a second time.
- * It exits non-zero when a list went missing, any of those changed, a variant is left, or the second run changed anything.
+ * It exits non-zero when a list went missing, any of those changed, a variant is left, a variant doesn't name its base as
+ * the list it was made from, a player with variants isn't marked for the Rosters page's notice, a player's flatten still
+ * fails, or the second run changed anything.
  * `--dry-run` only counts what the flatten would change, writing nothing.
  *
  *   just production-copy && pnpm exec tsx scripts/flattenRosterVariants.ts [--dry-run]
@@ -17,15 +19,21 @@ const { values } = parseArgs({ options: { 'dry-run': { type: 'boolean' } } })
 
 // Telemetry reads its project from the environment, so it is cleared before anything that reports is imported.
 for (const name of ['VITE_POSTHOG_PROJECT_TOKEN', 'VITE_POSTHOG_HOST']) delete process.env[name]
-const [{ connect }, { AccountRepository }, { ProductOperator }, { ProductRepository }, { flattenAllRosterVariants }, { rosters }] =
-  await Promise.all([
-    import('../src/db/database'),
-    import('../src/server/accountRepository'),
-    import('../src/server/productOperator'),
-    import('../src/server/productRepository'),
-    import('../src/server/rosterVariantsFlatten'),
-    import('../src/db/schema'),
-  ])
+const [
+  { connect },
+  { AccountRepository },
+  { ProductOperator },
+  { ProductRepository },
+  { flattenAllRosterVariants },
+  { rosters, separatedRosterVariants },
+] = await Promise.all([
+  import('../src/db/database'),
+  import('../src/server/accountRepository'),
+  import('../src/server/productOperator'),
+  import('../src/server/productRepository'),
+  import('../src/server/rosterVariantsFlatten'),
+  import('../src/db/schema'),
+])
 
 const preview = await runningLocalDevPreview(await realpath(process.cwd()))
 if (!preview?.ready) throw new Error('Start this worktree with just dev, then run just production-copy, before this check')
@@ -51,21 +59,31 @@ async function snapshot() {
       archived: rosters.archived,
       updatedAt: rosters.updatedAt,
       baseRosterId: rosters.baseRosterId,
+      copiedFromRosterId: rosters.copiedFromRosterId,
     })
     .from(rosters)
   const lists = new Map<string, Kept>()
-  for (const { id, baseRosterId: _, ...kept } of rows)
+  // The flatten writes where a variant was made from, so that is compared apart from what it must keep.
+  const madeFrom = new Map<string, string | null>()
+  for (const { id, baseRosterId: _, copiedFromRosterId, ...kept } of rows) {
     lists.set(id, { ...kept, locked: Boolean(kept.locked), archived: Boolean(kept.archived) })
+    madeFrom.set(id, copiedFromRosterId)
+  }
   const tags = new Map<string, string>()
   for (const userId of new Set(rows.map((row) => row.userId))) {
     const { tagged } = await repository.rosterTags(userId)
     for (const [id, names] of Object.entries(tagged)) tags.set(id, JSON.stringify([...names].sort()))
   }
+  const variants = rows.filter((row) => row.baseRosterId !== null && row.baseRosterId !== row.id)
   return {
     lists,
     tags,
-    variants: rows.filter((row) => row.baseRosterId !== null && row.baseRosterId !== row.id).length,
+    madeFrom,
+    bases: new Map(variants.map((row) => [row.id, row.baseRosterId!])),
+    owners: new Set(variants.map((row) => row.userId)).size,
+    variants: variants.length,
     grouped: rows.filter((row) => row.baseRosterId !== null).length,
+    told: (await database.select({ userId: separatedRosterVariants.userId }).from(separatedRosterVariants)).length,
   }
 }
 
@@ -104,9 +122,14 @@ try {
     report('lists made standalone', first.lists, before.variants)
     report('lists given their group tags', first.tagged)
     report('lists past the tagged-list cap', first.untagged, 0)
+    report('players whose flatten still fails', first.failed, 0)
     const after = await snapshot()
     report('lists after', after.lists.size, before.lists.size)
     report('variants after', after.grouped, 0)
+    let linked = 0
+    for (const [id, base] of before.bases) if (after.madeFrom.get(id) === base) linked++
+    report('variants that name their base as made from', linked, before.variants)
+    report('players newly told their variants moved', after.told - before.told, before.owners)
     let missing = 0
     let changed = 0
     for (const [id, kept] of before.lists) {

@@ -48,6 +48,7 @@ import { draftKey, type RosterDraft, rosterSetupOf, savedDraft } from './rosterD
 import { PickerPoints, RosterBuilderFooter } from './RosterBuilderFooter'
 import { HistoryButton, RestoreVersionDialog, VersionHistoryPane, VersionStrip } from './VersionHistory'
 import { useVersionHistory } from './useVersionHistory'
+import { useMadeFrom } from './MadeFrom'
 import { type CatalogueEdition, rulesVersionDetails, rulesVersionLabel } from '../../../core/catalogueEdition'
 import { reportDataProblem } from '../feedback/support'
 import { Problem } from '../../components/Problem'
@@ -674,6 +675,8 @@ function PointsListBuilder({
     priceFailed: priceUnanswered,
     retryPrice,
   })
+  // Read from the library only once History opens, so the editor never waits on it.
+  const madeFrom = useMadeFrom(savedId ?? undefined, Boolean(me) && ownsSaved && !lentBy && history.panelShown)
   const selectedUnit = selected === null ? null : (pickUnits[selected] ?? null)
   const selectedPick = selected === null ? null : (picks[selected] ?? null)
   const evaluatedPick = selectedPick ? (evaluatedPicks.current.get(selectedPick.key) ?? null) : null
@@ -1190,7 +1193,7 @@ function PointsListBuilder({
               }
             >
               {historyShown ? (
-                <VersionHistoryPane history={history} setup={differenceSetup} />
+                <VersionHistoryPane history={history} setup={differenceSetup} madeFrom={madeFrom} />
               ) : preview ? (
                 <>
                   {limitFailure}

@@ -376,10 +376,16 @@ export async function flattenRosterVariantsIn(tx: Context, userId: string, now: 
     if (!next.success) throw new SenderError('Flattening these variants would pass the tag limits')
     await saveRosterTags(tx, userId, next.data, now)
   }
+  // A variant keeps its base as the list it was made from, a base deleted since too, so the library still says where it
+  // came from; the list it was copied from before it was a variant is the older story.
   for (const member of grouped) {
     const row = await tx.db.rosters.id.find(member.id)
-    if (row) await tx.db.rosters.id.update({ ...row, baseRosterId: undefined })
+    if (!row) continue
+    const madeFrom = row.baseRosterId !== undefined && row.baseRosterId !== row.id ? row.baseRosterId : row.copiedFromRosterId
+    await tx.db.rosters.id.update({ ...row, baseRosterId: undefined, copiedFromRosterId: madeFrom })
   }
+  if (members.length && !(await tx.db.separatedRosterVariants.userId.find(userId)))
+    await tx.db.separatedRosterVariants.insert({ userId, at: now })
   await touchProduct(tx, userId, 'rosters')
   return { lists: members.length, tagged: fanned, untagged }
 }
@@ -387,6 +393,11 @@ export async function flattenRosterVariantsIn(tx: Context, userId: string, now: 
 export const flattenRosterVariants = procedure({ userId: t.string(), now: t.u64() }, async (tx, { userId, now }) => {
   if (!validId(userId)) throw new SenderError('Invalid user ID')
   return flattenRosterVariantsIn(tx, userId, now)
+})
+
+export const rosterVariantsSeparated = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
+  if (!validId(userId)) throw new SenderError('Invalid user ID')
+  return Boolean(await tx.db.separatedRosterVariants.userId.find(userId))
 })
 
 /** What the flatten would change for a player, without changing it, for a dry run against a copy of the data. */

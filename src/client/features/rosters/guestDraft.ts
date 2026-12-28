@@ -82,6 +82,7 @@ export function guestRosterSummary(guest: GuestDraft) {
     createdAt: updatedAt,
     updatedAt,
     unitCount: listUnitCount(draft.picks),
+    madeFrom: null,
   }
 }
 

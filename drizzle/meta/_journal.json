@@ -162,6 +162,13 @@
       "when": 1798481891437,
       "tag": "0022_roster_revisions",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798482574121,
+      "tag": "0023_roster_variants_separated",
+      "breakpoints": true
     }
   ]
 }

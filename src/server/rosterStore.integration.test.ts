@@ -388,11 +388,11 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
             .from(rosters)
             .where(inArray(rosters.id, ids))
         ).sort((one, other) => ids.indexOf(one.id) - ids.indexOf(other.id))
-      return { userId, base, variant, sharedVariant, orphan, now, stored, before: await stored() }
+      return { userId, base, variant, sharedVariant, deletedBase, orphan, now, stored, before: await stored() }
     }
 
     it('keeps every list, its id, sharing, lock, archive and version, and gives each its group’s tags', async () => {
-      const { userId, base, variant, sharedVariant, orphan, now, stored, before } = await grouped()
+      const { userId, base, variant, sharedVariant, deletedBase, orphan, now, stored, before } = await grouped()
       const all = { [base]: ['GT'], [variant]: ['GT'], [sharedVariant]: ['GT'], [orphan]: ['Painting'] }
       // Before the flatten, each list already reads its group's tags as its own.
       expect((await store.rosterTags(userId)).tagged).toEqual(all)
@@ -403,6 +403,21 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
       expect(await stored()).toEqual(before.map((row) => ({ ...row, baseRosterId: null })))
       expect((await store.rosterTags(userId)).tagged).toEqual(all)
       expect(await store.usersWithRosterVariants('')).not.toContain(userId)
+      // Each former variant records its base as the list it was made from, a deleted base included.
+      const madeFrom = await fresh.database
+        .select({ id: rosters.id, from: rosters.copiedFromRosterId })
+        .from(rosters)
+        .where(inArray(rosters.id, [base, variant, sharedVariant, orphan]))
+      expect(Object.fromEntries(madeFrom.map((row) => [row.id, row.from]))).toEqual({
+        [base]: null,
+        [variant]: base,
+        [sharedVariant]: base,
+        [orphan]: deletedBase,
+      })
+      const summaries = Object.fromEntries((await store.rosterSummariesByUser(userId)).map((row) => [row.id, row.madeFrom]))
+      expect(summaries).toEqual({ [base]: null, [variant]: base, [sharedVariant]: base, [orphan]: deletedBase })
+      expect(await store.rosterVariantsSeparated(userId)).toBe(true)
+      expect(await store.rosterVariantsSeparated(randomUUID())).toBe(false)
       // A second run changes nothing.
       expect(await store.flattenRosterVariants(userId, now + 21)).toEqual({ lists: 0, tagged: 0, untagged: 0 })
       expect(await stored()).toEqual(before.map((row) => ({ ...row, baseRosterId: null })))

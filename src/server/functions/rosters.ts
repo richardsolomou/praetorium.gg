@@ -23,6 +23,7 @@ import { discoveryCounts, inDiscoveryScope, type DiscoveryCounts } from '../../c
 import { detachmentIds } from '../../core/savedRoster'
 import { rosterFaction } from '../../shared/rosterFaction'
 import { listFaction } from '../../shared/listFaction'
+import { madeFromDifferences } from '../rosterDifferences'
 import { rosterHistory as historyOf, rosterRevisionComparison as revisionComparison } from '../rosterHistory'
 import { discoverRosterPage } from '../rosterDiscoveryPage'
 import { discoverCountsFor, discoverRowsFor, rosterViewCountsFor } from '../discoverIndex'
@@ -351,6 +352,15 @@ export const savedRosterPage = createServerFn({ method: 'GET' })
       }),
     ),
   )
+
+/** For the library's made-from groups alone, so a library grouped another way never compares lists. */
+export const rosterMadeFromDifferences = createServerFn({ method: 'GET' })
+  .validator(rosterIdsSchema)
+  .handler(({ data }) => rpc(() => forSignedIn([], (userId) => madeFromDifferences(userId, data.ids))))
+
+export const rosterVariantsSeparated = createServerFn({ method: 'GET' }).handler(() =>
+  rpc(() => forSignedIn(false, (userId) => app().repository.rosterVariantsSeparated(userId))),
+)
 
 export const savedRosterPlays = createServerFn({ method: 'GET' }).handler(() =>
   rpc(() =>

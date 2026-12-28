@@ -11,6 +11,7 @@ export const withRosters = forwarding([
   'usersWithRosterVariants',
   'flattenRosterVariants',
   'rosterVariantsOf',
+  'rosterVariantsSeparated',
   'rostersByUser',
   'rostersByIds',
   'homeRostersByUser',

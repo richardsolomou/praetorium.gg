@@ -80,6 +80,13 @@ const rosterSummaryRow = rosterRow
   .extend({
     unitCount: z.number().int().nonnegative(),
   })
+/** A server from before made-from links sends none. */
+const ownRosterSummaryRow = rosterSummaryRow.extend({
+  madeFrom: z
+    .string()
+    .nullish()
+    .transform((id) => id ?? null),
+})
 const lentRosterRow = rosterSummaryRow.extend({ ownerId: z.string(), lentAt: z.number().int(), picks: z.string() })
 
 type SaveRosterInput = {
@@ -216,7 +223,7 @@ export function withRosters<B extends ProductBase>(Base: B) {
     }
 
     async rosterSummariesByUser(userId: string) {
-      return this.read('roster_summaries_by_user', [userId], z.array(rosterSummaryRow).max(1_000))
+      return this.read('roster_summaries_by_user', [userId], z.array(ownRosterSummaryRow).max(1_000))
     }
 
     private async readRosters(userId: string, publicOnly: boolean, limit: number) {
@@ -323,6 +330,10 @@ export function withRosters<B extends ProductBase>(Base: B) {
 
     async flattenRosterVariants(userId: string, now: number) {
       return this.read('flatten_roster_variants', [userId, now], flattenCounts)
+    }
+
+    async rosterVariantsSeparated(userId: string) {
+      return this.read('roster_variants_separated', [userId], z.boolean())
     }
 
     async rosterVariantsOf(userId: string) {

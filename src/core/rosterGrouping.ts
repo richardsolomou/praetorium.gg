@@ -1,4 +1,4 @@
-export const ROSTER_GROUPINGS = ['none', 'faction', 'detachment', 'size', 'play'] as const
+export const ROSTER_GROUPINGS = ['none', 'faction', 'detachment', 'size', 'play', 'made-from'] as const
 export type RosterGrouping = (typeof ROSTER_GROUPINGS)[number]
 
 /** Groups run in `rank` order, then by `label`. */

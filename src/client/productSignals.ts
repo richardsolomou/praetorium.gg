@@ -12,6 +12,7 @@ const queryFamilies = {
     'saved-roster-summaries',
     'home-rosters',
     'saved-roster-page',
+    'roster-made-from-differences',
     // An open History pane reads its versions again with each save, sync or restore, from this device or another.
     'roster-history',
     'saved-roster-changed-ids',

@@ -1,6 +1,6 @@
 import { GuideHelp } from '../onboarding/GuideHelp'
 import { useLightFirstPaint } from '../shell/useLightFirstPaint'
-import { useQuery } from '@tanstack/react-query'
+import { useQueries, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
 import { FileUp, ListChecks, Plus, ScrollText } from 'lucide-react'
@@ -22,6 +22,7 @@ import { PageState } from '../../components/PageState'
 import { RosterExportDialog } from './RosterExportDialog'
 import { RosterExchangeDialog } from './RosterExchangeDialog'
 import { RosterUpdatesNotice } from './RosterUpdatesNotice'
+import { VariantsSeparated } from './VariantsSeparated'
 import { RosterImport } from './RosterImport'
 import {
   NO_MATCHES_BESIDE_FILTERS,
@@ -49,7 +50,11 @@ import { GAME_SIZES, battleSizeOptionLabel } from '../../../core/battle'
 import { countBy, toggled } from '../../../core/collections'
 import { tagKey } from '../../../core/rosterTags'
 import { matchesSearch } from '../../text'
-import { RosterRow, rosterMenus } from './RosterRow'
+import { RosterRow, type RosterRowLayout, rosterMenus } from './RosterRow'
+import { madeFromOf } from './MadeFrom'
+import { madeFromFamilies } from './madeFromFamilies'
+import { NESTED_ROWS } from './builder/AttachedUnitBlock'
+import { cn } from '@/lib/utils'
 import { RosterLoanDialog } from './RosterLoanDialog'
 import { useNewBattle } from '../battles/NewBattle'
 import { type RosterShareChoices, RosterShareDialog } from './RosterShareDialog'
@@ -65,6 +70,7 @@ import {
   factionIndexQuery,
   gameReferencesQuery,
   meQuery,
+  rosterMadeFromDifferencesQuery,
   rostersLentToMeQuery,
   savedRosterChangedIdsQuery,
   savedRosterPlaysQuery,
@@ -270,10 +276,29 @@ export function RosterLibraryPage({
         : null
   const [archivedOpen, setArchivedOpen] = useState(false)
   const entriesOf = (rosters: readonly SavedRoster[]) => rosters.map((roster) => ({ roster }))
+  const savedById = new Map(saved.map((roster) => [roster.id, roster]))
+  const madeFromView = (roster: SavedRoster) => madeFromOf(roster, savedById, (source) => rosterTitle(source, factionOf(source)))
+  // Grouped by what they were made from, each list follows the one it was made from, and each family is a group of its own.
+  const families = selectedGrouping === 'made-from' ? madeFromFamilies(active) : null
+  const familyOf = (roster: SavedRoster) => {
+    const root = families?.rootOf(roster)
+    return root && families!.sizeOf(root) > 1 ? root : undefined
+  }
   const runs =
     selectedGrouping === 'none'
       ? null
-      : groupedEntries(entriesOf(active), groupedBy(selectedGrouping, { factionOf, playsById, now }), nameLocale)
+      : families
+        ? groupedEntries(
+            families.ordered.map(({ roster }) => ({ roster })),
+            (roster) => {
+              const root = familyOf(roster)
+              return root
+                ? { key: root.id, label: `${rosterTitle(root, factionOf(root))} and lists made from it`, rank: active.indexOf(root) }
+                : { key: '', label: 'Made from no other list here', rank: active.length }
+            },
+            nameLocale,
+          )
+        : groupedEntries(entriesOf(active), groupedBy(selectedGrouping, { factionOf, playsById, now }), nameLocale)
   // Keyed with the grouping, so a group folded under one grouping stays open under the next.
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
   const isCollapsed = (key: string) => collapsed.has(`${selectedGrouping} ${key}`)
@@ -291,6 +316,12 @@ export function RosterLibraryPage({
     Boolean(me && savedResult.isSuccess),
   )
   const pageResults = pages.results
+  // Compared only under this grouping, so a library grouped any other way compares nothing.
+  const memberIds = groups.flatMap(({ roster }) => (familyOf(roster) && familyOf(roster) !== roster ? [roster.id] : []))
+  const memberDifferences = useQueries({
+    queries: memberIds.map((id) => ({ ...rosterMadeFromDifferencesQuery(id), enabled: Boolean(me) })),
+  })
+  const differencesOf = new Map(memberIds.map((id, at) => [id, memberDifferences[at]!]))
   const pricingFailed = pageResults.some((result) => result.isError) || guestRow.failed
   // Before hydration rows are held back, and a phone first draws only some, so neither may count as the whole batch priced.
   if (!rowsSettled && !staging && hydrated && savedResult.isSuccess && pageResults.every((result) => result.isSuccess)) setRowsSettled(true)
@@ -415,10 +446,15 @@ export function RosterLibraryPage({
     onPrint: () => actions.print(roster.id),
   })
 
-  const renderCard = ({ roster, index }: (typeof cards)[number]) => (
+  const renderCard = ({ roster, index }: (typeof cards)[number], layout: RosterRowLayout = 'card') => (
     <RosterRow
       key={roster.id}
       roster={roster}
+      layout={layout}
+      // A list in a family says what it was made from only when that isn't the list heading the family.
+      madeFrom={layout === 'member' && families?.parentOf(roster) === familyOf(roster) ? null : madeFromView(roster)}
+      differences={differencesOf.get(roster.id)?.data}
+      differencesLoading={differencesOf.get(roster.id)?.isPending}
       faction={factionOf(roster)}
       points={pageById.get(roster.id)?.points}
       label={pageById.get(roster.id)?.label}
@@ -439,6 +475,30 @@ export function RosterLibraryPage({
       tags={tagActions.namesOf(roster)}
     />
   )
+
+  /** A family draws as one card: the list the rest were made from, then theirs on a line dropping from its faction mark. */
+  const renderGroupCards = (family: (typeof groups)[number][]) => {
+    const head = family[0]
+    const root = head && familyOf(head.roster)
+    if (!head || root !== head.roster) return family.map((row) => renderCard(row))
+    return (
+      <div
+        data-made-from-family={rosterTitle(root, factionOf(root))}
+        className={cn('relative overflow-hidden', ROSTER_CARD_STILL)}
+        style={rosterCardStyle(factionOf(root))}
+      >
+        {renderCard(head, 'head')}
+        <div
+          className={cn(
+            NESTED_ROWS,
+            'pb-1 ml-[calc(1.375rem-0.5px+max(0px,var(--phone-bleed,0px)-var(--spacing)*2))] sm:ml-[calc(1.625rem-0.5px)]',
+          )}
+        >
+          {family.slice(1).map((row) => renderCard(row, 'member'))}
+        </div>
+      </div>
+    )
+  }
 
   return (
     <main className="w-full">
@@ -473,6 +533,13 @@ export function RosterLibraryPage({
           <RosterUpdatesNotice ids={[...changedIds]} linked={!facets.updates?.in.includes('changed')} />
         ) : null}
         {importError ? <Problem>{importError}</Problem> : null}
+        <VariantsSeparated
+          signedIn={Boolean(me)}
+          onGroup={() => {
+            setSelectedGrouping('made-from')
+            keepRosterGrouping('made-from')
+          }}
+        />
         <RosterLibraryFilters
           search={search}
           facets={facets}
@@ -605,14 +672,16 @@ export function RosterLibraryPage({
                           </h3>
                           <CollapsibleContent>
                             <rosterMenus.List render={<div className="phone-bleed card-stack" />}>
-                              {groups.filter((card) => runOf.get(card.roster) === group.key).map(renderCard)}
+                              {renderGroupCards(groups.filter((card) => runOf.get(card.roster) === group.key))}
                             </rosterMenus.List>
                           </CollapsibleContent>
                         </Collapsible>
                       ))}
                     </div>
                   ) : (
-                    <rosterMenus.List render={<div className="phone-bleed card-stack" />}>{groups.map(renderCard)}</rosterMenus.List>
+                    <rosterMenus.List render={<div className="phone-bleed card-stack" />}>
+                      {groups.map((card) => renderCard(card))}
+                    </rosterMenus.List>
                   )}
                   {pricingFailed ? (
                     <Button
@@ -662,7 +731,9 @@ export function RosterLibraryPage({
               <span className="readout font-sans text-sm font-semibold text-faint">{archived.length}</span>
             </CollapsibleTrigger>
             <CollapsibleContent>
-              <rosterMenus.List render={<div className="mt-2 phone-bleed card-stack" />}>{archivedGroups.map(renderCard)}</rosterMenus.List>
+              <rosterMenus.List render={<div className="mt-2 phone-bleed card-stack" />}>
+                {archivedGroups.map((card) => renderCard(card))}
+              </rosterMenus.List>
             </CollapsibleContent>
           </Collapsible>
         ) : null}

@@ -71,7 +71,7 @@ import type { BattleFaction } from '../shared/battleSummary'
 import { type Steps, stepThrough, stepwise } from '../shared/steps'
 import { planBattlefieldDigest } from './planBattlefields'
 import { anotherServerAnswers } from './otherServer'
-import { flattenAllRosterVariants, onlyThisReleaseServes } from './rosterVariantsFlatten'
+import { rosterVariantsFlattenJob } from './rosterVariantsFlatten'
 import { startupJobs } from './startupJobs'
 import { startup as timed } from './startupTimings'
 
@@ -904,12 +904,11 @@ export function app(): App {
     atStart('league_deadline_reminders', remindLeagueDeadlines)
     atStart('collection_photo_maintenance', maintainPhotos)
     // Once the release before variants became lists no longer serves, since it would still group new ones. Rolling back
-    // before this runs is a plain redeploy; after it, the older release reads every list as its own.
-    atStart('roster_variants_flatten', async () => {
-      if (!(await onlyThisReleaseServes())) return reportServerFailure({ event: 'roster_variants_flatten_skipped' }, 'warn')
-      const flattened = await flattenAllRosterVariants(repository)
-      if (flattened.players) console.info({ event: 'roster_variants_flattened', ...flattened })
-    })
+    // before this runs is a plain redeploy; after it, the older release reads every list as its own. Hourly too, until a
+    // run finds nobody left, so a player whose flatten failed is tried again.
+    const flattenVariants = rosterVariantsFlattenJob(repository)
+    atStart('roster_variants_flatten', flattenVariants)
+    hourly(flattenVariants)
     // Hourly as well as at start, since a sync can swap the army data in without a restart.
     if (push) {
       let noticing = false

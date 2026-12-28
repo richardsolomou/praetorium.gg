@@ -388,8 +388,16 @@ function overlaySummaries(
       continue
     const roster = document.data as LocalRoster | null
     if (!roster) listed.delete(resource.slice(7))
-    // The device keeps no answer to the sharing prompt, so the server's stays.
-    else listed.set(roster.id, { ...summaryFor(roster), sharingDeclined: listed.get(roster.id)?.sharingDeclined ?? false })
+    // The device keeps no answer to the sharing prompt, so the server's stays, nor whether a list it never listed is
+    // still there or another player's: a copy made here names its source only while the service lists it as theirs.
+    else
+      listed.set(roster.id, {
+        ...summaryFor(roster),
+        sharingDeclined: listed.get(roster.id)?.sharingDeclined ?? false,
+        madeFrom:
+          listed.get(roster.id)?.madeFrom ??
+          (roster.copiedFromRosterId && listed.has(roster.copiedFromRosterId) ? roster.copiedFromRosterId : null),
+      })
   }
   return [...listed.values()].sort((left, right) => right.updatedAt - left.updatedAt)
 }

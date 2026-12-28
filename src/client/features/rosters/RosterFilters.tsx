@@ -107,6 +107,7 @@ const GROUPINGS: { label: string; value: RosterGrouping }[] = [
   { label: 'By detachment', value: 'detachment' },
   { label: 'By battle size', value: 'size' },
   { label: 'By play', value: 'play' },
+  { label: 'By what it was made from', value: 'made-from' },
 ]
 
 export function RosterGroupMenu({ value, onChange }: { value: RosterGrouping; onChange: (grouping: RosterGrouping) => void }) {

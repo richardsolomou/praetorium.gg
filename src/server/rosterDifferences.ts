@@ -1,6 +1,8 @@
 import { type NamedRosterDifferences, type RosterUnitChange, rosterDifferences } from '../core/rosterDifferences'
 import { variantUnitName } from '../shared/variantNames'
 import { app } from './app'
+import { chunks } from '../core/collections'
+import { ROSTER_LIBRARY_BATCH_SIZE } from '../core/rosterLibrary'
 
 type Compared = Parameters<typeof rosterDifferences>[0] & { id: string; name: string }
 
@@ -43,4 +45,25 @@ export async function namedDifferences(before: Compared, after: Compared): Promi
     removed: removed.map(name(earlier, before)),
     changed: changed.map(name(later, after)),
   }
+}
+
+/**
+ * What each of the player's lists changed from the list it was made from, for the library's made-from groups; none for a
+ * list made from another player's or from one deleted since, which the player can't compare.
+ */
+export async function madeFromDifferences(userId: string, ids: string[]) {
+  const { rosterService } = app().service
+  const lists = await rosterService.savedRostersByIds(userId, ids)
+  const found = new Map<string, Compared>(lists.map((list) => [list.id, list]))
+  const sources = new Set(
+    lists.flatMap((list) => (list.copiedFromRosterId && !found.has(list.copiedFromRosterId) ? [list.copiedFromRosterId] : [])),
+  )
+  for (const batch of chunks([...sources], ROSTER_LIBRARY_BATCH_SIZE))
+    for (const source of await rosterService.savedRostersByIds(userId, batch)) found.set(source.id, source)
+  return Promise.all(
+    lists.map(async (list) => {
+      const from = list.copiedFromRosterId && list.copiedFromRosterId !== list.id ? found.get(list.copiedFromRosterId) : undefined
+      return { id: list.id, differences: from ? await namedDifferences(from, list) : null }
+    }),
+  )
 }

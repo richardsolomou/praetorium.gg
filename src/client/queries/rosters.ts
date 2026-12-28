@@ -45,7 +45,9 @@ import {
   rosterAccess,
   rosterBootstrap,
   rosterHistory,
+  rosterMadeFromDifferences,
   rosterRevisionComparison,
+  rosterVariantsSeparated,
   rosterLoans,
   rostersLentToMe,
   savedRosterLoadoutDatasheets,
@@ -83,7 +85,9 @@ import {
   rosterAccessKey,
   rosterBootstrapKey,
   rosterHistoryKey,
+  rosterMadeFromDifferencesKey,
   rosterRevisionComparisonKey,
+  rosterVariantsSeparatedKey,
   savedRosterPageKey,
   savedRosterSummariesKey,
   sharedRosterKey,
@@ -527,32 +531,37 @@ export const sharedRosterQuery = (id: string) =>
     queryFn: ({ signal }) => sharedRoster({ data: { id }, signal }),
     staleTime: SSR_STALE_TIME,
   })
-type SavedRosterRow = Awaited<ReturnType<typeof savedRosterPage>>[number]
-let queuedRows: { id: string; resolve: (row: SavedRosterRow | null) => void; reject: (error: unknown) => void }[] = []
-
-/** Batches every row requested in the same task, within the bounds the server prices them in. */
-function savedRosterRow(id: string) {
-  return new Promise<SavedRosterRow | null>((resolve, reject) => {
-    if (!queuedRows.length)
-      setTimeout(() => {
-        const queued = queuedRows
-        queuedRows = []
-        for (const ids of chunks([...new Set(queued.map((entry) => entry.id))], ROSTER_LIBRARY_BATCH_SIZE)) {
-          const waiting = queued.filter((entry) => ids.includes(entry.id))
-          savedRosterPage({ data: { ids } }).then(
-            (rows) => {
-              const found = byId(rows)
-              for (const entry of waiting) entry.resolve(found.get(entry.id) ?? null)
-            },
-            (error: unknown) => {
-              for (const entry of waiting) entry.reject(error)
-            },
-          )
-        }
-      })
-    queuedRows.push({ id, resolve, reject })
-  })
+/**
+ * Reads every row asked for in the same task together, within the bounds the server reads them in, so a library's rows
+ * cost one request a batch.
+ */
+function batchedRows<Row extends { id: string }>(read: (ids: string[]) => Promise<Row[]>) {
+  let queued: { id: string; resolve: (row: Row | null) => void; reject: (error: unknown) => void }[] = []
+  return (id: string) =>
+    new Promise<Row | null>((resolve, reject) => {
+      if (!queued.length)
+        setTimeout(() => {
+          const taken = queued
+          queued = []
+          for (const ids of chunks([...new Set(taken.map((entry) => entry.id))], ROSTER_LIBRARY_BATCH_SIZE)) {
+            const waiting = taken.filter((entry) => ids.includes(entry.id))
+            read(ids).then(
+              (rows) => {
+                const found = byId(rows)
+                for (const entry of waiting) entry.resolve(found.get(entry.id) ?? null)
+              },
+              (error: unknown) => {
+                for (const entry of waiting) entry.reject(error)
+              },
+            )
+          }
+        })
+      queued.push({ id, resolve, reject })
+    })
 }
+
+const savedRosterRow = batchedRows((ids) => savedRosterPage({ data: { ids } }))
+const madeFromDifferencesRow = batchedRows((ids) => rosterMadeFromDifferences({ data: { ids } }))
 
 /** Null once it is no longer the player's. */
 export const savedRosterPageQuery = (id: string) =>
@@ -560,6 +569,20 @@ export const savedRosterPageQuery = (id: string) =>
     queryKey: savedRosterPageKey(id),
     queryFn: () => savedRosterRow(id),
     staleTime: SSR_STALE_TIME,
+  })
+/** What the player's list changed from the one it was made from, for the library's made-from groups; null for neither. */
+export const rosterMadeFromDifferencesQuery = (id: string) =>
+  queryOptions({
+    queryKey: rosterMadeFromDifferencesKey(id),
+    queryFn: async () => (await madeFromDifferencesRow(id))?.differences ?? null,
+    staleTime: SSR_STALE_TIME,
+  })
+/** Whether the player had variants that release made lists of their own; it never changes back. */
+export const rosterVariantsSeparatedQuery = () =>
+  queryOptions({
+    queryKey: rosterVariantsSeparatedKey(),
+    queryFn: ({ signal }) => rosterVariantsSeparated({ signal }),
+    staleTime: Infinity,
   })
 export const homeRostersQuery = () =>
   queryOptions({ queryKey: homeRostersKey(), queryFn: ({ signal }) => homeRosters({ signal }), staleTime: SSR_STALE_TIME })

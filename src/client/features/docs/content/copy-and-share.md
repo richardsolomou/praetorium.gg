@@ -23,7 +23,7 @@ Press **Save** on someone else's list to keep it under [Saved](/rosters?view=sav
 ## History, copies and locking
 
 - **History:** earlier versions of your list, grouped by day. Choose one to see what changed since, then **Restore this version** or **Make its own roster**. Only you see it.
-- **Duplicate:** a separate copy.
+- **Duplicate:** a separate copy. Its row says which list it was made from, and **Group › By what it was made from** keeps them together.
 - **Lock roster:** stops edits until you unlock it.
 - **Lend to a friend:** they can play it, but not change it.
 - **Archive:** hides it.

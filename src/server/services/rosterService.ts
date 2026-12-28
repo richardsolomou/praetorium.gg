@@ -199,7 +199,8 @@ export class RosterService {
   }
 
   async savedRosterSummaries(userId: string) {
-    return rosterSummaries(await this.repository.rosterSummariesByUser(userId))
+    const rows = await this.repository.rosterSummariesByUser(userId)
+    return rosterSummaries(rows).map((summary, index) => ({ ...summary, madeFrom: rows[index]!.madeFrom }))
   }
 
   async homeRosters(userId: string) {

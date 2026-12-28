@@ -12,6 +12,8 @@ import { useBattleSizes } from '../../components/battleSizes'
 import { dispositionTag, OUTLINE_TAG } from '../../components/rosterSetup'
 import { Lock } from 'lucide-react'
 import type { SavedRoster } from './rosterLibrary'
+import type { NamedRosterDifferences } from '../../../core/rosterDifferences'
+import { RosterDifferenceLine } from './RosterDifferences'
 import { VISIBILITY_NAME } from './visibility'
 import type { CatalogueEdition } from '../../../core/catalogueEdition'
 import { countLabel } from '../../text'
@@ -184,6 +186,64 @@ export function RosterSummary({
         {dateLabel} {date(roster.updatedAt)}
         <TagNames names={tags ?? []} />
       </span>
+    </span>
+  )
+}
+
+/**
+ * A list in a made-from group, under the list it was made from: the faction and size are left to that list's row above, so
+ * the name leads, then what it changed from that list.
+ */
+export function MadeFromMemberSummary({
+  roster,
+  faction,
+  points,
+  label,
+  dispositionName,
+  pointsLoading = false,
+  problem = null,
+  updates,
+  differences,
+  differencesLoading = false,
+}: {
+  roster: RosterCardFacts
+  faction?: RosterSummaryFaction
+  points?: number | null
+  label?: string
+  dispositionName?: string
+  pointsLoading?: boolean
+  problem?: RosterProblem | null
+  updates?: RosterUpdates
+  differences?: NamedRosterDifferences | null
+  differencesLoading?: boolean
+}) {
+  const setup = {
+    factionName: faction?.displayName,
+    detachmentName: (id: string) => faction?.detachments.find((entry) => entry.id === id)?.name,
+    disposition: roster.disposition && dispositionName ? { id: roster.disposition, name: dispositionName } : null,
+  }
+  return (
+    <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-1 text-left sm:grid-cols-[auto_minmax(0,1fr)_auto]">
+      <span className="min-w-0 truncate text-[0.9375rem] font-bold text-bone sm:max-w-64">{rosterTitle(roster, faction, label)}</span>
+      <span className="col-span-2 col-start-1 row-start-2 flex min-w-0 flex-wrap items-center gap-1.5 sm:col-span-1 sm:col-start-2 sm:row-start-1">
+        {roster.locked ? <LockedChip /> : null}
+        <RosterUpdateChips updates={updates} />
+        {differences ? (
+          // Its name is on the row already, and a copy is nearly always renamed.
+          <RosterDifferenceLine differences={{ ...differences, renamed: false }} setup={setup} />
+        ) : differencesLoading ? (
+          <Skeleton className="h-4 w-40" aria-label="Loading changes" />
+        ) : null}
+      </span>
+      <RosterStanding
+        roster={roster}
+        points={points}
+        pointsLoading={pointsLoading}
+        problem={problem}
+        compact
+        detail={false}
+        className="col-start-2 row-start-1 sm:col-start-3"
+      />
     </span>
   )
 }

@@ -295,8 +295,24 @@ export const rosterSummariesByUser = readProcedure({ userId: t.string() }, async
   const rows = await tx.db.rosterHeaders.userId.filter(userId)
   if (rows.length > 1_000) throw new SenderError('Roster list exceeds the supported limit')
   rows.sort((left, right) => Number(right.createdAt - left.createdAt))
-  return rows.map(rosterSummary)
+  const own = new Set(rows.map((row) => row.id))
+  const elsewhere = [
+    ...new Set(rows.flatMap((row) => (row.copiedFromRosterId && !own.has(row.copiedFromRosterId) ? [row.copiedFromRosterId] : []))),
+  ]
+  const existing = elsewhere.length
+    ? new Set((await tx.sql.select({ id: rosters.id }).from(rosters).where(inArray(rosters.id, elsewhere))).map((row) => row.id))
+    : new Set<string>()
+  return rows.map((row) => ({ ...rosterSummary(row), madeFrom: madeFromOf(row, own, existing) }))
 })
+
+/**
+ * The list another was made from, when it is one of the player's own or one deleted since; another player's list that still
+ * exists is never named to them here. A deleted list leaves nothing that says whose it was.
+ */
+function madeFromOf(row: { id: string; copiedFromRosterId?: string | null }, own: ReadonlySet<string>, existing: ReadonlySet<string>) {
+  const from = row.copiedFromRosterId
+  return from && from !== row.id && (own.has(from) || !existing.has(from)) ? from : null
+}
 
 export const rostersByIds = readProcedure({ userId: t.string(), ids: t.array(t.string()) }, async (tx, { userId, ids }) => {
   if (

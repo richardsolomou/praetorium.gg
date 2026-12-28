@@ -21,6 +21,7 @@ import { TRACKER_HINT, useFirstBattle } from '../battles/firstBattle'
 import type { RosterActions, SavedRoster } from './rosterLibrary'
 import type { AccountReason } from './AccountPrompt'
 import {
+  MadeFromMemberSummary,
   type RosterProblem,
   RosterSummary,
   type RosterSummaryFaction,
@@ -32,6 +33,15 @@ import {
 } from './RosterSummary'
 import { MenuSection } from '../../components/Menu'
 import { createRowMenus, type RowMenuParts } from '../../components/RowMenus'
+import type { NamedRosterDifferences } from '../../../core/rosterDifferences'
+import { MadeFromLine, type MadeFromView } from './MadeFrom'
+
+/**
+ * A list on its own is a card. A made-from group draws its lists as one card: the list the others were made from heads it,
+ * and each list made from it is a slimmer row beneath.
+ */
+export type RosterRowLayout = 'card' | 'head' | 'member'
+
 type RosterRowSelection = { checked: boolean; disabled: boolean; onCheckedChange: (checked: boolean) => void }
 
 type RosterActionRow = Omit<ComponentProps<typeof RosterActionItems>, 'Item' | 'Separator'>
@@ -44,6 +54,10 @@ export const rosterMenus = createRowMenus<RosterActionRow>(
 /** The actions are drawn from one list in both an overflow button and a right-click menu, for phones and desktops. */
 export function RosterRow({
   roster,
+  layout = 'card',
+  madeFrom = null,
+  differences,
+  differencesLoading,
   faction,
   actions,
   onShare,
@@ -64,6 +78,12 @@ export function RosterRow({
   tags,
 }: {
   roster: SavedRoster
+  layout?: RosterRowLayout
+  /** Said under the row, as a link of its own beside the row's. */
+  madeFrom?: MadeFromView | null
+  /** What a member of a made-from group changed from the list it was made from. */
+  differences?: NamedRosterDifferences | null
+  differencesLoading?: boolean
   faction?: RosterSummaryFaction
   actions: RosterActions
   onShare: () => void
@@ -109,27 +129,46 @@ export function RosterRow({
         <article
           data-roster={title}
           data-selected={selection?.checked || undefined}
-          // A card reaches the gutter inside a `phone-bleed`.
-          className={`relative flex items-center gap-1 overflow-hidden ${ROSTER_CARD_PX} py-1.5 ${ROSTER_CARD}`}
-          style={rosterCardStyle(faction)}
+          // A card reaches the gutter inside a `phone-bleed`; a group's rows share the card it draws.
+          className={
+            layout === 'card'
+              ? `relative flex flex-wrap items-center gap-x-1 overflow-hidden ${ROSTER_CARD_PX} py-1.5 ${ROSTER_CARD}`
+              : `relative flex flex-wrap items-center gap-x-1 hover:bg-raised data-selected:bg-raised ${layout === 'head' ? `${ROSTER_CARD_PX} py-1.5` : 'px-1 py-0.5'}`
+          }
+          style={layout === 'card' ? rosterCardStyle(faction) : undefined}
         />
       }
     >
       {/* Holds the box's place at the head of the row, where lists put it; the box itself sits in the overlay below. */}
       {selection ? <span aria-hidden className="ml-1 size-5 shrink-0" /> : null}
       <Link to="/rosters/$id" params={{ id: roster.id }} className="flex min-w-0 flex-1 flex-wrap items-center gap-2 p-1">
-        <RosterSummary
-          roster={roster}
-          faction={faction}
-          points={points}
-          label={label}
-          dispositionName={dispositionName}
-          factionLoading={factionLoading}
-          pointsLoading={pointsLoading}
-          problem={problem}
-          updates={updates}
-          tags={tags}
-        />
+        {layout === 'member' ? (
+          <MadeFromMemberSummary
+            roster={roster}
+            faction={faction}
+            points={points}
+            label={label}
+            dispositionName={dispositionName}
+            pointsLoading={pointsLoading}
+            problem={problem}
+            updates={updates}
+            differences={differences}
+            differencesLoading={differencesLoading}
+          />
+        ) : (
+          <RosterSummary
+            roster={roster}
+            faction={faction}
+            points={points}
+            label={label}
+            dispositionName={dispositionName}
+            factionLoading={factionLoading}
+            pointsLoading={pointsLoading}
+            problem={problem}
+            updates={updates}
+            tags={tags}
+          />
+        )}
       </Link>
       <rosterMenus.Trigger
         render={
@@ -138,6 +177,13 @@ export function RosterRow({
       >
         <EllipsisVertical />
       </rosterMenus.Trigger>
+      {/* A line of its own, so the link to the source never sits inside the row's link; it starts where the summary's lines do. */}
+      {madeFrom ? (
+        <MadeFromLine
+          from={madeFrom}
+          className={`basis-full pr-1 text-xs text-dim ${layout === 'member' ? 'pb-0.5 pl-1' : 'pb-1 pl-1 sm:pl-13'} ${selection ? 'ml-6' : ''}`}
+        />
+      ) : null}
       {selection ? (
         // Covers the whole row so a tap selects rather than opens it, and outlines the row once it is chosen.
         <label className="absolute inset-0 flex cursor-pointer items-center pl-[calc(var(--card-px,--spacing(1))+--spacing(1))] has-checked:bg-parchment/10 has-checked:ring-2 has-checked:ring-parchment/70 has-checked:ring-inset has-disabled:cursor-not-allowed">
