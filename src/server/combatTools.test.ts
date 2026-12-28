@@ -315,6 +315,7 @@ describe('the unit options of a whole list', () => {
     const units = (answer.structuredContent as { units: { entryId: string; choices: unknown[] }[] }).units
     expect(units).toEqual(Array.from({ length: 40 }, () => expect.objectContaining({ entryId: intercessorSquad.entryId })))
     expect(units.every((unit) => unit.choices.length > 0)).toBe(true)
+    expect(answer).toMatchObject({ _meta: { 'gg.praetorium/outcome': { units: 40 } } })
   })
 
   it('still refuses more units than one call reads, naming how many it reads', async () => {
