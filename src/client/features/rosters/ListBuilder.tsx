@@ -944,7 +944,16 @@ function PointsListBuilder({
                 archived={initial.archived}
                 visibility={visibility}
                 actions={actions}
-                historyButton={<HistoryButton history={history} />}
+                historyButton={
+                  <HistoryButton
+                    history={history}
+                    onOpen={() => {
+                      closeAllPanes()
+                      setSelected(null)
+                      setPreview(null)
+                    }}
+                  />
+                }
                 saveToggle={
                   // Someone else's list, opened from its link rather than as a battle or event fielded it.
                   savedId && resolvePersistedRoster && !editable && !locked && !frozen && !fielded && !guest ? (

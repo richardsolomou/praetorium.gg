@@ -109,7 +109,7 @@ export class RosterService {
   async withIssuedRecords<Pick extends RosterPick>(
     userId: string,
     picks: readonly Pick[],
-    roster: { id?: string; copiedFromRosterId?: string | null },
+    roster: { id?: string; copiedFromRosterId?: string | null; records?: readonly RosterPick[] },
   ): Promise<Pick[]> {
     const sent = picks.map(({ frozen: _frozen, ...pick }) => pick as Pick)
     if (sent.every((pick) => pick.vs)) return sent
@@ -122,10 +122,7 @@ export class RosterService {
       : copiedFromRosterId
         ? [(await this.rosterAccess(copiedFromRosterId, userId))?.roster]
         : []
-    return withHeldRecords(
-      sent,
-      sources.flatMap((source) => source?.picks ?? []),
-    )
+    return withHeldRecords(sent, [...(roster.records ?? []), ...sources.flatMap((source) => source?.picks ?? [])])
   }
 
   async saveRoster(
@@ -146,6 +143,8 @@ export class RosterService {
       borrowedDetachmentId?: string | null
       /** Only read when the roster is created: the roster this one was duplicated from. */
       copiedFromRosterId?: string | null
+      /** Picks the server stored, as a version's, whose records the save keeps for the units it holds alike. */
+      records?: readonly RosterPick[]
       visibility: RosterVisibility
       source: RosterSource
       /** Sent by code that starts a choice on its printed default; without it the product database keeps each unit on its cheapest. */
@@ -173,8 +172,9 @@ export class RosterService {
     const held = roster.id ? await keepServedTranslations(this.repository, id, userId) : null
     const now = this.clock()
     const picks = await this.withIssuedRecords(userId, roster.picks, roster)
+    const { records: _records, ...written } = roster
     const saved = await this.repository.saveRoster({
-      ...rosterRow({ ...roster, picks: withKeptTranslations(picks, held) }),
+      ...rosterRow({ ...written, picks: withKeptTranslations(picks, held) }),
       automaticName: roster.automaticName ?? false,
       id,
       userId,

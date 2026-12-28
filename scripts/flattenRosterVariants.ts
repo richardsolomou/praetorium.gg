@@ -127,6 +127,10 @@ try {
     report('second run: players flattened', second.players, 0)
     report('second run: lists changed', second.lists + second.tagged, 0)
   }
+} catch (error) {
+  // A database error carries the values it was bound, as a list's name or picks: print only what kind of error it was.
+  console.error(`The check stopped on ${error instanceof Error ? error.name : 'an error'}; it prints nothing of the data.`)
+  failed = true
 } finally {
   await database.$client.end()
 }

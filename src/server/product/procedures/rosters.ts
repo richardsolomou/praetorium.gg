@@ -416,27 +416,27 @@ const withStoredPatrol = (current: StoredRoster, input: ReturnType<typeof parseR
  * Restored before the lock check, so a save from a client that can't read records, customisations or removed abilities neither
  * drops them nor reads as an edit of a locked list.
  */
-function withStoredRecords(current: StoredRoster | null, input: ReturnType<typeof parseRoster>) {
+function withStoredRecords(current: StoredRoster | null, input: ReturnType<typeof parseRoster>, records?: string) {
   if (!current) return { ...input, picks: picksWithOneStart(input.picks) }
   if (!input.combatPatrols && isPatrolList({ detachmentIds: detachmentIds(current.detachmentId) })) return withStoredPatrol(current, input)
-  const held = picksHoldingRecords(input.picks, current.picks)
+  const held = records ? picksHoldingRecords(input.picks, records, current.picks) : picksHoldingRecords(input.picks, current.picks)
   const picks = picksWithOneStart(input.startingPlans ? held : picksKeepingStarts(held, current.picks, input.catalogueId))
   if (!input.customUnits) return { ...input, picks: picksKeepingCustom(picks, current.picks, input.catalogueId) }
   return { ...input, picks: input.removedAbilities ? picks : picksKeepingRemoved(picks, current.picks, input.catalogueId) }
 }
 
 /**
- * A restore writes its own version (`recordRestoredRevision`); every other save keeps its edit session's
- * (`recordRosterRevision`).
+ * A restore writes its own version (`recordRestoredRevision`), and keeps the records of the version's picks, stored by
+ * the server, as a save keeps the list's; every other save keeps its edit session's (`recordRosterRevision`).
  */
 export async function saveRosterIn(
   tx: Context,
   sent: ReturnType<typeof parseRoster>,
-  write: { kind: 'save' | 'restore' } = { kind: 'save' },
+  write: { kind: 'save' } | { kind: 'restore'; records: string } = { kind: 'save' },
 ) {
   const current = await tx.db.rosters.id.find(sent.id)
   if (current?.userId !== undefined && current.userId !== sent.userId) return 'forbidden'
-  const input = withStoredRecords(current, sent)
+  const input = withStoredRecords(current, sent, write.kind === 'restore' ? write.records : undefined)
   if (lockedEdit(current, input)) return 'locked'
   // A moved choice can add to a spread past what the reader takes; checked here, not in the parser, so a sync's delete or replay
   // of the list still goes through.
@@ -504,7 +504,10 @@ async function staleSave(tx: Context, input: ReturnType<typeof parseRoster>) {
   if (current?.userId !== input.userId) return false
   if (input.expectedUpdatedAt !== undefined) return safeNumber(current.updatedAt) !== input.expectedUpdatedAt
   const head = await headRevision(tx, input.id)
-  if (input.expectedRevision !== undefined) return (head?.id ?? null) !== input.expectedRevision
+  // A version the editor's own session wrote was read too, though its answer may never have come back: each of its saves
+  // passed this check in turn.
+  if (input.expectedRevision !== undefined)
+    return (head?.id ?? null) !== input.expectedRevision && !(head?.sessionId && head.sessionId === input.session?.id)
   return head?.kind === 'restore'
 }
 

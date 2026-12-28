@@ -119,7 +119,7 @@ export const headRosterRevision = readProcedure({ rosterId: t.string(), userId: 
   const [row] = await tx.sql
     .select({ id: rosterRevisions.id })
     .from(rosterRevisions)
-    .where(eq(rosterRevisions.rosterId, rosterId))
+    .where(and(eq(rosterRevisions.rosterId, rosterId), eq(rosterRevisions.userId, userId)))
     .orderBy(desc(rosterRevisions.position))
     .limit(1)
   return row?.id ?? null
@@ -154,9 +154,11 @@ export const rosterRevisionsByRoster = readProcedure(
       .select()
       .from(rosterRevisions)
       .where(
-        before === undefined
-          ? eq(rosterRevisions.rosterId, rosterId)
-          : and(eq(rosterRevisions.rosterId, rosterId), lt(rosterRevisions.position, before)),
+        and(
+          eq(rosterRevisions.rosterId, rosterId),
+          eq(rosterRevisions.userId, userId),
+          before === undefined ? undefined : lt(rosterRevisions.position, before),
+        ),
       )
       .orderBy(desc(rosterRevisions.position))
       .limit(ROSTER_REVISIONS_PAGE_SIZE + 1)
@@ -255,7 +257,7 @@ export const restoreRosterRevision = procedure(
         now: safeNumber(now),
       }),
     )
-    const saved = await saveRosterIn(tx, input, { kind: 'restore' })
+    const saved = await saveRosterIn(tx, input, { kind: 'restore', records: content.picks })
     if (saved !== 'updated') throw new Error(`Restoring a version answered ${saved}`)
     const restored = (await tx.db.rosters.id.find(current.id))!
     return { outcome: 'restored' as const, rosterId: current.id, updatedAt: safeNumber(restored.updatedAt) }

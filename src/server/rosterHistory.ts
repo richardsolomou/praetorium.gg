@@ -47,8 +47,14 @@ export async function rosterHistory(userId: string, rosterId: string, before?: n
   const differences = await Promise.all(
     lists.map((list, index) => {
       const previous = lists[index + 1] ?? older
-      const previousId = entries[index + 1]?.id ?? page.older?.id
-      return previous ? namedDifferences({ ...previous, id: previousId ?? '' }, list) : Promise.resolve(null)
+      const previousEntry = entries[index + 1] ?? page.older
+      return previous
+        ? namedDifferences({ ...previous, id: previousEntry?.id ?? '' }, list).then((named) => ({
+            ...named,
+            renamed: previous.name !== list.name && !list.automaticName,
+            edited: previousEntry?.content !== entries[index]!.content,
+          }))
+        : Promise.resolve(null)
     }),
   )
   return {

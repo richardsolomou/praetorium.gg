@@ -24,7 +24,6 @@ import { detachmentIds } from '../../core/savedRoster'
 import { rosterFaction } from '../../shared/rosterFaction'
 import { listFaction } from '../../shared/listFaction'
 import { rosterHistory as historyOf, rosterRevisionComparison as revisionComparison } from '../rosterHistory'
-import type { RosterService } from '../services/rosterService'
 import { discoverRosterPage } from '../rosterDiscoveryPage'
 import { discoverCountsFor, discoverRowsFor, rosterViewCountsFor } from '../discoverIndex'
 import { discoverCountsSchema, rosterViewCountsSchema } from '../../core/discoverCounts'
@@ -273,18 +272,21 @@ export const sharedRoster = createServerFn({ method: 'GET' })
   .validator(rosterIdSchema)
   .handler(({ data }) => rpc(async () => app().service.rosterService.sharedRoster(data.id, await currentUserId())))
 
-/** The owner's editor sends `revision`, the version it read, with each save, so a list restored since is never overwritten. */
-async function rosterAccessDetails(access: NonNullable<Awaited<ReturnType<RosterService['rosterAccess']>>>, userId: string | null) {
-  const owned = access.editable && userId
-  return { lentBy: null, ...access, revision: owned ? await app().repository.headRosterRevision(access.roster.id, owned) : null }
+/**
+ * The owner's editor sends `revision`, the version it read, with each save, so a list restored since is never overwritten.
+ * The version is read before the list, so a restore landing between the two reads pairs the restored list with the version
+ * before it, whose save is refused, never the list before it with the restored version, whose save would undo the restore.
+ */
+async function readWithRevision(id: string, userId: string | null) {
+  const revision = userId ? await app().repository.headRosterRevision(id, userId) : null
+  const access = await app().service.rosterService.rosterAccess(id, userId)
+  return access ? { lentBy: null, ...access, revision: access.editable ? revision : null } : null
 }
 
 async function accessibleRoster(data: { id: string }) {
-  const userId = await currentUserId()
-  const access = await app().service.rosterService.rosterAccess(data.id, userId)
-  if (!access) return null
-  const [details, faction] = await Promise.all([rosterAccessDetails(access, userId), app().factionFor(access.roster.catalogueId)])
-  return { ...details, faction }
+  const details = await readWithRevision(data.id, await currentUserId())
+  if (!details) return null
+  return { ...details, faction: await app().factionFor(details.roster.catalogueId) }
 }
 
 export const rosterAccess = createServerFn({ method: 'GET' })
@@ -447,16 +449,14 @@ export const rosterBootstrap = createServerFn({ method: 'GET' })
   .validator(rosterIdSchema)
   .handler(({ data }) =>
     rpc(async () => {
-      const userId = await currentUserId()
-      const access = await app().service.rosterService.rosterAccess(data.id, userId)
-      if (!access) return null
+      const details = await readWithRevision(data.id, await currentUserId())
+      if (!details) return null
       // The faction index omits exact root IDs a saved roster may still carry, so resolve the book as the builder would.
-      const [details, faction, price] = await Promise.all([
-        rosterAccessDetails(access, userId),
-        app().factionFor(access.roster.catalogueId),
-        cachedRosterPrice(access.roster, access.editable),
+      const [faction, price] = await Promise.all([
+        app().factionFor(details.roster.catalogueId),
+        cachedRosterPrice(details.roster, details.editable),
       ])
-      return { ...details, faction, price, changes: await changesSinceSaved(access.roster, price) }
+      return { ...details, faction, price, changes: await changesSinceSaved(details.roster, price) }
     }),
   )
 

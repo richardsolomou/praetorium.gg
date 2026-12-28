@@ -64,3 +64,22 @@ it('names a datasheet by VS Data where it names that one alone, else as BSData l
     'Intercessor Squad',
   ])
 })
+
+it("names a detachment a list left behind with its faction from that faction, which the list being edited can't name", async () => {
+  const necrons = 'fixture-necrons-book'
+  const detachments: Record<string, { id: string; name: string }[]> = {
+    [spaceMarines.catalogueId]: [{ id: list.detachmentIds[0], name: 'Gladius Task Force' }],
+    [necrons]: [{ id: 'fixture-awakened-dynasty', name: 'Awakened Dynasty' }],
+  }
+  vi.mocked(app).mockReturnValue({
+    catalogueFor: async () => loaded,
+    rulesFor: async () => null,
+    factionFor: async (catalogueId: string) => ({ detachments: detachments[catalogueId] ?? [] }),
+  } as never)
+  const after = { ...list, id: 'after', name: 'After', catalogueId: necrons, detachmentIds: ['fixture-awakened-dynasty'], picks: [] }
+  const differences = await namedDifferences({ ...list, id: 'before', name: 'Before', picks: [] }, after)
+  expect(differences.detachmentNames).toEqual({
+    [list.detachmentIds[0]]: 'Gladius Task Force',
+    'fixture-awakened-dynasty': 'Awakened Dynasty',
+  })
+})

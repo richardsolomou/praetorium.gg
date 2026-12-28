@@ -443,6 +443,21 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
       ])
     })
 
+    it('takes the next save of a session whose answer was lost, and refuses another session on the version it read', async () => {
+      const userId = randomUUID()
+      const now = Date.now()
+      const input = rosterSave({ userId, name: 'First', now })
+      await store.saveRoster({ ...input, session: session('a', now) })
+      const opened = await store.headRosterRevision(input.id, userId)
+      await store.saveRoster({ ...input, name: 'Second', expectedRevision: opened, session: session('b', now + 1), now: now + 1 })
+      // The editor never heard back, so it still sends the version it opened.
+      const retried = { ...input, name: 'Third', expectedRevision: opened, session: session('b', now + 1, now + 2), now: now + 2 }
+      expect((await store.saveRoster(retried))?.outcome).toBe('updated')
+      const other = { ...input, name: 'Other', expectedRevision: opened, session: session('c', now + 3), now: now + 3 }
+      expect((await store.saveRoster(other))?.outcome).toBe('stale')
+      expect((await store.roster(input.id))?.name).toBe('Third')
+    })
+
     it('restores a version in one write, keeps the sharing and the list as it was, and refuses a stale editor', async () => {
       const userId = randomUUID()
       const now = Date.now()
@@ -1347,6 +1362,17 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
       await service.saveRoster(userId, { ...list, name: 'Renamed' })
       const after = await stored()
       expect({ name: after.name, picks: after.picks }).toEqual({ name: 'Renamed', picks: [{ ...allied, frozen: record(allied) }] })
+    })
+
+    it('keeps the record of a unit a restored version holds, though the list no longer holds it', async () => {
+      const { service, userId, list, capture, stored } = await savedList()
+      await capture()
+      await service.saveRoster(userId, { ...list, picks: [] })
+      const { revisions } = (await store.rosterRevisions(list.id, userId))!
+      const held = revisions.find((row) => row.content.includes('"frozen"'))
+      const read = (await store.roster(list.id))!.updatedAt
+      expect(await store.restoreRosterRevision(held!.id, userId, read, Date.now() + 1)).toMatchObject({ outcome: 'restored' })
+      expect((await stored()).picks).toEqual([{ ...allied, frozen: record(allied) }])
     })
 
     it('keeps the record when its list moves to another rules version', async () => {

@@ -150,6 +150,8 @@ export function useRosterAutosave({
       // the edit it could not save is left behind rather than undo that.
       if (error instanceof Error && error.message === STALE_SAVE_MESSAGE && savedId) {
         lastSaved.current = currentDraftKey
+        // Taken in even when it holds what the page opened with, as a restore of it does, so the edit shown is replaced.
+        lastApplied.current = null
         void queryClient.invalidateQueries({ queryKey: rosterAccessKey(savedId), exact: true })
         void queryClient.invalidateQueries({ queryKey: rosterBootstrapKey(savedId), exact: true })
       }

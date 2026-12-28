@@ -1,5 +1,6 @@
 import type { z } from 'zod'
 import { ROSTER_NAME_MAX_LENGTH } from '../core/battle'
+import type { RosterPick } from '../core/roster'
 import type { RosterSession } from '../core/rosterRevisions'
 import { revisionAsList } from './rosterHistory'
 import type { rosterFromRow } from './rosterPersistence'
@@ -16,6 +17,7 @@ export async function saveOwnedRoster(
     expectedUpdatedAt?: number
     session?: RosterSession | null
     expectedRevision?: string | null
+    records?: readonly RosterPick[]
   },
   copiedFromRosterId: string | null = null,
 ) {
@@ -52,7 +54,14 @@ type CopiedList = Pick<
 >
 
 /** Saved at the player's default visibility, keeping as its own the translations its reader was served. */
-async function savedCopy(userId: string, roster: CopiedList, name: string, from: string, setup?: z.infer<typeof saveRosterSchema>) {
+async function savedCopy(
+  userId: string,
+  roster: CopiedList,
+  name: string,
+  from: string,
+  setup?: z.infer<typeof saveRosterSchema>,
+  records?: readonly RosterPick[],
+) {
   const { rosterVisibility } = await app().repository.playerDefaults(userId)
   const data: z.infer<typeof saveRosterSchema> = {
     name,
@@ -74,7 +83,7 @@ async function savedCopy(userId: string, roster: CopiedList, name: string, from:
   // schema refuses; a reviewed setup reads as any other save, so one reviewed on a version folded since is refused and
   // reviewed again.
   const saved = setup ? sentRosterIds({ ...data, ...convertedSetup(setup) }) : currentRosterIds(data)
-  return { ...(await saveOwnedRoster(userId, saved, from)), data: saved }
+  return { ...(await saveOwnedRoster(userId, { ...saved, records }, from)), data: saved }
 }
 
 /** Everything as this player reads it; a copy of an automatically named roster is named automatically. */
@@ -91,5 +100,6 @@ export async function copyRosterRevision(userId: string, revisionId: string, nam
   if (!found) return null
   const { list } = found
   const named = name || (list.automaticName ? '' : `Copy of ${found.rosterName}`)
-  return savedCopy(userId, list, named.slice(0, ROSTER_NAME_MAX_LENGTH), list.id)
+  // The list it came from may no longer hold a unit the version did, so the version's own records go with it.
+  return savedCopy(userId, list, named.slice(0, ROSTER_NAME_MAX_LENGTH), list.id, undefined, list.picks)
 }

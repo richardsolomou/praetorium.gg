@@ -54,11 +54,22 @@ function groupByDay(versions: readonly RosterVersion[]) {
   return days
 }
 
-/** In the editor's header, where the roster's own actions sit; a phone shows only its icon. */
-export function HistoryButton({ history }: { history: VersionHistory }) {
+/**
+ * In the editor's header, where the roster's own actions sit; a phone shows only its icon. `onOpen` puts away what the pane
+ * shows instead, such as a unit's card, so opening it shows the history.
+ */
+export function HistoryButton({ history, onOpen }: { history: VersionHistory; onOpen: () => void }) {
   if (!history.offered) return null
   return (
-    <Button variant={history.open ? 'secondary' : 'ghost'} size="sm" aria-pressed={history.open} onClick={history.toggle}>
+    <Button
+      variant={history.open ? 'secondary' : 'ghost'}
+      size="sm"
+      aria-pressed={history.open}
+      onClick={() => {
+        if (!history.open) onOpen()
+        history.toggle()
+      }}
+    >
       <History aria-hidden />
       <span className="max-sm:sr-only">History</span>
     </Button>
@@ -138,40 +149,51 @@ function PaneEntry({
   const named = Boolean(version.name)
   const { id } = version
   const over = version.points !== null && version.points > version.budget
+  const naming = Boolean(id && history.naming === id)
+  const body = (
+    <>
+      {id && naming ? (
+        <InlineName
+          value={version.name ?? ''}
+          onDone={(name) => {
+            history.setNaming(null)
+            if (name !== null && name.trim() !== (version.name ?? '')) history.name.mutate({ id, name })
+          }}
+        />
+      ) : (
+        <span className="flex min-w-0 items-baseline gap-2">
+          <span className={cn('min-w-0 flex-1 truncate text-sm text-bone', (named || version.current) && 'font-semibold')}>{label}</span>
+          <span className="readout shrink-0 text-xs text-dim">
+            {version.points === null ? (
+              'points unavailable'
+            ) : (
+              <>
+                <span className={cn('font-semibold', over ? 'text-destructive' : 'text-bone')}>{version.points}</span>/{version.budget}
+              </>
+            )}
+          </span>
+        </span>
+      )}
+      {named || version.current ? <span className="mt-0.5 block text-xs text-faint">{span(version)}</span> : null}
+      <span className="mt-0.5 block">
+        {version.differences ? (
+          <RosterDifferenceLine differences={version.differences} setup={setup} />
+        ) : (
+          <span className="block text-xs text-dim">The oldest version kept</span>
+        )}
+      </span>
+    </>
+  )
   return (
     <div aria-current={shown || undefined} className={cn('flex items-start gap-1 pr-1', ENTRY)}>
-      <button type="button" className="min-w-0 flex-1 px-3 py-2 text-left" onClick={() => history.view(version)}>
-        {id && history.naming === id ? (
-          <InlineName
-            value={version.name ?? ''}
-            onDone={(name) => {
-              history.setNaming(null)
-              if (name !== null && name.trim() !== (version.name ?? '')) history.name.mutate({ id, name })
-            }}
-          />
-        ) : (
-          <span className="flex min-w-0 items-baseline gap-2">
-            <span className={cn('min-w-0 flex-1 truncate text-sm text-bone', (named || version.current) && 'font-semibold')}>{label}</span>
-            <span className="readout shrink-0 text-xs text-dim">
-              {version.points === null ? (
-                'points unavailable'
-              ) : (
-                <>
-                  <span className={cn('font-semibold', over ? 'text-destructive' : 'text-bone')}>{version.points}</span>/{version.budget}
-                </>
-              )}
-            </span>
-          </span>
-        )}
-        {named || version.current ? <span className="mt-0.5 block text-xs text-faint">{span(version)}</span> : null}
-        <span className="mt-0.5 block">
-          {version.differences ? (
-            <RosterDifferenceLine differences={version.differences} setup={setup} />
-          ) : (
-            <span className="block text-xs text-dim">The oldest version kept</span>
-          )}
-        </span>
-      </button>
+      {/* A field inside the entry's button would press it as a space is typed, so while naming the entry is no button. */}
+      {naming ? (
+        <div className="min-w-0 flex-1 px-3 py-2">{body}</div>
+      ) : (
+        <button type="button" className="min-w-0 flex-1 px-3 py-2 text-left" onClick={() => history.view(version)}>
+          {body}
+        </button>
+      )}
       {id ? (
         <DropdownMenu>
           <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={`More for ${label}`} className="mt-1.5" />}>
@@ -212,12 +234,11 @@ function InlineName({ value, onDone }: { value: string; onDone: (name: string | 
       value={draft}
       maxLength={ROSTER_REVISION_NAME_MAX_LENGTH}
       className="h-7 max-w-64 text-base"
-      onClick={(event) => event.stopPropagation()}
       onChange={(event) => setDraft(event.target.value)}
       onBlur={() => onDone(draft)}
       onKeyDown={(event) => {
-        // A space or Enter would otherwise also press the entry the field sits in.
-        event.stopPropagation()
+        // Enter and Escape also accept or cancel a word an input method is still composing.
+        if (event.nativeEvent.isComposing) return
         if (event.key === 'Enter') onDone(draft)
         if (event.key === 'Escape') onDone(null)
       }}

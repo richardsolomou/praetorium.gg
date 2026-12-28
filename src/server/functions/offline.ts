@@ -71,6 +71,8 @@ async function requireOwner(owner: string) {
 
 const offlineOperation = offlineActionSchema.pick({ owner: true, operationId: true })
 
+const withoutSession = <T extends { session?: unknown }>({ session: _session, ...roster }: T) => roster
+
 export const syncRoster = createServerFn({ method: 'POST' })
   .validator(
     offlineOperation.extend({
@@ -112,7 +114,8 @@ export const syncRoster = createServerFn({ method: 'POST' })
         operationId: data.operationId,
         expectedVersion: data.expectedVersion,
         deleted: data.deleted,
-        fingerprint: hash('sha256', JSON.stringify({ roster: data.roster, deleted: data.deleted })),
+        // Without the session, which a server from before versions drops, so a retry of a save it applied matches it.
+        fingerprint: hash('sha256', JSON.stringify({ roster: withoutSession(data.roster), deleted: data.deleted })),
       })
       if (result.outcome === 'applied') {
         if (result.lifecycle === 'created') {

@@ -3797,7 +3797,21 @@
           "with": {}
         }
       },
-      "foreignKeys": {},
+      "foreignKeys": {
+        "roster_revisions_roster_id_rosters_id_fk": {
+          "name": "roster_revisions_roster_id_rosters_id_fk",
+          "tableFrom": "roster_revisions",
+          "tableTo": "rosters",
+          "columnsFrom": [
+            "roster_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},

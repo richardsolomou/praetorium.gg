@@ -282,7 +282,11 @@ export const rosterRevisions = pgTable(
   'roster_revisions',
   {
     id: text('id').primaryKey(),
-    rosterId: text('roster_id').notNull(),
+    // Deleted with the list by the database itself, so a server that predates versions can't leave a deleted list's
+    // versions for whoever saves a list under its id next.
+    rosterId: text('roster_id')
+      .notNull()
+      .references(() => rosters.id, { onDelete: 'cascade' }),
     userId: text('user_id').notNull(),
     position: integer('position').notNull(),
     /** `edit`, `baseline` or `restore`. */

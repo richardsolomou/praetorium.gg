@@ -4,12 +4,28 @@ import { app } from './app'
 
 type Compared = Parameters<typeof rosterDifferences>[0] & { id: string; name: string }
 
-/** What `after` changed from `before`, each unit named by its own list's book. */
+/**
+ * What `after` changed from `before`, each unit and detachment named by its own list's book, so a detachment the list left
+ * behind with its faction still reads by name.
+ */
 export async function namedDifferences(before: Compared, after: Compared): Promise<NamedRosterDifferences> {
   const { added, removed, changed, ...rest } = rosterDifferences(before, after)
-  const { catalogueFor, rulesFor } = app()
+  const { catalogueFor, rulesFor, factionFor } = app()
   const read = (list: Compared) => Promise.all([catalogueFor(list.catalogueId), rulesFor(list.catalogueId)])
-  const [earlier, later] = await Promise.all([read(before), read(after)])
+  const detachmentsOf = async (ids: readonly string[], list: Compared) => {
+    const faction = ids.length ? await factionFor(list.catalogueId) : null
+    return ids.flatMap((id) => {
+      const found = faction?.detachments.find((entry) => entry.id === id)?.name
+      return found ? [[id, found] as const] : []
+    })
+  }
+  const [earlier, later, removedNames, addedNames] = await Promise.all([
+    read(before),
+    read(after),
+    detachmentsOf(rest.detachments.removed, before),
+    detachmentsOf(rest.detachments.added, after),
+  ])
+  const detachmentNames = Object.fromEntries([...removedNames, ...addedNames])
   // A datasheet nothing names any more reads as retired, never as its ID, and a list whose catalogue is gone says only
   // that it was a unit.
   const name =
@@ -20,6 +36,7 @@ export async function namedDifferences(before: Compared, after: Compared): Promi
     })
   return {
     ...rest,
+    detachmentNames,
     baseId: before.id,
     baseName: before.name,
     added: added.map(name(later, after)),

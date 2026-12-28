@@ -28,4 +28,12 @@ describe('the line naming what a version changed', () => {
       '+ Broodlord · − Tyrannofex · Hormagaunts changed',
     )
   })
+
+  it('says a version renamed the list or changed what no difference names, which restoring it puts back', () => {
+    const shown = (differences: Partial<NamedRosterDifferences>) =>
+      renderToStaticMarkup(createElement(RosterDifferenceLine, { differences: { ...none, ...differences }, setup }))
+    expect(line({ renamed: true, edited: true })).toBe('Renamed')
+    expect(shown({ edited: true })).toContain('Details changed')
+    expect(shown({})).toContain('No changes')
+  })
 })

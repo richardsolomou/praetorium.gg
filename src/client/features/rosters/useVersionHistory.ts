@@ -1,11 +1,12 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import type { RosterPick } from '../../../core/roster'
 import { comparedDatasheets, unitsByDatasheet } from '../../../core/variantComparison'
 import { comparedPicks } from '../../../shared/comparedPicks'
 import { copyRosterRevision, nameRosterRevision, restoreRosterRevision, type rosterHistory } from '../../functions'
+import { localEngine } from '../../offline/localRuntime'
 import { useOnline } from '../../offline/reads'
 import { rosterAccessKey, rosterBootstrapKey, rosterHistoryKey } from '../../queries/queryKeys'
 import { invalidateSavedRosters, rosterHistoryQuery, rosterRevisionComparisonQuery } from '../../queries/rosters'
@@ -70,7 +71,10 @@ export function useVersionHistory({
   const panelShown = panelChoice ?? true
   const [viewing, setViewing] = useState<RosterVersion | null>(null)
   const [naming, setNaming] = useState<string | null>(null)
-  const [restoring, setRestoring] = useState<RosterVersion | null>(null)
+  const [restoring, setRestoringVersion] = useState<RosterVersion | null>(null)
+  // The list's version as the history last read it when the player asked to restore, so a read that lands while they
+  // confirm doesn't take in another device's edits they haven't seen.
+  const seen = useRef(0)
   const reading = Boolean(open && offered && savedId)
   const history = useInfiniteQuery({ ...rosterHistoryQuery(savedId ?? ''), enabled: reading && online })
   const comparison = useQuery({
@@ -132,7 +136,9 @@ export function useVersionHistory({
     mutationFn: (version: RosterVersion) =>
       restoreRosterRevision({
         rosterId: savedId ?? '',
-        data: { id: version.id ?? '', expectedUpdatedAt: Math.max(savedAt(), history.data?.pages[0]?.updatedAt ?? 0) },
+        // A direct editor's saves answer with the server's time; the device store's are the device's own, and it sends
+        // the server's version after its edits instead.
+        data: { id: version.id ?? '', expectedUpdatedAt: localEngine() ? seen.current : Math.max(seen.current, savedAt()) },
       }),
     onSuccess: async (_, version) => {
       endSession()
@@ -190,7 +196,10 @@ export function useVersionHistory({
     setNaming,
     name,
     restoring,
-    setRestoring,
+    setRestoring: (version: RosterVersion | null) => {
+      if (version) seen.current = history.data?.pages[0]?.updatedAt ?? 0
+      setRestoringVersion(version)
+    },
     restore,
     copy,
     marks: open ? marks : null,
