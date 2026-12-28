@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { startRows } from '../client/features/rosters/builder/startModel'
 import type { RosterPick, VsPick } from '../core/roster'
+import { frozenUnits } from '../core/rosterSnapshot'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { calculateRosterPrice } from '../shared/pricing'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
@@ -36,7 +38,11 @@ const pickedGrant = (ability: string, picked: Record<string, unknown>, more: Rec
 })
 
 /** The Gladius Task Force with `detachmentRules` and two Enhancements a Captain may take, beside a Captain in Gravis Armour. */
-function catalogueWith(detachmentRules: ReturnType<typeof rule>[], captainData: Record<string, unknown> = {}): LoadedCatalogue {
+function catalogueWith(
+  detachmentRules: ReturnType<typeof rule>[],
+  captainData: Record<string, unknown> = {},
+  captainRules: ReturnType<typeof rule>[] = [],
+): LoadedCatalogue {
   const enhancement = (name: string) =>
     record(name, { detachment: gladiusTaskForce.id, type: 'model', eligibility: { anyOf: [{ keywords: ['CAPTAIN'] }] } })
   const captainRecord = characterRecord('Captain in Gravis Armour', ['CHARACTER', 'GRAVIS', 'CAPTAIN'])
@@ -71,6 +77,7 @@ function catalogueWith(detachmentRules: ReturnType<typeof rule>[], captainData: 
     ],
     rules: [
       ...detachmentRules,
+      ...captainRules,
       rule(beacon, 'Homing Beacon', pickedGrant('Infiltrators', { count: 1 })),
       rule(cloak, 'Shroud Cloak', { reserves: { exempt: true } }),
     ],
@@ -78,15 +85,21 @@ function catalogueWith(detachmentRules: ReturnType<typeof rule>[], captainData: 
   return vsOnlyCatalogue(vsOnlyLoaded(records))
 }
 
-/** Each unit of the list as the builder first adds it, with `held` on top, as the price gives it. */
-function pricedUnits(loaded: LoadedCatalogue, picks: { entryId: string; held?: Partial<VsPick> }[]) {
-  const units: RosterPick[] = picks.map(({ entryId, held }) => ({
+type ListPick = { entryId: string; held?: Partial<VsPick> } & Partial<Pick<RosterPick, 'startsIn'>>
+
+/** Each unit of the list as the builder first adds it, with `held` on top, and the price of the list. */
+function pricedList(loaded: LoadedCatalogue, picks: ListPick[]) {
+  const units: RosterPick[] = picks.map(({ entryId, held, ...plan }) => ({
     entryId,
     vs: { ...vsFirstPickOf(loaded, gladiusList, entryId)!, ...held },
+    ...plan,
   }))
   const list = { ...gladiusList, detachmentIds: [...gladiusList.detachmentIds], disposition: null, units }
-  return calculateRosterPrice(list, loaded, null)!.units
+  return { picks: units, units: calculateRosterPrice(list, loaded, null)!.units }
 }
+
+/** Each unit of the list as the price gives it. */
+const pricedUnits = (loaded: LoadedCatalogue, picks: ListPick[]) => pricedList(loaded, picks).units
 
 const squad = { entryId: intercessorSquad.entryId }
 const captainHolding = (enhancement?: string) => ({ entryId: captainEntry, ...(enhancement ? { held: { enhancement } } : {}) })
@@ -129,6 +142,42 @@ describe('the units a rule offers for a deployment ability as the battle begins'
     expect(squadUnit!.grantPicks).toEqual([{ rule: 'Homing Beacon', ability: 'infiltrators', count: 1 }])
   })
 
+  it('offers each unit the first of a rule’s picks that fits it, and only that one', () => {
+    const twoGrants = rule(dropAssault, 'Drop Assault', {
+      grants: {
+        abilities: [
+          { ability: 'Deep Strike', to: 'unit', picked: { count: 2 }, core: { ability: 'deep-strike' }, recipientKeywords: ['GRAVIS'] },
+          { ability: 'Infiltrators', to: 'unit', picked: { count: 1 } },
+        ],
+      },
+    })
+    expect(pricedUnits(catalogueWith([twoGrants]), [captainHolding(), squad]).map((unit) => unit.grantPicks)).toEqual([
+      [{ rule: 'Drop Assault', ability: 'deep-strike', count: 2 }],
+      [{ rule: 'Drop Assault', ability: 'infiltrators', count: 1 }],
+    ])
+  })
+
+  it('offers a pick from each of two rules, though both give the same ability', () => {
+    const flankRule = rule(flankGuard, 'Flank Guard', pickedGrant('Deep Strike', { count: 1 }, { core: { ability: 'deep-strike' } }))
+    const [captainUnit] = pricedUnits(catalogueWith([dropRule, flankRule]), [captainHolding()])
+    expect(captainUnit!.grantPicks).toEqual([
+      { rule: 'Drop Assault', ability: 'deep-strike', count: 2, withinInches: 9, limited: true },
+      { rule: 'Flank Guard', ability: 'deep-strike', count: 1 },
+    ])
+  })
+
+  it('offers the pick a unit’s own ability gives, under that ability’s name, to the unit beside it', () => {
+    const vanguardCall = `${captain}.vanguard-call`
+    const callRule = rule(
+      vanguardCall,
+      'Vanguard Call',
+      pickedGrant('Deep Strike', { count: 1 }, { core: { ability: 'deep-strike' }, recipientKeywords: ['TACTICUS'] }),
+    )
+    const [captainUnit, squadUnit] = pricedUnits(catalogueWith([], { abilities: [vanguardCall] }, [callRule]), [captainHolding(), squad])
+    expect(captainUnit!).not.toHaveProperty('grantPicks')
+    expect(squadUnit!.grantPicks).toEqual([{ rule: 'Vanguard Call', ability: 'deep-strike', count: 1 }])
+  })
+
   it('offers no pick for an ability that deploys nothing', () => {
     const stealthRule = rule(dropAssault, 'Drop Assault', pickedGrant('Stealth', { count: 1 }))
     expect(pricedUnits(catalogueWith([stealthRule]), [captainHolding(), squad]).map((unit) => unit.grantPicks)).toEqual([
@@ -148,5 +197,16 @@ describe('the units whose points stay out of the Strategic Reserves limit', () =
   it('exempts the bearer of an Enhancement that says so, and no other unit', () => {
     const units = pricedUnits(catalogueWith([]), [captainHolding(cloak), captainHolding(beacon), captainHolding(), squad])
     expect(units.map((unit) => unit.strategicReserveExempt)).toEqual([true, undefined, undefined, undefined])
+  })
+
+  it('leaves an exempt bearer planned in Strategic Reserves out of the total the plan shows', () => {
+    const reserved = { startsIn: 'strategic-reserves' as const }
+    const { picks, units } = pricedList(catalogueWith([]), [
+      { ...captainHolding(cloak), ...reserved },
+      { ...captainHolding(), ...reserved },
+      { ...squad, ...reserved },
+    ])
+    // The plain Captain's 90 and the squad's 85, not the bearer's 100.
+    expect(startRows(frozenUnits(picks, units, [])).reservePoints).toBe(90 + 85)
   })
 })
