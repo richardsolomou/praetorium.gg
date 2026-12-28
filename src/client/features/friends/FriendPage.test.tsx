@@ -5,6 +5,8 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { friendshipsQuery, meQuery } from '../../queries'
+// What New battle opens loads with the press, which can outlast a wait on a busy machine, so it is read up front.
+import '../groups/NewGame'
 import { FriendPage } from './FriendPage'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
