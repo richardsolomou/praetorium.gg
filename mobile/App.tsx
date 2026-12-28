@@ -545,13 +545,14 @@ function AppShell() {
 
   useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (!historyBack) return false
+      // With no page left to go back in, Back leaves the app.
+      if (!historyBack || crashedOut) return false
       if (offlineView) tellPage(NATIVE_EVENTS.appBack, null)
       else webView.current?.goBack()
       return true
     })
     return () => subscription.remove()
-  }, [historyBack, offlineView, tellPage])
+  }, [crashedOut, historyBack, offlineView, tellPage])
 
   const gateBackSwipe = useCallback(() => {
     if (!backSwipeGated) return
