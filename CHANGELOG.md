@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.387.0 (2026-12-28)
+
+### Minor Changes
+
+- 315ddbb: [app] Praetorium has a bolder logo that is easier to spot: the same arena, now with one side breaking apart.
+
 ## 0.386.0 (2026-12-28)
 
 ### Minor Changes

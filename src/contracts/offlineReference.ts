@@ -133,7 +133,10 @@ export type OfflineReferenceData = {
   download: OfflineReferenceVersion
   editions: string[]
 }
-/** Kept apart from the download's record so the native shell never injects them. */
+/**
+ * Kept apart from the download's record so the native shell never injects them. The page draws its own logo now, but a
+ * new page can still package the app script of the release before, which shows this one.
+ */
 export type OfflineAssets = { css: string; logo: string }
 
 export type ReferenceQuery = { key: readonly unknown[]; data: unknown }
