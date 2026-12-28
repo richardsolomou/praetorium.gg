@@ -15,7 +15,7 @@ describe('calendarFeedText', () => {
     )
     expect(text.match(/BEGIN:VEVENT/g)).toHaveLength(2)
     expect(text).toContain('DTSTART:20261120T190000Z\r\nSUMMARY:Tuesday: round 1 deadline\r\n')
-    expect(text).toContain('URL:https://praetorium.gg/groups/g1\r\n')
+    expect(text).toContain('URL:https://praetorium.gg/groups/g1#fixtures\r\n')
     expect(text).toContain('DTSTART:20261205T090000Z\r\nSUMMARY:Open\r\n')
     expect(text).not.toContain('round 2')
     expect(text.endsWith('END:VCALENDAR\r\n')).toBe(true)

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { ROSTER_NAME_MAX_LENGTH } from './battle'
+import { groupFixturesPath } from './groupLeague'
 
 const SEALED_EVENT_KINDS = [
   'sealed-event-entry-requested',
@@ -212,7 +213,7 @@ export function noticeMessage(
         title: names.group,
         // As with the seal reminder, the deadline itself stays on the page, in the recipient's own timezone.
         body: `Round ${notice.round} ends soon. Finish your game before the deadline.`,
-        path: `/groups/${encodeURIComponent(notice.groupToken)}`,
+        path: groupFixturesPath(notice.groupToken),
       }
     case 'group-league-round-finished':
       if (!names.group) return null
@@ -235,7 +236,7 @@ export function noticeMessage(
       return {
         title: names.group,
         body: 'Every game is played. See who won and the final table.',
-        path: `/groups/${encodeURIComponent(notice.groupToken)}`,
+        path: groupFixturesPath(notice.groupToken),
       }
     case 'roster-points-changed':
       return rosterPointsMessage(notice.rosters, notice.count)

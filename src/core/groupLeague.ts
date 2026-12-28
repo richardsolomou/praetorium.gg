@@ -6,6 +6,11 @@ import { seededRandom, shuffle } from './swiss'
  * since every player has one.
  */
 
+/** Where a group's fixtures are on its page, for a link that is about them rather than the group. */
+export const FIXTURES_HASH = 'fixtures'
+
+export const groupFixturesPath = (groupToken: string) => `/groups/${encodeURIComponent(groupToken)}#${FIXTURES_HASH}`
+
 export const GROUP_LEAGUE_PLAYERS_MIN = 3
 /** Keeps every fixture's battle within one page of the battle feed: 32 players play 496 games. */
 export const GROUP_LEAGUE_PLAYERS_MAX = 32
