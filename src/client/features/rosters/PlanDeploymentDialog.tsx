@@ -233,7 +233,7 @@ export function PlanDeploymentDialog({
   // Its first step's size isn't known until then, and a dialog that opened at another would jump to it.
   if (loading && !slow) return null
   return (
-    <Dialog open onOpenChange={(next) => !next && onClose()}>
+    <Dialog sheet="tall" open onOpenChange={(next) => !next && onClose()}>
       <DialogContent size={narrow ? 'md' : 'lg'} fill={fill}>
         <DialogHeader className="flex-row items-center gap-2">
           {back ? (

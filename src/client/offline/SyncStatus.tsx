@@ -219,7 +219,6 @@ export function SyncStatus() {
         </output>
       ) : null}
       <Dialog
-        sheet="fit"
         open={open}
         onOpenChange={(next) => {
           setOpen(next)

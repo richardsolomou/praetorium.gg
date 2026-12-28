@@ -919,6 +919,8 @@ function BoardZoom({ children }: { children: ReactNode }) {
   return (
     <div
       ref={frame}
+      // Dragging a unit down the board must not swipe the sheet it is in away.
+      data-base-ui-swipe-ignore
       className="relative overflow-hidden rounded-lg"
       style={{ touchAction: view.scale > 1 ? 'none' : 'pan-x pan-y' }}
       onPointerDown={(event) => {

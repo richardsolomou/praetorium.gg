@@ -319,7 +319,7 @@ function GroupScreen({
           <RenameGroupDialog group={group} open={open === 'rename'} onOpenChange={(next) => setOpen(next ? 'rename' : null)} />
         </>
       ) : null}
-      <Dialog sheet="fit" open={open === 'people'} onOpenChange={(next) => setOpen(next ? 'people' : null)}>
+      <Dialog open={open === 'people'} onOpenChange={(next) => setOpen(next ? 'people' : null)}>
         <DialogContent size="sm">
           <DialogHeader>
             <DialogTitle className="text-2xl">{countLabel(accepted.length, 'person', 'people')}</DialogTitle>
@@ -351,7 +351,7 @@ function GroupScreen({
           </DialogBody>
         </DialogContent>
       </Dialog>
-      <Dialog open={member && opened !== undefined} onOpenChange={close}>
+      <Dialog sheet="tall" open={member && opened !== undefined} onOpenChange={close}>
         {opened ? <GroupHiddenListGame group={group} game={opened} viewerId={viewerId} past={!current.includes(opened)} /> : null}
       </Dialog>
       <Dialog open={member && fixturesOpen && Boolean(league)} onOpenChange={close}>

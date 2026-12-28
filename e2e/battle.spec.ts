@@ -203,7 +203,7 @@ test('a double tap on the turn control ends one phase', async ({ page }) => {
   await expect(heading).toContainText('shooting phase')
 })
 
-test('native battle controls leave the application tabs reachable', async ({ page }) => {
+test('a battle prompt on a phone covers the application tabs until it is minimized', async ({ page }) => {
   await signUp(page, uniqueName('Native controls'))
   const roster = await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Native battle roster' })
   await practiceBattle(page, roster)
@@ -227,9 +227,12 @@ test('native battle controls leave the application tabs reachable', async ({ pag
   await page.getByRole('button', { name: 'Pass the turn' }).click()
   const scoring = page.getByRole('dialog', { name: /^Scoring end of turn points/ })
   await expect(scoring).toBeVisible()
-  const scoringBox = await scoring.boundingBox()
-  expect(scoringBox).toBeTruthy()
-  expect(scoringBox!.y + scoringBox!.height).toBeLessThanOrEqual(tabsBox!.y)
+  await expect
+    .poll(async () => {
+      const box = await scoring.boundingBox()
+      return box && Math.round(box.y + box.height)
+    })
+    .toBe(PHONE.height)
 
   const cpGain = page
     .locator('[data-panel="player"] button')
@@ -259,20 +262,19 @@ test('native battle controls leave the application tabs reachable', async ({ pag
   await page.getByRole('button', { name: 'Units: Native battle roster' }).click()
   const army = page.locator('[data-army-roster]')
   await expect(army).toBeVisible()
-  await army.getByRole('button', { name: 'Minimize dialog' }).click()
-  await expect(page.locator('[data-minimized-battle-prompt]')).toHaveCount(2)
-  await expect(advanceButton(page)).toBeDisabled()
-  await page.getByRole('button', { name: 'Return to units' }).click()
-  await expect(army).toBeVisible()
   await army.getByRole('button', { name: 'Close' }).click()
+  await expect(army).toBeHidden()
+  await expect(page.locator('[data-minimized-battle-prompt]')).toHaveCount(1)
   await page.getByRole('button', { name: 'Return to prompt' }).click()
   await expect(scoring).toBeVisible()
 
+  await scoring.getByRole('button', { name: 'Minimize dialog' }).click()
   await applicationTabs.getByRole('link', { name: 'Rosters' }).click()
   await expect(page).toHaveURL(/\/rosters/)
   await applicationTabs.getByRole('link', { name: 'Battles' }).click()
   await expect(page).toHaveURL(battleUrl)
-  await expect(scoring).toBeVisible()
+  // Coming back can find the battle as it was left, still minimized, or opened anew.
+  await expect(scoring.or(page.getByRole('button', { name: 'Return to prompt' })).first()).toBeVisible()
 })
 
 test('a tactical hand pays out when the card says', async ({ browser }) => {

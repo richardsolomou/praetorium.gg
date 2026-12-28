@@ -73,7 +73,7 @@ export function TableBattlefield({ sealedEvent, token, canChange }: Props) {
       >
         <MapIcon /> {current ? (name ?? 'Battlefield') : 'Set battlefield'}
       </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog sheet="tall" open={open} onOpenChange={setOpen}>
         <DialogContent size="md">
           <DialogHeader>
             <DialogTitle>Battlefield</DialogTitle>

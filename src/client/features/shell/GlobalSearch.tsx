@@ -150,7 +150,7 @@ export function GlobalSearchProvider({ children }: { children: ReactNode }) {
   return (
     <GlobalSearchContext value={context}>
       {children}
-      <Dialog open={open} onOpenChange={(next) => changeOpen(next)}>
+      <Dialog sheet={false} open={open} onOpenChange={(next) => changeOpen(next)}>
         {/* Pinned near the top so the keyboard leaves the results showing; from `sm` the results area keeps one height, so
             the field never moves. */}
         <DialogContent

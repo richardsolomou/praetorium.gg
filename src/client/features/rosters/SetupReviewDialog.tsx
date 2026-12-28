@@ -31,7 +31,7 @@ export function SetupReviewDialog({
     },
   })
   return (
-    <Dialog sheet="fit" open onOpenChange={(open) => !open && !confirming.isPending && onCancel()}>
+    <Dialog open onOpenChange={(open) => !open && !confirming.isPending && onCancel()}>
       <DialogContent size="md">
         <DialogHeader>
           <DialogTitle className="text-2xl">Review roster changes</DialogTitle>

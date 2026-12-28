@@ -115,7 +115,7 @@ function RecordFilters({
   const narrowed = active(filter)
   if (!offered.length) return null
   return (
-    <Dialog sheet="fit">
+    <Dialog>
       <DialogTrigger render={<Button variant="outline" size="sm" />}>
         <ListFilter />
         Filter

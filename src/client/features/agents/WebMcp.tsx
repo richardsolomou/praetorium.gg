@@ -97,7 +97,6 @@ export function WebMcp() {
   const failed = proposal.status === 'failed'
   return (
     <Dialog
-      sheet="fit"
       open
       onOpenChange={(open) => {
         if (!open && !saving) approval.dismiss()

@@ -175,7 +175,7 @@ export function TagPicker({
     onClose()
   }
   return (
-    <Dialog sheet="fit" open={Boolean(target)} onOpenChange={(open) => !open && close()}>
+    <Dialog open={Boolean(target)} onOpenChange={(open) => !open && close()}>
       {/* Opening it is for typing, so the search takes the focus. */}
       <DialogContent fit initialFocus={search}>
         <DialogHeader>
@@ -300,7 +300,7 @@ export function ManageTagsDialog({
   const lists = (name: string) => countLabel(usage.get(name) ?? 0, 'roster')
   const into = (from: string, to: string) => tags.names.find((name) => !sameTagName(name, from) && sameTagName(name, to))
   return (
-    <Dialog sheet="fit" open={open} onOpenChange={(next) => !next && close()}>
+    <Dialog open={open} onOpenChange={(next) => !next && close()}>
       <DialogContent fit>
         <DialogHeader>
           <DialogTitle>Manage tags</DialogTitle>
@@ -627,7 +627,7 @@ export function NewTagDialog({
   const shown = rosters.filter((roster) => matchesSearch(roster.title, typed))
   const picked = rosters.filter((roster) => chosen.has(roster.id) && !carries(roster.id) && !full(roster.id))
   return (
-    <Dialog sheet="fit" open={open} onOpenChange={(next) => !next && close()}>
+    <Dialog open={open} onOpenChange={(next) => !next && close()}>
       <DialogContent fit>
         <form
           className="contents"

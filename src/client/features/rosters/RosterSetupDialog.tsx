@@ -488,7 +488,7 @@ export function RosterSetupDialog({
         borrowedError={borrowedError}
         onChooseBorrowed={(detachmentId) => changeDraft({ ...draft, borrowedDetachmentId: detachmentId, disposition: null })}
       />
-      <Dialog open={open} onOpenChange={onOpenChange}>
+      <Dialog sheet="tall" open={open} onOpenChange={onOpenChange}>
         <DialogContent size="md">
           <DialogHeader>
             <DialogTitle className="text-2xl">{title}</DialogTitle>

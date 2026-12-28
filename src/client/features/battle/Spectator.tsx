@@ -23,6 +23,7 @@ import { PlayerRatingChange } from './PlayerRatingChange'
 import { reportPlayers } from './Report'
 import { BattleEvents } from './BattleEvents'
 import { BattleCombatDialog, type BattleCombatSelection } from '../simulator/BattleCombatDialog'
+import { useCombatSelection } from '../simulator/useCombatSelection'
 import { ArmyRoster } from './ArmyRoster'
 import { ArmyChoiceUses } from './ArmyChoiceUses'
 import { PrimaryMission, type ReferenceCard, SecondaryMissions } from './MissionCards'
@@ -118,7 +119,7 @@ export function Spectator({
   const clock = frame?.clock ?? currentClock
   const missions = frame?.missions ?? currentMissions
   const report = frame?.report ?? currentReport
-  const [combatSelection, setCombatSelection] = useState<BattleCombatSelection | null>(null)
+  const { combatSelection, simulate, keepSimulation, closeSimulator } = useCombatSelection()
   const table = useMemo(() => sides(view, missions), [missions, view])
   const { data: deployments } = useQuery(deploymentsQuery())
   const { data: references } = useQuery(gameReferencesQuery())
@@ -137,7 +138,9 @@ export function Spectator({
     <>
       {/* Its phone gutter is named, so the sides' rules can run out over it to the screen's edges. */}
       <main className="w-full space-y-2 px-3 pb-28 [--gutter:--spacing(3)]">
-        {combatSelection ? <BattleCombatDialog view={view} selection={combatSelection} onClose={() => setCombatSelection(null)} /> : null}
+        {combatSelection ? (
+          <BattleCombatDialog view={view} selection={combatSelection} onKeep={keepSimulation} onClose={closeSimulator} />
+        ) : null}
         <RoundSummary mark={roundSummary.mark} view={currentView} sides={liveTable} onClose={roundSummary.close} />
         <Scoreboard view={view} clock={clock} sides={table} />
         {currentView.status === 'finished' ? (
@@ -154,7 +157,7 @@ export function Spectator({
               key={side.index}
               view={view}
               side={side}
-              onSimulate={setCombatSelection}
+              onSimulate={simulate}
               referenceFor={referenceFor}
               className={side.index === 0 ? 'lg:col-start-1' : 'lg:col-start-3 lg:row-start-1'}
             />

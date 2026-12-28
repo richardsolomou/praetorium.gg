@@ -12,7 +12,7 @@ type Props = { group: Group; open: boolean; onOpenChange: (open: boolean) => voi
 
 export function RenameGroupDialog({ open, ...props }: Props) {
   return (
-    <Dialog sheet="fit" open={open} onOpenChange={props.onOpenChange}>
+    <Dialog open={open} onOpenChange={props.onOpenChange}>
       {open ? <Rename {...props} /> : null}
     </Dialog>
   )

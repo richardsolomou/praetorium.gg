@@ -460,11 +460,11 @@ export function RosterImport({
       <Button data-onboarding="roster-import" variant="outline" onClick={show}>
         <FileUp /> Import roster
       </Button>
-      <Dialog open={open} onOpenChange={(next) => !working && setOpen(next)}>
+      <Dialog sheet="tall" open={open} onOpenChange={(next) => !working && setOpen(next)}>
         <DialogContent
           size="md"
           fit={matchedAll}
-          className={fillPaste ? 'sm:h-[min(30rem,calc(100dvh-4rem))]' : undefined}
+          className={fillPaste ? 'min-[860px]:h-[min(30rem,calc(100dvh-4rem))]' : undefined}
           // The whole dialog, so the guide keeps clear of the actions in its footer.
           data-onboarding={review ? 'import-review' : undefined}
           actions={

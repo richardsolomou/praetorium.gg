@@ -65,7 +65,7 @@ export function PlanReservesDialog({ units, cardOf, reserveLimit, busy, inBattle
     if (row && choice) onMove(row, choice)
   }
   return (
-    <Dialog sheet="fit" open onOpenChange={(open) => (open ? null : onClose())}>
+    <Dialog open onOpenChange={(open) => (open ? null : onClose())}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Plan reserves</DialogTitle>

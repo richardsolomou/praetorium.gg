@@ -44,7 +44,6 @@ export function ImportBattles() {
 
   return (
     <Dialog
-      sheet="fit"
       open={open}
       onOpenChange={(next) => {
         if (busy) return

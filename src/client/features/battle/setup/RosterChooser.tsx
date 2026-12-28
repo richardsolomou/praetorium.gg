@@ -59,6 +59,7 @@ export function RosterChooser({
   const forPlayer = forArmy && !forArmy.isViewer && !forArmy.automated ? forArmy.playerName : null
   return (
     <Dialog
+      sheet="tall"
       history={false}
       open={open}
       onOpenChange={onOpenChange}

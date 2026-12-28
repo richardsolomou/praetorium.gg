@@ -162,10 +162,10 @@ export function SetupDialogs({
       <SetupDialog open={dialog === 'pack'} title="Mission pack" onClose={closeDialog}>
         <PackChoice setup={setup} onChosen={closeDialog} />
       </SetupDialog>
-      <SetupDialog open={dialog === 'size'} title="Battle size" onClose={closeDialog}>
+      <SetupDialog sheet="fit" open={dialog === 'size'} title="Battle size" onClose={closeDialog}>
         <SizeChoice setup={setup} onChosen={closeDialog} />
       </SetupDialog>
-      <SetupDialog open={dialog === 'clock'} title="Chess clock" onClose={closeDialog}>
+      <SetupDialog sheet="fit" open={dialog === 'clock'} title="Chess clock" onClose={closeDialog}>
         <ClockLimitChoice
           value={view.settings.clockLimitMinutes ?? null}
           none={{ name: 'No limit', detail: 'Times each turn' }}
@@ -231,6 +231,7 @@ export function SetupDialogs({
 }
 
 function SetupDialog({
+  sheet = 'tall',
   open,
   size = 'sm',
   title,
@@ -239,6 +240,7 @@ function SetupDialog({
   onClose,
   children,
 }: {
+  sheet?: 'fit' | 'tall'
   open: boolean
   size?: 'sm' | 'md' | 'lg'
   title: string
@@ -248,7 +250,7 @@ function SetupDialog({
   children: ReactNode
 }) {
   return (
-    <Dialog history={false} open={open} onOpenChange={(next) => !next && onClose()}>
+    <Dialog sheet={sheet} history={false} open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent size={size}>
         <DialogHeader>
           <DialogTitle className="text-2xl">{title}</DialogTitle>

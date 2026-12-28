@@ -70,7 +70,7 @@ function CountsAsChoice({
   const full = chosen.size >= MAX_COUNTS_AS
   const toggle = (id: string, on: boolean) => setChosen((current) => toggled(current, id, on))
   return (
-    <Dialog sheet="fit" open onOpenChange={(open) => !open && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent size="sm">
         <DialogHeader>
           <DialogTitle>What else can these {name} models be?</DialogTitle>

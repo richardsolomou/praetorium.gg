@@ -491,7 +491,7 @@ function AccountDialog({
   children: ReactNode
 }) {
   return (
-    <Dialog sheet="fit" open onOpenChange={(open) => !open && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="ph-no-capture">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>

@@ -249,7 +249,7 @@ export function ScoringDialog({
   const roundCards = due.filter((card) => !card.endOfBattle)
 
   return (
-    <BattlePromptDialog open minimizedLabel={`Scoring · ${sideName(side)}`} onOpenChange={(open) => !open && onCancel?.()}>
+    <BattlePromptDialog sheet="tall" open minimizedLabel={`Scoring · ${sideName(side)}`} onOpenChange={(open) => !open && onCancel?.()}>
       <BattleDialogContent minimizeDisabled={pending} size="md" className={colours.border}>
         <DialogHeader>
           <DialogTitle className={colours.text}>

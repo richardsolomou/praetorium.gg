@@ -18,7 +18,7 @@ export function DisplayNamePrompt() {
   const queryClient = useQueryClient()
   const { busy, error, run, clearError } = useAuthAction({ failureMessage: errorMessage })
   return (
-    <Dialog history={false} open disablePointerDismissal>
+    <Dialog sheet={false} history={false} open disablePointerDismissal>
       <DialogContent className="ph-no-capture" showCloseButton={false} fit>
         <form
           className="contents"

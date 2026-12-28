@@ -52,7 +52,7 @@ export function InviteQr({ url, disabled, ...trigger }: { url: string; disabled:
   const { image, failed } = useQrCode(open ? url : null, 256)
   const shareLabel = shareButtonLabel(null, useNativeShare(), 'invite')
   return (
-    <Dialog sheet="fit" open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger render={<Button variant="outline" {...trigger} disabled={disabled} />}>
         <QrCode /> Scan invite
       </DialogTrigger>

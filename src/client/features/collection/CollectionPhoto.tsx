@@ -84,7 +84,7 @@ export function CollectionPhoto({
         </button>
       )}
       {opened ? (
-        <Dialog sheet="fit" open={open} onOpenChange={setOpen}>
+        <Dialog open={open} onOpenChange={setOpen}>
           <DialogContent>
             <DialogHeader>
               <DialogTitle>Your {name}</DialogTitle>

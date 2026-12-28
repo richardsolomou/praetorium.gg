@@ -36,7 +36,7 @@ export function EnterScore({
       <Button variant="ghost" size="sm" className="shrink-0" aria-label={label} onClick={() => setOpen(true)}>
         <PencilLine /> Enter score
       </Button>
-      <Dialog sheet="fit" open={open} onOpenChange={setOpen}>
+      <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
