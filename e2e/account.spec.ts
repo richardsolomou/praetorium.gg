@@ -292,7 +292,7 @@ test('friends use the profile picture shown elsewhere', async ({ browser }) => {
   await signUp(bob, uniqueName('Bob'))
   await befriend(alice, bob)
 
-  const friend = bob.locator(`[data-person="${aliceName}"]`)
+  const friend = bob.locator('[data-played-with] li').filter({ hasText: aliceName })
   await expect(friend.locator('img')).toHaveAttribute('src', /\/avatars\/[0-9a-f]+\.jpg$/)
   await screenshot(bob, 'friends-profile-picture.png', { fullPage: true })
   await bob.setViewportSize(PHONE)

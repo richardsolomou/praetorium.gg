@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useLocation, useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
 import { Ellipsis, House, ScrollText, Swords, Users } from 'lucide-react'
-import { useEffect, useLayoutEffect, useState, type ComponentType, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type MouseEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { afterPaint } from '../../afterPaint'
 import { afterInitialScreen, usableConnection } from '../../offline/background'
@@ -52,6 +52,9 @@ const SCROLL_REGIONS = {
   picker: '[data-pane="picker"] [data-slot="scroll-area-viewport"]',
   loadout: '[data-pane="loadout"] [data-slot="scroll-area-viewport"]',
 } as const
+
+/** A second tap this soon opens the same place again, which would leave its parents in history twice. */
+const DOUBLE_TAP_MS = 500
 
 function tabOf(section: NativeSection) {
   return PRIMARY_TABS.some((tab) => tab.section === section) ? section : 'more'
@@ -154,6 +157,7 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
   // The tab a press is opening, lit before its screen renders: a screen takes a phone a few hundred milliseconds to
   // draw, and until the tab lights the press seems not to have landed.
   const [opening, setOpening] = useState<NativeSection | 'more' | null>(null)
+  const lastOpened = useRef({ destination: '', at: 0 })
   const lit = opening ?? (moreActive ? 'more' : active)
 
   useEffect(() => {
@@ -211,6 +215,9 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
   ) => {
     event.preventDefault()
     const destination = memory?.href ?? target
+    const { current: last } = lastOpened
+    if (last.destination === destination && event.timeStamp - last.at < DOUBLE_TAP_MS) return
+    lastOpened.current = { destination, at: event.timeStamp }
     const opened = openedByTab(router.history.location.state)
     const parents = tabParents(destination, root)
     const tab = PRIMARY_TABS.find(({ to }) => to === root)?.section ?? 'more'

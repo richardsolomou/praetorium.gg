@@ -194,6 +194,9 @@ test('a stale page reopens a tab where the reader left it', async ({ page }) => 
   await screenshot(page, 'stale-tab-reopened.png')
   // The app moves within the reloaded page, and leaving it before React holds its screen draws the page again.
   await screenHydrated(page)
+  // Factions sits above the More screen, which the reopened tab puts back under it once.
+  await page.goBack()
+  await expect.poll(() => new URL(page.url()).pathname).toBe('/more')
   await page.goBack()
   await expect.poll(() => new URL(page.url()).pathname).toBe('/rosters')
 })

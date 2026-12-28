@@ -106,12 +106,7 @@ test('the mobile website uses application navigation below 860 pixels', async ({
   const reference = page.getByRole('navigation', { name: 'Reference' })
   await expect(reference.getByRole('link')).toHaveText(['Factions', 'Missions', 'Rules'])
   await expect(page.getByRole('navigation', { name: 'Army' }).getByRole('link')).toHaveText(['Rosters', 'Simulator', 'Collection'])
-  await expect(page.getByRole('navigation', { name: 'Play' }).getByRole('link')).toHaveText([
-    'Battles',
-    'Groups',
-    'Tournaments',
-    'Leaderboard',
-  ])
+  await expect(page.getByRole('navigation', { name: 'Play' }).getByRole('link')).toHaveText(['Battles', 'Tournaments', 'Leaderboard'])
   await expect(page.getByRole('navigation', { name: 'Community' }).getByRole('link')).toHaveText(['Discord', 'GitHub'])
   await expect(webRail).toHaveJSProperty('scrollWidth', await webRail.evaluate((rail) => rail.clientWidth))
   await page.setViewportSize({ width: 910, height: 844 })
@@ -711,7 +706,7 @@ test('authentication panels and empty states fill the page above the footer', as
   expect(left?.x).toBe(0)
   expect(right ? Math.round(right.x + right.width) : 0).toBe(1280)
   await page.goto('/friends')
-  await expect(page.getByRole('heading', { name: 'Your friends' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Friends & groups' })).toBeVisible()
   const state = await page.locator('main > div').boundingBox()
   const footer = await page.locator('footer').boundingBox()
   expect(state && footer ? Math.round(state.y + state.height) : 0).toBe(Math.round(footer?.y ?? 0))

@@ -113,7 +113,10 @@ test('setting up a battle groups friends and plays one of them for the group', a
   await befriend(owner, friend)
 
   const battleUrl = await createBattle(owner)
-  const step = await openSetup(owner, 'opponent')
+  const step = owner.getByRole('dialog', { name: 'Add your opponent', exact: true })
+  await retryUntilVisible(step, () =>
+    owner.locator('[data-setup-row^="place-"]').getByRole('button').filter({ hasText: /\w/ }).first().click({ timeout: 2_000 }),
+  )
   await step.getByRole('button', { name: /^Friends & groups/ }).click()
   await expect(step).toContainText('Play with the same people often?')
   await step.getByRole('button', { name: 'New group' }).click()
