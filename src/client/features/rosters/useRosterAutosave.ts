@@ -246,10 +246,11 @@ export function useRosterAutosave({
    * Takes in the list as a restore this page made left it, dated by the service's version: a device's own saves carry its
    * clock, which can run ahead of the service's and would otherwise leave the restored copy looking older than the edits
    * it replaced. The page made the restore, so a device's queue never reads its next edits as written before it.
+   * The restore waits for the autosave, so the page's last save is what it shows: a version holding that same list leaves
+   * the row as it was, and there is nothing to take in.
    */
   const adoptRestored = useCallback((updatedAt: number) => {
     savedAt.current = updatedAt
-    lastApplied.current = null
     if (localEngine()) headRevision.current = undefined
   }, [])
 

@@ -48,6 +48,7 @@ let edit: (picks: RosterPick[]) => void = () => {}
 let showPlan: (shown: boolean) => void = () => {}
 let reloads = 0
 let adoptRestored: (updatedAt: number) => void = () => {}
+let saving = false
 // The builder's own wiring: the picks it edits, and a reload that takes the opened copy in whole.
 function Builder({
   initial,
@@ -91,6 +92,9 @@ function Builder({
   useEffect(() => {
     adoptRestored = autosave.adoptRestored
   }, [autosave.adoptRestored])
+  useEffect(() => {
+    saving = autosave.saving
+  })
   return null
 }
 
@@ -248,6 +252,16 @@ it('names the version the page read with every save a device queues, as the serv
   await act(async () => edit([...opened.picks, { entryId: 'wardens' }, { entryId: 'wardens' }]))
   await settle()
   expect(mocks.save.mock.calls.map(([save]) => save.data.expectedRevision)).toEqual(['list:2', 'list:2'])
+})
+
+it('stays saved after restoring a version that holds the list as it is, which leaves the row and its answer as they were', async () => {
+  mocks.engine = {}
+  const opened = fetched(150)
+  await show(opened, undefined, 'list:2')
+  adoptRestored(150)
+  // The reads after the restore answer the same copy, which the query cache hands back as the same object.
+  await show(opened, undefined, 'list:2')
+  expect([saving, reloads]).toEqual([false, 0])
 })
 
 it('takes in the list a restore here left, though the device clock dated its own saves past the service', async () => {
