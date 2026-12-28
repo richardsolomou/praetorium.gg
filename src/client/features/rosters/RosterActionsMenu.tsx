@@ -21,13 +21,19 @@ import {
 import { posthog } from 'posthog-js'
 import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { RosterVisibility } from '../../../core/savedRoster'
 import type { DiscoverList } from '../../../core/rosterTrending'
 import { useNewBattle } from '../battles/NewBattle'
-import { DropdownMenuItem, MenuSection } from '../../components/Menu'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  MenuSection,
+} from '../../components/Menu'
 import type { AccountReason } from './AccountPrompt'
 import { peekGuestDraft } from './guestDraft'
 import type { RosterActions } from './useRosterActions'

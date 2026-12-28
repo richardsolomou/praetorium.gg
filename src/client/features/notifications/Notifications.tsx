@@ -4,7 +4,6 @@ import { Bell } from 'lucide-react'
 import { posthog } from 'posthog-js'
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { formatAgo } from '../../dates'
 import { markNoticesRead } from '../../functions'
 import { syncNativeNotices } from '../../nativeBridge'
@@ -12,6 +11,7 @@ import { NOTICE_ID } from '../../../core/notificationConfig'
 import { type QueryData, noticesQuery } from '../../queries'
 import { countLabel } from '../../text'
 import { useHydrated } from '../../useClientValue'
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '../../components/Popover'
 
 type Notices = QueryData<typeof noticesQuery>
 

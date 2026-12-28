@@ -1,7 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { type MouseEvent, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import type { NamedRosterDifferences } from '../../../core/rosterDifferences'
@@ -9,6 +8,7 @@ import { ChangeSummary, RosterDifferenceChips, type VariantSetup } from './Roste
 import type { RosterVariant } from './RosterVariantMenu'
 import { type CompareStatus, compareFor as compareWith } from './useVariantCompare'
 import { type Comparison, type Member, summaryOf, variantLabels } from './variantCompare'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/Select'
 
 export function Summary({ comparison, member }: { comparison: Comparison; member: Member }) {
   const base = comparison.members[0]!

@@ -14,7 +14,6 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import {
   allowsPointsBudget,
   type BattleSize,
@@ -40,6 +39,7 @@ import { dispositionTag } from '../../components/rosterSetup'
 import { type CatalogueEdition, rulesVersionLabel } from '../../../core/catalogueEdition'
 import { currentCatalogueFamilyId } from '../../../core/retiredCatalogueIds'
 import { Problem } from '../../components/Problem'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/Select'
 import { COMBAT_PATROL, isPatrolList, type OfferedPatrol, PATROL_SIZE_KEY } from '../../../core/combatPatrol'
 import { PatrolField } from './PatrolField'
 import { ChoiceMark, DetachmentsField, detachmentChoice, FactionField } from './ArmyChoiceFields'

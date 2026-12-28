@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { uniqueBy } from '../../../core/collections'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import {
   Dialog,
   DialogBody,
@@ -15,6 +14,7 @@ import {
 } from '../../components/Dialog'
 import { Choice } from '../../components/Choice'
 import { Stepper } from '../../components/Stepper'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/Select'
 import { type BattleMoment, type Command, MAX_EXEMPT_CP, type Phase, PHASES } from '../../../core/battle'
 import { isNewOrders } from '../../../core/battleStratagems'
 import { phaseName, stratagemTiming } from '../../../core/reminders'

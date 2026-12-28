@@ -3,7 +3,6 @@ import { Download, EllipsisVertical, Eye, FileLock2, LogOut, Pencil, Swords, Tra
 import { posthog } from 'posthog-js'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import type { SealedEventSide } from '../../../contracts/schemas'
 import {
   isTeamFormat,
@@ -39,7 +38,7 @@ import { memberNameOf, useGroupRefresh, type Group } from './group'
 import { BattleRow } from '../friends/BattleRow'
 import { useStartBattle } from '../battles/useStartBattle'
 import { warmLocalRules } from '../../offline/construction'
-import { DropdownMenuItem } from '../../components/Menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../components/Menu'
 import { SealingPlayer } from './SealingPlayer'
 import { useExportRevealedLists } from './exportRevealedLists'
 

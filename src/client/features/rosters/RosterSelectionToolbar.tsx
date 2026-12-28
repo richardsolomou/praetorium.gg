@@ -1,19 +1,20 @@
 import { Archive, ArchiveRestore, ChevronDown, EllipsisVertical, Eye, Lock, LockOpen, Tags, type LucideIcon, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
 import type { RosterBatchAction } from '../../../core/rosterLibrary'
 import { ROSTER_VISIBILITIES } from '../../../core/savedRoster'
 import { Problem } from '../../components/Problem'
 import type { SavedRoster } from './rosterLibrary'
 import { VISIBILITY_ICON, VISIBILITY_NAME, VISIBILITY_REACH } from './visibility'
-import { DropdownMenuItem, DropdownMenuSubTrigger } from '../../components/Menu'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from '../../components/Menu'
 
 type Choice = { action: RosterBatchAction; label: string; icon: LucideIcon; ids: string[] }
 

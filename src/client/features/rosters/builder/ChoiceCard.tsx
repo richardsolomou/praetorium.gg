@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import type { Datasheet } from '../../../../contracts/catalogue'
 import type { LoadoutChoice, LoadoutModel, LoadoutOption, SpreadUpdate, WeaponProfileData } from './loadoutModel'
 import { countBy } from '../../../../core/collections'
@@ -35,6 +34,7 @@ import {
   wholeSquad,
   wholeSquadDown,
 } from './loadoutChoices'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/Select'
 
 const takesAll = () => true
 const unpriced = () => undefined

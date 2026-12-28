@@ -1,13 +1,18 @@
 import { ArrowDownToLine, ChevronDown, Clock, MapPin, TriangleAlert } from 'lucide-react'
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Switch } from '@/components/ui/switch'
 import type { SubmittedUnit } from '../../../core/battle'
 import type { PlannedStart } from '../../../core/startingPlan'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { FillBar } from '../../components/FillBar'
-import { DropdownMenuRadioItem } from '../../components/Menu'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from '../../components/Menu'
 import { SectionHeading } from '../../components/SectionHeading'
 import { asSentence } from '../../text'
 import { PointsChip } from './builder/PointsChip'

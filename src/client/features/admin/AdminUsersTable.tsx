@@ -23,8 +23,6 @@ import {
   X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ADMIN_USER_PAGE_SIZES, ADMIN_USER_ROLES, type AdminUser, type AdminUserCountSort } from '../../../admin'
@@ -33,7 +31,15 @@ import { PlayerAvatar } from '../../components/PlayerAvatar'
 import { SearchField } from '../../components/SearchField'
 import { useDateFormatting } from '../../dates'
 import { countLabel } from '../../text'
-import { DropdownMenuCheckboxItem, DropdownMenuLabel } from '../../components/Menu'
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from '../../components/Menu'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/Select'
 import { nameColour } from '../../playerName'
 
 type AdminTableMeta = { currentUserId: string; openedUserId?: string }

@@ -12,8 +12,7 @@ import { UnitSizeStepper } from './builder/UnitSizeStepper'
 import { EditPencil } from './builder/EditPencil'
 import { BaseSizes, type PickBases } from './builder/BaseSizes'
 import { ModelPhotosLink, modelPhotosUrl } from '../../components/ModelPhotosLink'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { DropdownMenuCheckboxItem, DropdownMenuItem } from '../../components/Menu'
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../components/Menu'
 import { COMPACT_LOADOUTS_LABEL, CompactLoadoutToggle, useCompactLoadoutChange } from './CompactLoadoutToggle'
 import {
   ANNOTATIONS_LABEL,

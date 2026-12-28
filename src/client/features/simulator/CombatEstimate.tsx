@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { CombatHistogram } from './CombatHistogram'
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '../../components/Popover'
 
 export function CombatEstimate({
   label,

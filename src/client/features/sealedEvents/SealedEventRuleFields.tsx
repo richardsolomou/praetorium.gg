@@ -3,14 +3,6 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { allowsPointsBudget, battleSizeOptionLabel, GAME_SIZES, pointsBudgetError, pointsLabel } from '../../../core/battle'
 import { useBattleSizes } from '../../components/battleSizes'
 import { useState } from 'react'
@@ -33,7 +25,16 @@ import { Choice } from '../../components/Choice'
 import { Problem } from '../../components/Problem'
 import { sealedEventAllowances } from './sealedEvent'
 import { asSentence } from '../../text'
-import { DropdownMenuCheckboxItem, DropdownMenuLabel } from '../../components/Menu'
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '../../components/Menu'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/Select'
 
 type SealedEventRuleValue = {
   format: TableShape

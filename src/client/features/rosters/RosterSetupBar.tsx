@@ -5,9 +5,7 @@ import { posthog } from 'posthog-js'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { Drawer, DrawerContent, DrawerTitle, DrawerTrigger } from '../../components/Drawer'
 import { Label } from '@/components/ui/label'
-import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
 import {
   allowsPointsBudget,
@@ -29,10 +27,10 @@ import { FactionReferenceLink } from '../../components/FactionReferenceLink'
 import { PointsTotalError, PointsTotalInput } from '../../components/PointsTotalInput'
 import { Problem } from '../../components/Problem'
 import { dispositionTag } from '../../components/rosterSetup'
+import { Popover, PopoverContent, PopoverTrigger } from '../../components/Popover'
 import { factionQuery } from '../../queries'
 import { countLabel } from '../../text'
 import type { OnboardingTarget } from '../../onboardingTargets'
-import { useMediaQuery } from '../../useMediaQuery'
 import { ChoiceMark, DETACHMENT_REFERENCE_ID, DetachmentsField, detachmentChoice, FactionSelect } from './ArmyChoiceFields'
 import { undoToast } from './builder/offerUndo'
 import { advanceOnboarding } from '../onboarding/onboarding'
@@ -560,7 +558,6 @@ export function SetupPicker({
   onOpenChange: (open: boolean, details: DismissDetails) => void
   children: ReactNode
 }) {
-  const phone = useMediaQuery('(max-width: 639px)')
   const trigger = <button type="button" aria-label={`${label}: ${value}`} data-onboarding={onboarding} className={cn(PART, className)} />
   const face = (
     <>
@@ -568,27 +565,17 @@ export function SetupPicker({
       <Chevron />
     </>
   )
-  return phone ? (
-    <Drawer open={open} onOpenChange={onOpenChange}>
-      <DrawerTrigger render={trigger}>{face}</DrawerTrigger>
-      <DrawerContent>
-        <DrawerTitle className="sr-only">{label}</DrawerTitle>
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-[env(safe-area-inset-bottom)] [--gutter:--spacing(4)]">
-          {children}
-        </div>
-      </DrawerContent>
-    </Drawer>
-  ) : (
+  return (
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger render={trigger}>{face}</PopoverTrigger>
       <PopoverContent
+        aria-label={label}
         align="start"
         className={cn(
-          'flex max-h-(--available-height) max-w-[calc(100vw-1.5rem)] flex-col gap-0 overflow-y-auto p-0 [--gutter:--spacing(3)]',
+          'flex max-h-(--available-height) max-w-[calc(100vw-1.5rem)] flex-col gap-0 overflow-y-auto p-0 [--gutter:--spacing(4)] min-[860px]:[--gutter:--spacing(3)]',
           wide ? 'w-2xl' : 'w-88',
         )}
       >
-        <PopoverTitle className="sr-only">{label}</PopoverTitle>
         {children}
       </PopoverContent>
     </Popover>

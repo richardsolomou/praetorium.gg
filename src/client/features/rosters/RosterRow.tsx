@@ -200,7 +200,6 @@ export function RosterRow({
         )}
       </Link>
       <rosterMenus.Trigger
-        row={items}
         render={
           <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${title}`} className={selection ? 'invisible' : undefined} />
         }

@@ -1,11 +1,10 @@
 import { Bookmark, EllipsisVertical, Pencil, Plus, Trash2, Users } from 'lucide-react'
 import { memo } from 'react'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import type { RosterPick } from '../../../../core/roster'
 import { loadoutNoun, type PickerLoadout } from './pickerRows'
 import { PointsChip } from './PointsChip'
-import { DropdownMenuItem } from '../../../components/Menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../../components/Menu'
 
 type Props = {
   loadout: PickerLoadout
