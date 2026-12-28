@@ -430,7 +430,8 @@ export const seatBattlePlayer = procedure({ payload: t.string() }, async (tx, { 
 async function fillSharedGroup(ctx: Context, battleId: string) {
   const battle = { battleId, ...(await battleState(ctx, battleId)) }
   const { seats, log, state } = battle
-  if (openPlaces(state).some(Boolean)) return
+  // A league's game keeps its league's group, whatever seats are added to it.
+  if (openPlaces(state).some(Boolean) || (await fixtureGroupId(ctx, battleId)) !== null) return
   const shared = await battleGroupIds(ctx, seats)
   const undone = new Set(log.flatMap(({ command }) => (command.kind === 'undo' ? [command.target] : [])))
   // A player's own choice that stands, or a fill a player took back.
