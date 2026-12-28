@@ -1255,8 +1255,9 @@ export const groupCommand = procedure({ payload: t.string() }, async (tx, { payl
   if (input.op === 'join') {
     const existing = await tx.db.groupMembers.key.find(groupMemberKey(group.id, input.userId))
     if (existing) {
-      // Somebody who asked before the group's link let people straight in opens it again.
-      if (existing.status === 'pending' && group.admission === 'automatic') {
+      // Somebody left waiting opens the link again. Nothing answers requests any more, and an older server may still have saved the
+      // group as asking for them.
+      if (existing.status === 'pending') {
         await tx.db.groupMembers.key.update({ ...existing, status: 'accepted' })
         await touchGroup(tx, group.id)
         await touchMembership(tx, input.userId)

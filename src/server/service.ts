@@ -571,6 +571,8 @@ export class PraetoriumService {
       throw new Response('a group game is played between its members', { status: 403 })
     // Told before anyone is seated, as the group is only set once they all are.
     if (foldHistory(history).settings.manual) throw new Response('a manually tracked battle cannot count for a group', { status: 409 })
+    const joined: string[] = []
+    let refusal: string | null = null
     for (const seat of seats) {
       const outcome = await this.repository.seatBattlePlayer({
         battleId: history.battle.id,
@@ -579,8 +581,14 @@ export class PraetoriumService {
         groupId,
         now: this.clock(),
       })
-      if (outcome !== 'joined' && outcome !== 'seated') throw new Response(JOIN_REFUSALS[outcome], { status: 409 })
+      if (outcome === 'joined') joined.push(seat.userId)
+      else if (outcome !== 'seated') {
+        refusal = JOIN_REFUSALS[outcome]
+        break
+      }
     }
+    // Whoever got in before a refusal is playing, so they still hear of it and the battle still counts.
+    if (refusal && !joined.length) throw new Response(refusal, { status: 409 })
     const setGroup = async () => {
       const { log } = await this.mustSeatHistory(token, userId)
       return (await this.append(token, userId, log.at(-1)?.seq ?? 0, { kind: 'set-battle-group', groupId })).result
@@ -588,15 +596,9 @@ export class PraetoriumService {
     // Whoever is already in may change the setup meanwhile, so the group goes on top of whatever they did.
     let result = await setGroup()
     for (let tries = 0; result.outcome === 'stale' && tries < LOST_RACE_RETRIES; tries += 1) result = await setGroup()
-    this.notifier.notify([
-      {
-        kind: 'battle-created',
-        actorId: userId,
-        recipientIds: seats.map((seat) => seat.userId),
-        battleToken: token,
-        sealedEvent: false,
-      },
-    ])
+    if (joined.length)
+      this.notifier.notify([{ kind: 'battle-created', actorId: userId, recipientIds: joined, battleToken: token, sealedEvent: false }])
+    if (refusal) throw new Response(refusal, { status: 409 })
     if (result.outcome === 'refused') throw new Response(result.reason, { status: 409 })
     if (result.outcome === 'stale')
       throw new Response('everyone is in, but the battle changed before its group was set; choose the group in its settings', {

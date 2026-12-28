@@ -136,6 +136,8 @@ function GroupScreen({
       named: game.token === highlight,
       content: (
         <PastHiddenListGame
+          // A link can name a game after the page is up, which then opens.
+          key={`${game.token}-${game.token === highlight}`}
           group={group}
           game={game}
           viewerId={viewerId}

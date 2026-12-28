@@ -207,6 +207,41 @@ describe.skipIf(!process.env.DATABASE_URL)('league scores, accounts and practice
     expect(await refusal(seat(ids.Olivia, ids.Bob))).toMatchObject({ status: 409 })
   })
 
+  it('keeps who got in before a seat is refused, tells only them and still counts the battle for the group', async () => {
+    const { service, ids } = await accounts()
+    const { token: group } = await service.groupService.createGroup(ids.Olivia, {
+      name: 'Regulars',
+      description: '',
+      visibility: 'private',
+      admission: 'automatic',
+    })
+    for (const id of [ids.Alice, ids.Bob]) await service.groupService.joinGroup(group, id)
+    const { token } = await service.startDraft(ids.Olivia, null)
+
+    const seats = [ids.Alice, ids.Bob].map((userId) => ({ userId, side: 1 as const }))
+    expect(await refusal(service.seatGroup(token, ids.Olivia, group, seats))).toMatchObject({ status: 409 })
+
+    const { screen } = await service.seatedBattle(token, ids.Alice)
+    expect(screen.view.players.map((player) => player.id)).toEqual([ids.Olivia, ids.Alice])
+    expect((await service.groupResultsService.battleGroups(token, ids.Olivia)).current).toEqual({ token: group, name: 'Regulars' })
+  })
+
+  it('puts only the adder’s own friends in a group', async () => {
+    const { service, operator, ids } = await accounts()
+    await operator.requestFriend(ids.Olivia, ids.Alice, Date.now())
+    await operator.acceptFriend(ids.Olivia, ids.Alice, Date.now())
+    await operator.requestFriend(ids.Olivia, ids.Bob, Date.now())
+    const named = [ids.Alice, ids.Bob, ids.Mallory]
+    const door = { description: '', visibility: 'private', admission: 'automatic' } as const
+    const inGroup = async (token: string) =>
+      (await service.groupService.groupWithLeague(token, ids.Olivia))!.group.members.map((member) => member.userId).toSorted()
+    const { token } = await service.groupService.createGroup(ids.Olivia, { name: 'Made with them', ...door, memberIds: named })
+    expect(await inGroup(token)).toEqual([ids.Olivia, ids.Alice].toSorted())
+    const { token: later } = await service.groupService.createGroup(ids.Olivia, { name: 'Added after', ...door })
+    await service.groupService.addGroupMembers(later, ids.Olivia, named)
+    expect(await inGroup(later)).toEqual([ids.Olivia, ids.Alice].toSorted())
+  })
+
   it('reads an account by its id, and nothing for an id with no account', async () => {
     const { service, ids } = await accounts()
     expect(await service.userById(ids.Alice)).toMatchObject({ id: ids.Alice, name: 'Alice', email: `${ids.Alice}@example.com` })

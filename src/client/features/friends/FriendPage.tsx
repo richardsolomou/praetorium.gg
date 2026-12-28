@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { EllipsisVertical, Swords, UserMinus, UserRound } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
@@ -35,6 +35,11 @@ export function FriendPage({ userId }: { userId: string }) {
       await refreshFriends(queryClient)
     },
   })
+  // The other player may end the friendship while the page is open.
+  const gone = Boolean(friendships && !remove.isPending && !remove.isSuccess && !friendships.friends.some(({ id }) => id === userId))
+  useEffect(() => {
+    if (gone) void navigate({ to: '/users/$userId', params: { userId }, replace: true })
+  }, [gone, navigate, userId])
   if (!me) return <SignInRequired title="Your friends" explanation="Sign in to see the battles you played together." />
   const friend = friendships?.friends.find((candidate) => candidate.id === userId)
   if (!friend) return null

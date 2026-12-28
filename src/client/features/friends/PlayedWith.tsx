@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQueries, useQuery, type QueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { chunks } from '../../../core/collections'
 import { HOME_GROUPS_SHOWN } from '../../../core/group'
@@ -9,6 +9,7 @@ import { formatAgo, useDateFormatting, useMoment } from '../../dates'
 import { battlesFrom, battlesQuery, friendshipsQuery, groupsQuery, homeGroupsQuery, meQuery, playerProfileQuery } from '../../queries'
 import { nameColour } from '../../playerName'
 import { useHydrated } from '../../useClientValue'
+import { ABANDONED_AFTER, underWay } from '../battles/battle'
 import { battleLine } from '../battles/battleLine'
 
 type Person = { id: string; name: string; image?: string | null; colour?: string | null }
@@ -44,6 +45,7 @@ export function usePlayedWith() {
     queries: chunks(accepted, HOME_GROUPS_SHOWN).map((tokens) => ({ ...homeGroupsQuery(tokens), enabled: signedIn })),
   })
   const moment = useMoment()
+  const [since] = useState(() => Date.now() - ABANDONED_AFTER)
   if (!me) return []
   const battles = battlesFrom(feed.data)
   const summary = new Map(summaries.flatMap(({ data }) => data ?? []).map((entry) => [entry.token, entry]))
@@ -52,12 +54,13 @@ export function usePlayedWith() {
 
   const groupRows = mine.map((group): Row => {
     const own = summary.get(group.token)
-    const waiting = Boolean(own?.active || own?.fixture)
+    const active = own?.active && underWay(own.active, since) ? own.active : null
+    const waiting = Boolean(active || own?.fixture)
     const line =
       group.ownMember?.status === 'pending'
         ? 'Open it to join'
-        : own?.active
-          ? battleLine(own.active, me.id)
+        : active
+          ? battleLine(active, me.id)
           : own?.fixture
             ? `Your next game: ${own.fixture.opponent}${own.fixture.deadline ? ` · due ${moment(own.fixture.deadline)}` : ''}`
             : own?.latest
@@ -69,7 +72,7 @@ export function usePlayedWith() {
       name: group.name,
       line,
       waiting,
-      at: Math.max(group.lastBattleAt ?? 0, own?.active?.lastActivity ?? 0) || null,
+      at: Math.max(group.lastBattleAt ?? 0, active?.lastActivity ?? 0) || null,
       since: group.createdAt,
       side: own?.place ? `#${own.place.place} of ${own.place.of}` : undefined,
       link: { group: group.token },
@@ -84,7 +87,7 @@ export function usePlayedWith() {
       people: [friend],
       name: <span style={nameColour(friend)}>{friend.name}</span>,
       line: last ? battleLine(last, me.id, friend.id) : at ? 'Played before' : 'No battles yet',
-      waiting: Boolean(last && last.status !== 'finished'),
+      waiting: Boolean(last && underWay(last, since)),
       at,
       side: record?.battles ? recordLabel(record) : undefined,
       link: { friend: friend.id },
