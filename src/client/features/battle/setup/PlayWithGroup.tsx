@@ -130,8 +130,10 @@ function GroupSeats({
   const queryClient = useQueryClient()
   const viewerSide = view.players.find((player) => player.isViewer)?.side ?? 0
   const seats = openSeats(open, viewerSide)
-  // With one place to fill it starts on the first of them, as most groups have only a few.
-  const seatedIn = (seat: Seat) => chosen[seat.id] ?? (seats.length === 1 ? (group.others[0]?.id ?? null) : null)
+  // With one place to fill it starts on the first of them, as most groups have only a few. Places are named by where they come among
+  // the open ones, so a choice can outlast its player taking a seat, and counts only while they are still to be seated.
+  const seatedIn = (seat: Seat) =>
+    group.others.find((member) => member.id === chosen[seat.id])?.id ?? (seats.length === 1 ? (group.others[0]?.id ?? null) : null)
   const labels = disambiguatedPlayerLabels(group.others)
   const filled = seats.flatMap((seat) => {
     const userId = seatedIn(seat)

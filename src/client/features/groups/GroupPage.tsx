@@ -133,6 +133,7 @@ function GroupScreen({
     ...past.map((game) => ({
       key: game.token,
       at: closedAt(game),
+      named: game.token === highlight,
       content: (
         <PastHiddenListGame
           group={group}

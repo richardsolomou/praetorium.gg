@@ -581,7 +581,13 @@ export class PraetoriumService {
       })
       if (outcome !== 'joined' && outcome !== 'seated') throw new Response(JOIN_REFUSALS[outcome], { status: 409 })
     }
-    const { result } = await this.append(token, userId, history.log.at(-1)?.seq ?? 0, { kind: 'set-battle-group', groupId })
+    const setGroup = async () => {
+      const { log } = await this.mustSeatHistory(token, userId)
+      return (await this.append(token, userId, log.at(-1)?.seq ?? 0, { kind: 'set-battle-group', groupId })).result
+    }
+    // Whoever is already in may change the setup meanwhile, so the group goes on top of whatever they did.
+    let result = await setGroup()
+    for (let tries = 0; result.outcome === 'stale' && tries < LOST_RACE_RETRIES; tries += 1) result = await setGroup()
     this.notifier.notify([
       {
         kind: 'battle-created',
@@ -592,6 +598,10 @@ export class PraetoriumService {
       },
     ])
     if (result.outcome === 'refused') throw new Response(result.reason, { status: 409 })
+    if (result.outcome === 'stale')
+      throw new Response('everyone is in, but the battle changed before its group was set; choose the group in its settings', {
+        status: 409,
+      })
     return { battleId: history.battle.id }
   }
 

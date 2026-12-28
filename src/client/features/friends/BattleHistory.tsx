@@ -5,7 +5,13 @@ import { ABANDONED_AFTER, underWay, type Battle } from '../battles/battle'
 import { LoadMore } from '../../components/LoadMore'
 
 /** Something played besides single battles, such as a round robin that ended. */
-export type HistoryNote = { key: string; at: number; content: ReactNode }
+export type HistoryNote = {
+  key: string
+  at: number
+  content: ReactNode
+  /** A link names it, so it shows without waiting for the battles around it. */
+  named?: boolean
+}
 
 type Entry = { key: string; at: number; battle?: Battle; note?: ReactNode }
 
@@ -37,7 +43,7 @@ export function BattleHistory({
   const oldest = more.hasNextPage ? (past.at(-1)?.lastActivity ?? 0) : 0
   const entries: Entry[] = [
     ...past.map((battle) => ({ key: battle.token, at: battle.lastActivity, battle })),
-    ...(notes ?? []).filter((note) => note.at >= oldest).map(({ key, at, content }) => ({ key, at, note: content })),
+    ...(notes ?? []).filter((note) => note.named || note.at >= oldest).map(({ key, at, content }) => ({ key, at, note: content })),
   ].toSorted((one, other) => other.at - one.at)
   const months: { name: string; entries: Entry[] }[] = []
   for (const entry of entries) {

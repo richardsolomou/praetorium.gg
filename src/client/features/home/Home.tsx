@@ -69,7 +69,8 @@ export function Home() {
     lastBattleAt,
     pending: ownMember?.status === 'pending',
     place: summaries ? (summaryOf.get(token)?.place ?? null) : undefined,
-    people: summaryOf.get(token)?.members.filter((member) => member.id !== me?.id),
+    // A summary an older version saved on this device names no members.
+    people: summaryOf.get(token)?.members?.filter((member) => member.id !== me?.id),
   }))
   const leagueGames = memberships.flatMap(({ token, name }): LeagueGameDue[] => {
     const fixture = summaryOf.get(token)?.fixture
