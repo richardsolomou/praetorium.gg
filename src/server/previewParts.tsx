@@ -47,8 +47,8 @@ const mix = (hex: string, towards: string, share: number) =>
     .join('')}`
 
 /**
- * Lifted towards Bone until it holds 3:1 against the card's background, so Raven Guard's near-black still draws a
- * visible rule and icon.
+ * Lifted towards Bone until it holds 3:1 against the card's background, so a dark colour still draws a visible rule and
+ * icon.
  */
 export function visible(colour: string) {
   if (relativeLuminance(colour) === null) return COLOR.bone
