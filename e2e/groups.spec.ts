@@ -434,6 +434,8 @@ test('a last list standing game is played with the lists both players chose', as
   await expect(game.locator('[data-list]')).toHaveCount(2)
   await expect(game.locator('[data-side="own"] [data-list="1"]')).toBeVisible()
   await expect(opponent.locator('[data-list="2"]')).toBeVisible()
+  // The draw follows the players' ids, which are new in every database, so who the opponent is and what they brought varies.
+  const opponentList = await opponent.locator('[data-list="2"]').innerText()
   await screenshot(page, 'league-elimination.png', { fullPage: true })
   await game.getByRole('button', { name: 'Start battle' }).click()
   await page.waitForURL(/\/battles\/[^/]+$/)
@@ -446,7 +448,10 @@ test('a last list standing game is played with the lists both players chose', as
     const command = JSON.parse(body) as Command
     return command.kind === 'attach-roster' ? [[command.playerId === user.id ? 'own' : 'opponent', command.roster.name]] : []
   })
-  expect(Object.fromEntries(fielded)).toEqual({ own: 'Cursed Skyshroud 2K', opponent: 'Warhost 2K' })
+  const { own, opponent: theirs } = Object.fromEntries(fielded) as Record<string, string>
+  expect(own).toBe('Cursed Skyshroud 2K')
+  expect(theirs).toBeTruthy()
+  expect(opponentList).toContain(theirs)
   // Back on the group, the fixture itself leads to that battle.
   await page.goto('/groups/preview-group-elimination')
   await expect(game.getByRole('link', { name: 'Resume battle' })).toHaveAttribute('href', `/battles/${battleToken}`)
