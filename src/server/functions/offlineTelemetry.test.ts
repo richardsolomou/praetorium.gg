@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
   capture: vi.fn(),
   syncRoster: vi.fn(),
   roster: vi.fn(),
-  rosterService: { withIssuedRecords: async (_userId: string, picks: unknown[]) => picks },
+  rosterService: { withIssuedRecords: async (_userId: string, picks: unknown[]) => picks, rosterAccess: vi.fn() },
   player: { id: 'actor', impersonatedBy: null as string | null },
 }))
 
@@ -71,6 +71,7 @@ beforeEach(() => {
   vi.resetAllMocks()
   mocks.player.impersonatedBy = null
   mocks.syncRoster.mockResolvedValue({ outcome: 'applied', version: 1, deleted: false, lifecycle: 'created' })
+  mocks.rosterService.rosterAccess.mockResolvedValue({ roster: {}, editable: true })
 })
 
 it.each([
@@ -98,6 +99,24 @@ it('makes a variant an app from before version history queued a list of its own,
   expect(row).toMatchObject({ copiedFromRosterId: 'base' })
   expect(row).not.toHaveProperty('baseRosterId')
   expect(mocks.capture.mock.calls).toEqual([['actor', 'roster_created', created]])
+})
+
+it('keeps where a queued copy came from only when the player can read that list', async () => {
+  mocks.rosterService.rosterAccess.mockImplementation(async (id: string) => (id === 'shared' ? { roster: {}, editable: false } : null))
+  const stored = []
+  for (const source of ['shared', 'private-elsewhere', 'no-such-list']) {
+    const data = input()
+    data.roster.copiedFromRosterId = source
+    await invoke({ data })
+    stored.push(JSON.parse((mocks.syncRoster.mock.calls.at(-1)![0] as { row: string }).row).copiedFromRosterId)
+  }
+  // Another player's private list and an id no list has are stored alike, so the made-from line cannot tell them apart.
+  expect(stored).toEqual(['shared', null, null])
+  expect(mocks.rosterService.rosterAccess.mock.calls.map(([id, userId]) => [id, userId])).toEqual([
+    ['shared', 'actor'],
+    ['private-elsewhere', 'actor'],
+    ['no-such-list', 'actor'],
+  ])
 })
 
 it('stores a queued save’s edit session, and fingerprints it as a server from before versions, which drops it, would', async () => {

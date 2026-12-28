@@ -105,7 +105,11 @@ export const syncRoster = createServerFn({ method: 'POST' })
       const totals = reads ? calculateRosterTotals({ ...data.roster, units: data.roster.picks }, reads.catalogue, reads.rules) : null
       const held = data.deleted ? null : await keepServedTranslations(instance.repository, data.roster.id, player.id)
       const { baseRosterId, expectedRevision, ...sent } = data.roster
-      const roster = { ...sent, copiedFromRosterId: sent.copiedFromRosterId ?? baseRosterId ?? null }
+      // Kept only when the player can read the list named, which a copy made here always could, so a made-from line never
+      // tells apart another player's private list and an id no list has. Stored only when the list is created.
+      const named = sent.copiedFromRosterId ?? baseRosterId ?? null
+      const readable = named && !data.deleted ? await instance.service.rosterService.rosterAccess(named, player.id) : null
+      const roster = { ...sent, copiedFromRosterId: readable ? named : null }
       const picks = await instance.service.rosterService.withIssuedRecords(player.id, roster.picks, roster)
       const row = {
         ...rosterRow({ ...roster, picks: withKeptTranslations(picks, held) }),
@@ -131,8 +135,8 @@ export const syncRoster = createServerFn({ method: 'POST' })
           if (roster.tournamentListId)
             await recordRosterEngagement({ source: 'tournament', id: roster.tournamentListId }, player.id, 'keep', roster)
           // A variant an older app queued was the player's own list, not a community list kept.
-          else if (sent.copiedFromRosterId)
-            await recordRosterEngagement({ source: 'community', id: sent.copiedFromRosterId }, player.id, 'keep', roster)
+          else if (sent.copiedFromRosterId && roster.copiedFromRosterId)
+            await recordRosterEngagement({ source: 'community', id: roster.copiedFromRosterId }, player.id, 'keep', roster)
         } else if (result.lifecycle === 'deleted') captureWrite(player.id, 'roster_deleted', 'sync')
         return result
       }
