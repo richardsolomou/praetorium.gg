@@ -41,8 +41,8 @@ it('sends the library with the points of the rows its first screen shows, in the
   expect(await loadLibrary(client, 'name-asc')).toBe(true)
   expect(client.getQueryData(savedRosterSummariesQuery().queryKey)).toHaveLength(26)
   expect(priced.mock.calls[0]![0].data.ids).toEqual(listed.slice(0, 20).map(({ id }) => id))
-  expect(client.getQueryData(savedRosterPageQuery('list-18').queryKey)).toMatchObject({ points: 100 })
-  expect(client.getQueryState(savedRosterPageQuery('list-19').queryKey)).toBeUndefined()
+  expect(client.getQueryData(savedRosterPageQuery('list-19').queryKey)).toMatchObject({ points: 100 })
+  expect(client.getQueryState(savedRosterPageQuery('list-20').queryKey)).toBeUndefined()
 })
 
 it('sends the book of a list the faction index leaves out, which names its army', async () => {

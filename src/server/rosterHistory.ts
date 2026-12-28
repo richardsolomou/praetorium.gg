@@ -44,11 +44,13 @@ export async function rosterHistory(userId: string, rosterId: string, before?: n
   const lists = entries.map((entry) => listOf(row, entry.content))
   const older = page.older ? listOf(row, page.older.content) : null
   const assessments = await cachedRosterAssessmentsFor(lists)
-  const differences = lists.map((list, index) => {
-    const previous = lists[index + 1] ?? older
-    const previousId = entries[index + 1]?.id ?? page.older?.id
-    return previous ? namedDifferences({ ...previous, id: previousId ?? '' }, list) : null
-  })
+  const differences = await Promise.all(
+    lists.map((list, index) => {
+      const previous = lists[index + 1] ?? older
+      const previousId = entries[index + 1]?.id ?? page.older?.id
+      return previous ? namedDifferences({ ...previous, id: previousId ?? '' }, list) : Promise.resolve(null)
+    }),
+  )
   return {
     locked: page.locked,
     updatedAt: page.updatedAt,

@@ -100,7 +100,7 @@ export function useVersionHistory({
 
   const marks = useMemo((): RosterMarks | null => {
     // Marks from before a list was taken in whole may name units by keys that now belong to others.
-    if (!viewing || priceFailed || !read?.units || !live || live.takenIn !== takenIn) return null
+    if (!viewing || priceFailed || !read?.units || !live?.picks || live.takenIn !== takenIn) return null
     return rosterMarks(comparedDatasheets([read.datasheets, live.picks]), unitsByDatasheet(live.picks), read.units, live.keys)
   }, [live, priceFailed, read, takenIn, viewing])
 

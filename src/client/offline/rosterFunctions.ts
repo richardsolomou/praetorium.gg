@@ -250,7 +250,7 @@ export async function saveRoster(
       throw new Error('This roster changed after your review. Go back, reload it and review the changes again.')
     // The schema drops a pick's served translation, which the server keeps as that pick on the first save after it.
     requireReviewedRoster(saved, { ...saveRosterSchema.parse(args.data), picks: args.data.picks.map(withHeldVs) })
-    return { id: args.data.id, updatedAt: answer.version }
+    return { id: args.data.id, updatedAt: answer.version, revision: null }
   }
   const { tournamentListId, ...content } = saveRosterSchema.parse(args.data)
   // Queued with the save, so it joins the session it was made in whenever it syncs; the queue's own version check stands in
@@ -340,7 +340,8 @@ export async function saveRoster(
   )
   if (!previous && navigator.onLine) await attemptLocalSync()
   if (localOwner()?.id !== owner) throw new Error('The account changed while saving this roster.')
-  return { id: input.id, updatedAt: now }
+  // A device's queue checks the version it last saw (`syncRoster`), so it never sends the editor a head revision to send back.
+  return { id: input.id, updatedAt: now, revision: null }
 }
 
 export async function copyRoster(args: Parameters<typeof server.copyRoster>[0]): ReturnType<typeof server.copyRoster> {

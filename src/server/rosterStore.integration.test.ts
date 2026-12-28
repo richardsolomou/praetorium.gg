@@ -358,7 +358,7 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     /** A player with a group of three, one sharing, locked and archived, and a group whose base was deleted, each tagged. */
     const grouped = async () => {
       const userId = randomUUID()
-      const [base, variant, sharedVariant, deletedBase, orphan] = Array.from({ length: 5 }, () => randomUUID())
+      const [base, variant, sharedVariant, deletedBase, orphan] = [randomUUID(), randomUUID(), randomUUID(), randomUUID(), randomUUID()]
       const now = Date.now()
       for (const [at, id] of [base, variant, sharedVariant, deletedBase, orphan].entries()) {
         await store.saveRoster(rosterSave({ id, userId, name: `List ${at}`, now: now + at }))
@@ -515,9 +515,9 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     expect(await store.setRosterLocked(input.id, 'other', true, input.now + 1)).toBe(false)
     expect(await store.setRosterLocked(input.id, userId, true, input.now + 1)).toBe(true)
     expect({
-      edit: await store.saveRoster({ ...input, picks: '[]', now: input.now + 2 }),
-      rename: await store.saveRoster({ ...input, name: 'Renamed', now: input.now + 2 }),
-      visibility: await store.saveRoster({ ...input, visibility: 'unlisted', now: input.now + 3 }),
+      edit: (await store.saveRoster({ ...input, picks: '[]', now: input.now + 2 }))?.outcome,
+      rename: (await store.saveRoster({ ...input, name: 'Renamed', now: input.now + 2 }))?.outcome,
+      visibility: (await store.saveRoster({ ...input, visibility: 'unlisted', now: input.now + 3 }))?.outcome,
       shared: await store.setRosterVisibility(input.id, userId, 'public', input.now + 4),
       stored: await store
         .roster(input.id)
@@ -625,7 +625,7 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     const id = randomUUID()
     const userId = randomUUID()
     const input = rosterSave({ id, userId, visibility: 'public' })
-    const saved = await signalling.saveRoster(input)
+    const saved = (await signalling.saveRoster(input))?.outcome
     // Read before the counts are taken, since a read publishes its own empty signals.
     const read = (await signalling.roster(id))!
     const afterSave = published.splice(0).flatMap((signals) => (signals.public.size ? [signals.public.has('rosters')] : []))

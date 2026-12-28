@@ -211,6 +211,7 @@ it('accepts a native save whose served translation the server kept as the pick',
   await expect(saveRoster({ data: { ...served, visibility: 'public' } }, served, 'alice', receipt)).resolves.toEqual({
     id: 'army',
     updatedAt: 9,
+    revision: null,
   })
 })
 
