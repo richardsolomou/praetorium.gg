@@ -425,6 +425,21 @@ test('New battle keeps each kind’s settings and holds a failed start', async (
   await page.waitForURL(/\/battles\/[^/]+$/)
 })
 
+test('New battle on Battles starts a round robin for the group picked there', async ({ page }) => {
+  await signUp(page, uniqueName('Away starter'))
+  await createGroup(page, uniqueName('First group'))
+  const second = uniqueName('Second group')
+  const groupUrl = await createGroup(page, second)
+  await page.goto('/battles', { waitUntil: 'networkidle' })
+  const dialog = await openNewBattle(page)
+  await dialog.getByRole('button', { name: /^Round robin/ }).click()
+  await dialog.getByRole('combobox', { name: 'Group' }).click()
+  await page.getByRole('option', { name: second, exact: true }).click()
+  await dialog.getByRole('button', { name: 'Start game' }).click()
+  await page.waitForURL((url) => url.pathname === new URL(groupUrl).pathname)
+  await expect(page.locator('[data-group-league]')).toBeVisible()
+})
+
 test('a group plays doubles with open lists from New battle', async ({ page }) => {
   await signInAsPreview(page)
   await page.goto('/groups/preview-group', { waitUntil: 'networkidle' })

@@ -622,7 +622,9 @@ export async function newBattle(page: Page) {
   await page.goto('/battles')
   await expect(async () => {
     if (BATTLE_PAGE.test(new URL(page.url()).pathname)) return
-    await page.getByRole('button', { name: 'New battle', exact: true }).first().click({ timeout: 1_000 })
+    const open = page.getByRole('dialog', { name: 'New battle', exact: true }).getByRole('button', { name: 'Open battle' })
+    if (!(await open.isVisible())) await page.getByRole('button', { name: 'New battle', exact: true }).first().click({ timeout: 1_000 })
+    await open.click({ timeout: 1_000 })
     await page.waitForURL(BATTLE_PAGE, { timeout: 5_000 })
   }).toPass({ timeout: 30_000 })
   await expect(page.getByRole('heading', { name: /^Set up the battle/ })).toBeVisible()

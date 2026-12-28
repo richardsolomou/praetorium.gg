@@ -1,16 +1,24 @@
 import { useQuery } from '@tanstack/react-query'
+import { Link, useNavigate } from '@tanstack/react-router'
 import { FileLock2, Swords, Trophy } from 'lucide-react'
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Button } from '@/components/ui/button'
+import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
+import { FIXTURES_HASH } from '../../../core/groupLeague'
 import { TABLE_SHAPES, TABLE_SHAPE_LABELS, type TableShape } from '../../../core/tableShape'
 import { Choice } from '../../components/Choice'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { Problem } from '../../components/Problem'
+import { SearchableSelect, ungrouped } from '../../components/SearchableSelect'
 import { SeatRows, seatOption } from '../../components/Seats'
 import { disambiguatedPlayerLabels } from '../../playerLabels'
-import { groupLeagueQuery, type QueryData } from '../../queries'
+import { groupLeagueQuery, groupsQuery, type QueryData } from '../../queries'
 import { refereedSeats, refereedSides, seatedPlayers, seatsFor, type Seat, type SoloPairRole } from '../../seats'
+import { useNewBattle } from '../battles/NewBattle'
+import { NewGroupButton } from '../friends/PickFriends'
+import { homeMemberships } from '../home/homeRouteData'
+import { advanceOnboarding } from '../onboarding/onboarding'
 import { useSealedEventSettings } from '../sealedEvents/SealedEventSettingsDialog'
 import { usePlayGroupGame, useGroupRefresh, useRefereeGroupGame, type Group } from './group'
 import { useStartLeague } from './GroupLeagueLists'
@@ -18,57 +26,142 @@ import { useStartLeague } from './GroupLeagueLists'
 export type GameKind = 'battle' | 'hidden' | 'league'
 type League = QueryData<typeof groupLeagueQuery>
 
-/** The one way into everything a group plays: `kind` is what is being set up, or null while the dialog is closed. */
-export function NewGameDialog({
-  kind,
-  onClose,
-  ...props
-}: {
-  group: Group
-  viewerId: string
-  kind: GameKind | null
+type Friend = { id: string; name: string }
+type Setup = { fields: ReactNode; ready: boolean; pending: boolean; start: () => void; action: ReactNode }
+
+type GameProps = {
+  kind: GameKind
   onKindChange: (kind: GameKind) => void
   onClose: () => void
-  onLeagueStarted: () => void
-}) {
+  pendingRef: RefObject<boolean>
+}
+type GroupGameProps = { group: Group; viewerId: string; onLeagueStarted: () => void }
+type AnyGameProps = { group?: undefined; friend?: Friend; source: string }
+
+/** The one way into everything there is to play: `kind` is what is being set up, or null while the dialog is closed. */
+export function NewGameDialog({
+  kind,
+  ...props
+}: Omit<GameProps, 'kind' | 'pendingRef'> & { kind: GameKind | null } & (GroupGameProps | AnyGameProps)) {
   // Read as it closes, so a start under way keeps the dialog without drawing it again.
   const pending = useRef(false)
   return (
-    <Dialog open={kind !== null} onOpenChange={(open) => !open && !pending.current && onClose()}>
-      {kind === null ? null : <NewGame {...props} kind={kind} onClose={onClose} pendingRef={pending} />}
+    <Dialog open={kind !== null} onOpenChange={(open) => !open && !pending.current && props.onClose()}>
+      {kind === null ? null : props.group ? (
+        <GroupGame {...props} kind={kind} pendingRef={pending} />
+      ) : (
+        <AnyGame {...props} kind={kind} pendingRef={pending} />
+      )}
     </Dialog>
   )
 }
 
-function NewGame({
-  group,
-  viewerId,
-  kind,
-  onKindChange,
-  onClose,
-  onLeagueStarted,
-  pendingRef,
-}: {
-  group: Group
-  viewerId: string
-  kind: GameKind
-  onKindChange: (kind: GameKind) => void
-  onClose: () => void
-  onLeagueStarted: () => void
-  pendingRef: RefObject<boolean>
-}) {
-  // Read again as the dialog opens when the page's own read failed, so opening it again is the way past that.
-  const { data: league } = useQuery(groupLeagueQuery(group.token))
-  // All three are held at once, so what was set for one is still there after a look at another.
+function GroupGame({ group, viewerId, onLeagueStarted, ...props }: GameProps & GroupGameProps) {
   const battle = useGroupBattle(group, viewerId)
-  const hidden = useHiddenListGame(group, onClose)
-  const started = useStartLeague({ group, onStarted: () => (onClose(), onLeagueStarted()) })
-  const setup = {
-    battle,
-    hidden,
+  const { running, hidden, league } = useGroupGames(group.token, props.onClose, onLeagueStarted)
+  return (
+    <GameForm
+      {...props}
+      description="It counts towards your score together."
+      battleDetail="Starts now. Each of you picks a list at setup."
+      running={running}
+      setups={{ battle, hidden, league }}
+    />
+  )
+}
+
+/** Away from a group's page a battle opens straight away, and what only a group plays asks which one. */
+function AnyGame({ friend, source, ...props }: GameProps & AnyGameProps) {
+  const navigate = useNavigate()
+  const groups = useQuery(groupsQuery())
+  const memberships = homeMemberships(groups.data ?? [])
+  const [picked, setPicked] = useState<string | null>(null)
+  const token = picked ?? memberships[0]?.token ?? ''
+  const battle = useNewBattle()
+  const { running, unread, hidden, league } = useGroupGames(token, props.onClose, () => {
+    void navigate({ to: '/groups/$token', params: { token }, hash: FIXTURES_HASH })
+  })
+  const pending = hidden.pending || league.pending
+  return (
+    <GameForm
+      {...props}
+      description="One battle, or a game for a whole group."
+      battleDetail={friend ? `Opens now, and ${friend.name} gets an invite.` : 'Opens now. Add your opponent and armies there.'}
+      // Another group may be free to start one, so the choice stays open and the group picked says where its own stands.
+      running={null}
+      setups={{
+        battle: {
+          fields: null,
+          ready: true,
+          pending: battle.isPending,
+          start: () => {
+            advanceOnboarding('battle', 'battle-kind', 'battle-setup-size')
+            battle.mutate({ friendId: friend?.id, source })
+          },
+          action: (
+            <>
+              <Swords /> {battle.isPending ? 'Opening…' : 'Open battle'}
+            </>
+          ),
+        },
+        hidden,
+        league,
+      }}
+    >
+      {props.kind === 'battle' ? null : memberships.length || picked ? (
+        <div>
+          <Label htmlFor="new-game-group" className="eyebrow">
+            Group
+          </Label>
+          <SearchableSelect
+            id="new-game-group"
+            ariaLabel="Group"
+            groups={ungrouped(memberships.map((group) => ({ value: group.token, label: group.name })))}
+            value={token}
+            onValueChange={setPicked}
+            placeholder="Choose a group"
+            searchPlaceholder="Search groups…"
+            className="mt-1 h-11"
+            disabled={pending}
+          />
+          {props.kind === 'league' && (running || unread) ? (
+            <p className="mt-2 text-sm text-dim">
+              {leagueDetail(running)}{' '}
+              {running ? (
+                <Link to="/groups/$token" params={{ token }} hash={FIXTURES_HASH} className="text-info hover:text-bone">
+                  Open it
+                </Link>
+              ) : null}
+            </p>
+          ) : null}
+        </div>
+      ) : groups.error ? (
+        <Problem error={groups.error} />
+      ) : groups.data ? (
+        <div className="space-y-2">
+          <p className="text-sm text-dim">You play this with a group, and you aren’t in one yet.</p>
+          <NewGroupButton variant="outline" onCreated={setPicked} />
+        </div>
+      ) : null}
+    </GameForm>
+  )
+}
+
+/** What a group plays besides one battle; an empty `token` is no group chosen yet, so neither can start. */
+function useGroupGames(token: string, onClose: () => void, onLeagueStarted: () => void) {
+  // Read again as the dialog opens when the page's own read failed, so opening it again is the way past that.
+  const { data: league, isError: unread } = useQuery({ ...groupLeagueQuery(token), enabled: token !== '' })
+  // Both are held at once, so what was set for one is still there after a look at the other.
+  const hidden = useHiddenListGame(token, onClose)
+  const started = useStartLeague({ token, onStarted: () => (onClose(), onLeagueStarted()) })
+  const chosen = token !== ''
+  return {
+    running: league,
+    unread,
+    hidden: { ...hidden, fields: chosen ? hidden.fields : null, ready: chosen && hidden.ready },
     league: {
-      fields: started.fields,
-      ready: started.valid && league === null,
+      fields: chosen && !league ? started.fields : null,
+      ready: chosen && started.valid && league === null,
       pending: started.start.isPending,
       start: () => started.start.mutate(),
       action: (
@@ -77,8 +170,28 @@ function NewGame({
         </>
       ),
     },
-  }[kind]
-  const pending = battle.pending || hidden.pending || started.start.isPending
+  }
+}
+
+function GameForm({
+  kind,
+  onKindChange,
+  onClose,
+  pendingRef,
+  description,
+  battleDetail,
+  running,
+  setups,
+  children,
+}: GameProps & {
+  description: string
+  battleDetail: string
+  running: League | undefined
+  setups: Record<GameKind, Setup>
+  children?: ReactNode
+}) {
+  const setup = setups[kind]
+  const pending = Object.values(setups).some((each) => each.pending)
   useEffect(() => {
     pendingRef.current = pending
     return () => void (pendingRef.current = false)
@@ -87,7 +200,7 @@ function NewGame({
     <DialogContent showCloseButton={!pending} aria-busy={pending} size="md">
       <DialogHeader>
         <DialogTitle className="text-2xl">New battle</DialogTitle>
-        <DialogDescription>It counts towards your score together.</DialogDescription>
+        <DialogDescription>{description}</DialogDescription>
       </DialogHeader>
       <form
         className="contents"
@@ -101,20 +214,21 @@ function NewGame({
             label="What are you playing?"
             value={kind}
             options={[
-              { value: 'battle', name: 'One battle', detail: 'Starts now. Each of you picks a list at setup.' },
+              { value: 'battle', name: 'One battle', detail: battleDetail },
               { value: 'hidden', name: 'Hidden lists', detail: 'Everyone seals a list in secret, then all lists open together.' },
-              { value: 'league', name: 'Round robin', detail: leagueDetail(league), disabled: league !== null },
+              { value: 'league', name: 'Round robin', detail: leagueDetail(running), disabled: running !== null },
             ]}
             disabled={pending}
             onChange={onKindChange}
           />
+          {children}
           {setup.fields}
         </DialogBody>
         <DialogFooter>
           <Button variant="outline" disabled={pending} onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" disabled={pending || !setup.ready}>
+          <Button data-onboarding="start-battle-kind" type="submit" disabled={pending || !setup.ready}>
             {setup.action}
           </Button>
         </DialogFooter>
@@ -131,10 +245,10 @@ function leagueDetail(league: League | undefined) {
   return league.published ? 'One is already running.' : 'One is already being set up.'
 }
 
-function useHiddenListGame(group: Group, onClose: () => void) {
-  const refresh = useGroupRefresh(group.token)
+function useHiddenListGame(token: string, onClose: () => void) {
+  const refresh = useGroupRefresh(token)
   const { fields, valid, save } = useSealedEventSettings({
-    mode: { kind: 'create', groupToken: group.token },
+    mode: { kind: 'create', groupToken: token },
     sealedEvent: null,
     onClose: () => {
       onClose()

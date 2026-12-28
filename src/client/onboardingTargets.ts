@@ -27,6 +27,7 @@ export const onboardingTargets = [
   'friend-list',
   'friend-invite',
   'create-battle',
+  'start-battle-kind',
   'home-public',
   'create-group',
   'group-create',

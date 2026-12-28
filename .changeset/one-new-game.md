@@ -2,4 +2,4 @@
 'praetorium.gg': minor
 ---
 
-[events] New battle in a group starts a battle, hidden-list game or round robin from one place.
+[events] New battle starts a battle, hidden-list game or round robin from the same place on every page.

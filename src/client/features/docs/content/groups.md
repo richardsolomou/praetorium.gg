@@ -10,7 +10,7 @@ To bring in someone who isn't your friend here yet, open the menu beside **New b
 
 ## Play together
 
-Choose **New battle** on the group. You can also start from [Battles](/battles): choose **Friends & groups** as you set up a battle, then pick the group and who plays.
+Choose **New battle** on the group. **New battle** on any other page starts the same games: for hidden lists or a round robin, pick the group there, and for one battle choose **Friends & groups** as you set it up.
 
 ![The New battle dialog asking what you are playing: One battle, Hidden lists or Round robin, with the battle formats below.](screenshot:groups-new-game 'Anyone in the group can start any of these')
 

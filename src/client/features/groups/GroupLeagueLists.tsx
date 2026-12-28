@@ -24,9 +24,9 @@ type LeagueRule = Parameters<typeof SealedEventRuleFields>[0]['value']
 
 export const leaguePoints = (game: LeagueGame) => pointsLabel(game.pointsBudget ?? game.rosterLimit ?? SEALED_EVENT_DEFAULT_ROSTER_LIMIT)
 
-/** A new league's settings and how to start it, which New game frames. */
-export function useStartLeague({ group, onStarted }: { group: Group; onStarted: () => void }) {
-  const refresh = useGroupRefresh(group.token)
+/** A new league's settings and how to start it, which New battle frames. */
+export function useStartLeague({ token, onStarted }: { token: string; onStarted: () => void }) {
+  const refresh = useGroupRefresh(token)
   const [sealed, setSealed] = useState(false)
   const [rule, setRule] = useState<LeagueRule>({
     format: '1v1',
@@ -41,9 +41,9 @@ export function useStartLeague({ group, onStarted }: { group: Group; onStarted: 
     mutationFn: () =>
       sealed
         ? startSealedGroupLeague({
-            data: { token: group.token, rosterLimit: rule.rosterLimit, pointsBudget: rule.pointsBudget, allowances: rule.allowances },
+            data: { token, rosterLimit: rule.rosterLimit, pointsBudget: rule.pointsBudget, allowances: rule.allowances },
           })
-        : drawGroupLeague({ data: { token: group.token } }),
+        : drawGroupLeague({ data: { token } }),
     // Waited for either way: the overview shows it only once the group is read with it, and a start whose answer was lost
     // may have made one, which a second press would redraw.
     onSettled: async (_, error) => {

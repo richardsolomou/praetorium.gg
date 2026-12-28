@@ -1,8 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { Plus } from 'lucide-react'
 import { posthog } from 'posthog-js'
-import type { ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { inviteToBattle, startDraft, submit } from '../../functions'
@@ -75,33 +73,20 @@ export function useNewBattle() {
   })
 }
 
-export function NewBattle({
-  variant,
-  rosterId,
-  source,
-  children,
-}: {
-  variant?: 'outline'
-  rosterId?: string
-  source: string
-  children?: ReactNode
-}) {
+/** Skips New battle's choices: a first battle starts with the army the player has. */
+export function SetUpFirstBattle({ rosterId }: { rosterId?: string }) {
   const start = useNewBattle()
   return (
     <Button
-      variant={variant}
+      variant="outline"
       data-onboarding="create-battle"
       disabled={start.isPending}
       onClick={() => {
         advanceOnboarding('battle', 'battle-start', 'battle-setup-size')
-        start.mutate({ rosterId, source })
+        start.mutate({ rosterId, source: 'get-started' })
       }}
     >
-      {children ?? (
-        <>
-          <Plus /> New battle
-        </>
-      )}
+      Set up
     </Button>
   )
 }

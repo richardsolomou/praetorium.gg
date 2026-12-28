@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { EllipsisVertical, Swords, UserMinus, UserRound } from 'lucide-react'
+import { EllipsisVertical, UserMinus, UserRound } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -12,7 +12,7 @@ import { PlayerAvatar } from '../../components/PlayerAvatar'
 import { SignInRequired } from '../../components/SignInRequired'
 import { removeFriend } from '../../functions'
 import { battlesFrom, battlesQuery, friendshipsQuery, meQuery, playerProfileQuery } from '../../queries'
-import { useNewBattle } from '../battles/NewBattle'
+import { NewBattleButton } from '../battles/NewBattleButton'
 import { BattleHistory } from './BattleHistory'
 import { PlayedWithLayout } from './PlayedWithLayout'
 import { refreshFriends } from './refreshFriends'
@@ -26,7 +26,6 @@ export function FriendPage({ userId }: { userId: string }) {
   const { data: friendships } = useQuery(friendshipsQuery())
   const { data: profile } = useQuery({ ...playerProfileQuery(me?.id ?? ''), enabled: Boolean(me) })
   const feed = useInfiniteQuery({ ...battlesWithQuery(userId), enabled: Boolean(me) })
-  const startBattle = useNewBattle()
   const [removing, setRemoving] = useState(false)
   const remove = useMutation({
     mutationFn: () => removeFriend({ data: { userId } }),
@@ -51,9 +50,7 @@ export function FriendPage({ userId }: { userId: string }) {
         media={<PlayerAvatar name={friend.name} image={friend.image} className="size-14 text-lg" />}
         actions={
           <>
-            <Button disabled={startBattle.isPending} onClick={() => startBattle.mutate({ friendId: userId })}>
-              <Swords /> New battle
-            </Button>
+            <NewBattleButton source="friend" friend={friend} />
             <DropdownMenu>
               <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={`More for ${friend.name}`} />}>
                 <EllipsisVertical />

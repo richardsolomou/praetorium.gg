@@ -18,7 +18,8 @@ import {
   standingsQuery,
 } from '../../queries'
 import type { Battle } from '../battles/battle'
-import { NewBattle } from '../battles/NewBattle'
+import { SetUpFirstBattle } from '../battles/NewBattle'
+import { NewBattleButton } from '../battles/NewBattleButton'
 import { DeleteBattleDialog } from '../battles/DeleteBattle'
 import type { HomeRoster } from './HomeRosters'
 import { shelfPagesToRead, shelfPublicPages } from './HomeBattles'
@@ -145,12 +146,8 @@ export function Home() {
         leagueGames={leagueGames}
         onboarding={onboarding}
         leaders={standings ? { rows: standings.overall.rows } : null}
-        newBattle={<NewBattle variant="outline" source="home" />}
-        firstGame={
-          <NewBattle variant="outline" source="get-started" rosterId={rosters.find((roster) => !roster.problem)?.roster.id}>
-            Set up
-          </NewBattle>
-        }
+        newBattle={<NewBattleButton variant="outline" source="home" />}
+        firstGame={<SetUpFirstBattle rosterId={rosters.find((roster) => !roster.problem)?.roster.id} />}
         notifications={
           me && !me.impersonatedBy ? (
             <>
