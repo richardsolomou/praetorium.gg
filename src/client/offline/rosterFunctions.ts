@@ -253,9 +253,10 @@ export async function saveRoster(
     return { id: args.data.id, updatedAt: answer.version, revision: null }
   }
   const { tournamentListId, ...content } = saveRosterSchema.parse(args.data)
-  // Queued with the save, so it joins the session it was made in whenever it syncs; the queue's own version check stands in
-  // for the head the editor read.
-  const { session } = args.data
+  // Queued with the save, so it joins the session it was made in whenever it syncs. The queue checks its own version, which
+  // follows the device's copy, so the version the editor read goes too: a restore another tab made since moved the copy
+  // without this editor seeing it (`syncRoster`).
+  const { session, expectedRevision } = args.data
   const input = {
     ...content,
     id: args.data.id ?? crypto.randomUUID(),
@@ -324,6 +325,7 @@ export async function saveRoster(
       picks: args.data.picks,
       tournamentListId,
       session,
+      ...(expectedRevision === undefined ? {} : { expectedRevision }),
     },
     resource,
     {
@@ -340,7 +342,7 @@ export async function saveRoster(
   )
   if (!previous && navigator.onLine) await attemptLocalSync()
   if (localOwner()?.id !== owner) throw new Error('The account changed while saving this roster.')
-  // A device's queue checks the version it last saw (`syncRoster`), so it never sends the editor a head revision to send back.
+  // The service names the version once the queue sends it, so the editor keeps the one it read.
   return { id: input.id, updatedAt: now, revision: null }
 }
 

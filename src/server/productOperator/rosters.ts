@@ -223,7 +223,14 @@ export function withRosters<B extends ProductBase>(Base: B) {
       return this.read('rosters_by_user', [userId, publicOnly, limit], z.array(rosterRow))
     }
 
-    async syncRoster(input: { row: string; operationId: string; fingerprint: string; expectedVersion: number | null; deleted: boolean }) {
+    async syncRoster(input: {
+      row: string
+      operationId: string
+      fingerprint: string
+      expectedVersion: number | null
+      deleted: boolean
+      expectedRevision?: string | null
+    }) {
       return this.read(
         'sync_roster',
         [JSON.stringify(input)],
@@ -258,7 +265,11 @@ export function withRosters<B extends ProductBase>(Base: B) {
             startingPlans: input.startingPlans === true ? true : undefined,
           }),
         ],
-        z.object({ outcome: z.enum(['inserted', 'updated', 'forbidden', 'locked', 'stale']), revision: z.string().nullable() }),
+        z.object({
+          outcome: z.enum(['inserted', 'updated', 'forbidden', 'locked', 'stale']),
+          revision: z.string().nullable(),
+          updatedAt: z.number().int().nonnegative().nullable(),
+        }),
       )
       return outcome.outcome === 'forbidden' ? null : outcome
     }

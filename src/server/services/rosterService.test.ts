@@ -60,9 +60,10 @@ it('loads a bounded roster page without reading the full library', async () => {
   expect(rostersByUser).not.toHaveBeenCalled()
 })
 
-it('reports the persisted version when the database advances it beyond the clock', async () => {
-  const saveRoster = vi.fn().mockResolvedValue({ outcome: 'updated', revision: 'revision-1' })
-  const service = serviceWith({ saveRoster, roster: vi.fn().mockResolvedValue({ ...row, updatedAt: 1_235 }) }, 1_234)
+it('reports the version the save wrote, not a later one a read after it finds', async () => {
+  // The database advanced it past the clock, and another write landed before a read after the save could run.
+  const saveRoster = vi.fn().mockResolvedValue({ outcome: 'updated', revision: 'revision-1', updatedAt: 1_235 })
+  const service = serviceWith({ saveRoster, roster: vi.fn().mockResolvedValue({ ...row, updatedAt: 1_300 }) }, 1_234)
   const { updatedAt } = await service.saveRoster('user-1', edit)
 
   expect(updatedAt).toBe(1_235)
@@ -104,7 +105,7 @@ describe('a record as last built that a save sends', () => {
   })
 
   it('is kept from the version a copy is made of, which the server sends beside the list but never stores as a column', async () => {
-    const saveRoster = vi.fn().mockResolvedValue({ outcome: 'inserted', revision: 'revision-1' })
+    const saveRoster = vi.fn().mockResolvedValue({ outcome: 'inserted', revision: 'revision-1', updatedAt: 1 })
     const { id: _id, ...copy } = edit
     await serviceWith({ saveRoster, roster: vi.fn().mockResolvedValue(row) }).saveRoster('user-1', {
       ...copy,
@@ -178,7 +179,10 @@ describe('unit notes on a shared roster', () => {
   })
 })
 it('explains that a locked roster refused a save', async () => {
-  const service = serviceWith({ roster: vi.fn(), saveRoster: vi.fn().mockResolvedValue({ outcome: 'locked', revision: null }) })
+  const service = serviceWith({
+    roster: vi.fn(),
+    saveRoster: vi.fn().mockResolvedValue({ outcome: 'locked', revision: null, updatedAt: null }),
+  })
   const refusal = await service.saveRoster('user-1', edit).catch((error: unknown) => error)
   expect(refusal instanceof Response && { status: refusal.status, message: await refusal.text() }).toEqual({
     status: 409,

@@ -43,6 +43,7 @@ export function useVersionHistory({
   retryPrice,
   savedAt,
   endSession,
+  adoptRestored,
 }: {
   savedId: string | undefined
   /** Only the owner reads a list's history. */
@@ -60,6 +61,8 @@ export function useVersionHistory({
   retryPrice: () => void
   savedAt: () => number
   endSession: () => void
+  /** Takes the restored list into the editor by the service's version (`useRosterAutosave`). */
+  adoptRestored: (updatedAt: number) => void
 }) {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
@@ -140,8 +143,10 @@ export function useVersionHistory({
         // the server's version after its edits instead.
         data: { id: version.id ?? '', expectedUpdatedAt: localEngine() ? seen.current : Math.max(seen.current, savedAt()) },
       }),
-    onSuccess: async (_, version) => {
+    onSuccess: async (restored, version) => {
       endSession()
+      // Before the reads below bring the restored list, so the editor takes it in whatever its own saves were dated.
+      adoptRestored(restored.updatedAt)
       close()
       if (savedId)
         await Promise.all([

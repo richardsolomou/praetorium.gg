@@ -57,6 +57,7 @@ export async function prepareBrowserAgentWrite(name: string, input: unknown, exp
   const normalized = await browserTools(user.id).parseInput(name, input)
   const instance = app()
   let summary: string
+  let approved = input
   switch (name) {
     case 'save_roster': {
       const data = normalized as z.output<typeof saveRosterSchema>
@@ -158,9 +159,13 @@ export async function prepareBrowserAgentWrite(name: string, input: unknown, exp
                 : `Report ${data.yourScore}–${data.opponentScore} (you first) against ${entrant(tableOpponent)} in round ${table?.round ?? data.round ?? '?'} of “${event.name}”.`
       break
     }
-    default:
-      summary = (await additionalAccountApproval(name, user.id, normalized)) ?? `Run ${name}.`
+    default: {
+      const proposed = await additionalAccountApproval(name, user.id, normalized)
+      summary = typeof proposed === 'object' ? proposed.summary : (proposed ?? `Run ${name}.`)
+      // Pinned arguments replace the proposal, so the change runs as the summary the player approves reads.
+      if (typeof proposed === 'object') approved = proposed.input
+    }
   }
   // Execution validates the original arguments again; migrated output can lose its folded rules version.
-  return { input: JSON.stringify(input), summary }
+  return { input: JSON.stringify(approved), summary }
 }

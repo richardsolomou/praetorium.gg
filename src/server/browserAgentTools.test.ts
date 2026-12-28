@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { beforeEach, expect, it, vi } from 'vitest'
 
 const { user, ownRoster, usableRoster, saveOwnedRoster } = vi.hoisted(() => ({
@@ -24,7 +25,16 @@ vi.mock('./app', () => ({
           pairings: [{ round: 1, table: 1, aId: 'opponent-1', bId: 'player-1' }],
         }),
       },
-      rosterService: { usableRoster, rosterAccess: async () => ({ roster: { name: 'My army' } }) },
+      rosterService: {
+        usableRoster,
+        rosterAccess: async () => ({ roster: { name: 'My army' } }),
+        rosterRevision: async () => ({
+          revision: { id: 'roster-1:1', name: null, content: '{"name":"My army"}' },
+          rosterId: 'roster-1',
+          rosterName: 'My army',
+          current: false,
+        }),
+      },
     },
     repository: { playerDefaults: async () => ({ rosterVisibility: 'public', battleSize: 2000 }) },
     catalogueFor: async () => null,
@@ -225,6 +235,17 @@ it('prepares a copy naming the visibility it will be saved with', async () => {
   expect((await prepareBrowserAgentWrite('copy_roster', { id: 'roster-1' }, 'player-1')).summary).toBe(
     'Save a copy of “My army” to your rosters. Visibility: public.',
   )
+})
+
+it('pins the visibility and the version a copy of a version shows, whatever the agent sent beside them', async () => {
+  const proposal = await prepareBrowserAgentWrite('copy_roster_version', { id: 'roster-1:1', versionKey: 'forged' }, 'player-1')
+  expect(proposal.summary).toBe('Save a version of “My army” as a roster of its own. Visibility: public.')
+  // The player's default can change, and the version too, before they approve; the copy runs with what they saw.
+  expect(JSON.parse(proposal.input)).toEqual({
+    id: 'roster-1:1',
+    visibility: 'public',
+    versionKey: createHash('sha256').update('{"name":"My army"}').digest('hex'),
+  })
 })
 
 it('names the paired opponent when an agent starts a Swiss table’s battle', async () => {

@@ -97,12 +97,13 @@ async function execute(operation: LocalOperation, state: LocalState): Promise<Sy
     import('../../contracts/offlineActions'),
   ])
   if (operation.kind === 'saveRoster' || operation.kind === 'deleteRoster') {
-    // The session goes with the save, not into the list the device keeps.
+    // The session and the version the editor read go with the save, not into the list the device keeps.
     const {
       tournamentListId: _tournamentListId,
       session: _session,
+      expectedRevision: _expectedRevision,
       ...saved
-    } = operation.input as LocalRoster & Pick<RosterInput, 'tournamentListId' | 'session'>
+    } = operation.input as LocalRoster & Pick<RosterInput, 'tournamentListId' | 'session' | 'expectedRevision'>
     const resolved = operation.kind === 'saveRoster' ? saveRosterSchema.parse(saved) : null
     const answer = await syncRoster({
       signal: AbortSignal.timeout(15_000),

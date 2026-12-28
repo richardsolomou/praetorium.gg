@@ -37,6 +37,28 @@ export async function headRevision(tx: Context, rosterId: string): Promise<Revis
   return row ?? null
 }
 
+/**
+ * Whether the list was restored after `readId`, the version a save was written against: any restore when the version
+ * is null, as from a reader that saw none, or is gone from the list.
+ */
+export async function restoredSince(tx: Context, rosterId: string, readId: string | null) {
+  const [read] = readId
+    ? await tx.sql
+        .select({ position: rosterRevisions.position })
+        .from(rosterRevisions)
+        .where(and(eq(rosterRevisions.id, readId), eq(rosterRevisions.rosterId, rosterId)))
+        .limit(1)
+    : []
+  const [restore] = await tx.sql
+    .select({ id: rosterRevisions.id })
+    .from(rosterRevisions)
+    .where(
+      and(eq(rosterRevisions.rosterId, rosterId), eq(rosterRevisions.kind, 'restore'), gt(rosterRevisions.position, read?.position ?? 0)),
+    )
+    .limit(1)
+  return Boolean(restore)
+}
+
 async function insertRevision(
   tx: Context,
   roster: { id: string; userId: string },

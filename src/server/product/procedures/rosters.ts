@@ -41,6 +41,7 @@ import {
   headRevision,
   headRevisionId,
   recordRestoredRevision,
+  restoredSince,
   recordRosterRevision,
   moveHeartsToFavourites,
   pageCursorInput,
@@ -496,13 +497,16 @@ export async function saveRosterIn(
 
 /**
  * Checked in the save's own transaction, so an edit made after the read this save was written against is never overwritten:
- * by the version for an editor, by `expectedUpdatedAt` for an agent. A save that states neither, from an editor that
- * predates versions, is refused over a restore it never read, so it reloads the list as restored.
+ * by the version for an editor, by `expectedUpdatedAt` for an agent. A save that states neither and has no session, from an
+ * editor that predates versions, can't have read any restore, so it is refused on a list restored at any point and reloads
+ * the list; an edit made after the restore would otherwise not stop it undoing both. An agent's save that omits
+ * `expectedUpdatedAt` asked to save over whatever is stored, so only a restore it would undo at once stops it.
  */
 async function staleSave(tx: Context, input: ReturnType<typeof parseRoster>) {
   const current = await tx.db.rosters.id.find(input.id)
   if (current?.userId !== input.userId) return false
   if (input.expectedUpdatedAt !== undefined) return safeNumber(current.updatedAt) !== input.expectedUpdatedAt
+  if (!input.session && input.expectedRevision === undefined) return restoredSince(tx, input.id, null)
   const head = await headRevision(tx, input.id)
   // A version the editor's own session wrote was read too, though its answer may never have come back: each of its saves
   // passed this check in turn.
@@ -515,9 +519,13 @@ async function staleSave(tx: Context, input: ReturnType<typeof parseRoster>) {
 export const saveRoster = procedure({ payload: t.string() }, async (tx, { payload }) => {
   if (payload.length > 1_200_000) throw new SenderError('Roster is too large')
   const input = parseRoster(payload)
-  if (await staleSave(tx, input)) return { outcome: 'stale' as const, revision: null }
+  if (await staleSave(tx, input)) return { outcome: 'stale' as const, revision: null, updatedAt: null }
   const outcome = await saveRosterIn(tx, input)
-  return { outcome, revision: outcome === 'inserted' || outcome === 'updated' ? await headRevisionId(tx, input.id) : null }
+  if (outcome !== 'inserted' && outcome !== 'updated') return { outcome, revision: null, updatedAt: null }
+  // Read in the save's own transaction: one read after it commits can hold a later write the caller never saw, which a
+  // restore then takes as read.
+  const saved = await tx.db.rosters.id.find(input.id)
+  return { outcome, revision: await headRevisionId(tx, input.id), updatedAt: saved ? safeNumber(saved.updatedAt) : null }
 })
 
 export const syncRoster = procedure({ payload: t.string() }, async (tx, { payload }) => {
@@ -529,6 +537,8 @@ export const syncRoster = procedure({ payload: t.string() }, async (tx, { payloa
       fingerprint: z.string().length(64),
       expectedVersion: z.number().int().nonnegative().nullable(),
       deleted: z.boolean(),
+      // The version the editor read, which a queue from before versions leaves out; null for a list it read with none.
+      expectedRevision: z.string().max(200).nullable().optional(),
     }),
     payload,
     'Invalid roster',
@@ -544,6 +554,10 @@ export const syncRoster = procedure({ payload: t.string() }, async (tx, { payloa
   }
   const refusal = parsed.deleted ? null : lockedEdit(current, withStoredRecords(current, input))
   if (refusal) return { outcome: 'refused', cause: 'locked', message: refusal }
+  // The device's copy can move to a restore made in another tab while an editor still holds the list from before it, and
+  // the queue's own version then matches, so the version the editor read decides whether it saw the restore.
+  if (current && !parsed.deleted && parsed.expectedRevision !== undefined && (await restoredSince(tx, input.id, parsed.expectedRevision)))
+    return { outcome: 'conflict', cause: 'stale', message: 'This roster was restored to an earlier version after this edit began.' }
   if ((current ? safeNumber(current.updatedAt) : null) !== parsed.expectedVersion || (!current && receipt))
     return current
       ? {

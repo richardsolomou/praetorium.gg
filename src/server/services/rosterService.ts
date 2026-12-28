@@ -183,7 +183,9 @@ export class RosterService {
     if (!saved) throw new Response('you do not own this roster', { status: 403 })
     if (saved.outcome === 'locked') throw new Response(LOCKED_ROSTER_MESSAGE, { status: 409 })
     if (saved.outcome === 'stale') throw new Response(STALE_SAVE_MESSAGE, { status: 409 })
-    return { id, created: saved.outcome === 'inserted', updatedAt: await this.storedUpdatedAt(id, userId), revision: saved.revision }
+    if (saved.updatedAt === null) throw new Response('the saved roster is no longer available', { status: 409 })
+    // The version the save wrote, not one read after it, which can hold a later write the caller never saw.
+    return { id, created: saved.outcome === 'inserted', updatedAt: saved.updatedAt, revision: saved.revision }
   }
 
   async savedRosters(userId: string) {

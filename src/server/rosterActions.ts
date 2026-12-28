@@ -7,6 +7,7 @@ import type {
   rosterEditSchema,
   rosterVisibilitySchema,
 } from '../contracts/schemas'
+import type { RosterVisibility } from '../core/savedRoster'
 import { app } from './app'
 import { captureMutation } from './mutationTelemetry'
 import { captureRosterCreated } from './rosterTelemetry'
@@ -35,8 +36,13 @@ export const rosterActions = {
     await captureRosterCreated(app(), owner, copied.data)
     return { id: copied.id, visibility: copied.data.visibility }
   },
-  async copyRevision(owner: string, data: z.infer<typeof copyRosterRevisionSchema>, source: VersionSource) {
-    const copied = await copyRosterRevision(owner, data.id, data.name)
+  /** `visibility` and `versionKey` are what an agent's approval pinned (`copy_roster_version`). */
+  async copyRevision(
+    owner: string,
+    data: z.infer<typeof copyRosterRevisionSchema> & { visibility?: RosterVisibility; versionKey?: string },
+    source: VersionSource,
+  ) {
+    const copied = await copyRosterRevision(owner, data.id, data.name, { visibility: data.visibility, versionKey: data.versionKey })
     if (!copied) throw new Response('That version is not yours, or its list was deleted.', { status: 404 })
     await captureRosterCreated(app(), owner, copied.data, { from_version: true })
     captureMutation(owner, 'roster_version_copied', { source })

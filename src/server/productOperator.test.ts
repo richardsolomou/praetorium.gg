@@ -210,7 +210,7 @@ describe('an answer carrying fields added after this build', () => {
 })
 
 it.each([true, undefined])('passes on whether a save starts each choice on its printed default (%s)', async (printedDefaults) => {
-  const request = vi.fn(async (_name: string, _args: unknown[]) => ({ outcome: 'inserted', revision: 'roster-1:1' }))
+  const request = vi.fn(async (_name: string, _args: unknown[]) => ({ outcome: 'inserted', revision: 'roster-1:1', updatedAt: 1 }))
   const operator = operatorFor(request)
   await operator.saveRoster({
     id: 'roster-1',

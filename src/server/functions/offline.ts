@@ -18,7 +18,7 @@ import { z } from 'zod'
 import { app } from '../app'
 import { requireUser, requireUserId } from '../playerSession'
 import { mutationRpc, rpc } from '../rpc'
-import { saveRosterSchema } from '../../contracts/schemas'
+import { rosterEditFields, saveRosterSchema } from '../../contracts/schemas'
 import { captureWrite } from '../mutationTelemetry'
 import { captureRosterCreated } from '../rosterTelemetry'
 import { rosterSessionSchema } from '../../core/rosterRevisions'
@@ -71,7 +71,12 @@ async function requireOwner(owner: string) {
 
 const offlineOperation = offlineActionSchema.pick({ owner: true, operationId: true })
 
-const withoutSession = <T extends { session?: unknown }>({ session: _session, ...roster }: T) => roster
+/** What the editor sends beside the list, which a server from before versions drops. */
+const withoutSession = <T extends { session?: unknown; expectedRevision?: unknown }>({
+  session: _session,
+  expectedRevision: _expectedRevision,
+  ...roster
+}: T) => roster
 
 export const syncRoster = createServerFn({ method: 'POST' })
   .validator(
@@ -85,6 +90,7 @@ export const syncRoster = createServerFn({ method: 'POST' })
         baseRosterId: idSchema.nullable().optional(),
         copiedFromRosterId: idSchema.nullable().optional(),
         session: rosterSessionSchema.optional(),
+        expectedRevision: rosterEditFields.expectedRevision,
       }),
     }),
   )
@@ -98,7 +104,7 @@ export const syncRoster = createServerFn({ method: 'POST' })
       const reads = automaticName && !data.deleted ? await instance.catalogueSnapshot().forRequest(data.roster.catalogueId) : null
       const totals = reads ? calculateRosterTotals({ ...data.roster, units: data.roster.picks }, reads.catalogue, reads.rules) : null
       const held = data.deleted ? null : await keepServedTranslations(instance.repository, data.roster.id, player.id)
-      const { baseRosterId, ...sent } = data.roster
+      const { baseRosterId, expectedRevision, ...sent } = data.roster
       const roster = { ...sent, copiedFromRosterId: sent.copiedFromRosterId ?? baseRosterId ?? null }
       const picks = await instance.service.rosterService.withIssuedRecords(player.id, roster.picks, roster)
       const row = {
@@ -113,8 +119,10 @@ export const syncRoster = createServerFn({ method: 'POST' })
         row: JSON.stringify(row),
         operationId: data.operationId,
         expectedVersion: data.expectedVersion,
+        expectedRevision,
         deleted: data.deleted,
-        // Without the session, which a server from before versions drops, so a retry of a save it applied matches it.
+        // Without the session and the version read, which a server from before versions drops, so a retry of a save it
+        // applied matches it.
         fingerprint: hash('sha256', JSON.stringify({ roster: withoutSession(data.roster), deleted: data.deleted })),
       })
       if (result.outcome === 'applied') {

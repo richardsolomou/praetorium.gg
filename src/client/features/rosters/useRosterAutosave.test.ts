@@ -47,8 +47,17 @@ const fetched = (updatedAt: number) => copy(updatedAt, false, [{ entryId: 'capta
 let edit: (picks: RosterPick[]) => void = () => {}
 let showPlan: (shown: boolean) => void = () => {}
 let reloads = 0
+let adoptRestored: (updatedAt: number) => void = () => {}
 // The builder's own wiring: the picks it edits, and a reload that takes the opened copy in whole.
-function Builder({ initial, guest }: { initial: ReturnType<typeof copy>; guest?: { onDraftChange: (draft: unknown) => boolean } }) {
+function Builder({
+  initial,
+  guest,
+  revision,
+}: {
+  initial: ReturnType<typeof copy>
+  guest?: { onDraftChange: (draft: unknown) => boolean }
+  revision?: string | null
+}) {
   const [picks, setPicks] = useState(initial.picks)
   // Held in state as ListBuilder holds it: a setup new each render would rerun the autosave in the render that adopts a copy.
   const opened = () => {
@@ -61,7 +70,7 @@ function Builder({ initial, guest }: { initial: ReturnType<typeof copy>; guest?:
     edit = setPicks
     showPlan = (startingPlanShown) => setSetup(([current, rest]) => [current, { ...rest, startingPlanShown }])
   }, [])
-  useRosterAutosave({
+  const autosave = useRosterAutosave({
     initial,
     olderCopy: initial.older,
     prep,
@@ -77,14 +86,18 @@ function Builder({ initial, guest }: { initial: ReturnType<typeof copy>; guest?:
       setPicks(initial.picks)
       setSetup(opened)
     },
+    revision,
   })
+  useEffect(() => {
+    adoptRestored = autosave.adoptRestored
+  }, [autosave.adoptRestored])
   return null
 }
 
 const client = new QueryClient()
 let root: ReturnType<typeof createRoot>
-const show = (initial: ReturnType<typeof copy>, guest?: { onDraftChange: (draft: unknown) => boolean }) =>
-  act(async () => root.render(createElement(QueryClientProvider, { client }, createElement(Builder, { initial, guest }))))
+const show = (initial: ReturnType<typeof copy>, guest?: { onDraftChange: (draft: unknown) => boolean }, revision?: string | null) =>
+  act(async () => root.render(createElement(QueryClientProvider, { client }, createElement(Builder, { initial, guest, revision }))))
 // Past the autosave's settle pause, with the save it starts answered.
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 300)))
 const sent = () => mocks.save.mock.calls.map(([save]) => ({ fromOlderCopy: Boolean(save.fromOlderCopy), picks: save.data.picks.length }))
@@ -223,4 +236,33 @@ it('says who sees the plan only in the save after it was changed here, and again
   await show(shown(300, true))
   await add(4)
   expect(said().at(-1)).toBeUndefined()
+})
+
+it('names the version the page read with every save a device queues, as the service answers none to move it on', async () => {
+  mocks.engine = {}
+  mocks.save.mockResolvedValue({ id: 'list', updatedAt: 200, revision: null })
+  const opened = fetched(150)
+  await show(opened, undefined, 'list:2')
+  await act(async () => edit([...opened.picks, { entryId: 'wardens' }]))
+  await settle()
+  await act(async () => edit([...opened.picks, { entryId: 'wardens' }, { entryId: 'wardens' }]))
+  await settle()
+  expect(mocks.save.mock.calls.map(([save]) => save.data.expectedRevision)).toEqual(['list:2', 'list:2'])
+})
+
+it('takes in the list a restore here left, though the device clock dated its own saves past the service', async () => {
+  mocks.engine = {}
+  // The device's clock runs ahead, so its save dates the list past the service's later restore.
+  mocks.save.mockResolvedValue({ id: 'list', updatedAt: 5_000, revision: null })
+  const opened = fetched(150)
+  await show(opened, undefined, 'list:2')
+  await act(async () => edit([...opened.picks, { entryId: 'wardens' }]))
+  await settle()
+  adoptRestored(1_000)
+  await show(copy(1_000, false, [{ entryId: 'captain' }]), undefined, 'list:4')
+  expect(reloads).toBe(1)
+  // The page made the restore, so its next edit is never read as written before it.
+  await act(async () => edit([{ entryId: 'captain' }, { entryId: 'guard' }]))
+  await settle()
+  expect(mocks.save.mock.calls.at(-1)![0].data.expectedRevision).toBe('list:4')
 })

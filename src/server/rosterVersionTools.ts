@@ -1,14 +1,29 @@
+import { z } from 'zod'
 import * as forms from '../contracts/schemas'
 import { read, write } from './accountToolDefinition'
 import { app } from './app'
 import { rosterActions } from './rosterActions'
 import { rosterHistory, rosterVersionForAgent } from './rosterHistory'
 import { reusableRoster } from './rosterTools'
+import { rosterVersionKey } from './rosterVersionKey'
 
 // Worded as the History pane words them, so an agent tells the player what the pane shows.
 const POINTS_UNAVAILABLE = 'points unavailable'
 const COMPARISON_UNAVAILABLE = 'comparison unavailable'
 const notFound = () => new Response('You have no saved version with this id. Use an id from list_roster_versions.', { status: 404 })
+
+/** What the copy's approval pins, so it runs as the player approved it. */
+const copyVersionSchema = forms.copyRosterRevisionSchema.extend({
+  name: forms.copyRosterRevisionSchema.shape.name.describe('The new roster’s name; omit for “Copy of” the list’s name.'),
+  visibility: forms.rosterVisibilitySchema.shape.visibility
+    .optional()
+    .describe('Who can open the copy; omit for the player’s default visibility.'),
+  versionKey: z
+    .string()
+    .max(100)
+    .optional()
+    .describe('Leave it out: approving the copy sets it, so a version that changes before the copy is made is refused.'),
+})
 
 async function versionSummary(owner: string, id: string) {
   const found = await app().service.rosterService.rosterRevision(owner, id)
@@ -85,20 +100,23 @@ export const rosterVersionAccountTools = {
   ),
   copy_roster_version: write(
     'Make a roster from a version',
-    'Saves a version from list_roster_versions as a roster of its own, leaving the original list and its history alone. The copy takes the player’s default visibility, which is public unless they changed it: tell the player when it is public, and offer set_roster_visibility.',
-    forms.copyRosterRevisionSchema.extend({
-      name: forms.copyRosterRevisionSchema.shape.name.describe('The new roster’s name; omit for “Copy of” the list’s name.'),
-    }),
+    'Saves a version from list_roster_versions as a roster of its own, leaving the original list and its history alone. Without visibility the copy takes the player’s default visibility, which is public unless they changed it: tell the player when it is public, and offer set_roster_visibility.',
+    copyVersionSchema,
     async (owner, data) => {
       const copied = await rosterActions.copyRevision(owner, data, 'agent')
       return { ...copied, url: `/rosters/${encodeURIComponent(copied.id)}` }
     },
     { destructive: false, public: true, scope: 'mcp:write' },
+    // The approval pins the visibility it shows and what the version holds now: the default can change before the player
+    // approves, and so can a version whose edit session is still open.
     async (owner, input) => {
-      const { name } = forms.copyRosterRevisionSchema.parse(input)
-      const { rosterName } = await versionSummary(owner, forms.rosterRevisionSchema.parse(input).id)
-      const { rosterVisibility } = await app().repository.playerDefaults(owner)
-      return `Save a version of “${rosterName}” as ${name ? `“${name}”` : 'a roster of its own'}. Visibility: ${rosterVisibility}.`
+      const { id, name, visibility } = copyVersionSchema.parse(input)
+      const { rosterName, revision } = await versionSummary(owner, id)
+      const shown = visibility ?? (await app().repository.playerDefaults(owner)).rosterVisibility
+      return {
+        summary: `Save a version of “${rosterName}” as ${name ? `“${name}”` : 'a roster of its own'}. Visibility: ${shown}.`,
+        input: { ...input, visibility: shown, versionKey: rosterVersionKey(revision.content) },
+      }
     },
   ),
 }

@@ -42,14 +42,15 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
       ...changed,
     })
 
-  /** A device's queued save of a list, written against `expectedVersion`. */
-  const syncSave = (row: object, expectedVersion: number | null) =>
+  /** A device's queued save of a list, written against `expectedVersion`, from an editor that read `expectedRevision`. */
+  const syncSave = (row: object, expectedVersion: number | null, expectedRevision?: string | null) =>
     store.syncRoster({
       row: JSON.stringify(row),
       operationId: randomUUID(),
       fingerprint: 'b'.repeat(64),
       expectedVersion,
       deleted: false,
+      ...(expectedRevision === undefined ? {} : { expectedRevision }),
     })
 
   it('counts a list summary from the picks of its latest save', async () => {
@@ -490,6 +491,56 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
       const locked = (await store.roster(input.id))!.updatedAt
       expect(await store.restoreRosterRevision(second!.id, userId, locked, now + 8)).toEqual({ outcome: 'locked' })
       expect((await store.roster(input.id))?.name).toBe('Fresh')
+    })
+
+    /** A list saved twice, restored to its first version, then edited once more: the versions and the edit after. */
+    const restoredThenEdited = async (userId: string, now: number) => {
+      const input = rosterSave({ userId, name: 'First', now })
+      await store.saveRoster({ ...input, session: session('a', now) })
+      const opened = await store.headRosterRevision(input.id, userId)
+      await store.saveRoster({ ...input, name: 'Second', session: session('b', now + 1), now: now + 1 })
+      const [, first] = (await store.rosterRevisions(input.id, userId))!.revisions
+      await store.restoreRosterRevision(first!.id, userId, (await store.roster(input.id))!.updatedAt, now + 2)
+      const restored = await store.headRosterRevision(input.id, userId)
+      await store.saveRoster({ ...input, name: 'After', expectedRevision: restored, session: session('c', now + 3), now: now + 3 })
+      return { input, opened, restored, version: (await store.roster(input.id))!.updatedAt }
+    }
+
+    it('refuses an editor from before versions on a list restored since, though an edit came after the restore', async () => {
+      const userId = randomUUID()
+      const now = Date.now()
+      const { input } = await restoredThenEdited(userId, now)
+      expect((await store.saveRoster({ ...input, name: 'Unversioned', now: now + 4 }))?.outcome).toBe('stale')
+      // An agent that leaves out the version it read asked to save over whatever is stored.
+      expect((await store.saveRoster({ ...input, name: 'Agent', session: session('agent', now + 5), now: now + 5 }))?.outcome).toBe(
+        'updated',
+      )
+      expect((await store.roster(input.id))?.name).toBe('Agent')
+    })
+
+    it('refuses a queued save from an editor that read the list before a restore, though the device holds the restore', async () => {
+      const userId = randomUUID()
+      const now = Date.now()
+      const { input, opened, restored, version } = await restoredThenEdited(userId, now)
+      expect(await syncSave({ ...input, name: 'Stale tab', now: now + 4 }, version, opened)).toMatchObject({
+        outcome: 'conflict',
+        cause: 'stale',
+      })
+      expect((await store.roster(input.id))?.name).toBe('After')
+      // An editor that read the restore, or a queue from before versions that sends no version, still saves.
+      expect(await syncSave({ ...input, name: 'Seen', now: now + 5 }, version, restored)).toMatchObject({ outcome: 'applied' })
+      const seen = (await store.roster(input.id))!.updatedAt
+      expect(await syncSave({ ...input, name: 'Old queue', now: now + 6 }, seen)).toMatchObject({ outcome: 'applied' })
+      expect((await store.roster(input.id))?.name).toBe('Old queue')
+    })
+
+    it('answers the version its own write stored', async () => {
+      const userId = randomUUID()
+      const now = Date.now()
+      const input = rosterSave({ userId, name: 'First', now })
+      const saved = await store.saveRoster({ ...input, session: session('a', now) })
+      expect(saved?.updatedAt).toBe((await store.roster(input.id))!.updatedAt)
+      expect((await store.saveRoster({ ...input, name: 'Stale', expectedUpdatedAt: 0, now: now + 1 }))?.updatedAt).toBeNull()
     })
   })
 

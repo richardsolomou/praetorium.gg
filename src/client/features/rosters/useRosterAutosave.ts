@@ -41,8 +41,9 @@ function useEditSession() {
 
 /**
  * `reload` takes the page's opening copy into the builder again, once a newer saved copy arrives and nothing here is
- * waiting to be saved. `revision` is the version of the list the page read, which a save sent straight to the service
- * names, so one written over a version restored since is refused rather than undo it.
+ * waiting to be saved. `revision` is the version of the list the page read, undefined for a copy only the device read,
+ * which every save names, straight to the service or through the device's queue, so one written over a version restored
+ * since is refused rather than undo it.
  */
 export function useRosterAutosave({
   initial,
@@ -100,8 +101,9 @@ export function useRosterAutosave({
   // Read at render on purpose: what counts is how many copies were taken in before this render's draft was built.
   const adoptedBefore = adoptions.current
   const session = useEditSession()
-  // Moved on by each save's answer, and by each copy the page takes in.
-  const headRevision = useRef(revision ?? null)
+  // Moved on by each answer from the service, and by each copy the page takes in. A device's queue answers before the
+  // service names a version, so there it stays the one the page read.
+  const headRevision = useRef(revision)
   const reportedDiscoverEdit = useRef(false)
   const reportDiscoverEdit = () => {
     if (!discoverySource || reportedDiscoverEdit.current) return
@@ -116,12 +118,15 @@ export function useRosterAutosave({
       // An edit that lands just as a save starts is the draft it sends, so record that one, or going back to the first
       // draft would read as already sent.
       lastSaved.current = currentDraftKey
+      const device = Boolean(localEngine())
+      const read = headRevision.current
       const saved = await saveRoster({
         data: {
           ...editedDraft(draft, { startingPlanShown: switchRead.current }),
           session: session.next(),
-          // A device's queue checks the version it last saw instead (`syncRoster`).
-          ...(localEngine() ? {} : { expectedRevision: headRevision.current }),
+          // A device's queue checks its own version too, which follows the device's copy, so a restore another tab made
+          // there would pass it; one that leaves the version out, as after a copy only the device read, checks that alone.
+          ...(device ? (read === undefined ? {} : { expectedRevision: read }) : { expectedRevision: read ?? null }),
         },
         fromOlderCopy: fromOlderCopy.current,
         settling: true,
@@ -130,7 +135,7 @@ export function useRosterAutosave({
         key: currentDraftKey,
         startingPlanShown: draft.startingPlanShown,
         updatedAt: saved.updatedAt,
-        revision: 'revision' in saved ? saved.revision : undefined,
+        revision: !device && 'revision' in saved ? saved.revision : undefined,
       }
     },
     onSuccess: async ({ key, startingPlanShown, updatedAt, revision: saved }) => {
@@ -178,7 +183,7 @@ export function useRosterAutosave({
 
     lastApplied.current = incoming
     lastSaved.current = incoming
-    headRevision.current = revision ?? null
+    headRevision.current = revision
     switchRead.current = initial.startingPlanShown
     fromOlderCopy.current = olderCopy
     adoptions.current += 1
@@ -237,6 +242,16 @@ export function useRosterAutosave({
 
   /** When the list was last saved as this page knows it, which a restore checks the list against. */
   const lastSavedAt = useCallback(() => savedAt.current, [])
+  /**
+   * Takes in the list as a restore this page made left it, dated by the service's version: a device's own saves carry its
+   * clock, which can run ahead of the service's and would otherwise leave the restored copy looking older than the edits
+   * it replaced. The page made the restore, so a device's queue never reads its next edits as written before it.
+   */
+  const adoptRestored = useCallback((updatedAt: number) => {
+    savedAt.current = updatedAt
+    lastApplied.current = null
+    if (localEngine()) headRevision.current = undefined
+  }, [])
 
-  return { draft, storedPrep, save, saving, applied, markSaved, endSession: session.end, savedAt: lastSavedAt }
+  return { draft, storedPrep, save, saving, applied, markSaved, endSession: session.end, savedAt: lastSavedAt, adoptRestored }
 }

@@ -1,9 +1,12 @@
-import { beforeEach, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { app } from './app'
 import { copyRosterSchema } from '../contracts/schemas'
-import { copySavedRoster } from './saveOwnedRoster'
+import { copyRosterRevision, copySavedRoster } from './saveOwnedRoster'
+import { revisionAsList } from './rosterHistory'
+import { rosterVersionKey } from './rosterVersionKey'
 
 vi.mock('./app', () => ({ app: vi.fn() }))
+vi.mock('./rosterHistory', () => ({ revisionAsList: vi.fn() }))
 
 const base = {
   id: 'base',
@@ -138,3 +141,25 @@ it.each([['2261-79a5-19d9-1668', '2261-79a5-19d9-1668']])(
     expect(saved()?.catalogueId).toBe(expected)
   },
 )
+
+describe('a copy of a version an agent proposed', () => {
+  const approved = '{"name":"Gladius 2K"}'
+  const version = (content: string) =>
+    vi.mocked(revisionAsList).mockResolvedValue({ list: base, rosterName: base.name, revision: { id: 'base:1', content } } as never)
+
+  it('is made at the visibility its approval showed, though the default changed since', async () => {
+    library([])
+    version(approved)
+    await copyRosterRevision('player', 'base:1', undefined, { visibility: 'public', versionKey: rosterVersionKey(approved) })
+    expect(saved()).toMatchObject({ name: 'Copy of Gladius 2K', visibility: 'public', copiedFromRosterId: 'base' })
+  })
+
+  it('is refused, and nothing made, once the version holds something else than when it was approved', async () => {
+    library([])
+    version('{"name":"Gladius 2K, edited since"}')
+    await expect(
+      copyRosterRevision('player', 'base:1', undefined, { visibility: 'public', versionKey: rosterVersionKey(approved) }),
+    ).rejects.toMatchObject({ status: 409 })
+    expect(saveRoster).not.toHaveBeenCalled()
+  })
+})
