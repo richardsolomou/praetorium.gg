@@ -1369,7 +1369,7 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
       await capture()
       await service.saveRoster(userId, { ...list, picks: [] })
       const { revisions } = (await store.rosterRevisions(list.id, userId))!
-      const held = revisions.find((row) => row.content.includes('"frozen"'))
+      const held = revisions.find((row) => (JSON.parse(row.content) as { picks: string }).picks.includes('"frozen"'))
       const read = (await store.roster(list.id))!.updatedAt
       expect(await store.restoreRosterRevision(held!.id, userId, read, Date.now() + 1)).toMatchObject({ outcome: 'restored' })
       expect((await stored()).picks).toEqual([{ ...allied, frozen: record(allied) }])
