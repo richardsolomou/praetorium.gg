@@ -1,5 +1,34 @@
 # praetorium
 
+## 0.388.0 (2026-12-28)
+
+### Minor Changes
+
+- 08e8dcd: [app] Going back, or swiping from the left edge on a phone, closes the dialog on top instead of leaving the page.
+- bd5b793: [events] A friend's or group's page is one simple list: tap anything to open it. What waits on you leads in a card.
+- 375e7b3: [events] Friends & groups works like your messages: pick a friend or group and your battles together open beside the list.
+- 5dc3840: [events] Friends & groups shows results as scores, with your record and recent form against each friend.
+- b145564: [events] Leagues are now called round robins, and a group shows the one running above its battles.
+- bd5b793: [app] The Friends tab is now called Groups, with a yellow dot when something there is new.
+- abcc7d2: [events] New battle starts a battle, hidden-list game or round robin from the same place on every page.
+- 5ab9a64: [events] Groups are private: people join from an invite link, and anyone in the group can start its games.
+- 5ab9a64: [battles] Setting up a battle offers your groups beside your friends, and can group friends on the spot.
+- 060279e: [events] Tournaments are gone; your groups keep hidden-list games and round robins for playing with friends.
+
+### Patch Changes
+
+- 060279e: [events] Export every revealed list of a hidden-list game at once from its menu.
+- d94d7b2: [app] On a phone, menus, pick lists and pop-ups open as sheets with larger rows that swipe down to close.
+- d7deeac: [app] Collection moves up the More page; notifications, feedback and Admin are in the header instead.
+- 08e8dcd: [events] On a phone, New battle opens as a sheet that keeps its size and your place as you switch games.
+- 6a7bc5d: [events] Groups that were public or approved who joined have a new invite link; the old one still works for their members.
+- f7eff3d: [app] Praetorium responds again in browsers a couple of years old, where pages showed but nothing could be pressed.
+- c555934: [battles] On a phone, the total no longer overlaps the buttons when you score a turn.
+- 187e900: [simulator] Closing the simulator in a battle keeps your setup for when you open it again.
+- 187e900: [simulator] On a phone, the results bar takes less room, with the rest under Breakdown.
+- dac77cf: [app] On a phone, dialogs open from the bottom and swipe down to close, and stay above the keyboard.
+- d2cd669: [app] Unread notifications, feedback replies and What's new are marked in yellow instead of green or amber.
+
 ## 0.387.0 (2026-12-28)
 
 ### Minor Changes
