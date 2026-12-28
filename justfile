@@ -57,16 +57,17 @@ lint-changed base="origin/main":
     #!/usr/bin/env bash
     set -euo pipefail
     from="$(git merge-base "{{ base }}" HEAD)"
+    # The linter ignores the vendored components, so counting them would claim a check that never ran.
+    code=('*.ts' '*.tsx' '*.js' ':!src/components/ui')
     # NUL-separated, since route files have `$` and brackets in their names.
     files=()
     while IFS= read -r -d '' file; do files+=("$file"); done < <(
-      git diff -z --name-only --diff-filter=d "$from" -- '*.ts' '*.tsx' '*.js'
-      git ls-files -z --others --exclude-standard -- '*.ts' '*.tsx' '*.js'
+      git diff -z --name-only --diff-filter=d "$from" -- "${code[@]}"
+      git ls-files -z --others --exclude-standard -- "${code[@]}"
     )
     # Without a path the linter would check the whole repository.
     if [ "${#files[@]}" -eq 0 ]; then echo "No changed code to lint."; exit 0; fi
-    # The vendored src/components/ui is ignored, and a branch may change nothing else.
-    pnpm --silent lint:files --no-error-on-unmatched-pattern "${files[@]}"
+    pnpm --silent lint:files "${files[@]}"
     echo "Lint passes on ${#files[@]} changed file(s)."
 
 build:
