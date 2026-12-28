@@ -192,6 +192,11 @@ export class GroupService {
       this.notifier.notify([{ kind: 'group-league-complete', actorId: '', recipientIds, groupToken }])
   }
 
+  async announceFinishedLeagueRounds() {
+    for (const { groupToken, round, recipientIds } of await this.repository.claimFinishedLeagueRounds())
+      this.notifier.notify([{ kind: 'group-league-round-finished', actorId: '', recipientIds, groupToken, round }])
+  }
+
   /** The next league's draft keeps the players who are still in the group. */
   async nextLeague(token: string, actorId: string) {
     const result = await this.repository.nextGroupLeague(token, actorId, {

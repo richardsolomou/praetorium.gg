@@ -653,6 +653,8 @@ export const groupLeagues = pgTable('group_leagues', {
   /** How many lists each player brings to a list elimination league; absent for a round robin. */
   listsEach: integer('lists_each'),
   listVariety: text('list_variety'),
+  /** The latest finished round its organizers were told to follow with another. */
+  roundNotice: integer('round_notice'),
 })
 
 export const groupLeaguePlayers = pgTable(

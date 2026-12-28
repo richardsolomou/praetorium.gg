@@ -112,7 +112,7 @@ describe.skipIf(!process.env.DATABASE_URL)('a list elimination league', () => {
   })
 
   it('eliminates the list that lost, pairs the next round only once this one is finished, and brings the lists chosen', async () => {
-    const { service, groups, token, key, a, b, ids, read, pick, score } = await published()
+    const { service, groups, notices, token, key, a, b, ids, read, pick, score } = await published()
     await pick(a, key, 2)
     await pick(b, key, 1)
     expect(await refusal(groups.startLeagueRound(token, ids.Olivia, 2))).toMatchObject({ status: 409 })
@@ -124,6 +124,12 @@ describe.skipIf(!process.env.DATABASE_URL)('a list elimination league', () => {
       [a]: 'second',
       [b]: 'first',
     })
+    // Its organizers are told the round waits on them, once.
+    await groups.announceFinishedLeagueRounds()
+    await groups.announceFinishedLeagueRounds()
+    expect(notices.filter((notice) => (notice as { kind: string }).kind === 'group-league-round-finished')).toEqual([
+      { kind: 'group-league-round-finished', actorId: '', recipientIds: [ids.Olivia], groupToken: token, round: 1 },
+    ])
     await groups.startLeagueRound(token, ids.Olivia, 2)
     expect(await refusal(groups.startLeagueRound(token, ids.Olivia, 2))).toMatchObject({ status: 409 })
     // The player down to one list has it chosen for them.

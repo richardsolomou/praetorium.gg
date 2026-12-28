@@ -55,6 +55,7 @@ import type * as schema from '../../../db/schema'
 import { sealedEventEntries } from '../../../db/schema'
 import {
   eliminationStanding,
+  groupOrganizerIds,
   pairEliminationRound,
   pickLeagueList,
   startEliminationRound,
@@ -1600,6 +1601,24 @@ export const claimCompleteLeagues = procedure({}, async (tx, _input) => {
     await tx.db.groupLeagues.id.update({ ...league, completionNotice: 'sent' })
   }
   return announcements
+})
+
+/**
+ * A finished round of a list elimination league waits on its organizers, who may not have played in it, so they are told once,
+ * and never of one they have already followed.
+ */
+export const claimFinishedLeagueRounds = procedure({}, async (tx, _input) => {
+  const finished: { groupToken: string; round: number; recipientIds: string[] }[] = []
+  for (const league of await tx.db.groupLeagues.iter()) {
+    if (league.publishedAt === undefined || league.listsEach === undefined) continue
+    const { pairings, unfinished, complete } = await eliminationStanding(tx, league)
+    const round = Math.max(0, ...pairings.map((pairing) => pairing.round))
+    if (unfinished || complete || league.roundNotice === round) continue
+    const group = await tx.db.groups.id.find(league.groupId)
+    if (group) finished.push({ groupToken: group.token, round, recipientIds: await groupOrganizerIds(tx, group) })
+    await tx.db.groupLeagues.id.update({ ...league, roundNotice: round })
+  }
+  return finished
 })
 
 export const groupByToken = readProcedure({ token: t.string() }, async (tx, { token }) => {

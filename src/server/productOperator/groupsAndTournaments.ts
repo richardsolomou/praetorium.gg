@@ -297,6 +297,14 @@ export function withGroupsAndTournaments<B extends ProductBase>(Base: B) {
       )
     }
 
+    async claimFinishedLeagueRounds() {
+      return this.read(
+        'claim_finished_league_rounds',
+        [],
+        z.array(z.object({ groupToken: z.string(), round: z.number(), recipientIds: z.array(z.string()) })),
+      )
+    }
+
     async claimCompleteLeagues() {
       return this.read('claim_complete_leagues', [], z.array(z.object({ groupToken: z.string(), recipientIds: z.array(z.string()) })))
     }

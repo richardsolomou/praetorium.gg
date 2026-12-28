@@ -1,5 +1,5 @@
 {
-  "id": "2e295f8b-302d-447f-8e0d-4c77b8afd37c",
+  "id": "fe20d127-7114-4cc7-9903-7714f7bf4451",
   "prevId": "86bed933-bd03-461a-9b0c-dd99ac0efc09",
   "version": "7",
   "dialect": "postgresql",
@@ -2191,6 +2191,12 @@
         "list_variety": {
           "name": "list_variety",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "round_notice": {
+          "name": "round_notice",
+          "type": "integer",
           "primaryKey": false,
           "notNull": false
         }

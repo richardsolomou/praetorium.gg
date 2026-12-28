@@ -4,7 +4,12 @@ import { z } from 'zod'
 import { forwarding, profileOf, type RepositoryBase } from './area'
 
 export function withGroups<B extends RepositoryBase>(Base: B) {
-  return class GroupRepository extends forwarding(['groupNames', 'claimLeagueDeadlineReminders', 'claimCompleteLeagues'])(Base) {
+  return class GroupRepository extends forwarding([
+    'groupNames',
+    'claimLeagueDeadlineReminders',
+    'claimCompleteLeagues',
+    'claimFinishedLeagueRounds',
+  ])(Base) {
     createGroup(input: {
       id: string
       token: string
