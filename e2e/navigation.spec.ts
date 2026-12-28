@@ -233,6 +233,9 @@ document.addEventListener('DOMContentLoaded', () => { document.documentElement.d
   expect(hydrationErrors).toEqual([])
   await screenshot(page, 'native-navigation-phone.png', { fullPage: true })
 
+  // The faction opened since then has its own tab, so More still holds the page opened from Missions.
+  await more.click()
+  await expect(page).toHaveURL('/force-dispositions/take-and-hold')
   await more.click()
   await expect(page).toHaveURL('/more')
   const morePage = page.getByRole('main')
