@@ -8,7 +8,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
+} from './AlertDialog'
 import { Problem } from './Problem'
 
 export function ConfirmDialog({

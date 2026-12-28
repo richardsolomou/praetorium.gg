@@ -9,7 +9,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
+} from './AlertDialog'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { type BattleSize, type FormatRule, waivedFormatRules } from '../../core/battle'
 import { useBattleSizes } from './battleSizes'

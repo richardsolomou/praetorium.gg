@@ -7,7 +7,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
+} from '../../components/AlertDialog'
 import { countLabel } from '../../text'
 import type { SavedRoster } from './rosterLibrary'
 

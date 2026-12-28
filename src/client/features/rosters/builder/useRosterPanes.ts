@@ -1,5 +1,6 @@
-import { useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
+import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { usePageHistory } from '../../../dialogHistory'
 import type { KeyedPick } from '../rosterPicks'
 import { useMediaQuery } from '../../../useMediaQuery'
 import { useHydrated } from '../../../useClientValue'
@@ -28,7 +29,7 @@ export const LOADOUT_INLINE = '(min-width: 860px)'
 
 export function useRosterPanes({ path, workspacePath, picks }: { path: string; workspacePath: string; picks: readonly KeyedPick[] }) {
   const navigate = useNavigate()
-  const router = useRouter()
+  const { stepBack, pageIndex } = usePageHistory()
   const [selected, setSelected] = useState<number | null>(null)
   const [preview, setPreview] = useState<{ catalogueId: string; entryId: string; name: string } | null>(null)
   const [showing, setShowing] = useState<'picker' | 'loadout' | null>(null)
@@ -49,7 +50,7 @@ export function useRosterPanes({ path, workspacePath, picks }: { path: string; w
   const paneHistoryBackPending = useRef(false)
   const paneClosing = useRef(false)
   /** The history entry this workspace opened on, which nothing here may step behind. */
-  const openedAt = useRef(router.history.location.state.__TSR_index)
+  const openedAt = useRef(pageIndex())
   /*
    * Stepping back is only safe over an entry stacked on the one this workspace opened on; a restored tab, a reload or a
    * shared link mounts straight onto an open pane, so that entry is replaced in place instead.
@@ -62,10 +63,10 @@ export function useRosterPanes({ path, workspacePath, picks }: { path: string; w
       }
       paneHistoryBackPending.current = true
       paneAfterHistoryBack.current = next
-      if (router.history.location.state.__TSR_index > openedAt.current) router.history.back()
+      if (pageIndex() > openedAt.current) stepBack()
       else void navigate({ href: path, replace: true, resetScroll: false, state: (current) => ({ ...current, rosterPane: undefined }) })
     },
-    [navigate, path, router],
+    [navigate, pageIndex, path, stepBack],
   )
 
   const [mount] = useState(() => crypto.randomUUID())
@@ -151,15 +152,12 @@ export function useRosterPanes({ path, workspacePath, picks }: { path: string; w
 
   /** Includes a preview stacked over the picker on a narrow screen, where one step back would land on the picker. */
   const closeAllPanes = useCallback(() => {
-    const stacked =
-      paneHistory?.pane === 'loadout' &&
-      Boolean(paneHistory.returnToPicker) &&
-      router.history.location.state.__TSR_index - 1 > openedAt.current
+    const stacked = paneHistory?.pane === 'loadout' && Boolean(paneHistory.returnToPicker) && pageIndex() - 1 > openedAt.current
     if (!stacked) return closePane()
     paneHistoryBackPending.current = true
     paneAfterHistoryBack.current = null
-    router.history.go(-2)
-  }, [closePane, paneHistory, router])
+    stepBack(2)
+  }, [closePane, pageIndex, paneHistory, stepBack])
 
   const openPicker = useCallback(() => {
     setShowing('picker')

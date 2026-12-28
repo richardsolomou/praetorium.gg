@@ -59,6 +59,7 @@ export function RosterChooser({
   const forPlayer = forArmy && !forArmy.isViewer && !forArmy.automated ? forArmy.playerName : null
   return (
     <Dialog
+      history={false}
       open={open}
       onOpenChange={onOpenChange}
       // After the close, whose step back in the page's history would take the next dialog with it.

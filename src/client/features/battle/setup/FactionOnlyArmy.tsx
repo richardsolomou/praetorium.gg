@@ -64,7 +64,7 @@ export function FactionOnlyArmyChooser({
     }
   }
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && close()}>
+    <Dialog history={false} open={open} onOpenChange={(next) => !next && close()}>
       <DialogContent size="md">
         <DialogHeader>
           <DialogTitle className="text-2xl">Faction and detachment only</DialogTitle>

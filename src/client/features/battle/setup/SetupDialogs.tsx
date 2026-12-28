@@ -248,7 +248,7 @@ function SetupDialog({
   children: ReactNode
 }) {
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+    <Dialog history={false} open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent size={size}>
         <DialogHeader>
           <DialogTitle className="text-2xl">{title}</DialogTitle>

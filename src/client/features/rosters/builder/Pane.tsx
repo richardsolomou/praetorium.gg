@@ -2,7 +2,7 @@ import { ChevronLeft, X } from 'lucide-react'
 import type { CSSProperties, ReactNode } from 'react'
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { Drawer, DrawerContent, DrawerTitle } from '@/components/ui/drawer'
+import { Drawer, DrawerContent, DrawerTitle } from '../../../components/Drawer'
 import { afterPaint } from '../../../afterPaint'
 import { useCompactChrome } from '../../shell/useCompactChrome'
 import { useMediaQuery } from '../../../useMediaQuery'
@@ -199,7 +199,7 @@ export function Pane({
 
   if (drawer) {
     return (
-      <Drawer open={open} onOpenChange={(next) => !next && onClose()} swipeDirection="left" showSwipeHandle>
+      <Drawer history={false} open={open} onOpenChange={(next) => !next && onClose()} swipeDirection="left" showSwipeHandle>
         <DrawerContent
           className="border-edge bg-panel p-0 text-bone"
           style={{ '--drawer-content-width': 'min(32rem, calc(100vw - 1rem))' } as CSSProperties}

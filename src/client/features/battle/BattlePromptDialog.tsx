@@ -37,6 +37,7 @@ export function BattlePromptDialog({ children, open, onOpenChange, minimizedLabe
   )
 
   const shown = (open ?? internalOpen) && !inspecting
+  const closable = open === undefined || onOpenChange !== undefined
   const change = (next: boolean) => {
     if (open === undefined) setInternalOpen(next)
     onOpenChange?.(next)
@@ -53,6 +54,9 @@ export function BattlePromptDialog({ children, open, onOpenChange, minimizedLabe
         <Dialog
           {...props}
           open={shown}
+          // One waiting on an answer has no way to close, so Back puts it aside.
+          history={closable || register !== null}
+          onBack={closable ? undefined : inspect}
           modal={!applicationNavigation}
           disablePointerDismissal={applicationNavigation}
           onOpenChange={(next) => change(next)}

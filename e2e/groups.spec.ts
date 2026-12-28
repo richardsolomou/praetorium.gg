@@ -449,6 +449,36 @@ test('New battle keeps each kind’s settings and holds a failed start', async (
   await page.waitForURL(/\/battles\/[^/]+$/)
 })
 
+test('Back on a phone closes only the dialog on top', async ({ page }) => {
+  await signInAsPreview(page)
+  await page.setViewportSize(PHONE)
+  await page.goto('/friends')
+  await page.goto('/groups/preview-group', { waitUntil: 'networkidle' })
+  const newBattle = await openNewBattle(page)
+  await newBattle.getByRole('button', { name: /^Hidden lists/ }).click()
+  await page.goBack()
+  await expect(newBattle).toBeHidden()
+
+  await openNewBattle(page)
+  await newBattle.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await expect(newBattle).toBeHidden()
+
+  await openRunning(page, 'fixtures')
+  await page.getByRole('button', { name: 'More for the fixtures' }).click()
+  await page.getByRole('menuitem', { name: 'End game' }).click()
+  await expect(page.getByRole('alertdialog')).toBeVisible()
+  await page.goBack()
+  await expect(page.getByRole('alertdialog')).toBeHidden()
+  await expect(page.locator('[data-group-league]')).toBeVisible()
+  await page.goBack()
+  await expect(page.locator('[data-group-league]')).toBeHidden()
+  await expect(page).toHaveURL('/groups/preview-group')
+
+  // Neither the dialogs Back closed nor the one Cancel did leaves anything in the way.
+  await page.goBack()
+  await expect(page).toHaveURL('/friends')
+})
+
 test('New battle on Battles starts a round robin for the group picked there', async ({ page }) => {
   await signUp(page, uniqueName('Away starter'))
   await createGroup(page, uniqueName('First group'))
@@ -535,6 +565,7 @@ test('an ended round robin stays readable in the history and another can start',
   await retryUntilVisible(past, () => owner.locator('[data-past-league]').getByRole('button').click({ timeout: 1_000 }))
   await expect(past.getByRole('table').getByText(names[2])).toBeVisible()
   await screenshot(owner, 'past-leagues.png', { fullPage: true })
+  await past.getByRole('button', { name: 'Close', exact: true }).click()
   await expect((await openNewBattle(owner)).getByRole('button', { name: /^Round robin/ })).toBeEnabled()
 })
 

@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query'
-import { Link, useLocation, useNavigate, useRouter } from '@tanstack/react-router'
+import { Link, useLocation, useNavigate } from '@tanstack/react-router'
 import {
   CalendarDays,
   Check,
@@ -90,7 +90,6 @@ function GroupScreen({
   tab: GroupTab | undefined
 }) {
   const navigate = useNavigate()
-  const router = useRouter()
   const refresh = useGroupRefresh(group.token)
   const { data: table } = useQuery(groupStandingsQuery(group.token))
   const { data: league } = useQuery(groupLeagueQuery(group.token))
@@ -120,14 +119,12 @@ function GroupScreen({
       params: { token: group.token },
       search,
       hash,
+      // The dialog takes a history entry of its own.
+      replace: true,
       resetScroll: false,
-      state: (state) => ({ ...state, openedOver: true }) as typeof state,
+      state: true,
     })
-  // Opening one from the page took a history entry, so Back closes it; one a link opened has only the page to turn into.
-  const close = () => {
-    if ((router.history.location.state as { openedOver?: boolean }).openedOver) router.history.back()
-    else void navigate({ to: '/groups/$token', params: { token: group.token }, search: {}, replace: true, resetScroll: false })
-  }
+  const close = () => show({})
   const { date } = useDateFormatting()
   const nameOf = memberNameOf(group)
   const underWay = [

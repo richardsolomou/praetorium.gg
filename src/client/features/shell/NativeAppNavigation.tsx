@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useRouter, useRouterState } from '@tans
 import { Ellipsis, House, ScrollText, Swords, Users } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type MouseEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
+import { backClosesDialog } from '../../dialogHistory'
 import { afterPaint } from '../../afterPaint'
 import { afterInitialScreen, usableConnection } from '../../offline/background'
 import { setNativeAccount, setNativeHistoryBack, setNativeNavigation, setNativeScreenCover } from '../../nativeBridge'
@@ -151,12 +152,13 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
   const href = withoutRecoveryKeys(address)
   const active = tabLocation(href)?.section
   const index = router.history.location.state.__TSR_index
-  const staysInTab = Boolean(navigation.back) && historyBackStaysInTab(index, state)
+  const staysInTab = backClosesDialog(state) || (Boolean(navigation.back) && historyBackStaysInTab(index, state))
   const notFound = useRouterState({ select: ({ matches }) => matches.some((match) => match.status === 'notFound' || match._notFound) })
   const moreActive = path === '/more' || !PRIMARY_TABS.some(({ section }) => section === active)
   // The tab a press is opening, lit before its screen renders: a screen takes a phone a few hundred milliseconds to
   // draw, and until the tab lights the press seems not to have landed.
   const [opening, setOpening] = useState<NativeSection | 'more' | null>(null)
+  const underDialog = useRef(false)
   const switching = useRef<{ destination: string; at: number } | null>(null)
   const lit = opening ?? (moreActive ? 'more' : active)
 
@@ -190,7 +192,10 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
     const memory = active ? recallTab(active) : null
     const followsHash = href.includes('#') && memory?.href !== href
     rememberTab(href, { state })
-    if (followsHash) return
+    // A dialog's own history entry shows the page where it already is.
+    const wasUnderDialog = underDialog.current
+    underDialog.current = backClosesDialog(state)
+    if (followsHash || wasUnderDialog || underDialog.current) return
     if (!memory || memory.href !== href) return
     const cancel = restoreNativeTabScroll(memory.scrollY, memory.regions, SCROLL_REGIONS)
     // A pan begun on the frozen copy carries on from where the copy showed the screen, without retries pulling it back.

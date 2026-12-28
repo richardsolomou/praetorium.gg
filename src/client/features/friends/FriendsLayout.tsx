@@ -50,9 +50,14 @@ export function FriendsLayout() {
           <FriendRequests />
           <section data-onboarding="friend-list">
             {empty ? (
-              <p className="py-3 text-sm text-dim lg:px-4">
-                No friends yet. Find someone by name, or send an invite link to someone new to Praetorium.
-              </p>
+              <div className="flex items-start gap-1.5 py-3 lg:px-4">
+                <p className="min-w-0 flex-1 text-sm text-dim">
+                  No friends yet. Find someone by name, or send an invite link to someone new to Praetorium.
+                </p>
+                <span className="shrink-0 sm:hidden">
+                  <GuideHelp task="group">Group guide</GuideHelp>
+                </span>
+              </div>
             ) : (
               <PlayedWith current={opening && decodeURIComponent(opening)} />
             )}

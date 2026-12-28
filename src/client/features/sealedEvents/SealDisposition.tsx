@@ -9,7 +9,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
+} from '../../components/AlertDialog'
 import { dispositionsFor, dispositionTag } from '../../components/rosterSetup'
 import { factionQuery } from '../../queries'
 import { ChoiceMark } from '../rosters/ArmyChoiceFields'

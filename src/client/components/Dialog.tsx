@@ -1,7 +1,8 @@
 import { XIcon } from 'lucide-react'
-import type { ComponentProps, ReactNode } from 'react'
+import { createContext, useContext, type ComponentProps, type CSSProperties, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import {
+  Dialog as GeneratedDialog,
   DialogClose,
   DialogFooter as GeneratedDialogFooter,
   DialogContent as GeneratedDialogContent,
@@ -9,8 +10,35 @@ import {
   DialogTitle as GeneratedDialogTitle,
 } from '@/components/ui/dialog'
 import { cn } from '@/lib/utils'
+import { useBackCloses, type BackCloses } from '../dialogHistory'
+import { useMediaQuery } from '../useMediaQuery'
+import { Drawer, DrawerContent } from './Drawer'
 
-export { Dialog, DialogClose, DialogDescription, DialogTrigger } from '@/components/ui/dialog'
+export { DialogClose, DialogDescription, DialogTrigger } from '@/components/ui/dialog'
+
+const SheetContext = createContext(false)
+
+/**
+ * With `sheet`, a compact screen shows it as a sheet of one height, swiped down to close, so a choice that brings more
+ * fields neither resizes it nor moves what was being read.
+ */
+export function Dialog({ sheet = false, ...props }: ComponentProps<typeof PlainDialog> & { sheet?: boolean }) {
+  // The width below which `src/styles.css` fills the screen with a dialog.
+  const compact = useMediaQuery('(max-width: 859px)')
+  if (!sheet || !compact) return <PlainDialog {...props} />
+  const { open, onOpenChange, children, history, onBack } = props
+  return (
+    <SheetContext value>
+      <Drawer open={open} onOpenChange={onOpenChange} history={history} onBack={onBack} showSwipeHandle>
+        {children as ReactNode}
+      </Drawer>
+    </SheetContext>
+  )
+}
+
+function PlainDialog({ history, onBack, open, defaultOpen, onOpenChange, ...props }: ComponentProps<typeof GeneratedDialog> & BackCloses) {
+  return <GeneratedDialog {...props} {...useBackCloses({ history, onBack, open, defaultOpen, onOpenChange })} />
+}
 
 const SIZES = {
   sm: 'sm:max-w-lg',
@@ -40,6 +68,18 @@ export function DialogContent({
   fit?: boolean
   actions?: ReactNode
 }) {
+  if (useContext(SheetContext))
+    return (
+      <DrawerContent
+        aria-busy={props['aria-busy']}
+        className="border-edge bg-panel text-bone **:data-[slot=drawer-swipe-handle]:after:bg-faint"
+        style={{ '--drawer-content-height': '90dvh', '--drawer-content-max-height': 'none' } as CSSProperties}
+      >
+        <SheetContext value={false}>
+          <div className="flex min-h-0 flex-1 flex-col pb-[env(safe-area-inset-bottom)] [--dialog-actions:1rem]">{children}</div>
+        </SheetContext>
+      </DrawerContent>
+    )
   return (
     <GeneratedDialogContent
       {...props}
