@@ -110,7 +110,7 @@ function NewGame({
                 {
                   value: 'round-robin',
                   name: 'Round robin',
-                  detail: running ?? 'Everyone plays everyone once, over as many weeks as you like.',
+                  detail: running ?? 'Everyone plays everyone once, in any order.',
                   disabled: running !== null,
                 },
                 {
