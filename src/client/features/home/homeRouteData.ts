@@ -24,22 +24,14 @@ import type { QueryData } from '../../queries'
 
 type GroupRow = QueryData<typeof groupsQuery>[number]
 
-/** Most recently played first, a request still waiting last. */
+/** Most recently played first. */
 export function homeMemberships(groups: readonly GroupRow[]) {
-  return groups
-    .filter(({ ownMember }) => ownMember)
-    .toSorted(
-      (one, other) =>
-        Number(one.ownMember?.status === 'pending') - Number(other.ownMember?.status === 'pending') || byLatestGame(one, other),
-    )
+  return groups.filter(({ ownMember }) => ownMember?.status === 'accepted').toSorted(byLatestGame)
 }
 
 /** The loader and the page must name these alike to share the read. */
 export function summarisedGroups(memberships: readonly GroupRow[]) {
-  return memberships
-    .filter(({ ownMember }) => ownMember?.status === 'accepted')
-    .slice(0, HOME_GROUPS_SHOWN)
-    .map(({ token }) => token)
+  return memberships.slice(0, HOME_GROUPS_SHOWN).map(({ token }) => token)
 }
 
 /**

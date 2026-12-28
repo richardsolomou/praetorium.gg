@@ -62,12 +62,11 @@ export function Home() {
   const summarised = summarisedGroups(memberships)
   const { data: summaries } = useQuery({ ...homeGroupsQuery(summarised), enabled: summarised.length > 0 })
   const summaryOf = new Map(summaries?.map((summary) => [summary.token, summary]))
-  const groups = memberships.map(({ token, name, battleCount, lastBattleAt, ownMember }): HomeGroup => ({
+  const groups = memberships.map(({ token, name, battleCount, lastBattleAt }): HomeGroup => ({
     token,
     name,
     battles: battleCount ?? 0,
     lastBattleAt,
-    pending: ownMember?.status === 'pending',
     place: summaries ? (summaryOf.get(token)?.place ?? null) : undefined,
     // A summary an older version saved on this device names no members.
     people: summaryOf.get(token)?.members?.filter((member) => member.id !== me?.id),

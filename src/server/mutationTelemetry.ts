@@ -65,8 +65,8 @@ export async function inviteFriendToBattle(userId: string, token: string, friend
 }
 
 export async function seatGroupInBattle(userId: string, { token, groupToken, seats }: z.output<typeof seatGroupSchema>) {
-  const { battleId } = await app().service.seatGroup(token, userId, groupToken, seats)
-  captureMutation(userId, 'battle_group_seated', { battle_id: battleId, players: seats.length })
+  const { battleId, joined } = await app().service.seatGroup(token, userId, groupToken, seats)
+  if (joined) captureMutation(userId, 'battle_group_seated', { battle_id: battleId, players: joined })
   return null
 }
 

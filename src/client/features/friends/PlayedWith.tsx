@@ -39,8 +39,8 @@ export function usePlayedWith() {
   const { data: groups = [] } = useQuery({ ...groupsQuery(), enabled: signedIn })
   const { data: profile } = useQuery({ ...playerProfileQuery(me?.id ?? ''), enabled: signedIn })
   const feed = useInfiniteQuery({ ...battlesQuery(), enabled: signedIn })
-  const mine = groups.filter((group) => group.ownMember)
-  const accepted = mine.filter((group) => group.ownMember?.status === 'accepted').map((group) => group.token)
+  const mine = groups.filter((group) => group.ownMember?.status === 'accepted')
+  const accepted = mine.map((group) => group.token)
   const summaries = useQueries({
     queries: chunks(accepted, HOME_GROUPS_SHOWN).map((tokens) => ({ ...homeGroupsQuery(tokens), enabled: signedIn })),
   })
@@ -56,16 +56,13 @@ export function usePlayedWith() {
     const own = summary.get(group.token)
     const active = own?.active && underWay(own.active, since) ? own.active : null
     const waiting = Boolean(active || own?.fixture)
-    const line =
-      group.ownMember?.status === 'pending'
-        ? 'Open it to join'
-        : active
-          ? battleLine(active, me.id)
-          : own?.fixture
-            ? `Your next game: ${own.fixture.opponent}${own.fixture.deadline ? ` · due ${moment(own.fixture.deadline)}` : ''}`
-            : own?.latest
-              ? battleLine(own.latest, me.id)
-              : 'No battles yet'
+    const line = active
+      ? battleLine(active, me.id)
+      : own?.fixture
+        ? `Your next game: ${own.fixture.opponent}${own.fixture.deadline ? ` · due ${moment(own.fixture.deadline)}` : ''}`
+        : own?.latest
+          ? battleLine(own.latest, me.id)
+          : 'No battles yet'
     return {
       key: `group-${group.token}`,
       people: own?.members?.filter((member) => member.id !== me.id) ?? [{ id: group.token, name: group.name }],

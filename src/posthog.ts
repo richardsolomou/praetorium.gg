@@ -148,10 +148,10 @@ const PRIVATE_URL_PARAMS = [
 ]
 
 /**
- * Address paths whose next segment is an invite; the old `/clubs` and `/leagues` addresses lead to groups and
- * tournaments.
+ * Address paths whose next segment is an invite, or for `friends` a friend's account; the old `/clubs` and `/leagues` addresses
+ * lead to groups and tournaments.
  */
-const PRIVATE_URL_PATHS = ['invite', 'battles/join', 'groups', 'clubs', 'leagues', 'tournaments']
+const PRIVATE_URL_PATHS = ['invite', 'battles/join', 'friends', 'groups', 'clubs', 'leagues', 'tournaments']
 
 /**
  * A delimiter as it reads in an address encoded up to `depth` times inside another, such as the sign-in page's `next`,

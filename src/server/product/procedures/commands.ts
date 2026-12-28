@@ -1388,6 +1388,9 @@ const ENTRANT_OPERATIONS = new Set([
   'pick-squad',
 ])
 
+/** Where a tournament's organizer decides who plays and on which side; everyone in a group organizes its games, so each decides for themselves. */
+const ENTRANT_CHOICE_OPERATIONS = new Set(['admit', 'add', 'moderate', 'assign-limit', 'assign-team'])
+
 const PAST_GAME_OPERATIONS = new Set(['delete', 'share-roster', 'dismiss-roster-sharing'])
 
 export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
@@ -1407,6 +1410,7 @@ export async function sealedEventCommandIn(tx: Context, args: unknown[]) {
   if ((await pastHiddenListGame(tx, host)) && !PAST_GAME_OPERATIONS.has(operation)) return 'past'
   const leagueId = host.kind === 'group' ? host.game.leagueId : undefined
   if (leagueId !== undefined && !LEAGUE_GAME_OPERATIONS.has(operation)) return 'forbidden'
+  if (host.kind === 'group' && ENTRANT_CHOICE_OPERATIONS.has(operation)) return 'forbidden'
   if (!Object.hasOwn(SEALED_EVENT_OPERATIONS, operation)) throw new SenderError('Unknown sealed event command')
   return SEALED_EVENT_OPERATIONS[operation]!({ tx, value, host, event: host.event, ownerId, organizer, leagueId })
 }

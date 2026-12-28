@@ -27,11 +27,10 @@ describe.skipIf(!process.env.DATABASE_URL)('a group member refereeing a game', (
     const { token } = await groups.createGroup(ids.Olivia, {
       name: 'Tuesday games',
       description: '',
-      visibility: 'public',
-      admission: 'approval',
+      visibility: 'private',
+      admission: 'automatic',
     })
-    for (const id of [ids.Rita, ids.Alice, ids.Bob, ids.Carol, ids.Pat]) await groups.joinGroup(token, id)
-    for (const id of [ids.Rita, ids.Alice, ids.Bob, ids.Carol]) await groups.moderateGroupMember(token, ids.Olivia, id, true)
+    for (const id of [ids.Rita, ids.Alice, ids.Bob, ids.Carol]) await groups.joinGroup(token, id)
     notices.length = 0
     const groupBattles = async () =>
       (await service.groupResultsService.groupBattles(token, ids.Olivia, {})).battles.map((battle) => battle.token)

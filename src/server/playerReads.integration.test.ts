@@ -8,6 +8,7 @@ import {
   battleUsers,
   eventBattles,
   groupBattles,
+  groupMembers,
   groups,
   hiddenListGames,
   notices,
@@ -52,10 +53,14 @@ it.skipIf(!process.env.DATABASE_URL)('counts each of a group’s battles once, t
   try {
     const { database } = local
     const at = BigInt(NOW)
-    for (const id of ['busy', 'quiet'])
+    for (const id of ['busy', 'quiet']) {
       await database
         .insert(groups)
-        .values({ id, token: id, ownerId: ALICE, name: id, description: '', visibility: 'public', admission: 'automatic', createdAt: at })
+        .values({ id, token: id, ownerId: ALICE, name: id, description: '', visibility: 'private', admission: 'automatic', createdAt: at })
+      await database
+        .insert(groupMembers)
+        .values({ key: JSON.stringify([id, ALICE]), groupId: id, userId: ALICE, status: 'accepted', role: 'member', joinedAt: at })
+    }
     await database.insert(hiddenListGames).values({ eventId: 'game', groupId: 'busy', creatorId: ALICE, createdAt: at })
     await database
       .insert(battles)
@@ -63,7 +68,7 @@ it.skipIf(!process.env.DATABASE_URL)('counts each of a group’s battles once, t
     await database.insert(groupBattles).values(['tagged', 'both'].map((battleId) => ({ battleId, groupId: 'busy' })))
     await database.insert(eventBattles).values(['started', 'both'].map((battleId) => ({ battleId, eventId: 'game' })))
 
-    const listed = await new ProductOperator(database).groupsVisibleTo(null, 100)
+    const listed = await new ProductOperator(database).groupsVisibleTo(ALICE, 100)
     expect(Object.fromEntries(listed.map((row) => [row.group.id, [row.battleCount, row.lastBattleAt]]))).toEqual({
       busy: [3, NOW + 2],
       quiet: [0, null],

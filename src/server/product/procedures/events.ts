@@ -100,7 +100,6 @@ import {
   touchEvent,
   touchGroup,
   touchProduct,
-  touchPublic,
   tournamentAdminIds,
   unfinishedPlayers,
   validId,
@@ -356,7 +355,7 @@ export const sealedEventAddress = readProcedure({ token: t.string(), eventToken:
   if (named) return address(await hostOfEvent(tx, named))
   const tournament = await tx.db.tournaments.token.find(token)
   if (tournament) return { kind: 'tournament', token }
-  const group = await tx.db.groups.token.find(token)
+  const group = await groupAt(tx, token)
   if (group) return { kind: 'group', groupToken: group.token }
   const event = await tx.db.sealedEvents.token.find(token)
   return event ? address(await hostOfEvent(tx, event)) : null
@@ -1134,7 +1133,7 @@ const groupCommandInput = z.discriminatedUnion('op', [
     userIds: z.array(idInput).min(1).max(GROUP_ADDED_AT_ONCE),
     now: sealedEventTimeInput,
   }),
-  groupDetailsInput.extend({ op: z.literal('update'), token: idInput, actorId: idInput }),
+  groupDetailsInput.pick({ name: true, description: true }).extend({ op: z.literal('update'), token: idInput, actorId: idInput }),
   z.object({ op: z.literal('delete'), token: idInput, actorId: idInput }),
   z.object({ op: z.literal('join'), token: idInput, userId: idInput, now: sealedEventTimeInput }),
   z.object({ op: z.literal('leave'), token: idInput, userId: idInput }),
@@ -1225,7 +1224,6 @@ async function addFriends(tx: Context, groupId: string, adderId: string, userIds
 }
 
 type GroupInput<Op> = Extract<z.infer<typeof groupCommandInput>, { op: Op }>
-type GroupMembers = Awaited<ReturnType<typeof groupMemberRows>>
 
 /** A private group's games are listed to its members alone, which the group's own signal does not refresh. */
 const touchMembership = (ctx: Context, userId: string) => touchProduct(ctx, userId, 'groups', 'sealed-events')
@@ -1317,7 +1315,11 @@ export const groupCommand = procedure({ payload: t.string() }, async (tx, { payl
   const owner = input.actorId === group.ownerId
   if (!(input.op === 'delete' || input.op === 'remove' ? owner : isGroupOrganizer(group, members, input.actorId))) return 'forbidden'
 
-  if (input.op === 'update') return updateGroup(tx, group, members, input)
+  if (input.op === 'update') {
+    await tx.db.groups.id.update({ ...group, name: input.name, description: input.description })
+    await touchGroup(tx, group.id)
+    return 'updated'
+  }
   if (input.op === 'delete') {
     await deleteGroup(tx, group)
     return 'deleted'
@@ -1385,29 +1387,6 @@ export const groupCommand = procedure({ payload: t.string() }, async (tx, { payl
   }
   return startNextLeague(tx, group, league, input)
 })
-
-async function updateGroup(tx: Context, group: GroupRow, members: GroupMembers, input: GroupInput<'update'>) {
-  await tx.db.groups.id.update({
-    ...group,
-    name: input.name,
-    description: input.description,
-    visibility: input.visibility,
-    admission: input.admission,
-  })
-  // Opening the door lets in everyone already waiting at it.
-  const admitted = input.admission === 'automatic' ? members.filter((member) => member.status === 'pending') : []
-  for (const member of admitted) {
-    const row = await tx.db.groupMembers.key.find(groupMemberKey(group.id, member.userId))
-    if (row) await tx.db.groupMembers.key.update({ ...row, status: 'accepted' })
-  }
-  await touchGroup(tx, group.id)
-  const admittedIds = admitted.map((member) => member.userId)
-  for (const userId of admittedIds) await touchMembership(tx, userId)
-  // Who may find the group's games changed for everybody, not only for its members.
-  if (input.visibility !== group.visibility) await touchPublic(tx, 'sealed-events')
-  await resolveGroupRequests(tx, group, admittedIds)
-  return { admitted: admittedIds }
-}
 
 async function publishLeague(tx: Context, group: GroupRow, league: LeagueRow | null, input: GroupInput<'league-publish'>) {
   if (!league) return 'missing'
@@ -1572,9 +1551,12 @@ export const claimCompleteLeagues = procedure({}, async (tx, _input) => {
   return announcements
 })
 
+/** Also by the token it had before its link was replaced, so the reader must check who may learn the new one from that. */
+const groupAt = async (tx: Context, token: string) => (await tx.db.groups.token.find(token)) ?? (await tx.db.groups.formerToken.find(token))
+
 export const groupByToken = readProcedure({ token: t.string() }, async (tx, { token }) => {
   if (token.length > MAX_ID_LENGTH) throw new SenderError('Invalid group token')
-  const group = await tx.db.groups.token.find(token)
+  const group = await groupAt(tx, token)
   if (!group) return null
   // Independent reads go out together, so the transaction's connection pipelines them instead of waiting on each.
   const [games, members, league, battlesRevision, pastLeagues] = await Promise.all([

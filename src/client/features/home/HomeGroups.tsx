@@ -12,7 +12,6 @@ export type HomeGroup = {
   name: string
   battles: number
   lastBattleAt: number | null
-  pending: boolean
   /** Everyone else in it; absent while it loads. */
   people?: readonly { id: string; name: string; image?: string | null }[]
   /** The player's place on the group's table once they have played enough to be placed; absent while it loads. */
@@ -37,19 +36,13 @@ export function HomeGroups({ groups, tournaments }: { groups: readonly HomeGroup
               <li key={group.token}>
                 <Link to="/groups/$token" params={{ token: group.token }} className={ROW}>
                   <Row icon={<AvatarStack people={group.people ?? [{ id: group.token, name: group.name }]} />} name={group.name}>
-                    {group.pending ? (
-                      <span className="font-semibold text-discarded">Open it to join</span>
-                    ) : (
-                      <>
-                        {group.place ? (
-                          <span className="font-semibold text-bone">
-                            #{group.place.place} of {group.place.of} ·{' '}
-                          </span>
-                        ) : null}
-                        {countLabel(group.battles, 'battle')}
-                        {group.lastBattleAt ? ` · last ${date(group.lastBattleAt)}` : ''}
-                      </>
-                    )}
+                    {group.place ? (
+                      <span className="font-semibold text-bone">
+                        #{group.place.place} of {group.place.of} ·{' '}
+                      </span>
+                    ) : null}
+                    {countLabel(group.battles, 'battle')}
+                    {group.lastBattleAt ? ` · last ${date(group.lastBattleAt)}` : ''}
                   </Row>
                 </Link>
               </li>

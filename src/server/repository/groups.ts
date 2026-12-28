@@ -27,15 +27,8 @@ export function withGroups<B extends RepositoryBase>(Base: B) {
       )
     }
 
-    updateGroup(
-      token: string,
-      actorId: string,
-      input: { name: string; description: string; visibility: SealedEventVisibility; admission: SealedEventAdmission },
-    ) {
-      return this.product.groupCommand(
-        { op: 'update', token, actorId, ...input },
-        z.union([z.object({ admitted: z.array(z.string()) }), z.enum(['missing', 'forbidden'])]),
-      )
+    updateGroup(token: string, actorId: string, { name, description }: { name: string; description: string }) {
+      return this.product.groupCommand({ op: 'update', token, actorId, name, description }, z.enum(['updated', 'missing', 'forbidden']))
     }
 
     deleteGroup(token: string, actorId: string) {

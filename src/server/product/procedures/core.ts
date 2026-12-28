@@ -292,7 +292,10 @@ export async function namedHost(ctx: Context, token: string, eventToken: string)
   if (!eventToken) return eventHost(ctx, token)
   const event = await ctx.db.sealedEvents.token.find(eventToken)
   const host = event && (await hostOfEvent(ctx, event))
-  return host && [hostToken(host), host.event.token, host.kind === 'group' ? host.group.token : null].includes(token) ? host : undefined
+  return host &&
+    [hostToken(host), host.event.token, ...(host.kind === 'group' ? [host.group.token, host.group.formerToken] : [])].includes(token)
+    ? host
+    : undefined
 }
 
 /** The address an event's page and its battles' logs name it by. */

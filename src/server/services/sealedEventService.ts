@@ -179,8 +179,8 @@ export class SealedEventService {
   }
 
   /**
-   * A private group's token is its invite link and a public battle names its game, so a reader who names only the game learns the
-   * group's address only as an accepted member.
+   * A private group's token is its invite link and a public battle names its game, so a reader who names only the game, or the
+   * group by a former token, learns its address only as an accepted member.
    */
   private async keepsGroupLink(groupToken: string, named: string, viewerId: string | null) {
     if (named === groupToken) return false

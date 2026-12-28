@@ -10,7 +10,7 @@ import { historyBackStaysInTab, openedByTab, recordHistoryEntry, stepsBackToTab,
 import { nativeNavigation, type NativeSection } from './nativeNavigation'
 import { meQuery } from '../../queries'
 import { restoreNativeTabScroll } from './nativeTabScroll'
-import { forgetTab, recallMoreTab, recallTab, rememberMoreTab, rememberTab, tabLocation } from './nativeTabs'
+import { claimTabs, forgetTab, recallMoreTab, recallTab, rememberMoreTab, rememberTab, tabLocation } from './nativeTabs'
 import { compactChrome } from './useCompactChrome'
 import { tickForPress } from './PressHaptics'
 import {
@@ -200,6 +200,9 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
 
   // Another account sees other screens.
   useEffect(forgetAllFrozenScreens, [me?.id])
+  useEffect(() => {
+    if (me !== undefined) claimTabs(me?.id ?? null)
+  }, [me])
 
   const rememberCurrentTab = () => {
     if (notFound) return

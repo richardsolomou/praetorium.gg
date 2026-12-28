@@ -1,4 +1,4 @@
-import { createFileRoute, notFound } from '@tanstack/react-router'
+import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
 import { GroupPage } from '../client/features/groups/GroupPage'
 import { loadPlayedWith } from '../client/features/friends/PlayedWith'
 import { groupPreview, pageHead, sharedPage } from '../client/linkPreview'
@@ -24,7 +24,7 @@ export const Route = createFileRoute('/groups/$token')({
     tab: GROUP_TABS.find((candidate) => candidate === search.tab),
   }),
   // Read with the group, so the page arrives whole rather than filling in and shifting.
-  loader: async ({ context, params }) => {
+  loader: async ({ context, params, location }) => {
     const [group] = await Promise.all([
       context.queryClient.query({ ...groupQuery(params.token), staleTime: 'static' }),
       context.queryClient.query({ ...groupStandingsQuery(params.token), staleTime: 'static' }).catch(() => null),
@@ -35,6 +35,9 @@ export const Route = createFileRoute('/groups/$token')({
       context.queryClient.query({ ...deploymentsQuery(), staleTime: 'static' }).catch(() => null),
     ])
     if (!group) throw notFound()
+    // The group's link was replaced, and its old address still leads its members here.
+    if (group.token !== params.token)
+      throw redirect({ to: '/groups/$token', params: { token: group.token }, search: location.search, hash: location.hash, replace: true })
     await Promise.all(
       group.games
         .slice(0, PRELOADED_GAMES)

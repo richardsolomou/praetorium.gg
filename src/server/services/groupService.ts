@@ -35,6 +35,7 @@ const invitationOf = ({
   admission,
   createdAt,
   members,
+  formerToken: null,
   games: [],
   pastLeagues: [],
 })
@@ -68,13 +69,9 @@ export class GroupService {
     if (recipientIds.length) this.notifier.notify([{ kind: 'group-member-accepted', actorId, recipientIds, groupToken: token }])
   }
 
-  async updateGroup(token: string, actorId: string, details: GroupDetails) {
+  async updateGroup(token: string, actorId: string, details: { name: string; description: string }) {
     const result = await this.repository.updateGroup(token, actorId, details)
-    if (typeof result === 'object') {
-      if (result.admitted.length)
-        this.notifier.notify([{ kind: 'group-member-accepted', actorId, recipientIds: result.admitted, groupToken: token }])
-      return
-    }
+    if (result === 'updated') return
     if (result === 'missing') throw new Response('no such group', { status: 404 })
     throw new Response('only people in the group can edit it', { status: 403 })
   }
@@ -240,6 +237,8 @@ export class GroupService {
     const { id, league, battlesRevision, ...group } = record
     const organizer = isGroupOrganizer(group, group.members, viewerId)
     const hidden = hiddenFromViewer(group, viewerId)
+    // Strangers may hold a group's former token, which is why its link was replaced.
+    if (hidden && token !== group.token) return null
     const members = visibleGroupMembers(group.members, organizer, viewerId)
     return {
       id,

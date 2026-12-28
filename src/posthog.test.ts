@@ -308,6 +308,7 @@ it('masks a whole parameter whose value holds an escaped delimiter, and keeps th
 it.each([
   ['https://praetorium.gg/battles/join/synthetic-invite?side=1', 'https://praetorium.gg/battles/join/<MASKED>?side=1'],
   ['https://praetorium.gg/groups/synthetic-group/games/synthetic-game', 'https://praetorium.gg/groups/<MASKED>/games/synthetic-game'],
+  ['https://praetorium.gg/friends/synthetic-account', 'https://praetorium.gg/friends/<MASKED>'],
   ['https://praetorium.gg/leagues/synthetic-group', 'https://praetorium.gg/leagues/<MASKED>'],
   ['https://praetorium.gg/clubs/synthetic-group', 'https://praetorium.gg/clubs/<MASKED>'],
   ['https://praetorium.gg/tournaments/synthetic-event?view=list', 'https://praetorium.gg/tournaments/<MASKED>?view=list'],

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Command } from '../core/battle'
-import { builtRoster } from '../core/battle.fixtures'
+import { builtRoster, configureBattle } from '../core/battle.fixtures'
 import { freshDatabase } from '../db/testDatabase'
 import { refusal, seedAccounts, serviceOn } from './service.fixtures'
 
@@ -14,11 +14,11 @@ describe.skipIf(!process.env.DATABASE_URL)('league scores, accounts and practice
 
   /** Olivia, Alice, Bob, Carol, Mallory and Practice hold accounts. */
   async function accounts() {
-    const { operator, service } = serviceOn(fresh.database)
+    const { operator, service, notices } = serviceOn(fresh.database)
     const names = ['Olivia', 'Alice', 'Bob', 'Carol', 'Mallory', 'Practice'] as const
     const ids = Object.fromEntries(names.map((name) => [name, randomUUID()])) as Record<(typeof names)[number], string>
     await seedAccounts(fresh.database, ids)
-    return { service, operator, ids }
+    return { service, operator, notices, ids }
   }
 
   /**
@@ -31,7 +31,7 @@ describe.skipIf(!process.env.DATABASE_URL)('league scores, accounts and practice
     const { token } = await groups.createGroup(ids.Olivia, {
       name: 'Tuesday games',
       description: '',
-      visibility: 'public',
+      visibility: 'private',
       admission: 'automatic',
     })
     await groups.drawLeague(token, ids.Olivia)
@@ -84,7 +84,7 @@ describe.skipIf(!process.env.DATABASE_URL)('league scores, accounts and practice
     const other = await service.groupService.createGroup(ids.Olivia, {
       name: 'Other games',
       description: '',
-      visibility: 'public',
+      visibility: 'private',
       admission: 'automatic',
     })
     for (const id of [played.aId, played.bId!]) await service.groupService.joinGroup(other.token, id)
@@ -180,50 +180,69 @@ describe.skipIf(!process.env.DATABASE_URL)('league scores, accounts and practice
     })
   })
 
-  it('seats a group’s members in a draft and counts it for the group, and refuses anyone from outside', async () => {
-    const { service, ids } = await accounts()
-    const { token: group } = await service.groupService.createGroup(ids.Olivia, {
-      name: 'Regulars',
-      description: '',
-      visibility: 'private',
-      admission: 'automatic',
-    })
-    for (const id of [ids.Alice, ids.Bob]) await service.groupService.joinGroup(group, id)
+  it('seats a group’s members in a draft and counts it for the group, or changes nothing', async () => {
+    const { service, notices, ids } = await accounts()
+    const group = async (name: string, memberIds: string[]) => {
+      const { token } = await service.groupService.createGroup(ids.Olivia, {
+        name,
+        description: '',
+        visibility: 'private',
+        admission: 'automatic',
+      })
+      for (const id of memberIds) await service.groupService.joinGroup(token, id)
+      return token
+    }
+    const [regulars, others] = [await group('Regulars', [ids.Alice, ids.Bob]), await group('Others', [ids.Bob, ids.Carol])]
     const { token } = await service.startDraft(ids.Olivia, null)
-    const seat = (by: string, userId: string) => service.seatGroup(token, by, group, [{ userId, side: 1 }])
+    const doubles = configureBattle({ limit: null, teamBattle: true, playerCount: 4, places: [2, 2] })
+    expect((await service.submit(token, ids.Olivia, 1, doubles)).result.outcome).toBe('appended')
+    notices.length = 0
+    const seat = (by: string, side: 0 | 1, userIds: string[], groupToken = regulars) =>
+      service.seatGroup(
+        token,
+        by,
+        groupToken,
+        userIds.map((userId) => ({ userId, side })),
+      )
+    const read = async (viewerId = ids.Olivia) => {
+      const { screen } = await service.seatedBattle(token, ids.Olivia)
+      const { current } = await service.groupResultsService.battleGroups(token, viewerId)
+      return { players: screen.view.players.map((player) => player.id), current: current?.name }
+    }
+    const before = { players: [ids.Olivia], current: undefined }
     const outside = { status: 403, text: 'a group game is played between its members' }
-    expect(await refusal(seat(ids.Olivia, ids.Mallory))).toEqual(outside)
-    expect(await refusal(seat(ids.Alice, ids.Alice))).toMatchObject({ status: 403 })
+    expect(await refusal(seat(ids.Olivia, 1, [ids.Alice, ids.Mallory]))).toEqual(outside)
+    expect(await refusal(seat(ids.Olivia, 0, [ids.Alice, ids.Bob]))).toMatchObject({ status: 409 })
+    expect([await read(), notices]).toEqual([before, []])
 
-    await seat(ids.Olivia, ids.Alice)
-
-    const { screen } = await service.seatedBattle(token, ids.Alice)
-    expect(screen.view.players.map((player) => [player.id, player.side])).toEqual([
-      [ids.Olivia, 0],
-      [ids.Alice, 1],
-    ])
-    // A draft stays off the group's own list until every army is in.
-    expect((await service.groupResultsService.battleGroups(token, ids.Olivia)).current).toEqual({ token: group, name: 'Regulars' })
-    expect(await refusal(seat(ids.Olivia, ids.Bob))).toMatchObject({ status: 409 })
+    await seat(ids.Olivia, 1, [ids.Alice])
+    const seated = { players: [ids.Olivia, ids.Alice], current: 'Regulars' }
+    expect(await read()).toEqual(seated)
+    // Somebody already seated is a member, but only whoever opened the battle seats others.
+    expect(await refusal(seat(ids.Alice, 1, [ids.Bob]))).toMatchObject({ status: 409 })
+    // Carol shares only the other group, which Alice is not in, so neither may see the other’s link through this battle.
+    expect(await refusal(seat(ids.Olivia, 1, [ids.Carol], others))).toEqual(outside)
+    await seat(ids.Olivia, 1, [ids.Alice])
+    expect([await read(), notices.map((notice) => (notice as { recipientIds: string[] }).recipientIds)]).toEqual([seated, [[ids.Alice]]])
+    expect((await read(ids.Carol)).current).toBeUndefined()
   })
 
-  it('keeps who got in before a seat is refused, tells only them and still counts the battle for the group', async () => {
-    const { service, ids } = await accounts()
-    const { token: group } = await service.groupService.createGroup(ids.Olivia, {
-      name: 'Regulars',
-      description: '',
-      visibility: 'private',
-      admission: 'automatic',
-    })
-    for (const id of [ids.Alice, ids.Bob]) await service.groupService.joinGroup(group, id)
-    const { token } = await service.startDraft(ids.Olivia, null)
-
-    const seats = [ids.Alice, ids.Bob].map((userId) => ({ userId, side: 1 as const }))
-    expect(await refusal(service.seatGroup(token, ids.Olivia, group, seats))).toMatchObject({ status: 409 })
-
-    const { screen } = await service.seatedBattle(token, ids.Alice)
-    expect(screen.view.players.map((player) => player.id)).toEqual([ids.Olivia, ids.Alice])
-    expect((await service.groupResultsService.battleGroups(token, ids.Olivia)).current).toEqual({ token: group, name: 'Regulars' })
+  it('lets only its maker remove somebody or delete a group, and only its members add to it', async () => {
+    const { service, operator, ids } = await accounts()
+    const { groupService } = service
+    const door = { description: '', visibility: 'private', admission: 'automatic' } as const
+    const { token } = await groupService.createGroup(ids.Olivia, { name: 'Regulars', ...door })
+    for (const id of [ids.Alice, ids.Bob]) await groupService.joinGroup(token, id)
+    await operator.requestFriend(ids.Mallory, ids.Carol, Date.now())
+    await operator.acceptFriend(ids.Mallory, ids.Carol, Date.now())
+    for (const refused of [
+      () => groupService.removeGroupMember(token, ids.Alice, ids.Bob),
+      () => groupService.deleteGroup(token, ids.Alice),
+      () => groupService.addGroupMembers(token, ids.Mallory, [ids.Carol]),
+    ])
+      expect(await refusal(refused())).toMatchObject({ status: 403 })
+    const members = (await groupService.group(token, ids.Olivia))!.members.map((member) => member.userId)
+    expect(members.toSorted()).toEqual([ids.Olivia, ids.Alice, ids.Bob].toSorted())
   })
 
   it('puts only the adder’s own friends in a group', async () => {

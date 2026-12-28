@@ -277,7 +277,7 @@ describe('battle rows', () => {
 })
 
 describe('groups and tournaments', () => {
-  const group = (name: string): HomeGroup => ({ token: name, name, battles: 3, lastBattleAt: null, pending: false })
+  const group = (name: string): HomeGroup => ({ token: name, name, battles: 3, lastBattleAt: null })
   const tournament = (name: string): HomeTournament => ({
     token: name,
     name,

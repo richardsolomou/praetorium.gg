@@ -2295,6 +2295,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "former_token": {
+          "name": "former_token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "owner_id": {
           "name": "owner_id",
           "type": "text",
@@ -2358,6 +2364,13 @@
             "token"
           ],
           "nullsNotDistinct": false
+        },
+        "groups_former_token_unique": {
+          "name": "groups_former_token_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "former_token"
+          ]
         }
       },
       "policies": {},

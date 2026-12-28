@@ -175,7 +175,7 @@ const groupMember = z.object({
   role: z.enum(GROUP_ROLES),
   joinedAt: z.number().int(),
 })
-const battleGroup = group.pick({ id: true, token: true, name: true, visibility: true })
+const battleGroup = group.pick({ id: true, token: true, name: true })
 const hiddenListGame = z.object({
   token: z.string(),
   createdAt: z.number().int(),
@@ -217,7 +217,7 @@ const groupLeague = z.object({
   fixtures: z.array(roundPairing),
 })
 const groupRecord = z.object({
-  group,
+  group: group.extend({ formerToken: orNull(z.string()) }),
   members: z.array(groupMember),
   games: z.array(hiddenListGame),
   league: groupLeague.nullable(),
@@ -285,10 +285,10 @@ export function withGroupsAndTournaments<B extends ProductBase>(Base: B) {
       return this.read('groups_visible_to', [userId ?? '', limit], z.array(visibleGroup))
     }
 
-    async battleGroups(battleId: string) {
+    async battleGroups(battleId: string, viewerId: string | null) {
       return this.read(
         'battle_groups',
-        [battleId],
+        [battleId, viewerId ?? ''],
         z.object({ current: battleGroup.nullable(), options: z.array(battleGroup), locked: z.boolean() }),
       )
     }

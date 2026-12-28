@@ -207,7 +207,7 @@ export const updateGroup = createServerFn({ method: 'POST' })
   .handler(({ data: { token, ...details } }) =>
     mutationRpc(async () => {
       const userId = await requireUserId()
-      await app().service.groupService.updateGroup(token, userId, { ...details, ...GROUP_DOOR })
+      await app().service.groupService.updateGroup(token, userId, details)
       captureMutation(userId, 'group_updated')
     }),
   )

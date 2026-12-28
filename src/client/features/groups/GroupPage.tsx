@@ -220,46 +220,52 @@ function GroupScreen({
       </PageHeader>
 
       <PlayedWithLayout current={group.token}>
-        {member ? null : <JoinGroup group={group} viewerId={viewerId} />}
-        {table ? <ScoreStrip table={table} viewerId={viewerId} onAll={() => show('leaderboard')} /> : null}
-        <BattleHistory
-          battles={battles}
-          notes={notes}
-          running={
-            running.length || league ? (
-              <>
-                {running.map((game) => (
-                  <RunningFold
-                    // A link can name a game after the page is up, such as the one just started, which then opens.
-                    key={`${game.token}-${game.token === highlight}`}
-                    openAtFirst={game.token === highlight}
-                    hash={`game-${game.token}`}
-                    title="Hidden lists"
-                    detail={gameProgress(game)}
-                    todo={member ? gameTodo(game, viewerId, now, nameOf) : null}
-                  >
-                    <GroupHiddenListGame group={group} game={game} viewerId={viewerId} embedded={!current.includes(game)} />
-                  </RunningFold>
-                ))}
-                {league ? (
-                  <RunningFold
-                    hash={FIXTURES_HASH}
-                    title="Fixtures"
-                    detail={leagueProgress(league)}
-                    todo={member ? leagueTodo(league, viewerId, now, nameOf) : null}
-                    openAtFirst={!league.published || league.complete}
-                  >
-                    <GroupLeague group={group} viewerId={viewerId} member={member} />
-                  </RunningFold>
-                ) : null}
-              </>
-            ) : null
-          }
-          viewerId={viewerId ?? undefined}
-          label={gameLabel}
-          empty={member ? 'No battles yet. Start the first with New battle.' : 'No battles yet.'}
-          more={feed}
-        />
+        {/* A read from before they were removed may still hold the group's score and battles. */}
+        {member ? (
+          <>
+            {table ? <ScoreStrip table={table} viewerId={viewerId} onAll={() => show('leaderboard')} /> : null}
+            <BattleHistory
+              battles={battles}
+              notes={notes}
+              running={
+                running.length || league ? (
+                  <>
+                    {running.map((game) => (
+                      <RunningFold
+                        // A link can name a game after the page is up, such as the one just started, which then opens.
+                        key={`${game.token}-${game.token === highlight}`}
+                        openAtFirst={game.token === highlight}
+                        hash={`game-${game.token}`}
+                        title="Hidden lists"
+                        detail={gameProgress(game)}
+                        todo={gameTodo(game, viewerId, now, nameOf)}
+                      >
+                        <GroupHiddenListGame group={group} game={game} viewerId={viewerId} embedded={!current.includes(game)} />
+                      </RunningFold>
+                    ))}
+                    {league ? (
+                      <RunningFold
+                        hash={FIXTURES_HASH}
+                        title="Fixtures"
+                        detail={leagueProgress(league)}
+                        todo={leagueTodo(league, viewerId, now, nameOf)}
+                        openAtFirst={!league.published || league.complete}
+                      >
+                        <GroupLeague group={group} viewerId={viewerId} member />
+                      </RunningFold>
+                    ) : null}
+                  </>
+                ) : null
+              }
+              viewerId={viewerId ?? undefined}
+              label={gameLabel}
+              empty="No battles yet. Start the first with New battle."
+              more={feed}
+            />
+          </>
+        ) : (
+          <JoinGroup group={group} viewerId={viewerId} />
+        )}
       </PlayedWithLayout>
 
       {member && viewerId ? (
@@ -301,7 +307,7 @@ function GroupScreen({
           ) : null}
         </DialogContent>
       </Dialog>
-      <Dialog open={tab === 'leaderboard'} onOpenChange={(next) => show(next ? 'leaderboard' : undefined)}>
+      <Dialog open={member && tab === 'leaderboard'} onOpenChange={(next) => show(next ? 'leaderboard' : undefined)}>
         <DialogContent size="lg">
           <DialogHeader>
             <DialogTitle className="text-2xl">{group.name}</DialogTitle>

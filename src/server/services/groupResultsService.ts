@@ -48,7 +48,7 @@ export class GroupResultsService {
    */
   async groupStandings(token: string, viewerId: string | null, factions: readonly BattleFaction[] = []) {
     const found = await this.visibleGroup(token, viewerId)
-    return found && this.standingsOf(token, found, viewerId, factions)
+    return found && this.standingsOf(found, viewerId, factions)
   }
 
   /** A league game already started is on the reader's battle list, so only their next unstarted one is given. */
@@ -58,7 +58,7 @@ export class GroupResultsService {
       const found = await this.visibleGroup(token, viewerId)
       if (!found) return null
       const { group, league } = found
-      const { table, recent, active } = await this.standingsOf(token, found, viewerId, factions)
+      const { table, recent, active } = await this.standingsOf(found, viewerId, factions)
       const place = table.rows.findIndex((row) => row.id === viewerId)
       const playing = league ? activePlayerIds(league) : new Set<string>()
       const next = league?.publishedAt
@@ -95,15 +95,10 @@ export class GroupResultsService {
     return found && !hiddenFromViewer(found.group, viewerId) ? found : null
   }
 
-  private async standingsOf(
-    token: string,
-    { id, group, battlesRevision }: VisibleGroup,
-    viewerId: string | null,
-    factions: readonly BattleFaction[],
-  ) {
+  private async standingsOf({ id, group, battlesRevision }: VisibleGroup, viewerId: string | null, factions: readonly BattleFaction[]) {
     const memberIds = new Set(group.members.filter((member) => member.status === 'accepted').map((member) => member.userId))
     const [{ battles: histories, partial }, practice, exclusions] = await Promise.all([
-      this.heldGroupBattles(token, battlesRevision),
+      this.heldGroupBattles(group.token, battlesRevision),
       this.repository.practiceOpponents(),
       this.repository.leaderboardExclusions(),
     ])
@@ -228,7 +223,7 @@ export class GroupResultsService {
     const { group, league } = (await this.visibleGroup(token, viewerId)) ?? {}
     if (!group || !league) return null
     const published = league.publishedAt !== null
-    const histories = published ? await this.repository.battlesByLeague(token) : []
+    const histories = published ? await this.repository.battlesByLeague(group.token) : []
     const battles = this.battleFeedService.battleSummaries(histories, viewerId, null, factions)
     const byToken = new Map(battles.map((battle) => [battle.token, battle]))
     const playing = activePlayerIds(league)
@@ -281,7 +276,7 @@ export class GroupResultsService {
     const found = await this.visibleGroup(token, viewerId)
     if (!found) return null
     const { pastLeagues } = found.group
-    const held = pastLeagues.length ? (await this.heldGroupBattles(token, found.battlesRevision)).battles : []
+    const held = pastLeagues.length ? (await this.heldGroupBattles(found.group.token, found.battlesRevision)).battles : []
     return pastLeagues.map((league) => {
       const tokens = new Set(league.fixtures.map((fixture) => fixture.battleToken))
       const battles = held.filter((card) => tokens.has(card.battle.token))
@@ -300,9 +295,10 @@ export class GroupResultsService {
   }
 
   async groupPastLeague(token: string, leagueId: string, viewerId: string | null, factions: readonly BattleFaction[] = []) {
-    const league = (await this.visibleGroup(token, viewerId))?.group.pastLeagues.find((candidate) => candidate.id === leagueId)
+    const { group } = (await this.visibleGroup(token, viewerId)) ?? {}
+    const league = group?.pastLeagues.find((candidate) => candidate.id === leagueId)
     if (!league) return null
-    const battles = await this.repository.battlesByLeague(token, leagueId)
+    const battles = await this.repository.battlesByLeague(group.token, leagueId)
     return { players: league.players, game: league.game, table: this.pastLeagueTable(league, battles, viewerId, factions) }
   }
 
@@ -325,15 +321,15 @@ export class GroupResultsService {
     )
   }
 
-  /** A seated player also gets the groups the battle could count for; a private group's name stays with its players. */
+  /** A seated player also gets the groups the battle could count for; the group it counts for is named only to its members. */
   async battleGroups(token: string, viewerId: string | null) {
     const seats = await this.repository.battleByToken(token)
     if (!seats) throw new Response('no such battle', { status: 404 })
     const seated = viewerId !== null && isSeated(seats, viewerId)
-    const { current, options, locked } = await this.repository.battleGroups(seats.battle.id)
+    const { current, options, locked } = await this.repository.battleGroups(seats.battle.id, viewerId)
     const summary = (group: { token: string; name: string }) => ({ token: group.token, name: group.name })
     return {
-      current: current && (seated || current.visibility === 'public') ? summary(current) : null,
+      current: current && summary(current),
       options: seated ? options.map((group) => ({ id: group.id, ...summary(group) })) : [],
       /** A league's fixture counts for the league's group for good. */
       locked,
@@ -343,7 +339,7 @@ export class GroupResultsService {
 
 /** A game's battles name its event; one from before battles recorded events names only its sealed event, now this group. */
 function groupBattlesOf<History extends BattleCard>(
-  group: { id: string; token: string; games: readonly { token: string }[] },
+  group: { id: string; token: string; formerToken: string | null; games: readonly { token: string }[] },
   histories: readonly History[],
   gameOf: Map<string, string>,
 ) {
@@ -352,6 +348,8 @@ function groupBattlesOf<History extends BattleCard>(
     const state = history.digest
     const fromGame = state.eventToken !== null && gameEvents.has(state.eventToken)
     if (fromGame) gameOf.set(history.battle.token, state.eventToken!)
-    return state.groupId === group.id || fromGame || (state.eventToken === null && state.sealedEventToken === group.token)
+    const fromLeague =
+      state.eventToken === null && state.sealedEventToken !== null && [group.token, group.formerToken].includes(state.sealedEventToken)
+    return state.groupId === group.id || fromGame || fromLeague
   })
 }

@@ -95,3 +95,20 @@ export function rememberMoreTab(href: string | null) {
 export function recallMoreTab() {
   return readSessionValue(MORE_TAB)
 }
+
+const TAB_OWNER = 'praetorium.native-tabs-owner'
+
+/** Forgets where another account left the tabs, since a group's address is its invite. Null is a signed-out reader. */
+export function claimTabs(accountId: string | null) {
+  const owner = readSessionValue(TAB_OWNER)
+  if (owner === accountId) return
+  if (owner) {
+    try {
+      for (let index = sessionStorage.length - 1; index >= 0; index -= 1) {
+        const key = sessionStorage.key(index)
+        if (key?.startsWith(TAB_PREFIX)) sessionStorage.removeItem(key)
+      }
+    } catch {}
+  }
+  writeSessionValue(TAB_OWNER, accountId)
+}

@@ -124,9 +124,7 @@ export function HomeView({
                       friendRequests={friendRequests}
                     />
                   ) : null}
-                  {battled ? null : (
-                    <HomeGetStarted hasRoster={rosterCount > 0} inGroup={groups.some((group) => !group.pending)} newBattle={firstGame} />
-                  )}
+                  {battled ? null : <HomeGetStarted hasRoster={rosterCount > 0} inGroup={groups.length > 0} newBattle={firstGame} />}
                 </>
               ) : null
             }

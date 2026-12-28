@@ -564,47 +564,17 @@ export class PraetoriumService {
    * members, so nobody has to accept.
    */
   async seatGroup(token: string, userId: string, groupToken: string, seats: readonly { userId: string; side: 0 | 1 }[]) {
-    const [history, found] = await Promise.all([this.mustSeatHistory(token, userId), this.groupService.groupWithLeague(groupToken, userId)])
-    const { id: groupId = null, group = null } = found ?? {}
-    const members = new Set(group?.members.filter((member) => member.status === 'accepted').map((member) => member.userId))
-    if (!groupId || [...history.players.map((player) => player.id), ...seats.map((seat) => seat.userId)].some((id) => !members.has(id)))
-      throw new Response('a group game is played between its members', { status: 403 })
-    // Told before anyone is seated, as the group is only set once they all are.
-    if (foldHistory(history).settings.manual) throw new Response('a manually tracked battle cannot count for a group', { status: 409 })
-    const joined: string[] = []
-    let refusal: string | null = null
-    for (const seat of seats) {
-      const outcome = await this.repository.seatBattlePlayer({
-        battleId: history.battle.id,
-        ...seat,
-        by: userId,
-        groupId,
-        now: this.clock(),
-      })
-      if (outcome === 'joined') joined.push(seat.userId)
-      else if (outcome !== 'seated') {
-        refusal = JOIN_REFUSALS[outcome]
-        break
-      }
-    }
-    // Whoever got in before a refusal is playing, so they still hear of it and the battle still counts.
-    if (refusal && !joined.length) throw new Response(refusal, { status: 409 })
-    const setGroup = async () => {
-      const { log } = await this.mustSeatHistory(token, userId)
-      return (await this.append(token, userId, log.at(-1)?.seq ?? 0, { kind: 'set-battle-group', groupId })).result
-    }
-    // Whoever is already in may change the setup meanwhile, so the group goes on top of whatever they did.
-    let result = await setGroup()
-    for (let tries = 0; result.outcome === 'stale' && tries < LOST_RACE_RETRIES; tries += 1) result = await setGroup()
+    const [{ battle }, found] = await Promise.all([this.mustSeat(token, userId), this.groupService.groupWithLeague(groupToken, userId)])
+    const result = found
+      ? await this.repository.seatBattleGroup({ battleId: battle.id, by: userId, groupId: found.id, seats, now: this.clock() })
+      : { outcome: 'members-only' as const }
+    if (result.outcome === 'members-only') throw new Response('a group game is played between its members', { status: 403 })
+    if (result.outcome === 'refused') throw new Response(result.reason, { status: 409 })
+    if (result.outcome !== 'seated') throw new Response(JOIN_REFUSALS[result.outcome], { status: 409 })
+    const { joined } = result
     if (joined.length)
       this.notifier.notify([{ kind: 'battle-created', actorId: userId, recipientIds: joined, battleToken: token, sealedEvent: false }])
-    if (refusal) throw new Response(refusal, { status: 409 })
-    if (result.outcome === 'refused') throw new Response(result.reason, { status: 409 })
-    if (result.outcome === 'stale')
-      throw new Response('everyone is in, but the battle changed before its group was set; choose the group in its settings', {
-        status: 409,
-      })
-    return { battleId: history.battle.id }
+    return { battleId: battle.id, joined: joined.length }
   }
 
   async removeBattlePlayer(token: string, userId: string, playerId: string) {
