@@ -40,10 +40,11 @@ const PRIMARY_TABS: readonly Tab[] = [
 ]
 
 /**
- * Larger text stops growing where the longest label, Factions at 3.5 times its font size, would no longer fit its tab. A longer
- * label needs a smaller share.
+ * Labels and icons stop growing at a share of their tab, which keeps them apart on narrow phones and with larger text. The
+ * longest label, Factions at 3.5 times its font size, fills about three quarters of its tab; a longer one needs a smaller share.
  */
-const TAB_LABEL = 'max-w-full truncate text-[length:min(var(--text-2xs),27cqi)]'
+const TAB_LABEL = 'max-w-full truncate text-[length:min(var(--text-2xs),22cqi)]'
+const TAB_ICON = 'size-[min(--spacing(5),44cqi)]'
 
 /** How often a reopened tab checks whether a parent has drawn. */
 const PARENT_CHECK_MS = 40
@@ -467,7 +468,7 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
             className={`flex ${tabClass(lit === section)}`}
           >
             <span className="relative">
-              <Icon className="size-5" />
+              <Icon className={TAB_ICON} />
               {section === 'friends' && friendsUnread ? (
                 <span data-unread-friends aria-hidden className="absolute -top-0.5 -right-1 size-2 rounded-full bg-unread" />
               ) : null}
@@ -477,7 +478,7 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
           </Link>
         ))}
         <Link to="/more" className={`flex ${tabClass(lit === 'more')}`} aria-current={moreActive ? 'page' : undefined} onClick={openMore}>
-          <Ellipsis className="size-5" />
+          <Ellipsis className={TAB_ICON} />
           <span className={TAB_LABEL}>More</span>
         </Link>
       </nav>
