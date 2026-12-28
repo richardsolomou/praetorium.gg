@@ -223,6 +223,13 @@ it('answers a save whose roster reads back without one of three identical units 
   expect(response.result.content[0].text).toContain('holds 2 entries, not the 3 you sent, differing from entry 3')
 })
 
+// A save replaces the stored preparation, so one sent without it would erase the player's stratagems and secondaries.
+it.each([undefined, {}, { stratagems: [] }])('refuses a save with prep %o, naming prep', async (prep) => {
+  const { prep: _none, ...draft } = roster
+  const response = await call('player-1', 'save_roster', prep ? { ...draft, prep } : draft)
+  expect(response.result).toMatchObject({ isError: true, content: [{ text: expect.stringContaining('prep') }] })
+})
+
 it('answers a save whose roster no longer reads back as an error, never as saved', async () => {
   saveOwnedRoster.mockResolvedValueOnce({ id: 'roster-1', created: false, updatedAt: 1 })
   ownRoster.mockResolvedValueOnce(null)
