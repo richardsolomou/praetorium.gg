@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react'
 import type { PreviewFaction, PreviewScreen } from '../contracts/linkPreview'
-import { COLOR, FactionIcon, LOGO, clip, column, heading, row, visible } from './previewParts'
+import { COLOR, LOGO, RotatedFactionIcon, clip, column, heading, row, visible } from './previewParts'
 
 /**
  * Every name and number on the battle, list and datasheet screens is invented, and a faction's screen shows only that
@@ -304,7 +304,7 @@ function Faction({ name, mark }: { name: string; mark: PreviewFaction | null }) 
       <div style={{ ...column, padding: '20px 12px 16px', gap: 12, borderBottom: `2px solid ${accent}` }}>
         <span style={caption}>FACTION</span>
         <div style={{ ...row, gap: 14 }}>
-          <FactionIcon mark={mark} size={64} />
+          <RotatedFactionIcon mark={mark} size={64} />
           <span style={{ ...heading, display: 'block', lineClamp: 2, fontSize: 30, lineHeight: 1.05, maxWidth: SCREEN_WIDTH - 102 }}>
             {name}
           </span>

@@ -71,7 +71,7 @@ describe('preview images', () => {
       ],
     }
     // Once beside Ann's faction and once behind the side.
-    expect(iconImages(await previewSvg(doubles))).toHaveLength(2)
+    expect((await previewSvg(doubles)).split(icon)).toHaveLength(3)
   })
 
   it('tilt a faction icon with the phone it sits in, so none of it is cut off', async () => {
