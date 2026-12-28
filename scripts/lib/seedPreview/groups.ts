@@ -173,8 +173,7 @@ async function seedSmallGroups(seeder: PreviewSeeder) {
     await createGroup(starters, preview, {
       name: 'Wednesday Starters',
       description: 'Learn-to-play nights for new players. Bring a small army or borrow one of ours.',
-      visibility: 'private',
-      admission: 'automatic',
+      ...GROUP_DOOR,
     })
     await repository.joinGroup(starters, ally, now())
   }
@@ -183,8 +182,7 @@ async function seedSmallGroups(seeder: PreviewSeeder) {
     await createGroup(friday, ally, {
       name: 'Friday Night Fights',
       description: 'One sealed duel a week. Play whoever you like from the revealed lists.',
-      visibility: 'public',
-      admission: 'automatic',
+      ...GROUP_DOOR,
     })
     for (const userId of [preview, opponent, rival]) await repository.joinGroup(friday, userId, now())
   }
@@ -202,22 +200,21 @@ async function seedSmallGroups(seeder: PreviewSeeder) {
   })
 }
 
-/** Groups the login is not in: one it has asked to join, and one anyone can. */
+/** Groups other players made, one of which the login has joined. */
 async function seedOtherGroups({ repository, now, createGroup, users }: PreviewSeeder) {
   const { preview, stranger, wanderer } = users
   const garage = 'preview-group-garage'
   if (await repository.groupByToken(garage)) return
   await createGroup(garage, stranger, {
     name: 'Kieran’s Garage',
-    description: 'Invite-only Sunday games in Kieran’s garage. Ask to join and he’ll let you in.',
+    description: 'Sunday games in Kieran’s garage.',
     ...GROUP_DOOR,
   })
   await repository.joinGroup(garage, wanderer, now())
-  await repository.moderateGroupMember(garage, stranger, wanderer, true)
   await repository.joinGroup(garage, preview, now())
   await createGroup(OPEN_GROUP, wanderer, {
     name: 'Open Table Saturdays',
-    description: 'Drop-in games at the community hall. Anyone can join.',
+    description: 'Drop-in games at the community hall.',
     ...GROUP_DOOR,
   })
   await repository.joinGroup(OPEN_GROUP, stranger, now())
