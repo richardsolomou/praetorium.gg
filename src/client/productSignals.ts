@@ -13,6 +13,8 @@ const queryFamilies = {
     'home-rosters',
     'saved-roster-page',
     'roster-made-from-differences',
+    // Read once and kept, so the flatten's signal is what shows the notice to a player whose library is open while it runs.
+    'roster-variants-separated',
     // An open History pane reads its versions again with each save, sync or restore, from this device or another.
     'roster-history',
     'saved-roster-changed-ids',

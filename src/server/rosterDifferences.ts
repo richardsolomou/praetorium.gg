@@ -3,6 +3,8 @@ import { variantUnitName } from '../shared/variantNames'
 import { app } from './app'
 import { chunks } from '../core/collections'
 import { ROSTER_LIBRARY_BATCH_SIZE } from '../core/rosterLibrary'
+import { withHeldVs } from '../core/savedPicks'
+import { servedRoster } from './savedPicks'
 
 type Compared = Parameters<typeof rosterDifferences>[0] & { id: string; name: string }
 
@@ -54,16 +56,22 @@ export async function namedDifferences(before: Compared, after: Compared): Promi
 export async function madeFromDifferences(userId: string, ids: string[]) {
   const { rosterService } = app().service
   const lists = await rosterService.savedRostersByIds(userId, ids)
-  const found = new Map<string, Compared>(lists.map((list) => [list.id, list]))
+  // Each list as a copy of it would be saved: as its owner is served it, a translation it holds kept as the pick's own, so
+  // a copy of a list saved before a rules version reads unchanged.
+  const asCopied = (list: (typeof lists)[number]): Compared => {
+    const served = servedRoster(list)
+    return { ...served, picks: served.picks.map(withHeldVs) }
+  }
+  const found = new Map<string, Compared>(lists.map((list) => [list.id, asCopied(list)]))
   const sources = new Set(
     lists.flatMap((list) => (list.copiedFromRosterId && !found.has(list.copiedFromRosterId) ? [list.copiedFromRosterId] : [])),
   )
   for (const batch of chunks([...sources], ROSTER_LIBRARY_BATCH_SIZE))
-    for (const source of await rosterService.savedRostersByIds(userId, batch)) found.set(source.id, source)
+    for (const source of await rosterService.savedRostersByIds(userId, batch)) found.set(source.id, asCopied(source))
   return Promise.all(
     lists.map(async (list) => {
       const from = list.copiedFromRosterId && list.copiedFromRosterId !== list.id ? found.get(list.copiedFromRosterId) : undefined
-      return { id: list.id, differences: from ? await namedDifferences(from, list) : null }
+      return { id: list.id, differences: from ? await namedDifferences(from, found.get(list.id)!) : null }
     }),
   )
 }

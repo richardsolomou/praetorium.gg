@@ -1,11 +1,15 @@
 import { expect, it, vi } from 'vitest'
 import { RETIRED_DATASHEET_NAME } from '../shared/pricing'
 import { UNNAMED_UNIT } from '../shared/variantNames'
+import type { RosterPick, VsPick } from '../core/roster'
 import { app } from './app'
 import { madeFromDifferences, namedDifferences } from './rosterDifferences'
+import { servedRoster } from './savedPicks'
 import { gladiusList, intercessorSquad, spaceMarines, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
 
 vi.mock('./app', () => ({ app: vi.fn() }))
+// As stored, unless a test serves a translation.
+vi.mock('./savedPicks', () => ({ servedRoster: vi.fn(<T>(roster: T) => roster) }))
 
 // A unit no catalogue datasheet stands for, which a list holds by its `vs:` entry.
 const reivers = 'space-marines.fixture-reivers'
@@ -111,5 +115,37 @@ it('compares each list with the one it was made from when the player can read th
   expect(savedRostersByIds.mock.calls.map(([, ids]) => ids)).toEqual([
     ['base', 'copy', 'from-unlisted', 'from-theirs'],
     ['unlisted', 'theirs'],
+  ])
+})
+
+it('reads a copy and the list it was made from alike where one holds as its own the translation the other is served', async () => {
+  const translated: VsPick = { models: { 'squad.sergeant': 1, 'squad.trooper': 4 }, options: {} }
+  const resized: VsPick = { models: { 'squad.sergeant': 1, 'squad.trooper': 9 }, options: {} }
+  const unit = { entryId: intercessorSquad.entryId }
+  const held = [
+    // Saved before a rules version, so its owner is served the translation, which a copy keeps as its own.
+    { ...list, id: 'base', name: 'Base', updatedAt: 1, picks: [unit], copiedFromRosterId: null },
+    { ...list, id: 'copy', name: 'Copy', updatedAt: 2, picks: [{ ...unit, vs: translated }], copiedFromRosterId: 'base' },
+    { ...list, id: 'resized', name: 'Resized', updatedAt: 2, picks: [{ ...unit, vs: resized }], copiedFromRosterId: 'base' },
+    // Saved since, so it holds the translation, while a copy made before it was saved is still served it.
+    { ...list, id: 'edited', name: 'Edited', updatedAt: 3, picks: [{ ...unit, vs: translated }], copiedFromRosterId: null },
+    { ...list, id: 'old-copy', name: 'Old copy', updatedAt: 1, picks: [unit], copiedFromRosterId: 'edited' },
+  ]
+  vi.mocked(servedRoster).mockImplementation(<T>(roster: T) => {
+    const { picks } = roster as { picks: RosterPick[] }
+    return { ...roster, picks: picks.map((pick) => (pick.vs ? pick : { ...pick, translatedVs: translated })) }
+  })
+  vi.mocked(app).mockReturnValue({
+    catalogueFor: async () => loaded,
+    rulesFor: async () => null,
+    factionFor: async () => null,
+    service: { rosterService: { savedRostersByIds: async (_userId: string, ids: string[]) => held.filter(({ id }) => ids.includes(id)) } },
+  } as never)
+  // Only the copies are asked for, so each list they were made from is read in the second batch.
+  const differences = await madeFromDifferences('player', ['copy', 'resized', 'old-copy'])
+  expect(differences.map(({ id, differences: found }) => [id, found?.baseId ?? null, found?.changed.length ?? null])).toEqual([
+    ['copy', 'base', 0],
+    ['resized', 'base', 1],
+    ['old-copy', 'edited', 0],
   ])
 })
