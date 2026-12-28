@@ -22,7 +22,12 @@ const SECTIONS: Record<string, Section> = {
     home: '/rosters',
     label: 'Your rosters',
   },
-  groups: { missing: 'No such group', explanation: "This group was deleted, or you aren't in it.", home: '/groups', label: 'Your groups' },
+  groups: {
+    missing: 'No such group',
+    explanation: "This group was deleted, or you aren't in it.",
+    home: '/friends',
+    label: 'Friends & groups',
+  },
   tournaments: {
     missing: 'No such tournament',
     explanation: "This tournament was deleted, or it isn't shared with you.",

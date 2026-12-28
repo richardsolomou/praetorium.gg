@@ -80,11 +80,11 @@ export function SetupDialogs({
         <OpponentStep
           key={dialog}
           view={view}
-          open={setup.openCount}
+          open={setup.open}
           draft={setup.draft}
           both={setup.fill}
           asked={WAY[dialog ?? ''] ?? null}
-          onTracked={closeDialog}
+          onFilled={closeDialog}
         />
       </SetupDialog>
       <SetupDialog

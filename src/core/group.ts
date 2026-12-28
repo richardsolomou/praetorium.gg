@@ -71,18 +71,21 @@ export const GROUP_ADMIN_MAX = 16
 /** How many friends one player adds in a go. */
 export const GROUP_ADDED_AT_ONCE = 32
 
-/** The owner, or an accepted member the owner made an admin. */
+/** Only people with the group's link find it, and the link lets them straight in. */
+export const GROUP_DOOR = { visibility: 'private', admission: 'automatic' } as const
+
+/** Everyone in a group runs its games, renames it and adds to it; removing people and deleting it stay its owner's. */
 export function isGroupOrganizer(
   group: { ownerId: string },
-  members: readonly { userId: string; status: GroupMemberStatus; role: GroupRole }[],
+  members: readonly { userId: string; status: GroupMemberStatus }[],
   userId: string | null,
 ) {
   if (userId === null) return false
   if (userId === group.ownerId) return true
-  return members.some((member) => member.userId === userId && member.status === 'accepted' && member.role === 'admin')
+  return members.some((member) => member.userId === userId && member.status === 'accepted')
 }
 
-/** Organizers see who is waiting to join; everyone else sees the accepted members and their own request. */
+/** People in the group see who is waiting to join; everyone else sees the accepted members and their own request. */
 export function visibleGroupMembers<T extends { userId: string; status: GroupMemberStatus }>(
   members: readonly T[],
   organizer: boolean,

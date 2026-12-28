@@ -319,8 +319,6 @@ export const setSealedEventAdminsSchema = z.object({ token, userIds: z.array(id)
 const groupFields = {
   name: z.string().trim().min(1, 'name the group').max(GROUP_NAME_MAX_LENGTH),
   description: z.string().trim().max(GROUP_DESCRIPTION_MAX_LENGTH).default(''),
-  visibility: z.enum(SEALED_EVENT_VISIBILITIES),
-  admission: z.enum(SEALED_EVENT_ADMISSIONS),
 }
 /** Friends of the player who adds them, who join at once. */
 const addedFriends = z.array(id).max(GROUP_ADDED_AT_ONCE)
@@ -410,6 +408,14 @@ export const startDraftSchema = z.object({ missionPackId: id.nullable().default(
 export const battleInviteSchema = z.object({ invite: token })
 export const joinBattleSchema = z.object({ invite: token, side: z.union([z.literal(0), z.literal(1)]) })
 export const inviteToBattleSchema = z.object({ token, friendId: id })
+export const seatGroupSchema = z.object({
+  token,
+  groupToken: token,
+  seats: z
+    .array(z.object({ userId: id, side: z.union([z.literal(0), z.literal(1)]) }))
+    .min(1)
+    .max(3),
+})
 export const removeBattlePlayerSchema = z.object({ token, playerId: id })
 export const battlesPageSchema = z.object({
   before: battlesCursor.nullable().default(null),

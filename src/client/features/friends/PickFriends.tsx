@@ -13,6 +13,7 @@ import { Problem } from '../../components/Problem'
 import { SearchField } from '../../components/SearchField'
 import { addGroupMembers, createGroup } from '../../functions'
 import { nameColour } from '../../playerName'
+import { advanceOnboarding } from '../onboarding/onboarding'
 import { AFTER_WRITE } from '../../productSignals'
 import { friendshipsQuery, groupKey, groupsKey, groupStandingsKeys, meQuery } from '../../queries'
 import { countLabel, formatList } from '../../text'
@@ -23,27 +24,30 @@ type Friend = { id: string; name: string; image?: string | null; colour?: string
 /** Past this many, finding a friend by name is quicker than reading down the list. */
 const SEARCHED_FROM = 8
 
-export function NewGroupButton({ variant }: { variant?: 'ghost' }) {
+/** `onCreated` keeps the reader where they are; without it the new group opens. */
+export function NewGroupButton({ variant, onCreated }: { variant?: 'ghost' | 'outline'; onCreated?: (token: string) => void }) {
   const [open, setOpen] = useState(false)
   return (
     <>
-      <Button data-onboarding="create-group" variant={variant} size={variant ? 'sm' : undefined} onClick={() => setOpen(true)}>
+      <Button
+        data-onboarding={onCreated ? undefined : 'create-group'}
+        variant={variant}
+        size={variant ? 'sm' : undefined}
+        onClick={() => {
+          if (!onCreated) advanceOnboarding('group', 'group-start', 'group-create')
+          setOpen(true)
+        }}
+      >
         <Plus /> New group
       </Button>
-      <NewGroupDialog open={open} onOpenChange={setOpen} />
+      <Dialog open={open} onOpenChange={setOpen}>
+        {open ? <NewGroup onClose={() => setOpen(false)} onCreated={onCreated} /> : null}
+      </Dialog>
     </>
   )
 }
 
-function NewGroupDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      {open ? <NewGroup onClose={() => onOpenChange(false)} /> : null}
-    </Dialog>
-  )
-}
-
-function NewGroup({ onClose }: { onClose: () => void }) {
+function NewGroup({ onClose, onCreated }: { onClose: () => void; onCreated?: (token: string) => void }) {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const { data: me } = useQuery(meQuery())
@@ -56,11 +60,13 @@ function NewGroup({ onClose }: { onClose: () => void }) {
   const create = useMutation({
     mutationFn: () =>
       createGroup({
-        data: { name: name.trim() || fallback, description: '', visibility: 'private', admission: 'automatic', memberIds: [...picked] },
+        data: { name: name.trim() || fallback, description: '', memberIds: [...picked] },
       }),
     onSettled: () => queryClient.invalidateQueries({ queryKey: groupsKey() }, AFTER_WRITE),
     onSuccess: async ({ token }) => {
       onClose()
+      if (onCreated) return onCreated(token)
+      advanceOnboarding('group', 'group-create', 'group-invite')
       await navigate({ to: '/groups/$token', params: { token } })
     },
   })
@@ -74,6 +80,8 @@ function NewGroup({ onClose }: { onClose: () => void }) {
         className="contents"
         onSubmit={(event) => {
           event.preventDefault()
+          // The dialog's React parent may be another form, such as setup's.
+          event.stopPropagation()
           create.mutate()
         }}
       >

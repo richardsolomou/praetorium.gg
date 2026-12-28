@@ -1256,7 +1256,16 @@ export const groupCommand = procedure({ payload: t.string() }, async (tx, { payl
 
   if (input.op === 'join') {
     const existing = await tx.db.groupMembers.key.find(groupMemberKey(group.id, input.userId))
-    if (existing) return { status: existing.status, organizerIds: [] }
+    if (existing) {
+      // Somebody who asked before the group's link let people straight in opens it again.
+      if (existing.status === 'pending' && group.admission === 'automatic') {
+        await tx.db.groupMembers.key.update({ ...existing, status: 'accepted' })
+        await touchGroup(tx, group.id)
+        await touchMembership(tx, input.userId)
+        return { status: 'accepted', organizerIds: [] }
+      }
+      return { status: existing.status, organizerIds: [] }
+    }
     if (members.length >= GROUP_MEMBER_MAX) return 'full'
     const status = group.admission === 'automatic' ? 'accepted' : 'pending'
     await insertGroupMember(tx, group.id, input.userId, status, input.now)
@@ -1307,7 +1316,10 @@ export const groupCommand = procedure({ payload: t.string() }, async (tx, { payl
   }
 
   const owner = input.actorId === group.ownerId
-  if (!(input.op === 'delete' || input.op === 'set-admins' ? owner : isGroupOrganizer(group, members, input.actorId))) return 'forbidden'
+  if (
+    !(input.op === 'delete' || input.op === 'set-admins' || input.op === 'remove' ? owner : isGroupOrganizer(group, members, input.actorId))
+  )
+    return 'forbidden'
 
   if (input.op === 'update') return updateGroup(tx, group, members, input)
   if (input.op === 'delete') {
@@ -1327,8 +1339,7 @@ export const groupCommand = procedure({ payload: t.string() }, async (tx, { payl
   if (input.op === 'remove') {
     const row = await tx.db.groupMembers.key.find(groupMemberKey(group.id, input.userId))
     if (!row) return 'missing'
-    // Only the owner removes an admin, so admins cannot remove each other.
-    if (input.userId === group.ownerId || (row.role === 'admin' && !owner)) return 'forbidden'
+    if (input.userId === group.ownerId) return 'forbidden'
     await touchGroup(tx, group.id)
     await touchMembership(tx, input.userId)
     await tx.db.groupMembers.key.delete(row.key)

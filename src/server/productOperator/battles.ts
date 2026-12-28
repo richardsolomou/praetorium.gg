@@ -145,7 +145,15 @@ export function withBattles<B extends ProductBase>(Base: B) {
       )
     }
 
-    async seatBattlePlayer(input: { battleId: string; userId: string; side: 0 | 1; by: string; invite?: string; now: number }) {
+    async seatBattlePlayer(input: {
+      battleId: string
+      userId: string
+      side: 0 | 1
+      by: string
+      invite?: string
+      groupId?: string
+      now: number
+    }) {
       return this.read(
         'seat_battle_player',
         [JSON.stringify(input)],

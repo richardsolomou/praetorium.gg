@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useLocation, useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
-import { Ellipsis, House, ScrollText, Swords, UsersRound } from 'lucide-react'
+import { Ellipsis, House, ScrollText, Swords, Users } from 'lucide-react'
 import { useEffect, useLayoutEffect, useState, type ComponentType, type MouseEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { afterPaint } from '../../afterPaint'
@@ -34,7 +34,7 @@ const PRIMARY_TABS: readonly Tab[] = [
   { icon: House, label: 'Home', section: 'home', to: '/' },
   { icon: ScrollText, label: 'Rosters', section: 'rosters', to: '/rosters' },
   { icon: Swords, label: 'Battles', section: 'battles', to: '/battles' },
-  { icon: UsersRound, label: 'Factions', section: 'factions', to: '/factions' },
+  { icon: Users, label: 'Friends', section: 'friends', to: '/friends' },
 ]
 
 /** How often a reopened tab checks whether a parent has drawn. */

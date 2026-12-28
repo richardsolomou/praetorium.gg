@@ -1,4 +1,4 @@
-import { ChevronRight, Crown, Link2, QrCode, Smartphone, UserRound, UserRoundPlus, X } from 'lucide-react'
+import { ChevronRight, Crown, Link2, QrCode, Smartphone, UserRound, UserRoundPlus, Users, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { cn } from '@/lib/utils'
@@ -12,7 +12,6 @@ import type { BattleCombatSelection } from '../../simulator/BattleCombatDialog'
 import { ArmyRoster } from '../ArmyRoster'
 import { tint } from '../battleTints'
 import { CHOOSABLE, CHOSEN, Ring } from './chrome'
-import { useInvitable } from './OpponentStep'
 import type { BattleSetup } from './useBattleSetup'
 
 const points = (value: number) => value.toLocaleString('en')
@@ -295,7 +294,6 @@ export function OpenPlaces({
   /** In the Format dialog, which closes places. */ managed?: boolean
 }) {
   const { view, table, draft } = setup
-  const people = useInvitable(view, !setup.readOnly)
   const count = setup.settingUp ? setup.open[side]! : 0
   if (!count) return null
   const viewerSide = table.find((candidate) => candidate.isViewer)?.index ?? 0
@@ -335,11 +333,9 @@ export function OpenPlaces({
               <QrCode /> {draft?.invite ? 'Show the link' : 'Share a link'}
             </Button>
             <div className="flex flex-wrap gap-2 empty:hidden">
-              {people.length ? (
-                <Button variant="outline" className="h-11 flex-1" onClick={() => setup.openDialog('opponent-friend')}>
-                  <UserRoundPlus /> Invite a friend
-                </Button>
-              ) : null}
+              <Button variant="outline" className="h-11 flex-1" onClick={() => setup.openDialog('opponent-friend')}>
+                <Users /> Friends & groups
+              </Button>
               {alone ? (
                 <Button variant="outline" className="h-11 flex-1" disabled={setup.busy} onClick={setup.trackHere}>
                   <Smartphone /> Track here

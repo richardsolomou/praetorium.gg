@@ -1,5 +1,5 @@
 import type { z } from 'zod'
-import type { createBattleSchema, createSealedEventSchema, refereeBattleSchema } from '../contracts/schemas'
+import type { createBattleSchema, createSealedEventSchema, refereeBattleSchema, seatGroupSchema } from '../contracts/schemas'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { globalSingleton } from '../lib/globalSingleton'
 import { app } from './app'
@@ -62,6 +62,12 @@ export async function inviteFriendToBattle(userId: string, token: string, friend
   const { battleId, invite } = await app().service.inviteToBattle(token, userId, friendId)
   captureMutation(userId, 'battle_friend_invited', { battle_id: battleId })
   return { invite }
+}
+
+export async function seatGroupInBattle(userId: string, { token, groupToken, seats }: z.output<typeof seatGroupSchema>) {
+  const { battleId } = await app().service.seatGroup(token, userId, groupToken, seats)
+  captureMutation(userId, 'battle_group_seated', { battle_id: battleId, players: seats.length })
+  return null
 }
 
 export async function joinInvitedBattle(userId: string, invite: string, side: 0 | 1) {

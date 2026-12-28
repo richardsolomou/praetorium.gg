@@ -48,16 +48,24 @@ export class GroupService {
 
   async createGroup(ownerId: string, details: GroupDetails & { memberIds?: readonly string[] }) {
     const token = randomToken()
-    await this.repository.createGroup({ id: randomUUID(), token, ownerId, memberIds: [], ...details, now: this.clock() })
+    const { added } = await this.repository.createGroup({ id: randomUUID(), token, ownerId, memberIds: [], ...details, now: this.clock() })
+    this.tellAdded(token, ownerId, added)
     return { token }
   }
 
   async addGroupMembers(token: string, actorId: string, userIds: readonly string[]) {
     const result = await this.repository.addGroupMembers(token, actorId, userIds, this.clock())
-    if (typeof result === 'object') return { added: result.added.length }
+    if (typeof result === 'object') {
+      this.tellAdded(token, actorId, result.added)
+      return { added: result.added.length }
+    }
     if (result === 'missing') throw new Response('no such group', { status: 404 })
     if (result === 'full') throw new Response('this group is full', { status: 409 })
     throw new Response('only people in the group can add to it', { status: 403 })
+  }
+
+  private tellAdded(token: string, actorId: string, recipientIds: string[]) {
+    if (recipientIds.length) this.notifier.notify([{ kind: 'group-member-accepted', actorId, recipientIds, groupToken: token }])
   }
 
   async updateGroup(token: string, actorId: string, details: GroupDetails) {
@@ -68,14 +76,14 @@ export class GroupService {
       return
     }
     if (result === 'missing') throw new Response('no such group', { status: 404 })
-    throw new Response('only the group’s organizers can edit it', { status: 403 })
+    throw new Response('only people in the group can edit it', { status: 403 })
   }
 
   async deleteGroup(token: string, actorId: string) {
     const result = await this.repository.deleteGroup(token, actorId)
     if (result === 'deleted') return
     if (result === 'missing') throw new Response('no such group', { status: 404 })
-    throw new Response('only the group’s owner can delete it', { status: 403 })
+    throw new Response('only the person who made the group can delete it', { status: 403 })
   }
 
   async joinGroup(token: string, userId: string) {
@@ -101,14 +109,14 @@ export class GroupService {
     if (result === 'accepted') this.notifier.notify([{ kind: 'group-member-accepted', actorId, recipientIds: [userId], groupToken: token }])
     if (result === 'accepted' || result === 'rejected') return result
     if (result === 'missing') throw new Response('no such request to join', { status: 404 })
-    throw new Response('only the group’s organizers can answer requests', { status: 403 })
+    throw new Response('only people in the group can answer requests', { status: 403 })
   }
 
   async removeGroupMember(token: string, actorId: string, userId: string) {
     const result = await this.repository.removeGroupMember(token, actorId, userId)
     if (result === 'removed') return
     if (result === 'missing') throw new Response('no such member', { status: 404 })
-    throw new Response('only the owner can remove an admin, and nobody can remove the owner', { status: 403 })
+    throw new Response('only the person who made the group can remove someone from it', { status: 403 })
   }
 
   async setGroupAdmins(token: string, actorId: string, userIds: readonly string[]) {
@@ -142,7 +150,7 @@ export class GroupService {
     })
     if (result === 'drawn') return
     if (result === 'missing') throw new Response('no such group', { status: 404 })
-    if (result === 'forbidden') throw new Response('only the group’s organizers can run its games', { status: 403 })
+    if (result === 'forbidden') throw new Response('only people in the group can run its games', { status: 403 })
     throw new Response('published fixtures cannot be drawn again', { status: 409 })
   }
 
@@ -150,7 +158,7 @@ export class GroupService {
     const result = await this.repository.publishGroupLeague(token, actorId, { ...draw, now: this.clock() })
     if (result === 'published') return
     if (result === 'missing') throw new Response('this group has no fixtures', { status: 404 })
-    if (result === 'forbidden') throw new Response('only the group’s organizers can publish fixtures', { status: 403 })
+    if (result === 'forbidden') throw new Response('only people in the group can publish fixtures', { status: 403 })
     if (result === 'too-few') throw new Response(`at least ${GROUP_LEAGUE_PLAYERS_MIN} players need to join first`, { status: 409 })
     if (result === 'unsealed')
       throw new Response('every player needs a sealed list that still fits before the fixtures are published', { status: 409 })
@@ -161,7 +169,7 @@ export class GroupService {
     const result = await this.repository.setGroupLeagueDeadline(token, actorId, round, deadline)
     if (result === 'set') return
     if (result === 'missing') throw new Response('no such round', { status: 404 })
-    throw new Response('only the group’s organizers can set deadlines', { status: 403 })
+    throw new Response('only people in the group can set deadlines', { status: 403 })
   }
 
   async reorderLeagueRounds(token: string, actorId: string, order: readonly number[], seen: readonly string[]) {
@@ -171,14 +179,14 @@ export class GroupService {
     if (result === 'stale') throw new Response('the rounds changed while you were reordering them; check them again', { status: 409 })
     if (result === 'locked')
       throw new Response('a round with a game started or scored can’t move, and no round can move past it', { status: 409 })
-    throw new Response('only the group’s organizers can reorder rounds', { status: 403 })
+    throw new Response('only people in the group can reorder rounds', { status: 403 })
   }
 
   async setLeagueClock(token: string, actorId: string, minutes: number | null) {
     const result = await this.repository.setGroupLeagueClock(token, actorId, minutes)
     if (result === 'set') return
     if (result === 'missing') throw new Response('this group has no fixtures', { status: 404 })
-    throw new Response('only the group’s organizers can set the chess clock', { status: 403 })
+    throw new Response('only people in the group can set the chess clock', { status: 403 })
   }
 
   async remindLeagueDeadlines() {
@@ -204,14 +212,14 @@ export class GroupService {
     if (result === 'drawn') return
     if (result === 'missing') throw new Response('this group has no published fixtures', { status: 404 })
     if (result === 'unfinished') throw new Response('some games are still to finish', { status: 409 })
-    throw new Response('only the group’s organizers can run its games', { status: 403 })
+    throw new Response('only people in the group can run its games', { status: 403 })
   }
 
   async deleteLeague(token: string, actorId: string) {
     const result = await this.repository.deleteGroupLeague(token, actorId)
     if (result === 'deleted') return
     if (result === 'missing') throw new Response('this group has no fixtures', { status: 404 })
-    throw new Response('only the group’s organizers can end this game', { status: 403 })
+    throw new Response('only people in the group can end this game', { status: 403 })
   }
 
   async groups(userId: string | null) {

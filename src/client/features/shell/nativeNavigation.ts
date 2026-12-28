@@ -1,4 +1,4 @@
-export type NativeSection = 'battles' | 'events' | 'factions' | 'home' | 'leaderboard' | 'missions' | 'rosters' | 'rules'
+export type NativeSection = 'battles' | 'events' | 'factions' | 'friends' | 'home' | 'leaderboard' | 'missions' | 'rosters' | 'rules'
 
 type NativeNavigation = {
   /** A tab's own top screen has none: the tabs, not a back stack, are how a player leaves a section. */
@@ -39,11 +39,11 @@ export function nativeNavigation(path: string, search: Record<string, unknown> =
       : { back: '/more', section: 'events', title: 'Tournaments' }
   }
   if (root === 'groups') {
-    if (id && child === 'games' && detail) return { back: `/groups/${id}`, section: 'events', title: 'Hidden-list game' }
-    return { back: '/friends', title: 'Group' }
+    if (id && child === 'games' && detail) return { back: `/groups/${id}`, section: 'friends', title: 'Hidden-list game' }
+    return { back: '/friends', section: 'friends', title: 'Group' }
   }
   if (root === 'factions') {
-    if (!id) return { section: 'factions', title: 'Factions' }
+    if (!id) return { back: '/more', section: 'factions', title: 'Factions' }
     const factionPath = `/factions/${id}`
     if (child === 'datasheets' && detail) {
       return {
@@ -97,7 +97,9 @@ export function nativeNavigation(path: string, search: Record<string, unknown> =
   if (root === 'profile') return { back: '/', title: 'Account settings' }
   if (root === 'leaderboard') return { back: '/more', section: 'leaderboard', title: 'Leaderboard' }
   if (root === 'users') return { back: '/', title: 'Profile' }
-  if (root === 'friends') return id ? { back: '/friends', title: 'Friend' } : { back: '/more', title: 'Friends' }
+  if (root === 'friends') {
+    return id ? { back: '/friends', section: 'friends', title: 'Friend' } : { section: 'friends', title: 'Friends & groups' }
+  }
   if (root === 'notifications') return { back: '/more', title: 'Notifications' }
   if (root === 'admin') return { back: '/profile', title: 'Admin' }
   if (root === 'sign-in') return { title: 'Account' }

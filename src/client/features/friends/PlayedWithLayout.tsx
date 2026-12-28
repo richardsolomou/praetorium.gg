@@ -13,7 +13,7 @@ export function PlayedWithLayout({ current, children }: { current: string; child
   return (
     <PageContent className="grid grid-cols-1 items-start lg:grid-cols-[18rem_minmax(0,1fr)] lg:gap-x-10">
       <aside className="hidden min-w-0 lg:block">
-        <SectionHeading title="Friends" action={<NewGroupButton variant="ghost" />} />
+        <SectionHeading title="Friends & groups" action={<NewGroupButton variant="ghost" />} />
         <PlayedWith current={current} />
       </aside>
       <div className="min-w-0 space-y-8">{children}</div>

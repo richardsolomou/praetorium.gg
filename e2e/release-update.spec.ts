@@ -183,7 +183,7 @@ test('a stale page reopens a tab where the reader left it', async ({ page }) => 
   await expect(page.getByRole('complementary', { name: 'Release update' })).toBeVisible()
   await page.evaluate(() => Object.assign(window, { previousDocument: true }))
   // A second tap before the reload unloads the page must not add a back entry.
-  await tabs.getByRole('link', { name: 'Factions', exact: true }).evaluate((link: HTMLElement) => {
+  await tabs.getByRole('link', { name: 'More', exact: true }).evaluate((link: HTMLElement) => {
     link.click()
     link.click()
   })

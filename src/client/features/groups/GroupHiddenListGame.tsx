@@ -438,7 +438,7 @@ export function GroupHiddenListGame({
       <ConfirmDialog
         open={deleting}
         title="Delete this hidden-list game?"
-        description="Its sealed lists go with it. Battles already played stay on the group leaderboard."
+        description="Its sealed lists go with it. Battles already played still count."
         cancel="Keep it"
         confirm="Delete"
         pendingLabel="Deleting…"

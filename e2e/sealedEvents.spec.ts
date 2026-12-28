@@ -1114,9 +1114,7 @@ test('an eligible casual matchup is directed through its sealed event', async ({
   await newBattle(owner)
   const events = await recordEvents(owner)
   // Inviting a friend you share a tournament with offers that game instead.
-  await sideCard(owner, 1)
-    .getByRole('button', { name: /^Invite a friend/ })
-    .click()
+  await sideCard(owner, 1).getByRole('button', { name: 'Friends & groups' }).click()
   const opponentStep = owner.getByRole('dialog', { name: 'Add your opponent', exact: true })
   await chooseOption(owner, 'Friend', entrantName)
   const offer = opponentStep.getByRole('link', { name: new RegExp(sealedEventName) })

@@ -16,6 +16,7 @@ import {
   joinInvitedBattle,
   refereeGroupBattle,
   removePlayerFromBattle,
+  seatGroupInBattle,
   shareBattleLink,
   startDraftBattle,
   stopSharingBattleLink,
@@ -34,6 +35,7 @@ import {
   inviteToBattleSchema,
   joinBattleSchema,
   removeBattlePlayerSchema,
+  seatGroupSchema,
   startDraftSchema,
   sealedEventBattleOptionsSchema,
   playerBattlesSchema,
@@ -283,6 +285,10 @@ export const stopSharingBattle = createServerFn({ method: 'POST' })
 export const inviteToBattle = createServerFn({ method: 'POST' })
   .validator(inviteToBattleSchema)
   .handler(({ data }) => mutationRpc(async () => inviteFriendToBattle(await requireUserId(), data.token, data.friendId)))
+
+export const seatGroup = createServerFn({ method: 'POST' })
+  .validator(seatGroupSchema)
+  .handler(({ data }) => mutationRpc(async () => seatGroupInBattle(await requireUserId(), data)))
 
 /** Readable signed out, so the page can say who invited them before they sign in. */
 export const battleInvitation = createServerFn({ method: 'GET' })

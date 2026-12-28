@@ -139,12 +139,11 @@ describe.skipIf(!process.env.DATABASE_URL)('league scores, accounts and practice
     expect(await fixtureFor(played.key!)).toMatchObject({ battle: { scores: [60, 20] } })
   })
 
-  it('refuses anyone but the group’s organizers, and a fixture the league does not play', async () => {
+  it('refuses anyone outside the group, and a fixture the league does not play', async () => {
     const { service, ids, token, played, bye, fixtureFor } = await league()
-    const notOrganizer = { status: 403, text: 'only the group’s organizers can enter a fixture’s score' }
-    for (const by of [played.aId, ids.Mallory])
-      expect(await refusal(service.reportFixtureResult(token, played.key!, [50, 40], null, by))).toEqual(notOrganizer)
-    expect(await refusal(service.reportFixtureResult(randomUUID(), played.key!, [50, 40], null, ids.Olivia))).toEqual(notOrganizer)
+    const outsider = { status: 403, text: 'only people in the group can enter a fixture’s score' }
+    expect(await refusal(service.reportFixtureResult(token, played.key!, [50, 40], null, ids.Mallory))).toEqual(outsider)
+    expect(await refusal(service.reportFixtureResult(randomUUID(), played.key!, [50, 40], null, ids.Olivia))).toEqual(outsider)
     const noFixture = { status: 404, text: 'no such fixture in this group' }
     for (const key of [bye.key!, 'no-such-fixture'])
       expect(await refusal(service.reportFixtureResult(token, key, [50, 40], null, ids.Olivia))).toEqual(noFixture)
@@ -152,7 +151,7 @@ describe.skipIf(!process.env.DATABASE_URL)('league scores, accounts and practice
     expect(await fixtureFor(played.key!)).toMatchObject({ status: 'open', battleToken: null })
   })
 
-  it('moves unstarted rounds with their fixtures’ keys, and refuses a stale page, a started round and non-organizers', async () => {
+  it('moves unstarted rounds with their fixtures’ keys, and refuses a stale page, a started round and anyone outside the group', async () => {
     const { service, ids, token, fixtureFor, read } = await league()
     const groups = service.groupService
     const before = (await read()).fixtures
@@ -175,10 +174,36 @@ describe.skipIf(!process.env.DATABASE_URL)('league scores, accounts and practice
       status: 409,
       text: 'a round with a game started or scored can’t move, and no round can move past it',
     })
-    expect(await refusal(groups.reorderLeagueRounds(token, game(1).aId, [2, 1, 3], latest))).toEqual({
+    expect(await refusal(groups.reorderLeagueRounds(token, ids.Mallory, [2, 1, 3], latest))).toEqual({
       status: 403,
-      text: 'only the group’s organizers can reorder rounds',
+      text: 'only people in the group can reorder rounds',
     })
+  })
+
+  it('seats a group’s members in a draft and counts it for the group, and refuses anyone from outside', async () => {
+    const { service, ids } = await accounts()
+    const { token: group } = await service.groupService.createGroup(ids.Olivia, {
+      name: 'Regulars',
+      description: '',
+      visibility: 'private',
+      admission: 'automatic',
+    })
+    for (const id of [ids.Alice, ids.Bob]) await service.groupService.joinGroup(group, id)
+    const { token } = await service.startDraft(ids.Olivia, null)
+    const seat = (by: string, userId: string) => service.seatGroup(token, by, group, [{ userId, side: 1 }])
+    const outside = { status: 403, text: 'a group game is played between its members' }
+    expect(await refusal(seat(ids.Olivia, ids.Mallory))).toEqual(outside)
+    expect(await refusal(seat(ids.Alice, ids.Alice))).toMatchObject({ status: 403 })
+
+    await seat(ids.Olivia, ids.Alice)
+
+    const { screen } = await service.seatedBattle(token, ids.Alice)
+    expect(screen.view.players.map((player) => [player.id, player.side])).toEqual([
+      [ids.Olivia, 0],
+      [ids.Alice, 1],
+    ])
+    expect((await service.groupResultsService.groupBattles(group, ids.Olivia, {})).battles.map((battle) => battle.token)).toEqual([token])
+    expect(await refusal(seat(ids.Olivia, ids.Bob))).toMatchObject({ status: 409 })
   })
 
   it('reads an account by its id, and nothing for an id with no account', async () => {

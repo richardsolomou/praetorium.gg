@@ -2,7 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { type ReactNode, useState } from 'react'
 import { buttonClass } from '../../components/buttonClass'
 import { isPracticeSeat } from '../../../core/newBattle'
-import type { Battle } from '../battles/battle'
+import { ABANDONED_AFTER, underWay, type Battle } from '../battles/battle'
 import type { OnboardingProgress } from '../../../core/onboarding'
 import type { Standing } from '../../../core/standings'
 import { AppCard, HomeAppCredits } from './HomeApps'
@@ -51,11 +51,6 @@ export type HomeData = {
 }
 
 const VISITOR_GAMES = 3
-
-/** An unfinished game untouched this long is left to the battles page rather than headlining the home page. */
-export const ABANDONED_AFTER = 14 * 24 * 60 * 60 * 1_000
-
-export const underWay = (battle: Battle, since: number) => battle.status !== 'finished' && battle.lastActivity > since
 
 export function HomeView({
   me,

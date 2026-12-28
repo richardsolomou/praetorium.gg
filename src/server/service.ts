@@ -287,7 +287,7 @@ export class PraetoriumService {
   /** For a game that wasn't tracked here: an unstarted fixture gets its battle now, seated as drawn. */
   async reportFixtureResult(groupToken: string, fixtureKey: string, vp: [number, number], missionPackId: string | null, userId: string) {
     const { group = null, league = null } = (await this.groupService.groupWithLeague(groupToken, userId)) ?? {}
-    if (!group?.organizer) throw new Response('only the group’s organizers can enter a fixture’s score', { status: 403 })
+    if (!group?.organizer) throw new Response('only people in the group can enter a fixture’s score', { status: 403 })
     const fixture = league?.publishedAt === null ? undefined : league?.fixtures.find((candidate) => candidate.key === fixtureKey)
     if (!fixture?.bId) throw new Response('no such fixture in this group', { status: 404 })
     // A league that sealed lists plays every fixture with them, so its battle starts from its game as a player's would.
@@ -328,7 +328,7 @@ export class PraetoriumService {
    */
   async refereeBattle(refereeId: string, { groupToken, sides, missionPackId }: RefereeBattleInput) {
     const { group = null } = (await this.groupService.groupWithLeague(groupToken, refereeId)) ?? {}
-    if (!group?.organizer) throw new Response('only the group’s organizers can referee a game', { status: 403 })
+    if (!group?.organizer) throw new Response('only people in the group can referee a game', { status: 403 })
     const members = new Set(group.members.filter((member) => member.status === 'accepted').map((member) => member.userId))
     const playerIds = sides.flat()
     if (sides.some((side) => side.length < 1 || side.length > 2))
@@ -557,6 +557,42 @@ export class PraetoriumService {
       if (outcome !== 'joined') throw new Response(JOIN_REFUSALS[outcome === 'seated' ? 'full' : outcome], { status: 409 })
     }
     return null
+  }
+
+  /**
+   * Seats people from a group in a battle still being set up and counts it for that group. Being in a group is consent to play its
+   * members, so nobody has to accept.
+   */
+  async seatGroup(token: string, userId: string, groupToken: string, seats: readonly { userId: string; side: 0 | 1 }[]) {
+    const [history, found] = await Promise.all([this.mustSeatHistory(token, userId), this.groupService.groupWithLeague(groupToken, userId)])
+    const { id: groupId = null, group = null } = found ?? {}
+    const members = new Set(group?.members.filter((member) => member.status === 'accepted').map((member) => member.userId))
+    if (!groupId || [...history.players.map((player) => player.id), ...seats.map((seat) => seat.userId)].some((id) => !members.has(id)))
+      throw new Response('a group game is played between its members', { status: 403 })
+    // Told before anyone is seated, as the group is only set once they all are.
+    if (foldHistory(history).settings.manual) throw new Response('a manually tracked battle cannot count for a group', { status: 409 })
+    for (const seat of seats) {
+      const outcome = await this.repository.seatBattlePlayer({
+        battleId: history.battle.id,
+        ...seat,
+        by: userId,
+        groupId,
+        now: this.clock(),
+      })
+      if (outcome !== 'joined' && outcome !== 'seated') throw new Response(JOIN_REFUSALS[outcome], { status: 409 })
+    }
+    const { result } = await this.append(token, userId, history.log.at(-1)?.seq ?? 0, { kind: 'set-battle-group', groupId })
+    this.notifier.notify([
+      {
+        kind: 'battle-created',
+        actorId: userId,
+        recipientIds: seats.map((seat) => seat.userId),
+        battleToken: token,
+        sealedEvent: false,
+      },
+    ])
+    if (result.outcome === 'refused') throw new Response(result.reason, { status: 409 })
+    return { battleId: history.battle.id }
   }
 
   async removeBattlePlayer(token: string, userId: string, playerId: string) {

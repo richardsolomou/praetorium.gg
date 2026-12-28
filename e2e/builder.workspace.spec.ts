@@ -204,8 +204,8 @@ test('a unit screen keeps the tab bar beside it on the mobile web and in the nat
   await expectBesideTabs()
   await expect(loadout.getByRole('heading', { name: 'Attachments' })).toBeVisible()
   const rosterUrl = page.url().replace(/#.*$/, '')
-  await sections.getByRole('link', { name: 'Factions' }).click()
-  await expect(page).toHaveURL('/factions')
+  await sections.getByRole('link', { name: 'More' }).click()
+  await expect(page).toHaveURL('/more')
 
   await page.addInitScript({ content: NATIVE_SHELL_SCRIPT })
   await page.goto(rosterUrl)
@@ -224,8 +224,8 @@ test('a unit screen keeps the tab bar beside it on the mobile web and in the nat
   await expectVerticalPanOnly(viewport)
   await expectNoHorizontalOverflow(loadout.locator('[data-slot="unit-profile"]'))
 
-  await sections.getByRole('link', { name: 'Factions' }).click()
-  await expect(page).toHaveURL('/factions')
+  await sections.getByRole('link', { name: 'More' }).click()
+  await expect(page).toHaveURL('/more')
 })
 
 test('the roster tab comes back to the unit it was left on, even after another unit moved', { tag: '@catalogue' }, async ({ browser }) => {

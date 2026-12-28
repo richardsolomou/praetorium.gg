@@ -26,7 +26,6 @@ type OnboardingPage =
   | 'simulator'
   | 'tournaments'
   | 'tournament'
-  | 'groups'
   | 'group'
   | 'collection'
   | 'data-updates'
@@ -95,11 +94,9 @@ export const onboardingStepIds = [
   'reference-search',
   'community-public',
   'group-start',
-  'group-access',
   'group-create',
   'group-invite',
   'group-new-game',
-  'group-tabs',
   'collection-add',
   'collection-counts',
   'collection-menu',
@@ -562,10 +559,10 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
     task: 'league',
     target: 'league-draft',
     page: 'group',
-    href: '/groups',
+    href: '/friends',
     title: 'Join and publish',
     description:
-      'Until the fixtures are published, members join, or seal a list when asked for one. Organizers publish once enough players are in, and draw the fixtures again or set a chess clock from the ⋮ menu.',
+      'Until the fixtures are published, members join, or seal a list when asked for one. Publish once enough players are in, and draw the fixtures again or set a chess clock from the ⋮ menu.',
     placement: 'bottom',
     next: 'league-table',
     nextLabel: 'Next',
@@ -575,7 +572,7 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
     task: 'league',
     target: 'league-table',
     page: 'group',
-    href: '/groups',
+    href: '/friends',
     title: 'Table',
     description: 'Players rank by their results here. When lists are sealed, each player’s list shows under their name.',
     placement: 'bottom',
@@ -587,10 +584,10 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
     task: 'league',
     target: 'league-fixtures',
     page: 'group',
-    href: '/groups',
+    href: '/friends',
     title: 'Fixtures',
     description:
-      'Play the rounds in any order and start each battle from its fixture. Organizers set round deadlines and a chess clock from the menu.',
+      'Play the rounds in any order and start each battle from its fixture. Set round deadlines and a chess clock from the menu.',
     placement: 'top',
     next: 'league-section',
     nextLabel: 'Next',
@@ -600,9 +597,9 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
     task: 'league',
     target: 'league-section',
     page: 'group',
-    href: '/groups',
+    href: '/friends',
     title: 'Part of your group',
-    description: 'Tracked games count on the group leaderboard too. Ended games stay under Past games on Battles.',
+    description: 'Tracked games count on the group leaderboard too. Ended games stay in your history together.',
     placement: 'top',
     final: true,
   },
@@ -840,32 +837,20 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
   'group-start': {
     task: 'group',
     target: 'create-group',
-    page: 'groups',
-    href: '/groups',
-    title: 'Start a group',
-    description: 'A group keeps one leaderboard for the people you play with, from a few friends to a shop’s open night.',
+    page: 'friends',
+    href: '/friends',
+    title: 'Group your friends',
+    description: 'Battles between people in a group count towards their own score.',
     placement: 'bottom-end',
-    next: 'group-access',
-  },
-  'group-access': {
-    task: 'group',
-    target: 'group-access',
-    page: 'groups',
-    href: '/groups',
-    title: 'Who finds it, who gets in',
-    description:
-      'A public group is listed on the Groups page; a private one is found only through its link. Choose You approve to check each request first. Both can change later.',
-    placement: 'right',
     next: 'group-create',
-    nextLabel: 'Next',
   },
   'group-create': {
     task: 'group',
     target: 'group-create',
-    page: 'groups',
-    href: '/groups',
-    title: 'Create it',
-    description: 'You land on the group’s own page, where you invite players and start games.',
+    page: 'friends',
+    href: '/friends',
+    title: 'Pick who is in it',
+    description: 'Press the friends you play with. Everyone you pick is in straight away.',
     placement: 'top',
     next: 'group-invite',
   },
@@ -873,11 +858,10 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
     task: 'group',
     target: 'group-invite',
     page: 'group',
-    href: '/groups',
-    title: 'Invite your players',
-    description:
-      'The group’s link is its invite. Send it to the people you play with; requests to join wait on this page when you approve each player.',
-    placement: 'bottom-end',
+    href: '/friends',
+    title: 'Who is here',
+    description: 'Open the names to add more friends, or to send a link to someone who isn’t your friend yet.',
+    placement: 'bottom',
     next: 'group-new-game',
     nextLabel: 'Next',
   },
@@ -885,23 +869,10 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
     task: 'group',
     target: 'group-new-game',
     page: 'group',
-    href: '/groups',
-    title: 'Play for the group',
-    description:
-      'New game starts a battle against other members. Organizers also start hidden-list games and round robins here. A battle started from Battles counts too when its players choose the group at setup.',
+    href: '/friends',
+    title: 'Play together',
+    description: 'New battle starts one between you, a game with hidden lists, or a round robin.',
     placement: 'bottom-end',
-    next: 'group-tabs',
-    nextLabel: 'Next',
-  },
-  'group-tabs': {
-    task: 'group',
-    target: 'group-tabs',
-    page: 'group',
-    href: '/groups',
-    title: 'Follow the standings',
-    description:
-      'The leaderboard ranks members by their finished group games. Battles lists every game, and Overview shows what the group is playing now.',
-    placement: 'bottom',
     final: true,
   },
   'collection-add': {
@@ -1085,7 +1056,6 @@ export function onboardingPage(href: string): OnboardingPage | undefined {
   // The sample is not a tournament the tour can run on.
   if (/^\/tournaments\/sample\/?$/.test(pathname)) return undefined
   if (/^\/tournaments\/[^/]+\/?$/.test(pathname)) return 'tournament'
-  if (pathname === '/groups' || pathname === '/groups/') return 'groups'
   if (/^\/groups\/[^/]+\/?$/.test(pathname)) return 'group'
   if (pathname === '/collection' || pathname === '/collection/') return 'collection'
   if (/^\/data-updates(?:\/[^/]+)?\/?$/.test(pathname)) return 'data-updates'

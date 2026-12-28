@@ -4,6 +4,7 @@ import type { AgentTools } from './agentTools'
 import { read, write } from './accountToolDefinition'
 import { app } from './app'
 import { captureMutation, joinInvitedBattle, removePlayerFromBattle, shareBattleLink, stopSharingBattleLink } from './mutationTelemetry'
+import { GROUP_DOOR } from '../core/group'
 import { battlePath, groupPath, tournamentPath } from './pagePaths'
 import { productActions, publishGroupLeague } from './productActions'
 import { leagueFixtureUnfinished } from '../core/groupLeague'
@@ -219,22 +220,22 @@ const tools = {
   ),
   create_group: write(
     'Create a group',
-    'Creates a group with the specified name, listing visibility and admission policy. Confirm those choices before creating it.',
+    'Creates a private group with the specified name. memberIds adds the player’s own friends at once; anyone else joins from the group’s link.',
     forms.createGroupSchema,
     async (owner, data) => {
-      const { token } = await app().service.groupService.createGroup(owner, data)
-      captureMutation(owner, 'group_created', { visibility: data.visibility, admission: data.admission })
+      const { token } = await app().service.groupService.createGroup(owner, { ...data, ...GROUP_DOOR })
+      captureMutation(owner, 'group_created', { members: data.memberIds.length })
       return { token, url: groupPath(token) }
     },
     publicAdd,
   ),
   update_group: write(
     'Update group details',
-    'An organizer replaces the group name, description, visibility and admission policy. Read get_my_group first and keep any fields the player did not ask to change.',
+    'Anyone in a group replaces its name and description. Read get_my_group first and keep any fields the player did not ask to change.',
     forms.updateGroupSchema,
     async (owner, { token, ...details }) => {
-      await app().service.groupService.updateGroup(token, owner, details)
-      captureMutation(owner, 'group_updated', { visibility: details.visibility, admission: details.admission })
+      await app().service.groupService.updateGroup(token, owner, { ...details, ...GROUP_DOOR })
+      captureMutation(owner, 'group_updated')
     },
     publicChange,
   ),
@@ -250,7 +251,7 @@ const tools = {
   ),
   moderate_group_member: write(
     'Approve or decline a group request',
-    'A group organizer accepts or declines a membership request. Use the pending member’s id from get_my_group.',
+    'Anyone in a group accepts or declines a membership request. Use the pending member’s id from get_my_group.',
     forms.moderateGroupMemberSchema,
     async (owner, { token, userId, accept }) => {
       const result = await app().service.groupService.moderateGroupMember(token, owner, userId, accept)
@@ -261,7 +262,7 @@ const tools = {
   ),
   remove_group_member: write(
     'Remove a group member',
-    'An organizer removes a named member from a group. This also removes their entry from hidden-list games still sealing.',
+    'The player who made a group removes a named member from it. This also removes their entry from hidden-list games still sealing.',
     forms.groupMemberSchema,
     async (owner, { token, userId }) => {
       await app().service.groupService.removeGroupMember(token, owner, userId)

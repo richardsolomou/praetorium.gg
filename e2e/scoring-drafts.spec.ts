@@ -44,8 +44,8 @@ test('both phones press the same scoring prompt, and the presses survive leaving
   await screenshot(opponent, 'other-phone.png')
 
   const sections = page.getByRole('navigation', { name: 'Application sections' })
-  await sections.getByRole('link', { name: 'Factions' }).click()
-  await expect(page).toHaveURL('/factions')
+  await sections.getByRole('link', { name: 'More' }).click()
+  await expect(page).toHaveURL('/more')
   await sections.getByRole('link', { name: 'Battles' }).click()
   await expect(page).toHaveURL(battleUrl)
   await expect(card(scoring, 1)).toHaveAttribute('data-answered', '')

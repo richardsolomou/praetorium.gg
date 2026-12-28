@@ -500,7 +500,7 @@ const SITE_PAGES = {
   '/sign-in': accountPage('Sign in', 'Sign in to save army lists, track battles and play in groups and tournaments.'),
   '/reset-password': accountPage('Reset password', 'Choose a new password for your Praetorium account.'),
   '/profile': accountPage('Profile', 'Your name, colour, sign-in methods and defaults on Praetorium.'),
-  '/friends': accountPage('Friends', 'The players you play with on Praetorium, and the link that adds a friend.'),
+  '/friends': accountPage('Friends & groups', 'The players you play with on Praetorium, and your score with each group of them.'),
   '/notifications': accountPage('Notifications', 'Battle invitations, friend requests, group and tournament news, and points changes.'),
   '/collection': accountPage('Collection', 'The Warhammer 40,000 miniatures you own, and how far along each one is.'),
   '/more': accountPage('More', 'Every other part of Praetorium, from the leaderboard and reference to your account.'),

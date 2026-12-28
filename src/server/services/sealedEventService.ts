@@ -107,7 +107,7 @@ export class SealedEventService {
       ...eventRule(input),
       now: this.clock(),
     })
-    if (result === 'forbidden') throw new Response('only the group’s organizers can start its hidden-list games', { status: 403 })
+    if (result === 'forbidden') throw new Response('only people in the group can start its hidden-list games', { status: 403 })
     return { token }
   }
 
@@ -125,7 +125,7 @@ export class SealedEventService {
       now: this.clock(),
     })
     if (result === 'forbidden')
-      throw new Response('only the group’s organizers can start a round robin, and only one at a time', { status: 403 })
+      throw new Response('only people in the group can start a round robin, and only one at a time', { status: 403 })
   }
 
   /** Saves what is given, together or not at all. */

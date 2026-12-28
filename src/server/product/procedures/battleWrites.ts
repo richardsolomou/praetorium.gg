@@ -39,6 +39,7 @@ import {
   battleData,
   battleSeats,
   battleGroupIds,
+  isGroupMember,
   battleState,
   byJoined,
   claimImportedIn,
@@ -381,9 +382,10 @@ export const seatPlayer = z.strictObject({
   battleId: idInput,
   userId: idInput,
   side: z.union([z.literal(0), z.literal(1)]),
-  /** The player themselves through the battle's link, or its opener seating a practice opponent they play. */
+  /** The player themselves through the battle's link, or its opener seating a practice opponent or, with `groupId`, somebody from a group they share. */
   by: idInput,
   invite: idInput.optional(),
+  groupId: idInput.optional(),
   now: z.number().int().nonnegative(),
 })
 
@@ -394,7 +396,12 @@ export const seatBattlePlayer = procedure({ payload: t.string() }, async (tx, { 
   if (input.by === input.userId) {
     const invite = await tx.db.battleInvites.battleId.find(input.battleId)
     if (!invite || invite.invite !== input.invite) return 'missing'
-  } else if ((await battleOpener(tx, input.battleId)) !== input.by || !(await tx.db.practiceOpponents.userId.find(input.userId)))
+  } else if (
+    (await battleOpener(tx, input.battleId)) !== input.by ||
+    !(input.groupId
+      ? (await isGroupMember(tx, input.groupId, input.by)) && (await isGroupMember(tx, input.groupId, input.userId))
+      : await tx.db.practiceOpponents.userId.find(input.userId))
+  )
     return 'not-yours'
   const { seats, state } = await battleState(tx, input.battleId)
   if (seats.some((seat) => seat.id === input.userId)) return 'seated'

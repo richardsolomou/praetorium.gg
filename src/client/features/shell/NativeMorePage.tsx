@@ -15,6 +15,7 @@ import {
   ShieldCheck,
   Smartphone,
   Sparkles,
+  UsersRound,
   type LucideIcon,
 } from 'lucide-react'
 import type { ComponentType, ReactNode } from 'react'
@@ -25,7 +26,7 @@ import { openFeedback, unreadReplies, useSupportTickets } from '../feedback/supp
 import { countLabel } from '../../text'
 import { useUnseenStory } from './seenStories'
 import { UnseenDot, unseenLabel } from './WhatsNew'
-import { COMMUNITY_LINKS, COMMUNITY_PAGES, FRIENDS_PAGE } from './CommunityLinks'
+import { COMMUNITY_LINKS, COMMUNITY_PAGES } from './CommunityLinks'
 import { useUnreadNotices } from '../notifications/Notifications'
 import { OUTLINE_TAG } from '../../components/rosterSetup'
 import { nameColour } from '../../playerName'
@@ -34,6 +35,7 @@ type MoreLink = { Icon: LucideIcon; label: string; to: LinkProps['to'] }
 type Tool = MoreLink & { description: string }
 
 const TOOLS: readonly Tool[] = [
+  { description: 'Datasheets, detachments and army rules', Icon: UsersRound, label: 'Factions', to: '/factions' },
   { description: 'Damage and kill odds for any attack', Icon: Calculator, label: 'Combat simulator', to: '/simulator' },
   { description: 'Packs, scoring and deployments', Icon: BookOpen, label: 'Missions', to: '/missions' },
   { description: 'Core rules, missions and event rules', Icon: Gavel, label: 'Rules', to: '/rules' },
@@ -146,7 +148,7 @@ export function NativeMorePage() {
         <Tools />
         <div className="grid content-start gap-6 sm:grid-cols-2">
           <Group id="more-community-heading" title="Community">
-            <Links links={me ? [FRIENDS_PAGE, ...COMMUNITY_PAGES] : COMMUNITY_PAGES} />
+            <Links links={COMMUNITY_PAGES} />
             {COMMUNITY_LINKS.map(({ href, Icon, label }) => (
               <a key={href} href={href} target="_blank" rel="noreferrer noopener" className={rowClass}>
                 <Row icon={Icon} label={label} external />

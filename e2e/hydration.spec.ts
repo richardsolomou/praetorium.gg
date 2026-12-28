@@ -24,7 +24,7 @@ const PAGES = [
   '/rosters',
   '/battles',
   '/friends',
-  '/groups',
+  '/groups/preview-group',
   '/tournaments',
   '/collection',
   '/more',

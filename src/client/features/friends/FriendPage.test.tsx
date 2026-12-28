@@ -4,13 +4,12 @@ import { createMemoryHistory, createRootRouteWithContext, createRoute, createRou
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { Route } from '../../../routes/friends'
-import { activeFriendInviteQuery, friendshipsQuery, meQuery } from '../../queries'
+import { friendshipsQuery, meQuery } from '../../queries'
+import { FriendPage } from './FriendPage'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 const FRIEND = { id: 'friend-ally', name: 'Ally', image: null }
-const OTHER = { id: 'friend-rival', name: 'Rival', image: null }
 
 // The service: every draft started and every invite it sends a friend, and a start it refuses once when told to.
 const service = vi.hoisted(() => ({
@@ -23,7 +22,9 @@ beforeEach(() => Object.assign(service, { drafts: [], invites: [], refusals: 0, 
 vi.mock('../../functions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../functions')>()),
   gameReferences: async () => ({ packs: [] }),
-  playerProfile: async () => ({ facets: { opponents: [] } }),
+  playerProfile: async () => ({ facets: { opponents: [] }, record: { opponents: [] } }),
+  myBattles: async () => ({ battles: [], nextCursor: null }),
+  listGroups: async () => [],
   startDraft: async () => {
     if (service.refuseNext) {
       service.refuseNext = false
@@ -45,18 +46,21 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0)) await cleanup()
 })
 
-/** The Friends page with two friends, where the battle's page stays loading, as on a slow phone: the address moves, and Friends stays up. */
-async function friendsPage() {
+/** A friend's page, where the battle's page stays loading, as on a slow phone: the address moves, and the friend stays up. */
+async function friendPage() {
   const queryClient = new QueryClient()
   queryClient.setQueryData(meQuery().queryKey, { id: 'me', name: 'Vex' } as never)
-  queryClient.setQueryData(friendshipsQuery().queryKey, { friends: [FRIEND, OTHER], incoming: [], outgoing: [] } as never)
-  queryClient.setQueryData(activeFriendInviteQuery().queryKey, null)
+  queryClient.setQueryData(friendshipsQuery().queryKey, { friends: [FRIEND], incoming: [], outgoing: [] } as never)
   const rootRoute = createRootRouteWithContext<{ queryClient: QueryClient; origin: string }>()()
-  const friendsRoute = Route.update({ id: '/friends', path: '/friends', getParentRoute: () => rootRoute } as never)
+  const friendRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/friends/$userId',
+    component: () => <FriendPage userId={FRIEND.id} />,
+  })
   const battleRoute = createRoute({ getParentRoute: () => rootRoute, path: '/battles/$token', loader: () => new Promise(() => {}) })
   const router = createRouter({
-    routeTree: rootRoute.addChildren([friendsRoute, battleRoute]),
-    history: createMemoryHistory({ initialEntries: ['/friends'] }),
+    routeTree: rootRoute.addChildren([friendRoute, battleRoute]),
+    history: createMemoryHistory({ initialEntries: [`/friends/${FRIEND.id}`] }),
     context: { queryClient, origin: 'https://praetorium.test' },
   })
   await router.load()
@@ -76,26 +80,25 @@ async function friendsPage() {
     queryClient.clear()
   })
   return {
-    battle: (friend = FRIEND) => container.querySelector<HTMLButtonElement>(`button[aria-label="New battle with ${friend.name}"]`)!,
+    battle: () => [...container.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'New battle')!,
     opened: (token: string) => act(() => vi.waitFor(() => expect(router.state.location.pathname).toBe(`/battles/${token}`))),
   }
 }
 
-it('sends one invite when Battle is tapped again, on any friend, while the battle opens', async () => {
-  const { battle, opened } = await friendsPage()
+it('sends one invite when Battle is tapped again while the battle opens', async () => {
+  const { battle, opened } = await friendPage()
 
   await act(async () => battle().click())
   await opened('draft-1')
-  expect([battle().disabled, battle(OTHER).disabled]).toEqual([true, true])
+  expect(battle().disabled).toBe(true)
   await act(async () => battle().click())
-  await act(async () => battle(OTHER).click())
 
   expect(service).toMatchObject({ drafts: ['draft-1'], invites: [{ token: 'draft-1', friendId: FRIEND.id }] })
 })
 
 it('lets Battle start again after a start fails', async () => {
   service.refuseNext = true
-  const { battle, opened } = await friendsPage()
+  const { battle, opened } = await friendPage()
 
   await act(async () => battle().click())
   await act(() =>

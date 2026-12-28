@@ -55,7 +55,7 @@ export function usePlayedWith() {
     const waiting = Boolean(own?.active || own?.fixture)
     const line =
       group.ownMember?.status === 'pending'
-        ? 'Waiting to be let in'
+        ? 'Open it to join'
         : own?.active
           ? battleLine(own.active, me.id)
           : own?.fixture

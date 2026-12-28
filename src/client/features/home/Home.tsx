@@ -22,9 +22,11 @@ import { NewBattle } from '../battles/NewBattle'
 import { DeleteBattleDialog } from '../battles/DeleteBattle'
 import type { HomeRoster } from './HomeRosters'
 import { shelfPagesToRead, shelfPublicPages } from './HomeBattles'
-import { ABANDONED_AFTER, HomeView, underWay } from './HomeView'
+import { ABANDONED_AFTER, underWay } from '../battles/battle'
+import { HomeView } from './HomeView'
 import { homeWidget } from './homeWidget'
 import { setNativeHomeWidget } from '../../nativeBridge'
+import { GroupsMoved } from './GroupsMoved'
 import { HomeNotifications } from './HomeNotifications'
 import { ContinueGuestDraft } from '../rosters/ContinueGuestDraft'
 import { ownEntryStatus } from '../sealedEvents/sealedEvent'
@@ -67,6 +69,7 @@ export function Home() {
     lastBattleAt,
     pending: ownMember?.status === 'pending',
     place: summaries ? (summaryOf.get(token)?.place ?? null) : undefined,
+    people: summaryOf.get(token)?.members.filter((member) => member.id !== me?.id),
   }))
   const leagueGames = memberships.flatMap(({ token, name }): LeagueGameDue[] => {
     const fixture = summaryOf.get(token)?.fixture
@@ -158,7 +161,14 @@ export function Home() {
             Set up
           </NewBattle>
         }
-        notifications={me && !me.impersonatedBy ? <HomeNotifications /> : null}
+        notifications={
+          me && !me.impersonatedBy ? (
+            <>
+              <HomeNotifications />
+              <GroupsMoved groups={memberships} />
+            </>
+          ) : null
+        }
         guestDraft={me ? null : <ContinueGuestDraft surface="home" className="mt-6 max-w-md" />}
         onDelete={setDeleting}
       />

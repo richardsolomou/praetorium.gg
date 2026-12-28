@@ -378,11 +378,11 @@ export async function befriend(requester: Page, recipient: Page) {
   })
   await recipient.goto('/friends')
   const request = recipient.locator('section').filter({ hasText: 'Friend requests' }).filter({ hasText: requesterName })
-  const accepted = recipient.locator('section').filter({ hasText: 'Friends' }).filter({ hasText: requesterName })
+  const accepted = recipient.locator('[data-played-with]').filter({ hasText: requesterName })
   // A press still saving disables Accept, and a click left waiting on it outlasts the retry.
   await retryUntilVisible(accepted, () => request.getByRole('button', { name: 'Accept' }).click({ timeout: 1_000 }))
   await requester.goto('/friends')
-  await expect(requester.locator('section').filter({ hasText: 'Friends' }).filter({ hasText: recipientName })).toBeVisible()
+  await expect(requester.locator('[data-played-with]').filter({ hasText: recipientName })).toBeVisible()
 }
 
 /** Tells a roster save from a price request by the fields only a saved list carries. */

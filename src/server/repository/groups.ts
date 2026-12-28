@@ -13,7 +13,8 @@ export function withGroups<B extends RepositoryBase>(Base: B) {
       description: string
       visibility: SealedEventVisibility
       admission: SealedEventAdmission
-      memberIds: readonly string[]
+      /** Friends of the owner, in the group from the start. */
+      memberIds?: readonly string[]
       now: number
     }) {
       return this.product.groupCommand({ ...input, op: 'create' }, z.object({ added: z.array(z.string()) }))

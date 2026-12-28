@@ -41,7 +41,6 @@ const PAGE_ADDRESSES = [
   ['/tournaments', 'tournaments'],
   ['/tournaments/', 'tournaments'],
   ['/tournaments/a-sealed-event', 'tournament'],
-  ['/groups', 'groups'],
   ['/groups/a-group', 'group'],
   ['/collection', 'collection'],
   ['/data-updates', 'data-updates'],

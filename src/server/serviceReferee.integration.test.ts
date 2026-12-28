@@ -7,7 +7,7 @@ import { freshDatabase } from '../db/testDatabase'
 import { foldHistory } from './services/battleHistory'
 import { refusal, seedAccounts, serviceOn } from './service.fixtures'
 
-describe.skipIf(!process.env.DATABASE_URL)('a group organizer refereeing a game', () => {
+describe.skipIf(!process.env.DATABASE_URL)('a group member refereeing a game', () => {
   let fresh: Awaited<ReturnType<typeof freshDatabase>>
   beforeAll(async () => {
     fresh = await freshDatabase()
@@ -15,7 +15,7 @@ describe.skipIf(!process.env.DATABASE_URL)('a group organizer refereeing a game'
   afterAll(() => fresh?.close())
 
   /**
-   * Olivia owns a group that admits by approval and made Rita an admin. Alice, Bob and Carol are accepted members, Pat
+   * Olivia owns a group that admits by approval. Rita, Alice, Bob and Carol are accepted members, Pat
    * still waits to be let in, and Mallory is in no group.
    */
   async function group() {
@@ -32,7 +32,6 @@ describe.skipIf(!process.env.DATABASE_URL)('a group organizer refereeing a game'
     })
     for (const id of [ids.Rita, ids.Alice, ids.Bob, ids.Carol, ids.Pat]) await groups.joinGroup(token, id)
     for (const id of [ids.Rita, ids.Alice, ids.Bob, ids.Carol]) await groups.moderateGroupMember(token, ids.Olivia, id, true)
-    await groups.setGroupAdmins(token, ids.Olivia, [ids.Rita])
     notices.length = 0
     const groupBattles = async () =>
       (await service.groupResultsService.groupBattles(token, ids.Olivia, {})).battles.map((battle) => battle.token)
@@ -60,14 +59,14 @@ describe.skipIf(!process.env.DATABASE_URL)('a group organizer refereeing a game'
     return { ...setup, battle, moment }
   }
 
-  it('refuses anyone but an organizer, and any table that is not other accepted members once each', async () => {
+  it('refuses anyone outside the group, and any table that is not other accepted members once each', async () => {
     const { service, notices, ids, token, groupBattles } = await group()
     const referee = (by: string, sides: [string[], string[]], groupToken = token) =>
       refusal(service.refereeBattle(by, { groupToken, sides, missionPackId: null }))
-    const notOrganizer = { status: 403, text: 'only the group’s organizers can referee a game' }
-    expect(await referee(ids.Carol, [[ids.Alice], [ids.Bob]])).toEqual(notOrganizer)
-    expect(await referee(ids.Mallory, [[ids.Alice], [ids.Bob]])).toEqual(notOrganizer)
-    expect(await referee(ids.Rita, [[ids.Alice], [ids.Bob]], randomUUID())).toEqual(notOrganizer)
+    const outsider = { status: 403, text: 'only people in the group can referee a game' }
+    expect(await referee(ids.Pat, [[ids.Alice], [ids.Bob]])).toEqual(outsider)
+    expect(await referee(ids.Mallory, [[ids.Alice], [ids.Bob]])).toEqual(outsider)
+    expect(await referee(ids.Rita, [[ids.Alice], [ids.Bob]], randomUUID())).toEqual(outsider)
     const badSize = { status: 400, text: 'a refereed game seats one or two players a side' }
     expect(await referee(ids.Rita, [[ids.Alice, ids.Bob, ids.Carol], [ids.Olivia]])).toEqual(badSize)
     expect(await referee(ids.Rita, [[ids.Alice], []])).toEqual(badSize)
@@ -166,7 +165,7 @@ describe.skipIf(!process.env.DATABASE_URL)('a group organizer refereeing a game'
     expect(new Set(await service.scoringDrafts(battle, ids.Bob))).toEqual(new Set(both))
   })
 
-  it('keeps the scoring answers from organizers who do not referee, and from a referee no longer an organizer', async () => {
+  it('keeps the scoring answers from members who do not referee, and from a referee who left the group', async () => {
     const { service, ids, token, battle, moment } = await playing()
     const draft = { moment, playerId: ids.Bob, answers: { 'card-1': [3] } }
     await service.saveScoringDraft(battle, ids.Rita, draft)
@@ -175,7 +174,7 @@ describe.skipIf(!process.env.DATABASE_URL)('a group organizer refereeing a game'
       expect(await refusal(service.saveScoringDraft(battle, by, draft))).toEqual(notIn)
       expect(await refusal(service.scoringDrafts(battle, by))).toEqual(notIn)
     }
-    await service.groupService.setGroupAdmins(token, ids.Olivia, [])
+    await service.groupService.removeGroupMember(token, ids.Olivia, ids.Rita)
     expect(await refusal(service.saveScoringDraft(battle, ids.Rita, { ...draft, answers: {} }))).toEqual(notIn)
     expect(await refusal(service.scoringDrafts(battle, ids.Rita))).toEqual(notIn)
     expect((await service.screen(battle, ids.Rita)).kind).toBe('spectator')

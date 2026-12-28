@@ -253,7 +253,7 @@ function ItemRow({ setup, item, settled = false }: { setup: BattleSetup; item: S
             ? 'Link shared. Waiting for them to join'
             : view.settings.teamBattle
               ? 'Send a link. They bring their army when they join'
-              : 'Send a link, or track them on this device'
+              : 'Friends, a group, a link, or this device'
         }
         action={item.done ? 'Change' : draft?.invite ? 'Open' : 'Add'}
         // Only its creator changes who a duel is against, and only through the places the battle opened with.

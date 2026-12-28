@@ -1,12 +1,14 @@
 import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { ArrowRight, Check, ChevronRight, EllipsisVertical, Link2, LogOut, Pencil, Play, Swords, Trash2, UserPlus, X } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { Check, ChevronRight, EllipsisVertical, Link2, LogOut, Pencil, Swords, Trash2, UserPlus, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { hiddenListGameOpen } from '../../../core/group'
 import { FIXTURES_HASH, leagueFixtureOverdue } from '../../../core/groupLeague'
 import { sealedEventSealingClosed } from '../../../core/sealedEvent'
+import { averagePoints, winRate } from '../../../core/standings'
+import { cn } from '@/lib/utils'
 import { AvatarStack } from '../../components/AvatarStack'
 import { buttonClass } from '../../components/buttonClass'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
@@ -15,9 +17,9 @@ import { DropdownMenuItem } from '../../components/Menu'
 import { PageHeader } from '../../components/Page'
 import { PlayerAvatar } from '../../components/PlayerAvatar'
 import { Problem } from '../../components/Problem'
-import { SectionHeading } from '../../components/SectionHeading'
-import { useDateFormatting, useMoment } from '../../dates'
-import { deleteGroup, joinGroup, joinGroupLeague, leaveGroup, moderateGroupMember, removeGroupMember } from '../../functions'
+import { RankFigure } from '../../components/RankFigure'
+import { useDateFormatting } from '../../dates'
+import { deleteGroup, joinGroup, leaveGroup, removeGroupMember } from '../../functions'
 import { useNativeShare } from '../../nativeBridge'
 import { nameColour } from '../../playerName'
 import {
@@ -30,19 +32,17 @@ import {
   meQuery,
   type QueryData,
 } from '../../queries'
-import { countLabel } from '../../text'
+import { countLabel, percentLabel } from '../../text'
 import { useNow } from '../../useNow'
 import { shareButtonLabel } from '../../useShareLink'
-import { BattleShelf } from '../battles/BattleShelf'
 import type { Battle } from '../battles/battle'
 import { BattleHistory, type HistoryNote } from '../friends/BattleHistory'
 import { AddPeopleDialog } from '../friends/PickFriends'
 import { recordLabel } from '../friends/PlayedWith'
 import { PlayedWithLayout } from '../friends/PlayedWithLayout'
-import { Standings } from '../leaderboard/Standings'
 import { inviteFeedbackText, useInviteShare } from '../sealedEvents/SealedEventActions'
-import { eventName, namesPhrase } from '../sealedEvents/sealedEvent'
-import { memberNameOf, useGroupRefresh, usePlayGroupGame, type Group, type GroupTab } from './group'
+import { namesPhrase } from '../sealedEvents/sealedEvent'
+import { memberNameOf, useGroupRefresh, type Group, type GroupTab } from './group'
 import { GroupHiddenListGame, unplayedOpponents } from './GroupHiddenListGame'
 import { GroupLeague, NoteButton, PastLeague } from './GroupLeague'
 import { HeadToHead } from './HeadToHead'
@@ -96,7 +96,7 @@ function GroupScreen({
   const playing = new Set(table?.playing)
   const current = group.games.filter((game) => hiddenListGameOpen(game, now))
   // A game whose day has ended still has a battle on, so it stays current, read only, until that battle ends.
-  const live = group.games.filter((game) => !hiddenListGameOpen(game, now) && playing.has(game.token))
+  const running = [...current, ...group.games.filter((game) => !current.includes(game) && playing.has(game.token))]
   const past = group.games.filter((game) => !hiddenListGameOpen(game, now) && !playing.has(game.token))
   const show = (next: GroupTab | undefined, game?: string, hash = game ? `game-${game}` : undefined) =>
     void navigate({
@@ -108,6 +108,7 @@ function GroupScreen({
       resetScroll: false,
     })
   const { date } = useDateFormatting()
+  const nameOf = memberNameOf(group)
   const rounds = new Map([
     ...(pastLeagues?.flatMap((ended) => ended.rounds) ?? []),
     ...(league?.fixtures.flatMap((fixture) => (fixture.battle ? [[fixture.battle.token, fixture.round] as const] : [])) ?? []),
@@ -117,23 +118,13 @@ function GroupScreen({
     const round = rounds.get(battle.token)
     return games[battle.token] ? 'Hidden lists' : round === undefined ? undefined : `Round ${round}`
   }
-  // Anything still being played is above the history, under what is on now.
-  const onNow = new Set(table?.active.map((battle) => battle.token))
-  const history = battlesFrom(feed.data).filter((battle) => !onNow.has(battle.token))
-  const joinedByDay = Map.groupBy(
-    accepted.filter((person) => person.userId !== group.ownerId),
-    (person) => date(Number(person.joinedAt)),
-  )
+  // The reader's battle under way may be older than the feed's first page.
+  const feedBattles = battlesFrom(feed.data)
+  const inFeed = new Set(feedBattles.map((battle) => battle.token))
+  const battles = [...(table?.active ?? []).filter((battle) => !inFeed.has(battle.token)), ...feedBattles]
   // A game can close ahead of the day it was planned for, and the history holds nothing from the future.
   const closedAt = (game: Game) => (game.playsAt && game.playsAt <= now ? game.playsAt : (game.revealedAt ?? game.createdAt))
   const notes: HistoryNote[] = [
-    ...[...joinedByDay].map(([day, people]) => ({
-      key: `joined-${day}`,
-      at: Math.max(...people.map((person) => Number(person.joinedAt))),
-      content: `${namesPhrase(people.map((person) => (person.userId === viewerId ? 'You' : person.name)))} joined`,
-    })),
-    // Friends picked with a new group join in the same moment it starts, and an equal moment keeps this order.
-    { key: 'made', at: group.createdAt, content: `${viewerId === group.ownerId ? 'You' : group.ownerName} started this group` },
     ...(pastLeagues ?? []).map((ended) => ({
       key: ended.id,
       at: ended.endedAt,
@@ -191,11 +182,9 @@ function GroupScreen({
                   <DropdownMenuItem onClick={invite.share}>
                     <Link2 /> {shareLabel}
                   </DropdownMenuItem>
-                  {group.organizer ? (
-                    <DropdownMenuItem onClick={() => setOpen('rename')}>
-                      <Pencil /> Rename
-                    </DropdownMenuItem>
-                  ) : null}
+                  <DropdownMenuItem onClick={() => setOpen('rename')}>
+                    <Pencil /> Rename
+                  </DropdownMenuItem>
                   {isOwner ? (
                     <DropdownMenuItem variant="destructive" onClick={() => (remove.reset(), setOpen('delete'))}>
                       <Trash2 /> Delete group
@@ -213,6 +202,7 @@ function GroupScreen({
       >
         <button
           type="button"
+          data-onboarding="group-invite"
           className="-my-1 flex max-w-full items-center gap-1 py-1 text-left text-sm text-dim hover:text-bone"
           onClick={() => setOpen('people')}
         >
@@ -227,38 +217,44 @@ function GroupScreen({
       </PageHeader>
 
       <PlayedWithLayout current={group.token}>
-        {member && viewerId ? (
-          <GroupNext
-            group={group}
-            table={table}
-            league={league}
-            viewerId={viewerId}
-            games={current}
-            now={now}
-            label={(battle) => gameLabel(battle) ?? 'Battle'}
-            onShow={(game, hash) => show(undefined, game, hash)}
-          />
-        ) : (
-          <JoinGroup group={group} viewerId={viewerId} own={own} onWithdraw={() => (leave.reset(), setOpen('leave'))} />
-        )}
-        <JoinRequests group={group} />
+        {member ? null : <JoinGroup group={group} viewerId={viewerId} />}
         {table ? <ScoreStrip table={table} viewerId={viewerId} onAll={() => show('leaderboard')} /> : null}
-        <OnNow
-          group={group}
-          open={current}
-          live={live}
-          league={league}
-          table={table}
-          member={member}
-          viewerId={viewerId}
-          label={gameLabel}
-        />
         <BattleHistory
-          battles={history}
+          battles={battles}
           notes={notes}
+          running={
+            running.length || league ? (
+              <>
+                {running.map((game) => (
+                  <RunningFold
+                    // A link can name a game after the page is up, such as the one just started, which then opens.
+                    key={`${game.token}-${game.token === highlight}`}
+                    openAtFirst={game.token === highlight}
+                    hash={`game-${game.token}`}
+                    title="Hidden lists"
+                    detail={gameProgress(game)}
+                    todo={member ? gameTodo(game, viewerId, now, nameOf) : null}
+                  >
+                    <GroupHiddenListGame group={group} game={game} viewerId={viewerId} embedded={!current.includes(game)} />
+                  </RunningFold>
+                ))}
+                {league ? (
+                  <RunningFold
+                    hash={FIXTURES_HASH}
+                    title="Fixtures"
+                    detail={leagueProgress(league)}
+                    todo={member ? leagueTodo(league, viewerId, now, nameOf) : null}
+                    openAtFirst={!league.published || league.complete}
+                  >
+                    <GroupLeague group={group} viewerId={viewerId} member={member} />
+                  </RunningFold>
+                ) : null}
+              </>
+            ) : null
+          }
           viewerId={viewerId ?? undefined}
           label={gameLabel}
-          empty={onNow.size ? null : member ? 'No battles yet. Start the first with New battle.' : 'No battles yet.'}
+          empty={member ? 'No battles yet. Start the first with New battle.' : 'No battles yet.'}
           more={feed}
         />
       </PlayedWithLayout>
@@ -306,7 +302,7 @@ function GroupScreen({
         <DialogContent size="lg">
           <DialogHeader>
             <DialogTitle className="text-2xl">{group.name}</DialogTitle>
-            <DialogDescription>Everyone starts at 1000, and beating a higher-rated player gains more.</DialogDescription>
+            <DialogDescription>Ranked by wins over losses.</DialogDescription>
           </DialogHeader>
           <DialogBody className="space-y-8">
             <GroupLeaderboard table={table} viewerId={viewerId} />
@@ -329,10 +325,10 @@ function GroupScreen({
       />
       <ConfirmDialog
         open={open === 'leave'}
-        title={member ? `Leave ${group.name}?` : 'Withdraw your request?'}
-        description={member ? 'You come off its leaderboard. Rejoin and your results come back.' : 'You can ask again later.'}
+        title={`Leave ${group.name}?`}
+        description="You come off the score. Rejoin and your results come back."
         cancel="Stay"
-        confirm={member ? 'Leave group' : 'Withdraw'}
+        confirm="Leave group"
         pendingLabel="Leaving…"
         destructive
         pending={leave.isPending}
@@ -379,24 +375,9 @@ function ScoreStrip({ table, viewerId, onAll }: { table: GroupTable; viewerId: s
   )
 }
 
-function JoinGroup({
-  group,
-  viewerId,
-  own,
-  onWithdraw,
-}: {
-  group: Group
-  viewerId: string | null
-  own: Member | null
-  onWithdraw: () => void
-}) {
+function JoinGroup({ group, viewerId }: { group: Group; viewerId: string | null }) {
   const refresh = useGroupRefresh(group.token)
   const join = useMutation({ mutationFn: () => joinGroup({ data: { token: group.token } }), onSettled: refresh })
-  const detail = own
-    ? `${group.ownerName} or an admin needs to accept you.`
-    : group.admission === 'approval'
-      ? 'An organizer accepts each request. Once you’re in, your games against members go on the leaderboard.'
-      : 'Once you’re in, your games against members go on the leaderboard.'
   return (
     // First under the page's header on a phone, it sits on the header's bottom rule rather than drawing a second one under it.
     <section
@@ -405,16 +386,12 @@ function JoinGroup({
       className="phone-bleed border-y border-edge bleed-px-0 py-4 max-sm:-mt-4 max-sm:border-t-0"
     >
       <h2 id="group-status" className="text-2xl leading-tight">
-        {own ? 'Request sent' : 'Join this group'}
+        Join this group
       </h2>
-      <p className="mt-1.5 text-sm text-dim">{detail}</p>
-      {own ? (
-        <Button variant="outline" className="mt-4 w-full pointer-coarse:h-11" onClick={onWithdraw}>
-          <LogOut /> Withdraw request
-        </Button>
-      ) : viewerId ? (
+      <p className="mt-1.5 text-sm text-dim">It keeps score of the battles you play together.</p>
+      {viewerId ? (
         <Button size="lg" className="mt-4 w-full pointer-coarse:h-11" disabled={join.isPending} onClick={() => join.mutate()}>
-          <UserPlus /> {group.admission === 'approval' ? 'Ask to join' : 'Join group'}
+          <UserPlus /> Join group
         </Button>
       ) : (
         <Link
@@ -426,64 +403,6 @@ function JoinGroup({
         </Link>
       )}
       {join.error ? <Problem error={join.error} className="mt-2" /> : null}
-    </section>
-  )
-}
-
-/** What the group has going, a line each, then the reader's battles the card above doesn't already show. */
-function OnNow({
-  group,
-  open,
-  live,
-  league,
-  table,
-  member,
-  viewerId,
-  label,
-}: {
-  group: Group
-  open: Game[]
-  live: Game[]
-  league: League | null | undefined
-  table: GroupTable | null | undefined
-  member: boolean
-  viewerId: string | null
-  label: (battle: Battle) => string | undefined
-}) {
-  // A current game lists its own battles, so they aren't repeated beneath it.
-  const shown = new Set([...open, ...live].map((game) => game.token))
-  const active = (table?.active ?? []).slice(member ? 1 : 0).filter((battle) => !shown.has(table?.games[battle.token] ?? ''))
-  if (!shown.size && !league && !active.length) return null
-  return (
-    <section>
-      <SectionHeading title="On now" />
-      <div className="phone-bleed">
-        {[...open, ...live].map((game) => (
-          <RunningFold key={game.token} hash={`game-${game.token}`} title="Hidden lists" detail={gameProgress(game)}>
-            <GroupHiddenListGame group={group} game={game} viewerId={viewerId} embedded={live.includes(game)} />
-          </RunningFold>
-        ))}
-        {league ? (
-          <RunningFold
-            hash={FIXTURES_HASH}
-            title="Fixtures"
-            detail={leagueProgress(league)}
-            openAtFirst={!league.published || league.complete}
-          >
-            <GroupLeague group={group} viewerId={viewerId} member={member} />
-          </RunningFold>
-        ) : null}
-        {active.length ? (
-          <div className="-mt-px">
-            <BattleShelf
-              name="Your group battles"
-              battles={active}
-              viewerId={viewerId ?? undefined}
-              label={(battle) => label(battle) ?? ''}
-            />
-          </div>
-        ) : null}
-      </div>
     </section>
   )
 }
@@ -502,169 +421,66 @@ function leagueProgress(league: League) {
   return `${games.filter((fixture) => fixture.status === 'finished').length} of ${countLabel(games.length, 'game')} played`
 }
 
-/**
- * In the order they hold the group up: a battle under way, a list to seal, revealed lists to play, then the next
- * fixture.
- */
-function GroupNext({
-  group,
-  table,
-  league,
-  viewerId,
-  games,
-  now,
-  label,
-  onShow,
-}: {
-  group: Group
-  table: GroupTable | null | undefined
-  league: League | null | undefined
-  viewerId: string
-  games: Game[]
-  now: number
-  label: (battle: Battle) => string
-  onShow: (game?: string, hash?: string) => void
-}) {
-  const play = usePlayGroupGame(group.token, league?.game?.token)
-  const refresh = useGroupRefresh(group.token)
-  const join = useMutation({ mutationFn: () => joinGroupLeague({ data: { token: group.token } }), onSettled: refresh })
-  const moment = useMoment()
-  const nameOf = memberNameOf(group)
-  const battle = table?.active[0]
-  const toSeal = games.find(
-    (game) =>
-      game.revealedAt === null &&
-      !sealedEventSealingClosed(game, now) &&
-      !game.players.some((player) => player.userId === viewerId && player.sealed),
-  )
-  const toPlay = games.find((game) => game.revealedAt !== null && unplayedOpponents(game, viewerId).length)
-  const fixture = league?.published
-    ? league.fixtures
-        .filter((candidate) => candidate.status === 'open' && candidate.key && (candidate.aId === viewerId || candidate.bId === viewerId))
-        .toSorted((a, b) => a.round - b.round)[0]
-    : undefined
-  // Fixtures published just before the reader joins refuse them, so the card stays up to say why.
-  const outside = league && !league.players.some((player) => player.userId === viewerId)
-  const joinable = outside && !league.published
-  const goTo = (text: string, game?: string) => (
-    <Button
-      variant="outline"
-      className="w-full pointer-coarse:h-11 sm:w-auto"
-      onClick={() => onShow(game, game ? undefined : FIXTURES_HASH)}
-    >
-      <ArrowRight /> {text}
-    </Button>
-  )
+type NameOf = (userId: string) => string
 
-  let next: { context?: string; title: string; detail: string; action: ReactNode }
-  if (battle) {
-    const side = battle.sides[battle.playerIds.indexOf(viewerId)]
-    const allies = battle.players.filter((_, index) => battle.playerIds[index] !== viewerId && battle.sides[index] === side)
-    const opponents = namesPhrase(battle.players.filter((_, index) => battle.sides[index] !== side))
-    next = {
-      context: label(battle),
-      title: 'Your battle is on',
-      detail: allies.length ? `With ${namesPhrase(allies)}, against ${opponents}.` : `Against ${opponents}.`,
-      action: (
-        <Link
-          to="/battles/$token"
-          params={{ token: battle.token }}
-          className={buttonClass({ className: 'w-full pointer-coarse:h-11 sm:w-auto' })}
-        >
-          <Play /> Resume battle
-        </Link>
-      ),
-    }
-  } else if (toSeal) {
-    next = {
-      context: 'Hidden-list game',
-      title: 'Seal your list',
-      detail: `${eventName({ ...toSeal, tournament: null, group })}. ${toSeal.sealBy ? `Lists are due ${moment(toSeal.sealBy)}.` : 'The lists are revealed together once everyone has sealed.'}`,
-      action: goTo('Go to the game', toSeal.token),
-    }
-  } else if (toPlay) {
-    next = {
-      context: 'Hidden-list game',
-      title: 'The lists are out',
-      detail: `Play ${namesPhrase(unplayedOpponents(toPlay, viewerId).map((player) => nameOf(player.userId)))} from ${eventName({ ...toPlay, tournament: null, group })}.`,
-      action: goTo('Go to the game', toPlay.token),
-    }
-  } else if (fixture && league?.game && !league.game.sealedIds.includes(viewerId)) {
-    next = {
-      context: `Round ${fixture.round}`,
-      title: 'Seal a replacement list',
-      detail: 'An organizer unsealed your list. Your games start once you seal a corrected one.',
-      action: goTo('Go to your list'),
-    }
-  } else if (fixture && league) {
-    const deadline = league.deadlines[fixture.round - 1] ?? null
-    const opponent = fixture.aId === viewerId ? fixture.bId! : fixture.aId
-    next = {
-      context: `Round ${fixture.round}`,
-      title: `Play ${nameOf(opponent)}`,
-      detail:
-        deadline === null
-          ? 'Rounds can be played in any order.'
-          : leagueFixtureOverdue(fixture.status, deadline, now)
-            ? `This was due ${moment(deadline)}. Nothing is scored for it until it’s played.`
-            : `Due ${moment(deadline)}.`,
-      action: (
-        <Button
-          className="w-full pointer-coarse:h-11 sm:w-auto"
-          disabled={play.isPending}
-          onClick={() => play.mutate({ opponentIds: [opponent], fixture: fixture.key! })}
-        >
-          <Swords /> Start battle
-        </Button>
-      ),
-    }
-  } else if (joinable || (outside && join.error)) {
-    next = {
-      title: 'Join the next game',
-      detail: 'Everyone who joins before the fixtures are published plays every other player once.',
-      action: league.game ? (
-        goTo('Go to seal a list')
-      ) : (
-        <>
-          <Button className="w-full pointer-coarse:h-11 sm:w-auto" disabled={!joinable || join.isPending} onClick={() => join.mutate()}>
-            <UserPlus /> Join
-          </Button>
-          {join.error ? <Problem error={join.error} /> : null}
-        </>
-      ),
-    }
-  } else return null
-  return (
-    // First under the page's header on a phone, it sits on the header's bottom rule rather than drawing a second one under it.
-    <section data-group-next aria-labelledby="group-next" className="phone-bleed border-y border-edge max-sm:-mt-4 max-sm:border-t-0">
-      <div className="gap-x-6 gap-y-3 bleed-px-0 py-4 max-sm:space-y-3 sm:flex sm:flex-wrap sm:items-center">
-        <div className="min-w-0 sm:flex-1">
-          <p className="eyebrow flex flex-wrap gap-x-1.5">
-            <span>Up next for you</span>
-            {next.context ? <span className="text-dim">· {next.context}</span> : null}
-          </p>
-          <h2 id="group-next" className="mt-1.5 text-2xl leading-tight break-words">
-            {next.title}
-          </h2>
-          <p className="mt-1.5 text-sm text-dim">{next.detail}</p>
-        </div>
-        <div className="sm:shrink-0">{next.action}</div>
-        {play.error ? <Problem error={play.error} /> : null}
-      </div>
-    </section>
-  )
+/** What a hidden-list game waits on the reader for. */
+function gameTodo(game: Game, viewerId: string | null, now: number, nameOf: NameOf) {
+  if (!viewerId || !hiddenListGameOpen(game, now)) return null
+  if (game.revealedAt === null)
+    return sealedEventSealingClosed(game, now) || game.players.some((player) => player.userId === viewerId && player.sealed)
+      ? null
+      : 'Seal your list'
+  const opponents = unplayedOpponents(game, viewerId)
+  return opponents.length ? `Play ${namesPhrase(opponents.map((player) => nameOf(player.userId)))}` : null
 }
+
+/** What the fixtures wait on the reader for: a place in them, a list, or their next game. */
+function leagueTodo(league: League, viewerId: string | null, now: number, nameOf: NameOf) {
+  if (!viewerId) return null
+  if (!league.published)
+    return league.players.some((player) => player.userId === viewerId) ? null : league.game ? 'Seal a list to join' : 'Join in'
+  const next = league.fixtures
+    .filter((fixture) => fixture.status === 'open' && fixture.key && (fixture.aId === viewerId || fixture.bId === viewerId))
+    .toSorted((one, other) => one.round - other.round)[0]
+  if (!next) return null
+  if (league.game && !league.game.sealedIds.includes(viewerId)) return 'Seal a replacement list'
+  const overdue = leagueFixtureOverdue(next.status, league.deadlines[next.round - 1] ?? null, now)
+  return `Play ${nameOf(next.aId === viewerId ? next.bId! : next.aId)}${overdue ? ', overdue' : ' next'}`
+}
+
+const SCORE_CELL = 'readout shrink-0 text-right text-sm text-dim'
 
 function GroupLeaderboard({ table, viewerId }: { table: GroupTable | null | undefined; viewerId: string | null }) {
   if (!table) return null
+  const { rows } = table.table
   return (
-    <div className="space-y-4">
-      <Standings table={table.table} viewerId={viewerId ?? undefined} title="Leaderboard" empty="No games finished yet." />
+    <section data-standings className="space-y-4">
+      {rows.length ? (
+        <ol className="phone-bleed divide-y divide-edge border-y border-edge">
+          {rows.map((row, place) => (
+            <li
+              key={row.id}
+              data-standing={row.id}
+              className={cn('flex min-h-14 items-center gap-3 bleed-px-2 py-2', row.id === viewerId && 'bg-parchment/8')}
+            >
+              <span className="w-6 shrink-0">
+                <RankFigure place={place + 1} />
+              </span>
+              <MemberLink member={{ ...row, userId: row.id }} you={row.id === viewerId} />
+              <span className={cn(SCORE_CELL, 'max-sm:hidden')}>{Math.round(averagePoints(row))} VP</span>
+              <span className={cn(SCORE_CELL, 'w-10')}>{percentLabel(winRate(row))}</span>
+              <span className="figure min-w-12 shrink-0 text-right text-2xl leading-none text-bone">{recordLabel(row)}</span>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="phone-bleed border-y border-edge bleed-px-2 py-6 text-sm text-dim">No battles finished yet.</p>
+      )}
       <p className="text-sm text-faint">
-        Guest and practice games, and games scored by hand, don’t count.
-        {table.partial ? ' Only the latest 10,000 games are counted.' : ''}
+        Practice battles and battles scored by hand don’t count.
+        {table.partial ? ' Only the latest 10,000 battles are counted.' : ''}
       </p>
-    </div>
+    </section>
   )
 }
 
@@ -697,67 +513,6 @@ function PastHiddenListGame({
   )
 }
 
-function JoinRequests({ group }: { group: Group }) {
-  const refresh = useGroupRefresh(group.token)
-  const moderate = useMutation({
-    mutationFn: (input: { userId: string; accept: boolean }) => moderateGroupMember({ data: { token: group.token, ...input } }),
-    onSettled: refresh,
-  })
-  const [declining, setDeclining] = useState<Member | null>(null)
-  const pending = group.members.filter((member) => member.status === 'pending')
-  if (!group.organizer || !pending.length) return null
-  return (
-    <section>
-      <SectionHeading title="Asking to join" count={pending.length} />
-      <ul className="phone-bleed divide-y divide-edge border-y border-edge">
-        {pending.map((member) => (
-          <li
-            key={member.userId}
-            data-person={member.name}
-            className="flex min-h-14 min-w-0 flex-wrap items-center gap-x-3 gap-y-2 bleed-px-2 py-2"
-          >
-            <MemberLink member={member} />
-            <div className="flex shrink-0 gap-2">
-              <Button
-                size="sm"
-                variant="outline"
-                className="pointer-coarse:h-11"
-                disabled={moderate.isPending}
-                onClick={() => moderate.mutate({ userId: member.userId, accept: true })}
-              >
-                <Check /> Let in
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                className="pointer-coarse:h-11"
-                disabled={moderate.isPending}
-                onClick={() => (moderate.reset(), setDeclining(member))}
-              >
-                <X /> Decline
-              </Button>
-            </div>
-          </li>
-        ))}
-      </ul>
-      {moderate.error && !declining ? <Problem error={moderate.error} className="mt-2" /> : null}
-      <ConfirmDialog
-        open={declining !== null}
-        title={`Decline ${declining?.name ?? ''}?`}
-        description="They won’t join the group. They can ask again later."
-        cancel="Keep"
-        confirm="Decline"
-        pendingLabel="Declining…"
-        destructive
-        pending={moderate.isPending}
-        error={moderate.error}
-        onClose={() => setDeclining(null)}
-        onConfirm={() => declining && moderate.mutate({ userId: declining.userId, accept: false }, { onSuccess: () => setDeclining(null) })}
-      />
-    </section>
-  )
-}
-
 function Members({ group, viewerId, isOwner }: { group: Group; viewerId: string | null; isOwner: boolean }) {
   const refresh = useGroupRefresh(group.token)
   const remove = useMutation({
@@ -766,14 +521,11 @@ function Members({ group, viewerId, isOwner }: { group: Group; viewerId: string 
     onSuccess: () => setRemoving(null),
   })
   const [removing, setRemoving] = useState<Member | null>(null)
-  const accepted = group.members.filter((member) => member.status === 'accepted').toSorted((a, b) => rank(group, a) - rank(group, b))
+  const accepted = group.members.filter((member) => member.status === 'accepted')
   return (
     <section>
       <ul className="phone-bleed divide-y divide-edge border-y border-edge">
         {accepted.map((member) => {
-          const role = member.userId === group.ownerId ? 'Owner' : member.role === 'admin' ? 'Admin' : null
-          const removable =
-            group.organizer && member.userId !== group.ownerId && member.userId !== viewerId && (member.role !== 'admin' || isOwner)
           return (
             <li
               key={member.userId}
@@ -781,8 +533,7 @@ function Members({ group, viewerId, isOwner }: { group: Group; viewerId: string 
               className="flex min-h-12 min-w-0 items-center gap-2 py-1.5 pr-[max(--spacing(1),var(--phone-bleed,0px))] pl-[max(--spacing(2),var(--phone-bleed,0px))]"
             >
               <MemberLink member={member} you={member.userId === viewerId} />
-              {role ? <span className="shrink-0 text-2xs font-semibold text-dim">{role}</span> : null}
-              {removable ? (
+              {isOwner && member.userId !== viewerId ? (
                 <Button
                   size="icon-sm"
                   variant="ghost"
@@ -801,7 +552,7 @@ function Members({ group, viewerId, isOwner }: { group: Group; viewerId: string 
       <ConfirmDialog
         open={removing !== null}
         title={`Remove ${removing?.name ?? ''}?`}
-        description="They come off the group leaderboard. They can join again later, and their results come back."
+        description="They come off the score. They can join again from the invite link, and their results come back."
         cancel="Keep"
         confirm="Remove"
         pendingLabel="Removing…"
@@ -815,7 +566,13 @@ function Members({ group, viewerId, isOwner }: { group: Group; viewerId: string 
   )
 }
 
-function MemberLink({ member, you = false }: { member: Member; you?: boolean }) {
+function MemberLink({
+  member,
+  you = false,
+}: {
+  member: { userId: string; name: string; image: string | null; colour?: string | null }
+  you?: boolean
+}) {
   return (
     <Link to="/users/$userId" params={{ userId: member.userId }} className="group flex min-w-0 flex-1 items-center gap-2.5">
       <PlayerAvatar name={member.name} image={member.image} className="size-8 text-xs" />
@@ -826,5 +583,3 @@ function MemberLink({ member, you = false }: { member: Member; you?: boolean }) 
     </Link>
   )
 }
-
-const rank = (group: Group, member: Member) => (member.userId === group.ownerId ? 0 : member.role === 'admin' ? 1 : 2)

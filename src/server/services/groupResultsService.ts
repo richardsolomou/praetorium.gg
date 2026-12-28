@@ -2,7 +2,7 @@ import { leagueComplete, leagueDraw, leagueFixtureOverdue, leagueFixtureStatus, 
 import { hiddenFromViewer } from '../../core/group'
 import { groupSummary } from '../../core/groupSummary'
 import type { BattleFilter, BattleOrder } from '../../core/battleFilter'
-import { armyOf, isKeptOff, sideScore, standings, type StandingFaction } from '../../core/standings'
+import { isKeptOff, sideScore, standings } from '../../core/standings'
 import { swissStandings } from '../../core/swiss'
 import { SEALED_EVENT_RESULTS_BATTLE_LIMIT } from '../../core/sealedEventResults'
 import type { BattlesCursor } from '../../contracts/battles'
@@ -14,8 +14,6 @@ import { isSeated } from './battleHistory'
 import type { GroupService } from './groupService'
 import { swissMatches } from './sealedEventResultsService'
 
-const GROUP_ARMIES_SHOWN = 3
-
 /** Past this many pages of 500 battles, newest first, a group's table rates only those. */
 const STANDINGS_PAGES = 20
 /** Across every group, about 5 KB a battle; the group read longest ago is let go first. */
@@ -26,6 +24,10 @@ type VisibleGroup = NonNullable<Awaited<ReturnType<GroupService['groupWithLeague
 
 const activePlayerIds = (league: { players: readonly { userId: string; withdrawn: boolean }[] }) =>
   new Set(league.players.filter((player) => !player.withdrawn).map((player) => player.userId))
+
+/** Friends read a table by who has won more, so the rating only settles players level on that. */
+const byRecord = (one: { won: number; lost: number }, other: { won: number; lost: number }) =>
+  other.won - other.lost - (one.won - one.lost) || other.won - one.won
 
 export class GroupResultsService {
   private readonly groupBattlesHeld = new Map<
@@ -41,7 +43,7 @@ export class GroupResultsService {
   ) {}
 
   /**
-   * Rates every battle tagged for the group but lists its current members only, so someone who leaves drops off and comes back
+   * Counts every battle tagged for the group but lists its current members only, so someone who leaves drops off and comes back
    * with their record if they rejoin.
    */
   async groupStandings(token: string, viewerId: string | null, factions: readonly BattleFaction[] = []) {
@@ -69,7 +71,6 @@ export class GroupResultsService {
       const deadline = next ? (league?.deadlines[next.round - 1] ?? null) : null
       return {
         token,
-        armies: latestArmies(recent),
         members: group.members
           .filter((member) => member.status === 'accepted')
           .map(({ userId, name, image, colour }) => ({ id: userId, name, image, colour })),
@@ -85,16 +86,6 @@ export class GroupResultsService {
             }
           : null,
       }
-    }
-    return (await Promise.all(tokens.map(read))).filter((entry) => entry !== null)
-  }
-
-  async groupArmies(tokens: readonly string[], viewerId: string | null, factions: readonly BattleFaction[] = []) {
-    const read = async (token: string) => {
-      const found = await this.visibleGroup(token, viewerId)
-      if (!found) return null
-      const { recent } = await this.standingsOf(token, found, viewerId, factions)
-      return { token, armies: latestArmies(recent) }
     }
     return (await Promise.all(tokens.map(read))).filter((entry) => entry !== null)
   }
@@ -123,7 +114,7 @@ export class GroupResultsService {
     const idOf = new Map(histories.map((history) => [history.battle.token, history.battle.id]))
     const rated = counted.map((battle) => ({ ...battle, keptOff: isKeptOff(keptOff, idOf.get(battle.token)!, battle.playerIds) }))
     const tables = standings(rated, { exclude, now: this.clock() })
-    const rows = tables.overall.filter((row) => memberIds.has(row.id))
+    const rows = tables.overall.filter((row) => memberIds.has(row.id)).toSorted(byRecord)
     const recent = counted.filter((battle) => battle.status === 'finished').slice(0, GROUP_RECENT_BATTLES)
     const active = viewerId ? counted.filter((battle) => battle.status !== 'finished' && battle.playerIds.includes(viewerId)) : []
     return {
@@ -348,14 +339,6 @@ export class GroupResultsService {
       locked,
     }
   }
-}
-
-function latestArmies(recent: readonly { factions: readonly (StandingFaction | null)[] }[]) {
-  const armies = new Map<string, StandingFaction>()
-  for (const faction of recent.flatMap((battle) => battle.factions)) {
-    if (faction && armies.size < GROUP_ARMIES_SHOWN && !armies.has(armyOf(faction))) armies.set(armyOf(faction), faction)
-  }
-  return [...armies.values()]
 }
 
 /** A game's battles name its event; one from before battles recorded events names only its sealed event, now this group. */

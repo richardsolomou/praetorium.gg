@@ -225,10 +225,10 @@ function DraftLeague({ group, league, viewerId, member }: { group: Group; league
   ) : null
   const hint = [
     !league.organizer
-      ? 'Everyone who joins before an organizer publishes the fixtures plays every other player once.'
+      ? 'Everyone who joins before the fixtures are published plays every other player once.'
       : !ready
         ? `At least ${GROUP_LEAGUE_PLAYERS_MIN} players need to join before you can publish.`
-        : `${countLabel(rounds, 'round')}: each player meets every other once${count % 2 ? ' and sits out one round' : ''}. Only organizers see the draw until it’s published.`,
+        : `${countLabel(rounds, 'round')}: each player meets every other once${count % 2 ? ' and sits out one round' : ''}.`,
     league.clockLimitMinutes ? `Chess clock: ${clockLimitLabel(league.clockLimitMinutes)}.` : null,
   ]
     .filter(Boolean)
@@ -417,7 +417,7 @@ function PublishedLeague({ group, league, viewerId, member }: { group: Group; le
       <ConfirmDialog
         open={confirming === 'end'}
         title="End this game?"
-        description="No more of its fixtures can be played. Its table moves to Past games under Battles, and its battles stay on the group leaderboard."
+        description="No more of its fixtures can be played. Its table and battles stay in your history together."
         cancel="Keep playing"
         confirm="End game"
         pendingLabel="Ending…"
@@ -462,8 +462,8 @@ function LeagueComplete({ group, league }: { group: Group; league: League }) {
         title="Play again?"
         description={
           league.game
-            ? `This game ends and its final table moves to Past games under Battles. The next opens as a draft that seals lists to the same points and house rules${league.clockLimitMinutes ? ', with the same chess clock' : ''}. Everyone seals a new list to join, and you publish it once they have.`
-            : `This game ends and its final table moves to Past games under Battles. The next opens as a draft with ${staying.length ? formatList(staying.map((player) => player.name)) : 'nobody'} already in${league.clockLimitMinutes ? ' and the same chess clock' : ''}. Anyone else in the group can join before you publish it.`
+            ? `This game ends and its final table stays in your history together. The next opens as a draft that seals lists to the same points and house rules${league.clockLimitMinutes ? ', with the same chess clock' : ''}. Everyone seals a new list to join, and you publish it once they have.`
+            : `This game ends and its final table stays in your history together. The next opens as a draft with ${staying.length ? formatList(staying.map((player) => player.name)) : 'nobody'} already in${league.clockLimitMinutes ? ' and the same chess clock' : ''}. Anyone else in the group can join before you publish it.`
         }
         cancel="Not yet"
         confirm="Play again"

@@ -48,7 +48,7 @@ export function FriendsPage() {
   // Only the pressed row waits: one mutation serves every row in its list.
   const inFlight = (mutation: { isPending: boolean; variables: string | undefined }) =>
     mutation.isPending ? (mutation.variables ?? null) : null
-  if (!me) return <SignInRequired title="Your friends" explanation="Sign in to connect with the people you play against." />
+  if (!me) return <SignInRequired title="Friends & groups" explanation="Sign in to connect with the people you play against." />
   const typed = query.trim()
   const tooShort = typed.length < PLAYER_SEARCH_MIN_LENGTH
   // `keepPreviousData` keeps results even once the query is disabled, so a name cut back below the minimum has to drop them here.
@@ -60,10 +60,10 @@ export function FriendsPage() {
   return (
     <main className="w-full">
       <PageHeader
-        title="Friends"
-        description="The people you play with, and your battles together."
+        title="Friends & groups"
+        description="Who you play with, and your battles together. Group friends to keep score between all of you."
         actions={<NewGroupButton />}
-        help={<GuideHelp task="friend">Friend guide</GuideHelp>}
+        help={<GuideHelp task="group">Group guide</GuideHelp>}
       />
       <PageContent className="space-y-8">
         {request.error || accept.error || reject.error || remove.error ? (
@@ -89,7 +89,7 @@ export function FriendsPage() {
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-x-16">
           <aside className="min-w-0 space-y-6 max-lg:order-last lg:col-start-2 lg:row-start-1">
             <section>
-              <SectionHeading title="Add a friend" />
+              <SectionHeading title="Add a friend" detail={<GuideHelp task="friend">Friend guide</GuideHelp>} />
               <SearchField
                 onboarding="friend-search"
                 className="mt-3"

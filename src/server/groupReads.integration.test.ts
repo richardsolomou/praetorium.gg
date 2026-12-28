@@ -113,7 +113,6 @@ describe.skipIf(!process.env.DATABASE_URL)('reading a group', () => {
       group: await groupService.group(token, viewerId),
       listed: (await groupService.groups(viewerId)).find((row) => row.token === token) ?? null,
       standings: await service.groupResultsService.groupStandings(token, viewerId),
-      armies: await service.groupResultsService.groupArmies([token], viewerId),
       battles: await service.groupResultsService.groupBattles(token, viewerId, {}),
       counts: await service.groupResultsService.groupBattleCounts(token, viewerId, {}),
       league: await service.groupResultsService.groupLeague(token, viewerId),
@@ -176,7 +175,6 @@ describe.skipIf(!process.env.DATABASE_URL)('reading a group', () => {
         group: invitation(setup, 'private', reader === 'guest' ? undefined : reader),
         listed: reader === 'Pending' ? expect.objectContaining({ memberCount: 4, battleCount: null, lastBattleAt: null }) : null,
         standings: null,
-        armies: [],
         battles: { battles: [], nextCursor: null, games: {} },
         counts: null,
         league: null,
@@ -209,7 +207,7 @@ describe.skipIf(!process.env.DATABASE_URL)('reading a group', () => {
     const answers = await setup.answers(reader === 'guest' ? null : ids[reader])
     expect(answers).toMatchObject({
       group: {
-        organizer: reader === 'Owner' || reader === 'Admin',
+        organizer: ['Owner', 'Admin', 'Member'].includes(reader),
         games: [{ token: game, players: expect.arrayContaining([expect.objectContaining({ userId: ids.Left })]), battles: 1 }],
         pastLeagues: [{ id: leagues[1] }],
       },

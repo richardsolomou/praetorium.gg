@@ -43,7 +43,7 @@ export function NewGameDialog({
 function NewGame({
   group,
   viewerId,
-  kind: chosen,
+  kind,
   onKindChange,
   onClose,
   onLeagueStarted,
@@ -59,8 +59,6 @@ function NewGame({
 }) {
   // Read again as the dialog opens when the page's own read failed, so opening it again is the way past that.
   const { data: league } = useQuery(groupLeagueQuery(group.token))
-  // An organizer who stops being one while the dialog is open keeps only what any member may start.
-  const kind = group.organizer ? chosen : 'battle'
   // All three are held at once, so what was set for one is still there after a look at another.
   const battle = useGroupBattle(group, viewerId)
   const hidden = useHiddenListGame(group, onClose)
@@ -80,14 +78,13 @@ function NewGame({
       ),
     },
   }[kind]
-  // Whichever was started holds the dialog, even if the role that offered it is lost meanwhile.
   const pending = battle.pending || hidden.pending || started.start.isPending
   useEffect(() => {
     pendingRef.current = pending
     return () => void (pendingRef.current = false)
   }, [pendingRef, pending])
   return (
-    <DialogContent showCloseButton={!pending} aria-busy={pending} size={group.organizer ? 'md' : 'sm'} fit={!group.organizer}>
+    <DialogContent showCloseButton={!pending} aria-busy={pending} size="md">
       <DialogHeader>
         <DialogTitle className="text-2xl">New battle</DialogTitle>
         <DialogDescription>It counts towards your score together.</DialogDescription>
@@ -100,20 +97,17 @@ function NewGame({
         }}
       >
         <DialogBody>
-          {/* A member who isn't an organizer only ever starts a battle, so there is nothing to ask. */}
-          {group.organizer ? (
-            <Choice
-              label="What are you playing?"
-              value={kind}
-              options={[
-                { value: 'battle', name: 'One battle', detail: 'Starts now. Each of you picks a list at setup.' },
-                { value: 'hidden', name: 'Hidden lists', detail: 'Everyone seals a list in secret, then all lists open together.' },
-                { value: 'league', name: 'Round robin', detail: leagueDetail(league), disabled: league !== null },
-              ]}
-              disabled={pending}
-              onChange={onKindChange}
-            />
-          ) : null}
+          <Choice
+            label="What are you playing?"
+            value={kind}
+            options={[
+              { value: 'battle', name: 'One battle', detail: 'Starts now. Each of you picks a list at setup.' },
+              { value: 'hidden', name: 'Hidden lists', detail: 'Everyone seals a list in secret, then all lists open together.' },
+              { value: 'league', name: 'Round robin', detail: leagueDetail(league), disabled: league !== null },
+            ]}
+            disabled={pending}
+            onChange={onKindChange}
+          />
           {setup.fields}
         </DialogBody>
         <DialogFooter>
@@ -164,9 +158,9 @@ function useGroupBattle(group: Group, viewerId: string) {
   const play = usePlayGroupGame(group.token)
   const referee = useRefereeGroupGame(group.token)
   const opponents = group.members.filter((member) => member.status === 'accepted' && member.userId !== viewerId)
-  // An organizer may seat other members and referee their game, so it needs at least two members besides them.
+  // Refereeing seats two people besides the reader.
   const [refereeing, setRefereeing] = useState(false)
-  const canReferee = group.organizer && opponents.length >= 2
+  const canReferee = opponents.length >= 2
   // A shape is offered only when the group has enough other members to fill it.
   const shapes = TABLE_SHAPES.filter(
     (candidate) => (refereeing ? refereedSeats(candidate) : seatsFor(candidate)).length <= opponents.length,
@@ -232,7 +226,6 @@ function useGroupBattle(group: Group, viewerId: string) {
               ]}
               onPick={(seat, id) => setPicked((current) => ({ ...current, [seat.id]: id }))}
             />
-            {group.organizer ? null : <p className="text-sm text-dim">Each of you picks a list at setup.</p>}
           </>
         ) : (
           <p className="text-sm text-dim">Nobody else is here yet. Add people or send an invite link first.</p>
