@@ -7,8 +7,8 @@ const ids = (groups: ReturnType<typeof groupedEntries<{ id: string; group: strin
   groups.map(({ group, entries }) => `${group.label}: ${entries.map(({ roster }) => roster.id).join(' ')}`)
 
 describe('grouped roster entries', () => {
-  it('puts a lower rank first whatever the label says', () => {
-    expect(ids(groupedEntries([entry('a', 'none'), entry('b', 'Tau')], groupOf))).toEqual(['Tau: b', 'none: a'])
+  it('puts a lower rank first whatever the label says, and keeps every list of a group in order', () => {
+    expect(ids(groupedEntries([entry('a', 'none'), entry('b', 'Tau'), entry('c', 'Tau')], groupOf))).toEqual(['Tau: b c', 'none: a'])
   })
 })
 
