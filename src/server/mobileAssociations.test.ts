@@ -61,15 +61,15 @@ const androidClaims = (path: string) =>
   !androidPaths.length ||
   androidPaths.some((data) => data.path === path || (data.pathPrefix !== undefined && path.startsWith(data.pathPrefix)))
 
-/** An address of each page route, with `x` for every parameter: `battles.$token_.overlay.tsx` is `/battles/x/overlay`. */
+/** An address of each page route, with `x` for every parameter and no layout's name: `battles.$token_.overlay.tsx` is `/battles/x/overlay`. */
 const pagePaths = readdirSync(new URL('../routes', import.meta.url), { recursive: true, encoding: 'utf8' })
-  .filter((file) => file.endsWith('.tsx') && !file.endsWith('.test.tsx') && !/(^|\/)(-|__)/.test(file))
+  .filter((file) => file.endsWith('.tsx') && !file.endsWith('.test.tsx') && !/(^|\/)(-|__|_\w+\.tsx$)/.test(file))
   .map(
     (file) =>
       `/${file
         .replace(/\.tsx$/, '')
         .split(/[./]/)
-        .filter((segment) => segment !== 'index')
+        .filter((segment) => segment !== 'index' && !segment.startsWith('_'))
         .map((segment) => (segment.startsWith('$') ? 'x' : segment.replace(/_$/, '')))
         .join('/')}`,
   )

@@ -198,6 +198,9 @@ describe.skipIf(!process.env.DATABASE_URL)('standings', () => {
     const at = BigInt(NOW)
     const terms = { description: '', visibility: 'private', admission: 'automatic', createdAt: at }
     await fresh.database.insert(groups).values({ ...terms, id: 'crew', token: 'crew', ownerId: BOB, name: 'crew' })
+    await fresh.database
+      .insert(groupMembers)
+      .values({ key: JSON.stringify(['crew', BOB]), groupId: 'crew', userId: BOB, status: 'accepted', role: 'member', joinedAt: at })
     await fresh.database.insert(groupLeagues).values({ id: 'league', groupId: 'crew', seed: 1, createdAt: at, publishedAt: at })
     await fresh.database.insert(eventBattles).values({ battleId: 'entered', eventId: 'league' })
     const { result } = await operator.submit({

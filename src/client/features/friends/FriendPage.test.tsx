@@ -79,13 +79,18 @@ async function friendPage() {
     container.remove()
     queryClient.clear()
   })
+  const button = (name: RegExp) => [...document.body.querySelectorAll('button')].find(({ textContent }) => name.test(textContent ?? ''))
+  await act(async () => button(/New battle/)!.click())
+  // Named by what it says while the battle opens too.
+  const battle = () => button(/Open battle|Opening/)!
+  await act(() => vi.waitFor(() => expect(battle()).toBeDefined()))
   return {
-    battle: () => [...container.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'New battle')!,
+    battle,
     opened: (token: string) => act(() => vi.waitFor(() => expect(router.state.location.pathname).toBe(`/battles/${token}`))),
   }
 }
 
-it('sends one invite when Battle is tapped again while the battle opens', async () => {
+it('sends one invite when Open battle is tapped again while the battle opens', async () => {
   const { battle, opened } = await friendPage()
 
   await act(async () => battle().click())
@@ -96,7 +101,7 @@ it('sends one invite when Battle is tapped again while the battle opens', async 
   expect(service).toMatchObject({ drafts: ['draft-1'], invites: [{ token: 'draft-1', friendId: FRIEND.id }] })
 })
 
-it('lets Battle start again after a start fails', async () => {
+it('lets the battle start again after a start fails', async () => {
   service.refuseNext = true
   const { battle, opened } = await friendPage()
 

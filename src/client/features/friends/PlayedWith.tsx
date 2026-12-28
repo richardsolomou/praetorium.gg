@@ -31,6 +31,8 @@ type Row = {
 export const recordLabel = ({ won, drawn, lost }: { won: number; drawn: number; lost: number }) =>
   drawn ? `${won}–${drawn}–${lost}` : `${won}–${lost}`
 
+export const battlesWithQuery = (userId: string) => battlesQuery({ player: { in: [userId], out: [] } })
+
 /** Everyone the reader plays with, one friend or several to a row, whoever they played last first. */
 export function usePlayedWith() {
   const { data: me } = useQuery(meQuery())
@@ -97,7 +99,7 @@ export function usePlayedWith() {
 export function PlayedWith({ current }: { current?: string }) {
   const rows = usePlayedWith()
   return (
-    <ul data-played-with className="phone-bleed divide-y divide-edge border-y border-edge">
+    <ul data-played-with className="phone-bleed divide-y divide-edge border-b border-edge">
       {rows.map((row) => (
         <li key={row.key}>
           <PlayedWithRow row={row} current={current === ('group' in row.link ? row.link.group : row.link.friend)} />

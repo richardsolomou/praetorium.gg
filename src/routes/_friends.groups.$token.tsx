@@ -1,6 +1,5 @@
 import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
 import { GroupPage } from '../client/features/groups/GroupPage'
-import { loadPlayedWith } from '../client/features/friends/PlayedWith'
 import { groupPreview, pageHead, sharedPage } from '../client/linkPreview'
 import {
   groupBattlesQuery,
@@ -17,7 +16,7 @@ import { searchText } from '../client/searchParams'
 /** Newest come first, and only those in play need their details. */
 const PRELOADED_GAMES = 5
 
-export const Route = createFileRoute('/groups/$token')({
+export const Route = createFileRoute('/_friends/groups/$token')({
   validateSearch: (search: Record<string, unknown>): { game?: string; tab?: GroupTab } => ({
     game: searchText(search.game),
     // Links to the tabs a group once had open on its history, which holds what they did.
@@ -31,7 +30,6 @@ export const Route = createFileRoute('/groups/$token')({
       context.queryClient.query({ ...groupLeagueQuery(params.token), staleTime: 'static' }).catch(() => null),
       context.queryClient.query({ ...groupPastLeaguesQuery(params.token), staleTime: 'static' }).catch(() => null),
       context.queryClient.infiniteQuery({ ...groupBattlesQuery(params.token), staleTime: 'static' }).catch(() => null),
-      loadPlayedWith(context.queryClient),
       context.queryClient.query({ ...deploymentsQuery(), staleTime: 'static' }).catch(() => null),
     ])
     if (!group) throw notFound()

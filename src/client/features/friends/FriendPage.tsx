@@ -7,17 +7,15 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/compon
 import { cn } from '@/lib/utils'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { DropdownMenuItem } from '../../components/Menu'
-import { PageHeader } from '../../components/Page'
 import { PlayerAvatar } from '../../components/PlayerAvatar'
 import { SignInRequired } from '../../components/SignInRequired'
 import { removeFriend } from '../../functions'
-import { battlesFrom, battlesQuery, friendshipsQuery, meQuery, playerProfileQuery } from '../../queries'
+import { battlesFrom, friendshipsQuery, meQuery, playerProfileQuery } from '../../queries'
 import { NewBattleButton } from '../battles/NewBattleButton'
 import { BattleHistory } from './BattleHistory'
-import { PlayedWithLayout } from './PlayedWithLayout'
+import { ConversationContent, ConversationHeader } from './FriendsLayout'
+import { battlesWithQuery } from './PlayedWith'
 import { refreshFriends } from './refreshFriends'
-
-export const battlesWithQuery = (userId: string) => battlesQuery({ player: { in: [userId], out: [] } })
 
 export function FriendPage({ userId }: { userId: string }) {
   const navigate = useNavigate()
@@ -45,9 +43,9 @@ export function FriendPage({ userId }: { userId: string }) {
   const record = profile?.record.opponents.find((opponent) => opponent.id === userId)
   return (
     <main className="w-full">
-      <PageHeader
+      <ConversationHeader
         title={friend.name}
-        media={<PlayerAvatar name={friend.name} image={friend.image} className="size-14 text-lg" />}
+        media={<PlayerAvatar name={friend.name} image={friend.image} className="size-10 text-sm" />}
         actions={
           <>
             <NewBattleButton source="friend" friend={friend} />
@@ -67,7 +65,7 @@ export function FriendPage({ userId }: { userId: string }) {
           </>
         }
       />
-      <PlayedWithLayout current={userId}>
+      <ConversationContent>
         {record?.battles ? <HeadToHead you={record.won} them={record.lost} drawn={record.drawn} name={friend.name} /> : null}
         <BattleHistory
           battles={battlesFrom(feed.data)}
@@ -75,7 +73,7 @@ export function FriendPage({ userId }: { userId: string }) {
           empty="No battles yet. Start the first with New battle."
           more={feed}
         />
-      </PlayedWithLayout>
+      </ConversationContent>
       <ConfirmDialog
         open={removing}
         title={`Remove ${friend.name}?`}

@@ -56,6 +56,25 @@ async function openRunning(page: Page, hash: string) {
 const expectGroupBattle = (battleId: string) =>
   expect.poll(async () => (await productSql`SELECT group_id FROM group_battles WHERE battle_id = ${battleId}`).length).toBe(1)
 
+test('a group opens beside the friends list on a wide screen and in its place on a phone', async ({ page }) => {
+  await signUp(page, uniqueName('Solo'))
+  const name = uniqueName('Beside the list')
+  await createGroup(page, name)
+  await page.goto('/friends')
+  const row = page.locator('[data-played-with]').getByRole('link').filter({ hasText: name })
+  // A press before the page hydrates would load the next page whole.
+  await expect(page.locator('html[data-hydrated]')).toBeAttached()
+  // Lost if the list were drawn again with the page.
+  await row.evaluate((element) => element.setAttribute('data-kept', ''))
+  await row.click()
+  await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible()
+  await expect(row).toHaveAttribute('data-kept')
+  await expect(row).toHaveAttribute('aria-current', 'page')
+  await page.setViewportSize(PHONE)
+  await expect(row).toBeHidden()
+  await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible()
+})
+
 test('group members choose their group at battle setup', async ({ browser }) => {
   const owner = await (await browser.newContext({ viewport: { width: 1440, height: 1000 } })).newPage()
   const member = await (await browser.newContext()).newPage()

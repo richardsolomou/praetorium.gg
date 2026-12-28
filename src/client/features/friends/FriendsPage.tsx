@@ -1,39 +1,30 @@
 import { SectionHeading } from '../../components/SectionHeading'
 import { GuideHelp } from '../onboarding/GuideHelp'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
 import { Check, Link2, RotateCw, UserPlus, X } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { Skeleton } from '@/components/ui/skeleton'
-import { PageContent, PageHeader } from '../../components/Page'
 import { SearchField } from '../../components/SearchField'
-import { PlayerAvatar } from '../../components/PlayerAvatar'
 import { SignInRequired } from '../../components/SignInRequired'
 import { friendshipsQuery, meQuery, playerSearchKey, playerSearchQuery } from '../../queries'
 import { useSettled } from '../../useSettled'
-import { acceptFriend, rejectFriend, removeFriend, requestFriend } from '../../functions'
+import { removeFriend, requestFriend } from '../../functions'
 import { PLAYER_SEARCH_MAX_LENGTH, PLAYER_SEARCH_MIN_LENGTH } from '../../../core/playerSearch'
-import type { OnboardingTarget } from '../../onboardingTargets'
 import { InviteQr, useFriendInvite } from './friendInvite'
 import { refreshFriends } from './refreshFriends'
 import { useNativeShare } from '../../nativeBridge'
 import { shareButtonLabel } from '../../useShareLink'
 import { Problem } from '../../components/Problem'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
-import { NewGroupButton } from './PickFriends'
-import { PlayedWith, usePlayedWith } from './PlayedWith'
-import { nameColour } from '../../playerName'
+import { ConversationContent } from './FriendsLayout'
+import { inFlight, People, PersonRow, PersonRowSkeleton, type Person } from './People'
 
-type Person = { id: string; name: string; image?: string | null }
-type Confirming = { kind: 'reject' | 'cancel'; person: Person }
-
+/** Beside the list on a wide screen, and under it on a phone: everything about adding someone to it. */
 export function FriendsPage() {
   const { data: me } = useQuery(meQuery())
-  const { data = { friends: [], incoming: [], outgoing: [] } } = useQuery(friendshipsQuery())
-  const rows = usePlayedWith()
+  const { data: friendships } = useQuery(friendshipsQuery())
   const [query, setQuery] = useState('')
-  const [confirming, setConfirming] = useState<Confirming | null>(null)
+  const [cancelling, setCancelling] = useState<Person | null>(null)
   const settledQuery = useSettled(query.trim())
   const search = playerSearchQuery(settledQuery)
   const { data: matches = [], isFetching } = useQuery({ ...search, placeholderData: keepPreviousData })
@@ -42,12 +33,7 @@ export function FriendsPage() {
     await Promise.all([refreshFriends(queryClient), queryClient.invalidateQueries({ queryKey: playerSearchKey() })])
   }
   const request = useMutation({ mutationFn: (userId: string) => requestFriend({ data: { userId } }), onSuccess: refresh })
-  const accept = useMutation({ mutationFn: (userId: string) => acceptFriend({ data: { userId } }), onSuccess: refresh })
-  const reject = useMutation({ mutationFn: (userId: string) => rejectFriend({ data: { userId } }), onSuccess: refresh })
   const remove = useMutation({ mutationFn: (userId: string) => removeFriend({ data: { userId } }), onSuccess: refresh })
-  // Only the pressed row waits: one mutation serves every row in its list.
-  const inFlight = (mutation: { isPending: boolean; variables: string | undefined }) =>
-    mutation.isPending ? (mutation.variables ?? null) : null
   if (!me) return <SignInRequired title="Friends & groups" explanation="Sign in to connect with the people you play against." />
   const typed = query.trim()
   const tooShort = typed.length < PLAYER_SEARCH_MIN_LENGTH
@@ -56,134 +42,78 @@ export function FriendsPage() {
   // Judged from what is typed rather than what has settled, so the invitation does
   // not stay up for the length of a burst of typing.
   const searching = !tooShort && (typed !== settledQuery || isFetching) && !found.length
+  const error = request.error ?? remove.error
 
   return (
     <main className="w-full">
-      <PageHeader
-        title="Friends & groups"
-        description="Who you play with, and your battles together. Group friends to keep score between all of you."
-        actions={<NewGroupButton />}
-        help={<GuideHelp task="group">Group guide</GuideHelp>}
-      />
-      <PageContent className="space-y-8">
-        {request.error || accept.error || reject.error || remove.error ? (
-          <Problem
-            error={request.error ?? accept.error ?? reject.error ?? remove.error}
-            className="border border-destructive/50 bg-destructive/10 p-3"
-          />
-        ) : null}
-
-        {data.incoming.length ? (
-          <People
-            onboarding="friend-requests"
-            title="Friend requests"
-            people={data.incoming}
-            action="Accept"
-            secondaryAction="Reject"
-            pendingId={inFlight(accept) ?? inFlight(reject)}
-            onAction={(person) => accept.mutate(person.id)}
-            onSecondaryAction={(person) => setConfirming({ kind: 'reject', person })}
-          />
-        ) : null}
-
-        <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-x-16">
-          <aside className="min-w-0 space-y-6 max-lg:order-last lg:col-start-2 lg:row-start-1">
-            <section>
-              <SectionHeading title="Add a friend" detail={<GuideHelp task="friend">Friend guide</GuideHelp>} />
-              <SearchField
-                onboarding="friend-search"
-                className="mt-3"
-                value={query}
-                onChange={setQuery}
-                placeholder="Search by account name"
-                label="Search by account name"
-                clearLabel="Empty the player search"
-                maxLength={PLAYER_SEARCH_MAX_LENGTH}
-              />
-              <div className="mt-3 phone-bleed border-t border-edge empty:border-0">
-                {found.map((person) => (
-                  <PersonRow
-                    key={person.id}
-                    person={person}
-                    action="Add friend"
-                    pending={inFlight(request) === person.id}
-                    onAction={() => request.mutate(person.id)}
-                  />
-                ))}
-                {searching ? (
-                  <>
-                    <output className="sr-only">Searching</output>
-                    <PersonRowSkeleton />
-                    <PersonRowSkeleton />
-                  </>
-                ) : null}
-                {typed && tooShort ? (
-                  <p className="bleed-px-0 py-2 text-sm text-dim">Type at least {PLAYER_SEARCH_MIN_LENGTH} letters of a player’s name.</p>
-                ) : null}
-                {!tooShort && !searching && !found.length ? (
-                  <p className="bleed-px-0 py-2 text-sm text-dim">No players match that name.</p>
-                ) : null}
-              </div>
-            </section>
-            <InviteFriend />
-          </aside>
-
-          <div className="min-w-0 space-y-8 lg:col-start-1 lg:row-start-1">
-            <section data-onboarding="friend-list">
-              {rows.length ? (
-                <PlayedWith />
-              ) : (
-                <p className="py-3 text-sm text-dim">
-                  No friends yet. Find someone by name, or send an invite link to someone new to Praetorium.
-                </p>
-              )}
-            </section>
-
-            {data.outgoing.length ? (
-              <People
-                title="Sent requests"
-                people={data.outgoing}
-                action="Cancel"
-                pendingId={inFlight(remove)}
-                onAction={(person) => setConfirming({ kind: 'cancel', person })}
-              />
-            ) : null}
-          </div>
+      <ConversationContent>
+        <div className="max-w-xl space-y-8">
+          {error ? <Problem error={error} className="border border-destructive/50 bg-destructive/10 p-3" /> : null}
+          <section>
+            <SectionHeading title="Add a friend" detail={<GuideHelp task="friend">Friend guide</GuideHelp>} />
+            <SearchField
+              onboarding="friend-search"
+              className="mt-3"
+              value={query}
+              onChange={setQuery}
+              placeholder="Search by account name"
+              label="Search by account name"
+              clearLabel="Empty the player search"
+              maxLength={PLAYER_SEARCH_MAX_LENGTH}
+            />
+            <div className="mt-3 phone-bleed border-t border-edge empty:border-0">
+              {found.map((person) => (
+                <PersonRow
+                  key={person.id}
+                  person={person}
+                  action="Add friend"
+                  pending={inFlight(request) === person.id}
+                  onAction={() => request.mutate(person.id)}
+                />
+              ))}
+              {searching ? (
+                <>
+                  <output className="sr-only">Searching</output>
+                  <PersonRowSkeleton />
+                  <PersonRowSkeleton />
+                </>
+              ) : null}
+              {typed && tooShort ? (
+                <p className="bleed-px-0 py-2 text-sm text-dim">Type at least {PLAYER_SEARCH_MIN_LENGTH} letters of a player’s name.</p>
+              ) : null}
+              {!tooShort && !searching && !found.length ? (
+                <p className="bleed-px-0 py-2 text-sm text-dim">No players match that name.</p>
+              ) : null}
+            </div>
+          </section>
+          <InviteFriend />
+          {friendships?.outgoing.length ? (
+            <People
+              title="Sent requests"
+              people={friendships.outgoing}
+              action="Cancel"
+              pendingId={inFlight(remove)}
+              onAction={setCancelling}
+            />
+          ) : null}
         </div>
-      </PageContent>
-      {confirming ? (
+      </ConversationContent>
+      {cancelling ? (
         <ConfirmDialog
-          {...confirmationCopy(confirming)}
+          title={`Cancel your request to ${cancelling.name}?`}
+          description="It disappears from their friend requests. You can send another."
+          cancel="Keep request"
+          confirm="Cancel request"
           destructive
-          onClose={() => setConfirming(null)}
+          onClose={() => setCancelling(null)}
           onConfirm={() => {
-            const mutation = confirming.kind === 'reject' ? reject : remove
-            mutation.mutate(confirming.person.id)
-            setConfirming(null)
+            remove.mutate(cancelling.id)
+            setCancelling(null)
           }}
         />
       ) : null}
     </main>
   )
-}
-
-function confirmationCopy({ kind, person }: Confirming) {
-  switch (kind) {
-    case 'reject':
-      return {
-        title: `Reject ${person.name}?`,
-        description: 'Their friend request goes away. They can send another.',
-        cancel: 'Keep request',
-        confirm: 'Reject',
-      }
-    case 'cancel':
-      return {
-        title: `Cancel your request to ${person.name}?`,
-        description: 'It disappears from their friend requests. You can send another.',
-        cancel: 'Keep request',
-        confirm: 'Cancel request',
-      }
-  }
 }
 
 function InviteFriend() {
@@ -231,93 +161,5 @@ function InviteFriend() {
         }}
       />
     </section>
-  )
-}
-
-function People({
-  title,
-  people,
-  action,
-  onboarding,
-  pendingId,
-  onAction,
-  secondaryAction,
-  onSecondaryAction,
-}: {
-  title: string
-  people: Person[]
-  action: string
-  onboarding?: OnboardingTarget
-  pendingId: string | null
-  onAction: (person: Person) => void
-  secondaryAction?: string
-  onSecondaryAction?: (person: Person) => void
-}) {
-  return (
-    <section data-onboarding={onboarding}>
-      <SectionHeading title={title} count={people.length} />
-      <div className="mt-1 phone-bleed border-t border-edge">
-        {people.map((person) => (
-          <PersonRow
-            key={person.id}
-            person={person}
-            action={action}
-            pending={pendingId === person.id}
-            onAction={() => onAction(person)}
-            secondaryAction={secondaryAction}
-            onSecondaryAction={onSecondaryAction ? () => onSecondaryAction(person) : undefined}
-          />
-        ))}
-      </div>
-    </section>
-  )
-}
-
-function PersonRowSkeleton() {
-  return (
-    <div className="flex items-center justify-between gap-3 border-b border-edge bleed-px-1 py-2.5">
-      <div className="flex min-w-0 items-center gap-3">
-        <Skeleton className="size-9 rounded-full" />
-        <Skeleton className="h-4 w-32" />
-      </div>
-      <Skeleton className="h-8 w-24" />
-    </div>
-  )
-}
-
-function PersonRow({
-  person,
-  action,
-  pending,
-  onAction,
-  secondaryAction,
-  onSecondaryAction,
-}: {
-  person: Person
-  action: string
-  pending: boolean
-  onAction: () => void
-  secondaryAction?: string
-  onSecondaryAction?: () => void
-}) {
-  return (
-    <div data-person={person.name} className="flex items-center justify-between gap-3 border-b border-edge bleed-px-1 py-2.5">
-      <Link to="/users/$userId" params={{ userId: person.id }} className="flex min-w-0 items-center gap-3 hover:text-info">
-        <PlayerAvatar name={person.name} image={person.image} className="size-9 text-xs" />
-        <span className="truncate font-semibold" style={nameColour(person)}>
-          {person.name}
-        </span>
-      </Link>
-      <span className="flex shrink-0 gap-1">
-        <Button variant="outline" size="sm" disabled={pending} onClick={onAction}>
-          {action}
-        </Button>
-        {secondaryAction ? (
-          <Button variant="ghost" size="sm" disabled={pending} onClick={onSecondaryAction}>
-            {secondaryAction}
-          </Button>
-        ) : null}
-      </span>
-    </div>
   )
 }

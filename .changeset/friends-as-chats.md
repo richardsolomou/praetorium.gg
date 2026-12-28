@@ -2,4 +2,4 @@
 'praetorium.gg': minor
 ---
 
-[events] Friends & groups lists everyone you play with, one friend or a whole group, with your score and battles together.
+[events] Friends & groups works like your messages: everyone you play with is listed on one side, and the friend or group you pick opens beside the list with your score and battles together.

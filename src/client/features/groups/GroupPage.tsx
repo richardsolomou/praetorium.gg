@@ -14,7 +14,6 @@ import { buttonClass } from '../../components/buttonClass'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { DropdownMenuItem } from '../../components/Menu'
-import { PageHeader } from '../../components/Page'
 import { PlayerAvatar } from '../../components/PlayerAvatar'
 import { Problem } from '../../components/Problem'
 import { RankFigure } from '../../components/RankFigure'
@@ -39,7 +38,7 @@ import type { Battle } from '../battles/battle'
 import { BattleHistory, type HistoryNote } from '../friends/BattleHistory'
 import { AddPeopleDialog } from '../friends/PickFriends'
 import { recordLabel } from '../friends/PlayedWith'
-import { PlayedWithLayout } from '../friends/PlayedWithLayout'
+import { ConversationContent, ConversationHeader } from '../friends/FriendsLayout'
 import { inviteFeedbackText, useInviteShare } from './inviteShare'
 import { namesPhrase } from '../sealedEvents/sealedEvent'
 import { memberNameOf, useGroupRefresh, type Group, type GroupTab } from './group'
@@ -160,11 +159,11 @@ function GroupScreen({
 
   return (
     <main className="w-full">
-      <PageHeader
+      <ConversationHeader
         title={group.name}
         media={
           <AvatarStack
-            className="size-14 text-sm"
+            className="size-10 text-xs"
             people={(others.length ? others : accepted).map(({ userId, name, image }) => ({ id: userId, name, image }))}
           />
         }
@@ -206,20 +205,20 @@ function GroupScreen({
         <button
           type="button"
           data-onboarding="group-invite"
-          className="-my-1 flex max-w-full items-center gap-1 py-1 text-left text-sm text-dim hover:text-bone"
+          className="flex max-w-full items-center gap-1 text-left text-sm text-dim hover:text-bone"
           onClick={() => setOpen('people')}
         >
           <span className="truncate">{[...(member ? ['You'] : []), ...others.map((person) => person.name)].join(', ')}</span>
           <ChevronRight className="size-4 shrink-0" aria-hidden />
         </button>
         {invite.feedback ? (
-          <p aria-live="polite" className="mt-2 text-xs text-dim">
+          <p aria-live="polite" className="mt-1 text-xs text-dim">
             {inviteFeedbackText(invite.feedback)}
           </p>
         ) : null}
-      </PageHeader>
+      </ConversationHeader>
 
-      <PlayedWithLayout current={group.token}>
+      <ConversationContent>
         {/* A read from before they were removed may still hold the group's score and battles. */}
         {member ? (
           <>
@@ -266,7 +265,7 @@ function GroupScreen({
         ) : (
           <JoinGroup group={group} viewerId={viewerId} />
         )}
-      </PlayedWithLayout>
+      </ConversationContent>
 
       {member && viewerId ? (
         <>
@@ -392,7 +391,7 @@ function JoinGroup({ group, viewerId }: { group: Group; viewerId: string | null 
     <section
       data-group-status
       aria-labelledby="group-status"
-      className="phone-bleed border-y border-edge bleed-px-0 py-4 max-sm:-mt-4 max-sm:border-t-0"
+      className="phone-bleed border-y border-edge bleed-px-0 py-4 max-sm:-mt-4 max-sm:border-t-0 sm:max-w-xl"
     >
       <h2 id="group-status" className="text-2xl leading-tight">
         Join this group

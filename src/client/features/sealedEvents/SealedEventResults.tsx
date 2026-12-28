@@ -60,25 +60,26 @@ export function SealedEventResults<Entry extends { userId: string; name: string;
         }
       />
       {problem ? <Problem className="mb-2">{problem}</Problem> : null}
-      {/* On a phone the table runs to the screen's edges, its first and last columns widened by the gutter they take as padding. */}
-      <div className="phone-bleed overflow-x-auto border-y border-edge">
+      {/* On a phone the table runs to the screen's edges, its first and last columns widened by the gutter they take as padding.
+          Beside the friends list it can be as narrow on a wide screen, so its own width sets how much it shows. */}
+      <div className="@container phone-bleed overflow-x-auto border-y border-edge">
         <table className="w-full min-w-76 table-fixed border-collapse text-sm">
           <thead>
             <tr className="eyebrow border-b border-edge text-left text-dim">
               <th
                 scope="col"
-                className="w-10 px-1 py-2.5 font-bold max-sm:w-[calc(--spacing(10)+var(--phone-bleed))] max-sm:pl-(--phone-bleed) sm:w-14 sm:px-3"
+                className="w-10 px-1 py-2.5 font-bold max-sm:w-[calc(--spacing(10)+var(--phone-bleed))] max-sm:pl-(--phone-bleed) @lg:w-14 @lg:px-3"
               >
                 #
               </th>
-              <th scope="col" className="px-2 py-2.5 font-bold sm:px-3">
+              <th scope="col" className="px-2 py-2.5 font-bold @lg:px-3">
                 Player
               </th>
               {COLUMNS.map((column) => (
                 <th
                   key={column.key}
                   scope="col"
-                  className="w-8 px-1 py-2.5 text-right font-bold max-sm:last:w-[calc(--spacing(8)+var(--phone-bleed))] max-sm:last:pr-(--phone-bleed) sm:w-12 sm:px-3"
+                  className="w-8 px-1 py-2.5 text-right font-bold max-sm:last:w-[calc(--spacing(8)+var(--phone-bleed))] max-sm:last:pr-(--phone-bleed) @lg:w-12 @lg:px-3"
                 >
                   <abbr title={column.title} className="no-underline">
                     {column.short}
@@ -93,10 +94,10 @@ export function SealedEventResults<Entry extends { userId: string; name: string;
               if (!entry) return null
               const player = (
                 <>
-                  <PlayerAvatar name={entry.name} image={entry.image} className="size-7 text-3xs max-sm:hidden" />
-                  {/* A phone leaves the name too narrow to cut short, so it wraps there instead. */}
+                  <PlayerAvatar name={entry.name} image={entry.image} className="size-7 text-3xs @max-lg:hidden" />
+                  {/* A narrow table leaves the name too narrow to cut short, so it wraps there instead. */}
                   <span
-                    className="min-w-0 text-[0.9375rem] font-bold break-words sm:truncate"
+                    className="min-w-0 text-[0.9375rem] font-bold break-words @lg:truncate"
                     style={nameColour({ id: entry.userId, colour: entry.colour })}
                   >
                     {label(entry)}
@@ -111,14 +112,14 @@ export function SealedEventResults<Entry extends { userId: string; name: string;
               return (
                 <Fragment key={row.userId}>
                   <tr data-result={entry.name} className={extra ? '' : 'border-b border-edge last:border-0'}>
-                    <td rowSpan={extra ? 2 : 1} className="px-1 py-2.5 align-middle max-sm:pl-(--phone-bleed) sm:px-3">
+                    <td rowSpan={extra ? 2 : 1} className="px-1 py-2.5 align-middle max-sm:pl-(--phone-bleed) @lg:px-3">
                       <RankFigure place={place + 1} placed={row.played > 0} />
                     </td>
-                    <td className={`overflow-hidden px-2 sm:px-3 ${pad}`}>
+                    <td className={`overflow-hidden px-2 @lg:px-3 ${pad}`}>
                       <Link
                         to="/users/$userId"
                         params={{ userId: row.userId }}
-                        className="group flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 hover:underline sm:flex-nowrap"
+                        className="group flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 hover:underline @lg:flex-nowrap"
                       >
                         {player}
                       </Link>
@@ -128,7 +129,7 @@ export function SealedEventResults<Entry extends { userId: string; name: string;
                       return (
                         <td
                           key={column.key}
-                          className={`px-1 text-right max-sm:last:pr-(--phone-bleed) sm:px-3 ${pad} ${column.key === 'points' ? 'figure text-xl leading-none' : 'readout'} ${figure ? column.tint : 'text-faint'}`}
+                          className={`px-1 text-right max-sm:last:pr-(--phone-bleed) @lg:px-3 ${pad} ${column.key === 'points' ? 'figure text-xl leading-none' : 'readout'} ${figure ? column.tint : 'text-faint'}`}
                         >
                           {figure}
                         </td>
@@ -137,9 +138,9 @@ export function SealedEventResults<Entry extends { userId: string; name: string;
                   </tr>
                   {extra ? (
                     <tr data-result-detail={entry.name} className="border-b border-edge last:border-0">
-                      <td colSpan={COLUMNS.length + 1} className="bleed-px-2 pb-1.5 sm:px-3">
-                        {/* Starts under the name, past the avatar a phone leaves out. */}
-                        <div className="flex min-w-0 items-center gap-2 sm:pl-9">
+                      <td colSpan={COLUMNS.length + 1} className="bleed-px-2 pb-1.5 @lg:px-3">
+                        {/* Starts under the name, past the avatar a narrow table leaves out. */}
+                        <div className="flex min-w-0 items-center gap-2 @lg:pl-9">
                           <div className="min-w-0 flex-1">{line}</div>
                           {tools ? <span className="flex shrink-0 items-center">{tools}</span> : null}
                         </div>
