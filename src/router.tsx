@@ -104,6 +104,8 @@ export function getRouter() {
 declare module '@tanstack/react-router' {
   interface HistoryState {
     discoverySource?: DiscoverList['source']
+    /** Opened from the friends list, so going back to it is one step back. */
+    fromFriends?: boolean
   }
   interface Register {
     router: ReturnType<typeof getRouter>

@@ -41,7 +41,7 @@ import { recordLabel } from '../friends/PlayedWith'
 import { ConversationContent, ConversationHeader } from '../friends/FriendsLayout'
 import { inviteFeedbackText, useInviteShare } from './inviteShare'
 import { namesPhrase } from '../sealedEvents/sealedEvent'
-import { memberNameOf, useGroupRefresh, type Group, type GroupTab } from './group'
+import { leagueOutcome, memberNameOf, useGroupRefresh, type Group, type GroupTab } from './group'
 import { GroupHiddenListGame, unplayedOpponents } from './GroupHiddenListGame'
 import { GroupLeague, NoteButton, PastLeague } from './GroupLeague'
 import { HeadToHead } from './HeadToHead'
@@ -167,38 +167,40 @@ function GroupScreen({
             people={(others.length ? others : accepted).map(({ userId, name, image }) => ({ id: userId, name, image }))}
           />
         }
+        primary={
+          member ? (
+            <Button data-onboarding="group-new-game" onClick={() => setNewGame('battle')}>
+              <Swords /> New battle
+            </Button>
+          ) : null
+        }
         actions={
           member ? (
-            <>
-              <Button data-onboarding="group-new-game" onClick={() => setNewGame('battle')}>
-                <Swords /> New battle
-              </Button>
-              <DropdownMenu>
-                <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={`More for ${group.name}`} />}>
-                  <EllipsisVertical />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-56">
-                  <DropdownMenuItem onClick={() => setOpen('add')}>
-                    <UserPlus /> Add people
+            <DropdownMenu>
+              <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={`More for ${group.name}`} />}>
+                <EllipsisVertical />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56">
+                <DropdownMenuItem onClick={() => setOpen('add')}>
+                  <UserPlus /> Add people
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={invite.share}>
+                  <Link2 /> {shareLabel}
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setOpen('rename')}>
+                  <Pencil /> Rename
+                </DropdownMenuItem>
+                {isOwner ? (
+                  <DropdownMenuItem variant="destructive" onClick={() => (remove.reset(), setOpen('delete'))}>
+                    <Trash2 /> Delete group
                   </DropdownMenuItem>
-                  <DropdownMenuItem onClick={invite.share}>
-                    <Link2 /> {shareLabel}
+                ) : (
+                  <DropdownMenuItem variant="destructive" onClick={() => (leave.reset(), setOpen('leave'))}>
+                    <LogOut /> Leave group
                   </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => setOpen('rename')}>
-                    <Pencil /> Rename
-                  </DropdownMenuItem>
-                  {isOwner ? (
-                    <DropdownMenuItem variant="destructive" onClick={() => (remove.reset(), setOpen('delete'))}>
-                      <Trash2 /> Delete group
-                    </DropdownMenuItem>
-                  ) : (
-                    <DropdownMenuItem variant="destructive" onClick={() => (leave.reset(), setOpen('leave'))}>
-                      <LogOut /> Leave group
-                    </DropdownMenuItem>
-                  )}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
           ) : null
         }
       >
@@ -248,7 +250,7 @@ function GroupScreen({
                         title="Fixtures"
                         detail={leagueProgress(league)}
                         todo={leagueTodo(league, viewerId, now, nameOf)}
-                        openAtFirst={!league.published || league.complete}
+                        openAtFirst={!league.published}
                       >
                         <GroupLeague group={group} viewerId={viewerId} member />
                       </RunningFold>
@@ -362,7 +364,7 @@ function ScoreStrip({ table, viewerId, onAll }: { table: GroupTable; viewerId: s
       type="button"
       data-group-score
       aria-label="Open the leaderboard"
-      className="phone-bleed group flex items-center border-y border-edge text-left hover:bg-raised max-sm:w-[calc(100%+2*var(--gutter))] sm:w-full"
+      className="phone-bleed group flex items-center border-y border-edge text-left hover:bg-raised max-sm:-mt-4 max-sm:border-t-0 max-sm:w-[calc(100%+2*var(--gutter))] sm:w-full"
       onClick={onAll}
     >
       <span className="grid min-w-0 flex-1 auto-cols-fr grid-flow-col divide-x divide-edge">
@@ -424,7 +426,7 @@ const gameProgress = (game: Game) =>
 
 function leagueProgress(league: League) {
   if (!league.published) return `${countLabel(league.players.length, 'player')} so far`
-  if (league.complete) return 'Finished'
+  if (league.complete) return leagueOutcome(league)
   const games = league.fixtures.filter((fixture) => fixture.bId !== null && fixture.status !== 'void')
   return `${games.filter((fixture) => fixture.status === 'finished').length} of ${countLabel(games.length, 'game')} played`
 }

@@ -49,7 +49,7 @@ export function FriendsPage() {
       <ConversationContent>
         <div className="max-w-xl space-y-8">
           {error ? <Problem error={error} className="border border-destructive/50 bg-destructive/10 p-3" /> : null}
-          <section>
+          <section id="add-friend" className="scroll-mt-header">
             <SectionHeading title="Add a friend" detail={<GuideHelp task="friend">Friend guide</GuideHelp>} />
             <SearchField
               onboarding="friend-search"

@@ -46,23 +46,21 @@ export function FriendPage({ userId }: { userId: string }) {
       <ConversationHeader
         title={friend.name}
         media={<PlayerAvatar name={friend.name} image={friend.image} className="size-10 text-sm" />}
+        primary={<NewBattleButton source="friend" friend={friend} />}
         actions={
-          <>
-            <NewBattleButton source="friend" friend={friend} />
-            <DropdownMenu>
-              <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={`More for ${friend.name}`} />}>
-                <EllipsisVertical />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem render={<Link to="/users/$userId" params={{ userId }} />}>
-                  <UserRound /> View profile
-                </DropdownMenuItem>
-                <DropdownMenuItem variant="destructive" onClick={() => (remove.reset(), setRemoving(true))}>
-                  <UserMinus /> Remove friend
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </>
+          <DropdownMenu>
+            <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={`More for ${friend.name}`} />}>
+              <EllipsisVertical />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem render={<Link to="/users/$userId" params={{ userId }} />}>
+                <UserRound /> View profile
+              </DropdownMenuItem>
+              <DropdownMenuItem variant="destructive" onClick={() => (remove.reset(), setRemoving(true))}>
+                <UserMinus /> Remove friend
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         }
       />
       <ConversationContent>
@@ -95,7 +93,10 @@ function HeadToHead({ you, them, drawn, name }: { you: number; them: number; dra
     <dd className={cn('figure text-4xl leading-none', ahead ? 'text-bone' : 'text-dim')}>{value}</dd>
   )
   return (
-    <dl data-head-to-head className="phone-bleed grid grid-cols-[1fr_auto_1fr] items-center gap-4 border-y border-edge bleed-px-2 py-4">
+    <dl
+      data-head-to-head
+      className="phone-bleed grid max-sm:-mt-4 max-sm:border-t-0 grid-cols-[1fr_auto_1fr] items-center gap-4 border-y border-edge bleed-px-2 py-4"
+    >
       <div className="flex min-w-0 flex-col-reverse items-center gap-1.5">
         <dt className="eyebrow max-w-full truncate text-dim">You</dt>
         {figure(you, you >= them)}

@@ -102,14 +102,14 @@ export function PlayedWith({ current }: { current?: string }) {
     <ul data-played-with className="phone-bleed divide-y divide-edge border-b border-edge">
       {rows.map((row) => (
         <li key={row.key}>
-          <PlayedWithRow row={row} current={current === ('group' in row.link ? row.link.group : row.link.friend)} />
+          <PlayedWithRow row={row} fromList={!current} current={current === ('group' in row.link ? row.link.group : row.link.friend)} />
         </li>
       ))}
     </ul>
   )
 }
 
-function PlayedWithRow({ row, current }: { row: Row; current: boolean }) {
+function PlayedWithRow({ row, current, fromList }: { row: Row; current: boolean; fromList: boolean }) {
   const { date } = useDateFormatting()
   const hydrated = useHydrated()
   const className = cn(
@@ -135,12 +135,25 @@ function PlayedWithRow({ row, current }: { row: Row; current: boolean }) {
       </span>
     </>
   )
+  const state = { fromFriends: fromList }
   return 'group' in row.link ? (
-    <Link to="/groups/$token" params={{ token: row.link.group }} aria-current={current ? 'page' : undefined} className={className}>
+    <Link
+      to="/groups/$token"
+      params={{ token: row.link.group }}
+      state={state}
+      aria-current={current ? 'page' : undefined}
+      className={className}
+    >
       {content}
     </Link>
   ) : (
-    <Link to="/friends/$userId" params={{ userId: row.link.friend }} aria-current={current ? 'page' : undefined} className={className}>
+    <Link
+      to="/friends/$userId"
+      params={{ userId: row.link.friend }}
+      state={state}
+      aria-current={current ? 'page' : undefined}
+      className={className}
+    >
       {content}
     </Link>
   )

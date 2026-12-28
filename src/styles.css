@@ -267,6 +267,7 @@ html[data-platform='android'] [data-store-apple] {
     bottom: 5rem;
   }
 
+  html[data-native-app='true'] [data-conversation-action],
   html[data-native-app='true'] [data-turn-control] {
     bottom: 4rem;
   }
@@ -396,6 +397,10 @@ html[data-native-app='true'] [data-native-app-content][data-immersive='true'] {
     --toast-bottom: calc(4.5rem + var(--turn-control-height, 4.5rem) + env(safe-area-inset-bottom));
   }
 
+  html:has([data-conversation-action]) {
+    --toast-bottom: calc(8.5rem + env(safe-area-inset-bottom));
+  }
+
   /* The round summary covers the bars and keeps room at its foot for a toast, so its button is never under one. */
   html:has([data-round-summary]) {
     --toast-bottom: calc(1rem + env(safe-area-inset-bottom));
@@ -406,6 +411,7 @@ html[data-native-app='true'] [data-native-app-content][data-immersive='true'] {
     --toast-bottom: calc(4.5rem + var(--roster-footer-height, 5rem) + env(safe-area-inset-bottom));
   }
 
+  html:not([data-native-app='true']) [data-conversation-action],
   html:not([data-native-app='true']) [data-turn-control],
   html:not([data-native-app='true']) [data-pane='loadout'] {
     bottom: calc(4rem + env(safe-area-inset-bottom));
@@ -453,6 +459,19 @@ html[data-native-app='true'] [data-battle-sticky-header] {
   top: 0;
 }
 
+/* Without the friends list beside it, whoever is open has the screen to themselves: their own bar leads back to the list. */
+@media (max-width: 1023px) {
+  html:has([data-conversation]) {
+    --app-header: 0px;
+  }
+
+  html:has([data-conversation]) [data-mobile-app-header],
+  html:has([data-conversation]) [data-mobile-app-header-spacer],
+  html:has([data-conversation]) [data-web-app-footer] {
+    display: none;
+  }
+}
+
 /* The turn bar is pinned below `lg`, so the page ends with exactly its height to spare, after the footer rather than as a gap above it. */
 @media (max-width: 1023px) {
   html:not([data-native-app='true']):not([data-native-shell='true']) [data-battle-tracker] {
@@ -469,6 +488,7 @@ html[data-native-app='true'] [data-battle-sticky-header] {
 }
 
 @media (max-width: 1023px) {
+  html[data-native-shell='true'] [data-conversation-action],
   html[data-native-shell='true'] [data-turn-control],
   html[data-native-shell='true'] [data-pane='loadout'] {
     bottom: 0;

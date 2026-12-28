@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
-import { Link, Outlet, useLocation, useParams } from '@tanstack/react-router'
-import { UserPlus } from 'lucide-react'
+import { Link, Outlet, useLocation, useParams, useRouter } from '@tanstack/react-router'
+import { ChevronLeft, UserPlus } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { buttonClass } from '../../components/buttonClass'
@@ -26,20 +26,20 @@ export function FriendsLayout() {
         aria-label="Friends & groups"
         className={cn('flex min-h-0 min-w-0 flex-col lg:border-r lg:border-edge', shown && 'max-lg:hidden')}
       >
-        <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-edge bg-masthead px-3 py-4 sm:px-4 lg:h-18 lg:py-0">
-          <div className="flex items-center gap-1">
-            <Title className="font-display text-3xl leading-tight font-bold normal-case lg:text-xl">Friends & groups</Title>
+        <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-3 border-b border-edge bg-masthead px-3 py-3 sm:px-4 lg:h-18 lg:flex-nowrap lg:gap-x-1 lg:py-0 lg:pr-3">
+          <div className="flex items-center gap-1 max-sm:w-full max-sm:justify-between">
+            <Title className="font-display text-2xl leading-tight font-bold normal-case lg:text-xl">Friends & groups</Title>
             <GuideHelp task="group">Group guide</GuideHelp>
           </div>
-          <div className="flex items-center gap-1">
-            <NewGroupButton variant="outline" />
+          <div className="flex items-center gap-2 max-sm:w-full lg:gap-1">
+            <NewGroupButton variant="outline" className="max-sm:h-10 max-sm:flex-1" />
             <Link
               to="/friends"
-              aria-label="Add a friend"
+              hash="add-friend"
               title="Add a friend"
-              className={buttonClass({ variant: 'ghost', size: 'icon-sm', className: 'max-lg:hidden' })}
+              className={buttonClass({ variant: 'outline', size: 'sm', className: 'max-sm:h-10 max-sm:flex-1 lg:w-7 lg:px-0' })}
             >
-              <UserPlus />
+              <UserPlus /> <span className="lg:sr-only">Add friend</span>
             </Link>
           </div>
         </header>
@@ -57,37 +57,75 @@ export function FriendsLayout() {
         </div>
       </aside>
       {/* Keyed, so each opens at its top with nothing left from the last one. */}
-      <div key={shown} className="flex min-w-0 flex-1 flex-col lg:overflow-y-auto lg:overscroll-contain [&>main]:flex-1">
+      <div
+        key={shown}
+        data-conversation={shown ? '' : undefined}
+        className="flex min-w-0 flex-1 flex-col lg:overflow-y-auto lg:overscroll-contain [&>main]:flex-1"
+      >
         <Outlet />
       </div>
     </div>
   )
 }
 
-/** The bar over whoever is open, which stays put while their battles scroll beside the list. */
+/**
+ * The bar over whoever is open, which stays put while their battles scroll. Without the list beside it, it takes the place of the app's
+ * own header, and `primary` is pinned over the tabs.
+ */
 export function ConversationHeader({
   title,
   media,
+  primary,
   actions,
   children,
 }: {
   title: string
   media: ReactNode
+  primary?: ReactNode
   actions?: ReactNode
   children?: ReactNode
 }) {
+  const { data: me } = useQuery(meQuery())
+  const router = useRouter()
   return (
-    <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-edge bg-masthead px-3 py-3 sm:px-4 lg:sticky lg:top-0 lg:z-20 lg:min-h-18 lg:px-6 lg:py-2">
+    <header className="sticky top-(--app-header) z-20 flex min-h-16 items-center gap-3 border-b border-edge bg-masthead px-3 py-2 sm:px-4 lg:top-0 lg:min-h-18 lg:px-6">
+      {me ? (
+        <Link
+          to="/friends"
+          aria-label="Back to Friends & groups"
+          className={buttonClass({ variant: 'ghost', size: 'icon', className: '-mr-1 -ml-2 lg:hidden in-data-[native-shell=true]:hidden' })}
+          onClick={(event) => {
+            if (!router.history.location.state.fromFriends) return
+            // Back to the list where it was left, rather than a new one from the top.
+            event.preventDefault()
+            router.history.back()
+          }}
+        >
+          <ChevronLeft className="size-5" />
+        </Link>
+      ) : null}
       {media}
       <div className="min-w-0 flex-1">
-        <h1 className="line-clamp-2 font-display text-xl leading-tight font-bold normal-case">{title}</h1>
+        <h1 className="truncate font-display text-xl leading-tight font-bold normal-case">{title}</h1>
         {children}
       </div>
-      {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
+      {primary ? (
+        <div
+          data-conversation-action
+          className="shrink-0 max-lg:fixed max-lg:right-0 max-lg:bottom-0 max-lg:left-(--app-chrome-left) max-lg:border-t max-lg:border-edge max-lg:bg-sunken max-lg:px-3 max-lg:py-2 max-lg:*:h-11 max-lg:*:w-full"
+        >
+          {primary}
+        </div>
+      ) : null}
+      {actions}
     </header>
   )
 }
 
 export function ConversationContent({ children }: { children: ReactNode }) {
-  return <div className="w-full space-y-8 px-(--gutter) pt-4 pb-8 [--gutter:--spacing(3)] sm:px-4 lg:px-6">{children}</div>
+  return (
+    <div className="w-full space-y-5 px-(--gutter) pt-4 pb-8 [--gutter:--spacing(3)] sm:space-y-8 sm:px-4 max-lg:in-[main:has([data-conversation-action])]:pb-24 lg:px-6">
+      {children}
+    </div>
+  )
 }

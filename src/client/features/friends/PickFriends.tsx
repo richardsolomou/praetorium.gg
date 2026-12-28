@@ -25,13 +25,22 @@ type Friend = { id: string; name: string; image?: string | null; colour?: string
 const SEARCHED_FROM = 8
 
 /** `onCreated` keeps the reader where they are; without it the new group opens. */
-export function NewGroupButton({ variant, onCreated }: { variant?: 'ghost' | 'outline'; onCreated?: (token: string) => void }) {
+export function NewGroupButton({
+  variant,
+  className,
+  onCreated,
+}: {
+  variant?: 'ghost' | 'outline'
+  className?: string
+  onCreated?: (token: string) => void
+}) {
   const [open, setOpen] = useState(false)
   return (
     <>
       <Button
         data-onboarding={onCreated ? undefined : 'create-group'}
         variant={variant}
+        className={className}
         size={variant ? 'sm' : undefined}
         onClick={() => {
           if (!onCreated) advanceOnboarding('group', 'group-start', 'group-create')

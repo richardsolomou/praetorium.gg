@@ -73,6 +73,11 @@ test('a group opens beside the friends list on a wide screen and in its place on
   await page.setViewportSize(PHONE)
   await expect(row).toBeHidden()
   await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible()
+  // Pinned over the tabs, so it stays in reach however far the battles run.
+  const start = (await page.locator('[data-conversation-action]').boundingBox())!
+  expect(start.y + start.height).toBe((await page.locator('[data-native-app-tabs]').boundingBox())!.y)
+  await page.getByRole('link', { name: 'Back to Friends & groups' }).click()
+  await expect(row).toBeVisible()
 })
 
 test('group members choose their group at battle setup', async ({ browser }) => {
