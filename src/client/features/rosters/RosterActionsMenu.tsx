@@ -107,13 +107,13 @@ export function RosterActionsMenu({
 }) {
   const battle = useNewBattle()
   const shareItem = (
-    <DropdownMenuItem onClick={onShare}>
+    <DropdownMenuItem opens onClick={onShare}>
       <Share2 /> Share…
       {ownsSaved || guest ? <VisibilityTag visibility={visibility} /> : null}
     </DropdownMenuItem>
   )
   const exportItem = (
-    <DropdownMenuItem disabled={take.isPending || !hasUnits} onClick={() => take.mutate()}>
+    <DropdownMenuItem opens disabled={take.isPending || !hasUnits} onClick={() => take.mutate()}>
       <Download /> Export
     </DropdownMenuItem>
   )
@@ -131,34 +131,34 @@ export function RosterActionsMenu({
           </>
         )}
       </DropdownMenuItem>
-      <DropdownMenuItem variant="destructive" onClick={onDelete}>
+      <DropdownMenuItem opens variant="destructive" onClick={onDelete}>
         <Trash2 /> Delete
       </DropdownMenuItem>
     </>
   ) : null
 
   const testTargets = !frozen ? (
-    <DropdownMenuItem disabled={!hasUnits || pricing} onClick={chosen('roster_targets_opened', onTestTargets)}>
+    <DropdownMenuItem opens disabled={!hasUnits || pricing} onClick={chosen('roster_targets_opened', onTestTargets)}>
       <Calculator /> Test targets
     </DropdownMenuItem>
   ) : null
   const planItem = !frozen ? (
-    <DropdownMenuItem disabled={!hasUnits || pricing} onClick={chosen('roster_deployment_opened', onPlanDeployment)}>
+    <DropdownMenuItem opens disabled={!hasUnits || pricing} onClick={chosen('roster_deployment_opened', onPlanDeployment)}>
       <MapPinned /> Plan deployment
     </DropdownMenuItem>
   ) : null
   const reservesItem = onPlanReserves ? (
-    <DropdownMenuItem disabled={!hasUnits || reservesPending} onClick={chosen('roster_reserves_opened', onPlanReserves)}>
+    <DropdownMenuItem opens disabled={!hasUnits || reservesPending} onClick={chosen('roster_reserves_opened', onPlanReserves)}>
       <Hourglass /> Plan reserves
     </DropdownMenuItem>
   ) : null
   // Both read the current data, so a list a battle or hidden-list game froze offers neither.
   const readItems = !frozen ? (
     <>
-      <DropdownMenuItem disabled={!hasUnits || pricing} onClick={chosen('roster_phase_sheet_opened', onPhaseSheet)}>
+      <DropdownMenuItem opens disabled={!hasUnits || pricing} onClick={chosen('roster_phase_sheet_opened', onPhaseSheet)}>
         <ListOrdered /> Phase sheet
       </DropdownMenuItem>
-      <DropdownMenuItem disabled={!hasUnits || pricing} onClick={chosen('roster_stats_opened', onStats)}>
+      <DropdownMenuItem opens disabled={!hasUnits || pricing} onClick={chosen('roster_stats_opened', onStats)}>
         <ChartNoAxesColumn /> List stats
       </DropdownMenuItem>
     </>
@@ -170,6 +170,7 @@ export function RosterActionsMenu({
       <MenuSection label="Play">
         {canTrack ? (
           <DropdownMenuItem
+            opens={guest}
             disabled={!hasUnits || saving || battle.isPending}
             onClick={() => {
               if (guest) onAsk('battle')
@@ -191,7 +192,11 @@ export function RosterActionsMenu({
   const offered = own || (editable && guest)
   const busy = editable && saving
   const lockItem = offered ? (
-    <DropdownMenuItem disabled={own && (lockRoster.isPending || busy)} onClick={() => (own ? lockRoster.mutate(!locked) : onAsk('lock'))}>
+    <DropdownMenuItem
+      opens={!own}
+      disabled={own && (lockRoster.isPending || busy)}
+      onClick={() => (own ? lockRoster.mutate(!locked) : onAsk('lock'))}
+    >
       {locked ? (
         <>
           <LockOpen /> Unlock roster
@@ -208,6 +213,7 @@ export function RosterActionsMenu({
       {/* Once the list has variants, their own menu makes the next. */}
       {variantCount > 1 ? null : (
         <DropdownMenuItem
+          opens={!own}
           disabled={own && (busy || createVariant.isPending)}
           onClick={() => (own ? createVariant.mutate(savedId) : onAsk('variant'))}
         >
@@ -215,6 +221,7 @@ export function RosterActionsMenu({
         </DropdownMenuItem>
       )}
       <DropdownMenuItem
+        opens={!own}
         disabled={own && (busy || duplicateRoster.isPending)}
         onClick={() => (own ? duplicateRoster.mutate() : onAsk('another-roster'))}
       >

@@ -1188,6 +1188,11 @@ html[data-native-app='true'] [data-battle-sticky-header] {
   }
 }
 
+/* On iOS the component measures it from the top of the page, so on a scrolled one it covers only what is above the fold. */
+[data-slot='drawer-overlay'] {
+  position: fixed;
+}
+
 /*
  * Overlays arrive on the settle curve and leave faster than they came. A dialog lifts less than the components'
  * zoom; a compact dialog, being a screen of its own, rises from below instead.

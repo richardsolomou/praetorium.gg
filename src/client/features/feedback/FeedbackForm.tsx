@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Choice } from '../../components/Choice'
-import { DialogBody, DialogFooter } from '../../components/Dialog'
+import { DialogBody, DialogClose, DialogFooter } from '../../components/Dialog'
 import { feedbackScreenshotPath, FEEDBACK_MESSAGE_MAX_LENGTH, feedbackTicketMessage, type FeedbackKind } from '../../../contracts/feedback'
 import { uploadFeedbackScreenshot } from '../../functions'
 import { NEW_ISSUE } from '../../projectLinks'
@@ -28,13 +28,11 @@ export function FeedbackForm({
   draft,
   messageRef,
   onSent,
-  onCancel,
   shown,
 }: {
   draft?: FeedbackDraft
   messageRef?: Ref<HTMLTextAreaElement>
   onSent: (sent: { ticketId: string; screenshotLost: boolean; signedOutEmail: boolean }) => void
-  onCancel: () => void
   /** Whether the form is on screen, so a pasted or dropped image elsewhere in the dialog is not taken for it. */
   shown: boolean
 }) {
@@ -218,9 +216,7 @@ export function FeedbackForm({
         {typeof failure === 'object' ? <Problem>{failure.error}</Problem> : null}
       </DialogBody>
       <DialogFooter>
-        <Button variant="outline" onClick={onCancel}>
-          Cancel
-        </Button>
+        <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
         <Button type="submit" disabled={sending || !message.trim()}>
           {sending ? 'Sending…' : 'Send feedback'}
         </Button>

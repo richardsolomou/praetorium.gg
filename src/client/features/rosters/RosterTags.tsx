@@ -30,7 +30,16 @@ import { FactionMark, type FactionPresentation } from '../../components/FactionM
 import { ChoiceBox, CHOICE, CHOICE_ROW, CHOICE_SIDE_BUTTON } from '../../components/FilterBar'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../components/Menu'
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
+import {
+  Dialog,
+  DialogBody,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../../components/Dialog'
 import { SearchableSelect, ungrouped } from '../../components/SearchableSelect'
 import { SearchField } from '../../components/SearchField'
 import { changeRosterTags } from '../../functions'
@@ -407,7 +416,7 @@ export function ManageTagsDialog({
                       <DropdownMenuItem disabled={tags.names.length < 2} onClick={() => setMerging(name)}>
                         <Merge /> Merge into…
                       </DropdownMenuItem>
-                      <DropdownMenuItem variant="destructive" onClick={() => setConfirming({ kind: 'delete', name })}>
+                      <DropdownMenuItem opens variant="destructive" onClick={() => setConfirming({ kind: 'delete', name })}>
                         <Trash2 /> Delete
                       </DropdownMenuItem>
                     </DropdownMenuContent>
@@ -703,9 +712,7 @@ export function NewTagDialog({
             </fieldset>
           </DialogBody>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={close}>
-              Cancel
-            </Button>
+            <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
             <Button type="submit" disabled={!trimmed || reserved || !picked.length}>
               {picked.length ? `Tag ${countLabel(picked.length, 'roster')}` : 'Tag rosters'}
             </Button>

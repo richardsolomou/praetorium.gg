@@ -9,6 +9,7 @@ import { collectionQuery, meQuery } from '../../../queries'
 import { useCollectionMutation } from '../../../useCollection'
 import { CollectionCount } from '../../collection/CollectionCount'
 import { RemoveFromCollection } from '../../collection/RemoveFromCollection'
+import { useOpensSheet } from '../../../components/Dialog'
 import { Popover, PopoverContent, PopoverTrigger } from '../../../components/Popover'
 
 const ROW = 'flex min-h-10 w-full items-center gap-2.5 rounded-md px-2 text-left text-sm transition-colors hover:bg-accent'
@@ -16,6 +17,7 @@ const ROW = 'flex min-h-10 w-full items-center gap-2.5 rounded-md px-2 text-left
 /** A popover rather than a menu, because the collection row holds the model count. */
 export function DatasheetAddMenu({ entryId, listedAs, name }: { entryId: string; listedAs?: ListedEntries; name: string }) {
   const [open, setOpen] = useState(false)
+  const sheet = useOpensSheet(open)
   const [removing, setRemoving] = useState(false)
   const path = useRouterState({ select: (state) => state.location.href })
   const { data: me } = useQuery(meQuery())
@@ -75,7 +77,7 @@ export function DatasheetAddMenu({ entryId, listedAs, name }: { entryId: string;
                 className="text-faint hover:text-destructive"
                 aria-label={`Remove ${name} from your collection`}
                 onClick={() => {
-                  setOpen(false)
+                  if (!sheet) setOpen(false)
                   setRemoving(true)
                 }}
               >

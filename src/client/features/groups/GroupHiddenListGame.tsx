@@ -245,7 +245,7 @@ export function GroupHiddenListGame({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-48">
         {revealed || past ? null : (
-          <DropdownMenuItem onClick={() => setEditing(true)}>
+          <DropdownMenuItem opens onClick={() => setEditing(true)}>
             <Pencil /> Edit
           </DropdownMenuItem>
         )}
@@ -254,7 +254,7 @@ export function GroupHiddenListGame({
             <Download /> {listExport.native ? 'Copy all lists' : 'Export all lists'}
           </DropdownMenuItem>
         ) : null}
-        <DropdownMenuItem variant="destructive" onClick={() => (remove.reset(), setDeleting(true))}>
+        <DropdownMenuItem opens variant="destructive" onClick={() => (remove.reset(), setDeleting(true))}>
           <Trash2 /> Delete
         </DropdownMenuItem>
       </DropdownMenuContent>

@@ -160,7 +160,7 @@ function StratagemCard({
           {onRecordMissed ? (
             <>
               <DropdownMenuSeparator />
-              <DropdownMenuItem disabled={pending} onClick={onRecordMissed}>
+              <DropdownMenuItem opens disabled={pending} onClick={onRecordMissed}>
                 Record as missed…
               </DropdownMenuItem>
             </>

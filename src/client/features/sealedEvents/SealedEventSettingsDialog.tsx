@@ -10,7 +10,16 @@ import {
   sealedEventTableShape,
   SEALED_EVENT_DEFAULT_ROSTER_LIMIT,
 } from '../../../core/sealedEvent'
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
+import {
+  Dialog,
+  DialogBody,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../../components/Dialog'
 import { createHiddenListGame, updateSealedEvent } from '../../functions'
 import { sealedEventQuery, sealedEventReadsKey, sealedEventsQuery } from '../../queries'
 import { sealedEventFormValid, SealedEventFormFields, type SealedEventFormValue } from './SealedEventForm'
@@ -178,9 +187,9 @@ function SettingsForm({ token, sealedEvent, onClose }: { token: string; sealedEv
       >
         <DialogBody>{fields}</DialogBody>
         <DialogFooter>
-          <Button variant="outline" disabled={save.isPending} onClick={onClose}>
+          <DialogClose disabled={save.isPending} render={<Button variant="outline" />}>
             Cancel
-          </Button>
+          </DialogClose>
           <Button type="submit" disabled={save.isPending || !valid}>
             {save.isPending ? 'Saving…' : 'Save changes'}
           </Button>

@@ -2,7 +2,16 @@ import { Plus, Trash2 } from 'lucide-react'
 import { type ReactNode, useId, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
+import {
+  Dialog,
+  DialogBody,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../../components/Dialog'
 import {
   phaseName,
   REMINDER_PHASES,
@@ -245,9 +254,7 @@ export function ReminderEditorDialog({
                 Remove alert
               </Button>
             ) : null}
-            <Button variant="outline" onClick={onClose}>
-              Cancel
-            </Button>
+            <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
             <Button
               disabled={!valid || full}
               onClick={() =>

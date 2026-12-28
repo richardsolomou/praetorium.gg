@@ -18,10 +18,11 @@ export const DrawerVirtualKeyboardProvider = DrawerPrimitive.VirtualKeyboardProv
 export function Drawer({
   history,
   onBack,
+  onFinished,
   open,
   defaultOpen,
   onOpenChange,
   ...props
 }: ComponentProps<typeof GeneratedDrawer> & BackCloses) {
-  return <GeneratedDrawer {...props} {...useBackCloses({ history, onBack, open, defaultOpen, onOpenChange })} />
+  return <GeneratedDrawer {...props} {...useBackCloses({ history, onBack, onFinished, open, defaultOpen, onOpenChange })} />
 }

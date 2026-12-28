@@ -3,7 +3,16 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { UNIT_LOADOUT_NAME_MAX_LENGTH } from '../../../../core/unitLoadouts'
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../../components/Dialog'
+import {
+  Dialog,
+  DialogBody,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../../../components/Dialog'
 import { Problem } from '../../../components/Problem'
 
 type Props = {
@@ -65,9 +74,9 @@ export function LoadoutNameDialog({
           {error ? <Problem className="mt-2 text-xs" error={error} /> : null}
         </DialogBody>
         <DialogFooter>
-          <Button variant="outline" disabled={pending} onClick={onClose}>
+          <DialogClose disabled={pending} render={<Button variant="outline" />}>
             Cancel
-          </Button>
+          </DialogClose>
           <Button type="submit" form={`${id}-form`} disabled={!ready}>
             {pending ? pendingLabel : submit}
           </Button>
