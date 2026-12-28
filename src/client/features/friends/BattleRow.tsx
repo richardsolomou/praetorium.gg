@@ -114,7 +114,7 @@ export function LiveCard({
 /** A finished battle as a line for each side with its score, the reader's first. */
 export function BattleRow({ battle, label, viewerId }: { battle: Battle; label?: string; viewerId?: string }) {
   const { when } = useBattleWhen(battle)
-  const sides = readerSides(battle, viewerId)
+  const sides = readerSides(battle, viewerId).filter((side) => side !== undefined)
   const played = Boolean(viewerId && battle.playerIds.includes(viewerId))
   const stage = viewerStage(battle, viewerId)
   return (
@@ -140,9 +140,11 @@ export function BattleRow({ battle, label, viewerId }: { battle: Battle; label?:
           </span>
           <span className="max-w-[60%] shrink-0 truncate text-sm font-semibold">{namesOf(side, viewerId)}</span>
           <Army side={side} className="flex-1" />
-          <span className={cn('figure ml-auto shrink-0 text-lg leading-none', sideLost(battle, side.index) && 'text-faint')}>
-            {side.score}
-          </span>
+          {battle.status === 'setup' ? null : (
+            <span className={cn('figure ml-auto shrink-0 text-lg leading-none', sideLost(battle, side.index) && 'text-faint')}>
+              {side.score}
+            </span>
+          )}
         </span>
       ))}
     </Link>
