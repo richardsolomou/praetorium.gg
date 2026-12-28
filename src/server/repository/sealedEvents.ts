@@ -8,6 +8,7 @@ import {
   type SealedEventAllowance,
   type SealedEventVisibility,
 } from '../../core/sealedEvent'
+import type { ListVariety } from '../../core/leagueElimination'
 import type { EntryPlan } from '../../core/startingPlan'
 import { TABLE_SHAPES, type TableShape } from '../../core/tableShape'
 import { revealedSquadPicks, type SquadRule } from '../../core/squad'
@@ -83,7 +84,7 @@ export function withSealedEvents<B extends RepositoryBase>(Base: B) {
         schedule?: SealedEventSchedule
         clockLimitMinutes?: number | null
         /** Starts the group's league with these lists to seal instead. */
-        league?: { id: string; seed: number }
+        league?: { id: string; seed: number; elimination?: { variety: ListVariety; moreEvents: { id: string; token: string }[] } }
         now: number
       },
     ) {
@@ -545,6 +546,7 @@ export function withSealedEvents<B extends RepositoryBase>(Base: B) {
           z.object({ outcome: z.literal('wrong-budget'), pointsBudget: z.number() }),
           z.object({ outcome: z.literal('over-points'), points: z.number() }),
           z.object({ outcome: z.literal('ally-mismatch'), pointsBudget: z.number() }),
+          z.object({ outcome: z.literal('repeats'), repeats: z.enum(['faction', 'detachment']), name: z.string() }),
         ]),
       )
     }
@@ -672,12 +674,17 @@ export function withSealedEvents<B extends RepositoryBase>(Base: B) {
       const { event } = record
       const picks = new Map(record.teams.map((team) => [team.teamId, team.disposition]))
       const warlords = new Map(record.teamWarlords.map((team) => [team.teamId, team.userId]))
-      const entries = record.entries.filter(
-        (entry) =>
-          entry.status === 'accepted' &&
-          entry.rosterSnapshot !== null &&
-          (event.format === '2v2' || event.format === '2v1' || input.userIds.includes(entry.userId)),
-      )
+      const elimination = input.fixtureKey ? await this.product.eliminationFixtureLists(input.fixtureKey) : null
+      if (elimination && !elimination.lists) throw new Response('both players choose their list before the battle starts', { status: 409 })
+      // A list elimination fixture plays the lists its players chose, each sealed in the event of its own number.
+      const entries =
+        elimination?.lists?.map(({ userId, snapshot }) => ({ userId, rosterSnapshot: snapshot, requiredLimit: null, teamId: null })) ??
+        record.entries.filter(
+          (entry) =>
+            entry.status === 'accepted' &&
+            entry.rosterSnapshot !== null &&
+            (event.format === '2v2' || event.format === '2v1' || input.userIds.includes(entry.userId)),
+        )
       const pairing = openPairing(record.pairings, input.userId, input.userIds[1])
       const prepared = await prepare({
         token: record.token,

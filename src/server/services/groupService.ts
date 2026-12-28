@@ -2,6 +2,7 @@ import { randomInt, randomUUID } from 'node:crypto'
 import { randomToken } from '../random'
 import { byLatestGame, hiddenFromViewer, isGroupOrganizer, visibleGroupMembers } from '../../core/group'
 import { GROUP_LEAGUE_PLAYERS_MAX, GROUP_LEAGUE_PLAYERS_MIN, GROUP_LEAGUE_SEED_MAX } from '../../core/groupLeague'
+import { LEAGUE_LISTS_MAX } from '../../core/leagueElimination'
 import type { SealedEventAdmission, SealedEventVisibility } from '../../core/sealedEvent'
 import type { Notifier } from '../pushNotifier'
 import type { RepositoryPort } from '../productRepository'
@@ -140,12 +141,19 @@ export class GroupService {
 
   async publishLeague(token: string, actorId: string, draw: { seed: number; playerIds: readonly string[] }) {
     const result = await this.repository.publishGroupLeague(token, actorId, { ...draw, now: this.clock() })
-    if (result === 'published') return
+    if (result === 'published') {
+      // A list elimination league's players choose a list each round, the first one included.
+      if ((await this.repository.groupByToken(token))?.league?.elimination)
+        this.notifier.notify([
+          { kind: 'group-league-round', actorId, recipientIds: [...draw.playerIds], groupToken: token, round: 1, ready: false },
+        ])
+      return
+    }
     if (result === 'missing') throw new Response('this group has no league', { status: 404 })
     if (result === 'forbidden') throw new Response('only the group’s organizers can publish a league', { status: 403 })
     if (result === 'too-few') throw new Response(`a league needs at least ${GROUP_LEAGUE_PLAYERS_MIN} players`, { status: 409 })
     if (result === 'unsealed')
-      throw new Response('every player needs a sealed list that still fits before the league is published', { status: 409 })
+      throw new Response('every player needs all their lists sealed and still fitting before the league is published', { status: 409 })
     throw new Response('the draw changed while you were reviewing it; check it again', { status: 409 })
   }
 
@@ -191,12 +199,52 @@ export class GroupService {
       seed: randomInt(GROUP_LEAGUE_SEED_MAX + 1),
       eventId: randomUUID(),
       eventToken: randomToken(),
+      moreEvents: Array.from({ length: LEAGUE_LISTS_MAX - 1 }, () => ({ id: randomUUID(), token: randomToken() })),
       now: this.clock(),
     })
     if (result === 'drawn') return
     if (result === 'missing') throw new Response('this group has no published league', { status: 404 })
     if (result === 'unfinished') throw new Response('the league still has games to finish', { status: 409 })
     throw new Response('only the group’s organizers can run a league', { status: 403 })
+  }
+
+  /** Pairs a list elimination league's next round and tells everyone still in it. */
+  async startLeagueRound(token: string, actorId: string, round: number) {
+    const result = await this.repository.startGroupLeagueRound(token, actorId, round)
+    if (typeof result === 'object') {
+      this.notifier.notify([
+        { kind: 'group-league-round', actorId, recipientIds: result.playerIds, groupToken: token, round: result.round, ready: false },
+      ])
+      return
+    }
+    if (result === 'missing') throw new Response('this group has no list elimination league', { status: 404 })
+    if (result === 'forbidden') throw new Response('only the group’s organizers can start a round', { status: 403 })
+    if (result === 'unfinished') throw new Response('finish every game of this round first', { status: 409 })
+    if (result === 'complete') throw new Response('the league is over, so there is no round to pair', { status: 409 })
+    throw new Response('that round has already started', { status: 409 })
+  }
+
+  /** `actorId` is the player, or an organizer choosing for one who can't. */
+  async pickLeagueList(token: string, actorId: string, input: { userId: string; fixture: string; list: number }) {
+    const result = await this.repository.pickGroupLeagueList(token, actorId, input)
+    if (typeof result === 'object') {
+      if (result.revealed)
+        this.notifier.notify([
+          {
+            kind: 'group-league-round',
+            actorId,
+            recipientIds: [input.userId, result.opponentId],
+            groupToken: token,
+            round: result.round,
+            ready: true,
+          },
+        ])
+      return { revealed: result.revealed }
+    }
+    if (result === 'forbidden') throw new Response('only the player or an organizer can choose their list', { status: 403 })
+    if (result === 'revealed') throw new Response('both lists are already out, so they can’t change', { status: 409 })
+    if (result === 'eliminated') throw new Response('that list has been eliminated; choose one still in the league', { status: 409 })
+    throw new Response('no such game to choose a list for', { status: 404 })
   }
 
   async deleteLeague(token: string, actorId: string) {

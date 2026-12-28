@@ -7,6 +7,7 @@ import {
   parseSealedEventAllowances,
 } from '../../core/sealedEvent'
 import { GROUP_MEMBER_STATUSES, GROUP_ROLES } from '../../core/group'
+import { LIST_VARIETIES } from '../../core/leagueElimination'
 import { SQUAD_SCORINGS, SQUAD_SIZES } from '../../core/squad'
 import { sealedEventRosterSharingSchema } from '../../contracts/sealedEventRosterSharing'
 import type { ProductBase } from './client'
@@ -77,6 +78,8 @@ const roundPairing = z.object({
   aId: z.string(),
   bId: z.string().nullable(),
   battleToken: z.string().nullable(),
+  /** Which list each player of a list elimination fixture brought, once both have chosen. */
+  lists: orNull(z.tuple([z.number().int(), z.number().int()])),
 })
 const sealedEventEntry = z.object({
   key: z.string(),
@@ -197,17 +200,25 @@ const hiddenListGame = z.object({
   played: z.array(z.tuple([z.string(), z.string()])),
 })
 /** Absent for a league that seals no lists. */
-const leagueGame = orNull(
-  z.object({
-    token: z.string(),
-    rosterLimit: z.number().int().nullable(),
-    pointsBudget: z.number().int().nullable(),
-    revealedAt: z.number().int().nullable(),
-    sealedIds: z.array(z.string()),
-  }),
-)
+const leagueGame = z.object({
+  token: z.string(),
+  rosterLimit: z.number().int().nullable(),
+  pointsBudget: z.number().int().nullable(),
+  revealedAt: z.number().int().nullable(),
+  sealedIds: z.array(z.string()),
+})
 const groupLeague = z.object({
-  game: leagueGame,
+  game: orNull(leagueGame),
+  /** Absent for a round robin. */
+  elimination: orNull(
+    z.object({
+      listsEach: z.number().int(),
+      variety: z.enum(LIST_VARIETIES),
+      /** Where each of a player's lists is sealed, in list order. */
+      games: z.array(leagueGame),
+      picks: z.array(z.object({ key: z.string(), userId: z.string(), list: z.number().int() })),
+    }),
+  ),
   seed: z.number().int(),
   createdAt: z.number().int(),
   publishedAt: z.number().int().nullable(),
@@ -223,9 +234,11 @@ const groupRecord = z.object({
   league: groupLeague.nullable(),
   battlesRevision: z.string(),
   pastLeagues: z.array(
-    groupLeague
-      .pick({ publishedAt: true, players: true, fixtures: true, game: true })
-      .extend({ id: z.string(), endedAt: z.number().int() }),
+    groupLeague.pick({ publishedAt: true, players: true, fixtures: true, game: true }).extend({
+      id: z.string(),
+      endedAt: z.number().int(),
+      elimination: orNull(z.object({ listsEach: z.number().int(), games: z.array(leagueGame) })),
+    }),
   ),
 })
 const visibleGroup = z.object({
@@ -263,6 +276,15 @@ export function withGroupsAndTournaments<B extends ProductBase>(Base: B) {
 
     async sealedEventsVisibleTo(userId: string | null, limit: number) {
       return this.read('sealed_events_visible_to', [userId ?? '', limit], z.array(visibleSealedEvent))
+    }
+
+    /** Null for a fixture that isn't a list elimination one, and null `lists` until both players' are chosen and sealed. */
+    async eliminationFixtureLists(key: string) {
+      return this.read(
+        'elimination_fixture_lists',
+        [key],
+        z.object({ lists: z.array(z.object({ userId: z.string(), snapshot: z.string() })).nullable() }).nullable(),
+      )
     }
 
     async claimLeagueDeadlineReminders() {

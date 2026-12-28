@@ -285,10 +285,12 @@ const tools = {
         rounds: [...new Set(league.fixtures.map((fixture) => fixture.round))],
         fixtures: league.fixtures
           .filter((fixture) => fixture.round === selectedRound)
-          .map(({ key, table, aId, bId, status, battle }) => ({
+          .map(({ key, table, aId, bId, status, battle, lists }) => ({
             key,
             table,
             status,
+            // Which of their lists each player of a list elimination game brought, in the same order, once both have chosen.
+            ...(lists ? { lists } : {}),
             players: [aId, bId].map((id) => (id === null ? null : { id, name: names.get(id) ?? null })),
             battle: battle && { url: battlePath(battle.token), status: battle.status, scores: battle.scores },
           })),
@@ -307,11 +309,36 @@ const tools = {
   ),
   start_sealed_league: write(
     'Start a league with sealed lists',
-    'A group organizer starts a league in which players seal rosters before the draw is published.',
+    'A group organizer starts a league in which players seal rosters before the draw is published. With elimination, each player seals several lists, picks one each round, and loses for good any list that loses; the last player with a list wins.',
     forms.startSealedGroupLeagueSchema,
     async (owner, { token, ...rule }) => {
       await app().service.sealedEventService.startSealedLeague(owner, { groupToken: token, ...rule })
-      captureMutation(owner, 'group_league_drawn', { sealed_lists: true, roster_limit: rule.rosterLimit })
+      captureMutation(owner, 'group_league_drawn', {
+        sealed_lists: true,
+        roster_limit: rule.rosterLimit,
+        lists_each: rule.elimination?.listsEach ?? 1,
+      })
+    },
+    publicAdd,
+  ),
+  start_league_round: write(
+    'Start the next round of a list elimination league',
+    'A group organizer pairs the next round once every game of the last one is finished. Players’ earlier results lock.',
+    forms.startGroupLeagueRoundSchema,
+    async (owner, { token, round }) => {
+      await app().service.groupService.startLeagueRound(token, owner, round)
+      captureMutation(owner, 'group_league_round_started', { round })
+    },
+    publicAdd,
+  ),
+  pick_league_list: write(
+    'Choose a list for a list elimination game',
+    'Chooses which of the player’s remaining lists plays their league game, by its number from get_my_group. It stays secret until both players have chosen, then neither can change. An organizer may name another player who can’t choose.',
+    forms.pickGroupLeagueListSchema,
+    async (owner, { token, userId, ...pick }) => {
+      const result = await app().service.groupService.pickLeagueList(token, owner, { ...pick, userId: userId ?? owner })
+      captureMutation(owner, 'group_league_list_picked', { for_another: userId !== undefined && userId !== owner })
+      return result
     },
     publicAdd,
   ),

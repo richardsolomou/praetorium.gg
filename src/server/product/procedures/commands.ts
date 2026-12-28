@@ -4,6 +4,7 @@ import { clockLimitMinutes, commandSchema, entryPlanSchema, rosterSnapshotOrNull
 import { withEntryPlan } from '../../../core/startingPlan'
 import { HIDDEN_LIST_GAME_SIDES, hiddenListGameTimeZoneSchema, isGroupOrganizer } from '../../../core/group'
 import { GROUP_LEAGUE_PLAYERS_MAX } from '../../../core/groupLeague'
+import { LEAGUE_LISTS_MAX, LEAGUE_LISTS_MIN, LIST_VARIETIES } from '../../../core/leagueElimination'
 import {
   alliedSealedEventRosterLimit,
   mayRemindSealedEvent,
@@ -57,6 +58,7 @@ import {
   fixClock,
   fixClocks,
   forgetMatchupIn,
+  fixtureEntries,
   friendshipBetween,
   groupMemberRows,
   heldSide,
@@ -91,6 +93,7 @@ import {
   removeFavouriteFactionIn,
   removeFriendIn,
   removeFromCollectionIn,
+  repeatedLeagueList,
   replaceFriendInviteIn,
   requestFriendIn,
   resolveEntryRequests,
@@ -187,6 +190,8 @@ async function createSealedEvent(tx: Context, operation: 'create' | 'create-hidd
   )
     return 'forbidden'
   const createdAt = BigInt(input.now)
+  // A list elimination league seals each of a player's lists in an event of its own, all on the same terms.
+  let moreEvents: { id: string; token: string }[] = []
   if (operation === 'create') {
     const tournament = sealedEventCommandInput(sealedEventDetailsInput.extend({ id: idInput, token: idInput }), value)
     if (!tournament.name.trim()) return 'forbidden'
@@ -211,7 +216,22 @@ async function createSealedEvent(tx: Context, operation: 'create' | 'create-hidd
       z.object({
         timeZone: hiddenListGameTimeZoneSchema.default('UTC'),
         // Starts the group's league with these lists to seal, in place of a game of its own.
-        league: z.object({ id: idInput, seed: leagueSeed }).optional(),
+        league: z
+          .object({
+            id: idInput,
+            seed: leagueSeed,
+            /** Makes it a list elimination league, with an event for each list after the first. */
+            elimination: z
+              .object({
+                variety: z.enum(LIST_VARIETIES),
+                moreEvents: z
+                  .array(z.object({ id: idInput, token: idInput }))
+                  .min(LEAGUE_LISTS_MIN - 1)
+                  .max(LEAGUE_LISTS_MAX - 1),
+              })
+              .optional(),
+          })
+          .optional(),
       }),
       value,
     )
@@ -232,7 +252,10 @@ async function createSealedEvent(tx: Context, operation: 'create' | 'create-hidd
         groupId: group.id,
         seed: league.seed,
         createdAt,
+        listsEach: league.elimination && league.elimination.moreEvents.length + 1,
+        listVariety: league.elimination?.variety,
       })
+      moreEvents = league.elimination?.moreEvents ?? []
     } else
       for (const { game } of await hiddenListGameHosts(tx, group))
         if (game.supersededAt === undefined) await tx.db.hiddenListGames.eventId.update({ ...game, supersededAt: createdAt })
@@ -243,26 +266,38 @@ async function createSealedEvent(tx: Context, operation: 'create' | 'create-hidd
       createdAt,
       timeZone,
       leagueId: league?.id,
+      leagueSlot: moreEvents.length ? 1 : undefined,
     })
+    for (const [index, { id }] of moreEvents.entries())
+      await tx.db.hiddenListGames.insert({
+        eventId: id,
+        groupId: group.id,
+        creatorId: input.ownerId,
+        createdAt,
+        timeZone,
+        leagueId: league!.id,
+        leagueSlot: index + 2,
+      })
   }
-  await tx.db.sealedEvents.insert({
-    id: input.eventId,
-    token: input.eventToken,
-    format: input.format ?? undefined,
-    rosterLimit: input.rosterLimit ?? undefined,
-    allowances: JSON.stringify(input.allowances),
-    rounds: input.rounds ?? undefined,
-    pointsBudget: points.budget,
-    playsAt: input.schedule.playsAt === null ? undefined : BigInt(input.schedule.playsAt),
-    sealBy: input.schedule.sealBy === null ? undefined : BigInt(input.schedule.sealBy),
-    createdAt,
-    soloPoints: input.soloPoints ?? undefined,
-    allyPoints: input.allyPoints ?? undefined,
-    clockLimitMinutes: input.clockLimitMinutes ?? undefined,
-    sharedPoints: input.sharedPoints || undefined,
-    teamSize: input.teams?.size,
-    teamScoring: input.teams?.scoring,
-  })
+  for (const { id, token } of [{ id: input.eventId, token: input.eventToken }, ...moreEvents])
+    await tx.db.sealedEvents.insert({
+      id,
+      token,
+      format: input.format ?? undefined,
+      rosterLimit: input.rosterLimit ?? undefined,
+      allowances: JSON.stringify(input.allowances),
+      rounds: input.rounds ?? undefined,
+      pointsBudget: points.budget,
+      playsAt: input.schedule.playsAt === null ? undefined : BigInt(input.schedule.playsAt),
+      sealBy: input.schedule.sealBy === null ? undefined : BigInt(input.schedule.sealBy),
+      createdAt,
+      soloPoints: input.soloPoints ?? undefined,
+      allyPoints: input.allyPoints ?? undefined,
+      clockLimitMinutes: input.clockLimitMinutes ?? undefined,
+      sharedPoints: input.sharedPoints || undefined,
+      teamSize: input.teams?.size,
+      teamScoring: input.teams?.scoring,
+    })
   if (input.ownerPlays) await insertSealedEventEntry(tx, input.eventId, input.ownerId, 'accepted', input.now)
   await touchEventById(tx, input.eventId)
   return null
@@ -340,6 +375,8 @@ async function updateEvent({ tx, value, host, event, ownerId, leagueId }: Sealed
     value,
   )
   const { details } = input
+  // A list elimination league's lists are sealed in several events on the same terms, so none changes alone.
+  if (host.kind === 'group' && host.game.leagueSlot !== undefined) return 'forbidden'
   if (details && (host.kind === 'group' || !details.name.trim())) return 'forbidden'
   if (
     leagueId !== undefined &&
@@ -1052,6 +1089,8 @@ async function submitRoster({ tx, value, host, event, leagueId }: SealedEventCom
     (requiredLimit !== null && saved.limit !== (team ? submitted.built?.limit : requiredLimit))
   )
     return { outcome: 'missing' }
+  const repeats = leagueId === undefined ? null : await repeatedLeagueList(tx, leagueId, event.id, input.userId, submitted)
+  if (repeats) return { outcome: 'repeats', ...repeats }
   // Sealing a list for a league's draft is how a member joins it.
   if (leagueId !== undefined && event.revealedAt === undefined) {
     const key = leaguePlayerKey(leagueId, input.userId)
@@ -1286,7 +1325,10 @@ async function createEventBattle({ tx, value, host, event, ownerId, leagueId }: 
   }
   const seatIds = [input.userId, ...input.allyIds, ...input.opponentIds]
   if (seatIds.length > 4 || new Set(seatIds).size !== seatIds.length) return false
-  const entries = (await sealedEventEntriesFor(tx, event.id)).filter(
+  // Each player brings the list they chose, which may be sealed in another of the league's events.
+  const chosen = opened?.league.listsEach === undefined ? undefined : await fixtureEntries(tx, opened.fixture)
+  if (chosen === null) return false
+  const entries = (chosen ?? (await sealedEventEntriesFor(tx, event.id))).filter(
     (entry) =>
       entry.status === 'accepted' &&
       entry.rosterSnapshot !== undefined &&

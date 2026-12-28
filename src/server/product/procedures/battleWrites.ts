@@ -57,7 +57,7 @@ import {
   heldSide,
   idInput,
   indexGroupBattle,
-  leagueGameHost,
+  leagueGameHosts,
   MAX_ID_LENGTH,
   newBattle,
   NOT_A_FIXTURE,
@@ -290,7 +290,7 @@ export async function createBattleIn(tx: Context, args: unknown[]) {
   const opened = battle.fixtureKey === undefined ? undefined : await openFixture(tx, battle.fixtureKey, battle)
   const sealedLeague = opened && (await tx.db.groups.id.find(opened.league.groupId))
   // A league that sealed lists plays its fixtures with them, through its game's battles alone.
-  if (sealedLeague && (await leagueGameHost(tx, sealedLeague, opened.league.id))) throw new SenderError(NOT_A_FIXTURE)
+  if (sealedLeague && (await leagueGameHosts(tx, sealedLeague, opened.league.id)).length) throw new SenderError(NOT_A_FIXTURE)
   await insertBattle(
     tx,
     { id, token, now, by: userId, seats },
@@ -333,10 +333,12 @@ export const importBattle = procedure({ payload: t.string() }, async (tx, { payl
 export async function removeBattleIn(tx: Context, args: unknown[]) {
   const [battleId, userId] = z.tuple([textArg, textArg]).parse(args)
   if ((await battleOpener(tx, battleId)) !== userId) return false
-  // Deleting a tournament result changes the standings as reopening it does, so the same lock holds, but a league pairs every
-  // round at once, and its players replay a fixture by deleting it.
+  // Deleting a tournament result changes the standings as reopening it does, so the same lock holds, but a round robin league
+  // pairs every round at once, and its players replay a fixture by deleting it.
   const link = (await finishedAt(tx, battleId)) === null ? undefined : await tx.db.eventBattles.battleId.find(battleId)
-  const swiss = link && (await tx.db.sealedEvents.id.find(link.eventId)) ? await swissTable(tx, battleId) : null
+  const pairsByRound =
+    link && ((await tx.db.sealedEvents.id.find(link.eventId)) || (await tx.db.groupLeagues.id.find(link.eventId))?.listsEach !== undefined)
+  const swiss = pairsByRound ? await swissTable(tx, battleId) : null
   if (swiss && swissResultLocked({ ...swiss, isOrganizer: swiss.organizerIds.includes(userId) })) return false
   await deleteBattle(tx, battleId)
   return true
