@@ -5,6 +5,7 @@ import {
   Check,
   Clipboard,
   EllipsisVertical,
+  ListChecks,
   LogOut,
   Pencil,
   Play,
@@ -43,6 +44,7 @@ import { eventName, namesPhrase } from '../sealedEvents/sealedEvent'
 import { FOLD, leagueOutcome, memberNameOf, useGroupRefresh, usePlayGroupGame, type Group, type GroupTab } from './group'
 import { GroupSettingsDialog } from './GroupSettingsDialog'
 import { GroupHiddenListGame, unplayedOpponents } from './GroupHiddenListGame'
+import { isElimination, latestRound, PickListDialog, roundFinished } from './EliminationLeague'
 import { GroupLeague } from './GroupLeague'
 import { NewGameDialog, type GameKind } from './NewGame'
 import { GroupAtAGlance, HeadToHead, LeagueStatus, RecentResults, StandingsSnapshot } from './GroupOverview'
@@ -297,7 +299,13 @@ function GroupScreen({
                 {table ? <HeadToHead summary={table.summary} members={group.members} /> : null}
               </TabsContent>
               <TabsContent value="league" data-onboarding="league-section" className="mt-6 space-y-4">
-                {league?.published ? <Intro>Everyone plays everyone once. Tracked league games count on the leaderboard too.</Intro> : null}
+                {league?.published ? (
+                  <Intro>
+                    {league.elimination
+                      ? 'A list that loses is out, and the last player with a list wins. Tracked league games count on the leaderboard too.'
+                      : 'Everyone plays everyone once. Tracked league games count on the leaderboard too.'}
+                  </Intro>
+                ) : null}
                 <GroupLeague group={group} viewerId={viewerId} member={member} onStart={() => setNewGame('league')} />
               </TabsContent>
             </Tabs>
@@ -482,6 +490,7 @@ function GroupNext({
   onShow: (tab: GroupTab, game?: string) => void
 }) {
   const play = usePlayGroupGame(group.token, league?.game?.token)
+  const [choosing, setChoosing] = useState(false)
   const moment = useMoment()
   const nameOf = memberNameOf(group)
   const battle = table?.active[0]
@@ -498,6 +507,7 @@ function GroupNext({
         .toSorted((a, b) => a.round - b.round)[0]
     : undefined
   const joinable = league && !league.published && !league.players.some((player) => player.userId === viewerId)
+  const ownLists = league?.elimination?.games.filter((game) => game.sealedIds.includes(viewerId)).length ?? 0
   const goTo = (tab: GroupTab, game?: string, text = 'Go to the game') => (
     <Button variant="outline" className="w-full pointer-coarse:h-11" onClick={() => onShow(tab, game)}>
       <ArrowRight /> {text}
@@ -533,7 +543,31 @@ function GroupNext({
       detail: `Play ${namesPhrase(unplayedOpponents(toPlay, viewerId).map((player) => nameOf(player.userId)))} from ${eventName({ ...toPlay, tournament: null, group })}.`,
       action: goTo('overview', toPlay.token),
     }
-  } else if (fixture && league?.game && !league.game.sealedIds.includes(viewerId)) {
+  } else if (fixture && league?.elimination && !fixture.lists) {
+    const opponent = nameOf(fixture.aId === viewerId ? fixture.bId! : fixture.aId)
+    const chosen = fixture.ownList !== null
+    next = {
+      context: `League · Round ${fixture.round}`,
+      title: chosen ? `Waiting for ${opponent}` : 'Choose your list',
+      detail: chosen
+        ? `Your list is in. Your game against ${opponent} can start once they choose theirs.`
+        : `You’re playing ${opponent}, who can’t see your choice until you’ve both chosen.`,
+      action: chosen ? (
+        goTo('league', undefined, 'See the league')
+      ) : (
+        <Button className="w-full pointer-coarse:h-11" onClick={() => setChoosing(true)}>
+          <ListChecks /> Choose your list
+        </Button>
+      ),
+    }
+  } else if (league?.organizer && league.elimination && league.published && roundFinished(league)) {
+    next = {
+      context: 'League',
+      title: `Round ${latestRound(league)} is finished`,
+      detail: 'Start the next round to pair everyone who still has a list.',
+      action: goTo('league', undefined, 'Go to the league'),
+    }
+  } else if (fixture && league?.game && !league.elimination && !league.game.sealedIds.includes(viewerId)) {
     next = {
       context: `League · Round ${fixture.round}`,
       title: 'Seal a replacement list',
@@ -548,7 +582,9 @@ function GroupNext({
       title: `Play ${nameOf(opponent)}`,
       detail:
         deadline === null
-          ? 'Your next league game. Rounds can be played in any order.'
+          ? league.elimination
+            ? 'Both lists are out. The one that loses leaves the league.'
+            : 'Your next league game. Rounds can be played in any order.'
           : leagueFixtureOverdue(fixture.status, deadline, now)
             ? `This was due ${moment(deadline)}. Nothing is scored for it until it’s played.`
             : `Due ${moment(deadline)}.`,
@@ -562,6 +598,13 @@ function GroupNext({
         </Button>
       ),
     }
+  } else if (league?.elimination && !league.published && ownLists < league.elimination.listsEach) {
+    next = {
+      context: 'League',
+      title: 'Seal your lists',
+      detail: `${ownLists} of ${league.elimination.listsEach} sealed. The league starts once everyone has sealed all of theirs.`,
+      action: goTo('league', undefined, 'Go to the league'),
+    }
   } else if (joinable) {
     next = {
       context: 'League',
@@ -574,7 +617,7 @@ function GroupNext({
     next = {
       context: 'League complete',
       title: leagueOutcome(league),
-      detail: 'Every game is played. Start the next league from its final table to play again with the same players.',
+      detail: 'Start the next league from its final table to play again with the same players.',
       action: goTo('league', undefined, 'See the final table'),
     }
   } else return null
@@ -594,6 +637,17 @@ function GroupNext({
         </div>
         {next.action}
         {play.error ? <Problem error={play.error} /> : null}
+        {fixture && league && isElimination(league) ? (
+          <PickListDialog
+            group={group}
+            league={league}
+            fixture={fixture}
+            userId={viewerId}
+            viewerId={viewerId}
+            open={choosing}
+            onClose={() => setChoosing(false)}
+          />
+        ) : null}
       </div>
     </section>
   )

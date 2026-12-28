@@ -175,6 +175,11 @@ const STORY_FRAMES: Record<string, (page: Page, origin: string) => Promise<Locat
       .filter({ has: page.getByRole('heading', { name: 'League table', exact: true }) })
       .last()
   },
+  'list-elimination': async (page, origin) => {
+    await signIn(page, origin)
+    await page.goto(`${origin}/groups/preview-group-elimination?tab=league`)
+    return page.locator('[data-own-game]')
+  },
   'swiss-tournaments': async (page, origin) => {
     await signIn(page, origin)
     await page.goto(`${origin}/tournaments/preview-tournament-swiss`)

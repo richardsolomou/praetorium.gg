@@ -3,9 +3,14 @@ import { FileLock2, Lock } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
+import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { pointsBudgetError, pointsLabel } from '../../../core/battle'
+import { LEAGUE_LISTS_DEFAULT, LEAGUE_LISTS_MAX, LEAGUE_LISTS_MIN, type ListVariety } from '../../../core/leagueElimination'
 import { SEALED_EVENT_DEFAULT_ROSTER_LIMIT } from '../../../core/sealedEvent'
+import { Choice } from '../../components/Choice'
 import { Problem } from '../../components/Problem'
+import { countLabel } from '../../text'
 import { drawGroupLeague, startSealedGroupLeague, type groupLeague } from '../../functions'
 import { sealedEventQuery } from '../../queries'
 import { useEntrantGroups } from '../sealedEvents/SealedEventEntrants'
@@ -27,7 +32,12 @@ export const leaguePoints = (game: LeagueGame) => pointsLabel(game.pointsBudget 
 /** A new league's settings and how to start it, which New game frames. */
 export function useStartLeague({ group, onStarted }: { group: Group; onStarted: () => void }) {
   const refresh = useGroupRefresh(group.token)
-  const [sealed, setSealed] = useState(false)
+  const [format, setFormat] = useState<'round-robin' | 'elimination'>('round-robin')
+  const [listsEach, setListsEach] = useState(LEAGUE_LISTS_DEFAULT)
+  const [variety, setVariety] = useState<ListVariety>('detachments')
+  const [sealing, setSealing] = useState(false)
+  const elimination = format === 'elimination'
+  const sealed = elimination || sealing
   const [rule, setRule] = useState<LeagueRule>({
     format: '1v1',
     rosterLimit: SEALED_EVENT_DEFAULT_ROSTER_LIMIT,
@@ -43,7 +53,13 @@ export function useStartLeague({ group, onStarted }: { group: Group; onStarted: 
     mutationFn: () =>
       sealed
         ? startSealedGroupLeague({
-            data: { token: group.token, rosterLimit: rule.rosterLimit, pointsBudget: rule.pointsBudget, allowances: rule.allowances },
+            data: {
+              token: group.token,
+              rosterLimit: rule.rosterLimit,
+              pointsBudget: rule.pointsBudget,
+              allowances: rule.allowances,
+              elimination: elimination ? { listsEach, variety } : null,
+            },
           })
         : drawGroupLeague({ data: { token: group.token } }),
     onSettled: refresh,
@@ -54,17 +70,60 @@ export function useStartLeague({ group, onStarted }: { group: Group; onStarted: 
     valid: !sealed || !pointsBudgetError(rule.rosterLimit, rule.pointsBudget),
     fields: (
       <>
-        <div className="space-y-1.5">
-          <label htmlFor="league-sealed" className="flex items-center justify-between gap-3">
-            <span className="text-sm font-medium">Seal lists before it starts</span>
-            <Switch id="league-sealed" checked={sealed} disabled={start.isPending} onCheckedChange={setSealed} />
-          </label>
-          <p className="text-sm text-dim">
-            {sealed
-              ? 'Each player seals one list in secret to join. Publishing reveals them all, and every game is played with them.'
-              : 'Each of you picks a list when a game starts.'}
-          </p>
-        </div>
+        <Choice
+          label="League format"
+          value={format}
+          columns={2}
+          options={[
+            { value: 'round-robin', name: 'Round robin', detail: 'Everyone plays everyone once.' },
+            { value: 'elimination', name: 'List elimination', detail: 'A list that loses is out. The last player with a list wins.' },
+          ]}
+          disabled={start.isPending}
+          onChange={setFormat}
+        />
+        {elimination ? (
+          <>
+            <div className="space-y-1.5">
+              <Label htmlFor="league-lists-each">Lists per player</Label>
+              <Select value={String(listsEach)} disabled={start.isPending} onValueChange={(value) => value && setListsEach(Number(value))}>
+                <SelectTrigger id="league-lists-each" className="h-11 w-full">
+                  <SelectValue>{() => countLabel(listsEach, 'list')}</SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {Array.from({ length: LEAGUE_LISTS_MAX - LEAGUE_LISTS_MIN + 1 }, (_, at) => LEAGUE_LISTS_MIN + at).map((count) => (
+                    <SelectItem key={count} value={String(count)}>
+                      {countLabel(count, 'list')}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-dim">Everyone seals theirs before it starts. More lists make a longer league.</p>
+            </div>
+            <Choice
+              label="A player’s lists need"
+              value={variety}
+              options={[
+                { value: 'detachments', name: 'Different detachments', detail: 'One faction is enough to take part.' },
+                { value: 'factions', name: 'Different factions', detail: 'For players with several armies.' },
+                { value: 'any', name: 'No limit', detail: 'Even the same list again.' },
+              ]}
+              disabled={start.isPending}
+              onChange={setVariety}
+            />
+          </>
+        ) : (
+          <div className="space-y-1.5">
+            <label htmlFor="league-sealed" className="flex items-center justify-between gap-3">
+              <span className="text-sm font-medium">Seal lists before it starts</span>
+              <Switch id="league-sealed" checked={sealed} disabled={start.isPending} onCheckedChange={setSealing} />
+            </label>
+            <p className="text-sm text-dim">
+              {sealed
+                ? 'Each player seals one list in secret to join. Publishing reveals them all, and every game is played with them.'
+                : 'Each of you picks a list when a game starts.'}
+            </p>
+          </div>
+        )}
         {sealed ? (
           <SealedEventRuleFields
             value={rule}
@@ -82,7 +141,20 @@ export function useStartLeague({ group, onStarted }: { group: Group; onStarted: 
 }
 
 /** In a draft league that seals lists, sealing one is joining. */
-export function SealLeagueList({ group, game, sealed, primary }: { group: Group; game: LeagueGame; sealed: boolean; primary: boolean }) {
+export function SealLeagueList({
+  group,
+  game,
+  sealed,
+  primary,
+  label,
+}: {
+  group: Group
+  game: LeagueGame
+  sealed: boolean
+  primary: boolean
+  /** Where a player seals more than one, what this one's button says. */
+  label?: string
+}) {
   const refreshGame = useSealedEventRefresh(game.token)
   const refreshGroup = useGroupRefresh(group.token)
   // Every league game is one on one, so each list plays alone and seals its Force Disposition.
@@ -99,15 +171,15 @@ export function SealLeagueList({ group, game, sealed, primary }: { group: Group;
       <Button variant={sealed || !primary ? 'outline' : 'default'} onClick={seal.open}>
         {sealed ? (
           <>
-            <Lock /> Swap your list
+            <Lock /> {label ?? 'Swap your list'}
           </>
         ) : game.revealedAt !== null ? (
           <>
-            <FileLock2 /> Seal a replacement
+            <FileLock2 /> {label ?? 'Seal a replacement'}
           </>
         ) : (
           <>
-            <FileLock2 /> Seal a list to join
+            <FileLock2 /> {label ?? 'Seal a list to join'}
           </>
         )}
       </Button>

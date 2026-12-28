@@ -127,7 +127,7 @@ function NewGame({
 
 /** A group runs one league at a time, so its choice says where that one stands. */
 function leagueDetail(league: League | undefined) {
-  if (!league) return 'Everyone plays everyone once, over as many weeks as you like.'
+  if (!league) return 'A round robin or list elimination, over as many weeks as you like.'
   if (league.complete) return 'Start the next one from its final table on the League tab.'
   return league.published ? 'One is already running on the League tab.' : 'One is already being set up on the League tab.'
 }

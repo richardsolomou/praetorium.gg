@@ -168,6 +168,20 @@ export function LeagueStatus({ league, now, onShow }: { league: League | null | 
   const overdue = games.filter((fixture) => leagueFixtureOverdue(fixture.status, league.deadlines[fixture.round - 1] ?? null, now)).length
   const status = !league.published ? (
     <>Forming · {league.players.length ? `${countLabel(league.players.length, 'player')} joined` : 'nobody has joined yet'}</>
+  ) : league.elimination ? (
+    <>
+      Round {rounds} {Number.isFinite(round) ? 'under way' : 'finished'} ·{' '}
+      {countLabel(
+        league.elimination.table.reduce((sum, row) => sum + (row.withdrawn ? 0 : row.remaining), 0),
+        'list',
+      )}{' '}
+      left
+      {overdue ? (
+        <span className="text-discarded">{` · ${overdue} overdue`}</span>
+      ) : deadline !== null && deadline > now ? (
+        ` · due ${moment(deadline)}`
+      ) : null}
+    </>
   ) : (
     <>
       Round {round} of {rounds} · {played} of {countLabel(games.length, 'game')} played
@@ -190,7 +204,7 @@ export function LeagueStatus({ league, now, onShow }: { league: League | null | 
       <p className="min-w-0 text-sm text-dim">
         <span className="font-semibold text-bone">League</span> · {status}
       </p>
-      <AllLink onClick={() => onShow('league')}>{league.published ? 'Fixtures' : 'League'}</AllLink>
+      <AllLink onClick={() => onShow('league')}>{league.published && !league.elimination ? 'Fixtures' : 'League'}</AllLink>
     </section>
   )
 }

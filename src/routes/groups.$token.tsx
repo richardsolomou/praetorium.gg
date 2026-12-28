@@ -30,7 +30,7 @@ export const Route = createFileRoute('/groups/$token')({
   },
   // Read with the group, so the page arrives whole rather than filling in and shifting.
   loader: async ({ context, params }) => {
-    const [group] = await Promise.all([
+    const [group, , league] = await Promise.all([
       context.queryClient.query({ ...groupQuery(params.token), staleTime: 'static' }),
       context.queryClient.query({ ...groupStandingsQuery(params.token), staleTime: 'static' }).catch(() => null),
       context.queryClient.query({ ...groupLeagueQuery(params.token), staleTime: 'static' }).catch(() => null),
@@ -39,9 +39,10 @@ export const Route = createFileRoute('/groups/$token')({
     ])
     if (!group) throw notFound()
     await Promise.all(
-      group.games
-        .slice(0, PRELOADED_GAMES)
-        .map((game) => context.queryClient.query({ ...sealedEventQuery(game.token), staleTime: 'static' }).catch(() => null)),
+      // A list elimination league names every list on its page, each read from the game it was sealed in.
+      [...group.games.slice(0, PRELOADED_GAMES), ...(league?.elimination?.games ?? [])].map((game) =>
+        context.queryClient.query({ ...sealedEventQuery(game.token), staleTime: 'static' }).catch(() => null),
+      ),
     )
     return { preview: groupPreview(group), visibility: group.visibility }
   },

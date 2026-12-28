@@ -44,7 +44,7 @@ Starting a new hidden-list game closes the last one. You can finish its battles 
 
 ## Leagues
 
-In a league, everyone plays everyone once.
+In a round robin league, everyone plays everyone once. In [list elimination](#list-elimination), a list that loses is out.
 
 1. An organizer chooses **New game**, then **League**.
 2. Members choose **Join league**.
@@ -64,6 +64,20 @@ In the **Fixtures** menu, organizers can set deadlines, reorder rounds or set a 
 ### Seal lists before a league starts
 
 Turn on **Seal lists before it starts** to have everyone play one list all league. **Publish** reveals them all. You can change **Plan reserves** on your own list for each new opponent.
+
+### List elimination
+
+Everyone brings several lists, and the last player with one left wins.
+
+1. An organizer starts a league with **List elimination**, and picks how many lists each player brings and how they must differ.
+2. Everyone seals all of theirs. **Publish** reveals them and pairs round 1.
+3. Each round, press **Choose your list**. Neither player sees the other's choice until both are in.
+4. The list that loses can't be used again. A draw keeps both.
+5. When every game is finished, an organizer starts the next round.
+
+![Your round 2 game with both players' lists side by side, and Choose your list.](screenshot:groups-elimination 'Pick one of the lists you have left')
+
+If a player can't be reached, an organizer can **Choose for** them and enter the score. **End league** stops early, and whoever has the most lists left wins.
 
 ## Leave or delete a group
 

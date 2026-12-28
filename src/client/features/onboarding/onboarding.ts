@@ -565,7 +565,7 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
     page: 'group',
     href: '/groups',
     title: 'Start a league',
-    description: 'An organizer starts the next league here or from New game: every member who joins plays every other member once.',
+    description: 'An organizer starts the next league here or from New game, as a round robin or by list elimination.',
     placement: 'bottom',
     next: 'league-draft',
     nextLabel: 'Next',

@@ -141,6 +141,9 @@ const PICTURES: Record<string, (page: Page, shoot: Shoot) => Promise<void>> = {
     await round.evaluate((element) => ((element as HTMLDetailsElement).open = true))
     // The first round alone, which has a finished game, one to play and a bye.
     await shoot('groups-league', round, round.getByRole('button', { name: 'Start battle', exact: true }).first(), 285)
+    await page.goto('/groups/preview-group-elimination?tab=league')
+    const game = page.locator('[data-own-game]')
+    await shoot('groups-elimination', game, game.getByRole('button', { name: 'Choose your list', exact: true }))
     await page.goto('/tournaments')
     const create = page.getByRole('dialog', { name: 'New tournament' })
     await press(page.getByRole('button', { name: 'New tournament', exact: true }), create)

@@ -186,12 +186,22 @@ export function previewSeeder(
     eventToken?: string
     players: readonly [string, string]
     userIds?: string[]
+    fixtureKey?: string
     tail: readonly Command[]
   }) {
-    const { id, token, eventToken, players } = input
+    const { id, token, eventToken, players, fixtureKey } = input
     if (await repository.battleByToken(id)) return
     await repository.createSealedEventBattle(
-      { id, token: id, sealedEventToken: token, eventToken, userId: players[0], userIds: input.userIds ?? [...players], now: now() },
+      {
+        id,
+        token: id,
+        sealedEventToken: token,
+        eventToken,
+        userId: players[0],
+        userIds: input.userIds ?? [...players],
+        now: now(),
+        fixtureKey,
+      },
       (setup) => {
         const built = buildSealedEventBattle(setup, players[0], players[1], null, id)
         return { ...built, initialCommands: [...built.initialCommands, ...input.tail] }

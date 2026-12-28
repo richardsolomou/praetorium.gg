@@ -389,6 +389,29 @@ test('a group plays doubles with open lists from New game', async ({ page }) => 
   expect(await productSql`SELECT user_id FROM battle_users WHERE battle_id = ${battleId}`).toHaveLength(4)
 })
 
+test('a list elimination game is played with the lists both players chose', async ({ page }) => {
+  await signInAsPreview(page)
+  await page.goto('/groups/preview-group-elimination?tab=league', { waitUntil: 'networkidle' })
+  const game = page.locator('[data-own-game]')
+  const opponent = game.locator('[data-side="opponent"]')
+  // The opponent has already chosen, which shows without saying what.
+  await expect(game).toContainText('has chosen')
+  await expect(opponent.locator('[data-list]')).toHaveCount(2)
+  const chooser = page.getByRole('dialog', { name: 'Choose your list' })
+  await retryUntilVisible(chooser, () => game.getByRole('button', { name: 'Choose your list' }).click({ timeout: 1_000 }))
+  await chooser.getByRole('group', { name: 'Your lists' }).getByRole('button').last().click()
+  await chooser.getByRole('button', { name: /^Bring / }).click()
+  await expect(chooser).toBeHidden()
+  // Both choices are in, so only the two lists being played are left on show.
+  await expect(game.locator('[data-list]')).toHaveCount(2)
+  await expect(game.locator('[data-side="own"] [data-list="2"]')).toBeVisible()
+  await expect(opponent.locator('[data-list="2"]')).toBeVisible()
+  await screenshot(page, 'league-elimination.png', { fullPage: true })
+  await game.getByRole('button', { name: 'Start battle' }).click()
+  await page.waitForURL(/\/battles\/[^/]+$/)
+  await expectGroupBattle(await battleIdFor(lastPathSegment(page.url())))
+})
+
 test('an ended league stays readable under past leagues and another can start', async ({ browser }) => {
   const contexts = await Promise.all([
     browser.newContext({ viewport: { width: 1440, height: 1000 } }),
