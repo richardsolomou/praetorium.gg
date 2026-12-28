@@ -1,38 +1,34 @@
-A group keeps a leaderboard of the games you play together, for as long as you like.
+**Friends & groups** keeps score of the games you play with one friend or with several.
 
-1. On [Groups](/groups), choose **New group**.
-2. Press **Copy invite link** and send it to your friends.
+1. On [Friends & groups](/friends), press **+** and choose **New group**.
+2. Pick who you play with. A name is optional.
+3. Press **Create**.
 
-![A group page header with the group's name, members and organizers, and New game and Copy invite link beside it.](screenshot:groups-page 'Copy invite link brings people in')
+![A group page with the people in it, the score between them and New battle.](screenshot:groups-page 'The leaderboard sits above your battles')
 
-## Set up a group
+To bring in someone who isn't your friend here yet, open the menu beside **New battle** and send them the invite link. Anyone who has the link can join, and nobody else can find the group.
 
-- **Who can find it:** **Public** lists it for everyone. **Private link** keeps it to people you invite.
-- **Who gets in:** anyone who joins, or only those you approve.
+## Play together
 
-The owner can make members admins under **Edit group**.
+Choose **New battle** on the group. **New battle** on any other page starts the same games: for hidden lists or a round robin, pick the group there, and for one battle choose **Friends & groups** as you set it up.
 
-## Play for the leaderboard
+![The New battle dialog asking what you are playing: One battle, Hidden lists or Round robin, with the battle formats below.](screenshot:groups-new-game 'Anyone in the group can start any of these')
 
-1. On the group page, choose **New game**.
-2. Pick the format and who plays.
-3. Press **Start battle**.
-
-![The New game dialog with Hide lists until everyone has sealed, Duel, Solo vs pair and Doubles, an opponent, and Start battle.](screenshot:groups-new-game 'Pick who plays, then Start battle')
-
-Every player needs an account. Games scored by hand or tracked on one device don't count.
+Every player needs an account. Practice games and games scored by hand or tracked on one device don't count.
 
 ### Referee a game
 
-Organizers can run a game for two other members. In **New game**, turn on **Referee a game between members**. The players can join in from their own phones.
+Turn on **Referee a game between others** to run a game you aren't playing in. The players can join in from their own phones.
 
 ## Hidden-list games
 
 Everyone picks a list in secret, then all lists open together.
 
-1. An organizer chooses **New game** and turns on **Hide lists until everyone has sealed**.
-2. Everyone picks a list and seals it under **Up next**.
+1. Choose **New battle**, then **Hidden lists**.
+2. Everyone opens **Hidden lists** on the group and seals a list.
 3. Once the lists are revealed, press **Play** beside your opponent.
+
+If your list is refused, check it has a Warlord and fits the game's points. **House rules** say whether Legends and custom units can play. In doubles, limits across both lists are yours to check.
 
 **Remind players** nudges anyone who hasn't sealed, once a day.
 
@@ -40,33 +36,33 @@ After the reveal, **Simulate** sets your list against another player's.
 
 Only you, and an ally beside you, see [where you plan to start your units](/docs/set-up-a-unit#plan-reserves-and-embarked-units). Until your battle starts, you can still change that with **Plan reserves** on your own list.
 
-Starting a new hidden-list game closes the last one. You can finish its battles under way, but not start more.
+Starting a new hidden-list game closes the last one. You can finish its battles under way, but not start more. Past games and their lists stay among the group's battles.
 
-## Leagues
+## Round robins
 
-In a league, everyone plays everyone once.
+Everyone plays everyone once.
 
-1. An organizer chooses **Start a league** on the **League** tab.
-2. Members choose **Join league**.
-3. With three players or more, an organizer presses **Publish**.
+1. Choose **New battle**, then **Round robin**.
+2. Everyone opens **Round robin** on the group and presses **Join**.
+3. With three players or more, press **Publish**.
 4. Press **Start battle** on your fixtures, in any order.
 
-![A league round with a finished game and its score, your fixture with Start battle, and a bye.](screenshot:groups-league 'Your fixture has Start battle')
+![A round with a finished game and its score, your fixture with Start battle, and a bye.](screenshot:groups-round-robin 'Your fixture has Start battle')
 
 A win or a bye is 3 points and a draw is 1. Nobody can join after **Publish**.
 
-### Run a league
+### Run a round robin
 
-In the **Fixtures** menu, organizers can set deadlines, reorder rounds or set a chess clock. Press **Enter score** for a game played elsewhere.
+In the menu beside **Fixtures**, you can set deadlines, reorder rounds or set a chess clock. Press **Enter score** for a game played elsewhere.
 
-**Withdraw from league** voids your unplayed games and keeps the finished ones.
+**Withdraw** voids your unplayed games and keeps the finished ones.
 
-### Seal lists before a league starts
+### Seal lists before a round robin starts
 
-Turn on **Seal lists before it starts** to have everyone play one list all league. **Publish** reveals them all. You can change **Plan reserves** on your own list for each new opponent.
+Turn on **Seal lists before it starts** to have everyone play one list throughout. **Publish** reveals them all. You can change **Plan reserves** on your own list for each new opponent.
 
 ## Leave or delete a group
 
-If you leave, your results come back when you rejoin.
+If you leave, your results come back when you rejoin. Only the person who made the group can remove people or delete it.
 
-**Delete group** removes its leaderboard, league and hidden-list games for everyone. The battles stay.
+**Delete group** removes its score, round robin and hidden-list games for everyone. The battles stay.

@@ -35,10 +35,6 @@ type Case = { kind: OfflineActionKind; input: unknown; result?: unknown; method?
 const sealedEvent = {
   token: 'private-sealed-event',
   name: 'Private sealed event',
-  description: '',
-  visibility: 'private',
-  admission: 'approval',
-  playerLimit: null,
 }
 const side = (entryId: string) => ({ catalogueId: 'private-faction', pick: { entryId }, rules: {} })
 const matchup = encodeSimulatorState({ v: 1, sides: [side('private-unit'), side('private-target')], swapped: false })
@@ -125,42 +121,6 @@ const cases: Case[] = [
   { kind: 'createFriendInvite', input: {}, result: 'private-invite', events: [['friend_invite_created']] },
   { kind: 'cancelFriendInvite', input: {}, events: [['friend_invite_cancelled']] },
   {
-    kind: 'createSealedEvent',
-    method: 'createTournament',
-    input: { ...sealedEvent, format: '1v1', rosterLimit: 2000, ownerPlays: true },
-    result: { token: 'private-created' },
-    events: [
-      ['tournament_created', { visibility: 'private', admission: 'approval', format: '1v1', roster_limit: 2000, owner_plays: true }],
-    ],
-  },
-  {
-    kind: 'joinSealedEvent',
-    method: 'joinSealedEvent',
-    input: { token: sealedEvent.token },
-    result: 'pending',
-    events: [['sealed_event_joined', { status: 'pending' }]],
-  },
-  {
-    kind: 'addSealedEventEntrants',
-    method: 'addSealedEventEntrants',
-    input: { token: sealedEvent.token, userIds: ['private-person'] },
-    result: { added: 1 },
-    events: [['sealed_event_entrants_added', { count: 1 }]],
-  },
-  {
-    kind: 'admitSealedEventEntries',
-    method: 'admitSealedEventEntries',
-    input: { token: sealedEvent.token, userIds: ['private-person', 'private-other'] },
-    result: { admitted: ['private-person'] },
-    events: [['sealed_event_entries_admitted', { count: 1 }]],
-  },
-  {
-    kind: 'moderateSealedEventEntry',
-    method: 'moderateSealedEventEntry',
-    input: { token: sealedEvent.token, userId: 'private-person', status: 'accepted' },
-    events: [['sealed_event_entry_moderated', { status: 'accepted' }]],
-  },
-  {
     kind: 'submitSealedEventRoster',
     method: 'submitSealedEventRoster',
     input: {
@@ -197,20 +157,6 @@ const cases: Case[] = [
     events: [['sealed_event_roster_unsealed']],
   },
   {
-    kind: 'assignSealedEventRosterRequirement',
-    method: 'assignSealedEventRosterRequirement',
-    input: { token: sealedEvent.token, userId: 'private-person', requiredLimit: 1000 },
-    result: { requiredLimit: 2000 },
-    events: [['sealed_event_roster_requirement_assigned', { required_limit: 2000 }]],
-  },
-  {
-    kind: 'assignSealedEventTeam',
-    method: 'assignSealedEventTeam',
-    input: { token: sealedEvent.token, userIds: ['private-person'] },
-    result: { teamSize: 2 },
-    events: [['sealed_event_team_assigned', { team_size: 2 }]],
-  },
-  {
     kind: 'chooseSealedEventSide',
     method: 'chooseSealedEventSide',
     input: { token: sealedEvent.token, side: 'pair' },
@@ -222,24 +168,14 @@ const cases: Case[] = [
     method: 'updateSealedEvent',
     input: { ...sealedEvent, rule: { format: '1v1', rosterLimit: 1000 } },
     result: { ruleChanged: true },
-    events: [
-      ['tournament_updated', { visibility: 'private', admission: 'approval', player_limit_set: false }],
-      ['sealed_event_updated', { format: '1v1', roster_limit: 1000 }],
-    ],
+    events: [['sealed_event_updated', { format: '1v1', roster_limit: 1000 }]],
   },
   {
     kind: 'updateSealedEvent',
     method: 'updateSealedEvent',
     input: sealedEvent,
     result: { ruleChanged: false },
-    events: [['tournament_updated', { visibility: 'private', admission: 'approval', player_limit_set: false }]],
-  },
-  {
-    kind: 'updateSealedEvent',
-    method: 'updateSealedEvent',
-    input: { token: 'private-game', rule: { format: '1v1', rosterLimit: 1000 } },
-    result: { ruleChanged: true },
-    events: [['sealed_event_updated', { format: '1v1', roster_limit: 1000 }]],
+    events: [],
   },
   { kind: 'deleteSealedEvent', method: 'deleteSealedEvent', input: { token: sealedEvent.token }, events: [['sealed_event_deleted']] },
   {

@@ -200,3 +200,22 @@ it("restores a roster this release read from the server as no older app's copy",
   restoreAppSnapshot(opened, parseAppSnapshot(JSON.parse(JSON.stringify(captureAppSnapshot(saved))))!)
   expect(opened.getQueryData(['roster-access', 'army'])).toMatchObject({ olderCopy: false })
 })
+
+it('leaves out saved events that belong to no group', () => {
+  const client = new QueryClient()
+  restoreAppSnapshot(client, {
+    version: 1,
+    owner: 'alice',
+    queries: [
+      {
+        key: ['sealed-events'],
+        data: [
+          { token: 'game', group: { token: 'club' } },
+          { token: 'cup', group: null },
+        ],
+        updatedAt: 1,
+      },
+    ],
+  })
+  expect(client.getQueryData(['sealed-events'])).toBeUndefined()
+})

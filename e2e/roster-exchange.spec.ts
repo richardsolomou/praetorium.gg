@@ -222,7 +222,8 @@ test('a roster too long for a QR code still offers its exchange code', async ({ 
   await expect(exchange.getByRole('img')).toHaveCount(0)
   await shot(exchange, 'roster-exchange-too-long-phone.png')
   const code = await exchange.getByLabel('Exchange code').innerText()
-  await exchange.getByRole('button', { name: 'Close' }).click()
+  await page.keyboard.press('Escape')
+  await expect(exchange).toBeHidden()
 
   const again = await openImport(page)
   await again.getByLabel('Roster text').fill(code)

@@ -4,7 +4,6 @@ import { Fragment, memo, useCallback, useId, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Toggle } from '@/components/ui/toggle'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import type { FormatRuleId } from '../../../../core/battle'
 import { enforces, formatRules } from '../../../../core/battle'
 import type { UnitSummary } from '../../../../contracts/catalogue'
@@ -33,7 +32,15 @@ import { LoadoutRow } from './LoadoutRow'
 import { isAttachedUnit, loadoutNoun, type PickerLoadout, pickerFilterCounts, pickerRows, shownKind, unitRows } from './pickerRows'
 import { useUnitLoadouts } from './useUnitLoadouts'
 import { PointsChip, pointsOver } from './PointsChip'
-import { DropdownMenuCheckboxItem, DropdownMenuItem, DropdownMenuLabel } from '../../../components/Menu'
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from '../../../components/Menu'
 
 type Props = {
   enabled: boolean

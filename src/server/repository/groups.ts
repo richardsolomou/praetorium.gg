@@ -1,5 +1,4 @@
-import { GROUP_MEMBER_STATUSES } from '../../core/group'
-import type { SealedEventAdmission, SealedEventVisibility } from '../../core/sealedEvent'
+import { GROUP_MEMBER_STATUSES, type GroupAdmission, type GroupVisibility } from '../../core/group'
 import { z } from 'zod'
 import { forwarding, profileOf, type RepositoryBase } from './area'
 
@@ -11,22 +10,24 @@ export function withGroups<B extends RepositoryBase>(Base: B) {
       ownerId: string
       name: string
       description: string
-      visibility: SealedEventVisibility
-      admission: SealedEventAdmission
+      visibility: GroupVisibility
+      admission: GroupAdmission
+      /** Friends of the owner, in the group from the start. */
+      memberIds?: readonly string[]
       now: number
     }) {
-      return this.product.groupCommand({ ...input, op: 'create' }, z.literal('created'))
+      return this.product.groupCommand({ ...input, op: 'create' }, z.object({ added: z.array(z.string()) }))
     }
 
-    updateGroup(
-      token: string,
-      actorId: string,
-      input: { name: string; description: string; visibility: SealedEventVisibility; admission: SealedEventAdmission },
-    ) {
+    addGroupMembers(token: string, actorId: string, userIds: readonly string[], now: number) {
       return this.product.groupCommand(
-        { op: 'update', token, actorId, ...input },
-        z.union([z.object({ admitted: z.array(z.string()) }), z.enum(['missing', 'forbidden'])]),
+        { op: 'add', token, actorId, userIds, now },
+        z.union([z.object({ added: z.array(z.string()) }), z.enum(['missing', 'forbidden', 'full'])]),
       )
+    }
+
+    updateGroup(token: string, actorId: string, { name, description }: { name: string; description: string }) {
+      return this.product.groupCommand({ op: 'update', token, actorId, name, description }, z.enum(['updated', 'missing', 'forbidden']))
     }
 
     deleteGroup(token: string, actorId: string) {
@@ -108,13 +109,6 @@ export function withGroups<B extends RepositoryBase>(Base: B) {
 
     deleteGroupLeague(token: string, actorId: string) {
       return this.product.groupCommand({ op: 'league-delete', token, actorId }, z.enum(['deleted', 'missing', 'forbidden']))
-    }
-
-    setGroupAdmins(token: string, actorId: string, userIds: readonly string[]) {
-      return this.product.groupCommand(
-        { op: 'set-admins', token, actorId, userIds },
-        z.union([z.object({ added: z.array(z.string()) }), z.enum(['missing', 'forbidden', 'not-members'])]),
-      )
     }
 
     async groupByToken(token: string) {

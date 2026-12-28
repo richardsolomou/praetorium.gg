@@ -1,6 +1,5 @@
 import { Choice } from './Choice'
 
-/** A tournament round usually gives each side half of it. */
 const LIMITS = [60, 75, 90, 105, 120].map((minutes) => ({ value: String(minutes), name: `${minutes} min`, detail: 'Each side' }))
 
 export const clockLimitLabel = (minutes: number) => `${minutes} min each side`

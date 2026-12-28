@@ -12,7 +12,6 @@ import {
   type submitSchema,
 } from '../contracts/schemas'
 import { currentUser } from './playerSession'
-import { ownTable } from '../core/sealedEvent'
 import { readEvent } from './organisedPlayTools'
 import { additionalAccountApproval } from './additionalAccountTools'
 
@@ -116,46 +115,23 @@ export async function prepareBrowserAgentWrite(name: string, input: unknown, exp
       const { token } = normalized as { token: string }
       const group = await instance.service.groupService.group(token, user.id)
       if (!group) throw new Response('Group not found.', { status: 404 })
-      summary = name === 'join_group' ? `Join the group “${group.name}”.` : `Join the league in “${group.name}”.`
+      summary = name === 'join_group' ? `Join the group “${group.name}”.` : `Join the round robin in “${group.name}”.`
       break
     }
-    case 'join_event':
-    case 'submit_event_roster':
-    case 'check_in_event':
-    case 'start_event_battle':
-    case 'report_table_result': {
-      const data = normalized as {
-        token: string
-        eventToken?: string
-        rosterId?: string
-        checkedIn?: boolean
-        yourScore?: number
-        opponentScore?: number
-        round?: number
-        opponentId?: string
-        allyId?: string
-        secondOpponentId?: string
-      }
+    case 'submit_event_roster': {
+      const { token, eventToken, rosterId } = normalized as { token: string; eventToken?: string; rosterId: string }
+      await readEvent(token, eventToken, user.id)
+      const roster = (await instance.service.rosterService.usableRoster(user.id, rosterId))?.roster
+      if (!roster) throw new Response('Roster not found.', { status: 404 })
+      summary = `Seal “${roster.name}” as your list for this hidden-list game.`
+      break
+    }
+    case 'start_event_battle': {
+      const data = normalized as { token: string; eventToken?: string; opponentId: string; allyId?: string; secondOpponentId?: string }
       const sealedEvent = await readEvent(data.token, data.eventToken, user.id)
-      const event = { name: sealedEvent.tournament?.name ?? 'this hidden-list game' }
-      // The approval is the player's only check on who the agent seats or scores against, so it names them.
-      const entrant = (id: string | null | undefined) =>
-        sealedEvent.entries.find((entry) => entry.userId === id)?.name ?? 'an entrant you did not name'
-      const table = ownTable(sealedEvent, user.id, data.round)
-      const tableOpponent = table && (table.aId === user.id ? table.bId : table.aId)
-      const opponent = data.opponentId ?? (sealedEvent.rounds === null ? null : tableOpponent)
-      const roster = data.rosterId ? (await instance.service.rosterService.usableRoster(user.id, data.rosterId))?.roster : null
-      if (data.rosterId && !roster) throw new Response('Roster not found.', { status: 404 })
-      summary =
-        name === 'join_event'
-          ? `Enter “${event.name}”.`
-          : name === 'submit_event_roster'
-            ? `Seal “${roster!.name}” as your list for “${event.name}”.`
-            : name === 'check_in_event'
-              ? `${data.checkedIn === false ? 'Undo your check-in for' : 'Check in for'} “${event.name}”.`
-              : name === 'start_event_battle'
-                ? `Start a battle against ${entrant(opponent)}${data.allyId ? ` with ${entrant(data.allyId)} on your side` : ''}${data.secondOpponentId ? ` and ${entrant(data.secondOpponentId)} against you` : ''} in “${event.name}”.`
-                : `Report ${data.yourScore}–${data.opponentScore} (you first) against ${entrant(tableOpponent)} in round ${table?.round ?? data.round ?? '?'} of “${event.name}”.`
+      // The approval is the player's only check on who the agent seats, so it names them.
+      const entrant = (id: string) => sealedEvent.entries.find((entry) => entry.userId === id)?.name ?? 'an entrant you did not name'
+      summary = `Start a battle against ${entrant(data.opponentId)}${data.allyId ? ` with ${entrant(data.allyId)} on your side` : ''}${data.secondOpponentId ? ` and ${entrant(data.secondOpponentId)} against you` : ''} in this hidden-list game.`
       break
     }
     default:

@@ -3,7 +3,6 @@ import { withInertPlan } from '../core/startingPlan'
 import { type Command, isGameSize } from '../core/battle'
 import {
   isTeamFormat,
-  latestRound,
   alliedSealedEventRosterLimit,
   SEALED_EVENT_TEAM_ROSTER_LIMITS,
   sealedEventPairShares,
@@ -13,18 +12,6 @@ import {
 } from '../core/sealedEvent'
 import type { TableShape } from '../core/tableShape'
 
-export function openPairing<T extends { round: number; aId: string; bId: string | null; battleToken: string | null }>(
-  pairings: readonly T[],
-  userId: string,
-  opponentId: string | undefined,
-) {
-  const round = latestRound(pairings)
-  const seated = (pairing: T, id: string | undefined) => pairing.aId === id || pairing.bId === id
-  return pairings.find(
-    (pairing) => pairing.round === round && pairing.battleToken === null && seated(pairing, userId) && seated(pairing, opponentId),
-  )
-}
-
 export type SealedEventBattleSetup = {
   /** A battle's log names its event by this beside the event's own token. */
   token: string
@@ -32,9 +19,6 @@ export type SealedEventBattleSetup = {
   format: TableShape | null
   rosterLimit: number | null
   revealedAt: number | null
-  /** Null in open play; a Swiss battle needs the players' unplayed table in the current round. */
-  rounds: number | null
-  paired: boolean
   clockLimitMinutes?: number | null
   battlefield?: { patternId: string; terrainLayoutId: string } | null
   /**
@@ -93,8 +77,6 @@ export function buildSealedEventBattle(
   const invited = [opponentId, allyId, secondOpponentId].filter((id): id is string => Boolean(id))
 
   if (sealedEvent.revealedAt === null) throw new SealedEventBattleSetupError('reveal the rosters before starting a battle', 409)
-  if (sealedEvent.rounds !== null && !sealedEvent.paired)
-    throw new SealedEventBattleSetupError('play the opponent you were paired with this round, once the round is paired', 409)
   const expectedPlayers = sealedEvent.format === '2v2' ? 4 : sealedEvent.format === '2v1' ? 3 : 2
   if (sealedEvent.format === '2v2' && !SEALED_EVENT_TEAM_ROSTER_LIMITS.some((candidate) => candidate === sealedEvent.rosterLimit)) {
     throw new SealedEventBattleSetupError('sealed rosters use an unsupported doubles battle size', 409)

@@ -8,12 +8,12 @@ test('the full replay preloads before scrubbing', async ({ page }) => {
   let singleRequests = 0
   page.on('requestfinished', (request) => {
     const payload = new URL(request.url()).searchParams.get('payload')
-    if (payload?.includes('"preview-tournament-battle-duel"')) {
+    if (payload?.includes('"preview-casual-finished"')) {
       if (payload.includes('"seqs"')) replayRequests++
       if (payload.includes('"seq"')) singleRequests++
     }
   })
-  await page.goto('/battles/preview-tournament-battle-duel')
+  await page.goto('/battles/preview-casual-finished')
 
   await expect.poll(() => replayRequests).toBe(4)
   const timeline = page.getByRole('navigation', { name: 'Battle replay timeline' })
@@ -25,7 +25,7 @@ test('the full replay preloads before scrubbing', async ({ page }) => {
 })
 
 test('a long battle report does not extend the page past its footer', async ({ page }) => {
-  await page.goto('/battles/preview-tournament-battle-duel')
+  await page.goto('/battles/preview-casual-finished')
   const report = page.locator('[data-battle-report-scroll]')
   await expect(report).toBeVisible()
   // Rows added before React holds the page would not match what the server drew.
@@ -62,7 +62,7 @@ test('dragging the replay timeline on a phone changes the event without scrollin
   const context = await browser.newContext({ viewport: PHONE, isMobile: true, hasTouch: true })
   try {
     const page = await context.newPage()
-    await page.goto('/battles/preview-tournament-battle-duel')
+    await page.goto('/battles/preview-casual-finished')
     const slider = page.getByRole('slider', { name: 'Replay event' })
     await rewind(slider)
     await slider.press('End')
@@ -111,7 +111,7 @@ test('dragging the replay timeline on a phone changes the event without scrollin
 })
 
 test('a spectator scrubs a finished five-round battle by event', async ({ page }) => {
-  await page.goto('/battles/preview-tournament-battle-duel')
+  await page.goto('/battles/preview-casual-finished')
 
   const timeline = page.getByRole('navigation', { name: 'Battle replay timeline' })
   await expect(timeline).toBeVisible()
@@ -142,7 +142,7 @@ test('a spectator scrubs a finished five-round battle by event', async ({ page }
 
 test('the native app keeps the replay timeline above the application tabs', async ({ page }) => {
   await page.setViewportSize(PHONE)
-  await page.goto('/battles/preview-tournament-battle-duel')
+  await page.goto('/battles/preview-casual-finished')
   await page.evaluate(() => {
     document.documentElement.dataset.nativeApp = 'true'
   })

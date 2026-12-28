@@ -1,83 +1,19 @@
-import { createFileRoute, notFound, redirect, useNavigate } from '@tanstack/react-router'
-import { SealedEventPage } from '../client/features/sealedEvents/SealedEventPage'
+import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
 import { eventAddress } from '../client/functions'
-import { pageHead, sharedPage, tournamentPreview } from '../client/linkPreview'
-import { deploymentsQuery, sealedEventQuery } from '../client/queries'
-import { searchFlag, searchText } from '../client/searchParams'
-import { parseBattlesSearch, type BattlesSearch } from '../client/features/battles/battleSearch'
+import { searchText } from '../client/searchParams'
+import { FIXTURES_HASH } from '../core/groupLeague'
 
-type TournamentSearch = { event?: string; start?: boolean; choose?: boolean } & Omit<BattlesSearch, 'view'>
-
+/** Old league and event links, and the ones battles give, open wherever their group plays now. */
 export const Route = createFileRoute('/tournaments/$token')({
-  // The battle list reads the same address as the battles page.
-  validateSearch: (search: Record<string, unknown>): TournamentSearch => {
-    const { view: _view, ...battles } = parseBattlesSearch(search)
-    return {
-      event: searchText(search.event),
-      ...(searchFlag(search.start) ? { start: true } : {}),
-      ...(searchFlag(search.choose) ? { choose: true } : {}),
-      ...battles,
-    }
-  },
+  validateSearch: (search: Record<string, unknown>): { event?: string } => ({ event: searchText(search.event) }),
   loaderDeps: ({ search }) => ({ event: search.event }),
-  loader: async ({ context, params, deps, location }) => {
-    const [sealedEvent] = await Promise.all([
-      deps.event ? null : context.queryClient.query({ ...sealedEventQuery(params.token), staleTime: 'static' }),
-      context.queryClient.query({ ...deploymentsQuery(), staleTime: 'static' }).catch(() => null),
-    ])
-    if (sealedEvent?.kind === 'tournament' && sealedEvent.token === params.token)
-      return sealedEvent.tournament
-        ? { preview: tournamentPreview(sealedEvent.tournament, sealedEvent.entries), visibility: sealedEvent.tournament.visibility }
-        : null
-    // Anything else is a retired host's link, a hidden-list game's, or one naming its event.
+  loader: async ({ params, deps }) => {
     const address = await eventAddress({ data: { token: params.token, eventToken: deps.event } })
-    const { event: _event, ...search } = location.search as TournamentSearch
-    if (address?.kind === 'tournament')
-      throw redirect({ to: '/tournaments/$token', params: { token: address.token }, search, replace: true })
     if (address?.kind === 'hidden-list-game')
-      throw redirect({
-        to: '/groups/$token/games/$game',
-        params: { token: address.groupToken, game: address.token },
-        search,
-        replace: true,
-      })
+      throw redirect({ to: '/groups/$token/games/$game', params: { token: address.groupToken, game: address.token }, replace: true })
     if (address?.kind === 'league')
-      throw redirect({ to: '/groups/$token', params: { token: address.groupToken }, search: { tab: 'league' }, replace: true })
+      throw redirect({ to: '/groups/$token', params: { token: address.groupToken }, hash: FIXTURES_HASH, replace: true })
     if (address?.kind === 'group') throw redirect({ to: '/groups/$token', params: { token: address.groupToken }, replace: true })
     throw notFound()
   },
-  // Anyone holding the link sees it, but only a public one is for search engines.
-  head: ({ loaderData, match, params }) => {
-    if (!loaderData) return {}
-    const { preview, visibility } = loaderData
-    const path = `/tournaments/${params.token}`
-    return pageHead(match.context.origin, {
-      ...sharedPage(preview, path),
-      noindex: visibility !== 'public',
-    })
-  },
-  component: SealedEventRoute,
 })
-
-function SealedEventRoute() {
-  const { token } = Route.useParams()
-  const { start, choose, event, ...battles } = Route.useSearch()
-  const navigate = useNavigate()
-  return (
-    <SealedEventPage
-      token={token}
-      startBattle={start}
-      chooseRoster={choose}
-      battles={battles}
-      onBattles={(next, order) =>
-        void navigate({
-          to: '/tournaments/$token',
-          params: { token },
-          search: { ...(event ? { event } : {}), ...(order ? { order } : {}), ...next },
-          replace: true,
-          resetScroll: false,
-        })
-      }
-    />
-  )
-}

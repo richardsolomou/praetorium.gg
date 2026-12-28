@@ -6,7 +6,6 @@ import { Route as datasheetImage } from '../routes/api/previews/datasheets.$cata
 import { Route as detachmentImage } from '../routes/api/previews/detachments.$catalogueId.$slug'
 import { Route as pageImage } from '../routes/api/previews/pages.$'
 import { Route as groupImage } from '../routes/api/previews/groups.$token'
-import { Route as tournamentImage } from '../routes/api/previews/tournaments.$token'
 import { Route as battleInviteImage } from '../routes/api/previews/battles.join.$invite'
 import { Route as friendInviteImage } from '../routes/api/previews/invite.$token'
 import { PRODUCT_DOCS } from '../contracts/productDocs'
@@ -115,18 +114,6 @@ describe('crawler preview access', () => {
     expect(await (await fetchImage(groupImage, { token: 'group-token' })).json()).toMatchObject({
       card: { kind: 'page', section: 'Group · 2 members', title: 'Tuesday Regulars' },
     })
-  })
-
-  it('draws a tournament only at its own address', async () => {
-    const tournament = { name: 'Winter GT', description: '', playerLimit: 8, visibility: 'public' }
-    const entries = [{ status: 'accepted' }, { status: 'pending' }]
-    service.sealedEventService.sealedEvent.mockResolvedValue({ kind: 'tournament', token: 'event-token', tournament, entries })
-    expect(await (await fetchImage(tournamentImage, { token: 'event-token' })).json()).toMatchObject({
-      card: { kind: 'page', section: 'Tournament · 1 of 8 players', title: 'Winter GT' },
-    })
-    // A group's hidden-list game, or a link the page redirects, has no card at this address.
-    service.sealedEventService.sealedEvent.mockResolvedValue({ kind: 'group', token: 'event-token', tournament: null, entries })
-    expect((await fetchImage(tournamentImage, { token: 'event-token' })).status).toBe(404)
   })
 
   it('draws an open battle invitation as its table and its open places', async () => {
@@ -239,8 +226,8 @@ describe('reference page preview images', () => {
   })
 
   it('draws a site page in its own words', async () => {
-    expect(await (await fetchImage(pageImage, { _splat: 'tournaments/sample' })).json()).toMatchObject({
-      card: { kind: 'page', section: 'Tournaments', title: 'Sample tournament' },
+    expect(await (await fetchImage(pageImage, { _splat: 'battles/sample' })).json()).toMatchObject({
+      card: { kind: 'page', section: 'Battles', title: 'Sample battle' },
     })
   })
 

@@ -1,5 +1,12 @@
 import { expect, it } from 'vitest'
-import { heldListBookSchema, pushDeviceForgetSchema, saveRosterSchema, saveUnitLoadoutSchema } from './schemas'
+import {
+  createGroupSchema,
+  heldListBookSchema,
+  pushDeviceForgetSchema,
+  saveRosterSchema,
+  saveUnitLoadoutSchema,
+  updateGroupSchema,
+} from './schemas'
 
 const roster = { name: 'Army', catalogueId: 'necrons', detachmentIds: [], disposition: null, limit: 2000, picks: [], prep: null }
 
@@ -69,4 +76,15 @@ it('reads the family of a frozen book no fold covers as the current one, keeping
 it('forgets a push device by its token, or without one once the shell no longer gives it', () => {
   expect(pushDeviceForgetSchema.parse({ token: 'ExponentPushToken[device]' })).toEqual({ token: 'ExponentPushToken[device]' })
   expect(pushDeviceForgetSchema.parse({})).toEqual({})
+})
+
+it('refuses a group left open by a page from before every group became private, and takes one that asks for nothing wider', () => {
+  const group = { name: 'Friday', description: '' }
+  for (const schema of [createGroupSchema, updateGroupSchema]) {
+    const accepts = (door: object) => schema.safeParse({ ...group, token: 'group-token', ...door }).success
+    expect(accepts({})).toBe(true)
+    expect(accepts({ visibility: 'private', admission: 'automatic' })).toBe(true)
+    expect(accepts({ visibility: 'private', admission: 'approval' })).toBe(false)
+    expect(accepts({ visibility: 'public', admission: 'automatic' })).toBe(false)
+  }
 })

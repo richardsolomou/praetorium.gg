@@ -382,11 +382,11 @@ export async function befriend(requester: Page, recipient: Page) {
   })
   await recipient.goto('/friends')
   const request = recipient.locator('section').filter({ hasText: 'Friend requests' }).filter({ hasText: requesterName })
-  const accepted = recipient.locator('section').filter({ hasText: 'Friends' }).filter({ hasText: requesterName })
+  const accepted = recipient.locator('[data-played-with]').filter({ hasText: requesterName })
   // A press still saving disables Accept, and a click left waiting on it outlasts the retry.
   await retryUntilVisible(accepted, () => request.getByRole('button', { name: 'Accept' }).click({ timeout: 1_000 }))
   await requester.goto('/friends')
-  await expect(requester.locator('section').filter({ hasText: 'Friends' }).filter({ hasText: recipientName })).toBeVisible()
+  await expect(requester.locator('[data-played-with]').filter({ hasText: recipientName })).toBeVisible()
 }
 
 /** Tells a roster save from a price request by the fields only a saved list carries. */
@@ -626,7 +626,9 @@ export async function newBattle(page: Page) {
   await page.goto('/battles')
   await expect(async () => {
     if (BATTLE_PAGE.test(new URL(page.url()).pathname)) return
-    await page.getByRole('button', { name: 'New battle', exact: true }).first().click({ timeout: 1_000 })
+    const open = page.getByRole('dialog', { name: 'New battle', exact: true }).getByRole('button', { name: 'Open battle' })
+    if (!(await open.isVisible())) await page.getByRole('button', { name: 'New battle', exact: true }).first().click({ timeout: 1_000 })
+    await open.click({ timeout: 1_000 })
     await page.waitForURL(BATTLE_PAGE, { timeout: 5_000 })
   }).toPass({ timeout: 30_000 })
   await expect(page.getByRole('heading', { name: /^Set up the battle/ })).toBeVisible()
@@ -986,8 +988,10 @@ export async function selectOrdinaryMissions(prompt: Locator) {
 }
 
 /** A random hand or marker primary can open these, so a test about a choice answers it before calling a turn helper. */
+const missionChoices = (page: Page) => page.getByRole('dialog', { name: / · choices$/ })
+
 async function skipMissionChoices(page: Page) {
-  const choice = page.getByRole('dialog', { name: / · choices$/ })
+  const choice = missionChoices(page)
   for (let guard = 0; guard < 5 && (await choice.isVisible()); guard += 1) {
     const name = await choice.getAttribute('aria-labelledby')
     await choice.getByRole('button', { name: 'Skip', exact: true }).click()
@@ -1097,7 +1101,14 @@ export async function advance(
     const before = await phaseHeading(page).textContent()
     // The button stays disabled until the last command lands, and a prompt opening instead hides it.
     const ready = advanceButton(page).and(page.locator(':enabled'))
-    await expect(ready.or(reminderPrompt(page)).or(owedPrompt(page)).or(drawPrompt(page)).or(cpGainPrompt(page)).first()).toBeVisible()
+    const prompts = [
+      reminderPrompt(page),
+      owedPrompt(page),
+      drawPrompt(page),
+      cpGainPrompt(page),
+      ...(keepChoices ? [] : [missionChoices(page)]),
+    ]
+    await expect(prompts.reduce((either, prompt) => either.or(prompt), ready).first()).toBeVisible()
     // A prompt opening as the turn starts can cover the button; giving up quickly lets the next pass answer it.
     const clicked =
       (await ready.isVisible()) &&
@@ -1115,7 +1126,8 @@ export async function advance(
   }
 }
 
-export const scoreboard = (page: Page) => page.getByRole('region', { name: 'Battle scoreboard' })
+/** A prompt over the board hides it from the accessibility tree. */
+export const scoreboard = (page: Page) => page.getByRole('region', { name: 'Battle scoreboard', includeHidden: true })
 
 export const playerPanel = (scope: Page | Locator, side: 0 | 1) => scope.locator(`[data-panel="player"][data-side="${side}"]`)
 

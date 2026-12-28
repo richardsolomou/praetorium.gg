@@ -1,11 +1,11 @@
 import { ChevronLeft, ChevronRight, Crosshair, Plus, RotateCcw, X } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { ControlTooltip } from '../../components/ControlTooltip'
 import { ModelCounter } from '../../components/ModelCounter'
 import { UnitPicker } from '../../components/UnitPicker'
 import { FactionMark } from '../../components/FactionMark'
+import { Popover, PopoverContent, PopoverTrigger } from '../../components/Popover'
 import { combatantDatasheetQuery, factionIndexQuery } from '../../queries'
 import { type BenchmarkTarget, type CombatUnitIndex, MAX_BENCHMARK_MODELS } from './benchmarks'
 

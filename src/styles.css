@@ -70,6 +70,7 @@
   --color-disruption: #5fc8ea;
   --color-achieved: #4fbf6a;
   --color-discarded: #e3ab52;
+  --color-unread: #ffd83d;
   --color-rust: #d0625a;
   --color-measure-terrain: #c39bff;
   --color-measure-lines: #f57fd8;
@@ -221,15 +222,6 @@ html[data-native-app='true'] [data-spectator-invite] {
   display: none;
 }
 
-html:has([data-battle-prompt]) [data-native-app-tabs] {
-  z-index: 60;
-}
-
-/* Popups size themselves to the viewport, so one opened from a battle prompt goes over the tabs instead of running its end under them. */
-html:has([data-battle-prompt]) [role='presentation'][data-side] {
-  z-index: 70;
-}
-
 @media (max-width: 1023px) {
   [data-battle-sticky-header] [data-scoreboard] {
     position: static;
@@ -266,6 +258,7 @@ html[data-platform='android'] [data-store-apple] {
     bottom: 5rem;
   }
 
+  html[data-native-app='true'] [data-conversation-action],
   html[data-native-app='true'] [data-turn-control] {
     bottom: 4rem;
   }
@@ -339,26 +332,6 @@ html[data-native-app='true'] [data-native-app-content][data-immersive='true'] {
     padding-bottom: env(safe-area-inset-bottom);
   }
 
-  /* Battle prompts leave the application tabs reachable. */
-  html:has([data-battle-prompt]) [data-slot='dialog-content'] {
-    bottom: auto;
-    height: calc(100dvh - 4rem - env(safe-area-inset-bottom));
-    padding-bottom: 0;
-  }
-
-  /*
-   * The application's tabs are a flat 4rem: its shell already keeps the page clear of the system bars. Android's WebView
-   * still reports the navigation bar's inset, which here would leave a strip of the page showing between prompt and tabs.
-   */
-  html[data-native-app='true']:has([data-battle-prompt]) [data-slot='dialog-content'] {
-    height: calc(100dvh - 4rem);
-  }
-
-  /* Battle prompts are non-modal here, so nothing else stops a swipe on one scrolling the page behind it. */
-  html:has([data-battle-dialog-content]) {
-    overflow: hidden;
-  }
-
   html:not([data-native-app='true']) [data-web-app-chrome] {
     display: none;
   }
@@ -395,6 +368,10 @@ html[data-native-app='true'] [data-native-app-content][data-immersive='true'] {
     --toast-bottom: calc(4.5rem + var(--turn-control-height, 4.5rem) + env(safe-area-inset-bottom));
   }
 
+  html:has([data-conversation-action]) {
+    --toast-bottom: calc(8.5rem + env(safe-area-inset-bottom));
+  }
+
   /* The round summary covers the bars and keeps room at its foot for a toast, so its button is never under one. */
   html:has([data-round-summary]) {
     --toast-bottom: calc(1rem + env(safe-area-inset-bottom));
@@ -405,6 +382,7 @@ html[data-native-app='true'] [data-native-app-content][data-immersive='true'] {
     --toast-bottom: calc(4.5rem + var(--roster-footer-height, 5rem) + env(safe-area-inset-bottom));
   }
 
+  html:not([data-native-app='true']) [data-conversation-action],
   html:not([data-native-app='true']) [data-turn-control],
   html:not([data-native-app='true']) [data-pane='loadout'] {
     bottom: calc(4rem + env(safe-area-inset-bottom));
@@ -452,6 +430,19 @@ html[data-native-app='true'] [data-battle-sticky-header] {
   top: 0;
 }
 
+/* Without the friends list beside it, whoever is open has the screen to themselves: their own bar leads back to the list. */
+@media (max-width: 1023px) {
+  html:has([data-conversation]) {
+    --app-header: 0px;
+  }
+
+  html:has([data-conversation]) [data-mobile-app-header],
+  html:has([data-conversation]) [data-mobile-app-header-spacer],
+  html:has([data-conversation]) [data-web-app-footer] {
+    display: none;
+  }
+}
+
 /* The turn bar is pinned below `lg`, so the page ends with exactly its height to spare, after the footer rather than as a gap above it. */
 @media (max-width: 1023px) {
   html:not([data-native-app='true']):not([data-native-shell='true']) [data-battle-tracker] {
@@ -468,6 +459,7 @@ html[data-native-app='true'] [data-battle-sticky-header] {
 }
 
 @media (max-width: 1023px) {
+  html[data-native-shell='true'] [data-conversation-action],
   html[data-native-shell='true'] [data-turn-control],
   html[data-native-shell='true'] [data-pane='loadout'] {
     bottom: 0;

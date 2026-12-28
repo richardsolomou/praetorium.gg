@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { jsonByteLength } from '../core/json'
-import { predatesEventHosts } from './savedSealedEvents'
+import { lacksGroup } from './savedSealedEvents'
 import { migrateSavedRoster } from '../core/retiredRosterFields'
 
 export const MAX_LOCAL_STATE_BYTES = 50_000_000
@@ -77,7 +77,7 @@ export function localStateBytes({ documents, operations, sending = [], ...rest }
 
 function migrateDocuments(documents: LocalState['documents']) {
   for (const [resource, document] of Object.entries(documents)) {
-    if (resource.startsWith('sealed-event:') && predatesEventHosts(document.data)) delete documents[resource]
+    if (resource.startsWith('sealed-event:') && lacksGroup(document.data)) delete documents[resource]
     if (resource.startsWith('roster:')) document.data = migrateSavedRoster(document.data)
   }
 }

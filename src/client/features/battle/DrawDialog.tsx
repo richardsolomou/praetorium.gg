@@ -168,7 +168,7 @@ export function DrawDialog({
 
   return (
     <>
-      <BattlePromptDialog open minimizedLabel={`Secondary missions · ${sideName(side)}`}>
+      <BattlePromptDialog sheet="tall" open minimizedLabel={`Secondary missions · ${sideName(side)}`}>
         <BattleDialogContent showCloseButton={false} minimizeDisabled={pending || (!paused && needsDraw)} className={colours.border}>
           <DialogHeader>
             <DialogTitle className={colours.text}>

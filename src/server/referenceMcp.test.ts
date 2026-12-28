@@ -614,7 +614,7 @@ it('offers battle invites, organizer actions and collection edits as signed-in t
   expect(
     tools
       .filter((tool: { name: string }) =>
-        ['get_battle_invite', 'join_battle', 'report_league_result', 'pair_tournament_round', 'set_collection_models'].includes(tool.name),
+        ['get_battle_invite', 'join_battle', 'report_league_result', 'reveal_event_rosters', 'set_collection_models'].includes(tool.name),
       )
       .map((tool: { name: string; _meta: { securitySchemes: { scopes: string[] }[] } }) => [
         tool.name,
@@ -624,8 +624,8 @@ it('offers battle invites, organizer actions and collection edits as signed-in t
   ).toEqual([
     ['get_battle_invite', 'mcp:read'],
     ['join_battle', 'mcp:manage'],
-    ['pair_tournament_round', 'mcp:manage'],
     ['report_league_result', 'mcp:manage'],
+    ['reveal_event_rosters', 'mcp:manage'],
     ['set_collection_models', 'mcp:manage'],
   ])
 })

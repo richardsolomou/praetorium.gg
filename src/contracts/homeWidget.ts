@@ -9,7 +9,7 @@ const homeWidgetSchema = z.object({
   items: z
     .array(
       z.object({
-        kind: z.enum(['battle', 'league', 'roster', 'tournament']),
+        kind: z.enum(['battle', 'league', 'roster']),
         title: z.string().max(120),
         detail: z.string().max(120),
         path: z.string().startsWith('/').max(500),

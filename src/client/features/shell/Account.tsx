@@ -6,14 +6,6 @@ import { Link, useLocation, useNavigate } from '@tanstack/react-router'
 import { GraduationCap, CircleUserRound, LogIn, LogOut, ShieldCheck, Sparkles, UserRoundPen } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
 import { posthog } from 'posthog-js'
 import { authClient } from '../../authClient'
 import { clearSavedApp } from '../../offline/appStorage'
@@ -27,7 +19,16 @@ import { PlayerAvatar } from '../../components/PlayerAvatar'
 import { errorMessage } from '../../queryClient'
 import { OPEN_SYNC_EVENT } from '../../offline/SyncStatus'
 import { useUnseenStory } from './seenStories'
-import { DropdownMenuItem, MenuSection } from '../../components/Menu'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  MenuSection,
+} from '../../components/Menu'
 import { nameColour } from '../../playerName'
 
 function useAccountControls() {

@@ -292,7 +292,7 @@ test('friends use the profile picture shown elsewhere', async ({ browser }) => {
   await signUp(bob, uniqueName('Bob'))
   await befriend(alice, bob)
 
-  const friend = bob.locator(`[data-person="${aliceName}"]`)
+  const friend = bob.locator('[data-played-with] li').filter({ hasText: aliceName })
   await expect(friend.locator('img')).toHaveAttribute('src', /\/avatars\/[0-9a-f]+\.jpg$/)
   await screenshot(bob, 'friends-profile-picture.png', { fullPage: true })
   await bob.setViewportSize(PHONE)
@@ -337,10 +337,10 @@ test('a one-time link connects a new player after they create an account and acc
   await expect(recipient.getByRole('heading', { name: `Become friends with ${inviterName}` })).toBeVisible()
   await recipient.getByRole('button', { name: 'Accept invite' }).click()
   await expect(recipient).toHaveURL(/\/friends$/)
-  await expect(recipient.locator('section').filter({ hasText: 'Friends' }).filter({ hasText: inviterName })).toBeVisible()
+  await expect(recipient.locator('[data-played-with]').filter({ hasText: inviterName })).toBeVisible()
 
   await inviter.reload()
-  await expect(inviter.locator('section').filter({ hasText: 'Friends' }).filter({ hasText: recipientName })).toBeVisible()
+  await expect(inviter.locator('[data-played-with]').filter({ hasText: recipientName })).toBeVisible()
   await recipient.goto(inviteUrl)
   await expect(recipient.getByRole('heading', { name: 'This invite link no longer works' })).toBeVisible()
 })

@@ -2,17 +2,11 @@ import { Link } from '@tanstack/react-router'
 import { ArrowLeftRight, Check, GitBranchPlus, Layers, Unlink } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import { type CompareStatus, compareFor as compareWith } from './useVariantCompare'
 import { type Comparison, variantLabels } from './variantCompare'
 import { Points, Summary } from './VariantsPanel'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '../../components/Menu'
 
 export type RosterVariant = { id: string; name: string; automaticName?: boolean | null }
 

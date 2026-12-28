@@ -2,9 +2,9 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { outdatedSealedEventEntriesQuery } from '../../queries'
 import { eventLink } from '../sealedEvents/sealedEvent'
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '../../components/Popover'
 
 export function OutdatedSealedEventRosters({ rosterId, saved }: { rosterId: string; saved: boolean }) {
   const { data: entries } = useQuery(outdatedSealedEventEntriesQuery(rosterId))
@@ -28,7 +28,7 @@ export function OutdatedSealedEventRosters({ rosterId, saved }: { rosterId: stri
               {!saved ? (
                 <p className="text-parchment">Save changes before replacing it.</p>
               ) : (
-                <Link {...eventLink(entry, { choose: true })} className="text-info underline hover:text-bone">
+                <Link {...eventLink(entry)} className="text-info underline hover:text-bone">
                   Replace sealed roster
                 </Link>
               )}

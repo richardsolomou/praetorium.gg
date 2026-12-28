@@ -5,7 +5,6 @@ import { describe, expect, it, vi } from 'vitest'
 import { EMPTY_ONBOARDING_PROGRESS, type OnboardingTaskId } from '../../../core/onboarding'
 import type { Battle } from '../battles/battle'
 import { shelfPagesToRead, shelfPublicPages } from './HomeBattles'
-import type { HomeGroup, HomeTournament } from './HomeGroups'
 import type { HomeRecordData } from './HomeRecord'
 import { type HomeData, HomeView } from './HomeView'
 
@@ -29,7 +28,6 @@ function render(props: Partial<HomeData> = {}) {
     changedRosters: [],
     groups: [],
     leagueGames: [],
-    tournaments: [],
     leaders: null,
     ...props,
   })
@@ -273,20 +271,5 @@ describe('battle rows', () => {
       { id: 'opponent-a', name: 'Opponent a', image: null, colour: null, automated: false },
     ]
     expect(text(render({ mine: [battle('a', { playerDetails })] }))).toMatch(/Alex You .*Opponent a(?! You)/)
-  })
-})
-
-describe('groups and tournaments', () => {
-  const group = (name: string): HomeGroup => ({ token: name, name, battles: 3, lastBattleAt: null, pending: false })
-  const tournament = (name: string): HomeTournament => ({
-    token: name,
-    name,
-    playsAt: null,
-    status: { label: 'Seal your roster', tint: 'text-discarded' },
-  })
-
-  it('keeps room for groups when the player has entered many tournaments', () => {
-    const markup = text(render({ groups: [group('Garage')], tournaments: ['A', 'B', 'C', 'D', 'E'].map(tournament) }))
-    expect(markup).toContain('Garage')
   })
 })

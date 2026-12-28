@@ -34,7 +34,7 @@ export function StratagemDialog({
   const side = sides.find((each) => each.index === chosen) ?? opened
   const colours = tint(side.index)
   return (
-    <Dialog onOpenChange={(open) => open && setChosen(null)}>
+    <Dialog sheet="tall" onOpenChange={(open) => open && setChosen(null)}>
       <DialogTrigger
         render={
           <Button
@@ -51,8 +51,10 @@ export function StratagemDialog({
         <DialogHeader>
           <DialogTitle className={colours.text}>Stratagems · {sideName(side)}</DialogTitle>
           {/* Beside the count it changes, not in the footer, where it reads as a way back and has no undo. */}
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <DialogDescription>{side.cp} CP</DialogDescription>
+          <div className="-mr-(--dialog-actions) flex items-center justify-between gap-3 pr-4">
+            <DialogDescription>
+              <span className={`figure text-xl leading-none ${colours.score}`}>{side.cp}</span> CP
+            </DialogDescription>
             <GainCp side={side} pending={pending} send={send} />
           </div>
         </DialogHeader>

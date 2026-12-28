@@ -26,9 +26,7 @@ const publicBattlesSchema = myBattlesSchema.extend({
       against: facet('faction slugs fielded against that same side, so faction necrons with against orks finds Necrons facing Orks'),
       detachment: facet('detachment names one side fielded, exactly as shown, such as Awakened Dynasty'),
       againstDetachment: facet('detachment names fielded against that same side'),
-      type: facet(
-        'guest, team, manual (table keeps its own score), organised (counts for a group or tournament); practice battles are never listed',
-      ),
+      type: facet('guest, team, manual (table keeps its own score), organised (counts for a group); practice battles are never listed'),
     })
     .optional(),
 })

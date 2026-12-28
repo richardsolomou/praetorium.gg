@@ -1,13 +1,14 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { ArrowLeft } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { cn } from '@/lib/utils'
 import type { BattleClock } from '../../../../core/battleClock'
 import type { BattleView } from '../../../../core/battleView'
 import { gameReferencesQuery, meQuery } from '../../../queries'
 import { type Side, type SideMission, sides } from '../../../sides'
-import { BattleCombatDialog, type BattleCombatSelection } from '../../simulator/BattleCombatDialog'
+import { BattleCombatDialog } from '../../simulator/BattleCombatDialog'
+import { useCombatSelection } from '../../simulator/useCombatSelection'
 import { ArmyIdentity } from '../ArmyIdentity'
 import { ArmyRoster } from '../ArmyRoster'
 import { tint } from '../battleTints'
@@ -39,7 +40,7 @@ export function SpectatedSetup({
   const { data: me } = useQuery(meQuery())
   const { data: references } = useQuery(gameReferencesQuery())
   const cardsByKey = useMemo(() => missionCardsByKey(references), [references])
-  const [combatSelection, setCombatSelection] = useState<BattleCombatSelection | null>(null)
+  const { combatSelection, simulate, keepSimulation, closeSimulator } = useCombatSelection()
   useSpectated(view, table)
   const card = (side: Side) => (
     <section
@@ -63,7 +64,7 @@ export function SpectatedSetup({
             <ArmyRoster
               token={view.token}
               battle={view}
-              onSimulate={setCombatSelection}
+              onSimulate={simulate}
               army={army}
               finished={false}
               side={side}
@@ -91,7 +92,9 @@ export function SpectatedSetup({
   )
   return (
     <main className="w-full space-y-3 px-3 pb-28 [--gutter:--spacing(3)]">
-      {combatSelection ? <BattleCombatDialog view={view} selection={combatSelection} onClose={() => setCombatSelection(null)} /> : null}
+      {combatSelection ? (
+        <BattleCombatDialog view={view} selection={combatSelection} onKeep={keepSimulation} onClose={closeSimulator} />
+      ) : null}
       <Scoreboard view={view} clock={clock} sides={table} />
       <div className="mx-auto grid max-w-7xl items-start gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(19rem,22rem)_minmax(0,1fr)]">
         {[0, 1].map((index) => {

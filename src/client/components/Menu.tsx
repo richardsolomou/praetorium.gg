@@ -1,40 +1,269 @@
-import type { ComponentProps, ReactNode } from 'react'
-import { ContextMenuItem as UiContextMenuItem } from '@/components/ui/context-menu'
+import { mergeProps } from '@base-ui/react/merge-props'
+import type { Menu as MenuPrimitive } from '@base-ui/react/menu'
+import { useRender } from '@base-ui/react/use-render'
+import { CheckIcon } from 'lucide-react'
+import { createContext, useContext, useId, useMemo, type ComponentProps, type ReactNode } from 'react'
 import {
+  ContextMenu as UiContextMenu,
+  ContextMenuContent as UiContextMenuContent,
+  ContextMenuItem as UiContextMenuItem,
+  ContextMenuSeparator as UiContextMenuSeparator,
+} from '@/components/ui/context-menu'
+import {
+  DropdownMenu as UiDropdownMenu,
   DropdownMenuCheckboxItem as UiDropdownMenuCheckboxItem,
-  DropdownMenuGroup,
+  DropdownMenuContent as UiDropdownMenuContent,
+  DropdownMenuGroup as UiDropdownMenuGroup,
   DropdownMenuItem as UiDropdownMenuItem,
   DropdownMenuLabel as UiDropdownMenuLabel,
+  DropdownMenuRadioGroup as UiDropdownMenuRadioGroup,
   DropdownMenuRadioItem as UiDropdownMenuRadioItem,
+  DropdownMenuSeparator as UiDropdownMenuSeparator,
+  DropdownMenuSub as UiDropdownMenuSub,
+  DropdownMenuSubContent as UiDropdownMenuSubContent,
   DropdownMenuSubTrigger as UiDropdownMenuSubTrigger,
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
+import { DialogHeader, DialogTitle } from './Dialog'
+import { moveThroughRows, SHEET_ROW, SHEET_ROWS, TriggeredSheet, useSheetPicker, type SheetPicker } from './TriggeredSheet'
+
+export { ContextMenuTrigger } from '@/components/ui/context-menu'
+export { DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 
 const ROW = 'gap-2 px-2'
 const CHECK_ROW = 'gap-2 pl-2'
 
-export function DropdownMenuItem({ className, ...props }: ComponentProps<typeof UiDropdownMenuItem>) {
+const MenuContext = createContext<SheetPicker | null>(null)
+const GroupContext = createContext<string | undefined>(undefined)
+const RadioContext = createContext<{ value: unknown; onValueChange?: (value: never) => void } | null>(null)
+
+/** The menu's picker where it is shown as a sheet. */
+const useMenuSheet = () => {
+  const picker = useContext(MenuContext)
+  return picker?.sheet ? picker : null
+}
+
+type MenuProps = Pick<ComponentProps<typeof UiDropdownMenu>, 'open' | 'defaultOpen' | 'disabled'> & {
+  onOpenChange?: Parameters<typeof useSheetPicker>[0]['onOpenChange']
+  children: ReactNode
+} & Pick<Parameters<typeof useSheetPicker>[0], 'about'>
+
+/** A menu beside what opened it, or on a phone a sheet with rows large enough to press. */
+export function DropdownMenu({
+  open,
+  defaultOpen,
+  onOpenChange,
+  about,
+  children,
+  handle,
+  ...props
+}: MenuProps & { handle?: MenuPrimitive.Handle<unknown> }) {
+  const { picker, root } = useSheetPicker({ open, defaultOpen, onOpenChange, about })
+  return (
+    <UiDropdownMenu {...props} {...root} handle={handle}>
+      <MenuContext value={picker}>{children}</MenuContext>
+    </UiDropdownMenu>
+  )
+}
+
+export function ContextMenu({ open, defaultOpen, onOpenChange, about, children, ...props }: MenuProps) {
+  const { picker, root } = useSheetPicker({ open, defaultOpen, onOpenChange, about })
+  return (
+    <UiContextMenu {...props} {...root}>
+      <MenuContext value={picker}>{children}</MenuContext>
+    </UiContextMenu>
+  )
+}
+
+function MenuSheet({ picker, className, children }: { picker: SheetPicker; className?: string; children: ReactNode }) {
+  return (
+    <TriggeredSheet picker={picker}>
+      <DialogHeader className="border-b-0 pb-1">
+        <DialogTitle className="text-base text-dim">{picker.title}</DialogTitle>
+      </DialogHeader>
+      <div
+        role="menu"
+        tabIndex={-1}
+        aria-label={picker.title}
+        className={cn(className, SHEET_ROWS)}
+        onKeyDown={(event) => moveThroughRows(event, 'menuitem')}
+      >
+        {children}
+      </div>
+    </TriggeredSheet>
+  )
+}
+
+type ContentProps = { className?: string; children: ReactNode }
+
+export function DropdownMenuContent(props: ContentProps & Pick<ComponentProps<typeof UiDropdownMenuContent>, 'align' | 'side'>) {
+  const sheet = useMenuSheet()
+  return sheet ? <MenuSheet picker={sheet} {...props} /> : <UiDropdownMenuContent {...props} />
+}
+
+export function ContextMenuContent(props: ContentProps) {
+  const sheet = useMenuSheet()
+  return sheet ? <MenuSheet picker={sheet} {...props} /> : <UiContextMenuContent {...props} />
+}
+
+type RowProps<Props> = Omit<Props, 'className' | 'aria-checked'> & { className?: string }
+type ItemProps = RowProps<ComponentProps<typeof UiDropdownMenuItem>>
+
+function SheetItem({
+  picker,
+  role = 'menuitem',
+  'aria-checked': checked,
+  closeOnClick = true,
+  disabled,
+  variant = 'default',
+  inset: _inset,
+  render,
+  className,
+  onClick,
+  children,
+  label: _label,
+  nativeButton: _nativeButton,
+  ...props
+}: ItemProps & { picker: SheetPicker; role?: string; 'aria-checked'?: boolean }) {
+  return useRender({
+    defaultTagName: 'button',
+    render: render as useRender.RenderProp | undefined,
+    props: mergeProps<'button'>(props as ComponentProps<'button'>, {
+      ...(render ? {} : { type: 'button' }),
+      role,
+      'aria-checked': checked,
+      'aria-disabled': disabled || undefined,
+      ...{ 'data-variant': variant, 'data-disabled': disabled ? '' : undefined },
+      className: cn(SHEET_ROW, checked !== undefined && 'pr-8', variant === 'destructive' && 'text-destructive', className),
+      onClick: (event) => {
+        if (disabled) return event.preventDefault()
+        ;(onClick as ((event: unknown) => void) | undefined)?.(event)
+        if (closeOnClick) picker.close()
+      },
+      children: (
+        <>
+          {children}
+          {checked ? <CheckIcon className="absolute top-1/2 right-2 -translate-y-1/2" aria-hidden /> : null}
+        </>
+      ),
+    }),
+  })
+}
+
+export function DropdownMenuItem({ className, ...props }: ItemProps) {
+  const sheet = useMenuSheet()
+  if (sheet) return <SheetItem picker={sheet} className={className} {...props} />
   return <UiDropdownMenuItem className={cn(ROW, className)} {...props} />
 }
 
-export function ContextMenuItem({ className, ...props }: ComponentProps<typeof UiContextMenuItem>) {
+export function ContextMenuItem({ className, ...props }: ItemProps) {
+  const sheet = useMenuSheet()
+  if (sheet) return <SheetItem picker={sheet} className={className} {...props} />
   return <UiContextMenuItem className={cn(ROW, className)} {...props} />
 }
 
-export function DropdownMenuSubTrigger({ className, ...props }: ComponentProps<typeof UiDropdownMenuSubTrigger>) {
-  return <UiDropdownMenuSubTrigger className={cn(ROW, className)} {...props} />
+type CheckboxItemProps = RowProps<Omit<ComponentProps<typeof UiDropdownMenuCheckboxItem>, 'onCheckedChange'>> & {
+  onCheckedChange?: (checked: boolean) => void
 }
 
-export function DropdownMenuCheckboxItem({ className, ...props }: ComponentProps<typeof UiDropdownMenuCheckboxItem>) {
-  return <UiDropdownMenuCheckboxItem className={cn(CHECK_ROW, className)} {...props} />
+export function DropdownMenuCheckboxItem({ className, onCheckedChange, ...props }: CheckboxItemProps) {
+  const sheet = useMenuSheet()
+  if (!sheet) return <UiDropdownMenuCheckboxItem className={cn(CHECK_ROW, className)} onCheckedChange={onCheckedChange} {...props} />
+  const { checked = false, ...item } = props
+  return (
+    <SheetItem
+      closeOnClick={false}
+      {...(item as ItemProps)}
+      picker={sheet}
+      role="menuitemcheckbox"
+      aria-checked={checked}
+      className={className}
+      onClick={() => onCheckedChange?.(!checked)}
+    />
+  )
 }
 
-export function DropdownMenuRadioItem({ className, ...props }: ComponentProps<typeof UiDropdownMenuRadioItem>) {
-  return <UiDropdownMenuRadioItem className={cn(CHECK_ROW, className)} {...props} />
+export function DropdownMenuRadioGroup<Value>({
+  value,
+  onValueChange,
+  children,
+}: {
+  value: Value
+  onValueChange: (value: Value) => void
+  children: ReactNode
+}) {
+  const radio = useMemo(() => ({ value, onValueChange }), [value, onValueChange])
+  if (!useMenuSheet())
+    return (
+      <UiDropdownMenuRadioGroup value={value} onValueChange={onValueChange}>
+        {children}
+      </UiDropdownMenuRadioGroup>
+    )
+  return (
+    <RadioContext value={radio}>
+      <fieldset className="min-w-0">{children}</fieldset>
+    </RadioContext>
+  )
 }
 
-export function DropdownMenuLabel({ className, ...props }: ComponentProps<typeof UiDropdownMenuLabel>) {
-  return <UiDropdownMenuLabel className={cn('eyebrow px-2 text-faint', className)} {...props} />
+export function DropdownMenuRadioItem({ className, ...props }: RowProps<ComponentProps<typeof UiDropdownMenuRadioItem>>) {
+  const sheet = useMenuSheet()
+  const group = useContext(RadioContext)
+  if (!sheet) return <UiDropdownMenuRadioItem className={cn(CHECK_ROW, className)} {...props} />
+  const { value, ...item } = props
+  return (
+    <SheetItem
+      closeOnClick={false}
+      {...(item as ItemProps)}
+      picker={sheet}
+      role="menuitemradio"
+      aria-checked={group?.value === value}
+      className={className}
+      onClick={() => group?.onValueChange?.(value as never)}
+    />
+  )
+}
+
+export function DropdownMenuGroup({ className, children }: ContentProps) {
+  const sheet = useMenuSheet()
+  const id = useId()
+  if (!sheet) return <UiDropdownMenuGroup className={className}>{children}</UiDropdownMenuGroup>
+  return (
+    <GroupContext value={id}>
+      <fieldset aria-labelledby={id} className={cn('min-w-0', className)}>
+        {children}
+      </fieldset>
+    </GroupContext>
+  )
+}
+
+export function DropdownMenuLabel({ className, children }: { className?: string; children: ReactNode }) {
+  const sheet = useMenuSheet()
+  const id = useContext(GroupContext)
+  if (!sheet) return <UiDropdownMenuLabel className={cn('eyebrow px-2 text-faint', className)}>{children}</UiDropdownMenuLabel>
+  return (
+    <div id={id} className={cn('eyebrow px-1.5 pt-2 pb-1 text-faint', className)}>
+      {children}
+    </div>
+  )
+}
+
+const SheetSeparator = () => <hr className="my-1 border-edge" />
+export const DropdownMenuSeparator = () => (useMenuSheet() ? <SheetSeparator /> : <UiDropdownMenuSeparator />)
+export const ContextMenuSeparator = () => (useMenuSheet() ? <SheetSeparator /> : <UiContextMenuSeparator />)
+
+/** A sheet has room for a submenu's rows beneath its heading. */
+export function DropdownMenuSub({ children }: { children: ReactNode }) {
+  return useMenuSheet() ? <DropdownMenuGroup>{children}</DropdownMenuGroup> : <UiDropdownMenuSub>{children}</UiDropdownMenuSub>
+}
+
+export function DropdownMenuSubTrigger({ children }: { children: ReactNode }) {
+  if (useMenuSheet()) return <DropdownMenuLabel className="flex items-center gap-2 [&_svg]:size-4">{children}</DropdownMenuLabel>
+  return <UiDropdownMenuSubTrigger className={ROW}>{children}</UiDropdownMenuSubTrigger>
+}
+
+export function DropdownMenuSubContent({ className, children }: ContentProps) {
+  return useMenuSheet() ? children : <UiDropdownMenuSubContent className={className}>{children}</UiDropdownMenuSubContent>
 }
 
 /** The heading divides it from the group above, so no separator goes between them. */

@@ -11,10 +11,8 @@ export function BattleChooserDialog({
   pending,
   error,
   ready,
-  fit = false,
   onClose,
   onStart,
-  action,
   children,
 }: {
   open: boolean
@@ -23,15 +21,13 @@ export function BattleChooserDialog({
   pending: boolean
   error: Error | null
   ready: boolean
-  fit?: boolean
   onClose: () => void
   onStart: () => void
-  action?: ReactNode
   children: ReactNode
 }) {
   return (
     <Dialog open={open} onOpenChange={(next) => !pending && !next && onClose()}>
-      <DialogContent aria-busy={pending} showCloseButton={!pending} fit={fit}>
+      <DialogContent aria-busy={pending} showCloseButton={!pending}>
         <DialogHeader>
           <DialogTitle className="text-2xl">{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
@@ -46,11 +42,7 @@ export function BattleChooserDialog({
             Cancel
           </Button>
           <Button disabled={!ready || pending} onClick={onStart}>
-            {action ?? (
-              <>
-                <Swords /> {pending ? 'Starting…' : 'Start battle'}
-              </>
-            )}
+            <Swords /> {pending ? 'Starting…' : 'Start battle'}
           </Button>
         </DialogFooter>
       </DialogContent>

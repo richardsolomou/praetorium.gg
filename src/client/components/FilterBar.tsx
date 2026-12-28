@@ -5,17 +5,9 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { Drawer, DrawerClose, DrawerContent, DrawerFooter, DrawerHeader, DrawerTitle, DrawerTrigger } from '@/components/ui/drawer'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+import { Drawer, DrawerClose, DrawerContent, DrawerFooter, DrawerHeader, DrawerTitle, DrawerTrigger } from './Drawer'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
@@ -39,9 +31,19 @@ import { FactionMark } from './FactionMark'
 import { SearchField } from './SearchField'
 import type { SearchableGroup, SearchableOption } from './SearchableSelect'
 import { filterPreferencesKey } from './filterPreferences'
-import { DropdownMenuCheckboxItem, DropdownMenuItem, DropdownMenuLabel } from './Menu'
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from './Menu'
 import { DisclosureChevron } from './DisclosureChevron'
 import { pressedClass } from './pressedClass'
+import { Popover, PopoverContent, PopoverTrigger } from './Popover'
 
 export type FilterDimension = {
   key: string
@@ -416,14 +418,14 @@ function FilterSheet({
   onClear: () => void
 }) {
   return (
-    <Drawer>
+    <Drawer showSwipeHandle>
       <DrawerTrigger
         render={<Button variant="outline" className="sm:hidden" aria-label={inUse ? `Filters, ${inUse} in use` : 'Filters'} />}
       >
         <ListFilter />
         {inUse ? <span className="chip readout">{inUse}</span> : null}
       </DrawerTrigger>
-      <DrawerContent>
+      <DrawerContent className="**:data-[slot=drawer-swipe-handle]:after:bg-faint">
         <DrawerHeader className="flex-row items-center justify-between text-left">
           <DrawerTitle className="rubric">Filters</DrawerTitle>
           {inUse ? (

@@ -14,16 +14,13 @@ export const SEALED_CLOCK_MARGIN_MS = 5 * 60_000
  */
 export async function prepareSealedEvents(
   client: QueryClient,
-  sealedEvents: readonly { token: string; personal: boolean }[],
+  sealedEvents: readonly { token: string }[],
   viewerId: string,
   current: () => boolean,
   idle: () => Promise<void> = nextTask,
 ) {
   const lists: { token: string; eventToken: string; userId: string }[] = []
-  for (const batch of chunks(
-    sealedEvents.filter((summary) => summary.personal),
-    SAVED_COPIES_BATCH,
-  )) {
+  for (const batch of chunks(sealedEvents, SAVED_COPIES_BATCH)) {
     await idle()
     if (!current()) return
     const opened = await Promise.allSettled(

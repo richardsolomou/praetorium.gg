@@ -216,6 +216,7 @@ export function ArmyRoster({
       ) : null}
 
       <BattlePromptDialog
+        sheet="tall"
         open={open}
         onOpenChange={(next) => {
           setOpen(next)

@@ -5,7 +5,7 @@ describe('native application navigation', () => {
   it.each([
     ['/rosters', { section: 'rosters', title: 'Rosters' }],
     ['/battles', { section: 'battles', title: 'Battles' }],
-    ['/factions', { section: 'factions', title: 'Factions' }],
+    ['/friends', { section: 'friends', title: 'Friends & groups' }],
     ['/', { section: 'home', title: 'Praetorium' }],
     ['/more', { title: 'More' }],
   ])('leaves %s without a back action, because it is the bottom of its tab', (path, expected) => {
@@ -13,8 +13,7 @@ describe('native application navigation', () => {
   })
 
   it.each([
-    ['/tournaments', 'events', 'Tournaments'],
-    ['/groups', 'events', 'Groups'],
+    ['/factions', 'factions', 'Factions'],
     ['/rules', 'rules', 'Rules'],
     ['/leaderboard', 'leaderboard', 'Leaderboard'],
     ['/missions', 'missions', 'Missions'],
@@ -25,8 +24,9 @@ describe('native application navigation', () => {
   it.each([
     ['/rosters/army-id', { back: '/rosters', section: 'rosters', title: 'Roster' }],
     ['/battles/battle-id', { back: '/battles', section: 'battles', title: 'Battle' }],
-    ['/tournaments/sealed-event-id', { back: '/tournaments', section: 'events', title: 'Tournament' }],
-    ['/groups/group-id/games/game-id', { back: '/groups/group-id', section: 'events', title: 'Hidden-list game' }],
+    ['/friends/friend-id', { back: '/friends', section: 'friends', title: 'Friend' }],
+    ['/groups/group-id', { back: '/friends', section: 'friends', title: 'Group' }],
+    ['/groups/group-id/games/game-id', { back: '/groups/group-id', section: 'friends', title: 'Hidden-list game' }],
     ['/factions/necrons', { back: '/factions', section: 'factions', title: 'Faction' }],
     [
       '/missions/chapter-approved',
@@ -79,7 +79,7 @@ describe('native application navigation', () => {
     expect(nativeNavigation(path)).toEqual(expected)
   })
 
-  it('returns a shared roster to the battle or tournament that opened it', () => {
+  it('returns a shared roster to the battle or hidden-list game that opened it', () => {
     expect(nativeNavigation('/rosters/roster-id', { battle: 'battle-token' }).back).toBe('/battles/battle-token')
     expect(nativeNavigation('/rosters/roster-id', { sealedEvent: 'sealed-event-token', event: 'event-token' }).back).toBe(
       '/tournaments/sealed-event-token?event=event-token',

@@ -2,11 +2,6 @@ import { z } from 'zod'
 import { ROSTER_NAME_MAX_LENGTH } from './battle'
 
 const SEALED_EVENT_KINDS = [
-  'sealed-event-entry-requested',
-  'sealed-event-entry-accepted',
-  'sealed-event-entry-added',
-  'sealed-event-entry-rejected',
-  'sealed-event-roster-reseal',
   'sealed-event-revealed',
   'sealed-event-roster-unsealed',
   'sealed-event-roster-reminder',
@@ -39,20 +34,6 @@ export const noticeSubjectSchema = z.union([
   }),
   z.object({ kind: z.enum(['friend-requested', 'friend-accepted']) }),
   z.object({ kind: z.enum(SEALED_EVENT_KINDS), sealedEventToken: token, eventToken: token.optional() }),
-  z.object({
-    kind: z.literal('sealed-event-round-paired'),
-    sealedEventToken: token,
-    eventToken: token.optional(),
-    round: z.number().int().positive(),
-  }),
-  /** Both teams have chosen a step: the next is theirs, or with `seated` its games have tables. */
-  z.object({
-    kind: z.literal('sealed-event-team-picks'),
-    sealedEventToken: token,
-    eventToken: token.optional(),
-    round: z.number().int().positive(),
-    seated: z.boolean(),
-  }),
   z.object({ kind: z.enum(['group-member-requested', 'group-member-accepted']), groupToken: token }),
   z.object({ kind: z.literal('group-league-deadline-reminder'), groupToken: token, round: z.number().int().positive() }),
   z.object({ kind: z.literal('group-league-complete'), groupToken: token }),
@@ -156,11 +137,6 @@ export function noticeMessage(
       return { title: 'Friend request', body: `${actor} wants to be friends.`, path: '/friends' }
     case 'friend-accepted':
       return { title: 'New friend', body: `${actor} is now your friend.`, path: '/friends' }
-    case 'sealed-event-entry-requested':
-    case 'sealed-event-entry-accepted':
-    case 'sealed-event-entry-added':
-    case 'sealed-event-entry-rejected':
-    case 'sealed-event-roster-reseal':
     case 'sealed-event-revealed':
     case 'sealed-event-roster-unsealed':
     case 'sealed-event-roster-reminder':
@@ -168,11 +144,6 @@ export function noticeMessage(
     case 'sealed-event-battlefield-cleared': {
       if (!names.sealedEvent) return null
       const body = {
-        'sealed-event-entry-requested': `${actor} requested to join. Review their entry.`,
-        'sealed-event-entry-accepted': 'The organizer accepted your entry.',
-        'sealed-event-entry-added': `${actor} added you as a player. Seal your list.`,
-        'sealed-event-entry-rejected': 'The organizer declined your entry.',
-        'sealed-event-roster-reseal': 'Your sealed list was cleared after a size or team change. Seal a replacement.',
         'sealed-event-revealed': 'The rosters are out. Start your battles.',
         'sealed-event-roster-unsealed': 'The organizer unsealed your roster. Seal a replacement.',
         // The recipient's timezone is unknown here, so the deadline stays on the page they open.
@@ -182,18 +153,6 @@ export function noticeMessage(
       }[notice.kind]
       return { title: names.sealedEvent, body, path: sealedEventPath(notice) }
     }
-    case 'sealed-event-round-paired':
-      if (!names.sealedEvent) return null
-      return { title: names.sealedEvent, body: `Round ${notice.round} is paired. See your table.`, path: sealedEventPath(notice) }
-    case 'sealed-event-team-picks':
-      if (!names.sealedEvent) return null
-      return {
-        title: names.sealedEvent,
-        body: notice.seated
-          ? `Round ${notice.round}: your team’s games are paired. See your table.`
-          : `Round ${notice.round}: both teams have chosen. Make your team’s next pick.`,
-        path: sealedEventPath(notice),
-      }
     case 'group-member-requested':
     case 'group-member-accepted':
       if (!names.group) return null
@@ -208,15 +167,15 @@ export function noticeMessage(
       return {
         title: names.group,
         // As with the seal reminder, the deadline itself stays on the page, in the recipient's own timezone.
-        body: `Round ${notice.round} of the league ends soon. Finish your game before the deadline.`,
-        path: `/groups/${encodeURIComponent(notice.groupToken)}?tab=league`,
+        body: `Round ${notice.round} ends soon. Finish your game before the deadline.`,
+        path: `/groups/${encodeURIComponent(notice.groupToken)}`,
       }
     case 'group-league-complete':
       if (!names.group) return null
       return {
         title: names.group,
-        body: 'Every league game is played. See who won and the final table.',
-        path: `/groups/${encodeURIComponent(notice.groupToken)}?tab=league`,
+        body: 'Every game is played. See who won and the final table.',
+        path: `/groups/${encodeURIComponent(notice.groupToken)}`,
       }
     case 'roster-points-changed':
       return rosterPointsMessage(notice.rosters, notice.count)

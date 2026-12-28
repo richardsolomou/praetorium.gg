@@ -60,13 +60,16 @@ const attachedWithRhino = (capacity?: number) => {
   return withTransport(army, capacity)
 }
 
-describe('a reported tournament score', () => {
+describe('a reported score', () => {
   const report = { kind: 'report-result', vp: { [ALICE]: 72, [BOB]: 60 } } as const
   const event = { kind: 'lock-sealed-event-rosters', sealedEventToken: 'event', eventToken: 'event' } as const
   const reported = () => fold([ALICE, event], [ALICE, report])
 
-  it('only applies to a tournament table', () => {
-    expect(validate(reduceBattle(PLAYERS, []), ALICE, report)).toBe('only a tournament table can report a score')
+  it('is not a player’s to report, even at a table with sealed lists', () => {
+    expect([reduceBattle(PLAYERS, []), fold([ALICE, event])].map((state) => validate(state, ALICE, report))).toEqual([
+      'only the organizer can report a score',
+      'only the organizer can report a score',
+    ])
   })
 
   it('lets the organizer running a league fixture report it', () => {
@@ -84,12 +87,11 @@ describe('a reported tournament score', () => {
 
   it('needs a score for each seat', () => {
     const state = fold([ALICE, event])
-    expect(validate(state, ALICE, { kind: 'report-result', vp: { [ALICE]: 72 } })).toBe('give a score for each player')
+    expect(validate(state, ALICE, { kind: 'report-result', vp: { [ALICE]: 72 } }, true)).toBe('give a score for each player')
   })
 
-  it('lets an organizer without a seat report but no other outsider', () => {
-    const state = fold([ALICE, event])
-    expect([validate(state, 'organizer', report, true), validate(state, 'stranger', report)]).toEqual([null, 'you are not in this battle'])
+  it('is refused from an outsider', () => {
+    expect(validate(fold([ALICE, event]), 'stranger', report)).toBe('only the organizer can report a score')
   })
 
   it('goes back to setup when a battle reported before it started is reopened', () => {
@@ -102,7 +104,7 @@ describe('a score reported by another tracker', () => {
   const report = { kind: 'report-result', vp: { [ALICE]: 72, [BOB]: 60 } } as const
   const fresh = () => reduceBattle(PLAYERS, [])
 
-  it('is accepted from a seated player on a table outside any tournament', () => {
+  it('is accepted from a seated player at a table no organizer runs', () => {
     expect(importedCommandRefusal(fresh(), ALICE, report)).toBeNull()
   })
 

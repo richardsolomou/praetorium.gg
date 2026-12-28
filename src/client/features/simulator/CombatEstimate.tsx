@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { CombatHistogram } from './CombatHistogram'
+import { useOpensSheet } from '../../components/Dialog'
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '../../components/Popover'
 
 export function CombatEstimate({
   label,
@@ -14,14 +15,15 @@ export function CombatEstimate({
   muted: boolean
 }) {
   const [open, setOpen] = useState(false)
+  const sheet = useOpensSheet(open)
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
-        openOnHover
+        openOnHover={!sheet}
         aria-label={`${label}: ${value}. Show probabilities`}
         className={`readout inline-flex min-h-8 w-full items-center rounded-sm text-sm underline decoration-dotted decoration-current/40 underline-offset-4 outline-none hover:decoration-current focus-visible:ring-2 focus-visible:ring-primary sm:mt-1 sm:min-h-0 sm:text-xl ${muted ? 'text-dim' : 'text-primary'}`}
         onFocus={(event) => {
-          if (event.currentTarget.matches(':focus-visible')) setOpen(true)
+          if (!sheet && event.currentTarget.matches(':focus-visible')) setOpen(true)
         }}
       >
         {value}

@@ -3,12 +3,18 @@ import { Bell, EllipsisVertical, Flag, History, Link, Pause, Play, Trash2 } from
 import { posthog } from 'posthog-js'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Label } from '@/components/ui/label'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { isPracticeSeat } from '../../../core/newBattle'
-import { DropdownMenuCheckboxItem, DropdownMenuItem, MenuSection } from '../../components/Menu'
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  MenuSection,
+} from '../../components/Menu'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/Select'
 
 type Ending = 'finish-early' | 'concede' | 'delete'
 

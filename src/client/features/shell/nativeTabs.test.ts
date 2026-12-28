@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { forgetTab, recallTab, rememberTab, tabLocation } from './nativeTabs'
+import { claimTabs, forgetTab, recallMoreTab, recallTab, rememberMoreTab, rememberTab, tabLocation } from './nativeTabs'
 
 function stubSessionStorage() {
   const entries = new Map<string, string>()
@@ -8,6 +8,10 @@ function stubSessionStorage() {
     getItem: (key: string) => entries.get(key) ?? null,
     setItem: (key: string, value: string) => entries.set(key, value),
     removeItem: (key: string) => entries.delete(key),
+    key: (index: number) => [...entries.keys()][index] ?? null,
+    get length() {
+      return entries.size
+    },
   })
 }
 
@@ -51,7 +55,7 @@ describe('native tab memory', () => {
   })
 
   it('has nothing to recall for a section this session has not visited', () => {
-    expect(recallTab('events')).toBeNull()
+    expect(recallTab('missions')).toBeNull()
   })
 
   it('remembers nothing for a location outside the tabbed sections', () => {
@@ -105,6 +109,25 @@ describe('native tab memory', () => {
     rememberTab('/rosters/army-id')
     forgetTab('/rosters/deleted-army')
     expect(recallTab('rosters')).toMatchObject({ href: '/rosters/army-id' })
+  })
+
+  it('forgets where one account left the tabs before another uses them', () => {
+    const leave = () => (rememberTab('/groups/invite'), rememberTab('/rosters/army-id'), rememberMoreTab('/groups/invite'))
+    const left = () => [recallTab('friends')?.href, recallTab('rosters')?.href, recallMoreTab()]
+    claimTabs(null)
+    leave()
+    // Signing in keeps what the same reader had open signed out.
+    claimTabs('alice')
+    claimTabs('alice')
+    expect(left()).toEqual(['/groups/invite', '/rosters/army-id', '/groups/invite'])
+    claimTabs(null)
+    expect(left()).toEqual([undefined, undefined, null])
+  })
+
+  it('never opens a tab saved before tabs had an owner', () => {
+    sessionStorage.setItem('praetorium.native-tab:friends', JSON.stringify({ href: '/groups/invite', scrollY: 0, regions: {} }))
+    claimTabs('bob')
+    expect(recallTab('friends')).toBeNull()
   })
 
   it('keeps navigating when the browser refuses tab memory', () => {

@@ -67,6 +67,9 @@ export const CombatResults = memo(function CombatResults({
   }, [inDialog])
   const muted = updating || failed
   const uncapped = combined?.uncappedKills !== undefined
+  // On a phone the figures share one row with the Breakdown toggle and the rest waits behind it, since what stays pinned there
+  // is taken from a short screen's room to scroll.
+  const behind = inDialog ? 'max-[859px]:group-not-has-[details[open]]/results:hidden' : ''
   return (
     <>
       {inDialog ? <div data-results-space style={{ height }} aria-hidden /> : null}
@@ -76,11 +79,15 @@ export const CombatResults = memo(function CombatResults({
         aria-label="Results summary"
         data-onboarding="simulator-results"
         data-results-summary
-        className={`right-0 left-0 z-40 mx-auto rounded-lg border border-edge bg-panel shadow-lifted ${inDialog ? 'absolute bottom-0' : selected ? 'sticky bottom-16 w-full min-[860px]:bottom-0' : 'relative w-full'}`}
+        className={`group/results right-0 left-0 z-40 mx-auto rounded-lg border border-edge bg-panel shadow-lifted ${inDialog ? 'absolute bottom-0' : selected ? 'sticky bottom-16 w-full min-[860px]:bottom-0' : 'relative w-full'}`}
       >
-        <section aria-label="Combined estimate" aria-busy={updating && !failed} className="px-3 pt-2.5 sm:px-4">
+        <section
+          aria-label="Combined estimate"
+          aria-busy={updating && !failed}
+          className={`px-3 pt-2.5 sm:px-4 ${inDialog ? 'max-[859px]:pr-12 max-[859px]:pb-2.5' : ''}`}
+        >
           <div className="flex items-baseline justify-between gap-2">
-            <h2 className="eyebrow">Shooting + melee{attackers ? ` · ${attackers.length} units` : ''}</h2>
+            <h2 className={`eyebrow ${behind}`}>Shooting + melee{attackers ? ` · ${attackers.length} units` : ''}</h2>
             {/* Announced alone: the figures already grey while they are worked out, and a word beside them moved the bar. */}
             {selected && updating && !failed ? <output className="sr-only">Updating…</output> : null}
           </div>
@@ -110,7 +117,7 @@ export const CombatResults = memo(function CombatResults({
                 <p className="mt-1 text-xs text-dim">avg. wounds lost</p>
               )}
               {efficiency?.damage === undefined ? null : (
-                <PointsFigure title="Wounds lost per 100 points" body={DAMAGE_PER_POINTS_EXPLANATION} muted={muted}>
+                <PointsFigure className={behind} title="Wounds lost per 100 points" body={DAMAGE_PER_POINTS_EXPLANATION} muted={muted}>
                   {efficiency.damage.toFixed(2)} {uncapped ? 'wounds ' : ''}per 100 pts
                 </PointsFigure>
               )}
@@ -131,7 +138,7 @@ export const CombatResults = memo(function CombatResults({
                 <p className="mt-1 text-xs text-dim">avg. models lost</p>
               )}
               {efficiency?.removed === undefined ? null : (
-                <PointsFigure title="Enemy points removed" body={POINTS_REMOVED_EXPLANATION} muted={muted}>
+                <PointsFigure className={behind} title="Enemy points removed" body={POINTS_REMOVED_EXPLANATION} muted={muted}>
                   {efficiency.removed.toFixed(1)} pts lost
                 </PointsFigure>
               )}
@@ -141,6 +148,7 @@ export const CombatResults = memo(function CombatResults({
         </section>
         {without ? (
           <CommandRerollChange
+            className={behind}
             rows={[
               [PHASE_TITLES.ranged, ranged, without.ranged],
               [PHASE_TITLES.melee, melee, without.melee],
@@ -150,7 +158,7 @@ export const CombatResults = memo(function CombatResults({
           />
         ) : null}
         {fightsBack?.length ? (
-          <section aria-label="Fights back" className={`px-3 pt-2 text-xs sm:px-4 ${muted ? 'text-faint' : 'text-dim'}`}>
+          <section aria-label="Fights back" className={`px-3 pt-2 text-xs sm:px-4 ${behind} ${muted ? 'text-faint' : 'text-dim'}`}>
             <h3 className="font-semibold text-bone">Fights back if destroyed in melee</h3>
             {fightsBack.map(({ rule, text }) => (
               <p key={rule} className="readout mt-0.5">
@@ -160,9 +168,11 @@ export const CombatResults = memo(function CombatResults({
           </section>
         ) : null}
         <details className="group/breakdown">
-          <summary className="flex cursor-pointer list-none items-center gap-1.5 px-3 text-xs text-dim outline-none min-h-11 sm:min-h-9 hover:text-bone focus-visible:ring-2 focus-visible:ring-primary sm:px-4 [&::-webkit-details-marker]:hidden">
+          <summary
+            className={`flex cursor-pointer list-none items-center gap-1.5 px-3 text-xs text-dim outline-none min-h-11 sm:min-h-9 hover:text-bone focus-visible:ring-2 focus-visible:ring-primary sm:px-4 [&::-webkit-details-marker]:hidden ${inDialog ? 'max-[859px]:absolute max-[859px]:top-1.5 max-[859px]:right-1 max-[859px]:size-11 max-[859px]:justify-center max-[859px]:px-0' : ''}`}
+          >
             <DisclosureChevron className="size-3.5" />
-            Breakdown
+            <span className={inDialog ? 'max-[859px]:sr-only' : undefined}>Breakdown</span>
           </summary>
           <div className="@container max-h-[45dvh] overflow-y-auto overscroll-contain border-t border-edge p-3 sm:p-4">
             {attackers ? <AttackerShares attackers={attackers} muted={muted} /> : null}
@@ -399,9 +409,21 @@ function HeadlineValue({ className, ...value }: ComponentProps<typeof CombatValu
   )
 }
 
-function PointsFigure({ title, body, muted, children }: { title: string; body: string; muted: boolean; children: ReactNode }) {
+function PointsFigure({
+  title,
+  body,
+  muted,
+  className,
+  children,
+}: {
+  title: string
+  body: string
+  muted: boolean
+  className: string
+  children: ReactNode
+}) {
   return (
-    <div className="mt-0.5 flex">
+    <div className={`mt-0.5 flex ${className}`}>
       <HoverTooltip title={title} body={body} className={`text-left text-xs ${muted ? 'text-faint' : 'text-dim'}`}>
         {children}
       </HoverTooltip>
@@ -418,14 +440,16 @@ const changeLabel = (value: number, digits: number, unit = '') => {
 function CommandRerollChange({
   rows,
   muted,
+  className,
 }: {
   rows: readonly (readonly [string, CombatResult | undefined, CombatResult | undefined])[]
   muted: boolean
+  className: string
 }) {
   const shown = rows.flatMap(([title, result, without]) => (result && without ? [{ title, result, without }] : []))
   if (!shown.length) return null
   return (
-    <section aria-label="Command Re-roll change" className={`px-3 pt-2 text-xs sm:px-4 ${muted ? 'text-faint' : 'text-dim'}`}>
+    <section aria-label="Command Re-roll change" className={`px-3 pt-2 text-xs sm:px-4 ${className} ${muted ? 'text-faint' : 'text-dim'}`}>
       <h3 className="font-semibold text-bone">Command Re-roll compared with none</h3>
       <ul className="readout mt-0.5 space-y-0.5">
         {shown.map(({ title, result, without }) => (

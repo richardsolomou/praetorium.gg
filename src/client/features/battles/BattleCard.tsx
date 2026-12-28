@@ -283,6 +283,14 @@ export function Status({
   )
 }
 
+export function useSideDisposition(side?: SummarySide) {
+  const disposed = side?.seats.find((seat) => seat.disposition)
+  // The feed names the disposition; the game references are only for a battle that came without its name.
+  const { data: references } = useQuery({ ...gameReferencesQuery(), enabled: disposed?.dispositionName === undefined && !!disposed })
+  if (!disposed?.disposition || disposed.dispositionName === undefined) return dispositionIn(references, disposed?.disposition)
+  return disposed.dispositionName ? { id: disposed.disposition, name: disposed.dispositionName } : null
+}
+
 function Side({
   side,
   viewerId,
@@ -295,9 +303,7 @@ function Side({
   className: string
 }) {
   const seats = side?.seats ?? []
-  const disposed = seats.find((seat) => seat.disposition)
-  // The feed names the disposition; the game references are only for a battle that came without its name.
-  const { data: references } = useQuery({ ...gameReferencesQuery(), enabled: disposed?.dispositionName === undefined && !!disposed })
+  const disposition = useSideDisposition(side)
   const frame = cn('flex min-w-0 flex-col gap-0.5', mirrored && '@md:items-end @md:text-right', className)
   const line = cn('flex min-w-0 max-w-full items-center gap-1.5', mirrored && '@md:flex-row-reverse')
   const avatar = 'size-5 text-3xs'
@@ -312,12 +318,6 @@ function Side({
         <span className="text-xs text-faint">Waiting for an opponent</span>
       </span>
     )
-  const disposition =
-    disposed?.disposition && disposed.dispositionName !== undefined
-      ? disposed.dispositionName
-        ? { id: disposed.disposition, name: disposed.dispositionName }
-        : null
-      : dispositionIn(references, disposed?.disposition)
   // Teammates who brought the same army and detachments read as one line, not the same line twice.
   const armies = [
     ...new Map(

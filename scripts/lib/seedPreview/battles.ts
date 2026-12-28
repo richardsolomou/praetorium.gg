@@ -206,4 +206,21 @@ export async function seedCasualBattles({ createBattle, users }: PreviewSeeder) 
     ],
     tail: [{ kind: 'set-setup-step', step: 2 }],
   })
+  // All five rounds, turn by turn, for the replay.
+  await createBattle({
+    id: 'preview-casual-finished',
+    sides: [[[preview, 'preview-necrons-cursed-skyshroud']], [[opponent, 'preview-opponent-orks']]],
+    tail: [
+      { kind: 'begin-battle', firstPlayerId: preview },
+      ...Array.from({ length: 5 }, (_, round) => [
+        ...(round ? [{ kind: 'settle-opponent-turn' as const }] : []),
+        ...(round < 4 ? [{ kind: 'score' as const, category: 'primary' as const, delta: 5 }] : []),
+        ...Array.from({ length: 6 }, () => ({ kind: 'advance' as const, playerId: preview })),
+        { kind: 'settle-opponent-turn' as const },
+        ...Array.from({ length: 6 }, () => ({ kind: 'advance' as const, playerId: opponent })),
+      ]).flat(),
+      { kind: 'score-settlement', round: 5, scores: [{ category: 'primary', delta: 5 }] },
+      { kind: 'settle-opponent-turn' },
+    ],
+  })
 }

@@ -145,30 +145,6 @@ const EMBLEMS: Record<AchievementMetric, ReactNode> = {
       <path d="M41 21v10M36 26h10" {...stroke} strokeWidth="2.6" />
     </>
   ),
-  tournaments: (
-    <>
-      <path d="M25 19v26M21 45h8" {...stroke} strokeWidth="2.4" />
-      <path d="M26 20.5h15l-3.8 5.5 3.8 5.5H26Z" />
-    </>
-  ),
-  organised: (
-    <>
-      {[22, 30, 38].map((y) => (
-        <g key={y}>
-          <rect x="20" y={y} width="10" height="4.5" />
-          <rect x="34" y={y} width="10" height="4.5" />
-          <path d={`M31 ${y + 2.25}h2`} stroke="currentColor" strokeWidth="1.2" />
-        </g>
-      ))}
-    </>
-  ),
-  championships: (
-    <>
-      <path d="m21 40-2.5-15.5 7.5 6 6-10 6 10 7.5-6L43 40Z" />
-      <path d="M21 44h22" stroke="currentColor" strokeWidth="2.6" />
-      <circle cx="32" cy="33" r="2" fill="var(--color-sunken)" />
-    </>
-  ),
   rosters: (
     <>
       <path d="M23 19h15l4 4v22H23Z" />

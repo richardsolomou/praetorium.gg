@@ -14,7 +14,7 @@ At the table, switch to **Read** to hide the editing buttons.
 
 ### After you've played a list
 
-After a game or a tournament, Praetorium may ask whether to make your list public. Your notes stay private, and **No thanks** is remembered.
+After a game, Praetorium may ask whether to make your list public. Your notes stay private, and **No thanks** is remembered.
 
 ### Saved lists
 

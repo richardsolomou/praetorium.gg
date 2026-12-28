@@ -26,9 +26,6 @@ export type AchievementMetric =
   | 'photos'
   | 'likes'
   | 'recruits'
-  | 'tournaments'
-  | 'organised'
-  | 'championships'
   | 'founded'
   | 'listed-battles'
   | 'guest-battles'
@@ -120,7 +117,7 @@ export const ACHIEVEMENTS = [
     tier: 'silver',
     metric: 'leagues',
     count: 1,
-    goal: 'Play every fixture of a group league.',
+    goal: 'Play every game of a group’s round robin.',
   },
   {
     id: 'commissioner',
@@ -128,7 +125,7 @@ export const ACHIEVEMENTS = [
     tier: 'gold',
     metric: 'leagues-run',
     count: 1,
-    goal: 'Run a group league until every fixture is played.',
+    goal: 'Run a group’s round robin until every game is played.',
   },
   {
     id: 'sealed-orders',
@@ -136,7 +133,7 @@ export const ACHIEVEMENTS = [
     tier: 'bronze',
     metric: 'seals',
     count: 1,
-    goal: 'Seal a list for a tournament or group game.',
+    goal: 'Seal a list for a hidden-list game.',
   },
   { id: 'collector', name: 'Collector', tier: 'bronze', metric: 'collected', count: 1, goal: 'Add models to your collection.' },
   { id: 'hoard', name: 'Hoard', tier: 'silver', metric: 'collected', count: 25, goal: 'Add 25 different datasheets to your collection.' },
@@ -402,62 +399,6 @@ export const ACHIEVEMENTS = [
     goal: 'Bring in 10 guests who sign up and claim their seats.',
   },
   {
-    id: 'contender',
-    name: 'Contender',
-    tier: 'bronze',
-    metric: 'tournaments',
-    count: 1,
-    goal: 'Play a Swiss tournament through to its last round.',
-  },
-  {
-    id: 'regular',
-    name: 'Regular',
-    tier: 'silver',
-    metric: 'tournaments',
-    count: 5,
-    goal: 'Play 5 Swiss tournaments through to their last round.',
-  },
-  {
-    id: 'circuit-veteran',
-    name: 'Circuit Veteran',
-    tier: 'gold',
-    metric: 'tournaments',
-    count: 10,
-    goal: 'Play 10 Swiss tournaments through to their last round.',
-  },
-  {
-    id: 'organiser',
-    name: 'Organizer',
-    tier: 'gold',
-    metric: 'organised',
-    count: 1,
-    goal: 'Run a Swiss tournament of at least 4 players to its last round.',
-  },
-  {
-    id: 'grand-marshal',
-    name: 'Grand Marshal',
-    tier: 'platinum',
-    metric: 'organised',
-    count: 5,
-    goal: 'Run 5 Swiss tournaments of at least 4 players to their last round.',
-  },
-  {
-    id: 'champion',
-    name: 'Champion',
-    tier: 'gold',
-    metric: 'championships',
-    count: 1,
-    goal: 'Win a Swiss tournament of at least 8 players.',
-  },
-  {
-    id: 'dynasty',
-    name: 'Dynasty',
-    tier: 'platinum',
-    metric: 'championships',
-    count: 3,
-    goal: 'Win 3 Swiss tournaments of at least 8 players.',
-  },
-  {
     id: 'founder',
     name: 'Founder',
     tier: 'gold',
@@ -469,15 +410,12 @@ export const ACHIEVEMENTS = [
 
 export type AchievementId = (typeof ACHIEVEMENTS)[number]['id']
 
-type TournamentFact = { entrants: number; finishedAt: number; organised: boolean; played: boolean; won: boolean }
-
 /** Every time is when the thing happened, which is when the achievement it completes was earned. */
 export type AchievementFacts = {
   /** Finished battles the player sat in; only those the leaderboard counts are read. */
   battles: readonly StandingBattle[]
   /** Each guest seat an account claimed in a battle the player started in, and when that account signed up. */
   recruits: readonly { userId: string; startedAt: number; at: number; signedUpAt: number }[]
-  tournaments: readonly TournamentFact[]
   groups: readonly { members: readonly number[]; battles: readonly number[] }[]
   photos: readonly { at: number; likes: readonly number[] }[]
   groupBattles: readonly number[]
@@ -603,8 +541,6 @@ export function achievements(playerId: string, facts: AchievementFacts, exclude:
   )
   const rated = counted(seated, exclude)
   const practice = new Set(exclude)
-  const tournaments = (test: (tournament: TournamentFact) => boolean) =>
-    facts.tournaments.filter(test).map((tournament) => tournament.finishedAt)
   const founded = facts.groups.flatMap((group) => {
     const members = nth(group.members, 4)
     const played = nth(group.battles, 10)
@@ -617,9 +553,6 @@ export function achievements(playerId: string, facts: AchievementFacts, exclude:
     photos: facts.photos.map((photo) => photo.at),
     likes: best(facts.photos.map((photo) => photo.likes)),
     recruits: recruitTimes(facts.recruits),
-    tournaments: tournaments((tournament) => tournament.played),
-    organised: tournaments((tournament) => tournament.organised && tournament.entrants >= 4),
-    championships: tournaments((tournament) => tournament.won && tournament.entrants >= 8),
     founded,
     imports: facts.imports,
     published: facts.published,

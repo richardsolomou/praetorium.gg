@@ -20,12 +20,13 @@ import {
 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { cn } from '@/lib/utils'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { GROUP_LEAGUE_PLAYERS_MIN, leagueFixtureOverdue, leagueFixtureUnfinished } from '../../../core/groupLeague'
 import { ClockLimitChoice, clockLimitLabel } from '../../components/ClockLimitChoice'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
+import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { Problem } from '../../components/Problem'
 import { ScoreFigure } from '../../components/ScoreFigure'
 import { SectionHeading } from '../../components/SectionHeading'
@@ -43,18 +44,19 @@ import {
   setGroupLeagueDeadline,
   type groupLeague,
 } from '../../functions'
-import { groupLeagueQuery, groupPastLeaguesQuery } from '../../queries'
+import { groupLeagueQuery, type groupPastLeaguesQuery, type QueryData } from '../../queries'
 import { countLabel, formatList } from '../../text'
 import { useNow } from '../../useNow'
-import { EnterScore } from '../sealedEvents/ReportTableResult'
+import { EnterScore } from './EnterScore'
 import { SealedEventResults } from '../sealedEvents/SealedEventResults'
+import { GuideHelp } from '../onboarding/GuideHelp'
+import { GroupRow } from './GroupRow'
 import { leagueOutcome, useGroupRefresh, usePlayGroupGame, type Group } from './group'
-import { LeagueSealing, useLeagueLists, leaguePoints, SealLeagueList, StartLeagueDialog } from './GroupLeagueLists'
+import { LeagueSealing, useLeagueLists, leaguePoints, SealLeagueList } from './GroupLeagueLists'
 import { useMoment, inputMoment, momentFromInput } from '../../dates'
-import { DropdownMenuItem } from '../../components/Menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../components/Menu'
 import { nameColour } from '../../playerName'
 import { OUTLINE_TAG } from '../../components/rosterSetup'
-import { DisclosureChevron } from '../../components/DisclosureChevron'
 
 type League = NonNullable<Awaited<ReturnType<typeof groupLeague>>>
 type Fixture = League['fixtures'][number]
@@ -69,67 +71,45 @@ const playerNameIn = (league: League) => {
   }
 }
 
+/** What the group is playing over several rounds. */
 export function GroupLeague({ group, viewerId, member }: { group: Group; viewerId: string | null; member: boolean }) {
   const { data: league } = useQuery(groupLeagueQuery(group.token))
-  if (league === undefined) return null
+  if (!league) return null
   return (
-    <>
-      {league === null ? (
-        group.organizer ? (
-          <NoLeague group={group} />
-        ) : null
-      ) : league.published ? (
-        <PublishedLeague group={group} league={league} viewerId={viewerId} />
+    <div data-onboarding="league-section">
+      {league.published ? (
+        <PublishedLeague group={group} league={league} viewerId={viewerId} member={member} />
       ) : (
         <DraftLeague group={group} league={league} viewerId={viewerId} member={member} />
       )}
-      <PastLeagues group={group} />
-    </>
+    </div>
   )
 }
 
-function PastLeagues({ group }: { group: Group }) {
-  const [opened, setOpened] = useState<string | null>(null)
-  const { data: leagues } = useQuery(groupPastLeaguesQuery(group.token))
+type Past = NonNullable<QueryData<typeof groupPastLeaguesQuery>>[number]
+
+export function PastLeague({ group, past }: { group: Group; past: Past }) {
+  const [open, setOpen] = useState(false)
   const { data: table } = useQuery({
-    queryKey: [...groupLeagueQuery(group.token).queryKey, 'past', opened],
-    enabled: opened !== null,
-    queryFn: () => groupPastLeague({ data: { token: group.token, leagueId: opened! } }),
+    queryKey: [...groupLeagueQuery(group.token).queryKey, 'past', past.id],
+    enabled: open,
+    queryFn: () => groupPastLeague({ data: { token: group.token, leagueId: past.id } }),
   })
-  const moment = useMoment()
-  if (!leagues?.length) return null
+  const title = past.winners.length
+    ? `${formatList(past.winners)} ${past.winners.length > 1 ? 'shared' : 'won'} the round robin`
+    : 'The round robin ended with no winner'
   return (
-    <details data-past-leagues className="group/past mt-6 phone-bleed border-y border-edge">
-      <summary className={FOLD}>
-        <DisclosureChevron />
-        <span className="rubric">Past leagues</span>
-        <span className="readout text-sm text-faint">{leagues.length}</span>
-      </summary>
-      {/* Inside a `phone-bleed` the entries and their tables keep to the gutter, as the page's other content does. */}
-      <ul className="space-y-1 px-(--phone-bleed) pb-2">
-        {leagues.map((past) => (
-          <li key={past.id}>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-auto min-h-8 max-w-full justify-start py-1.5 text-left whitespace-normal"
-              aria-expanded={opened === past.id}
-              onClick={() => setOpened(opened === past.id ? null : past.id)}
-            >
-              <DisclosureChevron open={opened === past.id} />
-              {past.winners.length ? <Trophy aria-hidden className="text-parchment" /> : null}
-              <span>
-                {past.winners.length
-                  ? `${formatList(past.winners)} ${past.winners.length > 1 ? 'shared it' : 'won'} · ended ${moment(past.endedAt)}`
-                  : `Ended ${moment(past.endedAt)}`}
-                {` · ${countLabel(past.players, 'player')}`}
-              </span>
-            </Button>
-            {opened === past.id && table ? <LeagueTable group={group} league={table} title="Final table" viewerId={null} /> : null}
-          </li>
-        ))}
-      </ul>
-    </details>
+    <div data-past-league>
+      <GroupRow icon={Trophy} title={title} onOpen={() => setOpen(true)} />
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent size="md">
+          <DialogHeader>
+            <DialogTitle className="text-2xl">{title}</DialogTitle>
+          </DialogHeader>
+          <DialogBody>{table ? <LeagueTable group={group} league={table} title="Final table" viewerId={null} /> : null}</DialogBody>
+        </DialogContent>
+      </Dialog>
+    </div>
   )
 }
 
@@ -151,11 +131,9 @@ function LeagueTable({
     <div data-league-lists data-onboarding="league-table" className="space-y-3">
       {lists?.own}
       <SealedEventResults
-        event={`${group.name} league`}
+        event={group.name}
         title={title}
         rows={league.table}
-        format="league"
-        partial={false}
         entries={league.players}
         label={(player) => (player.withdrawn ? `${player.name} (withdrawn)` : player.name)}
         detail={lists?.detail}
@@ -168,34 +146,21 @@ function LeagueTable({
   )
 }
 
-const FOLD = 'flex min-h-12 cursor-pointer items-center gap-2 bleed-px-2 py-2 hover:bg-raised'
-
-function NoLeague({ group }: { group: Group }) {
-  const [starting, setStarting] = useState(false)
+function LeagueMenu({ children }: { children?: ReactNode }) {
   return (
-    <section data-group-league>
-      <SectionHeading title="League" />
-      <p className="text-sm text-dim">
-        Run a round robin: every member who joins plays every other member once. You review the draw before you publish it.
-      </p>
-      <Button variant="outline" className="mt-3" data-onboarding="league-start" onClick={() => setStarting(true)}>
-        <Trophy /> Start a league
-      </Button>
-      {starting ? <StartLeagueDialog group={group} open={starting} onClose={() => setStarting(false)} /> : null}
-    </section>
-  )
-}
-
-function LeagueMenu({ children }: { children: ReactNode }) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="More for the league" />}>
-        <EllipsisVertical />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56">
-        {children}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <span className="flex items-center gap-1">
+      <GuideHelp task="league">Fixtures guide</GuideHelp>
+      {children ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="More for the fixtures" />}>
+            <EllipsisVertical />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-56">
+            {children}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : null}
+    </span>
   )
 }
 
@@ -236,16 +201,18 @@ function DraftLeague({ group, league, viewerId, member }: { group: Group; league
         </DropdownMenuItem>
       ) : null}
       <DropdownMenuItem variant="destructive" disabled={pending} onClick={() => (discard.reset(), setConfirming('discard'))}>
-        <Trash2 /> Discard league
+        <Trash2 /> Discard
       </DropdownMenuItem>
     </LeagueMenu>
+  ) : member ? (
+    <LeagueMenu />
   ) : null
   const hint = [
     !league.organizer
-      ? 'Everyone who joins before the organizers publish the league plays every other player once.'
+      ? 'Everyone who joins before the fixtures are published plays every other player once.'
       : !ready
         ? `At least ${GROUP_LEAGUE_PLAYERS_MIN} players need to join before you can publish.`
-        : `${countLabel(rounds, 'round')}: each player meets every other once${count % 2 ? ' and sits out one round' : ''}. Only organizers see the draw until it’s published.`,
+        : `${countLabel(rounds, 'round')}: each player meets every other once${count % 2 ? ' and sits out one round' : ''}.`,
     league.clockLimitMinutes ? `Chess clock: ${clockLimitLabel(league.clockLimitMinutes)}.` : null,
   ]
     .filter(Boolean)
@@ -256,11 +223,11 @@ function DraftLeague({ group, league, viewerId, member }: { group: Group; league
         {member && league.game ? <SealLeagueList group={group} game={league.game} sealed={joined} primary={!league.organizer} /> : null}
         {member && joined ? (
           <Button variant="ghost" disabled={pending} onClick={() => leave.mutate()}>
-            <LogOut /> Leave league
+            <LogOut /> Leave
           </Button>
         ) : member && !league.game ? (
           <Button variant={league.organizer ? 'outline' : 'default'} disabled={pending} onClick={() => join.mutate()}>
-            <UserPlus /> Join league
+            <UserPlus /> Join
           </Button>
         ) : null}
         {league.organizer ? (
@@ -272,10 +239,10 @@ function DraftLeague({ group, league, viewerId, member }: { group: Group; league
     ) : null
   return (
     <section data-group-league>
-      <SectionHeading title="League" detail={<span className={`${OUTLINE_TAG} border-edge text-dim`}>Draft</span>} action={menu} />
+      <SectionHeading title="Who’s playing" detail={<span className={`${OUTLINE_TAG} border-edge text-dim`}>Draft</span>} action={menu} />
       <p className="mb-3 text-sm text-dim">
         {league.game
-          ? `Lists are sealed to ${leaguePoints(league.game)} and revealed when the league is published.`
+          ? `Lists are sealed to ${leaguePoints(league.game)} and revealed when the fixtures are published.`
           : count
             ? `${formatList(league.players.map((player) => player.name))} ${count === 1 ? 'has joined' : 'have joined'}.`
             : 'Nobody has joined yet.'}
@@ -300,7 +267,7 @@ function DraftLeague({ group, league, viewerId, member }: { group: Group; league
       ) : null}
       <ConfirmDialog
         open={confirming === 'publish'}
-        title="Publish the league?"
+        title="Publish the fixtures?"
         description={`${countLabel(count, 'player')}, ${countLabel(rounds, 'round')}. ${league.game ? 'Every sealed list is revealed. ' : ''}Nobody else can join, and the fixtures can’t be drawn again.`}
         cancel="Keep reviewing"
         confirm="Publish"
@@ -312,7 +279,7 @@ function DraftLeague({ group, league, viewerId, member }: { group: Group; league
       />
       <ConfirmDialog
         open={confirming === 'discard'}
-        title="Discard this league?"
+        title="Discard this game?"
         description={`Everyone who joined comes off it${league.game ? ', with their sealed lists' : ''}. You can start another.`}
         cancel="Keep"
         confirm="Discard"
@@ -327,7 +294,7 @@ function DraftLeague({ group, league, viewerId, member }: { group: Group; league
   )
 }
 
-function PublishedLeague({ group, league, viewerId }: { group: Group; league: League; viewerId: string | null }) {
+function PublishedLeague({ group, league, viewerId, member }: { group: Group; league: League; viewerId: string | null; member: boolean }) {
   const refresh = useGroupRefresh(group.token)
   const now = useNow(league.deadlines)
   const [confirming, setConfirming] = useState<'withdraw' | 'end' | null>(null)
@@ -360,15 +327,17 @@ function PublishedLeague({ group, league, viewerId }: { group: Group; league: Le
         ) : null}
         {playing ? (
           <DropdownMenuItem variant="destructive" onClick={() => (withdraw.reset(), setConfirming('withdraw'))}>
-            <LogOut /> Withdraw from league
+            <LogOut /> Withdraw
           </DropdownMenuItem>
         ) : null}
         {league.organizer ? (
           <DropdownMenuItem variant="destructive" onClick={() => (end.reset(), setConfirming('end'))}>
-            <Trash2 /> End league
+            <Trash2 /> End game
           </DropdownMenuItem>
         ) : null}
       </LeagueMenu>
+    ) : member ? (
+      <LeagueMenu />
     ) : null
   return (
     <section data-group-league className="space-y-6">
@@ -376,7 +345,7 @@ function PublishedLeague({ group, league, viewerId }: { group: Group; league: Le
       <LeagueTable
         group={group}
         league={league}
-        title={league.complete ? 'Final table' : 'League table'}
+        title={league.complete ? 'Final table' : 'Table'}
         viewerId={viewerId}
         playerIds={league.complete ? undefined : league.players.map((player) => player.userId)}
       />
@@ -394,7 +363,7 @@ function PublishedLeague({ group, league, viewerId }: { group: Group; league: Le
               <span className="text-discarded">{overdue} overdue</span>
             </>
           ) : null}
-          {league.complete ? '.' : '. Play rounds in any order.'}
+          {league.complete ? '.' : '. Everyone plays everyone once, in any order.'}
         </p>
         {league.clockLimitMinutes ? (
           <div data-league-clock className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-dim">
@@ -418,7 +387,7 @@ function PublishedLeague({ group, league, viewerId }: { group: Group; league: Le
       </div>
       <ConfirmDialog
         open={confirming === 'withdraw'}
-        title="Withdraw from the league?"
+        title="Withdraw from this game?"
         description="Your games still to play become void. Results you’ve already played stay on the table."
         cancel="Stay in"
         confirm="Withdraw"
@@ -431,10 +400,10 @@ function PublishedLeague({ group, league, viewerId }: { group: Group; league: Le
       />
       <ConfirmDialog
         open={confirming === 'end'}
-        title="End the league?"
-        description="This removes its fixtures and table. Its battles stay on the group leaderboard."
-        cancel="Keep league"
-        confirm="End league"
+        title="End this game?"
+        description="No more of its fixtures can be played. Its table and battles stay in your history together."
+        cancel="Keep playing"
+        confirm="End game"
         pendingLabel="Ending…"
         destructive
         pending={end.isPending}
@@ -446,7 +415,7 @@ function PublishedLeague({ group, league, viewerId }: { group: Group; league: Le
   )
 }
 
-/** The next league opens as a draft with the same players, so nobody has to join again. */
+/** Playing again opens a draft with the same players, so nobody has to join again. */
 function LeagueComplete({ group, league }: { group: Group; league: League }) {
   const refresh = useGroupRefresh(group.token)
   const [confirming, setConfirming] = useState(false)
@@ -464,24 +433,24 @@ function LeagueComplete({ group, league }: { group: Group; league: League }) {
         <h2 className="text-2xl leading-tight break-words">{leagueOutcome(league)}</h2>
         <p className="mt-1 text-sm text-dim">
           Every game is played, so the table below is final.
-          {league.organizer ? ' Start the next league to run it again with the same players.' : null}
+          {league.organizer ? ' Play again to start over with the same players.' : null}
         </p>
       </div>
       {league.organizer ? (
         <Button className="pointer-coarse:h-11" onClick={() => (next.reset(), setConfirming(true))}>
-          <Repeat /> Start the next league
+          <Repeat /> Play again
         </Button>
       ) : null}
       <ConfirmDialog
         open={confirming}
-        title="Start the next league?"
+        title="Play again?"
         description={
           league.game
-            ? `This league ends and its final table moves to Past leagues. The next opens as a draft that seals lists to the same points and house rules${league.clockLimitMinutes ? ', with the same chess clock' : ''}. Everyone seals a new list to join, and you publish it once they have.`
-            : `This league ends and its final table moves to Past leagues. The next opens as a draft with ${staying.length ? formatList(staying.map((player) => player.name)) : 'nobody'} already in${league.clockLimitMinutes ? ' and the same chess clock' : ''}. Anyone else in the group can join before you publish it.`
+            ? `This game ends and its final table stays in your history together. The next opens as a draft that seals lists to the same points and house rules${league.clockLimitMinutes ? ', with the same chess clock' : ''}. Everyone seals a new list to join, and you publish it once they have.`
+            : `This game ends and its final table stays in your history together. The next opens as a draft with ${staying.length ? formatList(staying.map((player) => player.name)) : 'nobody'} already in${league.clockLimitMinutes ? ' and the same chess clock' : ''}. Anyone else in the group can join before you publish it.`
         }
         cancel="Not yet"
-        confirm="Start the next league"
+        confirm="Play again"
         pendingLabel="Starting…"
         pending={next.isPending}
         error={next.error}
@@ -504,64 +473,46 @@ function Rounds({ group, league, viewerId, now }: { group: Group; league: League
   // Rounds play in any order, so the earliest with a game still to finish is current and later unfinished ones wait.
   const current = league.published ? rounds.find(unsettled) : rounds[0]
   const gate = (round: number) => (!league.published ? 'pending' : round === current ? 'current' : unsettled(round) ? 'pending' : undefined)
-  const yours = (round: number) =>
-    league.fixtures.some(
-      (fixture) =>
-        fixture.round === round && leagueFixtureUnfinished(fixture.status) && (fixture.aId === viewerId || fixture.bId === viewerId),
-    )
-  // Which rounds open is settled on arrival; a round finishing while it is read stays open rather than folding under the reader.
-  const [opened] = useState(() => new Set(rounds.filter((round) => round === current || yours(round))))
   return (
-    <div className="mt-4 space-y-3">
+    <div className="mt-4 space-y-6">
       {play.error ? <Problem error={play.error} /> : null}
-      <div className="phone-bleed border-t border-edge">
-        {rounds.map((round) => {
-          const deadline = league.deadlines[round - 1] ?? null
-          const live = gate(round) === 'current'
-          return (
-            <details
-              key={round}
-              data-league-round={round}
-              data-gate={gate(round)}
-              className="group/round border-b border-edge"
-              open={opened.has(round)}
-            >
-              <summary className={`${FOLD} justify-between`}>
-                <span className="flex items-center gap-2">
-                  <DisclosureChevron />
-                  <span className={`text-sm font-semibold ${live ? 'text-parchment' : 'text-bone'}`}>Round {round}</span>
-                </span>
-                {deadline !== null ? <span className="text-xs text-dim">Due {moment(deadline)}</span> : null}
-              </summary>
-              <ol className="divide-y divide-edge border-t border-edge">
-                {league.fixtures
-                  .filter((fixture) => fixture.round === round)
-                  .map((fixture) => (
-                    <FixtureRow
-                      key={fixture.table}
-                      fixture={fixture}
-                      name={playerName}
-                      viewerId={viewerId}
-                      waiting={unsealed(fixture.aId) || unsealed(fixture.bId)}
-                      live={live}
-                      overdue={leagueFixtureOverdue(fixture.status, deadline, now)}
-                      pending={play.isPending}
-                      onPlay={(opponentId) => fixture.key && play.mutate({ opponentIds: [opponentId], fixture: fixture.key })}
-                      onScore={
-                        league.organizer && fixture.key
-                          ? async (vp, missionPackId) => {
-                              await reportFixtureResult({ data: { token: group.token, fixture: fixture.key, vp, missionPackId } })
-                              await refresh()
-                            }
-                          : null
-                      }
-                    />
-                  ))}
-              </ol>
-            </details>
-          )
-        })}
-      </div>
+      {rounds.map((round) => {
+        const deadline = league.deadlines[round - 1] ?? null
+        const live = gate(round) === 'current'
+        return (
+          <section key={round} data-league-round={round} data-gate={gate(round)}>
+            <h3 className="mb-2 flex items-baseline justify-between gap-3 text-xs text-dim">
+              <span className={cn('font-bold', live && 'text-parchment')}>Round {round}</span>
+              {deadline !== null ? <span>Due {moment(deadline)}</span> : null}
+            </h3>
+            <ol className="phone-bleed divide-y divide-edge border-y border-edge">
+              {league.fixtures
+                .filter((fixture) => fixture.round === round)
+                .map((fixture) => (
+                  <FixtureRow
+                    key={fixture.table}
+                    fixture={fixture}
+                    name={playerName}
+                    viewerId={viewerId}
+                    waiting={unsealed(fixture.aId) || unsealed(fixture.bId)}
+                    live={live}
+                    overdue={leagueFixtureOverdue(fixture.status, deadline, now)}
+                    pending={play.isPending}
+                    onPlay={(opponentId) => fixture.key && play.mutate({ opponentIds: [opponentId], fixture: fixture.key })}
+                    onScore={
+                      league.organizer && fixture.key
+                        ? async (vp, missionPackId) => {
+                            await reportFixtureResult({ data: { token: group.token, fixture: fixture.key, vp, missionPackId } })
+                            await refresh()
+                          }
+                        : null
+                    }
+                  />
+                ))}
+            </ol>
+          </section>
+        )
+      })}
     </div>
   )
 }
@@ -767,7 +718,7 @@ function FixtureRow({
         <EnterScore
           title={`Round ${fixture.round}, game ${fixture.table} score`}
           label={`Enter score for round ${fixture.round}, game ${fixture.table}`}
-          description="For a game that wasn’t tracked here. It counts for the league table but not the leaderboard."
+          description="For a game that wasn’t tracked here. It counts for this table but not the leaderboard."
           names={[name(fixture.aId), name(fixture.bId)]}
           save={onScore}
         />
@@ -786,7 +737,7 @@ function ClockDialog({ group, minutes, onClose }: { group: Group; minutes: numbe
   })
   return (
     <ConfirmDialog
-      title="League chess clock"
+      title="Chess clock"
       description="Every fixture that hasn’t started plays to it, and its players can’t change it."
       cancel="Cancel"
       confirm="Save chess clock"

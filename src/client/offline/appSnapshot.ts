@@ -1,3 +1,4 @@
+import { lacksGroup } from '../../contracts/savedSealedEvents'
 import type { QueryClient } from '@tanstack/react-query'
 import {
   APP_SNAPSHOT_QUERIES,
@@ -103,11 +104,16 @@ function deviceAnswer(key: readonly unknown[], data: unknown, documents: DeviceD
   return query ? { data: query.data } : { data }
 }
 
+/** An event outside any group has no page, so a link drawn from a saved one would lead nowhere. */
+const EVENT_READS = new Set(['sealed-events', 'sealed-event', 'outdated-sealed-event-entries'])
+const outsideGroups = ({ key, data }: AppSnapshot['queries'][number]) => EVENT_READS.has(String(key[0])) && [data].flat().some(lacksGroup)
+
 /** Given the device's documents, it also corrects what an earlier restore filled from the same snapshot. */
 export function restoreAppSnapshot(client: QueryClient, snapshot: AppSnapshot, documents?: DeviceDocuments) {
   const current = client.getQueryData<{ id?: string; impersonatedBy?: string | null } | null>(meKey())
   if (current !== undefined && (current?.id !== (snapshot.owner ?? undefined) || current?.impersonatedBy)) return
   for (const query of snapshot.queries) {
+    if (outsideGroups(query)) continue
     const state = client.getQueryState(query.key)
     const restored = state?.data !== undefined && state.data === query.data
     if (!restored && (state?.dataUpdatedAt ?? 0) >= query.updatedAt) continue

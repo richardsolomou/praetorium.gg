@@ -3,14 +3,6 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { allowsPointsBudget, battleSizeOptionLabel, GAME_SIZES, pointsBudgetError, pointsLabel } from '../../../core/battle'
 import { useBattleSizes } from '../../components/battleSizes'
 import { useState } from 'react'
@@ -31,20 +23,23 @@ import {
 import { TABLE_SHAPES, TABLE_SHAPE_LABELS, type TableShape } from '../../../core/tableShape'
 import { Choice } from '../../components/Choice'
 import { Problem } from '../../components/Problem'
-import { SWISS_ROUNDS_MAX } from '../../../core/swiss'
-import { SQUAD_SIZES, type SquadRule, type SquadSize } from '../../../core/squad'
 import { sealedEventAllowances } from './sealedEvent'
-import { asSentence, countLabel } from '../../text'
-import { DropdownMenuCheckboxItem, DropdownMenuLabel } from '../../components/Menu'
+import { asSentence } from '../../text'
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '../../components/Menu'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/Select'
 
-/** `rounds` is the Swiss rounds the organizer pairs, or null for open play. */
 type SealedEventRuleValue = {
   format: TableShape
   rosterLimit: number
   allowances: SealedEventAllowance[]
-  rounds: number | null
-  /** A team tournament's team size and how a team match is won, or null when players play for themselves. */
-  teams: SquadRule | null
   /** A duel's own points total under its battle size, or null for the size's full points. */
   pointsBudget: number | null
 } & SealedEventArmyPoints
@@ -53,39 +48,29 @@ type SealedEventRuleValue = {
 const offeredAllowances = (rule: SealedEventRuleValue): SealedEventRuleValue => ({
   ...rule,
   allowances: offeredSealedEventAllowances(rule.format, rule.rosterLimit, rule.allowances),
-  // Swiss rounds and an own points total are for duels only, and points per army for team shapes.
-  rounds: rule.format === '1v1' ? rule.rounds : null,
-  teams: rule.format === '1v1' && rule.rounds !== null ? rule.teams : null,
+  // An own points total is for duels only, and points per army for team shapes.
   pointsBudget: rule.format === '1v1' && allowsPointsBudget(rule.rosterLimit) ? rule.pointsBudget : null,
   soloPoints: rule.format === '2v1' ? rule.soloPoints : null,
   allyPoints: rule.format === '2v2' ? rule.allyPoints : null,
   sharedPoints: rule.format === '2v2' && rule.sharedPoints,
 })
 
-/** A tournament's organizer seats entrants, a group's players seat themselves. */
 export const ROSTER_RULE: Partial<Record<TableShape, string>> = {
-  '2v1': 'You give each player the solo seat or a place in the pair before they seal.',
-  '2v2': 'You pair players into teams of two before they seal. Team-wide limits are yours to check.',
-}
-export const GROUP_ROSTER_RULE: Partial<Record<TableShape, string>> = {
   '2v1': 'Players take the solo seat or a place in the pair, then seal a list for it.',
   '2v2': 'Players join one of two teams, then each seals a list. Team-wide limits are up to each team.',
 }
 
 export function SealedEventRuleFields({
   value,
-  pairing,
   duel = false,
   shapeLock,
   disabled,
   onChange,
 }: {
   value: SealedEventRuleValue
-  /** Whether the organizer may choose Swiss rounds, which a group's hidden-list game never plays. */
-  pairing: boolean
   /** Whether the format is fixed one on one, as a league's is, so only its points and house rules are chosen. */
   duel?: boolean
-  /** Why the format, size, pairing and a duel's own total can no longer change, while points per army and house rules still can. */
+  /** Why the format, size and a duel's own total can no longer change, while points per army and house rules still can. */
   shapeLock: string | null
   disabled: boolean
   onChange: (value: SealedEventRuleValue) => void
@@ -170,12 +155,9 @@ export function SealedEventRuleFields({
             <p className="font-semibold">{label(value.rosterLimit)}</p>
           </>
         )}
-        {(pairing ? ROSTER_RULE : GROUP_ROSTER_RULE)[value.format] ? (
-          <p className="text-xs text-dim">{(pairing ? ROSTER_RULE : GROUP_ROSTER_RULE)[value.format]}</p>
-        ) : null}
+        {ROSTER_RULE[value.format] ? <p className="text-xs text-dim">{ROSTER_RULE[value.format]}</p> : null}
       </div>
       {shapeLock ? <p className="text-xs text-dim">{shapeLock}</p> : null}
-      {pairing && value.format === '1v1' ? <Pairing value={value} disabled={shapeDisabled} onChange={onChange} /> : null}
       <HouseRules value={value} disabled={disabled} onChange={onChange} />
     </>
   )
@@ -278,132 +260,6 @@ function ArmyPointsFields({
     </div>
   )
 }
-
-function Pairing({
-  value,
-  disabled,
-  onChange,
-}: {
-  value: SealedEventRuleValue
-  disabled: boolean
-  onChange: (value: SealedEventRuleValue) => void
-}) {
-  return (
-    <div className="space-y-3">
-      <Choice
-        label="Pairing"
-        value={value.rounds === null ? 'open' : 'swiss'}
-        options={[
-          { value: 'open', name: 'Open play', detail: 'Players choose who to play, as often as they like.' },
-          { value: 'swiss', name: 'Swiss rounds', detail: 'You pair each round on the scores so far, without rematches.' },
-        ]}
-        columns={2}
-        disabled={disabled}
-        onChange={(pairing) =>
-          onChange(
-            pairing === 'open' ? { ...value, rounds: null, teams: null } : { ...value, rounds: value.rounds ?? SWISS_DEFAULT_ROUNDS },
-          )
-        }
-      />
-      {value.rounds === null ? null : (
-        <div className="space-y-1.5">
-          <Label htmlFor="sealed-event-rounds">Rounds</Label>
-          <Select
-            value={String(value.rounds)}
-            disabled={disabled}
-            onValueChange={(rounds) => rounds && onChange({ ...value, rounds: Number(rounds) })}
-          >
-            <SelectTrigger id="sealed-event-rounds" className="h-11 w-full">
-              <SelectValue>{() => `${value.rounds} rounds`}</SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {Array.from({ length: SWISS_ROUNDS_MAX }, (_, index) => index + 1).map((rounds) => (
-                <SelectItem key={rounds} value={String(rounds)}>
-                  {countLabel(rounds, 'round')}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <p className="text-xs text-dim">
-            {value.teams ? 'Three suits up to eight teams, four up to sixteen.' : 'Three suits up to eight players, four up to sixteen.'}
-          </p>
-        </div>
-      )}
-      {value.rounds === null ? null : <Teams value={value} disabled={disabled} onChange={onChange} />}
-    </div>
-  )
-}
-
-function Teams({
-  value,
-  disabled,
-  onChange,
-}: {
-  value: SealedEventRuleValue
-  disabled: boolean
-  onChange: (value: SealedEventRuleValue) => void
-}) {
-  const { teams } = value
-  return (
-    <div className="space-y-3">
-      <Choice
-        label="Players"
-        value={teams ? 'teams' : 'solo'}
-        options={[
-          { value: 'solo', name: 'Individual', detail: 'Each player is paired on their own score.' },
-          {
-            value: 'teams',
-            name: 'Teams',
-            detail: 'Teams meet each round and choose who plays whom through defenders and attackers.',
-          },
-        ]}
-        columns={2}
-        disabled={disabled}
-        onChange={(players) =>
-          onChange({ ...value, teams: players === 'solo' ? null : (teams ?? { size: SQUAD_DEFAULT_SIZE, scoring: 'games' }) })
-        }
-      />
-      {teams ? (
-        <>
-          <div className="space-y-1.5">
-            <Label htmlFor="sealed-event-team-size">Players per team</Label>
-            <Select
-              value={String(teams.size)}
-              disabled={disabled}
-              onValueChange={(size) => size && onChange({ ...value, teams: { ...teams, size: Number(size) as SquadSize } })}
-            >
-              <SelectTrigger id="sealed-event-team-size" className="h-11 w-full">
-                <SelectValue>{() => countLabel(teams.size, 'player')}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {SQUAD_SIZES.map((size) => (
-                  <SelectItem key={size} value={String(size)}>
-                    {countLabel(size, 'player')}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <Choice
-            label="Team result"
-            value={teams.scoring}
-            options={[
-              { value: 'games', name: 'Games won', detail: 'The team that wins more of its games wins; a draw counts half.' },
-              { value: 'points', name: 'Victory points', detail: 'The team with more victory points across its games wins.' },
-            ]}
-            columns={2}
-            disabled={disabled}
-            onChange={(scoring) => onChange({ ...value, teams: { ...teams, scoring } })}
-          />
-        </>
-      ) : null}
-    </div>
-  )
-}
-
-const SQUAD_DEFAULT_SIZE: SquadSize = 5
-
-const SWISS_DEFAULT_ROUNDS = 3
 
 /** A ticked restriction is enforced, while ticked Legends, Crucible and custom units are what lists may bring. */
 function HouseRules({

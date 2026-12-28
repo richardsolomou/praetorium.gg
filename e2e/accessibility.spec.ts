@@ -41,6 +41,14 @@ test('opening a battle is operable from the keyboard', async ({ page }) => {
   const newBattle = page.getByRole('button', { name: 'New battle' })
   await expect(newBattle).toBeFocused()
   await page.keyboard.press('Enter')
+  const open = page.getByRole('dialog', { name: 'New battle', exact: true }).getByRole('button', { name: 'Open battle' })
+  await expect(open).toBeVisible()
+  for (let tabs = 0; tabs < 10; tabs++) {
+    if (await open.evaluate((element) => element === document.activeElement)) break
+    await page.keyboard.press('Tab')
+  }
+  await expect(open).toBeFocused()
+  await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/\/battles\/[^/]+$/)
   await expect(page.getByRole('heading', { name: /^Set up the battle/ })).toBeVisible()
   // Setup answers from the keyboard too: the mission pack's row opens its choices, and playing none drops the battlefield.

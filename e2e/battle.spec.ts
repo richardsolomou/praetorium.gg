@@ -95,6 +95,13 @@ test('Cleanse and Centre Ground prompt for scoring on the first turn', async ({ 
   const unanswered = scoring.locator('section[data-due]:not([data-answered])')
   await expect(unanswered).toHaveCount(1)
   await expect(confirm).toHaveText('Nothing else scored')
+  await page.setViewportSize(PHONE)
+  const footer = scoring.locator('[data-slot="dialog-footer"]')
+  const totalBox = (await footer.locator('output').boundingBox())!
+  expect(totalBox.x + totalBox.width).toBeLessThanOrEqual(
+    (await footer.getByRole('button', { name: 'Back', exact: true }).boundingBox())!.x,
+  )
+  await page.setViewportSize({ width: 1440, height: 900 })
   await unanswered.getByRole('button', { name: / scored nothing$/ }).click()
   await expect(confirm).toHaveText('Pass the turn')
   await expect(confirm).toBeEnabled()
@@ -102,16 +109,14 @@ test('Cleanse and Centre Ground prompt for scoring on the first turn', async ({ 
   await page.setViewportSize(PHONE)
   await expect(scoring).toBeVisible()
   await page.setViewportSize({ width: 360, height: 644 })
-  const applicationTabs = page.getByRole('navigation', { name: 'Application sections' })
   await expect
     .poll(async () => {
       const dialogBox = (await scoring.boundingBox())!
-      return dialogBox.y + dialogBox.height - (await applicationTabs.boundingBox())!.y
+      return Math.round(dialogBox.y + dialogBox.height)
     })
-    .toBeLessThanOrEqual(1)
+    .toBe(644)
   const body = scoring.locator('[data-slot="dialog-body"]')
   await expect.poll(async () => (await body.boundingBox())!.height / (await scoring.boundingBox())!.height).toBeGreaterThan(0.5)
-  const footer = scoring.locator('[data-slot="dialog-footer"]')
   await body.hover()
   await page.mouse.wheel(0, 2000)
   await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
@@ -119,7 +124,7 @@ test('Cleanse and Centre Ground prompt for scoring on the first turn', async ({ 
   await expect(footer.getByRole('button', { name: 'Back', exact: true })).toBeInViewport()
   await expect(footer.getByRole('button').last()).toBeInViewport()
   const footerBox = (await footer.boundingBox())!
-  expect(footerBox.y + footerBox.height).toBeLessThanOrEqual((await applicationTabs.boundingBox())!.y + 1)
+  expect(footerBox.y + footerBox.height).toBeLessThanOrEqual(645)
   await expectNoPageOverflow(page)
   await page.mouse.wheel(0, -2000)
   await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBe(0)
@@ -203,7 +208,7 @@ test('a double tap on the turn control ends one phase', async ({ page }) => {
   await expect(heading).toContainText('shooting phase')
 })
 
-test('native battle controls leave the application tabs reachable', async ({ page }) => {
+test('a battle prompt on a phone covers the application tabs until it is minimized', async ({ page }) => {
   await signUp(page, uniqueName('Native controls'))
   const roster = await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Native battle roster' })
   await practiceBattle(page, roster)
@@ -227,9 +232,12 @@ test('native battle controls leave the application tabs reachable', async ({ pag
   await page.getByRole('button', { name: 'Pass the turn' }).click()
   const scoring = page.getByRole('dialog', { name: /^Scoring end of turn points/ })
   await expect(scoring).toBeVisible()
-  const scoringBox = await scoring.boundingBox()
-  expect(scoringBox).toBeTruthy()
-  expect(scoringBox!.y + scoringBox!.height).toBeLessThanOrEqual(tabsBox!.y)
+  await expect
+    .poll(async () => {
+      const box = await scoring.boundingBox()
+      return box && Math.round(box.y + box.height)
+    })
+    .toBe(PHONE.height)
 
   const cpGain = page
     .locator('[data-panel="player"] button')
@@ -259,20 +267,19 @@ test('native battle controls leave the application tabs reachable', async ({ pag
   await page.getByRole('button', { name: 'Units: Native battle roster' }).click()
   const army = page.locator('[data-army-roster]')
   await expect(army).toBeVisible()
-  await army.getByRole('button', { name: 'Minimize dialog' }).click()
-  await expect(page.locator('[data-minimized-battle-prompt]')).toHaveCount(2)
-  await expect(advanceButton(page)).toBeDisabled()
-  await page.getByRole('button', { name: 'Return to units' }).click()
-  await expect(army).toBeVisible()
   await army.getByRole('button', { name: 'Close' }).click()
+  await expect(army).toBeHidden()
+  await expect(page.locator('[data-minimized-battle-prompt]')).toHaveCount(1)
   await page.getByRole('button', { name: 'Return to prompt' }).click()
   await expect(scoring).toBeVisible()
 
+  await scoring.getByRole('button', { name: 'Minimize dialog' }).click()
   await applicationTabs.getByRole('link', { name: 'Rosters' }).click()
   await expect(page).toHaveURL(/\/rosters/)
   await applicationTabs.getByRole('link', { name: 'Battles' }).click()
   await expect(page).toHaveURL(battleUrl)
-  await expect(scoring).toBeVisible()
+  // Coming back can find the battle as it was left, still minimized, or opened anew.
+  await expect(scoring.or(page.getByRole('button', { name: 'Return to prompt' })).first()).toBeVisible()
 })
 
 test('a tactical hand pays out when the card says', async ({ browser }) => {
@@ -620,9 +627,10 @@ test('paired secondary missions may be kept or put back as they are drawn', asyn
   // The hand is not something to dismiss: it is the one chance to see what was dealt.
   await bob.mouse.click(8, 400)
   await expect(prompt).toBeVisible()
-  await bob.keyboard.press('Escape')
-  await expect(prompt).toBeVisible()
   await expect(prompt.getByRole('button', { name: 'Close' })).toHaveCount(0)
+  await bob.keyboard.press('Escape')
+  await bob.getByRole('button', { name: 'Return to prompt' }).click()
+  await expect(prompt.locator('[data-drawn]')).toHaveCount(2)
 
   await takeTheTurn(bob)
   await expect(prompt).toBeHidden()

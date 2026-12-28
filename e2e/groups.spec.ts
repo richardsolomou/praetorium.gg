@@ -1,6 +1,6 @@
 import { call, installInspector, names as agentTools } from './webmcpInspector'
 import { recordEvents } from './telemetry.harness'
-import { expect, test, type Locator, type Page } from './test'
+import { expect, test, type Page, type Route } from './test'
 import {
   befriend,
   createBattle,
@@ -18,30 +18,64 @@ import type { Command } from '../src/core/battle'
 import { expectNoHorizontalOverflow } from './builder.harness'
 import { PREVIEW_ALLY_NAME, PREVIEW_OPPONENT_NAME, PREVIEW_PLAYER_NAME, PREVIEW_RIVAL_NAME } from '../scripts/lib/previewPeople'
 import { screenshot } from './screenshots'
+import { revealFromGroup, sealFromGroup } from './groupGames'
 
 test.setTimeout(120_000)
 
-/** Founds a group from the groups page and returns its address once its page shows. */
+/** Makes a group with nobody else in it yet and returns its address once it shows. */
 async function createGroup(page: Page, name: string) {
-  await page.goto('/groups')
-  const create = page.getByRole('dialog', { name: 'New group' })
-  await retryUntilVisible(create, () => page.getByRole('button', { name: 'New group', exact: true }).click({ timeout: 1_000 }))
-  await create.getByLabel('Name').fill(name)
-  await create.getByRole('button', { name: 'Create group' }).click()
-  await expect(page.getByRole('heading', { name })).toBeVisible()
+  await page.goto('/friends')
+  const create = page.getByRole('dialog', { name: 'Who do you play with?' })
+  const newGroup = page.getByRole('menuitem', { name: 'New group', exact: true })
+  await retryUntilVisible(newGroup, () => page.getByRole('button', { name: 'Add a friend or group' }).click({ timeout: 1_000 }))
+  await newGroup.click()
+  await create.getByLabel('Name (optional)').fill(name)
+  await create.getByRole('button', { name: 'Create', exact: true }).click()
+  await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible()
   return page.url()
 }
 
-/** Joins a group from its page until the member list names the player. */
-async function joinGroup(page: Page, groupUrl: string, name: string) {
+/** Joins a group from its invite link until the player may start its battles. */
+async function joinGroup(page: Page, groupUrl: string) {
   await page.goto(groupUrl)
-  await retryUntilVisible(page.locator('[data-person]').filter({ hasText: name }), () =>
+  await retryUntilVisible(page.getByRole('button', { name: 'New battle', exact: true }), () =>
     page.getByRole('button', { name: 'Join group' }).click({ timeout: 1_000 }),
   )
 }
 
+/** Opens what a group has running from its row. */
+async function openRunning(page: Page, row: string) {
+  const opened = page.locator('[data-hidden-list-game], [data-group-league]')
+  await retryUntilVisible(opened, () => page.locator(`[data-running="${row}"]`).click({ timeout: 1_000 }))
+  return opened
+}
+
 const expectGroupBattle = (battleId: string) =>
   expect.poll(async () => (await productSql`SELECT group_id FROM group_battles WHERE battle_id = ${battleId}`).length).toBe(1)
+
+test('a group opens beside the friends list on a wide screen and in its place on a phone', async ({ page }) => {
+  await signUp(page, uniqueName('Solo'))
+  const name = uniqueName('Beside the list')
+  await createGroup(page, name)
+  await page.goto('/friends')
+  const row = page.locator('[data-played-with]').getByRole('link').filter({ hasText: name })
+  // A press before the page hydrates would load the next page whole.
+  await expect(page.locator('html[data-hydrated]')).toBeAttached()
+  // Lost if the list were drawn again with the page.
+  await row.evaluate((element) => element.setAttribute('data-kept', ''))
+  await row.click()
+  await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible()
+  await expect(row).toHaveAttribute('data-kept')
+  await expect(row).toHaveAttribute('aria-current', 'page')
+  await page.setViewportSize(PHONE)
+  await expect(row).toBeHidden()
+  await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible()
+  // Pinned over the tabs, so it stays in reach however far the battles run.
+  const start = (await page.locator('[data-conversation-action]').boundingBox())!
+  expect(start.y + start.height).toBe((await page.locator('[data-native-app-tabs]').boundingBox())!.y)
+  await page.getByRole('link', { name: 'Back to Friends & groups' }).click()
+  await expect(row).toBeVisible()
+})
 
 test('group members choose their group at battle setup', async ({ browser }) => {
   const owner = await (await browser.newContext({ viewport: { width: 1440, height: 1000 } })).newPage()
@@ -55,7 +89,7 @@ test('group members choose their group at battle setup', async ({ browser }) => 
   const groupName = uniqueName('Thursday group')
   const groupUrl = await createGroup(owner, groupName)
 
-  await joinGroup(member, groupUrl, memberName)
+  await joinGroup(member, groupUrl)
 
   const battleUrl = await createBattle(owner, { opponent: member })
   const choice = await openSetup(owner, 'group')
@@ -92,20 +126,58 @@ test('group members choose their group at battle setup', async ({ browser }) => 
   await screenshot(owner, 'group-page.png', { fullPage: true })
 })
 
+test('setting up a battle groups friends and plays one of them for the group', async ({ browser }) => {
+  const owner = await (await browser.newContext({ viewport: PHONE })).newPage()
+  const friend = await (await browser.newContext()).newPage()
+  const friendName = uniqueName('Grouped friend')
+  await signUp(owner, uniqueName('Grouping host'))
+  await signUp(friend, friendName)
+  await befriend(owner, friend)
+
+  const battleUrl = await createBattle(owner)
+  const step = owner.getByRole('dialog', { name: 'Add your opponent', exact: true })
+  await retryUntilVisible(step, () =>
+    owner.locator('[data-setup-row^="place-"]').getByRole('button').filter({ hasText: /\w/ }).first().click({ timeout: 2_000 }),
+  )
+  await step.getByRole('button', { name: /^Friends & groups/ }).click()
+  await expect(step).toContainText('Play with the same people often?')
+  await step.getByRole('button', { name: 'New group' }).click()
+  const create = owner.getByRole('dialog', { name: 'Who do you play with?' })
+  await create.getByRole('button', { name: friendName }).click()
+  const groupName = uniqueName('Kitchen table')
+  await create.getByLabel('Name (optional)').fill(groupName)
+  await create.getByRole('button', { name: 'Create with 1 friend' }).click()
+  await expect(step.locator('[data-group-seats]')).toContainText(friendName)
+  await screenshot(owner, 'setup-group-phone.png')
+  await step.getByRole('button', { name: 'Add to the battle' }).click()
+  await expect(step).toBeHidden()
+
+  await expect(owner).toHaveURL(battleUrl)
+  await expect(setupRow(owner, 'group')).toContainText(groupName)
+  await expectGroupBattle(await battleIdFor(lastPathSegment(battleUrl)))
+  // Being in the group seats them without an invite to accept.
+  await friend.goto(battleUrl)
+  await expect(
+    friend
+      .getByRole('button', { name: /^Choose/ })
+      .filter({ visible: true })
+      .first(),
+  ).toBeVisible()
+})
+
 test('members who are not friends start a group game from the group page', async ({ browser }) => {
   const owner = await (await browser.newContext({ viewport: { width: 1440, height: 1000 } })).newPage()
   const member = await (await browser.newContext()).newPage()
   await signUp(owner, uniqueName('Group host'))
-  const memberName = uniqueName('Group regular')
-  await signUp(member, memberName)
+  await signUp(member, uniqueName('Group regular'))
 
   const groupName = uniqueName('Open night')
   const groupUrl = await createGroup(owner, groupName)
-  await joinGroup(member, groupUrl, memberName)
+  await joinGroup(member, groupUrl)
 
   await owner.reload()
-  await openNewGame(owner)
-  await owner.getByRole('dialog', { name: 'New game', exact: true }).getByRole('button', { name: 'Start battle' }).click()
+  await openNewBattle(owner)
+  await owner.getByRole('dialog', { name: 'New battle', exact: true }).getByRole('button', { name: 'Start battle' }).click()
   await owner.waitForURL(/\/battles\/[^/]+$/)
   const battleId = await battleIdFor(lastPathSegment(owner.url()))
   await expectGroupBattle(battleId)
@@ -125,23 +197,23 @@ test('a group seals lists for a game night and plays them from the group page', 
 
   const groupName = uniqueName('Game night')
   const groupUrl = await createGroup(owner, groupName)
-  await joinGroup(member, groupUrl, memberName)
+  await joinGroup(member, groupUrl)
 
   // The game is started, sealed, revealed and played without leaving the group page.
   await owner.reload()
   const dialog = await setUpHiddenListGame(owner)
-  await dialog.getByRole('button', { name: 'Start hidden-list game' }).click()
+  await dialog.getByRole('button', { name: 'Start game' }).click()
   await expect(owner).toHaveURL(/\/groups\/[^/?]+\?game=/)
   const gameToken = new URL(owner.url()).searchParams.get('game')!
   const game = owner.locator('[data-hidden-list-game]')
   await sealFromGroup(owner, game, 'Host army')
   await member.goto(groupUrl)
-  await sealFromGroup(member, member.locator('[data-hidden-list-game]'), 'Regular army')
+  await expect(member.locator(`[data-running="game-${gameToken}"]`)).toContainText('Seal your list')
+  await sealFromGroup(member, await openRunning(member, `game-${gameToken}`), 'Regular army')
 
   await owner.reload()
   await expect(game.getByRole('button', { name: /^Simulate against/ })).toHaveCount(0)
-  await game.getByRole('button', { name: 'Reveal lists' }).click()
-  await owner.getByRole('alertdialog', { name: 'Reveal every list?' }).getByRole('button', { name: 'Reveal lists' }).click()
+  await revealFromGroup(owner, game)
   await expect(game).toContainText('Regular army')
   await expect(game.locator('[data-table-battlefield]').getByRole('button', { name: 'Battlefield: not set' })).toBeVisible()
   await game.scrollIntoViewIfNeeded()
@@ -154,7 +226,6 @@ test('a group seals lists for a game night and plays them from the group page', 
   await simulator.getByRole('button', { name: 'Close', exact: true }).click()
   await owner.setViewportSize(PHONE)
   await game.scrollIntoViewIfNeeded()
-  await expect(owner.getByRole('heading', { name: 'New game', exact: true })).toHaveCount(0)
   await expectNoHorizontalOverflow(game)
   await expect(game.getByRole('button', { name: `Simulate against ${memberName}`, exact: true })).toBeInViewport()
   await screenshot(owner, 'group-up-next-mobile.png')
@@ -171,28 +242,21 @@ test('a group seals lists for a game night and plays them from the group page', 
   await expect(owner.getByText('Host army').filter({ visible: true }).first()).toBeVisible()
   const battlePath = new URL(owner.url()).pathname
 
-  // Hidden-list games stay off the tournaments page, and their own address opens them on the group, even once played.
+  // An address shared while the game had one of its own opens it on the group, even once played.
   const token = lastPathSegment(groupUrl)
-  await owner.goto('/tournaments')
-  await expect(owner.getByRole('heading', { name: 'Tournaments', exact: true })).toBeVisible()
-  await expect(owner.locator(`[data-sealed-event="${gameToken}"]`)).toHaveCount(0)
   await owner.goto(`/tournaments/${gameToken}`)
   await expect(owner).toHaveURL(new RegExp(`/groups/${token}\\?game=${gameToken}`))
   await expect(owner.locator(`[data-hidden-list-game="${gameToken}"]`)).toContainText('Regular army')
-  // A battle still being played shows once on the tab, inside its game under Up next, besides the card's way back to it.
-  await expect(owner.getByRole('tabpanel').locator(`a[href="${battlePath}"]`)).toHaveCount(1)
-  await expect(owner.locator('[data-group-next]').getByRole('link', { name: 'Resume battle' })).toHaveAttribute('href', battlePath)
+  // A battle still being played leads the page as well as showing in its game.
+  await expect(owner.locator(`[data-running-now] > ul a[href="${battlePath}"]`)).toBeVisible()
   const midnight = await owner.evaluate(() => {
     const date = new Date()
     date.setHours(24, 0, 0, 0)
     return date.getTime()
   })
   await owner.clock.fastForward(midnight - (await owner.evaluate(() => Date.now())) + 1)
-  // An undated game has no day to end, so it stays under Up next after the reveal day rather than among the past games.
-  await expect(
-    owner.getByRole('heading', { name: 'Up next', exact: true }).locator('..').locator(`[data-hidden-list-game="${gameToken}"]`),
-  ).toBeVisible()
-  await expect(owner.getByRole('heading', { name: /^Past hidden-list games/ })).toHaveCount(0)
+  // An undated game has no day to end, so it stays with what is running after the reveal day.
+  await expect(owner.locator(`[data-running="game-${gameToken}"]`)).toBeVisible()
   await expect(game.getByRole('button', { name: `Simulate against ${memberName}`, exact: true })).toBeVisible()
   await expect(game.locator(`a[href="${battlePath}"]`)).toBeVisible()
   await screenshot(owner, 'group-game-after-midnight.png', { fullPage: true })
@@ -212,17 +276,12 @@ test('a group plays a solo-vs-pair hidden-list game, its players taking their ow
   await sealableRoster(partner, 'Second allied army', { limit: 1000 })
 
   const groupUrl = await createGroup(solo, uniqueName('Team night'))
-  for (const player of [ally, partner]) {
-    await player.goto(groupUrl)
-    await retryUntilVisible(player.getByRole('button', { name: 'Copy invite link' }), () =>
-      player.getByRole('button', { name: 'Join group' }).click({ timeout: 1_000 }),
-    )
-  }
+  for (const player of [ally, partner]) await joinGroup(player, groupUrl)
 
   await solo.reload()
   const dialog = await setUpHiddenListGame(solo)
   await dialog.getByRole('button', { name: /^Solo vs pair/ }).click()
-  await dialog.getByRole('button', { name: 'Start hidden-list game' }).click()
+  await dialog.getByRole('button', { name: 'Start game' }).click()
   await expect(solo).toHaveURL(/\?game=/)
   const gameUrl = solo.url()
   const game = (page: Page) => page.locator('[data-hidden-list-game]')
@@ -250,8 +309,7 @@ test('a group plays a solo-vs-pair hidden-list game, its players taking their ow
   if (await disposition.count()) await disposition.first().click()
 
   await solo.reload()
-  await game(solo).getByRole('button', { name: 'Reveal lists' }).click()
-  await solo.getByRole('alertdialog', { name: 'Reveal every list?' }).getByRole('button', { name: 'Reveal lists' }).click()
+  await revealFromGroup(solo, game(solo))
   await expect(game(solo)).toContainText('Second allied army')
 
   // The organizer sets the battlefield before anyone starts the battle, and the players can only read it.
@@ -288,7 +346,7 @@ test('group team rows keep their actions inside the card at narrow widths', asyn
     }
     await route.continue()
   })
-  await page.goto('/groups/preview-group')
+  await page.goto('/groups/preview-group?game=preview-group-game-doubles')
   const game = page.locator('[data-hidden-list-game="preview-group-game-doubles"]')
   await expect.poll(() => historyStarted).toBe(true)
   // A played game's lists show while its history is still loading, simulated side against side.
@@ -318,8 +376,8 @@ test('group team rows keep their actions inside the card at narrow widths', asyn
   ] as const)
     for (const player of players) await expect(simulator.getByRole('group', { name: side, exact: true })).toContainText(player)
   await simulator.getByRole('button', { name: 'Close', exact: true }).click()
-  // Past games have their own tab, each showing its lists.
-  await page.goto('/groups/preview-group?tab=games')
+  // A past game is a row in the history, which a link that names it opens.
+  await page.goto('/groups/preview-group?game=preview-group-game-duel-past')
   const past = page.locator('[data-hidden-list-game="preview-group-game-duel-past"]')
   await expect(past.getByRole('button', { name: `Simulate against ${PREVIEW_OPPONENT_NAME}`, exact: true })).toBeVisible()
   await expect(past.getByRole('button', { name: /^Play / })).toHaveCount(0)
@@ -327,12 +385,12 @@ test('group team rows keep their actions inside the card at narrow widths', asyn
   await expect(simulator.getByRole('group', { name: 'Attacking with', exact: true })).toContainText(PREVIEW_PLAYER_NAME)
   await expect(simulator.getByRole('group', { name: 'Defending with', exact: true })).toContainText(PREVIEW_OPPONENT_NAME)
   await simulator.getByRole('button', { name: 'Close', exact: true }).click()
-  await page.goto('/groups/preview-group')
+  await page.goto('/groups/preview-group?game=preview-group-game-doubles')
   await page.setViewportSize(PHONE)
   await game.scrollIntoViewIfNeeded()
   await screenshot(page, 'group-doubles-mobile.png')
   await page.setViewportSize({ width: 1280, height: 900 })
-  await page.getByRole('heading', { name: 'Up next', exact: true }).scrollIntoViewIfNeeded()
+  await page.locator('[data-running-now]').scrollIntoViewIfNeeded()
   await screenshot(page, 'group-activity-desktop.png')
 })
 
@@ -340,7 +398,7 @@ test('a new hidden-list game replaces the previous one in another open tab', asy
   await signUp(page, uniqueName('Automatic game host'))
   const groupUrl = await createGroup(page, uniqueName('Automatic game nights'))
   const createGame = async (tab: Page) => {
-    await (await setUpHiddenListGame(tab)).getByRole('button', { name: 'Start hidden-list game' }).click()
+    await (await setUpHiddenListGame(tab)).getByRole('button', { name: 'Start game' }).click()
     await expect(tab).toHaveURL(/\?game=/)
     return new URL(tab.url()).searchParams.get('game')!
   }
@@ -348,30 +406,100 @@ test('a new hidden-list game replaces the previous one in another open tab', asy
   const organizer = await page.context().newPage()
   await organizer.goto(groupUrl)
   const current = await createGame(organizer)
-  // The page still names the previous game, so it follows it to the past games below.
-  const past = page.getByRole('heading', { name: /^Past hidden-list games/ }).locator('..')
-  await expect(past.locator(`[data-hidden-list-game="${previous}"]`)).toBeVisible()
+  // The page still has the previous game open, which moves into the history behind it.
+  const past = page.locator(`[data-hidden-list-game="${previous}"]`)
+  await expect(past).toBeVisible()
   await expect(past.getByRole('button', { name: 'Seal your list', exact: true })).toHaveCount(0)
-  const next = page.getByRole('heading', { name: 'Up next', exact: true }).locator('..')
-  await expect(next.locator(`[data-hidden-list-game="${current}"]`)).toBeVisible()
+  await expect(page.locator(`[data-running="game-${current}"]`)).toBeVisible()
   await organizer.close()
   await screenshot(page, 'group-replaced-game.png', { fullPage: true })
 })
 
-test('a league fixture starts its battle from the group page and links to it', async ({ page }) => {
+test('a fixture starts its battle from the group page and links to it', async ({ page }) => {
   await signInAsPreview(page)
-  await page.goto('/groups/preview-group?tab=league', { waitUntil: 'networkidle' })
+  await page.goto('/groups/preview-group#fixtures', { waitUntil: 'networkidle' })
   await page.locator('[data-group-league]').getByRole('button', { name: 'Start battle', exact: true }).first().click()
   await page.waitForURL(/\/battles\/[^/]+$/)
   const token = lastPathSegment(page.url())
-  await page.goto('/groups/preview-group?tab=league')
+  await page.goto('/groups/preview-group#fixtures')
   await expect(page.locator(`[data-group-league] a[href="/battles/${token}"]`)).toHaveText('Setting up')
 })
 
-test('a group plays doubles with open lists from New game', async ({ page }) => {
+test('New battle keeps each kind’s settings and holds a failed start', async ({ page }) => {
   await signInAsPreview(page)
   await page.goto('/groups/preview-group', { waitUntil: 'networkidle' })
-  const dialog = await openNewGame(page)
+  const dialog = await openNewBattle(page)
+  // A group plays one round robin at a time, so choosing it again leads to the one already running.
+  await dialog.getByRole('button', { name: /^Round robin/ }).click()
+  await dialog.getByRole('button', { name: 'Open round robin' }).click()
+  await expect(page.locator('[data-group-league]')).toBeVisible()
+  await page.goBack()
+  await openNewBattle(page)
+  await dialog.getByRole('button', { name: /^Doubles/ }).click()
+  await dialog.getByRole('button', { name: /^Hidden lists/ }).click()
+  await expect(dialog.getByRole('button', { name: /^Doubles/ })).toHaveAttribute('aria-pressed', 'false')
+  await dialog.getByRole('button', { name: /^One battle/ }).click()
+  await expect(dialog.getByRole('button', { name: /^Doubles/ })).toHaveAttribute('aria-pressed', 'true')
+  await dialog.getByRole('button', { name: /^Duel/ }).click()
+
+  const refuse = (route: Route) => (route.request().method() === 'POST' ? route.abort() : route.fallback())
+  await page.route('**/_serverFn/**', refuse)
+  await dialog.getByRole('button', { name: 'Start battle' }).click()
+  await expect(dialog.getByRole('alert')).toBeVisible()
+  await page.unroute('**/_serverFn/**', refuse)
+  await dialog.getByRole('button', { name: 'Start battle' }).click()
+  await page.waitForURL(/\/battles\/[^/]+$/)
+})
+
+test('Back on a phone closes only the dialog on top', async ({ page }) => {
+  await signInAsPreview(page)
+  await page.setViewportSize(PHONE)
+  await page.goto('/friends')
+  await page.goto('/groups/preview-group', { waitUntil: 'networkidle' })
+  const newBattle = await openNewBattle(page)
+  await newBattle.getByRole('button', { name: /^Hidden lists/ }).click()
+  await page.goBack()
+  await expect(newBattle).toBeHidden()
+
+  await openNewBattle(page)
+  await newBattle.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await expect(newBattle).toBeHidden()
+
+  await openRunning(page, 'fixtures')
+  await page.getByRole('button', { name: 'More for the fixtures' }).click()
+  await page.getByRole('menuitem', { name: 'End game' }).click()
+  await expect(page.getByRole('alertdialog')).toBeVisible()
+  await page.goBack()
+  await expect(page.getByRole('alertdialog')).toBeHidden()
+  await expect(page.locator('[data-group-league]')).toBeVisible()
+  await page.goBack()
+  await expect(page.locator('[data-group-league]')).toBeHidden()
+  await expect(page).toHaveURL('/groups/preview-group')
+
+  // Neither the dialogs Back closed nor the one Cancel did leaves anything in the way.
+  await page.goBack()
+  await expect(page).toHaveURL('/friends')
+})
+
+test('New battle on Battles starts a round robin for the group picked there', async ({ page }) => {
+  await signUp(page, uniqueName('Away starter'))
+  await createGroup(page, uniqueName('First group'))
+  const second = uniqueName('Second group')
+  const groupUrl = await createGroup(page, second)
+  await page.goto('/battles', { waitUntil: 'networkidle' })
+  const dialog = await openNewBattle(page)
+  await dialog.getByRole('button', { name: /^Round robin/ }).click()
+  await dialog.getByRole('combobox', { name: 'Group' }).click()
+  await page.getByRole('option', { name: second, exact: true }).click()
+  await dialog.getByRole('button', { name: 'Start game' }).click()
+  await page.waitForURL((url) => url.pathname === new URL(groupUrl).pathname)
+  await expect(page.locator('[data-group-league]')).toBeVisible()
+})
+
+test('a group plays doubles with open lists from New battle', async ({ page }) => {
+  await signInAsPreview(page)
+  await page.goto('/groups/preview-group', { waitUntil: 'networkidle' })
+  const dialog = await openNewBattle(page)
   await dialog.getByRole('button', { name: /^Doubles/ }).click()
   for (const [seat, name] of [
     ['Your ally', PREVIEW_ALLY_NAME],
@@ -388,7 +516,7 @@ test('a group plays doubles with open lists from New game', async ({ page }) => 
   expect(await productSql`SELECT user_id FROM battle_users WHERE battle_id = ${battleId}`).toHaveLength(4)
 })
 
-test('an ended league stays readable under past leagues and another can start', async ({ browser }) => {
+test('an ended round robin stays readable in the history and another can start', async ({ browser }) => {
   const contexts = await Promise.all([
     browser.newContext({ viewport: { width: 1440, height: 1000 } }),
     browser.newContext(),
@@ -401,20 +529,27 @@ test('an ended league stays readable under past leagues and another can start', 
   await signUp(third, names[2])
   await createGroup(owner, uniqueName('League group'))
   const url = owner.url().split('?')[0]
-  await joinGroup(second, url, names[1])
-  await joinGroup(third, url, names[2])
-  await owner.goto(`${url}?tab=league`)
+  await joinGroup(second, url)
+  await joinGroup(third, url)
+  await owner.goto(url)
   await startLeague(owner)
   for (const page of [owner, second, third]) {
-    await page.goto(`${url}?tab=league`)
-    await page.getByRole('button', { name: 'Join league' }).click()
-    await expect(page.getByRole('button', { name: 'Join league' })).toBeHidden()
+    // Starting it opened the fixtures for the owner.
+    if (page !== owner) await page.goto(`${url}#fixtures`, { waitUntil: 'networkidle' })
+    const join = page.locator('[data-group-league]').getByRole('button', { name: 'Join', exact: true })
+    if (page === second) {
+      await page.route('**/_serverFn/**', (route) => (route.request().method() === 'POST' ? route.abort('failed') : route.continue()))
+      await join.click()
+      await expect(page.locator('[data-group-league]').getByRole('alert')).toBeVisible()
+      await page.unroute('**/_serverFn/**')
+    }
+    await join.click()
+    await expect(page.locator('[data-group-league]').getByRole('button', { name: 'Leave', exact: true })).toBeVisible()
   }
   await owner.reload()
   await owner.getByRole('button', { name: 'Publish' }).click()
   await owner.getByRole('alertdialog').getByRole('button', { name: 'Publish' }).click()
   // An organizer outside a fixture records the score of a game that wasn't tracked here.
-  await openRounds(owner)
   const fixture = owner.locator('[data-fixture]').filter({ hasText: names[1] }).filter({ hasText: names[2] })
   await fixture.getByRole('button', { name: /^Enter score for round/ }).click()
   const score = owner.getByRole('dialog', { name: /score$/ })
@@ -425,19 +560,19 @@ test('an ended league stays readable under past leagues and another can start', 
   await expect(score).toBeHidden()
   await expect(fixture.getByRole('link')).toHaveText('70 – 55')
   await screenshot(owner, 'league-entered-score.png', { fullPage: true })
-  await owner.getByRole('button', { name: 'More for the league' }).click()
-  await owner.getByRole('menuitem', { name: 'End league' }).click()
-  await owner.getByRole('alertdialog').getByRole('button', { name: 'End league' }).click()
-  const past = owner.locator('[data-past-leagues]')
-  // Past leagues fold under their heading until opened.
-  await past.locator('summary').click()
-  await past.getByRole('button', { name: /\bended /i }).click()
+  await owner.getByRole('button', { name: 'More for the fixtures' }).click()
+  await owner.getByRole('menuitem', { name: 'End game' }).click()
+  await owner.getByRole('alertdialog').getByRole('button', { name: 'End game' }).click()
+  await expect(owner.locator('[data-group-league]')).toHaveCount(0)
+  const past = owner.getByRole('dialog', { name: /the round robin/ })
+  await retryUntilVisible(past, () => owner.locator('[data-past-league]').getByRole('button').click({ timeout: 1_000 }))
   await expect(past.getByRole('table').getByText(names[2])).toBeVisible()
-  await expect(owner.getByRole('button', { name: 'Start a league' })).toBeVisible()
   await screenshot(owner, 'past-leagues.png', { fullPage: true })
+  await past.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect((await openNewBattle(owner)).getByRole('button', { name: /^Round robin/ })).toBeEnabled()
 })
 
-test('a league seals every list before it starts and plays its fixtures with them', async ({ browser }) => {
+test('a round robin seals every list before it starts and plays its fixtures with them', async ({ browser }) => {
   test.setTimeout(240_000)
   const contexts = await Promise.all([
     browser.newContext({ viewport: { width: 1440, height: 1000 } }),
@@ -453,14 +588,16 @@ test('a league seals every list before it starts and plays its fixtures with the
   }
   await createGroup(owner, uniqueName('Sealed league group'))
   const url = owner.url().split('?')[0]
-  await joinGroup(second, url, names[1])
-  await joinGroup(third, url, names[2])
-  await owner.goto(`${url}?tab=league`)
+  await joinGroup(second, url)
+  await joinGroup(third, url)
+  await owner.goto(url)
   await startLeague(owner, { sealed: true })
   const league = (page: Page) => page.locator('[data-group-league]')
   for (const [index, page] of [owner, second, third].entries()) {
-    await page.goto(`${url}?tab=league`)
-    await expect(league(page).getByRole('button', { name: 'Join league' })).toHaveCount(0)
+    await page.goto(url)
+    await expect(page.locator('[data-running="fixtures"]')).toContainText('Seal a list to join')
+    await openRunning(page, 'fixtures')
+    await expect(page.getByRole('button', { name: 'Join', exact: true })).toHaveCount(0)
     const chooser = page.getByRole('dialog', { name: 'Seal a roster' })
     await retryUntilVisible(chooser, () => league(page).getByRole('button', { name: 'Seal a list to join' }).click({ timeout: 1_000 }))
     await chooser.locator(`[data-roster="League army ${index}"]`).click()
@@ -481,9 +618,8 @@ test('a league seals every list before it starts and plays its fixtures with the
   await lists.getByRole('button', { name: `Unseal ${names[2]}’s roster` }).click()
   await owner.getByRole('alertdialog').getByRole('button', { name: 'Unseal roster' }).click()
   await expect(lists.getByText('No roster yet. The organizer unsealed it for a replacement.')).toBeVisible()
-  await openRounds(owner)
   await expect(owner.locator('[data-fixture]').filter({ hasText: names[2] }).getByText('Waiting for a list').first()).toBeVisible()
-  await third.goto(`${url}?tab=league`)
+  await third.goto(`${url}#fixtures`)
   const replacement = third.getByRole('dialog', { name: 'Seal a roster' })
   await retryUntilVisible(replacement, () => third.getByRole('button', { name: 'Seal a replacement' }).click({ timeout: 1_000 }))
   await replacement.locator('[data-roster="League army 2"]').click()
@@ -498,12 +634,11 @@ test('a league seals every list before it starts and plays its fixtures with the
   await score.getByRole('button', { name: 'Save score' }).click()
   await expect(score).toBeHidden()
   await expect(untracked.getByRole('link')).toHaveText('64 – 40')
-  // What's waiting on the reader shows on the overview only.
   await owner.goto(url)
-  await owner.locator('[data-group-next]').getByRole('button', { name: 'Start battle' }).click()
+  await (await openRunning(owner, 'fixtures')).getByRole('button', { name: 'Start battle' }).first().click()
   await owner.waitForURL(/\/battles\/[^/]+$/)
   const uiBattleId = await battleIdFor(lastPathSegment(owner.url()))
-  await owner.goto(`${url}?tab=league`)
+  await owner.goto(url)
   // The assistant takes the other playable fixture and its sealed-list arguments from the group read.
   await expect.poll(() => agentTools(owner)).toContain('get_my_group')
   const result = await call(owner, 'get_my_group', { token: lastPathSegment(url) })
@@ -513,7 +648,10 @@ test('a league seals every list before it starts and plays its fixtures with the
   const fixture = leagueResult.yourFixtures.find(({ start }) => start !== null)!
   expect(fixture.startTool).toBe('start_event_battle')
   const starting = call(owner, fixture.startTool!, fixture.start!)
-  await owner.getByRole('dialog', { name: 'Start my tournament battle' }).getByRole('button', { name: 'Approve change' }).click()
+  await owner
+    .getByRole('dialog', { name: /^Start my .*battle$/ })
+    .getByRole('button', { name: 'Approve change' })
+    .click()
   const started = await starting
   expect(started.isError).not.toBe(true)
   const battleId = await battleIdFor(started.structuredContent!.token as string)
@@ -526,43 +664,25 @@ test('a league seals every list before it starts and plays its fixtures with the
   }
 })
 
-/** Starts a league from the League tab, sealing lists before it starts when asked. */
-/** Rounds without a game of the reader's still to play fold, so an organizer opens them to reach every fixture. */
-async function openRounds(page: Page) {
-  // Only a published league has the Fixtures heading, and publishing redraws the rounds, so wait for them first.
-  await expect(page.getByRole('heading', { name: 'Fixtures', exact: true })).toBeVisible()
-  for (const round of await page.locator('[data-league-round]').all())
-    await round.evaluate((element) => ((element as HTMLDetailsElement).open = true))
-}
-
+/** Starts a league from New battle, sealing lists before it starts when asked, which leaves the page on what it started. */
 async function startLeague(page: Page, { sealed = false } = {}) {
-  const dialog = page.getByRole('dialog', { name: 'Start a league' })
-  await retryUntilVisible(dialog, () => page.getByRole('button', { name: 'Start a league' }).click({ timeout: 1_000 }))
+  const dialog = await openNewBattle(page)
+  await dialog.getByRole('button', { name: /^Round robin/ }).click()
   if (sealed) await dialog.getByRole('switch', { name: 'Seal lists before it starts' }).click()
-  await dialog.getByRole('button', { name: 'Start league' }).click()
+  await dialog.getByRole('button', { name: 'Start game' }).click()
   await expect(dialog).toBeHidden()
+  await expect(page.locator('[data-group-league]')).toBeVisible()
 }
 
-async function openNewGame(page: Page) {
-  const dialog = page.getByRole('dialog', { name: 'New game', exact: true })
-  await retryUntilVisible(dialog, () => page.getByRole('button', { name: 'New game', exact: true }).click({ timeout: 1_000 }))
+async function openNewBattle(page: Page) {
+  const dialog = page.getByRole('dialog', { name: 'New battle', exact: true })
+  await retryUntilVisible(dialog, () => page.getByRole('button', { name: 'New battle', exact: true }).click({ timeout: 1_000 }))
   return dialog
 }
 
-/** Opens New game with lists hidden, which leads on to the game's setup. */
+/** Opens New battle on a hidden-list game's settings. */
 async function setUpHiddenListGame(page: Page) {
-  const chooser = await openNewGame(page)
-  await chooser.getByRole('switch', { name: 'Hide lists until everyone has sealed' }).click()
-  await chooser.getByRole('button', { name: 'Set up game', exact: true }).click()
-  return page.getByRole('dialog', { name: 'New hidden-list game' })
-}
-
-/** Seals a saved roster from the group page's hidden-list game card, which also enters its player. */
-async function sealFromGroup(page: Page, game: Locator, rosterName: string) {
-  const chooser = page.getByRole('dialog', { name: 'Seal a roster' })
-  await retryUntilVisible(chooser, () => game.getByRole('button', { name: /^(Seal|Swap) your list$/ }).click({ timeout: 1_000 }))
-  await chooser.locator(`[data-roster="${rosterName}"]`).click()
-  await chooser.getByRole('button', { name: `Seal ${rosterName}` }).click()
-  await expect(chooser).toBeHidden()
-  await expect(game.getByRole('button', { name: 'Swap your list' })).toBeVisible()
+  const dialog = await openNewBattle(page)
+  await dialog.getByRole('button', { name: /^Hidden lists/ }).click()
+  return dialog
 }

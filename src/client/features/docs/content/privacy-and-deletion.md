@@ -14,7 +14,7 @@ New rosters start **Public**. Change that under **Roster defaults**, or for one 
 
 Only you see your unit notes and [where you plan to start your units](/docs/set-up-a-unit#plan-reserves-and-embarked-units), unless you turn on **Show to others** for the plan. An ally you're paired with can see the plan in a sealed list.
 
-Making a roster private stops its link. Copies already played in a battle or sealed in a tournament stay as they were.
+Making a roster private stops its link. Copies already played in a battle or sealed in a group game stay as they were.
 
 ## Collection
 
@@ -32,9 +32,9 @@ The [privacy policy](/privacy) says what we store and share. For a copy, a corre
 
 It can't be undone. It removes:
 
-- everything in your account: profile, sign-in methods, rosters, loadouts, alerts, collection and photos, favourites, friends, notifications and tournament entries
+- everything in your account: profile, sign-in methods, rosters, loadouts, alerts, collection and photos, favourites, friends, notifications and sealed lists
 - **every battle you played, for the other players too**
-- **groups you own and tournaments you organise, for everyone in them**
+- **groups you own, for everyone in them**
 
 Copies other players made of your rosters stay.
 

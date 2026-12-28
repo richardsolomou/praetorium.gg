@@ -13,9 +13,8 @@ Praetorium is an open source Warhammer 40,000 army builder, combat simulator and
 - **track-a-battle** records what happens in one of your battles, with stratagem reminders, after you confirm each action.
 - **review-a-battle** summarises a finished game from its report.
 - **review-my-battles** looks back at your results, win rates and leaderboard places.
-- **play-in-a-tournament** takes you through a tournament, hidden-list game or league: sealing a list, finding your table and reporting the score.
 
-Reference lookups, winning tournament lists, list imports and checks, and the simulator work without an account. Tools for your rosters, collection, battles, tournaments and groups ask you to sign in to Praetorium, which shows a consent page listing the access requested. Management access covers collection changes, publishing, lending and deleting rosters, battle invites, organizer actions, and linking a BattleBase account to import battles. Praetorium applies the player's existing permissions. You can revoke access under Connected apps on your profile.
+Reference lookups, winning tournament lists, list imports and checks, and the simulator work without an account. Tools for your rosters, collection, battles and groups ask you to sign in to Praetorium, which shows a consent page listing the access requested. Management access covers collection changes, publishing, lending and deleting rosters, battle invites, running groups, and linking a BattleBase account to import battles. Praetorium applies the player's existing permissions. You can revoke access under Connected apps on your profile.
 
 ## What it sends
 

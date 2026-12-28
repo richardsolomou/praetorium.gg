@@ -6,7 +6,7 @@ Before changing a domain, read its guide in `docs/development/`:
 
 - `catalogue-data`: points, legality, rules versions, saved lists, imports
 - `battles`: command log, guests, undo, realtime, offline battles
-- `groups-and-tournaments`: vocabulary, stored names, sealing, reveal, Swiss, leagues
+- `groups`: vocabulary, stored names, sealing, reveal, leagues
 - `game-rules`: stratagems, missions, scoring, terrain
 - `combat-simulation`, `agent-reference` (MCP, plugin, crawlers), `telemetry`
 - `interface`: screens, components, copy, saved app data
@@ -27,7 +27,7 @@ The application is built from RAS recipes. `ras-recipes.json` records each recip
 - Server reads use `rpc()`, mutations `mutationRpc()` with an origin check before state access.
 - `src/components/ui` is vendored shadcn: generate via the CLI and wrap, never edit.
 - Redesigning a screen, however freely worded, means rearranging it with the components and page patterns the other screens use so it shows the player's state at a glance; ask before inventing a new interaction or visual concept, and never steer players towards one action.
-- Say group, league, hidden-list game, tournament and sealed event as `groups-and-tournaments` defines them; `scripts/checkVocabulary.ts` fails CI on the old words outside stored names.
+- Say group, round robin, hidden-list game and sealed event as `groups` defines them; `scripts/checkVocabulary.ts` fails CI on the old words outside stored names.
 - Open PRs as drafts and mark one ready when the work is done ([CONTRIBUTING.md](CONTRIBUTING.md#pull-requests-and-releases)). CI runs the tests and checks: don't run test suites, `pnpm check`, repository-wide lint, type or build checks locally. Run `just lint-changed` before you push; dev servers are fine.
 - A change players can notice needs a changeset: one short line per fix ([CONTRIBUTING.md](CONTRIBUTING.md#pull-requests-and-releases)).
 - A pull request that ships a big feature adds its What's new story and screenshot; most pull requests don't have one ([CONTRIBUTING.md](CONTRIBUTING.md#pull-requests-and-releases)).

@@ -1,7 +1,7 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { PlayerTint } from '../battleColours'
 import { Link } from '@tanstack/react-router'
-import { Bell, Check, ChevronRight, type LucideIcon, QrCode, Smartphone, UserRoundPlus } from 'lucide-react'
+import { Bell, Check, ChevronRight, type LucideIcon, QrCode, Smartphone, Users } from 'lucide-react'
 import { posthog } from 'posthog-js'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
@@ -30,6 +30,7 @@ import { useOrigin } from '../../../useOrigin'
 import { shareButtonLabel, useShareLink } from '../../../useShareLink'
 import { cn } from '@/lib/utils'
 import { tint } from '../battleTints'
+import { PlayWithGroup } from './PlayWithGroup'
 import { OUTLINE_TAG } from '../../../components/rosterSetup'
 
 type Draft = NonNullable<ReturnType<typeof useDraft>['data']>
@@ -82,48 +83,62 @@ export type Way = 'link' | 'friend' | 'both'
 
 const WAYS = {
   link: { icon: QrCode, name: 'Share a link', detail: 'They scan a QR code or open the link, sign in and join' },
-  friend: { icon: UserRoundPlus, name: 'Invite a friend', detail: 'They get a notification and join from it' },
+  friend: { icon: Users, name: 'Friends & groups', detail: 'Invite a friend, or play with a group and keep score' },
   both: { icon: Smartphone, name: 'Track on this device', detail: 'You record both sides. It stays off the leaderboard' },
 } as const satisfies Record<Way, { icon: LucideIcon; name: string; detail: string }>
 
-export function useInvitable(view: BattleView, enabled = true) {
-  const { data: friends = [] } = useQuery({ ...opponentsQuery(), enabled })
+function useInvitable(view: BattleView) {
+  const { data: friends = [] } = useQuery(opponentsQuery())
   return friends.filter((friend) => !view.players.some((player) => player.id === friend.id))
 }
 
 export function OpponentStep({
   view,
-  open,
+  open: places,
   draft,
   both,
   asked = null,
-  onTracked,
+  onFilled,
 }: {
   view: BattleView
-  open: number
+  /** Open places on each side. */
+  open: readonly number[]
   draft: Draft | undefined
   both: ReturnType<typeof usePlayEverySide>
   asked?: Way | null
-  /** Runs once every place is the viewer's own, which leaves nothing more to choose here. */
-  onTracked: () => void
+  /** Runs once every place is taken from here, which leaves nothing more to choose. */
+  onFilled: () => void
 }) {
   const queryClient = useQueryClient()
   const token = view.token
+  const open = places.reduce((sum, count) => sum + count, 0)
   const refresh = () => refreshTable(queryClient, token)
   const people = useInvitable(view)
   const share = useShareBattle(token)
   const stop = useMutation({ mutationFn: () => stopSharingBattle({ data: { token } }), onSuccess: refresh })
   const playingAll = playsEverySide(view)
   const invite = draft?.invite ?? null
+  const [groupToken, setGroupToken] = useState<string | null>(null)
   const [chosenWay, setWay] = useState<Way | 'none' | null>(null)
   const others = view.players.filter((player) => !player.isViewer)
   const removable = view.viewerId === view.creatorId
   // Playing both sides takes every open place, so it is offered only before anyone else has joined.
   const alone = view.players.length === 1 && open > 0
-  const ways: Way[] = ['link', ...(people.length ? (['friend'] as const) : []), ...(alone ? (['both'] as const) : [])]
+  const ways: Way[] = ['link', 'friend', ...(alone ? (['both'] as const) : [])]
   // A battle started from a friend, or already shared, opens on the invite that is out.
-  const sent = invite?.invited.length && people.length ? 'friend' : invite ? 'link' : null
+  const sent = invite?.invited.length ? 'friend' : invite ? 'link' : null
   const wanted = chosenWay === 'none' ? null : (chosenWay ?? asked ?? sent)
+  const friends =
+    people.length || invite?.invited.length ? (
+      <InviteFriend token={token} people={people} invited={invite?.invited ?? []} onInvited={refresh} />
+    ) : (
+      <p className="text-sm text-dim">
+        No friends to invite yet.{' '}
+        <Link to="/friends" className="font-semibold text-parchment hover:underline">
+          Add friends
+        </Link>
+      </p>
+    )
   // A way the table no longer offers goes back to the list.
   const way = wanted && ways.includes(wanted) ? wanted : null
   // The press belongs to the page and goes on once this is dismissed, when closing would shut whatever opened since.
@@ -139,7 +154,7 @@ export function OpponentStep({
       both.mutate(undefined, {
         onSuccess: () => {
           posthog.capture('battle_both_sides_played')
-          if (here.current) onTracked()
+          if (here.current) onFilled()
         },
       })
   }
@@ -180,7 +195,16 @@ export function OpponentStep({
       ) : open && way ? (
         <>
           {way === 'friend' ? (
-            <InviteFriend token={token} people={people} invited={invite?.invited ?? []} onInvited={refresh} />
+            <div className="space-y-6">
+              {/* Only who opened the battle seats people in it. */}
+              {removable ? (
+                <PlayWithGroup view={view} open={places} picked={groupToken} onPick={setGroupToken} onSeated={refresh} onFull={onFilled}>
+                  {friends}
+                </PlayWithGroup>
+              ) : (
+                friends
+              )}
+            </div>
           ) : way === 'both' ? (
             both.error ? (
               <Problem error={both.error} />
@@ -355,14 +379,14 @@ function InviteFriend({
   invited: { id: string; name: string }[]
   onInvited: () => Promise<unknown>
 }) {
-  // Opens on a friend already invited, such as one a battle was started for, so a shared tournament is offered for them too.
+  // Opens on a friend already invited, such as one a battle was started for, so a shared hidden-list game is offered for them too.
   const [friendId, setFriendId] = useState(invited[0]?.id ?? '')
   const send = useMutation({
     mutationFn: (id: string) => inviteToBattle({ data: { token, friendId: id } }),
     onSuccess: onInvited,
   })
-  // A friend you share a tournament with may owe you that game instead, which is played from the tournament.
-  const { data: tournaments = [] } = useQuery({
+  // A friend in a hidden-list game with you may owe you that game instead, which is started from its group.
+  const { data: games = [] } = useQuery({
     queryKey: ['sealed-event-battle-options', friendId],
     queryFn: () => sealedEventBattleOptions({ data: { opponentIds: [friendId] } }),
     enabled: Boolean(friendId),
@@ -384,7 +408,7 @@ function InviteFriend({
             onValueChange={setFriendId}
             placeholder="Choose a friend"
             searchPlaceholder="Search friends…"
-            className="h-11 flex-1"
+            className="h-11 sm:flex-1"
           />
           <Button className="h-11" disabled={!friendId || sent || send.isPending} onClick={() => send.mutate(friendId)}>
             {sent ? <Check /> : <Bell />} {sent ? 'Invited' : 'Send invite'}
@@ -397,17 +421,17 @@ function InviteFriend({
           Invited {invited.map((friend) => friend.name).join(', ')}. They join from their notification; until then the place stays open.
         </p>
       ) : null}
-      {tournaments.map((match) => (
+      {games.map((match) => (
         <Link
           key={match.eventToken}
           to="/tournaments/$token"
           params={{ token: match.token }}
-          search={{ event: match.eventToken, start: true }}
+          search={{ event: match.eventToken }}
           className="phone-bleed flex items-center gap-3 border-y border-edge px-[calc(--spacing(1)+var(--phone-bleed,0px))] py-3 hover:bg-raised"
         >
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm font-semibold">{match.name}</span>
-            <span className="block text-xs text-dim">You are both in this tournament. Play your game there instead.</span>
+            <span className="block text-xs text-dim">You are both in this hidden-list game. Play it there instead.</span>
           </span>
           <ChevronRight className="size-4 shrink-0 text-parchment" aria-hidden />
         </Link>

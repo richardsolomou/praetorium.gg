@@ -1,6 +1,9 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 
-const { user, ownRoster, usableRoster, saveOwnedRoster } = vi.hoisted(() => ({
+const { user, ownRoster, usableRoster, saveOwnedRoster, createGroup, updateGroup, capture } = vi.hoisted(() => ({
+  createGroup: vi.fn(async () => ({ token: 'group-token' })),
+  updateGroup: vi.fn(async () => undefined),
+  capture: vi.fn(),
   user: vi.fn(),
   ownRoster: vi.fn(),
   usableRoster: vi.fn(),
@@ -15,17 +18,16 @@ vi.mock('./app', () => ({
       sealedEventService: {
         ownRoster,
         sealedEvent: async () => ({
-          tournament: { name: 'Friday Swiss' },
-          rounds: 3,
           entries: [
             { userId: 'player-1', name: 'Me' },
             { userId: 'opponent-1', name: 'Ada' },
           ],
-          pairings: [{ round: 1, table: 1, aId: 'opponent-1', bId: 'player-1' }],
         }),
       },
+      groupService: { createGroup, updateGroup },
       rosterService: { usableRoster, rosterAccess: async () => ({ roster: { name: 'My army' } }) },
     },
+    telemetry: { posthog: { capture } },
     repository: { playerDefaults: async () => ({ rosterVisibility: 'public', battleSize: 2000 }) },
     catalogueFor: async () => null,
     rulesFor: async () => null,
@@ -77,11 +79,8 @@ it('exposes every MCP tool and both resources and prompts for a signed-in player
       'get_my_event',
       'join_group',
       'join_league',
-      'join_event',
       'submit_event_roster',
-      'check_in_event',
       'start_event_battle',
-      'report_table_result',
       'search_reference',
       'get_reference',
       'get_reference_record',
@@ -129,15 +128,12 @@ it('requires approval for each account write', async () => {
       ...Object.entries(additionalAccountScopes)
         .filter(([, scope]) => scope === 'mcp:manage')
         .map(([name]) => name),
-      'check_in_event',
       'copy_roster',
       'create_battle',
       'delete_battle',
       'delete_roster',
-      'join_event',
       'join_group',
       'join_league',
-      'report_table_result',
       'save_roster',
       'send_feedback',
       'set_roster_archived',
@@ -176,6 +172,26 @@ it('validates tool input before reaching the shared service', async () => {
   ownRoster.mockClear()
   await expect(executeBrowserAgentTool('get_my_roster', { id: '' }, 'player-1')).rejects.toMatchObject({ status: 400 })
   expect(ownRoster).not.toHaveBeenCalled()
+})
+
+it('makes and edits only private groups, and refuses an assistant asking for a wider one', async () => {
+  const group = { name: 'Friday', description: '' }
+  await executeBrowserAgentTool('create_group', { ...group, memberIds: ['friend-1'] }, 'player-1')
+  expect(createGroup).toHaveBeenLastCalledWith('player-1', {
+    ...group,
+    memberIds: ['friend-1'],
+    visibility: 'private',
+    admission: 'automatic',
+  })
+  expect(capture).toHaveBeenLastCalledWith(
+    expect.objectContaining({ event: 'group_created', properties: expect.objectContaining({ members: 1 }) }),
+  )
+  await executeBrowserAgentTool('update_group', { ...group, token: 'group-token', visibility: 'private' }, 'player-1')
+  expect(updateGroup).toHaveBeenLastCalledWith('group-token', 'player-1', group)
+  for (const wider of [{ visibility: 'public' }, { admission: 'approval' }])
+    for (const [tool, input] of [['create_group', group] as const, ['update_group', { ...group, token: 'group-token' }] as const])
+      await expect(executeBrowserAgentTool(tool, { ...input, ...wider }, 'player-1')).rejects.toMatchObject({ status: 400 })
+  expect([createGroup, updateGroup].map((call) => call.mock.calls.length)).toEqual([1, 1])
 })
 
 it('returns the same source-unavailable result through the browser adapter', async () => {
@@ -225,9 +241,9 @@ it('prepares a variant naming the visibility it will be saved with', async () =>
   )
 })
 
-it('names the paired opponent when an agent starts a Swiss table’s battle', async () => {
-  expect((await prepareBrowserAgentWrite('start_event_battle', { token: 'event-1' }, 'player-1')).summary).toBe(
-    'Start a battle against Ada in “Friday Swiss”.',
+it('names the opponent when an agent starts a hidden-list game’s battle', async () => {
+  expect((await prepareBrowserAgentWrite('start_event_battle', { token: 'event-1', opponentId: 'opponent-1' }, 'player-1')).summary).toBe(
+    'Start a battle against Ada in this hidden-list game.',
   )
 })
 
@@ -260,5 +276,5 @@ it.each([['2261-79a5-19d9-1668', '2261-79a5-19d9-1668']])('executes approved bro
 it('names a borrowed roster when approving an event seal', async () => {
   usableRoster.mockResolvedValueOnce({ roster: { id: 'loan', name: 'Lent army' }, lentBy: { userId: 'friend' } })
   const result = await prepareBrowserAgentWrite('submit_event_roster', { token: 'cup', rosterId: 'loan' }, 'player-1')
-  expect(result.summary).toBe('Seal “Lent army” as your list for “Friday Swiss”.')
+  expect(result.summary).toBe('Seal “Lent army” as your list for this hidden-list game.')
 })

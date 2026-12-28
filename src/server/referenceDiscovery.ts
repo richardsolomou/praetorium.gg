@@ -17,8 +17,6 @@ const PUBLIC_PAGES = [
   '/factions',
   '/docs',
   '/leaderboard',
-  '/tournaments',
-  '/tournaments/sample',
   '/rosters',
   '/rosters?view=discover',
   '/rules',

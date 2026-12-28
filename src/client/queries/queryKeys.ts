@@ -116,10 +116,8 @@ export const groupBattlesKey = (token: string) => [...groupStandingsKey(token), 
 export const groupLeagueKey = (token: string) => ['group-league', token]
 export const battleGroupsKey = (token: string) => ['battle-groups', token]
 export const sealedEventsKey = () => ['sealed-events']
-/** Every read under the sealed event, including its results. */
 export const sealedEventReadsKey = (token: string) => ['sealed-event', token]
 export const sealedEventKey = (token: string, eventToken?: string) => [...sealedEventReadsKey(token), eventToken ?? 'current']
-export const sealedEventResultsKey = (token: string, eventToken: string) => [...sealedEventReadsKey(token), 'results', eventToken]
 export const sealedEventRosterSharingKey = (token: string, eventToken: string, userId: string) => [
   'sealed-event-roster-sharing',
   token,

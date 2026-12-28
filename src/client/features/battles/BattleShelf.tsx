@@ -61,7 +61,6 @@ export function BattleShelf({
             >
               {canDelete ? (
                 <battleMenus.Trigger
-                  row={actions}
                   render={
                     <Button
                       variant="ghost"

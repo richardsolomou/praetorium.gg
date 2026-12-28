@@ -9,7 +9,6 @@ const ADMIN_USER_COUNT_FIELDS = {
   rosters: 'rosterCount',
   battles: 'battleCount',
   friends: 'friendCount',
-  sealedEvents: 'sealedEventCount',
 } as const satisfies Record<AdminUserCountSort, keyof AdminUser>
 
 type ProductStat = ReturnType<Awaited<ReturnType<ProductOperator['productStats']>>['get']>
@@ -18,7 +17,6 @@ function productCounts(stat: ProductStat) {
   return {
     rosterCount: stat?.rosterCount ?? 0,
     battleCount: stat?.battleCount ?? 0,
-    sealedEventCount: stat?.tournamentCount ?? 0,
     friendCount: stat?.friendCount ?? 0,
   }
 }

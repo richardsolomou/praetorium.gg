@@ -18,20 +18,21 @@ import {
   standingsQuery,
 } from '../../queries'
 import type { Battle } from '../battles/battle'
-import { NewBattle } from '../battles/NewBattle'
+import { SetUpFirstBattle } from '../battles/NewBattle'
+import { NewBattleButton } from '../battles/NewBattleButton'
 import { DeleteBattleDialog } from '../battles/DeleteBattle'
 import type { HomeRoster } from './HomeRosters'
 import { shelfPagesToRead, shelfPublicPages } from './HomeBattles'
-import { ABANDONED_AFTER, HomeView, underWay } from './HomeView'
+import { ABANDONED_AFTER, underWay } from '../battles/battle'
+import { HomeView } from './HomeView'
 import { homeWidget } from './homeWidget'
 import { setNativeHomeWidget } from '../../nativeBridge'
+import { GroupsMoved } from './GroupsMoved'
 import { HomeNotifications } from './HomeNotifications'
 import { ContinueGuestDraft } from '../rosters/ContinueGuestDraft'
-import { ownEntryStatus } from '../sealedEvents/sealedEvent'
-import type { HomeGroup, HomeTournament } from './HomeGroups'
+import type { HomeGroup } from './HomeGroups'
 import type { LeagueGameDue } from './HomeInProgress'
 import { homeMemberships, summarisedGroups } from './homeRouteData'
-import { hiddenListGameOpen } from '../../../core/group'
 
 /** Only this half knows there is a server, so `HomeView` can be drawn from fixtures. */
 export function Home() {
@@ -60,25 +61,20 @@ export function Home() {
   const summarised = summarisedGroups(memberships)
   const { data: summaries } = useQuery({ ...homeGroupsQuery(summarised), enabled: summarised.length > 0 })
   const summaryOf = new Map(summaries?.map((summary) => [summary.token, summary]))
-  const groups = memberships.map(({ token, name, battleCount, lastBattleAt, ownMember }): HomeGroup => ({
+  const groups = memberships.map(({ token, name, battleCount, lastBattleAt }): HomeGroup => ({
     token,
     name,
     battles: battleCount ?? 0,
     lastBattleAt,
-    pending: ownMember?.status === 'pending',
     place: summaries ? (summaryOf.get(token)?.place ?? null) : undefined,
+    // A summary an older version saved on this device names no members.
+    people: summaryOf.get(token)?.members?.filter((member) => member.id !== me?.id),
   }))
   const leagueGames = memberships.flatMap(({ token, name }): LeagueGameDue[] => {
     const fixture = summaryOf.get(token)?.fixture
     return fixture ? [{ groupToken: token, groupName: name, ...fixture }] : []
   })
-  // A tournament the player was turned down for is not theirs, and one past its day of play is over.
   const [now] = useState(() => Date.now())
-  const tournaments = sealedEvents.flatMap(({ token, tournament, ownEntry, revealedAt, playsAt, pastAt }): HomeTournament[] =>
-    tournament && ownEntry && ownEntry.status !== 'rejected' && hiddenListGameOpen({ pastAt }, now)
-      ? [{ token, name: tournament.name, playsAt, status: ownEntryStatus(ownEntry, Boolean(revealedAt)) }]
-      : [],
-  )
   // Friends may have played all of the newest public games, so a stranger's can sit past the first page.
   const toRead = signedIn
     ? shelfPagesToRead(
@@ -119,7 +115,6 @@ export function Home() {
                 games: battlesFrom(mine).filter((battle) => underWay(battle, now - ABANDONED_AFTER)),
                 leagueGames,
                 rostersDue,
-                tournaments,
               },
               now,
             ),
@@ -149,16 +144,18 @@ export function Home() {
         }
         groups={groups}
         leagueGames={leagueGames}
-        tournaments={tournaments}
         onboarding={onboarding}
         leaders={standings ? { rows: standings.overall.rows } : null}
-        newBattle={<NewBattle variant="outline" source="home" />}
-        firstGame={
-          <NewBattle variant="outline" source="get-started" rosterId={rosters.find((roster) => !roster.problem)?.roster.id}>
-            Set up
-          </NewBattle>
+        newBattle={<NewBattleButton variant="outline" source="home" />}
+        firstGame={<SetUpFirstBattle rosterId={rosters.find((roster) => !roster.problem)?.roster.id} />}
+        notifications={
+          me && !me.impersonatedBy ? (
+            <>
+              <HomeNotifications />
+              <GroupsMoved groups={memberships} />
+            </>
+          ) : null
         }
-        notifications={me && !me.impersonatedBy ? <HomeNotifications /> : null}
         guestDraft={me ? null : <ContinueGuestDraft surface="home" className="mt-6 max-w-md" />}
         onDelete={setDeleting}
       />

@@ -32,7 +32,7 @@ For narrative games, you can change what the datasheet says.
 3. Tap an ability to take it away, or choose **Add ability** to write your own.
 4. Press **Done**.
 
-The unit is marked **Custom** for everyone. Tournaments refuse it unless the organizer allows custom units. **Remove customisation** puts everything back.
+The unit is marked **Custom** for everyone. Hidden-list games refuse it unless their **House rules** allow custom units. **Remove customisation** puts everything back.
 
 ## Unit actions
 

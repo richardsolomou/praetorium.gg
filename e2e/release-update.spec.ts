@@ -183,7 +183,7 @@ test('a stale page reopens a tab where the reader left it', async ({ page }) => 
   await expect(page.getByRole('complementary', { name: 'Release update' })).toBeVisible()
   await page.evaluate(() => Object.assign(window, { previousDocument: true }))
   // A second tap before the reload unloads the page must not add a back entry.
-  await tabs.getByRole('link', { name: 'Factions', exact: true }).evaluate((link: HTMLElement) => {
+  await tabs.getByRole('link', { name: 'More', exact: true }).evaluate((link: HTMLElement) => {
     link.click()
     link.click()
   })
@@ -194,7 +194,12 @@ test('a stale page reopens a tab where the reader left it', async ({ page }) => 
   await screenshot(page, 'stale-tab-reopened.png')
   // The app moves within the reloaded page, and leaving it before React holds its screen draws the page again.
   await screenHydrated(page)
-  await page.goBack()
+  // Factions sits above the More screen, which the reopened tab puts back under it once.
+  // The page it returns to is from before the reload, so it may load again on the way.
+  await page.evaluate(() => history.back())
+  await expect.poll(() => new URL(page.url()).pathname).toBe('/more')
+  await screenHydrated(page)
+  await page.evaluate(() => history.back())
   await expect.poll(() => new URL(page.url()).pathname).toBe('/rosters')
 })
 

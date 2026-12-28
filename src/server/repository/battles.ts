@@ -31,6 +31,7 @@ function seatPlayer(
 export function withBattles<B extends RepositoryBase>(Base: B) {
   return class BattleRepository extends forwarding([
     'seatBattlePlayer',
+    'seatBattleGroup',
     'removeBattlePlayer',
     'storeCombatFreeze',
     'refuseCombatFreeze',

@@ -129,7 +129,7 @@ export function SupportIdentity() {
   return null
 }
 
-export type FeedbackSource = 'menu' | 'rail' | 'header' | 'support' | 'docs' | 'datasheet' | 'roster' | 'error' | 'battle' | 'import'
+export type FeedbackSource = 'rail' | 'header' | 'support' | 'docs' | 'datasheet' | 'roster' | 'error' | 'battle' | 'import'
 
 export type FeedbackDraft = {
   from: FeedbackSource

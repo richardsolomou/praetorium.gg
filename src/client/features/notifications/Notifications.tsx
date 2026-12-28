@@ -4,7 +4,6 @@ import { Bell } from 'lucide-react'
 import { posthog } from 'posthog-js'
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { formatAgo } from '../../dates'
 import { markNoticesRead } from '../../functions'
 import { syncNativeNotices } from '../../nativeBridge'
@@ -12,6 +11,7 @@ import { NOTICE_ID } from '../../../core/notificationConfig'
 import { type QueryData, noticesQuery } from '../../queries'
 import { countLabel } from '../../text'
 import { useHydrated } from '../../useClientValue'
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '../../components/Popover'
 
 type Notices = QueryData<typeof noticesQuery>
 
@@ -20,6 +20,19 @@ export function useUnreadNotices(enabled = true) {
   const hydrated = useHydrated()
   const { data } = useQuery({ ...noticesQuery(), enabled })
   return hydrated && data ? data.filter((notice) => !notice.read).length : 0
+}
+
+const FRIENDS_PATH = /^\/(?:friends|groups)(?:\/|$)/
+
+/** Those that open Friends & groups or somebody in it, by the page they open. */
+export function useUnreadFriendPaths(enabled = true): readonly string[] {
+  const hydrated = useHydrated()
+  const { data } = useQuery({ ...noticesQuery(), enabled })
+  if (!hydrated || !data) return []
+  return data.flatMap(({ read, path }) => {
+    const { pathname } = new URL(path, 'https://praetorium.gg')
+    return !read && FRIENDS_PATH.test(pathname) ? [pathname] : []
+  })
 }
 
 /** The router reads a link's search apart from its path. */
@@ -65,7 +78,7 @@ export function NoticeList({ onOpen, empty, className = '' }: { onOpen?: () => v
       empty ?? (
         <div className="px-3 py-6 text-center text-sm text-dim">
           <p className="font-semibold text-bone">Nothing new</p>
-          <p className="mt-1 text-balance">Friend requests, new battles, and news from your groups and tournaments show up here.</p>
+          <p className="mt-1 text-balance">Friend requests, new battles, and news from your groups show up here.</p>
         </div>
       )
     )
@@ -84,10 +97,7 @@ export function NoticeList({ onOpen, empty, className = '' }: { onOpen?: () => v
             }}
             className="flex gap-2.5 bleed-px-3 py-2.5 transition-colors hover:bg-raised focus-visible:bg-raised"
           >
-            <span
-              aria-hidden
-              className={`mt-1.5 size-2 shrink-0 rounded-full ${notice.read ? 'border border-runner-hi' : 'bg-parchment'}`}
-            />
+            <span aria-hidden className={`mt-1.5 size-2 shrink-0 rounded-full ${notice.read ? 'border border-runner-hi' : 'bg-unread'}`} />
             <span className="min-w-0 flex-1">
               <span className={`block truncate text-sm font-semibold ${notice.read ? 'text-dim' : 'text-bone'}`}>
                 {notice.read ? null : <span className="sr-only">Unread: </span>}
@@ -106,12 +116,13 @@ export function NoticeList({ onOpen, empty, className = '' }: { onOpen?: () => v
 
 /**
  * A push opens its page with the notice as `notice`, and reading one on any device clears the delivered pushes and icon
- * badge.
+ * badge. A friend's or group's page shows what its notices are about, so being on it reads them.
  */
 export function NoticeSync() {
   const { data: notices } = useQuery(noticesQuery())
   const markRead = useMarkRead()
   const opened = useRouterState({ select: (state) => (state.location.search as Record<string, unknown>).notice })
+  const pathname = useRouterState({ select: (state) => state.location.pathname })
   const marked = useRef(new Set<string>())
   useEffect(() => {
     const id = typeof opened === 'number' || typeof opened === 'string' ? String(opened) : null
@@ -119,6 +130,15 @@ export function NoticeSync() {
     marked.current.add(id)
     markRead.mutate([id])
   }, [opened, markRead])
+  useEffect(() => {
+    if (!notices || !FRIENDS_PATH.test(pathname)) return
+    const seen = notices.flatMap(({ id, read, path }) =>
+      !read && !marked.current.has(id) && new URL(path, 'https://praetorium.gg').pathname === pathname ? [id] : [],
+    )
+    if (!seen.length) return
+    for (const id of seen) marked.current.add(id)
+    markRead.mutate(seen)
+  }, [notices, pathname, markRead])
   useEffect(() => {
     if (notices)
       syncNativeNotices(
@@ -170,7 +190,7 @@ export function NotificationsButton({
             <span
               aria-hidden
               data-unread-notices
-              className="absolute -top-2 -right-2.5 grid h-4 min-w-4 place-items-center rounded-full border-2 border-void bg-parchment px-0.5 font-mono text-3xs leading-none font-bold text-parchment-ink tabular-nums box-content"
+              className="absolute -top-2 -right-2.5 grid h-4 min-w-4 place-items-center rounded-full border-2 border-void bg-unread px-0.5 font-mono text-3xs leading-none font-bold text-void tabular-nums box-content"
             >
               {unread > 9 ? '9+' : unread}
             </span>

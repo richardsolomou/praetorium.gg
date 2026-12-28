@@ -204,8 +204,8 @@ test('a unit screen keeps the tab bar beside it on the mobile web and in the nat
   await expectBesideTabs()
   await expect(loadout.getByRole('heading', { name: 'Attachments' })).toBeVisible()
   const rosterUrl = page.url().replace(/#.*$/, '')
-  await sections.getByRole('link', { name: 'Factions' }).click()
-  await expect(page).toHaveURL('/factions')
+  await sections.getByRole('link', { name: 'More' }).click()
+  await expect(page).toHaveURL('/more')
 
   await page.addInitScript({ content: NATIVE_SHELL_SCRIPT })
   await page.goto(rosterUrl)
@@ -224,8 +224,8 @@ test('a unit screen keeps the tab bar beside it on the mobile web and in the nat
   await expectVerticalPanOnly(viewport)
   await expectNoHorizontalOverflow(loadout.locator('[data-slot="unit-profile"]'))
 
-  await sections.getByRole('link', { name: 'Factions' }).click()
-  await expect(page).toHaveURL('/factions')
+  await sections.getByRole('link', { name: 'More' }).click()
+  await expect(page).toHaveURL('/more')
 })
 
 test('the roster tab comes back to the unit it was left on, even after another unit moved', { tag: '@catalogue' }, async ({ browser }) => {
@@ -307,9 +307,12 @@ test(
     await expect(loadout).toBeHidden()
 
     // The loadout entry Forward returns to was written while Lychguard was the second unit.
+    // Deleted at a desktop's width, as a menu's sheet takes the history entry Forward would return to.
+    await page.setViewportSize({ width: 1280, height: PHONE.height })
     await page.locator('[data-unit="Immortals"]').getByRole('button', { name: 'Unit actions for Immortals' }).click()
     await waitForRosterSave(page, () => page.getByRole('menuitem', { name: 'Delete unit' }).click())
     await expect(page.locator('[data-unit="Immortals"]')).toHaveCount(0)
+    await page.setViewportSize(PHONE)
     await page.goForward()
     await expect(page).toHaveURL(`${rosterUrl}#roster-pane`)
     await expect(loadoutOf('Lychguard')).toBeVisible()
@@ -392,12 +395,15 @@ test('native roster details use pane history without adding a route back action'
   await expect(page).toHaveURL(rosterUrl)
   await expect(loadout).toBeHidden()
 
+  // At a desktop's width, as a menu's sheet takes the history entry Forward would return to.
+  await page.setViewportSize({ width: 1280, height: PHONE.height })
   await unit.getByRole('button', { name: 'Unit actions for Lychguard' }).click()
   await page.getByRole('menuitem', { name: 'Delete unit' }).click()
   await expect(unit).toBeHidden()
   const immortals = page.locator('[data-unit="Immortals"]')
   await immortals.getByRole('button', { name: 'Unit actions for Immortals' }).click()
   await page.getByRole('menuitem', { name: 'Duplicate unit' }).click()
+  await page.setViewportSize(PHONE)
   await page.goForward()
   await expect(page).toHaveURL(rosterUrl)
   await expect(loadout).toBeHidden()

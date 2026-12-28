@@ -94,45 +94,17 @@ describe.skipIf(!process.env.DATABASE_URL)('product signals', () => {
       leaves: { op: 'leave' },
       rejoins: { op: 'join' },
       'is removed': { op: 'remove' },
-      'closes the door': { op: 'update', ...terms, admission: 'approval' },
-      asks: { op: 'join' },
-      'is accepted': { op: 'moderate', accept: true },
-      'leaves again': { op: 'leave' },
-      'asks again': { op: 'join' },
-      'opens the door': { op: 'update', ...terms, admission: 'automatic' },
     })) {
       const signals = await signalled(() => command(input))
       signalledEvents[step] = [userId, memberId, ownerId].map((id) => scopes(signals, id).includes('sealed-events'))
     }
     const own = [true, false, false]
-    const none = [false, false, false]
     expect(signalledEvents).toEqual({
       joins: own,
       leaves: own,
       rejoins: own,
       'is removed': own,
-      'closes the door': none,
-      asks: none,
-      'is accepted': own,
-      'leaves again': own,
-      'asks again': none,
-      'opens the door': own,
     })
-  })
-
-  it('signals everybody’s events when a group changes who may find it, and only then', async () => {
-    const [ownerId, token] = [randomUUID(), randomUUID()]
-    const terms = { name: 'Crew', description: '', admission: 'automatic', token, now: Date.now() }
-    const update = (input: Record<string, unknown>) =>
-      signalled(() => operator.groupCommand({ op: 'update', actorId: ownerId, ...terms, ...input }, z.unknown()))
-    await operator.groupCommand({ op: 'create', id: randomUUID(), ownerId, visibility: 'public', ...terms }, z.unknown())
-    published.length = 0
-    const events = (signals: Signals[]) => signals.some((one) => one.public.has('sealed-events'))
-    expect([
-      events(await update({ visibility: 'public', name: 'Renamed' })),
-      events(await update({ visibility: 'private' })),
-      events(await update({ visibility: 'public' })),
-    ]).toEqual([false, true, true])
   })
 
   it('signals administrators when a player saves a private roster', async () => {

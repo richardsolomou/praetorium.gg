@@ -59,7 +59,7 @@ function OpenUnitSheet({ view, army, unit, onClose }: { view: BattleView; army: 
     )
   }
   return (
-    <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
+    <Dialog history={false} open onOpenChange={(open) => (open ? undefined : onClose())}>
       <DialogContent data-unit-sheet size="md">
         <DialogHeader>
           <DialogTitle>{first.name}</DialogTitle>

@@ -19,7 +19,6 @@ const lost = (opponent: string, lastActivity: number) => won(opponent, lastActiv
 const facts = (over: Partial<AchievementFacts> = {}): AchievementFacts => ({
   battles: [],
   recruits: [],
-  tournaments: [],
   groups: [],
   photos: [],
   groupBattles: [],
@@ -72,11 +71,6 @@ describe('achievements', () => {
 
   it('makes a group founder once the group has both its members and its battles', () => {
     expect(earned({ groups: [{ members: [1, 2, 3, 40], battles: [5, 6, 7, 8, 9, 10, 11, 12, 13, 14] }] }).founder).toBe(40)
-  })
-
-  it('refuses a champion of a tournament smaller than 8', () => {
-    const tournament = { entrants: 7, finishedAt: 1, organised: false, played: true, won: true }
-    expect(earned({ tournaments: [tournament] }).champion).toBeUndefined()
   })
 
   it('counts a rivalry against one player, not across players', () => {

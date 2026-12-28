@@ -1,9 +1,8 @@
 import { Link } from '@tanstack/react-router'
 import { Calculator, ChevronDown, Crosshair, Shield } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { datasheetMatchup } from '../../../contracts/simulatorState'
-import { DropdownMenuItem } from '../../components/Menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../components/Menu'
 
 export function SimulateDatasheet({ catalogueId, entryId }: { catalogueId: string; entryId: string }) {
   return (

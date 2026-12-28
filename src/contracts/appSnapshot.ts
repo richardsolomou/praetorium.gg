@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { olderCopyOf } from '../core/savedRoster'
-import { predatesEventHosts } from './savedSealedEvents'
+import { lacksGroup } from './savedSealedEvents'
 
 export const MAX_APP_SNAPSHOT_BYTES = 10_000_000
 // Library rows are cached one per roster, so a large library needs room beside its battles and
@@ -130,8 +130,8 @@ export function parseAppSnapshot(value: unknown): AppSnapshot | null {
     return null
   snapshot.queries = snapshot.queries.filter(
     (query) =>
-      !(query.key[0] === 'sealed-event' && query.key[2] !== 'results' && predatesEventHosts(query.data)) &&
-      !(query.key[0] === 'sealed-events' && Array.isArray(query.data) && query.data.some(predatesEventHosts)),
+      !(query.key[0] === 'sealed-event' && lacksGroup(query.data)) &&
+      !(query.key[0] === 'sealed-events' && Array.isArray(query.data) && query.data.some(lacksGroup)),
   )
   // This release saves every roster read with the flag, so one without it is an older release's,
   // whose roster lacks the customisations the server kept; a flagged one can still hold a device

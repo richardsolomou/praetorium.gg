@@ -129,19 +129,17 @@ const PICTURES: Record<string, (page: Page, shoot: Shoot) => Promise<void>> = {
       .locator('header')
       .filter({ has: page.getByRole('heading', { level: 1 }) })
       .first()
-    await shoot('groups-page', header, header.getByRole('button', { name: 'Copy invite link' }))
-    await page.goto('/groups/preview-group?tab=league')
+    await shoot('groups-page', header, header.getByRole('button', { name: 'New battle' }))
+    const newBattle = page.getByRole('dialog', { name: 'New battle', exact: true })
+    await press(header.getByRole('button', { name: 'New battle', exact: true }), newBattle)
+    await shoot('groups-new-game', newBattle, newBattle.getByRole('group', { name: 'What are you playing?' }), 620)
+    await page.goto('/groups/preview-group#fixtures')
     const round = page
       .locator('[data-group-league]')
       .getByText('Round 2', { exact: true })
       .locator(`xpath=ancestor::*[.//button[normalize-space()='Start battle']][1]`)
-    await round.evaluate((element) => ((element as HTMLDetailsElement).open = true))
     // The first round alone, which has a finished game, one to play and a bye.
-    await shoot('groups-league', round, round.getByRole('button', { name: 'Start battle', exact: true }).first(), 285)
-    await page.goto('/tournaments')
-    const create = page.getByRole('dialog', { name: 'New tournament' })
-    await press(page.getByRole('button', { name: 'New tournament', exact: true }), create)
-    await shoot('tournament-new', create, create.getByRole('group', { name: 'Battle format' }), 620)
+    await shoot('groups-round-robin', round, round.getByRole('button', { name: 'Start battle', exact: true }).first(), 285)
   },
 }
 

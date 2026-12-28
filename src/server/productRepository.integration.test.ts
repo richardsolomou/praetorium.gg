@@ -19,7 +19,7 @@ it.skipIf(!process.env.DATABASE_URL)('joins account profiles with battles, relat
   const opponentId = randomUUID()
   const battleId = randomUUID()
   const battleToken = randomUUID()
-  const sealedEventId = randomUUID()
+  const groupToken = randomUUID()
   const sealedEventToken = randomUUID()
   const fullSealedEventToken = randomUUID()
   const sealedEventBattleId = randomUUID()
@@ -37,38 +37,19 @@ it.skipIf(!process.env.DATABASE_URL)('joins account profiles with battles, relat
     expect((await repository.searchPlayers(creatorId, 'Opponent')).map((entry) => entry.id)).toEqual([])
     expect((await repository.relationships(creatorId)).map((entry) => entry.otherName)).toEqual(['Opponent'])
 
-    await repository.createTournament({
-      id: sealedEventId,
-      token: sealedEventToken,
-      eventId: randomUUID(),
-      eventToken: randomUUID(),
+    await repository.createGroup({
+      id: randomUUID(),
+      token: groupToken,
       ownerId: creatorId,
-      name: 'Test sealed event',
+      name: 'Test group',
       description: '',
       visibility: 'private',
       admission: 'automatic',
-      playerLimit: 2,
-      format: '1v1',
-      rosterLimit: 2_000,
       now: now.getTime(),
     })
-    expect(await repository.joinSealedEvent(sealedEventToken, creatorId, now.getTime(), 128)).toBe('accepted')
-    expect(await repository.joinSealedEvent(sealedEventToken, opponentId, now.getTime() + 1, 128)).toBe('accepted')
-    expect(await repository.joinSealedEvent(sealedEventToken, randomUUID(), now.getTime(), 128)).toBe('full')
-    expect((await repository.sealedEventByToken(sealedEventToken, creatorId))?.entries.map((entry) => entry.name)).toEqual([
-      'Creator',
-      'Opponent',
-    ])
-    expect((await repository.sealedEventsVisibleTo(creatorId)).find((entry) => entry.token === sealedEventToken)?.entrantCount).toBe(2)
-    // Without a limit the organizer reveals; the self-revealing sealed event below fills its places.
-    const details = {
-      name: 'Test sealed event',
-      description: '',
-      visibility: 'private',
-      admission: 'automatic',
-      playerLimit: null,
-    } as const
-    expect(await repository.updateSealedEvent(sealedEventToken, creatorId, { details })).toEqual({ admitted: [], ruleChanged: false })
+    await repository.joinGroup(groupToken, opponentId, now.getTime())
+    const game = { eventId: randomUUID(), groupToken, ownerId: creatorId, format: '1v1', rosterLimit: 2_000, now: now.getTime() } as const
+    expect(await repository.createHiddenListGame({ ...game, eventToken: sealedEventToken })).toBeNull()
     const seals: { userId: string; rosterId: string; snapshot: string }[] = []
     for (const [userId, name] of [
       [creatorId, 'Creator'],
@@ -126,7 +107,7 @@ it.skipIf(!process.env.DATABASE_URL)('joins account profiles with battles, relat
       expect(await repository.outdatedSealedEventEntriesForRoster(userId, rosterId)).toHaveLength(1)
       await operator.saveRoster({ ...savedInput, name: `${name} revised`, now: now.getTime() + 1 })
       expect(await repository.outdatedSealedEventEntriesForRoster(userId, rosterId)).toEqual([
-        { token: sealedEventToken, name: 'Test sealed event', group: null },
+        { token: sealedEventToken, name: 'Test group: Duel · 2,000 points', group: { token: groupToken } },
       ])
       await operator.saveRoster({ ...savedInput, now: now.getTime() + 2 })
       expect(await repository.outdatedSealedEventEntriesForRoster(userId, rosterId)).toEqual([])
@@ -137,15 +118,16 @@ it.skipIf(!process.env.DATABASE_URL)('joins account profiles with battles, relat
       seals.push({ userId, rosterId, snapshot })
       expect(await repository.outdatedSealedEventEntriesForRoster(userId === creatorId ? opponentId : creatorId, rosterId)).toEqual([])
     }
-    // Only a tournament's organizers open it, so an entrant sealing early never closes entry.
+    expect((await repository.sealedEventByToken(sealedEventToken, creatorId))?.entries.map((entry) => entry.name).toSorted()).toEqual([
+      'Creator',
+      'Opponent',
+    ])
+    expect((await repository.sealedEventsVisibleTo(creatorId)).find((entry) => entry.token === sealedEventToken)?.entrantCount).toBe(2)
     expect(await repository.revealSealedEvent(sealedEventToken, randomUUID(), now.getTime())).toEqual({ outcome: 'forbidden' })
-    expect(await repository.revealSealedEvent(sealedEventToken, opponentId, now.getTime())).toEqual({ outcome: 'forbidden' })
     expect(await repository.revealSealedEvent(sealedEventToken, creatorId, now.getTime())).toEqual({
       outcome: 'revealed',
-      entrantIds: [creatorId, opponentId],
+      entrantIds: expect.arrayContaining([creatorId, opponentId]),
     })
-    // Admins come from the owner's friends, run the sealed event beside them, and cannot remove it or choose other admins.
-    expect(await repository.setSealedEventAdmins(sealedEventToken, creatorId, [opponentId], now.getTime())).toBe('not-friends')
     expect(await repository.friendSealedEventRosters(creatorId)).toEqual([])
     await repository.acceptFriend(creatorId, opponentId, now.getTime())
     // A friend's revealed list is offered to the simulator; a stranger sees none.
@@ -153,25 +135,10 @@ it.skipIf(!process.env.DATABASE_URL)('joins account profiles with battles, relat
       [opponentId, 'Opponent', 'test'],
     ])
     expect(await repository.friendSealedEventRosters(randomUUID())).toEqual([])
-    expect(await repository.setSealedEventAdmins(sealedEventToken, creatorId, [opponentId], now.getTime())).toEqual({ added: [opponentId] })
-    expect(await repository.setSealedEventAdmins(sealedEventToken, opponentId, [], now.getTime())).toBe('forbidden')
-    expect(await repository.deleteSealedEvent(sealedEventToken, opponentId)).toBe('forbidden')
-    expect(
-      await repository.updateSealedEvent(sealedEventToken, opponentId, { details: { ...details, name: 'Renamed by an admin' } }),
-    ).toEqual({
-      admitted: [],
-      ruleChanged: false,
-    })
-    expect(
-      (await repository.sealedEventsVisibleTo(opponentId)).find((entry) => entry.token === sealedEventToken)?.tournament?.adminIds,
-    ).toEqual([opponentId])
-    const revealed = await repository.sealedEventByToken(sealedEventToken, null)
-    expect([revealed?.tournament?.name, revealed?.tournament?.admins.map((admin) => admin.name), revealed?.revealedByName]).toEqual([
-      'Renamed by an admin',
-      ['Opponent'],
-      'Creator',
-    ])
-    expect(revealed?.entries.map((entry) => [entry.army?.name, entry.army?.points])).toEqual([
+    expect(await repository.deleteSealedEvent(sealedEventToken, randomUUID())).toBe('forbidden')
+    const revealed = await repository.sealedEventByToken(sealedEventToken, opponentId)
+    expect(revealed?.revealedByName).toBe('Creator')
+    expect(revealed?.entries.map((entry) => [entry.army?.name, entry.army?.points]).toSorted()).toEqual([
       ['Creator', 80],
       ['Opponent', 80],
     ])
@@ -216,19 +183,7 @@ it.skipIf(!process.env.DATABASE_URL)('joins account profiles with battles, relat
       ),
     ).toBeUndefined()
 
-    await repository.createTournament({
-      id: randomUUID(),
-      token: fullSealedEventToken,
-      eventId: randomUUID(),
-      eventToken: randomUUID(),
-      ownerId: creatorId,
-      ...details,
-      playerLimit: 2,
-      format: '1v1',
-      rosterLimit: 2_000,
-      now: now.getTime(),
-    })
-    for (const seal of seals) await repository.joinSealedEvent(fullSealedEventToken, seal.userId, now.getTime(), 128)
+    expect(await repository.createHiddenListGame({ ...game, eventId: randomUUID(), eventToken: fullSealedEventToken })).toBeNull()
     for (const seal of seals) {
       const result = await repository.submitSealedEventRoster({
         token: fullSealedEventToken,
@@ -243,7 +198,7 @@ it.skipIf(!process.env.DATABASE_URL)('joins account profiles with battles, relat
       expect(result.outcome).toBe('sealed')
     }
     // Filling the last place leaves the lists sealed until someone reveals them.
-    expect((await repository.sealedEventByToken(fullSealedEventToken, null))?.revealedAt).toBeNull()
+    expect((await repository.sealedEventByToken(fullSealedEventToken, creatorId))?.revealedAt).toBeNull()
   } finally {
     await local.close()
   }
@@ -472,17 +427,23 @@ it.skipIf(!process.env.DATABASE_URL)('starts a sealed event battle whose sealed 
   const battleToken = randomUUID()
   try {
     const now = Date.now()
-    await repository.createTournament({
+    const groupToken = randomUUID()
+    await repository.createGroup({
       id: randomUUID(),
-      token: sealedEventToken,
-      eventId: randomUUID(),
-      eventToken: randomUUID(),
+      token: groupToken,
       ownerId: creatorId,
       name: 'Sealed lists without units',
       description: '',
       visibility: 'private',
       admission: 'automatic',
-      playerLimit: 2,
+      now,
+    })
+    await repository.joinGroup(groupToken, opponentId, now)
+    await repository.createHiddenListGame({
+      eventId: randomUUID(),
+      eventToken: sealedEventToken,
+      groupToken,
+      ownerId: creatorId,
       format: '1v1',
       rosterLimit: 2_000,
       // A list with no units has no Warlord, so the event must let it go without one to seal.
@@ -490,7 +451,6 @@ it.skipIf(!process.env.DATABASE_URL)('starts a sealed event battle whose sealed 
       now,
     })
     for (const userId of [creatorId, opponentId]) {
-      expect(await repository.joinSealedEvent(sealedEventToken, userId, now, 128)).toBe('accepted')
       const rosterId = randomUUID()
       await operator.saveRoster({
         id: rosterId,

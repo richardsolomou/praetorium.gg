@@ -3,7 +3,6 @@ import { posthog } from 'posthog-js'
 import { type Dispatch, memo, type ReactNode, type SetStateAction, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { cn } from '@/lib/utils'
@@ -12,6 +11,7 @@ import type { Point, TerrainGeometry } from '../../../../contracts/terrain'
 import type { SightInput } from '../../../../core/deploymentSight'
 import { DialogBody } from '../../../components/Dialog'
 import { DisclosureChevron } from '../../../components/DisclosureChevron'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/Select'
 import { useMediaQuery } from '../../../useMediaQuery'
 import { autoPlace, baseOfKey, boardShift, clashes, layoutWalls, type PlannedBase, type Wall, whollyWithin } from './deploymentPlanModel'
 import type { SightAnswer, SightRequest } from './sight.worker'
@@ -919,6 +919,8 @@ function BoardZoom({ children }: { children: ReactNode }) {
   return (
     <div
       ref={frame}
+      // Dragging a unit down the board must not swipe the sheet it is in away.
+      data-base-ui-swipe-ignore
       className="relative overflow-hidden rounded-lg"
       style={{ touchAction: view.scale > 1 ? 'none' : 'pan-x pan-y' }}
       onPointerDown={(event) => {

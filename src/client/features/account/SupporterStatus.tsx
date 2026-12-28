@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { Heart } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Popover, PopoverContent, PopoverTrigger } from '../../components/Popover'
 
 /** `private` support counts, but only the player sees it. */
 export type SupportState = 'public' | 'private' | 'none'

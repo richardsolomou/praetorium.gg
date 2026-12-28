@@ -19,14 +19,7 @@ import {
   seedStrangerHistory,
   seedStrangerRecord,
 } from './lib/seedPreview/battles'
-import {
-  seedCrowdEvents,
-  seedOpenRegistration,
-  seedRevealedEvents,
-  seedSwissTournament,
-  seedTeamTournament,
-} from './lib/seedPreview/events'
-import { seedGroupLeagues, seedGroups } from './lib/seedPreview/groups'
+import { seedCrowdGroup, seedGroupLeagues, seedGroups } from './lib/seedPreview/groups'
 import { type PreviewSeeder, previewSeeder } from './lib/seedPreview/seeder'
 import { previewSnapshots, type PreviewSnapshots } from './lib/seedPreview/snapshots'
 
@@ -76,13 +69,9 @@ export async function seedPreview(providedSnapshots?: PreviewSnapshots) {
     await seedStrangerRecord(seeder)
     await seedStrangerBattles(seeder)
     await seedCasualBattles(seeder)
-    await seedRevealedEvents(seeder)
-    await seedOpenRegistration(seeder)
-    await seedSwissTournament(seeder)
-    await seedTeamTournament(seeder)
     await seedGroups(seeder)
     await seedGroupLeagues(seeder)
-    await seedCrowdEvents(seeder, accountId)
+    await seedCrowdGroup(seeder, accountId)
     await database.update(user).set({ role: 'admin' }).where(eq(user.email, PREVIEW_EMAIL))
     await readBack(repository, product, [...ids.values()])
   } finally {
@@ -194,7 +183,7 @@ async function readBack(repository: ProductRepository, product: ProductOperator,
     const { battles } = await repository.battlesByUser(userId, page)
     await repository.battlesByFriends(userId, page)
     for (const { battle, players } of battles) {
-      await repository.battleGroups(battle.id)
+      await repository.battleGroups(battle.id, userId)
       await service.standingsService.battleRatingChanges(battle.token)
       await product.battleForOperator(battle.id)
       await repository.sealedEventBattleCandidates(

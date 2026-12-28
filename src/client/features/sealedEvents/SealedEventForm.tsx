@@ -1,44 +1,17 @@
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Switch } from '@/components/ui/switch'
-import { Textarea } from '@/components/ui/textarea'
-import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
-import {
-  isTeamFormat,
-  sealedEventMinimumPlaces,
-  sealedEventPlacesSeat,
-  sealedEventArmyPointsError,
-  sealedEventFormat,
-  SEALED_EVENT_ADMIN_MAX,
-  SEALED_EVENT_MEMBER_MAX,
-  type SealedEventAdmission,
-  type SealedEventAllowance,
-  type SealedEventVisibility,
-} from '../../../core/sealedEvent'
+import { sealedEventArmyPointsError, sealedEventFormat, type SealedEventAllowance } from '../../../core/sealedEvent'
 import { pointsBudgetError } from '../../../core/battle'
 import type { TableShape } from '../../../core/tableShape'
-import { AdminsField, type AdminPerson } from '../../components/AdminsField'
 import { ClockLimitChoice } from '../../components/ClockLimitChoice'
 import { inputMoment, momentFromInput } from '../../dates'
-import { friendshipsQuery } from '../../queries'
-import { AccessFields } from './AccessFields'
-import { SealedEventRuleFields, GROUP_ROSTER_RULE, ROSTER_RULE } from './SealedEventRuleFields'
+import { SealedEventRuleFields, ROSTER_RULE } from './SealedEventRuleFields'
 import { sealedEventAllowances } from './sealedEvent'
-import type { SquadRule } from '../../../core/squad'
-import { DisclosureChevron } from '../../components/DisclosureChevron'
 
 export type SealedEventFormValue = {
-  name: string
-  description: string
-  visibility: SealedEventVisibility
-  admission: SealedEventAdmission
-  playerLimit: number | null
   format: TableShape
   rosterLimit: number
   allowances: SealedEventAllowance[]
-  rounds: number | null
-  teams: SquadRule | null
   pointsBudget: number | null
   soloPoints: number | null
   allyPoints: number | null
@@ -51,177 +24,52 @@ export type SealedEventFormValue = {
 export function SealedEventFormFields({
   idPrefix,
   value,
-  seated,
-  limitFormat,
   ruleLock,
   shapeLock,
-  tournament,
-  ownerPlays,
-  optionsOpen,
-  admins,
   disabled,
   onChange,
-  onOwnerPlaysChange,
 }: {
   idPrefix: string
   value: SealedEventFormValue
-  /** Accepted entrants in the open event, who each hold a place the limit cannot drop below. */
-  seated: number
-  /** The shape the limit must seat, or null once the event it would constrain is revealed. */
-  limitFormat: TableShape | null
   /** Why the format and points can no longer change, or null while they can. */
   ruleLock: string | null
   /** Why the format and size can no longer change while points and house rules still can, or null. */
   shapeLock: string | null
-  tournament: boolean
-  /** Whether the organizer enters as a player; omitted where their entry already stands on its own. */
-  ownerPlays: boolean | undefined
-  optionsOpen: boolean
-  /** Offered only to the owner of a sealed event that already exists. */
-  admins: AdminChoice | undefined
   disabled: boolean
   onChange: (value: SealedEventFormValue) => void
-  onOwnerPlaysChange: (plays: boolean) => void
 }) {
-  const [showOptions, setShowOptions] = useState(optionsOpen)
-  const minimum = sealedEventMinimumPlaces(limitFormat, seated)
-  const limitValid = sealedEventPlacesSeat(limitFormat, value.playerLimit, seated)
-  const summary = [
-    value.visibility === 'private' ? 'Private link' : 'Public',
-    value.admission === 'automatic' ? 'anyone with it joins' : 'you approve each player',
-    value.playerLimit === null ? 'no player limit' : `${value.playerLimit} places`,
-  ].join(' · ')
   return (
     <>
-      {/* A group's hidden-list game is labelled from what is played, so only a tournament is named. */}
-      {tournament ? (
-        <div className="space-y-1.5">
-          <Label htmlFor={`${idPrefix}-name`}>Name</Label>
-          <Input
-            id={`${idPrefix}-name`}
-            value={value.name}
-            maxLength={100}
-            required
-            disabled={disabled}
-            onChange={(event) => onChange({ ...value, name: event.target.value })}
-          />
-        </div>
-      ) : null}
-      <div data-onboarding="sealed-event-format" className="space-y-4">
+      <div className="space-y-4">
         {ruleLock ? (
           <div className="space-y-1.5">
             <p className="eyebrow">Format and points</p>
             <p className="font-semibold">{sealedEventFormat(value)}</p>
             <p className="text-sm text-dim">House rules: {sealedEventAllowances(value)}</p>
-            <p className="text-xs text-dim">
-              {[(tournament ? ROSTER_RULE : GROUP_ROSTER_RULE)[value.format], ruleLock].filter(Boolean).join(' ')}
-            </p>
+            <p className="text-xs text-dim">{[ROSTER_RULE[value.format], ruleLock].filter(Boolean).join(' ')}</p>
           </div>
         ) : (
           <SealedEventRuleFields
             value={value}
-            pairing={tournament}
             shapeLock={shapeLock}
             disabled={disabled}
-            onChange={(rule) =>
-              // A shape the limit cannot seat starts its limit at the fewest places that do.
-              onChange({
-                ...value,
-                ...rule,
-                playerLimit: sealedEventPlacesSeat(rule.format, value.playerLimit, seated)
-                  ? value.playerLimit
-                  : sealedEventMinimumPlaces(rule.format, Math.max(value.playerLimit ?? 0, seated)),
-              })
-            }
+            onChange={(rule) => onChange({ ...value, ...rule })}
           />
         )}
       </div>
-      <ScheduleFields idPrefix={idPrefix} value={value} tournament={tournament} disabled={disabled} onChange={onChange} />
+      <ScheduleFields idPrefix={idPrefix} value={value} disabled={disabled} onChange={onChange} />
       <ClockLimitChoice
         value={value.clockLimitMinutes}
         none={{ name: 'Players choose', detail: 'Each table sets its own' }}
         disabled={disabled}
         onChange={(clockLimitMinutes) => onChange({ ...value, clockLimitMinutes })}
       />
-      {ownerPlays === undefined ? null : (
-        <div className="flex items-center gap-3">
-          <Switch id={`${idPrefix}-owner-plays`} checked={ownerPlays} disabled={disabled} onCheckedChange={onOwnerPlaysChange} />
-          <Label htmlFor={`${idPrefix}-owner-plays`} className="cursor-pointer text-sm font-semibold">
-            I’m playing too
-          </Label>
-        </div>
-      )}
-      {/* A limit that no longer fits keeps the options open, so the field that needs fixing is in view. */}
-      {tournament ? (
-        <details
-          data-onboarding="sealed-event-options"
-          className="group border-t border-edge pt-3"
-          open={showOptions || !limitValid}
-          onToggle={(event) => setShowOptions(event.currentTarget.open)}
-        >
-          <summary className="flex cursor-pointer list-none items-baseline gap-3 py-1 pointer-coarse:min-h-11 pointer-coarse:items-center">
-            <DisclosureChevron className="self-center" />
-            <span className="eyebrow text-bone">More options</span>
-            <span className="min-w-0 flex-1 truncate text-xs text-dim group-open:hidden">{summary}</span>
-          </summary>
-          <div className="mt-3 space-y-4">
-            <div className="space-y-1.5">
-              <Label htmlFor={`${idPrefix}-description`}>Details</Label>
-              <Textarea
-                id={`${idPrefix}-description`}
-                value={value.description}
-                maxLength={2000}
-                rows={2}
-                placeholder="Dates, venue, anything else players need to know."
-                disabled={disabled}
-                onChange={(event) => onChange({ ...value, description: event.target.value })}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor={`${idPrefix}-player-limit`}>Player limit</Label>
-              <Input
-                id={`${idPrefix}-player-limit`}
-                type="number"
-                min={minimum}
-                step={limitFormat === '2v2' ? 2 : 1}
-                max={SEALED_EVENT_MEMBER_MAX}
-                value={value.playerLimit ?? ''}
-                placeholder="No limit"
-                disabled={disabled}
-                onChange={(event) => onChange({ ...value, playerLimit: event.target.value ? Number(event.target.value) : null })}
-              />
-              {seated || isTeamFormat(limitFormat) ? (
-                <p className="text-xs text-dim">
-                  {seated
-                    ? `No lower than ${minimum} while entry is open.`
-                    : limitFormat === '2v2'
-                      ? 'Doubles needs an even number of places, at least four.'
-                      : '2v1 needs at least three places.'}
-                </p>
-              ) : null}
-            </div>
-            <AccessFields
-              value={value}
-              listed="Listed on the tournaments page."
-              disabled={disabled}
-              onChange={(access) => onChange({ ...value, ...access })}
-            />
-            {admins ? <SealedEventAdminsField idPrefix={idPrefix} admins={admins} disabled={disabled} /> : null}
-          </div>
-        </details>
-      ) : null}
     </>
   )
 }
 
-export function sealedEventFormValid(value: SealedEventFormValue, seated: number, limitFormat: TableShape | null, tournament: boolean) {
-  return (
-    (!tournament || (Boolean(value.name.trim()) && sealedEventPlacesSeat(limitFormat, value.playerLimit, seated))) &&
-    !pointsBudgetError(value.rosterLimit, value.pointsBudget) &&
-    !sealedEventArmyPointsError(value.format, value) &&
-    !scheduleProblem(value)
-  )
-}
+export const sealedEventFormValid = (value: SealedEventFormValue) =>
+  !pointsBudgetError(value.rosterLimit, value.pointsBudget) && !sealedEventArmyPointsError(value.format, value) && !scheduleProblem(value)
 
 const scheduleProblem = ({ playsAt, sealBy }: Pick<SealedEventFormValue, 'playsAt' | 'sealBy'>) =>
   playsAt !== null && sealBy !== null && sealBy > playsAt ? 'Set the roster deadline before the date it’s played.' : null
@@ -229,13 +77,11 @@ const scheduleProblem = ({ playsAt, sealBy }: Pick<SealedEventFormValue, 'playsA
 function ScheduleFields({
   idPrefix,
   value,
-  tournament,
   disabled,
   onChange,
 }: {
   idPrefix: string
   value: SealedEventFormValue
-  tournament: boolean
   disabled: boolean
   onChange: (value: SealedEventFormValue) => void
 }) {
@@ -254,7 +100,7 @@ function ScheduleFields({
           />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor={`${idPrefix}-seal-by`}>{tournament ? 'Seal rosters by' : 'Lists due'}</Label>
+          <Label htmlFor={`${idPrefix}-seal-by`}>Lists due</Label>
           <Input
             id={`${idPrefix}-seal-by`}
             type="datetime-local"
@@ -266,35 +112,8 @@ function ScheduleFields({
         </div>
       </div>
       <p className={`text-xs ${problem ? 'text-destructive' : 'text-dim'}`}>
-        {problem ??
-          (tournament
-            ? 'Both optional. After the deadline nobody can seal, and anyone without a sealed roster sits the tournament out.'
-            : 'Both optional. After the deadline nobody can seal, and anyone who hasn’t sealed doesn’t play.')}
+        {problem ?? 'Both optional. After the deadline nobody can seal, and anyone who hasn’t sealed doesn’t play.'}
       </p>
     </div>
-  )
-}
-
-/** The admins being chosen: `known` names the ones already saved, so a friendship that has since ended still shows them. */
-type AdminChoice = { selected: string[]; known: readonly AdminPerson[]; onChange: (ids: string[]) => void }
-
-function SealedEventAdminsField({ idPrefix, admins, disabled }: { idPrefix: string; admins: AdminChoice; disabled: boolean }) {
-  const { data: friendships } = useQuery(friendshipsQuery())
-  return (
-    <AdminsField
-      id={`${idPrefix}-admin`}
-      people={admins.known}
-      candidates={friendships?.friends ?? []}
-      selected={admins.selected}
-      max={SEALED_EVENT_ADMIN_MAX}
-      disabled={disabled}
-      onChange={admins.onChange}
-      labels={{
-        former: 'Former friend',
-        add: 'Add a friend as an admin',
-        none: 'Add friends to make them admins',
-        hint: 'Admins change settings and manage players. Only you can delete it.',
-      }}
-    />
   )
 }

@@ -2,7 +2,6 @@ import { BellRing } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { DialogBody, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import type { UnitState } from '../../../core/battle'
 import { attachedUnits, joinedWith } from '../../../core/attachedUnits'
 import { attachedUnitLabels, unitsToReserves } from '../../../core/battleUnits'
@@ -15,7 +14,7 @@ import { RuleSummarySkeleton, RuleSummaryText } from '../../components/RuleSumma
 import { useMissionSummary } from '../../ruleSummaries'
 import { MISSION_ACTION_REMINDER_PREFIX } from '../../missionActionReminders'
 import { BattleDialogContent, BattlePromptDialog } from './BattlePromptDialog'
-import { DropdownMenuItem } from '../../components/Menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../components/Menu'
 import { ReminderChoiceUses } from './ArmyChoiceUses'
 import { type ComponentProps, useState } from 'react'
 
@@ -98,7 +97,7 @@ export function ReminderDialog({
           </div>
         </DialogBody>
 
-        <DialogFooter className="flex-row justify-end gap-2">
+        <DialogFooter className="flex-row flex-wrap justify-end gap-2">
           {groups.length === 1 ? (
             <HideFor ability={groups[0]!.reminder.ability} onHide={(scope) => onDismiss(groups[0]!.members, scope)} footer />
           ) : null}

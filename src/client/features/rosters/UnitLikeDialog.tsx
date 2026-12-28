@@ -60,7 +60,7 @@ type Props = {
  */
 export function UnitLikeDialog({ open, onOpenChange, ...props }: Props) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog sheet="tall" open={open} onOpenChange={onOpenChange}>
       <DialogContent size="md">
         <DialogHeader className="py-3">
           <DialogTitle>Loadout</DialogTitle>

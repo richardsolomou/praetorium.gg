@@ -236,7 +236,7 @@ export function SecondaryMissions({ view, side, pending, send, referenceFor, gui
         // move when it appears.
         <div className="flex flex-wrap items-center gap-x-1">
           {deckLeft ? (
-            <BattlePromptDialog minimizedLabel="Remaining secondary missions">
+            <BattlePromptDialog minimizedLabel="Remaining secondary missions" resumeLabel="Return to missions">
               <DialogTrigger render={<Button variant="ghost" size="xs" className="text-parchment" />}>
                 Remaining deck · {side.remainingSecondaries.length}
               </DialogTrigger>

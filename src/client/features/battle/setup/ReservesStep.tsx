@@ -1,7 +1,6 @@
 import { MapPin } from 'lucide-react'
 import { type RefObject, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { attachedUnits, joinedWith, type AttachedUnit } from '../../../../core/attachedUnits'
 import { uniqueBy } from '../../../../core/collections'
 import {
@@ -28,6 +27,7 @@ import { reserveSections, reserveUnitLabel } from './reservesModel'
 import { halfModels, type SplitCommand, splitsOpen, SplitUnitPanel, transportsSplitting } from './SplitUnit'
 import { asSentence, countLabel } from '../../../text'
 import { Problem } from '../../../components/Problem'
+import { Popover, PopoverContent, PopoverDescription, PopoverTitle, PopoverTrigger } from '../../../components/Popover'
 
 type FormationCommand = Extract<Command, { kind: 'set-unit-formation' }>
 type PickCommand = Extract<Command, { kind: 'pick-unit-grant' }>

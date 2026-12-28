@@ -6,7 +6,6 @@ import { ACHIEVEMENTS, achievementPoints, achievements, type AchievementId, type
 import type { BattleFaction } from '../../shared/battleSummary'
 import { keptOffBy, type StandingsRefresh, storedBattle } from '../standingsRefresh'
 import type { RepositoryPort } from '../productRepository'
-import type { SealedEventResultsService } from './sealedEventResultsService'
 
 type StandingsTable = { faction: StandingFaction | null; players: number; rows: Standing[] }
 
@@ -42,7 +41,6 @@ export class StandingsService {
     private readonly clock: () => number,
     private readonly battleFactions: () => Promise<readonly BattleFaction[]>,
     private readonly standingsRefresh: StandingsRefresh,
-    private readonly sealedEventResultsService: SealedEventResultsService,
   ) {}
 
   /** Reads call it first, so they never serve ratings older than a battle they could see. */
@@ -178,7 +176,6 @@ export class StandingsService {
     return known(saved ? (await this.repository.achievementStatus(userId)).earned : status.earned)
   }
 
-  /** A tournament's winner is the top of the table its results page shows, read as an entrant so a private one counts. */
   private async earnedAchievements(userId: string) {
     const [factions, stored, practice, exclusions, facts] = await Promise.all([
       this.battleFactions(),
@@ -198,21 +195,9 @@ export class StandingsService {
       const signedUpAt = signups.get(claim.userId)
       return signedUpAt === undefined ? [] : [{ ...claim, signedUpAt }]
     })
-    const tournaments = await Promise.all(
-      facts.tournaments.map(async ({ token, eventToken, ...tournament }) => {
-        const table = tournament.played
-          ? await this.sealedEventResultsService.sealedEventResults(token, eventToken, undefined, [], userId)
-          : null
-        return { ...tournament, won: Boolean(table && !table.partial && table.swiss?.[0]?.userId === userId) }
-      }),
-    )
     const factionsById = byId(factions)
     const keptOff = keptOffBy(exclusions)
-    return achievements(
-      userId,
-      { ...facts, battles: stored.map((row) => storedBattle(row, factionsById, keptOff)), recruits, tournaments },
-      practice,
-    )
+    return achievements(userId, { ...facts, battles: stored.map((row) => storedBattle(row, factionsById, keptOff)), recruits }, practice)
   }
 
   /** Null when the leaderboard does not count the battle. */
