@@ -288,7 +288,7 @@ function OwnGame({
                 description={UNTRACKED}
                 names={[nameOf(fixture.aId), nameOf(fixture.bId!)]}
                 save={async (vp, missionPackId) => {
-                  await reportFixtureResult({ data: { token: group.token, fixture: fixture.key, vp, missionPackId } })
+                  await reportFixtureResult({ data: { token: group.token, fixture: fixture.key!, vp, missionPackId } })
                   await refresh()
                 }}
               />
@@ -305,7 +305,7 @@ function OwnGame({
               <Button
                 className="pointer-coarse:h-11"
                 disabled={play.isPending}
-                onClick={() => play.mutate({ opponentIds: [opponentId], fixture: fixture.key })}
+                onClick={() => play.mutate({ opponentIds: [opponentId], fixture: fixture.key! })}
               >
                 <Swords /> {play.isPending ? 'Starting…' : 'Start battle'}
               </Button>
