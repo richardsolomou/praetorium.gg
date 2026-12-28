@@ -98,6 +98,43 @@ const STORY_FRAMES: Record<string, (page: Page, origin: string) => Promise<Locat
     await press(breakdown, () => weapons.waitFor({ timeout: 5_000 }))
     return weapons
   },
+  // A list of its own, so the seeded one the other frames show keeps its units. A unit added and that version named, then
+  // another added, so the pane shows what changed since the named version.
+  'version-history': async (page, origin) => {
+    await signIn(page, origin)
+    await page.goto(`${origin}/rosters/new`)
+    await press(page.getByRole('button', { name: 'Build Necrons', exact: true }).first(), () =>
+      page.getByRole('button', { name: 'Add units', exact: true }).waitFor({ timeout: 15_000 }),
+    )
+    const pane = page.getByRole('navigation', { name: 'Version history', exact: true })
+    const history = page.getByRole('button', { name: 'History', exact: true })
+    const add = async (unit: string) => {
+      const picker = page.getByRole('dialog', { name: 'Add units' })
+      await press(page.getByRole('button', { name: 'Add units', exact: true }), () => picker.waitFor({ timeout: 5_000 }))
+      await picker.getByLabel('Add a unit').fill(unit)
+      await picker
+        .getByRole('button', { name: `Add ${unit}`, exact: true })
+        .first()
+        .click()
+      await picker.getByRole('button', { name: 'Close', exact: true }).click()
+    }
+    await add('Immortals')
+    // Its menu shows once the save is stored as a version.
+    const more = pane.getByRole('button', { name: 'More for Current version', exact: true })
+    await press(history, () => more.waitFor({ timeout: 5_000 }))
+    await more.click()
+    await page.getByRole('menuitem', { name: 'Name this version', exact: true }).click()
+    await pane.getByRole('textbox', { name: 'Version name', exact: true }).fill('Before the tournament')
+    await pane.getByRole('textbox', { name: 'Version name', exact: true }).press('Enter')
+    await pane.getByRole('button', { name: /^Before the tournament/ }).waitFor()
+    // At this width the pane covers the list, so it closes before the next unit is added.
+    await page.keyboard.press('Escape')
+    await pane.waitFor({ state: 'hidden' })
+    await add('Necron Warriors')
+    await history.click()
+    await expect(pane.getByRole('button', { name: /^Current version/ })).toContainText('Necron Warriors', { timeout: 15_000 })
+    return pane
+  },
   'customise-units': async (page, origin) => {
     await signIn(page, origin)
     await page.goto(`${origin}${SEEDED_ROSTER}`)
