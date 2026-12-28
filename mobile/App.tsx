@@ -82,6 +82,7 @@ import { runVerifiedSignIn } from './src/verifiedSignIn'
 import { openVerifiedAuth, VERIFIED_AUTH_CAPABILITY, verifiedAuthDevice } from './src/verifiedAuthDevice'
 import { notificationNoticeId, notificationUrl } from './src/notifications'
 import { pushAnswer } from './src/pushDevice'
+import { rendererCrashes, rendererCrashReport } from './src/rendererCrashes'
 import { RUNNING_UPDATE } from './src/runningUpdate'
 import { onSkippedCopy } from './src/savedStateStorage'
 import { firstReports, firstSaveReports, type SaveOperation, type SkippedCopy } from './src/saveReports'
@@ -113,9 +114,9 @@ const WEB_DECELERATION = Platform.OS === 'ios' ? 'normal' : undefined
 const posthogApiKey = __DEV__ ? undefined : process.env.EXPO_PUBLIC_POSTHOG_API_KEY
 const posthog = posthogApiKey ? new PostHog(posthogApiKey, POSTHOG_OPTIONS) : null
 
-function captureNativeException(operation: string, cause?: unknown) {
+function captureNativeException(operation: string, cause?: unknown, details?: Record<string, string | boolean | null>) {
   const exception = cause instanceof Error ? cause : new Error(`Praetorium ${operation.replaceAll('_', ' ')} failed`, { cause })
-  posthog?.captureException(exception, { operation })
+  posthog?.captureException(exception, { ...details, operation })
 }
 
 const reportSave = firstSaveReports((report) => posthog?.capture('native_save_finished', report))
@@ -172,11 +173,11 @@ function LoadingView() {
   )
 }
 
-function ErrorView({ retry }: { retry: () => void }) {
+function ErrorView({ retry, explanation = 'Check your connection and try again.' }: { retry: () => void; explanation?: string }) {
   return (
     <View style={styles.state}>
       <Text style={styles.title}>Praetorium could not load</Text>
-      <Text style={styles.explanation}>Check your connection and try again.</Text>
+      <Text style={styles.explanation}>{explanation}</Text>
       <Pressable accessibilityRole="button" onPress={retry} style={({ pressed }) => [styles.button, pressed && styles.buttonPressed]}>
         <Text style={styles.buttonText}>Try again</Text>
       </Pressable>
@@ -256,6 +257,8 @@ function AppShell() {
   const [offlineView, setOfflineView] = useState<{ path: string; html: string } | null>(null)
   const [offlineRenderKey, setOfflineRenderKey] = useState(0)
   const offlinePath = useRef('/')
+  const [crashes] = useState(() => rendererCrashes())
+  const [crashedOut, setCrashedOut] = useState(false)
   const [historyBack, setHistoryBack] = useState(false)
   const [backSwipeGated, setBackSwipeGated] = useState(canGateBackSwipe)
   const authOpen = useRef(false)
@@ -635,8 +638,20 @@ function AppShell() {
     return () => subscription.remove()
   }, [commitAndDrain, commitShell, offlineView])
 
-  const recoverRenderer = () => {
-    captureNativeException('web_renderer')
+  const rendererLost = (didCrash?: boolean) => {
+    const stopped = crashes.lost()
+    const report = rendererCrashReport({ away: lifecycle.current.backgrounded, stopped, didCrash })
+    if (report) captureNativeException('web_renderer', undefined, report)
+    if (stopped) setCrashedOut(true)
+  }
+
+  const retryAfterCrashes = () => {
+    crashes.forget()
+    setCrashedOut(false)
+  }
+
+  const recoverRenderer = (didCrash?: boolean) => {
+    rendererLost(didCrash)
     cancelScheduledDrain()
     void setBattleActive(false).catch(() => undefined)
     commitShell(rendererTerminated(shellRef.current))
@@ -654,8 +669,8 @@ function AppShell() {
     }
   }
 
-  const recoverSavedRenderer = () => {
-    captureNativeException('web_renderer')
+  const recoverSavedRenderer = (didCrash?: boolean) => {
+    rendererLost(didCrash)
     openSavedReference(offlinePath.current)
     setOfflineRenderKey((key) => key + 1)
   }
@@ -727,7 +742,11 @@ function AppShell() {
     <SafeAreaView edges={['top', 'right', 'bottom', 'left']} style={styles.safeArea}>
       {/* oxlint-disable-next-line react/style-prop-object -- Expo's style prop selects a color scheme. */}
       <StatusBar style="light" />
-      {offlineView ? (
+      {crashedOut ? (
+        <View style={styles.webView}>
+          <ErrorView retry={retryAfterCrashes} explanation="The page keeps closing. Try again, or restart the app." />
+        </View>
+      ) : offlineView ? (
         <WebView<object>
           key={`saved-${offlineRenderKey}`}
           ref={webView}
@@ -756,8 +775,8 @@ function AppShell() {
             }
             return false
           }}
-          onContentProcessDidTerminate={recoverSavedRenderer}
-          onRenderProcessGone={recoverSavedRenderer}
+          onContentProcessDidTerminate={() => recoverSavedRenderer()}
+          onRenderProcessGone={({ nativeEvent }) => recoverSavedRenderer(nativeEvent.didCrash)}
         />
       ) : renderedShell.sourceUrl ? (
         <WebView<object>
@@ -795,8 +814,8 @@ function AppShell() {
             cancelScheduledDrain()
             commitShell(webLoadFailed(shellRef.current))
           }}
-          onContentProcessDidTerminate={recoverRenderer}
-          onRenderProcessGone={recoverRenderer}
+          onContentProcessDidTerminate={() => recoverRenderer()}
+          onRenderProcessGone={({ nativeEvent }) => recoverRenderer(nativeEvent.didCrash)}
           onMessage={({ nativeEvent }) => {
             if (handleNativeActionMessage(nativeEvent.data)) return
             if (!handleNativeAuthResult(nativeEvent.data)) void openNativeAuth(nativeEvent.data)
