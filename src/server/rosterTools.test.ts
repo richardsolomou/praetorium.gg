@@ -84,6 +84,16 @@ it.each(['public-roster', 'https://praetorium.gg/rosters/unlisted-roster/edit'])
   expect([byId, byId.isError]).toEqual([byJson, undefined])
 })
 
+// A check reads no stratagems or secondaries, so a draft sent without them is checked as one that chose none.
+it.each([{}, { stratagems: [] }, { secondaries: [] }, undefined])('checks a roster with prep %o as one with prep null', async (prep) => {
+  const { prep: _none, ...draft } = roster()
+  const [sent, none] = await Promise.all([
+    tools().execute('check_roster', { roster: prep ? { ...draft, prep } : draft }),
+    tools().execute('check_roster', { roster: roster() }),
+  ])
+  expect([sent, sent.isError]).toEqual([none, undefined])
+})
+
 it.each(['their-private-roster', 'lent-private-roster'])(
   "refuses another player's private roster, %s, with the answer a missing one gets",
   async (id) => {
