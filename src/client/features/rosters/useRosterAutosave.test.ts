@@ -256,6 +256,17 @@ it('names the version the page read with every save a device queues, as the serv
   expect(mocks.save.mock.calls.map(([save]) => save.data.expectedRevision)).toEqual(['list:2', 'list:2'])
 })
 
+it('says a device editor read no version when it opened a copy only the device held, so a restore since refuses it', async () => {
+  mocks.engine = {}
+  mocks.save.mockResolvedValue({ id: 'list', updatedAt: 200, revision: null })
+  const opened = fetched(150)
+  // Opened from the device's copy, which names no version, while another tab may restore the list.
+  await show(opened)
+  await act(async () => edit([...opened.picks, { entryId: 'wardens' }]))
+  await settle()
+  expect(mocks.save.mock.calls.map(([save]) => save.data.expectedRevision)).toEqual([null])
+})
+
 it('stays saved after restoring a version that holds the list as it is, which leaves the row and its answer as they were', async () => {
   mocks.engine = {}
   const opened = fetched(150)

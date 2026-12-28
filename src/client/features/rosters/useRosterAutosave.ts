@@ -43,7 +43,7 @@ function useEditSession() {
  * `reload` takes the page's opening copy into the builder again, once a newer saved copy arrives and nothing here is
  * waiting to be saved. `revision` is the version of the list the page read, undefined for a copy only the device read,
  * which every save names, straight to the service or through the device's queue, so one written over a version restored
- * since is refused rather than undo it.
+ * since is refused rather than undo it; a save that read none is refused by any restore.
  */
 export function useRosterAutosave({
   initial,
@@ -125,8 +125,9 @@ export function useRosterAutosave({
           ...editedDraft(draft, { startingPlanShown: switchRead.current }),
           session: session.next(),
           // A device's queue checks its own version too, which follows the device's copy, so a restore another tab made
-          // there would pass it; one that leaves the version out, as after a copy only the device read, checks that alone.
-          ...(device ? (read === undefined ? {} : { expectedRevision: read }) : { expectedRevision: read ?? null }),
+          // there would pass it. An editor that read no version, as on a copy only the device read, says so, and any
+          // restore refuses its save rather than let it overwrite one it never saw.
+          expectedRevision: read ?? null,
         },
         fromOlderCopy: fromOlderCopy.current,
         settling: true,
@@ -254,7 +255,6 @@ export function useRosterAutosave({
    */
   const adoptRestored = useCallback((updatedAt: number) => {
     savedAt.current = updatedAt
-    if (localEngine()) headRevision.current = undefined
   }, [])
 
   return {
