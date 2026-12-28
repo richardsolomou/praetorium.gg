@@ -511,7 +511,7 @@ test('an organizer runs last list standing from sealing to its second round', as
     await chooser.getByRole('button', { name: /^Bring / }).click()
     await expect(chooser).toBeHidden()
   }
-  const own = owner.getByRole('button', { name: 'Choose your list' })
+  const own = owner.locator('[data-own-game]').getByRole('button', { name: 'Choose your list' })
   if (await own.isVisible()) await choose(own)
   const score = owner.getByRole('button', { name: /^Enter score for round 1/ })
   const stand = owner.getByRole('button', { name: /^Choose for / })
