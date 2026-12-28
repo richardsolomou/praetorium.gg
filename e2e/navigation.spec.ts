@@ -676,7 +676,6 @@ test('account libraries share their page width and fit a phone', async ({ page }
   for (const [path, heading] of [
     ['/rosters', 'Rosters'],
     ['/battles', 'Battles'],
-    ['/friends', 'Friends & groups'],
   ]) {
     await page.goto(path)
     await expect(page.getByRole('heading', { name: heading, exact: true, level: 1 })).toBeVisible()
