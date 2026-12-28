@@ -72,7 +72,7 @@ export function groupTable({ admins = [REFEREE], members = [REFEREE, ANNA, BEN, 
       return battles.get(input.token)!.battle
     },
     battleGroups: async () => ({
-      current: { id: 'group-id', token: 'group', name: 'Group', visibility: 'public' },
+      current: { id: 'group-id', token: 'group', name: 'Group' },
       options: [],
       locked: false,
     }),

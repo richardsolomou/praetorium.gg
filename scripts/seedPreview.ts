@@ -194,7 +194,7 @@ async function readBack(repository: ProductRepository, product: ProductOperator,
     const { battles } = await repository.battlesByUser(userId, page)
     await repository.battlesByFriends(userId, page)
     for (const { battle, players } of battles) {
-      await repository.battleGroups(battle.id)
+      await repository.battleGroups(battle.id, userId)
       await service.standingsService.battleRatingChanges(battle.token)
       await product.battleForOperator(battle.id)
       await repository.sealedEventBattleCandidates(

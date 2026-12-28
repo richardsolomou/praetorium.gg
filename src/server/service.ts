@@ -881,7 +881,7 @@ export class PraetoriumService {
     // The product database refuses a non-member too; asking first gives the refusal its code.
     const groupId = command.kind === 'set-battle-group' ? command.groupId : null
     const groupRefusal =
-      groupId && !(await this.repository.battleGroups(history.battle.id)).options.some((group) => group.id === groupId)
+      groupId && !(await this.repository.battleGroups(history.battle.id, userId)).options.some((group) => group.id === groupId)
         ? refuse('group-members-only', 'every player must be a member of the group')
         : null
     // The other seat acts alongside this one, so its writes would otherwise make an automatic draw, a roster choice or a unit ticked
@@ -1017,7 +1017,7 @@ export class PraetoriumService {
     const actor = actingSeatIn(history, userId)
     if (!actor || actor === userId) return actor
     // The group stays the one the game was refereed for, as the core refuses changing it once a referee is appointed.
-    const { current } = await this.repository.battleGroups(history.battle.id)
+    const { current } = await this.repository.battleGroups(history.battle.id, userId)
     const organizes = current && (await this.groupService.groupWithLeague(current.token, userId))?.group.organizer
     return organizes ? actor : null
   }

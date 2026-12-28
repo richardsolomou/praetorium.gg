@@ -297,7 +297,7 @@ export class GroupResultsService {
   async groupPastLeague(token: string, leagueId: string, viewerId: string | null, factions: readonly BattleFaction[] = []) {
     const { group } = (await this.visibleGroup(token, viewerId)) ?? {}
     const league = group?.pastLeagues.find((candidate) => candidate.id === leagueId)
-    if (!league) return null
+    if (!group || !league) return null
     const battles = await this.repository.battlesByLeague(group.token, leagueId)
     return { players: league.players, game: league.game, table: this.pastLeagueTable(league, battles, viewerId, factions) }
   }
