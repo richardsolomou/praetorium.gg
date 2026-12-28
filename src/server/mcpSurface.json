@@ -183,7 +183,7 @@
   "split_roster_variant": ["id"],
   "start_event_battle": ["token", "eventToken", "opponentId", "allyId", "secondOpponentId", "missionPackId", "fixtureKey"],
   "start_league_round": ["token", "round"],
-  "start_sealed_league": ["token", "rosterLimit", "pointsBudget", "allowances"],
+  "start_sealed_league": ["token", "rosterLimit", "pointsBudget", "allowances", "elimination"],
   "stop_sharing_battle_invite": ["token"],
   "submit_battle_action": ["token", "expectedSeq", "command"],
   "submit_event_roster": ["token", "eventToken", "rosterId", "disposition"],

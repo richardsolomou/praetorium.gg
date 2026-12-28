@@ -309,13 +309,14 @@ const tools = {
   ),
   start_sealed_league: write(
     'Start a league with sealed lists',
-    'A group organizer starts a league in which players seal rosters before the draw is published.',
+    'A group organizer starts a league in which players seal rosters before the draw is published. With elimination, each player seals several lists, picks one each round, and loses for good any list that loses; the last player with a list wins.',
     forms.startSealedGroupLeagueSchema,
     async (owner, { token, ...rule }) => {
       await app().service.sealedEventService.startSealedLeague(owner, { groupToken: token, ...rule })
       captureMutation(owner, 'group_league_drawn', {
         sealed_lists: true,
         roster_limit: rule.rosterLimit,
+        lists_each: rule.elimination?.listsEach ?? 1,
       })
     },
     publicAdd,

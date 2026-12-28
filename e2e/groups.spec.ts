@@ -447,6 +447,81 @@ test('a list elimination game is played with the lists both players chose', asyn
   expect(fielded.toSorted()).toEqual(['Cursed Skyshroud 2K', 'Warhost 2K'])
 })
 
+test('an organizer runs a list elimination league from sealing to its second round', async ({ browser }) => {
+  test.setTimeout(240_000)
+  const contexts = await Promise.all([
+    browser.newContext({ viewport: { width: 1440, height: 1000 } }),
+    browser.newContext(),
+    browser.newContext({ viewport: PHONE }),
+  ])
+  const [owner, second, third] = await Promise.all(contexts.map((context) => context.newPage()))
+  const names = ['Elimination host', 'Elimination second', 'Elimination third'].map(uniqueName)
+  for (const [index, page] of [owner, second, third].entries()) {
+    await signUp(page, names[index])
+    await sealableRoster(page, `Elimination army ${index}`)
+  }
+  await createGroup(owner, uniqueName('Elimination group'))
+  const url = owner.url().split('?')[0]
+  await joinGroup(second, url, names[1])
+  await joinGroup(third, url, names[2])
+  await owner.reload()
+  const setup = await openNewGame(owner)
+  await setup.getByRole('button', { name: /^League/ }).click()
+  await setup.getByRole('button', { name: /^List elimination/ }).click()
+  await setup.getByRole('combobox', { name: 'Lists per player' }).click()
+  await owner.getByRole('option', { name: '2 lists' }).click()
+  await setup.getByRole('button', { name: /^No limit/ }).click()
+  await setup.getByRole('button', { name: 'Start league' }).click()
+  await expect(setup).toBeHidden()
+
+  const publish = owner.locator('[data-group-league]').getByRole('button', { name: 'Publish' })
+  for (const [index, page] of [owner, second, third].entries()) {
+    await page.goto(`${url}?tab=league`)
+    const lists = page.getByRole('list', { name: 'Your lists' })
+    for (const sealed of [1, 2]) {
+      const chooser = page.getByRole('dialog', { name: 'Seal a roster' })
+      await retryUntilVisible(chooser, () => lists.getByRole('button', { name: 'Seal a list' }).first().click({ timeout: 1_000 }))
+      await chooser.locator(`[data-roster="Elimination army ${index}"]`).click()
+      await chooser.getByRole('button', { name: `Seal Elimination army ${index}` }).click()
+      await expect(lists.getByRole('button', { name: 'Swap' })).toHaveCount(sealed)
+    }
+    // Nobody is waited for until everyone who joined has sealed all of theirs.
+    if (index < 2) await expect(publish).toBeDisabled()
+  }
+  await owner.reload()
+  await expect(publish).toBeEnabled()
+  await publish.click()
+  await owner.getByRole('alertdialog').getByRole('button', { name: 'Publish' }).click()
+  await expect(owner.getByRole('heading', { name: 'Lists left' })).toBeVisible()
+
+  // Whoever the draw seats, the organizer can bring the round to its end alone: their own choice, then anybody else's.
+  const choose = async (button: Locator) => {
+    const chooser = owner.getByRole('dialog', { name: /^Choose / })
+    await retryUntilVisible(chooser, () => button.click({ timeout: 1_000 }))
+    await chooser.getByRole('group').getByRole('button').first().click()
+    await chooser.getByRole('button', { name: /^Bring / }).click()
+    await expect(chooser).toBeHidden()
+  }
+  const own = owner.getByRole('button', { name: 'Choose your list' })
+  if (await own.isVisible()) await choose(own)
+  const score = owner.getByRole('button', { name: /^Enter score for round 1/ })
+  const stand = owner.getByRole('button', { name: /^Choose for / })
+  await expect(async () => {
+    if (await stand.count()) await choose(stand.first())
+    await expect(score).toBeVisible({ timeout: 2_000 })
+  }).toPass({ timeout: 60_000 })
+  await score.click()
+  const entry = owner.getByRole('dialog', { name: /score$/ })
+  await entry.getByRole('textbox').first().fill('70')
+  await entry.getByRole('textbox').last().fill('55')
+  await entry.getByRole('button', { name: 'Save score' }).click()
+  await expect(entry).toBeHidden()
+  await expect(owner.getByText('5 of 6', { exact: true })).toBeVisible()
+  await owner.getByRole('button', { name: 'Start round 2' }).click()
+  await expect(owner.locator('[data-league-round="2"]')).toBeVisible()
+  await screenshot(owner, 'league-elimination-round.png', { fullPage: true })
+})
+
 test('an ended league stays readable under past leagues and another can start', async ({ browser }) => {
   const contexts = await Promise.all([
     browser.newContext({ viewport: { width: 1440, height: 1000 } }),
