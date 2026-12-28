@@ -1,6 +1,6 @@
 import { call, installInspector, names as agentTools } from './webmcpInspector'
 import { recordEvents } from './telemetry.harness'
-import { expect, test, type Locator, type Page } from './test'
+import { expect, test, type Locator, type Page, type Route } from './test'
 import {
   befriend,
   createBattle,
@@ -367,6 +367,33 @@ test('a league fixture starts its battle from the group page and links to it', a
   const token = lastPathSegment(page.url())
   await page.goto('/groups/preview-group?tab=league')
   await expect(page.locator(`[data-group-league] a[href="/battles/${token}"]`)).toHaveText('Setting up')
+})
+
+test('New game keeps each kind’s settings, holds a failed start and offers a member only a battle', async ({ page }) => {
+  await signInAsPreview(page)
+  await page.goto('/groups/preview-group', { waitUntil: 'networkidle' })
+  const dialog = await openNewGame(page)
+  await expect(dialog.getByRole('button', { name: /^League/ })).toBeDisabled()
+  await dialog.getByRole('button', { name: /^Doubles/ }).click()
+  await dialog.getByRole('button', { name: /^Hidden lists/ }).click()
+  await expect(dialog.getByRole('button', { name: /^Doubles/ })).toHaveAttribute('aria-pressed', 'false')
+  await dialog.getByRole('button', { name: /^One battle/ }).click()
+  await expect(dialog.getByRole('button', { name: /^Doubles/ })).toHaveAttribute('aria-pressed', 'true')
+  await dialog.getByRole('button', { name: /^Duel/ }).click()
+
+  const refuse = (route: Route) => (route.request().method() === 'POST' ? route.abort() : route.fallback())
+  await page.route('**/_serverFn/**', refuse)
+  await dialog.getByRole('button', { name: 'Start battle' }).click()
+  await expect(dialog.getByRole('alert')).toBeVisible()
+  await page.unroute('**/_serverFn/**', refuse)
+  await dialog.getByRole('button', { name: 'Start battle' }).click()
+  await page.waitForURL(/\/battles\/[^/]+$/)
+
+  // In a group somebody else runs there is nothing to choose between.
+  await page.goto('/groups/preview-group-friday', { waitUntil: 'networkidle' })
+  const member = await openNewGame(page)
+  await expect(member.getByRole('button', { name: 'Start battle' })).toBeEnabled()
+  await expect(member.getByRole('group', { name: 'What are you playing?' })).toHaveCount(0)
 })
 
 test('a group plays doubles with open lists from New game', async ({ page }) => {
