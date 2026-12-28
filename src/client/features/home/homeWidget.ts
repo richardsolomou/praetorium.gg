@@ -2,6 +2,7 @@ import { HOME_WIDGET_ITEMS, type HomeWidget } from '../../../contracts/homeWidge
 import type { Battle } from '../battles/battle'
 import { eventFullName } from '../sealedEvents/sealedEvent'
 import { capitalised, clipped } from '../../../core/text'
+import { groupFixturesPath } from '../../../core/groupLeague'
 import type { HomeTournament } from './HomeGroups'
 import type { LeagueGameDue, RosterDue } from './HomeInProgress'
 
@@ -45,7 +46,7 @@ export function homeWidget(
     kind: 'league',
     title: clip(`Group game against ${game.opponent}`),
     detail: clip(`${game.groupName} · Round ${game.round}`),
-    path: `/groups/${encodeURIComponent(game.groupToken)}`,
+    path: groupFixturesPath(game.groupToken),
     due: game.deadline,
     urgent: game.overdue,
   })

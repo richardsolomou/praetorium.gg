@@ -23,7 +23,7 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { GROUP_LEAGUE_PLAYERS_MIN, leagueFixtureOverdue, leagueFixtureUnfinished } from '../../../core/groupLeague'
+import { FIXTURES_HASH, GROUP_LEAGUE_PLAYERS_MIN, leagueFixtureOverdue, leagueFixtureUnfinished } from '../../../core/groupLeague'
 import { ClockLimitChoice, clockLimitLabel } from '../../components/ClockLimitChoice'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Problem } from '../../components/Problem'
@@ -70,9 +70,6 @@ const playerNameIn = (league: League) => {
   }
 }
 
-/** Where the page scrolls to what the group is playing over several rounds. */
-export const FIXTURES_HASH = 'fixtures'
-
 /** What the group is playing over several rounds, on its overview. Its copy names no format: the rules it states say which it is. */
 export function GroupLeague({ group, viewerId, member }: { group: Group; viewerId: string | null; member: boolean }) {
   const { data: league } = useQuery(groupLeagueQuery(group.token))
@@ -80,7 +77,7 @@ export function GroupLeague({ group, viewerId, member }: { group: Group; viewerI
   return (
     <div id={FIXTURES_HASH} data-onboarding="league-section" className="scroll-mt-20">
       {league.published ? (
-        <PublishedLeague group={group} league={league} viewerId={viewerId} />
+        <PublishedLeague group={group} league={league} viewerId={viewerId} member={member} />
       ) : (
         <DraftLeague group={group} league={league} viewerId={viewerId} member={member} />
       )}
@@ -308,7 +305,7 @@ function DraftLeague({ group, league, viewerId, member }: { group: Group; league
   )
 }
 
-function PublishedLeague({ group, league, viewerId }: { group: Group; league: League; viewerId: string | null }) {
+function PublishedLeague({ group, league, viewerId, member }: { group: Group; league: League; viewerId: string | null; member: boolean }) {
   const refresh = useGroupRefresh(group.token)
   const now = useNow(league.deadlines)
   const [confirming, setConfirming] = useState<'withdraw' | 'end' | null>(null)
@@ -350,6 +347,8 @@ function PublishedLeague({ group, league, viewerId }: { group: Group; league: Le
           </DropdownMenuItem>
         ) : null}
       </LeagueMenu>
+    ) : member ? (
+      <LeagueMenu />
     ) : null
   return (
     <section data-group-league className="space-y-6">

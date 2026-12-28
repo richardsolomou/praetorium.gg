@@ -5,6 +5,7 @@ import { pageHead, sharedPage, tournamentPreview } from '../client/linkPreview'
 import { deploymentsQuery, sealedEventQuery } from '../client/queries'
 import { searchFlag, searchText } from '../client/searchParams'
 import { parseBattlesSearch, type BattlesSearch } from '../client/features/battles/battleSearch'
+import { FIXTURES_HASH } from '../core/groupLeague'
 
 type TournamentSearch = { event?: string; start?: boolean; choose?: boolean } & Omit<BattlesSearch, 'view'>
 
@@ -41,7 +42,8 @@ export const Route = createFileRoute('/tournaments/$token')({
         search,
         replace: true,
       })
-    if (address?.kind === 'league') throw redirect({ to: '/groups/$token', params: { token: address.groupToken }, replace: true })
+    if (address?.kind === 'league')
+      throw redirect({ to: '/groups/$token', params: { token: address.groupToken }, hash: FIXTURES_HASH, replace: true })
     if (address?.kind === 'group') throw redirect({ to: '/groups/$token', params: { token: address.groupToken }, replace: true })
     throw notFound()
   },
