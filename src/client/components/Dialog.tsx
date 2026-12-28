@@ -38,13 +38,19 @@ const TALL_SHEET_STYLE = { ...SHEET_STYLE, '--drawer-content-height': '90dvh' } 
  * changes while it is open, so it neither resizes nor moves what was being read. `sheet={false}` is for one that nothing
  * closes or that is not at the foot of the screen.
  */
-export function Dialog({
+export const Dialog = (props: SheetProps) => <SheetOrDialog plain={PlainDialog} {...props} />
+
+type SheetProps = ComponentProps<typeof PlainDialog> & { sheet?: Sheet | false }
+
+/** `Dialog` with what it is on a wider screen left open, as a confirmation's own root. */
+export function SheetOrDialog({
+  plain: Plain,
   sheet = 'fit',
   open,
   defaultOpen = false,
   onOpenChange,
   ...props
-}: ComponentProps<typeof PlainDialog> & { sheet?: Sheet | false }) {
+}: SheetProps & { plain: (props: ComponentProps<typeof PlainDialog>) => ReactNode }) {
   const compact = useMediaQuery(PHONE)
   const [ownOpen, setOwnOpen] = useState(defaultOpen)
   const shown = open ?? ownOpen
@@ -61,7 +67,7 @@ export function Dialog({
       if (!details.isCanceled) setOwnOpen(next)
     }) satisfies ComponentProps<typeof PlainDialog>['onOpenChange'],
   }
-  if (!sheet || !(held ?? compact)) return <PlainDialog {...root} />
+  if (!sheet || !(held ?? compact)) return <Plain {...root} />
   return (
     <SheetContext value={sheet}>
       <Drawer {...(root as ComponentProps<typeof Drawer>)} showSwipeHandle>

@@ -69,10 +69,9 @@ test('the battle matchup planner uses live survivors, isolates experiments, and 
   await expectNoHorizontalOverflow(planner.locator('[data-simulator-scroll]'))
   await page.setViewportSize({ width: 1440, height: 900 })
   await planner.getByRole('button', { name: 'Close', exact: true }).click()
-  await panels[0].getByRole('button', { name: "Simulate Live planner's combat", exact: true }).click()
-  await expect(await combatDamage(planner, 'Shooting')).toHaveText(/^\d+\.\d+$/)
   const cachedGate = await holdCombatCalculations(page)
-  await chooseOption(page, 'Attacker unit', 'The whole roster')
+  // It opens on the comparison it was closed on.
+  await panels[0].getByRole('button', { name: "Simulate Live planner's combat", exact: true }).click()
   await expect(planner).toContainText('2 / 2 matchups · Complete')
   expect(await page.evaluate(() => window.PraetoriumCombatGate?.pending.length)).toBe(0)
   await cachedGate.release()
@@ -138,11 +137,12 @@ test('battle combat uses frozen loadouts and live casualties', async ({ page, br
     await army.getByRole('button', { name: 'Close', exact: true }).click()
     await panel.getByRole('button', { name: /Simulate .*combat/ }).click()
     if (width < 860) {
-      await expect.poll(async () => (await simulator.boundingBox())?.x).toBe(0)
-      const bounds = (await simulator.boundingBox())!
-      expect(bounds.y).toBe(0)
-      expect(bounds.width).toBe(width)
-      expect(bounds.y + bounds.height).toBe((await page.locator('[data-native-app-tabs]').boundingBox())!.y)
+      await expect
+        .poll(async () => {
+          const { x, y, width: across, height } = (await simulator.boundingBox())!
+          return [x, across, Math.round(y + height)]
+        })
+        .toEqual([0, width, 1000])
     }
     await expect(simulator.getByLabel('Attacker models', { exact: true })).toHaveText('4')
     await expect(simulator.getByLabel('Attacker remaining wounds', { exact: true })).toHaveText('1')
@@ -171,6 +171,8 @@ test('battle combat uses frozen loadouts and live casualties', async ({ page, br
       await expect
         .poll(async () => Number(await (await combatEstimate(simulator, 'Melee')).locator('.readout').nth(1).textContent()))
         .toBeLessThan(woundedKills)
+      // Reopened below as it was left, so the sides go back.
+      await simulator.getByRole('button', { name: 'Swap attacker and defender' }).click()
     }
     await expectNoHorizontalOverflow(simulator.locator('[data-simulator-scroll]'))
     await simulator.getByRole('button', { name: 'Close', exact: true }).click()

@@ -18,12 +18,13 @@ for (const [token, widths] of [
       await retryUntilVisible(army, () => open.click())
       await expect(army.getByRole('button', { name: /^Simulate/ }).first()).toBeVisible()
       if (width < 860) {
-        // A full-screen phone dialog rises from below, so its place is read once it has settled.
-        await expect.poll(async () => (await army.boundingBox())?.y).toBe(0)
-        await expect.poll(async () => (await army.boundingBox())?.x).toBe(0)
-        const bounds = (await army.boundingBox())!
-        expect(bounds.width).toBe(width)
-        expect(bounds.y + bounds.height).toBe((await page.locator('[data-native-app-tabs]').boundingBox())!.y)
+        // The sheet rises from below over the tabs, so its place is read once it has settled.
+        await expect
+          .poll(async () => {
+            const { x, y, width: across, height } = (await army.boundingBox())!
+            return [x, across, Math.round(y + height)]
+          })
+          .toEqual([0, width, 900])
       }
       const unit = army.locator('[data-army-list] [data-unit]').first()
       const select = unit.locator('button[aria-pressed]')

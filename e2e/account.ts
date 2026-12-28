@@ -1117,7 +1117,8 @@ export async function advance(
   }
 }
 
-export const scoreboard = (page: Page) => page.getByRole('region', { name: 'Battle scoreboard' })
+/** A prompt over the board hides it from the accessibility tree. */
+export const scoreboard = (page: Page) => page.getByRole('region', { name: 'Battle scoreboard', includeHidden: true })
 
 export const playerPanel = (scope: Page | Locator, side: 0 | 1) => scope.locator(`[data-panel="player"][data-side="${side}"]`)
 

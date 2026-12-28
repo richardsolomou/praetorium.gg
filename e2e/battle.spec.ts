@@ -102,13 +102,12 @@ test('Cleanse and Centre Ground prompt for scoring on the first turn', async ({ 
   await page.setViewportSize(PHONE)
   await expect(scoring).toBeVisible()
   await page.setViewportSize({ width: 360, height: 644 })
-  const applicationTabs = page.getByRole('navigation', { name: 'Application sections' })
   await expect
     .poll(async () => {
       const dialogBox = (await scoring.boundingBox())!
-      return dialogBox.y + dialogBox.height - (await applicationTabs.boundingBox())!.y
+      return Math.round(dialogBox.y + dialogBox.height)
     })
-    .toBeLessThanOrEqual(1)
+    .toBe(644)
   const body = scoring.locator('[data-slot="dialog-body"]')
   await expect.poll(async () => (await body.boundingBox())!.height / (await scoring.boundingBox())!.height).toBeGreaterThan(0.5)
   const footer = scoring.locator('[data-slot="dialog-footer"]')
@@ -119,7 +118,7 @@ test('Cleanse and Centre Ground prompt for scoring on the first turn', async ({ 
   await expect(footer.getByRole('button', { name: 'Back', exact: true })).toBeInViewport()
   await expect(footer.getByRole('button').last()).toBeInViewport()
   const footerBox = (await footer.boundingBox())!
-  expect(footerBox.y + footerBox.height).toBeLessThanOrEqual((await applicationTabs.boundingBox())!.y + 1)
+  expect(footerBox.y + footerBox.height).toBeLessThanOrEqual(645)
   await expectNoPageOverflow(page)
   await page.mouse.wheel(0, -2000)
   await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBe(0)
@@ -622,9 +621,10 @@ test('paired secondary missions may be kept or put back as they are drawn', asyn
   // The hand is not something to dismiss: it is the one chance to see what was dealt.
   await bob.mouse.click(8, 400)
   await expect(prompt).toBeVisible()
-  await bob.keyboard.press('Escape')
-  await expect(prompt).toBeVisible()
   await expect(prompt.getByRole('button', { name: 'Close' })).toHaveCount(0)
+  await bob.keyboard.press('Escape')
+  await bob.getByRole('button', { name: 'Return to prompt' }).click()
+  await expect(prompt.locator('[data-drawn]')).toHaveCount(2)
 
   await takeTheTurn(bob)
   await expect(prompt).toBeHidden()

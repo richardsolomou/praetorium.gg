@@ -33,6 +33,8 @@ function createDialogHistory(router: AnyRouter) {
   let returning = 0
   let overtaken = false
   let listening = false
+  /** Another page is loading, which a step back now would cancel. Spare entries wait in case it never arrives. */
+  let leaving = false
 
   const here = () => history.location.state
   const vacant = (index: number) => entries.has(index) && !entries.get(index)!.dialog
@@ -65,6 +67,7 @@ function createDialogHistory(router: AnyRouter) {
 
   const settle = () => {
     timer = undefined
+    if (leaving) return
     // Another step now would go back twice; landing looks again.
     if (returning) return
     let below = here().__TSR_index
@@ -92,6 +95,7 @@ function createDialogHistory(router: AnyRouter) {
   }
 
   const landed = (location: typeof last) => {
+    leaving = false
     const left = last
     last = location
     const index = location.state.__TSR_index
@@ -128,6 +132,10 @@ function createDialogHistory(router: AnyRouter) {
       last = history.location
       listening = true
       open.forEach((dialog) => dialog.index ?? enter(dialog))
+      const leave = () => {
+        leaving = true
+      }
+      window.addEventListener('beforeunload', leave)
       const stop = history.subscribe(({ location, action }) => {
         if (action.type !== 'PUSH' && action.type !== 'REPLACE') return landed(location)
         last = location
@@ -138,6 +146,7 @@ function createDialogHistory(router: AnyRouter) {
       })
       return () => {
         stop()
+        window.removeEventListener('beforeunload', leave)
         listening = false
         clearTimeout(timer)
         clearTimeout(reviewTimer)
@@ -145,6 +154,7 @@ function createDialogHistory(router: AnyRouter) {
       }
     },
     opened: (dialog: OpenDialog) => {
+      leaving = false
       open.push(dialog)
       if (listening) enter(dialog)
     },
