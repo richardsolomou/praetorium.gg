@@ -4,7 +4,16 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { MAX_COUNTS_AS } from '../../../core/collection'
 import { toggled } from '../../../core/collections'
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
+import {
+  Dialog,
+  DialogBody,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../../components/Dialog'
 import { Problem } from '../../components/Problem'
 import { collectionCountsAsQuery } from '../../queries'
 import { useCollectionCountsAsMutation } from '../../useCollection'
@@ -107,9 +116,7 @@ function CountsAsChoice({
           {mutation.error ? <Problem error={mutation.error} /> : null}
         </DialogBody>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
+          <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
           <Button
             disabled={mutation.isPending}
             onClick={() => void mutation.mutateAsync({ entryId, countsAs: [...chosen] }).then(onClose, () => undefined)}

@@ -1,4 +1,4 @@
-import { useDeferredValue, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react'
+import { useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react'
 import { Dialog, DialogContent, useOpensSheet } from './Dialog'
 
 /** What a menu's, a select's and a popover's own change details share with a sheet's. */
@@ -75,16 +75,16 @@ export function useSheetPicker({
 /** The sheet itself, which costs a closed one nothing: a list has one behind every row. */
 export function TriggeredSheet({
   picker,
+  onFinished,
   children,
   ...props
-}: { picker: SheetPicker; children: ReactNode } & ComponentProps<typeof DialogContent>) {
+}: { picker: SheetPicker; children: ReactNode } & Pick<ComponentProps<typeof Dialog>, 'onFinished'> &
+  ComponentProps<typeof DialogContent>) {
   const [mounted, setMounted] = useState(picker.open)
   if (picker.open && !mounted) setMounted(true)
-  // Mounted closed first, as one that mounts open doesn't slide in.
-  const ready = useDeferredValue(mounted, false)
   if (!mounted) return null
   return (
-    <Dialog open={picker.open && ready} onOpenChange={picker.change}>
+    <Dialog open={picker.open} onOpenChange={picker.change} onFinished={onFinished}>
       <DialogContent {...props}>{children}</DialogContent>
     </Dialog>
   )

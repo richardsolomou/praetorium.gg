@@ -8,7 +8,16 @@ import { type ReactNode, type Ref, useEffect, useId, useImperativeHandle, useRef
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
+import {
+  Dialog,
+  DialogBody,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../../components/Dialog'
 import { findImportableRosters, importRoster, saveRoster } from '../../functions'
 import { factionQuery, invalidateSavedRosters, playerDefaultsQuery } from '../../queries'
 import { decodeImportLinkText, isRosterExchangeCode } from '../../../core/rosterExchange'
@@ -579,9 +588,9 @@ export function RosterImport({
             ) : null}
           </DialogBody>
           <DialogFooter>
-            <Button variant="outline" disabled={working} onClick={() => setOpen(false)}>
+            <DialogClose disabled={working} render={<Button variant="outline" />}>
               Cancel
-            </Button>
+            </DialogClose>
             {review ? (
               <>
                 <Button

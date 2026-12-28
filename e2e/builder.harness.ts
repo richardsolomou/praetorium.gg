@@ -81,6 +81,10 @@ export async function annotateUnit(page: Page, field: 'Custom name' | 'Note', va
   await waitForRosterSave(page, () => fields.getByRole('textbox', { name: field, exact: true }).fill(value), value)
   await page.keyboard.press('Escape')
   await expect(fields).toBeHidden()
+  // A phone opens them over the unit's menu, which is then still there.
+  const menu = page.locator('[role="menu"]')
+  if (await menu.isVisible()) await page.keyboard.press('Escape')
+  await expect(menu).toBeHidden()
 }
 
 /** An absent item proves nothing until the menu has opened, and an Escape pressed before then leaves it open over the roster. */

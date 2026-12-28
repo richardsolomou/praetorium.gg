@@ -59,7 +59,7 @@ export function DraftResume({ viewerId, onDelete }: { viewerId?: string; onDelet
               <EllipsisVertical />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem variant="destructive" onClick={() => onDelete(draft)}>
+              <DropdownMenuItem opens variant="destructive" onClick={() => onDelete(draft)}>
                 <Trash2 /> Delete battle
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -71,7 +71,7 @@ export function DraftResume({ viewerId, onDelete }: { viewerId?: string; onDelet
           <Eye /> Open battle
         </ContextMenuItem>
         {canDelete ? (
-          <ContextMenuItem variant="destructive" onClick={() => onDelete(draft)}>
+          <ContextMenuItem opens variant="destructive" onClick={() => onDelete(draft)}>
             <Trash2 /> Delete battle
           </ContextMenuItem>
         ) : null}

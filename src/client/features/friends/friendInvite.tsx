@@ -14,7 +14,7 @@ import { Problem } from '../../components/Problem'
 import { shareButtonLabel, useShareLink } from '../../useShareLink'
 
 export function useFriendInvite() {
-  const { data: invite } = useQuery(activeFriendInviteQuery())
+  const { data: invite, isPending } = useQuery(activeFriendInviteQuery())
   const queryClient = useQueryClient()
   const origin = useOrigin()
   const link = useShareLink('friend_invite_shared')
@@ -36,7 +36,7 @@ export function useFriendInvite() {
     url: invite && origin ? `${origin}/invite/${invite.token}` : null,
     feedback: link.shared,
     creating: create.isPending,
-    busy: !origin || create.isPending || cancelMutation.isPending,
+    busy: !origin || isPending || create.isPending || cancelMutation.isPending,
     problem: problem || link.problem ? errorMessage(problem ?? link.problem) : null,
     share: () => (invite ? shareToken(invite.token) : shareNew()),
     shareNew,

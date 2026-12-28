@@ -8,7 +8,16 @@ import { Switch } from '@/components/ui/switch'
 import { FIXTURES_HASH } from '../../../core/groupLeague'
 import { TABLE_SHAPES, TABLE_SHAPE_LABELS, type TableShape } from '../../../core/tableShape'
 import { Choice } from '../../components/Choice'
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
+import {
+  Dialog,
+  DialogBody,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../../components/Dialog'
 import { Problem } from '../../components/Problem'
 import { SearchableSelect, ungrouped } from '../../components/SearchableSelect'
 import { SeatRows, seatOption } from '../../components/Seats'
@@ -177,7 +186,6 @@ function useGroupGames(token: string, onClose: () => void, openLeague: () => voi
 function GameForm({
   kind,
   onKindChange,
-  onClose,
   pendingRef,
   description,
   battleDetail,
@@ -224,9 +232,9 @@ function GameForm({
           {setup.fields}
         </DialogBody>
         <DialogFooter>
-          <Button variant="outline" disabled={pending} onClick={onClose}>
+          <DialogClose disabled={pending} render={<Button variant="outline" />}>
             Cancel
-          </Button>
+          </DialogClose>
           <Button data-onboarding="start-battle-kind" type="submit" disabled={pending || !setup.ready}>
             {setup.action}
           </Button>

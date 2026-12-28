@@ -67,9 +67,9 @@ test('a battle stays in step across two devices', async ({ browser }) => {
   const players = concession.getByRole('combobox', { name: 'Who is conceding?' })
   await expect(players.getByText(`${aliceName} (you)`, { exact: true })).toBeVisible()
   await alice.getByRole('button', { name: 'Keep playing' }).click()
-  await expect(alice.getByRole('button', { name: /End the .+ phase/ })).toBeVisible()
+  await expect(concession).toBeHidden()
 
-  await alice.getByRole('button', { name: 'Battle options' }).click()
+  // The menu it was opened from is still there.
   await alice.getByRole('menuitem', { name: 'Concede battle', exact: true }).click()
   await players.click()
   await alice.getByRole('option', { name: bobName, exact: true }).click()

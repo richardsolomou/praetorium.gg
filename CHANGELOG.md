@@ -1,5 +1,14 @@
 # praetorium
 
+## 0.388.1 (2026-12-28)
+
+### Patch Changes
+
+- bc5511a: [app] Add a friend opens in its own window instead of scrolling to the search on Friends & groups.
+- bc5511a: [app] On a phone, a sheet opened from a menu goes over it, so closing it returns you to the menu.
+- bc5511a: [app] On an iPhone, the page behind an open sheet is always blurred, however far you have scrolled.
+- bc5511a: [app] On a phone, every sheet now slides into view instead of appearing at once.
+
 ## 0.388.0 (2026-12-28)
 
 ### Minor Changes

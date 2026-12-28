@@ -293,7 +293,7 @@ function FoldedTools({
             </DropdownMenuCheckboxItem>
           )}
           {annotations ? (
-            <DropdownMenuItem onClick={() => setAnnotating(true)}>
+            <DropdownMenuItem opens onClick={() => setAnnotating(true)}>
               <NotebookPen className={filled ? 'text-parchment' : undefined} /> {ANNOTATIONS_LABEL}
             </DropdownMenuItem>
           ) : null}

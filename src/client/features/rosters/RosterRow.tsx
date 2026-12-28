@@ -231,6 +231,7 @@ function RosterActionItems({
   legal: boolean
 }) {
   const firstBattle = useFirstBattle()
+  const asks = Boolean(onNeedsAccount)
   const orAccount = (reason: AccountReason, action: () => void) => (onNeedsAccount ? () => onNeedsAccount(reason) : action)
   return (
     <>
@@ -243,18 +244,19 @@ function RosterActionItems({
         </>
       ) : null}
       <MenuSection label="Play">
-        <Item disabled={!roster.unitCount} onClick={orAccount('battle', onStartBattle)}>
+        <Item opens={asks} disabled={!roster.unitCount} onClick={orAccount('battle', onStartBattle)}>
           <Swords /> Start a battle
         </Item>
         {legal && firstBattle ? <p className="max-w-60 px-2 pb-1 pl-8 text-xs text-dim">{TRACKER_HINT}</p> : null}
       </MenuSection>
       <MenuSection label="Edit">
         {onEditTags ? (
-          <Item onClick={onEditTags}>
+          <Item opens onClick={onEditTags}>
             <Tags /> Tags…
           </Item>
         ) : null}
         <Item
+          opens={asks}
           disabled={actions.lock.isPending}
           onClick={orAccount('lock', () => actions.lock.mutate({ id: roster.id, locked: !roster.locked }))}
         >
@@ -270,24 +272,29 @@ function RosterActionItems({
         </Item>
       </MenuSection>
       <MenuSection label="Share">
-        <Item onClick={onShare}>
+        <Item opens onClick={onShare}>
           <Share2 /> Share…
           <VisibilityTag visibility={roster.visibility} />
         </Item>
-        <Item disabled={actions.take.isPending} onClick={() => actions.take.mutate({ roster, title })}>
+        <Item opens disabled={actions.take.isPending} onClick={() => actions.take.mutate({ roster, title })}>
           <Download /> Export
         </Item>
-        <Item onClick={orAccount('lend', onLend)}>
+        <Item opens onClick={orAccount('lend', onLend)}>
           <HandHelping /> Lend to a friend
         </Item>
       </MenuSection>
       <MenuSection label="Copy">
-        <Item disabled={actions.duplicate.isPending} onClick={orAccount('another-roster', () => actions.duplicate.mutate(roster))}>
+        <Item
+          opens={asks}
+          disabled={actions.duplicate.isPending}
+          onClick={orAccount('another-roster', () => actions.duplicate.mutate(roster))}
+        >
           <Copy /> Duplicate
         </Item>
       </MenuSection>
       <Separator />
       <Item
+        opens={asks}
         disabled={actions.archive.isPending}
         onClick={orAccount('archive', () => actions.archive.mutate({ id: roster.id, archived: !roster.archived }))}
       >
@@ -301,7 +308,7 @@ function RosterActionItems({
           </>
         )}
       </Item>
-      <Item variant="destructive" disabled={actions.remove.isPending} onClick={onDelete}>
+      <Item opens variant="destructive" disabled={actions.remove.isPending} onClick={onDelete}>
         <Trash2 /> Delete
       </Item>
     </>

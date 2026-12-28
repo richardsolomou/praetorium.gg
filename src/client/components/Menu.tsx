@@ -77,7 +77,7 @@ export function ContextMenu({ open, defaultOpen, onOpenChange, about, children, 
 
 function MenuSheet({ picker, className, children }: { picker: SheetPicker; className?: string; children: ReactNode }) {
   return (
-    <TriggeredSheet picker={picker}>
+    <TriggeredSheet picker={picker} onFinished={picker.close}>
       <DialogHeader className="border-b-0 pb-1">
         <DialogTitle className="text-base text-dim">{picker.title}</DialogTitle>
       </DialogHeader>
@@ -107,13 +107,17 @@ export function ContextMenuContent(props: ContentProps) {
 }
 
 type RowProps<Props> = Omit<Props, 'className' | 'aria-checked'> & { className?: string }
-type ItemProps = RowProps<ComponentProps<typeof UiDropdownMenuItem>>
+type ItemProps = RowProps<ComponentProps<typeof UiDropdownMenuItem>> & {
+  /** It opens a dialog, which on a phone goes over the menu's sheet and leaves it there to come back to. */
+  opens?: boolean
+}
 
 function SheetItem({
   picker,
   role = 'menuitem',
   'aria-checked': checked,
-  closeOnClick = true,
+  opens = false,
+  closeOnClick = !opens,
   disabled,
   variant = 'default',
   inset: _inset,
@@ -150,15 +154,15 @@ function SheetItem({
   })
 }
 
-export function DropdownMenuItem({ className, ...props }: ItemProps) {
+export function DropdownMenuItem({ className, opens, ...props }: ItemProps) {
   const sheet = useMenuSheet()
-  if (sheet) return <SheetItem picker={sheet} className={className} {...props} />
+  if (sheet) return <SheetItem picker={sheet} className={className} opens={opens} {...props} />
   return <UiDropdownMenuItem className={cn(ROW, className)} {...props} />
 }
 
-export function ContextMenuItem({ className, ...props }: ItemProps) {
+export function ContextMenuItem({ className, opens, ...props }: ItemProps) {
   const sheet = useMenuSheet()
-  if (sheet) return <SheetItem picker={sheet} className={className} {...props} />
+  if (sheet) return <SheetItem picker={sheet} className={className} opens={opens} {...props} />
   return <UiContextMenuItem className={cn(ROW, className)} {...props} />
 }
 

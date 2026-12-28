@@ -65,7 +65,6 @@ export function SupportPanel({ request }: { request: { view: SupportView } }) {
             setDraft(undefined)
             setForm(form + 1)
           }}
-          onCancel={() => setOpen(false)}
         />
       </DialogContent>
     </Dialog>
@@ -79,7 +78,6 @@ function Home({
   onOpen,
   onAll,
   onSent,
-  onCancel,
 }: {
   /** Hidden rather than unmounted while the player reads their conversations, so a message being written stays. */
   shown: boolean
@@ -88,7 +86,6 @@ function Home({
   onOpen: (ticketId: string) => void
   onAll: () => void
   onSent: (sent: { ticketId: string; screenshotLost: boolean; signedOutEmail: boolean }) => void
-  onCancel: () => void
 }) {
   const { tickets } = useSupportTickets()
   const unread = unreadReplies(tickets)
@@ -123,7 +120,7 @@ function Home({
           <ChevronRight aria-hidden className="size-4 shrink-0 text-info group-hover:text-parchment" />
         </button>
       ) : null}
-      <FeedbackForm draft={draft} messageRef={messageRef} onSent={onSent} onCancel={onCancel} shown={shown} />
+      <FeedbackForm draft={draft} messageRef={messageRef} onSent={onSent} shown={shown} />
     </div>
   )
 }

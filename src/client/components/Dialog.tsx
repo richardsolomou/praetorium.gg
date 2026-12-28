@@ -1,5 +1,5 @@
 import { XIcon } from 'lucide-react'
-import { createContext, useContext, useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react'
+import { createContext, useContext, useDeferredValue, useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog as GeneratedDialog,
@@ -75,15 +75,31 @@ export function SheetOrDialog({
   if (!sheet || !opensSheet) return <Plain {...root} />
   return (
     <SheetContext value={sheet}>
-      <Drawer {...(root as ComponentProps<typeof Drawer>)} showSwipeHandle>
-        <DrawerVirtualKeyboardProvider>{props.children as ReactNode}</DrawerVirtualKeyboardProvider>
-      </Drawer>
+      <SheetRoot {...(root as ComponentProps<typeof Drawer>)} />
     </SheetContext>
   )
 }
 
-function PlainDialog({ history, onBack, open, defaultOpen, onOpenChange, ...props }: ComponentProps<typeof GeneratedDialog> & BackCloses) {
-  return <GeneratedDialog {...props} {...useBackCloses({ history, onBack, open, defaultOpen, onOpenChange })} />
+/** Closed for its first render, as a sheet that mounts open appears rather than slides in. */
+function SheetRoot({ open, children, ...props }: ComponentProps<typeof Drawer>) {
+  const ready = useDeferredValue(true, false)
+  return (
+    <Drawer {...props} open={Boolean(open) && ready} showSwipeHandle>
+      <DrawerVirtualKeyboardProvider>{children as ReactNode}</DrawerVirtualKeyboardProvider>
+    </Drawer>
+  )
+}
+
+function PlainDialog({
+  history,
+  onBack,
+  onFinished,
+  open,
+  defaultOpen,
+  onOpenChange,
+  ...props
+}: ComponentProps<typeof GeneratedDialog> & BackCloses) {
+  return <GeneratedDialog {...props} {...useBackCloses({ history, onBack, onFinished, open, defaultOpen, onOpenChange })} />
 }
 
 const SIZES = {

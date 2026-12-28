@@ -136,7 +136,7 @@ export function RosterSelectionToolbar({
                   <choice.icon /> {label(choice)}
                 </DropdownMenuItem>
               ))}
-              <DropdownMenuItem onClick={onEditTags}>
+              <DropdownMenuItem opens onClick={onEditTags}>
                 <Tags /> Tags…
               </DropdownMenuItem>
               <DropdownMenuSub>
@@ -146,7 +146,7 @@ export function RosterSelectionToolbar({
                 <DropdownMenuSubContent className="w-max max-w-xs">{visibilityItems}</DropdownMenuSubContent>
               </DropdownMenuSub>
               <DropdownMenuSeparator />
-              <DropdownMenuItem variant="destructive" onClick={onDelete}>
+              <DropdownMenuItem opens variant="destructive" onClick={onDelete}>
                 <Trash2 /> Delete
               </DropdownMenuItem>
             </DropdownMenuContent>

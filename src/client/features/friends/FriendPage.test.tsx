@@ -97,7 +97,7 @@ it('sends one invite when Open battle is tapped again while the battle opens', a
 
   await act(async () => battle().click())
   await opened('draft-1')
-  expect(battle().disabled).toBe(true)
+  await act(() => vi.waitFor(() => expect(battle().disabled).toBe(true)))
   await act(async () => battle().click())
 
   expect(service).toMatchObject({ drafts: ['draft-1'], invites: [{ token: 'draft-1', friendId: FRIEND.id }] })

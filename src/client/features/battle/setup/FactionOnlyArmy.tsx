@@ -2,7 +2,16 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { DEFAULT_GAME_LIMIT, detachmentLimit } from '../../../../core/battle'
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../../components/Dialog'
+import {
+  Dialog,
+  DialogBody,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '../../../components/Dialog'
 import { Problem } from '../../../components/Problem'
 import { factionIndexQuery, factionQuery } from '../../../queries/references'
 import { useHistoryDialog } from '../../../useHistoryDialog'
@@ -110,9 +119,7 @@ export function FactionOnlyArmyChooser({
           />
         </DialogBody>
         <DialogFooter className="flex-row flex-wrap items-center justify-end">
-          <Button variant="outline" onClick={close}>
-            Cancel
-          </Button>
+          <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
           <Button className="sm:min-w-40" disabled={pending || incomplete} onClick={() => void use()}>
             {pending ? 'Fielding…' : 'Use this army'}
           </Button>

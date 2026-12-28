@@ -739,19 +739,19 @@ function UnitActions({
   const saves = (
     <>
       {onSaveLoadout ? (
-        <Item onClick={onSaveLoadout}>
+        <Item opens onClick={onSaveLoadout}>
           <BookmarkPlus /> <span className="min-w-0 wrap-anywhere">{saveLoadout}</span>
         </Item>
       ) : null}
       {onSaveAttachedUnit ? (
-        <Item onClick={onSaveAttachedUnit}>
+        <Item opens onClick={onSaveAttachedUnit}>
           <Users /> Save attached unit
         </Item>
       ) : null}
     </>
   )
   const reporting = onReport ? (
-    <Item onClick={onReport}>
+    <Item opens onClick={onReport}>
       <MessageSquareWarning /> <span className="min-w-0 wrap-anywhere">{report}</span>
     </Item>
   ) : null
@@ -788,7 +788,7 @@ function UnitActions({
         </Item>
       ) : null}
       {onRemoveCustom ? (
-        <Item onClick={onRemoveCustom}>
+        <Item opens onClick={onRemoveCustom}>
           <Eraser /> <span className="min-w-0 wrap-anywhere">{name ? `Remove ${name}’s customisation` : 'Remove customisation'}</span>
         </Item>
       ) : null}
