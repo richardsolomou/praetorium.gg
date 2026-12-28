@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Link, useNavigate } from '@tanstack/react-router'
+import { useNavigate } from '@tanstack/react-router'
 import { FileLock2, Swords, Trophy } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Button } from '@/components/ui/button'
@@ -35,7 +35,7 @@ type GameProps = {
   onClose: () => void
   pendingRef: RefObject<boolean>
 }
-type GroupGameProps = { group: Group; viewerId: string; onLeagueStarted: () => void }
+type GroupGameProps = { group: Group; viewerId: string; onOpenLeague: () => void }
 type AnyGameProps = { group?: undefined; friend?: Friend; source: string }
 
 /** The one way into everything there is to play: `kind` is what is being set up, or null while the dialog is closed. */
@@ -56,15 +56,14 @@ export function NewGameDialog({
   )
 }
 
-function GroupGame({ group, viewerId, onLeagueStarted, ...props }: GameProps & GroupGameProps) {
+function GroupGame({ group, viewerId, onOpenLeague, ...props }: GameProps & GroupGameProps) {
   const battle = useGroupBattle(group, viewerId)
-  const { running, hidden, league } = useGroupGames(group.token, props.onClose, onLeagueStarted)
+  const { hidden, league } = useGroupGames(group.token, props.onClose, onOpenLeague)
   return (
     <GameForm
       {...props}
       description="It counts towards your score together."
       battleDetail="Starts now. Each of you picks a list at setup."
-      running={running}
       setups={{ battle, hidden, league }}
     />
   )
@@ -78,7 +77,7 @@ function AnyGame({ friend, source, ...props }: GameProps & AnyGameProps) {
   const [picked, setPicked] = useState<string | null>(null)
   const token = picked ?? memberships[0]?.token ?? ''
   const battle = useNewBattle()
-  const { running, unread, hidden, league } = useGroupGames(token, props.onClose, () => {
+  const { hidden, league } = useGroupGames(token, props.onClose, () => {
     void navigate({ to: '/groups/$token', params: { token }, hash: FIXTURES_HASH })
   })
   const pending = hidden.pending || league.pending
@@ -87,8 +86,6 @@ function AnyGame({ friend, source, ...props }: GameProps & AnyGameProps) {
       {...props}
       description="One battle, or a game for a whole group."
       battleDetail={friend ? `Opens now, and ${friend.name} gets an invite.` : 'Opens now. Add your opponent and armies there.'}
-      // Another group may be free to start one, so the choice stays open and the group picked says where its own stands.
-      running={null}
       setups={{
         battle: {
           fields: null,
@@ -124,16 +121,6 @@ function AnyGame({ friend, source, ...props }: GameProps & AnyGameProps) {
             className="mt-1 h-11"
             disabled={pending}
           />
-          {props.kind === 'league' && (running || unread) ? (
-            <p className="mt-2 text-sm text-dim">
-              {leagueDetail(running)}{' '}
-              {running ? (
-                <Link to="/groups/$token" params={{ token }} hash={FIXTURES_HASH} className="text-info hover:text-bone">
-                  Open it
-                </Link>
-              ) : null}
-            </p>
-          ) : null}
         </div>
       ) : groups.error ? (
         <Problem error={groups.error} />
@@ -148,28 +135,42 @@ function AnyGame({ friend, source, ...props }: GameProps & AnyGameProps) {
 }
 
 /** What a group plays besides one battle; an empty `token` is no group chosen yet, so neither can start. */
-function useGroupGames(token: string, onClose: () => void, onLeagueStarted: () => void) {
+function useGroupGames(token: string, onClose: () => void, openLeague: () => void) {
   // Read again as the dialog opens when the page's own read failed, so opening it again is the way past that.
   const { data: league, isError: unread } = useQuery({ ...groupLeagueQuery(token), enabled: token !== '' })
   // Both are held at once, so what was set for one is still there after a look at the other.
   const hidden = useHiddenListGame(token, onClose)
-  const started = useStartLeague({ token, onStarted: () => (onClose(), onLeagueStarted()) })
+  const started = useStartLeague({ token, onStarted: () => (onClose(), openLeague()) })
   const chosen = token !== ''
   return {
-    running: league,
-    unread,
     hidden: { ...hidden, fields: chosen ? hidden.fields : null, ready: chosen && hidden.ready },
-    league: {
-      fields: chosen && !league ? started.fields : null,
-      ready: chosen && started.valid && league === null,
-      pending: started.start.isPending,
-      start: () => started.start.mutate(),
-      action: (
-        <>
-          <Trophy /> {started.start.isPending ? 'Starting…' : 'Start game'}
-        </>
-      ),
-    },
+    league: league
+      ? {
+          fields: <p className="text-sm text-dim">{leagueStanding(league)}</p>,
+          ready: true,
+          pending: false,
+          start: () => (onClose(), openLeague()),
+          action: (
+            <>
+              <Trophy /> Open round robin
+            </>
+          ),
+        }
+      : {
+          fields: unread ? (
+            <p className="text-sm text-dim">Couldn’t check whether one is running. Close this and try again.</p>
+          ) : chosen ? (
+            started.fields
+          ) : null,
+          ready: chosen && started.valid && league === null,
+          pending: started.start.isPending,
+          start: () => started.start.mutate(),
+          action: (
+            <>
+              <Trophy /> {started.start.isPending ? 'Starting…' : 'Start game'}
+            </>
+          ),
+        },
   }
 }
 
@@ -180,13 +181,11 @@ function GameForm({
   pendingRef,
   description,
   battleDetail,
-  running,
   setups,
   children,
 }: GameProps & {
   description: string
   battleDetail: string
-  running: League | undefined
   setups: Record<GameKind, Setup>
   children?: ReactNode
 }) {
@@ -216,7 +215,7 @@ function GameForm({
             options={[
               { value: 'battle', name: 'One battle', detail: battleDetail },
               { value: 'hidden', name: 'Hidden lists', detail: 'Everyone seals a list in secret, then all lists open together.' },
-              { value: 'league', name: 'Round robin', detail: leagueDetail(running), disabled: running !== null },
+              { value: 'league', name: 'Round robin', detail: 'Everyone plays everyone once, in any order.' },
             ]}
             disabled={pending}
             onChange={onKindChange}
@@ -237,12 +236,12 @@ function GameForm({
   )
 }
 
-/** A group runs one at a time, so its choice says where that one stands; until that is known, starting one could redraw it. */
-function leagueDetail(league: League | undefined) {
-  if (league === undefined) return 'Couldn’t check whether one is running. Close this and try again.'
-  if (!league) return 'Everyone plays everyone once, in any order.'
-  if (league.complete) return 'Play again from its final table.'
-  return league.published ? 'One is already running.' : 'One is already being set up.'
+/** A group runs one at a time, so where that one stands takes the place of starting another. */
+function leagueStanding(league: NonNullable<League>) {
+  if (league.complete) return 'This group’s last one is finished. Open it to play again.'
+  return league.published
+    ? 'This group already has one running. Open it to play your games, or end it to start another.'
+    : 'This group already has one being set up. Open it to join or publish it.'
 }
 
 function useHiddenListGame(token: string, onClose: () => void) {

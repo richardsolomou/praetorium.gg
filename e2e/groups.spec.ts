@@ -427,7 +427,12 @@ test('New battle keeps each kind’s settings and holds a failed start', async (
   await signInAsPreview(page)
   await page.goto('/groups/preview-group', { waitUntil: 'networkidle' })
   const dialog = await openNewBattle(page)
-  await expect(dialog.getByRole('button', { name: /^Round robin/ })).toBeDisabled()
+  // A group plays one round robin at a time, so choosing it again leads to the one already running.
+  await dialog.getByRole('button', { name: /^Round robin/ }).click()
+  await dialog.getByRole('button', { name: 'Open round robin' }).click()
+  await expect(page.locator('[data-group-league]')).toBeVisible()
+  await page.goBack()
+  await openNewBattle(page)
   await dialog.getByRole('button', { name: /^Doubles/ }).click()
   await dialog.getByRole('button', { name: /^Hidden lists/ }).click()
   await expect(dialog.getByRole('button', { name: /^Doubles/ })).toHaveAttribute('aria-pressed', 'false')

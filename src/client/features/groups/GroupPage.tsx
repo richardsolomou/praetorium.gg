@@ -311,7 +311,7 @@ function GroupScreen({
             kind={newGame}
             onKindChange={setNewGame}
             onClose={() => setNewGame(null)}
-            onLeagueStarted={() => show({ hash: FIXTURES_HASH })}
+            onOpenLeague={() => show({ hash: FIXTURES_HASH })}
           />
           <AddPeopleDialog
             token={group.token}
