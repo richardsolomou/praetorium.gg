@@ -29,3 +29,16 @@ export function detachmentNameVariants(name: string) {
 /** An alias answers too, so an address under another source's spelling, as `brood-brother-auxilia`, still finds the page. */
 export const answersToDetachmentSlug = (slug: string, requested: string) =>
   slug === requested || routeSlug(canonicalDetachmentName(slug)) === routeSlug(canonicalDetachmentName(requested))
+
+type ListedDetachment = { slug: string; referenceRoute?: { catalogueId: string; slug: string } | null }
+
+/**
+ * The page a faction's address of a Detachment opens, as the faction lists it, or another faction's that publishes it,
+ * as a successor chapter's of its codex's; undefined when the faction lists none by that slug.
+ */
+export function listedDetachmentPage(faction: { slug: string; detachments: readonly ListedDetachment[] }, slug: string) {
+  const listed =
+    faction.detachments.find((detachment) => detachment.slug === slug) ??
+    faction.detachments.find((detachment) => answersToDetachmentSlug(detachment.slug, slug))
+  return listed && (listed.referenceRoute ?? { catalogueId: faction.slug, slug: listed.slug })
+}
