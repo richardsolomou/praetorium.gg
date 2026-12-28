@@ -53,18 +53,17 @@ lint:
     pnpm lint
 
 # Lint as CI does, type-aware rules included, only the files this branch changes, uncommitted ones too
-lint-changed base="origin/main":
+lint-changed $base="origin/main":
     #!/usr/bin/env bash
     set -euo pipefail
-    from="$(git merge-base "{{ base }}" HEAD)"
+    from="$(git merge-base "$base" HEAD)"
     # The linter ignores the vendored components, so counting them would claim a check that never ran.
     code=('*.ts' '*.tsx' '*.js' ':!src/components/ui')
-    # NUL-separated, since route files have `$` and brackets in their names.
+    # Assigned first, so a Git failure stops the recipe instead of reading as no changes.
+    changed="$(git diff --name-only --diff-filter=d "$from" -- "${code[@]}")"
+    added="$(git ls-files --others --exclude-standard -- "${code[@]}")"
     files=()
-    while IFS= read -r -d '' file; do files+=("$file"); done < <(
-      git diff -z --name-only --diff-filter=d "$from" -- "${code[@]}"
-      git ls-files -z --others --exclude-standard -- "${code[@]}"
-    )
+    while IFS= read -r file; do [ -z "$file" ] || files+=("$file"); done <<< "$changed"$'\n'"$added"
     # Without a path the linter would check the whole repository.
     if [ "${#files[@]}" -eq 0 ]; then echo "No changed code to lint."; exit 0; fi
     pnpm --silent lint:files "${files[@]}"
