@@ -52,6 +52,23 @@ format:
 lint:
     pnpm lint
 
+# Lint as CI does, type-aware rules included, only the files this branch changes, uncommitted ones too
+lint-changed base="origin/main":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    from="$(git merge-base "{{ base }}" HEAD)"
+    # NUL-separated, since route files have `$` and brackets in their names.
+    files=()
+    while IFS= read -r -d '' file; do files+=("$file"); done < <(
+      git diff -z --name-only --diff-filter=d "$from" -- '*.ts' '*.tsx' '*.js'
+      git ls-files -z --others --exclude-standard -- '*.ts' '*.tsx' '*.js'
+    )
+    # Without a path the linter would check the whole repository.
+    if [ "${#files[@]}" -eq 0 ]; then echo "No changed code to lint."; exit 0; fi
+    # The vendored src/components/ui is ignored, and a branch may change nothing else.
+    pnpm --silent lint:files --no-error-on-unmatched-pattern "${files[@]}"
+    echo "Lint passes on ${#files[@]} changed file(s)."
+
 build:
     pnpm build
 
