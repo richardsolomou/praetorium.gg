@@ -3,6 +3,7 @@ import type { RepositoryPort } from '../productRepository'
 import { RosterService } from './rosterService'
 import { type FrozenPick, frozenPickKey } from '../../core/frozenPicks'
 import { LOCKED_ROSTER_MESSAGE } from '../../core/rosterLock'
+import { STALE_RESTORE_MESSAGE } from '../../core/rosterRevisions'
 
 const row = {
   id: 'roster-1',
@@ -100,6 +101,48 @@ describe('a record as last built that a save sends', () => {
 
   it('is never read from a roster somebody else owns', async () => {
     expect(await storing([{ ...pick, frozen }]).withIssuedRecords('user-2', [{ ...pick, frozen }], { id: 'roster-1' })).toEqual([pick])
+  })
+
+  it('is kept from the version a copy is made of, which the server sends beside the list but never stores as a column', async () => {
+    const saveRoster = vi.fn().mockResolvedValue({ outcome: 'inserted', revision: 'revision-1' })
+    const { id: _id, ...copy } = edit
+    await serviceWith({ saveRoster, roster: vi.fn().mockResolvedValue(row) }).saveRoster('user-1', {
+      ...copy,
+      picks: [pick],
+      records: [{ ...pick, frozen }],
+    })
+    const [written] = saveRoster.mock.calls[0] as [{ picks: string }]
+    expect(written).not.toHaveProperty('records')
+    expect(JSON.parse(written.picks)).toEqual([{ ...pick, frozen }])
+  })
+})
+
+describe('a restore of a version', () => {
+  const restoring = (outcome: object) => {
+    const restoreRosterRevision = vi.fn().mockResolvedValue(outcome)
+    const service = serviceWith(
+      { roster: vi.fn(), rosterRevision: vi.fn().mockResolvedValue({ rosterId: 'roster-1' }), restoreRosterRevision },
+      5,
+    )
+    return { service, restoreRosterRevision }
+  }
+  const refusal = async (outcome: object) => {
+    const error = await restoring(outcome)
+      .service.restoreRosterRevision('user-1', 'revision-1', 2)
+      .catch((caught: unknown) => caught)
+    return error instanceof Response && { status: error.status, message: await error.text() }
+  }
+
+  it('answers the list it restored, written against the read the player made', async () => {
+    const { service, restoreRosterRevision } = restoring({ outcome: 'restored', rosterId: 'roster-1', updatedAt: 6 })
+    expect(await service.restoreRosterRevision('user-1', 'revision-1', 2)).toEqual({ id: 'roster-1', updatedAt: 6 })
+    expect(restoreRosterRevision).toHaveBeenCalledWith('revision-1', 'user-1', 2, 5)
+  })
+
+  it('tells a player whose read is stale to read the versions again, and one on a locked list why nothing changed', async () => {
+    expect(await refusal({ outcome: 'stale' })).toEqual({ status: 409, message: STALE_RESTORE_MESSAGE })
+    expect(await refusal({ outcome: 'locked' })).toEqual({ status: 409, message: LOCKED_ROSTER_MESSAGE })
+    expect(await refusal({ outcome: 'missing' })).toMatchObject({ status: 404 })
   })
 })
 

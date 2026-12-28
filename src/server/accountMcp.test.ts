@@ -96,6 +96,15 @@ it('links a saved roster to its page so the assistant can share it', async () =>
   expect(response.result.structuredContent.url).toBe('https://praetorium.gg/rosters/roster-1')
 })
 
+it('saves under the calling agent’s own edit session, so its run of edits is one version of the list', async () => {
+  saveOwnedRoster.mockResolvedValueOnce({ id: 'roster-1', updatedAt: 1 })
+  await call('player-1', 'save_roster', roster)
+  expect(saveOwnedRoster).toHaveBeenLastCalledWith(
+    'player-1',
+    expect.objectContaining({ session: expect.objectContaining({ id: 'browser-agent' }) }),
+  )
+})
+
 describe('a roster an agent saves by VS Data IDs', () => {
   const loaded = vsOnlyCatalogue()
   const list = { ...roster, ...gladiusList, detachmentIds: [...gladiusList.detachmentIds] }
