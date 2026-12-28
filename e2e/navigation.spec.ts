@@ -92,6 +92,10 @@ test('the mobile website uses application navigation below 860 pixels', async ({
     sections.locator('a > .truncate').evaluateAll((labels) => labels.filter((label) => label.scrollWidth > label.clientWidth).length)
   await expect(sections.locator('a > .truncate')).toHaveCount(6)
   expect(await cutLabels()).toBe(0)
+  // A page wider than the phone stretches the bars too, and the tabs slide off the bottom.
+  await sections.getByRole('link', { name: 'Factions' }).click()
+  await expect(page.getByRole('heading', { name: 'Factions', exact: true })).toBeVisible()
+  await expectNoPageOverflow(page)
   await page.evaluate(() => (document.documentElement.style.fontSize = ''))
 
   await more.click()
