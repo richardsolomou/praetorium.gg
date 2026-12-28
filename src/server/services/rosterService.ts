@@ -405,9 +405,10 @@ export class RosterService {
     // Keeping translations moves no version, so the read the player made still holds.
     await keepServedTranslations(this.repository, found.rosterId, userId)
     const restored = await this.repository.restoreRosterRevision(id, userId, expectedUpdatedAt, this.clock())
-    if (restored.outcome === 'missing') throw new Response('That version is not yours, or its list was deleted.', { status: 404 })
-    if (restored.outcome === 'locked') throw new Response(LOCKED_ROSTER_MESSAGE, { status: 409 })
-    if (restored.outcome === 'stale') throw new Response(STALE_RESTORE_MESSAGE, { status: 409 })
+    if (restored.outcome !== 'restored')
+      throw restored.outcome === 'missing'
+        ? new Response('That version is not yours, or its list was deleted.', { status: 404 })
+        : new Response(restored.outcome === 'locked' ? LOCKED_ROSTER_MESSAGE : STALE_RESTORE_MESSAGE, { status: 409 })
     return { id: restored.rosterId, updatedAt: restored.updatedAt }
   }
 

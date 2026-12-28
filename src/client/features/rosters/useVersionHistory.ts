@@ -78,13 +78,6 @@ export function useVersionHistory({
     enabled: Boolean(reading && viewing?.id),
   })
 
-  // Each save the page lands while the pane is open moves the current version on, so the list is read again.
-  const [wasSaving, setWasSaving] = useState(saving)
-  if (wasSaving !== saving) {
-    setWasSaving(saving)
-    if (!saving && reading) void queryClient.invalidateQueries({ queryKey: rosterHistoryKey(savedId ?? ''), exact: true })
-  }
-
   const priced = useMemo(
     () =>
       viewing && units && builtAsSaved
