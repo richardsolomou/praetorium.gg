@@ -79,7 +79,7 @@ it('lets a run of edits kept on the device go without waiting, and refreshes onb
 })
 
 it.each([
-  ['a write may still finish a task', ['roster', 'friend', 'battle'], true],
+  ['a write may still finish a task', ['roster', 'friend'], true],
   ['no write can finish another task', ['roster', 'friend', 'battle'], false],
 ])('refreshes onboarding after a save only while %s', async (_case, completedTasks, refreshed) => {
   vi.stubGlobal('window', {})

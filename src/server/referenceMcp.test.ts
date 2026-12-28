@@ -624,8 +624,8 @@ it('offers battle invites, organizer actions and collection edits as signed-in t
   ).toEqual([
     ['get_battle_invite', 'mcp:read'],
     ['join_battle', 'mcp:manage'],
-    ['reveal_event_rosters', 'mcp:manage'],
     ['report_league_result', 'mcp:manage'],
+    ['reveal_event_rosters', 'mcp:manage'],
     ['set_collection_models', 'mcp:manage'],
   ])
 })
