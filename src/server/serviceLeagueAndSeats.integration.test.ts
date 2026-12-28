@@ -202,7 +202,8 @@ describe.skipIf(!process.env.DATABASE_URL)('league scores, accounts and practice
       [ids.Olivia, 0],
       [ids.Alice, 1],
     ])
-    expect((await service.groupResultsService.groupBattles(group, ids.Olivia, {})).battles.map((battle) => battle.token)).toEqual([token])
+    // A draft stays off the group's own list until every army is in.
+    expect((await service.groupResultsService.battleGroups(token, ids.Olivia)).current).toEqual({ token: group, name: 'Regulars' })
     expect(await refusal(seat(ids.Olivia, ids.Bob))).toMatchObject({ status: 409 })
   })
 
