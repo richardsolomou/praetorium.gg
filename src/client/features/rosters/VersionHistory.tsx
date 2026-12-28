@@ -238,6 +238,8 @@ function InlineName({ value, onDone }: { value: string; onDone: (name: string | 
       onChange={(event) => setDraft(event.target.value)}
       onBlur={() => onDone(draft)}
       onKeyDown={(event) => {
+        // Escape would also close the pane around the field, whose listener is on the window.
+        event.stopPropagation()
         // Enter and Escape also accept or cancel a word an input method is still composing.
         if (event.nativeEvent.isComposing) return
         if (event.key === 'Enter') onDone(draft)
