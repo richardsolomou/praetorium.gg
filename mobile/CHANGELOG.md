@@ -1,5 +1,11 @@
 # @praetorium/mobile
 
+## 1.6.7
+
+### Patch Changes
+
+- 88e7d85: Taps vibrate on phones with Android 13 or older, which felt nothing before.
+
 ## 1.6.6
 
 ### Patch Changes
