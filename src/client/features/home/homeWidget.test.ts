@@ -52,7 +52,7 @@ describe('homeWidget', () => {
     expect(widget.items.map((item) => item.path)).toEqual([
       '/battles/abc?utm_source=praetorium-app&utm_medium=widget&utm_campaign=battle',
       '/groups/g?game=s&utm_source=praetorium-app&utm_medium=widget&utm_campaign=roster#game-s',
-      '/groups/g?utm_source=praetorium-app&utm_medium=widget&utm_campaign=league',
+      '/groups/g?utm_source=praetorium-app&utm_medium=widget&utm_campaign=league#fixtures',
     ])
   })
 

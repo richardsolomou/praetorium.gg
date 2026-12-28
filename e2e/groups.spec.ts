@@ -544,8 +544,16 @@ test('an ended round robin stays readable under past games and another can start
   await owner.goto(url)
   await startLeague(owner)
   for (const page of [owner, second, third]) {
-    await page.goto(url)
-    await page.locator('[data-group-next]').getByRole('button', { name: 'Join', exact: true }).click()
+    // Links from when round robins had their own tab still open on them.
+    await page.goto(`${url}?tab=league`, { waitUntil: 'networkidle' })
+    const join = page.locator('[data-group-next]').getByRole('button', { name: 'Join', exact: true })
+    if (page === second) {
+      await page.route('**/_serverFn/**', (route) => (route.request().method() === 'POST' ? route.abort('failed') : route.continue()))
+      await join.click()
+      await expect(page.locator('[data-group-next]').getByRole('alert')).toBeVisible()
+      await page.unroute('**/_serverFn/**')
+    }
+    await join.click()
     await expect(page.locator('[data-group-league]').getByRole('button', { name: 'Leave', exact: true })).toBeVisible()
   }
   await owner.reload()
@@ -572,8 +580,8 @@ test('an ended round robin stays readable under past games and another can start
   const past = owner.locator('[data-past-leagues]')
   await past.getByRole('button', { name: /\bended /i }).click()
   await expect(past.getByRole('table').getByText(names[2])).toBeVisible()
-  await expect((await openNewGame(owner)).getByRole('button', { name: /^Round robin/ })).toBeEnabled()
   await screenshot(owner, 'past-leagues.png', { fullPage: true })
+  await expect((await openNewGame(owner)).getByRole('button', { name: /^Round robin/ })).toBeEnabled()
 })
 
 test('a round robin seals every list before it starts and plays its fixtures with them', async ({ browser }) => {
@@ -599,7 +607,8 @@ test('a round robin seals every list before it starts and plays its fixtures wit
   const league = (page: Page) => page.locator('[data-group-league]')
   for (const [index, page] of [owner, second, third].entries()) {
     await page.goto(url)
-    await expect(league(page).getByRole('button', { name: 'Join', exact: true })).toHaveCount(0)
+    await expect(page.locator('[data-group-next]').getByRole('button', { name: 'Go to seal a list' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Join', exact: true })).toHaveCount(0)
     const chooser = page.getByRole('dialog', { name: 'Seal a roster' })
     await retryUntilVisible(chooser, () => league(page).getByRole('button', { name: 'Seal a list to join' }).click({ timeout: 1_000 }))
     await chooser.locator(`[data-roster="League army ${index}"]`).click()
@@ -665,7 +674,7 @@ test('a round robin seals every list before it starts and plays its fixtures wit
   }
 })
 
-/** Rounds without a game of the reader's still to play fold, so an organizer opens them to reach every fixture. */
+/** Every round but the current one is folded, so an organizer opens them to reach every fixture. */
 async function openRounds(page: Page) {
   // Only a published league has the Fixtures heading, and publishing redraws the rounds, so wait for them first.
   await expect(page.getByRole('heading', { name: 'Fixtures', exact: true })).toBeVisible()

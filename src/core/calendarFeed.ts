@@ -1,3 +1,5 @@
+import { groupFixturesPath } from './groupLeague'
+
 export type CalendarFeedDates = {
   leagues: { groupToken: string; groupName: string; publishedAt: number; deadlines: (number | null)[] }[]
   tournaments: { token: string; name: string; playsAt: number | null; sealBy: number | null }[]
@@ -18,7 +20,7 @@ export function calendarEntries({ leagues, tournaments }: CalendarFeedDates, ori
           uid: `league-${league.groupToken}-${league.publishedAt}-round-${index + 1}@${host}`,
           at,
           summary: `${league.groupName}: round ${index + 1} deadline`,
-          url: `${origin}/groups/${league.groupToken}`,
+          url: `${origin}${groupFixturesPath(league.groupToken)}`,
         })
   for (const tournament of tournaments) {
     const url = `${origin}/tournaments/${tournament.token}`

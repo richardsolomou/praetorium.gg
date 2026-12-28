@@ -45,11 +45,11 @@ import { FOLD, memberNameOf, useGroupRefresh, usePlayGroupGame, type Group, type
 import { GroupSettingsDialog } from './GroupSettingsDialog'
 import { GroupHiddenListGame, unplayedOpponents } from './GroupHiddenListGame'
 import { chosenUnsealed, isElimination, latestRound, ownFixture, PickListDialog, roundFinished } from './EliminationLeague'
-import { FIXTURES_HASH, GroupLeague, PastLeagues } from './GroupLeague'
+import { GroupLeague, PastLeagues } from './GroupLeague'
 import { NewGameDialog, type GameKind } from './NewGame'
 import { GroupAtAGlance, HeadToHead, RecentResults, StandingsSnapshot } from './GroupOverview'
 import { hiddenListGameOpen } from '../../../core/group'
-import { leagueFixtureOverdue } from '../../../core/groupLeague'
+import { FIXTURES_HASH, leagueFixtureOverdue } from '../../../core/groupLeague'
 import { sealedEventSealingClosed } from '../../../core/sealedEvent'
 import { useNow } from '../../useNow'
 import { countLabel } from '../../text'
@@ -266,7 +266,9 @@ function GroupScreen({
                   games={overviewPast}
                   viewerId={viewerId}
                   highlight={highlight}
-                  onAll={past.length > overviewPast.length ? () => (setPastOpen(true), showTab('battles')) : undefined}
+                  onAll={
+                    past.length + group.pastLeagues.length > overviewPast.length ? () => (setPastOpen(true), showTab('battles')) : undefined
+                  }
                 />
               </TabsContent>
               <TabsContent value="battles" className="mt-6 space-y-6">
@@ -498,7 +500,9 @@ function GroupNext({
         .filter((candidate) => candidate.status === 'open' && candidate.key && (candidate.aId === viewerId || candidate.bId === viewerId))
         .toSorted((a, b) => a.round - b.round)[0]
     : undefined
-  const joinable = league && !league.published && !league.players.some((player) => player.userId === viewerId)
+  // Fixtures published just before the reader joins refuse them, so the card stays up to say why.
+  const outside = league && !league.players.some((player) => player.userId === viewerId)
+  const joinable = outside && !league.published
   const ownLists = league?.elimination?.games.filter((game) => game.sealedIds.includes(viewerId)).length ?? 0
   const goTo = (text: string, game?: string) => (
     <Button
@@ -611,16 +615,19 @@ function GroupNext({
       detail: `${ownLists} of ${league.elimination.listsEach} sealed. The game starts once everyone has sealed all of theirs.`,
       action: goTo('Go to your lists'),
     }
-  } else if (joinable) {
+  } else if (joinable || (outside && join.error)) {
     next = {
       title: 'Join the next game',
       detail: 'Everyone who joins before the fixtures are published plays every other player once.',
       action: league.game ? (
         goTo('Go to seal a list')
       ) : (
-        <Button className="w-full pointer-coarse:h-11" disabled={join.isPending} onClick={() => join.mutate()}>
-          <UserPlus /> Join
-        </Button>
+        <>
+          <Button className="w-full pointer-coarse:h-11" disabled={!joinable || join.isPending} onClick={() => join.mutate()}>
+            <UserPlus /> Join
+          </Button>
+          {join.error ? <Problem error={join.error} /> : null}
+        </>
       ),
     }
   } else return null
@@ -639,7 +646,7 @@ function GroupNext({
           <p className="mt-1.5 text-sm text-dim">{next.detail}</p>
         </div>
         {next.action}
-        {(play.error ?? join.error) ? <Problem error={(play.error ?? join.error)!} /> : null}
+        {play.error ? <Problem error={play.error} /> : null}
         {fixture && league && isElimination(league) ? (
           <PickListDialog
             group={group}
@@ -739,7 +746,7 @@ function PastGamesList({
   )
 }
 
-/** Folded above the battles, which it would otherwise push down the page; what it holds is read only once it is open. */
+/** Folded above the battles, which it would otherwise push down the page. */
 function PastGamesFold({
   open,
   onOpenChange,
