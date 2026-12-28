@@ -45,9 +45,11 @@ const edit = {
 it('builds a library summary from compact data without reading full rosters', async () => {
   const rostersByUser = vi.fn()
   const { picks: _picks, prep: _prep, tags: _tags, userId: _userId, ...fields } = row
-  const rosterSummariesByUser = vi.fn().mockResolvedValue([{ ...fields, locked: false, unitCount: 2 }])
+  const rosterSummariesByUser = vi.fn().mockResolvedValue([{ ...fields, locked: false, unitCount: 2, madeFrom: 'roster-0' }])
   const service = serviceWith({ rostersByUser, rosterSummariesByUser })
-  expect(await service.savedRosterSummaries('user-1')).toMatchObject([{ id: 'roster-1', unitCount: 2, name: 'Army', locked: false }])
+  expect(await service.savedRosterSummaries('user-1')).toMatchObject([
+    { id: 'roster-1', unitCount: 2, name: 'Army', locked: false, madeFrom: 'roster-0' },
+  ])
   expect(rostersByUser).not.toHaveBeenCalled()
 })
 
