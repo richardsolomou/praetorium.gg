@@ -500,20 +500,23 @@ export async function unitOptionsFor({ faction, units, battleSize, detachment }:
     if (!priced) return armyDataUnavailable()
     const summarized = <T extends object>(option: T, record: string | undefined) =>
       withRecordSummary(corpus.summaries, found.id, option, record)
-    return structured({
-      roster: {
-        catalogueId: found.id,
-        detachmentIds,
-        limit: battleSize,
-        dispositions: priced.dispositions.map((id) => ({ name: rules?.dispositions.get(id) ?? id, id })),
+    return structured(
+      {
+        roster: {
+          catalogueId: found.id,
+          detachmentIds,
+          limit: battleSize,
+          dispositions: priced.dispositions.map((id) => ({ name: rules?.dispositions.get(id) ?? id, id })),
+        },
+        units: picks.map((pick, index) => {
+          const unit = priced.units.find((candidate) => candidate.key === index)
+          if (!unit) return { name: named[index]!.unit.name, entryId: pick.entryId, unavailable: true }
+          const transport = vsDatasheetTransportLinesOf(loaded, found.id, pick.entryId)?.join(' ')
+          return { ...unitOptions(unit, summarized, pick.vs), ...(transport ? { transport } : {}) }
+        }),
       },
-      units: picks.map((pick, index) => {
-        const unit = priced.units.find((candidate) => candidate.key === index)
-        if (!unit) return { name: named[index]!.unit.name, entryId: pick.entryId, unavailable: true }
-        const transport = vsDatasheetTransportLinesOf(loaded, found.id, pick.entryId)?.join(' ')
-        return { ...unitOptions(unit, summarized, pick.vs), ...(transport ? { transport } : {}) }
-      }),
-    })
+      { units: picks.length },
+    )
   } catch (error) {
     return combatRefusalError(error)
   }
