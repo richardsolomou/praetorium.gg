@@ -59,11 +59,13 @@ lint-changed $base="origin/main":
     from="$(git merge-base "$base" HEAD)"
     # The linter ignores the vendored components, so counting them would claim a check that never ran.
     code=('*.ts' '*.tsx' '*.js' ':!src/components/ui')
-    # Assigned first, so a Git failure stops the recipe instead of reading as no changes.
-    changed="$(git diff --name-only --diff-filter=d "$from" -- "${code[@]}")"
-    added="$(git ls-files --others --exclude-standard -- "${code[@]}")"
+    # Through a file, so a Git failure stops the recipe instead of reading as no changes, and with NULs, so Git quotes no name.
+    list="$(mktemp)"
+    trap 'rm -f "$list"' EXIT
+    git diff -z --name-only --diff-filter=d "$from" -- "${code[@]}" > "$list"
+    git ls-files -z --others --exclude-standard -- "${code[@]}" >> "$list"
     files=()
-    while IFS= read -r file; do [ -z "$file" ] || files+=("$file"); done <<< "$changed"$'\n'"$added"
+    while IFS= read -r -d '' file; do files+=("$file"); done < "$list"
     # Without a path the linter would check the whole repository.
     if [ "${#files[@]}" -eq 0 ]; then echo "No changed code to lint."; exit 0; fi
     pnpm --silent lint:files "${files[@]}"
