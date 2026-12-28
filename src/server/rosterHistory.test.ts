@@ -6,7 +6,10 @@ vi.mock('./app', () => ({
   app: () => ({ service: { rosterService: { rosterRevisions: mocks.rosterRevisions } }, repository: { roster: mocks.roster } }),
 }))
 vi.mock('./savedPicks', () => ({ servedRoster: <T>(roster: T) => roster }))
-vi.mock('./rosterPrices', () => ({ cachedRosterAssessmentsFor: async (lists: unknown[]) => lists.map(() => ({ points: 100 })) }))
+// A list named "Retired" holds a choice the current data no longer offers, so pricing sets it aside.
+vi.mock('./rosterPrices', () => ({
+  cachedServedRosterPrice: async (list: { name: string }) => ({ points: 100, builtAsSaved: list.name !== 'Retired' }),
+}))
 vi.mock('./rosterDifferences', () => ({ namedDifferences: async () => ({ added: [], removed: [], changed: [] }) }))
 
 import { rosterHistory } from './rosterHistory'
@@ -65,6 +68,21 @@ it('marks a version renamed, or edited where no difference shows, and leads with
     { id: null, current: true, renamed: false, edited: true },
     { id: 'roster-1:2', current: false, renamed: true, edited: true },
     { id: 'roster-1:1', current: false, renamed: undefined, edited: undefined },
+  ])
+})
+
+it("reads a version's points as unavailable where the current data can't build it as saved", async () => {
+  mocks.rosterRevisions.mockResolvedValue({
+    current: content('Army'),
+    updatedAt: 9,
+    locked: false,
+    revisions: [version(2, 'Army'), version(1, 'Retired')],
+    older: null,
+  })
+  const history = await rosterHistory('user-1', 'roster-1')
+  expect(history?.versions.map(({ id, points }) => ({ id, points }))).toEqual([
+    { id: 'roster-1:2', points: 100 },
+    { id: 'roster-1:1', points: null },
   ])
 })
 

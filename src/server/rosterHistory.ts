@@ -6,7 +6,7 @@ import { app } from './app'
 import type { RosterRevisionRow } from './productOperator/rosters'
 import { namedDifferences } from './rosterDifferences'
 import { rosterFromRow } from './rosterPersistence'
-import { cachedRosterAssessmentsFor, cachedServedRosterPrice } from './rosterPrices'
+import { cachedServedRosterPrice } from './rosterPrices'
 import { servedRoster } from './savedPicks'
 
 type StoredRow = NonNullable<Awaited<ReturnType<ReturnType<typeof app>['repository']['roster']>>>
@@ -15,6 +15,9 @@ type Entry = Pick<RosterRevisionRow, 'kind' | 'name' | 'startedAt' | 'endedAt' |
 /** A version read as the list it held, under the list's own id, so prices and names read it as they read the list. */
 const listOf = (row: StoredRow, content: string) => servedRoster(rosterFromRow({ ...row, ...readRosterRevisionContent(content) }, true))
 
+/** A version's points only where the current data builds it in full as saved; pricing would otherwise price something else. */
+const pointsAsSaved = (price: Awaited<ReturnType<typeof cachedServedRosterPrice>>) => (price?.builtAsSaved ? price.points : null)
+
 async function ownedRow(userId: string, rosterId: string) {
   const row = await app().repository.roster(rosterId)
   return row?.userId === userId ? row : null
@@ -22,9 +25,9 @@ async function ownedRow(userId: string, rosterId: string) {
 
 /**
  * A page of a list's versions, newest first, each with its points and what it changed from the version before it. Points
- * are null where the rules a version is on no longer serve, and its changes null for the oldest version kept. The first
- * page starts with the list as it is now, which a write that keeps no version (a conversion of retired rules) can leave
- * ahead of the newest version; that entry has no id, so it can't be named.
+ * are null where the current data can't build a version as saved, as its comparison reads it, and its changes null for
+ * the oldest version kept. The first page starts with the list as it is now, which a write that keeps no version (a
+ * conversion of retired rules) can leave ahead of the newest version; that entry has no id, so it can't be named.
  */
 export async function rosterHistory(userId: string, rosterId: string, before?: number) {
   const page = await app().service.rosterService.rosterRevisions(userId, rosterId, before)
@@ -43,7 +46,7 @@ export async function rosterHistory(userId: string, rosterId: string, before?: n
     })
   const lists = entries.map((entry) => listOf(row, entry.content))
   const older = page.older ? listOf(row, page.older.content) : null
-  const assessments = await cachedRosterAssessmentsFor(lists)
+  const prices = await Promise.all(lists.map(cachedServedRosterPrice))
   const differences = await Promise.all(
     lists.map((list, index) => {
       const previous = lists[index + 1] ?? older
@@ -68,7 +71,7 @@ export async function rosterHistory(userId: string, rosterId: string, before?: n
       startedAt: entry.startedAt,
       endedAt: entry.endedAt,
       current: before === undefined && index === 0,
-      points: assessments[index]!.points,
+      points: pointsAsSaved(prices[index]!),
       budget: pointsBudgetOf(lists[index]!),
       differences: differences[index],
     })),
@@ -123,7 +126,7 @@ export async function rosterVersionForAgent(userId: string, revisionId: string) 
   return {
     found,
     list,
-    points: built ? (price?.points ?? null) : null,
+    points: pointsAsSaved(price),
     budget: pointsBudgetOf(list),
     changesSince: built ? await namedDifferences({ ...list, id: found.revision.id }, now) : null,
   }
