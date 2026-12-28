@@ -14,10 +14,10 @@ export type BattleLine = {
 }
 
 /**
- * One battle said in a line and a score; `versus` names who the line already belongs to, who is then left out. One nobody has
- * touched for long is not `current`, so it isn't said to be going on now.
+ * One battle said in a line and a score; `versus` names who the line already belongs to, who is then left out. An unfinished
+ * one is said as one left behind, since a line for a battle still going says so itself.
  */
-export function battleLine(battle: Battle, viewerId?: string, versus?: string, current = true): BattleLine {
+export function battleLine(battle: Battle, viewerId?: string, versus?: string): BattleLine {
   const [ours, theirs] = readerSides(battle, viewerId)
   const names = (side: typeof ours) =>
     formatList((side?.seats ?? []).map(({ player }) => (viewerId && player.id === viewerId ? 'You' : player.name))) || 'Open seat'
@@ -25,13 +25,12 @@ export function battleLine(battle: Battle, viewerId?: string, versus?: string, c
   const alone = reader && ours!.seats.length === 1 && theirs?.seats.length === 1 && theirs.seats[0]!.player.id === versus
   if (battle.status === 'setup')
     return {
-      text: alone ? (current ? 'Setting up a battle' : 'A battle never started') : `${names(ours)} vs ${names(theirs)}, setting up`,
+      text: alone ? 'A battle never started' : `${names(ours)} vs ${names(theirs)}, setting up`,
       score: null,
       outcome: null,
     }
   const score = `${ours?.score ?? 0}–${theirs?.score ?? 0}`
-  if (battle.status === 'playing')
-    return { text: alone ? (current ? 'Playing now' : 'Not finished') : `${names(ours)} vs ${names(theirs)}`, score, outcome: null }
+  if (battle.status === 'playing') return { text: alone ? 'Not finished' : `${names(ours)} vs ${names(theirs)}`, score, outcome: null }
   const won = ours && sideWon(battle, ours.index)
   const lost = theirs && sideWon(battle, theirs.index)
   const outcome = !reader ? null : won ? 'won' : lost ? 'lost' : 'drawn'

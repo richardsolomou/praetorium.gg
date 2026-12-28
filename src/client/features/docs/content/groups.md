@@ -4,7 +4,7 @@
 2. Pick who you play with. A name is optional.
 3. Press **Create**.
 
-![A group page with the people in it, the score between them and New battle.](screenshot:groups-page 'The score sits above your battles')
+![A group page with the people in it, the score between them and New battle.](screenshot:groups-page 'The leaderboard sits above your battles')
 
 To bring in someone who isn't your friend here yet, open the menu beside **New battle** and send them the invite link. Anyone who has the link can join, and nobody else can find the group.
 
@@ -43,7 +43,7 @@ Starting a new hidden-list game closes the last one. You can finish its battles 
 Everyone plays everyone once.
 
 1. Choose **New battle**, then **Round robin**.
-2. Everyone opens **Fixtures** on the group and presses **Join**.
+2. Everyone opens **Round robin** on the group and presses **Join**.
 3. With three players or more, press **Publish**.
 4. Press **Start battle** on your fixtures, in any order.
 
@@ -53,7 +53,7 @@ A win or a bye is 3 points and a draw is 1. Nobody can join after **Publish**.
 
 ### Run a round robin
 
-In the **Fixtures** menu, you can set deadlines, reorder rounds or set a chess clock. Press **Enter score** for a game played elsewhere.
+In the menu beside **Fixtures**, you can set deadlines, reorder rounds or set a chess clock. Press **Enter score** for a game played elsewhere.
 
 **Withdraw** voids your unplayed games and keeps the finished ones.
 

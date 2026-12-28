@@ -13,7 +13,6 @@ export const Route = createFileRoute('/_friends/groups/$token_/games/$game')({
       to: '/groups/$token',
       params: { token: sealedEvent.group.token },
       search: { game: sealedEvent.token },
-      hash: `game-${sealedEvent.token}`,
       replace: true,
     })
   },

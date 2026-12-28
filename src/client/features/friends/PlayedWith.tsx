@@ -11,10 +11,9 @@ import { formatAgo, useDateFormatting } from '../../dates'
 import { battlesFrom, battlesQuery, friendshipsQuery, groupsQuery, homeGroupsQuery, meQuery, playerProfileQuery } from '../../queries'
 import { nameColour } from '../../playerName'
 import { useHydrated } from '../../useClientValue'
-import { ABANDONED_AFTER, underWay } from '../battles/battle'
+import { ABANDONED_AFTER, underWay, type Battle } from '../battles/battle'
 import { battleLine } from '../battles/battleLine'
 import { useUnreadFriendPaths } from '../notifications/Notifications'
-import { OnNow, type DueGame, type LiveGame } from './OnNow'
 
 type Person = { id: string; name: string; image?: string | null; colour?: string | null }
 
@@ -27,8 +26,8 @@ type Row = {
   /** A friend's own; a group's name has none. */
   colour?: ReturnType<typeof nameColour>
   line: ReactNode
-  /** Being played now, so the line stands out. */
-  live: boolean
+  /** Being played now or waiting on the reader, so the line stands out. */
+  waiting: boolean
   form?: Form
   score?: string | null
   outcome?: BattleOutcome | null
@@ -39,14 +38,15 @@ type Row = {
   link: { group: string } | { friend: string }
 }
 
-const LIVE_SHOWN = 2
+/** Said the same for everyone in the battle, however many of the reader's friends share it. */
+const goingLine = (battle: Battle) => (battle.status === 'playing' ? 'Playing now' : 'Setting up a battle')
 
 export const recordLabel = ({ won, drawn, lost }: { won: number; drawn: number; lost: number }) =>
   drawn ? `${won}–${drawn}–${lost}` : `${won}–${lost}`
 
 export const battlesWithQuery = (userId: string) => battlesQuery({ player: { in: [userId], out: [] } })
 
-/** Everyone the reader plays with, one friend or several to a row, whoever they played last first, and the games on between them. */
+/** Everyone the reader plays with, one friend or several to a row, whoever they played last first. */
 export function usePlayedWith() {
   const { data: me } = useQuery(meQuery())
   const signedIn = Boolean(me)
@@ -60,8 +60,9 @@ export function usePlayedWith() {
     queries: chunks(accepted, HOME_GROUPS_SHOWN).map((tokens) => ({ ...homeGroupsQuery(tokens), enabled: signedIn })),
   })
   const unread = useUnreadFriendPaths(signedIn)
+  const { date } = useDateFormatting()
   const [since] = useState(() => Date.now() - ABANDONED_AFTER)
-  if (!me) return { live: [], due: [], played: [], unplayed: [] }
+  if (!me) return { played: [], unplayed: [] }
   const battles = battlesFrom(feed.data)
   const friends = friendships?.friends ?? []
   const summary = new Map(summaries.flatMap(({ data }) => data ?? []).map((entry) => [entry.token, entry]))
@@ -69,21 +70,23 @@ export function usePlayedWith() {
   const latest = new Map(profile?.facets.opponents.map((facet) => [facet.value, facet.latest]))
   const isUnread = (path: string) => unread.some((opened) => opened === path || opened.startsWith(`${path}/`))
 
-  const live = new Map<string, LiveGame>()
-  const due: DueGame[] = []
   const groupRows = mine.map((group): Row => {
     const own = summary.get(group.token)
     const active = own?.active && underWay(own.active, since) ? own.active : null
-    if (active) live.set(active.token, { battle: active, group: group.name })
-    if (own?.fixture) due.push({ ...own.fixture, token: group.token, group: group.name })
-    const shown = active ?? own?.latest
+    const fixture = active ? null : own?.fixture
+    const due = fixture?.deadline ? ` · ${fixture.overdue ? 'was due' : 'due'} ${date(fixture.deadline)}` : ''
+    const shown = fixture ? null : (active ?? own?.latest)
     const said = shown ? battleLine(shown, me.id) : null
     return {
       key: `group-${group.token}`,
       people: own?.members?.filter((member) => member.id !== me.id) ?? [{ id: group.token, name: group.name }],
       name: group.name,
-      line: [active ? 'Playing now' : said?.text, own?.place ? `#${own.place.place} of ${own.place.of}` : null].filter(Boolean).join(' · '),
-      live: Boolean(active),
+      line: fixture
+        ? `Your next game: ${fixture.opponent}${due}`
+        : [active ? goingLine(active) : said?.text, own?.place ? `#${own.place.place} of ${own.place.of}` : null]
+            .filter(Boolean)
+            .join(' · '),
+      waiting: Boolean(active || fixture),
       score: said?.score,
       outcome: said?.outcome,
       at: Math.max(group.lastBattleAt ?? 0, active?.lastActivity ?? 0) || null,
@@ -94,20 +97,18 @@ export function usePlayedWith() {
   const friendRows = friends.map((friend): Row => {
     const together = battles.filter((battle) => battle.playerIds.includes(friend.id))
     const going = together.filter((battle) => underWay(battle, since))
-    for (const battle of going) if (!live.has(battle.token)) live.set(battle.token, { battle })
-    // One on now has its card above, which several friends may share, so their own rows keep to results.
-    const last = together.find((battle) => battle.status === 'finished') ?? together[0]
-    const current = Boolean(last && going.includes(last))
+    const active = going.find((battle) => battle.status === 'playing') ?? going[0]
+    const last = active ?? together[0]
     const record = records.get(friend.id)
-    const said = last ? battleLine(last, me.id, friend.id, current) : null
+    const said = last ? battleLine(last, me.id, friend.id) : null
     return {
       key: friend.id,
       people: [friend],
       name: friend.name,
       colour: nameColour(friend),
-      line: said?.text ?? (record?.battles ? `${recordLabel(record)} against them` : 'Played before'),
-      live: current,
-      form: said?.text ? undefined : record?.form,
+      line: active ? goingLine(active) : (said?.text ?? (record?.battles ? `${recordLabel(record)} against them` : 'Played before')),
+      waiting: Boolean(active),
+      form: active || said?.text ? undefined : record?.form,
       score: said?.score,
       outcome: said?.outcome,
       at: last?.lastActivity ?? latest.get(friend.id) ?? null,
@@ -116,68 +117,45 @@ export function usePlayedWith() {
     }
   })
   const rows = [...groupRows, ...friendRows]
-  const rank = ({ battle }: LiveGame) => (battle.playerIds.includes(me.id) ? 2 : 0) + (battle.status === 'playing' ? 1 : 0)
   return {
-    /** The reader's own before those they could watch, and games being played before those being set up. */
-    live: [...live.values()]
-      .toSorted((one, other) => rank(other) - rank(one) || other.battle.lastActivity - one.battle.lastActivity)
-      .slice(0, LIVE_SHOWN),
-    due: due.toSorted((one, other) => (one.deadline ?? Infinity) - (other.deadline ?? Infinity)),
-    played: rows.filter((row) => row.at !== null).toSorted((one, other) => other.at! - one.at!),
-    unplayed: rows.filter((row) => row.at === null),
+    played: rows
+      .filter((row) => row.at !== null || row.waiting)
+      .toSorted((one, other) => (other.at ?? Infinity) - (one.at ?? Infinity) || 0),
+    unplayed: rows.filter((row) => row.at === null && !row.waiting),
   }
 }
 
 export function PlayedWith({ current }: { current?: string }) {
-  const { data: me } = useQuery(meQuery())
-  const { live, due, played, unplayed } = usePlayedWith()
+  const { played, unplayed } = usePlayedWith()
   const props = (row: Row) => ({
     row,
     fromList: !current,
     current: current === ('group' in row.link ? row.link.group : row.link.friend),
   })
-  const on = live.length + due.length > 0
   return (
-    <>
-      {on ? (
-        <Part title="On now">
-          <OnNow live={live} due={due} viewerId={me?.id} />
-        </Part>
+    <div data-played-with>
+      {played.length ? (
+        <ul className="phone-bleed divide-y divide-edge border-b border-edge">
+          {played.map((row) => (
+            <li key={row.key}>
+              <PlayedRow {...props(row)} />
+            </li>
+          ))}
+        </ul>
       ) : null}
-      <div data-played-with>
-        {played.length ? (
-          <Part title={on || unplayed.length ? 'Recent' : undefined}>
-            <ul className={cn('phone-bleed divide-y divide-edge border-b border-edge', (on || unplayed.length > 0) && 'border-t')}>
-              {played.map((row) => (
-                <li key={row.key}>
-                  <PlayedRow {...props(row)} />
-                </li>
-              ))}
-            </ul>
-          </Part>
-        ) : null}
-        {unplayed.length ? (
-          <Part title="Not played yet">
-            <ul className="flex flex-wrap gap-1.5 pb-4 lg:px-4">
-              {unplayed.map((row) => (
-                <li key={row.key} className="max-w-full">
-                  <UnplayedChip {...props(row)} />
-                </li>
-              ))}
-            </ul>
-          </Part>
-        ) : null}
-      </div>
-    </>
-  )
-}
-
-function Part({ title, children }: { title?: string; children: ReactNode }) {
-  return (
-    <section>
-      {title ? <h2 className="pt-4 pb-2 text-xs font-bold text-dim lg:px-4">{title}</h2> : null}
-      {children}
-    </section>
+      {unplayed.length ? (
+        <section>
+          <h2 className="pt-4 pb-2 text-xs font-bold text-dim lg:px-4">Not played yet</h2>
+          <ul className="flex flex-wrap gap-1.5 pb-4 lg:px-4">
+            {unplayed.map((row) => (
+              <li key={row.key} className="max-w-full">
+                <UnplayedChip {...props(row)} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </div>
   )
 }
 
@@ -224,7 +202,7 @@ function PlayedRow(props: RowProps) {
           {row.unread ? <Unread /> : null}
         </span>
         <span className="mt-1 flex min-w-0 items-center gap-2 text-xs">
-          <span className={cn('min-w-0 truncate', row.live ? 'font-semibold text-parchment' : 'text-dim')}>{row.line}</span>
+          <span className={cn('min-w-0 truncate', row.waiting ? 'font-semibold text-parchment' : 'text-dim')}>{row.line}</span>
           {row.form?.length ? <FormDots form={row.form} /> : null}
         </span>
       </span>
@@ -237,7 +215,7 @@ function PlayedRow(props: RowProps) {
             <span className="figure text-lg leading-none text-bone">{row.score}</span>
           </span>
         ) : null}
-        <span className="mt-1 block text-2xs text-faint">{hydrated ? formatAgo(row.at!) : date(row.at!)}</span>
+        {row.at === null ? null : <span className="mt-1 block text-2xs text-faint">{hydrated ? formatAgo(row.at) : date(row.at)}</span>}
       </span>
     </RowLink>
   )

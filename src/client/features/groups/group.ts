@@ -17,9 +17,6 @@ export function leagueOutcome(league: { winnerIds: readonly string[]; players: r
   return league.winnerIds.length ? `${names} won` : 'Nobody won'
 }
 
-/** A line of a group's page that opens on what it names. */
-export const FOLD = 'flex min-h-12 cursor-pointer items-center gap-2 bleed-px-2 py-2 hover:bg-raised'
-
 /** What a link may open over the history. */
 export const GROUP_TABS = ['leaderboard'] as const
 export type GroupTab = (typeof GROUP_TABS)[number]

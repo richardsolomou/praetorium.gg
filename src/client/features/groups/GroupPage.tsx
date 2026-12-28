@@ -1,6 +1,19 @@
 import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query'
-import { Link, useNavigate } from '@tanstack/react-router'
-import { Check, ChevronRight, EllipsisVertical, Link2, LogOut, Pencil, Swords, Trash2, UserPlus, X } from 'lucide-react'
+import { Link, useLocation, useNavigate, useRouter } from '@tanstack/react-router'
+import {
+  CalendarDays,
+  Check,
+  ChevronRight,
+  EllipsisVertical,
+  FileLock2,
+  Link2,
+  LogOut,
+  Pencil,
+  Swords,
+  Trash2,
+  UserPlus,
+  X,
+} from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -43,11 +56,11 @@ import { inviteFeedbackText, useInviteShare } from './inviteShare'
 import { namesPhrase } from '../sealedEvents/sealedEvent'
 import { leagueOutcome, memberNameOf, useGroupRefresh, type Group, type GroupTab } from './group'
 import { GroupHiddenListGame, unplayedOpponents } from './GroupHiddenListGame'
-import { GroupLeague, NoteButton, PastLeague } from './GroupLeague'
+import { GroupLeague, PastLeague } from './GroupLeague'
+import { GroupRow } from './GroupRow'
 import { HeadToHead } from './HeadToHead'
 import { NewGameDialog, type GameKind } from './NewGame'
 import { RenameGroupDialog } from './RenameGroupDialog'
-import { RunningFold } from './RunningFold'
 
 type Member = Group['members'][number]
 type GroupTable = NonNullable<QueryData<typeof groupStandingsQuery>>
@@ -62,21 +75,22 @@ export function GroupPage({ token, game, tab }: { token: string; game?: string; 
     if (group === null) void navigate({ to: '/friends' })
   }, [group, navigate])
   if (!group) return null
-  return <GroupScreen group={group} viewerId={me?.id ?? null} highlight={game} tab={tab} />
+  return <GroupScreen group={group} viewerId={me?.id ?? null} gameToken={game} tab={tab} />
 }
 
 function GroupScreen({
   group,
   viewerId,
-  highlight,
+  gameToken,
   tab,
 }: {
   group: Group
   viewerId: string | null
-  highlight: string | undefined
+  gameToken: string | undefined
   tab: GroupTab | undefined
 }) {
   const navigate = useNavigate()
+  const router = useRouter()
   const refresh = useGroupRefresh(group.token)
   const { data: table } = useQuery(groupStandingsQuery(group.token))
   const { data: league } = useQuery(groupLeagueQuery(group.token))
@@ -97,15 +111,23 @@ function GroupScreen({
   // A game whose day has ended still has a battle on, so it stays current, read only, until that battle ends.
   const running = [...current, ...group.games.filter((game) => !current.includes(game) && playing.has(game.token))]
   const past = group.games.filter((game) => !hiddenListGameOpen(game, now) && !playing.has(game.token))
-  const show = (next: GroupTab | undefined, game?: string, hash = game ? `game-${game}` : undefined) =>
+  // What is open over the page is in its address, so notices and links elsewhere open it too.
+  const fixturesOpen = useLocation({ select: (location) => location.hash === FIXTURES_HASH })
+  const opened = group.games.find((game) => game.token === gameToken)
+  const show = ({ hash, ...search }: { tab?: GroupTab; game?: string; hash?: string }) =>
     void navigate({
       to: '/groups/$token',
       params: { token: group.token },
-      search: { tab: next, game },
+      search,
       hash,
-      replace: true,
       resetScroll: false,
+      state: (state) => ({ ...state, openedOver: true }) as typeof state,
     })
+  // Opening one from the page took a history entry, so Back closes it; one a link opened has only the page to turn into.
+  const close = () => {
+    if ((router.history.location.state as { openedOver?: boolean }).openedOver) router.history.back()
+    else void navigate({ to: '/groups/$token', params: { token: group.token }, search: {}, replace: true, resetScroll: false })
+  }
   const { date } = useDateFormatting()
   const nameOf = memberNameOf(group)
   const rounds = new Map([
@@ -132,16 +154,12 @@ function GroupScreen({
     ...past.map((game) => ({
       key: game.token,
       at: closedAt(game),
-      named: game.token === highlight,
       content: (
-        <PastHiddenListGame
-          // A link can name a game after the page is up, which then opens.
-          key={`${game.token}-${game.token === highlight}`}
-          group={group}
-          game={game}
-          viewerId={viewerId}
-          open={game.token === highlight}
-          title={`Hidden lists · ${date(closedAt(game))} · ${countLabel(game.players.length, 'list')}`}
+        <GroupRow
+          icon={FileLock2}
+          title="Hidden lists"
+          detail={`${date(closedAt(game))} · ${countLabel(game.players.length, 'list')}`}
+          onOpen={() => show({ game: game.token })}
         />
       ),
     })),
@@ -224,7 +242,7 @@ function GroupScreen({
         {/* A read from before they were removed may still hold the group's score and battles. */}
         {member ? (
           <>
-            {table ? <GroupPlaces table={table} viewerId={viewerId} onAll={() => show('leaderboard')} /> : null}
+            {table ? <GroupPlaces table={table} viewerId={viewerId} onAll={() => show({ tab: 'leaderboard' })} /> : null}
             <BattleHistory
               battles={battles}
               notes={notes}
@@ -232,28 +250,28 @@ function GroupScreen({
                 running.length || league ? (
                   <>
                     {running.map((game) => (
-                      <RunningFold
-                        // A link can name a game after the page is up, such as the one just started, which then opens.
-                        key={`${game.token}-${game.token === highlight}`}
-                        openAtFirst={game.token === highlight}
-                        hash={`game-${game.token}`}
-                        title="Hidden lists"
-                        detail={gameProgress(game)}
-                        todo={gameTodo(game, viewerId, now, nameOf)}
-                      >
-                        <GroupHiddenListGame group={group} game={game} viewerId={viewerId} embedded={!current.includes(game)} />
-                      </RunningFold>
+                      <li key={game.token}>
+                        <GroupRow
+                          data-running={`game-${game.token}`}
+                          icon={FileLock2}
+                          title="Hidden lists"
+                          detail={gameProgress(game)}
+                          todo={gameTodo(game, viewerId, now, nameOf)}
+                          onOpen={() => show({ game: game.token })}
+                        />
+                      </li>
                     ))}
                     {league ? (
-                      <RunningFold
-                        hash={FIXTURES_HASH}
-                        title="Fixtures"
-                        detail={leagueProgress(league)}
-                        todo={leagueTodo(league, viewerId, now, nameOf)}
-                        openAtFirst={!league.published}
-                      >
-                        <GroupLeague group={group} viewerId={viewerId} member />
-                      </RunningFold>
+                      <li>
+                        <GroupRow
+                          data-running={FIXTURES_HASH}
+                          icon={CalendarDays}
+                          title="Round robin"
+                          detail={leagueProgress(league)}
+                          todo={leagueTodo(league, viewerId, now, nameOf)}
+                          onOpen={() => show({ hash: FIXTURES_HASH })}
+                        />
+                      </li>
                     ) : null}
                   </>
                 ) : null
@@ -277,7 +295,7 @@ function GroupScreen({
             kind={newGame}
             onKindChange={setNewGame}
             onClose={() => setNewGame(null)}
-            onLeagueStarted={() => show(undefined, undefined, FIXTURES_HASH)}
+            onLeagueStarted={() => show({ hash: FIXTURES_HASH })}
           />
           <AddPeopleDialog
             token={group.token}
@@ -308,7 +326,7 @@ function GroupScreen({
           ) : null}
         </DialogContent>
       </Dialog>
-      <Dialog open={member && tab === 'leaderboard'} onOpenChange={(next) => show(next ? 'leaderboard' : undefined)}>
+      <Dialog open={member && tab === 'leaderboard'} onOpenChange={close}>
         <DialogContent size="lg">
           <DialogHeader>
             <DialogTitle className="text-2xl">{group.name}</DialogTitle>
@@ -317,6 +335,19 @@ function GroupScreen({
           <DialogBody className="space-y-8">
             <GroupLeaderboard table={table} viewerId={viewerId} />
             {table ? <HeadToHead summary={table.summary} members={group.members} /> : null}
+          </DialogBody>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={member && opened !== undefined} onOpenChange={close}>
+        {opened ? <GroupHiddenListGame group={group} game={opened} viewerId={viewerId} past={!current.includes(opened)} /> : null}
+      </Dialog>
+      <Dialog open={member && fixturesOpen && Boolean(league)} onOpenChange={close}>
+        <DialogContent size="md">
+          <DialogHeader>
+            <DialogTitle className="text-2xl">Round robin</DialogTitle>
+          </DialogHeader>
+          <DialogBody>
+            <GroupLeague group={group} viewerId={viewerId} member={member} />
           </DialogBody>
         </DialogContent>
       </Dialog>
@@ -358,29 +389,34 @@ function GroupPlaces({ table, viewerId, onAll }: { table: GroupTable; viewerId: 
   if (!rows.length) return null
   const shown = rows.filter((row, place) => place < PLACES_SHOWN || row.id === viewerId)
   return (
-    <button
-      type="button"
-      data-group-score
-      aria-label="Open the leaderboard"
-      className="part block w-full overflow-hidden py-1.5 text-left transition-colors hover:bg-raised"
-      onClick={onAll}
-    >
-      {shown.map((row) => {
-        const you = row.id === viewerId
-        return (
-          <span key={row.id} className={cn('flex min-w-0 items-center gap-2.5 px-3 py-1.5', you && 'bg-parchment/8')}>
-            <span className="readout w-4 shrink-0 text-xs text-faint">{rows.indexOf(row) + 1}</span>
-            <AvatarStack people={[row]} className="size-6 text-3xs" />
-            <span className="min-w-0 flex-1 truncate text-sm font-semibold" style={nameColour(row)}>
-              {you ? 'You' : row.name}
+    <button type="button" data-group-score aria-label="Open the leaderboard" className="group block w-full text-left" onClick={onAll}>
+      <span className="mb-2 flex items-center justify-between gap-2 text-xs text-dim group-hover:text-bone">
+        <span className="font-bold">Leaderboard</span>
+        <span className="flex items-center gap-1">
+          {countLabel(rows.length, 'player')}
+          <ChevronRight className="size-4" aria-hidden />
+        </span>
+      </span>
+      <span className="phone-bleed block divide-y divide-edge border-y border-edge">
+        {shown.map((row) => {
+          const you = row.id === viewerId
+          return (
+            <span
+              key={row.id}
+              className={cn(
+                'flex min-w-0 items-center gap-2 bleed-px-2 py-2 transition-colors group-hover:bg-raised',
+                you && 'bg-parchment/8',
+              )}
+            >
+              <AvatarStack people={[row]} className="size-6 text-3xs" />
+              <span className="min-w-0 flex-1 truncate text-sm font-semibold" style={nameColour(row)}>
+                {you ? 'You' : row.name}
+              </span>
+              <span className="readout shrink-0 text-xs text-faint">#{rows.indexOf(row) + 1}</span>
+              <span className="figure min-w-10 text-right text-lg leading-none">{recordLabel(row)}</span>
             </span>
-            <span className="figure text-lg leading-none">{recordLabel(row)}</span>
-          </span>
-        )
-      })}
-      <span className="flex items-center justify-between px-3 pt-1.5 pb-1 text-xs text-dim">
-        {countLabel(rows.length, 'player')} on the leaderboard
-        <ChevronRight className="size-4 text-faint" aria-hidden />
+          )
+        })}
       </span>
     </button>
   )
@@ -492,35 +528,6 @@ function GroupLeaderboard({ table, viewerId }: { table: GroupTable | null | unde
         {table.partial ? ' Only the latest 10,000 battles are counted.' : ''}
       </p>
     </section>
-  )
-}
-
-function PastHiddenListGame({
-  group,
-  game,
-  viewerId,
-  open: named,
-  title,
-}: {
-  group: Group
-  game: Game
-  viewerId: string | null
-  /** Whether a link names this game, which then opens on its lists. */
-  open: boolean
-  title: string
-}) {
-  const [open, setOpen] = useState(named)
-  return (
-    <div id={`game-${game.token}`} className="scroll-mt-20">
-      <NoteButton open={open} onClick={() => setOpen(!open)}>
-        {title}
-      </NoteButton>
-      {open ? (
-        <div className="mt-3 text-left text-sm">
-          <GroupHiddenListGame group={group} game={game} viewerId={viewerId} embedded />
-        </div>
-      ) : null}
-    </div>
   )
 }
 

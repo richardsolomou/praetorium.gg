@@ -20,12 +20,14 @@ import {
 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { FIXTURES_HASH, GROUP_LEAGUE_PLAYERS_MIN, leagueFixtureOverdue, leagueFixtureUnfinished } from '../../../core/groupLeague'
+import { GROUP_LEAGUE_PLAYERS_MIN, leagueFixtureOverdue, leagueFixtureUnfinished } from '../../../core/groupLeague'
 import { ClockLimitChoice, clockLimitLabel } from '../../components/ClockLimitChoice'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
+import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { Problem } from '../../components/Problem'
 import { ScoreFigure } from '../../components/ScoreFigure'
 import { SectionHeading } from '../../components/SectionHeading'
@@ -49,13 +51,13 @@ import { useNow } from '../../useNow'
 import { EnterScore } from './EnterScore'
 import { SealedEventResults } from '../sealedEvents/SealedEventResults'
 import { GuideHelp } from '../onboarding/GuideHelp'
-import { FOLD, leagueOutcome, useGroupRefresh, usePlayGroupGame, type Group } from './group'
+import { GroupRow } from './GroupRow'
+import { leagueOutcome, useGroupRefresh, usePlayGroupGame, type Group } from './group'
 import { LeagueSealing, useLeagueLists, leaguePoints, SealLeagueList } from './GroupLeagueLists'
 import { useMoment, inputMoment, momentFromInput } from '../../dates'
 import { DropdownMenuItem } from '../../components/Menu'
 import { nameColour } from '../../playerName'
 import { OUTLINE_TAG } from '../../components/rosterSetup'
-import { DisclosureChevron } from '../../components/DisclosureChevron'
 
 type League = NonNullable<Awaited<ReturnType<typeof groupLeague>>>
 type Fixture = League['fixtures'][number]
@@ -70,12 +72,12 @@ const playerNameIn = (league: League) => {
   }
 }
 
-/** What the group is playing over several rounds, on its overview. Its copy names no format: the rules it states say which it is. */
+/** What the group is playing over several rounds. */
 export function GroupLeague({ group, viewerId, member }: { group: Group; viewerId: string | null; member: boolean }) {
   const { data: league } = useQuery(groupLeagueQuery(group.token))
   if (!league) return null
   return (
-    <div id={FIXTURES_HASH} data-onboarding="league-section" className="scroll-mt-20">
+    <div data-onboarding="league-section">
       {league.published ? (
         <PublishedLeague group={group} league={league} viewerId={viewerId} member={member} />
       ) : (
@@ -87,22 +89,6 @@ export function GroupLeague({ group, viewerId, member }: { group: Group; viewerI
 
 type Past = NonNullable<QueryData<typeof groupPastLeaguesQuery>>[number]
 
-/** A line of the history that opens on what it names. */
-export function NoteButton({ open, onClick, children }: { open: boolean; onClick: () => void; children: ReactNode }) {
-  return (
-    <Button
-      variant="ghost"
-      size="sm"
-      className="h-auto min-h-8 max-w-full py-1.5 text-xs font-medium whitespace-normal text-dim"
-      aria-expanded={open}
-      onClick={onClick}
-    >
-      <DisclosureChevron open={open} />
-      <span>{children}</span>
-    </Button>
-  )
-}
-
 export function PastLeague({ group, past }: { group: Group; past: Past }) {
   const [open, setOpen] = useState(false)
   const { data: table } = useQuery({
@@ -110,19 +96,20 @@ export function PastLeague({ group, past }: { group: Group; past: Past }) {
     enabled: open,
     queryFn: () => groupPastLeague({ data: { token: group.token, leagueId: past.id } }),
   })
+  const title = past.winners.length
+    ? `${formatList(past.winners)} ${past.winners.length > 1 ? 'shared' : 'won'} the round robin`
+    : 'The round robin ended with no winner'
   return (
     <div data-past-league>
-      <NoteButton open={open} onClick={() => setOpen(!open)}>
-        <Trophy aria-hidden className="mr-1.5 inline size-3.5 align-[-0.15em] text-parchment" />
-        {past.winners.length
-          ? `${formatList(past.winners)} ${past.winners.length > 1 ? 'shared' : 'won'} the round robin`
-          : 'The round robin ended with no winner'}
-      </NoteButton>
-      {open && table ? (
-        <div className="mt-3 text-left text-sm">
-          <LeagueTable group={group} league={table} title="Final table" viewerId={null} />
-        </div>
-      ) : null}
+      <GroupRow icon={Trophy} title={title} onOpen={() => setOpen(true)} />
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent size="md">
+          <DialogHeader>
+            <DialogTitle className="text-2xl">{title}</DialogTitle>
+          </DialogHeader>
+          <DialogBody>{table ? <LeagueTable group={group} league={table} title="Final table" viewerId={null} /> : null}</DialogBody>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
@@ -487,60 +474,46 @@ function Rounds({ group, league, viewerId, now }: { group: Group; league: League
   // Rounds play in any order, so the earliest with a game still to finish is current and later unfinished ones wait.
   const current = league.published ? rounds.find(unsettled) : rounds[0]
   const gate = (round: number) => (!league.published ? 'pending' : round === current ? 'current' : unsettled(round) ? 'pending' : undefined)
-  // Only the current round opens, since the rest of the overview follows. Which one is settled on arrival, so a round finishing
-  // while it is read stays open rather than folding under the reader.
-  const [opened] = useState(() => current)
   return (
-    <div className="mt-4 space-y-3">
+    <div className="mt-4 space-y-6">
       {play.error ? <Problem error={play.error} /> : null}
-      <div className="phone-bleed border-t border-edge">
-        {rounds.map((round) => {
-          const deadline = league.deadlines[round - 1] ?? null
-          const live = gate(round) === 'current'
-          return (
-            <details
-              key={round}
-              data-league-round={round}
-              data-gate={gate(round)}
-              className="group/round border-b border-edge"
-              open={opened === round}
-            >
-              <summary className={`${FOLD} justify-between`}>
-                <span className="flex items-center gap-2">
-                  <DisclosureChevron />
-                  <span className={`text-sm font-semibold ${live ? 'text-parchment' : 'text-bone'}`}>Round {round}</span>
-                </span>
-                {deadline !== null ? <span className="text-xs text-dim">Due {moment(deadline)}</span> : null}
-              </summary>
-              <ol className="divide-y divide-edge border-t border-edge">
-                {league.fixtures
-                  .filter((fixture) => fixture.round === round)
-                  .map((fixture) => (
-                    <FixtureRow
-                      key={fixture.table}
-                      fixture={fixture}
-                      name={playerName}
-                      viewerId={viewerId}
-                      waiting={unsealed(fixture.aId) || unsealed(fixture.bId)}
-                      live={live}
-                      overdue={leagueFixtureOverdue(fixture.status, deadline, now)}
-                      pending={play.isPending}
-                      onPlay={(opponentId) => fixture.key && play.mutate({ opponentIds: [opponentId], fixture: fixture.key })}
-                      onScore={
-                        league.organizer && fixture.key
-                          ? async (vp, missionPackId) => {
-                              await reportFixtureResult({ data: { token: group.token, fixture: fixture.key, vp, missionPackId } })
-                              await refresh()
-                            }
-                          : null
-                      }
-                    />
-                  ))}
-              </ol>
-            </details>
-          )
-        })}
-      </div>
+      {rounds.map((round) => {
+        const deadline = league.deadlines[round - 1] ?? null
+        const live = gate(round) === 'current'
+        return (
+          <section key={round} data-league-round={round} data-gate={gate(round)}>
+            <h3 className="mb-2 flex items-baseline justify-between gap-3 text-xs text-dim">
+              <span className={cn('font-bold', live && 'text-parchment')}>Round {round}</span>
+              {deadline !== null ? <span>Due {moment(deadline)}</span> : null}
+            </h3>
+            <ol className="phone-bleed divide-y divide-edge border-y border-edge">
+              {league.fixtures
+                .filter((fixture) => fixture.round === round)
+                .map((fixture) => (
+                  <FixtureRow
+                    key={fixture.table}
+                    fixture={fixture}
+                    name={playerName}
+                    viewerId={viewerId}
+                    waiting={unsealed(fixture.aId) || unsealed(fixture.bId)}
+                    live={live}
+                    overdue={leagueFixtureOverdue(fixture.status, deadline, now)}
+                    pending={play.isPending}
+                    onPlay={(opponentId) => fixture.key && play.mutate({ opponentIds: [opponentId], fixture: fixture.key })}
+                    onScore={
+                      league.organizer && fixture.key
+                        ? async (vp, missionPackId) => {
+                            await reportFixtureResult({ data: { token: group.token, fixture: fixture.key, vp, missionPackId } })
+                            await refresh()
+                          }
+                        : null
+                    }
+                  />
+                ))}
+            </ol>
+          </section>
+        )
+      })}
     </div>
   )
 }

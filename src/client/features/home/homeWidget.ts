@@ -70,7 +70,7 @@ export function homeWidget(
       title: clip(`${eventFullName(sealedEvent)} needs your roster`),
       detail: 'Seal your roster',
       // The group page itself, because the redirect from the game's address would drop the campaign tags.
-      path: `/groups/${encodeURIComponent(sealedEvent.group.token)}?game=${encodeURIComponent(sealedEvent.token)}#game-${encodeURIComponent(sealedEvent.token)}`,
+      path: `/groups/${encodeURIComponent(sealedEvent.group.token)}?game=${encodeURIComponent(sealedEvent.token)}`,
       due: null,
       urgent: true,
     })),

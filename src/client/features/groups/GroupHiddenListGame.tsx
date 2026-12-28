@@ -16,6 +16,7 @@ import {
   sealedEventPlaysAlone,
 } from '../../../core/sealedEvent'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
+import { DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { Problem } from '../../components/Problem'
 import { chooseSealedEventSide, createSealedEventBattle, deleteSealedEvent, revealSealedEvent } from '../../functions'
 import { battlesFrom, sealedEventBattlesQuery, sealedEventQuery } from '../../queries'
@@ -35,7 +36,7 @@ import { TeamWarlordPanel } from '../sealedEvents/SealedEventTeamWarlord'
 import { eventName, namesPhrase, useSealedEventRefresh } from '../sealedEvents/sealedEvent'
 import { latestHiddenListGameSealedBy } from '../../../core/group'
 import { memberNameOf, useGroupRefresh, type Group } from './group'
-import { BattleLines } from '../battles/BattleLines'
+import { BattleRow } from '../friends/BattleRow'
 import { useStartBattle } from '../battles/useStartBattle'
 import { warmLocalRules } from '../../offline/construction'
 import { DropdownMenuItem } from '../../components/Menu'
@@ -67,18 +68,18 @@ function gameSides(game: Game): Side[] {
   return [{ key: 'solo', title: 'Solo', side: 'solo', places: open ? 1 : solo.length, players: solo }, ...teams]
 }
 
-/** A duel plays everyone else who sealed; a team game seats its players on sides and plays as one battle. */
+/** A game's dialog. A duel plays everyone else who sealed; a team game seats its players on sides and plays as one battle. */
 export function GroupHiddenListGame({
   group,
   game,
   viewerId,
-  embedded = false,
+  past,
 }: {
   group: Group
   game: Game
   viewerId: string | null
-  /** A past game's card, read for the battles it produced and the lists they were played with. */
-  embedded?: boolean
+  /** Over, so it is read for the battles it produced and the lists they were played with. */
+  past: boolean
 }) {
   const { defaultMissionPackId, openBattle } = useStartBattle()
   // Sealing a roster and starting a battle price lists with the rules on this device, which take a moment to prepare.
@@ -206,20 +207,13 @@ export function GroupHiddenListGame({
   const listExport = useExportRevealedLists({ token: game.token, event: gameName, entries: revealedEntries, nameOf })
   const sharing =
     viewerId && latestHiddenListGameSealedBy(group.games, viewerId)?.token === game.token ? (
-      <SealedEventRosterSharing
-        className="px-4 max-sm:px-(--phone-bleed) pb-3"
-        token={game.token}
-        eventToken={game.token}
-        userId={viewerId}
-      />
+      <SealedEventRosterSharing className="px-4 *:border-y-0" token={game.token} eventToken={game.token} userId={viewerId} />
     ) : null
   const revealedLists = (
     <>
       {listExport.problem ? <Problem>{listExport.problem}</Problem> : null}
       {listExport.error ? <Problem error={listExport.error} /> : null}
-      {listExport.copied ? (
-        <output className="block px-4 max-sm:px-(--phone-bleed) pb-3 text-sm text-dim">Copied every list.</output>
-      ) : null}
+      {listExport.copied ? <output className="block px-4 pb-3 text-sm text-dim">Copied every list.</output> : null}
       <RevealedLists
         token={game.token}
         eventToken={game.token}
@@ -227,7 +221,7 @@ export function GroupHiddenListGame({
         viewerId={viewerId}
         label={(entry) => nameOf(entry.userId)}
         onSimulate={member && own?.sealed ? setSimulating : null}
-        actions={(entry) => (!embedded && !team && own?.sealed && entry.userId !== viewerId ? playAction(entry.userId) : null)}
+        actions={(entry) => (!past && !team && own?.sealed && entry.userId !== viewerId ? playAction(entry.userId) : null)}
       />
     </>
   )
@@ -251,7 +245,7 @@ export function GroupHiddenListGame({
         <EllipsisVertical />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-48">
-        {revealed || embedded ? null : (
+        {revealed || past ? null : (
           <DropdownMenuItem onClick={() => setEditing(true)}>
             <Pencil /> Edit
           </DropdownMenuItem>
@@ -281,121 +275,114 @@ export function GroupHiddenListGame({
   ) : (
     <ul className="divide-y divide-edge border-t border-edge">
       {players.map(row)}
-      {!players.length ? <li className="px-4 max-sm:px-(--phone-bleed) py-2.5 text-sm text-dim">Nobody has sealed a list yet.</li> : null}
+      {!players.length ? <li className="px-4 py-2.5 text-sm text-dim">Nobody has sealed a list yet.</li> : null}
     </ul>
   )
   const gameBattles = battles.length ? (
-    // The cards draw their own rules, so they lie over the rule above them and the game's closing one, as a card stack does.
-    <section aria-label={`Battles of ${gameName}`} className="-my-px">
-      <BattleLines battles={battles} viewerId={viewerId ?? undefined} />
-    </section>
+    <ul aria-label={`Battles of ${gameName}`} className="divide-y divide-edge border-t border-edge">
+      {battles.map((battle) => (
+        <li key={battle.token}>
+          <BattleRow battle={battle} viewerId={viewerId ?? undefined} />
+        </li>
+      ))}
+    </ul>
   ) : null
 
   return (
-    <section
-      id={`game-${game.token}`}
-      data-hidden-list-game={game.token}
-      aria-label={`Hidden-list game: ${gameName}`}
-      // On a phone its rules run to the screen's edges, so each block trades its own inset for the gutter
-      // (`max-sm:px-(--phone-bleed)`).
-      className="phone-bleed border-b border-edge"
-    >
-      {embedded ? (
-        <>
-          <div className="flex min-w-0 items-center gap-3 py-2 pr-[max(--spacing(2),var(--phone-bleed,0px))] pl-(--phone-bleed)">
-            <span className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-baseline sm:gap-3">
-              <span className="min-w-0 truncate font-semibold sm:flex-1">{gameName}</span>
-              <span className="text-sm text-dim sm:shrink-0">
-                {[
-                  countLabel(sealed.length, 'player'),
-                  countLabel(game.battles, 'battle'),
-                  date(game.playsAt ?? game.revealedAt ?? game.createdAt),
-                ].join(' · ')}
-              </span>
-            </span>
-            {menu}
-          </div>
-          {sealed.length ? (
-            // The lists draw their own rule, so only a sharing prompt above them needs one.
-            <div className={sharing ? 'border-t border-edge' : ''}>
-              {sharing}
-              {revealedLists}
-            </div>
-          ) : null}
-          {gameBattles}
-        </>
-      ) : (
-        <>
-          <div className="flex min-w-0 items-start gap-3 pr-[max(--spacing(2),var(--phone-bleed,0px))] pb-3 pl-(--phone-bleed)">
-            <div className="min-w-0 flex-1">
-              <p className="eyebrow">Hidden-list game</p>
-              <h3 className="mt-1 text-xl leading-tight break-words">{gameName}</h3>
-              {when ? <p className="mt-1 text-sm text-dim">{when}</p> : null}
-            </div>
-            {menu}
-          </div>
-          {revealed ? (
-            <>
-              {sharing}
-              {revealedLists}
-            </>
-          ) : (
-            lists
-          )}
-          {revealed && record ? (
-            <OpenTableBattlefield
-              sealedEvent={record}
-              token={game.token}
-              organizes={group.organizer}
-              battles={battles}
-              className="border-t border-edge px-4 max-sm:px-(--phone-bleed) py-4"
-            />
-          ) : null}
-          {revealed ? (
-            team && toPlay.length ? (
-              <div className="flex flex-wrap items-center gap-2 border-t border-edge px-4 max-sm:px-(--phone-bleed) py-4">
-                <Button disabled={play.isPending} onClick={() => play.mutate(toPlay[0]!.userId)}>
-                  <Swords /> Start battle
-                </Button>
-                <p className="min-w-0 flex-1 text-xs text-dim">Against {namesPhrase(toPlay.map((player) => nameOf(player.userId)))}.</p>
-              </div>
-            ) : null
-          ) : (
-            <div className="space-y-3 border-t border-edge px-4 max-sm:px-(--phone-bleed) py-4">
-              {canSeal || canReveal || canLeave ? (
-                <div className="flex flex-wrap items-center gap-2">
-                  {canSeal ? (
-                    <Button variant={own?.sealed ? 'outline' : 'default'} onClick={seal.open}>
-                      <FileLock2 /> {own?.sealed ? 'Swap your list' : 'Seal your list'}
-                    </Button>
-                  ) : null}
-                  {canReveal ? (
-                    <Button variant="outline" onClick={() => (reveal.reset(), setRevealing(true))}>
-                      <Eye /> Reveal lists
-                    </Button>
-                  ) : null}
-                  {canLeave ? (
-                    <Button variant="ghost" disabled={side.isPending} onClick={() => move(null)}>
-                      <LogOut /> Leave
-                    </Button>
-                  ) : null}
+    <DialogContent size="md" data-hidden-list-game={game.token} actions={menu}>
+      <DialogHeader>
+        <DialogTitle className="text-2xl">Hidden lists</DialogTitle>
+        <DialogDescription>
+          {(past
+            ? [
+                gameName,
+                countLabel(sealed.length, 'player'),
+                countLabel(game.battles, 'battle'),
+                date(game.playsAt ?? game.revealedAt ?? game.createdAt),
+              ]
+            : [gameName, when]
+          )
+            .filter(Boolean)
+            .join(' · ')}
+        </DialogDescription>
+      </DialogHeader>
+      {/* Its rules run to the dialog's edges at every width, so each block trades its own inset for the gutter. */}
+      <DialogBody className="block p-0 [--phone-bleed:--spacing(4)] *:first:-mt-px">
+        {past ? (
+          <>
+            {sealed.length ? (
+              <>
+                {sharing}
+                {revealedLists}
+              </>
+            ) : null}
+            {gameBattles}
+          </>
+        ) : (
+          <>
+            {revealed ? (
+              <>
+                {sharing}
+                {revealedLists}
+              </>
+            ) : (
+              lists
+            )}
+            {revealed && record ? (
+              <OpenTableBattlefield
+                sealedEvent={record}
+                token={game.token}
+                organizes={group.organizer}
+                battles={battles}
+                className="border-t border-edge px-4 py-4"
+              />
+            ) : null}
+            {revealed ? (
+              team && toPlay.length ? (
+                <div className="flex flex-wrap items-center gap-2 border-t border-edge px-4 py-4">
+                  <Button disabled={play.isPending} onClick={() => play.mutate(toPlay[0]!.userId)}>
+                    <Swords /> Start battle
+                  </Button>
+                  <p className="min-w-0 flex-1 text-xs text-dim">Against {namesPhrase(toPlay.map((player) => nameOf(player.userId)))}.</p>
                 </div>
-              ) : null}
-              <p className="text-xs text-dim">{sealingHint({ closed, ready, team, sides, checks, nameOf })}</p>
-              {group.organizer && record ? <RemindEntrants token={game.token} sealedEvent={record} viewerId={viewerId} /> : null}
-              {side.error && moving === undefined ? <Problem error={side.error} /> : null}
-              {viewerId && ownEntry?.team && ownEntry.team.choices.length > 1 ? (
-                <TeamDispositionPanel token={game.token} eventToken={game.token} team={ownEntry.team} />
-              ) : null}
-              {viewerId && ownEntry?.team && ownEntry.team.warlordChoices.length > 1 ? (
-                <TeamWarlordPanel token={game.token} eventToken={game.token} viewerId={viewerId} team={ownEntry.team} nameOf={nameOf} />
-              ) : null}
-            </div>
-          )}
-          {gameBattles}
-        </>
-      )}
-      {play.error ? <Problem error={play.error} className="px-4 max-sm:px-(--phone-bleed) pb-3" /> : null}
+              ) : null
+            ) : (
+              <div className="space-y-3 border-t border-edge px-4 py-4">
+                {canSeal || canReveal || canLeave ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {canSeal ? (
+                      <Button variant={own?.sealed ? 'outline' : 'default'} onClick={seal.open}>
+                        <FileLock2 /> {own?.sealed ? 'Swap your list' : 'Seal your list'}
+                      </Button>
+                    ) : null}
+                    {canReveal ? (
+                      <Button variant="outline" onClick={() => (reveal.reset(), setRevealing(true))}>
+                        <Eye /> Reveal lists
+                      </Button>
+                    ) : null}
+                    {canLeave ? (
+                      <Button variant="ghost" disabled={side.isPending} onClick={() => move(null)}>
+                        <LogOut /> Leave
+                      </Button>
+                    ) : null}
+                  </div>
+                ) : null}
+                <p className="text-xs text-dim">{sealingHint({ closed, ready, team, sides, checks, nameOf })}</p>
+                {group.organizer && record ? <RemindEntrants token={game.token} sealedEvent={record} viewerId={viewerId} /> : null}
+                {side.error && moving === undefined ? <Problem error={side.error} /> : null}
+                {viewerId && ownEntry?.team && ownEntry.team.choices.length > 1 ? (
+                  <TeamDispositionPanel token={game.token} eventToken={game.token} team={ownEntry.team} />
+                ) : null}
+                {viewerId && ownEntry?.team && ownEntry.team.warlordChoices.length > 1 ? (
+                  <TeamWarlordPanel token={game.token} eventToken={game.token} viewerId={viewerId} team={ownEntry.team} nameOf={nameOf} />
+                ) : null}
+              </div>
+            )}
+            {gameBattles}
+          </>
+        )}
+        {play.error ? <Problem error={play.error} className="px-4 pb-3" /> : null}
+      </DialogBody>
 
       {simulating && revealed && member && own?.sealed && viewerId ? (
         <SealedEventCombatDialog
@@ -460,7 +447,7 @@ export function GroupHiddenListGame({
         onConfirm={() => remove.mutate()}
       />
       {editing ? <EditSealedEventDialog token={game.token} onClose={() => setEditing(false)} /> : null}
-    </section>
+    </DialogContent>
   )
 }
 
@@ -490,13 +477,13 @@ function SealingSides({
           const seated = entry.players.some((player) => player.userId === viewerId)
           return (
             <section key={entry.key} data-side={entry.title} aria-label={entry.title} className="min-w-0 bg-panel">
-              <div className="flex min-h-8 items-center gap-2 pt-2 pr-2 pl-4 max-sm:pl-(--phone-bleed)">
+              <div className="flex min-h-8 items-center gap-2 pt-2 pr-2 pl-4 ">
                 <h4 className="eyebrow flex-1 text-dim">{entry.title}</h4>
               </div>
               <ul className="divide-y divide-edge">
                 {entry.players.map(row)}
                 {Array.from({ length: openSeats(entry) }, (_, index) => (
-                  <li key={`open-${index}`} className="flex min-w-0 items-center gap-3 px-4 max-sm:px-(--phone-bleed) py-1.5">
+                  <li key={`open-${index}`} className="flex min-w-0 items-center gap-3 px-4 py-1.5">
                     <span aria-hidden className="size-8 shrink-0 rounded-full border border-runner" />
                     <span className="min-w-0 flex-1 text-sm text-faint">Open seat</span>
                     {index === 0 && mayTakeSeat && !seated ? (
@@ -518,7 +505,7 @@ function SealingSides({
         })}
       </div>
       {picking.length ? (
-        <p className="border-t border-edge px-4 max-sm:px-(--phone-bleed) py-2.5 text-sm text-dim">
+        <p className="border-t border-edge px-4 py-2.5 text-sm text-dim">
           Picking a side: {namesPhrase(picking.map((player) => (player.userId === viewerId ? 'you' : nameOf(player.userId))))}
         </p>
       ) : null}
