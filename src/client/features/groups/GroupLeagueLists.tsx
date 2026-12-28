@@ -46,8 +46,12 @@ export function useStartLeague({ group, onStarted }: { group: Group; onStarted: 
             data: { token: group.token, rosterLimit: rule.rosterLimit, pointsBudget: rule.pointsBudget, allowances: rule.allowances },
           })
         : drawGroupLeague({ data: { token: group.token } }),
-    onSettled: refresh,
-    onSuccess: onStarted,
+    // The League tab exists only once the group is read with its league, so nothing opens it before then.
+    onSuccess: async () => {
+      await refresh()
+      onStarted()
+    },
+    onError: () => void refresh(),
   })
   return {
     start,

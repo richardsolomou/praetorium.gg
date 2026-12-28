@@ -115,4 +115,4 @@ export const test = base.extend<{ closeOpenedContexts: void }>({
 })
 
 export { devices, expect } from '@playwright/test'
-export type { Browser, Locator, Page } from '@playwright/test'
+export type { Browser, Locator, Page, Route } from '@playwright/test'
