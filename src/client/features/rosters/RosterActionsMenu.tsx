@@ -50,6 +50,7 @@ export function RosterActionsMenu({
   archived,
   visibility,
   variantCount,
+  historyItem,
   actions: { take, duplicateRoster, createVariant, lockRoster, archiveRoster },
   variantMenu,
   saveToggle,
@@ -82,6 +83,8 @@ export function RosterActionsMenu({
   archived?: boolean
   visibility: RosterVisibility
   variantCount: number
+  /** PROTOTYPE (#428): version history's menu item, in place of Create variant. */
+  historyItem?: ReactNode
   actions: RosterActions
   variantMenu: ReactNode
   /** Saves someone else's list under Saved, beside the menu of a list the reader cannot edit. */
@@ -200,7 +203,7 @@ export function RosterActionsMenu({
   const copyItems = offered ? (
     <>
       {/* Once the list has variants, their own menu makes the next. */}
-      {variantCount > 1 ? null : (
+      {historyItem !== undefined ? historyItem : variantCount > 1 ? null : (
         <DropdownMenuItem
           disabled={own && (busy || createVariant.isPending)}
           onClick={() => (own ? createVariant.mutate(savedId) : onAsk('variant'))}
