@@ -128,6 +128,17 @@ export function OpponentStep({
   // A battle started from a friend, or already shared, opens on the invite that is out.
   const sent = invite?.invited.length ? 'friend' : invite ? 'link' : null
   const wanted = chosenWay === 'none' ? null : (chosenWay ?? asked ?? sent)
+  const friends =
+    people.length || invite?.invited.length ? (
+      <InviteFriend token={token} people={people} invited={invite?.invited ?? []} onInvited={refresh} />
+    ) : (
+      <p className="text-sm text-dim">
+        No friends to invite yet.{' '}
+        <Link to="/friends" className="font-semibold text-parchment hover:underline">
+          Add friends
+        </Link>
+      </p>
+    )
   // A way the table no longer offers goes back to the list.
   const way = wanted && ways.includes(wanted) ? wanted : null
   // The press belongs to the page and goes on once this is dismissed, when closing would shut whatever opened since.
@@ -187,17 +198,11 @@ export function OpponentStep({
             <div className="space-y-6">
               {/* Only who opened the battle seats people in it. */}
               {removable ? (
-                <PlayWithGroup view={view} open={places} picked={groupToken} onPick={setGroupToken} onSeated={refresh} onFull={onFilled} />
-              ) : null}
-              {removable && groupToken ? null : people.length || invite?.invited.length ? (
-                <InviteFriend token={token} people={people} invited={invite?.invited ?? []} onInvited={refresh} />
+                <PlayWithGroup view={view} open={places} picked={groupToken} onPick={setGroupToken} onSeated={refresh} onFull={onFilled}>
+                  {friends}
+                </PlayWithGroup>
               ) : (
-                <p className="text-sm text-dim">
-                  No friends to invite yet.{' '}
-                  <Link to="/friends" className="font-semibold text-parchment hover:underline">
-                    Add friends
-                  </Link>
-                </p>
+                friends
               )}
             </div>
           ) : way === 'both' ? (

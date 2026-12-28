@@ -77,14 +77,15 @@ export function usePlayedWith() {
   })
   const friendRows = (friendships?.friends ?? []).map((friend): Row => {
     const last = battles.find((battle) => battle.playerIds.includes(friend.id))
+    const waiting = Boolean(last && underWay(last, since))
     const record = records.get(friend.id)
     const at = last?.lastActivity ?? latest.get(friend.id) ?? null
     return {
       key: friend.id,
       people: [friend],
       name: <span style={nameColour(friend)}>{friend.name}</span>,
-      line: last ? battleLine(last, me.id, friend.id) : at ? 'Played before' : 'No battles yet',
-      waiting: Boolean(last && underWay(last, since)),
+      line: last ? battleLine(last, me.id, friend.id, waiting) : at ? 'Played before' : 'No battles yet',
+      waiting,
       at,
       side: record?.battles ? recordLabel(record) : undefined,
       link: { friend: friend.id },

@@ -1,6 +1,6 @@
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ChevronRight, Swords } from 'lucide-react'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import type { BattleView } from '../../../../core/battleView'
 import { chunks } from '../../../../core/collections'
@@ -39,7 +39,7 @@ function useSharedGroups(view: BattleView): SharedGroup[] {
     })
 }
 
-/** Lists the reader's groups, then who from the one picked takes each open place. */
+/** Lists the reader's groups above the other ways to add someone, then who from the one picked takes each open place. */
 export function PlayWithGroup({
   view,
   open,
@@ -47,6 +47,7 @@ export function PlayWithGroup({
   onPick,
   onSeated,
   onFull,
+  children,
 }: {
   view: BattleView
   /** Open places on each side. */
@@ -56,6 +57,8 @@ export function PlayWithGroup({
   onSeated: () => Promise<unknown>
   /** Every place is taken, which leaves nothing more to choose. */
   onFull: () => void
+  /** Shown with the list, which also comes back when the group picked can no longer take the open places. */
+  children?: ReactNode
 }) {
   const groups = useSharedGroups(view)
   const group = groups.find((candidate) => candidate.token === picked)
@@ -64,33 +67,36 @@ export function PlayWithGroup({
       <GroupSeats key={group.token} view={view} open={open} group={group} onBack={() => onPick(null)} onSeated={onSeated} onFull={onFull} />
     )
   return (
-    <section>
-      <SectionHeading title="Groups" action={<NewGroupButton variant="ghost" onCreated={onPick} />} />
-      {groups.length ? (
-        <ul className="phone-bleed divide-y divide-edge border-y border-edge">
-          {groups.map((candidate) => (
-            <li key={candidate.token}>
-              <button
-                type="button"
-                className="flex min-h-14 w-full items-center gap-3 bleed-px-0 py-2 text-left hover:bg-raised"
-                onClick={() => onPick(candidate.token)}
-              >
-                <AvatarStack people={candidate.others.length ? candidate.others : [{ id: candidate.token, name: candidate.name }]} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-semibold text-bone">{candidate.name}</span>
-                  <span className="block truncate text-xs text-dim">
-                    {candidate.others.map((member) => member.name).join(', ') || 'Nobody else is here yet'}
+    <>
+      <section>
+        <SectionHeading title="Groups" action={<NewGroupButton variant="ghost" onCreated={onPick} />} />
+        {groups.length ? (
+          <ul className="phone-bleed divide-y divide-edge border-y border-edge">
+            {groups.map((candidate) => (
+              <li key={candidate.token}>
+                <button
+                  type="button"
+                  className="flex min-h-14 w-full items-center gap-3 bleed-px-0 py-2 text-left hover:bg-raised"
+                  onClick={() => onPick(candidate.token)}
+                >
+                  <AvatarStack people={candidate.others.length ? candidate.others : [{ id: candidate.token, name: candidate.name }]} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-semibold text-bone">{candidate.name}</span>
+                    <span className="block truncate text-xs text-dim">
+                      {candidate.others.map((member) => member.name).join(', ') || 'Nobody else is here yet'}
+                    </span>
                   </span>
-                </span>
-                <ChevronRight className="size-4 shrink-0 text-parchment" aria-hidden />
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="text-sm text-dim">Play with the same people often? Group them, and your battles together keep their own score.</p>
-      )}
-    </section>
+                  <ChevronRight className="size-4 shrink-0 text-parchment" aria-hidden />
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-dim">Play with the same people often? Group them, and your battles together keep their own score.</p>
+        )}
+      </section>
+      {children}
+    </>
   )
 }
 
@@ -141,7 +147,7 @@ function GroupSeats({
   })
   const seat = useMutation({
     mutationFn: () => seatGroup({ data: { token: view.token, groupToken: group.token, seats: filled } }),
-    // Some may be seated before one is refused.
+    // A refusal usually means the table has changed too.
     onSettled: () => Promise.all([onSeated(), queryClient.invalidateQueries({ queryKey: battleGroupsQuery(view.token).queryKey })]),
     onSuccess: () => {
       if (filled.length === seats.length) onFull()

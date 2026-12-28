@@ -2,7 +2,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { BattleView } from '../../../../core/battleView'
 import { groupsQuery, homeGroupsQuery } from '../../../queries'
 import { PlayWithGroup } from './PlayWithGroup'
@@ -13,18 +13,17 @@ const GROUP = 'regulars'
 const people = ['me', 'bea', 'cal', 'dee'].map((id) => ({ id, name: id, image: null, colour: null }))
 type Seating = { userId: string; side: 0 | 1 }
 
-// The service: it seats people in turn, so a refusal part way leaves whoever came before it seated.
-const service = vi.hoisted(() => ({ seated: [] as { userId: string; side: 0 | 1 }[], refuse: null as string | null }))
+// The service: everyone asked for is seated together, or nobody is when a stranger has just taken a place by the link.
+const service = vi.hoisted(() => ({ seated: [] as { userId: string; side: 0 | 1 }[], beaten: false }))
+beforeEach(() => Object.assign(service, { seated: [], beaten: false }))
 vi.mock('../../../functions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../functions')>()),
   seatGroup: async ({ data }: { data: { seats: Seating[] } }) => {
-    for (const seat of data.seats) {
-      if (service.refuse === seat.userId) {
-        service.refuse = null
-        throw new Error('That place was just taken.')
-      }
-      service.seated.push(seat)
+    if (service.beaten) {
+      service.seated.push({ userId: 'stranger', side: 1 })
+      throw new Error('That place was just taken.')
     }
+    service.seated.push(...data.seats)
     return { battleId: 'battle' }
   },
 }))
@@ -59,21 +58,23 @@ afterEach(async () => {
   cleanup = null
 })
 
-it('fills only the place left after a refusal part way, and closes once every place is taken', async () => {
-  service.refuse = 'cal'
+async function setup() {
   const onFull = vi.fn()
   function Setup() {
     const [seated, setSeated] = useState<readonly Seating[]>([])
+    const [picked, setPicked] = useState<string | null>(GROUP)
     const players = [{ id: 'me', side: 0, isViewer: true }, ...seated.map(({ userId, side }) => ({ id: userId, side, isViewer: false }))]
     return (
       <PlayWithGroup
         view={{ token: 'battle', players } as unknown as BattleView}
         open={[0, 2 - seated.length]}
-        picked={GROUP}
-        onPick={() => undefined}
+        picked={picked}
+        onPick={setPicked}
         onSeated={async () => setSeated([...service.seated])}
         onFull={onFull}
-      />
+      >
+        <p>Invite a friend</p>
+      </PlayWithGroup>
     )
   }
   const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } })
@@ -102,19 +103,27 @@ it('fills only the place left after a refusal part way, and closes once every pl
       select.value = id
       select.dispatchEvent(new Event('change', { bubbles: true }))
     })
-  const add = () => act(async () => [...container.querySelectorAll('button')].find((button) => /^\s*Add/.test(button.textContent))!.click())
 
   await pick('First opponent', 'bea')
   await pick('Second opponent', 'cal')
-  await add()
-  await act(() => vi.waitFor(() => expect(container.textContent).toContain('That place was just taken.')))
-  expect(service.seated).toEqual([{ userId: 'bea', side: 1 }])
-  expect(onFull).not.toHaveBeenCalled()
+  await act(async () => [...container.querySelectorAll('button')].find((button) => /^\s*Add/.test(button.textContent))!.click())
+  return { container, onFull }
+}
 
-  await add()
+it('closes once people from the group take every place', async () => {
+  const { container, onFull } = await setup()
   await act(() => vi.waitFor(() => expect(onFull).toHaveBeenCalledOnce()))
   expect(service.seated).toEqual([
     { userId: 'bea', side: 1 },
     { userId: 'cal', side: 1 },
   ])
+  expect(container.textContent).not.toContain('Invite a friend')
+})
+
+it('offers friends again when someone outside the group takes a place first', async () => {
+  service.beaten = true
+  const { container, onFull } = await setup()
+  await act(() => vi.waitFor(() => expect(container.textContent).toContain('Invite a friend')))
+  expect(container.querySelector('[data-group-seats]')).toBeNull()
+  expect(onFull).not.toHaveBeenCalled()
 })
