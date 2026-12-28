@@ -601,7 +601,9 @@ function PickList({ group, league, fixture, userId, viewerId, onClose }: Omit<Pa
               detail: lost
                 ? `Lost to ${nameOf(lost.by)} in round ${lost.round}`
                 : entry?.army
-                  ? [entry.armyFaction?.displayName, `${entry.army.points.toLocaleString('en')} points`].filter(Boolean).join(' · ')
+                  ? [entry.armyFaction?.displayName, entry.army.points === null ? null : `${entry.army.points.toLocaleString('en')} points`]
+                      .filter(Boolean)
+                      .join(' · ')
                   : 'Waiting for a replacement',
             }
           })}

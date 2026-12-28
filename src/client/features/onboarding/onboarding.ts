@@ -590,7 +590,8 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
     page: 'group',
     href: '/groups',
     title: 'League table',
-    description: 'Players rank by their league results. When lists are sealed, each player’s list shows under their name.',
+    description:
+      'Players rank by their league results, or by the lists they have left in list elimination. Sealed lists show with their player.',
     placement: 'bottom',
     next: 'league-fixtures',
     nextLabel: 'Next',
@@ -603,7 +604,7 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
     href: '/groups',
     title: 'Fixtures',
     description:
-      'Play the rounds in any order and start each battle from its fixture. Organizers set round deadlines and a chess clock from the menu.',
+      'A round robin plays its rounds in any order, and list elimination pairs one at a time. Organizers set round deadlines and a chess clock from the menu.',
     placement: 'top',
     next: 'league-section',
     nextLabel: 'Next',
