@@ -8,7 +8,6 @@ vi.mock('react-native', () => ({ Platform: phone }))
 vi.mock('expo-haptics', () => {
   // The levels are `HapticType.addedInSdk` in expo-haptics' Android module, which refuses a haptic the phone lacks.
   const addedInApi: Record<string, number> = {
-    'clock-tick': 1,
     'context-click': 1,
     'long-press': 1,
     'virtual-key': 1,
@@ -18,7 +17,6 @@ vi.mock('expo-haptics', () => {
   }
   return {
     AndroidHaptics: {
-      Clock_Tick: 'clock-tick',
       Context_Click: 'context-click',
       Long_Press: 'long-press',
       Virtual_Key: 'virtual-key',
@@ -40,8 +38,9 @@ beforeEach(() => {
 })
 
 it.each([
-  { version: 24, haptics: ['clock-tick', 'virtual-key', 'context-click', 'long-press'] },
-  { version: 30, haptics: ['clock-tick', 'virtual-key', 'confirm', 'reject'] },
+  { version: 29, haptics: ['context-click', 'virtual-key', 'virtual-key', 'long-press'] },
+  { version: 30, haptics: ['context-click', 'virtual-key', 'confirm', 'reject'] },
+  { version: 33, haptics: ['context-click', 'virtual-key', 'confirm', 'reject'] },
   { version: 34, haptics: ['segment-tick', 'virtual-key', 'confirm', 'reject'] },
 ])('plays every feel on Android API $version', async ({ version, haptics }) => {
   phone.Version = version

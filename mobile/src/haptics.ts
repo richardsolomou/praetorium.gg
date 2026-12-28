@@ -9,11 +9,14 @@ const IOS: Record<Haptic, () => Promise<void>> = {
   warning: () => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning),
 }
 
-/** Expo throws for a haptic newer than the phone, so each names the Android API level that added it and one every phone has. */
+/**
+ * Expo throws for a haptic newer than the phone, so each names the Android API level that added it and what older phones play,
+ * the same stand-ins as Android's own `HapticFeedbackConstantsCompat`.
+ */
 const ANDROID: Record<Haptic, { type: Haptics.AndroidHaptics; api: number; older: Haptics.AndroidHaptics }> = {
-  selection: { type: Haptics.AndroidHaptics.Segment_Tick, api: 34, older: Haptics.AndroidHaptics.Clock_Tick },
+  selection: { type: Haptics.AndroidHaptics.Segment_Tick, api: 34, older: Haptics.AndroidHaptics.Context_Click },
   light: { type: Haptics.AndroidHaptics.Virtual_Key, api: 1, older: Haptics.AndroidHaptics.Virtual_Key },
-  success: { type: Haptics.AndroidHaptics.Confirm, api: 30, older: Haptics.AndroidHaptics.Context_Click },
+  success: { type: Haptics.AndroidHaptics.Confirm, api: 30, older: Haptics.AndroidHaptics.Virtual_Key },
   warning: { type: Haptics.AndroidHaptics.Reject, api: 30, older: Haptics.AndroidHaptics.Long_Press },
 }
 
