@@ -95,6 +95,13 @@ test('Cleanse and Centre Ground prompt for scoring on the first turn', async ({ 
   const unanswered = scoring.locator('section[data-due]:not([data-answered])')
   await expect(unanswered).toHaveCount(1)
   await expect(confirm).toHaveText('Nothing else scored')
+  await page.setViewportSize(PHONE)
+  const footer = scoring.locator('[data-slot="dialog-footer"]')
+  const totalBox = (await footer.locator('output').boundingBox())!
+  expect(totalBox.x + totalBox.width).toBeLessThanOrEqual(
+    (await footer.getByRole('button', { name: 'Back', exact: true }).boundingBox())!.x,
+  )
+  await page.setViewportSize({ width: 1440, height: 900 })
   await unanswered.getByRole('button', { name: / scored nothing$/ }).click()
   await expect(confirm).toHaveText('Pass the turn')
   await expect(confirm).toBeEnabled()
@@ -110,7 +117,6 @@ test('Cleanse and Centre Ground prompt for scoring on the first turn', async ({ 
     .toBe(644)
   const body = scoring.locator('[data-slot="dialog-body"]')
   await expect.poll(async () => (await body.boundingBox())!.height / (await scoring.boundingBox())!.height).toBeGreaterThan(0.5)
-  const footer = scoring.locator('[data-slot="dialog-footer"]')
   await body.hover()
   await page.mouse.wheel(0, 2000)
   await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)

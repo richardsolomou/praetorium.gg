@@ -1,5 +1,6 @@
 import { Stepper } from '../../components/Stepper'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import { DialogBody, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { modelCountChoices } from '../../../core/unitShape'
 import type { Command } from '../../../core/battle'
@@ -294,9 +295,9 @@ export function ScoringDialog({
           ) : null}
         </DialogBody>
 
-        <DialogFooter className="flex-row items-center gap-2">
+        <DialogFooter className="flex-row flex-wrap items-center gap-2">
           <UndoLatest compact undo={undo} send={send} pending={pending} />
-          <output aria-label={`Scoring ${total} VP`} className="readout min-w-0 flex-1 text-center text-sm whitespace-nowrap text-dim">
+          <output aria-label={`Scoring ${total} VP`} className="readout flex-1 text-center text-sm whitespace-nowrap text-dim">
             <span className="figure text-xl text-bone">{total}</span> VP
           </output>
           {onCancel ? (
@@ -307,6 +308,7 @@ export function ScoringDialog({
           {unanswered ? (
             <Button
               variant="outline"
+              className="max-sm:grow"
               disabled={pending}
               onClick={() =>
                 onAnswersChange({
@@ -318,7 +320,7 @@ export function ScoringDialog({
               {unanswered === due.length ? 'Nothing scored' : 'Nothing else scored'}
             </Button>
           ) : (
-            <Button className={colours.fill} disabled={pending} onClick={confirm}>
+            <Button className={cn('max-sm:grow', colours.fill)} disabled={pending} onClick={confirm}>
               {confirmLabel}
             </Button>
           )}

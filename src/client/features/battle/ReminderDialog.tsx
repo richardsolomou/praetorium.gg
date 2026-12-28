@@ -98,7 +98,7 @@ export function ReminderDialog({
           </div>
         </DialogBody>
 
-        <DialogFooter className="flex-row justify-end gap-2">
+        <DialogFooter className="flex-row flex-wrap justify-end gap-2">
           {groups.length === 1 ? (
             <HideFor ability={groups[0]!.reminder.ability} onHide={(scope) => onDismiss(groups[0]!.members, scope)} footer />
           ) : null}

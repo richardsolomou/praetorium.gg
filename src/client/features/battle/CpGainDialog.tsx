@@ -67,7 +67,7 @@ export function CpGainDialog({
           </article>
         </DialogBody>
 
-        <DialogFooter className="flex-row justify-end gap-2">
+        <DialogFooter className="flex-row flex-wrap justify-end gap-2">
           <DropdownMenu>
             <DropdownMenuTrigger
               render={
