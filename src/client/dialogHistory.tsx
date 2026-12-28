@@ -1,4 +1,4 @@
-import { useRouter, type AnyRouter } from '@tanstack/react-router'
+import { useRouter, type AnyRouter, type RouterHistory } from '@tanstack/react-router'
 import { createContext, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
 /** The index of the entry a dialog took, not a flag, because entries stacked on it copy its state. */
@@ -22,7 +22,7 @@ export const backClosesDialog = isDialogEntry
  * one on top. A dialog closed any other way takes its entry back out.
  */
 function createDialogHistory(router: AnyRouter) {
-  const { history } = router
+  const history: RouterHistory = router.history
   const open: OpenDialog[] = []
   const entries = new Map<number, DialogEntry>()
   let last = history.location
@@ -47,18 +47,24 @@ function createDialogHistory(router: AnyRouter) {
     } as Parameters<typeof router.navigate>[0])
 
   const enter = (dialog: OpenDialog) => {
+    // Pushing now would leave the step back under way landing on the entry it was meant to take out.
+    if (returning) return
     const index = here().__TSR_index
     // An entry already spare, such as one whose dialog is opening another or one a reload kept, serves as it is.
     const spare = vacant(index) || (isDialogEntry(here()) && !entries.has(index))
     if (!spare) navigate({ href: history.location.href, state: (state) => ({ ...state, dialogEntry: index + 1 }) })
-    dialog.index = here().__TSR_index
-    entries.set(dialog.index, { key: here().__TSR_key, dialog })
+    const own = here().__TSR_index
+    dialog.index = own
+    entries.set(own, { key: here().__TSR_key, dialog })
   }
 
   const settle = () => {
     timer = undefined
+    // Another step now would go back twice; landing looks again.
+    if (returning) return
     let below = here().__TSR_index
-    while (vacant(below)) below--
+    // The page's own step passes a dialog that stays open too, which then takes an entry over where the page lands.
+    while (asked ? entries.has(below) : vacant(below)) below--
     const steps = asked + here().__TSR_index - below
     asked = 0
     if (!steps) return
@@ -71,6 +77,7 @@ function createDialogHistory(router: AnyRouter) {
   }
 
   const review = () => {
+    if (returning) return
     if (isDialogEntry(here()) && !entries.has(here().__TSR_index)) {
       entries.set(here().__TSR_index, { key: here().__TSR_key, dialog: null })
     }
@@ -106,8 +113,7 @@ function createDialogHistory(router: AnyRouter) {
       dialog.index = undefined
       if (samePage && !steps) dialog.close()
     }
-    // One that opened while a closed one's entry was on its way out.
-    if (steps) passed.forEach(enter)
+    if (steps) for (const dialog of open) if (dialog.index === undefined) enter(dialog)
     clearTimeout(reviewTimer)
     reviewTimer = setTimeout(review, REVIEW_MS)
   }
@@ -147,7 +153,10 @@ function createDialogHistory(router: AnyRouter) {
     },
     /** Goes back as the page, past the entries of dialogs over it that are closing. */
     stepBack: (steps = 1) => {
-      if (!entries.has(here().__TSR_index)) return history.go(-steps)
+      if (!entries.has(here().__TSR_index)) {
+        returning = steps
+        return history.go(-steps)
+      }
       asked += steps
       settleSoon()
     },

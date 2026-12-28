@@ -29,7 +29,13 @@ export function Dialog({ sheet = false, ...props }: ComponentProps<typeof PlainD
   const { open, onOpenChange, children, history, onBack } = props
   return (
     <SheetContext value>
-      <Drawer open={open} onOpenChange={onOpenChange} history={history} onBack={onBack} showSwipeHandle>
+      <Drawer
+        open={open}
+        onOpenChange={onOpenChange as ComponentProps<typeof Drawer>['onOpenChange']}
+        history={history}
+        onBack={onBack}
+        showSwipeHandle
+      >
         {children as ReactNode}
       </Drawer>
     </SheetContext>
