@@ -44,7 +44,7 @@ import { eventName, namesPhrase } from '../sealedEvents/sealedEvent'
 import { FOLD, memberNameOf, useGroupRefresh, usePlayGroupGame, type Group, type GroupTab } from './group'
 import { GroupSettingsDialog } from './GroupSettingsDialog'
 import { GroupHiddenListGame, unplayedOpponents } from './GroupHiddenListGame'
-import { chosenUnsealed, isElimination, latestRound, PickListDialog, roundFinished } from './EliminationLeague'
+import { chosenUnsealed, isElimination, latestRound, ownFixture, PickListDialog, roundFinished } from './EliminationLeague'
 import { FIXTURES_HASH, GroupLeague, PastLeagues } from './GroupLeague'
 import { NewGameDialog, type GameKind } from './NewGame'
 import { GroupAtAGlance, HeadToHead, RecentResults, StandingsSnapshot } from './GroupOverview'
@@ -249,7 +249,7 @@ function GroupScreen({
             <Tabs value={current} className="flex-col gap-0" onValueChange={(value) => showTab(value as GroupTab)}>
               <PageTabsList data-onboarding="group-tabs" tabs={tabs} />
               <TabsContent value="overview" className="mt-6 space-y-8">
-                <UpNext group={group} open={open} live={live} table={table} viewerId={viewerId} label={label} />
+                <UpNext group={group} open={open} live={live} table={table} league={league} viewerId={viewerId} label={label} />
                 <GroupLeague group={group} viewerId={viewerId} member={member} />
                 {table ? <StandingsSnapshot table={table} viewerId={viewerId} onAll={() => showTab('leaderboard')} /> : null}
                 {table ? (
@@ -406,6 +406,7 @@ function UpNext({
   open,
   live,
   table,
+  league,
   viewerId,
   label,
 }: {
@@ -413,12 +414,15 @@ function UpNext({
   open: Game[]
   live: Game[]
   table: GroupTable | null | undefined
+  league: League | null | undefined
   viewerId: string | null
   label: (battle: Battle) => string
 }) {
   // A current game lists its own battles, so they aren't repeated beneath it.
   const shown = new Set([...open, ...live].map((game) => game.token))
-  const active = (table?.active ?? []).filter((battle) => !shown.has(table?.games[battle.token] ?? ''))
+  // Nor is the battle that last list standing shows right below, with both players' lists.
+  const own = league && isElimination(league) ? ownFixture(league, viewerId)?.battle?.token : undefined
+  const active = (table?.active ?? []).filter((battle) => battle.token !== own && !shown.has(table?.games[battle.token] ?? ''))
   if (!shown.size && !active.length) return null
   return (
     <section className="space-y-3">
