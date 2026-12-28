@@ -53,7 +53,7 @@ const SCROLL_REGIONS = {
   loadout: '[data-pane="loadout"] [data-slot="scroll-area-viewport"]',
 } as const
 
-/** A second tap this soon opens the same place again, which would leave its parents in history twice. */
+/** A second tap this soon, while the first is still opening, opens the same place again, which would leave its parents in history twice. */
 const DOUBLE_TAP_MS = 500
 
 function tabOf(section: NativeSection) {
@@ -157,7 +157,7 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
   // The tab a press is opening, lit before its screen renders: a screen takes a phone a few hundred milliseconds to
   // draw, and until the tab lights the press seems not to have landed.
   const [opening, setOpening] = useState<NativeSection | 'more' | null>(null)
-  const lastOpened = useRef({ destination: '', at: 0 })
+  const switching = useRef<{ destination: string; at: number } | null>(null)
   const lit = opening ?? (moreActive ? 'more' : active)
 
   useEffect(() => {
@@ -207,7 +207,7 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
     if (frozenScreensOn() && !frozenScreenShown()) freezeScreen(href)
   }
 
-  const openTab = async (
+  const switchTab = async (
     event: { preventDefault(): void; timeStamp: number },
     root: string,
     target: string,
@@ -215,9 +215,6 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
   ) => {
     event.preventDefault()
     const destination = memory?.href ?? target
-    const { current: last } = lastOpened
-    if (last.destination === destination && event.timeStamp - last.at < DOUBLE_TAP_MS) return
-    lastOpened.current = { destination, at: event.timeStamp }
     const opened = openedByTab(router.history.location.state)
     const parents = tabParents(destination, root)
     const tab = PRIMARY_TABS.find(({ to }) => to === root)?.section ?? 'more'
@@ -294,6 +291,20 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
     if (covered) {
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
       setNativeScreenCover(false)
+    }
+  }
+
+  const openTab = async (...[event, root, target, memory]: Parameters<typeof switchTab>) => {
+    const destination = memory?.href ?? target
+    if (switching.current?.destination === destination && event.timeStamp - switching.current.at < DOUBLE_TAP_MS)
+      return event.preventDefault()
+    const own = { destination, at: event.timeStamp }
+    switching.current = own
+    try {
+      await switchTab(event, root, target, memory)
+    } finally {
+      // Once open, a tap is a new one: the reader may already have moved on and be coming back.
+      if (switching.current === own) switching.current = null
     }
   }
 
