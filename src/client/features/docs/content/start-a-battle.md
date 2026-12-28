@@ -34,7 +34,7 @@ A battle you haven't started is a draft. **Continue your draft** on [Battles](/b
 ## Bring your opponent in
 
 - **Share a link:** they scan a QR code or open the link, then join with their account.
-- **Invite a friend:** they get a notification.
+- **Friends & groups:** pick a friend, who gets a notification, or a [group](/docs/groups), whose players join straight away. You can group friends here too.
 - **Track on this device:** you record both sides, and they need no account.
 
 A battle tracked on one device doesn't count in your record or on the [leaderboard](/leaderboard).

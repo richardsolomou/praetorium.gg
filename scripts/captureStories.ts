@@ -169,7 +169,7 @@ const STORY_FRAMES: Record<string, (page: Page, origin: string) => Promise<Locat
   },
   leagues: async (page, origin) => {
     await signIn(page, origin)
-    await page.goto(`${origin}/groups/preview-group`)
+    await page.goto(`${origin}/groups/preview-group#fixtures`)
     return page
       .locator('section')
       .filter({ has: page.getByRole('heading', { name: 'Table', exact: true }) })

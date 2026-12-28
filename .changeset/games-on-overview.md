@@ -2,4 +2,4 @@
 'praetorium.gg': minor
 ---
 
-[events] Leagues are now called round robins, and a group's overview shows the one running instead of a separate tab.
+[events] Leagues are now called round robins, and a group shows the one running above its battles.

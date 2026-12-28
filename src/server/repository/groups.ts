@@ -119,13 +119,6 @@ export function withGroups<B extends RepositoryBase>(Base: B) {
       return this.product.groupCommand({ op: 'league-delete', token, actorId }, z.enum(['deleted', 'missing', 'forbidden']))
     }
 
-    setGroupAdmins(token: string, actorId: string, userIds: readonly string[]) {
-      return this.product.groupCommand(
-        { op: 'set-admins', token, actorId, userIds },
-        z.union([z.object({ added: z.array(z.string()) }), z.enum(['missing', 'forbidden', 'not-members'])]),
-      )
-    }
-
     async groupByToken(token: string) {
       const record = await this.product.groupByToken(token)
       if (!record) return undefined

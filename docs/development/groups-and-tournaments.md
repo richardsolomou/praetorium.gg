@@ -4,18 +4,18 @@
 
 Who plays decides the kind of thing; how they play is its format. A new feature fits as a format of one of the two kinds, or it is discussed before it gets a new noun.
 
-| Term             | Means                                                                                                                                                                                                   | Code             |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
-| group            | People who play together repeatedly, from a fixed set of friends to a shop's open night; admission settings tell those apart                                                                            | `group`          |
-| tournament       | An official one-off people sign up for, with an organizer, admission and a player limit                                                                                                                 | `tournament`     |
-| round robin      | A group's fixtures where everyone plays everyone once, in any order; one of the formats **New game** offers, and never a tab of its own                                                                 | `groupLeague`    |
-| hidden-list game | A group's one-off game where everyone seals a list in secret before the reveal; shown on the group's overview while current or the latest past one, and under Battles once past, never a tab of its own | `hiddenListGame` |
-| sealed event     | The engine a tournament and a hidden-list game share; never shown to players, whose copy names the tournament or hidden-list game                                                                       | `sealedEvent`    |
-| battle           | One game played                                                                                                                                                                                         | `battle`         |
+| Term             | Means                                                                                                                                                                          | Code             |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------- |
+| group            | Friends who play together repeatedly; private, joined by its link, with no page to find it on. A single friend and a group share one kind of screen under **Friends & groups** | `group`          |
+| tournament       | An official one-off people sign up for, with an organizer, admission and a player limit                                                                                        | `tournament`     |
+| round robin      | A group's fixtures where everyone plays everyone once, in any order; one of the formats **New battle** offers, and shown as **Fixtures** among what the group has running      | `groupLeague`    |
+| hidden-list game | A group's one-off game where everyone seals a list in secret before the reveal; shown among what the group has running while current, and in its battle history once past      | `hiddenListGame` |
+| sealed event     | The engine a tournament and a hidden-list game share; never shown to players, whose copy names the tournament or hidden-list game                                              | `sealedEvent`    |
+| battle           | One game played                                                                                                                                                                | `battle`         |
 
-The navigation files groups and tournaments under "Events"; "community" already means the Discord and social links.
+The navigation lists **Friends & groups** and **Tournaments** apart, since a group is friends and a tournament is an event.
 
-Players never read "league", "club", "season" or "sealed game", and copy names a tournament or a hidden-list game rather than an event; only the shared engine's refusals in `src/core/sealedEvent.ts` and `src/server/services/sealedEventService.ts` still say "event", since they serve both. `scripts/checkVocabulary.ts` fails CI on the last three outside the links below, and on "league" in the player docs; code, stored names and assistant tool names still say league, as this guide does below. A group's page states what is being played by its rules and names no format: what runs over several rounds sits on Overview, and what has ended under Past games on Battles. An older `?tab=league` link opens Overview.
+Players never read "league", "club", "season" or "sealed game", and copy names a tournament or a hidden-list game rather than an event; only the shared engine's refusals in `src/core/sealedEvent.ts` and `src/server/services/sealedEventService.ts` still say "event", since they serve both. `scripts/checkVocabulary.ts` fails CI on the last three outside the links below, and on "league" in the player docs; code, stored names and assistant tool names still say league, as this guide does below. A group's screen has no tabs: its score, what is running, then its battles, with ended games and round robins among them by date. Older `?tab=` links open that screen, `?tab=leaderboard` with the whole table over it.
 
 The old words survive only where links already shared spell them: `/clubs/…` and `/leagues/…` addresses redirect, and the roster page's `?league=` and the simulator's `league` roster source still read as a sealed event.
 
@@ -63,6 +63,8 @@ A team tournament is a Swiss tournament format (`teamSize` on `sealed_events`), 
 
 `src/core/group.ts` owns decisions; `src/server/services/groupService.ts` owns operations, and `src/server/services/groupResultsService.ts` owns the reads that fold its battles, such as the group table (`groupStandings`).
 
+- A group has no roles: every accepted member runs its games (`isGroupOrganizer`), and only its owner removes people or deletes it. Every group is private and lets in whoever holds its link (`GROUP_DOOR`); the columns for listing and approval stay for tournaments' shared code and older servers.
+- `seatGroup` seats members in a battle without an invite to accept, which only a group everyone seated belongs to allows; a friend outside one still accepts.
 - A battle counts for a group through `set-battle-group` in its log, which names the group's internal id: every battle is public, and a group's token is its invite link. A hidden-list game's battles count through the event its lock names.
 - `group_battles` indexes that choice for reads. The product store rewrites it from the folded log on `set-battle-group` and `undo`, and the table still checks each log, so the log stays the authority.
 - A private group's games are listed to its accepted members alone, so whatever lets a player in or out signals their `sealed-events` scope as well as the group's (`touchMembership`); the group's own signal rereads no list of events. A device drops the saved screens of a group's games on that signal and at each refresh of its offline copy, by the list of groups (`dropClosedGroups`), along with what a synced action left of one, never what unsent work needs. An event's read saved without its event goes only once the event itself says it is closed.

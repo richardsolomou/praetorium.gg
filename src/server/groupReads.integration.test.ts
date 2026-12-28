@@ -63,7 +63,6 @@ describe.skipIf(!process.env.DATABASE_URL)('reading a group', () => {
     const inGroup = ['Admin', 'Member', 'Rival', 'Left', 'Removed'] as const
     for (const name of [...inGroup, 'Pending'] as const) await groupService.joinGroup(token, ids[name])
     for (const name of inGroup) await groupService.moderateGroupMember(token, ids.Owner, ids[name], true)
-    await groupService.setGroupAdmins(token, ids.Owner, [ids.Admin])
     const { id: groupId } = (await operator.groupByToken(token))!.group
 
     const [game, league, pastLeague] = [randomUUID(), randomUUID(), randomUUID()]
@@ -153,7 +152,7 @@ describe.skipIf(!process.env.DATABASE_URL)('reading a group', () => {
       ownerColour: null,
       organizer: false,
       members: [
-        member('Admin', 'admin'),
+        member('Admin', 'member'),
         member('Member', 'member'),
         member('Owner', 'member'),
         ...(reader === 'Pending' ? [member('Pending', 'member', 'pending')] : []),

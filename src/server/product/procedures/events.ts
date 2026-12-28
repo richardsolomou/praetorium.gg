@@ -28,7 +28,6 @@ import { SWISS_ROUNDS_MAX } from '../../../core/swiss'
 import { squadRuleSchema, squadTables } from '../../../core/squad'
 import {
   GROUP_ADDED_AT_ONCE,
-  GROUP_ADMIN_MAX,
   GROUP_DESCRIPTION_MAX_LENGTH,
   GROUP_MEMBER_MAX,
   GROUP_NAME_MAX_LENGTH,
@@ -1141,7 +1140,6 @@ const groupCommandInput = z.discriminatedUnion('op', [
   z.object({ op: z.literal('leave'), token: idInput, userId: idInput }),
   z.object({ op: z.literal('moderate'), token: idInput, actorId: idInput, userId: idInput, accept: z.boolean() }),
   z.object({ op: z.literal('remove'), token: idInput, actorId: idInput, userId: idInput }),
-  z.object({ op: z.literal('set-admins'), token: idInput, actorId: idInput, userIds: z.array(idInput).max(GROUP_ADMIN_MAX) }),
   z.object({ op: z.literal('league-join'), token: idInput, userId: idInput, now: sealedEventTimeInput }),
   z.object({ op: z.literal('league-leave'), token: idInput, userId: idInput }),
   z.object({
@@ -1316,10 +1314,7 @@ export const groupCommand = procedure({ payload: t.string() }, async (tx, { payl
   }
 
   const owner = input.actorId === group.ownerId
-  if (
-    !(input.op === 'delete' || input.op === 'set-admins' || input.op === 'remove' ? owner : isGroupOrganizer(group, members, input.actorId))
-  )
-    return 'forbidden'
+  if (!(input.op === 'delete' || input.op === 'remove' ? owner : isGroupOrganizer(group, members, input.actorId))) return 'forbidden'
 
   if (input.op === 'update') return updateGroup(tx, group, members, input)
   if (input.op === 'delete') {
@@ -1387,8 +1382,7 @@ export const groupCommand = procedure({ payload: t.string() }, async (tx, { payl
     await touchGroup(tx, group.id)
     return 'deleted'
   }
-  if (input.op === 'league-next') return startNextLeague(tx, group, league, input)
-  return setGroupAdmins(tx, group, members, input)
+  return startNextLeague(tx, group, league, input)
 })
 
 async function updateGroup(tx: Context, group: GroupRow, members: GroupMembers, input: GroupInput<'update'>) {
@@ -1516,27 +1510,6 @@ async function startNextLeague(tx: Context, group: GroupRow, league: LeagueRow |
       await tx.db.groupLeaguePlayers.insert({ ...row, key: leaguePlayerKey(input.leagueId, row.userId), leagueId: input.leagueId })
   await touchGroup(tx, group.id)
   return 'drawn'
-}
-
-async function setGroupAdmins(tx: Context, group: GroupRow, members: GroupMembers, input: GroupInput<'set-admins'>) {
-  const userIds = new Set(input.userIds)
-  if (
-    [...userIds].some(
-      (userId) => userId === group.ownerId || !members.some((member) => member.userId === userId && member.status === 'accepted'),
-    )
-  )
-    return 'not-members'
-  const added: string[] = []
-  for (const member of members) {
-    if (member.userId === group.ownerId) continue
-    const role = userIds.has(member.userId) ? 'admin' : 'member'
-    if (role === member.role) continue
-    if (role === 'admin') added.push(member.userId)
-    const row = await tx.db.groupMembers.key.find(groupMemberKey(group.id, member.userId))
-    if (row) await tx.db.groupMembers.key.update({ ...row, role })
-  }
-  await touchGroup(tx, group.id)
-  return { added }
 }
 
 const activeLeaguePlayers = async (ctx: Context, leagueId: string) =>

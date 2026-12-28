@@ -172,7 +172,7 @@ components:
 ## Layout
 
 - Desktop from 860px: a sticky navigation rail (12.25rem, folding to 4.25rem) on the left with section names over plain links, the current link on a Raised fill with its icon in Field Green; content in one centred column (64rem max, 0.75rem gutter, 1rem from `sm`).
-- Below 860px: a compact 3rem header and a solid 4rem bottom tab bar (Home, Rosters, Battles, Factions, More) whose open tab carries a 3px Field Green bar along its top edge; dialogs go full screen unless they fit their content.
+- Below 860px: a compact 3rem header and a solid 4rem bottom tab bar (Home, Rosters, Battles, Friends, More) whose open tab carries a 3px Field Green bar along its top edge; dialogs go full screen unless they fit their content.
 - The native app stands its tabs as a 5rem column from 1024px, the open tab on a Raised plate.
 - Every top-level page opens with `PageHeader`: a Masthead band with an Edge bottom rule, title and description with actions beside them.
 - Lists are rows divided by Edge hairlines (`divide-y divide-edge`, `border-y border-edge`) on the page itself; a group of rows may sit in one part when it needs to stand apart, never one part per row and never a part inside a part.

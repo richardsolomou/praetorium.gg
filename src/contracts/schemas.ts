@@ -78,7 +78,6 @@ import {
 import { TABLE_SHAPES, type TableShape } from '../core/tableShape'
 import {
   GROUP_ADDED_AT_ONCE,
-  GROUP_ADMIN_MAX,
   GROUP_DESCRIPTION_MAX_LENGTH,
   HIDDEN_LIST_GAME_SIDES,
   GROUP_NAME_MAX_LENGTH,
@@ -327,7 +326,6 @@ export const addGroupMembersSchema = z.object({ token, userIds: addedFriends.min
 export const updateGroupSchema = z.object({ token, ...groupFields })
 export const groupMemberSchema = z.object({ token, userId: id })
 export const moderateGroupMemberSchema = z.object({ token, userId: id, accept: z.boolean() })
-export const setGroupAdminsSchema = z.object({ token, userIds: z.array(id).max(GROUP_ADMIN_MAX) })
 /** The draw the organizer reviewed, so publishing refuses one that changed meanwhile. */
 export const publishGroupLeagueSchema = z.object({
   token,

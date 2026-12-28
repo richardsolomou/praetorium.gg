@@ -119,14 +119,6 @@ export class GroupService {
     throw new Response('only the person who made the group can remove someone from it', { status: 403 })
   }
 
-  async setGroupAdmins(token: string, actorId: string, userIds: readonly string[]) {
-    const result = await this.repository.setGroupAdmins(token, actorId, userIds)
-    if (typeof result === 'object') return result
-    if (result === 'missing') throw new Response('no such group', { status: 404 })
-    if (result === 'forbidden') throw new Response('only the group’s owner can choose its admins', { status: 403 })
-    throw new Response('admins must be members of the group', { status: 409 })
-  }
-
   async joinLeague(token: string, userId: string) {
     const result = await this.repository.joinGroupLeague(token, userId, this.clock())
     if (result === 'joined') return
