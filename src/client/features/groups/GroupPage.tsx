@@ -26,7 +26,7 @@ import { PageContent, PageHeader } from '../../components/Page'
 import { PageTabsList } from '../../components/PageTabs'
 import { PlayerAvatar } from '../../components/PlayerAvatar'
 import { Problem } from '../../components/Problem'
-import { deleteGroup, joinGroup, leaveGroup, moderateGroupMember, removeGroupMember } from '../../functions'
+import { deleteGroup, joinGroup, joinGroupLeague, leaveGroup, moderateGroupMember, removeGroupMember } from '../../functions'
 import { groupQuery, groupLeagueQuery, groupPastLeaguesQuery, groupStandingsQuery, meQuery, type QueryData } from '../../queries'
 import { useDateFormatting, useMoment } from '../../dates'
 import { BattleShelf } from '../battles/BattleShelf'
@@ -40,7 +40,7 @@ import { inviteFeedbackText, useInviteShare } from '../sealedEvents/SealedEventA
 import { SectionHeading } from '../../components/SectionHeading'
 import { accessSummary, OrganizerLinks, VisibilityIcon } from '../sealedEvents/EventAccess'
 import { eventName, namesPhrase } from '../sealedEvents/sealedEvent'
-import { FOLD, leagueOutcome, memberNameOf, useGroupRefresh, usePlayGroupGame, type Group, type GroupTab } from './group'
+import { FOLD, memberNameOf, useGroupRefresh, usePlayGroupGame, type Group, type GroupTab } from './group'
 import { GroupSettingsDialog } from './GroupSettingsDialog'
 import { GroupHiddenListGame, unplayedOpponents } from './GroupHiddenListGame'
 import { FIXTURES_HASH, GroupLeague, PastLeagues } from './GroupLeague'
@@ -474,6 +474,8 @@ function GroupNext({
   onShow: (tab: GroupTab, game?: string, hash?: string) => void
 }) {
   const play = usePlayGroupGame(group.token, league?.game?.token)
+  const refresh = useGroupRefresh(group.token)
+  const join = useMutation({ mutationFn: () => joinGroupLeague({ data: { token: group.token } }), onSettled: refresh })
   const moment = useMoment()
   const nameOf = memberNameOf(group)
   const battle = table?.active[0]
@@ -562,15 +564,13 @@ function GroupNext({
     next = {
       title: 'Join the next game',
       detail: 'Everyone who joins before the fixtures are published plays every other player once.',
-      action: goTo('See who’s playing'),
-    }
-  } else if (league?.complete && league.organizer) {
-    // Players hear the result once, as a notice; only an organizer has something left to do with a finished league.
-    next = {
-      context: 'All played',
-      title: leagueOutcome(league),
-      detail: 'Every game is played. You can play again with the same players.',
-      action: goTo('See the final table'),
+      action: league.game ? (
+        goTo('Go to seal a list')
+      ) : (
+        <Button className="w-full pointer-coarse:h-11" disabled={join.isPending} onClick={() => join.mutate()}>
+          <UserPlus /> Join
+        </Button>
+      ),
     }
   } else return null
   return (
@@ -588,7 +588,7 @@ function GroupNext({
           <p className="mt-1.5 text-sm text-dim">{next.detail}</p>
         </div>
         {next.action}
-        {play.error ? <Problem error={play.error} /> : null}
+        {(play.error ?? join.error) ? <Problem error={(play.error ?? join.error)!} /> : null}
       </div>
     </section>
   )

@@ -435,8 +435,8 @@ test('an ended round robin stays readable under past games and another can start
   await startLeague(owner)
   for (const page of [owner, second, third]) {
     await page.goto(url)
-    await page.getByRole('button', { name: 'Join', exact: true }).click()
-    await expect(page.getByRole('button', { name: 'Join', exact: true })).toBeHidden()
+    await page.locator('[data-group-next]').getByRole('button', { name: 'Join', exact: true }).click()
+    await expect(page.locator('[data-group-league]').getByRole('button', { name: 'Leave', exact: true })).toBeVisible()
   }
   await owner.reload()
   await owner.getByRole('button', { name: 'Publish' }).click()
