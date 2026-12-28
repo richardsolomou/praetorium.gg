@@ -41,6 +41,18 @@ function Army({ side, className }: { side?: SummarySide; className?: string }) {
   )
 }
 
+/** The factions that met, faint behind the row, the reader's on the left; a phone has room for the other alone. */
+function Emblems({ sides }: { sides: readonly SummarySide[] }) {
+  return (
+    <span aria-hidden className="absolute inset-y-0 right-12 -z-10 flex items-center gap-10 opacity-10 sm:right-16">
+      {sides.map((side) => {
+        const faction = side.seats.find((seat) => seat.faction)?.faction
+        return faction ? <FactionMark key={side.index} faction={faction} edition={null} className="size-28 max-sm:not-last:hidden" /> : null
+      })}
+    </span>
+  )
+}
+
 /** A battle as a line for each side with its score, the reader's first. */
 export function BattleRow({ battle, label, viewerId }: { battle: Battle; label?: string; viewerId?: string }) {
   const { idle, when } = useBattleWhen(battle)
@@ -53,8 +65,9 @@ export function BattleRow({ battle, label, viewerId }: { battle: Battle; label?:
       to="/battles/$token"
       params={{ token: battle.token }}
       data-battle-status={battle.status}
-      className="block bleed-px-2 py-2.5 transition-colors hover:bg-raised"
+      className="relative isolate block overflow-hidden bleed-px-2 py-2.5 transition-colors hover:bg-raised"
     >
+      <Emblems sides={sides} />
       <span className="flex items-baseline gap-1.5 text-xs text-faint">
         {battle.status === 'setup' ? (
           <span className="font-bold text-dim">{underWay(battle, since) ? 'Setting up' : 'Never started'}</span>
