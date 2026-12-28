@@ -313,7 +313,6 @@ function GroupScreen({
       {member && viewerId ? (
         <NewGameDialog
           group={group}
-          league={league}
           viewerId={viewerId}
           kind={newGame}
           onKindChange={setNewGame}

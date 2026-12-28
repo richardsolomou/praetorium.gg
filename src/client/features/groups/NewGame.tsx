@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import { FileLock2, Swords, Trophy } from 'lucide-react'
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { Button } from '@/components/ui/button'
@@ -8,7 +9,7 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, Dia
 import { Problem } from '../../components/Problem'
 import { SeatRows, seatOption } from '../../components/Seats'
 import { disambiguatedPlayerLabels } from '../../playerLabels'
-import type { groupLeagueQuery, QueryData } from '../../queries'
+import { groupLeagueQuery, type QueryData } from '../../queries'
 import { refereedSeats, refereedSides, seatedPlayers, seatsFor, type Seat, type SoloPairRole } from '../../seats'
 import { useSealedEventSettings } from '../sealedEvents/SealedEventSettingsDialog'
 import { usePlayGroupGame, useGroupRefresh, useRefereeGroupGame, type Group } from './group'
@@ -24,7 +25,6 @@ export function NewGameDialog({
   ...props
 }: {
   group: Group
-  league: League | undefined
   viewerId: string
   kind: GameKind | null
   onKindChange: (kind: GameKind) => void
@@ -42,7 +42,6 @@ export function NewGameDialog({
 
 function NewGame({
   group,
-  league,
   viewerId,
   kind: chosen,
   onKindChange,
@@ -51,7 +50,6 @@ function NewGame({
   pendingRef,
 }: {
   group: Group
-  league: League | undefined
   viewerId: string
   kind: GameKind
   onKindChange: (kind: GameKind) => void
@@ -59,6 +57,8 @@ function NewGame({
   onLeagueStarted: () => void
   pendingRef: RefObject<boolean>
 }) {
+  // Read again as the dialog opens when the page's own read failed, so opening it again is the way past that.
+  const { data: league } = useQuery(groupLeagueQuery(group.token))
   // An organizer who stops being one while the dialog is open keeps only what any member may start.
   const kind = group.organizer ? chosen : 'battle'
   // All three are held at once, so what was set for one is still there after a look at another.
@@ -80,12 +80,14 @@ function NewGame({
       ),
     },
   }[kind]
+  // Whichever was started holds the dialog, even if the role that offered it is lost meanwhile.
+  const pending = battle.pending || hidden.pending || started.start.isPending
   useEffect(() => {
-    pendingRef.current = setup.pending
+    pendingRef.current = pending
     return () => void (pendingRef.current = false)
-  }, [pendingRef, setup.pending])
+  }, [pendingRef, pending])
   return (
-    <DialogContent showCloseButton={!setup.pending} aria-busy={setup.pending} size={group.organizer ? 'md' : 'sm'} fit={!group.organizer}>
+    <DialogContent showCloseButton={!pending} aria-busy={pending} size={group.organizer ? 'md' : 'sm'} fit={!group.organizer}>
       <DialogHeader>
         <DialogTitle className="text-2xl">New game</DialogTitle>
         <DialogDescription>Games tracked here count on the group leaderboard.</DialogDescription>
@@ -108,17 +110,17 @@ function NewGame({
                 { value: 'hidden', name: 'Hidden lists', detail: 'Everyone seals a list in secret, then all lists open together.' },
                 { value: 'league', name: 'League', detail: leagueDetail(league), disabled: league !== null },
               ]}
-              disabled={setup.pending}
+              disabled={pending}
               onChange={onKindChange}
             />
           ) : null}
           {setup.fields}
         </DialogBody>
         <DialogFooter>
-          <Button variant="outline" disabled={setup.pending} onClick={onClose}>
+          <Button variant="outline" disabled={pending} onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" disabled={setup.pending || !setup.ready}>
+          <Button type="submit" disabled={pending || !setup.ready}>
             {setup.action}
           </Button>
         </DialogFooter>
@@ -129,7 +131,7 @@ function NewGame({
 
 /** A group runs one league at a time, so its choice says where that one stands; until that is known, starting one could redraw it. */
 function leagueDetail(league: League | undefined) {
-  if (league === undefined) return 'Couldn’t check for a running league yet.'
+  if (league === undefined) return 'Couldn’t check for a running league. Close this and try again.'
   if (!league) return 'Everyone plays everyone once, over as many weeks as you like.'
   if (league.complete) return 'Start the next one from its final table on the League tab.'
   return league.published ? 'One is already running on the League tab.' : 'One is already being set up on the League tab.'
