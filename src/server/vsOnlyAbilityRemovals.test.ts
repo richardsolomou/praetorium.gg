@@ -47,8 +47,9 @@ function catalogueWith({ removed = [], armyFaction }: { removed?: Removal[]; arm
       },
     },
     rules: [
+      // VS Data states the Army Faction a rule holds under in its `detail`.
       rule(dropAssault, 'Drop Assault', {
-        ...(armyFaction ? { armyFaction } : {}),
+        ...(armyFaction ? { detail: { armyFaction } } : {}),
         ...grant('Deep Strike', { core: { ability: 'deep-strike' } }),
       }),
       rule(shroudField, 'Shroud Field', grant('Stealth')),
