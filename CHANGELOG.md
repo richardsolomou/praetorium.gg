@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.386.0 (2026-12-28)
+
+### Minor Changes
+
+- 74e09a1: [rosters] Fold away any faction in your collection to reach the others faster.
+
 ## 0.385.6 (2026-12-28)
 
 ### Patch Changes
