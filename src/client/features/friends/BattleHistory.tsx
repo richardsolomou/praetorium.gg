@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from 'react'
 import { useDateFormatting } from '../../dates'
-import { BattleCard } from '../battles/BattleCard'
 import { ABANDONED_AFTER, underWay, type Battle } from '../battles/battle'
+import { BattleRow, LiveCard } from './BattleRow'
 import { LoadMore } from '../../components/LoadMore'
 
 /** Something played besides single battles, such as a round robin that ended. */
@@ -54,27 +54,27 @@ export function BattleHistory({
   return (
     <section data-battle-history aria-label="Battles together" className="space-y-6">
       {live.length || running ? (
-        <div data-running-now className="phone-bleed">
+        <div data-running-now className="space-y-2">
           {live.length ? (
-            <ul>
+            <ul className="space-y-2">
               {live.map((battle) => (
-                <li key={battle.token} className="-mt-px first:mt-0">
-                  <BattleCard battle={battle} viewerId={viewerId} label={label?.(battle)} compact />
+                <li key={battle.token}>
+                  <LiveCard battle={battle} viewerId={viewerId} detail={label?.(battle)} armies />
                 </li>
               ))}
             </ul>
           ) : null}
-          {running ? <div className={live.length ? '-mt-px' : ''}>{running}</div> : null}
+          {running ? <div className="part divide-y divide-edge overflow-hidden">{running}</div> : null}
         </div>
       ) : null}
       {battles.length || running ? null : <div className="text-sm text-dim">{empty}</div>}
       {months.map(({ name, entries: held }) => (
         <div key={name}>
-          <h2 className="eyebrow mb-3 flex items-center gap-3 text-dim after:h-px after:flex-1 after:bg-edge">{name}</h2>
-          <ol className="phone-bleed">
+          <h2 className="mb-2 text-xs font-bold text-dim">{name}</h2>
+          <ol className="phone-bleed divide-y divide-edge border-y border-edge">
             {held.map(({ key, battle, note }) => (
-              <li key={key} className={battle ? '-mt-px' : 'bleed-px-2 py-3 text-center text-xs text-faint'}>
-                {battle ? <BattleCard battle={battle} viewerId={viewerId} label={label?.(battle)} compact /> : note}
+              <li key={key} className={battle ? undefined : 'bleed-px-2 py-3 text-center text-xs text-faint'}>
+                {battle ? <BattleRow battle={battle} viewerId={viewerId} label={label?.(battle)} /> : note}
               </li>
             ))}
           </ol>

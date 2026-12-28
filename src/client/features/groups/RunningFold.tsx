@@ -31,21 +31,15 @@ export function RunningFold({
     line.current.scrollIntoView({ block: 'start' })
   }, [visit])
   return (
-    <details
-      ref={line}
-      data-running={hash}
-      className="scroll-mt-20 border-b border-edge first:border-t"
-      open={open}
-      onToggle={(event) => setOpen(event.currentTarget.open)}
-    >
-      <summary className={FOLD}>
+    <details ref={line} data-running={hash} className="scroll-mt-20" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary className={cn(FOLD, 'px-3')}>
         <DisclosureChevron />
         <span className="shrink-0 flex-1 text-sm font-semibold">{title}</span>
         <span className={cn('min-w-0 truncate text-right text-xs', todo ? 'font-semibold text-parchment' : 'text-dim')}>
           {todo ?? detail}
         </span>
       </summary>
-      <div className="pt-3 pb-5 max-sm:bleed-px-0">{children}</div>
+      <div className="px-3 pt-3 pb-5">{children}</div>
     </details>
   )
 }

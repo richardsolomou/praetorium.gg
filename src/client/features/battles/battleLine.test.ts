@@ -15,6 +15,6 @@ it('says a battle with a friend is on now only while someone is still playing it
     detachments: [],
     scores: [40, 35],
   } as unknown as Battle
-  expect(battleLine(battle, 'me', 'sam')).toBe('Playing now, 40–35')
-  expect(battleLine(battle, 'me', 'sam', false)).toBe('Not finished, 40–35')
+  expect(battleLine(battle, 'me', 'sam').text).toBe('Playing now')
+  expect(battleLine(battle, 'me', 'sam', false).text).toBe('Not finished')
 })

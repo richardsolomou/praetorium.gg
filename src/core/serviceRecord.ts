@@ -125,7 +125,16 @@ type MissionRecord = Omit<Split, 'rate'> & { key: string; name: string; averageP
 
 type FactionRecord = Split & { faction: StandingFaction }
 
-type OpponentRecord = Split & { id: string; name: string; image: string | null; colour: string | null }
+type OpponentRecord = Split & {
+  id: string
+  name: string
+  image: string | null
+  colour: string | null
+  /** How the last few battles went, oldest first. */
+  form: BattleOutcome[]
+}
+
+const FORM_SHOWN = 5
 
 /** The fewest battles before a card or stratagem can be the best or the worst. */
 export const RECORD_SAMPLE = 3
@@ -436,7 +445,17 @@ function opponentRecords(taken: readonly Appearance[]): OpponentRecord[] {
     }
   }
   return [...rows]
-    .map(([id, { name, image, colour, against }]) => ({ id, name, image, colour, ...split(against) }))
+    .map(([id, { name, image, colour, against }]) => ({
+      id,
+      name,
+      image,
+      colour,
+      form: against
+        .slice(0, FORM_SHOWN)
+        .map((one) => one.result)
+        .toReversed(),
+      ...split(against),
+    }))
     .toSorted((one, other) => other.battles - one.battles || other.rate - one.rate || one.name.localeCompare(other.name))
 }
 

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { Check, Plus } from 'lucide-react'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -29,10 +29,13 @@ export function NewGroupButton({
   variant,
   className,
   onCreated,
+  children = 'New group',
 }: {
   variant?: 'ghost' | 'outline'
   className?: string
   onCreated?: (token: string) => void
+  /** What it reads where space is short; it is always named New group. */
+  children?: ReactNode
 }) {
   const [open, setOpen] = useState(false)
   return (
@@ -42,12 +45,13 @@ export function NewGroupButton({
         variant={variant}
         className={className}
         size={variant ? 'sm' : undefined}
+        aria-label="New group"
         onClick={() => {
           if (!onCreated) advanceOnboarding('group', 'group-start', 'group-create')
           setOpen(true)
         }}
       >
-        <Plus /> New group
+        <Plus /> {children}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         {open ? <NewGroup onClose={() => setOpen(false)} onCreated={onCreated} /> : null}

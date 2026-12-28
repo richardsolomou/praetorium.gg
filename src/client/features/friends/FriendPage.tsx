@@ -5,16 +5,19 @@ import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
+import type { BattleOutcome } from '../../../core/standings'
+import { AvatarStack } from '../../components/AvatarStack'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { DropdownMenuItem } from '../../components/Menu'
-import { PlayerAvatar } from '../../components/PlayerAvatar'
 import { SignInRequired } from '../../components/SignInRequired'
 import { removeFriend } from '../../functions'
 import { battlesFrom, friendshipsQuery, meQuery, playerProfileQuery } from '../../queries'
+import { nameColour } from '../../playerName'
+import { countLabel } from '../../text'
 import { NewBattleButton } from '../battles/NewBattleButton'
 import { BattleHistory } from './BattleHistory'
 import { ConversationContent, ConversationHeader } from './FriendsLayout'
-import { battlesWithQuery } from './PlayedWith'
+import { battlesWithQuery, FormDots } from './PlayedWith'
 import { refreshFriends } from './refreshFriends'
 
 export function FriendPage({ userId }: { userId: string }) {
@@ -45,7 +48,7 @@ export function FriendPage({ userId }: { userId: string }) {
     <main className="w-full">
       <ConversationHeader
         title={friend.name}
-        media={<PlayerAvatar name={friend.name} image={friend.image} className="size-10 text-sm" />}
+        media={<AvatarStack people={[friend]} className="size-10" />}
         primary={<NewBattleButton source="friend" friend={friend} />}
         actions={
           <DropdownMenu>
@@ -64,7 +67,7 @@ export function FriendPage({ userId }: { userId: string }) {
         }
       />
       <ConversationContent>
-        {record?.battles ? <HeadToHead you={record.won} them={record.lost} drawn={record.drawn} name={friend.name} /> : null}
+        {record?.battles ? <HeadToHead me={me} friend={friend} record={record} /> : null}
         <BattleHistory
           battles={battlesFrom(feed.data)}
           viewerId={me.id}
@@ -88,33 +91,43 @@ export function FriendPage({ userId }: { userId: string }) {
   )
 }
 
-function HeadToHead({ you, them, drawn, name }: { you: number; them: number; drawn: number; name: string }) {
-  const figure = (value: number, ahead: boolean) => (
-    <dd className={cn('figure text-4xl leading-none', ahead ? 'text-bone' : 'text-dim')}>{value}</dd>
+type Person = { id: string; name: string; image?: string | null; colour?: string | null }
+
+function HeadToHead({
+  me,
+  friend,
+  record,
+}: {
+  me: Person
+  friend: Person
+  record: { won: number; lost: number; drawn: number; form: readonly BattleOutcome[] }
+}) {
+  const figure = (value: number, ahead: boolean) => <span className={cn(!ahead && 'text-faint')}>{value}</span>
+  const side = (person: Person, name: string) => (
+    <span className="flex min-w-0 flex-col items-center gap-2">
+      <AvatarStack people={[person]} className="size-14 text-lg" />
+      <span className="max-w-full truncate text-sm font-semibold" style={nameColour(person)}>
+        {name}
+      </span>
+    </span>
   )
   return (
-    <dl
+    <section
       data-head-to-head
-      className="phone-bleed grid max-sm:-mt-4 max-sm:border-t-0 grid-cols-[1fr_auto_1fr] items-center gap-4 border-y border-edge bleed-px-2 py-4"
+      aria-label={`You against ${friend.name}`}
+      className="phone-bleed grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 border-y border-edge py-5 max-sm:-mt-4 max-sm:border-t-0"
     >
-      <div className="flex min-w-0 flex-col-reverse items-center gap-1.5">
-        <dt className="eyebrow max-w-full truncate text-dim">You</dt>
-        {figure(you, you >= them)}
-      </div>
-      <div className="flex flex-col-reverse items-center gap-1.5">
-        {drawn ? (
-          <>
-            <dt className="eyebrow text-dim">Drawn</dt>
-            <dd className="figure text-xl leading-none text-dim">{drawn}</dd>
-          </>
-        ) : (
-          <dt className="figure text-2xl leading-none text-faint">–</dt>
-        )}
-      </div>
-      <div className="flex min-w-0 flex-col-reverse items-center gap-1.5">
-        <dt className="eyebrow max-w-full truncate text-dim">{name}</dt>
-        {figure(them, them >= you)}
-      </div>
-    </dl>
+      {side(me, 'You')}
+      <span className="flex flex-col items-center gap-2.5">
+        <span className="figure text-5xl leading-none">
+          {figure(record.won, record.won >= record.lost)}
+          <span className="px-1.5 text-faint">–</span>
+          {figure(record.lost, record.lost >= record.won)}
+        </span>
+        <FormDots form={record.form} />
+        {record.drawn ? <span className="text-xs text-dim">{countLabel(record.drawn, 'draw')}</span> : null}
+      </span>
+      {side(friend, friend.name)}
+    </section>
   )
 }

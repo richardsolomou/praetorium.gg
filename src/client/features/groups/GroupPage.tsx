@@ -164,7 +164,7 @@ function GroupScreen({
         media={
           <AvatarStack
             className="size-10 text-xs"
-            people={(others.length ? others : accepted).map(({ userId, name, image }) => ({ id: userId, name, image }))}
+            people={(others.length ? others : accepted).map(({ userId, name, image, colour }) => ({ id: userId, name, image, colour }))}
           />
         }
         primary={
@@ -224,7 +224,7 @@ function GroupScreen({
         {/* A read from before they were removed may still hold the group's score and battles. */}
         {member ? (
           <>
-            {table ? <ScoreStrip table={table} viewerId={viewerId} onAll={() => show('leaderboard')} /> : null}
+            {table ? <GroupPlaces table={table} viewerId={viewerId} onAll={() => show('leaderboard')} /> : null}
             <BattleHistory
               battles={battles}
               notes={notes}
@@ -350,37 +350,38 @@ function GroupScreen({
   )
 }
 
-const STRIP_SHOWN = 4
+const PLACES_SHOWN = 3
 
-/** The group's score at a glance; pressing it opens the whole table. */
-function ScoreStrip({ table, viewerId, onAll }: { table: GroupTable; viewerId: string | null; onAll: () => void }) {
+/** The top of the group's table and the reader's own place; pressing it opens the whole table. */
+function GroupPlaces({ table, viewerId, onAll }: { table: GroupTable; viewerId: string | null; onAll: () => void }) {
   const { rows } = table.table
   if (!rows.length) return null
-  const head = rows.slice(0, STRIP_SHOWN)
-  const own = rows.find((row) => row.id === viewerId)
-  const shown = own && !head.includes(own) ? [...head.slice(0, -1), own] : head
+  const shown = rows.filter((row, place) => place < PLACES_SHOWN || row.id === viewerId)
   return (
     <button
       type="button"
       data-group-score
       aria-label="Open the leaderboard"
-      className="phone-bleed group flex items-center border-y border-edge text-left hover:bg-raised max-sm:-mt-4 max-sm:border-t-0 max-sm:w-[calc(100%+2*var(--gutter))] sm:w-full"
+      className="part block w-full overflow-hidden py-1.5 text-left transition-colors hover:bg-raised"
       onClick={onAll}
     >
-      <span className="grid min-w-0 flex-1 auto-cols-fr grid-flow-col divide-x divide-edge">
-        {shown.map((row) => (
-          <span key={row.id} className="flex min-w-0 flex-col items-center gap-1 px-1.5 py-3">
-            <span className="flex max-w-full items-center gap-1.5 text-xs">
-              <span className="readout text-faint">{rows.indexOf(row) + 1}</span>
-              <span className="truncate font-semibold" style={nameColour(row)}>
-                {row.id === viewerId ? 'You' : row.name}
-              </span>
+      {shown.map((row) => {
+        const you = row.id === viewerId
+        return (
+          <span key={row.id} className={cn('flex min-w-0 items-center gap-2.5 px-3 py-1.5', you && 'bg-parchment/8')}>
+            <span className="readout w-4 shrink-0 text-xs text-faint">{rows.indexOf(row) + 1}</span>
+            <AvatarStack people={[row]} className="size-6 text-3xs" />
+            <span className="min-w-0 flex-1 truncate text-sm font-semibold" style={nameColour(row)}>
+              {you ? 'You' : row.name}
             </span>
-            <span className="figure text-2xl leading-none text-bone">{recordLabel(row)}</span>
+            <span className="figure text-lg leading-none">{recordLabel(row)}</span>
           </span>
-        ))}
+        )
+      })}
+      <span className="flex items-center justify-between px-3 pt-1.5 pb-1 text-xs text-dim">
+        {countLabel(rows.length, 'player')} on the leaderboard
+        <ChevronRight className="size-4 text-faint" aria-hidden />
       </span>
-      <ChevronRight className="mr-3 size-4 shrink-0 text-faint group-hover:text-parchment" aria-hidden />
     </button>
   )
 }

@@ -17,7 +17,8 @@ export function FriendsLayout() {
   const shown = token ?? userId
   // The address moves before the page does, so the row pressed is marked at once.
   const opening = useLocation({ select: ({ pathname }) => /^\/(?:friends|groups)\/([^/]+)/.exec(pathname)?.[1] })
-  const empty = !usePlayedWith().length
+  const { played, unplayed } = usePlayedWith()
+  const empty = !played.length && !unplayed.length
   if (!me) return <Outlet />
   const Title = shown ? 'p' : 'h1'
   return (
@@ -26,22 +27,24 @@ export function FriendsLayout() {
         aria-label="Friends & groups"
         className={cn('flex min-h-0 min-w-0 flex-col lg:border-r lg:border-edge', shown && 'max-lg:hidden')}
       >
-        <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-3 border-b border-edge bg-masthead px-3 py-3 sm:px-4 lg:h-18 lg:flex-nowrap lg:gap-x-1 lg:py-0 lg:pr-3">
-          <div className="flex items-center gap-1 max-sm:w-full max-sm:justify-between">
-            <Title className="font-display text-2xl leading-tight font-bold normal-case lg:text-xl">Friends & groups</Title>
+        <header className="flex min-h-15 shrink-0 items-center gap-1.5 border-b border-edge bg-masthead px-3 py-2 sm:px-4 lg:h-18 lg:pr-3">
+          <Title className="min-w-0 truncate font-display text-xl leading-tight font-bold whitespace-nowrap normal-case lg:text-lg">
+            Friends & groups
+          </Title>
+          <span className="mr-auto shrink-0 max-sm:hidden">
             <GuideHelp task="group">Group guide</GuideHelp>
-          </div>
-          <div className="flex items-center gap-2 max-sm:w-full lg:gap-1">
-            <NewGroupButton variant="outline" className="max-sm:h-10 max-sm:flex-1" />
-            <Link
-              to="/friends"
-              hash="add-friend"
-              title="Add a friend"
-              className={buttonClass({ variant: 'outline', size: 'sm', className: 'max-sm:h-10 max-sm:flex-1 lg:w-7 lg:px-0' })}
-            >
-              <UserPlus /> <span className="lg:sr-only">Add friend</span>
-            </Link>
-          </div>
+          </span>
+          <NewGroupButton variant="outline" className="max-lg:h-9 max-sm:ml-auto">
+            <span className="max-[23rem]:sr-only">Group</span>
+          </NewGroupButton>
+          <Link
+            to="/friends"
+            hash="add-friend"
+            aria-label="Add friend"
+            className={buttonClass({ variant: 'outline', size: 'sm', className: 'max-lg:h-9' })}
+          >
+            <UserPlus /> <span className="max-[23rem]:sr-only lg:sr-only">Friend</span>
+          </Link>
         </header>
         <div className="min-h-0 flex-1 px-(--gutter) [--gutter:--spacing(3)] sm:px-4 lg:overflow-y-auto lg:overscroll-contain lg:p-0 lg:[--phone-bleed:--spacing(4)]">
           <FriendRequests />
@@ -124,7 +127,7 @@ export function ConversationHeader({
 
 export function ConversationContent({ children }: { children: ReactNode }) {
   return (
-    <div className="w-full space-y-5 px-(--gutter) pt-4 pb-8 [--gutter:--spacing(3)] sm:space-y-8 sm:px-4 max-lg:in-[main:has([data-conversation-action])]:pb-24 lg:px-6">
+    <div className="mx-auto w-full max-w-4xl space-y-5 px-(--gutter) pt-4 pb-8 [--gutter:--spacing(3)] sm:space-y-8 sm:px-4 max-lg:in-[main:has([data-conversation-action])]:pb-24 lg:px-6">
       {children}
     </div>
   )

@@ -25,6 +25,7 @@ import {
   releaseWhenRendered,
   showFrozenScreen,
 } from './frozenScreen'
+import { useUnreadFriendPaths } from '../notifications/Notifications'
 import { withoutRecoveryKeys } from '../../routeErrors'
 
 type Tab = { icon: ComponentType<{ className?: string }>; label: string; section: NativeSection; to: string }
@@ -33,7 +34,7 @@ const PRIMARY_TABS: readonly Tab[] = [
   { icon: House, label: 'Home', section: 'home', to: '/' },
   { icon: ScrollText, label: 'Rosters', section: 'rosters', to: '/rosters' },
   { icon: Swords, label: 'Battles', section: 'battles', to: '/battles' },
-  { icon: Users, label: 'Friends', section: 'friends', to: '/friends' },
+  { icon: Users, label: 'Groups', section: 'friends', to: '/friends' },
 ]
 
 /** How often a reopened tab checks whether a parent has drawn. */
@@ -142,6 +143,7 @@ function drawParents(router: AppRouter, parents: readonly string[], openParent: 
 export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNode }) {
   const { href: address, pathname: path, search, state } = useLocation()
   const { data: me } = useQuery(meQuery())
+  const friendsUnread = useUnreadFriendPaths(Boolean(me)).length > 0
   const navigate = useNavigate()
   const router = useRouter()
   const navigation = nativeNavigation(path, search)
@@ -452,8 +454,14 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
             aria-current={active === section ? 'page' : undefined}
             className={`flex ${tabClass(lit === section)}`}
           >
-            <Icon className="size-5" />
+            <span className="relative">
+              <Icon className="size-5" />
+              {section === 'friends' && friendsUnread ? (
+                <span data-unread-friends aria-hidden className="absolute -top-0.5 -right-1 size-2 rounded-full bg-unread" />
+              ) : null}
+            </span>
             <span className="max-w-full truncate">{label}</span>
+            {section === 'friends' && friendsUnread ? <span className="sr-only">, something new</span> : null}
           </Link>
         ))}
         <Link to="/more" className={`flex ${tabClass(lit === 'more')}`} aria-current={moreActive ? 'page' : undefined} onClick={openMore}>

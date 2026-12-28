@@ -22,6 +22,19 @@ export function useUnreadNotices(enabled = true) {
   return hydrated && data ? data.filter((notice) => !notice.read).length : 0
 }
 
+const FRIENDS_PATH = /^\/(?:friends|groups)(?:\/|$)/
+
+/** Those that open Friends & groups or somebody in it, by the page they open. */
+export function useUnreadFriendPaths(enabled = true): readonly string[] {
+  const hydrated = useHydrated()
+  const { data } = useQuery({ ...noticesQuery(), enabled })
+  if (!hydrated || !data) return []
+  return data.flatMap(({ read, path }) => {
+    const { pathname } = new URL(path, 'https://praetorium.gg')
+    return !read && FRIENDS_PATH.test(pathname) ? [pathname] : []
+  })
+}
+
 /** The router reads a link's search apart from its path. */
 function linkTo(path: string) {
   const url = new URL(path, 'https://praetorium.gg')
@@ -103,12 +116,13 @@ export function NoticeList({ onOpen, empty, className = '' }: { onOpen?: () => v
 
 /**
  * A push opens its page with the notice as `notice`, and reading one on any device clears the delivered pushes and icon
- * badge.
+ * badge. A friend's or group's page shows what its notices are about, so being on it reads them.
  */
 export function NoticeSync() {
   const { data: notices } = useQuery(noticesQuery())
   const markRead = useMarkRead()
   const opened = useRouterState({ select: (state) => (state.location.search as Record<string, unknown>).notice })
+  const pathname = useRouterState({ select: (state) => state.location.pathname })
   const marked = useRef(new Set<string>())
   useEffect(() => {
     const id = typeof opened === 'number' || typeof opened === 'string' ? String(opened) : null
@@ -116,6 +130,15 @@ export function NoticeSync() {
     marked.current.add(id)
     markRead.mutate([id])
   }, [opened, markRead])
+  useEffect(() => {
+    if (!notices || !FRIENDS_PATH.test(pathname)) return
+    const seen = notices.flatMap(({ id, read, path }) =>
+      !read && !marked.current.has(id) && new URL(path, 'https://praetorium.gg').pathname === pathname ? [id] : [],
+    )
+    if (!seen.length) return
+    for (const id of seen) marked.current.add(id)
+    markRead.mutate(seen)
+  }, [notices, pathname, markRead])
   useEffect(() => {
     if (notices)
       syncNativeNotices(

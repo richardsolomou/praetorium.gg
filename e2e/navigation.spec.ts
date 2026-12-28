@@ -51,7 +51,7 @@ test('the mobile website uses application navigation below 860 pixels', async ({
   await expect(mobileHeader.getByRole('button', { name: 'Account menu' })).toBeVisible()
   await expect(primary).toBeHidden()
   await expect(sections).toBeVisible()
-  await expect(sections.getByRole('link')).toHaveText(['Home', 'Rosters', 'Battles', 'Friends', 'More'])
+  await expect(sections.getByRole('link')).toHaveText(['Home', 'Rosters', 'Battles', 'Groups', 'More'])
   await expect(sections.getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page')
   await screenshot(page, 'navigation-phone.png', { fullPage: true })
 
