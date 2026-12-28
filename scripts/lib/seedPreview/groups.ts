@@ -58,7 +58,6 @@ async function seedLoginGroup({ repository, now, createGroup, createBattle, user
     await repository.joinGroup(LOGIN_GROUP, userId, now())
     await repository.moderateGroupMember(LOGIN_GROUP, preview, userId, true)
   }
-  await repository.setGroupAdmins(LOGIN_GROUP, preview, [ally])
   await repository.joinGroup(LOGIN_GROUP, wanderer, now())
 
   const battles: [key: string, first: Seat, second: Seat, tail: Command[]][] = [
