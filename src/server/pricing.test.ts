@@ -339,6 +339,7 @@ describe('deployment rules', () => {
       ['VS Data reads every rule and Enhancement', rosterOf([loons], { ...read, [`ability:${loons}`]: {} }), true],
       ['the book has no VS Data', undefined, false],
       ['the rules version holds no VS Data facts', rosterOf([loons]), false],
+      ['VS Data names none of the Detachment’s rules', rosterOf([], read), false],
       ['VS Data leaves a rule’s reserves unresolved', rosterOf([loons], { ...read, [`ability:${loons}`]: { reserveUnread: true } }), false],
       [
         'one rule is unresolved and another has no facts',
