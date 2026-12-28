@@ -49,6 +49,20 @@
       "excludeFiles": ["**/*.test.*", "**/*.spec.*"]
     },
     {
+      "files": ["src/**"],
+      "rules": {
+        "no-restricted-properties": [
+          "error",
+          {
+            "object": "URL",
+            "property": "parse",
+            "message": "Chrome before 126, Firefox before 126 and Safari before 18 lack it, and a throw while the browser bundle loads stops the whole page. Use `new URL`."
+          }
+        ]
+      },
+      "excludeFiles": ["src/server/**", "src/adapters/**", "src/db/**", "**/*.test.*", "**/*.spec.*"]
+    },
+    {
       "files": ["src/client/components/**"],
       "rules": {
         "no-restricted-imports": [
