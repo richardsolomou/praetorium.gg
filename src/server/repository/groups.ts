@@ -101,7 +101,7 @@ export function withGroups<B extends RepositoryBase>(Base: B) {
       {
         id,
         ...input
-      }: { id: string; seed: number; eventId: string; eventToken: string; moreEvents: { id: string; token: string }[]; now: number },
+      }: { id: string; seed: number; eventId: string; eventToken: string; moreEvents?: { id: string; token: string }[]; now: number },
     ) {
       return this.product.groupCommand(
         { op: 'league-next', token, actorId, leagueId: id, ...input },

@@ -78,6 +78,8 @@ const roundPairing = z.object({
   aId: z.string(),
   bId: z.string().nullable(),
   battleToken: z.string().nullable(),
+})
+const leagueFixture = roundPairing.extend({
   /** Which list each player of a list elimination fixture brought, once both have chosen. */
   lists: orNull(z.tuple([z.number().int(), z.number().int()])),
 })
@@ -225,7 +227,7 @@ const groupLeague = z.object({
   deadlines: z.array(z.number().int().nullable()),
   clockLimitMinutes: orNull(z.number().int()),
   players: z.array(z.object({ userId: z.string(), withdrawn: z.boolean() })),
-  fixtures: z.array(roundPairing),
+  fixtures: z.array(leagueFixture),
 })
 const groupRecord = z.object({
   group,
