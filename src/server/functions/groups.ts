@@ -204,10 +204,10 @@ export const addGroupMembers = createServerFn({ method: 'POST' })
 
 export const updateGroup = createServerFn({ method: 'POST' })
   .validator(updateGroupSchema)
-  .handler(({ data: { token, ...details } }) =>
+  .handler(({ data: { token, name, description } }) =>
     mutationRpc(async () => {
       const userId = await requireUserId()
-      await app().service.groupService.updateGroup(token, userId, details)
+      await app().service.groupService.updateGroup(token, userId, { name, description })
       captureMutation(userId, 'group_updated')
     }),
   )

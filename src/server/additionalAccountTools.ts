@@ -5,7 +5,6 @@ import { read, write } from './accountToolDefinition'
 import { app } from './app'
 import { captureMutation, joinInvitedBattle, removePlayerFromBattle, shareBattleLink, stopSharingBattleLink } from './mutationTelemetry'
 import { GROUP_DOOR } from '../core/group'
-import { SEALED_EVENT_ADMISSIONS, SEALED_EVENT_VISIBILITIES } from '../core/sealedEvent'
 import { battlePath, groupPath, tournamentPath } from './pagePaths'
 import { productActions, publishGroupLeague } from './productActions'
 import { leagueFixtureUnfinished } from '../core/groupLeague'
@@ -22,20 +21,6 @@ const inviteInput = forms.battleInviteSchema.extend({
 const tournamentResultInput = forms.reportTableResultSchema.extend({
   expectedPlayers: forms.swapTableSeatsSchema.shape.players.describe('The two player IDs in seat order from get_my_event.'),
 })
-
-/** Published before every group became private. An assistant may still send them, but not ask for what no group does. */
-const retiredDoor = {
-  visibility: z
-    .enum(SEALED_EVENT_VISIBILITIES)
-    .refine((value) => value === GROUP_DOOR.visibility, 'Every group is private. Leave visibility out.')
-    .optional()
-    .describe('No longer used: every group is private.'),
-  admission: z
-    .enum(SEALED_EVENT_ADMISSIONS)
-    .refine((value) => value === GROUP_DOOR.admission, 'A group’s link lets anyone who has it join. Leave admission out.')
-    .optional()
-    .describe('No longer used: the group’s link lets anyone who has it join.'),
-}
 
 async function eventForApproval(owner: string, input: { token: string; eventToken?: string }) {
   const event = await app().service.sealedEventService.sealedEvent(input.token, owner, input.eventToken)
@@ -236,7 +221,7 @@ const tools = {
   create_group: write(
     'Create a group',
     'Creates a private group with the specified name. memberIds adds the player’s own friends at once; anyone else joins from the group’s link.',
-    forms.createGroupSchema.extend(retiredDoor),
+    forms.createGroupSchema,
     async (owner, data) => {
       const { token } = await app().service.groupService.createGroup(owner, { ...data, ...GROUP_DOOR })
       captureMutation(owner, 'group_created', { members: data.memberIds.length })
@@ -247,7 +232,7 @@ const tools = {
   update_group: write(
     'Update group details',
     'Anyone in a group replaces its name and description. Read get_my_group first and keep any fields the player did not ask to change.',
-    forms.updateGroupSchema.extend(retiredDoor),
+    forms.updateGroupSchema,
     async (owner, { token, name, description }) => {
       await app().service.groupService.updateGroup(token, owner, { name, description })
       captureMutation(owner, 'group_updated')

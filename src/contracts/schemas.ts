@@ -79,6 +79,7 @@ import { TABLE_SHAPES, type TableShape } from '../core/tableShape'
 import {
   GROUP_ADDED_AT_ONCE,
   GROUP_DESCRIPTION_MAX_LENGTH,
+  GROUP_DOOR,
   HIDDEN_LIST_GAME_SIDES,
   GROUP_NAME_MAX_LENGTH,
   hiddenListGameTimeZoneSchema,
@@ -315,7 +316,21 @@ export const sealedEventRosterSchema = z.object({ ...sealedEvent, userId: id })
 export const sealedStartingPlanSchema = z.object({ ...sealedEvent, plan: entryPlanSchema })
 export const sealedEventResultsSchema = z.object({ token, eventToken: token })
 export const setSealedEventAdminsSchema = z.object({ token, userIds: z.array(id).max(SEALED_EVENT_ADMIN_MAX) })
+/** Sent by pages and assistants from before every group became private, which must not be told a wider choice was saved. */
+const retiredDoor = {
+  visibility: z
+    .enum(SEALED_EVENT_VISIBILITIES)
+    .refine((value) => value === GROUP_DOOR.visibility, 'Every group is private now. Refresh the page and try again.')
+    .optional()
+    .describe('No longer used: every group is private. Leave it out.'),
+  admission: z
+    .enum(SEALED_EVENT_ADMISSIONS)
+    .refine((value) => value === GROUP_DOOR.admission, 'Anyone with a group’s link can join it now. Refresh the page and try again.')
+    .optional()
+    .describe('No longer used: the group’s link lets anyone who has it join. Leave it out.'),
+}
 const groupFields = {
+  ...retiredDoor,
   name: z.string().trim().min(1, 'name the group').max(GROUP_NAME_MAX_LENGTH),
   description: z.string().trim().max(GROUP_DESCRIPTION_MAX_LENGTH).default(''),
 }

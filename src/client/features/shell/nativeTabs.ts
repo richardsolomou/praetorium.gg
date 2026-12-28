@@ -1,7 +1,8 @@
 import { readSessionValue, writeSessionValue } from '../../storedValue'
 import { nativeNavigation, type NativeSection } from './nativeNavigation'
 
-const TAB_PREFIX = 'praetorium.native-tab:'
+/** Tabs kept under the earlier `native-tab:` name have no owner to check, so they are never read. */
+const TAB_PREFIX = 'praetorium.native-tab-owned:'
 
 type NativeTabState = { rosterPane?: unknown; rosterSnapshotPane?: unknown }
 

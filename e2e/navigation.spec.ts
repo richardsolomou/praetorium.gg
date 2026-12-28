@@ -1321,7 +1321,10 @@ test.describe('data update anchors', () => {
 
 const leaveRostersTabOnDeletedRoster = (page: Page) =>
   page.evaluate(() =>
-    sessionStorage.setItem('praetorium.native-tab:rosters', JSON.stringify({ href: '/rosters/deleted-roster', scrollY: 0, regions: {} })),
+    sessionStorage.setItem(
+      'praetorium.native-tab-owned:rosters',
+      JSON.stringify({ href: '/rosters/deleted-roster', scrollY: 0, regions: {} }),
+    ),
   )
 
 test('a tab forgets a page that no longer exists', async ({ page }) => {

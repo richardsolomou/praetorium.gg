@@ -124,6 +124,12 @@ describe('native tab memory', () => {
     expect(left()).toEqual([undefined, undefined, null])
   })
 
+  it('never opens a tab saved before tabs had an owner', () => {
+    sessionStorage.setItem('praetorium.native-tab:friends', JSON.stringify({ href: '/groups/invite', scrollY: 0, regions: {} }))
+    claimTabs('bob')
+    expect(recallTab('friends')).toBeNull()
+  })
+
   it('keeps navigating when the browser refuses tab memory', () => {
     vi.stubGlobal('window', {})
     vi.stubGlobal('sessionStorage', {
