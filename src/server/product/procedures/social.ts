@@ -15,7 +15,6 @@ import { rosterSessionSchema } from '../../../core/rosterRevisions'
 import { scoringMoment } from '../../../core/scoringDraft'
 import { commandSchema, frozenArmyRulesSchema, frozenCombatSchema } from '../../../core/commands'
 import { FIXTURE_GROUP_LOCKED } from '../../../core/group'
-import { swissResultLocked } from '../../../core/swiss'
 import { isGuestSeat } from '../../../core/newBattle'
 import { externalPlayerKey, IMPORT_SOURCES, type ImportSource } from '../../../core/importSources'
 import { guestClaimRefusal } from '../../../core/guestSession'
@@ -58,8 +57,8 @@ import {
   replaceFriendInviteIn,
   requestFriendIn,
   settleDraft,
-  swissTable,
-  SWISS_RESULT_LOCKED,
+  fixtureOrganizerIds,
+  FIXTURE_RESULT_LOCKED,
   touchAdmin,
   touchBattle,
   touchProduct,
@@ -202,13 +201,13 @@ export const submitBattle = procedure(
       }
     }
     if (input.expectedSeq !== state.seq) return { result: { outcome: 'stale', seq: state.seq }, log, ...appliedReport }
-    // Only reopening a finished result, directly or by undoing its end, depends on who runs a Swiss table.
-    const swiss =
+    // Only reopening a finished result, directly or by undoing its end, depends on who runs a round robin's fixture.
+    const organizerIds =
       parsed.data.kind === 'report-result' ||
       (state.status === 'finished' && (parsed.data.kind === 'reopen-battle' || parsed.data.kind === 'undo'))
-        ? await swissTable(tx, input.battleId)
+        ? await fixtureOrganizerIds(tx, input.battleId)
         : null
-    const isOrganizer = Boolean(swiss?.organizerIds.includes(input.userId))
+    const isOrganizer = organizerIds?.includes(input.userId) ?? false
     const refusal =
       // A pick past its rule's limits is refused live, and accepted from a device's queue, which refused it before queuing.
       validate(state, input.userId, parsed.data, isOrganizer, queuedOperation(sync, input.expectedSeq, parsed.data.kind)) ??
@@ -216,7 +215,7 @@ export const submitBattle = procedure(
       (parsed.data.kind === 'set-battle-group' && parsed.data.groupId && !(await battleGroupIds(tx, seats)).includes(parsed.data.groupId)
         ? GROUP_MEMBERS_ONLY
         : null) ??
-      (swiss && swissResultLocked({ ...swiss, isOrganizer }) ? SWISS_RESULT_LOCKED : null)
+      (organizerIds && !isOrganizer ? FIXTURE_RESULT_LOCKED : null)
     if (refusal) return { result: { outcome: 'refused', reason: refusal }, log, ...appliedReport }
     if (input.externalRefusal) {
       if (input.externalRefusal.length > 1_000) throw new SenderError('Invalid battle refusal')
@@ -355,7 +354,6 @@ export const productStats = readProcedure({ userIds: t.array(t.string()) }, asyn
       userId,
       rosterCount: (await tx.db.rosters.userId.filter(userId)).length,
       battleCount,
-      tournamentCount: (await tx.db.tournaments.ownerId.filter(userId)).length,
       friendCount: [
         ...(await tx.db.friendships.requesterId.filter(userId)),
         ...(await tx.db.friendships.addresseeId.filter(userId)),
@@ -593,22 +591,7 @@ export const calendarFeed = readProcedure({ token: t.string() }, async (tx, { to
     if (!group || !(await isGroupMember(tx, group.id, userId))) continue
     leagues.push({ groupToken: group.token, groupName: group.name, publishedAt: league.publishedAt, deadlines: leagueDeadlines(league) })
   }
-  const tournamentIds = new Set<string>()
-  for (const row of await tx.db.tournaments.ownerId.filter(userId)) tournamentIds.add(row.id)
-  for (const row of await tx.db.tournamentAdmins.userId.filter(userId)) tournamentIds.add(row.tournamentId)
-  for (const entry of await tx.db.sealedEventEntries.userId.filter(userId)) {
-    if (entry.status !== 'accepted' || entry.droppedAt !== undefined) continue
-    const tournament = await tx.db.tournaments.eventId.find(entry.eventId)
-    if (tournament) tournamentIds.add(tournament.id)
-  }
-  const tournaments = []
-  for (const id of tournamentIds) {
-    const tournament = await tx.db.tournaments.id.find(id)
-    const event = tournament && (await tx.db.sealedEvents.id.find(tournament.eventId))
-    if (!event) continue
-    tournaments.push({ token: tournament.token, name: tournament.name, playsAt: event.playsAt ?? null, sealBy: event.sealBy ?? null })
-  }
-  return { leagues, tournaments }
+  return { leagues }
 })
 
 export const acceptFriendInvite = procedure({ token: t.string(), recipientId: t.string(), now: t.u64() }, (tx, input) =>
@@ -628,7 +611,7 @@ export async function onboardingData(ctx: Context, userId: string) {
   if (tasks.length > 100) throw new SenderError('Too many onboarding tasks')
   const one = { one: sql`1` }
   // One row answers each of these, so none reads everything an active player has.
-  const [built, played, friends, owned, entered] = await Promise.all([
+  const [built, played, friends] = await Promise.all([
     ctx.sql
       .select(one)
       .from(rosters)
@@ -641,8 +624,6 @@ export async function onboardingData(ctx: Context, userId: string) {
       .where(and(eq(battleUsers.userId, userId), isNull(battleDrafts.battleId)))
       .limit(1),
     acceptedFriendIds(ctx, userId),
-    ctx.db.tournaments.ownerId.find(userId),
-    ctx.db.sealedEntryHeaders.userId.find(userId),
   ])
   return {
     tasks,
@@ -650,7 +631,6 @@ export async function onboardingData(ctx: Context, userId: string) {
       roster: built.length > 0,
       friend: friends.size > 0,
       battle: played.length > 0,
-      tournament: Boolean(owned ?? entered),
     },
   }
 }

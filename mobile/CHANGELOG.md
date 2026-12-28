@@ -1,5 +1,11 @@
 # @praetorium/mobile
 
+## 1.6.6
+
+### Patch Changes
+
+- 53111cd: When a page keeps crashing, the app now stops and offers Try again instead of reloading forever.
+
 ## 1.6.5
 
 ### Patch Changes

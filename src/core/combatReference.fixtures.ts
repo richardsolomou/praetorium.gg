@@ -14,7 +14,7 @@ import {
   type CombatOptions,
   type DiceExpression,
 } from './combat'
-import { seededRandom } from './swiss'
+import { seededRandom } from './seededRandom'
 
 /**
  * One attack sequence rolled die by die, the way players resolve it at the table.

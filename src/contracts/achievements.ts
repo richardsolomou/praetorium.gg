@@ -2,23 +2,12 @@ import { z } from 'zod'
 
 const time = z.number().int().nonnegative()
 
-/** The tokens stay on the server, which needs them to score a tournament. */
 export const achievementFactsSchema = z.object({
   /**
    * Each seat another account claimed in a live battle this player started: `startedAt` is when the
    * battle began, `at` when it finished.
    */
   recruits: z.array(z.object({ userId: z.string(), startedAt: time, at: time })),
-  tournaments: z.array(
-    z.object({
-      token: z.string(),
-      eventToken: z.string(),
-      entrants: z.number().int().nonnegative(),
-      finishedAt: time,
-      organised: z.boolean(),
-      played: z.boolean(),
-    }),
-  ),
   groups: z.array(z.object({ members: z.array(time), battles: z.array(time) })),
   photos: z.array(z.object({ at: time, likes: z.array(time) })),
   groupBattles: z.array(time),

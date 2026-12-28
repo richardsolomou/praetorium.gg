@@ -1,5 +1,5 @@
 import type { LinkProps } from '@tanstack/react-router'
-import { Bot, Calculator, FileInput, type LucideIcon, ScrollText, Swords, Trophy, UserRound, UsersRound } from 'lucide-react'
+import { Bot, Calculator, FileInput, type LucideIcon, ScrollText, Swords, UserRound, UsersRound } from 'lucide-react'
 import { DOC_SECTIONS, PRODUCT_DOCS, type ProductDoc } from '../../../contracts/productDocs'
 import { headings } from './docsOutline'
 import { matchesSearch } from '../../text'
@@ -36,13 +36,8 @@ export const AREAS: Record<
   },
   Groups: {
     icon: UsersRound,
-    summary: 'Keep a running table of the games your group plays.',
-    action: { to: '/groups', label: 'Open Groups' },
-  },
-  Tournaments: {
-    icon: Trophy,
-    summary: 'Seal rosters in secret, reveal them together, then play each other.',
-    action: { to: '/tournaments', label: 'Open Tournaments' },
+    summary: 'Keep score of the games you play with friends.',
+    action: { to: '/friends', label: 'Open Friends & groups' },
   },
   'AI assistants': {
     icon: Bot,

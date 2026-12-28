@@ -8,11 +8,11 @@ import {
   battleUsers,
   eventBattles,
   groupBattles,
+  groupMembers,
   groups,
   hiddenListGames,
   notices,
   sealedEvents,
-  tournaments,
 } from '../db/schema'
 import { freshDatabase } from '../db/testDatabase'
 import { ProductOperator } from './productOperator'
@@ -52,10 +52,14 @@ it.skipIf(!process.env.DATABASE_URL)('counts each of a group’s battles once, t
   try {
     const { database } = local
     const at = BigInt(NOW)
-    for (const id of ['busy', 'quiet'])
+    for (const id of ['busy', 'quiet']) {
       await database
         .insert(groups)
-        .values({ id, token: id, ownerId: ALICE, name: id, description: '', visibility: 'public', admission: 'automatic', createdAt: at })
+        .values({ id, token: id, ownerId: ALICE, name: id, description: '', visibility: 'private', admission: 'automatic', createdAt: at })
+      await database
+        .insert(groupMembers)
+        .values({ key: JSON.stringify([id, ALICE]), groupId: id, userId: ALICE, status: 'accepted', role: 'member', joinedAt: at })
+    }
     await database.insert(hiddenListGames).values({ eventId: 'game', groupId: 'busy', creatorId: ALICE, createdAt: at })
     await database
       .insert(battles)
@@ -63,7 +67,7 @@ it.skipIf(!process.env.DATABASE_URL)('counts each of a group’s battles once, t
     await database.insert(groupBattles).values(['tagged', 'both'].map((battleId) => ({ battleId, groupId: 'busy' })))
     await database.insert(eventBattles).values(['started', 'both'].map((battleId) => ({ battleId, eventId: 'game' })))
 
-    const listed = await new ProductOperator(database).groupsVisibleTo(null, 100)
+    const listed = await new ProductOperator(database).groupsVisibleTo(ALICE, 100)
     expect(Object.fromEntries(listed.map((row) => [row.group.id, [row.battleCount, row.lastBattleAt]]))).toEqual({
       busy: [3, NOW + 2],
       quiet: [0, null],
@@ -73,7 +77,7 @@ it.skipIf(!process.env.DATABASE_URL)('counts each of a group’s battles once, t
   }
 })
 
-it.skipIf(!process.env.DATABASE_URL)('leaves out a notice whose battle, tournament, game or group is gone', async () => {
+it.skipIf(!process.env.DATABASE_URL)('leaves out a notice whose battle, game or group is gone, or whose kind is retired', async () => {
   const local = await freshDatabase()
   try {
     const { database } = local
@@ -82,16 +86,16 @@ it.skipIf(!process.env.DATABASE_URL)('leaves out a notice whose battle, tourname
     await database.insert(battles).values({ id: 'battle', token: 'battle', createdAt: at })
     await database.insert(groups).values({ ...terms, id: 'group', token: 'group' })
     // The last event outlived whatever hosted it, so nothing is left to open.
-    await database.insert(sealedEvents).values(['cup-event', 'game', 'unhosted'].map((id) => ({ id, token: id, createdAt: at })))
-    await database.insert(tournaments).values({ ...terms, id: 'cup', token: 'cup', eventId: 'cup-event' })
+    await database.insert(sealedEvents).values(['game', 'unhosted'].map((id) => ({ id, token: id, createdAt: at })))
     await database.insert(hiddenListGames).values({ eventId: 'game', groupId: 'group', creatorId: BOB, createdAt: at })
     const battle = (battleToken: string) => ({ kind: 'battle-created', battleToken, sealedEvent: false })
     const event = (sealedEventToken: string) => ({ kind: 'sealed-event-revealed', sealedEventToken })
     const group = (groupToken: string) => ({ kind: 'group-member-accepted', groupToken })
-    const live = [battle('battle'), event('cup'), event('game'), group('group')]
+    const live = [battle('battle'), event('game'), group('group')]
     const gone = [battle('gone'), event('gone'), event('unhosted'), group('gone')]
+    const retired = [{ kind: 'sealed-event-round-paired', sealedEventToken: 'game', round: 1 }]
     await database.insert(notices).values(
-      [...live, ...gone].map((notice, index) => ({
+      [...live, ...gone, ...retired].map((notice, index) => ({
         userId: ALICE,
         notice: JSON.stringify({ ...notice, actorId: BOB }),
         at: at - BigInt(index),

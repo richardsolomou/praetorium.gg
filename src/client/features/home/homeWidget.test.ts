@@ -13,8 +13,8 @@ const battle = {
   armies: ['Gladius Spearhead', null, null, null],
 } as unknown as Battle
 
-const league = { groupToken: 'g', groupName: 'Sunday League', round: 3, opponent: 'Rival', deadline: 5_000, overdue: false }
-const empty = { games: [], leagueGames: [], rostersDue: [], tournaments: [] }
+const league = { groupToken: 'g', groupName: 'Sunday Group', round: 3, opponent: 'Rival', deadline: 5_000, overdue: false }
+const empty = { games: [], leagueGames: [], rostersDue: [] }
 
 describe('homeWidget', () => {
   it('names only the other side of a game', () => {
@@ -31,7 +31,7 @@ describe('homeWidget', () => {
       {
         ...empty,
         leagueGames: [league, { ...league, round: 2, overdue: true }],
-        rostersDue: [{ token: 't', tournament: { name: 'Winter Open' }, group: null }],
+        rostersDue: [{ token: 's', group: { token: 'g', name: 'Sunday Group' } }],
       },
       0,
     )
@@ -45,27 +45,14 @@ describe('homeWidget', () => {
         ...empty,
         games: [battle],
         leagueGames: [league],
-        rostersDue: [{ token: 's', tournament: null, group: { token: 'g', name: 'Sunday League' } }],
+        rostersDue: [{ token: 's', group: { token: 'g', name: 'Sunday Group' } }],
       },
       0,
     )
     expect(widget.items.map((item) => item.path)).toEqual([
       '/battles/abc?utm_source=praetorium-app&utm_medium=widget&utm_campaign=battle',
-      '/groups/g?game=s&utm_source=praetorium-app&utm_medium=widget&utm_campaign=roster#game-s',
-      '/groups/g?tab=league&utm_source=praetorium-app&utm_medium=widget&utm_campaign=league',
+      '/groups/g?game=s&utm_source=praetorium-app&utm_medium=widget&utm_campaign=roster',
+      '/groups/g?utm_source=praetorium-app&utm_medium=widget&utm_campaign=league#fixtures',
     ])
-  })
-
-  it('leaves out a tournament already asking for its list', () => {
-    const widget = homeWidget(
-      'me',
-      {
-        ...empty,
-        rostersDue: [{ token: 't', tournament: { name: 'Winter Open' }, group: null }],
-        tournaments: [{ token: 't', name: 'Winter Open', playsAt: null, status: { label: 'Seal your roster', tint: '' } }],
-      },
-      0,
-    )
-    expect(widget.items).toHaveLength(1)
   })
 })

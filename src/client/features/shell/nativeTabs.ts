@@ -1,7 +1,8 @@
 import { readSessionValue, writeSessionValue } from '../../storedValue'
 import { nativeNavigation, type NativeSection } from './nativeNavigation'
 
-const TAB_PREFIX = 'praetorium.native-tab:'
+/** Tabs kept under the earlier `native-tab:` name have no owner to check, so they are never read. */
+const TAB_PREFIX = 'praetorium.native-tab-owned:'
 
 type NativeTabState = { rosterPane?: unknown; rosterSnapshotPane?: unknown }
 
@@ -92,6 +93,25 @@ export function rememberMoreTab(href: string | null) {
   writeSessionValue(MORE_TAB, href)
 }
 
+/** A tournament's address only redirects or names nothing, so reopening one would never bring More back. */
 export function recallMoreTab() {
-  return readSessionValue(MORE_TAB)
+  const href = readSessionValue(MORE_TAB)
+  return href?.startsWith('/tournaments') ? null : href
+}
+
+const TAB_OWNER = 'praetorium.native-tabs-owner'
+
+/** Forgets where another account left the tabs, since a group's address is its invite. Null is a signed-out reader. */
+export function claimTabs(accountId: string | null) {
+  const owner = readSessionValue(TAB_OWNER)
+  if (owner === accountId) return
+  if (owner) {
+    try {
+      for (let index = sessionStorage.length - 1; index >= 0; index -= 1) {
+        const key = sessionStorage.key(index)
+        if (key?.startsWith(TAB_PREFIX)) sessionStorage.removeItem(key)
+      }
+    } catch {}
+  }
+  writeSessionValue(TAB_OWNER, accountId)
 }

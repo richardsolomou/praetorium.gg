@@ -27,15 +27,13 @@ const entrant = (
 })
 
 const trial = (entries: SealedEventBattleSetup['entries']): SealedEventBattleSetup => ({
-  token: 'tournament',
+  token: 'game',
   eventToken: 'event',
   format: '2v1',
   rosterLimit: 2_000,
   soloPoints: null,
   allyPoints: null,
   sharedPoints: false,
-  rounds: null,
-  paired: false,
   revealedAt: 1,
   entries,
 })

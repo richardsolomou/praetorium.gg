@@ -1,6 +1,5 @@
 import { queryOptions } from '@tanstack/react-query'
 import {
-  sealedEventResults,
   sealedEventRosterSharing,
   listFriendSealedEventRosters,
   listSealedEventBattles,
@@ -12,12 +11,10 @@ import {
 import { battleFeedQuery, feedKey } from './battles'
 import { battleFilterActive, type BattleFilter, type BattleOrder } from '../../core/battleFilter'
 import { SSR_STALE_TIME } from './shared'
-import { squadMeetingChoosing } from '../../core/squad'
 import {
   friendSealedEventRostersKey,
   sealedEventBattlesKey,
   sealedEventKey,
-  sealedEventResultsKey,
   sealedEventRosterKey,
   sealedEventRosterSharingKey,
   sealedEventsKey,
@@ -42,23 +39,12 @@ export const outdatedSealedEventEntriesQuery = (rosterId: string) =>
     queryFn: () => outdatedSealedEventEntriesForRoster({ data: { rosterId } }),
     staleTime: SSR_STALE_TIME,
   })
-/** Their own team's reveal, or any while they run the event. */
-const awaitingPicks = (sealedEvent: {
-  organizer: boolean
-  teams: { size: number } | null
-  squadMatches: { own: boolean; bId: string | null; revealed: unknown[] }[]
-}) =>
-  sealedEvent.squadMatches.some(
-    (match) => (sealedEvent.organizer || match.own) && squadMeetingChoosing(match, sealedEvent.teams?.size ?? 0),
-  )
-
 export const sealedEventQuery = (token: string) =>
   queryOptions({
     queryKey: sealedEventKey(token),
     queryFn: () => openSealedEvent({ data: { token } }),
     staleTime: SSR_STALE_TIME,
-    // A team's picks reveal when the other team chooses, which only a page polling sees as it happens.
-    refetchInterval: ({ state }) => (state.data?.revealedAt && !awaitingPicks(state.data) ? false : 5_000),
+    refetchInterval: ({ state }) => (state.data?.revealedAt ? false : 5_000),
   })
 
 export const sealedEventRosterQuery = (token: string, eventToken: string | undefined, userId: string) =>
@@ -75,12 +61,3 @@ export const sealedEventBattlesQuery = (token: string, eventToken: string, filte
     (before) => listSealedEventBattles({ data: { token, eventToken, before, filter, order } }),
     battleFilterActive(filter) || order ? undefined : 5_000,
   )
-
-/** Under the sealed event's key, so every refresh of it also refreshes its table. */
-export const sealedEventResultsQuery = (token: string, eventToken: string) =>
-  queryOptions({
-    queryKey: sealedEventResultsKey(token, eventToken),
-    queryFn: () => sealedEventResults({ data: { token, eventToken } }),
-    staleTime: SSR_STALE_TIME,
-    refetchInterval: 30_000,
-  })

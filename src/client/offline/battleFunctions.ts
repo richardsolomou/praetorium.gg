@@ -4,7 +4,7 @@ import { OfflineRefusal } from './offlineRefusal'
 import { fieldingReminders } from '../../shared/reminderAbilities'
 import { compactReplayFrames } from '../../core/replayFrames'
 import { REPLAY_BATCH_SIZE } from '../../contracts/battles'
-import { buildSealedEventBattle, openPairing } from '../../shared/sealedEventBattle'
+import { buildSealedEventBattle } from '../../shared/sealedEventBattle'
 import { battleSummary } from '../../shared/battleSummary'
 import { battleDigest } from '../../core/battleDigest'
 import type { BattleView } from '../../core/battleView'
@@ -752,7 +752,7 @@ export async function createBattle(args: Parameters<typeof server.createBattle>[
   const input = createBattleSchema.parse(args.data)
   if (!input.casual) {
     const matches = await sealedEventBattleOptions({ data: input })
-    if (matches.length) throw new Error('Start this matchup from its saved tournament, or choose a casual battle.')
+    if (matches.length) throw new Error('Start this matchup from its hidden-list game, or choose a casual battle.')
   }
   const opponents = await cachedRead(opponentsKey(), () => server.opponents())
   const opponentIds = input.opponentIds ?? (input.opponentId ? [input.opponentId] : [])
@@ -846,7 +846,6 @@ export async function createSealedEventBattle(
   const prepared = buildSealedEventBattle(
     {
       ...sealedEvent,
-      paired: Boolean(openPairing(sealedEvent.pairings, owner.id, args.data.opponentId)),
       entries: rosters.map((entry) => ({
         ...entry,
         // Only this player's own plan: the service adds each other's to their army as it takes the battle in.

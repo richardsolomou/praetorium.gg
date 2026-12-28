@@ -766,7 +766,7 @@ async function battleAchievers(ctx: Context, battleId: string, seats: readonly s
     for (const userId of await hostOrganizerIds(ctx, host)) users.add(userId)
     for (const entry of await ctx.db.sealedEventEntries.eventId.filter(host.event.id)) users.add(entry.userId)
   }
-  const groupId = (await ctx.db.groupBattles.battleId.find(battleId))?.groupId ?? (host?.kind === 'group' ? host.group.id : undefined)
+  const groupId = (await ctx.db.groupBattles.battleId.find(battleId))?.groupId ?? host?.group.id
   const group = groupId === undefined ? undefined : await ctx.db.groups.id.find(groupId)
   if (group) {
     users.add(group.ownerId)

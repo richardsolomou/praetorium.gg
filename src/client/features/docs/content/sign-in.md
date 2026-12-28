@@ -1,4 +1,4 @@
-An account is free, for players aged 13 and over. You need one to save rosters, start battles and join tournaments.
+An account is free, for players aged 13 and over. You need one to save rosters, start battles and join groups.
 
 ## Create an account
 

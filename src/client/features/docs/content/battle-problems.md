@@ -80,4 +80,4 @@ Praetorium didn't recognise every unit, so it shows the army as the other app wr
 
 - Praetorium records your game. It doesn't roll dice or check movement, range or line of sight.
 - There is no computer opponent.
-- A finished battle can't be reopened, except by the organizer of a Swiss tournament.
+- A finished battle can't be reopened.

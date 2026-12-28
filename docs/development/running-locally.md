@@ -33,7 +33,7 @@
 
 ## Load test
 
-- `just load-test-round` times the end of a busy tournament round and group league round against throwaway Postgres, Centrifugo and Valkey containers, with options in `scripts/loadTestRound.ts`. Timings depend on the machine, so compare a change with a run of `main` on the same machine.
+- `just load-test-round` times the end of a busy group league round against throwaway Postgres, Centrifugo and Valkey containers, with options in `scripts/loadTestRound.ts`. Timings depend on the machine, so compare a change with a run of `main` on the same machine.
 
 ## Production data
 

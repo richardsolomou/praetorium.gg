@@ -1,6 +1,6 @@
 import { sameSet } from '../../../core/collections'
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate } from '@tanstack/react-router'
+import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import { posthog } from 'posthog-js'
 import { Button } from '@/components/ui/button'
@@ -11,49 +11,34 @@ import {
   SEALED_EVENT_DEFAULT_ROSTER_LIMIT,
 } from '../../../core/sealedEvent'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
-import { createHiddenListGame, createSealedEvent, setSealedEventAdmins, updateSealedEvent } from '../../functions'
-import { sealedEventQuery, sealedEventReadsKey, sealedEventsQuery, meQuery } from '../../queries'
+import { createHiddenListGame, updateSealedEvent } from '../../functions'
+import { sealedEventQuery, sealedEventReadsKey, sealedEventsQuery } from '../../queries'
 import { sealedEventFormValid, SealedEventFormFields, type SealedEventFormValue } from './SealedEventForm'
-import { eventLink, sealedEventNoun, type SealedEvent } from './sealedEvent'
+import { eventLink, type SealedEvent } from './sealedEvent'
 import { Problem } from '../../components/Problem'
 
-/** `create` opens a group's hidden-list game when given the group's token, a tournament otherwise. */
-type SealedEventSettingsMode = { kind: 'create'; groupToken?: string } | { kind: 'edit'; token: string }
+type SealedEventSettingsMode = { kind: 'create'; groupToken: string } | { kind: 'edit'; token: string }
 
 const SAVE = ['sealed-event-settings']
 
-export function SealedEventSettingsDialog({
-  mode,
-  open,
-  onOpenChange,
-}: {
-  mode: SealedEventSettingsMode
-  open: boolean
-  onOpenChange: (open: boolean) => void
-}) {
+export function EditSealedEventDialog({ token, onClose }: { token: string; onClose: () => void }) {
   const saving = useIsMutating({ mutationKey: SAVE }) > 0
-  const close = () => onOpenChange(false)
   return (
-    <Dialog open={open} onOpenChange={(next) => !saving && onOpenChange(next)}>
-      {!open ? null : mode.kind === 'create' ? (
-        <SettingsForm mode={mode} sealedEvent={null} onClose={close} />
-      ) : (
-        <CurrentSettings mode={mode} token={mode.token} onClose={close} />
-      )}
+    <Dialog sheet="tall" open onOpenChange={(open) => !open && !saving && onClose()}>
+      <CurrentSettings token={token} onClose={onClose} />
     </Dialog>
   )
 }
 
-/** Reads the sealed event on every open, because the form keeps its starting values and a cached copy can predate the save that just closed. */
-function CurrentSettings({ mode, token, onClose }: { mode: SealedEventSettingsMode; token: string; onClose: () => void }) {
+/** Reads the game on every open, because the form keeps its starting values and a cached copy can predate the save that just closed. */
+function CurrentSettings({ token, onClose }: { token: string; onClose: () => void }) {
   const { data: sealedEvent, isFetchedAfterMount } = useQuery({ ...sealedEventQuery(token), refetchOnMount: 'always' })
-  if (sealedEvent && isFetchedAfterMount) return <SettingsForm mode={mode} sealedEvent={sealedEvent} onClose={onClose} />
-  const { noun } = sealedEventNoun(sealedEvent ?? {})
+  if (sealedEvent && isFetchedAfterMount) return <SettingsForm token={token} sealedEvent={sealedEvent} onClose={onClose} />
   return (
     <DialogContent aria-busy size="md">
       <DialogHeader>
-        <DialogTitle className="text-2xl">Edit {noun}</DialogTitle>
-        <DialogDescription>Loading the {noun}’s current settings…</DialogDescription>
+        <DialogTitle className="text-2xl">Edit hidden-list game</DialogTitle>
+        <DialogDescription>Loading the hidden-list game’s current settings…</DialogDescription>
       </DialogHeader>
     </DialogContent>
   )
@@ -67,7 +52,8 @@ const currentAllowances = (sealedEvent: SealedEvent) =>
     sealedEvent.allowances,
   )
 
-function SettingsForm({
+/** The settings' fields and how to save them, for a dialog that frames them itself. */
+export function useSealedEventSettings({
   mode,
   sealedEvent,
   onClose,
@@ -79,19 +65,10 @@ function SettingsForm({
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const current = sealedEvent ? sealedEventTableShape(sealedEvent.format) : '1v1'
-  const hiddenListGame = mode.kind === 'create' ? Boolean(mode.groupToken) : Boolean(sealedEvent?.group)
-  const { noun } = sealedEventNoun(mode.kind === 'create' ? { group: mode.groupToken } : (sealedEvent ?? {}))
   const [value, setValue] = useState<SealedEventFormValue>(() => ({
-    name: sealedEvent?.tournament?.name ?? '',
-    description: sealedEvent?.tournament?.description ?? '',
-    visibility: sealedEvent?.tournament?.visibility ?? 'public',
-    admission: sealedEvent?.tournament?.admission ?? 'automatic',
-    playerLimit: sealedEvent?.tournament?.playerLimit ?? null,
     format: current,
     rosterLimit: sealedEvent?.rosterLimit ?? SEALED_EVENT_DEFAULT_ROSTER_LIMIT,
     allowances: sealedEvent ? [...currentAllowances(sealedEvent)] : [],
-    rounds: sealedEvent?.rounds ?? null,
-    teams: sealedEvent?.teams ?? null,
     pointsBudget: sealedEvent?.pointsBudget ?? null,
     soloPoints: sealedEvent?.soloPoints ?? null,
     allyPoints: sealedEvent?.allyPoints ?? null,
@@ -100,97 +77,56 @@ function SettingsForm({
     sealBy: sealedEvent?.sealBy ?? null,
     clockLimitMinutes: sealedEvent?.clockLimitMinutes ?? null,
   }))
-  const { data: me } = useQuery(meQuery())
-  // Whoever opens the form, owner or admin, is the organizer it asks about.
-  const [ownerPlays, setOwnerPlays] = useState(
-    () => !sealedEvent || sealedEvent.entries.some((entry) => entry.userId === me?.id && entry.status === 'accepted'),
-  )
-  const isOwner = Boolean(sealedEvent?.tournament && me?.id === sealedEvent.tournament.ownerId)
-  const currentAdmins = sealedEvent?.tournament?.admins.map((admin) => admin.id) ?? []
-  const [adminIds, setAdminIds] = useState(currentAdmins)
-  const adminsChanged = !sameSet(adminIds, currentAdmins)
-  const seated =
-    mode.kind === 'edit' && sealedEvent && !sealedEvent.revealedAt
-      ? sealedEvent.entries.filter((entry) => entry.status === 'accepted').length
-      : 0
-  const ruleLock =
-    mode.kind === 'edit' && sealedEvent?.revealedAt ? `The rosters are out; start a new ${noun} to play a different format.` : null
-  const shapeLock =
-    mode.kind === 'edit' && sealedEvent?.entries.some((entry) => entry.submitted)
-      ? `Format and size are locked now that a list is sealed. ${isTeamFormat(current) ? 'Points per army and house rules' : 'House rules'} can still change, as long as every sealed list still fits them.`
-      : null
-  // A revealed event takes nobody new, so its limit no longer has to seat its shape.
-  const limitFormat = mode.kind === 'edit' && sealedEvent?.revealedAt ? null : value.format
+  const ruleLock = sealedEvent?.revealedAt ? 'The rosters are out; start a new hidden-list game to play a different format.' : null
+  const shapeLock = sealedEvent?.entries.some((entry) => entry.submitted)
+    ? `Format and size are locked now that a list is sealed. ${isTeamFormat(current) ? 'Points per army and house rules' : 'House rules'} can still change, as long as every sealed list still fits them.`
+    : null
   const shapeChanged = value.format !== current || value.rosterLimit !== sealedEvent?.rosterLimit
   const ruleChanged =
     shapeChanged ||
     (sealedEvent !== null &&
       (!sameSet(value.allowances, currentAllowances(sealedEvent)) ||
-        value.rounds !== sealedEvent.rounds ||
-        JSON.stringify(value.teams) !== JSON.stringify(sealedEvent.teams) ||
         value.pointsBudget !== sealedEvent.pointsBudget ||
         value.soloPoints !== sealedEvent.soloPoints ||
         value.allyPoints !== sealedEvent.allyPoints ||
         value.sharedPoints !== sealedEvent.sharedPoints))
   const clearsAssignments =
-    mode.kind === 'edit' &&
-    shapeChanged &&
-    sealedEvent?.entries.some((entry) => entry.teamId || (sealedEvent.format === '2v1' && entry.requiredLimit))
+    shapeChanged && sealedEvent?.entries.some((entry) => entry.teamId || (sealedEvent.format === '2v1' && entry.requiredLimit))
 
   const save = useMutation({
     mutationKey: SAVE,
     onMutate: () => {
-      if (mode.kind === 'create') posthog.capture('sealed_event_creation_submitted', { format: value.format, group: hiddenListGame })
+      if (mode.kind === 'create') posthog.capture('sealed_event_creation_submitted', { format: value.format })
     },
     onError: () => {
-      if (mode.kind === 'create') posthog.capture('sealed_event_creation_failed', { reason: 'request', group: hiddenListGame })
+      if (mode.kind === 'create') posthog.capture('sealed_event_creation_failed', { reason: 'request' })
     },
     mutationFn: async () => {
-      const {
-        format,
-        rosterLimit,
-        allowances,
-        rounds,
-        teams,
-        pointsBudget,
-        soloPoints,
-        allyPoints,
-        sharedPoints,
-        playsAt,
-        sealBy,
-        clockLimitMinutes,
-        ...details
-      } = value
+      const { format, rosterLimit, allowances, pointsBudget, soloPoints, allyPoints, sharedPoints, playsAt, sealBy, clockLimitMinutes } =
+        value
       const schedule = { playsAt, sealBy }
       const points = { pointsBudget, soloPoints, allyPoints, sharedPoints }
       if (mode.kind === 'create')
-        return mode.groupToken
-          ? createHiddenListGame({
-              data: {
-                groupToken: mode.groupToken,
-                timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-                format,
-                rosterLimit,
-                allowances,
-                ...points,
-                schedule,
-                clockLimitMinutes,
-              },
-            })
-          : createSealedEvent({
-              data: { ...details, format, rosterLimit, allowances, rounds, teams, ...points, schedule, clockLimitMinutes, ownerPlays },
-            })
+        return createHiddenListGame({
+          data: {
+            groupToken: mode.groupToken,
+            timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+            format,
+            rosterLimit,
+            allowances,
+            ...points,
+            schedule,
+            clockLimitMinutes,
+          },
+        })
       await updateSealedEvent({
         data: {
           token: mode.token,
-          // A group's hidden-list game has no details of its own.
-          ...(hiddenListGame ? {} : details),
           schedule,
           clockLimitMinutes,
-          ...(ruleLock || !ruleChanged ? {} : { rule: { format, rosterLimit, allowances, rounds, teams, ...points } }),
+          ...(ruleLock || !ruleChanged ? {} : { rule: { format, rosterLimit, allowances, ...points } }),
         },
       })
-      if (isOwner && adminsChanged) await setSealedEventAdmins({ data: { token: mode.token, userIds: adminIds } })
       return null
     },
     onSettled: () =>
@@ -200,45 +136,38 @@ function SettingsForm({
       ]),
     onSuccess: async (created) => {
       onClose()
-      if (created)
-        await navigate(
-          eventLink({ token: created.token, group: mode.kind === 'create' && mode.groupToken ? { token: mode.groupToken } : null }),
-        )
+      if (created && mode.kind === 'create') await navigate(eventLink({ token: created.token, group: { token: mode.groupToken } }))
     },
   })
 
-  const title = mode.kind === 'create' ? `New ${noun}` : `Edit ${noun}`
-  const description =
-    mode.kind === 'create' ? (
-      mode.groupToken ? (
-        'Members seal a list in secret, then you reveal them together. Its battles count on the group’s leaderboard.'
-      ) : (
-        <>
-          Everyone seals a roster in secret, then you reveal them together.{' '}
-          <Link to="/tournaments/sample" className="text-bone underline hover:text-info">
-            See a sample tournament
-          </Link>
-        </>
-      )
-    ) : hiddenListGame ? (
-      'Applies from now on. Nothing already sealed or played changes.'
-    ) : (
-      'Applies from now on. Nothing already sealed or played changes. Switching to Anyone who joins lets in everyone still waiting.'
-    )
-  const submit =
-    mode.kind === 'create'
-      ? save.isPending
-        ? 'Creating…'
-        : `${mode.groupToken ? 'Start' : 'Create'} ${noun}`
-      : save.isPending
-        ? 'Saving…'
-        : 'Save changes'
+  return {
+    save,
+    valid: sealedEventFormValid(value),
+    fields: (
+      <>
+        <SealedEventFormFields
+          idPrefix={`${mode.kind}-sealed-event`}
+          value={value}
+          ruleLock={ruleLock}
+          shapeLock={shapeLock}
+          disabled={save.isPending}
+          onChange={setValue}
+        />
+        {clearsAssignments ? <p className="text-xs text-parchment">Changing the format clears every seat players have taken.</p> : null}
+        {save.isPending ? <output className="sr-only">{mode.kind === 'create' ? 'Starting…' : 'Saving…'}</output> : null}
+        {save.error ? <Problem error={save.error} /> : null}
+      </>
+    ),
+  }
+}
 
+function SettingsForm({ token, sealedEvent, onClose }: { token: string; sealedEvent: SealedEvent; onClose: () => void }) {
+  const { save, valid, fields } = useSealedEventSettings({ mode: { kind: 'edit', token }, sealedEvent, onClose })
   return (
     <DialogContent showCloseButton={!save.isPending} aria-busy={save.isPending} size="md">
       <DialogHeader>
-        <DialogTitle className="text-2xl">{title}</DialogTitle>
-        <DialogDescription>{description}</DialogDescription>
+        <DialogTitle className="text-2xl">Edit hidden-list game</DialogTitle>
+        <DialogDescription>Applies from now on. Nothing already sealed or played changes.</DialogDescription>
       </DialogHeader>
       <form
         className="contents"
@@ -247,43 +176,13 @@ function SettingsForm({
           save.mutate()
         }}
       >
-        <DialogBody>
-          <SealedEventFormFields
-            idPrefix={`${mode.kind}-sealed-event`}
-            optionsOpen={mode.kind === 'edit'}
-            value={value}
-            seated={seated}
-            limitFormat={limitFormat}
-            ruleLock={ruleLock}
-            shapeLock={shapeLock}
-            tournament={!hiddenListGame}
-            // A group game's players enter by sealing a list or taking a seat, its organizer included.
-            ownerPlays={mode.kind === 'edit' || hiddenListGame ? undefined : ownerPlays}
-            admins={
-              mode.kind === 'edit' && isOwner && sealedEvent?.tournament
-                ? { selected: adminIds, known: sealedEvent.tournament.admins, onChange: setAdminIds }
-                : undefined
-            }
-            disabled={save.isPending}
-            onChange={setValue}
-            onOwnerPlaysChange={setOwnerPlays}
-          />
-          {clearsAssignments ? (
-            <p className="text-xs text-parchment">Changing the format clears every size and team you’ve handed out.</p>
-          ) : null}
-          {save.isPending ? <output className="sr-only">{submit}</output> : null}
-          {save.error ? <Problem error={save.error} /> : null}
-        </DialogBody>
+        <DialogBody>{fields}</DialogBody>
         <DialogFooter>
           <Button variant="outline" disabled={save.isPending} onClick={onClose}>
             Cancel
           </Button>
-          <Button
-            data-onboarding="sealed-event-create"
-            type="submit"
-            disabled={save.isPending || !sealedEventFormValid(value, seated, limitFormat, !hiddenListGame)}
-          >
-            {submit}
+          <Button type="submit" disabled={save.isPending || !valid}>
+            {save.isPending ? 'Saving…' : 'Save changes'}
           </Button>
         </DialogFooter>
       </form>

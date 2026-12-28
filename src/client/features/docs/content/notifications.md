@@ -2,7 +2,7 @@ Praetorium tells you when someone or something needs you. Tap a notification to 
 
 ## Where they show
 
-Look for the bell: beside your picture on a computer, or at the top on a phone's browser. In the app, open **More**, then **Notifications**.
+Look for the bell: beside your picture on a computer, or at the top on a phone and in the app.
 
 ![The side menu with the bell beside the account picture at the bottom, showing 1 unread notification.](screenshot:notifications-bell 'The number is how many are unread')
 
@@ -18,9 +18,9 @@ If the switch is blocked, allow notifications for praetorium.gg in your browser'
 
 - **Friends:** requests and accepted requests.
 - **Battles:** someone starts one with you or invites you.
-- **Groups:** requests to join, and deadlines a day ahead.
+- **Groups:** being added to one, and deadlines a day ahead.
+- **Hidden-list games:** reminders to seal, reveals and battlefields.
 - **Lists:** an update makes one no longer legal or needs you to pick options again. In the app, also when its points change.
-- **Tournaments:** entries, seals, reveals, rounds and battlefields.
 
 Nothing is sent about turns or scores during a game.
 

@@ -26,10 +26,12 @@ import { PostHogIdentity } from '../../postHogIdentity'
 import { type ReactElement, useEffect, useLayoutEffect, useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import { buttonClass } from '../../components/buttonClass'
+import { LogoMark } from '../../components/LogoMark'
 import { ROSTER_WORKSPACE, followRailState, setRailCollapsed, useRailCollapsed } from './railState'
 import { STREAM_OVERLAY, setImpersonating } from '../../../posthog'
 import { Account } from './Account'
 import { NoticeSync, NotificationsButton } from '../notifications/Notifications'
+import { DialogHistoryProvider } from '../../dialogHistory'
 import { GlobalSearch, GlobalSearchProvider } from './GlobalSearch'
 import { ReleaseUpdateNotice } from './ReleaseUpdateNotice'
 import { WhatsNewLink, WhatsNewNotice } from './WhatsNew'
@@ -99,7 +101,11 @@ function RailLinks({
   name: string
   collapsed: boolean
 }) {
-  const inDisposition = useLocation({ select: (location) => location.pathname.startsWith('/force-dispositions/') })
+  // Pages reached from a link's own page but living under another path.
+  const under = useLocation({
+    select: ({ pathname }) =>
+      pathname.startsWith('/force-dispositions/') ? '/missions' : pathname.startsWith('/groups/') ? '/friends' : null,
+  })
   return (
     <nav aria-label={name} className="grid gap-0.5">
       {links.map(({ to, label, Icon }) => (
@@ -107,7 +113,7 @@ function RailLinks({
           <Link
             to={to}
             search={to === '/leaderboard' ? { faction: undefined } : undefined}
-            aria-current={to === '/missions' && inDisposition ? 'page' : undefined}
+            aria-current={to === under ? 'page' : undefined}
             className={RAIL_LINK_CLASS}
           >
             <Icon aria-hidden className="size-4.5 shrink-0 text-faint group-hover:text-dim group-aria-[current=page]:text-parchment" />
@@ -146,7 +152,7 @@ function RailFeedback({ collapsed }: { collapsed: boolean }) {
         </span>
         <span className="truncate in-data-[rail=collapsed]:sr-only">Send feedback</span>
         {unread ? (
-          <span aria-hidden className={`${OUTLINE_TAG} ml-auto border-discarded/60 text-discarded in-data-[rail=collapsed]:hidden`}>
+          <span aria-hidden className={`${OUTLINE_TAG} ml-auto border-unread/60 text-unread in-data-[rail=collapsed]:hidden`}>
             {unread > 9 ? '9+' : unread}
           </span>
         ) : null}
@@ -175,7 +181,7 @@ function HeaderFeedback() {
 }
 
 const UnreadDot = () => (
-  <span aria-hidden className="absolute -top-1 -right-1 size-2 rounded-full border border-void bg-discarded box-content" />
+  <span aria-hidden className="absolute -top-1 -right-1 size-2 rounded-full border border-void bg-unread box-content" />
 )
 
 function RailSection({ name, ...links }: Parameters<typeof RailLinks>[0]) {
@@ -213,7 +219,7 @@ function SiteRail({ workspace }: { workspace: boolean }) {
             to="/"
             className="group mx-3 mb-3.5 flex items-center gap-2.5 border-b border-edge px-1 pb-4 font-display text-lg leading-none font-bold tracking-label text-bone uppercase in-data-[rail=collapsed]:justify-center in-data-[rail=collapsed]:px-0 hover:text-parchment"
           >
-            <img src={offlineAssets()?.logo ?? '/logo.svg'} alt="" className="size-7 transition-transform group-hover:rotate-45" />
+            <LogoMark />
             <span className="in-data-[rail=collapsed]:sr-only">Praetorium</span>
           </Link>
           <div className="mx-3 mb-4 in-data-[rail=collapsed]:hidden">
@@ -232,7 +238,7 @@ function SiteRail({ workspace }: { workspace: boolean }) {
             <RailSection links={ARMY_LINKS} name="Army" collapsed={collapsed} />
             <RailSection links={REFERENCE_LINKS} name="Reference" collapsed={collapsed} />
             <RailSection
-              links={me ? [BATTLES_LINK, ...COMMUNITY_PAGES, FRIENDS_PAGE] : [BATTLES_LINK, ...COMMUNITY_PAGES]}
+              links={me ? [BATTLES_LINK, FRIENDS_PAGE, ...COMMUNITY_PAGES] : [BATTLES_LINK, ...COMMUNITY_PAGES]}
               name="Play"
               collapsed={collapsed}
             />
@@ -282,7 +288,7 @@ function VisitorBar({ signingIn }: { signingIn: boolean }) {
           to="/"
           className="group flex shrink-0 items-center gap-2.5 font-display text-lg leading-none font-bold tracking-label text-bone uppercase hover:text-parchment"
         >
-          <img src={offlineAssets()?.logo ?? '/logo.svg'} alt="" className="size-7 transition-transform group-hover:rotate-45" />
+          <LogoMark />
           Praetorium
         </Link>
         <nav aria-label="Primary" className="flex min-w-0 flex-1 items-center gap-5 overflow-hidden text-sm font-semibold text-dim">
@@ -420,78 +426,79 @@ function AppFrame() {
             {bundledPostHog && !impersonating && <SupportIdentity />}
             {me && !impersonating ? <NoticeSync /> : null}
             <ShellLiveProduct signedIn={Boolean(me)} />
-            <GlobalSearchProvider>
-              {/* The page decides its own width, because a three-column builder and a sign-in form do not want the same
+            <DialogHistoryProvider>
+              <GlobalSearchProvider>
+                {/* The page decides its own width, because a three-column builder and a sign-in form do not want the same
                   measure. */}
-              <div data-native-app-frame className={`flex ${immersive ? 'h-dvh' : 'min-h-dvh'}`}>
-                {frontDoor ? null : <SiteRail workspace={immersive} />}
-                <div className={`flex min-w-0 flex-1 flex-col ${immersive ? 'h-dvh' : 'min-h-dvh'}`}>
-                  {frontDoor ? <VisitorBar signingIn={signingIn} /> : null}
-                  {immersive ? null : (
-                    <header
-                      data-mobile-app-header
-                      data-print-hide
-                      className="fixed inset-x-0 top-0 z-30 hidden h-12 items-center border-b border-edge bg-sunken/95 px-2 backdrop-blur"
-                    >
-                      <Link
-                        to="/"
-                        aria-label="Praetorium home"
-                        className="group flex min-w-0 items-center gap-2 font-display text-base font-bold tracking-label text-bone uppercase hover:text-parchment"
-                      >
-                        <img
-                          src={offlineAssets()?.logo ?? '/logo.svg'}
-                          alt=""
-                          className="size-7 shrink-0 transition-transform group-hover:rotate-45"
-                        />
-                        <span className="truncate">Praetorium</span>
-                      </Link>
-                      <div className="ml-auto flex shrink-0 items-center gap-1">
-                        <GlobalSearch compact />
-                        <HeaderFeedback />
-                        {me ? <NotificationsButton className="size-[44px]" /> : null}
-                        <Account className="size-[44px]" />
-                      </div>
-                    </header>
-                  )}
-                  {immersive ? null : <div data-mobile-app-header-spacer className="hidden h-12 shrink-0" />}
+                <div data-native-app-frame className={`flex ${immersive ? 'h-dvh' : 'min-h-dvh'}`}>
+                  {frontDoor ? null : <SiteRail workspace={immersive} />}
+                  {/* Friends & groups fills a wide window with panes that scroll on their own, so nothing sits under them. */}
                   <div
-                    data-native-app-content
-                    data-immersive={immersive || undefined}
-                    className={`flex min-h-0 flex-col [&>main]:min-h-0 [&>main]:flex-1 ${immersive ? 'h-[calc(100dvh-var(--app-header))]' : 'flex-1'}`}
+                    className={`flex min-w-0 flex-1 flex-col ${immersive ? 'h-dvh' : 'min-h-dvh lg:has-data-friends-layout:h-dvh lg:has-data-friends-layout:[&>footer]:hidden'}`}
                   >
-                    <ScreenHydration>
-                      <AfterScreenHydrates>
-                        <OfflineReference />
-                        <AppPersistence />
-                      </AfterScreenHydrates>
-                      <PressHaptics />
-                      <SyncStatus />
-                      <WebMcp />
-                      <Outlet />
-                    </ScreenHydration>
+                    {frontDoor ? <VisitorBar signingIn={signingIn} /> : null}
+                    {immersive ? null : (
+                      <header
+                        data-mobile-app-header
+                        data-print-hide
+                        className="fixed inset-x-0 top-0 z-30 hidden h-12 items-center border-b border-edge bg-sunken/95 px-2 backdrop-blur"
+                      >
+                        <Link
+                          to="/"
+                          aria-label="Praetorium home"
+                          className="group flex min-w-0 items-center gap-2 font-display text-base font-bold tracking-label text-bone uppercase hover:text-parchment"
+                        >
+                          <LogoMark />
+                          <span className="truncate">Praetorium</span>
+                        </Link>
+                        <div className="ml-auto flex shrink-0 items-center gap-1">
+                          <GlobalSearch compact />
+                          <HeaderFeedback />
+                          {me ? <NotificationsButton className="size-[44px]" /> : null}
+                          <Account className="size-[44px]" />
+                        </div>
+                      </header>
+                    )}
+                    {immersive ? null : <div data-mobile-app-header-spacer className="hidden h-12 shrink-0" />}
+                    <div
+                      data-native-app-content
+                      data-immersive={immersive || undefined}
+                      className={`flex min-h-0 flex-col [&>main]:min-h-0 [&>main]:flex-1 ${immersive ? 'h-[calc(100dvh-var(--app-header))]' : 'flex-1'}`}
+                    >
+                      <ScreenHydration>
+                        <AfterScreenHydrates>
+                          <OfflineReference />
+                          <AppPersistence />
+                        </AfterScreenHydrates>
+                        <PressHaptics />
+                        <SyncStatus />
+                        <WebMcp />
+                        <Outlet />
+                      </ScreenHydration>
+                    </div>
+                    {immersive ? null : <SiteFooter />}
                   </div>
-                  {immersive ? null : <SiteFooter />}
+                  <NativeAppNavigation accountBridge={<Account native />} />
+                  <OnboardingGuide />
+                  {me && !me.name.trim() && !impersonating ? <ShellDisplayNamePrompt /> : null}
+                  <ShellSupportPanel />
+                  {me?.impersonatedBy ? <ImpersonationBanner name={me.name} email={me.email} /> : null}
+                  <NativePushRegistration />
+                  <ReleaseUpdateNotice />
+                  {/* An administrator viewing as a player must not use up the player's announcements. */}
+                  {me && !impersonating && <ShellAchievementToasts userId={me.id} />}
+                  {immersive || inBattle ? null : <WhatsNewNotice />}
+                  <NavigationProgress />
+                  <Toaster
+                    theme="dark"
+                    position={phone ? 'bottom-center' : 'top-center'}
+                    offset={{ bottom: 'var(--toast-bottom)' }}
+                    mobileOffset={{ bottom: 'var(--toast-bottom)' }}
+                    containerAriaLabel="Messages"
+                  />
                 </div>
-                <NativeAppNavigation accountBridge={<Account native />} />
-                <OnboardingGuide />
-                {me && !me.name.trim() && !impersonating ? <ShellDisplayNamePrompt /> : null}
-                <ShellSupportPanel />
-                {me?.impersonatedBy ? <ImpersonationBanner name={me.name} email={me.email} /> : null}
-                <NativePushRegistration />
-                <ReleaseUpdateNotice />
-                {/* An administrator viewing as a player must not use up the player's announcements. */}
-                {me && !impersonating && <ShellAchievementToasts userId={me.id} />}
-                {immersive || inBattle ? null : <WhatsNewNotice />}
-                <NavigationProgress />
-                <Toaster
-                  theme="dark"
-                  position={phone ? 'bottom-center' : 'top-center'}
-                  offset={{ bottom: 'var(--toast-bottom)' }}
-                  mobileOffset={{ bottom: 'var(--toast-bottom)' }}
-                  containerAriaLabel="Messages"
-                />
-              </div>
-            </GlobalSearchProvider>
+              </GlobalSearchProvider>
+            </DialogHistoryProvider>
           </TooltipProvider>
         </PostHogIntegration>
         {offlineData() ? null : <Scripts />}

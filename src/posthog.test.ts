@@ -308,6 +308,7 @@ it('masks a whole parameter whose value holds an escaped delimiter, and keeps th
 it.each([
   ['https://praetorium.gg/battles/join/synthetic-invite?side=1', 'https://praetorium.gg/battles/join/<MASKED>?side=1'],
   ['https://praetorium.gg/groups/synthetic-group/games/synthetic-game', 'https://praetorium.gg/groups/<MASKED>/games/synthetic-game'],
+  ['https://praetorium.gg/friends/synthetic-account', 'https://praetorium.gg/friends/<MASKED>'],
   ['https://praetorium.gg/leagues/synthetic-group', 'https://praetorium.gg/leagues/<MASKED>'],
   ['https://praetorium.gg/clubs/synthetic-group', 'https://praetorium.gg/clubs/<MASKED>'],
   ['https://praetorium.gg/tournaments/synthetic-event?view=list', 'https://praetorium.gg/tournaments/<MASKED>?view=list'],
@@ -338,14 +339,6 @@ it.each(['/groups/:id', '/tournaments/$token', 'https://praetorium.gg/@tanstack-
     expect(maskPrivateUrls(event({ path: pattern }))?.properties.path).toBe(pattern)
   },
 )
-
-it.each([
-  'https://praetorium.gg/tournaments/sample',
-  'https://praetorium.gg/tournaments/%73ample?view=list',
-  'https://praetorium.gg/sign-in?next=%2Ftournaments%2F%2573ample',
-])('keeps the public sample tournament address %s', (sample) => {
-  expect(maskPrivateUrls(event({ $current_url: sample }))?.properties.$current_url).toBe(sample)
-})
 
 it('keeps the heatmap points of two pages whose addresses mask alike', () => {
   const point = (x: number) => ({ x, y: x, target_fixed: false, type: 'click' })

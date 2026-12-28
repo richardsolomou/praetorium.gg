@@ -644,9 +644,12 @@ export const groups = pgTable(
   {
     id: text('id').primaryKey(),
     token: text('token').notNull().unique(),
+    /** The token its link had before it was replaced. It leads only its members to the group, and lets nobody join. */
+    formerToken: text('former_token').unique(),
     ownerId: text('owner_id').notNull(),
     name: text('name').notNull(),
     description: text('description').notNull(),
+    /** Always `private` and `automatic`: the trigger `groups_keep_private` sets both on every write. */
     visibility: text('visibility').notNull(),
     admission: text('admission').notNull(),
     createdAt: bigint('created_at', { mode: 'bigint' }).notNull(),

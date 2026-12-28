@@ -1,5 +1,5 @@
 import type { z } from 'zod'
-import type { createBattleSchema, createSealedEventSchema, refereeBattleSchema } from '../contracts/schemas'
+import type { createBattleSchema, refereeBattleSchema, seatGroupSchema } from '../contracts/schemas'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { globalSingleton } from '../lib/globalSingleton'
 import { app } from './app'
@@ -64,6 +64,12 @@ export async function inviteFriendToBattle(userId: string, token: string, friend
   return { invite }
 }
 
+export async function seatGroupInBattle(userId: string, { token, groupToken, seats }: z.output<typeof seatGroupSchema>) {
+  const { battleId, joined } = await app().service.seatGroup(token, userId, groupToken, seats)
+  if (joined) captureMutation(userId, 'battle_group_seated', { battle_id: battleId, players: joined })
+  return null
+}
+
 export async function joinInvitedBattle(userId: string, invite: string, side: 0 | 1) {
   const result = await app().service.joinBattle(invite, userId, side)
   if (result.joined) captureMutation(userId, 'battle_joined', { battle_id: result.battleId })
@@ -81,22 +87,6 @@ export async function removePlayerFromBattle(userId: string, token: string, play
   const { battleId, practice } = await app().service.removeBattlePlayer(token, userId, playerId)
   captureMutation(userId, 'battle_player_removed', { battle_id: battleId, practice })
   return null
-}
-
-/** `self` tells a player's own check-in from the organizer's. */
-export async function checkInSealedEventEntrant(userId: string, token: string, eventToken: string, entrantId: string, checkedIn: boolean) {
-  await app().service.sealedEventService.checkIn(token, eventToken, userId, entrantId, checkedIn)
-  captureMutation(userId, 'sealed_event_entrant_checked_in', { checked_in: checkedIn, self: entrantId === userId })
-}
-
-export function captureSealedEventCreated(userId: string, data: z.output<typeof createSealedEventSchema>) {
-  return captureMutation(userId, 'tournament_created', {
-    visibility: data.visibility,
-    admission: data.admission,
-    format: data.format,
-    roster_limit: data.rosterLimit,
-    owner_plays: data.ownerPlays,
-  })
 }
 
 export function captureSealedEventBattleCreated(

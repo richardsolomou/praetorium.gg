@@ -2,7 +2,6 @@ export const onboardingTaskIds = [
   'roster',
   'friend',
   'battle',
-  'tournament',
   'reference',
   'community',
   'simulator',
@@ -43,7 +42,7 @@ export const retiredTourTaskIds = ['battle-replay'] as const
 
 export const isRetiredTourTask = (task: string) => (retiredTourTaskIds as readonly string[]).includes(task)
 
-const factTaskIds = ['roster', 'friend', 'battle', 'tournament'] as const
+const factTaskIds = ['roster', 'friend', 'battle'] as const
 
 export const factTasksFinished = ({ completedTasks }: OnboardingProgress) => factTaskIds.every((task) => completedTasks.includes(task))
 

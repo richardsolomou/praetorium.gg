@@ -64,8 +64,8 @@ export function PrivacyPolicy() {
           your 50 most recent, for up to 90 days. Each records who caused it, what it is about, when, and whether you have read it.
         </p>
         <p>
-          If you get a calendar link, we store its secret address. Anyone with the address can read your league round deadlines and
-          tournament dates, with their names. Replacing or turning off the link, or deleting your account, removes the old address.
+          If you get a calendar link, we store its secret address. Anyone with the address can read your group round deadlines and
+          hidden-list game dates, with their names. Replacing or turning off the link, or deleting your account, removes the old address.
         </p>
         <p>
           If you turn on notifications in a browser, we store the address your browser's push service gave it, the keys that encrypt
@@ -125,21 +125,18 @@ export function PrivacyPolicy() {
             Your collection's datasheets, model counts, photos and wishlist are shown on your profile, and its photos on their datasheet
             pages. A photo another player reports is hidden from everyone but you until an administrator reviews it.
           </li>
-          <li>
-            Battles are public: anyone can watch past and live battles, including tournament battles. Spectators cannot change a battle.
-          </li>
+          <li>Battles are public: anyone can watch past and live battles. Spectators cannot change a battle.</li>
           <li>Battles may appear on the home page and in your profile's battle record.</li>
           <li>The leaderboard counts finished games. Games you play alone, or with a guest seat that has no account, do not count.</li>
           <li>
-            Sealing a tournament roster makes a separate frozen copy. Before reveal, only its assigned allies who are accepted entrants can
-            read it; organizer status grants no extra access. Reveal makes accepted sealed rosters readable to anyone who can open that
-            tournament.
+            Sealing a roster for a hidden-list game makes a separate frozen copy. Before reveal, only an ally on the same side can read it;
+            organizer status grants no extra access. Reveal makes the sealed rosters readable to anyone who can open that game.
           </li>
         </LegalLinks>
         <p>
           Returning a saved roster to private revokes its shared link. It does not revoke copies already frozen in a battle or revealed
-          tournament. We do not maintain a separate anonymous statistical archive of private games. The one table built from saved lists
-          only translates unit setups into the current army data, with no account, list, game or count. Copies someone has already
+          hidden-list game. We do not maintain a separate anonymous statistical archive of private games. The one table built from saved
+          lists only translates unit setups into the current army data, with no account, list, game or count. Copies someone has already
           downloaded or captured cannot be recalled.
         </p>
       </LegalSection>
@@ -185,17 +182,17 @@ export function PrivacyPolicy() {
 
       <LegalSection title="Retention and deletion">
         <p>
-          Deleting a saved roster removes the saved list, but keeps the frozen copies already used in battles or sealed in tournaments. Only
-          a battle's creator can delete it; deletion removes its record and its contribution to public rankings. Deleting a tournament
-          removes its entries and sealed rosters, while battles already played keep their own copies. Deleting a group removes its
+          Deleting a saved roster removes the saved list, but keeps the frozen copies already used in battles or sealed in hidden-list
+          games. Only a battle's creator can delete it; deletion removes its record and its contribution to public rankings. Deleting a
+          hidden-list game removes its sealed rosters, while battles already played keep their own copies. Deleting a group removes its
           memberships and table; its battles stay. A group's table shows the results of battles its members chose the group for, to anyone
           for a public group and to members for a private one.
         </p>
         <p>
-          You can permanently delete your account from your profile. This removes your profile, rosters, friendships, notifications,
-          tournament entries, tournaments you organize, group memberships, groups you own and every battle you played, including shared
-          battles. The table that translates saved unit setups into the current army data holds no account, list or game, so it is not
-          deleted. Session records expire on their own; usage data is kept by our analytics provider under its retention settings. The{' '}
+          You can permanently delete your account from your profile. This removes your profile, rosters, friendships, notifications, sealed
+          lists, group memberships, groups you own and every battle you played, including shared battles. The table that translates saved
+          unit setups into the current army data holds no account, list or game, so it is not deleted. Session records expire on their own;
+          usage data is kept by our analytics provider under its retention settings. The{' '}
           <Link to="/delete-account" className="text-info hover:text-parchment">
             account deletion page
           </Link>{' '}

@@ -215,7 +215,7 @@ function BattlefieldDialog({
   onClose: () => void
 }) {
   return (
-    <Dialog open={Boolean(option)} onOpenChange={(open) => !open && onClose()}>
+    <Dialog sheet="tall" open={Boolean(option)} onOpenChange={(open) => !open && onClose()}>
       {option ? (
         <TerrainLayoutDialogContent
           title={option.deployment.name}

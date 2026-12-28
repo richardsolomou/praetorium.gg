@@ -47,19 +47,14 @@ export function McpConsentPage({
           <ul className="mt-6 list-disc space-y-2 pl-5 text-sm">
             {scopes.includes('openid') && <li>Identify your Praetorium account.</li>}
             {scopes.includes('profile') && <li>Read your profile name and picture.</li>}
-            {scopes.includes('mcp:read') && (
-              <li>Read your saved rosters, collection, battles and record, and the groups and tournaments you play in.</li>
-            )}
+            {scopes.includes('mcp:read') && <li>Read your saved rosters, collection, battles and record, and the groups you play in.</li>}
             {scopes.includes('mcp:write') && (
-              <li>
-                Edit your rosters, set up and record battles, seal lists and report results in groups and tournaments, and send feedback as
-                you.
-              </li>
+              <li>Edit your rosters, set up and record battles, seal lists and report results in groups, and send feedback as you.</li>
             )}
             {scopes.includes('mcp:manage') && (
               <>
                 <li>Edit your collection, publish, lend or delete saved rosters, and manage battle invites.</li>
-                <li>Act as you in groups, leagues and tournaments, including ones you organize.</li>
+                <li>Act as you in groups, including ones you organize.</li>
                 <li>Link your BattleBase account and import its battles.</li>
               </>
             )}

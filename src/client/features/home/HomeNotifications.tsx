@@ -74,7 +74,7 @@ function NotificationsOffer(props: { pending: boolean; error: unknown; allowLabe
       <div className="part flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
         <div>
           <p className="font-semibold">Get notified about your games</p>
-          <p className="text-sm text-dim">Allow notifications for new battles, friend requests, and tournament updates.</p>
+          <p className="text-sm text-dim">Allow notifications for new battles, friend requests, and group updates.</p>
           {props.error ? <Problem error={props.error} className="mt-1" /> : null}
         </div>
         <div className="flex gap-2">

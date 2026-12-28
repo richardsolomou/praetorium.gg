@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto'
+import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { z } from 'zod'
 import type { Command } from '../core/battle'
-import { builtRoster } from '../core/battle.fixtures'
+import { builtRoster, configureBattle } from '../core/battle.fixtures'
+import { groups as groupRows } from '../db/schema'
 import { freshDatabase } from '../db/testDatabase'
 import { refusal, seedAccounts, serviceOn } from './service.fixtures'
 
@@ -14,11 +17,11 @@ describe.skipIf(!process.env.DATABASE_URL)('league scores, accounts and practice
 
   /** Olivia, Alice, Bob, Carol, Mallory and Practice hold accounts. */
   async function accounts() {
-    const { operator, service } = serviceOn(fresh.database)
+    const { operator, service, notices } = serviceOn(fresh.database)
     const names = ['Olivia', 'Alice', 'Bob', 'Carol', 'Mallory', 'Practice'] as const
     const ids = Object.fromEntries(names.map((name) => [name, randomUUID()])) as Record<(typeof names)[number], string>
     await seedAccounts(fresh.database, ids)
-    return { service, operator, ids }
+    return { service, operator, notices, ids }
   }
 
   /**
@@ -26,12 +29,12 @@ describe.skipIf(!process.env.DATABASE_URL)('league scores, accounts and practice
    * is in no group.
    */
   async function league() {
-    const { service, ids } = await accounts()
+    const { service, operator, ids } = await accounts()
     const groups = service.groupService
     const { token } = await groups.createGroup(ids.Olivia, {
       name: 'Tuesday games',
       description: '',
-      visibility: 'public',
+      visibility: 'private',
       admission: 'automatic',
     })
     await groups.drawLeague(token, ids.Olivia)
@@ -46,7 +49,7 @@ describe.skipIf(!process.env.DATABASE_URL)('league scores, accounts and practice
     const played = fixtures.find((fixture) => fixture.round === 1 && fixture.bId !== null)!
     const bye = fixtures.find((fixture) => fixture.round === 1 && fixture.bId === null)!
     const fixtureFor = async (key: string) => (await read()).fixtures.find((fixture) => fixture.key === key)!
-    return { service, ids, token, played, bye, fixtureFor, read }
+    return { service, operator, ids, token, played, bye, fixtureFor, read }
   }
 
   it('finishes an unstarted fixture with the organizer’s score, in the order the fixture seats its players', async () => {
@@ -84,7 +87,7 @@ describe.skipIf(!process.env.DATABASE_URL)('league scores, accounts and practice
     const other = await service.groupService.createGroup(ids.Olivia, {
       name: 'Other games',
       description: '',
-      visibility: 'public',
+      visibility: 'private',
       admission: 'automatic',
     })
     for (const id of [played.aId, played.bId!]) await service.groupService.joinGroup(other.token, id)
@@ -124,6 +127,7 @@ describe.skipIf(!process.env.DATABASE_URL)('league scores, accounts and practice
       locked: true,
       options: [{ id: groupId }],
     })
+    expect(await refusal(service.seatGroup(battleToken, played.aId, other.token, []))).toMatchObject({ status: 409 })
     // Nothing was written, and the battle plays on.
     expect(await view()).toMatchObject({ seq, groupId })
     expect((await read()).fixtures.find((fixture) => fixture.key === played.key)).toMatchObject({ battleToken })
@@ -139,20 +143,19 @@ describe.skipIf(!process.env.DATABASE_URL)('league scores, accounts and practice
     expect(await fixtureFor(played.key!)).toMatchObject({ battle: { scores: [60, 20] } })
   })
 
-  it('refuses anyone but the group’s organizers, and a fixture the league does not play', async () => {
+  it('refuses anyone outside the group, and a fixture the league does not play', async () => {
     const { service, ids, token, played, bye, fixtureFor } = await league()
-    const notOrganizer = { status: 403, text: 'only the group’s organizers can enter a league score' }
-    for (const by of [played.aId, ids.Mallory])
-      expect(await refusal(service.reportFixtureResult(token, played.key!, [50, 40], null, by))).toEqual(notOrganizer)
-    expect(await refusal(service.reportFixtureResult(randomUUID(), played.key!, [50, 40], null, ids.Olivia))).toEqual(notOrganizer)
-    const noFixture = { status: 404, text: 'no such fixture in this league' }
+    const outsider = { status: 403, text: 'only people in the group can enter a fixture’s score' }
+    expect(await refusal(service.reportFixtureResult(token, played.key!, [50, 40], null, ids.Mallory))).toEqual(outsider)
+    expect(await refusal(service.reportFixtureResult(randomUUID(), played.key!, [50, 40], null, ids.Olivia))).toEqual(outsider)
+    const noFixture = { status: 404, text: 'no such fixture in this group' }
     for (const key of [bye.key!, 'no-such-fixture'])
       expect(await refusal(service.reportFixtureResult(token, key, [50, 40], null, ids.Olivia))).toEqual(noFixture)
     // Nothing above started a battle for the fixture.
     expect(await fixtureFor(played.key!)).toMatchObject({ status: 'open', battleToken: null })
   })
 
-  it('moves unstarted rounds with their fixtures’ keys, and refuses a stale page, a started round and non-organizers', async () => {
+  it('moves unstarted rounds with their fixtures’ keys, and refuses a stale page, a started round and anyone outside the group', async () => {
     const { service, ids, token, fixtureFor, read } = await league()
     const groups = service.groupService
     const before = (await read()).fixtures
@@ -175,10 +178,131 @@ describe.skipIf(!process.env.DATABASE_URL)('league scores, accounts and practice
       status: 409,
       text: 'a round with a game started or scored can’t move, and no round can move past it',
     })
-    expect(await refusal(groups.reorderLeagueRounds(token, game(1).aId, [2, 1, 3], latest))).toEqual({
+    expect(await refusal(groups.reorderLeagueRounds(token, ids.Mallory, [2, 1, 3], latest))).toEqual({
       status: 403,
-      text: 'only the group’s organizers can reorder rounds',
+      text: 'only people in the group can reorder rounds',
     })
+  })
+
+  it('seats a group’s members in a draft and counts it for the group, or changes nothing', async () => {
+    const { service, notices, ids } = await accounts()
+    const group = async (name: string, memberIds: string[]) => {
+      const { token } = await service.groupService.createGroup(ids.Olivia, {
+        name,
+        description: '',
+        visibility: 'private',
+        admission: 'automatic',
+      })
+      for (const id of memberIds) await service.groupService.joinGroup(token, id)
+      return token
+    }
+    const [regulars, others] = [await group('Regulars', [ids.Alice, ids.Bob]), await group('Others', [ids.Bob, ids.Carol])]
+    const { token } = await service.startDraft(ids.Olivia, null)
+    const doubles = configureBattle({ limit: null, teamBattle: true, playerCount: 4, places: [2, 2] })
+    expect((await service.submit(token, ids.Olivia, 1, doubles)).result.outcome).toBe('appended')
+    notices.length = 0
+    const seat = (by: string, side: 0 | 1, userIds: string[], groupToken = regulars) =>
+      service.seatGroup(
+        token,
+        by,
+        groupToken,
+        userIds.map((userId) => ({ userId, side })),
+      )
+    const read = async (viewerId = ids.Olivia) => {
+      const { screen } = await service.seatedBattle(token, ids.Olivia)
+      const { current } = await service.groupResultsService.battleGroups(token, viewerId)
+      return { players: screen.view.players.map((player) => player.id), current: current?.name }
+    }
+    const before = { players: [ids.Olivia], current: undefined }
+    const outside = { status: 403, text: 'a group game is played between its members' }
+    expect(await refusal(seat(ids.Olivia, 1, [ids.Alice, ids.Mallory]))).toEqual(outside)
+    expect(await refusal(seat(ids.Olivia, 0, [ids.Alice, ids.Bob]))).toMatchObject({ status: 409 })
+    expect([await read(), notices]).toEqual([before, []])
+
+    await seat(ids.Olivia, 1, [ids.Alice])
+    const seated = { players: [ids.Olivia, ids.Alice], current: 'Regulars' }
+    expect(await read()).toEqual(seated)
+    // Somebody already seated is a member, but only whoever opened the battle seats others.
+    expect(await refusal(seat(ids.Alice, 1, [ids.Bob]))).toMatchObject({ status: 409 })
+    // Carol shares only the other group, which Alice is not in, so neither may see the other’s link through this battle.
+    expect(await refusal(seat(ids.Olivia, 1, [ids.Carol], others))).toEqual(outside)
+    await seat(ids.Olivia, 1, [ids.Alice])
+    expect([await read(), notices.map((notice) => (notice as { recipientIds: string[] }).recipientIds)]).toEqual([seated, [[ids.Alice]]])
+    expect((await read(ids.Carol)).current).toBeUndefined()
+  })
+
+  it('lets only its maker remove somebody or delete a group, and only its members add to it', async () => {
+    const { service, operator, ids } = await accounts()
+    const { groupService } = service
+    const door = { description: '', visibility: 'private', admission: 'automatic' } as const
+    const { token } = await groupService.createGroup(ids.Olivia, { name: 'Regulars', ...door })
+    for (const id of [ids.Alice, ids.Bob]) await groupService.joinGroup(token, id)
+    await operator.requestFriend(ids.Mallory, ids.Carol, Date.now())
+    await operator.acceptFriend(ids.Mallory, ids.Carol, Date.now())
+    for (const refused of [
+      () => groupService.removeGroupMember(token, ids.Alice, ids.Bob),
+      () => groupService.deleteGroup(token, ids.Alice),
+      () => groupService.addGroupMembers(token, ids.Mallory, [ids.Carol]),
+    ])
+      expect(await refusal(refused())).toMatchObject({ status: 403 })
+    const members = (await groupService.group(token, ids.Olivia))!.members.map((member) => member.userId)
+    expect(members.toSorted()).toEqual([ids.Olivia, ids.Alice, ids.Bob].toSorted())
+  })
+
+  it('refuses everything a group’s members do from anyone outside it', async () => {
+    const { service, ids, token, read } = await league()
+    const { groupService: groups, sealedEventService: games } = service
+    const [by, round] = [ids.Mallory, (await read()).fixtures.find((fixture) => fixture.round === 1)!]
+    const sealed = { groupToken: token, rosterLimit: 2000 as const }
+    const attempts: [text: string, attempt: () => Promise<unknown>][] = [
+      ['only the person who made the group can delete it', () => groups.deleteGroup(token, by)],
+      ['only the person who made the group can remove someone from it', () => groups.removeGroupMember(token, by, ids.Alice)],
+      ['only people in the group can answer requests', () => groups.moderateGroupMember(token, by, ids.Alice, true)],
+      ['only people in the group can run its games', () => groups.drawLeague(token, by)],
+      ['only people in the group can publish fixtures', () => groups.publishLeague(token, by, { seed: 1, playerIds: [] })],
+      ['only people in the group can set deadlines', () => groups.setLeagueDeadline(token, by, round.round, null)],
+      ['only people in the group can set the chess clock', () => groups.setLeagueClock(token, by, 180)],
+      ['only people in the group can run its games', () => groups.nextLeague(token, by)],
+      ['only people in the group can end this game', () => groups.deleteLeague(token, by)],
+      ['only people in the group can start its hidden-list games', () => games.createHiddenListGame(by, { ...sealed, format: '1v1' })],
+      ['only people in the group can start a round robin, and only one at a time', () => games.startSealedLeague(by, sealed)],
+    ]
+    for (const [text, attempt] of attempts) expect(await refusal(attempt())).toEqual({ status: 403, text })
+    expect(await refusal(groups.nextLeague(token, ids.Alice))).toEqual({ status: 409, text: 'some games are still to finish' })
+    expect(await refusal(groups.removeGroupMember(token, ids.Olivia, ids.Olivia))).toMatchObject({ status: 403 })
+  })
+
+  it('lets nobody in a group choose for another player in its hidden-list game', async () => {
+    const { service, operator, ids, token } = await league()
+    const { sealedEventService: games } = service
+    const game = await games.createHiddenListGame(ids.Olivia, { groupToken: token, rosterLimit: 2000, format: '1v1' })
+    const former = randomUUID()
+    await fresh.database.update(groupRows).set({ formerToken: former }).where(eq(groupRows.token, token))
+    // An offline device may still name the group by the token it had.
+    for (const named of [token, former])
+      for (const by of [ids.Olivia, ids.Alice])
+        for (const op of ['moderate', 'add', 'admit', 'assign-team', 'assign-limit', 'drop']) {
+          const command = { op, token: named, eventToken: game.token, ownerId: by, userId: ids.Bob, userIds: [ids.Bob], status: 'accepted' }
+          expect(await operator.sealedEventCommand({ ...command, now: Date.now() }, z.unknown())).toBe('forbidden')
+        }
+    expect((await games.sealedEvent(game.token, ids.Bob))!.entries).toEqual([])
+  })
+
+  it('puts only the adder’s own friends in a group, and tells them', async () => {
+    const { service, operator, notices, ids } = await accounts()
+    await operator.requestFriend(ids.Olivia, ids.Alice, Date.now())
+    await operator.acceptFriend(ids.Olivia, ids.Alice, Date.now())
+    await operator.requestFriend(ids.Olivia, ids.Bob, Date.now())
+    const named = [ids.Alice, ids.Bob, ids.Mallory]
+    const door = { description: '', visibility: 'private', admission: 'automatic' } as const
+    const inGroup = async (token: string) =>
+      (await service.groupService.groupWithLeague(token, ids.Olivia))!.group.members.map((member) => member.userId).toSorted()
+    const { token } = await service.groupService.createGroup(ids.Olivia, { name: 'Made with them', ...door, memberIds: named })
+    expect(await inGroup(token)).toEqual([ids.Olivia, ids.Alice].toSorted())
+    expect(notices).toEqual([{ kind: 'group-member-accepted', actorId: ids.Olivia, recipientIds: [ids.Alice], groupToken: token }])
+    const { token: later } = await service.groupService.createGroup(ids.Olivia, { name: 'Added after', ...door })
+    await service.groupService.addGroupMembers(later, ids.Olivia, named)
+    expect(await inGroup(later)).toEqual([ids.Olivia, ids.Alice].toSorted())
   })
 
   it('reads an account by its id, and nothing for an id with no account', async () => {

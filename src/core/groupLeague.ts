@@ -1,10 +1,15 @@
 import type { BattleStatus } from './battle'
-import { seededRandom, shuffle } from './swiss'
+import { seededRandom, shuffle } from './seededRandom'
 
 /**
- * One round robin among members who joined before publishing, scored as Swiss (`swissStandings`); a bye scores nothing,
- * since every player has one.
+ * One round robin among members who joined before publishing, scored by `leagueStandings`; a bye scores nothing, since every
+ * player has one.
  */
+
+/** Where a group's fixtures are on its page, for a link that is about them rather than the group. */
+export const FIXTURES_HASH = 'fixtures'
+
+export const groupFixturesPath = (groupToken: string) => `/groups/${encodeURIComponent(groupToken)}#${FIXTURES_HASH}`
 
 export const GROUP_LEAGUE_PLAYERS_MIN = 3
 /** Keeps every fixture's battle within one page of the battle feed: 32 players play 496 games. */

@@ -153,6 +153,24 @@ export function withBattles<B extends ProductBase>(Base: B) {
       )
     }
 
+    async seatBattleGroup(input: {
+      battleId: string
+      by: string
+      groupId: string
+      seats: readonly { userId: string; side: 0 | 1 }[]
+      now: number
+    }) {
+      return this.read(
+        'seat_battle_group',
+        [JSON.stringify(input)],
+        z.discriminatedUnion('outcome', [
+          z.object({ outcome: z.literal('seated'), joined: z.array(z.string()) }),
+          z.object({ outcome: z.literal('refused'), reason: z.string() }),
+          z.object({ outcome: z.enum(['missing', 'not-yours', 'members-only', 'started', 'full']) }),
+        ]),
+      )
+    }
+
     async removeBattlePlayer(battleId: string, by: string, userId: string) {
       return this.read('remove_battle_player', [battleId, by, userId], z.boolean())
     }

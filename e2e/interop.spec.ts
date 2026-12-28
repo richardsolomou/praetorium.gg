@@ -61,6 +61,8 @@ test('a list can be copied as Praetorium text', async ({ browser }) => {
   const dialog = page.getByRole('dialog', { name: 'Export roster' })
   const text = dialog.locator('pre')
   const body = dialog.locator('[data-slot="dialog-body"]')
+  // Open first, as one that opens narrow is a sheet, which draws past its own bottom edge.
+  await expect(dialog).toBeVisible()
   await page.setViewportSize({ width: 390, height: 500 })
   await expect(dialog).toContainText('Necrons roster')
   await expect(dialog).toContainText('Awakened Dynasty')

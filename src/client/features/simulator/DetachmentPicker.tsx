@@ -1,13 +1,14 @@
 import { Layers3 } from 'lucide-react'
 import {
   Combobox,
+  ComboboxAside,
   ComboboxContent,
   ComboboxEmpty,
   ComboboxInput,
   ComboboxItem,
   ComboboxList,
   ComboboxTrigger,
-} from '@/components/ui/combobox'
+} from '../../components/Combobox'
 import { cn } from '@/lib/utils'
 import { type BattleSize, battleSizeName, detachmentPointBudget } from '../../../core/battle'
 import { detachmentRefusal } from '../../components/rosterSetup'
@@ -72,16 +73,18 @@ export function DetachmentPicker({
             </span>
           ) : null}
         </ComboboxTrigger>
-        <ComboboxContent align="end" className={cn('w-80 max-w-[calc(100vw-2rem)] transition-none', PICKER_POPUP)}>
-          <ComboboxInput placeholder="Search detachments…" showTrigger={false} />
-          <p className="px-2.5 pt-2 pb-1 text-xs text-dim">
-            {allowance === null
-              ? battleSizeName(limit)
-              : selected.length
-                ? `${battleSizeName(limit)} · ${Math.max(0, allowance - spent)} of ${allowance} DP left`
-                : `${battleSizeName(limit)} · ${allowance} DP for multiple detachments`}
-          </p>
-          <ComboboxEmpty className="text-dim">No detachments match.</ComboboxEmpty>
+        <ComboboxContent title="Detachments" long align="end" className={cn('w-80 max-w-[calc(100vw-2rem)]', PICKER_POPUP)}>
+          <ComboboxInput placeholder="Search detachments…" />
+          <ComboboxAside>
+            <p className="px-2.5 pt-2 pb-1 text-xs text-dim">
+              {allowance === null
+                ? battleSizeName(limit)
+                : selected.length
+                  ? `${battleSizeName(limit)} · ${Math.max(0, allowance - spent)} of ${allowance} DP left`
+                  : `${battleSizeName(limit)} · ${allowance} DP for multiple detachments`}
+            </p>
+          </ComboboxAside>
+          <ComboboxEmpty>No detachments match.</ComboboxEmpty>
           <ComboboxList>
             {(option: Detachment) => (
               <ComboboxItem
@@ -91,7 +94,6 @@ export function DetachmentPicker({
                 aria-label={[option.name, option.points == null ? null : `${option.points} DP`, refusals.get(option.id)]
                   .filter(Boolean)
                   .join(', ')}
-                className="data-highlighted:bg-edge"
               >
                 <span className="min-w-0">
                   <span className="block truncate">{option.name}</span>

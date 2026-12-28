@@ -1,7 +1,9 @@
 import type { SealedEventSide } from '../../../src/contracts/schemas'
 import type { Command } from '../../../src/core/battle'
-import { hiddenListGameOpen } from '../../../src/core/group'
-import { finished, type PreviewSeeder, type Seat } from './seeder'
+import { GROUP_DOOR, hiddenListGameOpen } from '../../../src/core/group'
+import { PREVIEW_CROWD_GROUP } from '../previewPeople'
+import { SEEDED_CROWD } from './accounts'
+import { finished, generatedResult, type PreviewSeeder, type Seat } from './seeder'
 
 const DAY = 86_400_000
 const LOGIN_GROUP = 'preview-group'
@@ -51,15 +53,9 @@ async function seedLoginGroup({ repository, now, createGroup, createBattle, user
     await createGroup(LOGIN_GROUP, preview, {
       name: 'Thursday Night Wargamers',
       description: 'We meet Thursdays from 7pm in the back room of the Dice Tower. Bring 2,000-point lists; tables and terrain provided.',
-      visibility: 'public',
-      admission: 'approval',
+      ...GROUP_DOOR,
     })
-  for (const userId of [ally, opponent, rival, stranger]) {
-    await repository.joinGroup(LOGIN_GROUP, userId, now())
-    await repository.moderateGroupMember(LOGIN_GROUP, preview, userId, true)
-  }
-  await repository.setGroupAdmins(LOGIN_GROUP, preview, [ally])
-  await repository.joinGroup(LOGIN_GROUP, wanderer, now())
+  for (const userId of [ally, opponent, rival, stranger, wanderer]) await repository.joinGroup(LOGIN_GROUP, userId, now())
 
   const battles: [key: string, first: Seat, second: Seat, tail: Command[]][] = [
     ['opponent-rival', [opponent, 'preview-opponent-orks'], [rival, 'preview-rival-orks'], finished(opponent, rival, [62, 48])],
@@ -179,8 +175,7 @@ async function seedSmallGroups(seeder: PreviewSeeder) {
     await createGroup(starters, preview, {
       name: 'Wednesday Starters',
       description: 'Learn-to-play nights for new players. Bring a small army or borrow one of ours.',
-      visibility: 'private',
-      admission: 'automatic',
+      ...GROUP_DOOR,
     })
     await repository.joinGroup(starters, ally, now())
   }
@@ -189,8 +184,7 @@ async function seedSmallGroups(seeder: PreviewSeeder) {
     await createGroup(friday, ally, {
       name: 'Friday Night Fights',
       description: 'One sealed duel a week. Play whoever you like from the revealed lists.',
-      visibility: 'public',
-      admission: 'automatic',
+      ...GROUP_DOOR,
     })
     for (const userId of [preview, opponent, rival]) await repository.joinGroup(friday, userId, now())
   }
@@ -208,25 +202,22 @@ async function seedSmallGroups(seeder: PreviewSeeder) {
   })
 }
 
-/** Groups the login is not in: one it has asked to join, and one anyone can. */
+/** Groups other players made, one of which the login has joined. */
 async function seedOtherGroups({ repository, now, createGroup, users }: PreviewSeeder) {
   const { preview, stranger, wanderer } = users
   const garage = 'preview-group-garage'
   if (await repository.groupByToken(garage)) return
   await createGroup(garage, stranger, {
     name: 'Kieran’s Garage',
-    description: 'Invite-only Sunday games in Kieran’s garage. Ask to join and he’ll let you in.',
-    visibility: 'public',
-    admission: 'approval',
+    description: 'Sunday games in Kieran’s garage.',
+    ...GROUP_DOOR,
   })
   await repository.joinGroup(garage, wanderer, now())
-  await repository.moderateGroupMember(garage, stranger, wanderer, true)
   await repository.joinGroup(garage, preview, now())
   await createGroup(OPEN_GROUP, wanderer, {
     name: 'Open Table Saturdays',
-    description: 'Drop-in games at the community hall. Anyone can join.',
-    visibility: 'public',
-    admission: 'automatic',
+    description: 'Drop-in games at the community hall.',
+    ...GROUP_DOOR,
   })
   await repository.joinGroup(OPEN_GROUP, stranger, now())
 }
@@ -295,8 +286,7 @@ async function seedCompleteLeague({ repository, now, createGroup, publishLeague,
   await createGroup(token, preview, {
     name: 'Sunday Round Robin',
     description: 'Three of us, everyone plays everyone once.',
-    visibility: 'private',
-    admission: 'automatic',
+    ...GROUP_DOOR,
   })
   for (const userId of [opponent, rival]) await repository.joinGroup(token, userId, now())
   await publishLeague(token, preview, 3, [preview, opponent, rival])
@@ -320,4 +310,29 @@ export async function seedGroupLeagues(seeder: PreviewSeeder) {
   await seedLoginLeague(seeder)
   await seedOpenLeague(seeder)
   await seedCompleteLeague(seeder)
+}
+
+/** A busy group beside the hand-built ones the tests rely on. */
+export async function seedCrowdGroup(seeder: PreviewSeeder, accountId: (email: string) => string) {
+  if (!SEEDED_CROWD.length) return
+  const crowd = SEEDED_CROWD.map((player) => ({ id: accountId(player.email), rosterId: player.rosters[0]!.id }))
+  const { repository, now, createGroup, publishLeague, leagueFixtures, playFixture } = seeder
+  const token = 'preview-crowd-group'
+  if (await repository.groupByToken(token)) return
+  const owner = crowd[0]!.id
+  await createGroup(token, owner, { ...PREVIEW_CROWD_GROUP, ...GROUP_DOOR })
+  for (const { id } of crowd.slice(1)) await repository.joinGroup(token, id, now())
+  await publishLeague(
+    token,
+    owner,
+    4,
+    crowd.slice(0, 8).map((player) => player.id),
+  )
+  const rosterOf = new Map(crowd.map((player) => [player.id, player.rosterId]))
+  const fixtures = await leagueFixtures(token)
+  // The first half played, so the table has standings and fixtures still to play.
+  for (const [index, fixture] of fixtures.slice(0, Math.floor(fixtures.length / 2)).entries()) {
+    const { winnerId, loserId, scores } = generatedResult(fixture.aId, fixture.bId!)
+    await playFixture(token, `${token}-league-battle-${index + 1}`, fixture, rosterOf, finished(winnerId, loserId, scores))
+  }
 }

@@ -180,7 +180,11 @@ function AccountOnboardingGuide({ userId }: { userId?: string }) {
         (match) => match.getClientRects().length > 0 && !match.closest('[inert]'),
       )
       setTrackedTarget((current) => (current?.step === step && current.element === element ? current : { step, element }))
-      setCovered([...document.querySelectorAll('[data-slot="dialog-content"]')].some((dialog) => !dialog.contains(element ?? null)))
+      setCovered(
+        [...document.querySelectorAll('[data-slot="dialog-content"], [data-slot="drawer-popup"]')].some(
+          (dialog) => !dialog.contains(element ?? null),
+        ),
+      )
       placePrompt(step, element)
       if (element) {
         // A control that goes away while the page settles is waited for again rather than given up on.
@@ -252,8 +256,7 @@ function AccountOnboardingGuide({ userId }: { userId?: string }) {
     }
     // A tour the player left half-finished resumes where it stopped.
     const start = step ? { task, step } : focus?.task === task ? focus : { task, step: FIRST_ONBOARDING_STEP[task] }
-    // A ? starts its tour where it sits, so an optional step it leaves out is skipped there rather than sent to its page,
-    // such as Start a league, which only an organizer sees.
+    // A ? starts its tour where it sits, so an optional step it leaves out is skipped there rather than sent to its page.
     if (ONBOARDING_UI[start.step].optional) rememberFocus(start)
     else await showStep(start)
   }

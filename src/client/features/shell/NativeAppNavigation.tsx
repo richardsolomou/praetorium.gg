@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useLocation, useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
-import { Ellipsis, House, ScrollText, Swords, UsersRound } from 'lucide-react'
-import { useEffect, useLayoutEffect, useState, type ComponentType, type MouseEvent, type ReactNode } from 'react'
+import { Ellipsis, House, ScrollText, Swords, Users } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type MouseEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
+import { backClosesDialog } from '../../dialogHistory'
 import { afterPaint } from '../../afterPaint'
 import { afterInitialScreen, usableConnection } from '../../offline/background'
 import { setNativeAccount, setNativeHistoryBack, setNativeNavigation, setNativeScreenCover } from '../../nativeBridge'
@@ -10,7 +11,7 @@ import { historyBackStaysInTab, openedByTab, recordHistoryEntry, stepsBackToTab,
 import { nativeNavigation, type NativeSection } from './nativeNavigation'
 import { meQuery } from '../../queries'
 import { restoreNativeTabScroll } from './nativeTabScroll'
-import { forgetTab, recallMoreTab, recallTab, rememberMoreTab, rememberTab, tabLocation } from './nativeTabs'
+import { claimTabs, forgetTab, recallMoreTab, recallTab, rememberMoreTab, rememberTab, tabLocation } from './nativeTabs'
 import { compactChrome } from './useCompactChrome'
 import { tickForPress } from './PressHaptics'
 import {
@@ -25,8 +26,8 @@ import {
   releaseWhenRendered,
   showFrozenScreen,
 } from './frozenScreen'
+import { useUnreadFriendPaths } from '../notifications/Notifications'
 import { withoutRecoveryKeys } from '../../routeErrors'
-import { useUnreadNotices } from '../notifications/Notifications'
 
 type Tab = { icon: ComponentType<{ className?: string }>; label: string; section: NativeSection; to: string }
 
@@ -34,7 +35,7 @@ const PRIMARY_TABS: readonly Tab[] = [
   { icon: House, label: 'Home', section: 'home', to: '/' },
   { icon: ScrollText, label: 'Rosters', section: 'rosters', to: '/rosters' },
   { icon: Swords, label: 'Battles', section: 'battles', to: '/battles' },
-  { icon: UsersRound, label: 'Factions', section: 'factions', to: '/factions' },
+  { icon: Users, label: 'Groups', section: 'friends', to: '/friends' },
 ]
 
 /** How often a reopened tab checks whether a parent has drawn. */
@@ -52,6 +53,9 @@ const SCROLL_REGIONS = {
   picker: '[data-pane="picker"] [data-slot="scroll-area-viewport"]',
   loadout: '[data-pane="loadout"] [data-slot="scroll-area-viewport"]',
 } as const
+
+/** A second tap this soon, while the first is still opening, opens the same place again, which would leave its parents in history twice. */
+const DOUBLE_TAP_MS = 500
 
 function tabOf(section: NativeSection) {
   return PRIMARY_TABS.some((tab) => tab.section === section) ? section : 'more'
@@ -140,7 +144,7 @@ function drawParents(router: AppRouter, parents: readonly string[], openParent: 
 export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNode }) {
   const { href: address, pathname: path, search, state } = useLocation()
   const { data: me } = useQuery(meQuery())
-  const unreadNotices = useUnreadNotices(Boolean(me))
+  const friendsUnread = useUnreadFriendPaths(Boolean(me)).length > 0
   const navigate = useNavigate()
   const router = useRouter()
   const navigation = nativeNavigation(path, search)
@@ -148,12 +152,14 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
   const href = withoutRecoveryKeys(address)
   const active = tabLocation(href)?.section
   const index = router.history.location.state.__TSR_index
-  const staysInTab = Boolean(navigation.back) && historyBackStaysInTab(index, state)
+  const staysInTab = backClosesDialog(state) || (Boolean(navigation.back) && historyBackStaysInTab(index, state))
   const notFound = useRouterState({ select: ({ matches }) => matches.some((match) => match.status === 'notFound' || match._notFound) })
   const moreActive = path === '/more' || !PRIMARY_TABS.some(({ section }) => section === active)
   // The tab a press is opening, lit before its screen renders: a screen takes a phone a few hundred milliseconds to
   // draw, and until the tab lights the press seems not to have landed.
   const [opening, setOpening] = useState<NativeSection | 'more' | null>(null)
+  const underDialog = useRef(false)
+  const switching = useRef<{ destination: string; at: number } | null>(null)
   const lit = opening ?? (moreActive ? 'more' : active)
 
   useEffect(() => {
@@ -186,7 +192,10 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
     const memory = active ? recallTab(active) : null
     const followsHash = href.includes('#') && memory?.href !== href
     rememberTab(href, { state })
-    if (followsHash) return
+    // A dialog's own history entry shows the page where it already is.
+    const wasUnderDialog = underDialog.current
+    underDialog.current = backClosesDialog(state)
+    if (followsHash || wasUnderDialog || underDialog.current) return
     if (!memory || memory.href !== href) return
     const cancel = restoreNativeTabScroll(memory.scrollY, memory.regions, SCROLL_REGIONS)
     // A pan begun on the frozen copy carries on from where the copy showed the screen, without retries pulling it back.
@@ -196,6 +205,9 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
 
   // Another account sees other screens.
   useEffect(forgetAllFrozenScreens, [me?.id])
+  useEffect(() => {
+    if (me !== undefined) claimTabs(me?.id ?? null)
+  }, [me])
 
   const rememberCurrentTab = () => {
     if (notFound) return
@@ -203,7 +215,7 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
     if (frozenScreensOn() && !frozenScreenShown()) freezeScreen(href)
   }
 
-  const openTab = async (
+  const switchTab = async (
     event: { preventDefault(): void; timeStamp: number },
     root: string,
     target: string,
@@ -287,6 +299,20 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
     if (covered) {
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
       setNativeScreenCover(false)
+    }
+  }
+
+  const openTab = async (...[event, root, target, memory]: Parameters<typeof switchTab>) => {
+    const destination = memory?.href ?? target
+    if (switching.current?.destination === destination && event.timeStamp - switching.current.at < DOUBLE_TAP_MS)
+      return event.preventDefault()
+    const own = { destination, at: event.timeStamp }
+    switching.current = own
+    try {
+      await switchTab(event, root, target, memory)
+    } finally {
+      // Once open, a tap is a new one: the reader may already have moved on and be coming back.
+      if (switching.current === own) switching.current = null
     }
   }
 
@@ -433,19 +459,19 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
             aria-current={active === section ? 'page' : undefined}
             className={`flex ${tabClass(lit === section)}`}
           >
-            <Icon className="size-5" />
+            <span className="relative">
+              <Icon className="size-5" />
+              {section === 'friends' && friendsUnread ? (
+                <span data-unread-friends aria-hidden className="absolute -top-0.5 -right-1 size-2 rounded-full bg-unread" />
+              ) : null}
+            </span>
             <span className="max-w-full truncate">{label}</span>
+            {section === 'friends' && friendsUnread ? <span className="sr-only">, something new</span> : null}
           </Link>
         ))}
         <Link to="/more" className={`flex ${tabClass(lit === 'more')}`} aria-current={moreActive ? 'page' : undefined} onClick={openMore}>
-          <span className="relative">
-            <Ellipsis className="size-5" />
-            {unreadNotices ? (
-              <span data-unread-notices aria-hidden className="absolute -top-0.5 -right-1 size-2 rounded-full bg-parchment" />
-            ) : null}
-          </span>
+          <Ellipsis className="size-5" />
           <span className="max-w-full truncate">More</span>
-          {unreadNotices ? <span className="sr-only">, unread notifications</span> : null}
         </Link>
       </nav>
     </>

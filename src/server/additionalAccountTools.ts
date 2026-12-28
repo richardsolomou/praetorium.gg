@@ -4,7 +4,8 @@ import type { AgentTools } from './agentTools'
 import { read, write } from './accountToolDefinition'
 import { app } from './app'
 import { captureMutation, joinInvitedBattle, removePlayerFromBattle, shareBattleLink, stopSharingBattleLink } from './mutationTelemetry'
-import { battlePath, groupPath, tournamentPath } from './pagePaths'
+import { GROUP_DOOR } from '../core/group'
+import { battlePath, groupPath, hiddenListGamePath } from './pagePaths'
 import { productActions, publishGroupLeague } from './productActions'
 import { leagueFixtureUnfinished } from '../core/groupLeague'
 import { battleInvitePath } from '../core/notifications'
@@ -18,13 +19,9 @@ const inviteInput = forms.battleInviteSchema.extend({
   invite: forms.battleInviteSchema.shape.invite.describe('The invite token in the last path segment of the Praetorium join link.'),
 })
 
-const tournamentResultInput = forms.reportTableResultSchema.extend({
-  expectedPlayers: forms.swapTableSeatsSchema.shape.players.describe('The two player IDs in seat order from get_my_event.'),
-})
-
 async function eventForApproval(owner: string, input: { token: string; eventToken?: string }) {
   const event = await app().service.sealedEventService.sealedEvent(input.token, owner, input.eventToken)
-  if (!event) throw new Response('Tournament or hidden-list game not found.', { status: 404 })
+  if (!event) throw new Response('Hidden-list game not found.', { status: 404 })
   return event
 }
 
@@ -211,22 +208,22 @@ const tools = {
   ),
   create_group: write(
     'Create a group',
-    'Creates a group with the specified name, listing visibility and admission policy. Confirm those choices before creating it.',
+    'Creates a private group with the specified name. memberIds adds the player’s own friends at once; anyone else joins from the group’s link.',
     forms.createGroupSchema,
     async (owner, data) => {
-      const { token } = await app().service.groupService.createGroup(owner, data)
-      captureMutation(owner, 'group_created', { visibility: data.visibility, admission: data.admission })
+      const { token } = await app().service.groupService.createGroup(owner, { ...data, ...GROUP_DOOR })
+      captureMutation(owner, 'group_created', { members: data.memberIds.length })
       return { token, url: groupPath(token) }
     },
     publicAdd,
   ),
   update_group: write(
     'Update group details',
-    'An organizer replaces the group name, description, visibility and admission policy. Read get_my_group first and keep any fields the player did not ask to change.',
+    'Anyone in a group replaces its name and description. Read get_my_group first and keep any fields the player did not ask to change.',
     forms.updateGroupSchema,
-    async (owner, { token, ...details }) => {
-      await app().service.groupService.updateGroup(token, owner, details)
-      captureMutation(owner, 'group_updated', { visibility: details.visibility, admission: details.admission })
+    async (owner, { token, name, description }) => {
+      await app().service.groupService.updateGroup(token, owner, { name, description })
+      captureMutation(owner, 'group_updated')
     },
     publicChange,
   ),
@@ -242,7 +239,7 @@ const tools = {
   ),
   moderate_group_member: write(
     'Approve or decline a group request',
-    'A group organizer accepts or declines a membership request. Use the pending member’s id from get_my_group.',
+    'Anyone in a group accepts or declines a membership request. Use the pending member’s id from get_my_group.',
     forms.moderateGroupMemberSchema,
     async (owner, { token, userId, accept }) => {
       const result = await app().service.groupService.moderateGroupMember(token, owner, userId, accept)
@@ -253,7 +250,7 @@ const tools = {
   ),
   remove_group_member: write(
     'Remove a group member',
-    'An organizer removes a named member from a group. This also removes their entry from hidden-list games still sealing.',
+    'The player who made a group removes a named member from it. This also removes their entry from hidden-list games still sealing.',
     forms.groupMemberSchema,
     async (owner, { token, userId }) => {
       await app().service.groupService.removeGroupMember(token, owner, userId)
@@ -262,12 +259,12 @@ const tools = {
     publicChange,
   ),
   get_league_fixtures: read(
-    'Read a league round’s fixtures',
-    'Lists the pairings, fixture keys and results in one round of a group’s league. The first open round is the default. Only organizers can read a draft draw.',
+    'Read a round’s fixtures',
+    'Lists the pairings, fixture keys and results in one round of a group’s round robin. The first open round is the default. Only organizers can read a draft draw.',
     forms.tokenSchema.extend({ round: forms.groupLeagueDeadlineSchema.shape.round.optional() }),
     async (owner, { token, round }) => {
       const league = await app().service.groupResultsService.groupLeague(token, owner)
-      if (!league || (!league.published && !league.organizer)) throw new Response('No league draw is available.', { status: 404 })
+      if (!league || (!league.published && !league.organizer)) throw new Response('No fixtures are available.', { status: 404 })
       const selectedRound =
         round ?? league.fixtures.find(({ status }) => leagueFixtureUnfinished(status))?.round ?? league.fixtures[0]?.round ?? null
       const names = new Map(league.players.map(({ userId, name }) => [userId, name]))
@@ -288,8 +285,8 @@ const tools = {
     },
   ),
   draw_league: write(
-    'Start a league draft',
-    'A group organizer starts a round-robin league draft. Read the draft fixtures with get_my_group before publishing.',
+    'Start a round robin draft',
+    'A group organizer starts a round robin draft. Read the draft fixtures with get_my_group before publishing.',
     forms.tokenSchema,
     async (owner, { token }) => {
       await app().service.groupService.drawLeague(token, owner)
@@ -298,8 +295,8 @@ const tools = {
     publicAdd,
   ),
   start_sealed_league: write(
-    'Start a league with sealed lists',
-    'A group organizer starts a league in which players seal rosters before the draw is published.',
+    'Start a round robin with sealed lists',
+    'A group organizer starts a round robin in which players seal rosters before the draw is published.',
     forms.startSealedGroupLeagueSchema,
     async (owner, { token, ...rule }) => {
       await app().service.sealedEventService.startSealedLeague(owner, { groupToken: token, ...rule })
@@ -308,15 +305,15 @@ const tools = {
     publicAdd,
   ),
   publish_league: write(
-    'Publish a league draw',
+    'Publish a round robin’s fixtures',
     'A group organizer publishes the reviewed draw. Use the seed and ordered playerIds from get_my_group. Confirm the fixtures before publishing.',
     forms.publishGroupLeagueSchema,
     publishGroupLeague,
     publicChange,
   ),
   set_league_deadline: write(
-    'Set a league round deadline',
-    'A group organizer sets the deadline for one league round. Give milliseconds since the Unix epoch, or null to clear it.',
+    'Set a round deadline',
+    'A group organizer sets the deadline for one round of the group’s round robin. Give milliseconds since the Unix epoch, or null to clear it.',
     forms.groupLeagueDeadlineSchema,
     async (owner, { token, round, deadline }) => {
       await app().service.groupService.setLeagueDeadline(token, owner, round, deadline)
@@ -325,8 +322,8 @@ const tools = {
     publicChange,
   ),
   set_league_clock: write(
-    'Set the league chess clock',
-    'A group organizer sets the chess-clock minutes for league games that have not started, or null to clear the limit.',
+    'Set the round robin chess clock',
+    'A group organizer sets the chess-clock minutes for round robin games that have not started, or null to clear the limit.',
     forms.groupLeagueClockSchema,
     async (owner, { token, minutes }) => {
       await app().service.groupService.setLeagueClock(token, owner, minutes)
@@ -335,8 +332,8 @@ const tools = {
     publicChange,
   ),
   leave_league: write(
-    'Withdraw from a league',
-    'Withdraws the signed-in player from the group’s current league. Confirm before withdrawing.',
+    'Withdraw from a round robin',
+    'Withdraws the signed-in player from the group’s current round robin. Confirm before withdrawing.',
     forms.tokenSchema,
     async (owner, { token }) => {
       await app().service.groupService.leaveLeague(token, owner)
@@ -345,7 +342,7 @@ const tools = {
     publicChange,
   ),
   report_league_result: write(
-    'Report a league result',
+    'Report a fixture’s result',
     'A group organizer records a score for a game played outside Praetorium. Use the fixture key and scores in the exact seat order shown by get_league_fixtures. Confirm both player names and final scores.',
     forms.reportFixtureResultSchema,
     async (owner, { token, fixture, vp, missionPackId }) => {
@@ -357,20 +354,10 @@ const tools = {
       const { token, fixture, vp } = forms.reportFixtureResultSchema.parse(input)
       const league = await app().service.groupResultsService.groupLeague(token, owner)
       const table = league?.fixtures.find(({ key }) => key === fixture)
-      if (!league?.organizer || !table?.bId) throw new Response('League fixture not found or you do not organize it.', { status: 404 })
+      if (!league?.organizer || !table?.bId) throw new Response('Fixture not found or you do not organize it.', { status: 404 })
       const name = (id: string) => league.players.find((player) => player.userId === id)?.name ?? id
-      return `Report ${name(table.aId)} ${vp[0]}–${vp[1]} ${name(table.bId)} in league round ${table.round}.`
+      return `Report ${name(table.aId)} ${vp[0]}–${vp[1]} ${name(table.bId)} in round ${table.round}.`
     },
-  ),
-  create_tournament: write(
-    'Create a tournament',
-    'Creates a tournament using the chosen format, roster limits, listing, admission and schedule. Confirm those choices with the organizer.',
-    forms.createSealedEventSchema,
-    async (owner, data) => {
-      const { token } = await productActions.createSealedEvent(owner, data)
-      return { token, url: tournamentPath(token) }
-    },
-    publicAdd,
   ),
   create_hidden_list_game: write(
     'Create a hidden-list game',
@@ -379,39 +366,15 @@ const tools = {
     async (owner, data) => {
       const { token } = await app().service.sealedEventService.createHiddenListGame(owner, data)
       captureMutation(owner, 'hidden_list_game_created', { format: data.format, roster_limit: data.rosterLimit })
-      return { token, url: `${groupPath(data.groupToken)}/games/${encodeURIComponent(token)}` }
+      return { token, url: hiddenListGamePath(data.groupToken, token) }
     },
     publicAdd,
   ),
   update_event: write(
-    'Update a tournament or hidden-list game',
-    'An organizer changes settings or schedule. Read get_my_event first. If changing tournament details, send the name, description, visibility, admission and player limit together.',
+    'Update a hidden-list game',
+    'A group organizer changes a hidden-list game’s format, points, schedule or chess clock. Read get_my_event first.',
     forms.updateSealedEventSchema,
     (owner, data) => productActions.updateSealedEvent(owner, data),
-    publicChange,
-  ),
-  add_event_entrants: write(
-    'Add players to a tournament',
-    'A tournament organizer adds the selected Praetorium players by id. Confirm the player names and tournament before calling.',
-    forms.addSealedEventEntrantsSchema,
-    async (owner, data) => {
-      const { added } = await productActions.addSealedEventEntrants(owner, data)
-      return { added }
-    },
-    publicAdd,
-  ),
-  admit_event_entrants: write(
-    'Admit tournament entrants',
-    'A tournament organizer accepts entrant requests for the listed player ids from get_my_event.',
-    forms.admitSealedEventEntriesSchema,
-    (owner, data) => productActions.admitSealedEventEntries(owner, data),
-    publicChange,
-  ),
-  moderate_event_entrant: write(
-    'Approve or decline a tournament entrant',
-    'A tournament organizer accepts or rejects one entrant by id from get_my_event.',
-    forms.moderateSealedEventEntrySchema,
-    (owner, data) => productActions.moderateSealedEventEntry(owner, data),
     publicChange,
   ),
   choose_hidden_list_side: write(
@@ -435,20 +398,6 @@ const tools = {
     (owner, data) => productActions.setSealedEventTeamWarlord(owner, data),
     publicChange,
   ),
-  assign_event_team: write(
-    'Assign an event team',
-    'An organizer forms an allied side from two entrants, or sends one entrant id to separate them. Confirm all affected players before changing seats.',
-    forms.assignSealedEventTeamSchema,
-    (owner, data) => productActions.assignSealedEventTeam(owner, data),
-    publicChange,
-    async (owner, input) => {
-      const data = forms.assignSealedEventTeamSchema.parse(input)
-      const event = await eventForApproval(owner, data)
-      const entrants = data.userIds.map((id) => entrantName(event, id))
-      const name = event.tournament?.name ?? 'this hidden-list game'
-      return entrants.length === 1 ? `Separate ${entrants[0]} from their ally in ${name}.` : `Team up ${entrants.join(' and ')} in ${name}.`
-    },
-  ),
   unseal_event_roster: write(
     'Unseal an entrant’s roster',
     'Clears the named entrant’s sealed roster so they can seal again, where their role and the event state allow it. Confirm before calling.',
@@ -458,67 +407,19 @@ const tools = {
     async (owner, input) => {
       const data = forms.sealedEventRosterSchema.parse(input)
       const event = await eventForApproval(owner, data)
-      return `Unseal ${entrantName(event, data.userId)}’s roster in ${event.tournament?.name ?? 'this hidden-list game'}.`
+      return `Unseal ${entrantName(event, data.userId)}’s roster in this hidden-list game.`
     },
   ),
   reveal_event_rosters: write(
     'Reveal sealed rosters',
-    'Irreversibly reveals sealed rosters in a tournament or hidden-list game, where the signed-in player has permission. Ask for explicit confirmation to reveal now.',
+    'Irreversibly reveals sealed rosters in a hidden-list game, where the signed-in player has permission. Ask for explicit confirmation to reveal now.',
     forms.sealedEventSchema,
     (owner, data) => productActions.revealSealedEvent(owner, data),
     publicChange,
     async (owner, input) => {
-      const event = await eventForApproval(owner, forms.sealedEventSchema.parse(input))
-      return `Reveal all sealed rosters for ${event.tournament?.name ?? 'this hidden-list game'}. This cannot be undone.`
+      await eventForApproval(owner, forms.sealedEventSchema.parse(input))
+      return 'Reveal all sealed rosters for this hidden-list game. This cannot be undone.'
     },
-  ),
-  pair_tournament_round: write(
-    'Pair the next tournament round',
-    'A tournament organizer pairs the next Swiss round once each table from the previous round is finished. Confirm before publishing pairings.',
-    forms.pairSealedEventRoundSchema,
-    async (owner, { token, eventToken }) => {
-      const result = await app().service.sealedEventResultsService.pairSealedEventRound(token, eventToken, owner)
-      captureMutation(owner, 'sealed_event_round_paired', { round: result.round })
-      return { round: result.round }
-    },
-    publicChange,
-    async (owner, input) => {
-      const event = await eventForApproval(owner, forms.pairSealedEventRoundSchema.parse(input))
-      return `Pair and publish the next Swiss round of ${event.tournament?.name ?? 'this tournament'}.`
-    },
-  ),
-  report_tournament_table: write(
-    'Report a tournament table score',
-    'An organizer reports a score for a tournament table. Obtain the round, table and seat order from get_my_event. Confirm both players and scores, then pass those same player IDs in expectedPlayers. Players at the table can use report_table_result instead.',
-    tournamentResultInput,
-    async (owner, { token, eventToken, round, table, vp, missionPackId, expectedPlayers }) => {
-      await app().service.sealedEventResultsService.reportTableResult(token, eventToken, round, table, vp, missionPackId, owner, {
-        expectedPlayers,
-        organizerOnly: true,
-      })
-      captureMutation(owner, 'sealed_event_result_reported', { round })
-    },
-    publicChange,
-    async (owner, input) => {
-      const data = tournamentResultInput.parse(input)
-      const event = await eventForApproval(owner, data)
-      const table = event.pairings.find((pairing) => pairing.round === data.round && pairing.table === data.table)
-      if (!event.organizer || !table?.bId) throw new Response('Table not found or you do not organize it.', { status: 404 })
-      if (table.aId !== data.expectedPlayers[0] || table.bId !== data.expectedPlayers[1])
-        throw new Response('The table’s players changed. Read get_my_event again.', { status: 409 })
-      const name = (id: string) => entrantName(event, id)
-      return `Report ${name(table.aId)} ${data.vp[0]}–${data.vp[1]} ${name(table.bId)} at table ${data.table}, round ${data.round} of ${event.tournament?.name ?? 'this tournament'}.`
-    },
-  ),
-  set_tournament_round_timer: write(
-    'Set the tournament round timer',
-    'An organizer starts or stops the current round timer. Send minutes, or null to stop it. Use fromEnd only to add time to an existing deadline.',
-    forms.setRoundTimerSchema,
-    async (owner, { token, eventToken, minutes, fromEnd }) => {
-      await app().service.sealedEventService.setRoundTimer(token, eventToken ?? token, owner, minutes, fromEnd)
-      captureMutation(owner, 'sealed_event_round_timer_set', { minutes })
-    },
-    publicChange,
   ),
   get_event_roster: read(
     'Read an entrant’s sealed roster',
@@ -529,36 +430,6 @@ const tools = {
       if (!roster) throw new Response('This sealed roster is unavailable to you.', { status: 404 })
       return { roster }
     },
-  ),
-  withdraw_from_event: write(
-    'Withdraw from a tournament',
-    'Withdraws the signed-in player from a tournament. The entry and recorded results are kept. Confirm the tournament and withdrawal.',
-    forms.sealedEventSchema,
-    async (owner, { token, eventToken }) => {
-      await app().service.sealedEventService.dropSealedEventEntrant(token, eventToken ?? '', owner, owner)
-      captureMutation(owner, 'sealed_event_entrant_dropped', { withdrew: true })
-    },
-    publicChange,
-  ),
-  set_tournament_team: write(
-    'Create, join or leave a tournament team',
-    'For team Swiss, send a name to start a team, a squadId to join a team, or null to leave. Read team ids with get_my_event.',
-    forms.setSquadSchema,
-    async (owner, { token, eventToken, squad }) => {
-      await app().service.sealedEventService.setSquad(token, eventToken ?? token, owner, squad)
-      captureMutation(owner, 'sealed_event_team_set', { action: squad === null ? 'leave' : 'name' in squad ? 'create' : 'join' })
-    },
-    publicChange,
-  ),
-  pick_tournament_team_players: write(
-    'Submit a team pairing pick',
-    'In team Swiss, submits the player ids for the current step of a team meeting. Use the round, table and current step from get_my_event. Omit squadId to pick for your own team.',
-    forms.pickSquadSchema,
-    async (owner, { token, eventToken, ...pick }) => {
-      const result = await app().service.sealedEventService.pickSquad({ token, eventToken: eventToken ?? token, ownerId: owner, ...pick })
-      captureMutation(owner, 'sealed_event_team_pick', { step: pick.step, revealed: result.revealed })
-    },
-    publicChange,
   ),
 }
 

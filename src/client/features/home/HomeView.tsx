@@ -2,14 +2,14 @@ import { Link } from '@tanstack/react-router'
 import { type ReactNode, useState } from 'react'
 import { buttonClass } from '../../components/buttonClass'
 import { isPracticeSeat } from '../../../core/newBattle'
-import type { Battle } from '../battles/battle'
+import { ABANDONED_AFTER, underWay, type Battle } from '../battles/battle'
 import type { OnboardingProgress } from '../../../core/onboarding'
 import type { Standing } from '../../../core/standings'
 import { AppCard, HomeAppCredits } from './HomeApps'
 import { PublicTables } from './HomeFeed'
 import { HomeResults, HomeWatched, watchedBattles } from './HomeBattles'
 import { HomeGetStarted } from './HomeGetStarted'
-import { type HomeGroup, HomeGroups, type HomeTournament } from './HomeGroups'
+import { type HomeGroup, HomeGroups } from './HomeGroups'
 import { HomeHero } from './HomeHero'
 import { HomeIntro } from './HomeIntro'
 import { HomeSteps } from './HomeSteps'
@@ -38,7 +38,6 @@ export type HomeData = {
   groups: readonly HomeGroup[]
   /** League games in the player's groups that nobody has started yet. */
   leagueGames: readonly LeagueGameDue[]
-  tournaments: readonly HomeTournament[]
   onboarding?: OnboardingProgress
   /** Only a visitor is shown it. */
   leaders: { rows: readonly Standing[] } | null
@@ -51,11 +50,6 @@ export type HomeData = {
 }
 
 const VISITOR_GAMES = 3
-
-/** An unfinished game untouched this long is left to the battles page rather than headlining the home page. */
-export const ABANDONED_AFTER = 14 * 24 * 60 * 60 * 1_000
-
-export const underWay = (battle: Battle, since: number) => battle.status !== 'finished' && battle.lastActivity > since
 
 export function HomeView({
   me,
@@ -70,7 +64,6 @@ export function HomeView({
   record,
   groups,
   leagueGames,
-  tournaments,
   onboarding,
   leaders,
   newBattle,
@@ -129,9 +122,7 @@ export function HomeView({
                       friendRequests={friendRequests}
                     />
                   ) : null}
-                  {battled ? null : (
-                    <HomeGetStarted hasRoster={rosterCount > 0} inGroup={groups.some((group) => !group.pending)} newBattle={firstGame} />
-                  )}
+                  {battled ? null : <HomeGetStarted hasRoster={rosterCount > 0} inGroup={groups.length > 0} newBattle={firstGame} />}
                 </>
               ) : null
             }
@@ -154,7 +145,7 @@ export function HomeView({
                     }
                   />
                 ) : null}
-                <HomeGroups groups={groups} tournaments={tournaments} />
+                <HomeGroups groups={groups} />
                 <AppCard />
               </>
             }

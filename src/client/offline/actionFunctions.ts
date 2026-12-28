@@ -13,7 +13,7 @@ import { matchingSealedEventBattles } from '../../shared/sealedEventBattleOption
 import { onboardingProgress as foldOnboarding, type StoredOnboarding } from '../../core/onboarding'
 import * as server from './sharedReads'
 import { offlineActionSchemas, type OfflineActionKind } from '../../contracts/offlineActions'
-import { localClient, localOwner, localDocument, localEngine, hasLocalChanges, hasSyncableChanges, queueLocal } from './localRuntime'
+import { localOwner, localDocument, localEngine, hasLocalChanges, hasSyncableChanges, queueLocal } from './localRuntime'
 import { localConstruction } from './construction'
 import type { LocalRoster } from './localRuntime'
 import { queryResource } from '../../contracts/localState'
@@ -36,7 +36,6 @@ import {
   sealedEventKey,
   sealedEventRosterKey,
   sealedEventsKey,
-  meKey,
   onboardingKey,
   opponentsKey,
   friendSealedEventRostersKey,
@@ -86,28 +85,9 @@ export const friendships = () => cachedRead(friendshipsKey(), () => server.frien
 export const opponents = () => cachedRead(opponentsKey(), () => server.opponents())
 export const listSealedEvents = async (): ReturnType<typeof server.listSealedEvents> => {
   const sealedEvents = await cachedRead(sealedEventsKey(), () => server.listSealedEvents())
-  const state = await localEngine()?.storage.read()
-  const byToken = new Map(sealedEvents.map((sealedEvent) => [sealedEvent.token, sealedEvent]))
-  for (const operation of state?.operations ?? []) {
-    if (operation.kind === 'deleteSealedEvent') {
-      byToken.delete(operation.resource.slice(13))
-      continue
-    }
-    if (operation.kind !== 'createSealedEvent') continue
-    const draft = state?.documents[operation.resource]?.data as Awaited<ReturnType<typeof server.openSealedEvent>>
-    if (!draft) continue
-    const accepted = draft.entries.filter((entry) => entry.status === 'accepted').length
-    byToken.set(draft.token, {
-      ...draft,
-      tournament: draft.tournament && { ...draft.tournament, adminIds: draft.tournament.admins.map((admin) => admin.id) },
-      personal: true,
-      pastAt: null,
-      entrantCount: accepted,
-      currentEntrantCount: draft.entries.length,
-      ownEntry: null,
-    })
-  }
-  return [...byToken.values()].sort((a, b) => b.createdAt - a.createdAt)
+  const operations = (await localEngine()?.storage.read())?.operations ?? []
+  const deleted = new Set(operations.flatMap(({ kind, resource }) => (kind === 'deleteSealedEvent' ? [resource.slice(13)] : [])))
+  return sealedEvents.filter((sealedEvent) => !deleted.has(sealedEvent.token))
 }
 export const activeFriendInvite = () => accountRead(friendInviteKey('active'), () => server.activeFriendInvite())
 export const friendInvite = (args: Parameters<typeof server.friendInvite>[0]) =>
@@ -384,64 +364,6 @@ export async function cancelFriendInvite(): ReturnType<typeof server.cancelFrien
   return null
 }
 
-export async function createSealedEvent(args: Parameters<typeof server.createSealedEvent>[0]): ReturnType<typeof server.createSealedEvent> {
-  const defer = deferredForAccount()
-  if (!localEngine()) return server.createSealedEvent(args)
-  const input = offlineActionSchemas.createSealedEvent.parse(args.data)
-  const identifiers = {
-    tournamentId: crypto.randomUUID(),
-    tournamentToken: crypto.randomUUID(),
-    eventId: crypto.randomUUID(),
-    eventToken: crypto.randomUUID(),
-  }
-  const me = localClient()!.getQueryData<{ id: string; name: string; image: string | null; colour: string | null }>(meKey())!
-  const now = Date.now()
-  const draft: NonNullable<Awaited<ReturnType<typeof server.openSealedEvent>>> = {
-    kind: 'tournament',
-    battlefields: [],
-    roundEndsAt: null,
-    scheduleFirst: false,
-    clockLimitMinutes: input.clockLimitMinutes,
-    token: identifiers.tournamentToken,
-    eventToken: identifiers.eventToken,
-    createdAt: now,
-    tournament: {
-      name: input.name,
-      description: input.description,
-      visibility: input.visibility,
-      admission: input.admission,
-      playerLimit: input.playerLimit,
-      ownerId: me.id,
-      ownerName: me.name,
-      ownerImage: me.image,
-      ownerColour: me.colour,
-      admins: [],
-    },
-    group: null,
-    organizer: true,
-    format: input.format,
-    rosterLimit: input.rosterLimit,
-    allowances: input.allowances,
-    revealedAt: null,
-    revealedByName: null,
-    rounds: input.rounds ?? null,
-    teams: input.teams ?? null,
-    squads: [],
-    squadMatches: [],
-    pointsBudget: input.pointsBudget ?? null,
-    soloPoints: input.soloPoints ?? null,
-    allyPoints: input.allyPoints ?? null,
-    sharedPoints: input.sharedPoints ?? false,
-    playsAt: input.schedule?.playsAt ?? null,
-    sealBy: input.schedule?.sealBy ?? null,
-    remindedAt: null,
-    pairings: [],
-    occupiedCount: 0,
-    entries: [],
-  }
-  await defer('createSealedEvent', input, `sealed-event:${identifiers.tournamentToken}`, draft, { identifiers })
-  return { token: identifiers.tournamentToken, eventToken: identifiers.eventToken }
-}
 export const requestFriend = queuedAction(() => server.requestFriend, 'requestFriend', friendResource, undefined)
 export const acceptFriend = queuedAction(() => server.acceptFriend, 'acceptFriend', friendResource, undefined)
 export const rejectFriend = queuedAction(() => server.rejectFriend, 'rejectFriend', friendResource, undefined)
@@ -452,15 +374,6 @@ export const acceptFriendInvite = queuedAction(
   (data) => `invite:${data.token}`,
   null,
 )
-export const joinSealedEvent = queuedAction(() => server.joinSealedEvent, 'joinSealedEvent', eventResource, 'pending')
-export const addSealedEventEntrants = queuedAction(() => server.addSealedEventEntrants, 'addSealedEventEntrants', eventResource, {
-  added: 0,
-})
-export const admitSealedEventEntries = queuedAction(() => server.admitSealedEventEntries, 'admitSealedEventEntries', eventResource, {
-  admitted: 0,
-})
-export const moderateSealedEventEntry = queuedAction(() => server.moderateSealedEventEntry, 'moderateSealedEventEntry', eventResource, null)
-
 export async function submitSealedEventRoster(
   args: Parameters<typeof server.submitSealedEventRoster>[0],
 ): ReturnType<typeof server.submitSealedEventRoster> {
@@ -503,24 +416,7 @@ export async function submitSealedEventRoster(
 
 export const revealSealedEvent = queuedAction(() => server.revealSealedEvent, 'revealSealedEvent', eventResource, null)
 export const unsealSealedEventRoster = queuedAction(() => server.unsealSealedEventRoster, 'unsealSealedEventRoster', eventResource, null)
-export const assignSealedEventRosterRequirement = queuedAction(
-  () => server.assignSealedEventRosterRequirement,
-  'assignSealedEventRosterRequirement',
-  eventResource,
-  null,
-)
 export const chooseSealedEventSide = queuedAction(() => server.chooseSealedEventSide, 'chooseSealedEventSide', eventResource, null)
-
-export async function assignSealedEventTeam(
-  args: Parameters<typeof server.assignSealedEventTeam>[0],
-): ReturnType<typeof server.assignSealedEventTeam> {
-  const defer = deferredForAccount()
-  if (!localEngine()) return server.assignSealedEventTeam(args)
-  await defer('assignSealedEventTeam', args.data, `sealed-event:${args.data.token}`, undefined, {
-    identifiers: { teamId: crypto.randomUUID() },
-  })
-  return null
-}
 
 export const updateSealedEvent = queuedAction(() => server.updateSealedEvent, 'updateSealedEvent', eventResource, null)
 export const deleteSealedEvent = queuedAction(() => server.deleteSealedEvent, 'deleteSealedEvent', eventResource, null)
@@ -543,7 +439,6 @@ export async function updateOnboardingProgress(
     roster: current.completedTasks.includes('roster'),
     friend: current.completedTasks.includes('friend'),
     battle: current.completedTasks.includes('battle'),
-    tournament: current.completedTasks.includes('tournament'),
   }
   const stored: StoredOnboarding = {
     tasks: [...new Set<string>([...current.completedTasks, input.task])].map((task) => ({
@@ -571,7 +466,7 @@ export async function sealedEventBattleOptions(
   const sealedEvents = await listSealedEvents()
   const candidates = await Promise.all(
     sealedEvents
-      .filter((sealedEvent) => sealedEvent.personal && hiddenListGameOpen({ pastAt: sealedEvent.pastAt ?? null }, Date.now()))
+      .filter((sealedEvent) => hiddenListGameOpen({ pastAt: sealedEvent.pastAt ?? null }, Date.now()))
       .map(async (summary) => {
         const sealedEvent = await openSealedEvent({ data: { token: summary.token } })
         return sealedEvent?.revealedAt

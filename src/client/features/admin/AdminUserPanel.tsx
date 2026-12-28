@@ -4,7 +4,7 @@ import { Link } from '@tanstack/react-router'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Copy, Eye, ImageOff, LogOut, Mail, Monitor, Plug, ShieldCheck, Smartphone, Trash2, Trophy, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from '@/components/ui/drawer'
+import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from '../../components/Drawer'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { AdminUser } from '../../../admin'
@@ -133,7 +133,6 @@ export function AdminUserPanel({ user, current, onClose }: { user: AdminUser; cu
             <Fact label="Friends" value={String(user.friendCount)} />
             <Fact label="Rosters" value={String(user.rosterCount)} />
             <Fact label="Battles" value={String(user.battleCount)} />
-            <Fact label="Tournaments run" value={String(user.sealedEventCount)} />
           </dl>
 
           <Section title="Profile">
@@ -620,7 +619,6 @@ function deletionImpact(user: AdminUser) {
   const parts = [
     user.rosterCount ? countLabel(user.rosterCount, 'roster') : '',
     user.battleCount ? countLabel(user.battleCount, 'battle') : '',
-    user.sealedEventCount ? countLabel(user.sealedEventCount, 'tournament they organize', 'tournaments they organize') : '',
   ].filter(Boolean)
   const deletes = parts.length ? `Deletes the account, ${formatList(parts)}.` : 'Deletes the account.'
   const shared = user.battleCount ? ' Battles are removed for every player in them.' : ''

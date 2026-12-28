@@ -25,6 +25,7 @@
 - Use `PageHeader`/`PageContent` from `Page.tsx` and the `src/styles.css` utilities.
 - The roster's **Edit** bar (`RosterSetupBar`) and **Read** bar (`RosterReadBar`) draw the same facts in the same boxes, so switching modes moves nothing; change them together.
 - Style generated `src/components/ui` through `data-slot` selectors and wrappers.
+- Take dialogs, alert dialogs and drawers from `src/client/components`, never `components/ui`: each open one holds a history entry of its own (`src/client/dialogHistory.tsx`), so Back and a phone's back swipe close the one on top. What an open one writes to the address or state carries to the page beneath, so open one the address names with `replace`; one its page already holds in history takes `history={false}`; and a page stepping back itself uses `usePageHistory`, never `router.history.back()`.
 - Size dialogs with `Dialog.tsx` sizes, never width or height classes; use `ConfirmDialog` for consequential actions.
 - Keep labels inside elements, never bare text nodes, which browser translation replaces.
 - Never leave a query pending in the SSR cache; it holds the streamed document and hydration open.

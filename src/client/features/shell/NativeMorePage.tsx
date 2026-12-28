@@ -2,7 +2,6 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, type LinkProps } from '@tanstack/react-router'
 import {
   ArrowUpRight,
-  Bell,
   BookOpen,
   Boxes,
   Calculator,
@@ -11,36 +10,31 @@ import {
   Gavel,
   GraduationCap,
   History,
-  MessageSquareWarning,
-  ShieldCheck,
   Smartphone,
   Sparkles,
+  UsersRound,
   type LucideIcon,
 } from 'lucide-react'
 import type { ComponentType, ReactNode } from 'react'
 import { meQuery } from '../../queries'
 import { PageContent } from '../../components/Page'
 import { PlayerAvatar } from '../../components/PlayerAvatar'
-import { openFeedback, unreadReplies, useSupportTickets } from '../feedback/support'
-import { countLabel } from '../../text'
 import { useUnseenStory } from './seenStories'
 import { UnseenDot, unseenLabel } from './WhatsNew'
-import { COMMUNITY_LINKS, COMMUNITY_PAGES, FRIENDS_PAGE } from './CommunityLinks'
-import { useUnreadNotices } from '../notifications/Notifications'
-import { OUTLINE_TAG } from '../../components/rosterSetup'
+import { COMMUNITY_LINKS, COMMUNITY_PAGES } from './CommunityLinks'
 import { nameColour } from '../../playerName'
 
 type MoreLink = { Icon: LucideIcon; label: string; to: LinkProps['to'] }
 type Tool = MoreLink & { description: string }
 
 const TOOLS: readonly Tool[] = [
+  { description: 'Datasheets, detachments and army rules', Icon: UsersRound, label: 'Factions', to: '/factions' },
   { description: 'Damage and kill odds for any attack', Icon: Calculator, label: 'Combat simulator', to: '/simulator' },
+  { description: 'Models you own, from sprue to painted', Icon: Boxes, label: 'Collection', to: '/collection' },
   { description: 'Packs, scoring and deployments', Icon: BookOpen, label: 'Missions', to: '/missions' },
   { description: 'Core rules, missions and event rules', Icon: Gavel, label: 'Rules', to: '/rules' },
   { description: 'Army lists, imports and battle tracking', Icon: GraduationCap, label: 'Docs', to: '/docs' },
 ]
-
-const ACCOUNT: readonly MoreLink[] = [{ Icon: Boxes, label: 'Collection', to: '/collection' }]
 
 const WHATS_NEW: MoreLink = { Icon: Sparkles, label: "What's new", to: '/whats-new' }
 
@@ -119,10 +113,7 @@ function Tools() {
 
 export function NativeMorePage() {
   const { data: me } = useQuery(meQuery())
-  const { tickets } = useSupportTickets()
-  const unread = unreadReplies(tickets)
   const unseenStory = useUnseenStory()
-  const unreadNotices = useUnreadNotices(Boolean(me))
 
   return (
     <main className="w-full">
@@ -146,52 +137,18 @@ export function NativeMorePage() {
         <Tools />
         <div className="grid content-start gap-6 sm:grid-cols-2">
           <Group id="more-community-heading" title="Community">
-            <Links links={me ? [...COMMUNITY_PAGES, FRIENDS_PAGE] : COMMUNITY_PAGES} />
+            <Links links={COMMUNITY_PAGES} />
             {COMMUNITY_LINKS.map(({ href, Icon, label }) => (
               <a key={href} href={href} target="_blank" rel="noreferrer noopener" className={rowClass}>
                 <Row icon={Icon} label={label} external />
               </a>
             ))}
           </Group>
-          {me ? (
-            <Group id="more-account-heading" title="Your things">
-              <Link to="/notifications" className={rowClass}>
-                <Row
-                  icon={Bell}
-                  label="Notifications"
-                  status={
-                    unreadNotices ? (
-                      <span className={`${OUTLINE_TAG} border-parchment/50 text-parchment`}>{unreadNotices} unread</span>
-                    ) : null
-                  }
-                />
-              </Link>
-              <Links links={ACCOUNT} />
-              {me.role === 'admin' ? (
-                <Link to="/admin" className={rowClass}>
-                  <Row icon={ShieldCheck} label="Admin" />
-                </Link>
-              ) : null}
-            </Group>
-          ) : null}
           <Group id="more-help-heading" title="Help">
             <Link to={WHATS_NEW.to} aria-label={unseenStory ? unseenLabel : undefined} className={rowClass}>
               <Row icon={WHATS_NEW.Icon} label={WHATS_NEW.label} status={unseenStory ? <UnseenDot /> : null} />
             </Link>
             <Links links={HELP} />
-            <button type="button" onClick={() => openFeedback({ from: 'menu' })} className={rowClass}>
-              <Row
-                icon={MessageSquareWarning}
-                label="Feedback"
-                status={
-                  unread ? (
-                    <span className={`${OUTLINE_TAG} border-parchment/50 text-parchment`}>
-                      {countLabel(unread, 'new reply', 'new replies')}
-                    </span>
-                  ) : null
-                }
-              />
-            </button>
             <Link to="/support" className={rowClass}>
               <Row icon={CircleHelp} label="Support" />
             </Link>

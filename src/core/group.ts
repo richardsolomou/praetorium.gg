@@ -55,6 +55,11 @@ export function latestHiddenListGameSealedBy<
   return latest
 }
 
+export const GROUP_VISIBILITIES = ['public', 'private'] as const
+export type GroupVisibility = (typeof GROUP_VISIBILITIES)[number]
+export const GROUP_ADMISSIONS = ['automatic', 'approval'] as const
+export type GroupAdmission = (typeof GROUP_ADMISSIONS)[number]
+
 export const GROUP_MEMBER_STATUSES = ['pending', 'accepted'] as const
 export type GroupMemberStatus = (typeof GROUP_MEMBER_STATUSES)[number]
 
@@ -67,20 +72,24 @@ export const HIDDEN_LIST_GAME_SIDES = ['solo', 'pair', 'team-1', 'team-2'] as co
 export const GROUP_NAME_MAX_LENGTH = 100
 export const GROUP_DESCRIPTION_MAX_LENGTH = 2_000
 export const GROUP_MEMBER_MAX = 256
-export const GROUP_ADMIN_MAX = 16
+/** How many friends one player adds in a go. */
+export const GROUP_ADDED_AT_ONCE = 32
 
-/** The owner, or an accepted member the owner made an admin. */
+/** Only people with the group's link find it, and the link lets them straight in. */
+export const GROUP_DOOR = { visibility: 'private', admission: 'automatic' } as const
+
+/** Everyone in a group runs its games, renames it and adds to it; removing people and deleting it stay its owner's. */
 export function isGroupOrganizer(
   group: { ownerId: string },
-  members: readonly { userId: string; status: GroupMemberStatus; role: GroupRole }[],
+  members: readonly { userId: string; status: GroupMemberStatus }[],
   userId: string | null,
 ) {
   if (userId === null) return false
   if (userId === group.ownerId) return true
-  return members.some((member) => member.userId === userId && member.status === 'accepted' && member.role === 'admin')
+  return members.some((member) => member.userId === userId && member.status === 'accepted')
 }
 
-/** Organizers see who is waiting to join; everyone else sees the accepted members and their own request. */
+/** People in the group see who is waiting to join; everyone else sees the accepted members and their own request. */
 export function visibleGroupMembers<T extends { userId: string; status: GroupMemberStatus }>(
   members: readonly T[],
   organizer: boolean,
@@ -102,4 +111,4 @@ export const byLatestGame = (one: { lastBattleAt: number | null }, other: { last
   (other.lastBattleAt ?? 0) - (one.lastBattleAt ?? 0)
 
 /** The product database refuses with this text and the service codes it. */
-export const FIXTURE_GROUP_LOCKED = 'a league game counts for its league’s group'
+export const FIXTURE_GROUP_LOCKED = 'a fixture counts for the group that drew it'

@@ -16,6 +16,9 @@ const OLD_LINKS: [path: string, route: Promise<{ Route: { options: object } }>, 
   ['/rosters/import', import('./rosters.import'), {}, { to: '/rosters' }],
   ['/journal', import('./journal'), {}, { to: '/battles' }],
   ['/clubs/abc?x=1', import('./clubs.$'), { _splat: 'abc' }, { href: '/groups/abc?x=1' }],
+  ['/leagues', import('./leagues.index'), {}, { to: '/friends' }],
+  ['/tournaments', import('./tournaments.index'), {}, { to: '/friends' }],
+  ['/tournaments/sample', import('./tournaments.sample'), {}, { to: '/friends' }],
   ['/leagues/abc?event=e', import('./leagues.$token'), { token: 'abc' }, { href: '/tournaments/abc?event=e' }],
 ]
 

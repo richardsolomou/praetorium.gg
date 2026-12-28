@@ -84,7 +84,7 @@
     "docs": ["discovery.spec.ts", "search.spec.ts"],
     "feedback": [],
     "friends": ["account.spec.ts", "notifications.spec.ts"],
-    "groups": ["groups.spec.ts", "publication-retention.spec.ts", "sealedEvents.spec.ts"],
+    "groups": ["groups.spec.ts", "publication-retention.spec.ts", "hiddenListGames.spec.ts"],
     "home": ["home-activity.spec.ts"],
     "leaderboard": ["home-activity.spec.ts", "played-armies.spec.ts", "publication-retention.spec.ts", "saved.spec.ts"],
     "legal": ["discovery.spec.ts", "parity.spec.ts", "publication-retention.spec.ts"],
@@ -146,7 +146,7 @@
       "unit-loadouts.spec.ts",
       "unit-notes.spec.ts"
     ],
-    "sealedEvents": ["groups.spec.ts", "publication-retention.spec.ts", "roster-lending.spec.ts", "sealedEvents.spec.ts"],
+    "sealedEvents": ["groups.spec.ts", "publication-retention.spec.ts", "roster-lending.spec.ts", "hiddenListGames.spec.ts"],
     "shell": "all",
     "simulator": [
       "battle-simulator.spec.ts",

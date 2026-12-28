@@ -2,7 +2,7 @@ import { HOME_WIDGET_ITEMS, type HomeWidget } from '../../../contracts/homeWidge
 import type { Battle } from '../battles/battle'
 import { eventFullName } from '../sealedEvents/sealedEvent'
 import { capitalised, clipped } from '../../../core/text'
-import type { HomeTournament } from './HomeGroups'
+import { groupFixturesPath } from '../../../core/groupLeague'
 import type { LeagueGameDue, RosterDue } from './HomeInProgress'
 
 type Item = HomeWidget['items'][number]
@@ -32,20 +32,18 @@ export function homeWidget(
     games,
     leagueGames,
     rostersDue,
-    tournaments,
   }: {
     games: readonly Battle[]
     leagueGames: readonly LeagueGameDue[]
     rostersDue: readonly RosterDue[]
-    tournaments: readonly HomeTournament[]
   },
   now: number,
 ): HomeWidget {
   const league = (game: LeagueGameDue): Item => ({
     kind: 'league',
-    title: clip(`League game against ${game.opponent}`),
+    title: clip(`Group game against ${game.opponent}`),
     detail: clip(`${game.groupName} · Round ${game.round}`),
-    path: `/groups/${encodeURIComponent(game.groupToken)}?tab=league`,
+    path: groupFixturesPath(game.groupToken),
     due: game.deadline,
     urgent: game.overdue,
   })
@@ -72,24 +70,11 @@ export function homeWidget(
       title: clip(`${eventFullName(sealedEvent)} needs your roster`),
       detail: 'Seal your roster',
       // The group page itself, because the redirect from the game's address would drop the campaign tags.
-      path: sealedEvent.group
-        ? `/groups/${encodeURIComponent(sealedEvent.group.token)}?game=${encodeURIComponent(sealedEvent.token)}#game-${encodeURIComponent(sealedEvent.token)}`
-        : `/tournaments/${encodeURIComponent(sealedEvent.token)}`,
+      path: `/groups/${encodeURIComponent(sealedEvent.group.token)}?game=${encodeURIComponent(sealedEvent.token)}`,
       due: null,
       urgent: true,
     })),
     ...leagueGames.filter((game) => !game.overdue).map(league),
-    // A tournament still waiting for the player's list is already the roster line above.
-    ...tournaments
-      .filter((tournament) => !rostersDue.some((sealedEvent) => sealedEvent.token === tournament.token))
-      .map((tournament): Item => ({
-        kind: 'tournament',
-        title: clip(tournament.name),
-        detail: clip(tournament.status.label),
-        path: `/tournaments/${encodeURIComponent(tournament.token)}`,
-        due: tournament.playsAt,
-        urgent: false,
-      })),
   ]
   return {
     version: 1,

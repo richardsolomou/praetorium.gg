@@ -32,10 +32,7 @@ beforeEach(() => {
 })
 
 it.each(['browser', 'native'])('drops event queries saved before hosts from %s storage, keeping the rest unchanged', async (surface) => {
-  const kept = [
-    { key: ['sealed-event', 'tournament', 'results', 'event'], data: { rows: [] }, updatedAt: 4 },
-    { key: ['sealed-event', 'deleted', 'current'], data: null, updatedAt: 5 },
-  ]
+  const kept = [{ key: ['sealed-event', 'deleted', 'current'], data: null, updatedAt: 5 }]
   const legacy: AppSnapshot = {
     ...snapshot,
     queries: [

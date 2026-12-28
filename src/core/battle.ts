@@ -658,7 +658,7 @@ export type Command =
   | { kind: 'switch-clock'; side: number }
   | { kind: 'end-battle'; reason?: BattleEndReason; concededBy?: PlayerId }
   | { kind: 'reopen-battle' }
-  /** For a tournament game not tracked here; `vp` is each seat's total. */
+  /** For a game not tracked here; `vp` is each seat's total. */
   | { kind: 'report-result'; vp: Record<PlayerId, number> }
   | { kind: 'add-note'; text: string }
   | { kind: 'undo'; target: number }
@@ -758,7 +758,6 @@ export type RefusalCode =
   | 'battlefield-fixed'
   | 'clock-fixed'
   | 'organizer-only'
-  | 'not-a-tournament-table'
   | 'manual-tracking'
   | 'matchup-not-in-pack'
   | 'missing-deployment'
@@ -1207,8 +1206,8 @@ const IMPORTED_GATES: ReadonlySet<RefusalCode> = new Set([
 ])
 
 /**
- * `validate` for a battle copied from another tracker, which may also have ended early without a concession or report a score outside a
- * tournament.
+ * `validate` for a battle copied from another tracker, which may also have ended early without a concession or have its own players report
+ * its score.
  */
 export function importedCommandRefusal(state: BattleState, by: PlayerId, command: Command): string | null {
   if (command.kind === 'end-battle' && command.reason === 'finished-early' && state.status === 'playing') return null
@@ -1241,8 +1240,7 @@ export function senderRefusal(state: BattleState, sender: PlayerId, command: Com
  */
 export function commandRefusal(state: BattleState, by: PlayerId, command: Command, organizer = false, queued = false): Refusal | null {
   if (command.kind === 'report-result') {
-    // A league fixture carries no event in its log, so only its organizer, whom the caller names, reports one.
-    if (!state.sealedEventToken && !organizer) return refuse('not-a-tournament-table', 'only a tournament table can report a score')
+    if (!organizer) return refuse('organizer-only', 'only the organizer can report a score')
     return reportRefusal(state, by, command.vp, organizer)
   }
   if (command.kind === 'fix-battlefield') {

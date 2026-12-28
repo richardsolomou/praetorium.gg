@@ -35,12 +35,12 @@ test('global search closes when the page changes without a pick', async ({ page 
   await page.getByRole('option', { name: /^Factions / }).click()
   await expect(page).toHaveURL('/factions')
   await expect(page.getByRole('combobox')).toBeHidden()
-  // The back button stands in for any link outside the dialog, such as an onboarding step's.
   await openSearch(page)
   // A CSS locator, since the open dialog hides the page from role queries; Docs still showing means Factions is loading.
   await expect(page.locator('h1').first()).toHaveText('Docs')
-  await page.goBack()
-  await expect(page).toHaveURL('/docs')
+  // Stands in for any link outside the dialog, such as an onboarding step's.
+  await page.locator('a[href="/missions"]').first().dispatchEvent('click')
+  await expect(page).toHaveURL('/missions')
   await expect(page.getByRole('combobox')).toBeHidden()
   release()
 })

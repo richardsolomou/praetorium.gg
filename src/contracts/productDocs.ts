@@ -1,13 +1,4 @@
-export const DOC_SECTIONS = [
-  'Army lists',
-  'Imports',
-  'Combat simulator',
-  'Battles',
-  'Groups',
-  'Tournaments',
-  'AI assistants',
-  'Account and app',
-] as const
+export const DOC_SECTIONS = ['Army lists', 'Imports', 'Combat simulator', 'Battles', 'Groups', 'AI assistants', 'Account and app'] as const
 
 export const PRODUCT_DOCS = [
   {
@@ -164,26 +155,8 @@ export const PRODUCT_DOCS = [
   {
     slug: 'groups',
     section: 'Groups',
-    title: 'Groups',
-    description: 'Joining a group, playing for its table, and hidden-list games.',
-  },
-  {
-    slug: 'run-a-tournament',
-    section: 'Tournaments',
-    title: 'Run a tournament',
-    description: 'Format, points and house rules, filling it, the reveal and the results.',
-  },
-  {
-    slug: 'play-in-a-tournament',
-    section: 'Tournaments',
-    title: 'Play in a tournament',
-    description: 'Join, seal a roster in secret, then play the other entrants after the reveal.',
-  },
-  {
-    slug: 'tournament-problems',
-    section: 'Tournaments',
-    title: 'Tournament problems',
-    description: 'Refused seals, locked rules, a greyed-out reveal and other tournament messages.',
+    title: 'Friends & groups',
+    description: 'Grouping the friends you play with, keeping score, hidden-list games and round robins.',
   },
   {
     slug: 'connect-an-assistant',
@@ -243,7 +216,7 @@ export const PRODUCT_DOCS = [
     slug: 'calendar',
     section: 'Account and app',
     title: 'Add dates to your calendar',
-    description: 'League round deadlines and tournament dates in Google Calendar, Apple Calendar or Outlook.',
+    description: 'Group round deadlines in Google Calendar, Apple Calendar or Outlook.',
   },
   {
     slug: 'mobile-app',

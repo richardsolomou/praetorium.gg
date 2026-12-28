@@ -63,29 +63,23 @@ import { simulatorPairing } from './simulatorState'
 import { isPatrolList } from '../core/combatPatrol'
 import {
   isTeamFormat,
-  SEALED_EVENT_ADMISSIONS,
   sealedEventAllowancesSchema,
-  SEALED_EVENT_DESCRIPTION_MAX_LENGTH,
   SEALED_EVENT_DEFAULT_ROSTER_LIMIT,
-  SEALED_EVENT_ADMIN_MAX,
-  SEALED_EVENT_MEMBER_MAX,
-  SEALED_EVENT_MEMBER_MIN,
-  SEALED_EVENT_NAME_MAX_LENGTH,
   SEALED_EVENT_TEAM_ROSTER_LIMITS,
-  SEALED_EVENT_VISIBILITIES,
   sealedEventArmyPointsError,
   type SealedEventArmyPoints,
 } from '../core/sealedEvent'
 import { TABLE_SHAPES, type TableShape } from '../core/tableShape'
 import {
-  GROUP_ADMIN_MAX,
+  GROUP_ADDED_AT_ONCE,
+  GROUP_ADMISSIONS,
   GROUP_DESCRIPTION_MAX_LENGTH,
+  GROUP_DOOR,
   HIDDEN_LIST_GAME_SIDES,
   GROUP_NAME_MAX_LENGTH,
+  GROUP_VISIBILITIES,
   hiddenListGameTimeZoneSchema,
 } from '../core/group'
-import { SWISS_ROUNDS_MAX } from '../core/swiss'
-import { SQUAD_NAME_MAX_LENGTH, squadRuleSchema, type SquadRule } from '../core/squad'
 import { GROUP_LEAGUE_PLAYERS_MAX, GROUP_LEAGUE_SEED_MAX } from '../core/groupLeague'
 import { PASSWORD_MIN_LENGTH, SOCIAL_PROVIDERS } from '../authConfig'
 import { PROFILE_NAME_MAX_LENGTH } from '../core/profileName'
@@ -130,22 +124,11 @@ export const battleSinceSchema = z
   .catch(undefined)
 export const battleReplaySchema = z.object({ token, seq: z.number().int().min(1) })
 export const battleReplayBatchSchema = z.object({ token, seqs: z.array(z.number().int().min(1)).min(1).max(REPLAY_BATCH_SIZE) })
-const tournamentFields = {
-  name: z.string().trim().min(1, 'add a name').max(SEALED_EVENT_NAME_MAX_LENGTH),
-  description: z.string().trim().max(SEALED_EVENT_DESCRIPTION_MAX_LENGTH),
-  visibility: z.enum(SEALED_EVENT_VISIBILITIES),
-  admission: z.enum(SEALED_EVENT_ADMISSIONS),
-  playerLimit: z.number().int().min(SEALED_EVENT_MEMBER_MIN).max(SEALED_EVENT_MEMBER_MAX).nullable(),
-}
 const sealedEventRuleFields = {
   format: z.enum(TABLE_SHAPES).default('1v1'),
   rosterLimit: z.number().int().refine(isGameSize).default(SEALED_EVENT_DEFAULT_ROSTER_LIMIT),
   allowances: sealedEventAllowancesSchema.default([]),
-  // Absent from an older client: no Swiss rounds or own points total on a new event, and an edit
-  // leaves them as they stand.
-  rounds: z.number().int().min(1).max(SWISS_ROUNDS_MAX).nullable().optional(),
-  // Absent from an older client: no teams on a new event, and an edit leaves them as they stand.
-  teams: squadRuleSchema.nullable().optional(),
+  // Absent from an older client: no own points total on a new event, and an edit leaves it as it stands.
   pointsBudget,
   soloPoints: z.number().int().min(1).max(POINTS_BUDGET_MAX).nullable().optional(),
   allyPoints: z.number().int().min(1).max(POINTS_BUDGET_MAX).nullable().optional(),
@@ -159,7 +142,7 @@ const sealedEventSchedule = z
     path: ['sealBy'],
   })
 function validateSealedEventRule(
-  value: { format: TableShape; rosterLimit: number; rounds?: number | null; teams?: SquadRule | null } & Partial<SealedEventArmyPoints>,
+  value: { format: TableShape; rosterLimit: number } & Partial<SealedEventArmyPoints>,
   context: z.RefinementCtx,
 ) {
   const armyPointsProblem = sealedEventArmyPointsError(value.format, value)
@@ -167,56 +150,32 @@ function validateSealedEventRule(
   if (isTeamFormat(value.format) && !SEALED_EVENT_TEAM_ROSTER_LIMITS.some((limit) => limit === value.rosterLimit)) {
     context.addIssue({ code: 'custom', path: ['rosterLimit'], message: `choose a supported ${value.format} roster size` })
   }
-  if (value.rounds != null && value.format !== '1v1')
-    context.addIssue({ code: 'custom', path: ['rounds'], message: 'Swiss rounds pair duels only' })
-  if (value.teams && value.rounds == null) context.addIssue({ code: 'custom', path: ['teams'], message: 'teams meet in Swiss rounds' })
 }
-export const createSealedEventSchema = z
-  .object({
-    ...tournamentFields,
-    description: tournamentFields.description.default(''),
-    playerLimit: tournamentFields.playerLimit.default(null),
-    ...sealedEventRuleFields,
-    ownerPlays: z.boolean().default(false),
-    schedule: sealedEventSchedule.optional(),
-    clockLimitMinutes: clockLimitMinutes.nullable().default(null),
-  })
-  .superRefine(validateSealedEventRule)
 export const createHiddenListGameSchema = z
   .object({
     groupToken: token,
     timeZone: hiddenListGameTimeZoneSchema.optional(),
     ...sealedEventRuleFields,
-    rounds: z.null().optional(),
-    teams: z.null().optional(),
     schedule: sealedEventSchedule.optional(),
     clockLimitMinutes: clockLimitMinutes.nullable().default(null),
   })
   .superRefine(validateSealedEventRule)
-const tournamentDetailKeys = Object.keys(tournamentFields) as (keyof typeof tournamentFields)[]
-export const updateSealedEventSchema = z
-  .object({
-    token,
-    // All or none; an edit without them leaves a tournament's standing.
-    ...z.object(tournamentFields).partial().shape,
-    // An older client omits allowances, which must leave the event's house rules as they stand.
-    rule: z
-      .object({ ...sealedEventRuleFields, allowances: sealedEventAllowancesSchema.optional() })
-      .superRefine(validateSealedEventRule)
-      .optional(),
-    schedule: sealedEventSchedule.optional(),
-    clockLimitMinutes: clockLimitMinutes.nullable().optional(),
-  })
-  .refine((value) => new Set(tournamentDetailKeys.map((key) => value[key] === undefined)).size === 1, {
-    message: 'send every tournament detail or none',
-  })
+export const updateSealedEventSchema = z.object({
+  token,
+  // An older client omits allowances, which must leave the event's house rules as they stand.
+  rule: z
+    .object({ ...sealedEventRuleFields, allowances: sealedEventAllowancesSchema.optional() })
+    .superRefine(validateSealedEventRule)
+    .optional(),
+  schedule: sealedEventSchedule.optional(),
+  clockLimitMinutes: clockLimitMinutes.nullable().optional(),
+})
 /**
  * `token` is the event's host; `eventToken` names the event itself, as a client from before each
  * event had its own host sends beside its retired host's token.
  */
 const sealedEvent = { token, eventToken: token.optional() }
 export const sealedEventSchema = z.object(sealedEvent)
-export const pairSealedEventRoundSchema = z.object(sealedEvent)
 const eventTable = {
   ...sealedEvent,
   round: z.number().int().min(0).max(64),
@@ -224,15 +183,6 @@ const eventTable = {
   missionPackId: id.nullable(),
 }
 export const tableBattlefieldsSchema = z.object(eventTable)
-/** `minutes` null stops the clock; `fromEnd` adds to the time already running. */
-export const setRoundTimerSchema = z.object({
-  ...sealedEvent,
-  minutes: z.number().int().min(1).max(600).nullable(),
-  fromEnd: z.number().int().nonnegative().nullable(),
-})
-export const checkInSchema = z.object({ ...sealedEvent, userId: id, checkedIn: z.boolean() })
-export const dropNoShowsSchema = z.object(sealedEvent)
-export const setTiebreakSchema = z.object({ ...sealedEvent, scheduleFirst: z.boolean() })
 /**
  * A z.tuple publishes draft-07 `items: [a, b]`, which ChatGPT's tool validator refuses, so agent
  * tools publish one `items` schema with exactly two items.
@@ -242,49 +192,12 @@ export const pair = <T extends z.ZodType>(item: T) =>
     .array(item)
     .length(2)
     .transform((value) => value as [z.output<T>, z.output<T>])
-export const swapTableSeatsSchema = z.object({ ...sealedEvent, players: pair(id) })
-/** Starts a team by name, joins one by id, or leaves the reader's team with null. */
-export const setSquadSchema = z.object({
-  ...sealedEvent,
-  squad: z.union([
-    z.object({ name: z.string().trim().min(1, 'name the team').max(SQUAD_NAME_MAX_LENGTH) }),
-    z.object({ squadId: id }),
-    z.null(),
-  ]),
-})
-export const pickSquadSchema = z.object({
-  ...sealedEvent,
-  round: z.number().int().min(1).max(SWISS_ROUNDS_MAX),
-  table: z.number().int().min(1).max(1024),
-  step: z.number().int().min(0).max(64),
-  userIds: z.array(id).min(1).max(2),
-  squadId: id.optional(),
-})
-/** In the order of the pairing's two players. */
-export const reportTableResultSchema = z.object({
-  ...eventTable,
-  vp: pair(z.number().int().min(0).max(999)),
-})
 /** A layout to fix, `roll` to draw one of the table's layouts, or null to let the players choose. */
 export const setTableBattlefieldSchema = z.object({
   ...eventTable,
   battlefield: z.union([z.object({ patternId: ruleIdSchema, terrainLayoutId: ruleIdSchema }), z.literal('roll'), z.null()]),
 })
-export const reopenSwissTableSchema = z.object({ ...sealedEvent, battleToken: token })
 export const openSealedEventSchema = z.object(sealedEvent)
-export const moderateSealedEventEntrySchema = z.object({
-  ...sealedEvent,
-  userId: id,
-  status: z.enum(['accepted', 'rejected']),
-})
-export const addSealedEventEntrantsSchema = z.object({
-  ...sealedEvent,
-  userIds: z.array(id).min(1).max(SEALED_EVENT_MEMBER_MAX),
-})
-export const admitSealedEventEntriesSchema = z.object({
-  ...sealedEvent,
-  userIds: z.array(id).min(1).max(SEALED_EVENT_MEMBER_MAX),
-})
 export const submitSealedEventRosterSchema = z.object({
   ...sealedEvent,
   rosterId: id,
@@ -293,40 +206,39 @@ export const submitSealedEventRosterSchema = z.object({
 })
 export const setSealedEventTeamDispositionSchema = z.object({ ...sealedEvent, disposition: z.string().min(1).max(64) })
 export const setSealedEventTeamWarlordSchema = z.object({ ...sealedEvent, userId: id })
-export const assignSealedEventRosterRequirementSchema = z.object({
-  ...sealedEvent,
-  userId: id,
-  requiredLimit: z.number().int(),
-})
 /** `null` steps out before the reveal. */
 export const chooseSealedEventSideSchema = z.object({
   ...sealedEvent,
   side: z.enum(HIDDEN_LIST_GAME_SIDES).nullable(),
 })
 export type SealedEventSide = NonNullable<z.infer<typeof chooseSealedEventSideSchema>['side']>
-export const assignSealedEventTeamSchema = z.object({
-  ...sealedEvent,
-  userIds: z
-    .array(id)
-    .min(1)
-    .max(2)
-    .refine((ids) => new Set(ids).size === ids.length, 'choose different entrants'),
-})
 export const sealedEventRosterSchema = z.object({ ...sealedEvent, userId: id })
 export const sealedStartingPlanSchema = z.object({ ...sealedEvent, plan: entryPlanSchema })
-export const sealedEventResultsSchema = z.object({ token, eventToken: token })
-export const setSealedEventAdminsSchema = z.object({ token, userIds: z.array(id).max(SEALED_EVENT_ADMIN_MAX) })
+/** Sent by pages and assistants from before every group became private, which must not be told a wider choice was saved. */
+const retiredDoor = {
+  visibility: z
+    .enum(GROUP_VISIBILITIES)
+    .refine((value) => value === GROUP_DOOR.visibility, 'Every group is private now. Refresh the page and try again.')
+    .optional()
+    .describe('No longer used: every group is private. Leave it out.'),
+  admission: z
+    .enum(GROUP_ADMISSIONS)
+    .refine((value) => value === GROUP_DOOR.admission, 'Anyone with a group’s link can join it now. Refresh the page and try again.')
+    .optional()
+    .describe('No longer used: the group’s link lets anyone who has it join. Leave it out.'),
+}
 const groupFields = {
+  ...retiredDoor,
   name: z.string().trim().min(1, 'name the group').max(GROUP_NAME_MAX_LENGTH),
   description: z.string().trim().max(GROUP_DESCRIPTION_MAX_LENGTH).default(''),
-  visibility: z.enum(SEALED_EVENT_VISIBILITIES),
-  admission: z.enum(SEALED_EVENT_ADMISSIONS),
 }
-export const createGroupSchema = z.object(groupFields)
+/** Friends of the player who adds them, who join at once. */
+const addedFriends = z.array(id).max(GROUP_ADDED_AT_ONCE)
+export const createGroupSchema = z.object({ ...groupFields, memberIds: addedFriends.default([]) })
+export const addGroupMembersSchema = z.object({ token, userIds: addedFriends.min(1) })
 export const updateGroupSchema = z.object({ token, ...groupFields })
 export const groupMemberSchema = z.object({ token, userId: id })
 export const moderateGroupMemberSchema = z.object({ token, userId: id, accept: z.boolean() })
-export const setGroupAdminsSchema = z.object({ token, userIds: z.array(id).max(GROUP_ADMIN_MAX) })
 /** The draw the organizer reviewed, so publishing refuses one that changed meanwhile. */
 export const publishGroupLeagueSchema = z.object({
   token,
@@ -407,6 +319,14 @@ export const startDraftSchema = z.object({ missionPackId: id.nullable().default(
 export const battleInviteSchema = z.object({ invite: token })
 export const joinBattleSchema = z.object({ invite: token, side: z.union([z.literal(0), z.literal(1)]) })
 export const inviteToBattleSchema = z.object({ token, friendId: id })
+export const seatGroupSchema = z.object({
+  token,
+  groupToken: token,
+  seats: z
+    .array(z.object({ userId: id, side: z.union([z.literal(0), z.literal(1)]) }))
+    .min(1)
+    .max(3),
+})
 export const removeBattlePlayerSchema = z.object({ token, playerId: id })
 export const battlesPageSchema = z.object({
   before: battlesCursor.nullable().default(null),

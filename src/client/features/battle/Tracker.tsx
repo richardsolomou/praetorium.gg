@@ -36,7 +36,8 @@ import { RoundSummary, useRoundSummary } from './RoundSummary'
 import { turnPrompt } from '../../scoring'
 import { dueForAdvance, dueFromTheirTurn, ScoringDialog } from './ScoringDialog'
 import { savedAnswers, type ScoringAnswers, type SheetCard, sheetAnswers } from './sheetCards'
-import { BattleCombatDialog, type BattleCombatSelection } from '../simulator/BattleCombatDialog'
+import { BattleCombatDialog } from '../simulator/BattleCombatDialog'
+import { useCombatSelection } from '../simulator/useCombatSelection'
 import { SidePanel } from './SidePanel'
 import { TurnControl } from './TurnControl'
 import { StratagemDialog } from './StratagemDialog'
@@ -91,7 +92,7 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
   // The server sets the whole table up meanwhile, so this device holds its own writes until it has.
   const pending = sending || quickStart.isPending
   const [focus, setFocus] = useTrackerFocus(view)
-  const [combatSelection, setCombatSelection] = useState<BattleCombatSelection | null>(null)
+  const { combatSelection, simulate, keepSimulation, closeSimulator } = useCombatSelection()
   const [missedDraft, setMissedDraft] = useState<MissedActionDraft | null>(null)
   const [noteFocusRequest, setNoteFocusRequest] = useState<number | null>(null)
   const [promptMinimized, registerMinimized] = useMinimizedPrompts()
@@ -372,7 +373,9 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
     <BattleSetupProvider value={setup.active ? setup : null}>
       <BattleMinimizeContext.Provider value={registerMinimized}>
         <main data-battle-tracker className="w-full space-y-3 px-3 pb-32 [--gutter:--spacing(3)] lg:pb-8">
-          {combatSelection ? <BattleCombatDialog view={view} selection={combatSelection} onClose={() => setCombatSelection(null)} /> : null}
+          {combatSelection ? (
+            <BattleCombatDialog view={view} selection={combatSelection} onKeep={keepSimulation} onClose={closeSimulator} />
+          ) : null}
           {missedDraft && recordingMissed ? (
             <MissedActionDialog
               moments={missedMoments}
@@ -504,7 +507,7 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
                 key={side.index}
                 view={view}
                 side={side}
-                onSimulate={setCombatSelection}
+                onSimulate={simulate}
                 coreKeys={coreKeysFor(side)}
                 pending={held}
                 blocked={promptMinimized}
@@ -666,7 +669,7 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
             />
           ) : null}
           {attachRoster && setup.active ? (
-            <SetupDialogs setup={setup} attachRoster={attachRoster} problem={problem?.text ?? null} onSimulate={setCombatSelection} />
+            <SetupDialogs setup={setup} attachRoster={attachRoster} problem={problem?.text ?? null} onSimulate={simulate} />
           ) : null}
           {settingUp ? table.map((side) => <RecordPrep key={side.index} setup={setup} side={side} />) : null}
         </main>

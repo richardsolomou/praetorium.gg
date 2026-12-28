@@ -37,9 +37,9 @@ export function SupportPanel({ request }: { request: { view: SupportView } }) {
   const message = useRef<HTMLTextAreaElement>(null)
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog sheet="tall" open={open} onOpenChange={setOpen}>
       {/* One height for every view, so moving between them or writing a long reply never resizes the dialog. */}
-      <DialogContent initialFocus={() => message.current ?? true} className="sm:h-[min(46rem,calc(100dvh-4rem))]">
+      <DialogContent initialFocus={() => message.current ?? true} className="min-[860px]:h-[min(46rem,calc(100dvh-4rem))]">
         {view.kind === 'thread' ? (
           <Suspense
             fallback={
@@ -117,7 +117,7 @@ function Home({
           onClick={() => (waiting.length === 1 ? onOpen(waiting[0]!.id) : onAll())}
           className="group flex shrink-0 items-center gap-3 border-b border-edge px-4 py-3 text-left text-sm hover:bg-raised focus-visible:-outline-offset-2"
         >
-          <span aria-hidden className="size-2 shrink-0 rounded-full bg-discarded" />
+          <span aria-hidden className="size-2 shrink-0 rounded-full bg-unread" />
           <span className="min-w-0 flex-1 font-semibold text-bone">We replied: {countLabel(unread, 'new reply', 'new replies')}</span>
           <span className="text-info group-hover:text-parchment">Read</span>
           <ChevronRight aria-hidden className="size-4 shrink-0 text-info group-hover:text-parchment" />

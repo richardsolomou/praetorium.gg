@@ -38,10 +38,6 @@ const PAGE_ADDRESSES = [
   ['/simulator', 'simulator'],
   ['/simulator/', 'simulator'],
   ['/', 'home'],
-  ['/tournaments', 'tournaments'],
-  ['/tournaments/', 'tournaments'],
-  ['/tournaments/a-sealed-event', 'tournament'],
-  ['/groups', 'groups'],
   ['/groups/a-group', 'group'],
   ['/collection', 'collection'],
   ['/data-updates', 'data-updates'],
@@ -221,11 +217,12 @@ describe('onboarding targets', () => {
   /**
    * One marker per target, except where one control is drawn in two shapes: the picker
    * a phone opens from its own button, the filters and results Discover and
-   * Tournament lists each draw for the same guide, and the public game Home shows a
+   * Tournament lists each draw for the same guide, New battle and the Set up beside Home's first list, and the public game Home shows a
    * visitor in its public shelf and a player in Friends and public games.
    */
   it('marks one control per target, except where a screen draws that control two ways', () => {
     expect([...markers].filter(([, count]) => count > 1).toSorted(([left], [right]) => left.localeCompare(right))).toEqual([
+      ['create-battle', 2],
       ['discover-filters', 2],
       ['discover-results', 2],
       ['home-public', 2],
@@ -236,6 +233,8 @@ describe('onboarding targets', () => {
   it('moves the guide on from a control that handles its own press', () => {
     const edges = new Set(Object.entries(ONBOARDING_UI).map(([id, step]) => `${id}->${step.next ?? ''}`))
     edges.add('tools-review->tools-input')
+    // Set up on Home already has its list, so it opens the battle without asking what is being played.
+    edges.add('battle-start->battle-setup-size')
     expect([...advancesInSource()].filter((advance) => !edges.has(advance))).toEqual([])
   })
 
@@ -271,6 +270,11 @@ describe('onboarding focus', () => {
     expect(storedOnboardingFocus('alice')).toBeUndefined()
   })
 
+  it('ignores a step this release does not have', () => {
+    withStoredFocus({ [onboardingFocusStorageKey('alice')]: JSON.stringify({ task: 'tournament', step: 'sealed-event-start' }) })
+    expect(storedOnboardingFocus('alice')).toBeUndefined()
+  })
+
   it('ignores storage a different release wrote', () => {
     withStoredFocus({ [onboardingFocusStorageKey('alice')]: '{"task":' })
     expect(storedOnboardingFocus('alice')).toBeUndefined()
@@ -300,7 +304,7 @@ describe('onboarding focus', () => {
   })
 
   it('leaves a step whose successor shares its page to the control that opens it', () => {
-    const focus = { task: 'tournament', step: 'sealed-event-start' } as const
-    expect(focusAfterOnboardingNavigation(focus, 'tournaments')).toBe(focus)
+    const focus = { task: 'friend', step: 'friend-start' } as const
+    expect(focusAfterOnboardingNavigation(focus, 'friends')).toBe(focus)
   })
 })

@@ -156,7 +156,7 @@ export function StartDialog({ setup }: { setup: BattleSetup }) {
   const starting = sent || start.isPending
   const alone = openCount > 0 || view.players.some(isPracticeSeat)
   return (
-    <Dialog open={setup.dialog === 'start'} onOpenChange={(open) => !open && setup.closeDialog()}>
+    <Dialog history={false} open={setup.dialog === 'start'} onOpenChange={(open) => !open && setup.closeDialog()}>
       <DialogContent size="sm">
         <DialogHeader>
           <DialogTitle className="text-2xl">Who goes first?</DialogTitle>

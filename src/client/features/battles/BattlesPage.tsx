@@ -16,7 +16,7 @@ import { NoFilterMatches } from '../../components/NoFilterMatches'
 import { BattleShelf } from './BattleShelf'
 import { SectionHeading } from '../../components/SectionHeading'
 import { MoreBattles } from './BattleFeedList'
-import { NewBattle } from './NewBattle'
+import { NewBattleButton } from './NewBattleButton'
 import { DraftResume } from './DraftResume'
 import { TRACKER_PITCH } from './firstBattle'
 import { DeleteBattleDialog } from './DeleteBattle'
@@ -85,7 +85,7 @@ export function BattlesPage({ view: asked, search, order }: { view: BattlesView;
             <>
               <SampleLink />
               {view === 'mine' ? <ImportBattles /> : null}
-              {view === 'mine' && !battles.length ? null : <NewBattle source="battles" />}
+              {view === 'mine' && !battles.length ? null : <NewBattleButton source="battles" />}
             </>
           ) : (
             <>
@@ -158,7 +158,7 @@ export function BattlesPage({ view: asked, search, order }: { view: BattlesView;
                   title="No battles yet"
                   explanation={TRACKER_PITCH}
                   icon={Swords}
-                  action={<NewBattle source="battles" />}
+                  action={<NewBattleButton source="battles" />}
                 />
               )
             ) : view === 'friends' ? (

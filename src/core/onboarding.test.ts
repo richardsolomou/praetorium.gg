@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { type OnboardingFacts, onboardingProgress, type StoredOnboarding } from './onboarding'
 
-const NOTHING_DONE: OnboardingFacts = { roster: false, friend: false, battle: false, tournament: false }
+const NOTHING_DONE: OnboardingFacts = { roster: false, friend: false, battle: false }
 const NOTHING_STORED: StoredOnboarding = { tasks: [] }
 
 it('completes a task the player has already done', () => {

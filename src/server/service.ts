@@ -63,7 +63,7 @@ import { type BattleMissionRules, type BattleReadRules, type LoadedRules } from 
 import type { Mission } from '../shared/rulesCards'
 import { type Notifier, silentNotifier } from './pushNotifier'
 import { SealedEventService } from './services/sealedEventService'
-import { SealedEventResultsService } from './services/sealedEventResultsService'
+import { SealedEventBattlesService } from './services/sealedEventBattlesService'
 import { GroupService } from './services/groupService'
 import { GroupResultsService } from './services/groupResultsService'
 import { RosterService } from './services/rosterService'
@@ -144,7 +144,7 @@ type SubmitArgs = [
 export class PraetoriumService {
   private readonly clocks = new BattleClocks()
   readonly sealedEventService: SealedEventService
-  readonly sealedEventResultsService: SealedEventResultsService
+  readonly sealedEventBattlesService: SealedEventBattlesService
   readonly groupService: GroupService
   readonly groupResultsService: GroupResultsService
   readonly rosterService: RosterService
@@ -185,15 +185,9 @@ export class PraetoriumService {
     this.rosterService = new RosterService(repository, clock, archived, planBattlefield)
     this.socialService = new SocialService(repository, clock, notifier)
     this.battleFeedService = new BattleFeedService(repository, clock, standingsRefresh)
-    this.sealedEventResultsService = new SealedEventResultsService(
-      repository,
-      clock,
-      notifier,
-      this.sealedEventService,
-      this.battleFeedService,
-    )
+    this.sealedEventBattlesService = new SealedEventBattlesService(repository, this.battleFeedService)
     this.groupResultsService = new GroupResultsService(repository, clock, this.groupService, this.battleFeedService)
-    this.standingsService = new StandingsService(repository, clock, battleFactions, standingsRefresh, this.sealedEventResultsService)
+    this.standingsService = new StandingsService(repository, clock, battleFactions, standingsRefresh)
     this.adminLeaderboardService = new AdminLeaderboardService(repository, standingsRefresh)
     this.profileService = new ProfileService(repository, this.battleFeedService, clock)
     this.preferencesService = new PreferencesService(repository, clock)
@@ -287,9 +281,9 @@ export class PraetoriumService {
   /** For a game that wasn't tracked here: an unstarted fixture gets its battle now, seated as drawn. */
   async reportFixtureResult(groupToken: string, fixtureKey: string, vp: [number, number], missionPackId: string | null, userId: string) {
     const { group = null, league = null } = (await this.groupService.groupWithLeague(groupToken, userId)) ?? {}
-    if (!group?.organizer) throw new Response('only the group’s organizers can enter a league score', { status: 403 })
+    if (!group?.organizer) throw new Response('only people in the group can enter a fixture’s score', { status: 403 })
     const fixture = league?.publishedAt === null ? undefined : league?.fixtures.find((candidate) => candidate.key === fixtureKey)
-    if (!fixture?.bId) throw new Response('no such fixture in this league', { status: 404 })
+    if (!fixture?.bId) throw new Response('no such fixture in this group', { status: 404 })
     // A league that sealed lists plays every fixture with them, so its battle starts from its game as a player's would.
     const token =
       fixture.battleToken ??
@@ -317,7 +311,6 @@ export class PraetoriumService {
       players: [fixture.aId, fixture.bId],
       vp,
       userId,
-      organizer: true,
       now: this.clock(),
     })
   }
@@ -328,7 +321,7 @@ export class PraetoriumService {
    */
   async refereeBattle(refereeId: string, { groupToken, sides, missionPackId }: RefereeBattleInput) {
     const { group = null } = (await this.groupService.groupWithLeague(groupToken, refereeId)) ?? {}
-    if (!group?.organizer) throw new Response('only the group’s organizers can referee a game', { status: 403 })
+    if (!group?.organizer) throw new Response('only people in the group can referee a game', { status: 403 })
     const members = new Set(group.members.filter((member) => member.status === 'accepted').map((member) => member.userId))
     const playerIds = sides.flat()
     if (sides.some((side) => side.length < 1 || side.length > 2))
@@ -557,6 +550,24 @@ export class PraetoriumService {
       if (outcome !== 'joined') throw new Response(JOIN_REFUSALS[outcome === 'seated' ? 'full' : outcome], { status: 409 })
     }
     return null
+  }
+
+  /**
+   * Seats people from a group in a battle still being set up and counts it for that group. Being in a group is consent to play its
+   * members, so nobody has to accept.
+   */
+  async seatGroup(token: string, userId: string, groupToken: string, seats: readonly { userId: string; side: 0 | 1 }[]) {
+    const [{ battle }, found] = await Promise.all([this.mustSeat(token, userId), this.groupService.groupWithLeague(groupToken, userId)])
+    const result = found
+      ? await this.repository.seatBattleGroup({ battleId: battle.id, by: userId, groupId: found.id, seats, now: this.clock() })
+      : { outcome: 'members-only' as const }
+    if (result.outcome === 'members-only') throw new Response('a group game is played between its members', { status: 403 })
+    if (result.outcome === 'refused') throw new Response(result.reason, { status: 409 })
+    if (result.outcome !== 'seated') throw new Response(JOIN_REFUSALS[result.outcome], { status: 409 })
+    const { joined } = result
+    if (joined.length)
+      this.notifier.notify([{ kind: 'battle-created', actorId: userId, recipientIds: joined, battleToken: token, sealedEvent: false }])
+    return { battleId: battle.id, joined: joined.length }
   }
 
   async removeBattlePlayer(token: string, userId: string, playerId: string) {
@@ -863,7 +874,7 @@ export class PraetoriumService {
     // The product database refuses a non-member too; asking first gives the refusal its code.
     const groupId = command.kind === 'set-battle-group' ? command.groupId : null
     const groupRefusal =
-      groupId && !(await this.repository.battleGroups(history.battle.id)).options.some((group) => group.id === groupId)
+      groupId && !(await this.repository.battleGroups(history.battle.id, userId)).options.some((group) => group.id === groupId)
         ? refuse('group-members-only', 'every player must be a member of the group')
         : null
     // The other seat acts alongside this one, so its writes would otherwise make an automatic draw, a roster choice or a unit ticked
@@ -999,7 +1010,7 @@ export class PraetoriumService {
     const actor = actingSeatIn(history, userId)
     if (!actor || actor === userId) return actor
     // The group stays the one the game was refereed for, as the core refuses changing it once a referee is appointed.
-    const { current } = await this.repository.battleGroups(history.battle.id)
+    const { current } = await this.repository.battleGroups(history.battle.id, userId)
     const organizes = current && (await this.groupService.groupWithLeague(current.token, userId))?.group.organizer
     return organizes ? actor : null
   }

@@ -10,14 +10,11 @@ export function SealedEventRosterSharing({
   eventToken,
   userId,
   className,
-  cardClassName,
 }: {
   token: string
   eventToken: string
   userId: string
   className?: string
-  /** For the card itself, as a page column that runs it to a phone's edges needs. */
-  cardClassName?: string
 }) {
   const queryClient = useQueryClient()
   const query = sealedEventRosterSharingQuery(token, eventToken, userId)
@@ -49,7 +46,6 @@ export function SealedEventRosterSharing({
   return (
     <div className={className}>
       <RosterSharingCard
-        className={cardClassName}
         name={data.roster.name}
         note="This shares your saved roster as it is now, including any changes since you sealed it."
         pending={save.isPending ? save.variables : null}

@@ -78,7 +78,7 @@ export function RosterChooser({
   const hidden = revealed ? 'Everyone sees it as soon as you seal it.' : 'Hidden until the reveal; you can swap it until then.'
 
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+    <Dialog sheet="tall" open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent size="md">
         <DialogHeader>
           <DialogTitle className="text-2xl">Seal a roster</DialogTitle>

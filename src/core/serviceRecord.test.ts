@@ -564,6 +564,12 @@ describe('results against each opponent', () => {
     ])
   })
 
+  it('keeps the last five results against an opponent, oldest first', () => {
+    const battles = Array.from({ length: 6 }, (_, at) => duel({ lastActivity: at + 1, scores: at === 5 ? [41, 55] : [60, 40] }))
+
+    expect(serviceRecord(battles, 'alice').opponents[0]?.form).toEqual(['won', 'won', 'won', 'won', 'lost'])
+  })
+
   it('does not count an ally as an opponent', () => {
     expect(serviceRecord([allied()], 'alice').opponents.map((row) => row.id)).toEqual(['bob'])
   })

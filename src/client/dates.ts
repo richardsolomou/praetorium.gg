@@ -21,6 +21,9 @@ const pad = (part: number) => String(part).padStart(2, '0')
 const dateOptions = { day: 'numeric', month: 'short', year: 'numeric' } as const
 export const formatDate = formatter(undefined, dateOptions)
 
+const monthOptions = { month: 'long', year: 'numeric' } as const
+const formatMonth = formatter(undefined, monthOptions)
+
 const timeOptions = { hour: '2-digit', minute: '2-digit' } as const
 const formatTime = formatter([], timeOptions)
 
@@ -55,9 +58,11 @@ const utcTime = readable((date) => {
   return `${pad(hour % 12 || 12)}:${pad(date.getUTCMinutes())} ${hour < 12 ? 'AM' : 'PM'}`
 })
 
-const utc = { date: utcDate, day: (day: string) => utcDate(dayStart(day)), time: utcTime }
+const utcMonth = formatter('en-GB', { ...monthOptions, timeZone: 'UTC' })
 
-const local = { date: formatDate, time: formatTime, day: (day: string) => localDay(dayStart(day)) }
+const utc = { date: utcDate, month: utcMonth, day: (day: string) => utcDate(dayStart(day)), time: utcTime }
+
+const local = { date: formatDate, month: formatMonth, time: formatTime, day: (day: string) => localDay(dayStart(day)) }
 /** The first frame matches the server's, and then dates show in the reader's timezone. */
 export function useDateFormatting() {
   return useHydrated() ? local : utc

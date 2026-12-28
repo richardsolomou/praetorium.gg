@@ -115,6 +115,8 @@ test('a note edit waiting while another screen syncs can be discarded (390)', as
   await syncElsewhere(page, other)
   await context.setOffline(false)
   await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog', { name: 'Custom name and note' })).toBeHidden()
   await backToRoster(page)
 
   await expect(page.getByText(WAITING)).toBeVisible()

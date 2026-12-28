@@ -120,7 +120,7 @@ test('going back on a phone closes the roster chooser and stays on the battle', 
   await expect(page).toHaveURL(/\/support$/)
 })
 
-test('going back on a phone from a roster’s confirmation closes it with the chooser', async ({ page }) => {
+test('going back on a phone from a roster’s confirmation closes it, then the chooser', async ({ page }) => {
   const name = 'Back from refusal army'
   const battle = await phoneBattle(page, name, 500)
 
@@ -130,9 +130,11 @@ test('going back on a phone from a roster’s confirmation closes it with the ch
   const refusal = page.getByRole('alertdialog', { name: 'This list is over its points limit' })
   await expect(refusal).toBeVisible()
   await page.goBack()
+  await expect(refusal).toBeHidden()
+  await expect(page.getByRole('dialog', { name: 'Choose your roster' })).toBeVisible()
+  await page.goBack()
   await expect(page).toHaveURL(battle)
   await expect(page.getByRole('dialog', { name: 'Choose your roster' })).toBeHidden()
-  await expect(refusal).toBeHidden()
 })
 
 test('closing a roster chooser restored by a reload leaves no history entry behind', async ({ page }) => {

@@ -20,6 +20,7 @@ import {
   HEADING,
   HEADING_EXTENDED,
   LOGO,
+  LOGO_OUTLINE,
   row,
   visible,
 } from './previewParts'
@@ -63,14 +64,6 @@ export async function renderPreview(card: PreviewCard) {
     renderer.free()
   }
 }
-
-const svgUrl = (svg: string) => `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`
-
-const RING = svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="${COLOR.bone}">
-  <path stroke-width="2.2" stroke-linecap="round" d="M19.76 11.94a23.5 23.5 0 0 1 24.48 0m7.82 7.82a23.5 23.5 0 0 1 0 24.48m-7.82 7.82a23.5 23.5 0 0 1-24.48 0m-7.82-7.82a23.5 23.5 0 0 1 0-24.48"/>
-  <path stroke-width="1.6" d="M16.5 25.5h9v-9m22 9h-9v-9m9 22h-9v9m-22-9h9v9"/>
-  <circle cx="32" cy="32" r="4.6" stroke-width="1.4"/>
-</svg>`)
 
 const faded = (colour: string, percent: number) => `color-mix(in srgb, ${colour} ${percent}%, transparent)`
 const glow = (colour: string, percent: number, at: string, reach: string) =>
@@ -155,7 +148,7 @@ function Frame({ card }: { card: FramedCard }) {
       {card.kind === 'battle' ? null : drawable(faction) ? (
         <FactionIcon mark={faction} size={640} style={{ ...watermark, opacity: 0.09 }} />
       ) : (
-        <img src={RING} width={640} height={640} alt="" style={{ ...watermark, opacity: 0.045 }} />
+        <img src={LOGO_OUTLINE} width={640} height={640} alt="" style={{ ...watermark, opacity: 0.045 }} />
       )}
       <div style={{ display: 'flex', position: 'absolute', left: 0, top: 0, width: PREVIEW_SIZE.width, height: 8 }}>
         <div style={{ display: 'flex', flexGrow: 1, backgroundColor: colours[0] }} />

@@ -14,10 +14,11 @@ export const memberNameOf = (group: Pick<Group, 'members'>) => (userId: string) 
 export function leagueOutcome(league: { winnerIds: readonly string[]; players: readonly { userId: string; name: string }[] }) {
   const names = formatList(league.winnerIds.map((id) => league.players.find((player) => player.userId === id)?.name ?? 'A former member'))
   if (league.winnerIds.length > 1) return `${names} share first place`
-  return league.winnerIds.length ? `${names} won the league` : 'Nobody won the league'
+  return league.winnerIds.length ? `${names} won` : 'Nobody won'
 }
 
-export const GROUP_TABS = ['overview', 'league', 'battles', 'games', 'leaderboard'] as const
+/** What a link may open over the history. */
+export const GROUP_TABS = ['leaderboard'] as const
 export type GroupTab = (typeof GROUP_TABS)[number]
 
 export function useGroupRefresh(token: string) {

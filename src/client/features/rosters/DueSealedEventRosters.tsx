@@ -27,7 +27,7 @@ export function DueSealedEventRosters({ limit, pointsBudget, saved }: { limit: n
   return due.map((sealedEvent) => (
     <Link
       key={sealedEvent.token}
-      {...eventLink(sealedEvent, { choose: true })}
+      {...eventLink(sealedEvent)}
       className={buttonClass({ variant: 'ghost', size: 'xs', className: 'max-w-48 text-parchment' })}
     >
       <FileLock2 className="size-4" aria-hidden />

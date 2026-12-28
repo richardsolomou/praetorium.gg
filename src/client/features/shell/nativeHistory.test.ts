@@ -33,7 +33,7 @@ describe('tab parents', () => {
   })
 
   it('reaches More from a screen opened there', () => {
-    expect(tabParents('/tournaments/abc', '/more')).toEqual(['/more', '/tournaments'])
+    expect(tabParents('/factions/necrons', '/more')).toEqual(['/more', '/factions'])
   })
 
   it('does not climb from More into Home', () => {

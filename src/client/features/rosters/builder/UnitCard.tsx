@@ -15,14 +15,6 @@ import {
 import { createContext, Fragment, type ReactElement, type ReactNode, useContext, useId } from 'react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { ContextMenu, ContextMenuContent, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
 import type { Attachment } from '../../../../core/attach'
 import { nicknamedUnit } from '../../../../core/unitNotes'
 import { FactionLabel, type FactionPresentation } from '../../../components/FactionMark'
@@ -30,7 +22,20 @@ import { asSentence, countLabel } from '../../../text'
 import type { EmbarkChoice, StartTag } from './startModel'
 import { PointsChip } from './PointsChip'
 import { CustomTag } from './CustomUnit'
-import { ContextMenuItem, DropdownMenuItem, DropdownMenuLabel } from '../../../components/Menu'
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '../../../components/Menu'
 
 type BuiltUnit = {
   entryId: string

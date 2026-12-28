@@ -1,0 +1,76 @@
+import { createContext, useContext, type ComponentProps, type ReactNode } from 'react'
+import {
+  Popover as UiPopover,
+  PopoverContent as UiPopoverContent,
+  PopoverDescription as UiPopoverDescription,
+  PopoverTitle as UiPopoverTitle,
+} from '@/components/ui/popover'
+import { cn } from '@/lib/utils'
+import { DialogDescription, DialogTitle } from './Dialog'
+import { TriggeredSheet, useSheetPicker, type SheetPicker } from './TriggeredSheet'
+
+export { PopoverTrigger } from '@/components/ui/popover'
+
+const PopoverContext = createContext<SheetPicker | null>(null)
+const usePopoverSheet = () => {
+  const picker = useContext(PopoverContext)
+  return picker?.sheet ? picker : null
+}
+
+/** What doesn't warrant a dialog, beside what opened it, or on a phone in a sheet. */
+export function Popover({ children, ...props }: Parameters<typeof useSheetPicker>[0] & { children: ReactNode }) {
+  const { picker, root } = useSheetPicker(props)
+  return (
+    <UiPopover {...root}>
+      <PopoverContext value={picker}>{children}</PopoverContext>
+    </UiPopover>
+  )
+}
+
+export function PopoverContent({
+  className,
+  children,
+  side,
+  sideOffset,
+  align,
+  alignOffset,
+  anchor,
+  initialFocus,
+  finalFocus,
+  'aria-label': label,
+}: Pick<ComponentProps<typeof UiPopoverContent>, 'side' | 'sideOffset' | 'align' | 'alignOffset' | 'anchor' | 'aria-label' | 'children'> & {
+  className?: string
+  initialFocus?: false
+  finalFocus?: false
+}) {
+  const sheet = usePopoverSheet()
+  if (!sheet)
+    return (
+      <UiPopoverContent {...{ className, side, sideOffset, align, alignOffset, anchor, initialFocus, finalFocus }} aria-label={label}>
+        {children}
+      </UiPopoverContent>
+    )
+  return (
+    <TriggeredSheet picker={sheet} aria-label={label ?? sheet.title} initialFocus={initialFocus} finalFocus={finalFocus}>
+      <div
+        className={cn(
+          'flex flex-col gap-2.5 p-4 text-sm',
+          className,
+          'max-h-none min-h-0 w-full max-w-none min-w-0 flex-auto overflow-y-auto overscroll-contain rounded-none border-0',
+        )}
+      >
+        {children}
+      </div>
+    </TriggeredSheet>
+  )
+}
+
+/** A sheet always shows its title, as it no longer sits beside what it is about. */
+export function PopoverTitle({ className, ...props }: { className?: string; children: ReactNode }) {
+  if (usePopoverSheet()) return <DialogTitle {...props} />
+  return <UiPopoverTitle className={className} {...props} />
+}
+
+export function PopoverDescription(props: { children: ReactNode }) {
+  return usePopoverSheet() ? <DialogDescription {...props} /> : <UiPopoverDescription {...props} />
+}

@@ -7,7 +7,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
+} from '../../components/AlertDialog'
 import { countLabel } from '../../text'
 import type { SavedRoster } from './rosterLibrary'
 
@@ -53,11 +53,11 @@ export function DeleteRostersDialog({
               ? 'This removes the roster from this device for good. A copy you brought to a battle is kept there.'
               : single
                 ? archivable
-                  ? 'Deleting removes the roster for good; archiving hides it until you unarchive it. Frozen copies in battles and tournaments are kept either way.'
-                  : 'This removes the saved roster for good. Frozen copies in battles and tournaments are kept.'
+                  ? 'Deleting removes the roster for good; archiving hides it until you unarchive it. Frozen copies in battles and hidden-list games are kept either way.'
+                  : 'This removes the saved roster for good. Frozen copies in battles and hidden-list games are kept.'
                 : archivable
-                  ? 'Deleting removes these rosters for good; archiving hides them until you unarchive them. Frozen copies in battles and tournaments are kept either way.'
-                  : 'This removes these saved rosters for good. Frozen copies in battles and tournaments are kept.'}
+                  ? 'Deleting removes these rosters for good; archiving hides them until you unarchive them. Frozen copies in battles and hidden-list games are kept either way.'
+                  : 'This removes these saved rosters for good. Frozen copies in battles and hidden-list games are kept.'}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

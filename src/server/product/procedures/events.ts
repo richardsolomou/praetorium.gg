@@ -1,4 +1,4 @@
-import { count, inArray } from 'drizzle-orm'
+import { and, count, eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
 import { detachmentIds } from '../../../core/savedRoster'
 import { pointsBudgetError, pointsSpent, POINTS_BUDGET_MAX, POINTS_BUDGET_MIN, type FormatRuleId, type Roster } from '../../../core/battle'
@@ -6,10 +6,6 @@ import {
   matchesSealedRoster,
   parseSealedEventAllowances,
   requiredSealedEventRosterLimit,
-  SEALED_EVENT_ADMISSIONS,
-  SEALED_EVENT_MEMBER_MAX,
-  SEALED_EVENT_MEMBER_MIN,
-  SEALED_EVENT_VISIBILITIES,
   sealedEventAllowanceRefusal,
   sealedEventAllowancesSchema,
   sealedEventEntryPoints,
@@ -24,13 +20,13 @@ import {
   eventTableSides,
 } from '../../../core/sealedEvent'
 import { clockLimitMinutes, parseRosterSnapshot, rosterPickSchema, rosterSnapshotOrNull } from '../../../core/commands'
-import { SWISS_ROUNDS_MAX } from '../../../core/swiss'
-import { squadRuleSchema, squadTables } from '../../../core/squad'
 import {
-  GROUP_ADMIN_MAX,
+  GROUP_ADDED_AT_ONCE,
+  GROUP_ADMISSIONS,
   GROUP_DESCRIPTION_MAX_LENGTH,
   GROUP_MEMBER_MAX,
   GROUP_NAME_MAX_LENGTH,
+  GROUP_VISIBILITIES,
   hiddenListGameOpen,
   isGroupOrganizer,
   type GroupMemberStatus,
@@ -49,7 +45,7 @@ import {
 } from '../../../core/groupLeague'
 import { groupBy } from '../../../core/collections'
 import { TABLE_SHAPES, type TableShape } from '../../../core/tableShape'
-import { SenderError, t, type Context, type RowOf, type SealedEntryHeader, procedure, readProcedure } from '../runtime'
+import { SenderError, t, type Context, type RowOf, procedure, readProcedure } from '../runtime'
 import type * as schema from '../../../db/schema'
 import { sealedEventEntries } from '../../../db/schema'
 import {
@@ -60,11 +56,11 @@ import {
   byJoined,
   decodePayload,
   deleteGroup,
-  droppedFrom,
   endLeague,
   eventTitle,
   finishesOf,
   fixClocks,
+  friendshipBetween,
   gamePastAt,
   gamesPastAt,
   groupBattlesRevision,
@@ -72,7 +68,6 @@ import {
   hostOfEvent,
   hostOrganizerIds,
   hostsOf,
-  hostToken,
   idInput,
   isGroupMember,
   leagueDeadlines,
@@ -99,8 +94,6 @@ import {
   touchEvent,
   touchGroup,
   touchProduct,
-  touchPublic,
-  tournamentAdminIds,
   unfinishedPlayers,
   validId,
   type EventHost,
@@ -113,186 +106,57 @@ export async function roundPairings(ctx: Context, eventId: string) {
   return (await ctx.db.roundPairings.eventId.filter(eventId)).sort((a, b) => a.round - b.round || a.table - b.table)
 }
 
-async function squadMatchRows(ctx: Context, eventId: string) {
-  return (await ctx.db.squadMatches.eventId.filter(eventId)).sort((a, b) => a.round - b.round || a.table - b.table)
-}
-
 export const eventEntry = (ctx: Context, eventId: string, userId: string) =>
   ctx.db.sealedEventEntries.key.find(JSON.stringify([eventId, userId]))
 
-export async function latestSwissRound(ctx: Context, event: SealedEventRow) {
-  const rows = event.teamSize === undefined ? await roundPairings(ctx, event.id) : await squadMatchRows(ctx, event.id)
-  return Math.max(0, ...rows.map((row) => row.round))
-}
-
-/** Players are in the order they joined; only an accepted entrant plays for a team. */
-export async function squadMembers(ctx: Context, eventId: string) {
-  const entries = await sealedEventEntriesFor(ctx, eventId)
-  return new Map((await ctx.db.eventSquads.eventId.filter(eventId)).map((squad) => [squad.id, squadPlayers(entries, squad.id)]))
-}
-
-const squadPlayers = (entries: readonly SealedEntryHeader[], squadId: string) =>
-  entries.filter((entry) => entry.status === 'accepted' && entry.squadId === squadId).map((entry) => entry.userId)
-
-/** Takes an entrant off their team; a team nobody plays for any more is gone, so its name is free again. */
-export async function leaveSquad(ctx: Context, entry: SealedEventEntryRow) {
-  if (entry.squadId === undefined) return entry
-  const left = { ...entry, squadId: undefined }
-  await ctx.db.sealedEventEntries.key.update(left)
-  if (!(await squadMembers(ctx, entry.eventId)).get(entry.squadId)?.length) await ctx.db.eventSquads.id.delete(entry.squadId)
-  return left
-}
-
-export async function squadPickRows(ctx: Context, eventId: string, at?: { round: number; table: number }) {
-  return (await ctx.db.squadPicks.eventId.filter(eventId))
-    .filter((row) => !at || (row.round === at.round && row.table === at.table))
-    .map((row) => ({ ...row, userIds: z.array(z.string()).parse(JSON.parse(row.userIds)) }))
-}
-
-/** A bye has no games to pair. */
-export async function squadRoundPaired(ctx: Context, event: SealedEventRow & { teamSize: number }, round: number) {
-  return meetingsPaired(await squadMatchRows(ctx, event.id), await roundPairings(ctx, event.id), event.teamSize, round)
-}
-
-function meetingsPaired(
-  matches: readonly RowOf<typeof schema.squadMatches>[],
-  pairings: readonly RowOf<typeof schema.roundPairings>[],
-  teamSize: number,
-  round: number,
-) {
-  const tables = new Set(pairings.filter((pairing) => pairing.round === round).map((pairing) => pairing.table))
-  return matches.every((match) => match.round !== round || match.bId === undefined || tables.has(squadTables(match.table, teamSize).first))
-}
-
-export async function clearSquads(ctx: Context, eventId: string) {
-  await ctx.db.eventSquads.eventId.delete(eventId)
-  await ctx.db.squadMatches.eventId.delete(eventId)
-  await ctx.db.squadPicks.eventId.delete(eventId)
-}
-
-/** A bye is done as soon as it is paired; a table once its battle has ended or a player at it has dropped. */
-export async function pairingFinished(
-  ctx: Context,
-  pairing: { eventId: string; aId: string; bId: string | undefined; battleId: string | undefined },
-) {
-  if (
-    pairing.bId === undefined ||
-    (await droppedFrom(ctx, pairing.eventId, pairing.aId)) ||
-    (await droppedFrom(ctx, pairing.eventId, pairing.bId))
-  )
-    return true
+/** A bye is done as soon as it is drawn; a fixture once its battle has ended. */
+export async function pairingFinished(ctx: Context, pairing: { bId: string | undefined; battleId: string | undefined }) {
+  if (pairing.bId === undefined) return true
   if (pairing.battleId === undefined || !(await ctx.db.battles.id.find(pairing.battleId))) return false
   return (await finishedAt(ctx, pairing.battleId)) !== null
 }
 
-/** Maps each finished Swiss event to when its last battle ended, 0 with none played; an unfinished one is left out. */
-async function swissEnds(ctx: Context, events: readonly SealedEventRow[]) {
-  const swiss = events.filter((event) => event.rounds !== undefined)
-  const ids = swiss.map((event) => event.id)
-  const [allPairings, allMatches, entrants] = await Promise.all([
-    ctx.db.roundPairings.eventId.filterAny(ids),
-    ctx.db.squadMatches.eventId.filterAny(swiss.flatMap((event) => (event.teamSize === undefined ? [] : [event.id]))),
-    ctx.db.sealedEntryHeaders.eventId.filterAny(ids),
-  ])
-  const pairingsOf = groupBy(allPairings, (pairing) => pairing.eventId)
-  const matchesOf = groupBy(allMatches, (match) => match.eventId)
-  // Only an event with its final round paired can be over, so no other has its battles read.
-  const paired = swiss.filter(({ id, rounds, teamSize }) => {
-    const pairings = pairingsOf.get(id) ?? []
-    const matches = matchesOf.get(id) ?? []
-    if (Math.max(0, ...(teamSize === undefined ? pairings : matches).map((row) => row.round)) !== rounds) return false
-    return teamSize === undefined || meetingsPaired(matches, pairings, teamSize, rounds)
-  })
-  const dropped = new Set(entrants.flatMap((entry) => (entry.droppedAt === undefined ? [] : [entry.key])))
-  const hasDropped = (eventId: string, userId: string) => dropped.has(JSON.stringify([eventId, userId]))
-  const finishes = await finishesOf(
-    ctx,
-    paired.flatMap(({ id }) => (pairingsOf.get(id) ?? []).flatMap((pairing) => pairing.battleId ?? [])),
-  )
-  const ends = new Map<string, number>()
-  for (const { id } of paired) {
-    const pairings = pairingsOf.get(id) ?? []
-    const over = pairings.every(
-      ({ aId, bId, battleId }) =>
-        bId === undefined ||
-        hasDropped(id, aId) ||
-        hasDropped(id, bId) ||
-        (battleId !== undefined && typeof finishes.get(battleId) === 'number'),
-    )
-    if (over) ends.set(id, Math.max(0, ...pairings.map(({ battleId }) => (battleId && finishes.get(battleId)) || 0)))
-  }
-  return ends
-}
-
-/**
- * A hidden-list game is on while open or a battle it started is still going, a Swiss tournament until it is over, and other
- * tournaments always.
- */
+/** The games still open, and those with a battle still going. */
 async function eventsOn(ctx: Context, hosts: readonly EventHost[]) {
-  const ends = await swissEnds(
-    ctx,
-    hosts.flatMap((host) => (host.kind === 'tournament' ? [host.event] : [])),
-  )
-  const games = hosts.filter((host) => host.kind === 'group')
-  const pastAt = await gamesPastAt(ctx, games)
+  const pastAt = await gamesPastAt(ctx, hosts)
   const now = safeNumber(ctx.now)
-  const past = new Set(games.flatMap(({ event }) => (hiddenListGameOpen({ pastAt: pastAt.get(event.id) ?? null }, now) ? [] : [event.id])))
+  const past = new Set(hosts.flatMap(({ event }) => (hiddenListGameOpen({ pastAt: pastAt.get(event.id) ?? null }, now) ? [] : [event.id])))
   const started = await ctx.db.eventBattles.eventId.filterAny([...past])
   const finishes = await finishesOf(
     ctx,
     started.map((row) => row.battleId),
   )
   const playing = new Set(started.flatMap((row) => (finishes.get(row.battleId) === null ? [row.eventId] : [])))
-  return new Set(hosts.flatMap(({ event: { id } }) => (ends.has(id) || (past.has(id) && !playing.has(id)) ? [] : [id])))
+  return new Set(hosts.flatMap(({ event: { id } }) => (past.has(id) && !playing.has(id) ? [] : [id])))
 }
 
-function hostFields(host: EventHost, adminIds: string[]) {
-  return {
-    kind: host.kind,
-    token: hostToken(host),
-    tournament: host.kind === 'tournament' ? { ...host.tournament, adminIds } : null,
-    group: host.kind === 'group' ? { token: host.group.token, name: host.group.name } : null,
-    event: host.event,
-  }
-}
+const hostFields = (host: EventHost) => ({
+  token: host.event.token,
+  group: { token: host.group.token, name: host.group.name },
+  event: host.event,
+})
 
 async function eventRecord(ctx: Context, host: EventHost, lists: boolean) {
   const { event } = host
   // Independent reads go out together, so the transaction's connection pipelines them instead of waiting on each.
-  const [adminIds, organizerIds, entries, teams, teamWarlords, pairings, squads, matches, picks, battlefields, privateTo] =
-    await Promise.all([
-      host.kind === 'tournament' ? tournamentAdminIds(ctx, host.tournament.id) : [],
-      hostOrganizerIds(ctx, host),
-      lists
-        ? sealedEventEntriesFor(ctx, event.id)
-        : ctx.db.sealedEntryHeaders.eventId
-            .filter(event.id)
-            .then((rows) => rows.sort(byJoined).map((row) => ({ ...row, rosterSnapshot: undefined, startingPlan: undefined }))),
-      ctx.db.sealedEventTeams.eventId.filter(event.id),
-      ctx.db.sealedEventTeamWarlords.eventId.filter(event.id),
-      roundPairings(ctx, event.id).then((rows) => pairingViews(ctx, rows)),
-      ctx.db.eventSquads.eventId.filter(event.id),
-      squadMatchRows(ctx, event.id),
-      squadPickRows(ctx, event.id),
-      ctx.db.eventBattlefields.eventId.filter(event.id),
-      privateReaders(ctx, host),
-    ])
+  const [organizerIds, entries, teams, teamWarlords, battlefields, privateTo] = await Promise.all([
+    hostOrganizerIds(ctx, host),
+    lists
+      ? sealedEventEntriesFor(ctx, event.id)
+      : ctx.db.sealedEntryHeaders.eventId
+          .filter(event.id)
+          .then((rows) => rows.sort(byJoined).map((row) => ({ ...row, rosterSnapshot: undefined, startingPlan: undefined }))),
+    ctx.db.sealedEventTeams.eventId.filter(event.id),
+    ctx.db.sealedEventTeamWarlords.eventId.filter(event.id),
+    ctx.db.eventBattlefields.eventId.filter(event.id),
+    privateReaders(ctx, host),
+  ])
   return {
-    ...hostFields(host, adminIds),
+    ...hostFields(host),
     organizerIds,
     entries,
     teams: teams.map(({ teamId, disposition }) => ({ teamId, disposition })),
     teamWarlords: teamWarlords.map(({ teamId, userId }) => ({ teamId, userId })),
-    pairings,
-    squads: squads.map(({ id, name }) => ({ id, name, memberIds: squadPlayers(entries, id) })),
-    squadMatches: matches.map((match) => ({
-      round: match.round,
-      table: match.table,
-      aId: match.aId,
-      bId: match.bId ?? null,
-    })),
-    // Every pick, chosen or revealed: the server shows a team its own and everyone only what both teams have revealed.
-    squadPicks: picks.map(({ key: _key, eventId: _eventId, ...pick }) => pick),
     battlefields: battlefields.map((row) => ({
       round: row.round,
       table: row.table,
@@ -308,7 +172,7 @@ async function eventRecord(ctx: Context, host: EventHost, lists: boolean) {
  * may read.
  */
 export async function privateReaders(ctx: Context, host: EventHost) {
-  if (host.kind !== 'group' || host.group.visibility !== 'private') return null
+  if (host.group.visibility !== 'private') return null
   return (await ctx.db.groupMembers.groupId.filter(host.group.id))
     .filter((member) => member.status === 'accepted')
     .map((member) => member.userId)
@@ -337,47 +201,35 @@ export const sealedEventByToken = readProcedure(
   },
 )
 
-/**
- * Where an old link lands, tried in this order: the event its `?event=` names, a tournament, a group (once a league), a
- * hidden-list game.
- */
+/** Where an old link lands, tried in this order: the event its `?event=` names, a group (once a league), a hidden-list game. */
 export const sealedEventAddress = readProcedure({ token: t.string(), eventToken: t.string() }, async (tx, { token, eventToken }) => {
   if (token.length > MAX_ID_LENGTH || eventToken.length > MAX_ID_LENGTH) throw new SenderError('Invalid sealed event token')
   const address = (host: EventHost | undefined) =>
-    host?.kind === 'tournament'
-      ? { kind: 'tournament', token: host.tournament.token }
-      : host?.game.leagueId !== undefined
-        ? { kind: 'league', groupToken: host.group.token }
-        : host
-          ? { kind: 'hidden-list-game', groupToken: host.group.token, token: host.event.token }
-          : null
+    host
+      ? host.game.leagueId === undefined
+        ? { kind: 'hidden-list-game', groupToken: host.group.token, token: host.event.token }
+        : { kind: 'league', groupToken: host.group.token }
+      : null
   const named = eventToken ? await tx.db.sealedEvents.token.find(eventToken) : undefined
   if (named) return address(await hostOfEvent(tx, named))
-  const tournament = await tx.db.tournaments.token.find(token)
-  if (tournament) return { kind: 'tournament', token }
-  const group = await tx.db.groups.token.find(token)
+  const group = await groupAt(tx, token)
   if (group) return { kind: 'group', groupToken: group.token }
   const event = await tx.db.sealedEvents.token.find(token)
   return event ? address(await hostOfEvent(tx, event)) : null
 })
 
-/** Tournaments a player owns, helps run or entered, and the hidden-list games they entered or whose group they help run. */
+/** The hidden-list games a player entered or whose group they help run. */
 async function personalEventIds(ctx: Context, userId: string) {
-  const [owned, adminOf, entered, memberships] = await Promise.all([
-    ctx.db.tournaments.ownerId.filter(userId),
-    ctx.db.tournamentAdmins.userId.filter(userId),
+  const [entered, memberships] = await Promise.all([
     ctx.db.sealedEntryHeaders.userId.filter(userId),
     ctx.db.groupMembers.userId.filter(userId),
   ])
-  const [helped, groups] = await Promise.all([
-    ctx.db.tournaments.id.filterAny(adminOf.map((row) => row.tournamentId)),
-    ctx.db.groups.id.filterAny(memberships.map((member) => member.groupId)),
-  ])
+  const groups = await ctx.db.groups.id.filterAny(memberships.map((member) => member.groupId))
   const organized = groups.filter((group) =>
     isGroupOrganizer(group, memberships.filter((row) => row.groupId === group.id).map(memberOf), userId),
   )
   const games = await ctx.db.hiddenListGames.groupId.filterAny(organized.map((group) => group.id))
-  const ids = new Set([...owned, ...helped, ...entered, ...games].map((row) => row.eventId))
+  const ids = new Set([...entered, ...games].map((row) => row.eventId))
   // A league's sealed lists show on its group's league, not among events.
   for (const game of await ctx.db.hiddenListGames.eventId.filterAny([...ids])) if (game.leagueId !== undefined) ids.delete(game.eventId)
   return ids
@@ -401,22 +253,19 @@ export const achievementFactsByUser = readProcedure({ userId: t.string() }, asyn
   const { db } = tx
   const seats = await db.battleUsers.userId.filter(userId)
   const seatIds = seats.map((seat) => seat.battleId)
-  const [imported, tagged, started, tournaments, owned, leagues, photos, rosters, collection, liked, entries, matchups] = await Promise.all(
-    [
-      db.battleImports.battleId.filterAny(seatIds),
-      db.groupBattles.battleId.filterAny(seatIds),
-      db.eventBattles.battleId.filterAny(seatIds),
-      tournamentFacts(tx, userId),
-      db.groups.ownerId.filter(userId),
-      memberLeagues(tx, userId),
-      db.collectionPhotos.userId.filter(userId),
-      db.rosterHeaders.userId.filter(userId),
-      db.collection.userId.filter(userId),
-      db.collectionPhotoLikes.userId.filter(userId),
-      db.sealedEntryHeaders.userId.filter(userId),
-      db.recentMatchups.userId.filter(userId),
-    ],
-  )
+  const [imported, tagged, started, owned, leagues, photos, rosters, collection, liked, entries, matchups] = await Promise.all([
+    db.battleImports.battleId.filterAny(seatIds),
+    db.groupBattles.battleId.filterAny(seatIds),
+    db.eventBattles.battleId.filterAny(seatIds),
+    db.groups.ownerId.filter(userId),
+    memberLeagues(tx, userId),
+    db.collectionPhotos.userId.filter(userId),
+    db.rosterHeaders.userId.filter(userId),
+    db.collection.userId.filter(userId),
+    db.collectionPhotoLikes.userId.filter(userId),
+    db.sealedEntryHeaders.userId.filter(userId),
+    db.recentMatchups.userId.filter(userId),
+  ])
   const importedIds = new Set(imported.map((row) => row.battleId))
   // A copied battle's seats are claimed by whoever links the source account, so nobody was recruited there.
   const hosted = seats.filter((seat) => seat.claimedSeat === undefined && !importedIds.has(seat.battleId))
@@ -463,7 +312,6 @@ export const achievementFactsByUser = readProcedure({ userId: t.string() }, asyn
       const at = finishes.get(claim.battleId)
       return typeof at === 'number' ? [{ userId: claim.userId, startedAt: startedAt.get(claim.battleId)!, at }] : []
     }),
-    tournaments,
     groups: owned.map((group) => ({
       members: (members.get(group.id) ?? []).flatMap((row) => (row.status === 'accepted' ? [safeNumber(row.joinedAt)] : [])),
       battles: finished(ownedBattles.get(group.id)!),
@@ -503,34 +351,6 @@ export const achievementFactsByUser = readProcedure({ userId: t.string() }, asyn
   }
 })
 
-async function tournamentFacts(ctx: Context, userId: string) {
-  const ids = [...(await personalEventIds(ctx, userId))]
-  const [events, tournaments] = await Promise.all([ctx.db.sealedEvents.id.filterAny(ids), ctx.db.tournaments.eventId.filterAny(ids)])
-  const eventsById = new Map(events.map((event) => [event.id, event]))
-  const ends = await swissEnds(
-    ctx,
-    tournaments.flatMap((tournament) => eventsById.get(tournament.eventId) ?? []),
-  )
-  const over = tournaments.filter((tournament) => ends.has(tournament.eventId))
-  const [entries, admins] = await Promise.all([
-    ctx.db.sealedEntryHeaders.eventId.filterAny(over.map((tournament) => tournament.eventId)),
-    ctx.db.tournamentAdmins.tournamentId.filterAny(over.map((tournament) => tournament.id)),
-  ])
-  return over.map((tournament) => {
-    const event = eventsById.get(tournament.eventId)!
-    const entrants = entries.filter((entry) => entry.eventId === event.id && entry.status === 'accepted')
-    const own = entrants.find((entry) => entry.userId === userId)
-    return {
-      token: tournament.token,
-      eventToken: event.token,
-      entrants: entrants.length,
-      finishedAt: Math.max(safeNumber(event.revealedAt ?? event.createdAt), ends.get(event.id)!),
-      organised: tournament.ownerId === userId || admins.some((admin) => admin.tournamentId === tournament.id && admin.userId === userId),
-      played: own !== undefined && own.droppedAt === undefined,
-    }
-  })
-}
-
 async function memberLeagues(ctx: Context, userId: string) {
   const memberships = (await ctx.db.groupMembers.userId.filter(userId)).filter((member) => member.status === 'accepted')
   const groupIds = memberships.map((member) => member.groupId)
@@ -568,55 +388,32 @@ function leagueEnd(
   return allFinished(ends) || null
 }
 
-/** The player's own events come first, then the newest. */
+/** The hidden-list games of the player's own groups, newest first. */
 export const sealedEventsVisibleTo = readProcedure({ userId: t.string(), limit: t.u32() }, async (tx, { userId, limit }) => {
   if (userId.length > MAX_ID_LENGTH || limit < 1 || limit > 100) throw new SenderError('Invalid sealed event list')
-  const [personal, groupIds] = userId
-    ? await Promise.all([personalEventIds(tx, userId), memberGroupIds(tx, userId)])
-    : [new Set<string>(), new Set<string>()]
-  const all = await tx.db.tournaments.iter()
-  if (all.length > 100_000) throw new SenderError('Sealed event list is too large')
-  const shown = all.filter((tournament) => tournament.visibility === 'public' || personal.has(tournament.eventId))
-  const ids = new Set([...shown.map((tournament) => tournament.eventId), ...personal])
-  const found = new Map((await tx.db.sealedEvents.id.filterAny([...ids])).map((event) => [event.id, event]))
-  const hosts = [
-    ...(
-      await hostsOf(
-        tx,
-        [...ids].flatMap((id) => found.get(id) ?? []),
-      )
-    ).values(),
-  ].filter((host) => listsEvent(host, personal, groupIds))
-  hosts.sort((a, b) => Number(personal.has(b.event.id)) - Number(personal.has(a.event.id)) || Number(b.event.createdAt - a.event.createdAt))
+  if (!userId) return []
+  const [personal, groupIds] = await Promise.all([personalEventIds(tx, userId), memberGroupIds(tx, userId)])
+  const hosts = [...(await hostsOf(tx, await tx.db.sealedEvents.id.filterAny([...personal]))).values()].filter((host) =>
+    listsEvent(host, groupIds),
+  )
+  hosts.sort((a, b) => Number(b.event.createdAt - a.event.createdAt))
   const listed = hosts.slice(0, limit)
   const listedIds = listed.map((host) => host.event.id)
-  const [admins, entrants, own, pastAt] = await Promise.all([
-    tx.db.tournamentAdmins.tournamentId.filterAny(listed.flatMap((host) => (host.kind === 'tournament' ? [host.tournament.id] : []))),
+  const [entrants, own, pastAt] = await Promise.all([
     // Counted in the database: every entrant's row holds the whole list they sealed.
     tx.sql
-      .select({ eventId: sealedEventEntries.eventId, status: sealedEventEntries.status, entrants: count() })
+      .select({ eventId: sealedEventEntries.eventId, entrants: count() })
       .from(sealedEventEntries)
-      .where(inArray(sealedEventEntries.eventId, listedIds))
-      .groupBy(sealedEventEntries.eventId, sealedEventEntries.status),
-    tx.db.sealedEventEntries.key.filterAny(userId ? listedIds.map((id) => JSON.stringify([id, userId])) : []),
-    gamesPastAt(
-      tx,
-      listed.filter((host) => host.kind === 'group'),
-    ),
+      .where(and(inArray(sealedEventEntries.eventId, listedIds), eq(sealedEventEntries.status, 'accepted')))
+      .groupBy(sealedEventEntries.eventId),
+    tx.db.sealedEventEntries.key.filterAny(listedIds.map((id) => JSON.stringify([id, userId]))),
+    gamesPastAt(tx, listed),
   ])
   return listed.map((host) => {
     const eventId = host.event.id
-    const entered = (test: (status: string) => boolean) =>
-      entrants.reduce((sum, row) => (row.eventId === eventId && test(row.status) ? sum + row.entrants : sum), 0)
     return {
-      ...hostFields(
-        host,
-        admins.flatMap((row) => (host.kind === 'tournament' && row.tournamentId === host.tournament.id ? [row.userId] : [])),
-      ),
-      personal: personal.has(eventId),
-      joined: entered(() => true),
-      accepted: entered((status) => status === 'accepted'),
-      occupied: entered((status) => status !== 'rejected'),
+      ...hostFields(host),
+      accepted: entrants.find((row) => row.eventId === eventId)?.entrants ?? 0,
       ownEntry: own.find((entry) => entry.eventId === eventId) ?? null,
       pastAt: pastAt.get(eventId) ?? null,
     }
@@ -629,7 +426,7 @@ export const sealedEntrySources = readProcedure({ userId: t.string() }, async (t
   for (const entry of await tx.db.sealedEventEntries.userId.filter(userId)) {
     const event = await tx.db.sealedEvents.id.find(entry.eventId)
     const host = event && (await hostOfEvent(tx, event))
-    if (host && entry.rosterId) sources.push({ hostToken: hostToken(host), eventToken: host.event.token, rosterId: entry.rosterId })
+    if (host && entry.rosterId) sources.push({ hostToken: host.event.token, eventToken: host.event.token, rosterId: entry.rosterId })
   }
   return sources
 })
@@ -663,9 +460,9 @@ export const outdatedSealedEventEntriesForRoster = readProcedure(
       const host = await hostOfEvent(tx, event)
       if (host)
         matches.push({
-          token: hostToken(host),
+          token: host.event.token,
           name: eventTitle(host),
-          group: host.kind === 'group' ? { token: host.group.token } : null,
+          group: { token: host.group.token },
         })
     }
     return matches
@@ -673,10 +470,7 @@ export const outdatedSealedEventEntriesForRoster = readProcedure(
 )
 
 /** Entering a private group's game is not enough to list it, since `privateReaders` closes it to a player who has left. */
-function listsEvent(host: EventHost, personal: ReadonlySet<string>, groupIds: ReadonlySet<string>) {
-  if (host.kind === 'group') return host.group.visibility === 'public' || groupIds.has(host.group.id)
-  return host.tournament.visibility === 'public' || personal.has(host.event.id)
-}
+const listsEvent = (host: EventHost, groupIds: ReadonlySet<string>) => host.group.visibility === 'public' || groupIds.has(host.group.id)
 
 async function memberGroupIds(ctx: Context, userId: string) {
   const memberships = await ctx.db.groupMembers.userId.filter(userId)
@@ -688,11 +482,7 @@ const FRIEND_ROSTERS = 50
 /** Friends' sealed lists from revealed events the viewer can list and that are still on, newest reveal first. */
 export const friendSealedEventRosters = readProcedure({ viewerId: t.string() }, async (tx, { viewerId }) => {
   if (!validId(viewerId)) throw new SenderError('Invalid sealed event roster list')
-  const [personal, friendIds, groupIds] = await Promise.all([
-    personalEventIds(tx, viewerId),
-    acceptedFriendIds(tx, viewerId),
-    memberGroupIds(tx, viewerId),
-  ])
+  const [friendIds, groupIds] = await Promise.all([acceptedFriendIds(tx, viewerId), memberGroupIds(tx, viewerId)])
   const entries = await tx.db.sealedEntryHeaders.userId.filterAny([...friendIds])
   if (entries.length > 10_000) throw new SenderError('Too many sealed event entries')
   const accepted = groupBy(
@@ -704,7 +494,7 @@ export const friendSealedEventRosters = readProcedure({ viewerId: t.string() }, 
     tx,
     events.filter((event) => event.revealedAt !== undefined),
   )
-  const listed = [...hosts.values()].filter((host) => listsEvent(host, personal, groupIds))
+  const listed = [...hosts.values()].filter((host) => listsEvent(host, groupIds))
   const on = await eventsOn(tx, listed)
   const shown = [...friendIds]
     .flatMap((friendId) => accepted.get(friendId) ?? [])
@@ -724,7 +514,7 @@ export const friendSealedEventRosters = readProcedure({ viewerId: t.string() }, 
       const catalogueId = rosterSnapshotOrNull(sealed.get(entry.key))?.built?.catalogueId
       if (!catalogueId) continue
       rosters.push({
-        hostToken: hostToken(host),
+        hostToken: host.event.token,
         hostName: eventTitle(host),
         eventToken: host.event.token,
         userId: entry.userId,
@@ -756,12 +546,12 @@ export const sealedEventBattleCandidates = readProcedure(
       const host = await hostOfEvent(tx, event)
       if (!host || (await pastHiddenListGame(tx, host))) continue
       // A player who left a group, public or private, no longer starts its games' battles, so `create-battle` would refuse them.
-      if (host.kind === 'group' && !(await isGroupMember(tx, host.group.id, userId))) continue
+      if (!(await isGroupMember(tx, host.group.id, userId))) continue
       const participants = (await sealedEventEntriesFor(tx, event.id)).filter(
         (entry) => participantIds.includes(entry.userId) && entry.status === 'accepted' && entry.rosterSnapshot !== undefined,
       )
       if (participants.length !== participantIds.length) continue
-      candidates.push({ token: hostToken(host), name: eventTitle(host), event, entries: participants })
+      candidates.push({ token: host.event.token, name: eventTitle(host), event, entries: participants })
     }
     candidates.sort((a, b) => Number(b.event.revealedAt! - a.event.revealedAt!))
     return candidates.slice(0, 50)
@@ -814,24 +604,6 @@ export const sealedEventRosterSharing = readProcedure(
   },
 )
 
-/** Accepts waiting requests in `sealedEventEntriesFor` order, oldest first, until the event's places run out, returning who got in. */
-export async function admitWaiting(
-  ctx: Context,
-  entries: SealedEventEntryRow[],
-  playerLimit: number | null,
-  include: (entry: SealedEventEntryRow) => boolean,
-) {
-  const accepted = entries.filter((entry) => entry.status === 'accepted').length
-  const waiting = entries.filter((entry) => entry.status === 'pending' && include(entry))
-  const places = playerLimit === null ? waiting.length : Math.max(0, playerLimit - accepted)
-  const admitted: string[] = []
-  for (const entry of waiting.slice(0, places)) {
-    await ctx.db.sealedEventEntries.key.update({ ...entry, status: 'accepted' })
-    admitted.push(entry.userId)
-  }
-  return admitted
-}
-
 export const UNSEALED = {
   rosterId: undefined,
   rosterName: undefined,
@@ -847,9 +619,9 @@ export const UNSEALED = {
 export async function startingPlanStanding(tx: Context, host: EventHost, entry: SealedEventEntryRow): Promise<'open' | 'in-battle' | null> {
   const { event } = host
   if (event.revealedAt === undefined || entry.status !== 'accepted' || entry.rosterSnapshot === undefined) return null
-  if (entry.droppedAt !== undefined || (await pastHiddenListGame(tx, host)) || (await swissEnds(tx, [event])).has(event.id)) return null
-  const leagueId = host.kind === 'group' ? host.game.leagueId : undefined
-  if (host.kind === 'group' && !(await isGroupMember(tx, host.group.id, entry.userId))) return null
+  if (await pastHiddenListGame(tx, host)) return null
+  const { leagueId } = host.game
+  if (!(await isGroupMember(tx, host.group.id, entry.userId))) return null
   if (leagueId !== undefined && !(await playsOnInLeague(tx, leagueId, entry.userId))) return null
   const eventBattles = await tx.db.eventBattles.eventId.filter(leagueId ?? event.id)
   const seats = await tx.db.battleUsers.battleId.filterAny(eventBattles.map(({ battleId }) => battleId))
@@ -858,10 +630,9 @@ export async function startingPlanStanding(tx: Context, host: EventHost, entry: 
   return [...(await finishesOf(tx, own)).values()].includes(null) ? 'in-battle' : 'open'
 }
 
-/** Once its battle has started, such an event has no opponent left to plan for; a tournament without rounds goes on to rematches. */
+/** Once its battle has started, such an event has no opponent left to plan for. */
 async function playsOneBattle(tx: Context, host: EventHost) {
   const { event } = host
-  if (host.kind === 'tournament') return event.rounds === 1
   if (host.game.leagueId !== undefined) return false
   const sealed = (await sealedEventEntriesFor(tx, event.id)).filter((row) => row.status === 'accepted' && row.rosterSnapshot !== undefined)
   const players = sealed.map((row) => ({ userId: row.userId, teamId: row.teamId ?? null }))
@@ -882,24 +653,12 @@ async function leagueUnfinished(tx: Context, leagueId: string, players: Awaited<
   return false
 }
 
-/** The entrant read the allies' lists and may face them next, so a list stays sealed only among the allies who could read it. */
-export async function unsealAllies(ctx: Context, entry: SealedEventEntryRow, cleared: Partial<SealedEventEntryRow>) {
-  if (entry.teamId === undefined) return []
-  // The team's Force Disposition and Warlord were chosen for the line-up it had.
-  await clearTeamPicks(ctx, entry.eventId, new Set([entry.teamId]))
-  const allies = (await sealedEventEntriesFor(ctx, entry.eventId)).filter(
-    (row) => row.teamId === entry.teamId && row.userId !== entry.userId,
-  )
-  for (const ally of allies) await ctx.db.sealedEventEntries.key.update({ ...ally, ...cleared, ...UNSEALED })
-  return allies.filter((ally) => ally.rosterSnapshot !== undefined).map((ally) => ally.userId)
-}
-
-export async function insertSealedEventEntry(ctx: Context, eventId: string, userId: string, status: 'accepted' | 'pending', now: number) {
+export async function insertSealedEventEntry(ctx: Context, eventId: string, userId: string, now: number) {
   await ctx.db.sealedEventEntries.insert({
     key: JSON.stringify([eventId, userId]),
     eventId,
     userId,
-    status,
+    status: 'accepted',
     joinedAt: BigInt(now),
   })
 }
@@ -915,11 +674,7 @@ export function sealedEventCommandInput<S extends z.ZodType>(inputSchema: S, val
 
 export const sealedEventTimeInput = z.number().int().nonnegative()
 export const sealedEventRosterLimitInput = z.number().int().positive().max(10_000)
-export const sealedEventMemberLimitInput = z.number().int().min(SEALED_EVENT_MEMBER_MIN).max(SEALED_EVENT_MEMBER_MAX)
 export const sealedEventFormatInput = z.enum(TABLE_SHAPES)
-export const sealedEventRoundsInput = z.number().int().min(1).max(SWISS_ROUNDS_MAX).nullable()
-/** A team tournament's team size and how a team match is won; null pairs players one by one. */
-export const sealedEventTeamsInput = squadRuleSchema.nullable()
 export const sealedEventPointsBudgetInput = z.number().int().min(POINTS_BUDGET_MIN).max(POINTS_BUDGET_MAX).nullable()
 export const sealedEventScheduleInput = z.object({ playsAt: sealedEventTimeInput.nullable(), sealBy: sealedEventTimeInput.nullable() })
 
@@ -934,9 +689,7 @@ export const sealedEventRuleInput = z.object({
   format: sealedEventFormatInput,
   rosterLimit: sealedEventRosterLimitInput,
   allowances: sealedEventAllowancesSchema.optional(),
-  // Absent from an older client, which leaves the event's pairing and points as they stand.
-  rounds: sealedEventRoundsInput.optional(),
-  teams: sealedEventTeamsInput.optional(),
+  // Absent from an older client, which leaves the event's points as they stand.
   pointsBudget: sealedEventPointsBudgetInput.optional(),
   soloPoints: sealedEventArmyPointsInput.optional(),
   allyPoints: sealedEventArmyPointsInput.optional(),
@@ -988,14 +741,6 @@ export function sealedListsFit(event: SealedEventRow, entries: readonly SealedEv
 /** Null for an event created before allowances were recorded. */
 export const sealedEventAllowances = (event: SealedEventRow) =>
   event.allowances === undefined ? null : parseSealedEventAllowances(event.allowances)
-export const sealedEventDetailsInput = z.object({
-  name: z.string().max(100),
-  description: z.string().max(2_000),
-  visibility: z.enum(SEALED_EVENT_VISIBILITIES),
-  admission: z.enum(SEALED_EVENT_ADMISSIONS),
-  playerLimit: sealedEventMemberLimitInput.nullable(),
-})
-
 /** Checks the rosters themselves beyond the checklist. */
 export async function revealSealedEvent(tx: Context, event: SealedEventRow, now: number, actorId: string) {
   const all = await sealedEventEntriesFor(tx, event.id)
@@ -1009,7 +754,6 @@ export async function revealSealedEvent(tx: Context, event: SealedEventRow, now:
       format: (event.format ?? null) as TableShape | null,
       rosterLimit: event.rosterLimit ?? null,
       sealBy,
-      teams: event.teamSize === undefined ? null : { size: event.teamSize },
     },
     await sealedEventRevealEntries(tx, event.id, all),
     now,
@@ -1045,7 +789,7 @@ export async function revealSealedEvent(tx: Context, event: SealedEventRow, now:
     await tx.db.sealedEventEntries.key.update({ ...entry, status: 'rejected' })
   // The deadline left these out of play, and an entry still accepted could seal now, against every list the reveal shows.
   for (const entry of all.filter((row) => row.status === 'accepted' && row.rosterSnapshot === undefined))
-    await tx.db.sealedEventEntries.key.update({ ...(await leaveSquad(tx, entry)), status: 'rejected' })
+    await tx.db.sealedEventEntries.key.update({ ...entry, status: 'rejected' })
   // Recorded outright, so the card a pair agreed on by default survives one of its lists being unsealed.
   for (const team of await eventTeams(tx, event.id, all)) {
     if (team.disposition) await setTeamPick(tx, event.id, team.id, team.disposition)
@@ -1065,7 +809,6 @@ async function sealedEventRevealEntries(ctx: Context, eventId: string, entries: 
     submitted: entry.rosterSnapshot !== undefined,
     requiredLimit: entry.requiredLimit ?? null,
     teamId: entry.teamId ?? null,
-    squadId: entry.squadId ?? null,
     dispositionOwed: owing.has(entry.userId),
     warlordOwed: leaderless.has(entry.userId),
   }))
@@ -1110,21 +853,35 @@ export const sealedEventCommand = procedure({ payload: t.string() }, (tx, { payl
 const groupDetailsInput = z.object({
   name: z.string().min(1).max(GROUP_NAME_MAX_LENGTH),
   description: z.string().max(GROUP_DESCRIPTION_MAX_LENGTH),
-  visibility: z.enum(SEALED_EVENT_VISIBILITIES),
-  admission: z.enum(SEALED_EVENT_ADMISSIONS),
+  visibility: z.enum(GROUP_VISIBILITIES),
+  admission: z.enum(GROUP_ADMISSIONS),
 })
 
 export const leagueSeed = z.number().int().min(0).max(GROUP_LEAGUE_SEED_MAX)
 
 const groupCommandInput = z.discriminatedUnion('op', [
-  groupDetailsInput.extend({ op: z.literal('create'), id: idInput, token: idInput, ownerId: idInput, now: sealedEventTimeInput }),
-  groupDetailsInput.extend({ op: z.literal('update'), token: idInput, actorId: idInput }),
+  groupDetailsInput.extend({
+    op: z.literal('create'),
+    id: idInput,
+    token: idInput,
+    ownerId: idInput,
+    /** Absent from a server released before. */
+    memberIds: z.array(idInput).max(GROUP_ADDED_AT_ONCE).default([]),
+    now: sealedEventTimeInput,
+  }),
+  z.object({
+    op: z.literal('add'),
+    token: idInput,
+    actorId: idInput,
+    userIds: z.array(idInput).min(1).max(GROUP_ADDED_AT_ONCE),
+    now: sealedEventTimeInput,
+  }),
+  groupDetailsInput.pick({ name: true, description: true }).extend({ op: z.literal('update'), token: idInput, actorId: idInput }),
   z.object({ op: z.literal('delete'), token: idInput, actorId: idInput }),
   z.object({ op: z.literal('join'), token: idInput, userId: idInput, now: sealedEventTimeInput }),
   z.object({ op: z.literal('leave'), token: idInput, userId: idInput }),
   z.object({ op: z.literal('moderate'), token: idInput, actorId: idInput, userId: idInput, accept: z.boolean() }),
   z.object({ op: z.literal('remove'), token: idInput, actorId: idInput, userId: idInput }),
-  z.object({ op: z.literal('set-admins'), token: idInput, actorId: idInput, userIds: z.array(idInput).max(GROUP_ADMIN_MAX) }),
   z.object({ op: z.literal('league-join'), token: idInput, userId: idInput, now: sealedEventTimeInput }),
   z.object({ op: z.literal('league-leave'), token: idInput, userId: idInput }),
   z.object({
@@ -1194,8 +951,22 @@ async function insertGroupMember(ctx: Context, groupId: string, userId: string, 
   })
 }
 
+/** Only the adder's own friends, so nobody is put in a group by a stranger; anyone else named is left out. */
+async function addFriends(tx: Context, groupId: string, adderId: string, userIds: readonly string[], now: number) {
+  const added: string[] = []
+  for (const userId of new Set(userIds)) {
+    if (!(await friendshipBetween(tx, adderId, userId))?.acceptedAt) continue
+    const existing = await tx.db.groupMembers.key.find(groupMemberKey(groupId, userId))
+    if (existing?.status === 'accepted') continue
+    if (existing) await tx.db.groupMembers.key.update({ ...existing, status: 'accepted' })
+    else await insertGroupMember(tx, groupId, userId, 'accepted', now)
+    await touchMembership(tx, userId)
+    added.push(userId)
+  }
+  return added
+}
+
 type GroupInput<Op> = Extract<z.infer<typeof groupCommandInput>, { op: Op }>
-type GroupMembers = Awaited<ReturnType<typeof groupMemberRows>>
 
 /** A private group's games are listed to its members alone, which the group's own signal does not refresh. */
 const touchMembership = (ctx: Context, userId: string) => touchProduct(ctx, userId, 'groups', 'sealed-events')
@@ -1214,8 +985,9 @@ export const groupCommand = procedure({ payload: t.string() }, async (tx, { payl
       createdAt: BigInt(input.now),
     })
     await insertGroupMember(tx, input.id, input.ownerId, 'accepted', input.now)
+    const added = await addFriends(tx, input.id, input.ownerId, input.memberIds, input.now)
     await touchGroup(tx, input.id)
-    return 'created'
+    return { added }
   }
   const group = await tx.db.groups.token.find(input.token)
   if (!group) return 'missing'
@@ -1223,7 +995,17 @@ export const groupCommand = procedure({ payload: t.string() }, async (tx, { payl
 
   if (input.op === 'join') {
     const existing = await tx.db.groupMembers.key.find(groupMemberKey(group.id, input.userId))
-    if (existing) return { status: existing.status, organizerIds: [] }
+    if (existing) {
+      // Somebody left waiting opens the link again. Nothing answers requests any more, and an older server may still have saved the
+      // group as asking for them.
+      if (existing.status === 'pending') {
+        await tx.db.groupMembers.key.update({ ...existing, status: 'accepted' })
+        await touchGroup(tx, group.id)
+        await touchMembership(tx, input.userId)
+        return { status: 'accepted', organizerIds: [] }
+      }
+      return { status: existing.status, organizerIds: [] }
+    }
     if (members.length >= GROUP_MEMBER_MAX) return 'full'
     const status = group.admission === 'automatic' ? 'accepted' : 'pending'
     await insertGroupMember(tx, group.id, input.userId, status, input.now)
@@ -1232,6 +1014,14 @@ export const groupCommand = procedure({ payload: t.string() }, async (tx, { payl
     const organizerIds =
       status === 'pending' ? members.filter((member) => isGroupOrganizer(group, members, member.userId)).map((member) => member.userId) : []
     return { status, organizerIds }
+  }
+  if (input.op === 'add') {
+    if (!(await isGroupMember(tx, group.id, input.actorId))) return 'forbidden'
+    if (members.length + input.userIds.length > GROUP_MEMBER_MAX) return 'full'
+    const added = await addFriends(tx, group.id, input.actorId, input.userIds, input.now)
+    await touchGroup(tx, group.id)
+    await resolveGroupRequests(tx, group, added)
+    return { added }
   }
   if (input.op === 'leave') {
     if (input.userId === group.ownerId) return 'owner'
@@ -1266,9 +1056,13 @@ export const groupCommand = procedure({ payload: t.string() }, async (tx, { payl
   }
 
   const owner = input.actorId === group.ownerId
-  if (!(input.op === 'delete' || input.op === 'set-admins' ? owner : isGroupOrganizer(group, members, input.actorId))) return 'forbidden'
+  if (!(input.op === 'delete' || input.op === 'remove' ? owner : isGroupOrganizer(group, members, input.actorId))) return 'forbidden'
 
-  if (input.op === 'update') return updateGroup(tx, group, members, input)
+  if (input.op === 'update') {
+    await tx.db.groups.id.update({ ...group, name: input.name, description: input.description })
+    await touchGroup(tx, group.id)
+    return 'updated'
+  }
   if (input.op === 'delete') {
     await deleteGroup(tx, group)
     return 'deleted'
@@ -1286,8 +1080,7 @@ export const groupCommand = procedure({ payload: t.string() }, async (tx, { payl
   if (input.op === 'remove') {
     const row = await tx.db.groupMembers.key.find(groupMemberKey(group.id, input.userId))
     if (!row) return 'missing'
-    // Only the owner removes an admin, so admins cannot remove each other.
-    if (input.userId === group.ownerId || (row.role === 'admin' && !owner)) return 'forbidden'
+    if (input.userId === group.ownerId) return 'forbidden'
     await touchGroup(tx, group.id)
     await touchMembership(tx, input.userId)
     await tx.db.groupMembers.key.delete(row.key)
@@ -1335,32 +1128,8 @@ export const groupCommand = procedure({ payload: t.string() }, async (tx, { payl
     await touchGroup(tx, group.id)
     return 'deleted'
   }
-  if (input.op === 'league-next') return startNextLeague(tx, group, league, input)
-  return setGroupAdmins(tx, group, members, input)
+  return startNextLeague(tx, group, league, input)
 })
-
-async function updateGroup(tx: Context, group: GroupRow, members: GroupMembers, input: GroupInput<'update'>) {
-  await tx.db.groups.id.update({
-    ...group,
-    name: input.name,
-    description: input.description,
-    visibility: input.visibility,
-    admission: input.admission,
-  })
-  // Opening the door lets in everyone already waiting at it.
-  const admitted = input.admission === 'automatic' ? members.filter((member) => member.status === 'pending') : []
-  for (const member of admitted) {
-    const row = await tx.db.groupMembers.key.find(groupMemberKey(group.id, member.userId))
-    if (row) await tx.db.groupMembers.key.update({ ...row, status: 'accepted' })
-  }
-  await touchGroup(tx, group.id)
-  const admittedIds = admitted.map((member) => member.userId)
-  for (const userId of admittedIds) await touchMembership(tx, userId)
-  // Who may find the group's games changed for everybody, not only for its members.
-  if (input.visibility !== group.visibility) await touchPublic(tx, 'sealed-events')
-  await resolveGroupRequests(tx, group, admittedIds)
-  return { admitted: admittedIds }
-}
 
 async function publishLeague(tx: Context, group: GroupRow, league: LeagueRow | null, input: GroupInput<'league-publish'>) {
   if (!league) return 'missing'
@@ -1449,7 +1218,6 @@ async function startNextLeague(tx: Context, group: GroupRow, league: LeagueRow |
       revealedAt: undefined,
       revealedBy: undefined,
       remindedAt: undefined,
-      roundEndsAt: undefined,
     })
     await tx.db.hiddenListGames.insert({
       ...sealed.game,
@@ -1464,27 +1232,6 @@ async function startNextLeague(tx: Context, group: GroupRow, league: LeagueRow |
       await tx.db.groupLeaguePlayers.insert({ ...row, key: leaguePlayerKey(input.leagueId, row.userId), leagueId: input.leagueId })
   await touchGroup(tx, group.id)
   return 'drawn'
-}
-
-async function setGroupAdmins(tx: Context, group: GroupRow, members: GroupMembers, input: GroupInput<'set-admins'>) {
-  const userIds = new Set(input.userIds)
-  if (
-    [...userIds].some(
-      (userId) => userId === group.ownerId || !members.some((member) => member.userId === userId && member.status === 'accepted'),
-    )
-  )
-    return 'not-members'
-  const added: string[] = []
-  for (const member of members) {
-    if (member.userId === group.ownerId) continue
-    const role = userIds.has(member.userId) ? 'admin' : 'member'
-    if (role === member.role) continue
-    if (role === 'admin') added.push(member.userId)
-    const row = await tx.db.groupMembers.key.find(groupMemberKey(group.id, member.userId))
-    if (row) await tx.db.groupMembers.key.update({ ...row, role })
-  }
-  await touchGroup(tx, group.id)
-  return { added }
 }
 
 const activeLeaguePlayers = async (ctx: Context, leagueId: string) =>
@@ -1546,9 +1293,12 @@ export const claimCompleteLeagues = procedure({}, async (tx, _input) => {
   return announcements
 })
 
+/** Also by the token it had before its link was replaced, so the reader must check who may learn the new one from that. */
+const groupAt = async (tx: Context, token: string) => (await tx.db.groups.token.find(token)) ?? (await tx.db.groups.formerToken.find(token))
+
 export const groupByToken = readProcedure({ token: t.string() }, async (tx, { token }) => {
   if (token.length > MAX_ID_LENGTH) throw new SenderError('Invalid group token')
-  const group = await tx.db.groups.token.find(token)
+  const group = await groupAt(tx, token)
   if (!group) return null
   // Independent reads go out together, so the transaction's connection pipelines them instead of waiting on each.
   const [games, members, league, battlesRevision, pastLeagues] = await Promise.all([

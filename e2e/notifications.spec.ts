@@ -26,9 +26,12 @@ test('a friend request shows on every device the recipient uses, and reading it 
   await expect(bell(bob)).toHaveAccessibleName('Notifications, 1 unread notification')
   await expect(bell(bobElsewhere)).toHaveAccessibleName('Notifications, 1 unread notification')
 
+  await expect(bobElsewhere.locator('[data-unread-friends]')).toBeAttached()
+
   await bell(bob).click()
   await bob.getByRole('link', { name: `${aliceName} wants to be friends.` }).click()
   await expect(bob.locator('section').filter({ hasText: 'Friend requests' }).filter({ hasText: aliceName })).toBeVisible()
   await expect(bell(bob)).toHaveAccessibleName('Notifications')
   await expect(bell(bobElsewhere)).toHaveAccessibleName('Notifications')
+  await expect(bobElsewhere.locator('[data-unread-friends]')).toHaveCount(0)
 })

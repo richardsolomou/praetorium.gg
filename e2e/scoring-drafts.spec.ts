@@ -43,11 +43,14 @@ test('both phones press the same scoring prompt, and the presses survive leaving
   await screenshot(page, 'scoring-phone.png')
   await screenshot(opponent, 'other-phone.png')
 
+  await scoring.getByRole('button', { name: 'Minimize dialog' }).click()
   const sections = page.getByRole('navigation', { name: 'Application sections' })
-  await sections.getByRole('link', { name: 'Factions' }).click()
-  await expect(page).toHaveURL('/factions')
+  await sections.getByRole('link', { name: 'More' }).click()
+  await expect(page).toHaveURL('/more')
   await sections.getByRole('link', { name: 'Battles' }).click()
   await expect(page).toHaveURL(battleUrl)
+  // Opened anew rather than still minimized.
+  await page.reload()
   await expect(card(scoring, 1)).toHaveAttribute('data-answered', '')
   await expect(total(scoring)).toHaveAccessibleName(`Scoring ${scored} VP`)
 })

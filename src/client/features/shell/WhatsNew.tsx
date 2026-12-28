@@ -51,7 +51,7 @@ function Notice({ story, title }: { story: string; title: string }) {
 
 /** Pair it with `unseenLabel`. */
 export function UnseenDot() {
-  return <span aria-hidden data-whats-new-unseen className="size-1.5 shrink-0 rounded-full bg-parchment" />
+  return <span aria-hidden data-whats-new-unseen className="size-1.5 shrink-0 rounded-full bg-unread" />
 }
 
 export const unseenLabel = "What's new, new story"

@@ -8,7 +8,7 @@ import {
   trendingCursor,
 } from '../../../core/rosterTrending'
 import type { BattleState, Command } from '../../../core/battle'
-import { sealedEventTitle, type SealedEventAdmission } from '../../../core/sealedEvent'
+import { sealedEventTitle } from '../../../core/sealedEvent'
 import { hiddenListGameOpen, hiddenListGamePastAt, isGroupOrganizer } from '../../../core/group'
 import { isGuestSeat } from '../../../core/newBattle'
 import { IMPORT_SOURCES, type ImportSource } from '../../../core/importSources'
@@ -20,7 +20,6 @@ import {
   battleChangesRevision,
   battleInvitees,
   battleState,
-  clearSquads,
   clearTeamPicks,
   deleteRosterPlans,
   dropCollectionPhoto,
@@ -232,59 +231,37 @@ export async function activeLoan(ctx: Context, rosterId: string, borrowerId: str
 }
 
 export type SealedEventRow = RowOf<typeof schema.sealedEvents>
-type TournamentRow = RowOf<typeof schema.tournaments>
 type HiddenListGameRow = RowOf<typeof schema.hiddenListGames>
 export type GroupRow = RowOf<typeof schema.groups>
 
-export type EventHost =
-  | { kind: 'tournament'; tournament: TournamentRow; event: SealedEventRow }
-  | { kind: 'group'; game: HiddenListGameRow; group: GroupRow; event: SealedEventRow }
+export type EventHost = { game: HiddenListGameRow; group: GroupRow; event: SealedEventRow }
 
 export async function hostOfEvent(ctx: Context, event: SealedEventRow) {
   return (await hostsOf(ctx, [event])).get(event.id)
 }
 
-/** An event whose host is gone is left out. */
+/** An event no group hosts is left out. */
 export async function hostsOf(ctx: Context, events: readonly SealedEventRow[]) {
-  const tournaments = new Map(
-    (await ctx.db.tournaments.eventId.filterAny(events.map((event) => event.id))).map((row) => [row.eventId, row]),
-  )
-  const rest = events.filter((event) => !tournaments.has(event.id))
-  const games = new Map((await ctx.db.hiddenListGames.eventId.filterAny(rest.map((event) => event.id))).map((row) => [row.eventId, row]))
+  const games = new Map((await ctx.db.hiddenListGames.eventId.filterAny(events.map((event) => event.id))).map((row) => [row.eventId, row]))
   const groupIds = [...new Set([...games.values()].map((game) => game.groupId))]
   const groups = new Map((await ctx.db.groups.id.filterAny(groupIds)).map((row) => [row.id, row]))
   const hosts = new Map<string, EventHost>()
   for (const event of events) {
-    const tournament = tournaments.get(event.id)
     const game = games.get(event.id)
     const group = game && groups.get(game.groupId)
-    if (tournament) hosts.set(event.id, { kind: 'tournament', tournament, event })
-    else if (game && group) hosts.set(event.id, { kind: 'group', game, group, event })
+    if (group) hosts.set(event.id, { game, group, event })
   }
   return hosts
 }
 
-/** `token` is a tournament's or an event's own; a hidden-list game's address is its event's token. */
 export async function eventHost(ctx: Context, token: string) {
   return (await eventHosts(ctx, [token])).get(token)
 }
 
-/** A token that names nothing is left out. */
+/** By event token; one that names nothing is left out. */
 export async function eventHosts(ctx: Context, tokens: readonly string[]) {
-  const wanted = [...new Set(tokens)]
-  const tournaments = new Map((await ctx.db.tournaments.token.filterAny(wanted)).map((row) => [row.token, row.eventId]))
-  const [hosting, named] = await Promise.all([
-    ctx.db.sealedEvents.id.filterAny([...tournaments.values()]),
-    ctx.db.sealedEvents.token.filterAny(wanted.filter((token) => !tournaments.has(token))),
-  ])
-  const ids = new Map([...tournaments, ...named.map((event) => [event.token, event.id] as const)])
-  const hosts = await hostsOf(ctx, [...hosting, ...named])
-  return new Map(
-    [...ids].flatMap(([token, id]) => {
-      const host = hosts.get(id)
-      return host ? [[token, host] as const] : []
-    }),
-  )
+  const hosts = await hostsOf(ctx, await ctx.db.sealedEvents.token.filterAny([...new Set(tokens)]))
+  return new Map([...hosts.values()].map((host) => [host.event.token, host]))
 }
 
 /** A command queued before each event had its own host may name its old league, now its group, beside the event's own token. */
@@ -292,37 +269,19 @@ export async function namedHost(ctx: Context, token: string, eventToken: string)
   if (!eventToken) return eventHost(ctx, token)
   const event = await ctx.db.sealedEvents.token.find(eventToken)
   const host = event && (await hostOfEvent(ctx, event))
-  return host && [hostToken(host), host.event.token, host.kind === 'group' ? host.group.token : null].includes(token) ? host : undefined
+  return host && [host.event.token, host.group.token, host.group.formerToken].includes(token) ? host : undefined
 }
 
-/** The address an event's page and its battles' logs name it by. */
-export const hostToken = (host: EventHost) => (host.kind === 'tournament' ? host.tournament.token : host.event.token)
-
-export async function tournamentAdminIds(ctx: Context, tournamentId: string) {
-  return (await ctx.db.tournamentAdmins.tournamentId.filter(tournamentId)).map((row) => row.userId)
-}
-
-export async function hostOrganizerIds(ctx: Context, host: EventHost) {
-  if (host.kind === 'tournament') return [host.tournament.ownerId, ...(await tournamentAdminIds(ctx, host.tournament.id))]
-  return groupOrganizerIds(ctx, host.group)
-}
+export const hostOrganizerIds = (ctx: Context, host: EventHost) => groupOrganizerIds(ctx, host.group)
 
 export async function groupOrganizerIds(ctx: Context, group: GroupRow) {
   const members = await groupMemberRows(ctx, group)
   return members.filter((member) => isGroupOrganizer(group, members, member.userId)).map((member) => member.userId)
 }
 
-/** A hidden-list game lets its group's members in outright, with no limit beyond the group's. */
-export function hostEntryRules(host: EventHost) {
-  return host.kind === 'tournament'
-    ? { admission: host.tournament.admission as SealedEventAdmission, playerLimit: host.tournament.playerLimit ?? null }
-    : { admission: 'automatic' as const, playerLimit: null }
-}
-
 export function eventTitle(host: EventHost) {
   return sealedEventTitle({
-    tournament: host.kind === 'tournament' ? host.tournament : null,
-    group: host.kind === 'group' ? host.group : null,
+    group: host.group,
     ...eventPoints(host.event),
     pointsBudget: host.event.pointsBudget,
   })
@@ -331,9 +290,9 @@ export function eventTitle(host: EventHost) {
 export async function touchEvent(ctx: Context, host: EventHost) {
   const users = new Set(await hostOrganizerIds(ctx, host))
   for (const entry of await ctx.db.sealedEventEntries.eventId.filter(host.event.id)) users.add(entry.userId)
-  for (const userId of users) await touchProduct(ctx, userId, 'sealed-events', 'onboarding')
+  for (const userId of users) await touchProduct(ctx, userId, 'sealed-events')
   await touchPublic(ctx, 'sealed-events')
-  if (host.kind === 'group') await touchGroup(ctx, host.group.id)
+  await touchGroup(ctx, host.group.id)
 }
 
 export async function touchEventById(ctx: Context, eventId: string) {
@@ -381,20 +340,16 @@ export async function deleteBattle(ctx: Context, battleId: string) {
 /** The event's battles stay. */
 export async function deleteHost(ctx: Context, host: EventHost) {
   await touchEvent(ctx, host)
-  const eventId = host.event.id
+  await deleteEventRows(ctx, host.event.id)
+  await ctx.db.hiddenListGames.eventId.delete(host.event.id)
+}
+
+async function deleteEventRows(ctx: Context, eventId: string) {
   await ctx.db.sealedEventRosterSharing.eventId.delete(eventId)
   await ctx.db.sealedEventEntries.eventId.delete(eventId)
   await clearTeamPicks(ctx, eventId)
   await ctx.db.eventBattles.eventId.delete(eventId)
-  await ctx.db.roundPairings.eventId.delete(eventId)
-  await clearSquads(ctx, eventId)
   await ctx.db.sealedEvents.id.delete(eventId)
-  if (host.kind === 'group') {
-    await ctx.db.hiddenListGames.eventId.delete(eventId)
-    return
-  }
-  await ctx.db.tournamentAdmins.tournamentId.delete(host.tournament.id)
-  await ctx.db.tournaments.id.delete(host.tournament.id)
 }
 
 export async function touchGroup(ctx: Context, groupId: string) {
@@ -406,25 +361,16 @@ export async function touchGroup(ctx: Context, groupId: string) {
 }
 
 export const GROUP_MEMBERS_ONLY = 'every player must be a member of the group'
-export const SWISS_RESULT_LOCKED = 'a later round is paired on this result, so only the organizer can reopen it'
+export const FIXTURE_RESULT_LOCKED = 'only people in the group can change a finished game of its round robin'
 
-export async function swissTable(ctx: Context, battleId: string) {
+/** Null for a battle that is no league's fixture; an ended league's are nobody's to change. */
+export async function fixtureOrganizerIds(ctx: Context, battleId: string) {
   const link = await ctx.db.eventBattles.battleId.find(battleId)
   if (!link) return null
-  const pairings = await ctx.db.roundPairings.eventId.filter(link.eventId)
-  const paired = pairings.find((pairing) => pairing.battleId === battleId)
-  if (!paired) return null
-  const event = await ctx.db.sealedEvents.id.find(link.eventId)
-  const host = event && (await hostOfEvent(ctx, event))
-  // A running league's fixtures key on the league as an event's tables do on the event; an ended league's are nobody's to change.
-  const league = !event ? await ctx.db.groupLeagues.id.find(link.eventId) : undefined
+  const league = await ctx.db.groupLeagues.id.find(link.eventId)
   const group = league && (await ctx.db.groups.id.find(league.groupId))
-  const squadRounds = (await ctx.db.squadMatches.eventId.filter(link.eventId)).map((match) => match.round)
-  return {
-    battleRound: paired.round,
-    latestPairedRound: Math.max(...pairings.map((pairing) => pairing.round), ...squadRounds),
-    organizerIds: host ? await hostOrganizerIds(ctx, host) : group ? await groupOrganizerIds(ctx, group) : [],
-  }
+  if (group) return groupOrganizerIds(ctx, group)
+  return (await ctx.db.pastGroupLeagues.id.find(link.eventId)) ? [] : null
 }
 
 export const groupMemberKey = (groupId: string, userId: string) => JSON.stringify([groupId, userId])
@@ -439,7 +385,7 @@ export async function hiddenListGameHosts(ctx: Context, group: GroupRow) {
   const events = new Map((await ctx.db.sealedEvents.id.filterAny(games.map((game) => game.eventId))).map((event) => [event.id, event]))
   const hosts = games.flatMap((game) => {
     const event = events.get(game.eventId)
-    return event ? [{ kind: 'group' as const, game, group, event }] : []
+    return event ? [{ game, group, event }] : []
   })
   return hosts.sort(
     (a, b) =>
@@ -450,7 +396,7 @@ export async function hiddenListGameHosts(ctx: Context, group: GroupRow) {
 export async function leagueGameHost(ctx: Context, group: GroupRow, leagueId: string) {
   const game = (await ctx.db.hiddenListGames.groupId.filter(group.id)).find((row) => row.leagueId === leagueId)
   const event = game && (await ctx.db.sealedEvents.id.find(game.eventId))
-  return game && event ? { kind: 'group' as const, game, group, event } : undefined
+  return game && event ? { game, group, event } : undefined
 }
 
 /** Operations on a league's sealed lists; joining, revealing and playing go through the league itself. */
@@ -464,13 +410,11 @@ export const LEAGUE_GAME_OPERATIONS = new Set([
   'set-starting-plan',
 ])
 
-type GameHost = Extract<EventHost, { kind: 'group' }>
-
-export async function gamePastAt(ctx: Context, host: GameHost) {
+export async function gamePastAt(ctx: Context, host: EventHost) {
   return (await gamesPastAt(ctx, [host])).get(host.event.id) ?? null
 }
 
-export async function gamesPastAt(ctx: Context, hosts: readonly GameHost[]) {
+export async function gamesPastAt(ctx: Context, hosts: readonly EventHost[]) {
   const leagueIds = hosts.flatMap(({ game }) => game.leagueId ?? [])
   const running = new Set((await ctx.db.groupLeagues.id.filterAny(leagueIds)).map((league) => league.id))
   const ended = new Map(
@@ -494,7 +438,7 @@ export async function gamesPastAt(ctx: Context, hosts: readonly GameHost[]) {
 }
 
 export async function pastHiddenListGame(ctx: Context, host: EventHost) {
-  return host.kind === 'group' && !hiddenListGameOpen({ pastAt: await gamePastAt(ctx, host) }, safeNumber(ctx.now))
+  return !hiddenListGameOpen({ pastAt: await gamePastAt(ctx, host) }, safeNumber(ctx.now))
 }
 
 /** Counts battles as `groupBattleIds` lists them; a group without any is left out. */
@@ -700,7 +644,7 @@ export async function leaveHiddenListGames(ctx: Context, group: GroupRow, userId
   }
 }
 
-export const NOT_A_FIXTURE = 'this battle is not an open fixture of the league'
+export const NOT_A_FIXTURE = 'this battle is not one of the group’s open fixtures'
 
 export async function openFixture(
   ctx: Context,
@@ -770,21 +714,23 @@ export async function leagueRecord(ctx: Context, group: GroupRow) {
 export const deleteUserData = procedure({ userId: t.string() }, async (ctx, { userId }) => {
   if (!validId(userId)) throw new SenderError('Invalid user ID')
   for (const row of await ctx.db.battleUsers.userId.filter(userId)) await deleteBattle(ctx, row.battleId)
-  for (const row of await ctx.db.tournaments.ownerId.filter(userId)) {
-    const host = await eventHost(ctx, row.token)
-    if (host) await deleteHost(ctx, host)
+  // The tournament tables are read nowhere else, but their rows still name whoever ran one, so an account takes its own with it.
+  for (const { id, eventId } of await ctx.db.tournaments.ownerId.filter(userId)) {
+    await deleteEventRows(ctx, eventId)
+    await ctx.db.roundPairings.eventId.delete(eventId)
+    await ctx.db.eventSquads.eventId.delete(eventId)
+    await ctx.db.squadMatches.eventId.delete(eventId)
+    await ctx.db.squadPicks.eventId.delete(eventId)
+    await ctx.db.tournamentAdmins.tournamentId.delete(id)
+    await ctx.db.tournaments.id.delete(id)
   }
+  await ctx.db.tournamentAdmins.userId.delete(userId)
   for (const row of await ctx.db.groups.ownerId.filter(userId)) await deleteGroup(ctx, row)
   for (const row of await ctx.db.groupMembers.userId.filter(userId)) {
     await ctx.db.groupMembers.key.delete(row.key)
     await touchGroup(ctx, row.groupId)
   }
   await ctx.db.groupLeaguePlayers.userId.delete(userId)
-  for (const row of await ctx.db.tournamentAdmins.userId.filter(userId)) {
-    const tournament = await ctx.db.tournaments.id.find(row.tournamentId)
-    if (tournament) await touchEventById(ctx, tournament.eventId)
-    await ctx.db.tournamentAdmins.key.delete(row.key)
-  }
   await ctx.db.userOnboardingTasks.userId.delete(userId)
   for (const row of await ctx.db.externalAccounts.userId.filter(userId)) {
     await ctx.db.externalAccounts.key.delete(row.key)

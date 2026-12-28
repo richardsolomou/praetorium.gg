@@ -1,4 +1,4 @@
-import { Medal, Trophy, UserRound, Users } from 'lucide-react'
+import { Medal, Users } from 'lucide-react'
 import { offlineData } from '../../offline/runtime'
 import { DISCORD, SOURCE } from '../../projectLinks'
 import discordIcon from './discord.svg?no-inline'
@@ -12,13 +12,9 @@ function brandIcon(online: string, offline: string) {
   }
 }
 
-export const COMMUNITY_PAGES = [
-  { to: '/groups', label: 'Groups', Icon: Users },
-  { to: '/tournaments', label: 'Tournaments', Icon: Trophy },
-  { to: '/leaderboard', label: 'Leaderboard', Icon: Medal },
-] as const
+export const COMMUNITY_PAGES = [{ to: '/leaderboard', label: 'Leaderboard', Icon: Medal }] as const
 
-export const FRIENDS_PAGE = { to: '/friends', label: 'Friends', Icon: UserRound } as const
+export const FRIENDS_PAGE = { to: '/friends', label: 'Friends & groups', Icon: Users } as const
 
 export const COMMUNITY_LINKS = [
   { href: DISCORD, Icon: brandIcon(discordIcon, discordOfflineIcon), label: 'Discord' },

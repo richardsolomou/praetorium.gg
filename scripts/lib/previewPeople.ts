@@ -41,7 +41,3 @@ export const PREVIEW_CROWD_GROUP = {
   name: `${groupCity} Wargamers`,
   description: `Weeknight games in ${groupCity}. Bring a 2,000-point list.`,
 }
-export const PREVIEW_CROWD_TOURNAMENT = {
-  name: `${previewFaker.location.city()} Open`,
-  description: 'Three Swiss rounds at 2,000 points, paired once every table has finished.',
-}

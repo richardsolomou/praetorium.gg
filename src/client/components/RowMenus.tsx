@@ -3,6 +3,7 @@ import {
   cloneElement,
   createContext,
   use,
+  useRef,
   useState,
   type ComponentProps,
   type ComponentType,
@@ -11,9 +12,18 @@ import {
   type RefCallback,
 } from 'react'
 import { flushSync } from 'react-dom'
-import { ContextMenu, ContextMenuContent, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { ContextMenuItem, DropdownMenuItem } from './Menu'
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from './Menu'
 
 export type RowMenuParts = {
   menu: 'context' | 'overflow'
@@ -21,7 +31,6 @@ export type RowMenuParts = {
   Separator: typeof DropdownMenuSeparator | typeof ContextMenuSeparator
 }
 
-// Menu parts expect an untyped handle; `Trigger` only hands it a `Payload`.
 type Rows<Payload> = { handle: Menu.Handle<unknown>; rows: WeakMap<Element, Payload> }
 
 /**
@@ -39,17 +48,19 @@ export function createRowMenus<Payload>(Actions: ComponentType<{ row: Payload } 
   function List({ render, children }: { render: ReactElement; children: ReactNode }) {
     const [list] = useState<Rows<Payload>>(() => ({ handle: Menu.createHandle(), rows: new WeakMap() }))
     const [row, setRow] = useState<Payload | null>(null)
+    const held = useRef<Element | null>(null)
     // Picked on the press, since a long press opens from its own timer; a press outside every row disables the menu so
     // the browser's own shows.
     const pick = (target: EventTarget) => {
       let element = target instanceof Element ? target : null
       while (element && !list.rows.has(element)) element = element.parentElement
+      held.current = element
       const picked = element ? (list.rows.get(element) ?? null) : null
       if (picked !== row) flushSync(() => setRow(picked))
     }
     return (
       <RowsContext value={list}>
-        <ContextMenu disabled={row === null}>
+        <ContextMenu disabled={row === null} about={() => held.current}>
           <ContextMenuTrigger
             render={render}
             onPointerDownCapture={(event) => pick(event.target)}
@@ -63,14 +74,12 @@ export function createRowMenus<Payload>(Actions: ComponentType<{ row: Payload } 
             </ContextMenuContent>
           )}
         </ContextMenu>
-        <DropdownMenu handle={list.handle}>
-          {({ payload }) =>
-            payload === undefined ? null : (
-              <DropdownMenuContent align="end" className={contentClassName}>
-                <Actions row={payload as Payload} menu="overflow" Item={DropdownMenuItem} Separator={DropdownMenuSeparator} />
-              </DropdownMenuContent>
-            )
-          }
+        <DropdownMenu handle={list.handle} onOpenChange={(open, { trigger }) => open && trigger && pick(trigger)}>
+          {row === null ? null : (
+            <DropdownMenuContent align="end" className={contentClassName}>
+              <Actions row={row} menu="overflow" Item={DropdownMenuItem} Separator={DropdownMenuSeparator} />
+            </DropdownMenuContent>
+          )}
         </DropdownMenu>
       </RowsContext>
     )
@@ -86,9 +95,8 @@ export function createRowMenus<Payload>(Actions: ComponentType<{ row: Payload } 
     return cloneElement(render, { ref }, children)
   }
 
-  function Trigger({ row, ...props }: { row: Payload } & Omit<ComponentProps<typeof DropdownMenuTrigger>, 'handle' | 'payload'>) {
-    const { handle } = useRows()
-    return <DropdownMenuTrigger handle={handle} payload={row} {...props} />
+  function Trigger(props: Omit<ComponentProps<typeof DropdownMenuTrigger>, 'handle' | 'payload'>) {
+    return <DropdownMenuTrigger handle={useRows().handle} {...props} />
   }
 
   return { List, Row, Trigger }

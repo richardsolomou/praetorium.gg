@@ -140,7 +140,7 @@ function ImportReview({
   const ambiguous = rows.filter((row) => row.status === 'ambiguous')
   const changeOf = new Map(changes.map(({ row, change }) => [row.line, change]))
   return (
-    <Dialog open={reading !== null} onOpenChange={(open) => !open && close()}>
+    <Dialog sheet="tall" open={reading !== null} onOpenChange={(open) => !open && close()}>
       <DialogContent size="md">
         <DialogHeader>
           <DialogTitle>Import collection</DialogTitle>

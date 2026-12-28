@@ -2,7 +2,6 @@ import { Plus, Trash2 } from 'lucide-react'
 import { type ReactNode, useId, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
 import {
   phaseName,
@@ -20,6 +19,7 @@ import {
 import { TURN_SCOPES, type TurnScope } from '../../../core/battle'
 import { Problem } from '../../components/Problem'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/Select'
 
 const MOMENTS: { value: ReminderMoment; label: string }[] = [
   { value: 'phase-start', label: 'Start of phase' },
@@ -91,7 +91,7 @@ export function ReminderEditorDialog({
 
   return (
     <>
-      <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <Dialog sheet="tall" open onOpenChange={(open) => !open && onClose()}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{draft.ability}</DialogTitle>

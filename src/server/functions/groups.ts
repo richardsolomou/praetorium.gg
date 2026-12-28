@@ -1,23 +1,22 @@
 import { z } from 'zod'
 import { createServerFn } from '@tanstack/react-start'
 import { app } from '../app'
-import { HOME_GROUPS_SHOWN } from '../../core/group'
+import { GROUP_DOOR, HOME_GROUPS_SHOWN } from '../../core/group'
 import { currentUserId, requireUserId } from '../playerSession'
 import { publishGroupLeague as publishLeague, signedInAction } from '../productActions'
 import { mutationRpc, rpc } from '../rpc'
 import { captureMutation } from '../mutationTelemetry'
 import {
+  addGroupMembersSchema,
   groupBattlesSchema,
   groupMemberSchema,
   groupLeagueClockSchema,
   groupLeagueDeadlineSchema,
   groupLeagueRoundsSchema,
   createGroupSchema,
-  moderateGroupMemberSchema,
   publishGroupLeagueSchema,
   startSealedGroupLeagueSchema,
   reportFixtureResultSchema,
-  setGroupAdminsSchema,
   tokenSchema,
   updateGroupSchema,
 } from '../../contracts/schemas'
@@ -33,7 +32,10 @@ export const openGroup = createServerFn({ method: 'GET' })
 export const groupStandings = createServerFn({ method: 'GET' })
   .validator(tokenSchema)
   .handler(({ data }) =>
-    rpc(async () => app().service.groupResultsService.groupStandings(data.token, await currentUserId(), await app().battleFactionsFor())),
+    rpc(async () => {
+      const [viewerId, factions, rules] = await Promise.all([currentUserId(), app().battleFactionsFor(), app().rulesFor()])
+      return app().service.groupResultsService.groupStandings(data.token, viewerId, factions, rules)
+    }),
   )
 
 export const homeGroups = createServerFn({ method: 'GET' })
@@ -42,24 +44,14 @@ export const homeGroups = createServerFn({ method: 'GET' })
     rpc(async () => app().service.groupResultsService.homeGroups(data.tokens, await requireUserId(), await app().battleFactionsFor())),
   )
 
-/** The groups `homeGroups` doesn't sum up: public ones the reader isn't in, or every group signed out. */
-export const groupArmies = createServerFn({ method: 'GET' })
-  .validator(z.object({ tokens: z.array(tokenSchema.shape.token).max(HOME_GROUPS_SHOWN) }))
-  .handler(({ data }) =>
-    rpc(async () => app().service.groupResultsService.groupArmies(data.tokens, await currentUserId(), await app().battleFactionsFor())),
-  )
-
 export const groupBattles = createServerFn({ method: 'GET' })
   .validator(groupBattlesSchema)
   .handler(({ data }) =>
-    rpc(async () =>
-      app().service.groupResultsService.groupBattles(
-        data.token,
-        await currentUserId(),
-        { before: data.before, filter: data.filter, order: data.order },
-        await app().battleFactionsFor(),
-      ),
-    ),
+    rpc(async () => {
+      const [viewerId, factions, rules] = await Promise.all([currentUserId(), app().battleFactionsFor(), app().rulesFor()])
+      const page = { before: data.before, filter: data.filter, order: data.order }
+      return app().service.groupResultsService.groupBattles(data.token, viewerId, page, factions, rules)
+    }),
   )
 
 export const groupLeague = createServerFn({ method: 'GET' })
@@ -193,19 +185,30 @@ export const createGroup = createServerFn({ method: 'POST' })
   .handler(({ data }) =>
     mutationRpc(async () => {
       const userId = await requireUserId()
-      const result = await app().service.groupService.createGroup(userId, data)
-      captureMutation(userId, 'group_created', { visibility: data.visibility, admission: data.admission })
+      const result = await app().service.groupService.createGroup(userId, { ...data, ...GROUP_DOOR })
+      captureMutation(userId, 'group_created', { members: data.memberIds.length })
+      return result
+    }),
+  )
+
+export const addGroupMembers = createServerFn({ method: 'POST' })
+  .validator(addGroupMembersSchema)
+  .handler(({ data }) =>
+    mutationRpc(async () => {
+      const userId = await requireUserId()
+      const result = await app().service.groupService.addGroupMembers(data.token, userId, data.userIds)
+      captureMutation(userId, 'group_members_added', { members: result.added })
       return result
     }),
   )
 
 export const updateGroup = createServerFn({ method: 'POST' })
   .validator(updateGroupSchema)
-  .handler(({ data: { token, ...details } }) =>
+  .handler(({ data: { token, name, description } }) =>
     mutationRpc(async () => {
       const userId = await requireUserId()
-      await app().service.groupService.updateGroup(token, userId, details)
-      captureMutation(userId, 'group_updated', { visibility: details.visibility, admission: details.admission })
+      await app().service.groupService.updateGroup(token, userId, { name, description })
+      captureMutation(userId, 'group_updated')
     }),
   )
 
@@ -240,17 +243,6 @@ export const leaveGroup = createServerFn({ method: 'POST' })
     }),
   )
 
-export const moderateGroupMember = createServerFn({ method: 'POST' })
-  .validator(moderateGroupMemberSchema)
-  .handler(({ data }) =>
-    mutationRpc(async () => {
-      const userId = await requireUserId()
-      const result = await app().service.groupService.moderateGroupMember(data.token, userId, data.userId, data.accept)
-      captureMutation(userId, 'group_member_moderated', { result })
-      return result
-    }),
-  )
-
 export const removeGroupMember = createServerFn({ method: 'POST' })
   .validator(groupMemberSchema)
   .handler(({ data }) =>
@@ -258,16 +250,5 @@ export const removeGroupMember = createServerFn({ method: 'POST' })
       const userId = await requireUserId()
       await app().service.groupService.removeGroupMember(data.token, userId, data.userId)
       captureMutation(userId, 'group_member_removed')
-    }),
-  )
-
-export const setGroupAdmins = createServerFn({ method: 'POST' })
-  .validator(setGroupAdminsSchema)
-  .handler(({ data }) =>
-    mutationRpc(async () => {
-      const userId = await requireUserId()
-      const result = await app().service.groupService.setGroupAdmins(data.token, userId, data.userIds)
-      captureMutation(userId, 'group_admins_set', { admins: data.userIds.length })
-      return result
     }),
   )

@@ -24,8 +24,7 @@ import { simulatorPairing } from '../../../contracts/simulatorState'
 import { favouriteDetachmentFamily, pairingFamily, storedFactionRead } from '../../preferenceIds'
 import { isRetiredTourTask, onboardingTaskIds, tourTaskIds } from '../../../core/onboarding'
 import { alliedSealedEventRosterLimit } from '../../../core/sealedEvent'
-import { swissResultLocked } from '../../../core/swiss'
-import { HIDDEN_LIST_GAME_SIDES } from '../../../core/group'
+import { FIXTURE_GROUP_LOCKED, HIDDEN_LIST_GAME_SIDES } from '../../../core/group'
 import { boundedProgress, countsAsList, MAX_COLLECTION_MODELS, MAX_COUNTS_AS, wishMove } from '../../../core/collection'
 import { groupBy } from '../../../core/collections'
 import { guestSeatId, isGuestSeat } from '../../../core/newBattle'
@@ -35,9 +34,11 @@ import type * as schema from '../../../db/schema'
 import {
   markFreezePending,
   dropBattleSummaries,
+  appendOrganizerCommand,
   battleData,
   battleSeats,
   battleGroupIds,
+  isGroupMember,
   battleState,
   byJoined,
   claimImportedIn,
@@ -46,7 +47,6 @@ import {
   deleteBattle,
   dropCollectionRowPhotos,
   endLoan,
-  finishedAt,
   fixClock,
   flattenRosterVariantsIn,
   friendshipBetween,
@@ -59,6 +59,7 @@ import {
   indexGroupBattle,
   leagueGameHost,
   MAX_ID_LENGTH,
+  movesFixture,
   newBattle,
   NOT_A_FIXTURE,
   onboardingData,
@@ -69,7 +70,6 @@ import {
   retireBattleInvite,
   safeNumber,
   seatExternalPlayer,
-  swissTable,
   signalBattle,
   touchAdmin,
   touchBattle,
@@ -127,7 +127,9 @@ export async function playedPairs(ctx: Context, battleIds: readonly string[]) {
 
 export const groupsVisibleTo = readProcedure({ userId: t.string(), limit: t.u32() }, async (tx, { userId, limit }) => {
   if (userId.length > MAX_ID_LENGTH || limit < 1 || limit > 100) throw new SenderError('Invalid group list')
-  const own = new Map(userId ? (await tx.db.groupMembers.userId.filter(userId)).map((row) => [row.groupId, row] as const) : [])
+  // Someone still waiting to be let in since before links let anyone in doesn't get the link that would.
+  const memberships = userId ? (await tx.db.groupMembers.userId.filter(userId)).filter((row) => row.status === 'accepted') : []
+  const own = new Map(memberships.map((row) => [row.groupId, row] as const))
   const groups = []
   let scanned = 0
   for (const group of await tx.db.groups.iter()) {
@@ -152,16 +154,16 @@ export const groupsVisibleTo = readProcedure({ userId: t.string(), limit: t.u32(
   })
 })
 
-export const battleGroups = readProcedure({ battleId: t.string() }, async (tx, { battleId }) => {
+export const battleGroups = readProcedure({ battleId: t.string(), viewerId: t.string() }, async (tx, { battleId, viewerId }) => {
   if (battleId.length > MAX_ID_LENGTH) throw new SenderError('Invalid battle')
   const summary = (group: RowOf<typeof schema.groups>) => ({
     id: group.id,
     token: group.token,
     name: group.name,
-    visibility: group.visibility,
   })
   const currentId = (await tx.db.groupBattles.battleId.find(battleId))?.groupId
-  const current = currentId ? await tx.db.groups.id.find(currentId) : undefined
+  // A group's token lets whoever holds it in, and a seat may belong to somebody outside the group.
+  const current = currentId && (await isGroupMember(tx, currentId, viewerId)) ? await tx.db.groups.id.find(currentId) : undefined
   const fixture = await fixtureGroupId(tx, battleId)
   const options = []
   for (const groupId of await battleGroupIds(tx, (await battleSeats(tx, battleId)).seats)) {
@@ -333,11 +335,6 @@ export const importBattle = procedure({ payload: t.string() }, async (tx, { payl
 export async function removeBattleIn(tx: Context, args: unknown[]) {
   const [battleId, userId] = z.tuple([textArg, textArg]).parse(args)
   if ((await battleOpener(tx, battleId)) !== userId) return false
-  // Deleting a tournament result changes the standings as reopening it does, so the same lock holds, but a league pairs every
-  // round at once, and its players replay a fixture by deleting it.
-  const link = (await finishedAt(tx, battleId)) === null ? undefined : await tx.db.eventBattles.battleId.find(battleId)
-  const swiss = link && (await tx.db.sealedEvents.id.find(link.eventId)) ? await swissTable(tx, battleId) : null
-  if (swiss && swissResultLocked({ ...swiss, isOrganizer: swiss.organizerIds.includes(userId) })) return false
   await deleteBattle(tx, battleId)
   return true
 }
@@ -377,10 +374,12 @@ async function seatedAccount(ctx: Context, battleId: string, userId: string) {
   return Boolean(seat && seat.guestName === undefined && !(await ctx.db.practiceOpponents.userId.find(userId)))
 }
 
+const seatSide = z.union([z.literal(0), z.literal(1)])
+
 export const seatPlayer = z.strictObject({
   battleId: idInput,
   userId: idInput,
-  side: z.union([z.literal(0), z.literal(1)]),
+  side: seatSide,
   /** The player themselves through the battle's link, or its opener seating a practice opponent they play. */
   by: idInput,
   invite: idInput.optional(),
@@ -400,25 +399,69 @@ export const seatBattlePlayer = procedure({ payload: t.string() }, async (tx, { 
   if (seats.some((seat) => seat.id === input.userId)) return 'seated'
   if (state.status !== 'setup') return 'started'
   if (!openPlaces(state)[input.side]) return 'full'
-  await tx.db.battleUsers.insert({
-    key: JSON.stringify([input.battleId, input.userId]),
-    battleId: input.battleId,
-    userId: input.userId,
-    side: input.side,
-    joinedAt: BigInt(input.now),
-  })
-  const invite = await tx.db.battleInvites.battleId.find(input.battleId)
-  if (invite?.invitedIds.includes(input.userId))
-    await tx.db.battleInvites.battleId.update({ ...invite, invitedIds: invite.invitedIds.filter((id) => id !== input.userId) })
-  for (const seat of seats) await touchProduct(tx, seat.id, 'battles', 'onboarding')
-  // An invitation they already read now leads to this battle; answering their notices below moves only unread ones.
-  await touchProduct(tx, input.userId, 'battles', 'onboarding', 'notifications')
+  await takePlaces(tx, input.battleId, seats, [input], input.now)
   // A practice opponent's battles are nobody else's to watch.
   if (input.by !== input.userId) await dropBattleSummaries(tx, input.battleId)
-  await resolveBattleNotices(tx, input.battleId, [input.userId])
-  await touchBattle(tx, input.battleId)
   await settleDraft(tx, input.battleId)
   return 'joined'
+})
+
+async function takePlaces(
+  tx: Context,
+  battleId: string,
+  seats: readonly { id: string }[],
+  joining: readonly { userId: string; side: 0 | 1 }[],
+  now: number,
+) {
+  for (const [index, { userId, side }] of joining.entries())
+    await tx.db.battleUsers.insert({ key: JSON.stringify([battleId, userId]), battleId, userId, side, joinedAt: BigInt(now + index) })
+  const joiningIds = joining.map(({ userId }) => userId)
+  const invite = await tx.db.battleInvites.battleId.find(battleId)
+  if (invite?.invitedIds.some((id) => joiningIds.includes(id)))
+    await tx.db.battleInvites.battleId.update({ ...invite, invitedIds: invite.invitedIds.filter((id) => !joiningIds.includes(id)) })
+  for (const seat of seats) await touchProduct(tx, seat.id, 'battles', 'onboarding')
+  // An invitation they already read now leads to this battle; answering their notices below moves only unread ones.
+  for (const userId of joiningIds) await touchProduct(tx, userId, 'battles', 'onboarding', 'notifications')
+  await resolveBattleNotices(tx, battleId, joiningIds)
+  await touchBattle(tx, battleId)
+}
+
+const seatGroupInput = z.strictObject({
+  battleId: idInput,
+  by: idInput,
+  groupId: idInput,
+  seats: z.array(z.object({ userId: idInput, side: seatSide })).max(3),
+  now: z.number().int().nonnegative(),
+})
+
+/**
+ * Seats a group's members and counts the battle for it, or changes nothing: a seat shows its player the group's link, so nobody may
+ * be left in one beside a group they are not in.
+ */
+export const seatBattleGroup = procedure({ payload: t.string() }, async (tx, { payload }) => {
+  const { battleId, by, groupId, now, ...input } = decodePayload(seatGroupInput, textArg.parse(payload), 'Invalid seats')
+  if (!(await tx.db.battles.id.find(battleId))) return { outcome: 'missing' }
+  if ((await battleOpener(tx, battleId)) !== by) return { outcome: 'not-yours' }
+  const before = await battleState(tx, battleId)
+  const { seats, state } = before
+  // A repeated request finds them seated already.
+  const joining = input.seats.filter(({ userId }) => !seats.some((seat) => seat.id === userId))
+  const table = [...seats.map((seat) => seat.id), ...joining.map((seat) => seat.userId)]
+  if (new Set(table).size !== table.length) throw new SenderError('Invalid seats')
+  for (const id of table) if (!(await isGroupMember(tx, groupId, id))) return { outcome: 'members-only' }
+  if (state.status !== 'setup') return { outcome: 'started' }
+  const command = { kind: 'set-battle-group' as const, groupId }
+  const reason = validate(state, by, command, false) ?? ((await movesFixture(tx, battleId, state, command)) ? FIXTURE_GROUP_LOCKED : null)
+  if (reason) return { outcome: 'refused', reason }
+  const open = openPlaces(state)
+  if (([0, 1] as const).some((side) => joining.filter((seat) => seat.side === side).length > open[side])) return { outcome: 'full' }
+  if (joining.length) await takePlaces(tx, battleId, seats, joining, now)
+  if (state.groupId !== groupId) {
+    await appendOrganizerCommand(tx, { battleId, ...before }, by, command)
+    await indexGroupBattle(tx, battleId)
+  }
+  await settleDraft(tx, battleId)
+  return { outcome: 'seated', joined: joining.map(({ userId }) => userId) }
 })
 
 /** A battle already listed goes back to being a draft until the place fills again. */

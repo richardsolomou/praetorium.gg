@@ -34,7 +34,7 @@ export function RosterExportDialog({ exported, onClose }: { exported: RosterText
   return (
     <Dialog open={exported !== null} onOpenChange={(open) => (open ? null : onClose())}>
       {/* Held at the top rather than centred, so switching format leaves the choice where it was. */}
-      <DialogContent size="md" className="sm:top-8 sm:translate-y-0">
+      <DialogContent size="md" className="min-[860px]:top-8 min-[860px]:translate-y-0">
         <DialogHeader>
           <DialogTitle className="text-2xl">Export roster</DialogTitle>
           <DialogDescription>

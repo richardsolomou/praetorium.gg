@@ -1,5 +1,6 @@
 import { useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
 import { useCallback, useEffect, useRef } from 'react'
+import { usePageHistory } from './dialogHistory'
 
 type DialogLocationState = { historyDialog?: { hash: string; value: string }; historyDialogOver?: string }
 
@@ -10,6 +11,7 @@ type DialogLocationState = { historyDialog?: { hash: string; value: string }; hi
 export function useHistoryDialog(hash: string) {
   const navigate = useNavigate()
   const router = useRouter()
+  const { stepBack } = usePageHistory()
   const value = useRouterState({
     select: (state) => {
       const dialog = (state.location.state as DialogLocationState).historyDialog
@@ -39,7 +41,7 @@ export function useHistoryDialog(hash: string) {
     const entry = router.history.location.state as DialogLocationState & { __TSR_index: number; __TSR_key?: string }
     if (entry.historyDialog?.hash !== hash || leaving.current === entry.__TSR_key) return
     leaving.current = entry.__TSR_key
-    if (entry.__TSR_index > 0) router.history.back()
+    if (entry.__TSR_index > 0) stepBack()
     else
       void navigate({
         to: '.',
@@ -49,7 +51,7 @@ export function useHistoryDialog(hash: string) {
         resetScroll: false,
         state: (state) => ({ ...state, historyDialog: undefined }),
       })
-  }, [hash, navigate, router])
+  }, [hash, navigate, router, stepBack])
 
   return [value, open, close] as const
 }
@@ -58,6 +60,7 @@ export function useHistoryDialog(hash: string) {
 export function useDialogOverHistoryDialog() {
   const navigate = useNavigate()
   const router = useRouter()
+  const { stepBack } = usePageHistory()
   const value = useRouterState({ select: (state) => (state.location.state as DialogLocationState).historyDialogOver ?? null })
   const leaving = useRef<string | undefined>(undefined)
   // The browser's Forward opens the entry it left again, which has to close too.
@@ -82,8 +85,8 @@ export function useDialogOverHistoryDialog() {
     const entry = router.history.location.state as DialogLocationState & { __TSR_key?: string }
     if (entry.historyDialogOver === undefined || leaving.current === entry.__TSR_key) return
     leaving.current = entry.__TSR_key
-    router.history.back()
-  }, [router])
+    stepBack()
+  }, [router, stepBack])
 
   return [value, open, close] as const
 }

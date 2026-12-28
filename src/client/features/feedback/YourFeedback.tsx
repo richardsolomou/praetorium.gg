@@ -22,7 +22,7 @@ export function YourFeedback() {
       {/* On a phone the list draws the rule under the heading itself, so it runs to the screen's edges with the list's rows. */}
       <h2 id="your-conversations" className="rubric flex items-baseline gap-3 border-b border-edge pb-2 max-sm:border-b-0">
         <span>Your conversations</span>
-        {unread ? <span className="text-discarded">{unread} new</span> : null}
+        {unread ? <span className="text-unread">{unread} new</span> : null}
         <span className="readout ml-auto">{count ?? tickets.length}</span>
       </h2>
       {error ? <Problem error={error} /> : null}
@@ -97,7 +97,7 @@ function TicketRow({ ticket, onOpen }: { ticket: Ticket; onOpen: (ticketId: stri
       onClick={() => onOpen(ticket.id)}
       className="group flex w-full items-start gap-3 bleed-px-3 py-3 text-left hover:bg-raised focus-visible:bg-raised focus-visible:-outline-offset-2"
     >
-      <span aria-hidden className={cn('mt-1.5 size-2 shrink-0 rounded-full', unread ? 'bg-discarded' : 'bg-transparent')} />
+      <span aria-hidden className={cn('mt-1.5 size-2 shrink-0 rounded-full', unread ? 'bg-unread' : 'bg-transparent')} />
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline gap-3">
           <span className={cn('min-w-0 flex-1 line-clamp-2 text-sm', unread ? 'font-semibold text-bone' : 'font-medium text-bone/85')}>
@@ -110,7 +110,7 @@ function TicketRow({ ticket, onOpen }: { ticket: Ticket; onOpen: (ticketId: stri
         <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-faint">
           <StatusChip status={ticket.status} />
           {unread ? (
-            <span className={`${OUTLINE_TAG} border-discarded/60 text-discarded`}>{countLabel(unread, 'new reply', 'new replies')}</span>
+            <span className={`${OUTLINE_TAG} border-unread/60 text-unread`}>{countLabel(unread, 'new reply', 'new replies')}</span>
           ) : null}
           <span className="readout">{countLabel(ticket.message_count, 'message')}</span>
         </span>

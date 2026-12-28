@@ -243,7 +243,7 @@ export function DetachmentsField({
         <p className="mt-2 text-sm text-dim">No detachments match this search.</p>
       ) : null}
       {pointsError ? <Problem className="mt-2 text-xs">{pointsError}</Problem> : null}
-      <Dialog open={Boolean(reference)} onOpenChange={(next) => !next && setReference(null)}>
+      <Dialog sheet="tall" open={Boolean(reference)} onOpenChange={(next) => !next && setReference(null)}>
         <DialogContent id={DETACHMENT_REFERENCE_ID} initialFocus={false} size="lg">
           <DialogHeader className="sr-only">
             <DialogTitle>{reference?.name ?? 'Detachment reference'}</DialogTitle>

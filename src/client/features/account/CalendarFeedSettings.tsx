@@ -33,7 +33,7 @@ export function CalendarFeedSettings() {
   const removing = dialog.action === 'remove'
   const url = token && origin ? `${origin}/api/calendar/${token}.ics` : null
   return (
-    <SettingsSection title="Calendar" description="League round deadlines and tournament dates in your own calendar app.">
+    <SettingsSection title="Calendar" description="Group round deadlines and hidden-list game dates in your own calendar app.">
       <div className="space-y-3">
         {url ? (
           <>
