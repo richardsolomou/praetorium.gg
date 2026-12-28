@@ -15,6 +15,7 @@ import {
   battleImports,
   battleUsers,
   derivedState,
+  eventBattles,
   groupLeaguePlayers,
   groupLeagues,
   groupMembers,
@@ -191,14 +192,23 @@ describe.skipIf(!process.env.DATABASE_URL)('standings', () => {
       token: 'entered-token',
       userId: BOB,
       opponentIds: [ALICE],
-      initialCommands: [
-        builtRoster('Theirs', ['Plague Marines']),
-        { ...builtRoster('Ours', ['Plague Marines']), playerId: ALICE },
-        { kind: 'lock-sealed-event-rosters', sealedEventToken: 'event' },
-        { kind: 'report-result', vp: { [ALICE]: 40, [BOB]: 90 } },
-      ],
+      initialCommands: [builtRoster('Theirs', ['Plague Marines']), { ...builtRoster('Ours', ['Plague Marines']), playerId: ALICE }],
       now: NOW,
     })
+    const at = BigInt(NOW)
+    const terms = { description: '', visibility: 'private', admission: 'automatic', createdAt: at }
+    await fresh.database.insert(groups).values({ ...terms, id: 'crew', token: 'crew', ownerId: BOB, name: 'crew' })
+    await fresh.database.insert(groupLeagues).values({ id: 'league', groupId: 'crew', seed: 1, createdAt: at, publishedAt: at })
+    await fresh.database.insert(eventBattles).values({ battleId: 'entered', eventId: 'league' })
+    const { result } = await operator.submit({
+      battleId: 'entered',
+      userId: BOB,
+      expectedSeq: 2,
+      command: { kind: 'report-result', vp: { [ALICE]: 40, [BOB]: 90 } },
+      now: NOW,
+      organizer: true,
+    })
+    expect(result.outcome).toBe('appended')
     expect(tables(await service.standingsService.standings())).toEqual(before)
     expect((await service.screen('entered-token', null)) as unknown).toMatchObject({ view: { offLeaderboard: true } })
 

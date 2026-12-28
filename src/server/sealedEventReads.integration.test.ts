@@ -28,20 +28,15 @@ it.skipIf(!process.env.DATABASE_URL)(
       const terms = { description: '', admission: 'automatic', createdAt: at }
       const command = builtRoster('Bob’s list', ['Unit'])
       const rosterSnapshot = JSON.stringify(command.kind === 'attach-roster' && command.roster)
-      // Bob sealed the same list everywhere; Alice is his friend, in the crew’s group and waiting to join the other, and Carol is a stranger to all three groups.
+      // Bob sealed the same list everywhere; Alice is his friend, in the crew’s group and waiting to join the other, and Carol is a stranger to both.
       await database
         .insert(friendships)
         .values({ key: JSON.stringify([ALICE, BOB]), requesterId: ALICE, addresseeId: BOB, requestedAt: at, acceptedAt: at })
-      for (const [id, visibility] of [
-        ['crew', 'private'],
-        ['other', 'private'],
-        ['open', 'public'],
-      ] as const)
-        await database.insert(groups).values({ ...terms, id, token: id, name: id, visibility, ownerId: BOB })
+      for (const id of ['crew', 'other'])
+        await database.insert(groups).values({ ...terms, id, token: id, name: id, visibility: 'private', ownerId: BOB })
       for (const [groupId, userId, status] of [
         ['crew', BOB, 'accepted'],
         ['other', BOB, 'accepted'],
-        ['open', BOB, 'accepted'],
         ['crew', ALICE, 'accepted'],
         ['other', ALICE, 'pending'],
       ] as const)
@@ -50,9 +45,8 @@ it.skipIf(!process.env.DATABASE_URL)(
           .values({ key: JSON.stringify([groupId, userId]), groupId, userId, status, role: 'member', joinedAt: at })
       // The last event outlived whatever hosted it.
       for (const [id, groupId, revealed] of [
-        ['open-game', 'open', true],
-        ['open-sealed', 'open', false],
         ['crew-game', 'crew', true],
+        ['crew-sealed', 'crew', false],
         ['other-game', 'other', true],
         ['unhosted', null, true],
       ] as const) {
@@ -71,13 +65,13 @@ it.skipIf(!process.env.DATABASE_URL)(
       }
       const operator = new ProductOperator(database)
       const lists = async (viewerId: string) => (await operator.friendSealedEventRosters(viewerId)).map((row) => row.eventToken).toSorted()
-      expect(await lists(ALICE)).toEqual(['crew-game-event', 'open-game-event'])
+      expect(await lists(ALICE)).toEqual(['crew-game-event'])
       expect(await lists(CAROL)).toEqual([])
 
       const listed = async (userId: string | null) =>
         (await operator.sealedEventsVisibleTo(userId, 100)).map((row) => row.event.token).toSorted()
-      expect([await listed(ALICE), await listed(CAROL), await listed(null)]).toEqual([['crew-game-event'], [], []])
-      expect(await listed(BOB)).toEqual(['crew-game-event', 'open-game-event', 'open-sealed-event', 'other-game-event'])
+      expect([await listed(ALICE), await listed(CAROL), await listed(null)]).toEqual([['crew-game-event', 'crew-sealed-event'], [], []])
+      expect(await listed(BOB)).toEqual(['crew-game-event', 'crew-sealed-event', 'other-game-event'])
       // A list of events carries no entrant's sealed list but the reader's own.
       expect(JSON.stringify(await operator.sealedEventsVisibleTo(ALICE, 100))).not.toContain('Bob’s list')
 
@@ -96,10 +90,11 @@ it.skipIf(!process.env.DATABASE_URL)(
     const { database } = local
     try {
       const at = BigInt(NOW)
-      const terms = { description: '', visibility: 'public', admission: 'automatic', createdAt: at }
-      await database
-        .insert(groupMembers)
-        .values({ key: JSON.stringify(['crew', ALICE]), groupId: 'crew', userId: ALICE, status: 'accepted', role: 'member', joinedAt: at })
+      const terms = { description: '', visibility: 'private', admission: 'automatic', createdAt: at }
+      for (const userId of [ALICE, BOB])
+        await database
+          .insert(groupMembers)
+          .values({ key: JSON.stringify(['crew', userId]), groupId: 'crew', userId, status: 'accepted', role: 'member', joinedAt: at })
       const command = builtRoster('Bob’s list', ['Unit'])
       const rosterSnapshot = JSON.stringify(command.kind === 'attach-roster' && command.roster)
       await database

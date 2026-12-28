@@ -107,7 +107,7 @@ it.skipIf(!process.env.DATABASE_URL)('joins account profiles with battles, relat
       expect(await repository.outdatedSealedEventEntriesForRoster(userId, rosterId)).toHaveLength(1)
       await operator.saveRoster({ ...savedInput, name: `${name} revised`, now: now.getTime() + 1 })
       expect(await repository.outdatedSealedEventEntriesForRoster(userId, rosterId)).toEqual([
-        { token: sealedEventToken, name: 'Test group', group: { token: groupToken } },
+        { token: sealedEventToken, name: 'Test group: Duel · 2,000 points', group: { token: groupToken } },
       ])
       await operator.saveRoster({ ...savedInput, now: now.getTime() + 2 })
       expect(await repository.outdatedSealedEventEntriesForRoster(userId, rosterId)).toEqual([])

@@ -168,7 +168,7 @@ describe.skipIf(!process.env.DATABASE_URL)('offline sync', () => {
       result,
       retry,
       receipt: (await operator.syncReceipt(id, owner, fingerprint))?.outcome,
-      snapshot: (await operator.sealedEventRosters(sealedEventToken, owner))?.entry.rosterSnapshot,
+      snapshot: (await operator.sealedEventRosters(sealedEventToken, owner, undefined, owner))?.entry.rosterSnapshot,
     }).toEqual({ result: { outcome: 'sealed' }, retry: { outcome: 'sealed' }, receipt: 'applied', snapshot: command.snapshot })
   })
 
