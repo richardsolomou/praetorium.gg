@@ -68,6 +68,8 @@ export const GROUP_NAME_MAX_LENGTH = 100
 export const GROUP_DESCRIPTION_MAX_LENGTH = 2_000
 export const GROUP_MEMBER_MAX = 256
 export const GROUP_ADMIN_MAX = 16
+/** How many friends one player adds in a go. */
+export const GROUP_ADDED_AT_ONCE = 32
 
 /** The owner, or an accepted member the owner made an admin. */
 export function isGroupOrganizer(

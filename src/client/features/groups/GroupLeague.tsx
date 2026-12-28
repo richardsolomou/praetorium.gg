@@ -43,7 +43,7 @@ import {
   setGroupLeagueDeadline,
   type groupLeague,
 } from '../../functions'
-import { groupLeagueQuery, groupPastLeaguesQuery } from '../../queries'
+import { groupLeagueQuery, type groupPastLeaguesQuery, type QueryData } from '../../queries'
 import { countLabel, formatList } from '../../text'
 import { useNow } from '../../useNow'
 import { EnterScore } from '../sealedEvents/ReportTableResult'
@@ -85,40 +85,45 @@ export function GroupLeague({ group, viewerId, member }: { group: Group; viewerI
   )
 }
 
-export function PastLeagues({ group }: { group: Group }) {
-  const [opened, setOpened] = useState<string | null>(null)
-  const { data: leagues } = useQuery(groupPastLeaguesQuery(group.token))
-  const { data: table } = useQuery({
-    queryKey: [...groupLeagueQuery(group.token).queryKey, 'past', opened],
-    enabled: opened !== null,
-    queryFn: () => groupPastLeague({ data: { token: group.token, leagueId: opened! } }),
-  })
-  const moment = useMoment()
-  if (!leagues?.length) return null
+type Past = NonNullable<QueryData<typeof groupPastLeaguesQuery>>[number]
+
+/** A line of the history that opens on what it names. */
+export function NoteButton({ open, onClick, children }: { open: boolean; onClick: () => void; children: ReactNode }) {
   return (
-    <ul data-past-leagues className="space-y-1">
-      {leagues.map((past) => (
-        <li key={past.id}>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-auto min-h-8 max-w-full justify-start py-1.5 text-left whitespace-normal"
-            aria-expanded={opened === past.id}
-            onClick={() => setOpened(opened === past.id ? null : past.id)}
-          >
-            <DisclosureChevron open={opened === past.id} />
-            {past.winners.length ? <Trophy aria-hidden className="text-parchment" /> : null}
-            <span>
-              {past.winners.length
-                ? `${formatList(past.winners)} ${past.winners.length > 1 ? 'shared it' : 'won'} · ended ${moment(past.endedAt)}`
-                : `Ended ${moment(past.endedAt)}`}
-              {` · ${countLabel(past.players, 'player')}`}
-            </span>
-          </Button>
-          {opened === past.id && table ? <LeagueTable group={group} league={table} title="Final table" viewerId={null} /> : null}
-        </li>
-      ))}
-    </ul>
+    <Button
+      variant="ghost"
+      size="sm"
+      className="h-auto min-h-8 max-w-full py-1.5 text-xs font-medium whitespace-normal text-dim"
+      aria-expanded={open}
+      onClick={onClick}
+    >
+      <DisclosureChevron open={open} />
+      <span>{children}</span>
+    </Button>
+  )
+}
+
+export function PastLeague({ group, past }: { group: Group; past: Past }) {
+  const [open, setOpen] = useState(false)
+  const { data: table } = useQuery({
+    queryKey: [...groupLeagueQuery(group.token).queryKey, 'past', past.id],
+    enabled: open,
+    queryFn: () => groupPastLeague({ data: { token: group.token, leagueId: past.id } }),
+  })
+  return (
+    <div data-past-league>
+      <NoteButton open={open} onClick={() => setOpen(!open)}>
+        <Trophy aria-hidden className="mr-1.5 inline size-3.5 align-[-0.15em] text-parchment" />
+        {past.winners.length
+          ? `${formatList(past.winners)} ${past.winners.length > 1 ? 'shared' : 'won'} the round robin`
+          : 'The round robin ended with no winner'}
+      </NoteButton>
+      {open && table ? (
+        <div className="mt-3 text-left text-sm">
+          <LeagueTable group={group} league={table} title="Final table" viewerId={null} />
+        </div>
+      ) : null}
+    </div>
   )
 }
 

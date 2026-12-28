@@ -46,10 +46,18 @@ export class GroupService {
     private readonly notifier: Notifier,
   ) {}
 
-  async createGroup(ownerId: string, details: GroupDetails) {
+  async createGroup(ownerId: string, details: GroupDetails & { memberIds?: readonly string[] }) {
     const token = randomToken()
-    await this.repository.createGroup({ id: randomUUID(), token, ownerId, ...details, now: this.clock() })
+    await this.repository.createGroup({ id: randomUUID(), token, ownerId, memberIds: [], ...details, now: this.clock() })
     return { token }
+  }
+
+  async addGroupMembers(token: string, actorId: string, userIds: readonly string[]) {
+    const result = await this.repository.addGroupMembers(token, actorId, userIds, this.clock())
+    if (typeof result === 'object') return { added: result.added.length }
+    if (result === 'missing') throw new Response('no such group', { status: 404 })
+    if (result === 'full') throw new Response('this group is full', { status: 409 })
+    throw new Response('only people in the group can add to it', { status: 403 })
   }
 
   async updateGroup(token: string, actorId: string, details: GroupDetails) {

@@ -146,7 +146,7 @@ export function NativeMorePage() {
         <Tools />
         <div className="grid content-start gap-6 sm:grid-cols-2">
           <Group id="more-community-heading" title="Community">
-            <Links links={me ? [...COMMUNITY_PAGES, FRIENDS_PAGE] : COMMUNITY_PAGES} />
+            <Links links={me ? [FRIENDS_PAGE, ...COMMUNITY_PAGES] : COMMUNITY_PAGES} />
             {COMMUNITY_LINKS.map(({ href, Icon, label }) => (
               <a key={href} href={href} target="_blank" rel="noreferrer noopener" className={rowClass}>
                 <Row icon={Icon} label={label} external />

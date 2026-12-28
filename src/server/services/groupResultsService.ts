@@ -56,7 +56,7 @@ export class GroupResultsService {
       const found = await this.visibleGroup(token, viewerId)
       if (!found) return null
       const { group, league } = found
-      const { table, recent } = await this.standingsOf(token, found, viewerId, factions)
+      const { table, recent, active } = await this.standingsOf(token, found, viewerId, factions)
       const place = table.rows.findIndex((row) => row.id === viewerId)
       const playing = league ? activePlayerIds(league) : new Set<string>()
       const next = league?.publishedAt
@@ -70,6 +70,11 @@ export class GroupResultsService {
       return {
         token,
         armies: latestArmies(recent),
+        members: group.members
+          .filter((member) => member.status === 'accepted')
+          .map(({ userId, name, image, colour }) => ({ id: userId, name, image, colour })),
+        latest: recent[0] ?? null,
+        active: active[0] ?? null,
         place: place === -1 ? null : { place: place + 1, of: table.rows.length },
         fixture: next
           ? {

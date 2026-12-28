@@ -1,7 +1,9 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { GroupPage } from '../client/features/groups/GroupPage'
+import { loadPlayedWith } from '../client/features/friends/PlayedWith'
 import { groupPreview, pageHead, sharedPage } from '../client/linkPreview'
 import {
+  groupBattlesQuery,
   groupQuery,
   groupLeagueQuery,
   groupPastLeaguesQuery,
@@ -11,23 +13,16 @@ import {
 } from '../client/queries'
 import { GROUP_TABS, type GroupTab } from '../client/features/groups/group'
 import { searchText } from '../client/searchParams'
-import { parseBattlesSearch, type BattlesSearch } from '../client/features/battles/battleSearch'
 
 /** Newest come first, and only those in play need their details. */
 const PRELOADED_GAMES = 5
 
 export const Route = createFileRoute('/groups/$token')({
-  // The Battles tab reads the same address as the battles page.
-  validateSearch: (search: Record<string, unknown>): { game?: string; tab?: GroupTab } & Omit<BattlesSearch, 'view'> => {
-    // Past hidden-list games once had a tab of their own, which older links still name.
-    const named = search.tab === 'games' ? 'battles' : search.tab
-    const tab = GROUP_TABS.find((candidate) => candidate === named)
-    if (tab === 'battles') {
-      const { view: _view, ...battles } = parseBattlesSearch(search)
-      return { tab, ...battles }
-    }
-    return { game: searchText(search.game), tab }
-  },
+  validateSearch: (search: Record<string, unknown>): { game?: string; tab?: GroupTab } => ({
+    game: searchText(search.game),
+    // Links to the tabs a group once had open on its history, which holds what they did.
+    tab: GROUP_TABS.find((candidate) => candidate === search.tab),
+  }),
   // Read with the group, so the page arrives whole rather than filling in and shifting.
   loader: async ({ context, params }) => {
     const [group] = await Promise.all([
@@ -35,6 +30,8 @@ export const Route = createFileRoute('/groups/$token')({
       context.queryClient.query({ ...groupStandingsQuery(params.token), staleTime: 'static' }).catch(() => null),
       context.queryClient.query({ ...groupLeagueQuery(params.token), staleTime: 'static' }).catch(() => null),
       context.queryClient.query({ ...groupPastLeaguesQuery(params.token), staleTime: 'static' }).catch(() => null),
+      context.queryClient.infiniteQuery({ ...groupBattlesQuery(params.token), staleTime: 'static' }).catch(() => null),
+      loadPlayedWith(context.queryClient),
       context.queryClient.query({ ...deploymentsQuery(), staleTime: 'static' }).catch(() => null),
     ])
     if (!group) throw notFound()
@@ -59,6 +56,6 @@ export const Route = createFileRoute('/groups/$token')({
 })
 
 function GroupRoute() {
-  const { game, tab, ...battles } = Route.useSearch()
-  return <GroupPage token={Route.useParams().token} game={game} tab={tab} battles={battles} />
+  const { game, tab } = Route.useSearch()
+  return <GroupPage token={Route.useParams().token} game={game} tab={tab} />
 }

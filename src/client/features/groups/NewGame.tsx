@@ -89,8 +89,8 @@ function NewGame({
   return (
     <DialogContent showCloseButton={!pending} aria-busy={pending} size={group.organizer ? 'md' : 'sm'} fit={!group.organizer}>
       <DialogHeader>
-        <DialogTitle className="text-2xl">New game</DialogTitle>
-        <DialogDescription>Games tracked here count on the group leaderboard.</DialogDescription>
+        <DialogTitle className="text-2xl">New battle</DialogTitle>
+        <DialogDescription>It counts towards your score together.</DialogDescription>
       </DialogHeader>
       <form
         className="contents"
@@ -133,8 +133,8 @@ function NewGame({
 function leagueDetail(league: League | undefined) {
   if (league === undefined) return 'Couldn’t check whether one is running. Close this and try again.'
   if (!league) return 'Everyone plays everyone once, in any order.'
-  if (league.complete) return 'Play again from the final table on Overview.'
-  return league.published ? 'One is already running on Overview.' : 'One is already being set up on Overview.'
+  if (league.complete) return 'Play again from its final table.'
+  return league.published ? 'One is already running.' : 'One is already being set up.'
 }
 
 function useHiddenListGame(group: Group, onClose: () => void) {
@@ -224,7 +224,7 @@ function useGroupBattle(group: Group, viewerId: string) {
               seatedIn={seatedIn}
               groupsFor={(_, taken) => [
                 {
-                  label: 'Members',
+                  label: 'Friends here',
                   items: opponents
                     .filter((member) => !taken.has(member.userId))
                     .map((member) => seatOption({ id: member.userId, name: member.name, image: member.image }, labels)),
@@ -235,12 +235,12 @@ function useGroupBattle(group: Group, viewerId: string) {
             {group.organizer ? null : <p className="text-sm text-dim">Each of you picks a list at setup.</p>}
           </>
         ) : (
-          <p className="text-sm text-dim">Nobody else is in the group yet. Copy the invite link to bring people in.</p>
+          <p className="text-sm text-dim">Nobody else is here yet. Add people or send an invite link first.</p>
         )}
         {canReferee ? (
           <div className="space-y-1.5">
             <label htmlFor="group-game-referee" className="flex items-center justify-between gap-3">
-              <span className="text-sm font-medium">Referee a game between members</span>
+              <span className="text-sm font-medium">Referee a game between others</span>
               <Switch
                 id="group-game-referee"
                 checked={refereeing}

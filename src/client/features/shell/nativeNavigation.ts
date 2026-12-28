@@ -40,7 +40,7 @@ export function nativeNavigation(path: string, search: Record<string, unknown> =
   }
   if (root === 'groups') {
     if (id && child === 'games' && detail) return { back: `/groups/${id}`, section: 'events', title: 'Hidden-list game' }
-    return id ? { back: '/groups', section: 'events', title: 'Group' } : { back: '/more', section: 'events', title: 'Groups' }
+    return { back: '/friends', title: 'Group' }
   }
   if (root === 'factions') {
     if (!id) return { section: 'factions', title: 'Factions' }
@@ -97,7 +97,7 @@ export function nativeNavigation(path: string, search: Record<string, unknown> =
   if (root === 'profile') return { back: '/', title: 'Account settings' }
   if (root === 'leaderboard') return { back: '/more', section: 'leaderboard', title: 'Leaderboard' }
   if (root === 'users') return { back: '/', title: 'Profile' }
-  if (root === 'friends') return { back: '/', title: 'Friends' }
+  if (root === 'friends') return id ? { back: '/friends', title: 'Friend' } : { back: '/more', title: 'Friends' }
   if (root === 'notifications') return { back: '/more', title: 'Notifications' }
   if (root === 'admin') return { back: '/profile', title: 'Admin' }
   if (root === 'sign-in') return { title: 'Account' }

@@ -13,9 +13,17 @@ export function withGroups<B extends RepositoryBase>(Base: B) {
       description: string
       visibility: SealedEventVisibility
       admission: SealedEventAdmission
+      memberIds: readonly string[]
       now: number
     }) {
-      return this.product.groupCommand({ ...input, op: 'create' }, z.literal('created'))
+      return this.product.groupCommand({ ...input, op: 'create' }, z.object({ added: z.array(z.string()) }))
+    }
+
+    addGroupMembers(token: string, actorId: string, userIds: readonly string[], now: number) {
+      return this.product.groupCommand(
+        { op: 'add', token, actorId, userIds, now },
+        z.union([z.object({ added: z.array(z.string()) }), z.enum(['missing', 'forbidden', 'full'])]),
+      )
     }
 
     updateGroup(

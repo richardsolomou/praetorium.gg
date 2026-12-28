@@ -99,7 +99,11 @@ function RailLinks({
   name: string
   collapsed: boolean
 }) {
-  const inDisposition = useLocation({ select: (location) => location.pathname.startsWith('/force-dispositions/') })
+  // Pages reached from a link's own page but living under another path.
+  const under = useLocation({
+    select: ({ pathname }) =>
+      pathname.startsWith('/force-dispositions/') ? '/missions' : pathname.startsWith('/groups/') ? '/friends' : null,
+  })
   return (
     <nav aria-label={name} className="grid gap-0.5">
       {links.map(({ to, label, Icon }) => (
@@ -107,7 +111,7 @@ function RailLinks({
           <Link
             to={to}
             search={to === '/leaderboard' ? { faction: undefined } : undefined}
-            aria-current={to === '/missions' && inDisposition ? 'page' : undefined}
+            aria-current={to === under ? 'page' : undefined}
             className={RAIL_LINK_CLASS}
           >
             <Icon aria-hidden className="size-4.5 shrink-0 text-faint group-hover:text-dim group-aria-[current=page]:text-parchment" />
@@ -232,7 +236,7 @@ function SiteRail({ workspace }: { workspace: boolean }) {
             <RailSection links={ARMY_LINKS} name="Army" collapsed={collapsed} />
             <RailSection links={REFERENCE_LINKS} name="Reference" collapsed={collapsed} />
             <RailSection
-              links={me ? [BATTLES_LINK, ...COMMUNITY_PAGES, FRIENDS_PAGE] : [BATTLES_LINK, ...COMMUNITY_PAGES]}
+              links={me ? [BATTLES_LINK, FRIENDS_PAGE, ...COMMUNITY_PAGES] : [BATTLES_LINK, ...COMMUNITY_PAGES]}
               name="Play"
               collapsed={collapsed}
             />

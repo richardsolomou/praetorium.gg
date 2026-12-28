@@ -77,6 +77,7 @@ import {
 } from '../core/sealedEvent'
 import { TABLE_SHAPES, type TableShape } from '../core/tableShape'
 import {
+  GROUP_ADDED_AT_ONCE,
   GROUP_ADMIN_MAX,
   GROUP_DESCRIPTION_MAX_LENGTH,
   HIDDEN_LIST_GAME_SIDES,
@@ -321,7 +322,10 @@ const groupFields = {
   visibility: z.enum(SEALED_EVENT_VISIBILITIES),
   admission: z.enum(SEALED_EVENT_ADMISSIONS),
 }
-export const createGroupSchema = z.object(groupFields)
+/** Friends of the player who adds them, who join at once. */
+const addedFriends = z.array(id).max(GROUP_ADDED_AT_ONCE)
+export const createGroupSchema = z.object({ ...groupFields, memberIds: addedFriends.default([]) })
+export const addGroupMembersSchema = z.object({ token, userIds: addedFriends.min(1) })
 export const updateGroupSchema = z.object({ token, ...groupFields })
 export const groupMemberSchema = z.object({ token, userId: id })
 export const moderateGroupMemberSchema = z.object({ token, userId: id, accept: z.boolean() })

@@ -1,5 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { FriendsPage } from '../client/features/friends/FriendsPage'
+import { loadPlayedWith } from '../client/features/friends/PlayedWith'
 import { activeFriendInviteQuery, friendshipsQuery, meQuery } from '../client/queries'
 import { sitePageHead } from '../client/linkPreview'
 
@@ -7,6 +8,7 @@ export const Route = createFileRoute('/friends')({
   loader: ({ context }) =>
     Promise.all([
       context.queryClient.query({ ...meQuery(), staleTime: 'static' }),
+      loadPlayedWith(context.queryClient),
       context.queryClient.query({ ...friendshipsQuery(), staleTime: 'static' }),
       context.queryClient.query({ ...activeFriendInviteQuery(), staleTime: 'static' }),
     ]),

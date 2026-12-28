@@ -27,6 +27,7 @@ import { clockLimitMinutes, parseRosterSnapshot, rosterPickSchema, rosterSnapsho
 import { SWISS_ROUNDS_MAX } from '../../../core/swiss'
 import { squadRuleSchema, squadTables } from '../../../core/squad'
 import {
+  GROUP_ADDED_AT_ONCE,
   GROUP_ADMIN_MAX,
   GROUP_DESCRIPTION_MAX_LENGTH,
   GROUP_MEMBER_MAX,
@@ -65,6 +66,7 @@ import {
   eventTitle,
   finishesOf,
   fixClocks,
+  friendshipBetween,
   gamePastAt,
   gamesPastAt,
   groupBattlesRevision,
@@ -1117,7 +1119,22 @@ const groupDetailsInput = z.object({
 export const leagueSeed = z.number().int().min(0).max(GROUP_LEAGUE_SEED_MAX)
 
 const groupCommandInput = z.discriminatedUnion('op', [
-  groupDetailsInput.extend({ op: z.literal('create'), id: idInput, token: idInput, ownerId: idInput, now: sealedEventTimeInput }),
+  groupDetailsInput.extend({
+    op: z.literal('create'),
+    id: idInput,
+    token: idInput,
+    ownerId: idInput,
+    /** Absent from a server released before. */
+    memberIds: z.array(idInput).max(GROUP_ADDED_AT_ONCE).default([]),
+    now: sealedEventTimeInput,
+  }),
+  z.object({
+    op: z.literal('add'),
+    token: idInput,
+    actorId: idInput,
+    userIds: z.array(idInput).min(1).max(GROUP_ADDED_AT_ONCE),
+    now: sealedEventTimeInput,
+  }),
   groupDetailsInput.extend({ op: z.literal('update'), token: idInput, actorId: idInput }),
   z.object({ op: z.literal('delete'), token: idInput, actorId: idInput }),
   z.object({ op: z.literal('join'), token: idInput, userId: idInput, now: sealedEventTimeInput }),
@@ -1194,6 +1211,21 @@ async function insertGroupMember(ctx: Context, groupId: string, userId: string, 
   })
 }
 
+/** Only the adder's own friends, so nobody is put in a group by a stranger; anyone else named is left out. */
+async function addFriends(tx: Context, groupId: string, adderId: string, userIds: readonly string[], now: number) {
+  const added: string[] = []
+  for (const userId of new Set(userIds)) {
+    if (!(await friendshipBetween(tx, adderId, userId))?.acceptedAt) continue
+    const existing = await tx.db.groupMembers.key.find(groupMemberKey(groupId, userId))
+    if (existing?.status === 'accepted') continue
+    if (existing) await tx.db.groupMembers.key.update({ ...existing, status: 'accepted' })
+    else await insertGroupMember(tx, groupId, userId, 'accepted', now)
+    await touchMembership(tx, userId)
+    added.push(userId)
+  }
+  return added
+}
+
 type GroupInput<Op> = Extract<z.infer<typeof groupCommandInput>, { op: Op }>
 type GroupMembers = Awaited<ReturnType<typeof groupMemberRows>>
 
@@ -1214,8 +1246,9 @@ export const groupCommand = procedure({ payload: t.string() }, async (tx, { payl
       createdAt: BigInt(input.now),
     })
     await insertGroupMember(tx, input.id, input.ownerId, 'accepted', input.now)
+    const added = await addFriends(tx, input.id, input.ownerId, input.memberIds, input.now)
     await touchGroup(tx, input.id)
-    return 'created'
+    return { added }
   }
   const group = await tx.db.groups.token.find(input.token)
   if (!group) return 'missing'
@@ -1232,6 +1265,14 @@ export const groupCommand = procedure({ payload: t.string() }, async (tx, { payl
     const organizerIds =
       status === 'pending' ? members.filter((member) => isGroupOrganizer(group, members, member.userId)).map((member) => member.userId) : []
     return { status, organizerIds }
+  }
+  if (input.op === 'add') {
+    if (!(await isGroupMember(tx, group.id, input.actorId))) return 'forbidden'
+    if (members.length + input.userIds.length > GROUP_MEMBER_MAX) return 'full'
+    const added = await addFriends(tx, group.id, input.actorId, input.userIds, input.now)
+    await touchGroup(tx, group.id)
+    await resolveGroupRequests(tx, group, added)
+    return { added }
   }
   if (input.op === 'leave') {
     if (input.userId === group.ownerId) return 'owner'

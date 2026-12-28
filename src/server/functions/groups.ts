@@ -7,6 +7,7 @@ import { publishGroupLeague as publishLeague, signedInAction } from '../productA
 import { mutationRpc, rpc } from '../rpc'
 import { captureMutation } from '../mutationTelemetry'
 import {
+  addGroupMembersSchema,
   groupBattlesSchema,
   groupMemberSchema,
   groupLeagueClockSchema,
@@ -195,6 +196,17 @@ export const createGroup = createServerFn({ method: 'POST' })
       const userId = await requireUserId()
       const result = await app().service.groupService.createGroup(userId, data)
       captureMutation(userId, 'group_created', { visibility: data.visibility, admission: data.admission })
+      return result
+    }),
+  )
+
+export const addGroupMembers = createServerFn({ method: 'POST' })
+  .validator(addGroupMembersSchema)
+  .handler(({ data }) =>
+    mutationRpc(async () => {
+      const userId = await requireUserId()
+      const result = await app().service.groupService.addGroupMembers(data.token, userId, data.userIds)
+      captureMutation(userId, 'group_members_added', { members: result.added })
       return result
     }),
   )

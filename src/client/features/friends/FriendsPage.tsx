@@ -2,16 +2,15 @@ import { SectionHeading } from '../../components/SectionHeading'
 import { GuideHelp } from '../onboarding/GuideHelp'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { Check, EllipsisVertical, Link2, RotateCw, Swords, UserMinus, UserPlus, X } from 'lucide-react'
+import { Check, Link2, RotateCw, UserPlus, X } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { PageContent, PageHeader } from '../../components/Page'
 import { SearchField } from '../../components/SearchField'
 import { PlayerAvatar } from '../../components/PlayerAvatar'
 import { SignInRequired } from '../../components/SignInRequired'
-import { friendshipsQuery, meQuery, playerProfileQuery, playerSearchKey, playerSearchQuery } from '../../queries'
+import { friendshipsQuery, meQuery, playerSearchKey, playerSearchQuery } from '../../queries'
 import { useSettled } from '../../useSettled'
 import { acceptFriend, rejectFriend, removeFriend, requestFriend } from '../../functions'
 import { PLAYER_SEARCH_MAX_LENGTH, PLAYER_SEARCH_MIN_LENGTH } from '../../../core/playerSearch'
@@ -22,23 +21,19 @@ import { useNativeShare } from '../../nativeBridge'
 import { shareButtonLabel } from '../../useShareLink'
 import { Problem } from '../../components/Problem'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
-import { useNewBattle } from '../battles/NewBattle'
-import type { Facet } from '../../../core/serviceRecord'
-import { formatAgo } from '../../dates'
-import { countLabel } from '../../text'
-import { DropdownMenuItem } from '../../components/Menu'
+import { NewGroupButton } from './PickFriends'
+import { PlayedWith, usePlayedWith } from './PlayedWith'
 import { nameColour } from '../../playerName'
 
 type Person = { id: string; name: string; image?: string | null }
-type Confirming = { kind: 'remove' | 'reject' | 'cancel'; person: Person }
+type Confirming = { kind: 'reject' | 'cancel'; person: Person }
 
 export function FriendsPage() {
   const { data: me } = useQuery(meQuery())
   const { data = { friends: [], incoming: [], outgoing: [] } } = useQuery(friendshipsQuery())
-  const { data: profile } = useQuery({ ...playerProfileQuery(me?.id ?? ''), enabled: Boolean(me) })
+  const rows = usePlayedWith()
   const [query, setQuery] = useState('')
   const [confirming, setConfirming] = useState<Confirming | null>(null)
-  const startBattle = useNewBattle()
   const settledQuery = useSettled(query.trim())
   const search = playerSearchQuery(settledQuery)
   const { data: matches = [], isFetching } = useQuery({ ...search, placeholderData: keepPreviousData })
@@ -61,11 +56,15 @@ export function FriendsPage() {
   // Judged from what is typed rather than what has settled, so the invitation does
   // not stay up for the length of a burst of typing.
   const searching = !tooShort && (typed !== settledQuery || isFetching) && !found.length
-  const played = new Map(profile?.facets.opponents.map((facet) => [facet.value, facet]))
 
   return (
     <main className="w-full">
-      <PageHeader title="Friends" description="The people you play with." help={<GuideHelp task="friend">Friend guide</GuideHelp>} />
+      <PageHeader
+        title="Friends"
+        description="The people you play with, and your battles together."
+        actions={<NewGroupButton />}
+        help={<GuideHelp task="friend">Friend guide</GuideHelp>}
+      />
       <PageContent className="space-y-8">
         {request.error || accept.error || reject.error || remove.error ? (
           <Problem
@@ -88,7 +87,7 @@ export function FriendsPage() {
         ) : null}
 
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-x-16">
-          <aside className="min-w-0 space-y-6 lg:col-start-2 lg:row-start-1">
+          <aside className="min-w-0 space-y-6 max-lg:order-last lg:col-start-2 lg:row-start-1">
             <section>
               <SectionHeading title="Add a friend" />
               <SearchField
@@ -131,22 +130,8 @@ export function FriendsPage() {
 
           <div className="min-w-0 space-y-8 lg:col-start-1 lg:row-start-1">
             <section data-onboarding="friend-list">
-              <SectionHeading title="Friends" count={data.friends.length} />
-              {data.friends.length ? (
-                <div className="mt-1 phone-bleed border-t border-edge">
-                  {data.friends.map((friend) => (
-                    <FriendCard
-                      key={friend.id}
-                      friend={friend}
-                      viewerId={me.id}
-                      played={played.get(friend.id)}
-                      // Every row: until the battle's page draws, this page stays up, and another start is a second invite.
-                      starting={startBattle.isPending}
-                      onBattle={() => startBattle.mutate({ friendId: friend.id })}
-                      onRemove={() => setConfirming({ kind: 'remove', person: friend })}
-                    />
-                  ))}
-                </div>
+              {rows.length ? (
+                <PlayedWith />
               ) : (
                 <p className="py-3 text-sm text-dim">
                   No friends yet. Find someone by name, or send an invite link to someone new to Praetorium.
@@ -184,13 +169,6 @@ export function FriendsPage() {
 
 function confirmationCopy({ kind, person }: Confirming) {
   switch (kind) {
-    case 'remove':
-      return {
-        title: `Remove ${person.name}?`,
-        description: "You stop seeing each other's friends-only battles, and rosters you lent each other go back to their owners.",
-        cancel: 'Keep friend',
-        confirm: 'Remove friend',
-      }
     case 'reject':
       return {
         title: `Reject ${person.name}?`,
@@ -206,72 +184,6 @@ function confirmationCopy({ kind, person }: Confirming) {
         confirm: 'Cancel request',
       }
   }
-}
-
-function FriendCard({
-  friend,
-  viewerId,
-  played,
-  starting,
-  onBattle,
-  onRemove,
-}: {
-  friend: Person
-  viewerId: string
-  played?: Facet
-  starting: boolean
-  onBattle: () => void
-  onRemove: () => void
-}) {
-  return (
-    <article data-person={friend.name} className="flex items-center gap-3 border-b border-edge bleed-px-1 py-2.5 hover:bg-raised">
-      <Link to="/users/$userId" params={{ userId: friend.id }} className="shrink-0" tabIndex={-1} aria-hidden>
-        <PlayerAvatar name={friend.name} image={friend.image} className="size-10 text-xs" />
-      </Link>
-      <div className="min-w-0 flex-1">
-        <Link
-          to="/users/$userId"
-          params={{ userId: friend.id }}
-          className="block truncate font-semibold hover:underline"
-          style={nameColour(friend)}
-        >
-          {friend.name}
-        </Link>
-        {played ? (
-          <Link
-            to="/users/$userId"
-            params={{ userId: viewerId }}
-            search={{ opponentId: friend.id }}
-            className="block truncate text-xs text-dim hover:text-bone"
-          >
-            {countLabel(played.battles, 'game')} played · {formatAgo(played.latest)}
-          </Link>
-        ) : (
-          <p className="truncate text-xs text-faint">No games played yet</p>
-        )}
-      </div>
-      <Button
-        variant="outline"
-        size="sm"
-        className="shrink-0"
-        aria-label={`New battle with ${friend.name}`}
-        disabled={starting}
-        onClick={onBattle}
-      >
-        <Swords /> Battle
-      </Button>
-      <DropdownMenu>
-        <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" className="shrink-0" aria-label={`More for ${friend.name}`} />}>
-          <EllipsisVertical />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem variant="destructive" onClick={onRemove}>
-            <UserMinus /> Remove friend
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </article>
-  )
 }
 
 function InviteFriend() {
@@ -299,7 +211,7 @@ function InviteFriend() {
             </Button>
           </>
         ) : (
-          <Button disabled={invite.busy} onClick={() => void invite.share()}>
+          <Button variant="outline" disabled={invite.busy} onClick={() => void invite.share()}>
             <UserPlus /> {invite.creating ? 'Creating…' : 'Create invite link'}
           </Button>
         )}
