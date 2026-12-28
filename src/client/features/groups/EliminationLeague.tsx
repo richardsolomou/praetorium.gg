@@ -179,6 +179,12 @@ export function EliminationNow({ group, league, viewerId }: { group: Group; leag
   )
 }
 
+/** Whose chosen list has been unsealed since, if anybody's. */
+export function chosenUnsealed(league: Elimination, fixture: Fixture) {
+  if (!fixture.lists || fixture.bId === null) return undefined
+  return [fixture.aId, fixture.bId].find((userId, at) => !league.elimination.games[fixture.lists![at]! - 1]!.sealedIds.includes(userId))
+}
+
 export const latestRound = (league: Pick<League, 'fixtures'>) => Math.max(0, ...league.fixtures.map((fixture) => fixture.round))
 
 /** The reader's place in the current round until its game is finished, a round they sit out included. */
@@ -235,15 +241,19 @@ function OwnGame({
   const brought = (userId: string) => fixture.lists?.[userId === fixture.aId ? 0 : 1] ?? null
   const theirs = fixture.pickedIds.includes(opponentId)
   const last = remainingSlots(rowOf(viewerId)).length === 1
-  const status = fixture.battle
-    ? 'The losing list is out of the league.'
-    : fixture.lists
-      ? 'Both lists are out. The one that loses leaves the league.'
-      : fixture.ownList !== null
-        ? `${last ? `${listName(listOf, viewerId, fixture.ownList)} is your last list, so you’re bringing it.` : `You’re bringing ${listName(listOf, viewerId, fixture.ownList)}.`} Waiting for ${opponent} to choose.`
-        : theirs
-          ? `${opponent} has chosen. Both lists show once you choose yours.`
-          : `${opponent} can’t see your choice until you’ve both chosen.`
+  // A list sent back after it was chosen holds the game up until its player seals a corrected one.
+  const sentBack = fixture.battle ? undefined : chosenUnsealed(league, fixture)
+  const status = sentBack
+    ? `Waiting for ${sentBack === viewerId ? 'you' : nameOf(sentBack)} to replace the list an organizer unsealed.`
+    : fixture.battle
+      ? 'The losing list is out of the league.'
+      : fixture.lists
+        ? 'Both lists are out. The one that loses leaves the league.'
+        : fixture.ownList !== null
+          ? `${last ? `${listName(listOf, viewerId, fixture.ownList)} is your last list, so you’re bringing it.` : `You’re bringing ${listName(listOf, viewerId, fixture.ownList)}.`} Waiting for ${opponent} to choose.`
+          : theirs
+            ? `${opponent} has chosen. Both lists show once you choose yours.`
+            : `${opponent} can’t see your choice until you’ve both chosen.`
   return (
     <section data-own-game aria-labelledby="own-game">
       <SectionHeading id="own-game" title={`Your round ${fixture.round} game`} />
@@ -269,7 +279,7 @@ function OwnGame({
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-edge bleed-px-2 py-3 sm:px-3">
           <p className="min-w-0 flex-1 basis-48 text-sm text-dim">{status}</p>
           <div className="flex flex-wrap items-center gap-2">
-            {league.organizer && fixture.lists ? (
+            {league.organizer && fixture.lists && !sentBack ? (
               <EnterScore
                 title={`Round ${fixture.round}, game ${fixture.table} score`}
                 label={`Enter score for round ${fixture.round}, game ${fixture.table}`}
@@ -289,7 +299,7 @@ function OwnGame({
               >
                 <Play /> Resume battle
               </Link>
-            ) : fixture.lists ? (
+            ) : sentBack ? null : fixture.lists ? (
               <Button
                 className="pointer-coarse:h-11"
                 disabled={play.isPending}

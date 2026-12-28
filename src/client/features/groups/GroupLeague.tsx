@@ -51,6 +51,7 @@ import { SealedEventResults } from '../sealedEvents/SealedEventResults'
 import { FOLD, leagueOutcome, UNTRACKED, useGroupRefresh, usePlayGroupGame, type Group } from './group'
 import {
   ChooseForPlayer,
+  chosenUnsealed,
   eliminationHint,
   EliminationNow,
   eliminationReady,
@@ -601,7 +602,7 @@ function Rounds({ group, league, viewerId, now }: { group: Group; league: League
                       fixture={fixture}
                       name={playerName}
                       viewerId={viewerId}
-                      waiting={unsealed(fixture.aId) || unsealed(fixture.bId)}
+                      waiting={elimination ? Boolean(chosenUnsealed(elimination, fixture)) : unsealed(fixture.aId) || unsealed(fixture.bId)}
                       live={live}
                       overdue={leagueFixtureOverdue(fixture.status, deadline, now)}
                       pending={play.isPending}

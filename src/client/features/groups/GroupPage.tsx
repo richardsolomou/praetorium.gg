@@ -44,7 +44,7 @@ import { eventName, namesPhrase } from '../sealedEvents/sealedEvent'
 import { FOLD, leagueOutcome, memberNameOf, useGroupRefresh, usePlayGroupGame, type Group, type GroupTab } from './group'
 import { GroupSettingsDialog } from './GroupSettingsDialog'
 import { GroupHiddenListGame, unplayedOpponents } from './GroupHiddenListGame'
-import { isElimination, latestRound, PickListDialog, roundFinished } from './EliminationLeague'
+import { chosenUnsealed, isElimination, latestRound, PickListDialog, roundFinished } from './EliminationLeague'
 import { GroupLeague } from './GroupLeague'
 import { NewGameDialog, type GameKind } from './NewGame'
 import { GroupAtAGlance, HeadToHead, LeagueStatus, RecentResults, StandingsSnapshot } from './GroupOverview'
@@ -567,7 +567,11 @@ function GroupNext({
       detail: 'Start the next round to pair everyone who still has a list.',
       action: goTo('league', undefined, 'Go to the league'),
     }
-  } else if (fixture && league?.game && !league.elimination && !league.game.sealedIds.includes(viewerId)) {
+  } else if (
+    fixture &&
+    league?.game &&
+    (isElimination(league) ? chosenUnsealed(league, fixture) === viewerId : !league.game.sealedIds.includes(viewerId))
+  ) {
     next = {
       context: `League · Round ${fixture.round}`,
       title: 'Seal a replacement list',
