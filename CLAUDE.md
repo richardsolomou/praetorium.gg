@@ -28,7 +28,7 @@ The application is built from RAS recipes. `ras-recipes.json` records each recip
 - `src/components/ui` is vendored shadcn: generate via the CLI and wrap, never edit.
 - Redesigning a screen, however freely worded, means rearranging it with the components and page patterns the other screens use so it shows the player's state at a glance; ask before inventing a new interaction or visual concept, and never steer players towards one action.
 - Say group, round robin, hidden-list game and sealed event as `groups` defines them; `scripts/checkVocabulary.ts` fails CI on the old words outside stored names.
-- Open PRs as drafts and mark one ready when the work is done ([CONTRIBUTING.md](CONTRIBUTING.md#pull-requests-and-releases)). CI runs the tests and checks: don't run test suites, `pnpm check`, lint, type or build checks locally. Dev servers are fine.
+- Open PRs as drafts and mark one ready when the work is done ([CONTRIBUTING.md](CONTRIBUTING.md#pull-requests-and-releases)). CI runs the tests and checks: don't run test suites, `pnpm check`, repository-wide lint, type or build checks locally. Run `just lint-changed` before you push; dev servers are fine.
 - A change players can notice needs a changeset: one short line per fix ([CONTRIBUTING.md](CONTRIBUTING.md#pull-requests-and-releases)).
 - A pull request that ships a big feature adds its What's new story and screenshot; most pull requests don't have one ([CONTRIBUTING.md](CONTRIBUTING.md#pull-requests-and-releases)).
 - No outreach, acquisition, personal, or private analytics material in the repo. Docs cover the hosted service and local contribution only.

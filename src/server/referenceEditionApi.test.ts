@@ -1,7 +1,9 @@
-import { expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { shelfOf, points } from './catalogue.fixtures'
 import { compileCanonicalCatalogue } from './canonicalCatalogue'
 import type { CatalogueEdition } from '../core/catalogueEdition'
+import type { CanonicalDetachment } from '../contracts/catalogue'
+import { routeSlug } from '../core/slug'
 
 const { reads } = vi.hoisted(() => ({
   reads: {
@@ -13,13 +15,20 @@ const { reads } = vi.hoisted(() => ({
     catalogueFor: vi.fn(),
     rulesFor: async () => null,
     factionsFor: vi.fn(),
+    factionFor: vi.fn(),
     canonicalCatalogueFor: vi.fn(),
     vsDataSummaries: async () => null,
   },
 }))
 vi.mock('./app', () => ({ app: () => reads }))
 
-import { referenceDatasheetHome, referenceDatasheetResponse, referenceDetachmentResponse } from './referenceApi'
+import {
+  referenceDatasheetHome,
+  referenceDatasheetResponse,
+  referenceDetachmentResponse,
+  referenceDocumentFor,
+  referenceRecordFor,
+} from './referenceApi'
 import { vsOnlyCatalogue } from './vsOnly.fixtures'
 
 const loaded = shelfOf(
@@ -111,4 +120,113 @@ it('leads a current faction served under a rules version’s ID to the page anot
     reads.factionsFor.mockResolvedValue(null)
     reads.canonicalCatalogue.mockReturnValue(advertised)
   }
+})
+
+// Assistants copy the example id's plain faction slug, datasheet:necrons:necron-warriors, for every army, so an id that
+// names a page by the address the site serves it at reads that page's record, as the address opens it.
+describe('a datasheet or Detachment named by its faction’s address', () => {
+  const [full] = compileCanonicalCatalogue(vsOnlyCatalogue(), {}).datasheets
+  const sheet = (catalogueId: string, slug: string) => ({
+    ...full!,
+    catalogueId,
+    faction: catalogueId,
+    slug,
+    referenceRoute: { catalogueId, slug },
+  })
+  const host = {
+    catalogueId: 'codex~child',
+    faction: 'Chapter',
+    factionSlug: 'codex~child',
+    id: 'host',
+    slug: 'host',
+    name: 'Host',
+    points: null,
+    dispositions: [],
+    rules: [],
+    enhancements: [],
+    upgrades: [],
+    stratagems: [],
+    keywordRules: [],
+    attribution: 'Community data',
+  } satisfies CanonicalDetachment
+  // The chapter lists its own Detachment by its rules version's ID, and the successor the same one by the chapter's address.
+  const listed = (catalogueId: string) => [{ id: 'host', slug: 'host', name: 'Host', referenceRoute: { catalogueId, slug: 'host' } }]
+  const faction = (id: string, displayName: string, detachments = listed('chapter')) => ({
+    id,
+    slug: id,
+    displayName,
+    isDefault: true,
+    detachments,
+    referenceDetachmentIds: [],
+    armyRules: [],
+  })
+  // The current chapter is served under its rules version's ID, its successor and the armies they ally under plain ones.
+  const factions = [
+    faction('codex~child', 'Chapter', listed('codex~child')),
+    faction('successors', 'Successors'),
+    faction('agents', 'Agents'),
+    faction('allies', 'Allies'),
+  ]
+  const successors = shelfOf({
+    id: 'successors',
+    name: 'Successors',
+    selectionEntries: [{ id: 'scout', name: 'Scout', type: 'unit', costs: points(70) }],
+  })
+
+  beforeAll(() => {
+    reads.factionsFor.mockResolvedValue({ factions })
+    // As the site reads an address: a faction's ID, or the current faction whose name it spells.
+    reads.factionFor.mockImplementation(
+      async (catalogueId: string) =>
+        factions.find((one) => one.id === catalogueId) ?? factions.find((one) => routeSlug(one.displayName) === catalogueId) ?? null,
+    )
+    reads.catalogueFor.mockImplementation(async (id: string) =>
+      id === 'successors' ? successors : loaded.factions.some((one) => one.id === id) ? loaded : null,
+    )
+    reads.canonicalCatalogue.mockReturnValue({
+      ...advertised,
+      // The chapter's page, and one two allies print alike, which no address can choose between.
+      datasheets: [sheet('codex~child', 'squad'), sheet('agents', 'relic'), sheet('allies', 'relic')],
+      detachments: [host],
+    })
+  })
+  afterAll(() => {
+    reads.factionsFor.mockResolvedValue(null)
+    reads.factionFor.mockReset()
+    reads.canonicalCatalogue.mockReturnValue(advertised)
+  })
+
+  const read = async (id: string) => {
+    const [record, document] = await Promise.all([referenceRecordFor(id), referenceDocumentFor(id)])
+    return [record?.record?.document, document?.document].map((found) => (found ? { id: found.id, url: found.url } : null))
+  }
+
+  it.each([
+    ['datasheet:chapter:squad', 'datasheet:codex~child:squad', '/factions/chapter/datasheets/squad'],
+    ['detachment:chapter:host', 'detachment:codex~child:host', '/factions/chapter/detachments/host'],
+    // The successor's address leads to the page its codex prints, as the site's does.
+    ['datasheet:successors:squad', 'datasheet:codex~child:squad', '/factions/chapter/datasheets/squad'],
+    ['detachment:successors:host', 'detachment:codex~child:host', '/factions/chapter/detachments/host'],
+  ])('reads %s as the record of the page its address opens', async (asked, id, url) => {
+    expect(await read(asked)).toEqual([
+      { id, url },
+      { id, url },
+    ])
+  })
+
+  it.each(['datasheet:chapter:nobody', 'detachment:chapter:nothing', 'datasheet:successors:relic', 'datasheet:nowhere:squad'])(
+    'still refuses %s, which no one page answers',
+    async (asked) => {
+      expect(await read(asked)).toEqual([null, null])
+    },
+  )
+
+  it.each([
+    [referenceDatasheetResponse, 'chapter', 'squad', '/factions/chapter/datasheets/squad'],
+    [referenceDetachmentResponse, 'chapter', 'host', '/factions/chapter/detachments/host'],
+    [referenceDatasheetResponse, 'successors', 'squad', '/factions/chapter/datasheets/squad'],
+  ])('answers the HTTP reference at a faction’s address too', async (respond, catalogueId, slug, url) => {
+    const response = await respond(request(), catalogueId, slug)
+    expect([response.status, (await response.json()).canonicalUrl]).toEqual([200, url])
+  })
 })

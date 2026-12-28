@@ -204,6 +204,27 @@ test('totals models across datasheets and drops a removed datasheet', async ({ p
   await expect(page.locator('[data-tally="models"]')).toHaveText('2')
 })
 
+test('folds a faction away, remembers it, and opens it again for a datasheet added to it', async ({ page }) => {
+  await signUp(page, uniqueName('Folded faction'))
+  await page.goto('/collection')
+  await addDatasheet(page, 'Overlord', 'Necrons')
+  await addDatasheet(page, 'Intercessor Squad', 'Space Marines')
+  await expectWorkSynced(page)
+  const necrons = page.getByRole('region', { name: 'Necrons', exact: true })
+  const fold = necrons.getByRole('button', { name: 'Necrons', exact: true })
+  await fold.click()
+  await expect(fold).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.locator('[data-unit="Overlord"]')).toHaveCount(0)
+  await expect(necrons.locator('[data-collection-total="owned"]')).toHaveText('1')
+  await expect(owned(page, 'Intercessor Squad')).toBeVisible()
+  await page.reload()
+  await expect(owned(page, 'Intercessor Squad')).toBeVisible()
+  await expect(page.locator('[data-unit="Overlord"]')).toHaveCount(0)
+  await addDatasheet(page, 'Necron Warriors', 'Necrons')
+  await expect(fold).toHaveAttribute('aria-expanded', 'true')
+  await expect(owned(page, 'Overlord')).toHaveValue('1')
+})
+
 test('adds, counts and removes a datasheet from its reference page, and favourites it', async ({ page }) => {
   await signUp(page, uniqueName('Datasheet collection'))
   await page.goto('/factions/necrons/datasheets/overlord')

@@ -99,11 +99,15 @@ export async function choosePlayerDefault(page: Page, setting: 'Roster visibilit
     group.getByRole('button', { name: choice }).click(),
   )
   await expect.poll(async () => (await savedWork(page))?.operations.length ?? 0).toBe(0)
-  // A choice reads as pressed while it is still saving, so only a reload proves the account holds it.
+  // A choice reads as pressed while it is still saving, also after a reload that cut the save short and sends it again, so
+  // the account holds it once a reload shows it pressed and nothing is left to send.
   await expect(async () => {
     await page.reload()
     await group.getByRole('button', { name: choice }).waitFor()
-    if (await group.getByRole('button', { name: choice, pressed: true }).isVisible()) return
+    if (await group.getByRole('button', { name: choice, pressed: true }).isVisible()) {
+      await expect.poll(async () => (await savedWork(page))?.operations.length ?? 0).toBe(0)
+      return
+    }
     // The reload cut the save short, so press it again and check once more.
     await group.getByRole('button', { name: choice }).click()
     throw new Error(`${setting} is not saved as ${name} yet`)

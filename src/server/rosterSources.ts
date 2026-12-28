@@ -56,7 +56,26 @@ const agentPicks = <T extends z.ZodType>(pick: T) =>
     .max(ROSTER_PICKS_MAX)
     .describe(saveRosterSchema.shape.picks.description ?? '')
 
-export const agentRosterSchema = saveRosterSchema.safeExtend({ picks: agentPicks(agentPickFields.transform(withoutServed)) })
+const savedPrep = saveRosterSchema.shape.prep.unwrap()
+
+/**
+ * The tools that only read a roster never read its preparation, so one sent without it, or without one of its lists,
+ * reads as one that chose none; save_roster still needs it whole, as a save replaces the stored one.
+ */
+const readPrep = savedPrep
+  .extend({ stratagems: savedPrep.shape.stratagems.default([]), secondaries: savedPrep.shape.secondaries.default([]) })
+  .nullable()
+  .default(null)
+  .describe(
+    'Chosen stratagems and secondaries, which this tool does not read; leave it out or null for none. save_roster needs it, null for none.',
+  )
+
+export const agentRosterSchema = saveRosterSchema.safeExtend({
+  picks: agentPicks(agentPickFields.transform(withoutServed)),
+  // safeExtend's types take only a field whose input is as narrow as the one it replaces; this one's output is the
+  // same, so the roster still reads as the Roster that rosterOfSource takes.
+  prep: readPrep as unknown as typeof saveRosterSchema.shape.prep,
+})
 
 /** Each pick keeps a served translation for the save to weigh. */
 export const agentSavedRosterSchema = saveRosterSchema.safeExtend({ picks: agentPicks(agentPickFields) })

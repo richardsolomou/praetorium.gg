@@ -1,5 +1,18 @@
 # praetorium
 
+## 0.386.0 (2026-12-28)
+
+### Minor Changes
+
+- 74e09a1: [rosters] Fold away any faction in your collection to reach the others faster.
+
+## 0.385.6 (2026-12-28)
+
+### Patch Changes
+
+- 1fb581d: [assistant] Assistants can now open any datasheet or detachment by its faction's name, as its page address spells it.
+- e28ff94: [assistant] Assistants can check, compare and export a roster without sending its stratagems and secondaries.
+
 ## 0.385.5 (2026-12-28)
 
 ### Patch Changes
