@@ -15,7 +15,7 @@ import {
   MessageSquareWarning,
   ScrollText,
   Swords,
-  UsersRound,
+  Flag,
   PanelLeftClose,
   PanelLeftOpen,
   type LucideIcon,
@@ -68,7 +68,7 @@ const ARMY_LINKS = [
 const BATTLES_LINK = { to: '/battles', label: 'Battles', Icon: Swords } as const
 
 const REFERENCE_LINKS = [
-  { to: '/factions', label: 'Factions', Icon: UsersRound },
+  { to: '/factions', label: 'Factions', Icon: Flag },
   { to: '/missions', label: 'Missions', Icon: BookOpen },
   { to: '/rules', label: 'Rules', Icon: Gavel },
 ] as const

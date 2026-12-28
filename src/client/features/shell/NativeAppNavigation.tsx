@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useLocation, useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
-import { Ellipsis, House, ScrollText, Swords, Users } from 'lucide-react'
+import { Ellipsis, Flag, House, ScrollText, Swords, Users } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type MouseEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { backClosesDialog } from '../../dialogHistory'
@@ -35,6 +35,7 @@ const PRIMARY_TABS: readonly Tab[] = [
   { icon: House, label: 'Home', section: 'home', to: '/' },
   { icon: ScrollText, label: 'Rosters', section: 'rosters', to: '/rosters' },
   { icon: Swords, label: 'Battles', section: 'battles', to: '/battles' },
+  { icon: Flag, label: 'Factions', section: 'factions', to: '/factions' },
   { icon: Users, label: 'Groups', section: 'friends', to: '/friends' },
 ]
 

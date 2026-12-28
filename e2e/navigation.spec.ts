@@ -51,7 +51,7 @@ test('the mobile website uses application navigation below 860 pixels', async ({
   await expect(mobileHeader.getByRole('button', { name: 'Account menu' })).toBeVisible()
   await expect(primary).toBeHidden()
   await expect(sections).toBeVisible()
-  await expect(sections.getByRole('link')).toHaveText(['Home', 'Rosters', 'Battles', 'Groups', 'More'])
+  await expect(sections.getByRole('link')).toHaveText(['Home', 'Rosters', 'Battles', 'Factions', 'Groups', 'More'])
   await expect(sections.getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page')
   await screenshot(page, 'navigation-phone.png', { fullPage: true })
 
@@ -62,7 +62,6 @@ test('the mobile website uses application navigation below 860 pixels', async ({
   await expect
     .poll(() => page.locator('main section a').evaluateAll((links) => links.map((link) => link.getAttribute('href'))))
     .toEqual([
-      '/factions',
       '/simulator',
       '/collection',
       '/missions',
@@ -215,7 +214,7 @@ document.addEventListener('DOMContentLoaded', () => { document.documentElement.d
   await expect(mobileHeader).toHaveCSS('position', 'fixed')
   await expect(page.getByRole('banner', { name: 'Application' })).toHaveCount(0)
   await expect(sections).toBeVisible()
-  await expect(more).toHaveAttribute('aria-current', 'page')
+  await expect(sections.getByRole('link', { name: 'Factions' })).toHaveAttribute('aria-current', 'page')
   await expect(sections.getByRole('link', { name: 'Battles' })).toBeVisible()
   await expect(sections.getByRole('link', { name: 'Rosters' })).toBeVisible()
   await expect(sections.getByRole('link', { name: 'Home' })).toBeVisible()
@@ -227,7 +226,6 @@ document.addEventListener('DOMContentLoaded', () => { document.documentElement.d
   await expect(page).toHaveURL('/more')
   const morePage = page.getByRole('main')
   await expect(morePage.getByRole('heading', { name: 'More' })).toBeVisible()
-  await expect(morePage.getByRole('link', { name: /^Factions/ })).toBeVisible()
   await expect(morePage.getByRole('link', { name: /^Leaderboard/ })).toBeVisible()
   await expect(morePage.getByRole('link', { name: /^Rules/ })).toBeVisible()
   await expect(morePage.getByRole('button', { name: 'Search Praetorium' })).toHaveCount(0)
@@ -1242,7 +1240,7 @@ test('each application tab returns to where it was left', async ({ browser }) =>
   await sections.getByRole('link', { name: 'Battles' }).click()
   await expect(page).toHaveURL('/battles')
 
-  await sections.getByRole('link', { name: 'More' }).click()
+  await sections.getByRole('link', { name: 'Factions' }).click()
   await expect(page).toHaveURL('/factions/dark-angels/datasheets/deathwing-terminator-squad')
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(factionScroll)
   // Going back climbs the reopened tab instead of returning to the tab left.
@@ -1252,12 +1250,12 @@ test('each application tab returns to where it was left', async ({ browser }) =>
   await expect(page).toHaveURL('/factions/dark-angels/datasheets/deathwing-terminator-squad')
 
   // The section you are already in has one obvious destination left: its top.
-  await sections.getByRole('link', { name: 'More' }).click()
-  await expect(page).toHaveURL('/more')
+  await sections.getByRole('link', { name: 'Factions' }).click()
+  await expect(page).toHaveURL('/factions')
 
   await sections.getByRole('link', { name: 'Battles' }).click()
-  await sections.getByRole('link', { name: 'More' }).click()
-  await expect(page).toHaveURL('/more')
+  await sections.getByRole('link', { name: 'Factions' }).click()
+  await expect(page).toHaveURL('/factions')
 })
 
 test('a link into another tab goes back up that tab', async ({ page }) => {

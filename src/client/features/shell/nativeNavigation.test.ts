@@ -5,6 +5,7 @@ describe('native application navigation', () => {
   it.each([
     ['/rosters', { section: 'rosters', title: 'Rosters' }],
     ['/battles', { section: 'battles', title: 'Battles' }],
+    ['/factions', { section: 'factions', title: 'Factions' }],
     ['/friends', { section: 'friends', title: 'Friends & groups' }],
     ['/', { section: 'home', title: 'Praetorium' }],
     ['/more', { title: 'More' }],
@@ -13,7 +14,6 @@ describe('native application navigation', () => {
   })
 
   it.each([
-    ['/factions', 'factions', 'Factions'],
     ['/rules', 'rules', 'Rules'],
     ['/leaderboard', 'leaderboard', 'Leaderboard'],
     ['/missions', 'missions', 'Missions'],
