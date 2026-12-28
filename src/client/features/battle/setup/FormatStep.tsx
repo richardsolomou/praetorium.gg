@@ -1,7 +1,9 @@
+import { useQuery } from '@tanstack/react-query'
 import { Label } from '@/components/ui/label'
 import { battleSizeOptionLabel, GAME_SIZES, isKotcLimit } from '../../../../core/battle'
 import { Choice } from '../../../components/Choice'
 import { SearchableSelect, type SearchableGroup, ungrouped } from '../../../components/SearchableSelect'
+import { battleGroupsQuery } from '../../../queries'
 import { patrolPlayable } from './patrol'
 import type { BattleSetup } from './useBattleSetup'
 
@@ -52,6 +54,8 @@ const NO_PACK = 'none'
 
 export function PackChoice({ setup, onChosen }: { setup: BattleSetup; onChosen: () => void }) {
   const { view, references } = setup
+  // A league's game keeps its group for good, so there is nothing to change first.
+  const { data: groups } = useQuery(battleGroupsQuery(view.token))
   // A Detachment pack, as Combat Patrol, is a duel's alone; one already chosen stays listed so the table
   // can see it and choose another.
   const packs = [
@@ -90,7 +94,7 @@ export function PackChoice({ setup, onChosen }: { setup: BattleSetup; onChosen: 
           onChosen()
         }}
       />
-      {view.groupId && !view.sealedEventToken && !view.referee ? (
+      {view.groupId && !view.sealedEventToken && !view.referee && groups?.locked === false ? (
         <p className="text-xs text-dim">To score by hand instead, first set Group to No group.</p>
       ) : null}
     </>

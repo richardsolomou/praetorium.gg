@@ -549,7 +549,8 @@ export type Command =
   | ({ kind: 'attach-roster'; roster: Roster; prep?: BattlePrep | null; painted?: boolean } & OnBehalfOf)
   | ({ kind: 'detach-roster' } & OnBehalfOf)
   /** By internal id, since every battle is public and a group's token is its invite. */
-  | { kind: 'set-battle-group'; groupId: string | null }
+  /** `filled` when the table filling up chose it rather than a player, so nobody's choice is taken for made. */
+  | { kind: 'set-battle-group'; groupId: string | null; filled?: true }
   /** A group organizer who keeps the whole game from their own device without a seat; only battle creation sends it. */
   | { kind: 'appoint-referee'; refereeId: PlayerId }
   | {

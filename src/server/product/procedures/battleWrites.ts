@@ -418,26 +418,34 @@ export const seatBattlePlayer = procedure({ payload: t.string() }, async (tx, { 
   if (input.by !== input.userId) await dropBattleSummaries(tx, input.battleId)
   await resolveBattleNotices(tx, input.battleId, [input.userId])
   await touchBattle(tx, input.battleId)
-  await fillSharedGroup(tx, input.battleId, input.userId)
+  await fillSharedGroup(tx, input.battleId)
   await settleDraft(tx, input.battleId)
   return 'joined'
 })
 
 /**
- * Once everyone is seated, a battle counts for the one group they all share unless somebody has already chosen, and stops counting
- * for a group that a newcomer isn't in.
+ * Once everyone is seated, a battle counts for the one group they all share, unless a player has chosen, and stops counting for a
+ * group that a newcomer isn't in. One scored by hand never counts for a group.
  */
-async function fillSharedGroup(ctx: Context, battleId: string, by: string) {
+async function fillSharedGroup(ctx: Context, battleId: string) {
   const battle = { battleId, ...(await battleState(ctx, battleId)) }
   const { seats, log, state } = battle
   if (openPlaces(state).some(Boolean)) return
   const shared = await battleGroupIds(ctx, seats)
-  const chosen = log.some((entry) => entry.command.kind === 'set-battle-group')
-  const groupId = state.groupId && !shared.includes(state.groupId) ? null : !chosen && shared.length === 1 ? shared[0]! : undefined
-  if (groupId === undefined) return
-  const command: Command = { kind: 'set-battle-group', groupId }
-  if (validate(state, by, command)) return
-  await appendOrganizerCommand(ctx, battle, by, command)
+  const kinds = log.map((entry) => entry.command)
+  const filledAt = kinds.findIndex((command) => command.kind === 'set-battle-group' && command.filled)
+  const chosen =
+    kinds.some((command) => command.kind === 'set-battle-group' && !command.filled) ||
+    (filledAt !== -1 && kinds.slice(filledAt).some((command) => command.kind === 'undo'))
+  const kept = state.groupId && shared.includes(state.groupId) ? state.groupId : null
+  const [only, ...others] = state.settings.missionPackId === null ? [] : shared
+  const groupId = kept ?? (chosen || others.length ? null : (only ?? null))
+  if (groupId === state.groupId) return
+  // In the opener's name, as a command of a player who is removed later stops counting.
+  const opener = (await battleOpener(ctx, battleId))!
+  const command: Command = { kind: 'set-battle-group', groupId, filled: true }
+  if (validate(state, opener, command)) return
+  await appendOrganizerCommand(ctx, battle, opener, command)
   await indexGroupBattle(ctx, battleId)
 }
 
