@@ -306,7 +306,7 @@ async function myGroup(me: string, groupToken: string) {
       clockLimitMinutes: league.clockLimitMinutes,
       hiddenListGame: league.game && {
         token: league.game.token,
-        url: `${groupPath(found.token)}`,
+        url: groupPath(found.token),
       },
       ...(elimination
         ? {
