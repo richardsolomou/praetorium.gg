@@ -156,6 +156,8 @@ const followRosterSignals = new Set<string>([
   'roster-loans',
   'rosters-lent-to-me',
   'saved-lists',
+  // Only the flatten changes it, never the player's own write.
+  'roster-variants-separated',
 ])
 /** Live roster signals refresh discovery and loans, so the write does not wait on them. */
 export const savedRosterFamilies = new Set<string>(queryFamilies.rosters.filter((family) => !followRosterSignals.has(family)))
