@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.385.5 (2026-12-28)
+
+### Patch Changes
+
+- 9374052: [app] Faction icons lose their outlines and take colours closer to each army's own, so they're easier to tell apart.
+- ce4389a: [reference] Link previews of faction pages show the whole faction icon again instead of cutting off one side.
+
 ## 0.385.4 (2026-12-27)
 
 ### Patch Changes
@@ -2299,101 +2306,3 @@
 ### Minor Changes
 
 - 3a5add8: [app] Public supporters on GitHub and Ko-fi get the Supporter role on our Discord server
-
-## 0.328.0 (2026-12-14)
-
-### Minor Changes
-
-- c744631: [app] Public Ko-fi supporters who have connected Discord there get the supporter badge
-
-## 0.327.7 (2026-12-14)
-
-### Patch Changes
-
-- efa1d94: [simulator] The simulator you open from a roster or a battle now has one unit picker per side too, which can switch that side to its whole roster or to another list.
-
-## 0.327.6 (2026-12-14)
-
-### Patch Changes
-
-- d6f8f85: [reference] Mobile now opens the rule that gives it meaning on reference datasheets too, and in the roster builder it shows that rule again above what added it.
-
-## 0.327.5 (2026-12-14)
-
-### Patch Changes
-
-- f6ce88d: [app] Your collection keeps each army's wishlist and suggestions in one folded line, two to a row on wide screens, and each datasheet you own shows a small Want more button instead of a Wanted counter.
-
-## 0.327.4 (2026-12-14)
-
-### Patch Changes
-
-- 536b4c3: [rosters] Mobile now shows the rule that gives it meaning, as on White Scars units with Skilled Riders.
-
-## 0.327.3 (2026-12-14)
-
-### Patch Changes
-
-- 50a9024: [rosters] A keyword a unit's wargear grants now shows as a blue granted chip, and its tooltip explains the rule that grants it.
-
-## 0.327.2 (2026-12-14)
-
-### Patch Changes
-
-- 8fdbc88: [simulator] Plague Drones' Death's Heads now fight in the combat simulator instead of being left out.
-- 8fdbc88: [simulator] Units led by Kayvaan Shrike or Junith Eruita now fight with the Stealth their leader gives them.
-
-## 0.327.1 (2026-12-14)
-
-### Patch Changes
-
-- 9de164c: [simulator] Each side now has one unit picker, which can also switch that side to a whole roster or the benchmark targets.
-
-## 0.327.0 (2026-12-14)
-
-### Minor Changes
-
-- 989a40b: [app] Your collection shows what you own, have built, have painted and want for each army in one place
-
-## 0.326.13 (2026-12-14)
-
-### Patch Changes
-
-- 2cee806: [rosters] The keywords on a roster unit's datasheet now sit under a Keywords heading, like its other sections.
-- 692414a: [rosters] A keyword a unit's wargear grants, such as a Marker Drone's Markerlight, now shows among the unit's keywords, marked with what added it, instead of as an ability with no description.
-
-## 0.326.12 (2026-12-14)
-
-### Patch Changes
-
-- dea1fc2: [battles] Rosters with an odd custom points budget can be added to a battle again.
-
-## 0.326.11 (2026-12-14)
-
-### Patch Changes
-
-- a23b6fa: [rosters] Tyranids SYNAPSE units, such as the Neurotyrant and the Swarmlord, now show Synapse's +1 Strength on their melee weapons in the roster editor.
-
-## 0.326.10 (2026-12-14)
-
-### Patch Changes
-
-- bd8c642: [rosters] Pox Riders, the Deathwing Strikemaster, the Commander in Crisis Battlesuit and XV9 Hazard Battlesuits you add are now built from VS Data, like most units.
-
-## 0.326.9 (2026-12-14)
-
-### Patch Changes
-
-- 567ccca: [battles] An alert set on a unit only VS Data defines now counts on its card and fires in battle.
-
-## 0.326.8 (2026-12-14)
-
-### Patch Changes
-
-- c4c19ef: [rosters] A unit only VS Data defines now shows its faction keywords apart and its models' base size, as other datasheets do.
-
-## 0.326.7 (2026-12-14)
-
-### Patch Changes
-
-- e04ff82: [app] On an iPad with a mouse or trackpad, letting go just off a button no longer gives a haptic when the button does nothing.
