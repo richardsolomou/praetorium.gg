@@ -44,7 +44,7 @@ function NewGame({
   group,
   league,
   viewerId,
-  kind,
+  kind: chosen,
   onKindChange,
   onClose,
   onLeagueStarted,
@@ -59,6 +59,8 @@ function NewGame({
   onLeagueStarted: () => void
   pendingRef: RefObject<boolean>
 }) {
+  // An organizer who stops being one while the dialog is open keeps only what any member may start.
+  const kind = group.organizer ? chosen : 'battle'
   // All three are held at once, so what was set for one is still there after a look at another.
   const battle = useGroupBattle(group, viewerId)
   const hidden = useHiddenListGame(group, onClose)
@@ -68,7 +70,7 @@ function NewGame({
     hidden,
     league: {
       fields: started.fields,
-      ready: started.valid && !league,
+      ready: started.valid && league === null,
       pending: started.start.isPending,
       start: () => started.start.mutate(),
       action: (
@@ -86,7 +88,7 @@ function NewGame({
     <DialogContent showCloseButton={!setup.pending} aria-busy={setup.pending} size={group.organizer ? 'md' : 'sm'} fit={!group.organizer}>
       <DialogHeader>
         <DialogTitle className="text-2xl">New game</DialogTitle>
-        <DialogDescription>Everything played here counts on the group leaderboard.</DialogDescription>
+        <DialogDescription>Games tracked here count on the group leaderboard.</DialogDescription>
       </DialogHeader>
       <form
         className="contents"
@@ -104,7 +106,7 @@ function NewGame({
               options={[
                 { value: 'battle', name: 'One battle', detail: 'Starts now. Each of you picks a list at setup.' },
                 { value: 'hidden', name: 'Hidden lists', detail: 'Everyone seals a list in secret, then all lists open together.' },
-                { value: 'league', name: 'League', detail: leagueDetail(league), disabled: Boolean(league) },
+                { value: 'league', name: 'League', detail: leagueDetail(league), disabled: league !== null },
               ]}
               disabled={setup.pending}
               onChange={onKindChange}
@@ -125,8 +127,9 @@ function NewGame({
   )
 }
 
-/** A group runs one league at a time, so its choice says where that one stands. */
+/** A group runs one league at a time, so its choice says where that one stands; until that is known, starting one could redraw it. */
 function leagueDetail(league: League | undefined) {
+  if (league === undefined) return 'Couldn’t check for a running league yet.'
   if (!league) return 'A round robin or list elimination, over as many weeks as you like.'
   if (league.complete) return 'Start the next one from its final table on the League tab.'
   return league.published ? 'One is already running on the League tab.' : 'One is already being set up on the League tab.'

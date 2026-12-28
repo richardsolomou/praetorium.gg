@@ -675,7 +675,8 @@ export function withSealedEvents<B extends RepositoryBase>(Base: B) {
       const picks = new Map(record.teams.map((team) => [team.teamId, team.disposition]))
       const warlords = new Map(record.teamWarlords.map((team) => [team.teamId, team.userId]))
       const elimination = input.fixtureKey ? await this.product.eliminationFixtureLists(input.fixtureKey) : null
-      if (elimination && !elimination.lists) throw new Response('both players choose their list before the battle starts', { status: 409 })
+      if (elimination && !elimination.lists)
+        throw new Response('both players need a list chosen, sealed and still in the league before the battle starts', { status: 409 })
       // A list elimination fixture plays the lists its players chose, each sealed in the event of its own number.
       const entries =
         elimination?.lists?.map(({ userId, snapshot }) => ({ userId, rosterSnapshot: snapshot, requiredLimit: null, teamId: null })) ??

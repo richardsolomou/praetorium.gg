@@ -1183,6 +1183,8 @@ async function unsealRoster({ tx, value, host, event }: SealedEventCommand) {
   if (event.revealedAt === undefined) return 'not-revealed'
   const entry = await eventEntry(tx, event.id, input.userId)
   if (!entry || entry.status !== 'accepted' || entry.rosterSnapshot === undefined) return 'missing'
+  // A list that is out, or whose player is, has nothing left to be corrected for, and unsealing would empty the league's record of it.
+  if (host.kind === 'group' && host.game.leagueSlot !== undefined && !(await startingPlanStanding(tx, host, entry))) return 'missing'
   await tx.db.sealedEventEntries.key.update({ ...entry, ...UNSEALED, unsealedAt: tx.now })
   const tables =
     event.rounds === undefined

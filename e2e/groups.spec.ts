@@ -1,6 +1,6 @@
 import { call, installInspector, names as agentTools } from './webmcpInspector'
 import { recordEvents } from './telemetry.harness'
-import { expect, test, type Locator, type Page } from './test'
+import { expect, test, type Locator, type Page, type Route } from './test'
 import {
   befriend,
   createBattle,
@@ -369,6 +369,33 @@ test('a league fixture starts its battle from the group page and links to it', a
   await expect(page.locator(`[data-group-league] a[href="/battles/${token}"]`)).toHaveText('Setting up')
 })
 
+test('New game keeps each kind’s settings, holds a failed start and offers a member only a battle', async ({ page }) => {
+  await signInAsPreview(page)
+  await page.goto('/groups/preview-group', { waitUntil: 'networkidle' })
+  const dialog = await openNewGame(page)
+  await expect(dialog.getByRole('button', { name: /^League/ })).toBeDisabled()
+  await dialog.getByRole('button', { name: /^Doubles/ }).click()
+  await dialog.getByRole('button', { name: /^Hidden lists/ }).click()
+  await expect(dialog.getByRole('button', { name: /^Doubles/ })).toHaveAttribute('aria-pressed', 'false')
+  await dialog.getByRole('button', { name: /^One battle/ }).click()
+  await expect(dialog.getByRole('button', { name: /^Doubles/ })).toHaveAttribute('aria-pressed', 'true')
+  await dialog.getByRole('button', { name: /^Duel/ }).click()
+
+  const refuse = (route: Route) => (route.request().method() === 'POST' ? route.abort() : route.fallback())
+  await page.route('**/_serverFn/**', refuse)
+  await dialog.getByRole('button', { name: 'Start battle' }).click()
+  await expect(dialog.getByRole('alert')).toBeVisible()
+  await page.unroute('**/_serverFn/**', refuse)
+  await dialog.getByRole('button', { name: 'Start battle' }).click()
+  await page.waitForURL(/\/battles\/[^/]+$/)
+
+  // In a group somebody else runs there is nothing to choose between.
+  await page.goto('/groups/preview-group-friday', { waitUntil: 'networkidle' })
+  const member = await openNewGame(page)
+  await expect(member.getByRole('button', { name: 'Start battle' })).toBeEnabled()
+  await expect(member.getByRole('group', { name: 'What are you playing?' })).toHaveCount(0)
+})
+
 test('a group plays doubles with open lists from New game', async ({ page }) => {
   await signInAsPreview(page)
   await page.goto('/groups/preview-group', { waitUntil: 'networkidle' })
@@ -399,17 +426,25 @@ test('a list elimination game is played with the lists both players chose', asyn
   await expect(opponent.locator('[data-list]')).toHaveCount(2)
   const chooser = page.getByRole('dialog', { name: 'Choose your list' })
   await retryUntilVisible(chooser, () => game.getByRole('button', { name: 'Choose your list' }).click({ timeout: 1_000 }))
-  await chooser.getByRole('group', { name: 'Your lists' }).getByRole('button').last().click()
+  // A different number from the opponent's, so the battle shows each player's own choice.
+  await chooser.getByRole('group', { name: 'Your lists' }).getByRole('button').first().click()
   await chooser.getByRole('button', { name: /^Bring / }).click()
   await expect(chooser).toBeHidden()
   // Both choices are in, so only the two lists being played are left on show.
   await expect(game.locator('[data-list]')).toHaveCount(2)
-  await expect(game.locator('[data-side="own"] [data-list="2"]')).toBeVisible()
+  await expect(game.locator('[data-side="own"] [data-list="1"]')).toBeVisible()
   await expect(opponent.locator('[data-list="2"]')).toBeVisible()
   await screenshot(page, 'league-elimination.png', { fullPage: true })
   await game.getByRole('button', { name: 'Start battle' }).click()
   await page.waitForURL(/\/battles\/[^/]+$/)
-  await expectGroupBattle(await battleIdFor(lastPathSegment(page.url())))
+  const battleId = await battleIdFor(lastPathSegment(page.url()))
+  await expectGroupBattle(battleId)
+  const commands = await productSql<{ body: string }>`SELECT body FROM commands WHERE battle_id = ${battleId}`
+  const fielded = commands.flatMap(({ body }) => {
+    const command = JSON.parse(body) as Command
+    return command.kind === 'attach-roster' ? [command.roster.name] : []
+  })
+  expect(fielded.toSorted()).toEqual(['Cursed Skyshroud 2K', 'Warhost 2K'])
 })
 
 test('an ended league stays readable under past leagues and another can start', async ({ browser }) => {

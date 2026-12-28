@@ -279,6 +279,8 @@ function OwnGame({
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-edge bleed-px-2 py-3 sm:px-3">
           <p className="min-w-0 flex-1 basis-48 text-sm text-dim">{status}</p>
           <div className="flex flex-wrap items-center gap-2">
+            {/* Only once their own choice is in, so choosing for an opponent never tells them what to bring. */}
+            {fixture.ownList !== null ? <ChooseForPlayer group={group} league={league} fixture={fixture} viewerId={viewerId} /> : null}
             {league.organizer && fixture.lists && !sentBack ? (
               <EnterScore
                 title={`Round ${fixture.round}, game ${fixture.table} score`}
@@ -378,7 +380,7 @@ function Lists({
                 </span>
               ) : null}
             </span>
-            {unsealable && !lost && entry?.army ? (
+            {unsealable && !lost && !row.withdrawn && entry?.army ? (
               <UnsealRoster token={token} eventToken={token} userId={row.userId} label={name(row.userId)} labelled />
             ) : null}
           </li>
@@ -621,7 +623,7 @@ function PickList({ group, league, fixture, userId, viewerId, onClose }: Omit<Pa
         <Button variant="outline" disabled={pick.isPending} onClick={onClose}>
           Cancel
         </Button>
-        <Button disabled={list === null || pick.isPending} onClick={() => pick.mutate()}>
+        <Button disabled={list === null || !games[list - 1]!.sealedIds.includes(userId) || pick.isPending} onClick={() => pick.mutate()}>
           <Check /> {pick.isPending ? 'Saving…' : list === null ? 'Choose a list' : `Bring ${listName(listOf, userId, list)}`}
         </Button>
       </DialogFooter>

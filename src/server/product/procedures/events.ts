@@ -543,7 +543,12 @@ async function memberLeagues(ctx: Context, userId: string) {
   const memberships = (await ctx.db.groupMembers.userId.filter(userId)).filter((member) => member.status === 'accepted')
   const groupIds = memberships.map((member) => member.groupId)
   const [groups, all] = await Promise.all([ctx.db.groups.id.filterAny(groupIds), ctx.db.groupLeagues.groupId.filterAny(groupIds)])
-  const published = all.filter((league) => league.publishedAt !== undefined)
+  const published = []
+  for (const league of all) {
+    if (league.publishedAt === undefined) continue
+    // Every game of a list elimination league can be finished with more rounds to pair, so it counts only once somebody has won.
+    if (league.listsEach === undefined || (await eliminationStanding(ctx, league)).complete) published.push(league)
+  }
   const leagueIds = published.map((league) => league.id)
   const [players, fixtures] = await Promise.all([
     ctx.db.groupLeaguePlayers.leagueId.filterAny(leagueIds),
@@ -889,10 +894,11 @@ async function playsOnInLeague(tx: Context, leagueId: string, userId: string, sl
 }
 
 /** Whether a fixture between two players who are still in it is unfinished, unlike `leagueEnd`, which reads one nobody played as no league. */
-export async function leagueUnfinished(tx: Context, leagueId: string, players: Awaited<ReturnType<typeof leaguePlayers>>) {
-  const withdrawn = new Set(players.flatMap((row) => (row.withdrawn ? [row.userId] : [])))
+async function leagueUnfinished(tx: Context, leagueId: string, players: Awaited<ReturnType<typeof leaguePlayers>>) {
+  // A player whose account is gone has no row left to mark withdrawn.
+  const playing = new Set(players.flatMap((row) => (row.withdrawn ? [] : [row.userId])))
   for (const pairing of await roundPairings(tx, leagueId))
-    if (pairing.bId !== undefined && !withdrawn.has(pairing.aId) && !withdrawn.has(pairing.bId) && !(await pairingFinished(tx, pairing)))
+    if (pairing.bId !== undefined && playing.has(pairing.aId) && playing.has(pairing.bId) && !(await pairingFinished(tx, pairing)))
       return true
   return false
 }
@@ -1012,8 +1018,17 @@ export const sealedEventDetailsInput = z.object({
 })
 
 /** Checks the rosters themselves beyond the checklist. */
-export async function revealSealedEvent(tx: Context, event: SealedEventRow, now: number, actorId: string) {
-  const all = await sealedEventEntriesFor(tx, event.id)
+/** With `only`, says whether these players' lists could be revealed and writes nothing. */
+export async function revealSealedEvent(
+  tx: Context,
+  event: SealedEventRow,
+  now: number,
+  actorId: string,
+  only?: { players: readonly string[] },
+) {
+  const all = (await sealedEventEntriesFor(tx, event.id)).filter((entry) => !only || only.players.includes(entry.userId))
+  if (only && all.filter((entry) => entry.rosterSnapshot !== undefined).length < only.players.length)
+    return { outcome: 'not-ready' as const }
   const sealBy = event.sealBy === undefined ? null : safeNumber(event.sealBy)
   // Past the roster deadline only those who sealed in time play, so the rest neither hold up the reveal nor join it.
   const entries = all.filter(
@@ -1056,6 +1071,8 @@ export async function revealSealedEvent(tx: Context, event: SealedEventRow, now:
     })
   )
     return { outcome: 'not-ready' as const }
+  const entrantIds = entries.map((entry) => entry.userId)
+  if (only) return { outcome: 'revealed' as const, entrantIds }
   for (const entry of all.filter((row) => row.status === 'pending'))
     await tx.db.sealedEventEntries.key.update({ ...entry, status: 'rejected' })
   // The deadline left these out of play, and an entry still accepted could seal now, against every list the reveal shows.
@@ -1067,7 +1084,7 @@ export async function revealSealedEvent(tx: Context, event: SealedEventRow, now:
     if (team.warlord) await setTeamWarlord(tx, event.id, team.id, team.warlord)
   }
   await tx.db.sealedEvents.id.update({ ...event, revealedAt: BigInt(now), revealedBy: actorId })
-  return { outcome: 'revealed' as const, entrantIds: entries.map((entry) => entry.userId) }
+  return { outcome: 'revealed' as const, entrantIds }
 }
 
 async function sealedEventRevealEntries(ctx: Context, eventId: string, entries: SealedEventEntryRow[]) {
@@ -1416,7 +1433,11 @@ async function publishLeague(tx: Context, group: GroupRow, league: LeagueRow | n
   if (input.seed !== league.seed || JSON.stringify(players.toSorted()) !== JSON.stringify(input.playerIds.toSorted())) return 'stale'
   if (players.length < GROUP_LEAGUE_PLAYERS_MIN) return 'too-few'
   // Publishing reveals a league's sealed lists, so every player must have one sealed and the reveal must hold.
-  for (const game of await leagueGameHosts(tx, group, league.id)) {
+  const games = await leagueGameHosts(tx, group, league.id)
+  // Every list is checked before any is revealed, since a refusal keeps whatever was written before it.
+  for (const game of games)
+    if ((await revealSealedEvent(tx, game.event, input.now, input.actorId, { players })).outcome !== 'revealed') return 'unsealed'
+  for (const game of games) {
     const sealedIds = await sealedEventPlayerIds(tx, game.event.id)
     if (players.some((userId) => !sealedIds.includes(userId))) return 'unsealed'
     // Only the league's players are revealed: an entry left by a member who never got in, such as a refused seal, is dropped.

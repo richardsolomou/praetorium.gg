@@ -118,7 +118,7 @@ export function withGroups<B extends RepositoryBase>(Base: B) {
       return this.product.groupCommand(
         { op: 'league-round', token, actorId, round },
         z.union([
-          z.object({ round: z.number(), playerIds: z.array(z.string()) }),
+          z.object({ round: z.number(), playerIds: z.array(z.string()), readyIds: z.array(z.string()) }),
           z.enum(['missing', 'forbidden', 'stale', 'unfinished', 'complete']),
         ]),
       )
@@ -129,7 +129,7 @@ export function withGroups<B extends RepositoryBase>(Base: B) {
         { op: 'league-pick', token, actorId, ...input },
         z.union([
           z.object({ revealed: z.boolean(), round: z.number(), opponentId: z.string() }),
-          z.enum(['missing', 'forbidden', 'revealed', 'eliminated']),
+          z.enum(['missing', 'forbidden', 'revealed', 'eliminated', 'chosen', 'unsealed']),
         ]),
       )
     }

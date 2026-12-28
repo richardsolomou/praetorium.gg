@@ -5,7 +5,7 @@ import { freshDatabase } from '../db/testDatabase'
 import { rosterSave } from './rosterSave.fixtures'
 import { refusal, seedAccounts, serviceOn } from './service.fixtures'
 
-const NAMES = ['Olivia', 'Alice', 'Bob'] as const
+const NAMES = ['Olivia', 'Alice', 'Bob', 'Carol'] as const
 type Name = (typeof NAMES)[number]
 
 const army = (detachment: string): Roster => ({
@@ -31,7 +31,7 @@ describe.skipIf(!process.env.DATABASE_URL)('a list elimination league', () => {
   })
   afterAll(() => fresh?.close())
 
-  /** Olivia organizes and plays; three players bring two lists each, which must have different detachments. */
+  /** Olivia organizes and plays; four players bring two lists each, which must have different detachments. */
   async function draft() {
     const { operator, repository, service, notices } = serviceOn(fresh.database)
     const ids = Object.fromEntries(NAMES.map((name) => [name, randomUUID()])) as Record<Name, string>
@@ -43,7 +43,7 @@ describe.skipIf(!process.env.DATABASE_URL)('a list elimination league', () => {
       visibility: 'private',
       admission: 'automatic',
     })
-    for (const id of [ids.Alice, ids.Bob]) await groups.joinGroup(token, id)
+    for (const id of [ids.Alice, ids.Bob, ids.Carol]) await groups.joinGroup(token, id)
     await service.sealedEventService.startSealedLeague(ids.Olivia, {
       groupToken: token,
       rosterLimit: 2_000,
@@ -72,7 +72,7 @@ describe.skipIf(!process.env.DATABASE_URL)('a list elimination league', () => {
     const pick = (userId: string, fixture: string, list: number, actorId = userId) =>
       groups.pickLeagueList(token, actorId, { userId, fixture, list })
     const score = (fixture: string, vp: [number, number]) => service.reportFixtureResult(token, fixture, vp, null, ids.Olivia)
-    return { service, groups, notices, ids, token, read, seal, publish, pick, score }
+    return { service, operator, repository, groups, notices, ids, token, read, seal, publish, pick, score }
   }
 
   async function published() {
@@ -87,12 +87,27 @@ describe.skipIf(!process.env.DATABASE_URL)('a list elimination league', () => {
     return { ...league, key: fixture.key!, a: fixture.aId, b: fixture.bId!, outsider }
   }
 
-  it('refuses a list that repeats a detachment, and waits for every list before it starts', async () => {
-    const { ids, seal, publish } = await draft()
+  type League = Awaited<ReturnType<typeof published>>
+  /** Every player who still has to brings their first list left, and `a` wins each game. */
+  async function playRound({ read, pick, score }: League, round: number) {
+    const { fixtures, elimination } = await read()
+    for (const fixture of fixtures.filter((candidate) => candidate.round === round && candidate.status === 'open')) {
+      for (const id of [fixture.aId, fixture.bId!])
+        if (!fixture.pickedIds.includes(id))
+          await pick(id, fixture.key!, elimination!.table.find((row) => row.userId === id)!.lists.indexOf(null) + 1)
+      await score(fixture.key!, [60, 40])
+    }
+  }
+  const kinds = (notices: readonly unknown[], kind: string) => notices.filter((notice) => (notice as { kind: string }).kind === kind)
+
+  it('refuses a list that repeats a detachment, and reveals none until everybody has sealed all of theirs', async () => {
+    const { service, ids, read, seal, publish } = await draft()
     expect(await seal(ids.Alice, 1, 'first')).toBe('sealed')
     expect(await seal(ids.Alice, 2, 'first')).toBe('repeats')
-    for (const id of [ids.Olivia, ids.Bob]) await seal(id, 1, 'first')
+    for (const id of [ids.Olivia, ids.Bob, ids.Carol]) await seal(id, 1, 'first')
     expect(await refusal(publish())).toMatchObject({ status: 409 })
+    const { token } = (await read()).elimination!.games[0]!
+    expect(await service.sealedEventService.sealedEventRoster(token, ids.Alice, undefined, ids.Bob)).toBeNull()
   })
 
   it('keeps a choice to its player until both have chosen, then holds both', async () => {
@@ -105,18 +120,22 @@ describe.skipIf(!process.env.DATABASE_URL)('a list elimination league', () => {
     expect(await seen(a)).toEqual({ lists: null, own: 2, picked: [a] })
     expect(await seen(b)).toEqual({ lists: null, own: null, picked: [a] })
     expect(await refusal(score(key, [60, 40]))).toMatchObject({ status: 409 })
-    if (outsider !== ids.Olivia) expect(await refusal(pick(b, key, 1, outsider))).toMatchObject({ status: 403 })
+    const stranger = Object.values(ids).find((id) => id !== ids.Olivia && id !== a && id !== b)!
+    expect(await refusal(pick(b, key, 1, stranger))).toMatchObject({ status: 403 })
+    // An organizer stands in only for a player who hasn't chosen.
+    if (a !== ids.Olivia) expect(await refusal(pick(a, key, 1, ids.Olivia))).toMatchObject({ status: 409 })
     expect(await pick(b, key, 1)).toEqual({ revealed: true })
     expect(await seen(outsider)).toMatchObject({ lists: [2, 1] })
     expect(await refusal(pick(a, key, 1))).toMatchObject({ status: 409 })
   })
 
-  it('eliminates the list that lost, pairs the next round only once this one is finished, and brings the lists chosen', async () => {
-    const { service, groups, notices, token, key, a, b, ids, read, pick, score } = await published()
+  it('eliminates the list that lost and pairs the next round only once this one is finished', async () => {
+    const league = await published()
+    const { service, groups, notices, token, key, a, b, ids, read, pick, score } = league
     await pick(a, key, 2)
     await pick(b, key, 1)
-    expect(await refusal(groups.startLeagueRound(token, ids.Olivia, 2))).toMatchObject({ status: 409 })
     await score(key, [60, 40])
+    expect(await refusal(groups.startLeagueRound(token, ids.Olivia, 2))).toMatchObject({ status: 409 })
     const { elimination, fixtures } = await read()
     expect(elimination!.table.find((row) => row.userId === b)!.lists).toEqual([{ round: 1, by: a }, null])
     const { screen } = await service.seatedBattle(fixtures.find((fixture) => fixture.key === key)!.battleToken!, a)
@@ -124,42 +143,80 @@ describe.skipIf(!process.env.DATABASE_URL)('a list elimination league', () => {
       [a]: 'second',
       [b]: 'first',
     })
+    await playRound(league, 1)
     // Its organizers are told the round waits on them, once.
     await groups.announceFinishedLeagueRounds()
     await groups.announceFinishedLeagueRounds()
-    expect(notices.filter((notice) => (notice as { kind: string }).kind === 'group-league-round-finished')).toEqual([
+    expect(kinds(notices, 'group-league-round-finished')).toEqual([
       { kind: 'group-league-round-finished', actorId: '', recipientIds: [ids.Olivia], groupToken: token, round: 1 },
     ])
+    notices.length = 0
     await groups.startLeagueRound(token, ids.Olivia, 2)
     expect(await refusal(groups.startLeagueRound(token, ids.Olivia, 2))).toMatchObject({ status: 409 })
-    // The player down to one list has it chosen for them.
-    const next = (await read()).fixtures.find((fixture) => fixture.round === 2 && [fixture.aId, fixture.bId].includes(b))!
-    if (next.bId) expect(next.pickedIds).toContain(b)
-    expect(await refusal(pick(b, next.key!, 1))).toMatchObject({ status: 409 })
+    // The two who lost meet with one list each, so both are chosen for them and their game can start.
+    const last = (await read()).fixtures.find((fixture) => fixture.round === 2 && [fixture.aId, fixture.bId].includes(b))!
+    expect(last.lists).toHaveLength(2)
+    expect(kinds(notices, 'group-league-round')).toContainEqual(
+      expect.objectContaining({ ready: true, recipientIds: expect.arrayContaining([last.aId, last.bId]) }),
+    )
+  })
+
+  it('takes back a choice that a corrected result has put out', async () => {
+    const league = await published()
+    const { operator, repository, groups, token, key, a, b, ids, read, pick } = league
+    await playRound(league, 1)
+    await groups.startLeagueRound(token, ids.Olivia, 2)
+    const next = (await read()).fixtures.find((fixture) => fixture.round === 2 && [fixture.aId, fixture.bId].includes(a))!
+    await pick(a, next.key!, 1)
+    await pick(next.aId === a ? next.bId! : next.aId, next.key!, 1)
+    // Round 1 was entered the wrong way round, so the list `a` won with is out after all.
+    const battleToken = (await read()).fixtures.find((fixture) => fixture.key === key)!.battleToken!
+    const { battle } = (await repository.battleByToken(battleToken))!
+    const { log } = await operator.battleForOperator(battle.id)
+    await operator.submit({
+      battleId: battle.id,
+      userId: ids.Olivia,
+      expectedSeq: log.length,
+      command: { kind: 'reopen-battle' },
+      now: Date.now(),
+    })
+    await league.score(key, [40, 60])
+    const { fixtures, elimination } = await read()
+    expect(elimination!.table.find((row) => row.userId === a)!.lists).toEqual([{ round: 1, by: b }, null])
+    expect(fixtures.find((fixture) => fixture.key === next.key)).toMatchObject({ lists: null })
+    expect(await refusal(league.score(next.key!, [60, 40]))).toMatchObject({ status: 409 })
+    expect(await pick(a, next.key!, 2)).toEqual({ revealed: true })
+  })
+
+  it('plays on without a player whose account is deleted', async () => {
+    const league = await published()
+    const { operator, groups, token, ids, read } = league
+    const leaving = (await read()).fixtures.flatMap((fixture) => [fixture.aId, fixture.bId!]).find((id) => id !== ids.Olivia)!
+    await operator.deleteUserData(leaving)
+    await playRound(league, 1)
+    await groups.startLeagueRound(token, ids.Olivia, 2)
+    expect((await read()).fixtures.some((fixture) => fixture.round === 2 && [fixture.aId, fixture.bId].includes(leaving))).toBe(false)
   })
 
   it('announces a winner only once one player has a list left, and keeps the result when the next league starts', async () => {
-    const { service, groups, notices, token, ids, read, pick, score } = await published()
-    const announced = () => notices.filter((notice) => (notice as { kind: string }).kind === 'group-league-complete').length
-    for (let round = 1; round <= 10; round++) {
-      const { fixtures, elimination, complete } = await read()
-      if (complete) break
+    const league = await published()
+    const { service, operator, groups, notices, token, ids, read } = league
+    for (let round = 1; round <= 12; round++) {
+      await playRound(league, round)
+      if ((await read()).complete) break
       await groups.announceCompleteLeagues()
-      expect(announced()).toBe(0)
-      for (const fixture of fixtures.filter((candidate) => candidate.round === round && candidate.bId)) {
-        for (const id of [fixture.aId, fixture.bId!])
-          if (!fixture.pickedIds.includes(id))
-            await pick(id, fixture.key!, elimination!.table.find((row) => row.userId === id)!.lists.indexOf(null) + 1)
-        // Olivia never loses.
-        await score(fixture.key!, fixture.bId === ids.Olivia ? [40, 60] : [60, 40])
-      }
-      if (!(await read()).complete) await groups.startLeagueRound(token, ids.Olivia, round + 1)
+      expect(kinds(notices, 'group-league-complete')).toEqual([])
+      expect((await operator.achievementFacts(ids.Olivia)).leaguesRun).toEqual([])
+      await groups.startLeagueRound(token, ids.Olivia, round + 1)
     }
-    expect(await read()).toMatchObject({ complete: true, winnerIds: [ids.Olivia] })
+    const { complete, winnerIds, players } = await read()
+    expect(complete).toBe(true)
     await groups.announceCompleteLeagues()
-    expect(announced()).toBe(1)
+    expect(kinds(notices, 'group-league-complete')).toHaveLength(1)
+    expect((await operator.achievementFacts(ids.Olivia)).leaguesRun).toHaveLength(1)
     await groups.nextLeague(token, ids.Olivia)
     expect(await read()).toMatchObject({ published: false, elimination: { listsEach: 2, variety: 'detachments' }, players: [] })
-    expect((await service.groupResultsService.groupPastLeagues(token, ids.Olivia))![0]!.winners).toEqual(['Olivia'])
+    const winner = players.find((player) => player.userId === winnerIds[0])!
+    expect((await service.groupResultsService.groupPastLeagues(token, ids.Olivia))![0]!.winners).toEqual([winner.name])
   })
 })

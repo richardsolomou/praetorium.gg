@@ -336,6 +336,8 @@ export async function removeBattleIn(tx: Context, args: unknown[]) {
   // Deleting a tournament result changes the standings as reopening it does, so the same lock holds, but a round robin league
   // pairs every round at once, and its players replay a fixture by deleting it.
   const link = (await finishedAt(tx, battleId)) === null ? undefined : await tx.db.eventBattles.battleId.find(battleId)
+  // An ended list elimination league's winner folds from its battles, so none of them can go.
+  if (link && (await tx.db.pastGroupLeagues.id.find(link.eventId))?.listsEach !== undefined) return false
   const pairsByRound =
     link && ((await tx.db.sealedEvents.id.find(link.eventId)) || (await tx.db.groupLeagues.id.find(link.eventId))?.listsEach !== undefined)
   const swiss = pairsByRound ? await swissTable(tx, battleId) : null

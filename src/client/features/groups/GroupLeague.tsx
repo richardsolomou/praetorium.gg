@@ -578,7 +578,8 @@ function Rounds({ group, league, viewerId, now }: { group: Group; league: League
               data-league-round={round}
               data-gate={gate(round)}
               className="group/round border-b border-edge"
-              open={opened.has(round)}
+              // A round paired while the page is open is the one to read next.
+              open={opened.has(round) || (elimination !== null && live)}
             >
               <summary className={`${FOLD} justify-between`}>
                 <span className="flex items-center gap-2">
@@ -588,6 +589,9 @@ function Rounds({ group, league, viewerId, now }: { group: Group; league: League
                 {deadline !== null ? <span className="text-xs text-dim">Due {moment(deadline)}</span> : null}
               </summary>
               <ol className="divide-y divide-edge border-t border-edge">
+                {leading && !league.fixtures.some((fixture) => fixture.round === round && fixture.key !== leading) ? (
+                  <li className="bleed-px-2 py-3 text-sm text-dim sm:px-3">Your game above is the only one.</li>
+                ) : null}
                 {league.fixtures
                   .filter((fixture) => fixture.round === round && (!leading || fixture.key !== leading))
                   .map((fixture) => (
