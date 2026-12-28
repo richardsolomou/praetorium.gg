@@ -12,31 +12,41 @@ import {
 import { cn } from '@/lib/utils'
 import { useBackCloses, type BackCloses } from '../dialogHistory'
 import { useMediaQuery } from '../useMediaQuery'
-import { Drawer, DrawerContent } from './Drawer'
+import { Drawer, DrawerContent, DrawerVirtualKeyboardProvider } from './Drawer'
 
 export { DialogClose, DialogDescription, DialogTrigger } from '@/components/ui/dialog'
 
-const SheetContext = createContext(false)
+type Sheet = 'fit' | 'tall'
+const SheetContext = createContext<Sheet | null>(null)
+
+/** Lifts a sheet over a phone's keyboard, which leaves it at most the screen above. */
+const SHEET_STYLE = {
+  bottom: 'var(--drawer-keyboard-inset, 0px)',
+  '--drawer-content-max-height': 'min(90dvh, calc(100dvh - var(--drawer-keyboard-inset, 0px) - 2rem))',
+} as CSSProperties
+const TALL_SHEET_STYLE = { ...SHEET_STYLE, '--drawer-content-height': '90dvh' } as CSSProperties
 
 /**
- * With `sheet`, a compact screen shows it as a sheet of one height, swiped down to close, so a choice that brings more
- * fields neither resizes it nor moves what was being read.
+ * With `sheet`, a phone shows it as a sheet that swipes down to close: as tall as what it holds, or of one height (`tall`)
+ * where a choice brings more fields, so it neither resizes nor moves what was being read.
  */
-export function Dialog({ sheet = false, ...props }: ComponentProps<typeof PlainDialog> & { sheet?: boolean }) {
+export function Dialog({ sheet, ...props }: ComponentProps<typeof PlainDialog> & { sheet?: Sheet }) {
   // The width below which `src/styles.css` fills the screen with a dialog.
   const compact = useMediaQuery('(max-width: 859px)')
   if (!sheet || !compact) return <PlainDialog {...props} />
-  const { open, onOpenChange, children, history, onBack } = props
+  const { onOpenChange, onOpenChangeComplete, open, defaultOpen, history, onBack, children } = props
   return (
-    <SheetContext value>
+    <SheetContext value={sheet}>
       <Drawer
         open={open}
+        defaultOpen={defaultOpen}
         onOpenChange={onOpenChange as ComponentProps<typeof Drawer>['onOpenChange']}
+        onOpenChangeComplete={onOpenChangeComplete}
         history={history}
         onBack={onBack}
         showSwipeHandle
       >
-        {children as ReactNode}
+        <DrawerVirtualKeyboardProvider>{children as ReactNode}</DrawerVirtualKeyboardProvider>
       </Drawer>
     </SheetContext>
   )
@@ -74,15 +84,20 @@ export function DialogContent({
   fit?: boolean
   actions?: ReactNode
 }) {
-  if (useContext(SheetContext))
+  const sheet = useContext(SheetContext)
+  if (sheet)
     return (
       <DrawerContent
-        aria-busy={props['aria-busy']}
-        className="border-edge bg-panel text-bone **:data-[slot=drawer-swipe-handle]:after:bg-faint"
-        style={{ '--drawer-content-height': '90dvh', '--drawer-content-max-height': 'none' } as CSSProperties}
+        {...props}
+        className={cn('border-edge bg-panel text-bone **:data-[slot=drawer-swipe-handle]:after:bg-faint', className)}
+        style={sheet === 'tall' ? TALL_SHEET_STYLE : SHEET_STYLE}
       >
-        <SheetContext value={false}>
-          <div className="flex min-h-0 flex-1 flex-col pb-[env(safe-area-inset-bottom)] [--dialog-actions:1rem]">{children}</div>
+        <SheetContext value={null}>
+          <div className="flex min-h-0 flex-1 flex-col select-text pb-[env(safe-area-inset-bottom)] [--dialog-actions:1rem]">
+            {children}
+            {/* Swiping, the page behind and Back close a sheet; this is for a screen reader or keyboard. */}
+            {showCloseButton ? <DialogClose className="sr-only">Close</DialogClose> : null}
+          </div>
         </SheetContext>
       </DrawerContent>
     )

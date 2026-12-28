@@ -91,7 +91,7 @@ export function ReminderEditorDialog({
 
   return (
     <>
-      <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <Dialog sheet="tall" open onOpenChange={(open) => !open && onClose()}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{draft.ability}</DialogTitle>

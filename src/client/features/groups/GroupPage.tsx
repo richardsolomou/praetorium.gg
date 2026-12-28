@@ -319,7 +319,7 @@ function GroupScreen({
           <RenameGroupDialog group={group} open={open === 'rename'} onOpenChange={(next) => setOpen(next ? 'rename' : null)} />
         </>
       ) : null}
-      <Dialog open={open === 'people'} onOpenChange={(next) => setOpen(next ? 'people' : null)}>
+      <Dialog sheet="fit" open={open === 'people'} onOpenChange={(next) => setOpen(next ? 'people' : null)}>
         <DialogContent size="sm">
           <DialogHeader>
             <DialogTitle className="text-2xl">{countLabel(accepted.length, 'person', 'people')}</DialogTitle>

@@ -37,7 +37,7 @@ export function SupportPanel({ request }: { request: { view: SupportView } }) {
   const message = useRef<HTMLTextAreaElement>(null)
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog sheet="tall" open={open} onOpenChange={setOpen}>
       {/* One height for every view, so moving between them or writing a long reply never resizes the dialog. */}
       <DialogContent initialFocus={() => message.current ?? true} className="sm:h-[min(46rem,calc(100dvh-4rem))]">
         {view.kind === 'thread' ? (

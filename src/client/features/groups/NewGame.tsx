@@ -46,7 +46,7 @@ export function NewGameDialog({
   // Read as it closes, so a start under way keeps the dialog without drawing it again.
   const pending = useRef(false)
   return (
-    <Dialog sheet open={kind !== null} onOpenChange={(open) => !open && !pending.current && props.onClose()}>
+    <Dialog sheet="tall" open={kind !== null} onOpenChange={(open) => !open && !pending.current && props.onClose()}>
       {kind === null ? null : props.group ? (
         <GroupGame {...props} kind={kind} pendingRef={pending} />
       ) : (

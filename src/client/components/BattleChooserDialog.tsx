@@ -26,7 +26,7 @@ export function BattleChooserDialog({
   children: ReactNode
 }) {
   return (
-    <Dialog open={open} onOpenChange={(next) => !pending && !next && onClose()}>
+    <Dialog sheet="fit" open={open} onOpenChange={(next) => !pending && !next && onClose()}>
       <DialogContent aria-busy={pending} showCloseButton={!pending}>
         <DialogHeader>
           <DialogTitle className="text-2xl">{title}</DialogTitle>

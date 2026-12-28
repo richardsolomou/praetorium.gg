@@ -31,7 +31,7 @@ export function RosterLoanDialog({ rosterId, open, onClose }: { rosterId: string
   const listed = friends.data?.friends ?? []
 
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+    <Dialog sheet="fit" open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Lend to a friend</DialogTitle>

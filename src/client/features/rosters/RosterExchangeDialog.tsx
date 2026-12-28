@@ -24,6 +24,7 @@ export function RosterExchangeDialog({ exchange, onClose }: { exchange: RosterEx
 
   return (
     <Dialog
+      sheet="fit"
       open={exchange !== null}
       onOpenChange={(open) => {
         if (open) return

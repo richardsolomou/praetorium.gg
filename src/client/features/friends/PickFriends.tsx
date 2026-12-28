@@ -53,7 +53,7 @@ export function NewGroupButton({
       >
         <Plus /> {children}
       </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog sheet="fit" open={open} onOpenChange={setOpen}>
         {open ? <NewGroup onClose={() => setOpen(false)} onCreated={onCreated} /> : null}
       </Dialog>
     </>
@@ -139,7 +139,7 @@ export function AddPeopleDialog({
   onOpenChange: (open: boolean) => void
 }) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog sheet="fit" open={open} onOpenChange={onOpenChange}>
       {open ? <AddPeople token={token} memberIds={memberIds} onClose={() => onOpenChange(false)} /> : null}
     </Dialog>
   )

@@ -38,7 +38,7 @@ export function LoadoutNameDialog({
   const trimmed = name.trim()
   const ready = Boolean(trimmed) && accepts(trimmed) && !pending
   return (
-    <Dialog open onOpenChange={(open) => !open && !pending && onClose()}>
+    <Dialog sheet="fit" open onOpenChange={(open) => !open && !pending && onClose()}>
       <DialogContent size="sm">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>

@@ -127,7 +127,7 @@ export function AddToRoster({
       <Button size="sm" disabled={starting.pending} onClick={open}>
         <Plus /> {closing ? 'Add to a list' : 'Add to roster'}
       </Button>
-      <Dialog open={choosing} onOpenChange={(next) => !next && setChoosing(false)}>
+      <Dialog sheet="fit" open={choosing} onOpenChange={(next) => !next && setChoosing(false)}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Add {name} to a roster</DialogTitle>

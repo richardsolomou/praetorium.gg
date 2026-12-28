@@ -34,7 +34,7 @@ export function StratagemDialog({
   const side = sides.find((each) => each.index === chosen) ?? opened
   const colours = tint(side.index)
   return (
-    <Dialog onOpenChange={(open) => open && setChosen(null)}>
+    <Dialog sheet="tall" onOpenChange={(open) => open && setChosen(null)}>
       <DialogTrigger
         render={
           <Button

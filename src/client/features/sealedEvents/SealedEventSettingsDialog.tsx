@@ -24,7 +24,7 @@ const SAVE = ['sealed-event-settings']
 export function EditSealedEventDialog({ token, onClose }: { token: string; onClose: () => void }) {
   const saving = useIsMutating({ mutationKey: SAVE }) > 0
   return (
-    <Dialog open onOpenChange={(open) => !open && !saving && onClose()}>
+    <Dialog sheet="tall" open onOpenChange={(open) => !open && !saving && onClose()}>
       <CurrentSettings token={token} onClose={onClose} />
     </Dialog>
   )

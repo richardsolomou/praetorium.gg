@@ -145,6 +145,7 @@ export function SurvivorsDialog({ side, combatant, index, onClose }: SurvivorsDi
   const companion = combatant.companionSurvivors.find((member) => member.pickIndex === index)
   return (
     <Dialog
+      sheet="fit"
       open={index !== null}
       onOpenChange={(open) => {
         if (!open) onClose()

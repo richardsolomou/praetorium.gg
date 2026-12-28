@@ -121,7 +121,7 @@ function ArmyReminders({ view, side, army }: { view: BattleView; side: Side; arm
           </ul>
         </>
       ) : null}
-      <Dialog open={Boolean(opened)} onOpenChange={(next) => (next ? null : setOpened(null))}>
+      <Dialog sheet="fit" open={Boolean(opened)} onOpenChange={(next) => (next ? null : setOpened(null))}>
         <DialogContent size="md">
           <DialogHeader>
             <DialogTitle>{ability?.name}</DialogTitle>

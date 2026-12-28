@@ -23,7 +23,7 @@ const TITLE: Record<AccountReason, string> = {
 function AccountPrompt({ reason, onClose }: { reason: AccountReason | null; onClose: () => void }) {
   const seen = (action: 'create' | 'sign_in') => posthog.capture('guest_roster_account_prompt_followed', { reason, action })
   return (
-    <Dialog open={Boolean(reason)} onOpenChange={(open) => !open && onClose()}>
+    <Dialog sheet="fit" open={Boolean(reason)} onOpenChange={(open) => !open && onClose()}>
       <DialogContent size="sm" fit>
         <DialogHeader>
           <DialogTitle className="text-2xl">{reason ? TITLE[reason] : null}</DialogTitle>

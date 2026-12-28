@@ -31,7 +31,7 @@ export function OptionalRulesDialog({
   const borrowing = plays(picked, 'kotc-borrowed-disposition')
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog sheet="fit" open={open} onOpenChange={onOpenChange}>
       <DialogContent size="md">
         <DialogHeader>
           <DialogTitle className="text-2xl">Optional rules</DialogTitle>

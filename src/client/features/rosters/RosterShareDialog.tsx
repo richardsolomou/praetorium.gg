@@ -51,7 +51,7 @@ export function RosterShareDialog({ open, onClose, ...share }: RosterShareChoice
   }
 
   return (
-    <Dialog open={open} onOpenChange={(next) => (next ? null : onClose())}>
+    <Dialog sheet="fit" open={open} onOpenChange={(next) => (next ? null : onClose())}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">

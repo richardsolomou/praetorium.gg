@@ -180,7 +180,11 @@ function AccountOnboardingGuide({ userId }: { userId?: string }) {
         (match) => match.getClientRects().length > 0 && !match.closest('[inert]'),
       )
       setTrackedTarget((current) => (current?.step === step && current.element === element ? current : { step, element }))
-      setCovered([...document.querySelectorAll('[data-slot="dialog-content"]')].some((dialog) => !dialog.contains(element ?? null)))
+      setCovered(
+        [...document.querySelectorAll('[data-slot="dialog-content"], [data-slot="drawer-popup"]')].some(
+          (dialog) => !dialog.contains(element ?? null),
+        ),
+      )
       placePrompt(step, element)
       if (element) {
         // A control that goes away while the page settles is waited for again rather than given up on.
