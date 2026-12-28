@@ -39,7 +39,7 @@ import {
 } from './referenceService'
 import { VS_DATA_ATTRIBUTION } from '../shared/vsData'
 import { currentRulePage } from '../core/legacyRuleIds'
-import { answersToDetachmentSlug } from '../core/detachmentName'
+import { answersToDetachmentSlug, listedDetachmentPage } from '../core/detachmentName'
 import { ifNoneMatch } from './ifNoneMatch'
 import { fixedWindowRateLimit } from './rateLimit'
 import { catalogueEditionId } from '../core/catalogueEdition'
@@ -136,7 +136,8 @@ export async function referenceUnitsFor(faction: string, query: ReferenceUnitsQu
   }
 }
 
-const datasheetHomes = new WeakMap<ReferenceCorpus, RecentlyUsed<string, Promise<string | null>>>()
+type DatasheetHome = ReturnType<typeof datasheetCitation>
+const datasheetHomes = new WeakMap<ReferenceCorpus, RecentlyUsed<string, Promise<DatasheetHome | null>>>()
 /** A read a catalogue refresh overtook is never kept, and each caller turns it into its own 503. */
 const overtaken = new Error('a catalogue refresh overtook the read')
 const datasheetHomeUnavailable = () => new Response('Reference data is unavailable. Try again shortly.', { status: 503 })
@@ -146,6 +147,10 @@ const datasheetHomeUnavailable = () => new Response('Reference data is unavailab
  * none; throws a plain error rather than a memoized `Response`, whose body only the first waiting caller could read.
  */
 export async function referenceDatasheetHome(catalogueId: string, slug: string) {
+  return (await datasheetHomePage(catalogueId, slug))?.url ?? null
+}
+
+async function datasheetHomePage(catalogueId: string, slug: string) {
   // Noted before the corpus is read, so an answer a refresh overtook anywhere between the corpus, catalogue and
   // factions reads is refused rather than kept.
   const generation = app().catalogueGeneration
@@ -159,7 +164,7 @@ export async function referenceDatasheetHome(catalogueId: string, slug: string) 
   const key = `${catalogueId}\0${slug}`
   let pending = homes.get(key)
   if (!pending) {
-    const read: Promise<string | null> = datasheetHomeIn(corpus, catalogueId, slug)
+    const read: Promise<DatasheetHome | null> = datasheetHomeIn(corpus, catalogueId, slug)
       .then((home) => {
         if (app().catalogueGeneration !== generation) throw overtaken
         return home
@@ -187,10 +192,42 @@ async function datasheetHomeIn(corpus: ReferenceCorpus, catalogueId: string, slu
     : datasheetPageElsewhere(corpus, catalogueId, slug, current)
   // The page's name can take an id suffix the address lacks: Salamanders print two Watch Captain Artemis pages, and the
   // address opens the one the faction fields.
-  return sheet ? datasheetCitation(corpus, sheet).url : null
+  return sheet ? datasheetCitation(corpus, sheet) : null
+}
+
+/**
+ * The id of the page the site opens at the address an id spells, `/factions/<faction>/<kind>s/<slug>`: the current rules
+ * file Space Marines' pages under `mfm-1-7~<book>`, though `datasheet:space-marines:chaplain` spells the address of one.
+ * Null where the address finds no faction or no one page, as the site answers 404 there.
+ */
+async function servedReferenceId(id: string) {
+  const [kind, address = '', slug = '', ...rest] = id.split(':')
+  if ((kind !== 'datasheet' && kind !== 'detachment') || !slug || rest.length) return null
+  const faction = await app().factionFor(address)
+  if (!faction) return null
+  if (kind === 'detachment') {
+    const page = listedDetachmentPage(faction, slug) ?? { catalogueId: faction.slug, slug }
+    // A successor chapter lists its codex's by the codex's address, which the site follows in turn.
+    const publisher = page.catalogueId === faction.slug ? faction : await app().factionFor(page.catalogueId)
+    return publisher && `detachment:${publisher.slug}:${page.slug}`
+  }
+  const corpus = await activeReferenceCorpus(faction.id)
+  const own = corpus && datasheetPage(corpus, faction.id, slug)
+  return own ? datasheetCitation(corpus, own).referenceId : ((await datasheetHomePage(faction.id, slug))?.referenceId ?? null)
+}
+
+/** What `read` finds by `id`, or else by the id of the page its address opens, so an id that answers keeps its answer. */
+async function orAtItsAddress<T>(id: string, read: (id: string) => Promise<T | null>, answered: (found: T) => boolean) {
+  const found = await read(id)
+  const served = found && !answered(found) ? await servedReferenceId(id) : null
+  return served && served !== id ? read(served) : found
 }
 
 export async function referenceRecordFor(id: string) {
+  return orAtItsAddress(id, recordFor, (found) => Boolean(found.record))
+}
+
+async function recordFor(id: string) {
   const catalogueId = referenceRecordCatalogueId(id)
   const corpus = await activeReferenceCorpus(catalogueId)
   if (!corpus) return null
@@ -204,6 +241,10 @@ export async function referenceMissionMatchupFor(query: MissionMatchupQuery) {
 }
 
 export async function referenceDocumentFor(id: string) {
+  return orAtItsAddress(id, documentFor, (found) => Boolean(found.document))
+}
+
+async function documentFor(id: string) {
   const corpus = await activeReferenceCorpus(referenceRecordCatalogueId(id))
   return corpus && { corpus, document: referenceDocument(corpus, id) }
 }
@@ -322,16 +363,43 @@ export const referenceRecordResponse = rateLimited(async (request: Request, id: 
   return referenceResponse(request, corpus.revision, `v${version}:record:${id}`, { ...record, data }, markdown)
 })
 
+/** By its book's ID or the one its page's id names. */
+const datasheetPage = (corpus: ReferenceCorpus, catalogueId: string, slug: string) =>
+  datasheetPageBySlug(
+    versionRecords(corpus, catalogueId).datasheets.filter(
+      (sheet) => sheet.catalogueId === catalogueId || sheet.referenceRoute?.catalogueId === catalogueId,
+    ),
+    slug,
+  )
+
+function detachmentPage(corpus: ReferenceCorpus, catalogueId: string, slug: string) {
+  const offered = versionRecords(corpus, catalogueId).detachments.filter(
+    (detachment) => detachment.catalogueId === catalogueId || detachment.factionSlug === catalogueId,
+  )
+  return (
+    offered.find((detachment) => detachment.slug === slug) ?? offered.find((detachment) => answersToDetachmentSlug(detachment.slug, slug))
+  )
+}
+
+/** The page the site opens at an address no record answers (`servedReferenceId`), which its rules version holds too. */
+async function atServedPage<T>(
+  corpus: ReferenceCorpus,
+  kind: 'datasheet' | 'detachment',
+  catalogueId: string,
+  slug: string,
+  page: (corpus: ReferenceCorpus, catalogueId: string, slug: string) => T | null | undefined,
+) {
+  const asked = `${kind}:${catalogueId}:${slug}`
+  const served = await servedReferenceId(asked)
+  const [, servedCatalogueId = '', servedSlug = ''] = served && served !== asked ? served.split(':') : []
+  return servedSlug ? page(corpus, servedCatalogueId, servedSlug) : null
+}
+
 export const referenceDatasheetResponse = rateLimited(
   async (request: Request, catalogueId: string, slug: string, version: ReferenceApiVersion = 2) => {
     const corpus = await corpusOrProblem(catalogueId, 'datasheet not found')
     if (corpus instanceof Response) return corpus
-    const data = datasheetPageBySlug(
-      versionRecords(corpus, catalogueId).datasheets.filter(
-        (sheet) => sheet.catalogueId === catalogueId || sheet.referenceRoute?.catalogueId === catalogueId,
-      ),
-      slug,
-    )
+    const data = datasheetPage(corpus, catalogueId, slug) ?? (await atServedPage(corpus, 'datasheet', catalogueId, slug, datasheetPage))
     if (!data) return problem('datasheet not found', 404)
     const route = datasheetRoute(data)
     const document = corpus.byId.get(`datasheet:${route.catalogueId}:${route.slug}`)
@@ -349,11 +417,7 @@ export const referenceDetachmentResponse = rateLimited(
   async (request: Request, catalogueId: string, slug: string, version: ReferenceApiVersion = 2) => {
     const corpus = await corpusOrProblem(catalogueId, 'detachment not found')
     if (corpus instanceof Response) return corpus
-    const offered = versionRecords(corpus, catalogueId).detachments.filter(
-      (detachment) => detachment.catalogueId === catalogueId || detachment.factionSlug === catalogueId,
-    )
-    const data =
-      offered.find((detachment) => detachment.slug === slug) ?? offered.find((detachment) => answersToDetachmentSlug(detachment.slug, slug))
+    const data = detachmentPage(corpus, catalogueId, slug) ?? (await atServedPage(corpus, 'detachment', catalogueId, slug, detachmentPage))
     if (!data) return problem('detachment not found', 404)
     const document = corpus.byId.get(`detachment:${data.factionSlug}:${data.slug}`)
     return recordResponse(request, corpus, document, version, {

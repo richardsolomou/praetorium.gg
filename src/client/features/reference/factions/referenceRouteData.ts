@@ -1,6 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { notFound, redirect } from '@tanstack/react-router'
-import { answersToDetachmentSlug } from '../../../../core/detachmentName'
+import { listedDetachmentPage } from '../../../../core/detachmentName'
 import { factionReferenceHref } from '../../../../core/factionReferenceRoute'
 import {
   datasheetPreview,
@@ -121,10 +121,7 @@ export async function loadFactionDetachment(queryClient: QueryClient, catalogueI
   ])
   if (!faction) throw notFound()
   // An address under an alias of its name, as one saved before VS Data respelled it, opens the page of its own slug.
-  const listed =
-    faction.detachments.find((detachment) => detachment.slug === detachmentId) ??
-    faction.detachments.find((detachment) => answersToDetachmentSlug(detachment.slug, detachmentId))
-  const route = listed && (listed.referenceRoute ?? { catalogueId: faction.slug, slug: listed.slug })
+  const route = listedDetachmentPage(faction, detachmentId)
   if (route && (route.catalogueId !== faction.slug || route.slug !== detachmentId))
     throw redirect({
       to: '/factions/$catalogueId/detachments/$detachmentId',
