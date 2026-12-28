@@ -68,7 +68,7 @@ export const PREVIEW_SIZE = { width: 1200, height: 630 } as const
  * Part of every preview image's address, which chat apps and the CDN keep an image by, so bump it
  * whenever a card's look changes or players see the old picture for weeks.
  */
-export const PREVIEW_VERSION = 3
+export const PREVIEW_VERSION = 4
 
 /** How the instance introduces itself wherever a page has nothing more particular to say. */
 export const SITE = {

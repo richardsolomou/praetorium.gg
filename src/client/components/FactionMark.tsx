@@ -1,16 +1,7 @@
 import type { CSSProperties } from 'react'
 import type { CatalogueEdition } from '../../core/catalogueEdition'
-import { factionColour, relativeLuminance } from '../../core/factionColours'
+import { factionColour } from '../../core/factionColours'
 import { RulesVersionBadge } from './RulesVersionBadge'
-
-/** Below about 2:1 against the void background a mark disappears, so it gains a light edge in its own hue. */
-const isFaint = (colour: string) => (relativeLuminance(colour) ?? 1) < 0.07
-
-// A mask clips a filter on the same element, so a wrapper draws the edge as four unblurred shadows.
-const edge = (colour: string) => {
-  const light = `oklch(from ${colour} 0.6 c h)`
-  return ['0.5px 0', '-0.5px 0', '0 0.5px', '0 -0.5px'].map((offset) => `drop-shadow(${offset} 0 ${light})`).join(' ')
-}
 
 export type FactionPresentation = {
   slug: string
@@ -47,20 +38,13 @@ export function FactionMark({
     clipPath: icon ? undefined : 'polygon(50% 0, 100% 50%, 50% 100%, 0 50%)',
   } as CSSProperties
 
-  const masked = (
+  const mark = (
     <span
       aria-hidden
       data-faction-mark={id}
       style={style}
       className={`${className ?? (size === 'lg' ? 'size-14' : size === 'sm' ? 'size-5' : 'size-9')} inline-block shrink-0`}
     />
-  )
-  const mark = isFaint(colour) ? (
-    <span aria-hidden className="inline-flex shrink-0" style={{ filter: edge(colour) }}>
-      {masked}
-    </span>
-  ) : (
-    masked
   )
   return edition ? (
     <span className="relative inline-flex shrink-0">

@@ -47,8 +47,8 @@ const mix = (hex: string, towards: string, share: number) =>
     .join('')}`
 
 /**
- * Lifted towards Bone until it holds 3:1 against the card's background, so Raven Guard's near-black still draws a
- * visible rule and icon.
+ * Lifted towards Bone until it holds 3:1 against the card's background, so a dark colour still draws a visible rule and
+ * icon.
  */
 export function visible(colour: string) {
   if (relativeLuminance(colour) === null) return COLOR.bone
@@ -57,8 +57,10 @@ export function visible(colour: string) {
   return lifted
 }
 
+const SVG_DATA = 'data:image/svg+xml;base64,'
+
 /** Only an icon the instance holds as markup, since a remote address would have the renderer fetch it. */
-export const drawable = (mark: PreviewFaction | null | undefined) => mark?.icon?.startsWith('data:image/svg+xml') ?? false
+export const drawable = (mark: PreviewFaction | null | undefined) => mark?.icon?.startsWith(SVG_DATA) ?? false
 
 /** Filled with one colour, whatever colours its source drew it in. */
 export function FactionIcon({ mark, size, style }: { mark: PreviewFaction | null | undefined; size: number; style?: CSSProperties }) {
@@ -79,4 +81,17 @@ export function FactionIcon({ mark, size, style }: { mark: PreviewFaction | null
       }}
     />
   )
+}
+
+/**
+ * The same icon for a parent that is rotated, where Satori leaves a CSS mask unrotated and so cuts the icon off: an
+ * image of its own, which rotates. The markup is inlined because resvg draws no image inside another, its root loses
+ * its size so it fits the square, and resvg reads `mask-type` only as an attribute.
+ */
+export function RotatedFactionIcon({ mark, size }: { mark: PreviewFaction | null | undefined; size: number }) {
+  if (!mark?.icon || !drawable(mark)) return null
+  const source = atob(mark.icon.slice(SVG_DATA.length))
+  const shape = source.slice(source.indexOf('<svg')).replace(/^<svg[^>]*>/, (root) => root.replace(/\s(?:width|height)="[^"]*"/g, ''))
+  const tinted = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><mask id="tint" mask-type="alpha">${shape}</mask><rect width="100" height="100" fill="${visible(mark.colour)}" mask="url(#tint)"/></svg>`
+  return <img src={`${SVG_DATA}${btoa(tinted)}`} width={size} height={size} alt="" style={{ flexShrink: 0 }} />
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { FactionMark } from './FactionMark'
-import { factionColour } from '../../core/factionColours'
+import { FACTION_COLOURS, factionColour, relativeLuminance } from '../../core/factionColours'
 import { routeSlug } from '../../core/slug'
 
 describe('faction colors', () => {
@@ -20,6 +20,11 @@ describe('faction colors', () => {
 
   it('finds a faction whose name has an apostrophe by the slug its pages use', () => {
     expect(factionColour(routeSlug("T'au Empire"), "T'au Empire")).not.toBe(factionColour('unknown'))
+  })
+
+  it('keeps every faction colour bright enough to read on the page without an outline', () => {
+    const tooDark = Object.entries(FACTION_COLOURS).filter(([, colour]) => (relativeLuminance(colour) ?? 0) < 0.11)
+    expect(tooDark).toEqual([])
   })
 })
 
