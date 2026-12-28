@@ -490,7 +490,7 @@ const SITE_PAGES = {
   '/friends': accountPage('Friends & groups', 'The players you play with on Praetorium, and your score with each group of them.'),
   '/notifications': accountPage('Notifications', 'Battle invitations, friend requests, group news, and points changes.'),
   '/collection': accountPage('Collection', 'The Warhammer 40,000 miniatures you own, and how far along each one is.'),
-  '/more': accountPage('More', 'Every other part of Praetorium, from the leaderboard and reference to your account.'),
+  '/more': accountPage('More', 'Every other part of Praetorium, from your collection and reference to the leaderboard.'),
   '/mcp-consent': accountPage('Connect an AI assistant', 'Let an AI assistant read and change your Praetorium lists and battles.'),
 } as const satisfies Record<string, SitePage>
 

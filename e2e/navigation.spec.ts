@@ -64,6 +64,7 @@ test('the mobile website uses application navigation below 860 pixels', async ({
     .toEqual([
       '/factions',
       '/simulator',
+      '/collection',
       '/missions',
       '/rules',
       '/docs',

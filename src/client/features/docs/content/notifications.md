@@ -2,7 +2,7 @@ Praetorium tells you when someone or something needs you. Tap a notification to 
 
 ## Where they show
 
-Look for the bell: beside your picture on a computer, or at the top on a phone's browser. In the app, open **More**, then **Notifications**.
+Look for the bell: beside your picture on a computer, or at the top on a phone and in the app.
 
 ![The side menu with the bell beside the account picture at the bottom, showing 1 unread notification.](screenshot:notifications-bell 'The number is how many are unread')
 

@@ -6,7 +6,6 @@ import { SignInRequired } from '../../components/SignInRequired'
 import { meQuery } from '../../queries'
 import { MarkAllRead, NoticeList } from './Notifications'
 
-/** The app has no header bell, so its More screen leads here. */
 export function NotificationsPage() {
   const { data: me } = useQuery(meQuery())
   if (!me) return <SignInRequired title="Notifications" explanation="Sign in to see friend requests, new battles and event news." />

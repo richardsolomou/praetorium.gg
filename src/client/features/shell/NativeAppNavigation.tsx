@@ -26,7 +26,6 @@ import {
   showFrozenScreen,
 } from './frozenScreen'
 import { withoutRecoveryKeys } from '../../routeErrors'
-import { useUnreadNotices } from '../notifications/Notifications'
 
 type Tab = { icon: ComponentType<{ className?: string }>; label: string; section: NativeSection; to: string }
 
@@ -143,7 +142,6 @@ function drawParents(router: AppRouter, parents: readonly string[], openParent: 
 export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNode }) {
   const { href: address, pathname: path, search, state } = useLocation()
   const { data: me } = useQuery(meQuery())
-  const unreadNotices = useUnreadNotices(Boolean(me))
   const navigate = useNavigate()
   const router = useRouter()
   const navigation = nativeNavigation(path, search)
@@ -459,14 +457,8 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
           </Link>
         ))}
         <Link to="/more" className={`flex ${tabClass(lit === 'more')}`} aria-current={moreActive ? 'page' : undefined} onClick={openMore}>
-          <span className="relative">
-            <Ellipsis className="size-5" />
-            {unreadNotices ? (
-              <span data-unread-notices aria-hidden className="absolute -top-0.5 -right-1 size-2 rounded-full bg-unread" />
-            ) : null}
-          </span>
+          <Ellipsis className="size-5" />
           <span className="max-w-full truncate">More</span>
-          {unreadNotices ? <span className="sr-only">, unread notifications</span> : null}
         </Link>
       </nav>
     </>
