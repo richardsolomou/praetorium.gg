@@ -189,7 +189,8 @@ export function useVersionHistory({
     online,
     history,
     versions: history.data?.pages.flatMap((page) => page?.versions ?? []) ?? [],
-    locked,
+    // The history's own read says so too, as the one after a restore refused on a list locked since the editor read it.
+    locked: locked || Boolean(history.data?.pages[0]?.locked),
     saving,
     viewing,
     view: (version: RosterVersion) => {
