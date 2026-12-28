@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest'
 import { RETIRED_DATASHEET_NAME } from '../shared/pricing'
 import { UNNAMED_UNIT } from '../shared/variantNames'
 import { app } from './app'
-import { namedDifferences } from './rosterDifferences'
+import { madeFromDifferences, namedDifferences } from './rosterDifferences'
 import { gladiusList, intercessorSquad, spaceMarines, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
 
 vi.mock('./app', () => ({ app: vi.fn() }))
@@ -82,4 +82,34 @@ it("names a detachment a list left behind with its faction from that faction, wh
     [list.detachmentIds[0]]: 'Gladius Task Force',
     'fixture-awakened-dynasty': 'Awakened Dynasty',
   })
+})
+
+it('compares each list with the one it was made from when the player can read that one, else with nothing', async () => {
+  const squad = [{ entryId: intercessorSquad.entryId }]
+  const held = [
+    { ...list, id: 'base', name: 'Base', picks: [], copiedFromRosterId: null },
+    { ...list, id: 'copy', name: 'Copy', picks: squad, copiedFromRosterId: 'base' },
+    { ...list, id: 'unlisted', name: 'Unlisted', picks: squad, copiedFromRosterId: null },
+    { ...list, id: 'from-unlisted', name: 'From unlisted', picks: [], copiedFromRosterId: 'unlisted' },
+    { ...list, id: 'from-theirs', name: 'From theirs', picks: squad, copiedFromRosterId: 'theirs' },
+  ]
+  // Only the player's own lists come back, so another player's or a deleted one is never read.
+  const savedRostersByIds = vi.fn(async (_userId: string, ids: string[]) => held.filter((roster) => ids.includes(roster.id)))
+  vi.mocked(app).mockReturnValue({
+    catalogueFor: async () => loaded,
+    rulesFor: async () => null,
+    factionFor: async () => null,
+    service: { rosterService: { savedRostersByIds } },
+  } as never)
+  const differences = await madeFromDifferences('player', ['base', 'copy', 'from-unlisted', 'from-theirs'])
+  expect(differences.map(({ id, differences: found }) => [id, found?.baseId ?? null, found?.added.length ?? null])).toEqual([
+    ['base', null, null],
+    ['copy', 'base', 1],
+    ['from-unlisted', 'unlisted', 0],
+    ['from-theirs', null, null],
+  ])
+  expect(savedRostersByIds.mock.calls.map(([, ids]) => ids)).toEqual([
+    ['base', 'copy', 'from-unlisted', 'from-theirs'],
+    ['unlisted', 'theirs'],
+  ])
 })

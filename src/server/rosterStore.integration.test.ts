@@ -435,6 +435,18 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
       })
       expect((await stored()).map((row) => row.baseRosterId)).toEqual([null, null, null, null])
     })
+
+    it('never names another player’s list a copy was made from while that list exists', async () => {
+      const [owner, player, theirs, copy] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()]
+      const now = Date.now()
+      await store.saveRoster(rosterSave({ id: theirs, userId: owner, now }))
+      await store.saveRoster(rosterSave({ id: copy, userId: player, copiedFromRosterId: theirs, now: now + 1 }))
+      const madeFrom = async () => (await store.rosterSummariesByUser(player)).map((row) => row.madeFrom)
+      expect(await madeFrom()).toEqual([null])
+      // Once deleted, it names no one, and the library says only that the list is gone.
+      await store.deleteRoster(theirs, owner)
+      expect(await madeFrom()).toEqual([theirs])
+    })
   })
 
   describe('versions', () => {
