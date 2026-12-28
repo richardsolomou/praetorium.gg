@@ -85,6 +85,7 @@ it('refuses a baseline from a different roster population', () => {
   expect(() => compareRosterAudits([auditIdentity], [{ ...auditIdentity, id: 'another' }])).toThrow('Baseline roster IDs differ')
 })
 
-it('rejects duplicate snapshot identities', () => {
+it('rejects duplicate snapshot identities, and reads one fetched while lists could be variants of another', () => {
   expect(productionRosterSnapshotSchema.safeParse({ ...snapshot, rosters: [roster, roster] }).success).toBe(false)
+  expect(productionRosterSnapshotSchema.safeParse({ ...snapshot, rosters: [{ ...roster, baseRosterId: 'base' }] }).success).toBe(true)
 })
