@@ -86,6 +86,13 @@ test('the mobile website uses application navigation below 860 pixels', async ({
   await expect(page.getByRole('button', { name: 'Go back' })).toHaveCount(0)
   await page.setViewportSize({ width: 320, height: 568 })
   await expectNoPageOverflow(page)
+  // Every tab keeps its whole name on the narrowest phone at twice the text size.
+  await page.evaluate(() => (document.documentElement.style.fontSize = '200%'))
+  const cutLabels = () =>
+    sections.locator('a > .truncate').evaluateAll((labels) => labels.filter((label) => label.scrollWidth > label.clientWidth).length)
+  await expect(sections.locator('a > .truncate')).toHaveCount(6)
+  expect(await cutLabels()).toBe(0)
+  await page.evaluate(() => (document.documentElement.style.fontSize = ''))
 
   await more.click()
   await page

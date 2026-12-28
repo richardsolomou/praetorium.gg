@@ -39,6 +39,12 @@ const PRIMARY_TABS: readonly Tab[] = [
   { icon: Users, label: 'Groups', section: 'friends', to: '/friends' },
 ]
 
+/**
+ * Larger text stops growing where the longest label, Factions at 3.5 times its font size, would no longer fit its tab. A longer
+ * label needs a smaller share.
+ */
+const TAB_LABEL = 'max-w-full truncate text-[length:min(var(--text-2xs),27cqi)]'
+
 /** How often a reopened tab checks whether a parent has drawn. */
 const PARENT_CHECK_MS = 40
 /**
@@ -434,9 +440,9 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
   }
 
   const tabClass = (selected: boolean) =>
-    `relative min-w-0 flex-1 flex-col items-center justify-center gap-1 text-2xs font-semibold transition-colors ${
+    `@container relative min-w-0 flex-1 flex-col items-center justify-center gap-1 text-2xs font-semibold transition-colors ${
       selected
-        ? 'text-bone before:absolute before:inset-x-3 before:-top-px before:h-[3px] before:animate-draw before:bg-parchment [&_svg]:text-parchment'
+        ? 'text-bone before:absolute before:inset-x-[min(--spacing(3),26cqi)] before:-top-px before:h-[3px] before:animate-draw before:bg-parchment [&_svg]:text-parchment'
         : 'text-dim hover:text-bone'
     }`
 
@@ -466,13 +472,13 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
                 <span data-unread-friends aria-hidden className="absolute -top-0.5 -right-1 size-2 rounded-full bg-unread" />
               ) : null}
             </span>
-            <span className="max-w-full truncate">{label}</span>
+            <span className={TAB_LABEL}>{label}</span>
             {section === 'friends' && friendsUnread ? <span className="sr-only">, something new</span> : null}
           </Link>
         ))}
         <Link to="/more" className={`flex ${tabClass(lit === 'more')}`} aria-current={moreActive ? 'page' : undefined} onClick={openMore}>
           <Ellipsis className="size-5" />
-          <span className="max-w-full truncate">More</span>
+          <span className={TAB_LABEL}>More</span>
         </Link>
       </nav>
     </>
