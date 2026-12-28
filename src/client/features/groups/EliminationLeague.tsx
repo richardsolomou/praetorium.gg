@@ -33,9 +33,10 @@ export type EliminationOf<L extends Pick<League, 'elimination'> | Pick<PastLeagu
 }
 type Elimination = EliminationOf<League>
 
+/** A league this device saved before list elimination existed has no field to say it isn't one. */
 export const isElimination = <L extends { elimination: unknown }>(
   league: L,
-): league is L & { elimination: NonNullable<L['elimination']> } => league.elimination !== null
+): league is L & { elimination: NonNullable<L['elimination']> } => Boolean(league.elimination)
 
 /** Each list is sealed in a game of its own, so its name and faction are read from there. */
 function useSealedLists(games: readonly { token: string }[]) {
