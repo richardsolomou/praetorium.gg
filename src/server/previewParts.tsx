@@ -29,6 +29,10 @@ export const HEADING_EXTENDED = 'Barlow Extended'
 export const heading = { fontFamily: `${HEADING}, ${HEADING_EXTENDED}`, fontWeight: 700 } as const
 
 export const LOGO = `data:image/svg+xml;base64,${Buffer.from(logo).toString('base64')}`
+/** The faint mark behind a card, taken from the logo so it changes with it. */
+export const LOGO_OUTLINE = `data:image/svg+xml;base64,${Buffer.from(
+  logo.replaceAll(/ fill="[^"]*"/g, '').replace('<svg', `<svg fill="none" stroke="${COLOR.bone}" stroke-width="1.4"`),
+).toString('base64')}`
 
 export const clip: CSSProperties = { display: 'block', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }
 

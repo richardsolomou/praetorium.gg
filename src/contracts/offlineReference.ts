@@ -133,8 +133,8 @@ export type OfflineReferenceData = {
   download: OfflineReferenceVersion
   editions: string[]
 }
-/** Kept apart from the download's record so the native shell never injects them. */
-export type OfflineAssets = { css: string; logo: string }
+/** Kept apart from the download's record so the native shell never injects it. */
+export type OfflineAssets = { css: string }
 
 export type ReferenceQuery = { key: readonly unknown[]; data: unknown }
 

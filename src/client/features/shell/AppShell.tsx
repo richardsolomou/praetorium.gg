@@ -26,6 +26,7 @@ import { PostHogIdentity } from '../../postHogIdentity'
 import { type ReactElement, useEffect, useLayoutEffect, useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import { buttonClass } from '../../components/buttonClass'
+import { LogoMark } from '../../components/LogoMark'
 import { ROSTER_WORKSPACE, followRailState, setRailCollapsed, useRailCollapsed } from './railState'
 import { STREAM_OVERLAY, setImpersonating } from '../../../posthog'
 import { Account } from './Account'
@@ -213,7 +214,7 @@ function SiteRail({ workspace }: { workspace: boolean }) {
             to="/"
             className="group mx-3 mb-3.5 flex items-center gap-2.5 border-b border-edge px-1 pb-4 font-display text-lg leading-none font-bold tracking-label text-bone uppercase in-data-[rail=collapsed]:justify-center in-data-[rail=collapsed]:px-0 hover:text-parchment"
           >
-            <img src={offlineAssets()?.logo ?? '/logo.svg'} alt="" className="size-7 transition-transform group-hover:rotate-45" />
+            <LogoMark />
             <span className="in-data-[rail=collapsed]:sr-only">Praetorium</span>
           </Link>
           <div className="mx-3 mb-4 in-data-[rail=collapsed]:hidden">
@@ -282,7 +283,7 @@ function VisitorBar({ signingIn }: { signingIn: boolean }) {
           to="/"
           className="group flex shrink-0 items-center gap-2.5 font-display text-lg leading-none font-bold tracking-label text-bone uppercase hover:text-parchment"
         >
-          <img src={offlineAssets()?.logo ?? '/logo.svg'} alt="" className="size-7 transition-transform group-hover:rotate-45" />
+          <LogoMark />
           Praetorium
         </Link>
         <nav aria-label="Primary" className="flex min-w-0 flex-1 items-center gap-5 overflow-hidden text-sm font-semibold text-dim">
@@ -438,11 +439,7 @@ function AppFrame() {
                         aria-label="Praetorium home"
                         className="group flex min-w-0 items-center gap-2 font-display text-base font-bold tracking-label text-bone uppercase hover:text-parchment"
                       >
-                        <img
-                          src={offlineAssets()?.logo ?? '/logo.svg'}
-                          alt=""
-                          className="size-7 shrink-0 transition-transform group-hover:rotate-45"
-                        />
+                        <LogoMark />
                         <span className="truncate">Praetorium</span>
                       </Link>
                       <div className="ml-auto flex shrink-0 items-center gap-1">

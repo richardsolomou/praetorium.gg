@@ -3,8 +3,6 @@ import { offlineApplication, offlineAppVersion, offlineReferenceVersion } from '
 import { embeddedReferenceJson } from '../../contracts/embeddedReference'
 import type { OfflineReferenceData, OfflineReferenceVersion } from '../../contracts/offlineReference'
 
-vi.mock('../imageFile', () => ({ dataUrl: async () => 'data:image/svg+xml,logo' }))
-
 const asset = (kind: string, fill: string, directory = '/assets') => `${directory}/${kind}-${fill.repeat(64)}.bin`
 const version: OfflineReferenceVersion = {
   revision: 'a'.repeat(64),
@@ -48,12 +46,10 @@ it.each([
   await expect(offlineReferenceVersion(signal)).rejects.toThrow('version is invalid')
 })
 
-it('keeps the styles and logo out of the download record the native shell injects into every page', async () => {
+it('keeps the styles out of the download record the native shell injects into every page', async () => {
   vi.stubGlobal('fetch', async (address: URL | string) => {
     const url = new URL(address)
-    return url.pathname.endsWith('.css')
-      ? new Response('body{color:red}')
-      : new Response(url.pathname.endsWith('.svg') ? '<svg/>' : 'run()')
+    return new Response(url.pathname.endsWith('.css') ? 'body{color:red}' : 'run()')
   })
   const data: OfflineReferenceData = { version: 2, savedAt: 1, appRevision: 'app', download: version, editions: [] }
   const html = await offlineApplication(
