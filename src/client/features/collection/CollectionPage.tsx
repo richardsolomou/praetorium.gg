@@ -2,6 +2,7 @@ import { boundedProgress, collectionDatasheets, usableDatasheets, type Collectio
 import { useQuery } from '@tanstack/react-query'
 import { Boxes, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import { z } from 'zod'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { HobbyKitCard } from '../../components/HobbyKitCard'
@@ -27,6 +28,7 @@ import {
 } from '../../queries'
 import type { collectionUnits } from '../../functions'
 import { useCollectionMutation, useCollectionWantedMutation } from '../../useCollection'
+import { parseStored, readStoredValue, useStoredValue, writeStoredValue } from '../../storedValue'
 import { useMediaQuery } from '../../useMediaQuery'
 import { ArmyHeader } from './ArmyHeader'
 import { ArmyFold, type Suggestion, type Wish } from './ArmyFold'
@@ -55,6 +57,19 @@ type Army = {
 const FIRST_ROWS = 12
 const FIRST_PHONE_ROWS = 4
 
+/** The armies the player folded, kept on the device; every other army starts open. */
+const FOLDED_KEY = 'praetorium:collection-folded-armies'
+const foldedSchema = z.array(z.string())
+const readFolded = (raw: string | null) => new Set(parseStored(foldedSchema, raw))
+
+function setArmyOpen(catalogueId: string, open: boolean) {
+  const folded = readFolded(readStoredValue(FOLDED_KEY))
+  if (open !== folded.has(catalogueId)) return
+  if (open) folded.delete(catalogueId)
+  else folded.add(catalogueId)
+  writeStoredValue(FOLDED_KEY, JSON.stringify([...folded]))
+}
+
 const noSheets: readonly Datasheet[] = []
 
 export function CollectionPage() {
@@ -73,6 +88,7 @@ export function CollectionPage() {
   const factions = useQuery(factionIndexQuery())
   const { mutate: setOwned } = useCollectionMutation()
   const want = useCollectionWantedMutation()
+  const folded = readFolded(useStoredValue(FOLDED_KEY))
   const [removing, setRemoving] = useState<Datasheet | null>(null)
   const [linking, setLinking] = useState<Datasheet | null>(null)
   // A page the server drew cannot know the screen, so it hydrates as the desktop's.
@@ -154,7 +170,9 @@ export function CollectionPage() {
     .map((army) => ({ ...army, entries: army.entries.toSorted(byName), wishes: army.wishes.toSorted((a, b) => byName(a.sheet, b.sheet)) }))
     .toSorted((a, b) => Number(!a.entries.length) - Number(!b.entries.length) || a.faction.localeCompare(b.faction))
 
-  const firstRows = new Set(sortedArmies.flatMap((army) => army.entries.map((sheet) => sheet.id)).slice(0, firstCount))
+  const firstRows = new Set(
+    sortedArmies.flatMap((army) => (folded.has(army.catalogueId) ? [] : army.entries.map((sheet) => sheet.id))).slice(0, firstCount),
+  )
 
   const countsPending = counts.isPending || progress.isPending
   const retired = [...new Set([...owned, ...Object.keys(wanted)])].filter((id) => !datasheets.has(id))
@@ -178,11 +196,20 @@ export function CollectionPage() {
       countsAs: countsAs.data?.[id],
     })
   const pending = collection.isPending || units.isPending
+  // A datasheet added to a folded army would otherwise land out of sight.
+  const showArmyOf = (entryId: string) => {
+    const sheet = datasheets.get(entryId)
+    if (sheet) setArmyOpen(sheet.catalogueId, true)
+  }
   const add = (entryId: string) => {
     setOwned({ entryId, owned: true })
+    showArmyOf(entryId)
     advanceOnboarding('collection', 'collection-add', 'collection-counts')
   }
-  const wish = (entryId: string) => void want.mutateAsync({ entryId, wanted: 1 }).catch(() => undefined)
+  const wish = (entryId: string) => {
+    void want.mutateAsync({ entryId, wanted: 1 }).catch(() => undefined)
+    showArmyOf(entryId)
+  }
   return (
     <main className="w-full">
       <PageHeader
@@ -255,13 +282,18 @@ export function CollectionPage() {
             explanation="Search for a datasheet above, or add one from its page, then set how many models you have."
           />
         ) : (
-          <div className="space-y-14">
+          <div>
             {sortedArmies.map((army) => {
               const ownedHere = army.entries.map((sheet) => sheet.id)
               const wantedHere = army.wishes.reduce((sum, { wanted: models }) => sum + models, 0)
               const wantedOnly = army.wishes.filter(({ sheet }) => !owned.has(sheet.id)).length
+              const open = !folded.has(army.catalogueId)
               return (
-                <section key={army.catalogueId} aria-label={army.faction} className="@container/army space-y-5">
+                <section
+                  key={army.catalogueId}
+                  aria-label={army.faction}
+                  className={`@container/army space-y-5 ${open ? 'mb-14' : 'mb-6'}`}
+                >
                   <ArmyHeader
                     name={army.faction}
                     faction={army.presentation}
@@ -274,10 +306,11 @@ export function CollectionPage() {
                     }
                     totals={{ ...(ownedHere.length ? totals(ownedHere) : {}), ...(wantedHere ? { wanted: wantedHere } : {}) }}
                     pending={countsPending}
+                    fold={{ open, onOpenChange: (next) => setArmyOpen(army.catalogueId, next) }}
                   />
                   {/* Columns start wide enough for a photo, a caption and a counter side by side; a card too narrow for that
                       wraps its details under the photo. */}
-                  {army.entries.length ? (
+                  {open && army.entries.length ? (
                     <ul className="phone-bleed grid grid-cols-1 gap-x-6 @2xl/army:grid-cols-2 @[61rem]/army:grid-cols-3">
                       {army.entries.map((sheet) => (
                         <CollectionEntry
@@ -297,7 +330,7 @@ export function CollectionPage() {
                       ))}
                     </ul>
                   ) : null}
-                  {army.wishes.length || army.suggestions.length ? (
+                  {open && (army.wishes.length || army.suggestions.length) ? (
                     <ArmyFold
                       army={army}
                       wishes={army.wishes}
@@ -311,7 +344,7 @@ export function CollectionPage() {
               )
             })}
             {retired.length ? (
-              <section aria-label="Retired datasheets">
+              <section aria-label="Retired datasheets" className="mb-14">
                 <SectionHeading title="No longer in the rules" count={retired.length} />
                 <ul className="phone-bleed divide-y divide-edge border-y border-edge">
                   {retired.map((entryId) => (
