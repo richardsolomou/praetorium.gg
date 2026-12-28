@@ -59,7 +59,7 @@ export function McpConsentPage({
             {scopes.includes('mcp:manage') && (
               <>
                 <li>Edit your collection, publish, lend or delete saved rosters, and manage battle invites.</li>
-                <li>Act as you in groups, leagues and tournaments, including ones you organize.</li>
+                <li>Act as you in groups and tournaments, including ones you organize.</li>
                 <li>Link your BattleBase account and import its battles.</li>
               </>
             )}

@@ -1,4 +1,4 @@
-See league deadlines and tournament dates in your own calendar. They update by themselves.
+See group deadlines and tournament dates in your own calendar. They update by themselves.
 
 ## Get your calendar link
 
@@ -13,4 +13,4 @@ See league deadlines and tournament dates in your own calendar. They update by t
 
 ## Keep the link private
 
-Anyone with it can see these dates and the names of your leagues and tournaments. If it gets out, press **Replace link** and add the new one.
+Anyone with it can see these dates and the names of your groups and tournaments. If it gets out, press **Replace link** and add the new one.

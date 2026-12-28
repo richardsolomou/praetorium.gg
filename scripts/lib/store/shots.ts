@@ -116,7 +116,6 @@ export const STORE_SHOTS: Record<string, (device: StoreDevice) => Promise<void>>
     await device.tap('More')
     await device.tap('Groups', 2_500)
     await device.tapRow(/^Sunday Round Robin/, 3_000)
-    await device.tap('League', 2_000)
     await device.scroll(0.3)
   },
 }

@@ -46,7 +46,7 @@ export function useStartLeague({ group, onStarted }: { group: Group; onStarted: 
             data: { token: group.token, rosterLimit: rule.rosterLimit, pointsBudget: rule.pointsBudget, allowances: rule.allowances },
           })
         : drawGroupLeague({ data: { token: group.token } }),
-    // Waited for either way: the League tab exists only once the group is read with its league, and a start whose answer was lost
+    // Waited for either way: the overview shows it only once the group is read with it, and a start whose answer was lost
     // may have made one, which a second press would redraw.
     onSettled: async (_, error) => {
       await refresh()

@@ -64,7 +64,7 @@ export function PrivacyPolicy() {
           your 50 most recent, for up to 90 days. Each records who caused it, what it is about, when, and whether you have read it.
         </p>
         <p>
-          If you get a calendar link, we store its secret address. Anyone with the address can read your league round deadlines and
+          If you get a calendar link, we store its secret address. Anyone with the address can read your group round deadlines and
           tournament dates, with their names. Replacing or turning off the link, or deleting your account, removes the old address.
         </p>
         <p>

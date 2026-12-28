@@ -26,7 +26,7 @@ import { PageContent, PageHeader } from '../../components/Page'
 import { PageTabsList } from '../../components/PageTabs'
 import { PlayerAvatar } from '../../components/PlayerAvatar'
 import { Problem } from '../../components/Problem'
-import { deleteGroup, joinGroup, leaveGroup, moderateGroupMember, removeGroupMember } from '../../functions'
+import { deleteGroup, joinGroup, joinGroupLeague, leaveGroup, moderateGroupMember, removeGroupMember } from '../../functions'
 import { groupQuery, groupLeagueQuery, groupPastLeaguesQuery, groupStandingsQuery, meQuery, type QueryData } from '../../queries'
 import { useDateFormatting, useMoment } from '../../dates'
 import { BattleShelf } from '../battles/BattleShelf'
@@ -40,12 +40,12 @@ import { inviteFeedbackText, useInviteShare } from '../sealedEvents/SealedEventA
 import { SectionHeading } from '../../components/SectionHeading'
 import { accessSummary, OrganizerLinks, VisibilityIcon } from '../sealedEvents/EventAccess'
 import { eventName, namesPhrase } from '../sealedEvents/sealedEvent'
-import { FOLD, leagueOutcome, memberNameOf, useGroupRefresh, usePlayGroupGame, type Group, type GroupTab } from './group'
+import { FOLD, memberNameOf, useGroupRefresh, usePlayGroupGame, type Group, type GroupTab } from './group'
 import { GroupSettingsDialog } from './GroupSettingsDialog'
 import { GroupHiddenListGame, unplayedOpponents } from './GroupHiddenListGame'
-import { GroupLeague } from './GroupLeague'
+import { FIXTURES_HASH, GroupLeague, PastLeagues } from './GroupLeague'
 import { NewGameDialog, type GameKind } from './NewGame'
-import { GroupAtAGlance, HeadToHead, LeagueStatus, RecentResults, StandingsSnapshot } from './GroupOverview'
+import { GroupAtAGlance, HeadToHead, RecentResults, StandingsSnapshot } from './GroupOverview'
 import { hiddenListGameOpen } from '../../../core/group'
 import { leagueFixtureOverdue } from '../../../core/groupLeague'
 import { sealedEventSealingClosed } from '../../../core/sealedEvent'
@@ -111,20 +111,19 @@ function GroupScreen({
   const past = group.games.filter((game) => !hiddenListGameOpen(game, now) && !playing.has(game.token))
   const tabs: { value: GroupTab; label: string; count?: number }[] = [
     { value: 'overview', label: 'Overview' },
-    ...(league || group.pastLeagues.length ? [{ value: 'league' as const, label: 'League' }] : []),
     { value: 'battles', label: 'Battles' },
     { value: 'leaderboard', label: 'Leaderboard', count: table?.table.rows.length || undefined },
   ]
   const current: GroupTab = tabs.some((candidate) => candidate.value === tab) ? tab! : 'overview'
-  const showTab = (next: GroupTab, game?: string) =>
+  const showTab = (next: GroupTab, game?: string, hash = game ? `game-${game}` : undefined) =>
     void navigate({
       to: '/groups/$token',
       params: { token: group.token },
       search: { tab: next === 'overview' ? undefined : next, game },
-      hash: game ? `game-${game}` : undefined,
+      hash,
       replace: true,
     })
-  // Battles outside hidden-list games are a league's fixtures or friendly games, and say which.
+  // Battles outside hidden-list games are fixtures or friendly games, and say which.
   const { date } = useDateFormatting()
   const { data: pastLeagues } = useQuery(groupPastLeaguesQuery(group.token))
   const rounds = new Map([
@@ -135,7 +134,7 @@ function GroupScreen({
     const game = group.games.find((candidate) => candidate.token === games?.[battle.token])
     if (game) return `Hidden-list game · ${date(game.playsAt ?? game.revealedAt ?? game.createdAt)}`
     const round = rounds.get(battle.token)
-    return round === undefined ? 'Friendly game' : `League · Round ${round}`
+    return round === undefined ? 'Friendly game' : `Round ${round}`
   }
   const label = labelWith(table?.games)
   // The overview keeps the latest past game, so the lists just played stay at hand, and any past game a link names.
@@ -195,13 +194,11 @@ function GroupScreen({
           </>
         }
         help={
-          !member ? null : current === 'league' ? (
-            <GuideHelp task="league">League guide</GuideHelp>
-          ) : (
+          member ? (
             <GuideHelp task="group" step="group-invite">
               Group guide
             </GuideHelp>
-          )
+          ) : null
         }
       >
         <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-dim">
@@ -251,13 +248,13 @@ function GroupScreen({
               <PageTabsList data-onboarding="group-tabs" tabs={tabs} />
               <TabsContent value="overview" className="mt-6 space-y-8">
                 <UpNext group={group} open={open} live={live} table={table} viewerId={viewerId} label={label} />
-                <LeagueStatus league={league} now={now} onShow={showTab} />
+                <GroupLeague group={group} viewerId={viewerId} member={member} />
                 {table ? <StandingsSnapshot table={table} viewerId={viewerId} onAll={() => showTab('leaderboard')} /> : null}
                 {table ? (
                   <RecentResults
                     table={table}
                     member={member}
-                    quiet={!open.length && !live.length}
+                    quiet={!open.length && !live.length && !league}
                     label={label}
                     onAll={() => showTab('battles')}
                   />
@@ -296,10 +293,6 @@ function GroupScreen({
                 {table ? <GroupAtAGlance token={group.token} table={table} /> : null}
                 {table ? <HeadToHead summary={table.summary} members={group.members} /> : null}
               </TabsContent>
-              <TabsContent value="league" data-onboarding="league-section" className="mt-6 space-y-4">
-                {league?.published ? <Intro>Everyone plays everyone once. Tracked league games count on the leaderboard too.</Intro> : null}
-                <GroupLeague group={group} viewerId={viewerId} member={member} onStart={() => setNewGame('league')} />
-              </TabsContent>
             </Tabs>
           </div>
           {overview ? (
@@ -317,7 +310,7 @@ function GroupScreen({
           kind={newGame}
           onKindChange={setNewGame}
           onClose={() => setNewGame(null)}
-          onLeagueStarted={() => showTab('league')}
+          onLeagueStarted={() => showTab('overview', undefined, FIXTURES_HASH)}
         />
       ) : null}
       <GroupSettingsDialog group={group} isOwner={isOwner} open={editing} onOpenChange={setEditing} />
@@ -458,7 +451,7 @@ function CurrentGames({ group, open, live, viewerId }: { group: Group; open: Gam
 }
 
 /**
- * In the order they hold the group up: a battle under way, a list to seal, revealed lists to play, then the next league
+ * In the order they hold the group up: a battle under way, a list to seal, revealed lists to play, then the next
  * fixture.
  */
 function GroupNext({
@@ -478,9 +471,11 @@ function GroupNext({
   games: Game[]
   now: number
   label: (battle: Battle) => string
-  onShow: (tab: GroupTab, game?: string) => void
+  onShow: (tab: GroupTab, game?: string, hash?: string) => void
 }) {
   const play = usePlayGroupGame(group.token, league?.game?.token)
+  const refresh = useGroupRefresh(group.token)
+  const join = useMutation({ mutationFn: () => joinGroupLeague({ data: { token: group.token } }), onSettled: refresh })
   const moment = useMoment()
   const nameOf = memberNameOf(group)
   const battle = table?.active[0]
@@ -497,8 +492,12 @@ function GroupNext({
         .toSorted((a, b) => a.round - b.round)[0]
     : undefined
   const joinable = league && !league.published && !league.players.some((player) => player.userId === viewerId)
-  const goTo = (tab: GroupTab, game?: string, text = 'Go to the game') => (
-    <Button variant="outline" className="w-full pointer-coarse:h-11" onClick={() => onShow(tab, game)}>
+  const goTo = (text: string, game?: string) => (
+    <Button
+      variant="outline"
+      className="w-full pointer-coarse:h-11"
+      onClick={() => onShow('overview', game, game ? undefined : FIXTURES_HASH)}
+    >
       <ArrowRight /> {text}
     </Button>
   )
@@ -523,31 +522,31 @@ function GroupNext({
       context: 'Hidden-list game',
       title: 'Seal your list',
       detail: `${eventName({ ...toSeal, tournament: null, group })}. ${toSeal.sealBy ? `Lists are due ${moment(toSeal.sealBy)}.` : 'The lists are revealed together once everyone has sealed.'}`,
-      action: goTo('overview', toSeal.token),
+      action: goTo('Go to the game', toSeal.token),
     }
   } else if (toPlay) {
     next = {
       context: 'Hidden-list game',
       title: 'The lists are out',
       detail: `Play ${namesPhrase(unplayedOpponents(toPlay, viewerId).map((player) => nameOf(player.userId)))} from ${eventName({ ...toPlay, tournament: null, group })}.`,
-      action: goTo('overview', toPlay.token),
+      action: goTo('Go to the game', toPlay.token),
     }
   } else if (fixture && league?.game && !league.game.sealedIds.includes(viewerId)) {
     next = {
-      context: `League · Round ${fixture.round}`,
+      context: `Round ${fixture.round}`,
       title: 'Seal a replacement list',
-      detail: 'An organizer unsealed your list. Your league games start once you seal a corrected one.',
-      action: goTo('league', undefined, 'See the league'),
+      detail: 'An organizer unsealed your list. Your games start once you seal a corrected one.',
+      action: goTo('Go to your list'),
     }
   } else if (fixture && league) {
     const deadline = league.deadlines[fixture.round - 1] ?? null
     const opponent = fixture.aId === viewerId ? fixture.bId! : fixture.aId
     next = {
-      context: `League · Round ${fixture.round}`,
+      context: `Round ${fixture.round}`,
       title: `Play ${nameOf(opponent)}`,
       detail:
         deadline === null
-          ? 'Your next league game. Rounds can be played in any order.'
+          ? 'Rounds can be played in any order.'
           : leagueFixtureOverdue(fixture.status, deadline, now)
             ? `This was due ${moment(deadline)}. Nothing is scored for it until it’s played.`
             : `Due ${moment(deadline)}.`,
@@ -563,18 +562,15 @@ function GroupNext({
     }
   } else if (joinable) {
     next = {
-      context: 'League',
-      title: 'Join the league',
-      detail: 'Everyone who joins before it’s published plays every other player once.',
-      action: goTo('league', undefined, 'See the league'),
-    }
-  } else if (league?.complete && league.organizer) {
-    // Players hear the result once, as a notice; only an organizer has something left to do with a finished league.
-    next = {
-      context: 'League complete',
-      title: leagueOutcome(league),
-      detail: 'Every game is played. Start the next league from its final table to play again with the same players.',
-      action: goTo('league', undefined, 'See the final table'),
+      title: 'Join the next game',
+      detail: 'Everyone who joins before the fixtures are published plays every other player once.',
+      action: league.game ? (
+        goTo('Go to seal a list')
+      ) : (
+        <Button className="w-full pointer-coarse:h-11" disabled={join.isPending} onClick={() => join.mutate()}>
+          <UserPlus /> Join
+        </Button>
+      ),
     }
   } else return null
   return (
@@ -592,7 +588,7 @@ function GroupNext({
           <p className="mt-1.5 text-sm text-dim">{next.detail}</p>
         </div>
         {next.action}
-        {play.error ? <Problem error={play.error} /> : null}
+        {(play.error ?? join.error) ? <Problem error={(play.error ?? join.error)!} /> : null}
       </div>
     </section>
   )
@@ -603,8 +599,8 @@ function GroupLeaderboard({ table, viewerId }: { table: GroupTable | null | unde
   return (
     <div className="space-y-4">
       <Intro>
-        Every game members play for the group counts here: friendly games, league fixtures and hidden-list games. Everyone starts at 1000,
-        and beating a higher-rated player gains more.
+        Every game members play for the group counts here, whichever kind it is. Everyone starts at 1000, and beating a higher-rated player
+        gains more.
       </Intro>
       <Standings table={table.table} viewerId={viewerId ?? undefined} title="Leaderboard" empty="No games finished yet." />
       <p className="text-sm text-faint">
@@ -635,7 +631,7 @@ function PastHiddenListGames({
   return (
     <section>
       <SectionHeading
-        title="Past hidden-list games"
+        title="Past games"
         action={
           onAll ? (
             <Button variant="ghost" size="sm" onClick={onAll}>
@@ -681,7 +677,7 @@ function PastGamesList({
   )
 }
 
-/** Folded above the battles, which it would otherwise push down the page; its games read only once it is open. */
+/** Folded above the battles, which it would otherwise push down the page; what it holds is read only once it is open. */
 function PastGamesFold({
   open,
   onOpenChange,
@@ -693,7 +689,8 @@ function PastGamesFold({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
-  if (!props.games.length) return null
+  const count = props.games.length + props.group.pastLeagues.length
+  if (!count) return null
   return (
     <details
       data-past-games
@@ -703,11 +700,12 @@ function PastGamesFold({
     >
       <summary className={FOLD}>
         <DisclosureChevron />
-        <span className="rubric">Past hidden-list games</span>
-        <span className="readout text-sm text-faint">{props.games.length}</span>
+        <span className="rubric">Past games</span>
+        <span className="readout text-sm text-faint">{count}</span>
       </summary>
       {open ? (
-        <div className="px-(--phone-bleed) pb-4">
+        <div className="space-y-6 px-(--phone-bleed) pb-4">
+          <PastLeagues group={props.group} />
           <PastGamesList {...props} />
         </div>
       ) : null}

@@ -116,7 +116,7 @@ export async function prepareBrowserAgentWrite(name: string, input: unknown, exp
       const { token } = normalized as { token: string }
       const group = await instance.service.groupService.group(token, user.id)
       if (!group) throw new Response('Group not found.', { status: 404 })
-      summary = name === 'join_group' ? `Join the group “${group.name}”.` : `Join the league in “${group.name}”.`
+      summary = name === 'join_group' ? `Join the group “${group.name}”.` : `Join the round robin in “${group.name}”.`
       break
     }
     case 'join_event':

@@ -120,9 +120,9 @@ export const STORIES: readonly Story[] = [
     slug: 'leagues',
     date: '2026-10-27',
     area: 'events',
-    title: 'Run a league in your group',
+    title: 'Run a round robin in your group',
     summary: 'Everyone plays everyone once, with a table that follows the results.',
-    doc: { slug: 'groups', section: 'leagues' },
+    doc: { slug: 'groups', section: 'round-robins' },
     addedLater: true,
   },
   {

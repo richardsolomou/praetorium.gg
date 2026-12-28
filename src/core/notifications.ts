@@ -211,15 +211,15 @@ export function noticeMessage(
       return {
         title: names.group,
         // As with the seal reminder, the deadline itself stays on the page, in the recipient's own timezone.
-        body: `Round ${notice.round} of the league ends soon. Finish your game before the deadline.`,
-        path: `/groups/${encodeURIComponent(notice.groupToken)}?tab=league`,
+        body: `Round ${notice.round} ends soon. Finish your game before the deadline.`,
+        path: `/groups/${encodeURIComponent(notice.groupToken)}`,
       }
     case 'group-league-round-finished':
       if (!names.group) return null
       return {
         title: names.group,
-        body: `Round ${notice.round} of the league is finished. Start the next one.`,
-        path: `/groups/${encodeURIComponent(notice.groupToken)}?tab=league`,
+        body: `Round ${notice.round} is finished. Start the next one.`,
+        path: `/groups/${encodeURIComponent(notice.groupToken)}`,
       }
     case 'group-league-round':
       if (!names.group) return null
@@ -227,15 +227,15 @@ export function noticeMessage(
         title: names.group,
         body: notice.ready
           ? `Round ${notice.round}: both lists are out. You can start your game.`
-          : `Round ${notice.round} of the league is paired. See who you play.`,
-        path: `/groups/${encodeURIComponent(notice.groupToken)}?tab=league`,
+          : `Round ${notice.round} is paired. See who you play.`,
+        path: `/groups/${encodeURIComponent(notice.groupToken)}`,
       }
     case 'group-league-complete':
       if (!names.group) return null
       return {
         title: names.group,
-        body: 'Every league game is played. See who won and the final table.',
-        path: `/groups/${encodeURIComponent(notice.groupToken)}?tab=league`,
+        body: 'Every game is played. See who won and the final table.',
+        path: `/groups/${encodeURIComponent(notice.groupToken)}`,
       }
     case 'roster-points-changed':
       return rosterPointsMessage(notice.rosters, notice.count)

@@ -13,7 +13,7 @@ const battle = {
   armies: ['Gladius Spearhead', null, null, null],
 } as unknown as Battle
 
-const league = { groupToken: 'g', groupName: 'Sunday League', round: 3, opponent: 'Rival', deadline: 5_000, overdue: false }
+const league = { groupToken: 'g', groupName: 'Sunday Group', round: 3, opponent: 'Rival', deadline: 5_000, overdue: false }
 const empty = { games: [], leagueGames: [], rostersDue: [], tournaments: [] }
 
 describe('homeWidget', () => {
@@ -45,14 +45,14 @@ describe('homeWidget', () => {
         ...empty,
         games: [battle],
         leagueGames: [league],
-        rostersDue: [{ token: 's', tournament: null, group: { token: 'g', name: 'Sunday League' } }],
+        rostersDue: [{ token: 's', tournament: null, group: { token: 'g', name: 'Sunday Group' } }],
       },
       0,
     )
     expect(widget.items.map((item) => item.path)).toEqual([
       '/battles/abc?utm_source=praetorium-app&utm_medium=widget&utm_campaign=battle',
       '/groups/g?game=s&utm_source=praetorium-app&utm_medium=widget&utm_campaign=roster#game-s',
-      '/groups/g?tab=league&utm_source=praetorium-app&utm_medium=widget&utm_campaign=league',
+      '/groups/g?utm_source=praetorium-app&utm_medium=widget&utm_campaign=league',
     ])
   })
 

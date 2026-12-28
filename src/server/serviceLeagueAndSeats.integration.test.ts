@@ -141,11 +141,11 @@ describe.skipIf(!process.env.DATABASE_URL)('league scores, accounts and practice
 
   it('refuses anyone but the group’s organizers, and a fixture the league does not play', async () => {
     const { service, ids, token, played, bye, fixtureFor } = await league()
-    const notOrganizer = { status: 403, text: 'only the group’s organizers can enter a league score' }
+    const notOrganizer = { status: 403, text: 'only the group’s organizers can enter a fixture’s score' }
     for (const by of [played.aId, ids.Mallory])
       expect(await refusal(service.reportFixtureResult(token, played.key!, [50, 40], null, by))).toEqual(notOrganizer)
     expect(await refusal(service.reportFixtureResult(randomUUID(), played.key!, [50, 40], null, ids.Olivia))).toEqual(notOrganizer)
-    const noFixture = { status: 404, text: 'no such fixture in this league' }
+    const noFixture = { status: 404, text: 'no such fixture in this group' }
     for (const key of [bye.key!, 'no-such-fixture'])
       expect(await refusal(service.reportFixtureResult(token, key, [50, 40], null, ids.Olivia))).toEqual(noFixture)
     // Nothing above started a battle for the fixture.

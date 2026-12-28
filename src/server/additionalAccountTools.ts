@@ -270,12 +270,12 @@ const tools = {
     publicChange,
   ),
   get_league_fixtures: read(
-    'Read a league round’s fixtures',
-    'Lists the pairings, fixture keys and results in one round of a group’s league. The first open round is the default. Only organizers can read a draft draw.',
+    'Read a round’s fixtures',
+    'Lists the pairings, fixture keys and results in one round of a group’s round robin. The first open round is the default. Only organizers can read a draft draw.',
     forms.tokenSchema.extend({ round: forms.groupLeagueDeadlineSchema.shape.round.optional() }),
     async (owner, { token, round }) => {
       const league = await app().service.groupResultsService.groupLeague(token, owner)
-      if (!league || (!league.published && !league.organizer)) throw new Response('No league draw is available.', { status: 404 })
+      if (!league || (!league.published && !league.organizer)) throw new Response('No fixtures are available.', { status: 404 })
       const selectedRound =
         round ?? league.fixtures.find(({ status }) => leagueFixtureUnfinished(status))?.round ?? league.fixtures[0]?.round ?? null
       const names = new Map(league.players.map(({ userId, name }) => [userId, name]))
@@ -298,8 +298,8 @@ const tools = {
     },
   ),
   draw_league: write(
-    'Start a league draft',
-    'A group organizer starts a round-robin league draft. Read the draft fixtures with get_my_group before publishing.',
+    'Start a round robin draft',
+    'A group organizer starts a round robin draft. Read the draft fixtures with get_my_group before publishing.',
     forms.tokenSchema,
     async (owner, { token }) => {
       await app().service.groupService.drawLeague(token, owner)
@@ -308,8 +308,8 @@ const tools = {
     publicAdd,
   ),
   start_sealed_league: write(
-    'Start a league with sealed lists',
-    'A group organizer starts a league in which players seal rosters before the draw is published.',
+    'Start a round robin with sealed lists',
+    'A group organizer starts a round robin in which players seal rosters before the draw is published.',
     forms.startSealedGroupLeagueSchema,
     async (owner, { token, ...rule }) => {
       await app().service.sealedEventService.startSealedLeague(owner, { groupToken: token, ...rule })
@@ -321,7 +321,7 @@ const tools = {
     publicAdd,
   ),
   start_league_round: write(
-    'Start the next round of a list elimination league',
+    'Start the next round of last list standing',
     'A group organizer pairs the next round once every game of the last one is finished. Players’ earlier results lock.',
     forms.startGroupLeagueRoundSchema,
     async (owner, { token, round }) => {
@@ -331,8 +331,8 @@ const tools = {
     publicAdd,
   ),
   pick_league_list: write(
-    'Choose a list for a list elimination game',
-    'Chooses which of the player’s remaining lists plays their league game, by its number from get_my_group. It stays secret until both players have chosen, then neither can change. An organizer may name another player who can’t choose.',
+    'Choose a list for last list standing',
+    'Chooses which of the player’s remaining lists plays their game, by its number from get_my_group. It stays secret until both players have chosen, then neither can change. An organizer may name another player who can’t choose.',
     forms.pickGroupLeagueListSchema,
     async (owner, { token, userId, ...pick }) => {
       const result = await app().service.groupService.pickLeagueList(token, owner, { ...pick, userId: userId ?? owner })
@@ -342,15 +342,15 @@ const tools = {
     publicAdd,
   ),
   publish_league: write(
-    'Publish a league draw',
+    'Publish a round robin’s fixtures',
     'A group organizer publishes the reviewed draw. Use the seed and ordered playerIds from get_my_group. Confirm the fixtures before publishing.',
     forms.publishGroupLeagueSchema,
     publishGroupLeague,
     publicChange,
   ),
   set_league_deadline: write(
-    'Set a league round deadline',
-    'A group organizer sets the deadline for one league round. Give milliseconds since the Unix epoch, or null to clear it.',
+    'Set a round deadline',
+    'A group organizer sets the deadline for one round of the group’s round robin. Give milliseconds since the Unix epoch, or null to clear it.',
     forms.groupLeagueDeadlineSchema,
     async (owner, { token, round, deadline }) => {
       await app().service.groupService.setLeagueDeadline(token, owner, round, deadline)
@@ -359,8 +359,8 @@ const tools = {
     publicChange,
   ),
   set_league_clock: write(
-    'Set the league chess clock',
-    'A group organizer sets the chess-clock minutes for league games that have not started, or null to clear the limit.',
+    'Set the round robin chess clock',
+    'A group organizer sets the chess-clock minutes for round robin games that have not started, or null to clear the limit.',
     forms.groupLeagueClockSchema,
     async (owner, { token, minutes }) => {
       await app().service.groupService.setLeagueClock(token, owner, minutes)
@@ -369,8 +369,8 @@ const tools = {
     publicChange,
   ),
   leave_league: write(
-    'Withdraw from a league',
-    'Withdraws the signed-in player from the group’s current league. Confirm before withdrawing.',
+    'Withdraw from a round robin',
+    'Withdraws the signed-in player from the group’s current round robin. Confirm before withdrawing.',
     forms.tokenSchema,
     async (owner, { token }) => {
       await app().service.groupService.leaveLeague(token, owner)
@@ -379,7 +379,7 @@ const tools = {
     publicChange,
   ),
   report_league_result: write(
-    'Report a league result',
+    'Report a fixture’s result',
     'A group organizer records a score for a game played outside Praetorium. Use the fixture key and scores in the exact seat order shown by get_league_fixtures. Confirm both player names and final scores.',
     forms.reportFixtureResultSchema,
     async (owner, { token, fixture, vp, missionPackId }) => {
@@ -391,9 +391,9 @@ const tools = {
       const { token, fixture, vp } = forms.reportFixtureResultSchema.parse(input)
       const league = await app().service.groupResultsService.groupLeague(token, owner)
       const table = league?.fixtures.find(({ key }) => key === fixture)
-      if (!league?.organizer || !table?.bId) throw new Response('League fixture not found or you do not organize it.', { status: 404 })
+      if (!league?.organizer || !table?.bId) throw new Response('Fixture not found or you do not organize it.', { status: 404 })
       const name = (id: string) => league.players.find((player) => player.userId === id)?.name ?? id
-      return `Report ${name(table.aId)} ${vp[0]}–${vp[1]} ${name(table.bId)} in league round ${table.round}.`
+      return `Report ${name(table.aId)} ${vp[0]}–${vp[1]} ${name(table.bId)} in round ${table.round}.`
     },
   ),
   create_tournament: write(
