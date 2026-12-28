@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Command } from '../core/battle'
 import { builtRoster } from '../core/battle.fixtures'
 import { freshDatabase } from '../db/testDatabase'
-import { refusal, seedAccounts, serviceOn } from './service.fixtures'
+import { configure, refusal, seedAccounts, serviceOn } from './service.fixtures'
 
 describe.skipIf(!process.env.DATABASE_URL)('league scores, accounts and practice seats through the service', () => {
   let fresh: Awaited<ReturnType<typeof freshDatabase>>
@@ -26,7 +26,7 @@ describe.skipIf(!process.env.DATABASE_URL)('league scores, accounts and practice
    * is in no group.
    */
   async function league() {
-    const { service, ids } = await accounts()
+    const { service, operator, ids } = await accounts()
     const groups = service.groupService
     const { token } = await groups.createGroup(ids.Olivia, {
       name: 'Tuesday games',
@@ -46,7 +46,7 @@ describe.skipIf(!process.env.DATABASE_URL)('league scores, accounts and practice
     const played = fixtures.find((fixture) => fixture.round === 1 && fixture.bId !== null)!
     const bye = fixtures.find((fixture) => fixture.round === 1 && fixture.bId === null)!
     const fixtureFor = async (key: string) => (await read()).fixtures.find((fixture) => fixture.key === key)!
-    return { service, ids, token, played, bye, fixtureFor, read }
+    return { service, operator, ids, token, played, bye, fixtureFor, read }
   }
 
   it('finishes an unstarted fixture with the organizer’s score, in the order the fixture seats its players', async () => {
@@ -127,6 +127,17 @@ describe.skipIf(!process.env.DATABASE_URL)('league scores, accounts and practice
     // Nothing was written, and the battle plays on.
     expect(await view()).toMatchObject({ seq, groupId })
     expect((await read()).fixtures.find((fixture) => fixture.key === played.key)).toMatchObject({ battleToken })
+  })
+
+  it('keeps a fixture in its league’s group when somebody outside it takes a seat added later', async () => {
+    const { service, operator, ids, token, played } = await league()
+    const players = { opponentIds: [played.bId!], missionPackId: 'pack', groupToken: token, fixture: played.key! }
+    const { token: battleToken, battleId } = await service.createBattle(played.aId, players)
+    const { log } = await operator.battleForOperator(battleId)
+    const command = configure({ missionPackId: 'pack', teamBattle: true, playerCount: 3, places: [2, 1] })
+    await operator.submit({ battleId, userId: played.aId, expectedSeq: log.length, command, now: Date.now() })
+    await service.joinBattle((await service.shareBattle(battleToken, played.aId)).invite, ids.Mallory, 0)
+    expect((await service.groupResultsService.battleGroups(battleToken, played.aId)).current?.token).toBe(token)
   })
 
   it('takes a fixture’s score once, and refuses a second report', async () => {
