@@ -668,11 +668,13 @@ export const combatPatrolSchema = z.object({ catalogueId, patrolId: detachmentId
 export const textFileSchema = z.object({ file: z.union([z.literal(MISSION_SUMMARIES), z.literal(RULE_SUMMARIES)]) })
 
 export const rosterIdSchema = z.object({ id })
+export const rosterComparisonSchema = z.object({ id, against: id.optional() })
 /**
- * `setup` saves a reviewed rules-version conversion as a list of its own, leaving the original as it was. `variant` is still
- * sent by apps from before variants became lists of their own, and is read as a copy.
+ * `setup` saves a reviewed rules-version conversion as a variant, leaving the original as it was.
  */
-export const copyRosterSchema = z.object({ id, variant: z.boolean().optional(), setup: saveRosterSchema.optional() })
+export const copyRosterSchema = z
+  .object({ id, variant: z.boolean(), setup: saveRosterSchema.optional() })
+  .refine((data) => !data.setup || data.variant, 'Only a variant can take a converted setup.')
 const rosterRevisionId = z.string().min(1).max(100)
 export const rosterRevisionsSchema = z.object({ id, before: z.number().int().positive().optional() })
 export const rosterRevisionSchema = z.object({ id: rosterRevisionId })
@@ -702,6 +704,7 @@ export const discoveryCountsSchema = z.object({ view: z.enum([...ROSTER_AUDIENCE
 export const rosterVisibilitySchema = z.object({ id, visibility: z.enum(ROSTER_VISIBILITIES) })
 export const rosterLockSchema = z.object({ id, locked: z.boolean() })
 export const rosterArchiveSchema = z.object({ id, archived: z.boolean() })
+export const rosterSplitSchema = z.object({ id })
 export const rosterBatchSchema = z.object({
   ids: z
     .array(id)

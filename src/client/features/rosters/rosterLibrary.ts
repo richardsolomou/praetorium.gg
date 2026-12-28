@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from '@tanstack/react-router'
 import { posthog } from 'posthog-js'
 import { useState } from 'react'
 import type { RosterTextExport } from './RosterExportDialog'
@@ -16,6 +17,7 @@ import {
   setRosterLocked,
   setRosterVisibility,
   sharedRoster,
+  splitRosterVariant,
 } from '../../functions'
 import { invalidateSavedRosters, type QueryData, savedRosterSummariesQuery } from '../../queries'
 import { errorMessage } from '../../queryClient'
@@ -32,6 +34,7 @@ export function useRosterActions(
   onDuplicated?: (source: SavedRoster, copyId: string) => void,
 ) {
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
   const refresh = () => invalidateSavedRosters(queryClient)
   const onDevice = (roster: { id?: string }) => (device && device.guest.id === roster.id ? device : null)
 
@@ -47,15 +50,18 @@ export function useRosterActions(
     return complete
   }
 
-  // A duplicate stays in the library.
-  const duplicate = useMutation({
-    mutationFn: (roster: SavedRoster) => copyRoster({ data: { id: roster.id } }),
+  // A variant exists to be changed, so it opens; a duplicate stays in the library.
+  const copying = (variant: boolean) => ({
+    mutationFn: (roster: SavedRoster) => copyRoster({ data: { id: roster.id, variant } }),
     onSuccess: async ({ id }: { id: string }, roster: SavedRoster) => {
-      posthog.capture('roster_duplicated', { unit_count: roster.unitCount })
-      onDuplicated?.(roster, id)
+      posthog.capture('roster_duplicated', { unit_count: roster.unitCount, variant })
+      if (!variant) onDuplicated?.(roster, id)
       await refresh()
+      if (variant) await navigate({ to: '/rosters/$id', params: { id } })
     },
   })
+  const duplicate = useMutation(copying(false))
+  const variant = useMutation(copying(true))
 
   const remove = useMutation({
     mutationFn: async (id: string) => {
@@ -80,6 +86,11 @@ export function useRosterActions(
 
   const archive = useMutation({
     mutationFn: ({ id, archived }: { id: string; archived: boolean }) => setRosterArchived({ data: { id, archived } }),
+    onSuccess: refresh,
+  })
+
+  const split = useMutation({
+    mutationFn: (id: string) => splitRosterVariant({ data: { id } }),
     onSuccess: refresh,
   })
 
@@ -140,10 +151,12 @@ export function useRosterActions(
 
   return {
     duplicate,
+    variant,
     remove,
     access,
     lock,
     archive,
+    split,
     batch,
     take,
     exchange,
@@ -164,9 +177,9 @@ export type RosterActions = ReturnType<typeof useRosterActions>
 export type DeviceRoster = { guest: GuestDraft; points: number | null; onRemoved: () => void }
 
 /** A reviewed conversion saved beside its original, which keeps its rules version. */
-export async function convertAsCopyOf(review: RosterSetupReview) {
+export async function convertAsVariantOf(review: RosterSetupReview) {
   if (!review.source.id) throw new Error('Save this roster before keeping a converted copy.')
-  const copied = await copyRoster({ data: { id: review.source.id, setup: review.candidate } })
-  posthog.capture('roster_duplicated', { unit_count: review.candidate.picks.length, converted: true })
+  const copied = await copyRoster({ data: { id: review.source.id, variant: true, setup: review.candidate } })
+  posthog.capture('roster_duplicated', { unit_count: review.candidate.picks.length, variant: true, converted: true })
   return copied
 }

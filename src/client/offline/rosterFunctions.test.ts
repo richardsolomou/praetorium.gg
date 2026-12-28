@@ -14,9 +14,10 @@ import {
   setRosterVisibility,
 } from '../functions'
 import { LOCKED_ROSTER_MESSAGE } from '../../core/rosterLock'
-import { rosterAccessKey } from '../queries/queryKeys'
 import type { LoadedCatalogue } from '../../shared/catalogueIndex'
+import { NO_IMPORT_NAMES } from '../../shared/importNames'
 import type { LoadedRules } from '../../shared/rules'
+import { gladiusList, intercessorSquad, spaceMarines, vsOnlyCatalogue, vsOnlyLoaded } from '../../server/vsOnly.fixtures'
 
 const mocks = vi.hoisted(() => ({
   owner: 'alice',
@@ -56,6 +57,7 @@ const roster = {
   id: 'original',
   automaticName: false,
   visibility: 'public' as const,
+  baseRosterId: null,
   createdAt: 1,
   updatedAt: 1,
 }
@@ -80,28 +82,76 @@ beforeEach(() => {
 })
 afterEach(() => vi.unstubAllGlobals())
 
-it('uses the account privacy default for an offline copy', async () => {
+it.each([false, true])('uses the account privacy default for an offline copy (variant=%s)', async (variant) => {
   const alice = mocks.engines.get('alice')!
   await alice.storage.change((state: ReturnType<typeof emptyLocalState>) => ({
     ...state,
     documents: { 'roster:original': { data: roster, serverVersion: 1 } },
   }))
-  await copyRoster({ data: { id: 'original' } })
+  await copyRoster({ data: { id: 'original', variant } })
   expect(mocks.queue.mock.calls[0]?.[1].visibility).toBe('private')
 })
 
-it('drops the variant data an app from before version history kept on the device', async () => {
+it('offers an offline variant group oldest first when its base was deleted', async () => {
+  const variant = (id: string, createdAt: number) => ({ data: { ...roster, id, baseRosterId: 'deleted', createdAt }, serverVersion: 1 })
   await mocks.engines.get('alice')!.storage.change((state: ReturnType<typeof emptyLocalState>) => ({
     ...state,
-    documents: { 'roster:variant': { data: { ...roster, id: 'variant', baseRosterId: 'base' }, serverVersion: 1 } },
+    documents: { 'roster:newer': variant('newer', 3), 'roster:older': variant('older', 2) },
   }))
-  client.setQueryData(rosterAccessKey('variant'), { variants: [{ id: 'base' }], differences: { setup: [] }, faction: null })
+  const access = await rosterAccess({ data: { id: 'newer' } })
+  expect(access?.variants.map(({ id }) => id)).toEqual(['older', 'newer'])
+})
+
+it('compares an offline variant with a base saved under retired IDs as the server reads them', async () => {
+  // Imperial Fists and Iron Hands books retired-ids.json replaces, and their replacements.
+  const base = { ...roster, id: 'base', catalogueId: '23d7-91c9-24dc-263a', picks: [{ entryId: 'x', catalogueId: '14f0-2e5f-1ef8-7d6a' }] }
+  const variant = {
+    ...roster,
+    id: 'variant',
+    baseRosterId: 'base',
+    catalogueId: '5d6e-fd3-330a-11dd',
+    picks: [{ entryId: 'x', catalogueId: 'f27e-18c0-b73e-748e' }],
+  }
+  await mocks.engines.get('alice')!.storage.change((state: ReturnType<typeof emptyLocalState>) => ({
+    ...state,
+    documents: { 'roster:base': { data: base, serverVersion: 1 }, 'roster:variant': { data: variant, serverVersion: 1 } },
+  }))
   const access = await rosterAccess({ data: { id: 'variant' } })
-  expect([access && 'variants' in access, access && 'differences' in access, access && 'baseRosterId' in access.roster]).toEqual([
-    false,
-    false,
-    false,
-  ])
+  expect(access?.differences).toMatchObject({ setup: [], added: [], removed: [] })
+})
+
+it('names an offline variant’s units from VS Data, as the server does, where the catalogue defines none of them', async () => {
+  // A unit no catalogue datasheet stands for, which a list holds by its `vs:` entry.
+  const reivers = 'space-marines.fixture-reivers'
+  const unit = { [reivers]: { name: 'Fixture Reivers', data: { formatVersion: 2, faction: spaceMarines.faction } } }
+  mocks.built = { catalogue: vsOnlyCatalogue(vsOnlyLoaded({ definitions: { unit } })) }
+  const list = { ...roster, ...gladiusList, detachmentIds: [...gladiusList.detachmentIds] }
+  const base = { ...list, id: 'base', picks: [{ entryId: intercessorSquad.entryId }] }
+  const variant = { ...list, id: 'variant', baseRosterId: 'base', picks: [{ entryId: `vs:${reivers}` }] }
+  await mocks.engines.get('alice')!.storage.change((state: ReturnType<typeof emptyLocalState>) => ({
+    ...state,
+    documents: { 'roster:base': { data: base, serverVersion: 1 }, 'roster:variant': { data: variant, serverVersion: 1 } },
+  }))
+  const access = await rosterAccess({ data: { id: 'variant' } })
+  expect(access?.differences).toMatchObject({
+    added: [{ name: 'Fixture Reivers', count: 1 }],
+    removed: [{ name: 'Intercessor Squad', count: 1 }],
+  })
+})
+
+it('names a unit an offline variant drops as BSData last named it, from the rules the device built', async () => {
+  // A datasheet nothing defines any more, which only the device's frozen names hold.
+  const datasheetNames = new Map([['dead-beef-0001', ['Old Name', 'Fixture Veterans']]])
+  mocks.built = { catalogue: vsOnlyCatalogue(), rules: { importNames: { ...NO_IMPORT_NAMES, datasheetNames } } }
+  const list = { ...roster, ...gladiusList, detachmentIds: [...gladiusList.detachmentIds] }
+  const base = { ...list, id: 'base', picks: [{ entryId: 'dead-beef-0001' }] }
+  const variant = { ...list, id: 'variant', baseRosterId: 'base', picks: [] }
+  await mocks.engines.get('alice')!.storage.change((state: ReturnType<typeof emptyLocalState>) => ({
+    ...state,
+    documents: { 'roster:base': { data: base, serverVersion: 1 }, 'roster:variant': { data: variant, serverVersion: 1 } },
+  }))
+  const access = await rosterAccess({ data: { id: 'variant' } })
+  expect(access?.differences).toMatchObject({ removed: [{ name: 'Fixture Veterans', count: 1 }] })
 })
 
 it('leaves the new account roster download intact when an old account response arrives', async () => {
@@ -157,14 +207,14 @@ it('saves a visibility change to a locked roster served translations on the devi
 
 it('copies a roster with the translations it was served as its own', async () => {
   await holdTranslated(false)
-  await copyRoster({ data: { id: 'original' } })
+  await copyRoster({ data: { id: 'original', variant: false } })
   expect(mocks.queue.mock.calls[0]?.[1].picks[0].vs).toEqual(translatedVs)
 })
 
 it('starts a copy of a locked roster unlocked', async () => {
   await holdLocked()
-  await copyRoster({ data: { id: 'original' } })
-  expect(mocks.queue.mock.calls[0]?.[3].data).toMatchObject({ copiedFromRosterId: 'original', locked: false })
+  await copyRoster({ data: { id: 'original', variant: true } })
+  expect(mocks.queue.mock.calls[0]?.[3].data).toMatchObject({ baseRosterId: 'original', locked: false })
 })
 
 async function readOthersRoster() {
@@ -175,12 +225,13 @@ async function readOthersRoster() {
 
 it("copies another player's readable roster into the reader's own list", async () => {
   await readOthersRoster()
-  await copyRoster({ data: { id: 'published' } })
-  expect(mocks.queue.mock.calls[0]?.[3].data).toMatchObject({
-    name: 'Copy of Their army',
-    copiedFromRosterId: 'published',
-    visibility: 'private',
-  })
+  await copyRoster({ data: { id: 'published', variant: false } })
+  expect(mocks.queue.mock.calls[0]?.[3].data).toMatchObject({ name: 'Copy of Their army', baseRosterId: null, visibility: 'private' })
+})
+
+it("refuses a variant of another player's roster", async () => {
+  await readOthersRoster()
+  await expect(copyRoster({ data: { id: 'published', variant: true } })).rejects.toThrow('You do not own this roster.')
 })
 
 it('asks for a connection before locking a roster saved on the device', async () => {
@@ -218,9 +269,9 @@ it('clears a custom points budget when a save asks for the standard total', asyn
   expect(mocks.queue.mock.calls[0]?.[3].data).toMatchObject({ pointsBudget: null })
 })
 
-it('copies a custom points budget into a copy saved on the device', async () => {
+it('copies a custom points budget into a variant saved on the device', async () => {
   await holdBudget()
-  await copyRoster({ data: { id: 'original' } })
+  await copyRoster({ data: { id: 'original', variant: true } })
   expect(mocks.queue.mock.calls[0]?.[3].data).toMatchObject({ limit: 2000, pointsBudget: 1500 })
 })
 

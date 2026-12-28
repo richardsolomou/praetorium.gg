@@ -206,6 +206,16 @@ const tools = {
     },
     publicAdd,
   ),
+  split_roster_variant: write(
+    'Separate a roster variant',
+    'Makes a saved variant a standalone roster without changing its army.',
+    forms.rosterSplitSchema,
+    async (owner, { id }) => {
+      await app().service.rosterService.splitRosterVariant(owner, id)
+      captureMutation(owner, 'roster_variant_split')
+    },
+    publicChange,
+  ),
   create_group: write(
     'Create a group',
     'Creates a private group with the specified name. memberIds adds the player’s own friends at once; anyone else joins from the group’s link.',

@@ -6,6 +6,7 @@ import {
   Copy,
   Download,
   EllipsisVertical,
+  GitBranchPlus,
   Hourglass,
   ListOrdered,
   Lock,
@@ -54,7 +55,9 @@ export function RosterActionsMenu({
   discoverySource,
   archived,
   visibility,
-  actions: { take, duplicateRoster, lockRoster, archiveRoster },
+  variantCount,
+  actions: { take, duplicateRoster, createVariant, lockRoster, archiveRoster },
+  variantMenu,
   historyButton,
   saveToggle,
   onAsk,
@@ -85,7 +88,9 @@ export function RosterActionsMenu({
   discoverySource?: DiscoverList['source']
   archived?: boolean
   visibility: RosterVisibility
+  variantCount: number
   actions: RosterActions
+  variantMenu: ReactNode
   /** The list's version history, which only its owner reads. */
   historyButton: ReactNode
   /** Saves someone else's list under Saved, beside the menu of a list the reader cannot edit. */
@@ -207,13 +212,25 @@ export function RosterActionsMenu({
     </DropdownMenuItem>
   ) : null
   const copyItems = offered ? (
-    <DropdownMenuItem
-      opens={!own}
-      disabled={own && (busy || duplicateRoster.isPending)}
-      onClick={() => (own ? duplicateRoster.mutate() : onAsk('another-roster'))}
-    >
-      <Copy /> Duplicate
-    </DropdownMenuItem>
+    <>
+      {/* Once the list has variants, their own menu makes the next. */}
+      {variantCount > 1 ? null : (
+        <DropdownMenuItem
+          opens={!own}
+          disabled={own && (busy || createVariant.isPending)}
+          onClick={() => (own ? createVariant.mutate(savedId) : onAsk('variant'))}
+        >
+          <GitBranchPlus /> Create variant
+        </DropdownMenuItem>
+      )}
+      <DropdownMenuItem
+        opens={!own}
+        disabled={own && (busy || duplicateRoster.isPending)}
+        onClick={() => (own ? duplicateRoster.mutate() : onAsk('another-roster'))}
+      >
+        <Copy /> Duplicate
+      </DropdownMenuItem>
+    </>
   ) : editable ? null : (
     <DropdownMenuItem
       disabled={duplicateRoster.isPending || !hasUnits}
@@ -225,6 +242,8 @@ export function RosterActionsMenu({
 
   return (
     <>
+      {/* A phone has it above the list instead, so the roster's name keeps its room. */}
+      <span className="contents max-sm:hidden">{variantMenu}</span>
       {historyButton}
       {!editable ? (
         saveToggle

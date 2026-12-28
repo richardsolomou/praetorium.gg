@@ -8,8 +8,7 @@ import { ROSTER_REVISION_NAME_MAX_LENGTH } from '../../../core/rosterRevisions'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../components/Menu'
 import { HISTORY_NEEDS_CONNECTION } from '../../functions'
-import { RosterDifferenceLine, type DifferenceSetup } from './RosterDifferences'
-import { MadeFromLine, type MadeFromView } from './MadeFrom'
+import { RosterDifferenceLine, type VariantSetup } from './RosterDifferences'
 import type { RosterVersion, VersionCompareStatus, VersionHistory } from './useVersionHistory'
 
 const DAY = 86_400_000
@@ -80,16 +79,7 @@ export function HistoryButton({ history, shown, onShow }: { history: VersionHist
 // Only the left bar is coloured, so the dividers stay put under the version shown.
 const ENTRY = 'border-l-3 border-l-transparent hover:bg-raised aria-[current=true]:border-l-parchment aria-[current=true]:bg-raised'
 
-export function VersionHistoryPane({
-  history,
-  setup,
-  madeFrom = null,
-}: {
-  history: VersionHistory
-  setup: DifferenceSetup
-  /** The list this one was made from, which its first version names. */
-  madeFrom?: MadeFromView | null
-}) {
+export function VersionHistoryPane({ history, setup }: { history: VersionHistory; setup: VariantSetup }) {
   const { versions, viewing } = history
   if (!history.online && !versions.length) return <p className="px-3 py-2 text-sm text-dim">{HISTORY_NEEDS_CONNECTION}</p>
   if (history.history.isError)
@@ -120,7 +110,6 @@ export function VersionHistoryPane({
                 version={version}
                 setup={setup}
                 history={history}
-                madeFrom={madeFrom}
                 shown={version.current ? !viewing : viewing?.id === version.id}
               />
             ))}
@@ -150,13 +139,11 @@ function PaneEntry({
   setup,
   history,
   shown,
-  madeFrom,
 }: {
   version: RosterVersion
-  setup: DifferenceSetup
+  setup: VariantSetup
   history: VersionHistory
   shown: boolean
-  madeFrom: MadeFromView | null
 }) {
   const label = title(version)
   const named = Boolean(version.name)
@@ -191,9 +178,6 @@ function PaneEntry({
       <span className="mt-0.5 block">
         {version.differences ? (
           <RosterDifferenceLine differences={version.differences} setup={setup} />
-        ) : madeFrom && version.kind !== 'baseline' ? (
-          // The list as it was made, unlike a baseline: the list as it stood when versions were first kept.
-          <MadeFromLine from={madeFrom} linked={false} className="text-xs text-dim" />
         ) : (
           <span className="block text-xs text-dim">The oldest version kept</span>
         )}

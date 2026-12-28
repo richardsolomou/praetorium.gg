@@ -32,6 +32,7 @@ const rosterRow = z.object({
   waivedRules: z.string(),
   optionalRules: z.string(),
   borrowedDetachmentId: z.string().nullable(),
+  baseRosterId: z.string().nullable(),
   locked: z.boolean(),
   // Rows saved before archiving existed hold no value, which reads as active.
   archived: z
@@ -80,13 +81,6 @@ const rosterSummaryRow = rosterRow
   .extend({
     unitCount: z.number().int().nonnegative(),
   })
-/** A server from before made-from links sends none. */
-const ownRosterSummaryRow = rosterSummaryRow.extend({
-  madeFrom: z
-    .string()
-    .nullish()
-    .transform((id) => id ?? null),
-})
 const lentRosterRow = rosterSummaryRow.extend({ ownerId: z.string(), lentAt: z.number().int(), picks: z.string() })
 
 type SaveRosterInput = {
@@ -106,6 +100,7 @@ type SaveRosterInput = {
   waivedRules: string
   optionalRules?: string
   borrowedDetachmentId?: string | null
+  baseRosterId?: string | null
   copiedFromRosterId?: string | null
   /** Sent by code that starts a choice on its printed default; without it the product database keeps each unit on its cheapest. */
   printedDefaults?: boolean
@@ -128,13 +123,6 @@ type SaveRosterInput = {
   expectedRevision?: string | null
   now: number
 }
-
-/** Lists made standalone, lists given their group's tags, and lists past the tagged-list cap left untagged. */
-const flattenCounts = z.object({
-  lists: z.number().int().nonnegative(),
-  tagged: z.number().int().nonnegative(),
-  untagged: z.number().int().nonnegative(),
-})
 
 const revisionRow = z.object({
   id: z.string(),
@@ -222,8 +210,16 @@ export function withRosters<B extends ProductBase>(Base: B) {
       return this.read('discoverable_rosters_by_ids', [ids], z.array(rosterRow).max(ROSTER_DISCOVERY_MAX_PAGE_SIZE))
     }
 
+    async rosterGroupByUser(userId: string, baseRosterId: string) {
+      return this.read(
+        'roster_group_by_user',
+        [userId, baseRosterId],
+        z.array(z.object({ id: z.string(), name: z.string(), automaticName: z.boolean().nullable() })).max(1_000),
+      )
+    }
+
     async rosterSummariesByUser(userId: string) {
-      return this.read('roster_summaries_by_user', [userId], z.array(ownRosterSummaryRow).max(1_000))
+      return this.read('roster_summaries_by_user', [userId], z.array(rosterSummaryRow).max(1_000))
     }
 
     private async readRosters(userId: string, publicOnly: boolean, limit: number) {
@@ -324,22 +320,6 @@ export function withRosters<B extends ProductBase>(Base: B) {
       )
     }
 
-    async usersWithRosterVariants(after: string) {
-      return this.read('users_with_roster_variants', [after], z.array(z.string()).max(1_000))
-    }
-
-    async flattenRosterVariants(userId: string, now: number) {
-      return this.read('flatten_roster_variants', [userId, now], flattenCounts)
-    }
-
-    async rosterVariantsSeparated(userId: string) {
-      return this.read('roster_variants_separated', [userId], z.boolean())
-    }
-
-    async rosterVariantsOf(userId: string) {
-      return this.read('roster_variants_of', [userId], flattenCounts)
-    }
-
     async setRosterVisibility(id: string, userId: string, visibility: RosterVisibility, now: number) {
       return this.read('set_roster_visibility', [id, userId, visibility, now], z.boolean())
     }
@@ -359,6 +339,10 @@ export function withRosters<B extends ProductBase>(Base: B) {
 
     async declineRosterSharing(id: string, userId: string) {
       return this.read('decline_roster_sharing', [id, userId], z.boolean())
+    }
+
+    async splitRosterVariant(id: string, userId: string, now: number) {
+      return this.read('split_roster_variant', [id, userId, now], z.boolean())
     }
 
     /** Null, with nothing changed, when one roster is not the player's. */

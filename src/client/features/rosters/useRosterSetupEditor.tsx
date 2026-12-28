@@ -8,7 +8,7 @@ import { saveRoster } from '../../functions'
 import { requireReviewedRoster } from '../../offline/reviewedRoster'
 import { invalidateSavedRosters } from '../../queries'
 import { draftKey, editedDraft, NO_PREP, type RosterDraft, rosterSetupOf } from './rosterDraft'
-import { convertAsCopyOf } from './rosterLibrary'
+import { convertAsVariantOf } from './rosterLibrary'
 import type { RosterSetupReview } from './rosterSetupReview'
 import { RosterSetupBar, type SetupPartDraft } from './RosterSetupBar'
 import { RosterSetupDialog, type RosterSetup } from './RosterSetupDialog'
@@ -87,7 +87,7 @@ export function useRosterSetupEditor({
   const applySetup = async (saved: RosterSetup, review?: RosterSetupReview, options?: { keepOriginal: boolean }) => {
     if (!review) throw new Error('Review the roster before saving changes.')
     if (options?.keepOriginal) {
-      const { id } = await convertAsCopyOf(review)
+      const { id } = await convertAsVariantOf(review)
       setSetupDraft(null)
       await invalidateSavedRosters(queryClient)
       await navigate({ to: '/rosters/$id', params: { id } })

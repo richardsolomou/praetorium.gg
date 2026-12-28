@@ -4,6 +4,7 @@ import { isGuestSeat } from '../core/newBattle'
 import { isCustomPick } from '../core/customUnits'
 import { isPatrolList } from '../core/combatPatrol'
 import { captureWrite } from './mutationTelemetry'
+import { armyVariantCounts, rosterVariantProperties } from './rosterTelemetry'
 
 const lifecycleEvents: Partial<Record<Command['kind'], string>> = {
   'attach-roster': 'battle_roster_attached',
@@ -29,6 +30,19 @@ function gameKind(view: BattleView) {
     clock_limit_minutes: view.settings.clockLimitMinutes ?? null,
     clock_fixed: view.clockFixed,
   }
+}
+
+/**
+ * Only a built list's id names its saved source, since a pasted list's id is whatever the client sent; a sealed list
+ * drops its id, so it counts as unsaved.
+ */
+const savedSource = (roster: { id?: string; built?: unknown } | null | undefined) => (roster?.built ? roster.id : undefined)
+
+async function variantProperties(command: Command, view: BattleView | undefined) {
+  // A friend's loan reports nothing, so it does not credit its borrower with the lender's variants.
+  if (command.kind === 'attach-roster') return rosterVariantProperties(command.roster.lentBy ? undefined : savedSource(command.roster))
+  if (command.kind === 'begin-battle' && view) return armyVariantCounts(view.players.map((player) => savedSource(player.roster)))
+  return {}
 }
 
 export async function captureBattleCommand(
@@ -74,6 +88,7 @@ export async function captureBattleCommand(
     captureWrite(userId, event, delivery, {
       battle_id: battleId,
       ...kind,
+      ...(await variantProperties(command, screen?.view)),
       // A pasted list has no fielded picks, so it counts as having no custom unit.
       ...(command.kind === 'attach-roster'
         ? {

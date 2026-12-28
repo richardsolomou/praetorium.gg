@@ -51,7 +51,7 @@ for (const raw of rosters) {
     }
     const found = rosterIdRewriteOf(row, candidate, priced)
     const { rewritten, fields, failures } = found
-    count(`rewritten: ${row.archived ? 'archived' : 'roster'}`)
+    count(`rewritten: ${row.archived ? 'archived' : row.baseRosterId ? 'variant' : 'roster'}`)
     for (const field of fields) count(`rewritten field: ${field}`)
     for (const failure of failures) count(failure)
     rewrites.push({

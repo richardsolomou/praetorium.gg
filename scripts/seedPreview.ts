@@ -175,7 +175,7 @@ async function readBack(repository: ProductRepository, product: ProductOperator,
         rosters.slice(at, at + ROSTER_LIBRARY_BATCH_SIZE).map((roster) => roster.id),
       )
     for (const roster of rosters) {
-      await repository.rosterRevisions(roster.id, userId)
+      await repository.rosterGroupByUser(userId, roster.baseRosterId ?? roster.id)
       await repository.rosterLoansByRoster(roster.id, userId)
       await repository.usableRoster(roster.id, userId)
       await repository.outdatedSealedEventEntriesForRoster(userId, roster.id)

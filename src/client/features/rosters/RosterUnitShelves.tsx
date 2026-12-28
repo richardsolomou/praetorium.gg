@@ -239,7 +239,7 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
   onReselect?: (index: number) => void
   /** Whether VS Data fields a datasheet afresh, as `onReselect` does. */
   canReselect?: (entryId: string) => boolean
-  /** While a version is chosen: what each unit changed since it, and the units only that version has. */
+  /** While comparing variants or viewing a version: each unit's mark against that list, and the units only it has. */
   marks?: RosterMarks | null
 }) {
   const shelves = rosterShelves<RosterCard>(cards, arrangement)

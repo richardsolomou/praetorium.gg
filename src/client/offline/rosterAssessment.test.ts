@@ -39,6 +39,7 @@ function roster(): LocalRoster {
     createdAt: 1,
     updatedAt: 1,
     automaticName: false,
+    baseRosterId: null,
     copiedFromRosterId: null,
     locked: false,
     archived: false,

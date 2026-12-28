@@ -142,7 +142,7 @@ function convertList(row: Row) {
   })
   if (unloaded(read.catalogueId)) count('UNLOADED: list on a book that does not load')
   if (!retired(read.catalogueId)) return
-  const kind = row.archived ? 'archived' : 'roster'
+  const kind = row.archived ? 'archived' : row.baseRosterId ? 'variant' : 'roster'
   const version = catalogueEditionId(read.catalogueId)!
   count(`lists: ${version} ${kind}`)
   count('picks given their served translation', storedPicks.filter((pick, at) => pick !== rawPicks[at]).length)

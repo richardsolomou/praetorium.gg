@@ -106,7 +106,7 @@ type Props = {
   namePlaceholder?: string
   reviewSource?: RosterDraft
   onSave: (value: RosterSetup, review?: SetupReview, options?: { keepOriginal: boolean }) => void | Promise<void>
-  /** A conversion of a saved roster can leave it as it was and save the result as a new roster instead. */
+  /** A conversion of a saved roster can leave it as it was and save the result as a variant instead. */
   canKeepOriginal?: boolean
   pending?: boolean
   /** A visitor's list, which stays private until an account saves it, so its access is shown but not chosen. */
@@ -466,7 +466,7 @@ export function RosterSetupDialog({
               <span>
                 <span className="block text-sm font-semibold">Keep the original</span>
                 <span className="block text-xs text-dim">
-                  Leave this roster on its current rules and save the converted roster as a new roster.
+                  Leave this roster on its current rules and save the converted roster as a variant.
                 </span>
               </span>
               <Switch id={keepOriginalId} checked={keepOriginal} disabled={saving} onCheckedChange={setKeepOriginal} />

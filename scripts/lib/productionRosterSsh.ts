@@ -30,7 +30,7 @@ const sql = require('postgres').default(env.DATABASE_URL, { max: 1, onnotice: fa
   if (rows.length > 10000) throw new Error('Production roster count exceeds export limit');
   const rosters = rows.map(row => ({
     id: row.id, catalogueId: row.catalogue_id, disposition: row.disposition ?? null, limit: row.limit, pointsBudget: row.points_budget ?? null,
-    borrowedDetachmentId: row.borrowed_detachment_id ?? null, source: row.source,
+    borrowedDetachmentId: row.borrowed_detachment_id ?? null, baseRosterId: row.base_roster_id ?? null, source: row.source,
     createdAt: Number(row.created_at), updatedAt: Number(row.updated_at),
     detachmentIds: !row.detachment_id ? [] : row.detachment_id.startsWith('[') ? JSON.parse(row.detachment_id) : [row.detachment_id],
     picks: JSON.parse(row.picks), waivedRules: JSON.parse(row.waived_rules), optionalRules: JSON.parse(row.optional_rules),

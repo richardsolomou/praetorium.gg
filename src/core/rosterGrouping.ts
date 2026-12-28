@@ -1,17 +1,21 @@
-export const ROSTER_GROUPINGS = ['none', 'faction', 'detachment', 'size', 'play', 'made-from'] as const
+export const ROSTER_GROUPINGS = ['none', 'faction', 'detachment', 'size', 'play'] as const
 export type RosterGrouping = (typeof ROSTER_GROUPINGS)[number]
 
 /** Groups run in `rank` order, then by `label`. */
 export type RosterGroup = { key: string; label: string; rank: number }
 
-type Entry<T> = { roster: T }
+type Entry<T> = { roster: T; variant: boolean }
 
+/** A variant goes in its head's group, so a variant set never splits. */
 export function groupedEntries<T>(entries: readonly Entry<T>[], groupOf: (roster: T) => RosterGroup, locale?: string) {
   const groups = new Map<string, { group: RosterGroup; entries: Entry<T>[] }>()
+  let current: { group: RosterGroup; entries: Entry<T>[] } | undefined
   for (const entry of entries) {
-    const group = groupOf(entry.roster)
-    const current = groups.get(group.key) ?? { group, entries: [] }
-    groups.set(group.key, current)
+    if (!entry.variant || !current) {
+      const group = groupOf(entry.roster)
+      current = groups.get(group.key) ?? { group, entries: [] }
+      groups.set(group.key, current)
+    }
     current.entries.push(entry)
   }
   return [...groups.values()].toSorted(

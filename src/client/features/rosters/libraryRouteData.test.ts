@@ -10,6 +10,7 @@ const roster = (id: string, facts: object = {}) => ({
   limit: 2000,
   createdAt: 1,
   updatedAt: 1,
+  baseRosterId: null,
   catalogueId: 'necrons',
   ...facts,
 })
@@ -37,12 +38,16 @@ afterEach(() => {
 
 it('sends the library with the points of the rows its first screen shows, in the kept order', async () => {
   const listed = Array.from({ length: 25 }, (_, at) => roster(`list-${String(at).padStart(2, '0')}`))
-  const priced = answers([...listed.toReversed(), roster('archived', { name: 'a', archived: true })])
+  const priced = answers([
+    ...listed.toReversed(),
+    roster('archived', { name: 'a', archived: true }),
+    roster('variant', { name: 'zz', baseRosterId: 'list-00' }),
+  ])
   expect(await loadLibrary(client, 'name-asc')).toBe(true)
-  expect(client.getQueryData(savedRosterSummariesQuery().queryKey)).toHaveLength(26)
-  expect(priced.mock.calls[0]![0].data.ids).toEqual(listed.slice(0, 20).map(({ id }) => id))
-  expect(client.getQueryData(savedRosterPageQuery('list-19').queryKey)).toMatchObject({ points: 100 })
-  expect(client.getQueryState(savedRosterPageQuery('list-20').queryKey)).toBeUndefined()
+  expect(client.getQueryData(savedRosterSummariesQuery().queryKey)).toHaveLength(27)
+  expect(priced.mock.calls[0]![0].data.ids).toEqual(['list-00', 'variant', ...listed.slice(1, 19).map(({ id }) => id)])
+  expect(client.getQueryData(savedRosterPageQuery('list-18').queryKey)).toMatchObject({ points: 100 })
+  expect(client.getQueryState(savedRosterPageQuery('list-19').queryKey)).toBeUndefined()
 })
 
 it('sends the book of a list the faction index leaves out, which names its army', async () => {

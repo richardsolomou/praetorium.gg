@@ -306,12 +306,6 @@ export const rosterRevisions = pgTable(
   ],
 )
 
-/** Players whose variants became lists of their own (`flattenRosterVariantsIn`), whom the Rosters page tells where they went. */
-export const separatedRosterVariants = pgTable('separated_roster_variants', {
-  userId: text('user_id').primaryKey(),
-  at: bigint('at', { mode: 'bigint' }).notNull(),
-})
-
 export const rosterPointsMarks = pgTable(
   'roster_points_marks',
   {

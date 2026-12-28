@@ -147,6 +147,7 @@
   "share_battle_invite": ["token"],
   "simulate_combat": ["attacker", "defender", "modifiers", "weaponModes", "brief"],
   "simulate_focus_fire": ["attackers", "defender"],
+  "split_roster_variant": ["id"],
   "start_event_battle": ["token", "eventToken", "opponentId", "allyId", "secondOpponentId", "missionPackId", "fixtureKey"],
   "start_sealed_league": ["token", "rosterLimit", "pointsBudget", "allowances"],
   "stop_sharing_battle_invite": ["token"],

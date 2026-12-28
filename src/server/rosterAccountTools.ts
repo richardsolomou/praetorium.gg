@@ -43,19 +43,16 @@ export function registerRosterAccountTools(server: AgentTools, userId: string | 
     {
       title: 'Copy a roster',
       description:
-        "Saves a copy of a roster to the signed-in player's account: one of their own from list_my_rosters, or a public or unlisted one they can open. A copy of their own roster is a roster of its own that records the one it was made from, which list_my_rosters returns as madeFrom. The copy takes the player's default visibility, which is public unless they changed it, whatever the original's. Returns the new roster's id, url and visibility: tell the player when it is public, and offer set_roster_visibility. Requires mcp:write.",
+        "Saves a copy of a roster to the signed-in player's account: one of their own from list_my_rosters, or a public or unlisted one they can open. variant true keeps the copy grouped with the original as an alternative version, which only works on their own rosters; false makes a standalone copy. The copy takes the player's default visibility, which is public unless they changed it, whatever the original's. Returns the new roster's id, url and visibility: tell the player when it is public, and offer set_roster_visibility. Requires mcp:write.",
       inputSchema: {
-        ...rosterIdSchema.shape,
-        variant: z
-          .boolean()
-          .optional()
-          .describe('Alias kept for agents written when copies of a roster were variants: true or false makes the same linked copy.'),
+        id: rosterIdSchema.shape.id,
+        variant: z.boolean().default(false).describe('Group the copy with the original as a variant; only for the player’s own rosters.'),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
-    ({ id }) =>
+    ({ id, variant }) =>
       resultOf(async () => {
-        const copied = await rosterActions.copy(owner(), { id })
+        const copied = await rosterActions.copy(owner(), { id, variant })
         return { ...copied, url: `/rosters/${encodeURIComponent(copied.id)}` }
       }),
   )
