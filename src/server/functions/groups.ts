@@ -101,7 +101,6 @@ export const startSealedGroupLeague = createServerFn({ method: 'POST' })
       captureMutation(userId, 'group_league_drawn', {
         sealed_lists: true,
         roster_limit: rule.rosterLimit,
-        lists_each: rule.elimination?.listsEach ?? 1,
       })
     }),
   )
