@@ -437,14 +437,19 @@ test('a list elimination game is played with the lists both players chose', asyn
   await screenshot(page, 'league-elimination.png', { fullPage: true })
   await game.getByRole('button', { name: 'Start battle' }).click()
   await page.waitForURL(/\/battles\/[^/]+$/)
-  const battleId = await battleIdFor(lastPathSegment(page.url()))
+  const battleToken = lastPathSegment(page.url())
+  const battleId = await battleIdFor(battleToken)
   await expectGroupBattle(battleId)
   const commands = await productSql<{ body: string }>`SELECT body FROM commands WHERE battle_id = ${battleId}`
+  const { user } = (await (await page.request.get('/api/auth/get-session')).json()) as { user: { id: string } }
   const fielded = commands.flatMap(({ body }) => {
     const command = JSON.parse(body) as Command
-    return command.kind === 'attach-roster' ? [command.roster.name] : []
+    return command.kind === 'attach-roster' ? [[command.playerId === user.id ? 'own' : 'opponent', command.roster.name]] : []
   })
-  expect(fielded.toSorted()).toEqual(['Cursed Skyshroud 2K', 'Warhost 2K'])
+  expect(Object.fromEntries(fielded)).toEqual({ own: 'Cursed Skyshroud 2K', opponent: 'Warhost 2K' })
+  // Back on the league, the fixture itself leads to that battle.
+  await page.goto('/groups/preview-group-elimination?tab=league')
+  await expect(game.getByRole('link', { name: 'Resume battle' })).toHaveAttribute('href', `/battles/${battleToken}`)
 })
 
 test('an organizer runs a list elimination league from sealing to its second round', async ({ browser }) => {

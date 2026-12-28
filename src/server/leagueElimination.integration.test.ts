@@ -188,6 +188,17 @@ describe.skipIf(!process.env.DATABASE_URL)('a list elimination league', () => {
     expect(await pick(a, next.key!, 2)).toEqual({ revealed: true })
   })
 
+  it('reveals neither choice while a chosen list is away for correction', async () => {
+    const { service, key, a, b, ids, read, pick, seal } = await published()
+    await pick(a, key, 2)
+    const { token } = (await read()).elimination!.games[1]!
+    await service.sealedEventService.unsealSealedEventRoster(token, ids.Olivia, a)
+    expect(await refusal(pick(b, key, 1))).toMatchObject({ status: 409 })
+    expect((await read(b)).fixtures.find((fixture) => fixture.key === key)).toMatchObject({ lists: null })
+    expect(await seal(a, 2, 'third')).toBe('sealed')
+    expect(await pick(b, key, 1)).toEqual({ revealed: true })
+  })
+
   it('plays on without a player whose account is deleted', async () => {
     const league = await published()
     const { operator, groups, token, ids, read } = league
@@ -214,7 +225,15 @@ describe.skipIf(!process.env.DATABASE_URL)('a list elimination league', () => {
     await groups.announceCompleteLeagues()
     expect(kinds(notices, 'group-league-complete')).toHaveLength(1)
     expect((await operator.achievementFacts(ids.Olivia)).leaguesRun).toHaveLength(1)
+    const last = (await read()).fixtures.findLast((fixture) => fixture.battleToken !== null)!
     await groups.nextLeague(token, ids.Olivia)
+    // The ended league's winner folds from its battles, so its players can no longer reopen or delete one.
+    const { battle } = (await league.repository.battleByToken(last.battleToken!))!
+    const { log } = await operator.battleForOperator(battle.id)
+    const command = { kind: 'reopen-battle' as const }
+    const reopened = await operator.submit({ battleId: battle.id, userId: last.aId, expectedSeq: log.length, command, now: Date.now() })
+    expect(reopened.result.outcome).toBe('refused')
+    expect(await operator.deleteBattle(battle.id, last.aId)).toBe(false)
     expect(await read()).toMatchObject({ published: false, elimination: { listsEach: 2, variety: 'detachments' }, players: [] })
     const winner = players.find((player) => player.userId === winnerIds[0])!
     expect((await service.groupResultsService.groupPastLeagues(token, ids.Olivia))![0]!.winners).toEqual([winner.name])

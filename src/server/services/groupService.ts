@@ -254,6 +254,8 @@ export class GroupService {
     if (result === 'forbidden') throw new Response('only the player or an organizer can choose their list', { status: 403 })
     if (result === 'revealed') throw new Response('both lists are already out, so they can’t change', { status: 409 })
     if (result === 'chosen') throw new Response('they have chosen their list already', { status: 409 })
+    if (result === 'replacing')
+      throw new Response('their list was unsealed; choose yours once they have sealed a replacement', { status: 409 })
     if (result === 'unsealed') throw new Response('that list was unsealed; seal a replacement before choosing it', { status: 409 })
     if (result === 'eliminated') throw new Response('that list has been eliminated; choose one still in the league', { status: 409 })
     throw new Response('no such game to choose a list for', { status: 404 })

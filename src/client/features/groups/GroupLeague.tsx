@@ -331,6 +331,8 @@ function DraftLeague({ group, league, viewerId, member }: { group: Group; league
       ) : null}
       <ConfirmDialog
         open={confirming === 'publish'}
+        // A list taken back, or a player joining with some still to seal, can end that while this is open.
+        disabled={!ready}
         title="Publish the league?"
         description={
           elimination
@@ -836,7 +838,7 @@ function FixtureRow({
       ) : fixture.key ? (
         <span className="shrink-0 text-sm text-faint">Not started</span>
       ) : null}
-      {onScore && fixture.bId && !choosing && leagueFixtureUnfinished(status) ? (
+      {onScore && fixture.bId && !choosing && !(waiting && !battle) && leagueFixtureUnfinished(status) ? (
         <EnterScore
           title={`Round ${fixture.round}, game ${fixture.table} score`}
           label={`Enter score for round ${fixture.round}, game ${fixture.table}`}

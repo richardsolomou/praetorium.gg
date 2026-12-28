@@ -321,7 +321,6 @@ function GroupScreen({
       {member && viewerId ? (
         <NewGameDialog
           group={group}
-          league={league}
           viewerId={viewerId}
           kind={newGame}
           onKindChange={setNewGame}
@@ -576,6 +575,14 @@ function GroupNext({
       context: `League · Round ${fixture.round}`,
       title: 'Seal a replacement list',
       detail: 'An organizer unsealed your list. Your league games start once you seal a corrected one.',
+      action: goTo('league', undefined, 'See the league'),
+    }
+  } else if (fixture && league && isElimination(league) && chosenUnsealed(league, fixture)) {
+    const opponent = nameOf(fixture.aId === viewerId ? fixture.bId! : fixture.aId)
+    next = {
+      context: `League · Round ${fixture.round}`,
+      title: `Waiting for ${opponent}`,
+      detail: 'An organizer unsealed their list. Your game can start once they seal a replacement.',
       action: goTo('league', undefined, 'See the league'),
     }
   } else if (fixture && league) {

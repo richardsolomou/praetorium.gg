@@ -420,9 +420,11 @@ export async function swissTable(ctx: Context, battleId: string) {
   const league = !event ? await ctx.db.groupLeagues.id.find(link.eventId) : undefined
   const group = league && (await ctx.db.groups.id.find(league.groupId))
   const squadRounds = (await ctx.db.squadMatches.eventId.filter(link.eventId)).map((match) => match.round)
+  // Who won an ended list elimination league folds from its battles, so every one of them counts as already built on.
+  const ended = !event && !league && (await ctx.db.pastGroupLeagues.id.find(link.eventId))?.listsEach !== undefined
   return {
     battleRound: paired.round,
-    latestPairedRound: Math.max(...pairings.map((pairing) => pairing.round), ...squadRounds),
+    latestPairedRound: ended ? Infinity : Math.max(...pairings.map((pairing) => pairing.round), ...squadRounds),
     organizerIds: host ? await hostOrganizerIds(ctx, host) : group ? await groupOrganizerIds(ctx, group) : [],
   }
 }

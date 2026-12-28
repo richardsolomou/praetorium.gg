@@ -115,6 +115,8 @@ export async function pickLeagueList(
   if (!remainingSlots(table.find((row) => row.userId === userId)).includes(list)) return 'eliminated'
   // A list an organizer sent back can't be brought, and choosing it would show the other player's for nothing.
   if (!(await sealedLeagueList(ctx, league, userId, list))) return 'unsealed'
+  const [otherId, other] = first ? [fixture.bId, bList] : [fixture.aId, aList]
+  if (other !== null && !(await sealedLeagueList(ctx, league, otherId, other!))) return 'replacing'
   const picks = first ? { aList: list, bList: bList ?? undefined } : { aList: aList ?? undefined, bList: list }
   await ctx.db.roundPairings.key.update({ ...fixture, ...picks })
   const revealed = picks.aList !== undefined && picks.bList !== undefined
