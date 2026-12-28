@@ -318,7 +318,7 @@ function PointsListBuilder({
   )
 
   const listName = name.trim()
-  const { draft, storedPrep, save, saving, applied, markSaved, endSession, savedAt, adoptRestored } = useRosterAutosave({
+  const { draft, storedPrep, save, saving, applied, markSaved, nextSession, endSession, savedAt, adoptRestored } = useRosterAutosave({
     initial,
     revision,
     olderCopy,
@@ -633,6 +633,7 @@ function PointsListBuilder({
     draft,
     saving,
     markSaved,
+    nextSession,
     adopt: (saved, nextPicks, nextPrep) => {
       keepPlansThroughSave()
       resetPicks(nextPicks)

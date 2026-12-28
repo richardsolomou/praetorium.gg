@@ -174,8 +174,11 @@ export function useRosterAutosave({
     if (incoming === lastApplied.current) {
       // The page already shows this copy, so a marked one holds no customisation the page lacks.
       if (!olderCopy) fromOlderCopy.current = false
-      // A version can hold what the page shows, as one restored to the same list, so its version is taken in alone.
-      if (revision !== undefined && !save.isPending) headRevision.current = revision
+      // A version can hold what the page shows, as one restored to the same list, so its version is taken in alone. Only
+      // with no edit waiting: an edit made against the list before that version would otherwise pass as made after it,
+      // so it is sent with the version it began on, and a restore since refuses it.
+      const unchanged = currentDraftKey === lastApplied.current && settledListName === listName && settledPicks === annotated
+      if (revision !== undefined && !save.isPending && unchanged) headRevision.current = revision
       return
     }
     if ((initial.updatedAt ?? 0) < savedAt.current) return
@@ -254,5 +257,17 @@ export function useRosterAutosave({
     if (localEngine()) headRevision.current = undefined
   }, [])
 
-  return { draft, storedPrep, save, saving, applied, markSaved, endSession: session.end, savedAt: lastSavedAt, adoptRestored }
+  return {
+    draft,
+    storedPrep,
+    save,
+    saving,
+    applied,
+    markSaved,
+    // A reviewed setup change is an edit made in this editor too, so it joins the session its other saves are in.
+    nextSession: session.next,
+    endSession: session.end,
+    savedAt: lastSavedAt,
+    adoptRestored,
+  }
 }

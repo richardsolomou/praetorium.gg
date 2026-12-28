@@ -48,6 +48,7 @@ let edit: (picks: RosterPick[]) => void = () => {}
 let showPlan: (shown: boolean) => void = () => {}
 let reloads = 0
 let adoptRestored: (updatedAt: number) => void = () => {}
+let nextSession: () => { id: string } = () => ({ id: '' })
 let saving = false
 // The builder's own wiring: the picks it edits, and a reload that takes the opened copy in whole.
 function Builder({
@@ -91,7 +92,8 @@ function Builder({
   })
   useEffect(() => {
     adoptRestored = autosave.adoptRestored
-  }, [autosave.adoptRestored])
+    nextSession = autosave.nextSession
+  }, [autosave.adoptRestored, autosave.nextSession])
   useEffect(() => {
     saving = autosave.saving
   })
@@ -262,6 +264,26 @@ it('stays saved after restoring a version that holds the list as it is, which le
   // The reads after the restore answer the same copy, which the query cache hands back as the same object.
   await show(opened, undefined, 'list:2')
   expect([saving, reloads]).toEqual([false, 0])
+})
+
+it('sends an edit made before another tab restored a version holding the same list with the version it began on', async () => {
+  mocks.save.mockResolvedValue({ id: 'list', updatedAt: 200, revision: 'list:4' })
+  const opened = fetched(150)
+  await show(opened, undefined, 'list:2')
+  await act(async () => edit([...opened.picks, { entryId: 'wardens' }]))
+  // The refetch lands inside the settle pause: the same list, under the restore's version.
+  await show(opened, undefined, 'list:3')
+  await settle()
+  expect(mocks.save.mock.calls.map(([save]) => save.data.expectedRevision)).toEqual(['list:2'])
+})
+
+it('gives a reviewed setup change the edit session the editor saved its last edit in', async () => {
+  mocks.save.mockResolvedValue({ id: 'list', updatedAt: 200, revision: 'list:3' })
+  const opened = fetched(150)
+  await show(opened, undefined, 'list:2')
+  await act(async () => edit([...opened.picks, { entryId: 'wardens' }]))
+  await settle()
+  expect(nextSession().id).toBe(mocks.save.mock.calls[0]![0].data.session.id)
 })
 
 it('takes in the list a restore here left, though the device clock dated its own saves past the service', async () => {
