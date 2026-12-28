@@ -2,4 +2,4 @@
 'praetorium.gg': minor
 ---
 
-[app] Praetorium has a bolder logo: the same arena seen from above, now with solid stands and one side breaking apart. Point at it and the stands turn around the terrain.
+[app] Praetorium has a bolder logo that is easier to spot: the same arena, now with one side breaking apart.
