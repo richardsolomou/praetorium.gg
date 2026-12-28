@@ -27,8 +27,6 @@ function Rename({ group, onOpenChange }: Omit<Props, 'open'>) {
           token: group.token,
           name: name.trim(),
           description: group.description,
-          visibility: group.visibility,
-          admission: group.admission,
         },
       }),
     onSettled: useGroupRefresh(group.token),

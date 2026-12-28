@@ -15,7 +15,7 @@ import { battleGroupsQuery, groupsQuery, homeGroupsQuery, type QueryData } from 
 import type { Seat } from '../../../seats'
 import { NewGroupButton } from '../../friends/PickFriends'
 
-type Summary = QueryData<ReturnType<typeof homeGroupsQuery>>[number]
+type Summary = QueryData<typeof homeGroupsQuery>[number]
 type SharedGroup = { token: string; name: string; others: Summary['members'] }
 
 /** The reader's groups that everyone already at the table is in, as the battle counts for one only then. */
