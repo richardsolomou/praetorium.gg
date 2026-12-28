@@ -32,7 +32,10 @@ export const openGroup = createServerFn({ method: 'GET' })
 export const groupStandings = createServerFn({ method: 'GET' })
   .validator(tokenSchema)
   .handler(({ data }) =>
-    rpc(async () => app().service.groupResultsService.groupStandings(data.token, await currentUserId(), await app().battleFactionsFor())),
+    rpc(async () => {
+      const [viewerId, factions, rules] = await Promise.all([currentUserId(), app().battleFactionsFor(), app().rulesFor()])
+      return app().service.groupResultsService.groupStandings(data.token, viewerId, factions, rules)
+    }),
   )
 
 export const homeGroups = createServerFn({ method: 'GET' })
@@ -44,14 +47,11 @@ export const homeGroups = createServerFn({ method: 'GET' })
 export const groupBattles = createServerFn({ method: 'GET' })
   .validator(groupBattlesSchema)
   .handler(({ data }) =>
-    rpc(async () =>
-      app().service.groupResultsService.groupBattles(
-        data.token,
-        await currentUserId(),
-        { before: data.before, filter: data.filter, order: data.order },
-        await app().battleFactionsFor(),
-      ),
-    ),
+    rpc(async () => {
+      const [viewerId, factions, rules] = await Promise.all([currentUserId(), app().battleFactionsFor(), app().rulesFor()])
+      const page = { before: data.before, filter: data.filter, order: data.order }
+      return app().service.groupResultsService.groupBattles(data.token, viewerId, page, factions, rules)
+    }),
   )
 
 export const groupLeague = createServerFn({ method: 'GET' })

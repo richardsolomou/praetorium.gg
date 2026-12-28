@@ -5,6 +5,7 @@ import type { BattleFilter, BattleOrder } from '../../core/battleFilter'
 import { leagueStandings, type LeagueMatch } from '../../core/leagueStandings'
 import { battleOutcome, isKeptOff, sideScore, standings, type StandingBattle } from '../../core/standings'
 import type { BattlesCursor } from '../../contracts/battles'
+import type { BattleMissionRules } from '../../shared/rules'
 import type { BattleFaction } from '../../shared/battleSummary'
 import type { BattleCard, RepositoryPort } from '../productRepository'
 import { keptOffBy } from '../standingsRefresh'
@@ -45,9 +46,14 @@ export class GroupResultsService {
    * Counts every battle tagged for the group but lists its current members only, so someone who leaves drops off and comes back
    * with their record if they rejoin.
    */
-  async groupStandings(token: string, viewerId: string | null, factions: readonly BattleFaction[] = []) {
+  async groupStandings(
+    token: string,
+    viewerId: string | null,
+    factions: readonly BattleFaction[] = [],
+    rules: BattleMissionRules | null = null,
+  ) {
     const found = await this.visibleGroup(token, viewerId)
-    return found && this.standingsOf(found, viewerId, factions)
+    return found && this.standingsOf(found, viewerId, factions, rules)
   }
 
   /** A league game already started is on the reader's battle list, so only their next unstarted one is given. */
@@ -94,7 +100,12 @@ export class GroupResultsService {
     return found && !hiddenFromViewer(found.group, viewerId) ? found : null
   }
 
-  private async standingsOf({ id, group, battlesRevision }: VisibleGroup, viewerId: string | null, factions: readonly BattleFaction[]) {
+  private async standingsOf(
+    { id, group, battlesRevision }: VisibleGroup,
+    viewerId: string | null,
+    factions: readonly BattleFaction[],
+    rules: BattleMissionRules | null = null,
+  ) {
     const memberIds = new Set(group.members.filter((member) => member.status === 'accepted').map((member) => member.userId))
     const [{ battles: histories, partial }, practice, exclusions] = await Promise.all([
       this.heldGroupBattles(group.token, battlesRevision),
@@ -102,7 +113,7 @@ export class GroupResultsService {
       this.repository.leaderboardExclusions(),
     ])
     const gameOf = new Map<string, string>()
-    const counted = this.battleFeedService.battleSummaries(groupBattlesOf({ ...group, id }, histories, gameOf), viewerId, null, factions)
+    const counted = this.battleFeedService.battleSummaries(groupBattlesOf({ ...group, id }, histories, gameOf), viewerId, rules, factions)
     const exclude = practice.map((opponent) => opponent.id)
     const keptOff = keptOffBy(exclusions)
     const idOf = new Map(histories.map((history) => [history.battle.token, history.battle.id]))
@@ -186,6 +197,7 @@ export class GroupResultsService {
     viewerId: string | null,
     page: { before?: BattlesCursor | null; filter?: BattleFilter; order?: BattleOrder },
     factions: readonly BattleFaction[] = [],
+    rules: BattleMissionRules | null = null,
   ) {
     const { id, group } = (await this.visibleGroup(token, viewerId)) ?? {}
     if (!id || !group) return { battles: [], nextCursor: null, games: {} }
@@ -194,7 +206,7 @@ export class GroupResultsService {
       (read) => this.groupFeed({ ...group, id }, read, gameOf),
       page,
       viewerId,
-      null,
+      rules,
       factions,
     )
     return {

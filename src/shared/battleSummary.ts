@@ -105,7 +105,7 @@ export function battleSummary(
     // Says what the side set out to do where its primary's name doesn't; optional for readers, as
     // `missions` is.
     dispositions: digest.seats.map((seat) => seat.matchup.own),
-    // A read without rules, as a group's, or a feed answer cached by an older release has none, and
+    // A read without rules, as one that only counts results, or a feed answer cached by an older release has none, and
     // the reader names them from the game references.
     ...(rules?.dispositions ? { dispositionNames: digest.seats.map((seat) => dispositionName(rules, seat.matchup.own)) } : {}),
     ...(rules?.deployments ? { battlefield: deploymentName(digest.deploymentId, rules.deployments) } : {}),
