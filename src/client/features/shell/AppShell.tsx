@@ -15,7 +15,7 @@ import {
   MessageSquareWarning,
   ScrollText,
   Swords,
-  UsersRound,
+  Flag,
   PanelLeftClose,
   PanelLeftOpen,
   type LucideIcon,
@@ -68,7 +68,7 @@ const ARMY_LINKS = [
 const BATTLES_LINK = { to: '/battles', label: 'Battles', Icon: Swords } as const
 
 const REFERENCE_LINKS = [
-  { to: '/factions', label: 'Factions', Icon: UsersRound },
+  { to: '/factions', label: 'Factions', Icon: Flag },
   { to: '/missions', label: 'Missions', Icon: BookOpen },
   { to: '/rules', label: 'Rules', Icon: Gavel },
 ] as const
@@ -446,10 +446,11 @@ function AppFrame() {
                         <Link
                           to="/"
                           aria-label="Praetorium home"
-                          className="group flex min-w-0 items-center gap-2 font-display text-base font-bold tracking-label text-bone uppercase hover:text-parchment"
+                          className="group flex h-7 min-w-0 flex-wrap content-start gap-x-2 overflow-hidden font-display text-base font-bold tracking-label text-bone uppercase hover:text-parchment"
                         >
                           <LogoMark />
-                          <span className="truncate">Praetorium</span>
+                          {/* Wraps out of sight when it doesn't fit whole, leaving the logo alone. */}
+                          <span className="flex h-7 items-center whitespace-nowrap">Praetorium</span>
                         </Link>
                         <div className="ml-auto flex shrink-0 items-center gap-1">
                           <GlobalSearch compact />

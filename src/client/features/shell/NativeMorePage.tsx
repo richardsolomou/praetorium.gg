@@ -12,7 +12,6 @@ import {
   History,
   Smartphone,
   Sparkles,
-  UsersRound,
   type LucideIcon,
 } from 'lucide-react'
 import type { ComponentType, ReactNode } from 'react'
@@ -28,7 +27,6 @@ type MoreLink = { Icon: LucideIcon; label: string; to: LinkProps['to'] }
 type Tool = MoreLink & { description: string }
 
 const TOOLS: readonly Tool[] = [
-  { description: 'Datasheets, detachments and army rules', Icon: UsersRound, label: 'Factions', to: '/factions' },
   { description: 'Damage and kill odds for any attack', Icon: Calculator, label: 'Combat simulator', to: '/simulator' },
   { description: 'Models you own, from sprue to painted', Icon: Boxes, label: 'Collection', to: '/collection' },
   { description: 'Packs, scoring and deployments', Icon: BookOpen, label: 'Missions', to: '/missions' },

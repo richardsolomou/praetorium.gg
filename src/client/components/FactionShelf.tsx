@@ -6,7 +6,7 @@ export function FactionShelf({ title, count, children }: { title: string; count:
   return (
     <section data-shelf={title} className="mt-8">
       <SectionHeading title={title} count={count} />
-      <div className="phone-bleed grid sm:grid-cols-2 sm:gap-x-6 xl:grid-cols-3">{children}</div>
+      <div className="phone-bleed grid grid-cols-1 sm:grid-cols-2 sm:gap-x-6 xl:grid-cols-3">{children}</div>
     </section>
   )
 }

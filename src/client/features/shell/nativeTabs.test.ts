@@ -124,6 +124,11 @@ describe('native tab memory', () => {
     expect(left()).toEqual([undefined, undefined, null])
   })
 
+  it('never reopens More on a faction it held before factions had their own tab', () => {
+    rememberMoreTab('/factions/necrons/datasheets/overlord')
+    expect(recallMoreTab()).toBeNull()
+  })
+
   it('never opens a tab saved before tabs had an owner', () => {
     sessionStorage.setItem('praetorium.native-tab:friends', JSON.stringify({ href: '/groups/invite', scrollY: 0, regions: {} }))
     claimTabs('bob')
