@@ -48,8 +48,8 @@ import { countLabel, formatList } from '../../text'
 import { useNow } from '../../useNow'
 import { EnterScore } from '../sealedEvents/ReportTableResult'
 import { SealedEventResults } from '../sealedEvents/SealedEventResults'
-import { leagueOutcome, useGroupRefresh, usePlayGroupGame, type Group } from './group'
-import { LeagueSealing, useLeagueLists, leaguePoints, SealLeagueList, StartLeagueDialog } from './GroupLeagueLists'
+import { FOLD, leagueOutcome, useGroupRefresh, usePlayGroupGame, type Group } from './group'
+import { LeagueSealing, useLeagueLists, leaguePoints, SealLeagueList } from './GroupLeagueLists'
 import { useMoment, inputMoment, momentFromInput } from '../../dates'
 import { DropdownMenuItem } from '../../components/Menu'
 import { nameColour } from '../../playerName'
@@ -69,14 +69,25 @@ const playerNameIn = (league: League) => {
   }
 }
 
-export function GroupLeague({ group, viewerId, member }: { group: Group; viewerId: string | null; member: boolean }) {
+export function GroupLeague({
+  group,
+  viewerId,
+  member,
+  onStart,
+}: {
+  group: Group
+  viewerId: string | null
+  member: boolean
+  /** Opens New game on its league. */
+  onStart: () => void
+}) {
   const { data: league } = useQuery(groupLeagueQuery(group.token))
   if (league === undefined) return null
   return (
     <>
       {league === null ? (
         group.organizer ? (
-          <NoLeague group={group} />
+          <NoLeague onStart={onStart} />
         ) : null
       ) : league.published ? (
         <PublishedLeague group={group} league={league} viewerId={viewerId} />
@@ -168,20 +179,14 @@ function LeagueTable({
   )
 }
 
-const FOLD = 'flex min-h-12 cursor-pointer items-center gap-2 bleed-px-2 py-2 hover:bg-raised'
-
-function NoLeague({ group }: { group: Group }) {
-  const [starting, setStarting] = useState(false)
+function NoLeague({ onStart }: { onStart: () => void }) {
   return (
     <section data-group-league>
       <SectionHeading title="League" />
-      <p className="text-sm text-dim">
-        Run a round robin: every member who joins plays every other member once. You review the draw before you publish it.
-      </p>
-      <Button variant="outline" className="mt-3" data-onboarding="league-start" onClick={() => setStarting(true)}>
+      <p className="text-sm text-dim">No league is running. Past leagues keep their final tables below.</p>
+      <Button variant="outline" className="mt-3" data-onboarding="league-start" onClick={onStart}>
         <Trophy /> Start a league
       </Button>
-      {starting ? <StartLeagueDialog group={group} open={starting} onClose={() => setStarting(false)} /> : null}
     </section>
   )
 }

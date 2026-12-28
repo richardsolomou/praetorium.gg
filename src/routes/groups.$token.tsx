@@ -19,7 +19,9 @@ const PRELOADED_GAMES = 5
 export const Route = createFileRoute('/groups/$token')({
   // The Battles tab reads the same address as the battles page.
   validateSearch: (search: Record<string, unknown>): { game?: string; tab?: GroupTab } & Omit<BattlesSearch, 'view'> => {
-    const tab = GROUP_TABS.find((candidate) => candidate === search.tab)
+    // Past hidden-list games once had a tab of their own, which older links still name.
+    const named = search.tab === 'games' ? 'battles' : search.tab
+    const tab = GROUP_TABS.find((candidate) => candidate === named)
     if (tab === 'battles') {
       const { view: _view, ...battles } = parseBattlesSearch(search)
       return { tab, ...battles }

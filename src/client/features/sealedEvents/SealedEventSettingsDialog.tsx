@@ -67,7 +67,8 @@ const currentAllowances = (sealedEvent: SealedEvent) =>
     sealedEvent.allowances,
   )
 
-function SettingsForm({
+/** The settings' fields and how to save them, for a dialog that frames them itself. */
+export function useSealedEventSettings({
   mode,
   sealedEvent,
   onClose,
@@ -234,6 +235,46 @@ function SettingsForm({
         ? 'Saving…'
         : 'Save changes'
 
+  return {
+    title,
+    description,
+    submit,
+    save,
+    valid: sealedEventFormValid(value, seated, limitFormat, !hiddenListGame),
+    fields: (
+      <>
+        <SealedEventFormFields
+          idPrefix={`${mode.kind}-sealed-event`}
+          optionsOpen={mode.kind === 'edit'}
+          value={value}
+          seated={seated}
+          limitFormat={limitFormat}
+          ruleLock={ruleLock}
+          shapeLock={shapeLock}
+          tournament={!hiddenListGame}
+          // A group game's players enter by sealing a list or taking a seat, its organizer included.
+          ownerPlays={mode.kind === 'edit' || hiddenListGame ? undefined : ownerPlays}
+          admins={
+            mode.kind === 'edit' && isOwner && sealedEvent?.tournament
+              ? { selected: adminIds, known: sealedEvent.tournament.admins, onChange: setAdminIds }
+              : undefined
+          }
+          disabled={save.isPending}
+          onChange={setValue}
+          onOwnerPlaysChange={setOwnerPlays}
+        />
+        {clearsAssignments ? (
+          <p className="text-xs text-parchment">Changing the format clears every size and team you’ve handed out.</p>
+        ) : null}
+        {save.isPending ? <output className="sr-only">{submit}</output> : null}
+        {save.error ? <Problem error={save.error} /> : null}
+      </>
+    ),
+  }
+}
+
+function SettingsForm(props: Parameters<typeof useSealedEventSettings>[0]) {
+  const { title, description, submit, save, valid, fields } = useSealedEventSettings(props)
   return (
     <DialogContent showCloseButton={!save.isPending} aria-busy={save.isPending} size="md">
       <DialogHeader>
@@ -247,42 +288,12 @@ function SettingsForm({
           save.mutate()
         }}
       >
-        <DialogBody>
-          <SealedEventFormFields
-            idPrefix={`${mode.kind}-sealed-event`}
-            optionsOpen={mode.kind === 'edit'}
-            value={value}
-            seated={seated}
-            limitFormat={limitFormat}
-            ruleLock={ruleLock}
-            shapeLock={shapeLock}
-            tournament={!hiddenListGame}
-            // A group game's players enter by sealing a list or taking a seat, its organizer included.
-            ownerPlays={mode.kind === 'edit' || hiddenListGame ? undefined : ownerPlays}
-            admins={
-              mode.kind === 'edit' && isOwner && sealedEvent?.tournament
-                ? { selected: adminIds, known: sealedEvent.tournament.admins, onChange: setAdminIds }
-                : undefined
-            }
-            disabled={save.isPending}
-            onChange={setValue}
-            onOwnerPlaysChange={setOwnerPlays}
-          />
-          {clearsAssignments ? (
-            <p className="text-xs text-parchment">Changing the format clears every size and team you’ve handed out.</p>
-          ) : null}
-          {save.isPending ? <output className="sr-only">{submit}</output> : null}
-          {save.error ? <Problem error={save.error} /> : null}
-        </DialogBody>
+        <DialogBody>{fields}</DialogBody>
         <DialogFooter>
-          <Button variant="outline" disabled={save.isPending} onClick={onClose}>
+          <Button variant="outline" disabled={save.isPending} onClick={props.onClose}>
             Cancel
           </Button>
-          <Button
-            data-onboarding="sealed-event-create"
-            type="submit"
-            disabled={save.isPending || !sealedEventFormValid(value, seated, limitFormat, !hiddenListGame)}
-          >
+          <Button data-onboarding="sealed-event-create" type="submit" disabled={save.isPending || !valid}>
             {submit}
           </Button>
         </DialogFooter>

@@ -5,14 +5,6 @@ import { SCREENSHOT_SCALE } from '../src/client/features/docs/screenshotSizes'
 
 docsScreenshots()
 
-test('group screenshots', async ({ page }) => {
-  await signInAsPreview(page)
-  await page.goto('/groups/preview-group', { waitUntil: 'networkidle' })
-  const newGame = page.getByRole('dialog', { name: 'New game', exact: true })
-  await retryUntilVisible(newGame, () => page.getByRole('button', { name: 'New game', exact: true }).click({ timeout: 1_000 }))
-  await capture('groups-new-game', newGame, newGame.getByRole('switch', { name: 'Hide lists until everyone has sealed' }))
-})
-
 test('tournament screenshots', async ({ page }) => {
   await signInAsPreview(page)
   await page.goto('/tournaments/preview-tournament-swiss', { waitUntil: 'networkidle' })

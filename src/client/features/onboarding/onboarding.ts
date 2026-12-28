@@ -565,7 +565,7 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
     page: 'group',
     href: '/groups',
     title: 'Start a league',
-    description: 'An organizer starts a round robin here: every member who joins plays every other member once.',
+    description: 'An organizer starts the next league here or from New game: every member who joins plays every other member once.',
     placement: 'bottom',
     next: 'league-draft',
     nextLabel: 'Next',
@@ -901,7 +901,7 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
     href: '/groups',
     title: 'Play for the group',
     description:
-      'New game seats other members, and the battle counts for the group. A battle started from Battles counts too when its players choose the group at setup.',
+      'New game starts a battle against other members. Organizers also start hidden-list games and leagues here. A battle started from Battles counts too when its players choose the group at setup.',
     placement: 'bottom-end',
     next: 'group-tabs',
     nextLabel: 'Next',
@@ -913,7 +913,7 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
     href: '/groups',
     title: 'Follow the standings',
     description:
-      'The leaderboard ranks members by their finished group games. An organizer can also run a league, a round robin with its own fixtures, from the League tab.',
+      'The leaderboard ranks members by their finished group games. Battles lists every game, and a league gets a tab of its own once it starts.',
     placement: 'bottom',
     final: true,
   },

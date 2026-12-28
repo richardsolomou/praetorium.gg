@@ -1,0 +1,259 @@
+import { FileLock2, Swords, Trophy } from 'lucide-react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
+import { Button } from '@/components/ui/button'
+import { Switch } from '@/components/ui/switch'
+import { TABLE_SHAPES, TABLE_SHAPE_LABELS, type TableShape } from '../../../core/tableShape'
+import { Choice } from '../../components/Choice'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
+import { Problem } from '../../components/Problem'
+import { SeatRows, seatOption } from '../../components/Seats'
+import { disambiguatedPlayerLabels } from '../../playerLabels'
+import type { groupLeagueQuery, QueryData } from '../../queries'
+import { refereedSeats, refereedSides, seatedPlayers, seatsFor, type Seat, type SoloPairRole } from '../../seats'
+import { useSealedEventSettings } from '../sealedEvents/SealedEventSettingsDialog'
+import { usePlayGroupGame, useGroupRefresh, useRefereeGroupGame, type Group } from './group'
+import { useStartLeague } from './GroupLeagueLists'
+
+export type GameKind = 'battle' | 'hidden' | 'league'
+type League = QueryData<typeof groupLeagueQuery>
+
+/** The one way into everything a group plays: `kind` is what is being set up, or null while the dialog is closed. */
+export function NewGameDialog({
+  kind,
+  onClose,
+  ...props
+}: {
+  group: Group
+  league: League | undefined
+  viewerId: string
+  kind: GameKind | null
+  onKindChange: (kind: GameKind) => void
+  onClose: () => void
+  onLeagueStarted: () => void
+}) {
+  // Read as it closes, so a start under way keeps the dialog without drawing it again.
+  const pending = useRef(false)
+  return (
+    <Dialog open={kind !== null} onOpenChange={(open) => !open && !pending.current && onClose()}>
+      {kind === null ? null : <NewGame {...props} kind={kind} onClose={onClose} pendingRef={pending} />}
+    </Dialog>
+  )
+}
+
+function NewGame({
+  group,
+  league,
+  viewerId,
+  kind,
+  onKindChange,
+  onClose,
+  onLeagueStarted,
+  pendingRef,
+}: {
+  group: Group
+  league: League | undefined
+  viewerId: string
+  kind: GameKind
+  onKindChange: (kind: GameKind) => void
+  onClose: () => void
+  onLeagueStarted: () => void
+  pendingRef: RefObject<boolean>
+}) {
+  // All three are held at once, so what was set for one is still there after a look at another.
+  const battle = useGroupBattle(group, viewerId)
+  const hidden = useHiddenListGame(group, onClose)
+  const started = useStartLeague({ group, onStarted: () => (onClose(), onLeagueStarted()) })
+  const setup = {
+    battle,
+    hidden,
+    league: {
+      fields: started.fields,
+      ready: started.valid && !league,
+      pending: started.start.isPending,
+      start: () => started.start.mutate(),
+      action: (
+        <>
+          <Trophy /> {started.start.isPending ? 'Starting…' : 'Start league'}
+        </>
+      ),
+    },
+  }[kind]
+  useEffect(() => {
+    pendingRef.current = setup.pending
+    return () => void (pendingRef.current = false)
+  }, [pendingRef, setup.pending])
+  return (
+    <DialogContent showCloseButton={!setup.pending} aria-busy={setup.pending} size={group.organizer ? 'md' : 'sm'} fit={!group.organizer}>
+      <DialogHeader>
+        <DialogTitle className="text-2xl">New game</DialogTitle>
+        <DialogDescription>Everything played here counts on the group leaderboard.</DialogDescription>
+      </DialogHeader>
+      <form
+        className="contents"
+        onSubmit={(event) => {
+          event.preventDefault()
+          setup.start()
+        }}
+      >
+        <DialogBody>
+          {/* A member who isn't an organizer only ever starts a battle, so there is nothing to ask. */}
+          {group.organizer ? (
+            <Choice
+              label="What are you playing?"
+              value={kind}
+              options={[
+                { value: 'battle', name: 'One battle', detail: 'Starts now. Each of you picks a list at setup.' },
+                { value: 'hidden', name: 'Hidden lists', detail: 'Everyone seals a list in secret, then all lists open together.' },
+                { value: 'league', name: 'League', detail: leagueDetail(league), disabled: Boolean(league) },
+              ]}
+              disabled={setup.pending}
+              onChange={onKindChange}
+            />
+          ) : null}
+          {setup.fields}
+        </DialogBody>
+        <DialogFooter>
+          <Button variant="outline" disabled={setup.pending} onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={setup.pending || !setup.ready}>
+            {setup.action}
+          </Button>
+        </DialogFooter>
+      </form>
+    </DialogContent>
+  )
+}
+
+/** A group runs one league at a time, so its choice says where that one stands. */
+function leagueDetail(league: League | undefined) {
+  if (!league) return 'Everyone plays everyone once, over as many weeks as you like.'
+  if (league.complete) return 'Start the next one from its final table on the League tab.'
+  return league.published ? 'One is already running on the League tab.' : 'One is already being set up on the League tab.'
+}
+
+function useHiddenListGame(group: Group, onClose: () => void) {
+  const refresh = useGroupRefresh(group.token)
+  const { fields, valid, save } = useSealedEventSettings({
+    mode: { kind: 'create', groupToken: group.token },
+    sealedEvent: null,
+    onClose: () => {
+      onClose()
+      void refresh()
+    },
+  })
+  return {
+    fields,
+    ready: valid,
+    pending: save.isPending,
+    start: () => save.mutate(),
+    action: (
+      <>
+        <FileLock2 /> {save.isPending ? 'Starting…' : 'Start hidden-list game'}
+      </>
+    ),
+  }
+}
+
+function useGroupBattle(group: Group, viewerId: string) {
+  const play = usePlayGroupGame(group.token)
+  const referee = useRefereeGroupGame(group.token)
+  const opponents = group.members.filter((member) => member.status === 'accepted' && member.userId !== viewerId)
+  // An organizer may seat other members and referee their game, so it needs at least two members besides them.
+  const [refereeing, setRefereeing] = useState(false)
+  const canReferee = group.organizer && opponents.length >= 2
+  // A shape is offered only when the group has enough other members to fill it.
+  const shapes = TABLE_SHAPES.filter(
+    (candidate) => (refereeing ? refereedSeats(candidate) : seatsFor(candidate)).length <= opponents.length,
+  )
+  const [shape, setShape] = useState<TableShape>('1v1')
+  const [role, setRole] = useState<SoloPairRole>('solo')
+  const [picked, setPicked] = useState<Record<string, string>>({})
+  const seats = refereeing ? refereedSeats(shape) : seatsFor(shape, role)
+  // A duel starts against the first member, as most groups have only a few.
+  const seatedIn = (seat: Seat) => picked[seat.id] ?? (shape === '1v1' && !refereeing ? (opponents[0]?.userId ?? null) : null)
+  const players = seatedPlayers(seats, seatedIn)
+  const sides = refereeing ? refereedSides(seats, seatedIn) : null
+  const labels = disambiguatedPlayerLabels(opponents.map((member) => ({ id: member.userId, name: member.name })))
+  const pending = play.isPending || referee.isPending
+  const error = play.error ?? referee.error
+  return {
+    ready: seats.every(seatedIn),
+    pending,
+    start: () => (sides ? referee.mutate(sides) : play.mutate({ opponentIds: players.opponentIds, allyId: players.allyId ?? undefined })),
+    action: (
+      <>
+        <Swords /> {pending ? 'Starting…' : 'Start battle'}
+      </>
+    ),
+    fields: (
+      <>
+        {opponents.length ? (
+          <>
+            {shapes.length > 1 ? (
+              <Choice
+                label="Battle format"
+                value={shape}
+                options={shapes.map((candidate) => ({ value: candidate, ...TABLE_SHAPE_LABELS[candidate] }))}
+                columns={3}
+                disabled={pending}
+                onChange={(next) => (setShape(next), setPicked({}))}
+              />
+            ) : null}
+            {shape === '2v1' && !refereeing ? (
+              <Choice
+                label="Your role"
+                value={role}
+                options={[
+                  { value: 'solo', name: 'I’m solo', detail: 'Face two opponents' },
+                  { value: 'pair', name: 'I’m on the pair', detail: 'Bring an ally' },
+                ]}
+                columns={2}
+                disabled={pending}
+                onChange={(next) => (setRole(next), setPicked({}))}
+              />
+            ) : null}
+            <SeatRows
+              idPrefix="group-game"
+              seats={seats}
+              seatedIn={seatedIn}
+              groupsFor={(_, taken) => [
+                {
+                  label: 'Members',
+                  items: opponents
+                    .filter((member) => !taken.has(member.userId))
+                    .map((member) => seatOption({ id: member.userId, name: member.name, image: member.image }, labels)),
+                },
+              ]}
+              onPick={(seat, id) => setPicked((current) => ({ ...current, [seat.id]: id }))}
+            />
+            {group.organizer ? null : <p className="text-sm text-dim">Each of you picks a list at setup.</p>}
+          </>
+        ) : (
+          <p className="text-sm text-dim">Nobody else is in the group yet. Copy the invite link to bring people in.</p>
+        )}
+        {canReferee ? (
+          <div className="space-y-1.5">
+            <label htmlFor="group-game-referee" className="flex items-center justify-between gap-3">
+              <span className="text-sm font-medium">Referee a game between members</span>
+              <Switch
+                id="group-game-referee"
+                checked={refereeing}
+                disabled={pending}
+                onCheckedChange={(next) => (setRefereeing(next), setShape('1v1'), setPicked({}))}
+              />
+            </label>
+            {refereeing ? (
+              <p className="text-sm text-dim">
+                {seats.length > 2 ? 'All players are' : 'Both players are'} seated now and can play their side from their own phones. You
+                can run every side from yours, and the game counts for the group as if they had played it.
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+        {pending ? <output className="sr-only">Starting battle…</output> : null}
+        {error ? <Problem error={error} /> : null}
+      </>
+    ),
+  }
+}

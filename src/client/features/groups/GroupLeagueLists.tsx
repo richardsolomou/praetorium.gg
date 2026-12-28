@@ -1,8 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { FileLock2, Lock, Trophy } from 'lucide-react'
+import { FileLock2, Lock } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { Switch } from '@/components/ui/switch'
 import { pointsBudgetError, pointsLabel } from '../../../core/battle'
 import { SEALED_EVENT_DEFAULT_ROSTER_LIMIT } from '../../../core/sealedEvent'
@@ -25,7 +24,8 @@ type LeagueRule = Parameters<typeof SealedEventRuleFields>[0]['value']
 
 export const leaguePoints = (game: LeagueGame) => pointsLabel(game.pointsBudget ?? game.rosterLimit ?? SEALED_EVENT_DEFAULT_ROSTER_LIMIT)
 
-export function StartLeagueDialog({ group, open, onClose }: { group: Group; open: boolean; onClose: () => void }) {
+/** A new league's settings and how to start it, which New game frames. */
+export function useStartLeague({ group, onStarted }: { group: Group; onStarted: () => void }) {
   const refresh = useGroupRefresh(group.token)
   const [sealed, setSealed] = useState(false)
   const [rule, setRule] = useState<LeagueRule>({
@@ -46,61 +46,39 @@ export function StartLeagueDialog({ group, open, onClose }: { group: Group; open
             data: { token: group.token, rosterLimit: rule.rosterLimit, pointsBudget: rule.pointsBudget, allowances: rule.allowances },
           })
         : drawGroupLeague({ data: { token: group.token } }),
-    onSuccess: onClose,
     onSettled: refresh,
+    onSuccess: onStarted,
   })
-  return (
-    <Dialog open={open} onOpenChange={(next) => !next && !start.isPending && onClose()}>
-      <DialogContent showCloseButton={!start.isPending} size="md">
-        <DialogHeader>
-          <DialogTitle className="text-2xl">Start a league</DialogTitle>
-          <DialogDescription>
-            A round robin: every member who joins plays every other member once. You review the draw before you publish it.
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          className="contents"
-          onSubmit={(event) => {
-            event.preventDefault()
-            start.mutate()
-          }}
-        >
-          <DialogBody>
-            <div className="space-y-1.5">
-              <label htmlFor="league-sealed" className="flex items-center justify-between gap-3">
-                <span className="text-sm font-medium">Seal lists before it starts</span>
-                <Switch id="league-sealed" checked={sealed} disabled={start.isPending} onCheckedChange={setSealed} />
-              </label>
-              <p className="text-sm text-dim">
-                {sealed
-                  ? 'Each player seals one list in secret to join. Publishing reveals them all, and every game is played with them.'
-                  : 'Each of you picks a list when a game starts.'}
-              </p>
-            </div>
-            {sealed ? (
-              <SealedEventRuleFields
-                value={rule}
-                pairing={false}
-                duel
-                shapeLock={null}
-                disabled={start.isPending}
-                onChange={(next) => setRule({ ...next, format: '1v1' })}
-              />
-            ) : null}
-            {start.error ? <Problem error={start.error} /> : null}
-          </DialogBody>
-          <DialogFooter>
-            <Button variant="outline" disabled={start.isPending} onClick={onClose}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={start.isPending || (sealed && Boolean(pointsBudgetError(rule.rosterLimit, rule.pointsBudget)))}>
-              <Trophy /> {start.isPending ? 'Starting…' : 'Start league'}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  )
+  return {
+    start,
+    valid: !sealed || !pointsBudgetError(rule.rosterLimit, rule.pointsBudget),
+    fields: (
+      <>
+        <div className="space-y-1.5">
+          <label htmlFor="league-sealed" className="flex items-center justify-between gap-3">
+            <span className="text-sm font-medium">Seal lists before it starts</span>
+            <Switch id="league-sealed" checked={sealed} disabled={start.isPending} onCheckedChange={setSealed} />
+          </label>
+          <p className="text-sm text-dim">
+            {sealed
+              ? 'Each player seals one list in secret to join. Publishing reveals them all, and every game is played with them.'
+              : 'Each of you picks a list when a game starts.'}
+          </p>
+        </div>
+        {sealed ? (
+          <SealedEventRuleFields
+            value={rule}
+            pairing={false}
+            duel
+            shapeLock={null}
+            disabled={start.isPending}
+            onChange={(next) => setRule({ ...next, format: '1v1' })}
+          />
+        ) : null}
+        {start.error ? <Problem error={start.error} /> : null}
+      </>
+    ),
+  }
 }
 
 /** In a draft league that seals lists, sealing one is joining. */

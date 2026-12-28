@@ -318,8 +318,9 @@ test('group team rows keep their actions inside the card at narrow widths', asyn
   ] as const)
     for (const player of players) await expect(simulator.getByRole('group', { name: side, exact: true })).toContainText(player)
   await simulator.getByRole('button', { name: 'Close', exact: true }).click()
-  // Past games have their own tab, each showing its lists.
+  // Past games fold above the battles, each showing its lists; the tab they once had leads there.
   await page.goto('/groups/preview-group?tab=games')
+  await page.locator('[data-past-games] summary').click()
   const past = page.locator('[data-hidden-list-game="preview-group-game-duel-past"]')
   await expect(past.getByRole('button', { name: `Simulate against ${PREVIEW_OPPONENT_NAME}`, exact: true })).toBeVisible()
   await expect(past.getByRole('button', { name: /^Play / })).toHaveCount(0)
@@ -526,7 +527,6 @@ test('a league seals every list before it starts and plays its fixtures with the
   }
 })
 
-/** Starts a league from the League tab, sealing lists before it starts when asked. */
 /** Rounds without a game of the reader's still to play fold, so an organizer opens them to reach every fixture. */
 async function openRounds(page: Page) {
   // Only a published league has the Fixtures heading, and publishing redraws the rounds, so wait for them first.
@@ -535,12 +535,14 @@ async function openRounds(page: Page) {
     await round.evaluate((element) => ((element as HTMLDetailsElement).open = true))
 }
 
+/** Starts a league from New game, sealing lists before it starts when asked, which leaves the page on its League tab. */
 async function startLeague(page: Page, { sealed = false } = {}) {
-  const dialog = page.getByRole('dialog', { name: 'Start a league' })
-  await retryUntilVisible(dialog, () => page.getByRole('button', { name: 'Start a league' }).click({ timeout: 1_000 }))
+  const dialog = await openNewGame(page)
+  await dialog.getByRole('button', { name: /^League/ }).click()
   if (sealed) await dialog.getByRole('switch', { name: 'Seal lists before it starts' }).click()
   await dialog.getByRole('button', { name: 'Start league' }).click()
   await expect(dialog).toBeHidden()
+  await expect(page).toHaveURL(/tab=league/)
 }
 
 async function openNewGame(page: Page) {
@@ -549,12 +551,11 @@ async function openNewGame(page: Page) {
   return dialog
 }
 
-/** Opens New game with lists hidden, which leads on to the game's setup. */
+/** Opens New game on a hidden-list game's settings. */
 async function setUpHiddenListGame(page: Page) {
-  const chooser = await openNewGame(page)
-  await chooser.getByRole('switch', { name: 'Hide lists until everyone has sealed' }).click()
-  await chooser.getByRole('button', { name: 'Set up game', exact: true }).click()
-  return page.getByRole('dialog', { name: 'New hidden-list game' })
+  const dialog = await openNewGame(page)
+  await dialog.getByRole('button', { name: /^Hidden lists/ }).click()
+  return dialog
 }
 
 /** Seals a saved roster from the group page's hidden-list game card, which also enters its player. */

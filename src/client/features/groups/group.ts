@@ -17,7 +17,10 @@ export function leagueOutcome(league: { winnerIds: readonly string[]; players: r
   return league.winnerIds.length ? `${names} won the league` : 'Nobody won the league'
 }
 
-export const GROUP_TABS = ['overview', 'league', 'battles', 'games', 'leaderboard'] as const
+/** A line of a group's page that opens on what it names. */
+export const FOLD = 'flex min-h-12 cursor-pointer items-center gap-2 bleed-px-2 py-2 hover:bg-raised'
+
+export const GROUP_TABS = ['overview', 'league', 'battles', 'leaderboard'] as const
 export type GroupTab = (typeof GROUP_TABS)[number]
 
 export function useGroupRefresh(token: string) {

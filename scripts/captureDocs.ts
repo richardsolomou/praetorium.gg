@@ -130,6 +130,9 @@ const PICTURES: Record<string, (page: Page, shoot: Shoot) => Promise<void>> = {
       .filter({ has: page.getByRole('heading', { level: 1 }) })
       .first()
     await shoot('groups-page', header, header.getByRole('button', { name: 'Copy invite link' }))
+    const newGame = page.getByRole('dialog', { name: 'New game', exact: true })
+    await press(header.getByRole('button', { name: 'New game', exact: true }), newGame)
+    await shoot('groups-new-game', newGame, newGame.getByRole('group', { name: 'What are you playing?' }), 620)
     await page.goto('/groups/preview-group?tab=league')
     const round = page
       .locator('[data-group-league]')

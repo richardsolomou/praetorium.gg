@@ -14,11 +14,11 @@ The owner can make members admins under **Edit group**.
 
 ## Play for the leaderboard
 
-1. On the group page, choose **New game**.
+1. On the group page, choose **New game**. Everything the group plays starts here.
 2. Pick the format and who plays.
 3. Press **Start battle**.
 
-![The New game dialog with Hide lists until everyone has sealed, Duel, Solo vs pair and Doubles, an opponent, and Start battle.](screenshot:groups-new-game 'Pick who plays, then Start battle')
+![The New game dialog asking what you are playing: One battle, Hidden lists or League, with the battle formats below.](screenshot:groups-new-game 'Organizers pick what to play')
 
 Every player needs an account. Games scored by hand or tracked on one device don't count.
 
@@ -30,7 +30,7 @@ Organizers can run a game for two other members. In **New game**, turn on **Refe
 
 Everyone picks a list in secret, then all lists open together.
 
-1. An organizer chooses **New game** and turns on **Hide lists until everyone has sealed**.
+1. An organizer chooses **New game**, then **Hidden lists**.
 2. Everyone picks a list and seals it under **Up next**.
 3. Once the lists are revealed, press **Play** beside your opponent.
 
@@ -40,13 +40,13 @@ After the reveal, **Simulate** sets your list against another player's.
 
 Only you, and an ally beside you, see [where you plan to start your units](/docs/set-up-a-unit#plan-reserves-and-embarked-units). Until your battle starts, you can still change that with **Plan reserves** on your own list.
 
-Starting a new hidden-list game closes the last one. You can finish its battles under way, but not start more.
+Starting a new hidden-list game closes the last one. You can finish its battles under way, but not start more. Past games and their lists stay on the **Battles** tab.
 
 ## Leagues
 
 In a league, everyone plays everyone once.
 
-1. An organizer chooses **Start a league** on the **League** tab.
+1. An organizer chooses **New game**, then **League**.
 2. Members choose **Join league**.
 3. With three players or more, an organizer presses **Publish**.
 4. Press **Start battle** on your fixtures, in any order.

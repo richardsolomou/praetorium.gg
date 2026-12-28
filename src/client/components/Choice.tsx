@@ -1,6 +1,6 @@
 import type { OnboardingTarget } from '../onboardingTargets'
 
-export type ChoiceOption<T extends string> = { value: T; name: string; count?: string; detail?: string }
+export type ChoiceOption<T extends string> = { value: T; name: string; count?: string; detail?: string; disabled?: boolean }
 
 const COLUMNS: Record<number, string> = { 1: 'grid-cols-1', 2: 'grid-cols-2', 3: 'grid-cols-3' }
 const WIDE_COLUMNS: Record<number, string> = { 2: 'sm:grid-cols-2', 3: 'sm:grid-cols-3' }
@@ -35,6 +35,7 @@ export function Choice<T extends string>({
             type="button"
             className={`flex min-h-14 flex-col justify-start gap-0.5 rounded-lg border px-3 py-2.5 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${value === option.value ? 'border-parchment/70 bg-parchment/5' : 'border-edge hover:bg-raised'}`}
             aria-pressed={value === option.value}
+            disabled={option.disabled}
             onClick={() => onChange(option.value)}
           >
             <span className="block text-sm font-semibold text-balance text-bone">{option.name}</span>

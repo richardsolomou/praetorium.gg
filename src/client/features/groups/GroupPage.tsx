@@ -5,7 +5,6 @@ import {
   Check,
   Clipboard,
   EllipsisVertical,
-  FileLock2,
   LogOut,
   Pencil,
   Play,
@@ -19,15 +18,9 @@ import {
 import { useEffect, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Switch } from '@/components/ui/switch'
-import { TABLE_SHAPES, TABLE_SHAPE_LABELS, type TableShape } from '../../../core/tableShape'
-import { refereedSeats, refereedSides, seatedPlayers, seatsFor, type Seat, type SoloPairRole } from '../../seats'
-import { Choice } from '../../components/Choice'
-import { SeatRows, seatOption } from '../../components/Seats'
-import { disambiguatedPlayerLabels } from '../../playerLabels'
 import { buttonClass } from '../../components/buttonClass'
-import { BattleChooserDialog } from '../../components/BattleChooserDialog'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
+import { DisclosureChevron } from '../../components/DisclosureChevron'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { PageContent, PageHeader } from '../../components/Page'
 import { PageTabsList } from '../../components/PageTabs'
@@ -46,12 +39,12 @@ import { Standings } from '../leaderboard/Standings'
 import { inviteFeedbackText, useInviteShare } from '../sealedEvents/SealedEventActions'
 import { SectionHeading } from '../../components/SectionHeading'
 import { accessSummary, OrganizerLinks, VisibilityIcon } from '../sealedEvents/EventAccess'
-import { SealedEventSettingsDialog } from '../sealedEvents/SealedEventSettingsDialog'
 import { eventName, namesPhrase } from '../sealedEvents/sealedEvent'
-import { leagueOutcome, memberNameOf, useGroupRefresh, usePlayGroupGame, useRefereeGroupGame, type Group, type GroupTab } from './group'
+import { FOLD, leagueOutcome, memberNameOf, useGroupRefresh, usePlayGroupGame, type Group, type GroupTab } from './group'
 import { GroupSettingsDialog } from './GroupSettingsDialog'
 import { GroupHiddenListGame, unplayedOpponents } from './GroupHiddenListGame'
 import { GroupLeague } from './GroupLeague'
+import { NewGameDialog, type GameKind } from './NewGame'
 import { GroupAtAGlance, HeadToHead, LeagueStatus, RecentResults, StandingsSnapshot } from './GroupOverview'
 import { hiddenListGameOpen } from '../../../core/group'
 import { leagueFixtureOverdue } from '../../../core/groupLeague'
@@ -98,9 +91,11 @@ function GroupScreen({
   const refresh = useGroupRefresh(group.token)
   const { data: table } = useQuery(groupStandingsQuery(group.token))
   const { data: league } = useQuery(groupLeagueQuery(group.token))
+  const [newGame, setNewGame] = useState<GameKind | null>(null)
   const [editing, setEditing] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [leaving, setLeaving] = useState(false)
+  const [pastOpen, setPastOpen] = useState(false)
   const isOwner = viewerId === group.ownerId
   const own = group.members.find((member) => member.userId === viewerId) ?? null
   const member = own?.status === 'accepted'
@@ -116,9 +111,8 @@ function GroupScreen({
   const past = group.games.filter((game) => !hiddenListGameOpen(game, now) && !playing.has(game.token))
   const tabs: { value: GroupTab; label: string; count?: number }[] = [
     { value: 'overview', label: 'Overview' },
-    ...(league || group.organizer ? [{ value: 'league' as const, label: 'League' }] : []),
+    ...(league || group.pastLeagues.length ? [{ value: 'league' as const, label: 'League' }] : []),
     { value: 'battles', label: 'Battles' },
-    ...(past.length ? [{ value: 'games' as const, label: 'Hidden-list games', count: past.length }] : []),
     { value: 'leaderboard', label: 'Leaderboard', count: table?.table.rows.length || undefined },
   ]
   const current: GroupTab = tabs.some((candidate) => candidate.value === tab) ? tab! : 'overview'
@@ -165,7 +159,11 @@ function GroupScreen({
         title={group.name}
         actions={
           <>
-            {member && viewerId ? <NewGame group={group} viewerId={viewerId} /> : null}
+            {member && viewerId ? (
+              <Button data-onboarding="group-new-game" onClick={() => setNewGame('battle')}>
+                <Plus /> New game
+              </Button>
+            ) : null}
             {member ? (
               <Button data-onboarding="group-invite" variant="outline" onClick={invite.share}>
                 {invite.feedback === 'shared' ? <Share2 /> : invite.feedback === 'copied' ? <Check /> : <Clipboard />} {shareLabel}
@@ -269,10 +267,11 @@ function GroupScreen({
                   games={overviewPast}
                   viewerId={viewerId}
                   highlight={highlight}
-                  onAll={past.length > overviewPast.length ? () => showTab('games') : undefined}
+                  onAll={past.length > overviewPast.length ? () => (setPastOpen(true), showTab('battles')) : undefined}
                 />
               </TabsContent>
-              <TabsContent value="battles" className="mt-6 space-y-8">
+              <TabsContent value="battles" className="mt-6 space-y-6">
+                <PastGamesFold group={group} games={past} viewerId={viewerId} open={pastOpen} onOpenChange={setPastOpen} />
                 {current === 'battles' ? (
                   <GroupBattles
                     group={group}
@@ -292,9 +291,6 @@ function GroupScreen({
                   />
                 ) : null}
               </TabsContent>
-              <TabsContent value="games" className="mt-6 space-y-8">
-                <PastHiddenListGames group={group} games={past} viewerId={viewerId} highlight={highlight} />
-              </TabsContent>
               <TabsContent value="leaderboard" className="mt-6 space-y-8">
                 <GroupLeaderboard table={table} viewerId={viewerId} />
                 {table ? <GroupAtAGlance token={group.token} table={table} /> : null}
@@ -302,7 +298,7 @@ function GroupScreen({
               </TabsContent>
               <TabsContent value="league" data-onboarding="league-section" className="mt-6 space-y-4">
                 {league?.published ? <Intro>Everyone plays everyone once. Tracked league games count on the leaderboard too.</Intro> : null}
-                <GroupLeague group={group} viewerId={viewerId} member={member} />
+                <GroupLeague group={group} viewerId={viewerId} member={member} onStart={() => setNewGame('league')} />
               </TabsContent>
             </Tabs>
           </div>
@@ -314,6 +310,17 @@ function GroupScreen({
         </div>
       </PageContent>
 
+      {member && viewerId ? (
+        <NewGameDialog
+          group={group}
+          league={league}
+          viewerId={viewerId}
+          kind={newGame}
+          onKindChange={setNewGame}
+          onClose={() => setNewGame(null)}
+          onLeagueStarted={() => showTab('league')}
+        />
+      ) : null}
       <GroupSettingsDialog group={group} isOwner={isOwner} open={editing} onOpenChange={setEditing} />
       <ConfirmDialog
         open={deleting}
@@ -342,155 +349,6 @@ function GroupScreen({
         onConfirm={() => leave.mutate()}
       />
     </main>
-  )
-}
-
-function NewGame({ group, viewerId }: { group: Group; viewerId: string }) {
-  const play = usePlayGroupGame(group.token)
-  const referee = useRefereeGroupGame(group.token)
-  const refresh = useGroupRefresh(group.token)
-  const opponents = group.members.filter((member) => member.status === 'accepted' && member.userId !== viewerId)
-  const [creating, setCreating] = useState<'battle' | 'hidden' | null>(null)
-  const [hidden, setHidden] = useState(false)
-  // An organizer may seat other members and referee their game, so it needs at least two members besides them.
-  const [refereeing, setRefereeing] = useState(false)
-  const canReferee = group.organizer && opponents.length >= 2
-  // A shape is offered only when the group has enough other members to fill it.
-  const shapes = TABLE_SHAPES.filter(
-    (candidate) => (refereeing ? refereedSeats(candidate) : seatsFor(candidate)).length <= opponents.length,
-  )
-  const [shape, setShape] = useState<TableShape>('1v1')
-  const [role, setRole] = useState<SoloPairRole>('solo')
-  const [picked, setPicked] = useState<Record<string, string>>({})
-  const seats = refereeing ? refereedSeats(shape) : seatsFor(shape, role)
-  // A duel starts against the first member, as most groups have only a few.
-  const seatedIn = (seat: Seat) => picked[seat.id] ?? (shape === '1v1' && !refereeing ? (opponents[0]?.userId ?? null) : null)
-  const players = seatedPlayers(seats, seatedIn)
-  const seated = seats.every(seatedIn)
-  const sides = refereeing ? refereedSides(seats, seatedIn) : null
-  const labels = disambiguatedPlayerLabels(opponents.map((member) => ({ id: member.userId, name: member.name })))
-  return (
-    <>
-      <Button
-        data-onboarding="group-new-game"
-        onClick={() => (play.reset(), referee.reset(), setHidden(false), setRefereeing(false), setCreating('battle'))}
-      >
-        <Plus /> New game
-      </Button>
-      <BattleChooserDialog
-        open={creating === 'battle'}
-        title="New game"
-        description="Play other members for the group leaderboard."
-        pending={play.isPending || referee.isPending}
-        error={play.error ?? referee.error}
-        ready={hidden || seated}
-        fit
-        onClose={() => setCreating(null)}
-        onStart={() =>
-          hidden
-            ? setCreating('hidden')
-            : sides
-              ? referee.mutate(sides)
-              : play.mutate({ opponentIds: players.opponentIds, allyId: players.allyId ?? undefined })
-        }
-        action={
-          hidden ? (
-            <>
-              <FileLock2 /> Set up game
-            </>
-          ) : undefined
-        }
-      >
-        {group.organizer && !refereeing ? (
-          <div className="space-y-1.5">
-            <label htmlFor="group-game-hidden" className="flex items-center justify-between gap-3">
-              <span className="text-sm font-medium">Hide lists until everyone has sealed</span>
-              <Switch id="group-game-hidden" checked={hidden} disabled={play.isPending} onCheckedChange={setHidden} />
-            </label>
-            <p className="text-sm text-dim">
-              {hidden
-                ? 'Next, choose the format, points and day. Everyone seals a list in secret, then the lists are revealed together.'
-                : 'Each of you picks a list at setup, and the battle starts now.'}
-            </p>
-          </div>
-        ) : null}
-        {canReferee && !hidden ? (
-          <div className="space-y-1.5">
-            <label htmlFor="group-game-referee" className="flex items-center justify-between gap-3">
-              <span className="text-sm font-medium">Referee a game between members</span>
-              <Switch
-                id="group-game-referee"
-                checked={refereeing}
-                disabled={referee.isPending}
-                onCheckedChange={(next) => (setRefereeing(next), setShape('1v1'), setPicked({}))}
-              />
-            </label>
-            {refereeing ? (
-              <p className="text-sm text-dim">
-                {seats.length > 2 ? 'All players are' : 'Both players are'} seated now and can play their side from their own phones. You
-                can run every side from yours, and the game counts for the group as if they had played it.
-              </p>
-            ) : null}
-          </div>
-        ) : null}
-        {hidden ? null : opponents.length ? (
-          <>
-            {shapes.length > 1 ? (
-              <Choice
-                label="Battle format"
-                value={shape}
-                options={shapes.map((candidate) => ({ value: candidate, ...TABLE_SHAPE_LABELS[candidate] }))}
-                columns={3}
-                disabled={play.isPending}
-                onChange={(next) => (setShape(next), setPicked({}))}
-              />
-            ) : null}
-            {shape === '2v1' && !refereeing ? (
-              <Choice
-                label="Your role"
-                value={role}
-                options={[
-                  { value: 'solo', name: 'I’m solo', detail: 'Face two opponents' },
-                  { value: 'pair', name: 'I’m on the pair', detail: 'Bring an ally' },
-                ]}
-                columns={2}
-                disabled={play.isPending}
-                onChange={(next) => (setRole(next), setPicked({}))}
-              />
-            ) : null}
-            <SeatRows
-              idPrefix="group-game"
-              seats={seats}
-              seatedIn={seatedIn}
-              groupsFor={(_, taken) => [
-                {
-                  label: 'Members',
-                  items: opponents
-                    .filter((member) => !taken.has(member.userId))
-                    .map((member) => seatOption({ id: member.userId, name: member.name, image: member.image }, labels)),
-                },
-              ]}
-              onPick={(seat, id) => setPicked((current) => ({ ...current, [seat.id]: id }))}
-            />
-            {group.organizer ? null : <p className="text-sm text-dim">Each of you picks a list at setup.</p>}
-          </>
-        ) : (
-          <p className="text-sm text-dim">Nobody else is in the group yet. Copy the invite link to bring people in.</p>
-        )}
-      </BattleChooserDialog>
-      {group.organizer ? (
-        <SealedEventSettingsDialog
-          mode={{ kind: 'create', groupToken: group.token }}
-          open={creating === 'hidden'}
-          onOpenChange={(open) => {
-            if (!open) {
-              setCreating(null)
-              void refresh()
-            }
-          }}
-        />
-      ) : null}
-    </>
   )
 }
 
@@ -774,10 +632,7 @@ function PastHiddenListGames({
   /** Where the rest of the past games are, when this shows only some of them. */
   onAll?: () => void
 }) {
-  const [all, setAll] = useState(false)
   if (!past.length) return null
-  // A link to an older game shows the whole list, so the game it names is there to open.
-  const shown = all || past.findIndex((game) => game.token === highlight) >= PAST_GAMES_SHOWN ? past : past.slice(0, PAST_GAMES_SHOWN)
   return (
     <section>
       <SectionHeading
@@ -790,6 +645,27 @@ function PastHiddenListGames({
           ) : undefined
         }
       />
+      <PastGamesList group={group} games={past} viewerId={viewerId} highlight={highlight} />
+    </section>
+  )
+}
+
+function PastGamesList({
+  group,
+  games: past,
+  viewerId,
+  highlight,
+}: {
+  group: Group
+  games: Game[]
+  viewerId: string | null
+  highlight?: string
+}) {
+  const [all, setAll] = useState(false)
+  // A link to an older game shows the whole list, so the game it names is there to open.
+  const shown = all || past.findIndex((game) => game.token === highlight) >= PAST_GAMES_SHOWN ? past : past.slice(0, PAST_GAMES_SHOWN)
+  return (
+    <>
       <ul className="space-y-6">
         {shown.map((game) => (
           <li key={game.token}>
@@ -802,7 +678,41 @@ function PastHiddenListGames({
           Show {past.length - shown.length} more
         </Button>
       ) : null}
-    </section>
+    </>
+  )
+}
+
+/** Folded above the battles, which it would otherwise push down the page; its games read only once it is open. */
+function PastGamesFold({
+  open,
+  onOpenChange,
+  ...props
+}: {
+  group: Group
+  games: Game[]
+  viewerId: string | null
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}) {
+  if (!props.games.length) return null
+  return (
+    <details
+      data-past-games
+      className="phone-bleed border-y border-edge"
+      open={open}
+      onToggle={(event) => onOpenChange(event.currentTarget.open)}
+    >
+      <summary className={FOLD}>
+        <DisclosureChevron />
+        <span className="rubric">Past hidden-list games</span>
+        <span className="readout text-sm text-faint">{props.games.length}</span>
+      </summary>
+      {open ? (
+        <div className="px-(--phone-bleed) pb-4">
+          <PastGamesList {...props} />
+        </div>
+      ) : null}
+    </details>
   )
 }
 
