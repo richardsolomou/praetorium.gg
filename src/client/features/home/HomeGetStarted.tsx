@@ -21,7 +21,7 @@ export function HomeGetStarted({ hasRoster, inGroup, newBattle }: { hasRoster: b
         >
           {hasRoster ? newBattle : null}
         </Step>
-        <Step done={inGroup} title="Join a group" detail="Keep a leaderboard and a league with the people you play.">
+        <Step done={inGroup} title="Join a group" detail="Keep a leaderboard with the people you play.">
           <Link to="/groups" className={STEP_LINK}>
             Groups <ChevronRight className="size-4" aria-hidden />
           </Link>

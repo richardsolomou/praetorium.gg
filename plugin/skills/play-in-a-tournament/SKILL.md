@@ -1,6 +1,6 @@
 ---
 name: play-in-a-tournament
-description: Take a signed-in player through a tournament, hidden-list game or group league: join, seal a list, find their table, start the battle and report the score. Use when someone asks what's due, wants to seal a list, or asks who they play next.
+description: Take a signed-in player through a tournament, hidden-list game or group round robin: join, seal a list, find their table, start the battle and report the score. Use when someone asks what's due, wants to seal a list, or asks who they play next.
 ---
 
 # Play in a tournament
@@ -10,12 +10,12 @@ These tools need the player's Praetorium account. If a tool asks for sign-in, ex
 ## Find it
 
 1. Call `list_my_events`. It lists the player's groups, tournaments and hidden-list games. If they name one they're not in, or have an invite link, take the token from the link (`/tournaments/<token>` or `/groups/<token>`), or call it again with `includeOpen` for public ones.
-2. Call `get_my_event` for a tournament or hidden-list game, or `get_my_group` for a group and its league. Ask when more than one could match.
-3. Tell the player what `todo` says, with any deadline (`sealBy`, `roundEndsAt`, a league round's `deadline`). Read it again before each step; don't rely on an earlier answer.
+2. Call `get_my_event` for a tournament or hidden-list game, or `get_my_group` for a group and its round robin. Ask when more than one could match.
+3. Tell the player what `todo` says, with any deadline (`sealBy`, `roundEndsAt`, a round robin round's `deadline`). Read it again before each step; don't rely on an earlier answer.
 
 To join, call `join_event` or `join_group` once the player confirms. `pending` means an organizer approves each player; they wait until let in.
 
-For a league fixture, read `get_my_group` and use its `startTool` with the supplied `start` arguments. If a fixture lists players in `waitingForRoster`, they need to seal before it can start.
+For a round robin fixture, read `get_my_group` and use its `startTool` with the supplied `start` arguments. If a fixture lists players in `waitingForRoster`, they need to seal before it can start.
 
 ## Seal a list
 
@@ -36,8 +36,8 @@ In a team tournament (`rules.teams`), the player starts or joins a team with `se
 
 A result locks once the next round is paired. If it's wrong, an organizer can use `reopen_tournament_table`; the players can then correct the score and finish the battle again.
 
-## Group leagues
+## Group round robins
 
-A league is a group's round robin. While it's a draft, use `join_league` for an open-list league or `submit_event_roster` for a league that seals lists. Once published, use the fixture's `startTool` and `start` from `league.yourFixtures`. A fixture's battle counts for the league and the group's leaderboard.
+The tools and their results call a group's round robin a league. While it's a draft, use `join_league` for open lists or `submit_event_roster` for sealed lists. Once published, use the fixture's `startTool` and `start` from `league.yourFixtures`. A fixture's battle counts for the round robin and the group's leaderboard.
 
 Confirm with the player before calling `withdraw_from_event` or `leave_league`.

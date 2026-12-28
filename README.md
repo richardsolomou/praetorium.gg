@@ -23,7 +23,7 @@ Build your army, test your matchups and track every game of Warhammer 40,000, fr
 
 Praetorium is a free, open source Warhammer 40,000 army builder, combat simulator and battle tracker. Build lists checked against the current points and list-building rules, import them from other apps, and share them. Compare units in the combat simulator. Track 1v1, 2v1 or 2v2 games turn by turn, with missions, scoring, command points and turn times.
 
-Groups keep a running leaderboard for people who play together, run leagues, and hold hidden-list games. Tournaments have everyone seal a list in secret, then play open or Swiss rounds from a shared results table. Anyone can watch battles and read the leaderboard.
+Groups keep a running leaderboard for people who play together, run round robins, and hold hidden-list games. Tournaments have everyone seal a list in secret, then play open or Swiss rounds from a shared results table. Anyone can watch battles and read the leaderboard.
 
 Praetorium runs in the browser, as an iPhone and Android app that keeps working offline, and inside ChatGPT and Claude.
 

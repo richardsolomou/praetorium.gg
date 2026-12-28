@@ -2,8 +2,8 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 
 /**
- * These words survive only in the shared links docs/development/groups-and-tournaments.md lists; "league" is current, so its old
- * sense can't be caught.
+ * These words survive only in the shared links docs/development/groups-and-tournaments.md lists. Code still calls a round robin a
+ * league, so only the player docs, which hold copy alone, are checked for that word.
  */
 const EXEMPT = [
   /^catalogue\//,
@@ -24,6 +24,8 @@ const LOOKALIKES = /trench club|listforge\.club|season[ -]ticket/gi
 
 const WORD = /[\w$:/-]*(?:club|season)[\w$:/-]*/gi
 const SEALED_GAME = /sealed[\s_-]?games?/gi
+const PLAYER_DOCS = /^src\/client\/features\/docs\/content\//
+const LEAGUE = /\bleagues?\b(?! of votann)/gi
 // Paths and resource keys are checked a segment at a time, so `/clubs/…` reads as its stored part.
 const segments = (word: string) =>
   word
@@ -46,13 +48,14 @@ const problems = files.flatMap((file) => {
     const words = [
       ...(line.replace(LOOKALIKES, '').replace(STORED_FORMS, '').match(WORD) ?? []).flatMap(segments),
       ...(line.match(SEALED_GAME) ?? []),
+      ...(PLAYER_DOCS.test(file) ? (line.match(LEAGUE) ?? []) : []),
     ]
     return words.length ? [`${file}:${at + 1}: ${[...new Set(words)].join(', ')}`] : []
   })
 })
 
 if (problems.length) {
-  console.error('Say group, league, hidden-list game or tournament, as docs/development/groups-and-tournaments.md defines them:')
+  console.error('Say group, round robin, hidden-list game or tournament, as docs/development/groups-and-tournaments.md defines them:')
   for (const problem of problems) console.error(`  ${problem}`)
   process.exit(1)
 }

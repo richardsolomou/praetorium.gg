@@ -30,10 +30,10 @@ const SECTIONS: Record<string, Section> = {
     label: 'Tournaments',
   },
   leagues: {
-    missing: 'No such league',
-    explanation: "This league was deleted, or it isn't shared with you.",
-    home: '/leagues',
-    label: 'Leagues',
+    missing: 'No such tournament',
+    explanation: "This tournament was deleted, or it isn't shared with you.",
+    home: '/tournaments',
+    label: 'Tournaments',
   },
   factions: {
     missing: 'Not in the current data',

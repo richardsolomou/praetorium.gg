@@ -119,7 +119,7 @@ export const eliminationReady = (league: Elimination) =>
 
 export const eliminationHint = (league: Elimination) =>
   !league.organizer
-    ? 'You’re in once you seal a list. The league starts when everyone has sealed all of theirs.'
+    ? 'You’re in once you seal a list. The game starts when everyone has sealed all of theirs.'
     : league.players.length < GROUP_LEAGUE_PLAYERS_MIN
       ? `At least ${GROUP_LEAGUE_PLAYERS_MIN} players need to seal their lists before you can publish.`
       : eliminationReady(league)
@@ -247,9 +247,9 @@ function OwnGame({
   const status = sentBack
     ? `Waiting for ${sentBack === viewerId ? 'you' : nameOf(sentBack)} to replace the list an organizer unsealed.`
     : fixture.battle
-      ? 'The losing list is out of the league.'
+      ? 'The losing list is out.'
       : fixture.lists
-        ? 'Both lists are out. The one that loses leaves the league.'
+        ? 'Both lists are out. The one that loses is out.'
         : fixture.ownList !== null
           ? `${last ? `${listName(listOf, viewerId, fixture.ownList)} is your last list, so you’re bringing it.` : `You’re bringing ${listName(listOf, viewerId, fixture.ownList)}.`} Waiting for ${opponent} to choose.`
           : theirs

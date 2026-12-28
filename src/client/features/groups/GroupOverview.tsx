@@ -3,7 +3,6 @@ import { ArrowRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { leagueFixtureOverdue, leagueFixtureUnfinished } from '../../../core/groupLeague'
 import type { GroupSummary } from '../../../core/groupSummary'
 import { type BattleOutcome, type Standing } from '../../../core/standings'
 import { battleOutcomeStage } from '../../battleStage'
@@ -11,16 +10,14 @@ import { FactionMark } from '../../components/FactionMark'
 import { PlayerAvatar } from '../../components/PlayerAvatar'
 import { RankFigure } from '../../components/RankFigure'
 import { SectionHeading } from '../../components/SectionHeading'
-import { useMoment } from '../../dates'
 import { nameColour } from '../../playerName'
-import type { groupLeagueQuery, groupStandingsQuery, QueryData } from '../../queries'
+import type { groupStandingsQuery, QueryData } from '../../queries'
 import { countLabel } from '../../text'
 import type { Battle } from '../battles/battle'
 import { BattleLines, ResultLetter } from '../battles/BattleLines'
-import type { Group, GroupTab } from './group'
+import type { Group } from './group'
 
 type GroupTable = NonNullable<QueryData<typeof groupStandingsQuery>>
-type League = NonNullable<QueryData<typeof groupLeagueQuery>>
 type Member = Group['members'][number]
 
 const STANDINGS_SHOWN = 3
@@ -100,7 +97,7 @@ export function StandingsSnapshot({ table, viewerId, onAll }: { table: GroupTabl
   const place = new Map(rows.map((row, index) => [row.id, index + 1]))
   return (
     <section data-group-standings>
-      <SectionHeading title="Standings" action={<AllLink onClick={onAll}>Leaderboard</AllLink>} />
+      <SectionHeading title="Leaderboard" action={<AllLink onClick={onAll}>Everyone</AllLink>} />
       <ol className="phone-bleed divide-y divide-edge border-y border-edge">
         {shown.map((row) => (
           <StandingRow key={row.id} row={row} place={place.get(row.id)} form={table.summary.form[row.id] ?? []} you={row.id === viewerId} />
@@ -153,61 +150,6 @@ function Form({ outcomes }: { outcomes: readonly BattleOutcome[] }) {
 }
 
 const recordLabel = ({ won, drawn, lost }: { won: number; drawn: number; lost: number }) => `${won}–${drawn}–${lost}`
-
-export function LeagueStatus({ league, now, onShow }: { league: League | null | undefined; now: number; onShow: (tab: GroupTab) => void }) {
-  const moment = useMoment()
-  // A finished league is history, so it has its result on the League tab rather than a line on what's on now.
-  if (!league || league.complete) return null
-  const games = league.published ? league.fixtures.filter((fixture) => fixture.status !== 'bye' && fixture.status !== 'void') : []
-  const played = games.filter((fixture) => fixture.status === 'finished').length
-  const rounds = Math.max(0, ...games.map((fixture) => fixture.round))
-  const round = games
-    .filter((fixture) => leagueFixtureUnfinished(fixture.status))
-    .reduce((low, fixture) => Math.min(low, fixture.round), Infinity)
-  const deadline = Number.isFinite(round) ? (league.deadlines[round - 1] ?? null) : null
-  const overdue = games.filter((fixture) => leagueFixtureOverdue(fixture.status, league.deadlines[fixture.round - 1] ?? null, now)).length
-  const status = !league.published ? (
-    <>Forming · {league.players.length ? `${countLabel(league.players.length, 'player')} joined` : 'nobody has joined yet'}</>
-  ) : league.elimination ? (
-    <>
-      Round {rounds} {Number.isFinite(round) ? 'under way' : 'finished'} ·{' '}
-      {countLabel(
-        league.elimination.table.reduce((sum, row) => sum + (row.withdrawn ? 0 : row.remaining), 0),
-        'list',
-      )}{' '}
-      left
-      {overdue ? (
-        <span className="text-discarded">{` · ${overdue} overdue`}</span>
-      ) : deadline !== null && deadline > now ? (
-        ` · due ${moment(deadline)}`
-      ) : null}
-    </>
-  ) : (
-    <>
-      Round {round} of {rounds} · {played} of {countLabel(games.length, 'game')} played
-      {overdue ? (
-        <>
-          {' · '}
-          <span className="text-discarded">{overdue} overdue</span>
-        </>
-      ) : deadline !== null && deadline > now ? (
-        ` · due ${moment(deadline)}`
-      ) : null}
-    </>
-  )
-  return (
-    <section
-      data-group-league-overview
-      aria-label="League"
-      className="phone-bleed flex min-h-12 min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-y border-edge py-1.5 pr-(--phone-bleed) pl-[max(--spacing(2),var(--phone-bleed,0px))]"
-    >
-      <p className="min-w-0 text-sm text-dim">
-        <span className="font-semibold text-bone">League</span> · {status}
-      </p>
-      <AllLink onClick={() => onShow('league')}>{league.published && !league.elimination ? 'Fixtures' : 'League'}</AllLink>
-    </section>
-  )
-}
 
 export function HeadToHead({ summary, members }: { summary: GroupSummary; members: readonly Member[] }) {
   if (!summary.rivalries.length) return null
@@ -266,7 +208,7 @@ export function RecentResults({
 }: {
   table: GroupTable
   member: boolean
-  /** Whether nothing else is on, with no open hidden-list game to show above. */
+  /** Whether nothing else is on, with no game to show above. */
   quiet: boolean
   label: (battle: Battle) => string
   onAll: () => void

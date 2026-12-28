@@ -15,7 +15,7 @@ import { useSealedEventSettings } from '../sealedEvents/SealedEventSettingsDialo
 import { usePlayGroupGame, useGroupRefresh, useRefereeGroupGame, type Group } from './group'
 import { useStartLeague } from './GroupLeagueLists'
 
-export type GameKind = 'battle' | 'hidden' | 'league'
+export type GameKind = 'battle' | 'hidden' | 'round-robin' | 'last-list'
 type League = QueryData<typeof groupLeagueQuery>
 
 /** The one way into everything a group plays: `kind` is what is being set up, or null while the dialog is closed. */
@@ -61,25 +61,23 @@ function NewGame({
   const { data: league } = useQuery(groupLeagueQuery(group.token))
   // An organizer who stops being one while the dialog is open keeps only what any member may start.
   const kind = group.organizer ? chosen : 'battle'
-  // All three are held at once, so what was set for one is still there after a look at another.
+  // Every kind is held at once, so what was set for one is still there after a look at another.
   const battle = useGroupBattle(group, viewerId)
   const hidden = useHiddenListGame(group, onClose)
-  const started = useStartLeague({ group, onStarted: () => (onClose(), onLeagueStarted()) })
-  const setup = {
-    battle,
-    hidden,
-    league: {
-      fields: started.fields,
-      ready: started.valid && league === null,
-      pending: started.start.isPending,
-      start: () => started.start.mutate(),
-      action: (
-        <>
-          <Trophy /> {started.start.isPending ? 'Starting…' : 'Start league'}
-        </>
-      ),
-    },
-  }[kind]
+  const started = useStartLeague({ group, elimination: kind === 'last-list', onStarted: () => (onClose(), onLeagueStarted()) })
+  const rounds = {
+    fields: started.fields,
+    ready: started.valid && league === null,
+    start: () => started.start.mutate(),
+    action: (
+      <>
+        <Trophy /> {started.start.isPending ? 'Starting…' : 'Start game'}
+      </>
+    ),
+  }
+  const setup = { battle, hidden, 'round-robin': rounds, 'last-list': rounds }[kind]
+  // Both play over several rounds, and a group runs only one such game at a time.
+  const running = leagueRunning(league)
   // Whichever was started holds the dialog, even if the role that offered it is lost meanwhile.
   const pending = battle.pending || hidden.pending || started.start.isPending
   useEffect(() => {
@@ -105,10 +103,22 @@ function NewGame({
             <Choice
               label="What are you playing?"
               value={kind}
+              columns={2}
               options={[
                 { value: 'battle', name: 'One battle', detail: 'Starts now. Each of you picks a list at setup.' },
                 { value: 'hidden', name: 'Hidden lists', detail: 'Everyone seals a list in secret, then all lists open together.' },
-                { value: 'league', name: 'League', detail: leagueDetail(league), disabled: league !== null },
+                {
+                  value: 'round-robin',
+                  name: 'Round robin',
+                  detail: running ?? 'Everyone plays everyone once, over as many weeks as you like.',
+                  disabled: running !== null,
+                },
+                {
+                  value: 'last-list',
+                  name: 'Last list standing',
+                  detail: running ?? 'Bring several lists. One that loses is out, and the last player with a list wins.',
+                  disabled: running !== null,
+                },
               ]}
               disabled={pending}
               onChange={onKindChange}
@@ -129,12 +139,12 @@ function NewGame({
   )
 }
 
-/** A group runs one league at a time, so its choice says where that one stands; until that is known, starting one could redraw it. */
-function leagueDetail(league: League | undefined) {
-  if (league === undefined) return 'Couldn’t check for a running league. Close this and try again.'
-  if (!league) return 'A round robin or list elimination, over as many weeks as you like.'
-  if (league.complete) return 'Start the next one from its final table on the League tab.'
-  return league.published ? 'One is already running on the League tab.' : 'One is already being set up on the League tab.'
+/** Why another can't start, if one can't: where the current one stands or, until that is known, that starting one could redraw it. */
+function leagueRunning(league: League | undefined) {
+  if (league === undefined) return 'Couldn’t check whether one is running. Close this and try again.'
+  if (!league) return null
+  if (league.complete) return 'Play again from the final table on Overview.'
+  return league.published ? 'One is already running on Overview.' : 'One is already being set up on Overview.'
 }
 
 function useHiddenListGame(group: Group, onClose: () => void) {
@@ -154,7 +164,7 @@ function useHiddenListGame(group: Group, onClose: () => void) {
     start: () => save.mutate(),
     action: (
       <>
-        <FileLock2 /> {save.isPending ? 'Starting…' : 'Start hidden-list game'}
+        <FileLock2 /> {save.isPending ? 'Starting…' : 'Start game'}
       </>
     ),
   }

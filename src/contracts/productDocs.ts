@@ -243,7 +243,7 @@ export const PRODUCT_DOCS = [
     slug: 'calendar',
     section: 'Account and app',
     title: 'Add dates to your calendar',
-    description: 'League round deadlines and tournament dates in Google Calendar, Apple Calendar or Outlook.',
+    description: 'Group round deadlines and tournament dates in Google Calendar, Apple Calendar or Outlook.',
   },
   {
     slug: 'mobile-app',

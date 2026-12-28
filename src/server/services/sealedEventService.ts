@@ -143,7 +143,7 @@ export class SealedEventService {
       now: this.clock(),
     })
     if (result === 'forbidden')
-      throw new Response('only the group’s organizers can start its league, and only one at a time', { status: 403 })
+      throw new Response('only the group’s organizers can start a round robin, and only one at a time', { status: 403 })
   }
 
   /** Saves what is given, together or not at all. */
@@ -392,14 +392,14 @@ export class SealedEventService {
     if (result.outcome === 'invalid-warlords') throw new Response(sealedEventWarlordRefusal(snapshot), { status: 409 })
     if (result.outcome === 'disallowed') throw new Response(result.message, { status: 409 })
     if (result.outcome === 'past-deadline') throw new Response('the roster deadline has passed', { status: 409 })
-    if (result.outcome === 'full') throw new Response(`a league has at most ${GROUP_LEAGUE_PLAYERS_MAX} players`, { status: 409 })
+    if (result.outcome === 'full') throw new Response(`at most ${GROUP_LEAGUE_PLAYERS_MAX} players can join`, { status: 409 })
     if (result.outcome === 'wrong-budget')
       throw new Response(`choose a roster built to this event’s ${result.pointsBudget.toLocaleString('en')} points`, { status: 409 })
     if (result.outcome === 'over-points')
       throw new Response(`choose a roster that spends at most ${result.points.toLocaleString('en')} points`, { status: 409 })
     if (result.outcome === 'repeats')
       throw new Response(
-        `this league wants each of your lists to have a different ${result.repeats}, and ${result.name || 'another you sealed'} already has this one`,
+        `this game wants each of your lists to have a different ${result.repeats}, and ${result.name || 'another you sealed'} already has this one`,
         { status: 409 },
       )
     if (result.outcome === 'ally-mismatch')

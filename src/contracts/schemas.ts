@@ -345,7 +345,7 @@ export const startSealedGroupLeagueSchema = z
         variety: z.enum(LIST_VARIETIES),
       })
       .nullish()
-      .describe('For a list elimination league: how many lists each player seals and how those must differ. A list that loses is out.'),
+      .describe('For last list standing: how many lists each player seals and how those must differ. A list that loses is out.'),
   })
   .superRefine((value, context) => validateSealedEventRule({ ...value, format: '1v1' }, context))
 export const startGroupLeagueRoundSchema = z.object({ token, round: z.number().int().min(2).max(1_000) })

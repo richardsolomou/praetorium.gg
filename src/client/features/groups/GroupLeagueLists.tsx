@@ -30,13 +30,20 @@ type LeagueRule = Parameters<typeof SealedEventRuleFields>[0]['value']
 export const leaguePoints = (game: LeagueGame) => pointsLabel(game.pointsBudget ?? game.rosterLimit ?? SEALED_EVENT_DEFAULT_ROSTER_LIMIT)
 
 /** A new league's settings and how to start it, which New game frames. */
-export function useStartLeague({ group, onStarted }: { group: Group; onStarted: () => void }) {
+export function useStartLeague({
+  group,
+  elimination,
+  onStarted,
+}: {
+  group: Group
+  /** Last list standing rather than a round robin. */
+  elimination: boolean
+  onStarted: () => void
+}) {
   const refresh = useGroupRefresh(group.token)
-  const [format, setFormat] = useState<'round-robin' | 'elimination'>('round-robin')
   const [listsEach, setListsEach] = useState(LEAGUE_LISTS_DEFAULT)
   const [variety, setVariety] = useState<ListVariety>('detachments')
   const [sealing, setSealing] = useState(false)
-  const elimination = format === 'elimination'
   const sealed = elimination || sealing
   const [rule, setRule] = useState<LeagueRule>({
     format: '1v1',
@@ -62,7 +69,7 @@ export function useStartLeague({ group, onStarted }: { group: Group; onStarted: 
             },
           })
         : drawGroupLeague({ data: { token: group.token } }),
-    // Waited for either way: the League tab exists only once the group is read with its league, and a start whose answer was lost
+    // Waited for either way: the overview shows it only once the group is read with it, and a start whose answer was lost
     // may have made one, which a second press would redraw.
     onSettled: async (_, error) => {
       await refresh()
@@ -74,17 +81,6 @@ export function useStartLeague({ group, onStarted }: { group: Group; onStarted: 
     valid: !sealed || !pointsBudgetError(rule.rosterLimit, rule.pointsBudget),
     fields: (
       <>
-        <Choice
-          label="League format"
-          value={format}
-          columns={2}
-          options={[
-            { value: 'round-robin', name: 'Round robin', detail: 'Everyone plays everyone once.' },
-            { value: 'elimination', name: 'List elimination', detail: 'A list that loses is out. The last player with a list wins.' },
-          ]}
-          disabled={start.isPending}
-          onChange={setFormat}
-        />
         {elimination ? (
           <>
             <div className="space-y-1.5">
@@ -101,7 +97,7 @@ export function useStartLeague({ group, onStarted }: { group: Group; onStarted: 
                   ))}
                 </SelectContent>
               </Select>
-              <p className="text-xs text-dim">Everyone seals theirs before it starts. More lists make a longer league.</p>
+              <p className="text-xs text-dim">Everyone seals theirs before it starts. More lists make a longer game.</p>
             </div>
             <Choice
               label="A player’s lists need"

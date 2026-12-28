@@ -23,12 +23,12 @@ export const STORIES_MAX = 24
 /** Newest first, and a day's biggest first. CONTRIBUTING.md says what earns a story. */
 export const STORIES: readonly Story[] = [
   {
-    slug: 'list-elimination',
+    slug: 'last-list-standing',
     date: '2026-12-28',
     area: 'events',
-    title: 'Run a league by list elimination',
+    title: 'Play last list standing in your group',
     summary: 'Everyone brings several lists. One that loses is gone, and the last player with a list wins.',
-    doc: { slug: 'groups', section: 'list-elimination' },
+    doc: { slug: 'groups', section: 'last-list-standing' },
   },
   {
     slug: 'plan-reserves',
@@ -128,9 +128,9 @@ export const STORIES: readonly Story[] = [
     slug: 'leagues',
     date: '2026-10-27',
     area: 'events',
-    title: 'Run a league in your group',
+    title: 'Run a round robin in your group',
     summary: 'Everyone plays everyone once, with a table that follows the results.',
-    doc: { slug: 'groups', section: 'leagues' },
+    doc: { slug: 'groups', section: 'round-robins' },
     addedLater: true,
   },
   {

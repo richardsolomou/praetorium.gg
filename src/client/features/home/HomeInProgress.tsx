@@ -55,7 +55,7 @@ export function HomeInProgress({
   if (!games.length && !errands) return null
   const league = (game: LeagueGameDue) => (
     <li key={`${game.groupToken}-${game.round}`}>
-      <Link to="/groups/$token" params={{ token: game.groupToken }} search={{ tab: 'league' }} className={ROW}>
+      <Link to="/groups/$token" params={{ token: game.groupToken }} className={ROW}>
         <Row
           icon={<Swords className={`size-4 ${game.overdue ? 'text-discarded' : 'text-parchment'}`} aria-hidden />}
           detail={
@@ -67,7 +67,7 @@ export function HomeInProgress({
             </>
           }
         >
-          League game against <span className="font-bold text-bone">{game.opponent}</span>
+          Group game against <span className="font-bold text-bone">{game.opponent}</span>
         </Row>
       </Link>
     </li>

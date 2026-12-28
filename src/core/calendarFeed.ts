@@ -17,8 +17,8 @@ export function calendarEntries({ leagues, tournaments }: CalendarFeedDates, ori
           // A league that ends and starts again in the same group numbers its rounds from 1, so its publish time keeps them apart.
           uid: `league-${league.groupToken}-${league.publishedAt}-round-${index + 1}@${host}`,
           at,
-          summary: `${league.groupName} league: round ${index + 1} deadline`,
-          url: `${origin}/groups/${league.groupToken}?tab=league`,
+          summary: `${league.groupName}: round ${index + 1} deadline`,
+          url: `${origin}/groups/${league.groupToken}`,
         })
   for (const tournament of tournaments) {
     const url = `${origin}/tournaments/${tournament.token}`

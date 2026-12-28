@@ -72,7 +72,6 @@ export const onboardingStepIds = [
   'updates-sections',
   'updates-list',
   'updates-nav',
-  'league-start',
   'league-draft',
   'league-table',
   'league-fixtures',
@@ -144,7 +143,7 @@ export const FIRST_ONBOARDING_STEP: Record<OnboardingTaskId, OnboardingStepId> =
   'roster-editor': 'roster-format-restrictions',
   'discover-lists': 'discover-filters',
   'data-updates': 'updates-outcome',
-  league: 'league-start',
+  league: 'league-draft',
   leaderboard: 'leaderboard-faction',
 }
 
@@ -559,18 +558,6 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
     placement: 'bottom',
     final: true,
   },
-  'league-start': {
-    task: 'league',
-    target: 'league-start',
-    page: 'group',
-    href: '/groups',
-    title: 'Start a league',
-    description: 'An organizer starts the next league here or from New game, as a round robin or by list elimination.',
-    placement: 'bottom',
-    next: 'league-draft',
-    nextLabel: 'Next',
-    optional: true,
-  },
   'league-draft': {
     task: 'league',
     target: 'league-draft',
@@ -578,7 +565,7 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
     href: '/groups',
     title: 'Join and publish',
     description:
-      'While the league is a draft, members join it, or seal a list when it asks for one. Organizers publish once enough players are in, and draw the fixtures again or set a chess clock from the ⋮ menu.',
+      'Until the fixtures are published, members join, or seal a list when asked for one. Organizers publish once enough players are in, and draw the fixtures again or set a chess clock from the ⋮ menu.',
     placement: 'bottom',
     next: 'league-table',
     nextLabel: 'Next',
@@ -589,9 +576,8 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
     target: 'league-table',
     page: 'group',
     href: '/groups',
-    title: 'League table',
-    description:
-      'Players rank by their league results, or by the lists they have left in list elimination. Sealed lists show with their player.',
+    title: 'Table',
+    description: 'Players rank by their results here, or by the lists they have left. Sealed lists show with their player.',
     placement: 'bottom',
     next: 'league-fixtures',
     nextLabel: 'Next',
@@ -604,7 +590,7 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
     href: '/groups',
     title: 'Fixtures',
     description:
-      'A round robin plays its rounds in any order, and list elimination pairs one at a time. Organizers set round deadlines and a chess clock from the menu.',
+      'A round robin plays its rounds in any order, and last list standing pairs one at a time. Organizers set round deadlines and a chess clock from the menu.',
     placement: 'top',
     next: 'league-section',
     nextLabel: 'Next',
@@ -616,7 +602,7 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
     page: 'group',
     href: '/groups',
     title: 'Part of your group',
-    description: 'Tracked league games count on the group leaderboard too, and ended leagues stay readable under Past leagues.',
+    description: 'Tracked games count on the group leaderboard too. Ended games stay under Past games on Battles.',
     placement: 'top',
     final: true,
   },
@@ -902,7 +888,7 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
     href: '/groups',
     title: 'Play for the group',
     description:
-      'New game starts a battle against other members. Organizers also start hidden-list games and leagues here. A battle started from Battles counts too when its players choose the group at setup.',
+      'New game starts a battle against other members. Organizers also start hidden-list games, round robins and last list standing here. A battle started from Battles counts too when its players choose the group at setup.',
     placement: 'bottom-end',
     next: 'group-tabs',
     nextLabel: 'Next',
@@ -914,7 +900,7 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
     href: '/groups',
     title: 'Follow the standings',
     description:
-      'The leaderboard ranks members by their finished group games. Battles lists every game, and a league gets a tab of its own once it starts.',
+      'The leaderboard ranks members by their finished group games. Battles lists every game, and Overview shows what the group is playing now.',
     placement: 'bottom',
     final: true,
   },
