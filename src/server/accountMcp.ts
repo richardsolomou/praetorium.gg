@@ -157,7 +157,7 @@ const ranking = ({ place, of, standing: { rating, battles, won, lost, drawn, poi
   points,
 })
 
-export function registerAccountMcpTools(server: AgentTools, userId: string | null) {
+export function registerAccountMcpTools(server: AgentTools, userId: string | null, agent = 'browser-agent') {
   const owner = () => signedInPlayer(userId)
 
   server.registerTool(
@@ -291,6 +291,9 @@ export function registerAccountMcpTools(server: AgentTools, userId: string | nul
           combatPatrols: true,
           startingPlans: true,
           expectedUpdatedAt: baseUpdatedAt,
+          // Each call starts its session at once; the server joins it to the same agent's version still open within the
+          // idle window, so a run of agent edits is one version of the list.
+          session: { id: agent.slice(0, 100), startedAt: Date.now(), at: Date.now() },
         })
         // Read back as get_my_roster reads it, so problems count the translations the save kept beside unchanged picks.
         const saved = await app().service.sealedEventService.ownRoster(owner(), id)

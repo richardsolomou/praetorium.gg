@@ -12,8 +12,8 @@ import type { RosterPick } from '../core/roster'
 import { picksAfterSetupChange } from '../core/rosterSetup'
 import { callProduct } from './product/dispatch'
 import { LOCKED_ROSTER_MESSAGE } from '../core/rosterLock'
-import { eq, sql } from 'drizzle-orm'
-import { rosterPrices, rosters } from '../db/schema'
+import { eq, inArray, sql } from 'drizzle-orm'
+import { rosterPrices, rosterTags, rosters } from '../db/schema'
 import { pricingFingerprint } from './pricingFingerprint'
 import { rosterFromRow } from './rosterPersistence'
 import { rosterSave } from './rosterSave.fixtures'
@@ -78,12 +78,12 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     const id = randomUUID()
     const userId = randomUUID()
     const input = rosterSave({ id, userId })
-    expect(await store.saveRoster(input)).toBe('inserted')
+    expect((await store.saveRoster(input))?.outcome).toBe('inserted')
     expect((await store.roster(id))?.userId).toBe(userId)
     expect(await store.homeRostersByUser(userId)).toMatchObject({ count: 1, rows: [{ id }] })
     expect(await store.saveRoster({ ...input, userId: 'other', name: 'stolen' })).toBeNull()
     expect((await store.roster(id))?.name).toBe('Proof roster')
-    expect(await store.saveRoster({ ...input, name: 'Updated', now: input.now + 1 })).toBe('updated')
+    expect((await store.saveRoster({ ...input, name: 'Updated', now: input.now + 1 }))?.outcome).toBe('updated')
     expect(await store.publicRostersByUser(userId, 10)).toEqual([])
     expect(await store.setRosterVisibility(id, 'other', 'public', input.now + 2)).toBe(false)
     expect(await store.setRosterVisibility(id, userId, 'public', input.now + 2)).toBe(true)
@@ -350,59 +350,132 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     expect(walked.rows.map((row) => row.id)).toEqual(['folded', 'missing', 'moved'].map(named))
   })
 
-  /** One player's lists, each in `baseRosterId`'s variant group, saved `at` milliseconds after `now`. */
-  const variants =
-    (userId: string, now: number) =>
-    (id: string, baseRosterId: string | null = null, at = 0) =>
-      rosterSave({ id, userId, baseRosterId, now: now + at })
+  /** Joins `ids` to `base`'s variant group as a server before version history wrote them. */
+  const joinVariantGroup = (base: string, ids: string[]) =>
+    Promise.all(ids.map((id) => fresh.database.update(rosters).set({ baseRosterId: base }).where(eq(rosters.id, id))))
 
-  it('keeps roster variants in one flat group owned by one player', async () => {
-    const userId = randomUUID()
-    const [base, variant, nested, stolen] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()]
-    const now = Date.now()
-    const input = variants(userId, now)
-    await store.saveRoster(input(base, null, 1))
-    await store.saveRoster(input(variant, base, 2))
-    expect(await store.saveRoster(input(nested, variant, 3))).toBe('inserted')
-    expect((await store.roster(nested))?.baseRosterId).toBe(base)
-    expect(await store.saveRoster({ ...input(stolen, base), userId: 'other' })).toBeNull()
-    expect(await store.roster(stolen)).toBeUndefined()
-    await store.saveRoster({ ...input(variant, null, 4), name: 'Renamed' })
-    expect((await store.rosterSummariesByUser(userId)).find((row) => row.id === variant)?.baseRosterId).toBe(base)
-    expect((await store.rosterGroupByUser(userId, base)).map((row) => row.id)).toEqual([base, variant, nested])
-    expect(await store.rosterGroupByUser('other', base)).toEqual([])
-    expect((await store.rostersByIds(userId, [nested, base, randomUUID()])).map((row) => row.id)).toEqual([nested, base])
-    expect(await store.rostersByIds('other', [base])).toEqual([])
+  describe('variants made lists of their own', () => {
+    /** A player with a group of three, one sharing, locked and archived, and a group whose base was deleted, each tagged. */
+    const grouped = async () => {
+      const userId = randomUUID()
+      const [base, variant, sharedVariant, deletedBase, orphan] = Array.from({ length: 5 }, () => randomUUID())
+      const now = Date.now()
+      for (const [at, id] of [base, variant, sharedVariant, deletedBase, orphan].entries()) {
+        await store.saveRoster(rosterSave({ id, userId, name: `List ${at}`, now: now + at }))
+      }
+      await store.setRosterVisibility(sharedVariant, userId, 'public', now + 10)
+      await store.setRosterLocked(sharedVariant, userId, true, now + 11)
+      await store.setRosterArchived(sharedVariant, userId, true, now + 12)
+      await joinVariantGroup(base, [variant, sharedVariant])
+      await joinVariantGroup(deletedBase, [orphan])
+      await store.deleteRoster(deletedBase, userId)
+      const tagged = { [base]: ['GT'], [deletedBase]: ['Painting'] }
+      await fresh.database.insert(rosterTags).values({ userId, tags: JSON.stringify({ tagged }), at: BigInt(now) })
+      const ids: string[] = [base, variant, sharedVariant, orphan]
+      const stored = async () =>
+        (
+          await fresh.database
+            .select({
+              id: rosters.id,
+              name: rosters.name,
+              baseRosterId: rosters.baseRosterId,
+              visibility: rosters.visibility,
+              locked: rosters.locked,
+              archived: rosters.archived,
+              updatedAt: rosters.updatedAt,
+            })
+            .from(rosters)
+            .where(inArray(rosters.id, ids))
+        ).sort((one, other) => ids.indexOf(one.id) - ids.indexOf(other.id))
+      return { userId, base, variant, sharedVariant, orphan, now, stored, before: await stored() }
+    }
+
+    it('keeps every list, its id, sharing, lock, archive and version, and gives each its group’s tags', async () => {
+      const { userId, base, variant, sharedVariant, orphan, now, stored, before } = await grouped()
+      const all = { [base]: ['GT'], [variant]: ['GT'], [sharedVariant]: ['GT'], [orphan]: ['Painting'] }
+      // Before the flatten, each list already reads its group's tags as its own.
+      expect((await store.rosterTags(userId)).tagged).toEqual(all)
+      expect(await store.usersWithRosterVariants('')).toContain(userId)
+      const counts = { lists: 3, tagged: 3, untagged: 0 }
+      expect(await store.rosterVariantsOf(userId)).toEqual(counts)
+      expect(await store.flattenRosterVariants(userId, now + 20)).toEqual(counts)
+      expect(await stored()).toEqual(before.map((row) => ({ ...row, baseRosterId: null })))
+      expect((await store.rosterTags(userId)).tagged).toEqual(all)
+      expect(await store.usersWithRosterVariants('')).not.toContain(userId)
+      // A second run changes nothing.
+      expect(await store.flattenRosterVariants(userId, now + 21)).toEqual({ lists: 0, tagged: 0, untagged: 0 })
+      expect(await stored()).toEqual(before.map((row) => ({ ...row, baseRosterId: null })))
+      expect((await store.rosterTags(userId)).tagged).toEqual(all)
+    })
+
+    it('makes the player’s variants their own lists before a tag change, so tagging one leaves the rest of its group', async () => {
+      const { userId, base, variant, sharedVariant, orphan, now, stored } = await grouped()
+      await store.changeRosterTags(userId, { kind: 'add', rosterIds: [variant], names: ['Casual'] }, now + 20)
+      expect((await store.rosterTags(userId)).tagged).toEqual({
+        [base]: ['GT'],
+        [variant]: ['GT', 'Casual'],
+        [sharedVariant]: ['GT'],
+        [orphan]: ['Painting'],
+      })
+      expect((await stored()).map((row) => row.baseRosterId)).toEqual([null, null, null, null])
+    })
   })
 
-  it('hands a variant group to its oldest remaining list when its base splits off', async () => {
-    const userId = randomUUID()
-    const [base, first, second] = [randomUUID(), randomUUID(), randomUUID()]
-    const now = Date.now()
-    const input = variants(userId, now)
-    await store.saveRoster(input(base, null, 1))
-    await store.saveRoster(input(first, base, 2))
-    await store.saveRoster(input(second, base, 3))
-    expect(await store.splitRosterVariant(base, 'other', now + 4)).toBe(false)
-    expect(await store.splitRosterVariant(base, userId, now + 4)).toBe(true)
-    expect((await store.rosterGroupByUser(userId, base)).map((row) => row.id)).toEqual([base])
-    expect((await store.rosterGroupByUser(userId, first)).map((row) => row.id)).toEqual([first, second])
-    expect(await store.splitRosterVariant(second, userId, now + 5)).toBe(true)
-    expect((await store.roster(second))?.baseRosterId).toBeNull()
-    expect((await store.rosterGroupByUser(userId, first)).map((row) => row.id)).toEqual([first])
-  })
+  describe('versions', () => {
+    const session = (id: string, startedAt: number, at = startedAt) => ({ id, startedAt, at })
+    const history = async (rosterId: string, userId: string) =>
+      (await store.rosterRevisions(rosterId, userId))!.revisions.map((row) => ({ kind: row.kind, name: JSON.parse(row.content).name }))
 
-  it('keeps a variant group open to its owner after its base is deleted', async () => {
-    const userId = randomUUID()
-    const [base, variant, joined, stolen] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()]
-    const now = Date.now()
-    const input = variants(userId, now)
-    await store.saveRoster(input(base, null, 1))
-    await store.saveRoster(input(variant, base, 2))
-    await store.deleteRoster(base, userId)
-    expect(await store.saveRoster(input(joined, base, 3))).toBe('inserted')
-    expect((await store.rosterGroupByUser(userId, base)).map((row) => row.id)).toEqual([variant, joined])
-    expect(await store.saveRoster({ ...input(stolen, base), userId: 'other' })).toBeNull()
+    it('keeps one version a session, and starts another for another session or after it sits idle', async () => {
+      const userId = randomUUID()
+      const now = Date.now()
+      const input = rosterSave({ userId, name: 'First', now })
+      await store.saveRoster({ ...input, session: session('a', now) })
+      await store.saveRoster({ ...input, name: 'First edit', session: session('a', now, now + 1_000), now: now + 1_000 })
+      expect(await history(input.id, userId)).toEqual([{ kind: 'edit', name: 'First edit' }])
+      await store.saveRoster({ ...input, name: 'Second', session: session('b', now + 2_000), now: now + 2_000 })
+      const idle = now + 2_000 + 31 * 60 * 1_000
+      await store.saveRoster({ ...input, name: 'Third', session: session('b', now + 2_000, idle), now: idle })
+      expect(await history(input.id, userId)).toEqual([
+        { kind: 'edit', name: 'Third' },
+        { kind: 'edit', name: 'Second' },
+        { kind: 'edit', name: 'First edit' },
+      ])
+    })
+
+    it('restores a version in one write, keeps the sharing and the list as it was, and refuses a stale editor', async () => {
+      const userId = randomUUID()
+      const now = Date.now()
+      const input = rosterSave({ userId, name: 'First', now })
+      await store.saveRoster({ ...input, session: session('a', now) })
+      const read = (await store.roster(input.id))!.updatedAt
+      await store.saveRoster({ ...input, name: 'Second', session: session('b', now + 1), now: now + 1 })
+      await store.setRosterVisibility(input.id, userId, 'public', now + 2)
+      const { revisions } = (await store.rosterRevisions(input.id, userId))!
+      const [second, first] = revisions
+      expect(await store.restoreRosterRevision(first!.id, 'other', read, now + 3)).toEqual({ outcome: 'missing' })
+      // Chosen over a list read before its last save, nothing is restored.
+      expect(await store.restoreRosterRevision(first!.id, userId, read, now + 3)).toEqual({ outcome: 'stale' })
+      expect((await store.roster(input.id))?.name).toBe('Second')
+      const current = (await store.roster(input.id))!.updatedAt
+      expect(await store.restoreRosterRevision(first!.id, userId, current, now + 4)).toMatchObject({ outcome: 'restored' })
+      expect(await store.roster(input.id)).toMatchObject({ name: 'First', visibility: 'public' })
+      expect(await history(input.id, userId)).toEqual([
+        { kind: 'restore', name: 'First' },
+        { kind: 'edit', name: 'Second' },
+        { kind: 'edit', name: 'First' },
+      ])
+      const restored = await store.headRosterRevision(input.id, userId)
+      // An editor still on the version before the restore, or one that sends no version, reloads instead of undoing it.
+      expect((await store.saveRoster({ ...input, name: 'Stale', expectedRevision: second!.id, now: now + 5 }))?.outcome).toBe('stale')
+      expect((await store.saveRoster({ ...input, name: 'Unversioned', now: now + 5 }))?.outcome).toBe('stale')
+      expect((await store.roster(input.id))?.name).toBe('First')
+      expect((await store.saveRoster({ ...input, name: 'Fresh', expectedRevision: restored, now: now + 6 }))?.outcome).toBe('updated')
+      await store.setRosterLocked(input.id, userId, true, now + 7)
+      const locked = (await store.roster(input.id))!.updatedAt
+      expect(await store.restoreRosterRevision(second!.id, userId, locked, now + 8)).toEqual({ outcome: 'locked' })
+      expect((await store.roster(input.id))?.name).toBe('Fresh')
+    })
   })
 
   const lockedInput = (userId: string, id = randomUUID(), now = Date.now()) =>
@@ -413,7 +486,6 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
       automaticName: false,
       detachmentId: '["detachment-proof"]',
       picks: '[{"entryId":"unit-proof"}]',
-      baseRosterId: null,
       // Saved by this server, which starts a choice on its printed default.
       printedDefaults: true,
       now,
@@ -423,14 +495,16 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     const userId = randomUUID()
     const input = lockedInput(userId)
     // A roster not saved yet takes any expected version.
-    expect(await store.saveRoster({ ...input, expectedUpdatedAt: 0 })).toBe('inserted')
+    expect((await store.saveRoster({ ...input, expectedUpdatedAt: 0 }))?.outcome).toBe('inserted')
     const read = (await store.roster(input.id))!.updatedAt
     // The player's own save sends none, as the app's do.
-    expect(await store.saveRoster({ ...input, name: 'Player edit', now: input.now + 1 })).toBe('updated')
-    expect(await store.saveRoster({ ...input, name: 'Agent edit', expectedUpdatedAt: read, now: input.now + 2 })).toBe('stale')
+    expect((await store.saveRoster({ ...input, name: 'Player edit', now: input.now + 1 }))?.outcome).toBe('updated')
+    expect((await store.saveRoster({ ...input, name: 'Agent edit', expectedUpdatedAt: read, now: input.now + 2 }))?.outcome).toBe('stale')
     expect((await store.roster(input.id))?.name).toBe('Player edit')
     const current = (await store.roster(input.id))!.updatedAt
-    expect(await store.saveRoster({ ...input, name: 'Agent edit', expectedUpdatedAt: current, now: input.now + 3 })).toBe('updated')
+    expect((await store.saveRoster({ ...input, name: 'Agent edit', expectedUpdatedAt: current, now: input.now + 3 }))?.outcome).toBe(
+      'updated',
+    )
     expect((await store.roster(input.id))?.name).toBe('Agent edit')
   })
 
@@ -487,10 +561,12 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     const copy = randomUUID()
     await store.saveRoster(input)
     await store.setRosterLocked(input.id, userId, true, input.now + 1)
-    expect(await store.saveRoster({ ...lockedInput(userId, copy, input.now + 2), baseRosterId: input.id })).toBe('inserted')
-    expect(await store.saveRoster({ ...lockedInput(userId, copy, input.now + 3), picks: '[]' })).toBe('updated')
+    expect((await store.saveRoster({ ...lockedInput(userId, copy, input.now + 2), copiedFromRosterId: input.id }))?.outcome).toBe(
+      'inserted',
+    )
+    expect((await store.saveRoster({ ...lockedInput(userId, copy, input.now + 3), picks: '[]' }))?.outcome).toBe('updated')
     await store.setRosterLocked(input.id, userId, false, input.now + 4)
-    expect(await store.saveRoster({ ...input, picks: '[]', now: input.now + 5 })).toBe('updated')
+    expect((await store.saveRoster({ ...input, picks: '[]', now: input.now + 5 }))?.outcome).toBe('updated')
     expect({ original: (await store.roster(input.id))?.locked, copy: (await store.roster(copy))?.locked ?? null }).toEqual({
       original: false,
       copy: false,
@@ -751,7 +827,7 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
 
     // Reordered, with the Captain duplicated: the older app sends no customisation, so each copy keeps the stored one.
     const reordered = [squad(5), squad(10), { entryId: 'captain' }, { entryId: 'captain' }]
-    expect(await store.saveRoster({ ...older, picks: JSON.stringify(reordered), now: input.now + 1 })).toBe('updated')
+    expect((await store.saveRoster({ ...older, picks: JSON.stringify(reordered), now: input.now + 1 }))?.outcome).toBe('updated')
     expect(await stored()).toEqual([
       ['squad', veteran],
       ['squad', null],
@@ -760,9 +836,9 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     ])
 
     // The duplicate and the plain squad removed.
-    expect(await store.saveRoster({ ...older, picks: JSON.stringify([squad(5), { entryId: 'captain' }]), now: input.now + 2 })).toBe(
-      'updated',
-    )
+    expect(
+      (await store.saveRoster({ ...older, picks: JSON.stringify([squad(5), { entryId: 'captain' }]), now: input.now + 2 }))?.outcome,
+    ).toBe('updated')
     expect(await stored()).toEqual([
       ['squad', veteran],
       ['captain', champion],
@@ -770,9 +846,9 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
 
     // Locked, the same list saved again from the older app is no edit of it.
     expect(await store.setRosterLocked(input.id, userId, true, input.now + 3)).toBe(true)
-    expect(await store.saveRoster({ ...older, picks: JSON.stringify([squad(5), { entryId: 'captain' }]), now: input.now + 4 })).toBe(
-      'updated',
-    )
+    expect(
+      (await store.saveRoster({ ...older, picks: JSON.stringify([squad(5), { entryId: 'captain' }]), now: input.now + 4 }))?.outcome,
+    ).toBe('updated')
     expect(await stored()).toEqual([
       ['squad', veteran],
       ['captain', champion],
@@ -782,7 +858,9 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     // Moved to another rules version of its book, which names that version's book on every pick.
     const book = `mfm-14~${input.catalogueId}`
     const moved = [squad(5), { entryId: 'captain' }].map((pick) => ({ ...pick, catalogueId: book }))
-    expect(await store.saveRoster({ ...older, catalogueId: book, picks: JSON.stringify(moved), now: input.now + 6 })).toBe('updated')
+    expect((await store.saveRoster({ ...older, catalogueId: book, picks: JSON.stringify(moved), now: input.now + 6 }))?.outcome).toBe(
+      'updated',
+    )
     expect(await stored()).toEqual([
       ['squad', veteran],
       ['captain', champion],
@@ -790,7 +868,13 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
 
     // A save from this app that leaves a customisation out removes it.
     expect(
-      await store.saveRoster({ ...input, picks: JSON.stringify([squad(5), { entryId: 'captain', custom: champion }]), now: input.now + 7 }),
+      (
+        await store.saveRoster({
+          ...input,
+          picks: JSON.stringify([squad(5), { entryId: 'captain', custom: champion }]),
+          now: input.now + 7,
+        })
+      )?.outcome,
     ).toBe('updated')
     expect(await stored()).toEqual([
       ['squad', null],
@@ -811,12 +895,12 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     await store.saveRoster(patrol)
     const { combatPatrols: _reads, ...older } = patrol
     const taken = { ...older, name: 'Renamed', detachmentId: '["awakened-dynasty"]', limit: 2_000, picks: '[{"entryId":"warriors"}]' }
-    expect(await store.saveRoster({ ...taken, now: patrol.now + 1 })).toBe('updated')
+    expect((await store.saveRoster({ ...taken, now: patrol.now + 1 }))?.outcome).toBe('updated')
     const stored = (await store.roster(patrol.id))!
     expect([stored.name, stored.detachmentId, stored.limit, stored.picks]).toEqual(['Renamed', patrol.detachmentId, 0, patrol.picks])
     // This app's own save changes the Enhancement.
     const picks = patrol.picks.replace('metalline-might', 'unblemished-legions')
-    expect(await store.saveRoster({ ...patrol, picks, now: patrol.now + 2 })).toBe('updated')
+    expect((await store.saveRoster({ ...patrol, picks, now: patrol.now + 2 }))?.outcome).toBe('updated')
     expect((await store.roster(patrol.id))!.picks).toBe(picks)
   })
 
@@ -852,17 +936,19 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     const stored = async () => (JSON.parse((await store.roster(input.id))!.picks) as RosterPick[]).map((pick) => pick.custom ?? null)
 
     // It changes the Captain's points, and reads the squad as customised in nothing.
-    expect(await store.saveRoster({ ...older, picks: picks({ points: 30 }, {}), now: input.now + 1 })).toBe('updated')
+    expect((await store.saveRoster({ ...older, picks: picks({ points: 30 }, {}), now: input.now + 1 }))?.outcome).toBe('updated')
     expect(await stored()).toEqual([{ points: 30, removed }, { removed }])
     // A page of this app opened on a copy that one left takes another away.
     const stealth = { id: 'core-ability:stealth', name: 'Stealth' }
-    expect(await store.saveRoster({ ...older, picks: picks({ points: 30 }, { removed: [stealth] }), now: input.now + 2 })).toBe('updated')
+    expect((await store.saveRoster({ ...older, picks: picks({ points: 30 }, { removed: [stealth] }), now: input.now + 2 }))?.outcome).toBe(
+      'updated',
+    )
     expect(await stored()).toEqual([{ points: 30, removed }, { removed: [...removed, stealth] }])
     // Its Remove customisation takes the Captain's off whole.
-    expect(await store.saveRoster({ ...older, picks: picks(), now: input.now + 3 })).toBe('updated')
+    expect((await store.saveRoster({ ...older, picks: picks(), now: input.now + 3 }))?.outcome).toBe('updated')
     expect(await stored()).toEqual([null, { removed: [...removed, stealth] }])
     // This app puts the squad's back.
-    expect(await store.saveRoster({ ...input, picks: picks(), now: input.now + 4 })).toBe('updated')
+    expect((await store.saveRoster({ ...input, picks: picks(), now: input.now + 4 }))?.outcome).toBe('updated')
     expect(await stored()).toEqual([null, null])
   })
 
@@ -892,7 +978,7 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     expect(await stored()).toEqual([true, [2, null, 'strategic-reserves']])
     // One that says outright it can't read them is an older app's too.
     const unread = { ...older, startingPlans: false, picks: JSON.stringify(plain) }
-    expect(await store.saveRoster({ ...unread, now: input.now + 2 })).toBe('updated')
+    expect((await store.saveRoster({ ...unread, now: input.now + 2 }))?.outcome).toBe('updated')
     expect(await stored()).toEqual([true, [null, null, 'strategic-reserves']])
     // This app's own save clears both.
     await store.saveRoster({ ...input, startingPlanShown: false, picks: JSON.stringify(plain), now: input.now + 3 })
@@ -906,7 +992,7 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
       { entryId: 'rhino', startsIn: 'strategic-reserves' },
     ]
     const input = { ...lockedInput(randomUUID()), startingPlans: true, picks: JSON.stringify(picks) }
-    expect(await store.saveRoster(input)).toBe('inserted')
+    expect((await store.saveRoster(input))?.outcome).toBe('inserted')
     const stored = JSON.parse((await store.roster(input.id))!.picks) as RosterPick[]
     expect(stored.map((pick) => [pick.embarkedIn, pick.startsIn])).toEqual([
       [2, undefined],
@@ -1164,19 +1250,6 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
       { rewritten: 1, sealed: 0, skipped: 0 },
       { rewritten: 0, sealed: 0, skipped: 1 },
     ])
-  })
-
-  it('tags a variant group by the id of its deleted base', async () => {
-    const userId = randomUUID()
-    const [base, variant] = [randomUUID(), randomUUID()]
-    const now = Date.now()
-    const input = variants(userId, now)
-    await store.saveRoster(input(base, null, 1))
-    await store.saveRoster(input(variant, base, 2))
-    await store.deleteRoster(base, userId)
-    // The variant keeps the deleted base's id as its group, which the library's pickers send.
-    await store.changeRosterTags(userId, { kind: 'add', rosterIds: [base], names: ['GT'] }, now + 3)
-    expect((await store.rosterTags(userId)).tagged).toEqual({ [base]: ['GT'] })
   })
 
   it('refuses a tag on a roster the player does not have', async () => {

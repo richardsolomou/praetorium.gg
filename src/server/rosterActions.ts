@@ -1,13 +1,23 @@
 import type { z } from 'zod'
-import type { copyRosterSchema, rosterArchiveSchema, rosterVisibilitySchema, saveRosterSchema } from '../contracts/schemas'
+import type {
+  copyRosterRevisionSchema,
+  copyRosterSchema,
+  restoreRosterRevisionSchema,
+  rosterArchiveSchema,
+  rosterEditSchema,
+  rosterVisibilitySchema,
+} from '../contracts/schemas'
 import { app } from './app'
 import { captureMutation } from './mutationTelemetry'
-import { captureRosterCreated, rosterVariantProperties } from './rosterTelemetry'
-import { copySavedRoster, saveOwnedRoster } from './saveOwnedRoster'
+import { captureRosterCreated } from './rosterTelemetry'
+import { copyRosterRevision, copySavedRoster, saveOwnedRoster } from './saveOwnedRoster'
+
+/** Where a version was restored or copied from: the editor's History pane, or an agent. */
+type VersionSource = 'editor' | 'agent'
 
 export const rosterActions = {
   /** `expectedUpdatedAt` refuses the save over a roster saved since the read it was written against. */
-  async save(owner: string, data: z.infer<typeof saveRosterSchema> & { expectedUpdatedAt?: number }) {
+  async save(owner: string, data: z.infer<typeof rosterEditSchema> & { expectedUpdatedAt?: number }) {
     const saved = await saveOwnedRoster(owner, data)
     // Counted when a row is made, as a visitor's list arrives with the id it was built under.
     if (saved.created) await captureRosterCreated(app(), owner, data)
@@ -18,17 +28,29 @@ export const rosterActions = {
     await instance.service.rosterService.setRosterVisibility(owner, data.id, data.visibility)
     captureMutation(owner, 'roster_visibility_updated', { visibility: data.visibility })
   },
+  /** A copy an app from before variants asks for as a variant is a copy too. */
   async copy(owner: string, data: z.infer<typeof copyRosterSchema>) {
-    const copied = await copySavedRoster(owner, data.id, data.variant, data.setup)
+    const copied = await copySavedRoster(owner, data.id, data.setup)
     if (!copied) throw new Response('roster not found', { status: 404 })
-    await captureRosterCreated(app(), owner, copied.data, { variant: data.variant })
+    await captureRosterCreated(app(), owner, copied.data)
     return { id: copied.id, visibility: copied.data.visibility }
   },
+  async copyRevision(owner: string, data: z.infer<typeof copyRosterRevisionSchema>, source: VersionSource) {
+    const copied = await copyRosterRevision(owner, data.id, data.name)
+    if (!copied) throw new Response('That version is not yours, or its list was deleted.', { status: 404 })
+    await captureRosterCreated(app(), owner, copied.data, { from_version: true })
+    captureMutation(owner, 'roster_version_copied', { source })
+    return { id: copied.id, visibility: copied.data.visibility }
+  },
+  async restoreRevision(owner: string, data: z.infer<typeof restoreRosterRevisionSchema>, source: VersionSource) {
+    const restored = await app().service.rosterService.restoreRosterRevision(owner, data.id, data.expectedUpdatedAt)
+    // Counted once committed, so a refused restore is never read as one.
+    captureMutation(owner, 'roster_version_restored', { source })
+    return restored
+  },
   async delete(owner: string, id: string) {
-    // Read before the delete, while the list still counts in its group.
-    const variant = await rosterVariantProperties(id, { owner })
     await app().service.rosterService.deleteRoster(owner, id)
-    captureMutation(owner, 'roster_deleted', variant)
+    captureMutation(owner, 'roster_deleted')
   },
   async setArchived(owner: string, data: z.infer<typeof rosterArchiveSchema>) {
     const saved = await app().service.rosterService.setRosterArchived(owner, data.id, data.archived)

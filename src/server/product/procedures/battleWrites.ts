@@ -17,7 +17,6 @@ import {
   rosterTagChangeSchema,
   rosterTagsSchema,
   tagsFromFolders,
-  tagsOn,
   type RosterTags,
 } from '../../../core/rosterTags'
 import { matchupPairingSchema, RECENT_MATCHUP_LIMIT, recentMatchupSchema } from '../../../core/recentMatchups'
@@ -49,6 +48,7 @@ import {
   endLoan,
   finishedAt,
   fixClock,
+  flattenRosterVariantsIn,
   friendshipBetween,
   friendshipKey,
   fixtureGroupId,
@@ -796,6 +796,11 @@ export async function setPushEnabledIn(tx: Context, args: unknown[]) {
   return enabled
 }
 
+/**
+ * Tags were stored on a variant group's key; until `flattenRosterVariantsIn` makes a player's variants lists of their own
+ * (the backfill, or the player's next tag change), a group's key stays live, so no tag is lost before the flatten copies it
+ * to every member.
+ */
 const rosterGroups = async (tx: Context, userId: string) =>
   new Map((await tx.db.rosterHeaders.userId.filter(userId)).map((row) => [row.id, row.baseRosterId ?? row.id]))
 
@@ -809,7 +814,7 @@ export const storedRosterTags = async (tx: Context, userId: string, groups?: Rea
   return liveRosterTags(tags, groups ?? new Set((await rosterGroups(tx, userId)).values()))
 }
 
-async function saveRosterTags(tx: Context, userId: string, tags: RosterTags, now: bigint) {
+export async function saveRosterTags(tx: Context, userId: string, tags: RosterTags, now: bigint) {
   const row = { userId, tags: productJson(tags), at: now }
   await tx.db.rosterTags.userId.upsert(row)
   await touchProduct(tx, userId, 'settings')
@@ -820,28 +825,18 @@ async function saveRosterTags(tx: Context, userId: string, tags: RosterTags, now
 export async function changeRosterTagsIn(tx: Context, args: unknown[]) {
   const [userId, text, now] = z.tuple([textArg, z.string().max(20_000), timestampArg]).parse(args)
   if (!validId(userId)) throw new SenderError('Invalid roster tags')
-  const decoded = decodePayload(rosterTagChangeSchema, text, 'Invalid roster tags')
-  const groupOf = await rosterGroups(tx, userId)
-  const groups = new Set(groupOf.values())
-  // A variant's id tags its group; a group's own key stays the key while its variants outlive the base they were made from.
-  const change = 'rosterIds' in decoded ? { ...decoded, rosterIds: decoded.rosterIds.map((id) => groupOf.get(id) ?? id) } : decoded
-  if ('rosterIds' in change && change.rosterIds.some((id) => !groups.has(id))) {
+  const change = decodePayload(rosterTagChangeSchema, text, 'Invalid roster tags')
+  // This app names each list it tags, so a player's variants become lists of their own, carrying their group's tags,
+  // before the change: tagging one never tags the rest of its group.
+  await flattenRosterVariantsIn(tx, userId, now)
+  const lists = new Set((await tx.db.rosterHeaders.userId.filter(userId)).map((row) => row.id))
+  if ('rosterIds' in change && change.rosterIds.some((id) => !lists.has(id))) {
     throw new SenderError('That roster is not yours, or was deleted.')
   }
-  // The stored tags are on live groups only, and every target is one, so the change can name no deleted list.
-  const next = changedRosterTags(await storedRosterTags(tx, userId, groups), change)
+  // The stored tags are on live lists only, and every target is one, so the change can name no deleted list.
+  const next = changedRosterTags(await storedRosterTags(tx, userId, lists), change)
   if (!next) throw new SenderError('That tag change would pass the tag limits, or merge a renamed tag into another unasked.')
   return saveRosterTags(tx, userId, next, now)
-}
-
-/** A list taken out of its variant group keeps the group's tags, and so do the variants left behind when the base leaves. */
-export async function keepVariantsTagged(tx: Context, userId: string, group: string, rosterIds: readonly string[], now: bigint) {
-  const tags = await storedRosterTags(tx, userId)
-  const names = tagsOn(tags, group)
-  if (!names.length) return
-  const tagged = new Map(Object.entries(tags.tagged))
-  for (const rosterId of rosterIds) tagged.set(rosterId, [...names])
-  await saveRosterTags(tx, userId, { tagged: Object.fromEntries(tagged) }, now)
 }
 
 export async function setPlayerDefaultsIn(tx: Context, args: unknown[]) {

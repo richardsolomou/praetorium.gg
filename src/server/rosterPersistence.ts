@@ -15,7 +15,6 @@ type RosterColumns = {
   waivedRules?: readonly string[]
   optionalRules?: readonly string[]
   borrowedDetachmentId?: string | null
-  baseRosterId?: string | null
   copiedFromRosterId?: string | null
   /** Without it the product database keeps each unit on its cheapest choices rather than its printed defaults. */
   printedDefaults?: true
@@ -31,7 +30,6 @@ export function rosterRow<R extends RosterColumns>(roster: R) {
     waivedRules: JSON.stringify(roster.waivedRules ?? []),
     optionalRules: JSON.stringify(roster.optionalRules ?? []),
     borrowedDetachmentId: roster.borrowedDetachmentId ?? null,
-    baseRosterId: roster.baseRosterId ?? null,
     copiedFromRosterId: roster.copiedFromRosterId ?? null,
     printedDefaults: roster.printedDefaults,
   }
@@ -68,7 +66,6 @@ export function rosterFromRow(row: NonNullable<Awaited<ReturnType<ProductOperato
     waivedRules: waivedRulesFrom(row.waivedRules),
     optionalRules: optionalRulesFrom(row.optionalRules),
     borrowedDetachmentId: row.borrowedDetachmentId,
-    baseRosterId: row.baseRosterId,
     copiedFromRosterId: row.copiedFromRosterId ?? null,
     locked: row.locked,
     archived: row.archived,
@@ -79,11 +76,11 @@ export function rosterFromRow(row: NonNullable<Awaited<ReturnType<ProductOperato
 }
 
 /**
- * Without unit notes, nor where units start unless its owner shows that, and with neither its variant base nor the list it
- * was copied from, either of which can be a list the reader may not open.
+ * Without unit notes, nor where units start unless its owner shows that, and without the list it was copied from, which can
+ * be a list the reader may not open.
  */
 export function readerRosterFromRow(row: NonNullable<Awaited<ReturnType<ProductOperator['roster']>>>) {
-  const roster = { ...rosterFromRow(row), baseRosterId: null, copiedFromRosterId: null }
+  const roster = { ...rosterFromRow(row), copiedFromRosterId: null }
   return { ...roster, picks: withoutUnitNotes(roster.startingPlanShown ? roster.picks : picksWithoutPlan(roster.picks)) }
 }
 

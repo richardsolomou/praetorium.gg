@@ -273,7 +273,7 @@ it('fields and seals a saved roster as it is stored, never by the translation it
 describe('a write to a list saved before the copy', () => {
   const writer = () => {
     const keepRosterTranslations = vi.fn().mockResolvedValue(true)
-    const saveRoster = vi.fn().mockResolvedValue('updated')
+    const saveRoster = vi.fn().mockResolvedValue({ outcome: 'updated', revision: 'revision-1' })
     const repository = {
       roster: vi.fn().mockResolvedValue(row(before)),
       keepRosterTranslations,
@@ -281,8 +281,6 @@ describe('a write to a list saved before the copy', () => {
       setRosterLocked: vi.fn().mockResolvedValue(true),
       setRosterVisibility: vi.fn().mockResolvedValue(true),
       setRosterArchived: vi.fn().mockResolvedValue(true),
-      splitRosterVariant: vi.fn().mockResolvedValue(true),
-      rosterGroupByUser: vi.fn().mockResolvedValue([{ id: 'roster-1' }, { id: 'roster-2' }]),
     }
     const kept = () => keepRosterTranslations.mock.calls[0]?.[2]?.[0]?.vs
     return { rosters: new RosterService(repository as unknown as RepositoryPort, () => after), kept, saveRoster, keepRosterTranslations }
@@ -296,12 +294,6 @@ describe('a write to a list saved before the copy', () => {
     const { rosters, kept } = writer()
     await change(rosters)
     expect(kept()).toEqual(fixture.vs)
-  })
-
-  it('keeps every variant a split moves on its translations', async () => {
-    const { rosters, keepRosterTranslations } = writer()
-    await rosters.splitRosterVariant('user-1', 'roster-1')
-    expect(keepRosterTranslations.mock.calls.map(([id]) => id)).toEqual(['roster-1', 'roster-2'])
   })
 
   it('lets a locked list saved back as stored through the lock with them', async () => {

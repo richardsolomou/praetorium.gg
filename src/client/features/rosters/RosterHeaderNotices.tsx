@@ -22,7 +22,7 @@ export function RosterHeaderNotices({
   frozen,
   savedId,
   signedInAs,
-  actions: { lockRoster, duplicateRoster, createVariant, splitVariant, share, exchange },
+  actions: { lockRoster, duplicateRoster, share, exchange },
   requestRefusal,
   lentBy,
   edition,
@@ -61,7 +61,7 @@ export function RosterHeaderNotices({
       {locked ? (
         <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-xs text-dim">
           <Lock className="size-3 shrink-0" aria-hidden />
-          Locked. Unlock to edit, or create a variant.
+          Locked. Unlock to edit, or duplicate it.
           <Button variant="link" size="xs" className="h-auto p-0" disabled={lockRoster.isPending} onClick={() => lockRoster.mutate(false)}>
             Unlock
           </Button>
@@ -71,8 +71,6 @@ export function RosterHeaderNotices({
       {duplicateRoster.isError ? <Problem className="mt-1 text-xs">That roster could not be duplicated. Try again.</Problem> : null}
       {/* The menu closes on the click, and the copy can wait behind an autosave, so this says the click took. */}
       <output className="mt-1 block text-xs text-dim empty:hidden">{duplicateRoster.isPending ? 'Duplicating roster…' : null}</output>
-      {createVariant.isError ? <Problem className="mt-1 text-xs">The variant could not be created. Try again.</Problem> : null}
-      {splitVariant.isError ? <Problem error={splitVariant.error} className="mt-1 text-xs" /> : null}
       {share.isError ? (
         <Problem className="mt-1 text-xs">Could not share the link: {errorMessage(share.error)}</Problem>
       ) : (

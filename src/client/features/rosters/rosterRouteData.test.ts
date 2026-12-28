@@ -18,8 +18,6 @@ const bootstrap = (name: string, updatedAt = 0, editable = false) =>
       visibility: 'private',
     },
     editable,
-    variants: [],
-    differences: [],
     faction: null,
     price: null,
     changes: [],

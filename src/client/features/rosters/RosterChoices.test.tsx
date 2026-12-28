@@ -48,7 +48,6 @@ const roster = {
   waivedRules: [],
   optionalRules: [],
   borrowedDetachmentId: null,
-  baseRosterId: null,
   locked: false,
   archived: false,
   sharingDeclined: false,

@@ -1,29 +1,15 @@
 import { type NamedRosterDifferences, type RosterUnitChange, rosterDifferences } from '../core/rosterDifferences'
-import { byId } from '../core/collections'
 import { variantUnitName } from '../shared/variantNames'
 import { app } from './app'
 
-type Compared = Parameters<typeof rosterDifferences>[0] & { id: string; name: string; baseRosterId: string | null }
+type Compared = Parameters<typeof rosterDifferences>[0] & { id: string; name: string }
 
-export async function variantDifferences(userId: string, rosters: readonly Compared[]) {
-  const variants = rosters.filter((roster) => roster.baseRosterId)
-  if (!variants.length) return new Map<string, NamedRosterDifferences>()
-  const known = byId(rosters)
-  const missing = [...new Set(variants.map((roster) => roster.baseRosterId!))].filter((id) => !known.has(id))
-  if (missing.length) for (const base of await app().service.rosterService.savedRostersByIds(userId, missing)) known.set(base.id, base)
-  const differences = new Map<string, NamedRosterDifferences>()
-  for (const variant of variants) {
-    const base = known.get(variant.baseRosterId!)
-    if (base) differences.set(variant.id, await named(base, variant))
-  }
-  return differences
-}
-
-async function named(base: Compared, variant: Compared): Promise<NamedRosterDifferences> {
-  const { added, removed, changed, ...rest } = rosterDifferences(base, variant)
+/** What `after` changed from `before`, each unit named by its own list's book. */
+export async function namedDifferences(before: Compared, after: Compared): Promise<NamedRosterDifferences> {
+  const { added, removed, changed, ...rest } = rosterDifferences(before, after)
   const { catalogueFor, rulesFor } = app()
   const read = (list: Compared) => Promise.all([catalogueFor(list.catalogueId), rulesFor(list.catalogueId)])
-  const [before, after] = await Promise.all([read(base), read(variant)])
+  const [earlier, later] = await Promise.all([read(before), read(after)])
   // A datasheet nothing names any more reads as retired, never as its ID, and a list whose catalogue is gone says only
   // that it was a unit.
   const name =
@@ -34,10 +20,10 @@ async function named(base: Compared, variant: Compared): Promise<NamedRosterDiff
     })
   return {
     ...rest,
-    baseId: base.id,
-    baseName: base.name,
-    added: added.map(name(after, variant)),
-    removed: removed.map(name(before, base)),
-    changed: changed.map(name(after, variant)),
+    baseId: before.id,
+    baseName: before.name,
+    added: added.map(name(later, after)),
+    removed: removed.map(name(earlier, before)),
+    changed: changed.map(name(later, after)),
   }
 }

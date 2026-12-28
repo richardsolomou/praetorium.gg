@@ -1,6 +1,8 @@
 import type { z } from 'zod'
 import { ROSTER_NAME_MAX_LENGTH } from '../core/battle'
-import { variantName } from '../core/rosterVariants'
+import type { RosterSession } from '../core/rosterRevisions'
+import { revisionAsList } from './rosterHistory'
+import type { rosterFromRow } from './rosterPersistence'
 import { app } from './app'
 import { calculateRosterTotals } from '../shared/pricing'
 import type { saveRosterSchema } from '../contracts/schemas'
@@ -10,8 +12,11 @@ import { currentRosterIds, sentRosterIds } from '../core/retiredCatalogueIds'
 
 export async function saveOwnedRoster(
   userId: string,
-  data: z.infer<typeof saveRosterSchema> & { expectedUpdatedAt?: number },
-  baseRosterId: string | null = null,
+  data: z.infer<typeof saveRosterSchema> & {
+    expectedUpdatedAt?: number
+    session?: RosterSession | null
+    expectedRevision?: string | null
+  },
   copiedFromRosterId: string | null = null,
 ) {
   const instance = app()
@@ -27,27 +32,30 @@ export async function saveOwnedRoster(
     ...data,
     name: data.name || totals?.label || '',
     automaticName,
-    baseRosterId,
     copiedFromRosterId,
   })
 }
 
-/**
- * Everything as this player reads it, at their default visibility; only an owned roster has variants, so only its copy
- * can join the group, and a copy of an automatically named roster is named automatically.
- */
-export async function copySavedRoster(userId: string, id: string, variant: boolean, setup?: z.infer<typeof saveRosterSchema>) {
-  const instance = app()
-  const access = await instance.service.rosterService.rosterAccess(id, userId)
-  if (!access || (variant && !access.editable)) return null
-  const { roster } = access
-  const { rosterVisibility } = await instance.repository.playerDefaults(userId)
+type CopiedList = Pick<
+  ReturnType<typeof rosterFromRow>,
+  | 'catalogueId'
+  | 'detachmentIds'
+  | 'disposition'
+  | 'borrowedDetachmentId'
+  | 'limit'
+  | 'pointsBudget'
+  | 'picks'
+  | 'waivedRules'
+  | 'optionalRules'
+  | 'prep'
+  | 'source'
+>
+
+/** Saved at the player's default visibility, keeping as its own the translations its reader was served. */
+async function savedCopy(userId: string, roster: CopiedList, name: string, from: string, setup?: z.infer<typeof saveRosterSchema>) {
+  const { rosterVisibility } = await app().repository.playerDefaults(userId)
   const data: z.infer<typeof saveRosterSchema> = {
-    name: variant
-      ? await variantNameFor(userId, roster)
-      : roster.automaticName
-        ? ''
-        : `Copy of ${roster.name}`.slice(0, ROSTER_NAME_MAX_LENGTH),
+    name,
     catalogueId: roster.catalogueId,
     detachmentIds: roster.detachmentIds,
     disposition: roster.disposition,
@@ -66,16 +74,22 @@ export async function copySavedRoster(userId: string, id: string, variant: boole
   // schema refuses; a reviewed setup reads as any other save, so one reviewed on a version folded since is refused and
   // reviewed again.
   const saved = setup ? sentRosterIds({ ...data, ...convertedSetup(setup) }) : currentRosterIds(data)
-  return { ...(await saveOwnedRoster(userId, saved, variant ? roster.id : null, variant ? null : roster.id)), data: saved }
+  return { ...(await saveOwnedRoster(userId, saved, from)), data: saved }
 }
 
-async function variantNameFor(userId: string, roster: { id: string; name: string; automaticName: boolean; baseRosterId: string | null }) {
-  const group = await app().service.rosterService.rosterGroup(userId, roster)
-  const base = group.find((saved) => saved.id === (roster.baseRosterId ?? roster.id)) ?? roster
-  return base.automaticName
-    ? ''
-    : variantName(
-        base.name,
-        group.map((saved) => saved.name),
-      )
+/** Everything as this player reads it; a copy of an automatically named roster is named automatically. */
+export async function copySavedRoster(userId: string, id: string, setup?: z.infer<typeof saveRosterSchema>) {
+  const access = await app().service.rosterService.rosterAccess(id, userId)
+  if (!access || (setup && !access.editable)) return null
+  const { roster } = access
+  return savedCopy(userId, roster, roster.automaticName ? '' : `Copy of ${roster.name}`.slice(0, ROSTER_NAME_MAX_LENGTH), roster.id, setup)
+}
+
+/** A list of its own from one of the owner's versions; `name` is the one the player gave it, else the list's. */
+export async function copyRosterRevision(userId: string, revisionId: string, name?: string) {
+  const found = await revisionAsList(userId, revisionId)
+  if (!found) return null
+  const { list } = found
+  const named = name || (list.automaticName ? '' : `Copy of ${found.rosterName}`)
+  return savedCopy(userId, list, named.slice(0, ROSTER_NAME_MAX_LENGTH), list.id)
 }

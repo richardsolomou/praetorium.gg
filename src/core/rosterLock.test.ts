@@ -86,7 +86,7 @@ describe('a save to an unlocked roster', () => {
     expect(lockedRosterRefusal({ ...saved, locked: null }, { ...saved, picks: [] })).toBeNull()
   })
 
-  it('applies to a new roster, such as a duplicate or variant of a locked one', () => {
+  it('applies to a new roster, such as a duplicate of a locked one', () => {
     expect(lockedRosterRefusal(undefined, { ...saved, picks: [] })).toBeNull()
   })
 })

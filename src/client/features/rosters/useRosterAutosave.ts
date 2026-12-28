@@ -1,11 +1,14 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { posthog } from 'posthog-js'
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { STALE_SAVE_MESSAGE } from '../../../core/rosterLock'
+import { ROSTER_SESSION_IDLE_MS, type RosterSession } from '../../../core/rosterRevisions'
 import type { OlderCopy } from '../../../core/savedRoster'
 import type { RosterPick } from '../../../core/roster'
 import type { DiscoverList } from '../../../core/rosterTrending'
 import { saveRoster } from '../../functions'
 import { invalidateSavedRosters } from '../../queries'
+import { rosterAccessKey, rosterBootstrapKey } from '../../queries/queryKeys'
 import { localEngine } from '../../offline/localRuntime'
 import { useSettled } from '../../useSettled'
 import { draftKey, editedDraft, type RosterDraft, rosterDraftOf, savedDraft } from './rosterDraft'
@@ -16,8 +19,30 @@ type OpenedRoster = Parameters<typeof savedDraft>[0] & { picks: RosterPick[]; up
 type SavedPrep = Parameters<typeof savedDraft>[1]
 
 /**
+ * One edit session while the editor stays open: a new one after the idle time with no save, and after the player names
+ * or restores a version (`endSession`). Leaving the editor ends it, since the next opening starts another.
+ */
+function useEditSession() {
+  const session = useRef<{ id: string; startedAt: number; at: number } | null>(null)
+  const next = useCallback((): RosterSession => {
+    const now = Date.now()
+    const held = session.current
+    session.current =
+      held && now - held.at <= ROSTER_SESSION_IDLE_MS && now >= held.at
+        ? { ...held, at: now }
+        : { id: crypto.randomUUID(), startedAt: now, at: now }
+    return { ...session.current }
+  }, [])
+  const end = useCallback(() => {
+    session.current = null
+  }, [])
+  return { next, end }
+}
+
+/**
  * `reload` takes the page's opening copy into the builder again, once a newer saved copy arrives and nothing here is
- * waiting to be saved.
+ * waiting to be saved. `revision` is the version of the list the page read, which a save sent straight to the service
+ * names, so one written over a version restored since is refused rather than undo it.
  */
 export function useRosterAutosave({
   initial,
@@ -32,6 +57,7 @@ export function useRosterAutosave({
   discoverySource,
   remindersPending,
   reload,
+  revision,
 }: {
   initial: OpenedRoster
   olderCopy?: OlderCopy
@@ -45,6 +71,7 @@ export function useRosterAutosave({
   discoverySource?: DiscoverList['source']
   remindersPending: boolean
   reload: () => void
+  revision?: string | null
 }) {
   const savedId = initial.id
   const queryClient = useQueryClient()
@@ -72,6 +99,9 @@ export function useRosterAutosave({
   const adoptions = useRef(0)
   // Read at render on purpose: what counts is how many copies were taken in before this render's draft was built.
   const adoptedBefore = adoptions.current
+  const session = useEditSession()
+  // Moved on by each save's answer, and by each copy the page takes in.
+  const headRevision = useRef(revision ?? null)
   const reportedDiscoverEdit = useRef(false)
   const reportDiscoverEdit = () => {
     if (!discoverySource || reportedDiscoverEdit.current) return
@@ -86,14 +116,25 @@ export function useRosterAutosave({
       // An edit that lands just as a save starts is the draft it sends, so record that one, or going back to the first
       // draft would read as already sent.
       lastSaved.current = currentDraftKey
-      const { updatedAt } = await saveRoster({
-        data: editedDraft(draft, { startingPlanShown: switchRead.current }),
+      const saved = await saveRoster({
+        data: {
+          ...editedDraft(draft, { startingPlanShown: switchRead.current }),
+          session: session.next(),
+          // A device's queue checks the version it last saw instead (`syncRoster`).
+          ...(localEngine() ? {} : { expectedRevision: headRevision.current }),
+        },
         fromOlderCopy: fromOlderCopy.current,
         settling: true,
       })
-      return { key: currentDraftKey, startingPlanShown: draft.startingPlanShown, updatedAt }
+      return {
+        key: currentDraftKey,
+        startingPlanShown: draft.startingPlanShown,
+        updatedAt: saved.updatedAt,
+        revision: 'revision' in saved ? saved.revision : undefined,
+      }
     },
-    onSuccess: async ({ key, startingPlanShown, updatedAt }) => {
+    onSuccess: async ({ key, startingPlanShown, updatedAt, revision: saved }) => {
+      if (saved !== undefined) headRevision.current = saved
       lastApplied.current = key
       switchRead.current = startingPlanShown
       savedAt.current = Math.max(savedAt.current, updatedAt)
@@ -105,6 +146,13 @@ export function useRosterAutosave({
     onError: (error) => {
       lastSaved.current = null
       posthog.capture('roster_save_failed', { reason: saveFailureReason(error) })
+      // The list moved on without this page, as after a restore elsewhere: the page reads it again and takes it in, and
+      // the edit it could not save is left behind rather than undo that.
+      if (error instanceof Error && error.message === STALE_SAVE_MESSAGE && savedId) {
+        lastSaved.current = currentDraftKey
+        void queryClient.invalidateQueries({ queryKey: rosterAccessKey(savedId), exact: true })
+        void queryClient.invalidateQueries({ queryKey: rosterBootstrapKey(savedId), exact: true })
+      }
     },
   })
 
@@ -119,6 +167,8 @@ export function useRosterAutosave({
     if (incoming === lastApplied.current) {
       // The page already shows this copy, so a marked one holds no customisation the page lacks.
       if (!olderCopy) fromOlderCopy.current = false
+      // A version can hold what the page shows, as one restored to the same list, so its version is taken in alone.
+      if (revision !== undefined && !save.isPending) headRevision.current = revision
       return
     }
     if ((initial.updatedAt ?? 0) < savedAt.current) return
@@ -126,11 +176,12 @@ export function useRosterAutosave({
 
     lastApplied.current = incoming
     lastSaved.current = incoming
+    headRevision.current = revision ?? null
     switchRead.current = initial.startingPlanShown
     fromOlderCopy.current = olderCopy
     adoptions.current += 1
     adoptSaved()
-  }, [annotated, currentDraftKey, initial, listName, olderCopy, prep, save.isPending, savedId, settledListName, settledPicks])
+  }, [annotated, currentDraftKey, initial, listName, olderCopy, prep, revision, save.isPending, savedId, settledListName, settledPicks])
   const saveDraft = () => {
     if (!editable || !setup.catalogueId) return
     // Taking a copy in needs this draft to be the one last sent, so nothing unsent is lost; the next render sends edits.
@@ -182,5 +233,8 @@ export function useRosterAutosave({
       // eslint-disable-next-line react/refs
       (editable && currentDraftKey !== lastApplied.current))
 
-  return { draft, storedPrep, save, saving, applied, markSaved }
+  /** When the list was last saved as this page knows it, which a restore checks the list against. */
+  const lastSavedAt = useCallback(() => savedAt.current, [])
+
+  return { draft, storedPrep, save, saving, applied, markSaved, endSession: session.end, savedAt: lastSavedAt }
 }

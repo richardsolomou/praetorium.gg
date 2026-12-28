@@ -49,7 +49,6 @@ const original = {
   }),
   id: 'army',
   automaticName: false,
-  baseRosterId: null,
   createdAt: 1,
   updatedAt: 1,
 }
@@ -153,7 +152,7 @@ it.each([
   await saveRoster({ data: { ...original, name: 'New' } })
   await localEngine()!.sync()
   expect(state.operations).toEqual([])
-  finish({ roster: original, editable: true, faction: null, variants: [], differences: null, price: null, changes: [] })
+  finish({ roster: original, editable: true, faction: null, price: null, changes: [] })
   const result = await loading
   expect({
     saved: (state.documents['roster:army']?.data as typeof original)?.name,
@@ -180,7 +179,7 @@ it.each([
   ['access', rosterAccess, mocks.access, 'roster-access'],
   ['bootstrap', rosterBootstrap, mocks.bootstrap, 'roster-bootstrap'],
 ] as const)('shows the copy a library change saved when a %s read fails', async (_name, read, remote, key) => {
-  client.setQueryData([key, 'army'], { roster: original, editable: true, faction: null, variants: [], price: null, changes: [] })
+  client.setQueryData([key, 'army'], { roster: original, editable: true, faction: null, price: null, changes: [] })
   await rememberDocument('roster:army', { ...original, name: 'Archived', updatedAt: 5 }, 5, 'alice')
   remote.mockRejectedValue(new DOMException('The operation was aborted.', 'AbortError'))
   expect((await read({ data: { id: 'army' } }))?.roster.name).toBe('Archived')
@@ -204,7 +203,7 @@ it('keeps a newly acknowledged roster when an older summary list arrives', async
   })
 })
 it('gives the army picker the new points of a roster edited on the device before the server acknowledges it', async () => {
-  const shown = { id: 'army', points: 1200, problem: 'over-limit' as const, label: 'Old', changes: 0, differences: null }
+  const shown = { id: 'army', points: 1200, problem: 'over-limit' as const, label: 'Old', changes: 0 }
   client.setQueryData(savedRosterPageKey('army'), shown)
   mocks.page.mockResolvedValue([shown])
   mocks.price.mockImplementation(async ({ data }: { data: { units: unknown[] } }) => ({

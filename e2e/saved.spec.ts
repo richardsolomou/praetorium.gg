@@ -1,11 +1,8 @@
 import type { Page, Route } from '@playwright/test'
 import { expect, test } from './test'
-import { recordEvents } from './telemetry.harness'
 import { add, arrangeByRole, expectNoHorizontalOverflow } from './builder.harness'
 import {
   chooseRosterAction,
-  attachRoster,
-  createBattle,
   createRoster,
   seededRoster,
   retryUntilVisible,
@@ -21,10 +18,7 @@ import {
   PHONE,
   startRoster,
   spelled,
-  openArmy,
   serverDrawnPage,
-  sideCard,
-  pressDetachments,
 } from './account'
 import { productOperator, productSql, userIdFor, lastPathSegment } from './storage'
 import { screenshot } from './screenshots'
@@ -301,207 +295,72 @@ test('folders saved before tags open as tags and stay as they were saved', async
   expect(stored.folders).toBe(saved)
 })
 
-test('a roster variant is numbered and grouped under its base without renaming', async ({ browser, page }) => {
-  await signUp(page, 'Variant roster')
+test('a roster’s history restores an earlier version in place and makes another its own roster', async ({ page }) => {
+  await signUp(page, 'Version history')
   await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Dynasty 2k' })
   await waitForRosterSave(page, () => add(page, 'Immortals'))
-  await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Another list' })
+  const rosterUrl = page.url()
+  const history = page.getByRole('button', { name: 'History', exact: true })
+  const pane = page.getByRole('navigation', { name: 'Version history' })
+  await history.click()
+  await expect(pane.getByRole('button', { name: /^Current version/ })).toBeVisible()
+  await expect(pane).toContainText("Only you can see this list's history.")
+  // Naming the version ends its session, so the next edit starts another.
+  await pane.getByRole('button', { name: 'More for Current version' }).click()
+  await page.getByRole('menuitem', { name: 'Name this version' }).click()
+  await pane.getByRole('textbox', { name: 'Version name' }).fill('Immortals only')
+  await pane.getByRole('textbox', { name: 'Version name' }).press('Enter')
+  await expect(pane.getByRole('button', { name: /^Immortals only/ })).toBeVisible()
+  await waitForRosterSave(page, () => add(page, 'Lychguard'))
+  const named = pane.getByRole('button', { name: /^Immortals only/ })
+  await expect(pane.getByRole('button', { name: /^Current version/ })).toContainText('Lychguard')
 
-  await page.goto('/rosters')
-  await chooseLibraryAction(page, 'Dynasty 2k', 'Create variant')
-  await expect(page.getByLabel('List name')).toHaveValue('Dynasty 2k · 2')
+  const viewer = await page.context().newPage()
+  await viewer.goto(rosterUrl)
+  await expect(viewer.locator('[data-unit="Lychguard"]')).toBeVisible()
+
+  await named.click()
+  const strip = page.locator('[data-version-strip]')
+  await expect(strip).toContainText('Changes since Immortals only')
+  await expect(page.locator('[data-unit-mark]').filter({ hasText: 'Lychguard' }).getByText('Added', { exact: true })).toBeVisible()
+  await screenshot(page, 'roster-version-history.png')
+  await strip.getByRole('button', { name: 'Restore this version' }).click()
+  const confirm = page.getByRole('alertdialog', { name: 'Restore this version?' })
+  await expect(confirm).toContainText('The list as it is now stays in its history, so you can come back to it.')
+  await confirm.getByRole('button', { name: 'Restore this version' }).click()
+  await expect(strip).toBeHidden()
+  await expect(page.locator('[data-unit="Lychguard"]')).toHaveCount(0)
   await expect(page.locator('[data-unit="Immortals"]')).toBeVisible()
-  const variants = page.getByRole('button', { name: 'Variants (2)' })
-  const entries = page.getByRole('navigation', { name: 'Variants' }).getByRole('link')
-  const strip = page.locator('[data-compare-strip]')
-  // The Variants menu lists the group to open a list from; comparing starts only when it is chosen there.
-  const compareChanges = page.getByRole('menuitem', { name: 'Compare changes' })
-  await retryUntilVisible(compareChanges, () => variants.click())
-  await expect(page.getByRole('menuitem', { name: /^Variant 2/ })).toContainText('The same as the base')
-  await screenshot(page, 'roster-variants-menu.png')
-  await expect(strip).toBeHidden()
-  const events = await recordEvents(page)
-  await compareChanges.click()
-  await expect(strip).toBeVisible()
-  await expect
-    .poll(() => events.find(({ name }) => name === 'roster_variant_comparison_started')?.properties)
-    .toEqual({ other_variants: 1 })
-  await expect(entries.nth(1)).toContainText('The same as the base')
-  // Comparing stays open while the player edits, and the roster marks the unit as it is added, before it saves.
-  await waitForRosterSave(page, async () => {
-    const picker = page.getByLabel('Add a unit')
-    if (!(await picker.isVisible())) await page.getByRole('button', { name: 'Add units', exact: true }).click()
-    await picker.fill('Lychguard')
-    await page.getByRole('button', { name: 'Add Lychguard', exact: true }).first().click()
-    await expect(page.locator('[data-unit-mark]').filter({ hasText: 'Lychguard' }).getByText('Added', { exact: true })).toBeVisible()
-  })
-  await expect(entries.nth(1)).toContainText('+ Lychguard')
-  await page.getByRole('button', { name: 'Done' }).click()
-  await expect(strip).toBeHidden()
+  // Another device showing the list follows the restore.
+  await expect(viewer.locator('[data-unit="Lychguard"]')).toHaveCount(0)
+  await viewer.close()
+  // The list as it was before the restore stays in its history.
+  await history.click()
+  await expect(pane.getByRole('button')).toContainText([/^Current version/])
+  await expect(pane.getByRole('button', { name: /Lychguard/ }).first()).toBeVisible()
 
+  await page.setViewportSize(PHONE)
+  await expectNoPageOverflow(page)
+  await screenshot(page, 'roster-version-history-phone.png')
+  await pane.getByRole('button', { name: /^Immortals only/ }).click()
+  // A phone shows the roster beneath the strip, which brings the versions back.
+  await expect(pane).toBeHidden()
+  await expect(strip.getByRole('button', { name: 'Show versions' })).toBeVisible()
+  await expectNoPageOverflow(page)
+  await screenshot(page, 'roster-version-strip-phone.png')
+  await strip.getByRole('button', { name: 'Make its own roster' }).click()
+  await expect(page.getByText("You're editing the new roster. The list it came from is unchanged.")).toBeVisible()
+  await expect(page.getByLabel('List name')).toHaveValue('Copy of Dynasty 2k')
+  expect(page.url()).not.toBe(rosterUrl)
+  await expect(page.locator('[data-unit="Immortals"]')).toBeVisible()
+  await page.setViewportSize({ width: 1440, height: 900 })
+
+  // The library lists each roster on its own, the copy included.
   await page.goto('/rosters')
-  const second = page.locator('[data-roster="Dynasty 2k · 2"]')
-  await expect(second).toHaveAttribute('data-variant', 'true')
-  // A variant in the library is named by its place in its group and reads its changes as the Variants panel does.
-  await expect(second.locator('[data-slot="variant-heading"]')).toHaveText('Variant 2')
-  await expect(second.locator('[data-slot="roster-differences"]')).toHaveText('+ Lychguard')
   await expect
     .poll(() => page.locator('[data-roster]').evaluateAll((rows) => rows.map((row) => row.getAttribute('data-roster'))))
-    .toEqual(['Dynasty 2k', 'Dynasty 2k · 2', 'Another list'])
-  await screenshot(page, 'roster-variants-library.png', { fullPage: true })
-  const baseVisibility = page.locator('[data-roster="Dynasty 2k"]').getByText('Public', { exact: true })
-  await expect(baseVisibility).toBeVisible()
-  const baseDetails = page.locator('[data-roster="Dynasty 2k"] [data-slot="roster-details"]')
-  await expect(baseDetails).toHaveText(/1 unit · updated/, { useInnerText: true })
-  await page.setViewportSize(PHONE)
-  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
-  // A variant's changes keep to one line, cut short rather than wrapping when the row leaves them too little room.
-  const lineHeights = await page
-    .locator('[data-variant] [data-slot="roster-differences"]')
-    .evaluateAll((lines) => lines.map((line) => line.getBoundingClientRect().height))
-  expect(Math.max(...lineHeights)).toBeLessThan(30)
-  await screenshot(page, 'roster-variants-library-phone.png', { fullPage: true })
-  await page.setViewportSize({ width: 1440, height: 900 })
-
-  await page.getByRole('link', { name: /Dynasty 2k · 2/ }).click()
-  await expect(page.getByLabel('List name')).toHaveValue('Dynasty 2k · 2')
-  // A list that already has variants makes the next from their own menu.
-  const createVariant = page.getByRole('menuitem', { name: 'Create variant', exact: true })
-  await retryUntilVisible(createVariant, () => page.getByRole('button', { name: 'Variants (2)' }).click())
-  await createVariant.click()
-  await expect(page.getByLabel('List name')).toHaveValue('Dynasty 2k · 3')
-  await expect(page.locator('[data-unit="Immortals"]')).toBeVisible()
-  await waitForRosterSave(page, () => pressDetachments(page, 'Awakened Dynasty', 'Cursed Legion', 'Skyshroud Spearhead'))
-
-  const firstFrame = await serverDrawnPage(browser, page)
-  await firstFrame.goto(page.url())
-  await expect(firstFrame.getByRole('button', { name: 'Variants (3)' })).toBeVisible()
-
-  await page.setViewportSize(PHONE)
-  await expect(page.getByRole('button', { name: 'Variants (3)' })).toBeVisible()
-  await expectNoPageOverflow(page)
-  await screenshot(page, 'roster-variants-switcher-phone.png')
-  await page.setViewportSize({ width: 1440, height: 900 })
-
-  const header = page.getByLabel('List name').locator('xpath=ancestor::header[1]')
-  const variantHeight = (await header.boundingBox())!.height
-  // Choosing a list in the Variants menu opens it without comparing.
-  const menuEntry = (name: RegExp) => page.getByRole('menuitem', { name })
-  await retryUntilVisible(menuEntry(/^Variant 2/), () => page.getByRole('button', { name: 'Variants (3)' }).click())
-  await expect(menuEntry(/^Variant 3/)).toContainText('+ Lychguard')
-  await screenshot(page, 'roster-variants-menu-group.png')
-  await menuEntry(/^Variant 2/).click()
-  await expect(page.getByLabel('List name')).toHaveValue('Dynasty 2k · 2')
-  await expect(strip).toBeHidden()
-  await retryUntilVisible(menuEntry(/^Variant 3/), () => page.getByRole('button', { name: 'Variants (3)' }).click())
-  await menuEntry(/^Variant 3/).click()
-  await expect(page.getByLabel('List name')).toHaveValue('Dynasty 2k · 3')
-  await retryUntilVisible(compareChanges, () => page.getByRole('button', { name: 'Variants (3)' }).click())
-  await compareChanges.click()
-  await expect(entries).toHaveText([/^Base\s*\d+\/2000/, /^Variant 2\s*\d+\/2000/, /^Variant 3 · open\s*\d+\/2000/])
-  await expect(entries.nth(2)).toHaveAttribute('aria-current', 'page')
-  await expect(entries.nth(2)).toContainText('+ Lychguard')
-  // Against the base, the Lychguard variant 2 added reads as added on variant 3 too.
-  const lychguardTag = page.locator('[data-unit-mark]').filter({ hasText: 'Lychguard' }).getByText('Added', { exact: true })
-  await expect(lychguardTag).toBeVisible()
-  await screenshot(page, 'roster-variants-switcher.png')
-  // Against variant 2, which it was made from, variant 3 changed only its detachment, so no unit is marked.
-  const against = page.getByRole('combobox', { name: 'Showing changes from' })
-  await against.click()
-  await page.getByRole('option', { name: 'Variant 2' }).click()
-  // The select's chevron carries a text glyph, so its text holds more than the list's name.
-  await expect(against).toContainText('Variant 2')
-  await expect(lychguardTag).toBeHidden()
-  await expect(page.locator('[data-compare-strip]').getByRole('status')).toHaveCount(0)
-  await expect(page.getByText(/^(Added|Changed|Removed)$/)).toHaveCount(0)
-  // Opening another list of the group keeps comparing.
-  await entries.first().click()
-  await expect(page.getByLabel('List name')).toHaveValue('Dynasty 2k')
-  await expect(strip).toBeVisible()
-  // So does opening one from the Variants menu, still against the list chosen in the strip.
-  await retryUntilVisible(menuEntry(/^Variant 3/), () => page.getByRole('button', { name: 'Variants (3)' }).click())
-  await menuEntry(/^Variant 3/).click()
-  await expect(page.getByLabel('List name')).toHaveValue('Dynasty 2k · 3')
-  await expect(against).toContainText('Variant 2')
-  // Stop comparing in the menu ends comparing and stays on the open list.
-  const stopComparing = page.getByRole('menuitem', { name: 'Stop comparing' })
-  await retryUntilVisible(stopComparing, () => page.getByRole('button', { name: 'Variants (3)' }).click())
-  await stopComparing.click()
-  await expect(strip).toBeHidden()
-  await expect(page.getByLabel('List name')).toHaveValue('Dynasty 2k · 3')
-  await retryUntilVisible(menuEntry(/^Base/), () => page.getByRole('button', { name: 'Variants (3)' }).click())
-  await menuEntry(/^Base/).click()
-  await expect(page.getByLabel('List name')).toHaveValue('Dynasty 2k')
-  await screenshot(page, 'roster-base-refreshed.png')
-
-  await page.goto('/rosters')
-  const third = page.locator('[data-roster="Dynasty 2k · 3"]')
-  await expect(third).toHaveAttribute('data-variant', 'true')
-  await expect(third.locator('[data-slot="roster-differences"]')).toContainText('Skyshroud Spearhead')
-  await page.setViewportSize(PHONE)
-  const variantLineHeights = await page
-    .locator('[data-variant] [data-slot="roster-differences"]')
-    .evaluateAll((lines) => lines.map((line) => line.getBoundingClientRect().height))
-  expect(Math.max(...variantLineHeights)).toBeLessThan(30)
-  // A phone puts a base's name beside its points, and its chips on a line running beneath them.
-  const baseRow = page.locator('[data-roster="Dynasty 2k"]')
-  const baseName = await baseRow.getByText('Dynasty 2k', { exact: true }).boundingBox()
-  const basePoints = await baseRow.getByText(/^\d+\/2000$/).boundingBox()
-  expect(Math.abs(baseName!.y - basePoints!.y)).toBeLessThan(8)
-  const baseChips = await baseRow.locator('[data-slot="roster-chips"]').boundingBox()
-  expect(baseChips!.x + baseChips!.width).toBeGreaterThan(basePoints!.x)
-  // A phone reads the visibility in the details line, leaving the points one line.
-  await expect(baseRow.getByText('Public', { exact: true })).toBeHidden()
-  await expect(baseDetails).toHaveText(/1 unit · Public · updated/, { useInnerText: true })
-  // A phone gives a variant's chips their own line, running beneath its points rather than squeezed beside them.
-  const chipLine = await third.locator('[data-slot="roster-differences"]').boundingBox()
-  const thirdPoints = await third.getByText(/^\d+\/2000$/).boundingBox()
-  expect(chipLine!.x + chipLine!.width).toBeGreaterThan(thirdPoints!.x)
-  await screenshot(page, 'roster-variants-library-detachments-phone.png', { fullPage: true })
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await page.getByRole('link', { name: /Another list/ }).click()
-  await expect(page.getByLabel('List name')).toHaveValue('Another list')
-  await expect(page.getByRole('button', { name: /^Variant/ })).toHaveCount(0)
-  // A variant's place in its group costs the header no extra line.
-  expect((await header.boundingBox())!.height).toBe(variantHeight)
-})
-
-test('a battle’s roster chooser tells a variant apart from its base', async ({ page }) => {
-  await signUp(page, 'Variant chooser')
-  await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Dynasty 2k' })
-  await waitForRosterSave(page, () => add(page, 'Immortals'))
-  await chooseRosterAction(page, 'Create variant')
-  await expect(page.getByLabel('List name')).toHaveValue('Dynasty 2k · 2')
-  await waitForRosterSave(page, async () => {
-    const picker = page.getByLabel('Add a unit')
-    if (!(await picker.isVisible())) await page.getByRole('button', { name: 'Add units', exact: true }).click()
-    await picker.fill('Lychguard')
-    await page.getByRole('button', { name: 'Add Lychguard', exact: true }).first().click()
-  })
-
-  await createBattle(page, { practice: true })
-  await sideCard(page, 0).getByRole('button', { name: 'Choose army', exact: true }).click()
-  const chooser = page.getByRole('dialog', { name: 'Choose your roster' })
-  const group = chooser.locator('[data-roster-group]')
-  await expect(group.locator('[data-roster]')).toHaveCount(2)
-  const variant = group.locator('[data-roster="Dynasty 2k · 2"]')
-  const base = group.locator('[data-roster="Dynasty 2k"]')
-  await expect(variant).toHaveAttribute('data-variant', 'true')
-  await expect(variant.locator('[data-slot="roster-differences"]')).toHaveText(/^\+\s*1 unit: Lychguard$/)
-  const points = async (roster: typeof variant) => Number((await roster.getByText(/^\d+\/2000$/).innerText()).split('/')[0])
-  expect(await points(variant)).toBeGreaterThan(await points(base))
-  await screenshot(page, 'roster-chooser-variants.png')
-  await page.setViewportSize(PHONE)
-  await expectNoPageOverflow(page)
-  await screenshot(page, 'roster-chooser-variants-phone.png')
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await page.keyboard.press('Escape')
-  await expect(chooser).toBeHidden()
-
-  await attachRoster(page, 'Dynasty 2k · 2')
-  await (await openArmy(page)).getByRole('button', { name: /^Change army for / }).click()
-  await expect(chooser.locator('[data-roster="Dynasty 2k · 2"]')).toHaveAttribute('aria-pressed', 'true')
-  await expect(chooser.locator('[data-roster="Dynasty 2k"]')).toHaveAttribute('aria-pressed', 'false')
+    .toEqual(['Copy of Dynasty 2k', 'Dynasty 2k'])
+  await screenshot(page, 'roster-library-lists.png', { fullPage: true })
 })
 
 test('a connected legacy shell roster follows other tabs without replacing an unsaved edit', async ({ page }) => {

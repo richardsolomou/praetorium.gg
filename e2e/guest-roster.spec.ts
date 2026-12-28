@@ -234,13 +234,9 @@ test("a visitor's account-only roster actions ask them to sign up", async ({ pag
   await page.locator('[data-unit="Necron Warriors"]').getByRole('button', { name: 'Unit actions for Necron Warriors' }).click()
   await page.getByRole('menuitem', { name: 'Save loadout' }).click()
   await expect(page.getByRole('dialog', { name: 'Save loadouts with an account' })).toBeVisible()
+  // Version history keeps an account's lists, so a visitor's editor offers none.
   await page.keyboard.press('Escape')
-  await expect.poll(() => guestDraft(page)).toContain('"picks":[{')
-  await page.goto('/rosters')
-  await page.getByRole('button', { name: /^Actions for / }).click()
-  await page.getByRole('menuitem', { name: 'Create variant' }).click()
-
-  await expect(page.getByRole('dialog', { name: 'Make variants with an account' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'History', exact: true })).toHaveCount(0)
 })
 
 test("a visitor's Friends tab offers an account rather than an empty list", async ({ page }) => {

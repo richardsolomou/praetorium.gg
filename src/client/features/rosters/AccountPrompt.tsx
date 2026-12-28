@@ -6,11 +6,10 @@ import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, Dia
 import { AccountBenefits } from '../account/AccountBenefits'
 import { GUEST_PATH } from './guestDraft'
 
-export type AccountReason = 'another-roster' | 'variant' | 'loadout' | 'share' | 'lock' | 'archive' | 'lend' | 'battle'
+export type AccountReason = 'another-roster' | 'loadout' | 'share' | 'lock' | 'archive' | 'lend' | 'battle'
 
 const TITLE: Record<AccountReason, string> = {
   'another-roster': 'Keep more than one roster',
-  variant: 'Make variants with an account',
   loadout: 'Save loadouts with an account',
   share: 'Share rosters with an account',
   lock: 'Lock rosters with an account',

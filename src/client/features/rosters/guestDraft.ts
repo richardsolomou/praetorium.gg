@@ -74,7 +74,6 @@ export function guestRosterSummary(guest: GuestDraft) {
     waivedRules: draft.waivedRules ?? [],
     optionalRules: draft.optionalRules ?? [],
     borrowedDetachmentId: draft.borrowedDetachmentId ?? null,
-    baseRosterId: null,
     locked: false,
     archived: false,
     sharingDeclined: false,

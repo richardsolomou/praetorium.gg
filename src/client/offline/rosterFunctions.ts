@@ -7,8 +7,6 @@ import { byId } from '../../core/collections'
 import { isPatrolList } from '../../core/combatPatrol'
 import { lockedRosterRefusal } from '../../core/rosterLock'
 import { ROSTER_BATCH_CHANGES } from '../../core/rosterLibrary'
-import { rosterDifferences } from '../../core/rosterDifferences'
-import { currentRosterIds } from '../../core/retiredCatalogueIds'
 import { convertedSetup } from '../../core/rosterSetup'
 import { datasheetSchema, picksSchema, saveRosterSchema, type PriceInput } from '../../contracts/schemas'
 import { withHeldVs } from '../../core/savedPicks'
@@ -29,15 +27,13 @@ import {
 import { calculateRosterPrice, savedRosterPriceInput } from '../../shared/pricing'
 import { rosterLoadoutDatasheets, savedPickRead } from '../../shared/rosterReads'
 import { rosterFaction } from '../../shared/rosterFaction'
-import { variantUnitName } from '../../shared/variantNames'
 import { listUnitCount } from '../../core/attachedUnits'
 import { rosterLegalityProblem } from '../../core/rosterLegality'
 import { loadSavedQuery, offlineData, referenceData } from './runtime'
-import { orderVariantGroup, variantName } from '../../core/rosterVariants'
 import type { LocalState } from '../../contracts/localState'
 import { playerDefaults } from './actionFunctions'
 import { localRosterAssessment } from './rosterAssessment'
-import { ACCOUNT_CHANGED_AFTER_REVIEW, DELETED_ROSTER_MESSAGE } from './rosterMessages'
+import { ACCOUNT_CHANGED_AFTER_REVIEW, DELETED_ROSTER_MESSAGE, HISTORY_NEEDS_CONNECTION } from './rosterMessages'
 import { calculationRead, SERVER_ONLY_TIMEOUT_MS } from './calculationRead'
 import { withTimeout } from '../abortSignals'
 import {
@@ -57,39 +53,13 @@ import {
 } from '../queries/queryKeys'
 import { factionFor, loadFaction, loadoutDatasheets, priceRoster } from './constructionFunctions'
 
-function accessFor(roster: LocalRoster, state?: LocalState) {
-  const cached = localClient()?.getQueryData<Awaited<ReturnType<typeof server.rosterAccess>>>(rosterAccessKey(roster.id))
-  const members = Object.values(state?.documents ?? {})
-    .map((document) => document.data as LocalRoster | null)
-    .filter((entry): entry is LocalRoster => Boolean(entry?.catalogueId && entry.picks))
-  const baseId = roster.baseRosterId ?? roster.id
-  const variants = orderVariantGroup(
-    members.filter((entry) => (entry.baseRosterId ?? entry.id) === baseId),
-    baseId,
-  ).map(summaryFor)
-  const base = members.find((entry) => entry.id === roster.baseRosterId)
-  // Device documents keep the IDs they were saved with, so both sides read as the server reads a stored roster.
-  const before = base ? currentRosterIds(base) : undefined
-  const after = currentRosterIds(roster)
-  const raw = before ? rosterDifferences(before, after) : null
-  const built = raw ? builtConstruction(roster.catalogueId) : null
-  // A removed unit is named by its base's book and, where already built, the base's rules version.
-  const named = (changes: NonNullable<typeof raw>['added'], list: { catalogueId: string }, read = built) =>
-    changes.map((unit) => ({
-      count: unit.count,
-      name: variantUnitName(read?.catalogue, read?.rules, unit.catalogueId ?? list.catalogueId, unit.entryId),
-    }))
-  const differences =
-    raw && base && before
-      ? {
-          ...raw,
-          baseId: base.id,
-          baseName: base.name,
-          added: named(raw.added, after),
-          removed: named(raw.removed, before, builtConstruction(before.catalogueId) ?? built),
-          changed: named(raw.changed, after),
-        }
-      : (cached?.differences ?? null)
+/** Variant data an app from before version history kept with a list on this device, or on a screen it saved. */
+type OlderVariantData = { baseRosterId?: unknown; variants?: unknown; differences?: unknown }
+
+function accessFor(stored: LocalRoster) {
+  const { baseRosterId: _, ...roster } = stored as LocalRoster & OlderVariantData
+  const held = localClient()?.getQueryData<Awaited<ReturnType<typeof server.rosterAccess>>>(rosterAccessKey(roster.id))
+  const { variants: _variants, differences: _differences, ...cached } = (held ?? {}) as NonNullable<typeof held> & OlderVariantData
   return {
     ...cached,
     roster,
@@ -98,20 +68,17 @@ function accessFor(roster: LocalRoster, state?: LocalState) {
     olderCopy: olderCopyOf(roster),
     editable: true,
     faction: factionFor(roster.catalogueId) ?? cached?.faction ?? null,
-    variants: variants.length ? variants : (cached?.variants ?? []),
-    differences,
     lentBy: null,
   }
 }
 
-async function accessOf(roster: LocalRoster, state?: LocalState) {
-  await Promise.all([loadFaction(roster.catalogueId), roster.baseRosterId && localConstruction(roster.catalogueId)])
-  return accessFor(roster, state)
+async function accessOf(roster: LocalRoster) {
+  await loadFaction(roster.catalogueId)
+  return accessFor(roster)
 }
 
 /** Null for a roster deleted on this device. */
-const localAccess = async (roster: LocalRoster | null | undefined) =>
-  roster ? accessOf(roster, await localEngine()?.storage.read()) : null
+const localAccess = async (roster: LocalRoster | null | undefined) => (roster ? accessOf(roster) : null)
 
 /** Offline, only from construction data already built for it. */
 const cachedPrice = (input: PriceInput) =>
@@ -194,7 +161,6 @@ export async function rosterBootstrap(
   args: Parameters<typeof server.rosterBootstrap>[0],
 ): Promise<DeviceRead<Awaited<ReturnType<typeof server.rosterBootstrap>>>> {
   const owner = localOwner()?.id
-  const engine = localEngine()
   const assertAccount = accountGuard()
   const resource = `roster:${args.data.id}`
   const local = await localDocument<LocalRoster | null>(resource)
@@ -205,11 +171,9 @@ export async function rosterBootstrap(
   ) => {
     assertAccount()
     if (!current) return null
-    const state = await engine?.storage.read()
-    assertAccount()
     const price = await priceRoster({ data: savedRosterPriceInput(current), signal: args.signal })
     assertAccount()
-    return { ...(await accessOf(current, state)), price, changes }
+    return { ...(await accessOf(current)), price, changes }
   }
   if (local !== undefined && (isOffline() || (await hasLocalChanges(resource)))) return fromLocal()
   try {
@@ -289,12 +253,14 @@ export async function saveRoster(
     return { id: args.data.id, updatedAt: answer.version }
   }
   const { tournamentListId, ...content } = saveRosterSchema.parse(args.data)
+  // Queued with the save, so it joins the session it was made in whenever it syncs; the queue's own version check stands in
+  // for the head the editor read.
+  const { session } = args.data
   const input = {
     ...content,
     id: args.data.id ?? crypto.randomUUID(),
-    baseRosterId: (args.data as RosterInput & { baseRosterId?: string | null }).baseRosterId ?? null,
     copiedFromRosterId: (args.data as RosterInput & { copiedFromRosterId?: string | null }).copiedFromRosterId ?? null,
-  } as RosterInput & { id: string; baseRosterId: string | null; copiedFromRosterId: string | null }
+  } as RosterInput & { id: string; copiedFromRosterId: string | null }
   const resource = `roster:${input.id}`
   let previous = await localDocument<LocalRoster | null>(resource)
   // The page a server drew is not saved on this device, so its first edit must build on the version it opened, rather
@@ -331,7 +297,6 @@ export async function saveRoster(
     pointsBudget: input.pointsBudget === undefined ? (previous?.pointsBudget ?? null) : input.pointsBudget,
     optionalRules: input.optionalRules ?? [],
     waivedRules: input.waivedRules ?? [],
-    baseRosterId: previous?.baseRosterId ?? input.baseRosterId,
     copiedFromRosterId: previous?.copiedFromRosterId ?? input.copiedFromRosterId,
     visibility: input.visibility ?? 'private',
     // A copy that never held the choice sends none, so the server keeps its own.
@@ -358,6 +323,7 @@ export async function saveRoster(
       borrowedDetachmentId: args.data.borrowedDetachmentId ?? null,
       picks: args.data.picks,
       tournamentListId,
+      session,
     },
     resource,
     {
@@ -382,19 +348,8 @@ export async function copyRoster(args: Parameters<typeof server.copyRoster>[0]):
   if (!localEngine()) return server.copyRoster(args)
   const access = await rosterAccess({ data: { id: args.data.id } })
   if (!access) throw new Error('That roster could not be loaded.')
-  if (args.data.variant && !access.editable) throw new Error('You do not own this roster.')
   const roster = access.roster
-  const summaries = await savedRosterSummaries()
-  const baseId = roster.baseRosterId ?? roster.id
-  const base = summaries.find((entry) => entry.id === baseId) ?? roster
-  const name = roster.automaticName
-    ? ''
-    : args.data.variant
-      ? variantName(
-          base.name,
-          summaries.filter((entry) => entry.id === baseId || entry.baseRosterId === baseId).map((entry) => entry.name),
-        )
-      : `Copy of ${roster.name}`.slice(0, 80)
+  const name = roster.automaticName ? '' : `Copy of ${roster.name}`.slice(0, 80)
   const { rosterVisibility } = await playerDefaults()
   const input = {
     ...draftFor(roster),
@@ -405,8 +360,7 @@ export async function copyRoster(args: Parameters<typeof server.copyRoster>[0]):
     name,
     visibility: rosterVisibility,
     startingPlanShown: undefined,
-    baseRosterId: args.data.variant ? baseId : null,
-    copiedFromRosterId: args.data.variant ? null : roster.id,
+    copiedFromRosterId: roster.id,
   }
   if (localOwner()?.id !== owner) throw new Error('The account changed before this roster could be copied.')
   const result = await saveRoster({ data: input })
@@ -502,7 +456,7 @@ export function projectLocalState(state: LocalState) {
     )
     if (roster && !built && shown) unbuilt.add(roster.catalogueId)
     if (roster && previous?.roster.updatedAt === roster.updatedAt && (previous.price !== null || !built)) continue
-    const access = roster ? accessFor(roster, state) : null
+    const access = roster ? accessFor(roster) : null
     client.setQueryData(rosterAccessKey(id), access)
     client.setQueryData(sharedRosterKey(id), roster)
     // Only a queued device edit makes the row's points old, and offline without this list's rules the device cannot
@@ -621,10 +575,43 @@ export function setRosterArchived(args: Parameters<typeof server.setRosterArchiv
 }
 
 /** Needs a connection: the device keeps no copy of the answer. */
-export function splitRosterVariant(args: Parameters<typeof server.splitRosterVariant>[0]): ReturnType<typeof server.splitRosterVariant> {
-  return serverAcceptedRoster(args.data.id, 'make this variant its own roster', () => server.splitRosterVariant(args), {
-    baseRosterId: null,
-  })
+function requireHistoryConnection() {
+  if (isOffline()) throw new Error(HISTORY_NEEDS_CONNECTION)
+}
+
+/**
+ * Sent once this device has sent the list's saved changes, so its edits are kept in the history before the version comes
+ * back, and then the list as restored is kept here, so the next edit builds on it rather than conflict with it. The
+ * version the player read is checked against the list's, unless what changed it since was this device's own edits.
+ */
+export async function restoreRosterRevision({
+  rosterId,
+  ...args
+}: Parameters<typeof server.restoreRosterRevision>[0] & { rosterId: string }): ReturnType<typeof server.restoreRosterRevision> {
+  requireHistoryConnection()
+  const owner = localOwner()?.id
+  const resource = `roster:${rosterId}`
+  let { expectedUpdatedAt } = args.data
+  if (localEngine() && (await hasLocalChanges(resource))) {
+    await sendRosterChanges(resource)
+    const synced = (await localEngine()?.storage.read())?.documents[resource]?.serverVersion
+    if (synced) expectedUpdatedAt = synced
+  }
+  const restored = await server.restoreRosterRevision({ ...args, data: { ...args.data, expectedUpdatedAt } })
+  if (localOwner()?.id !== owner) throw accountChanged()
+  const read = await server.rosterAccess({ data: { id: rosterId } })
+  if (read?.editable) await rememberDocument(resource, downloaded(read.roster), read.roster.updatedAt, owner)
+  return restored
+}
+
+export function copyRosterRevision(args: Parameters<typeof server.copyRosterRevision>[0]): ReturnType<typeof server.copyRosterRevision> {
+  requireHistoryConnection()
+  return server.copyRosterRevision(args)
+}
+
+export function nameRosterRevision(args: Parameters<typeof server.nameRosterRevision>[0]): ReturnType<typeof server.nameRosterRevision> {
+  requireHistoryConnection()
+  return server.nameRosterRevision(args)
 }
 
 /** Accepted by the server all together, after this device has sent their saved changes, so it needs a connection. */
@@ -796,7 +783,6 @@ export async function savedRosterPage(args: Parameters<typeof server.savedRoster
         id,
         ...assessment,
         changes: cachedRow(id)?.changes ?? 0,
-        differences: (await accessOf(roster, state)).differences,
       })
     }),
   )

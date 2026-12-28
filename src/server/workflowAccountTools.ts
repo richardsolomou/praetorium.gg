@@ -226,7 +226,7 @@ export const workflowAccountTools = {
   ),
   list_roster_tags: read(
     'List my roster tags',
-    'Returns the tag names on each saved roster group, keyed by the roster ids from list_my_rosters. A variant carries its base’s tags. A tag exists only while a roster carries it.',
+    'Returns the tag names on each saved roster, keyed by the roster ids from list_my_rosters. A tag exists only while a roster carries it.',
     empty,
     async (owner) => app().repository.rosterTags(owner),
   ),

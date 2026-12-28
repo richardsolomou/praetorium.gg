@@ -7,7 +7,6 @@ type LibraryFacet = (typeof LIBRARY_FACETS)[number]
 /** A filter's facts are missing while they load, or while nothing has asked for them, such as the price of a list no filter has needed. */
 export type LibraryCountRow = {
   id: string
-  baseRosterId: string | null
   facts: Partial<Record<LibraryFacet, readonly string[]>>
 }
 
@@ -25,7 +24,7 @@ export function libraryCounts(rows: readonly LibraryCountRow[], facets: Partial<
     valuesOf: (row, key) => row.facts[key],
   })
   // A chip opens its whole tag, or every list, so whatever the open tag rules out or asks for besides is left behind.
-  const chips = { ...counting({ ...facets, tag: undefined }), countedAs: (row: LibraryCountRow) => row.baseRosterId ?? row.id }
+  const chips = { ...counting({ ...facets, tag: undefined }), countedAs: (row: LibraryCountRow) => row.id }
   return {
     filters: countFacets(rows, counting(facets)),
     tags: { all: countMatching(rows, chips), byTag: countFacets(rows, chips).tag },

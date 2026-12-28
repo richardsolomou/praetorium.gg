@@ -52,7 +52,6 @@ const input = () => ({
       prep: null,
     }),
     id: 'private-roster',
-    baseRosterId: null as string | null,
     copiedFromRosterId: null as string | null,
   },
 })
@@ -91,14 +90,14 @@ it('captures a confirmed synced deletion without roster contents', async () => {
   expect(mocks.capture.mock.calls).toEqual([['actor', 'roster_deleted', { delivery: 'sync' }]])
 })
 
-it.each([
-  [{ baseRosterId: 'base' }, true],
-  [{ copiedFromRosterId: 'source' }, false],
-])('preserves the copy or variant dimension for %j', async (copied, variant) => {
+it('makes a variant an app from before version history queued a list of its own, copied from its base', async () => {
   const data = input()
-  Object.assign(data.roster, copied)
+  Object.assign(data.roster, { baseRosterId: 'base' })
   await invoke({ data })
-  expect(mocks.capture.mock.calls).toEqual([['actor', 'roster_created', { ...created, variant }]])
+  const row = JSON.parse((mocks.syncRoster.mock.calls[0]![0] as { row: string }).row) as Record<string, unknown>
+  expect(row).toMatchObject({ copiedFromRosterId: 'base' })
+  expect(row).not.toHaveProperty('baseRosterId')
+  expect(mocks.capture.mock.calls).toEqual([['actor', 'roster_created', created]])
 })
 
 it('does not repeat creation telemetry after a lost acknowledgement', async () => {

@@ -75,7 +75,6 @@ const roster: LocalRoster = {
   createdAt: 1,
   updatedAt: 1,
   automaticName: false,
-  baseRosterId: null,
   copiedFromRosterId: null,
   locked: false,
   archived: false,
@@ -84,7 +83,7 @@ const roster: LocalRoster = {
   optionalRules: [],
   pointsBudget: null,
 }
-const row = { id: 'army', points: 80, problem: null, label: 'Army', changes: 0, differences: null }
+const row = { id: 'army', points: 80, problem: null, label: 'Army', changes: 0 }
 function pending(data: LocalRoster | null) {
   state.documents['roster:army'] = { data, serverVersion: 1 }
   state.operations = [

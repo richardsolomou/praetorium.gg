@@ -17,15 +17,13 @@ export const Route = createFileRoute('/rosters/$id/')({
   // A battle token is what lets an entitled battle reader open a list that is otherwise private.
   validateSearch: (
     search: Record<string, unknown>,
-  ): { battle?: string; sealedEvent?: string; event?: string; print?: boolean; add?: string; compare?: string } => ({
+  ): { battle?: string; sealedEvent?: string; event?: string; print?: boolean; add?: string } => ({
     battle: searchText(search.battle),
     ...requestedDatasheetSearch(search),
     // Links shared before sealed events had their name spell the host `league`.
     sealedEvent: searchText(search.sealedEvent) ?? searchText(search.league),
     event: searchText(search.event),
     ...(searchFlag(search.print) ? { print: true } : {}),
-    // Kept while the player moves between the lists of a group.
-    compare: searchText(search.compare),
   }),
   loaderDeps: ({ search }) => ({ battle: search.battle, sealedEvent: search.sealedEvent, event: search.event }),
   // Imported here so its roster helpers load with this page instead of with every page.

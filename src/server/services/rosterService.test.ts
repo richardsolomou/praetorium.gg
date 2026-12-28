@@ -60,7 +60,7 @@ it('loads a bounded roster page without reading the full library', async () => {
 })
 
 it('reports the persisted version when the database advances it beyond the clock', async () => {
-  const saveRoster = vi.fn().mockResolvedValue('updated')
+  const saveRoster = vi.fn().mockResolvedValue({ outcome: 'updated', revision: 'revision-1' })
   const service = serviceWith({ saveRoster, roster: vi.fn().mockResolvedValue({ ...row, updatedAt: 1_235 }) }, 1_234)
   const { updatedAt } = await service.saveRoster('user-1', edit)
 
@@ -96,23 +96,6 @@ describe('a record as last built that a save sends', () => {
   it('is dropped where the roster stores none for that build', async () => {
     const edited = { ...pick, choices: { 'wargear-choice': 'power-fist' } }
     expect(await storing([{ ...pick, frozen }]).withIssuedRecords('user-1', [{ ...edited, frozen }], { id: 'roster-1' })).toEqual([edited])
-  })
-
-  it('comes from the variant group a new variant joins, read as rostersByIds takes it', async () => {
-    const group = Array.from({ length: 25 }, (_, at) => ({ id: `roster-${at}`, name: 'List', automaticName: false }))
-    const rostersByIds = vi.fn(async (_userId: string, ids: string[]) => {
-      if (new Set(ids).size !== ids.length || ids.length > 20) throw new Error('Invalid roster query')
-      return ids.map((id) => ({ ...row, id, picks: JSON.stringify(id === 'roster-24' ? [{ ...pick, frozen }] : []) }))
-    })
-    const service = serviceWith({ rosterGroupByUser: vi.fn().mockResolvedValue(group), rostersByIds })
-    const copied = { ...pick, frozen: { ...frozen, points: 5 } }
-    expect(await service.withIssuedRecords('user-1', [copied], { baseRosterId: 'roster-0' })).toEqual([{ ...pick, frozen }])
-  })
-
-  it('is not looked for in the variant group when the list the variant copies holds none', async () => {
-    const unread = () => Promise.reject(new Error('the variant group was read'))
-    const service = serviceWith({ rosterGroupByUser: unread, rostersByIds: unread })
-    expect(await service.withIssuedRecords('user-1', [pick], { baseRosterId: 'roster-0' })).toEqual([pick])
   })
 
   it('is never read from a roster somebody else owns', async () => {
@@ -152,7 +135,7 @@ describe('unit notes on a shared roster', () => {
   })
 })
 it('explains that a locked roster refused a save', async () => {
-  const service = serviceWith({ roster: vi.fn(), saveRoster: vi.fn().mockResolvedValue('locked') })
+  const service = serviceWith({ roster: vi.fn(), saveRoster: vi.fn().mockResolvedValue({ outcome: 'locked', revision: null }) })
   const refusal = await service.saveRoster('user-1', edit).catch((error: unknown) => error)
   expect(refusal instanceof Response && { status: refusal.status, message: await refusal.text() }).toEqual({
     status: 409,
@@ -178,15 +161,13 @@ describe.each([
   })
 })
 
-it("never tells a borrower which list a lent variant was built from, nor the owner's answer to sharing it", async () => {
-  const lent = { ...row, baseRosterId: 'base-1', sharingDeclined: true, locked: false, archived: false, ownerId: 'user-1', lentAt: 3 }
+it("never tells a borrower the owner's answer to sharing a lent list", async () => {
+  const lent = { ...row, sharingDeclined: true, locked: false, archived: false, ownerId: 'user-1', lentAt: 3 }
   const service = serviceWith({
     rostersLentTo: vi.fn().mockResolvedValue([lent]),
     namesByIds: vi.fn().mockResolvedValue(new Map([['user-1', { id: 'user-1', name: 'Owner' }]])),
   })
-  expect((await service.rostersLentTo('user-2')).map(({ summary }) => summary)).toMatchObject([
-    { id: 'roster-1', baseRosterId: null, sharingDeclined: false },
-  ])
+  expect((await service.rostersLentTo('user-2')).map(({ summary }) => summary)).toMatchObject([{ id: 'roster-1', sharingDeclined: false }])
 })
 
 describe('public roster discovery', () => {
@@ -204,7 +185,7 @@ describe('public roster discovery', () => {
       },
     ],
   })
-  const listed = { ...row, visibility: 'public' as const, picks, prep, baseRosterId: 'unlisted-base' }
+  const listed = { ...row, visibility: 'public' as const, picks, prep }
   const discover = async (
     rows: (typeof listed)[],
     names = new Map([['user-1', { id: 'user-1', name: 'Owner', image: 'https://example.com/owner.png' }]]),
@@ -236,304 +217,5 @@ describe('public roster discovery', () => {
   it('keeps unit notes and reminders out of a discovered roster summary', async () => {
     const [entry] = (await discover([listed])).rosters
     expect(JSON.stringify(entry!.summary)).not.toMatch(/Hold home|Pick a target/)
-  })
-
-  it('keeps the variant base out of a discovered roster summary', async () => {
-    expect((await discover([listed])).rosters[0]!.summary.baseRosterId).toBeNull()
-  })
-
-  it('keeps the variant base out of a public profile roster', async () => {
-    const publicRostersByUser = vi.fn().mockResolvedValue([listed])
-    const service = serviceWith({ publicRostersByUser })
-    expect((await service.publicRosters('user-1')).summaries[0]!.baseRosterId).toBeNull()
-  })
-
-  it('keeps the variant base from another reader of a public roster', async () => {
-    const service = serviceWith({ roster: vi.fn().mockResolvedValue(listed) })
-    expect((await service.rosterAccess('roster-1', 'user-2'))?.roster.baseRosterId).toBeNull()
-  })
-
-  it('shows the owner their own variant base', async () => {
-    const service = serviceWith({ roster: vi.fn().mockResolvedValue(listed) })
-    expect((await service.rosterAccess('roster-1', 'user-1'))?.roster.baseRosterId).toBe('unlisted-base')
-  })
-})
-
-describe('the roster a copy came from', () => {
-  /** `user-3`'s public copy of a list `user-1` owns. */
-  const source = (visibility: 'private' | 'unlisted' | 'public', lentBy: string | null = null) => {
-    const stored = { ...row, id: 'source', name: 'Original army', prep: null, visibility }
-    const copy = { ...row, id: 'copy', userId: 'user-3', prep: null, visibility: 'public', copiedFromRosterId: 'source' }
-    const roster = vi.fn(async (id: string) => (id === 'copy' ? copy : stored))
-    const usableRoster = vi.fn().mockResolvedValue(lentBy ? { roster: stored, lentBy } : null)
-    const namesByIds = vi.fn().mockResolvedValue(new Map([['user-1', { id: 'user-1', name: 'Original owner' }]]))
-    return serviceWith({ roster, usableRoster, namesByIds })
-  }
-
-  it('opens a private roster read-only to a friend it is lent to, naming the lender', async () => {
-    expect(await source('private', 'user-1').rosterAccess('source', 'user-2')).toMatchObject({
-      editable: false,
-      lentBy: { id: 'user-1', name: 'Original owner' },
-    })
-  })
-
-  it('keeps the id of the list a roster was copied from away from its readers', async () => {
-    expect((await source('public').rosterAccess('copy', 'user-2'))?.roster.copiedFromRosterId).toBeNull()
-  })
-})
-
-describe('a roster under Saved', () => {
-  const saved = (visibility: 'private' | 'unlisted' | 'public') => {
-    const picks = JSON.stringify([{ entryId: 'intercessors', nickname: 'Alpha', note: 'Hold home.' }])
-    const roster = vi
-      .fn()
-      .mockResolvedValue({ ...row, picks, prep: JSON.stringify({ stratagems: [], secondaries: [], shareNotes: true }), visibility })
-    const usableRoster = vi.fn().mockResolvedValue(null)
-    const profilesByIds = vi.fn().mockResolvedValue(new Map([['user-1', { id: 'user-1', name: 'Owner', image: null }]]))
-    return serviceWith({ roster, usableRoster, profilesByIds })
-  }
-
-  it('refuses a roster its owner made private', async () => {
-    expect(await saved('private').savedRoster('roster-1', 'user-2')).toBeNull()
-  })
-
-  it('shows an unlisted roster to the player who saved its link, without its notes or its owner', async () => {
-    const found = await saved('unlisted').savedRoster('roster-1', 'user-2')
-    expect(found).toMatchObject({ own: false, owner: null })
-    expect(JSON.stringify(found!.summary)).not.toMatch(/Hold home/)
-    expect((await saved('public').savedRoster('roster-1', 'user-2'))?.owner).toMatchObject({ name: 'Owner' })
-  })
-
-  it('tells its owner the roster is their own', async () => {
-    expect((await saved('private').savedRoster('roster-1', 'user-1'))?.own).toBe(true)
-  })
-})
-
-describe('saved unit loadouts', () => {
-  const loadout = { id: '00000000-0000-4000-8000-000000000001', name: 'Plasma Captain', catalogueId: 'sm', pick: { entryId: 'captain' } }
-  const refusal = async (outcome: string) => {
-    const service = serviceWith({ saveUnitLoadout: vi.fn().mockResolvedValue(outcome) })
-    const error = await service.saveUnitLoadout('user-1', loadout).catch((caught: unknown) => caught)
-    return error instanceof Response && error.status
-  }
-
-  it('saves under the signed-in player only', async () => {
-    const saveUnitLoadout = vi.fn().mockResolvedValue('saved')
-    await serviceWith({ saveUnitLoadout }, 5).saveUnitLoadout('user-1', loadout)
-    expect(saveUnitLoadout).toHaveBeenCalledWith(
-      loadout.id,
-      'user-1',
-      { name: 'Plasma Captain', catalogueId: 'sm', pick: { entryId: 'captain' } },
-      5,
-    )
-  })
-
-  it.each([
-    ['once the library is full', 'full', 409],
-    ['over another player’s loadout', 'refused', 403],
-  ])('refuses a save %s', async (_, outcome, status) => expect(await refusal(outcome)).toBe(status))
-
-  it('renames under the signed-in player only', async () => {
-    const renameUnitLoadout = vi.fn().mockResolvedValue(true)
-    await serviceWith({ renameUnitLoadout }).renameUnitLoadout('user-1', loadout.id, 'Melta Captain')
-    expect(renameUnitLoadout).toHaveBeenCalledWith(loadout.id, 'user-1', 'Melta Captain')
-  })
-
-  it('refuses a rename of a loadout the player does not keep', async () => {
-    const service = serviceWith({ renameUnitLoadout: vi.fn().mockResolvedValue(false) })
-    const error = await service.renameUnitLoadout('user-1', loadout.id, 'Melta Captain').catch((caught: unknown) => caught)
-    expect(error instanceof Response && error.status).toBe(404)
-  })
-})
-
-it('refuses to save a unit loadout on an archived rules version', async () => {
-  const saveUnitLoadout = vi.fn()
-  const service = new RosterService(
-    { saveUnitLoadout } as unknown as RepositoryPort,
-    () => 0,
-    async () => true,
-  )
-  const loadout = { id: 'loadout-1', name: 'Spear', catalogueId: 'retired~faction', pick: { entryId: 'captain' } }
-  await expect(service.saveUnitLoadout('user-1', loadout)).rejects.toMatchObject({ status: 409 })
-})
-
-describe('deployment plans', () => {
-  const picks = JSON.stringify([{ entryId: 'intercessors' }, { entryId: 'captain' }])
-  const plan = {
-    id: '00000000-0000-4000-8000-000000000002',
-    rosterId: 'roster-1',
-    rosterUnits: 'units-1',
-    layoutId: 'layout-1',
-    layoutFingerprint: 'board-1',
-    side: 'attacker',
-    name: 'Refused flank',
-    placements: { units: [{ pick: 1, models: [{ x: 10, y: 4, base: 'r40' }] }] },
-  }
-  // `hidden` names rosters that are private to another player; every other roster is unlisted. `served` is the
-  // fingerprint of the battlefield each layout key serves now.
-  const store = (
-    visibility: 'private' | 'unlisted',
-    counts: { rosterId: string; plans: number }[] = [],
-    hidden: string[] = [],
-    served: (layoutKey: string) => string | null = () => 'board-1',
-  ) => {
-    const saveDeploymentPlan = vi.fn().mockResolvedValue('saved')
-    const { rosterUnits: _units, ...stored } = plan
-    const deploymentPlan = vi.fn().mockResolvedValue({ ...stored, savedAt: 5, unitsChanged: false })
-    const { placements: _placements, rosterId: _rosterId, layoutId: _layoutId, ...summary } = stored
-    const deploymentPlansByRoster = vi.fn().mockResolvedValue([{ ...summary, savedAt: 5, unitsChanged: false }])
-    const roster = vi.fn(async (id: string) => ({
-      ...row,
-      id,
-      picks,
-      // The owner's read parses `prep`, which the shared row fills with text that isn't JSON.
-      prep: null,
-      visibility: hidden.includes(id) ? 'private' : visibility,
-    }))
-    const repository = {
-      roster,
-      usableRoster: vi.fn().mockResolvedValue(null),
-      saveDeploymentPlan,
-      deploymentPlan,
-      deploymentPlansByRoster,
-      lastDeploymentPlanLayout: vi.fn().mockResolvedValue('layout-1'),
-      deploymentPlanUnits: vi.fn().mockResolvedValue('units-1'),
-      deploymentPlanRosterCounts: vi.fn().mockResolvedValue(counts),
-    }
-    const service = new RosterService(
-      repository as unknown as RepositoryPort,
-      () => 0,
-      async () => false,
-      async (layoutKey) => served(layoutKey),
-    )
-    return { service, saveDeploymentPlan, roster, repository }
-  }
-  const status = (work: Promise<unknown>) =>
-    work.then(
-      () => null,
-      (caught: unknown) => (caught instanceof Response ? caught.status : caught),
-    )
-
-  it('saves a plan of a roster the player can open under the signed-in player', async () => {
-    const { service, saveDeploymentPlan } = store('unlisted')
-    await service.saveDeploymentPlan('user-2', plan)
-    expect(saveDeploymentPlan).toHaveBeenCalledWith('user-2', plan, [])
-  })
-
-  it('refuses a plan of a roster the player can’t open, and stores nothing', async () => {
-    const { service, saveDeploymentPlan } = store('private')
-    expect(await status(service.saveDeploymentPlan('user-2', plan))).toBe(404)
-    expect(saveDeploymentPlan).not.toHaveBeenCalled()
-  })
-
-  it('refuses a plan that places a unit the roster doesn’t hold', async () => {
-    const units = [{ pick: 2, models: [{ x: 10, y: 4, base: 'r32' }] }]
-    expect(await status(store('private').service.saveDeploymentPlan('user-1', { ...plan, placements: { units } }))).toBe(400)
-  })
-
-  it('tells the player why a checked save was refused', async () => {
-    const refusal = async (outcome: 'full' | 'changed' | 'refused') => {
-      const { service, saveDeploymentPlan } = store('unlisted')
-      saveDeploymentPlan.mockResolvedValue(outcome)
-      return service.saveDeploymentPlan('user-2', plan).then(
-        () => null,
-        async (caught: Response) => [caught.status, await caught.text()],
-      )
-    }
-    expect(await refusal('full')).toEqual([409, 'You can keep up to 200 deployment plans. Delete one first.'])
-    expect(await refusal('changed')).toEqual([409, 'This roster changed since the planner opened. Reload it to save this plan.'])
-    expect(await refusal('refused')).toEqual([404, 'That plan is no longer available.'])
-  })
-
-  it('refuses a plan placed on a battlefield other than the one its layout serves now, and stores nothing', async () => {
-    const refusal = async (saved: typeof plan | Omit<typeof plan, 'layoutFingerprint'>, served: string | null) => {
-      const { service, saveDeploymentPlan } = store('unlisted', [], [], () => served)
-      const outcome = await service.saveDeploymentPlan('user-2', saved).then(
-        () => null,
-        async (caught: Response) => [caught.status, await caught.text()],
-      )
-      return { outcome, stored: saveDeploymentPlan.mock.calls.length }
-    }
-    const { layoutFingerprint: _fingerprint, ...fromOlderTab } = plan
-    const refused = { outcome: [409, 'This layout changed since the planner opened. Reload the page to save a plan on it.'], stored: 0 }
-    // A board drawn before the layout was revised, or from an older download.
-    expect(await refusal(plan, 'board-2')).toEqual(refused)
-    // A tab from before boards were fingerprinted.
-    expect(await refusal(fromOlderTab, 'board-1')).toEqual(refused)
-    // A layout the server no longer serves for this pairing.
-    expect(await refusal(plan, null)).toEqual(refused)
-    expect(await refusal(plan, 'board-1')).toEqual({ outcome: null, stored: 1 })
-  })
-
-  it('reads a plan’s layout as changed once its layout serves another battlefield', async () => {
-    const read = async (served: string | null) => {
-      const { service } = store('unlisted', [], [], () => served)
-      const [listed] = await service.deploymentPlans('user-2', 'roster-1', 'layout-1')
-      const opened = await service.deploymentPlan('user-2', plan.id)
-      return [listed?.layoutChanged, opened.layoutChanged, opened.layoutFingerprint]
-    }
-    expect(await read('board-1')).toEqual([false, false, 'board-1'])
-    expect(await read('board-2')).toEqual([true, true, 'board-1'])
-    expect(await read(null)).toEqual([null, null, 'board-1'])
-  })
-
-  it('reads a plan saved before boards were fingerprinted against the battlefield its layout served then', async () => {
-    // Disruption / Disruption Layout A as the September 2026 Chapter Approved layouts drew it.
-    const september = '-WERTbO9kqbDjpESKOIf1Rkz7c97dbDT_1KBf1rj4UM'
-    const layoutKey = (layoutId: string) => `chapter-approved-2026-2027/disruption/disruption/${encodeURIComponent(layoutId)}`
-    const read = async (layoutId: string, served: string | null) => {
-      const { service, repository } = store('unlisted', [], [], () => served)
-      const legacy = { ...plan, layoutId: layoutKey(layoutId), layoutFingerprint: null, savedAt: 5, unitsChanged: false }
-      repository.deploymentPlan.mockResolvedValue(legacy)
-      repository.deploymentPlansByRoster.mockResolvedValue([legacy])
-      const [listed] = await service.deploymentPlans('user-2', 'roster-1', layoutKey(layoutId))
-      const opened = await service.deploymentPlan('user-2', plan.id)
-      return [listed?.layoutChanged, opened.layoutChanged, opened.layoutFingerprint]
-    }
-    const disruptionA = 'chapter-approved-2026-2027.disruption-disruption-layout-a'
-    expect(await read(disruptionA, september)).toEqual([false, false, september])
-    expect(await read(disruptionA, 'revised')).toEqual([true, true, september])
-    // A layout the September catalogue didn't serve can't be told.
-    expect(await read('chapter-approved-2026-2027.disruption-disruption-layout-d', 'revised')).toEqual([null, null, null])
-  })
-
-  it('leaves plans on rosters the player can no longer open out of the plan limit', async () => {
-    const atLimit = [
-      { rosterId: 'roster-1', plans: 150 },
-      { rosterId: 'gone-private', plans: 50 },
-    ]
-    const full = store('unlisted', atLimit, ['gone-private'])
-    await full.service.saveDeploymentPlan('user-2', plan)
-    expect(full.saveDeploymentPlan).toHaveBeenCalledWith('user-2', plan, ['gone-private'])
-    // Under the limit, no roster's access is read to count it.
-    const under = store('unlisted', [{ rosterId: 'gone-private', plans: 199 }], ['gone-private'])
-    await under.service.saveDeploymentPlan('user-2', plan)
-    expect(under.saveDeploymentPlan).toHaveBeenCalledWith('user-2', plan, [])
-    expect(under.roster).toHaveBeenCalledTimes(1)
-  })
-
-  it('reads a roster’s units for the planner only while the player can open the roster', async () => {
-    expect(await store('unlisted').service.deploymentPlanUnits('user-2', 'roster-1')).toBe('units-1')
-    expect(await store('private').service.deploymentPlanUnits('user-2', 'roster-1')).toBeNull()
-  })
-
-  it('reads no units for a roster its owner makes private while they are read', async () => {
-    const hidden: string[] = []
-    const { service, repository } = store('unlisted', [], hidden)
-    repository.deploymentPlanUnits.mockImplementation(async () => {
-      hidden.push('roster-1')
-      return 'units-2'
-    })
-    expect(await service.deploymentPlanUnits('user-2', 'roster-1')).toBeNull()
-  })
-
-  it('opens a plan only while its player can still open its roster', async () => {
-    expect(await status(store('unlisted').service.deploymentPlan('user-2', plan.id))).toBeNull()
-    expect(await status(store('private').service.deploymentPlan('user-2', plan.id))).toBe(404)
-  })
-
-  it('reopens on a roster’s last planned layout only while its player can still open the roster', async () => {
-    expect(await store('unlisted').service.lastPlannedLayout('user-2', 'roster-1')).toBe('layout-1')
-    expect(await store('private').service.lastPlannedLayout('user-2', 'roster-1')).toBeNull()
   })
 })

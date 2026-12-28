@@ -272,6 +272,36 @@ export const rosters = pgTable(
   (table) => [index('rosters_user_id_idx').on(table.userId), index('rosters_visibility_idx').on(table.visibility)],
 )
 
+/**
+ * A list's authored content (`rosterRevisionContent`) at the end of each edit session, read only by its owner. The highest
+ * `position` is the list as it is now, which a save in the same open session rewrites; a list saved only before this table
+ * existed has none until its first content save, which keeps the stored content first (`kind` `baseline`). No price or
+ * legality is stored: a read works them out from the content.
+ */
+export const rosterRevisions = pgTable(
+  'roster_revisions',
+  {
+    id: text('id').primaryKey(),
+    rosterId: text('roster_id').notNull(),
+    userId: text('user_id').notNull(),
+    position: integer('position').notNull(),
+    /** `edit`, `baseline` or `restore`. */
+    kind: text('kind').notNull(),
+    content: text('content').notNull(),
+    /** The edit session that wrote it; none for a baseline, a restore, or a save from a client that sends none. */
+    sessionId: text('session_id'),
+    startedAt: bigint('started_at', { mode: 'bigint' }).notNull(),
+    endedAt: bigint('ended_at', { mode: 'bigint' }).notNull(),
+    name: text('name'),
+    /** Named or restored since, so the next save starts a new revision whatever session it is in. */
+    closed: boolean('closed').notNull(),
+  },
+  (table) => [
+    uniqueIndex('roster_revisions_roster_id_position_idx').on(table.rosterId, table.position),
+    index('roster_revisions_user_id_idx').on(table.userId),
+  ],
+)
+
 export const rosterPointsMarks = pgTable(
   'roster_points_marks',
   {

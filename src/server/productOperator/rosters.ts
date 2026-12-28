@@ -13,6 +13,7 @@ import {
   type UnpricedRostersQuery,
 } from '../../core/storedRosterPrices'
 import type { ProductBase } from './client'
+import { ROSTER_REVISIONS_PAGE_SIZE, type RosterSession } from '../../core/rosterRevisions'
 import { rankedRosterEngagementSchema, rosterEngagementSchema, type TrendingCursor } from '../../core/rosterTrending'
 
 const rosterRow = z.object({
@@ -31,7 +32,6 @@ const rosterRow = z.object({
   waivedRules: z.string(),
   optionalRules: z.string(),
   borrowedDetachmentId: z.string().nullable(),
-  baseRosterId: z.string().nullable(),
   locked: z.boolean(),
   // Rows saved before archiving existed hold no value, which reads as active.
   archived: z
@@ -99,7 +99,6 @@ type SaveRosterInput = {
   waivedRules: string
   optionalRules?: string
   borrowedDetachmentId?: string | null
-  baseRosterId?: string | null
   copiedFromRosterId?: string | null
   /** Sent by code that starts a choice on its printed default; without it the product database keeps each unit on its cheapest. */
   printedDefaults?: boolean
@@ -116,8 +115,31 @@ type SaveRosterInput = {
   source: RosterSource
   /** The version the save was written against; a roster saved since comes back `stale` and is left as it is. */
   expectedUpdatedAt?: number
+  /** The edit session the save belongs to, which decides whether it extends the newest version or starts one. */
+  session?: RosterSession | null
+  /** The version the editor read (null for none yet); a list at another one comes back `stale`. */
+  expectedRevision?: string | null
   now: number
 }
+
+/** Lists made standalone, lists given their group's tags, and lists past the tagged-list cap left untagged. */
+const flattenCounts = z.object({
+  lists: z.number().int().nonnegative(),
+  tagged: z.number().int().nonnegative(),
+  untagged: z.number().int().nonnegative(),
+})
+
+const revisionRow = z.object({
+  id: z.string(),
+  position: z.number().int().positive(),
+  kind: z.enum(['edit', 'baseline', 'restore']),
+  name: z.string().nullable(),
+  sessionId: z.string().nullable(),
+  startedAt: z.number().int(),
+  endedAt: z.number().int(),
+  content: z.string(),
+})
+export type RosterRevisionRow = z.infer<typeof revisionRow>
 
 export function withRosters<B extends ProductBase>(Base: B) {
   return class RosterOperations extends Base {
@@ -193,14 +215,6 @@ export function withRosters<B extends ProductBase>(Base: B) {
       return this.read('discoverable_rosters_by_ids', [ids], z.array(rosterRow).max(ROSTER_DISCOVERY_MAX_PAGE_SIZE))
     }
 
-    async rosterGroupByUser(userId: string, baseRosterId: string) {
-      return this.read(
-        'roster_group_by_user',
-        [userId, baseRosterId],
-        z.array(z.object({ id: z.string(), name: z.string(), automaticName: z.boolean().nullable() })).max(1_000),
-      )
-    }
-
     async rosterSummariesByUser(userId: string) {
       return this.read('roster_summaries_by_user', [userId], z.array(rosterSummaryRow).max(1_000))
     }
@@ -244,9 +258,64 @@ export function withRosters<B extends ProductBase>(Base: B) {
             startingPlans: input.startingPlans === true ? true : undefined,
           }),
         ],
-        z.enum(['inserted', 'updated', 'forbidden', 'locked', 'stale']),
+        z.object({ outcome: z.enum(['inserted', 'updated', 'forbidden', 'locked', 'stale']), revision: z.string().nullable() }),
       )
-      return outcome === 'forbidden' ? null : outcome
+      return outcome.outcome === 'forbidden' ? null : outcome
+    }
+
+    async rosterRevisions(rosterId: string, userId: string, before?: number) {
+      return this.read(
+        'roster_revisions_by_roster',
+        [rosterId, userId, before ?? null],
+        z
+          .object({
+            current: z.string(),
+            updatedAt: z.number().int(),
+            locked: z.boolean(),
+            revisions: z.array(revisionRow).max(ROSTER_REVISIONS_PAGE_SIZE),
+            older: revisionRow.nullable(),
+          })
+          .nullable(),
+      )
+    }
+
+    async headRosterRevision(rosterId: string, userId: string) {
+      return this.read('head_roster_revision', [rosterId, userId], z.string().nullable())
+    }
+
+    async rosterRevision(id: string, userId: string) {
+      return this.read(
+        'roster_revision_by_id',
+        [id, userId],
+        z.object({ revision: revisionRow, rosterId: z.string(), rosterName: z.string(), current: z.boolean() }).nullable(),
+      )
+    }
+
+    async nameRosterRevision(id: string, userId: string, name: string) {
+      return this.read('name_roster_revision', [id, userId, name], z.boolean())
+    }
+
+    async restoreRosterRevision(id: string, userId: string, expectedUpdatedAt: number, now: number) {
+      return this.read(
+        'restore_roster_revision',
+        [id, userId, expectedUpdatedAt, now],
+        z.discriminatedUnion('outcome', [
+          z.object({ outcome: z.literal('restored'), rosterId: z.string(), updatedAt: z.number().int() }),
+          z.object({ outcome: z.enum(['missing', 'locked', 'stale']) }),
+        ]),
+      )
+    }
+
+    async usersWithRosterVariants(after: string) {
+      return this.read('users_with_roster_variants', [after], z.array(z.string()).max(1_000))
+    }
+
+    async flattenRosterVariants(userId: string, now: number) {
+      return this.read('flatten_roster_variants', [userId, now], flattenCounts)
+    }
+
+    async rosterVariantsOf(userId: string) {
+      return this.read('roster_variants_of', [userId], flattenCounts)
     }
 
     async setRosterVisibility(id: string, userId: string, visibility: RosterVisibility, now: number) {
@@ -268,10 +337,6 @@ export function withRosters<B extends ProductBase>(Base: B) {
 
     async declineRosterSharing(id: string, userId: string) {
       return this.read('decline_roster_sharing', [id, userId], z.boolean())
-    }
-
-    async splitRosterVariant(id: string, userId: string, now: number) {
-      return this.read('split_roster_variant', [id, userId, now], z.boolean())
     }
 
     /** Null, with nothing changed, when one roster is not the player's. */

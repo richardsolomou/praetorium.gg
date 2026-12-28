@@ -32,6 +32,7 @@ import { STRATAGEMS_MAX } from '../core/battleStratagems'
 import { clockLimitMinutes, entryPlanSchema, ruleIdSchema } from '../core/commands'
 import { abilityReminderSchema, rosterReminderSchema, ROSTER_REMINDERS_MAX } from '../core/reminders'
 import { scoringDraftSchema } from '../core/scoringDraft'
+import { rosterRevisionNameSchema, rosterSessionSchema } from '../core/rosterRevisions'
 import {
   commandSchema,
   detachmentIdSchema,
@@ -681,6 +682,16 @@ export const saveRosterSchema = rosterContentSchema
   })
   .overwrite(sentRosterIds)
 
+/**
+ * What the editor and the device's queue send with a save, beside the list: its edit session, and the version the editor
+ * read. A save without them, from an app before versions, still saves (`staleSave`).
+ */
+export const rosterEditFields = {
+  session: rosterSessionSchema.optional(),
+  expectedRevision: z.string().max(100).nullable().optional(),
+}
+export const rosterEditSchema = saveRosterSchema.safeExtend(rosterEditFields)
+
 const attachSavedRosterSchema = z.object({ kind: z.literal('attach-saved-roster'), rosterId: id, playerId: id.optional() }).strict()
 /**
  * The server builds it with no units and saves it nowhere (`factionOnlyArmy`); `limit` counts only
@@ -737,13 +748,17 @@ export const combatPatrolSchema = z.object({ catalogueId, patrolId: detachmentId
 export const textFileSchema = z.object({ file: z.union([z.literal(MISSION_SUMMARIES), z.literal(RULE_SUMMARIES)]) })
 
 export const rosterIdSchema = z.object({ id })
-export const rosterComparisonSchema = z.object({ id, against: id.optional() })
 /**
- * `setup` saves a reviewed rules-version conversion as a variant, leaving the original as it was.
+ * `setup` saves a reviewed rules-version conversion as a list of its own, leaving the original as it was. `variant` is still
+ * sent by apps from before variants became lists of their own, and is read as a copy.
  */
-export const copyRosterSchema = z
-  .object({ id, variant: z.boolean(), setup: saveRosterSchema.optional() })
-  .refine((data) => !data.setup || data.variant, 'Only a variant can take a converted setup.')
+export const copyRosterSchema = z.object({ id, variant: z.boolean().optional(), setup: saveRosterSchema.optional() })
+const rosterRevisionId = z.string().min(1).max(100)
+export const rosterRevisionsSchema = z.object({ id, before: z.number().int().positive().optional() })
+export const rosterRevisionSchema = z.object({ id: rosterRevisionId })
+export const nameRosterRevisionSchema = z.object({ id: rosterRevisionId, name: rosterRevisionNameSchema })
+export const restoreRosterRevisionSchema = z.object({ id: rosterRevisionId, expectedUpdatedAt: z.number().int().nonnegative() })
+export const copyRosterRevisionSchema = z.object({ id: rosterRevisionId, name: z.string().trim().max(ROSTER_NAME_MAX_LENGTH).optional() })
 export const rosterIdsSchema = z.object({
   ids: z
     .array(id)
@@ -767,7 +782,6 @@ export const discoveryCountsSchema = z.object({ view: z.enum([...ROSTER_AUDIENCE
 export const rosterVisibilitySchema = z.object({ id, visibility: z.enum(ROSTER_VISIBILITIES) })
 export const rosterLockSchema = z.object({ id, locked: z.boolean() })
 export const rosterArchiveSchema = z.object({ id, archived: z.boolean() })
-export const rosterSplitSchema = z.object({ id })
 export const rosterBatchSchema = z.object({
   ids: z
     .array(id)

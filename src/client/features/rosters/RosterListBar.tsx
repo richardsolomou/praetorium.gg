@@ -18,15 +18,12 @@ export const ListBarSlot = () => useContext(ListBar)
 export function RosterListBar({
   units,
   models,
-  variantMenu,
   display,
   layout,
 }: {
   units: number
   /** Absent until the list is priced. */
   models?: number
-  /** Drawn here only on a phone, where the header has no room for it beside the roster's name. */
-  variantMenu: ReactNode
   display: ReactNode
   layout: RosterLayout
 }) {
@@ -46,7 +43,6 @@ export function RosterListBar({
         )}
       </span>
       <span className="ml-auto flex items-center gap-1" data-print-hide>
-        <span className="contents sm:hidden">{variantMenu}</span>
         {display}
       </span>
     </div>

@@ -133,9 +133,8 @@ export function PatrolRoster({
             ownsSaved={ownsSaved}
             archived={initial.archived}
             visibility={setup.visibility}
-            variantCount={0}
             actions={actions}
-            variantMenu={null}
+            historyButton={null}
             onAsk={account.ask}
             onShare={() => setSharing(true)}
             onDelete={() => setDeleting(true)}

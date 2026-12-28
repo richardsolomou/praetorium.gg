@@ -10,6 +10,7 @@ import { leagueFixtureUnfinished } from '../core/groupLeague'
 import { battleInvitePath } from '../core/notifications'
 import { feedbackAccountTools } from './feedbackTools'
 import { workflowAccountTools } from './workflowAccountTools'
+import { rosterVersionAccountTools } from './rosterVersionTools'
 
 const publicAdd = { destructive: false, public: true }
 const publicChange = { destructive: true, public: true }
@@ -36,6 +37,7 @@ function entrantName(event: Awaited<ReturnType<typeof eventForApproval>>, id: st
 const tools = {
   ...workflowAccountTools,
   ...feedbackAccountTools,
+  ...rosterVersionAccountTools,
   get_battle_invite: read(
     'Read a battle invite',
     'Shows who is at the table, the open places on each side and whether the battle has begun. Side indexes start at 0. Use before join_battle.',
@@ -206,16 +208,6 @@ const tools = {
       return { id, locked }
     },
     publicAdd,
-  ),
-  split_roster_variant: write(
-    'Separate a roster variant',
-    'Makes a saved variant a standalone roster without changing its army.',
-    forms.rosterSplitSchema,
-    async (owner, { id }) => {
-      await app().service.rosterService.splitRosterVariant(owner, id)
-      captureMutation(owner, 'roster_variant_split')
-    },
-    publicChange,
   ),
   create_group: write(
     'Create a group',

@@ -37,7 +37,6 @@ const ROSTER = {
   visibility: 'private',
   locked: false,
   archived: false,
-  baseRosterId: null,
   unitCount: 3,
   createdAt: 1,
   updatedAt: 1,
@@ -92,7 +91,7 @@ vi.mock('../../functions', async (importOriginal) => {
     savedRosterPage: answer('points', ({ data }) =>
       rosters()
         .filter(({ id }) => data.ids.includes(id))
-        .map(({ id, name }) => ({ id, points: 1985, problem: null, ...held.prices[id], label: name, changes: 0, differences: null })),
+        .map(({ id, name }) => ({ id, points: 1985, problem: null, ...held.prices[id], label: name, changes: 0 })),
     ),
     savedRosterPlays: answer('plays', () => held.plays),
     // A book the index leaves out, which the server cannot name either.
@@ -218,7 +217,7 @@ describe('the address filters', () => {
   beforeEach(() => {
     held.rosters = [
       listed('Open'),
-      listed('Open · 2', { baseRosterId: 'Open', automaticName: true, createdAt: 2 }),
+      listed('Open · 2', { createdAt: 2 }),
       listed('Locked', { locked: true }),
       listed('Shelved', { locked: true, archived: true }),
     ]
@@ -226,7 +225,6 @@ describe('the address filters', () => {
 
   it.each([
     { search: { state: 'locked' }, shown: ['Locked'], archived: 'Archived1' },
-    { search: { state: 'variant' }, shown: ['Open · 2'], archived: undefined },
     { search: { state: '!locked' }, shown: ['Open', 'Open · 2'], archived: undefined },
   ])('$search shows $shown, with any archived match left to the Archived section', async ({ search, shown, archived }) => {
     await open({ search })
@@ -330,7 +328,7 @@ describe('grouping', () => {
       listed('Bare'),
       listed('Hold', { catalogueId: 'votann' }),
       listed('Lost', { catalogueId: 'gone' }),
-      listed('Lost · 2', { catalogueId: 'gone', baseRosterId: 'Lost', automaticName: true, createdAt: 2 }),
+      listed('Lost · 2', { catalogueId: 'gone', createdAt: 2 }),
     ]
     // As the server answers: an entry for every list, with no plays for one never played; either side of eight weeks.
     held.plays = [
@@ -368,16 +366,6 @@ describe('grouping', () => {
     await open({ grouping })
     await settled(() => expect(grouped()).toEqual(groups))
   })
-})
-
-it('names a variant by its place in its whole group, archived lists included', async () => {
-  held.rosters = [
-    listed('Dynasty'),
-    listed('Dynasty · 2', { baseRosterId: 'Dynasty', automaticName: true, createdAt: 2, archived: true }),
-    listed('Dynasty · 3', { baseRosterId: 'Dynasty', automaticName: true, createdAt: 3 }),
-  ]
-  await open()
-  await settled(() => expect(texts('[data-variant] [data-slot="variant-heading"]')).toEqual(['Variant 3']))
 })
 
 describe('changing several lists together', () => {

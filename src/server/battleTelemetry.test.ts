@@ -20,36 +20,12 @@ const mocks = vi.hoisted(() => ({
   telemetry: null as unknown,
   // The battle service a submission reaches, for the test that submits through it.
   battles: null as unknown as { submit: (...args: unknown[]) => Promise<unknown> },
-  // Bases with one variant each, a list standing alone, and a variant whose base was deleted, leaving it alone in its group.
-  rosters: new Map([
-    ['base', { id: 'base', userId: 'player', baseRosterId: null }],
-    ['their-base', { id: 'their-base', userId: 'opponent', baseRosterId: null }],
-    ['alone', { id: 'alone', userId: 'player', baseRosterId: null }],
-    ['orphan', { id: 'orphan', userId: 'opponent', baseRosterId: 'deleted-base' }],
-  ]),
-  groups: new Map([
-    ['player/base', ['base', 'base-variant']],
-    ['opponent/their-base', ['their-base', 'their-variant']],
-    ['player/alone', ['alone']],
-    ['opponent/deleted-base', ['orphan']],
-  ]),
 }))
 vi.mock('./app', () => ({
   app: () => ({
-    repository: {
-      roster: async (id: string) => {
-        if (id === 'unreadable') throw new Error('read failed')
-        return mocks.rosters.get(id)
-      },
-    },
     rulesFor: async () => null,
     service: {
       submit: (...args: unknown[]) => mocks.battles.submit(...args),
-      rosterService: {
-        // Like the real read, a group comes back only from its owner's library.
-        rosterGroup: async (userId: string, roster: { id: string; baseRosterId: string | null }) =>
-          (mocks.groups.get(`${userId}/${roster.baseRosterId ?? roster.id}`) ?? []).map((id) => ({ id })),
-      },
     },
     telemetry: mocks.telemetry,
   }),
@@ -338,8 +314,7 @@ it('reports no finish for an ending command the battle did not finish on', async
   expect(finishes()).toEqual([])
 })
 
-it('counts the armies a battle begins with by the saved lists they were fielded from, without naming a list', async () => {
-  // The opponent's base with variants, an orphaned variant, a list since deleted, and a pasted list naming a saved id.
+it('describes the battle it begins without naming a list', async () => {
   const rosters = [
     { name: 'List', text: '', id: 'their-base', built: {} },
     { name: 'List', text: '', id: 'orphan', built: {} },
@@ -377,9 +352,6 @@ it('counts the armies a battle begins with by the saved lists they were fielded 
     round: 1,
     clock_limit_minutes: null,
     clock_fixed: false,
-    saved_armies: 2,
-    variant_armies: 1,
-    armies_with_variants: 1,
     delivery: 'direct',
   })
 })
@@ -413,41 +385,13 @@ it('tells a battle begun before its armies from a manual one, and says when it d
   expect(captured('battle_missions_dealt')).toEqual([expect.objectContaining({ battle_id: 'battle-id', manual: false, round: 1 })])
 })
 
-it('sends no army counts when any saved list cannot be read, so a failed read never looks like none', async () => {
-  const view = {
-    settings: { playerCount: 2, limit: 2000, manual: false },
-    players: ['their-base', 'unreadable'].map((id, at) => ({
-      id: `player-${at}`,
-      automated: false,
-      roster: { name: 'List', text: '', id, built: {} },
-    })),
-    sealedEventToken: null,
-    round: 1,
-  } as unknown as BattleView
-
-  await captureBattleCommand(
-    'player',
-    'battle-id',
-    { kind: 'begin-battle', firstPlayerId: 'player' },
-    { ...appended, screen: { view } },
-    1,
-    'direct',
-  )
-
-  const started = captured('battle_started')[0]
-  for (const count of ['saved_armies', 'variant_armies', 'armies_with_variants']) expect(started).not.toHaveProperty(count)
-})
-
-it('says whether an attached list is a variant and how big its group is, without naming it', async () => {
+it('describes an attached list without naming it', async () => {
   const command = { kind: 'attach-roster', roster: { name: 'List', text: '', id: 'base', built: { units: [] } } } as unknown as Command
 
   await captureBattleCommand('player', 'battle-id', command, appended, 1, 'direct')
 
   expect(captured('battle_roster_attached')[0]).toEqual({
     battle_id: 'battle-id',
-    variant: false,
-    has_variants: true,
-    variant_group_size: 2,
     has_custom_units: false,
     has_combat_patrol: false,
     delivery: 'direct',
@@ -467,21 +411,4 @@ it('says whether an attached list holds a custom unit', async () => {
   await captureBattleCommand('player', 'battle-id', command, appended, 1, 'direct')
 
   expect(captured('battle_roster_attached')[0]).toMatchObject({ has_custom_units: true })
-})
-
-it('says nothing of the variants of a list a friend lent', async () => {
-  const lentBy = { id: 'opponent', name: 'Opponent' }
-  const command = {
-    kind: 'attach-roster',
-    roster: { name: 'List', text: '', id: 'their-base', built: { units: [] }, lentBy },
-  } as unknown as Command
-
-  await captureBattleCommand('player', 'battle-id', command, appended, 1, 'direct')
-
-  expect(captured('battle_roster_attached')[0]).toEqual({
-    battle_id: 'battle-id',
-    has_custom_units: false,
-    has_combat_patrol: false,
-    delivery: 'direct',
-  })
 })

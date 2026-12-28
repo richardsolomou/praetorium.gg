@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest'
 import { RETIRED_DATASHEET_NAME } from '../shared/pricing'
 import { UNNAMED_UNIT } from '../shared/variantNames'
 import { app } from './app'
-import { variantDifferences } from './rosterDifferences'
+import { namedDifferences } from './rosterDifferences'
 import { gladiusList, intercessorSquad, spaceMarines, vsOnlyCatalogue, vsOnlyLoaded } from './vsOnly.fixtures'
 
 vi.mock('./app', () => ({ app: vi.fn() }))
@@ -14,18 +14,16 @@ const loaded = vsOnlyCatalogue(
     definitions: { unit: { [reivers]: { name: 'Fixture Reivers', data: { formatVersion: 2, faction: spaceMarines.faction } } } },
   }),
 )
-const list = { ...gladiusList, disposition: null, baseRosterId: null }
-const compared = (picks: readonly { entryId: string }[]) => {
-  const base = { ...list, id: 'base', name: 'Base', picks }
-  const variant = { ...list, id: 'variant', name: 'Variant', baseRosterId: 'base', picks: [] }
-  return [base, variant]
-}
+const list = { ...gladiusList, disposition: null }
+/** What emptying a list of `picks` took out of it. */
+const emptied = (picks: readonly { entryId: string }[]) =>
+  namedDifferences({ ...list, id: 'before', name: 'Before', picks }, { ...list, id: 'after', name: 'After', picks: [] })
 
-it('names the units a variant adds and removes from VS Data, where the catalogue defines none of them', async () => {
+it('names the units a version adds and removes from VS Data, where the catalogue defines none of them', async () => {
   vi.mocked(app).mockReturnValue({ catalogueFor: async () => loaded, rulesFor: async () => null } as never)
-  const base = { ...list, id: 'base', name: 'Base', picks: [{ entryId: intercessorSquad.entryId }] }
-  const variant = { ...list, id: 'variant', name: 'Variant', baseRosterId: 'base', picks: [{ entryId: `vs:${reivers}` }] }
-  const differences = (await variantDifferences('alice', [base, variant])).get('variant')
+  const before = { ...list, id: 'before', name: 'Before', picks: [{ entryId: intercessorSquad.entryId }] }
+  const after = { ...list, id: 'after', name: 'After', picks: [{ entryId: `vs:${reivers}` }] }
+  const differences = await namedDifferences(before, after)
   expect(differences).toMatchObject({
     added: [{ name: 'Fixture Reivers', count: 1 }],
     removed: [{ name: 'Intercessor Squad', count: 1 }],
@@ -35,10 +33,8 @@ it('names the units a variant adds and removes from VS Data, where the catalogue
 it('names a datasheet nothing defines any more as BSData last named it, else as retired, never by its ID', async () => {
   const datasheetNames = new Map([['dead-beef-0001', ['Old Name', 'Fixture Veterans']]])
   vi.mocked(app).mockReturnValue({ catalogueFor: async () => loaded, rulesFor: async () => ({ importNames: { datasheetNames } }) } as never)
-  const differences = (await variantDifferences('alice', compared([{ entryId: 'dead-beef-0001' }, { entryId: 'dead-beef-0002' }]))).get(
-    'variant',
-  )
-  expect(differences?.removed).toEqual([
+  const differences = await emptied([{ entryId: 'dead-beef-0001' }, { entryId: 'dead-beef-0002' }])
+  expect(differences.removed).toEqual([
     { name: 'Fixture Veterans', count: 1 },
     { name: RETIRED_DATASHEET_NAME, count: 1 },
   ])
@@ -46,8 +42,8 @@ it('names a datasheet nothing defines any more as BSData last named it, else as 
 
 it('names a unit only as a unit where the list has no catalogue, since that says nothing of whether it is retired', async () => {
   vi.mocked(app).mockReturnValue({ catalogueFor: async () => null, rulesFor: async () => null } as never)
-  const differences = (await variantDifferences('alice', compared([{ entryId: intercessorSquad.entryId }]))).get('variant')
-  expect(differences?.removed).toEqual([{ name: UNNAMED_UNIT, count: 1 }])
+  const differences = await emptied([{ entryId: intercessorSquad.entryId }])
+  expect(differences.removed).toEqual([{ name: UNNAMED_UNIT, count: 1 }])
 })
 
 it('names a datasheet by VS Data where it names that one alone, else as BSData last named each one sharing its name', async () => {
@@ -61,8 +57,8 @@ it('names a datasheet by VS Data where it names that one alone, else as BSData l
   const shared = { ...loaded, vsRoster: { ...loaded.vsRoster!, units } }
   vi.mocked(app).mockReturnValue({ catalogueFor: async () => shared, rulesFor: async () => ({ importNames: { datasheetNames } }) } as never)
   const picks = [{ entryId: intercessorSquad.entryId }, { entryId: 'dead-beef-0003' }, { entryId: 'dead-beef-0004' }]
-  const differences = (await variantDifferences('alice', compared(picks))).get('variant')
-  expect(differences?.removed.map(({ name }) => name).sort()).toEqual([
+  const differences = await emptied(picks)
+  expect(differences.removed.map(({ name }) => name).sort()).toEqual([
     'Fixture Assault Intercessors',
     'Fixture Reivers',
     'Intercessor Squad',

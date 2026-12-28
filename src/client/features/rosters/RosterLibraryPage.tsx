@@ -5,10 +5,7 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react'
 import { FileUp, ListChecks, Plus, ScrollText } from 'lucide-react'
 import { ManageTagsDialog, NewTagDialog, TagPicker, TagStrip, type TagScope, useRosterTags } from './RosterTags'
-import { useVariantDetach } from './useVariantDetach'
 import { Button } from '@/components/ui/button'
-import { cn } from '@/lib/utils'
-import { NESTED_ROWS } from './builder/AttachedUnitBlock'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Skeleton } from '@/components/ui/skeleton'
 import { currentRulesFor } from '../../../core/currentRules'
@@ -80,8 +77,6 @@ import { RosterViews } from './RosterViews'
 import { useDispositionNames } from '../battle/setup/chrome'
 import { useOrigin } from '../../useOrigin'
 import { ROSTER_LIBRARY_BATCH_SIZE } from '../../../core/rosterLibrary'
-import { orderVariantGroup, renamedVariant, variantCards, variantGroups } from '../../../core/rosterVariants'
-import { memberLabel } from './variantCompare'
 import { useRosterPages } from './rosterPages'
 import { errorMessage } from '../../queryClient'
 import { Problem } from '../../components/Problem'
@@ -105,10 +100,7 @@ const PLAYED_GROUPS = ungrouped([
   { label: 'Played', value: 'played' },
   { label: 'Not played yet', value: 'unplayed' },
 ])
-const STATE_GROUPS = ungrouped([
-  { label: 'Locked', value: 'locked' },
-  { label: 'Variant of another list', value: 'variant' },
-])
+const STATE_GROUPS = ungrouped([{ label: 'Locked', value: 'locked' }])
 
 type FilterableFaction =
   QueryData<typeof factionIndexQuery> extends infer Index ? (Index extends { factions: (infer Faction)[] } ? Faction : never) : never
@@ -169,10 +161,7 @@ export function RosterLibraryPage({
   const { favourites } = useFavouriteFactions(Boolean(me))
   const tagOwner = me?.id
   // Tags read only for the rosters the library holds, so one deleted here takes its tags with it.
-  const tagActions = useRosterTags(
-    tagOwner,
-    drawn && savedResult.data ? new Set(saved.map((roster) => roster.baseRosterId ?? roster.id)) : undefined,
-  )
+  const tagActions = useRosterTags(tagOwner, drawn && savedResult.data ? new Set(saved.map((roster) => roster.id)) : undefined)
   const { search, picking, setPicking, managingTags, setManagingTags, namingTag, setNamingTag } = useLibraryTagState(address, tagOwner)
   const armies = armyAddressing(available?.factions ?? [])
   const facets = facetsOf(armies.read(search), LIBRARY_FACETS)
@@ -182,7 +171,7 @@ export function RosterLibraryPage({
   // Raised in the same render staging ends, so no render checks the whole batch's prices against the first rows alone.
   const visibleCount =
     page.key !== pageKey ? ROSTER_LIBRARY_BATCH_SIZE : staging ? page.visibleCount : Math.max(page.visibleCount, ROSTER_LIBRARY_BATCH_SIZE)
-  /** How many lists, variants included, carry each tag, as the picker and Manage tags count them. */
+  /** How many lists carry each tag, as the picker and Manage tags count them. */
   const tagUsage = countBy(saved.flatMap(tagActions.namesOf), (name) => name)
   // Only a search, a period or a facet narrows the lists; the new-roster flags say where the player is.
   const filtering = Boolean(search.q || search.period || search.from || search.to || LIBRARY_FACETS.some((key) => search[key]))
@@ -221,7 +210,7 @@ export function RosterLibraryPage({
       visibility: [roster.visibility],
       disposition: roster.disposition ? [roster.disposition] : [],
       updates: [...(olderRules(roster) ? ['older'] : []), ...(changedIds.has(roster.id) ? ['changed'] : [])],
-      state: [...(roster.locked ? ['locked'] : []), ...(roster.baseRosterId ? ['variant'] : [])],
+      state: roster.locked ? ['locked'] : [],
       played: playedFacts(roster),
     }
   }
@@ -267,7 +256,7 @@ export function RosterLibraryPage({
   const archived = shown.filter((roster) => roster.archived)
   /** What the counts count: every list while nothing narrows them, or every list a search or filter matched, archived or not. */
   const counted = filtering ? shown : saved.filter((roster) => !roster.archived)
-  const listCount = new Set(counted.map((roster) => roster.baseRosterId ?? roster.id)).size
+  const listCount = counted.length
   const tagFacet = facets.tag
   const openTag = tagFacet?.in.length === 1 && !tagFacet.out.length && !tagFacet.all ? tagFacet.in[0] : undefined
   // A chip is open only for the one tag, or Untagged, the address names; a link naming several opens none.
@@ -280,23 +269,23 @@ export function RosterLibraryPage({
         ? { kind: 'tag', name: openTagName }
         : null
   const [archivedOpen, setArchivedOpen] = useState(false)
-  // Variants stay beneath their base, so a whole variant set is shown under its base's group.
+  const entriesOf = (rosters: readonly SavedRoster[]) => rosters.map((roster) => ({ roster }))
   const runs =
     selectedGrouping === 'none'
       ? null
-      : groupedEntries(variantGroups(active), groupedBy(selectedGrouping, { factionOf, playsById, now }), nameLocale)
+      : groupedEntries(entriesOf(active), groupedBy(selectedGrouping, { factionOf, playsById, now }), nameLocale)
   // Keyed with the grouping, so a group folded under one grouping stays open under the next.
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set())
   const isCollapsed = (key: string) => collapsed.has(`${selectedGrouping} ${key}`)
   const groupPage = runs ? groupsPage(runs, isCollapsed, visibleCount) : null
   const runOf = new Map(groupPage?.shown.flatMap((run) => run.entries.map(({ roster }) => [roster, run.group.key] as const)))
-  const visible = groupPage ? groupPage.shown.flatMap((run) => run.entries) : variantGroups(active).slice(0, visibleCount)
+  const visible = groupPage ? groupPage.shown.flatMap((run) => run.entries) : entriesOf(active.slice(0, visibleCount))
   const more = groupPage ? groupPage.more : visible.length < active.length
   // Whole once opened, so a ticked archived list never leaves the screen while it is still in a batch action.
-  const archivedVisible = archivedOpen ? variantGroups(archived) : []
-  const cards = variantCards([...visible, ...archivedVisible])
-  const groups = cards.filter(({ head }) => head.index < visible.length)
-  const archivedGroups = cards.filter(({ head }) => head.index >= visible.length)
+  const archivedVisible = archivedOpen ? entriesOf(archived) : []
+  const cards = [...visible, ...archivedVisible].map(({ roster }, index) => ({ roster, index }))
+  const groups = cards.slice(0, visible.length)
+  const archivedGroups = cards.slice(visible.length)
   const pages = useRosterPages(
     [...visible, ...archivedVisible].map(({ roster }) => roster.id),
     Boolean(me && savedResult.isSuccess),
@@ -306,12 +295,7 @@ export function RosterLibraryPage({
   // Before hydration rows are held back, and a phone first draws only some, so neither may count as the whole batch priced.
   if (!rowsSettled && !staging && hydrated && savedResult.isSuccess && pageResults.every((result) => result.isSuccess)) setRowsSettled(true)
   const pageById = guest
-    ? new Map([
-        [
-          guest.id,
-          { id: guest.id, points: guestRow.points, label: guestRow.label ?? '', problem: guestRow.problem, changes: 0, differences: null },
-        ],
-      ])
+    ? new Map([[guest.id, { id: guest.id, points: guestRow.points, label: guestRow.label ?? '', problem: guestRow.problem, changes: 0 }]])
     : pages.byId
   // A fact still loading leaves its counts unknown rather than nought, and archived lists count too.
   const countsReady = (me ? drawn && savedResult.isSuccess && !tagActions.pending : !device?.pending) && Boolean(!search.q || available)
@@ -330,7 +314,6 @@ export function RosterLibraryPage({
           const assessment = assessmentFacts(roster)
           return {
             id: roster.id,
-            baseRosterId: roster.baseRosterId,
             facts: {
               ...facts,
               faction: available ? facts.faction : undefined,
@@ -382,8 +365,6 @@ export function RosterLibraryPage({
       if (names.length) tagActions.add([copyId], names)
     },
   )
-  // A variant taken out of its card keeps its base's tags.
-  const detachingFrom = useVariantDetach((variantId) => actions.split.mutate(variantId))
   // A visitor keeps one list; making another asks them to sign up first.
   const another = guest ? () => account.ask('another-roster') : undefined
   const { keepImported, saveError: importError } = useNewRoster()
@@ -434,88 +415,30 @@ export function RosterLibraryPage({
     onPrint: () => actions.print(roster.id),
   })
 
-  const renderCard = ({ head, variants }: (typeof cards)[number]) => {
-    // A variant is named by its place in its whole group, whatever the library sorts, pages or archives onto another card.
-    const key = head.roster.baseRosterId ?? head.roster.id
-    const group = orderVariantGroup(
-      saved.filter((roster) => (roster.baseRosterId ?? roster.id) === key),
-      key,
-    )
-    const placeOf = (roster: SavedRoster) => group.findIndex((member) => member.id === roster.id)
-    // Listed in their order in the group, as they are numbered, whatever order the library sorts the cards in.
-    const numbered = [...variants].sort((left, right) => placeOf(left.roster) - placeOf(right.roster))
-    const headingOf = (roster: SavedRoster) => {
-      const at = placeOf(roster)
-      return renamedVariant(group, at) ? rosterTitle(roster, factionOf(roster), pageById.get(roster.id)?.label) : memberLabel(at)
-    }
-    const row = ({ roster, index }: typeof head, layout: 'card' | 'base' | 'variant') => (
-      <RosterRow
-        key={roster.id}
-        roster={roster}
-        layout={layout}
-        faction={factionOf(roster)}
-        points={pageById.get(roster.id)?.points}
-        label={pageById.get(roster.id)?.label}
-        dispositionName={nameDisposition(roster.disposition)?.name}
-        factionLoading={availableResult.isPending || listFactions.pending(roster.catalogueId)}
-        pointsLoading={guest ? guestRow.pending : pages.pending(index)}
-        problem={pageById.get(roster.id)?.problem ?? null}
-        differences={pageById.get(roster.id)?.differences}
-        updates={{ olderRules: olderRules(roster) }}
-        showVisibility={roster.visibility !== head.roster.visibility}
-        actions={actions}
-        onShare={() => setSharingId(roster.id)}
-        onLend={() => setLendingId(roster.id)}
-        onStartBattle={() => startBattle.mutate({ rosterId: roster.id })}
-        onDelete={() => setDeleting({ rosters: [roster], together: false })}
-        onNeedsAccount={guest ? account.ask : undefined}
-        selection={selection.of(roster.id)}
-        onSelect={canSelect && !selection.active ? () => selection.start(roster.id) : undefined}
-        onEditTags={
-          guest
-            ? undefined
-            : () => setPicking({ rosterIds: [roster.baseRosterId ?? roster.id], title: rosterTitle(roster, factionOf(roster)) })
-        }
-        variantOf={layout === 'variant' ? head.roster.id : undefined}
-        variantHeading={layout === 'variant' ? headingOf(roster) : undefined}
-        tags={layout === 'variant' ? undefined : tagActions.namesOf(roster)}
-      />
-    )
-    return variants.length ? (
-      <div
-        key={head.roster.id}
-        data-roster-group={head.roster.id}
-        className={cn(
-          'relative overflow-hidden',
-          // Its rows light up under the pointer one at a time, so the card around them stays still.
-          ROSTER_CARD_STILL,
-          detachingFrom === head.roster.id && 'outline-2 -outline-offset-2 outline-parchment',
-        )}
-        style={rosterCardStyle(factionOf(head.roster))}
-      >
-        {row(head, 'base')}
-        {/*
-         * The variants' line drops from the middle of the base's faction mark: the row's and link's padding and half the
-         * mark, less half the line, plus whatever `phone-bleed` adds.
-         */}
-        <div
-          className={cn(
-            NESTED_ROWS,
-            'pb-1 ml-[calc(1.375rem-0.5px+max(0px,var(--phone-bleed,0px)-var(--spacing)*2))] sm:ml-[calc(1.625rem-0.5px)]',
-          )}
-        >
-          {numbered.map((variant) => row(variant, 'variant'))}
-        </div>
-        {detachingFrom === head.roster.id ? (
-          <p className="border-t border-edge bleed-px-3 py-2 text-xs text-dim">
-            Drop it anywhere outside this card to make it its own roster.
-          </p>
-        ) : null}
-      </div>
-    ) : (
-      row(head, 'card')
-    )
-  }
+  const renderCard = ({ roster, index }: (typeof cards)[number]) => (
+    <RosterRow
+      key={roster.id}
+      roster={roster}
+      faction={factionOf(roster)}
+      points={pageById.get(roster.id)?.points}
+      label={pageById.get(roster.id)?.label}
+      dispositionName={nameDisposition(roster.disposition)?.name}
+      factionLoading={availableResult.isPending || listFactions.pending(roster.catalogueId)}
+      pointsLoading={guest ? guestRow.pending : pages.pending(index)}
+      problem={pageById.get(roster.id)?.problem ?? null}
+      updates={{ olderRules: olderRules(roster) }}
+      actions={actions}
+      onShare={() => setSharingId(roster.id)}
+      onLend={() => setLendingId(roster.id)}
+      onStartBattle={() => startBattle.mutate({ rosterId: roster.id })}
+      onDelete={() => setDeleting({ rosters: [roster], together: false })}
+      onNeedsAccount={guest ? account.ask : undefined}
+      selection={selection.of(roster.id)}
+      onSelect={canSelect && !selection.active ? () => selection.start(roster.id) : undefined}
+      onEditTags={guest ? undefined : () => setPicking({ rosterIds: [roster.id], title: rosterTitle(roster, factionOf(roster)) })}
+      tags={tagActions.namesOf(roster)}
+    />
+  )
 
   return (
     <main className="w-full">
@@ -580,7 +503,6 @@ export function RosterLibraryPage({
           }
         />
         {actions.lock.isError ? <Problem error={actions.lock.error} /> : null}
-        {actions.split.isError ? <Problem error={actions.split.error} /> : null}
         {tagActions.error ? <Problem error={tagActions.error} /> : null}
         {actions.exchange.isError ? <Problem>Could not make an exchange code: {errorMessage(actions.exchange.error)}</Problem> : null}
 
@@ -619,7 +541,7 @@ export function RosterLibraryPage({
               onChange={selection.change}
               onDelete={() => setDeleting({ rosters: selection.selected, together: true })}
               onEditTags={() => {
-                const rosterIds = [...new Set(selection.selected.map((roster) => roster.baseRosterId ?? roster.id))]
+                const rosterIds = selection.selected.map((roster) => roster.id)
                 setPicking({ rosterIds, title: countLabel(rosterIds.length, 'roster') })
               }}
               onSelectAll={selection.selectAll}
@@ -683,7 +605,7 @@ export function RosterLibraryPage({
                           </h3>
                           <CollapsibleContent>
                             <rosterMenus.List render={<div className="phone-bleed card-stack" />}>
-                              {groups.filter((card) => runOf.get(card.head.roster) === group.key).map(renderCard)}
+                              {groups.filter((card) => runOf.get(card.roster) === group.key).map(renderCard)}
                             </rosterMenus.List>
                           </CollapsibleContent>
                         </Collapsible>
@@ -753,7 +675,7 @@ export function RosterLibraryPage({
         key={`new-tag:${tagOwner}`}
         open={namingTag}
         rosters={saved
-          .filter((roster) => !roster.baseRosterId && !roster.archived)
+          .filter((roster) => !roster.archived)
           .map((roster) => ({ id: roster.id, title: rosterTitle(roster, factionOf(roster)), faction: factionOf(roster) }))}
         tags={tagActions}
         // The new tag opens, so the player sees the lists they put in it, as a new folder did.

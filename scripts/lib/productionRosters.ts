@@ -21,7 +21,8 @@ const rosterSchema = z.strictObject({
   borrowedDetachmentId: z.string().nullable(),
   /** Absent from snapshots, which read every roster as saved before choices started on their printed default. */
   printedDefaults: z.boolean().optional(),
-  baseRosterId: z.string().nullable(),
+  /** Only in snapshots fetched while lists could be variants of another. */
+  baseRosterId: z.string().nullable().optional(),
   source: z.enum(ROSTER_SOURCES),
   createdAt: z.number().int().nonnegative(),
   updatedAt: z.number().int().nonnegative(),

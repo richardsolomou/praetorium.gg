@@ -1,7 +1,6 @@
 import { PLAYER_SEARCH_MIN_LENGTH } from '../../core/playerSearch'
-import { ROSTER_LIBRARY_BATCH_SIZE, type RosterBatchAction } from '../../core/rosterLibrary'
+import type { RosterBatchAction } from '../../core/rosterLibrary'
 import { randomUUID } from 'node:crypto'
-import { chunks } from '../../core/collections'
 import { listUnitCount } from '../../core/attachedUnits'
 import { isCustomPick } from '../../core/customUnits'
 import { isPatrolList } from '../../core/combatPatrol'
@@ -16,6 +15,7 @@ import { optionalRulesFrom, readerRosterFromRow, rosterFromRow, rosterRow, waive
 import { servedLoadout, servedRoster, storedWithTranslations, withKeptTranslations } from '../savedPicks'
 import { detachmentIds } from '../../core/savedRoster'
 import { LOCKED_ROSTER_MESSAGE, STALE_SAVE_MESSAGE } from '../../core/rosterLock'
+import { type RosterSession, STALE_RESTORE_MESSAGE } from '../../core/rosterRevisions'
 import { RETIRED_RULES_VERSION } from '../../core/catalogueEdition'
 import { withHeldRecords } from '../../core/frozenPicks'
 import { favouriteDetachmentFamily, favouriteFactionFamily, type ServedFactionId } from '../preferenceIds'
@@ -65,7 +65,6 @@ function rosterSummaries(rows: readonly (SummaryRow | FullRow)[]) {
       waivedRules: waivedRulesFrom(row.waivedRules),
       optionalRules: optionalRulesFrom(row.optionalRules),
       borrowedDetachmentId: row.borrowedDetachmentId,
-      baseRosterId: row.baseRosterId,
       locked: row.locked,
       archived: row.archived,
       sharingDeclined: row.sharingDeclined,
@@ -78,12 +77,9 @@ function rosterSummaries(rows: readonly (SummaryRow | FullRow)[]) {
   })
 }
 
-/**
- * A variant's base can be private or unlisted, so no other reader learns which list it is, and the owner's answer to sharing is
- * theirs alone.
- */
+/** The owner's answer to sharing is theirs alone. */
 const readerSummaries = (rows: Parameters<typeof rosterSummaries>[0]) =>
-  rosterSummaries(rows).map((summary) => ({ ...summary, baseRosterId: null, sharingDeclined: false }))
+  rosterSummaries(rows).map((summary) => ({ ...summary, sharingDeclined: false }))
 
 /**
  * Before a write moves a roster past the version its translations read, makes the served ones its picks' own `vs`, so its owner
@@ -113,32 +109,23 @@ export class RosterService {
   async withIssuedRecords<Pick extends RosterPick>(
     userId: string,
     picks: readonly Pick[],
-    roster: { id?: string; copiedFromRosterId?: string | null; baseRosterId?: string | null },
+    roster: { id?: string; copiedFromRosterId?: string | null },
   ): Promise<Pick[]> {
     const sent = picks.map(({ frozen: _frozen, ...pick }) => pick as Pick)
     if (sent.every((pick) => pick.vs)) return sent
     const stored = roster.id ? await this.repository.roster(roster.id) : undefined
-    const { copiedFromRosterId, baseRosterId } = roster
+    const { copiedFromRosterId } = roster
     const sources = stored
       ? stored.userId === userId
         ? [rosterFromRow(stored)]
         : []
-      : [
-          ...(copiedFromRosterId ? [(await this.rosterAccess(copiedFromRosterId, userId))?.roster] : []),
-          // A variant's picks are its device's copy of a list of the group; where that copy held no record, the group goes unread.
-          ...(baseRosterId && picks.some((pick) => pick.frozen) ? await this.savedGroup(userId, baseRosterId) : []),
-        ]
+      : copiedFromRosterId
+        ? [(await this.rosterAccess(copiedFromRosterId, userId))?.roster]
+        : []
     return withHeldRecords(
       sent,
       sources.flatMap((source) => source?.picks ?? []),
     )
-  }
-
-  /** Read in batches, since `rostersByIds` takes at most one of unique ids. */
-  private async savedGroup(userId: string, baseRosterId: string) {
-    const ids = [...new Set([baseRosterId, ...(await this.repository.rosterGroupByUser(userId, baseRosterId)).map(({ id }) => id)])]
-    const batches = chunks(ids, ROSTER_LIBRARY_BATCH_SIZE)
-    return (await Promise.all(batches.map((batch) => this.savedRostersByIds(userId, batch)))).flat()
   }
 
   async saveRoster(
@@ -157,8 +144,6 @@ export class RosterService {
       waivedRules?: readonly FormatRuleId[]
       optionalRules?: readonly OptionalRuleId[]
       borrowedDetachmentId?: string | null
-      /** Only read when the roster is created; a variant keeps its group for life. */
-      baseRosterId?: string | null
       /** Only read when the roster is created: the roster this one was duplicated from. */
       copiedFromRosterId?: string | null
       visibility: RosterVisibility
@@ -177,6 +162,10 @@ export class RosterService {
       startingPlanShown?: boolean | null
       /** The updatedAt of the read this save was written against; a roster saved since is refused and left as it is. */
       expectedUpdatedAt?: number
+      /** The edit session the save belongs to (`recordRosterRevision`). */
+      session?: RosterSession | null
+      /** The version the editor read; a list at another, as after a restore elsewhere, is refused and left as it is. */
+      expectedRevision?: string | null
     },
   ) {
     if (await this.archived(roster.catalogueId)) throw new Response(RETIRED_RULES_VERSION, { status: 409 })
@@ -192,9 +181,9 @@ export class RosterService {
       now,
     })
     if (!saved) throw new Response('you do not own this roster', { status: 403 })
-    if (saved === 'locked') throw new Response(LOCKED_ROSTER_MESSAGE, { status: 409 })
-    if (saved === 'stale') throw new Response(STALE_SAVE_MESSAGE, { status: 409 })
-    return { id, created: saved === 'inserted', updatedAt: await this.storedUpdatedAt(id, userId) }
+    if (saved.outcome === 'locked') throw new Response(LOCKED_ROSTER_MESSAGE, { status: 409 })
+    if (saved.outcome === 'stale') throw new Response(STALE_SAVE_MESSAGE, { status: 409 })
+    return { id, created: saved.outcome === 'inserted', updatedAt: await this.storedUpdatedAt(id, userId), revision: saved.revision }
   }
 
   async savedRosters(userId: string) {
@@ -205,10 +194,6 @@ export class RosterService {
   async savedRostersByIds(userId: string, ids: string[]) {
     const rows = await this.repository.rostersByIds(userId, ids)
     return rows.map((row) => rosterFromRow(row))
-  }
-
-  async rosterGroup(userId: string, roster: { id: string; baseRosterId: string | null }) {
-    return this.repository.rosterGroupByUser(userId, roster.baseRosterId ?? roster.id)
   }
 
   async savedRosterSummaries(userId: string) {
@@ -397,15 +382,33 @@ export class RosterService {
     if (!(await this.repository.declineRosterSharing(id, userId))) throw new Response('you do not own this roster', { status: 403 })
   }
 
-  async splitRosterVariant(userId: string, id: string) {
-    // A split moves every member of the group on, not only the one leaving it.
-    const row = await this.repository.roster(id)
-    const group = row?.userId === userId ? await this.repository.rosterGroupByUser(userId, row.baseRosterId ?? row.id) : []
-    const members = new Set([id, ...group.map((member) => member.id)])
-    await Promise.all([...members].map((member) => keepServedTranslations(this.repository, member, userId)))
-    if (!(await this.repository.splitRosterVariant(id, userId, this.clock())))
-      throw new Response('you do not own this roster', { status: 403 })
-    return { updatedAt: await this.storedUpdatedAt(id, userId) }
+  /** The owner's versions of a list, newest first; null for a list that is not theirs. */
+  async rosterRevisions(userId: string, id: string, before?: number) {
+    return this.repository.rosterRevisions(id, userId, before)
+  }
+
+  async rosterRevision(userId: string, id: string) {
+    return this.repository.rosterRevision(id, userId)
+  }
+
+  async nameRosterRevision(userId: string, id: string, name: string) {
+    if (!(await this.repository.nameRosterRevision(id, userId, name))) throw new Response('That version is not yours.', { status: 404 })
+  }
+
+  /**
+   * The list as it is now is kept as a version first, with the translations it was served, so coming back to it reads as
+   * it does now.
+   */
+  async restoreRosterRevision(userId: string, id: string, expectedUpdatedAt: number) {
+    const found = await this.repository.rosterRevision(id, userId)
+    if (!found) throw new Response('That version is not yours, or its list was deleted.', { status: 404 })
+    // Keeping translations moves no version, so the read the player made still holds.
+    await keepServedTranslations(this.repository, found.rosterId, userId)
+    const restored = await this.repository.restoreRosterRevision(id, userId, expectedUpdatedAt, this.clock())
+    if (restored.outcome === 'missing') throw new Response('That version is not yours, or its list was deleted.', { status: 404 })
+    if (restored.outcome === 'locked') throw new Response(LOCKED_ROSTER_MESSAGE, { status: 409 })
+    if (restored.outcome === 'stale') throw new Response(STALE_RESTORE_MESSAGE, { status: 409 })
+    return { id: restored.rosterId, updatedAt: restored.updatedAt }
   }
 
   async changeRosters(userId: string, ids: readonly string[], action: RosterBatchAction) {

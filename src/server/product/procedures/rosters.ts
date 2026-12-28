@@ -20,7 +20,6 @@ import { picksHoldingRecords } from '../../../core/frozenPicks'
 import { picksKeepingCustom, picksKeepingRemoved } from '../../../core/customUnits'
 import { picksKeepingStarts, picksWithOneStart } from '../../../core/startingPlan'
 import { isPatrolList } from '../../../core/combatPatrol'
-import { orderVariantGroup } from '../../../core/rosterVariants'
 import { picksSchema } from '../../../contracts/schemas'
 import type * as schema from '../../../db/schema'
 import { rosterPrices, rosters } from '../../../db/schema'
@@ -38,7 +37,11 @@ import {
   endLoans,
   friendshipBetween,
   idInput,
-  keepVariantsTagged,
+  deleteRosterRevisions,
+  headRevision,
+  headRevisionId,
+  recordRestoredRevision,
+  recordRosterRevision,
   moveHeartsToFavourites,
   pageCursorInput,
   playedInPublic,
@@ -275,7 +278,6 @@ export function rosterSummary(row: Omit<StoredRoster, 'picks' | 'prep' | 'tags'>
     waivedRules: row.waivedRules,
     optionalRules: row.optionalRules,
     borrowedDetachmentId: row.borrowedDetachmentId,
-    baseRosterId: row.baseRosterId,
     locked: row.locked,
     archived: row.archived,
     sharingDeclined: row.sharingDeclined,
@@ -293,18 +295,6 @@ export const rosterSummariesByUser = readProcedure({ userId: t.string() }, async
   if (rows.length > 1_000) throw new SenderError('Roster list exceeds the supported limit')
   rows.sort((left, right) => Number(right.createdAt - left.createdAt))
   return rows.map(rosterSummary)
-})
-
-export const rosterGroupByUser = readProcedure({ userId: t.string(), baseRosterId: t.string() }, async (tx, { userId, baseRosterId }) => {
-  if (!validId(userId) || !validId(baseRosterId)) throw new SenderError('Invalid roster query')
-  // Only the group's own rows, without their units, as this answers beside every roster its owner opens.
-  const inGroup = or(eq(rosters.baseRosterId, baseRosterId), and(eq(rosters.id, baseRosterId), isNull(rosters.baseRosterId)))
-  const rows = await tx.sql
-    .select({ id: rosters.id, name: rosters.name, automaticName: rosters.automaticName, createdAt: rosters.createdAt })
-    .from(rosters)
-    .where(and(eq(rosters.userId, userId), inGroup))
-  if (rows.length > 1_000) throw new SenderError('Roster list exceeds the supported limit')
-  return orderVariantGroup(rows, baseRosterId).map(({ id, name, automaticName }) => ({ id, name, automaticName }))
 })
 
 export const rostersByIds = readProcedure({ userId: t.string(), ids: t.array(t.string()) }, async (tx, { userId, ids }) => {
@@ -358,6 +348,7 @@ async function deleteRosterRow(ctx: Context, roster: StoredRoster) {
   await endLoans(ctx, roster.id)
   await ctx.db.rosterPointsMarks.rosterId.delete(roster.id)
   await ctx.db.rosterConversions.rosterId.delete(roster.id)
+  await deleteRosterRevisions(ctx, roster.id)
   await ctx.db.armySummaries.key.delete(roster.id)
   await deleteRosterPlans(ctx, roster.id)
   await ctx.db.rosters.id.delete(roster.id)
@@ -401,13 +392,6 @@ function lockedEdit(current: StoredRoster | null, input: ReturnType<typeof parse
     : null
 }
 
-/** A group outlives its deleted base, so a device may still name it by the id its remaining members store. */
-async function variantGroupOf(tx: Context, userId: string, baseRosterId: string) {
-  const base = await tx.db.rosters.id.find(baseRosterId)
-  if (base) return base.userId === userId ? (base.baseRosterId ?? base.id) : null
-  return (await tx.db.rosters.userId.filter(userId)).some((row) => row.baseRosterId === baseRosterId) ? baseRosterId : null
-}
-
 /**
  * An app that can't read Combat Patrols shows one as a single unavailable unit, so taking its picks or setup would destroy the
  * list.
@@ -441,7 +425,15 @@ function withStoredRecords(current: StoredRoster | null, input: ReturnType<typeo
   return { ...input, picks: input.removedAbilities ? picks : picksKeepingRemoved(picks, current.picks, input.catalogueId) }
 }
 
-async function saveRosterIn(tx: Context, sent: ReturnType<typeof parseRoster>) {
+/**
+ * A restore writes its own version (`recordRestoredRevision`); every other save keeps its edit session's
+ * (`recordRosterRevision`).
+ */
+export async function saveRosterIn(
+  tx: Context,
+  sent: ReturnType<typeof parseRoster>,
+  write: { kind: 'save' | 'restore' } = { kind: 'save' },
+) {
   const current = await tx.db.rosters.id.find(sent.id)
   if (current?.userId !== undefined && current.userId !== sent.userId) return 'forbidden'
   const input = withStoredRecords(current, sent)
@@ -474,42 +466,55 @@ async function saveRosterIn(tx: Context, sent: ReturnType<typeof parseRoster>) {
     startingPlanShown: input.startingPlanShown === undefined ? current?.startingPlanShown : (input.startingPlanShown ?? undefined),
     updatedAt: nextVersion(current, now),
   }
+  const revise = (after: StoredRoster) =>
+    write.kind === 'restore' ? recordRestoredRevision(tx, after, now) : recordRosterRevision(tx, current, after, input.session, now)
   if (current) {
-    await tx.db.rosters.id.update({ ...current, ...fields })
+    await revise(await tx.db.rosters.id.update({ ...current, ...fields }))
     if (input.visibility !== 'public') await tx.db.armySummaries.key.delete(input.id)
     await touchProduct(tx, input.userId, 'rosters', 'onboarding')
     await touchBorrowers(tx, input.id)
     if (current.visibility !== 'private' || input.visibility !== 'private') await touchPublic(tx, 'rosters')
     return 'updated'
   }
-  const baseRosterId = input.baseRosterId ? await variantGroupOf(tx, input.userId, input.baseRosterId) : undefined
-  if (baseRosterId === null) return 'forbidden'
-  await tx.db.rosters.insert({
+  // A variant an older app or queue still sends is made a list of its own (`syncRoster` in functions/offline.ts).
+  const inserted = await tx.db.rosters.insert({
     id: input.id,
     userId: input.userId,
     createdAt: BigInt(input.now),
-    baseRosterId,
     // Where a copy came from, recorded once; readers resolve it through their own access.
     copiedFromRosterId: input.copiedFromRosterId ?? undefined,
     locked: false,
     archived: false,
     ...fields,
   })
+  await revise(inserted)
   await touchProduct(tx, input.userId, 'rosters', 'onboarding')
   if (input.visibility !== 'private') await touchPublic(tx, 'rosters')
   touchAdmin(tx)
   return 'inserted'
 }
 
+/**
+ * Checked in the save's own transaction, so an edit made after the read this save was written against is never overwritten:
+ * by the version for an editor, by `expectedUpdatedAt` for an agent. A save that states neither, from an editor that
+ * predates versions, is refused over a restore it never read, so it reloads the list as restored.
+ */
+async function staleSave(tx: Context, input: ReturnType<typeof parseRoster>) {
+  const current = await tx.db.rosters.id.find(input.id)
+  if (current?.userId !== input.userId) return false
+  if (input.expectedUpdatedAt !== undefined) return safeNumber(current.updatedAt) !== input.expectedUpdatedAt
+  const head = await headRevision(tx, input.id)
+  if (input.expectedRevision !== undefined) return (head?.id ?? null) !== input.expectedRevision
+  return head?.kind === 'restore'
+}
+
+/** Answers the version the list is at after the save, which the editor sends with its next save. */
 export const saveRoster = procedure({ payload: t.string() }, async (tx, { payload }) => {
   if (payload.length > 1_200_000) throw new SenderError('Roster is too large')
   const input = parseRoster(payload)
-  // Checked in the save's own transaction, so an edit made after the read this save was written against is never overwritten.
-  if (input.expectedUpdatedAt !== undefined) {
-    const current = await tx.db.rosters.id.find(input.id)
-    if (current?.userId === input.userId && safeNumber(current.updatedAt) !== input.expectedUpdatedAt) return 'stale'
-  }
-  return saveRosterIn(tx, input)
+  if (await staleSave(tx, input)) return { outcome: 'stale' as const, revision: null }
+  const outcome = await saveRosterIn(tx, input)
+  return { outcome, revision: outcome === 'inserted' || outcome === 'updated' ? await headRevisionId(tx, input.id) : null }
 })
 
 export const syncRoster = procedure({ payload: t.string() }, async (tx, { payload }) => {
@@ -618,25 +623,6 @@ export const keepRosterTranslations = procedure(
     return true
   },
 )
-
-/** A base that leaves hands the group to its oldest remaining member, since the group is keyed by the base's id. */
-export const splitRosterVariant = procedure({ id: t.string(), userId: t.string(), now: t.u64() }, async (tx, { id, userId, now }) => {
-  const roster = await ownedRoster(tx, id, userId)
-  if (!roster) return false
-  const group = roster.baseRosterId ?? roster.id
-  const others = orderVariantGroup(
-    (await tx.db.rosters.userId.filter(userId)).filter((row) => row.id !== id && (row.baseRosterId ?? row.id) === group),
-    group,
-  )
-  if (!others.length) return true
-  const moved = roster.baseRosterId ? [] : others.map((row, at) => ({ ...row, baseRosterId: at ? others[0]!.id : undefined }))
-  for (const row of [...moved, { ...roster, baseRosterId: undefined }])
-    await tx.db.rosters.id.update({ ...row, updatedAt: nextVersion((await tx.db.rosters.id.find(row.id)) ?? null, now) })
-  await keepVariantsTagged(tx, userId, group, roster.baseRosterId ? [id] : [others[0]!.id], now)
-  await touchProduct(tx, userId, 'rosters')
-  if ([roster, ...others].some((row) => row.visibility !== 'private')) await touchPublic(tx, 'rosters')
-  return true
-})
 
 /** Changes nothing when one roster is not the player's. */
 export const changeRosters = procedure(

@@ -22,7 +22,8 @@
     "rankBy"
   ],
   "compare_units": ["attackers", "defenders", "modifiers", "mode"],
-  "copy_roster": ["id", "variant"],
+  "copy_roster": ["id"],
+  "copy_roster_version": ["id", "name"],
   "create_battle": [
     "opponentId",
     "opponentIds",
@@ -96,6 +97,7 @@
   "get_reference": ["id"],
   "get_reference_record": ["id", "sections", "layout"],
   "get_roster_loans": ["id"],
+  "get_roster_version": ["id"],
   "get_skill": ["name"],
   "get_unit_options": ["faction", "units", "battleSize", "detachment"],
   "get_winning_list": ["id"],
@@ -123,6 +125,7 @@
   "list_public_rosters": ["faction", "detachment", "battleSize", "q", "legalOnly", "sort", "before"],
   "list_reference": [],
   "list_roster_tags": [],
+  "list_roster_versions": ["id", "before"],
   "list_saved_unit_loadouts": [],
   "list_tournament_table_battlefields": ["token", "eventToken", "round", "table", "missionPackId"],
   "list_units": ["faction", "battleSize", "detachment", "nonMatchedPlay", "query", "listDetachments"],
@@ -141,6 +144,7 @@
   "report_league_result": ["token", "fixture", "vp", "missionPackId"],
   "report_table_result": ["token", "eventToken", "round", "yourScore", "opponentScore", "missionPackId"],
   "report_tournament_table": ["token", "eventToken", "round", "table", "missionPackId", "vp", "expectedPlayers"],
+  "restore_roster_version": ["id", "expectedUpdatedAt"],
   "reveal_event_rosters": ["token", "eventToken"],
   "save_roster": [
     "id",
@@ -179,7 +183,6 @@
   "share_battle_invite": ["token"],
   "simulate_combat": ["attacker", "defender", "modifiers", "weaponModes", "brief"],
   "simulate_focus_fire": ["attackers", "defender"],
-  "split_roster_variant": ["id"],
   "start_event_battle": ["token", "eventToken", "opponentId", "allyId", "secondOpponentId", "missionPackId", "fixtureKey"],
   "start_sealed_league": ["token", "rosterLimit", "pointsBudget", "allowances"],
   "stop_sharing_battle_invite": ["token"],
