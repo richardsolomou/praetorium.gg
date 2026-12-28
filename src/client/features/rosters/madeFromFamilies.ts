@@ -1,4 +1,4 @@
-type Member = { id: string; createdAt: number; madeFrom: string | null }
+type Member = { id: string; createdAt: number; madeFrom?: string | null }
 
 const older = (one: Member, other: Member) => one.createdAt - other.createdAt || (one.id < other.id ? -1 : one.id > other.id ? 1 : 0)
 

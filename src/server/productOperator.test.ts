@@ -87,7 +87,7 @@ it('reads compact roster summaries without requiring picks or preparation data',
   const request = vi.fn(async (_name: string, _args: unknown[]) => [summary])
   const operator = operatorFor(request)
   expect(await operator.rosterSummariesByUser('user-1')).toEqual([
-    { ...summary, archived: false, sharingDeclined: false, printedDefaults: false },
+    { ...summary, archived: false, sharingDeclined: false, printedDefaults: false, madeFrom: null },
   ])
   expect(request.mock.calls[0]).toEqual(['roster_summaries_by_user', ['user-1']])
 })

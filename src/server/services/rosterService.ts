@@ -46,7 +46,7 @@ function placedOn(plan: { layoutFingerprint: string | null }, layoutKey: string)
 /** Null when either battlefield isn't known. */
 const layoutChanged = (placed: string | null, current: string | null) => (placed && current ? placed !== current : null)
 
-type SummaryRow = Awaited<ReturnType<RepositoryPort['rosterSummariesByUser']>>[number]
+type SummaryRow = Omit<Awaited<ReturnType<RepositoryPort['rosterSummariesByUser']>>[number], 'madeFrom'>
 type FullRow = Awaited<ReturnType<RepositoryPort['rostersByUser']>>[number]
 
 function rosterSummaries(rows: readonly (SummaryRow | FullRow)[]) {
@@ -198,7 +198,8 @@ export class RosterService {
     return rows.map((row) => rosterFromRow(row))
   }
 
-  async savedRosterSummaries(userId: string) {
+  /** Only the player's own library says what each list was made from, so a summary from anywhere else carries no `madeFrom`. */
+  async savedRosterSummaries(userId: string): Promise<(ReturnType<typeof rosterSummaries>[number] & { madeFrom?: string | null })[]> {
     const rows = await this.repository.rosterSummariesByUser(userId)
     return rosterSummaries(rows).map((summary, index) => ({ ...summary, madeFrom: rows[index]!.madeFrom }))
   }
