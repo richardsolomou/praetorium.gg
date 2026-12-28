@@ -106,7 +106,8 @@ export function ContextMenuContent(props: ContentProps) {
   return sheet ? <MenuSheet picker={sheet} {...props} /> : <UiContextMenuContent {...props} />
 }
 
-type ItemProps = ComponentProps<typeof UiDropdownMenuItem>
+type RowProps<Props> = Omit<Props, 'className' | 'aria-checked'> & { className?: string }
+type ItemProps = RowProps<ComponentProps<typeof UiDropdownMenuItem>>
 
 function SheetItem({
   picker,
@@ -126,19 +127,14 @@ function SheetItem({
 }: ItemProps & { picker: SheetPicker; role?: string; 'aria-checked'?: boolean }) {
   return useRender({
     defaultTagName: 'button',
-    render: render as ReturnType<typeof useRender>,
+    render: render as useRender.RenderProp | undefined,
     props: mergeProps<'button'>(props as ComponentProps<'button'>, {
       ...(render ? {} : { type: 'button' }),
       role,
       'aria-checked': checked,
       'aria-disabled': disabled || undefined,
       ...{ 'data-variant': variant, 'data-disabled': disabled ? '' : undefined },
-      className: cn(
-        SHEET_ROW,
-        checked !== undefined && 'pr-8',
-        variant === 'destructive' && 'text-destructive',
-        className as string | undefined,
-      ),
+      className: cn(SHEET_ROW, checked !== undefined && 'pr-8', variant === 'destructive' && 'text-destructive', className),
       onClick: (event) => {
         if (disabled) return event.preventDefault()
         ;(onClick as ((event: unknown) => void) | undefined)?.(event)
@@ -166,7 +162,7 @@ export function ContextMenuItem({ className, ...props }: ItemProps) {
   return <UiContextMenuItem className={cn(ROW, className)} {...props} />
 }
 
-type CheckboxItemProps = Omit<ComponentProps<typeof UiDropdownMenuCheckboxItem>, 'onCheckedChange'> & {
+type CheckboxItemProps = RowProps<Omit<ComponentProps<typeof UiDropdownMenuCheckboxItem>, 'onCheckedChange'>> & {
   onCheckedChange?: (checked: boolean) => void
 }
 
@@ -210,7 +206,7 @@ export function DropdownMenuRadioGroup<Value>({
   )
 }
 
-export function DropdownMenuRadioItem({ className, ...props }: ComponentProps<typeof UiDropdownMenuRadioItem>) {
+export function DropdownMenuRadioItem({ className, ...props }: RowProps<ComponentProps<typeof UiDropdownMenuRadioItem>>) {
   const sheet = useMenuSheet()
   const group = useContext(RadioContext)
   if (!sheet) return <UiDropdownMenuRadioItem className={cn(CHECK_ROW, className)} {...props} />
