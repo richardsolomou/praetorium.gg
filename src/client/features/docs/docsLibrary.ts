@@ -36,7 +36,7 @@ export const AREAS: Record<
   },
   Groups: {
     icon: UsersRound,
-    summary: 'Keep a running table of the games your group plays.',
+    summary: 'Keep score of the games you play with friends.',
     action: { to: '/friends', label: 'Open Friends & groups' },
   },
   Tournaments: {
