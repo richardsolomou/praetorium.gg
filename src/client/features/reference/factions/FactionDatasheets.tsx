@@ -13,7 +13,7 @@ import {
   ComboboxItem,
   ComboboxList,
   ComboboxTrigger,
-} from '@/components/ui/combobox'
+} from '../../../components/Combobox'
 import type { FactionDatasheet } from '../../../../contracts/catalogue'
 import { usableDatasheets } from '../../../../core/collection'
 import { sameSet, toggled } from '../../../../core/collections'
@@ -270,9 +270,9 @@ function KeywordFilter({
       >
         {chosen.size ? `Keywords · ${chosen.size}` : 'Keywords'}
       </ComboboxTrigger>
-      <ComboboxContent className="w-64 min-w-64 transition-none">
-        <ComboboxInput placeholder="Find a keyword" showTrigger={false} />
-        <ComboboxEmpty className="text-dim">No keywords match.</ComboboxEmpty>
+      <ComboboxContent title="Keywords" long className="w-64 min-w-64">
+        <ComboboxInput placeholder="Find a keyword" />
+        <ComboboxEmpty>No keywords match.</ComboboxEmpty>
         <ComboboxList>
           {(choice: KeywordChoice) => {
             const left = counts ? (counts.get(choice.keyword) ?? 0) : undefined
@@ -282,7 +282,6 @@ function KeywordFilter({
                 value={choice}
                 aria-label={choice.keyword}
                 disabled={left === 0 && !chosen.has(choice.keyword)}
-                className="data-highlighted:bg-edge"
               >
                 <span className="min-w-0 flex-1 truncate">{choice.keyword}</span>
                 {left === undefined ? null : <span className="readout text-2xs text-faint">{left}</span>}

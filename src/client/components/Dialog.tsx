@@ -26,6 +26,16 @@ export const useInSheet = () => useContext(SheetContext) !== null
 /** The width below which `src/styles.css` fills the screen with a dialog that is not a sheet. */
 const PHONE = '(max-width: 859px)'
 
+/** Whether what opens is a sheet. Turning the phone while it is open doesn't change it, which would lose what has been entered. */
+export function useOpensSheet(shown: boolean) {
+  const compact = useMediaQuery(PHONE)
+  const [held, setHeld] = useState<boolean | null>(null)
+  const hydrated = useHydrated()
+  const holds = shown && hydrated ? (held ?? compact) : null
+  if (holds !== held) setHeld(holds)
+  return held ?? compact
+}
+
 /** Lifts a sheet over a phone's keyboard and leaves the page showing above it. */
 const SHEET_STYLE = {
   bottom: 'var(--drawer-keyboard-inset, 0px)',
@@ -51,14 +61,9 @@ export function SheetOrDialog({
   onOpenChange,
   ...props
 }: SheetProps & { plain: (props: ComponentProps<typeof PlainDialog>) => ReactNode }) {
-  const compact = useMediaQuery(PHONE)
   const [ownOpen, setOwnOpen] = useState(defaultOpen)
   const shown = open ?? ownOpen
-  // Turning the phone must not swap one for the other, which would lose what has been entered.
-  const [held, setHeld] = useState<boolean | null>(null)
-  const hydrated = useHydrated()
-  const holds = shown && hydrated ? (held ?? compact) : null
-  if (holds !== held) setHeld(holds)
+  const opensSheet = useOpensSheet(shown)
   const root = {
     ...props,
     open: shown,
@@ -67,7 +72,7 @@ export function SheetOrDialog({
       if (!details.isCanceled) setOwnOpen(next)
     }) satisfies ComponentProps<typeof PlainDialog>['onOpenChange'],
   }
-  if (!sheet || !(held ?? compact)) return <Plain {...root} />
+  if (!sheet || !opensSheet) return <Plain {...root} />
   return (
     <SheetContext value={sheet}>
       <Drawer {...(root as ComponentProps<typeof Drawer>)} showSwipeHandle>

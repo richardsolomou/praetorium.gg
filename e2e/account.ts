@@ -988,8 +988,10 @@ export async function selectOrdinaryMissions(prompt: Locator) {
 }
 
 /** A random hand or marker primary can open these, so a test about a choice answers it before calling a turn helper. */
+const missionChoices = (page: Page) => page.getByRole('dialog', { name: / · choices$/ })
+
 async function skipMissionChoices(page: Page) {
-  const choice = page.getByRole('dialog', { name: / · choices$/ })
+  const choice = missionChoices(page)
   for (let guard = 0; guard < 5 && (await choice.isVisible()); guard += 1) {
     const name = await choice.getAttribute('aria-labelledby')
     await choice.getByRole('button', { name: 'Skip', exact: true }).click()
@@ -1099,7 +1101,14 @@ export async function advance(
     const before = await phaseHeading(page).textContent()
     // The button stays disabled until the last command lands, and a prompt opening instead hides it.
     const ready = advanceButton(page).and(page.locator(':enabled'))
-    await expect(ready.or(reminderPrompt(page)).or(owedPrompt(page)).or(drawPrompt(page)).or(cpGainPrompt(page)).first()).toBeVisible()
+    const prompts = [
+      reminderPrompt(page),
+      owedPrompt(page),
+      drawPrompt(page),
+      cpGainPrompt(page),
+      ...(keepChoices ? [] : [missionChoices(page)]),
+    ]
+    await expect(prompts.reduce((either, prompt) => either.or(prompt), ready).first()).toBeVisible()
     // A prompt opening as the turn starts can cover the button; giving up quickly lets the next pass answer it.
     const clicked =
       (await ready.isVisible()) &&

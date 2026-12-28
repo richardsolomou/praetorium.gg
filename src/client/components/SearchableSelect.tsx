@@ -1,5 +1,12 @@
+import { Combobox as ComboboxPrimitive } from '@base-ui/react/combobox'
+import type { Virtualizer } from '@tanstack/react-virtual'
+import { type ReactNode, type RefObject, useCallback, useImperativeHandle, useMemo, useRef } from 'react'
+import { cn } from '@/lib/utils'
+import { LoaderCircle } from 'lucide-react'
 import {
   Combobox,
+  ComboboxAside,
+  type ComboboxChangeReason,
   ComboboxCollection,
   ComboboxContent,
   ComboboxEmpty,
@@ -10,12 +17,8 @@ import {
   ComboboxList,
   ComboboxTrigger,
   ComboboxValue,
-} from '@/components/ui/combobox'
-import { Combobox as ComboboxPrimitive } from '@base-ui/react/combobox'
-import type { Virtualizer } from '@tanstack/react-virtual'
-import { type ReactNode, type RefObject, useCallback, useImperativeHandle, useMemo, useRef } from 'react'
-import { cn } from '@/lib/utils'
-import { LoaderCircle } from 'lucide-react'
+  useComboboxInSheet,
+} from './Combobox'
 import { FactionLabel, type FactionPresentation } from './FactionMark'
 import { useVirtualRows } from './useVirtualRows'
 import { matchesSearch } from '../text'
@@ -41,6 +44,8 @@ export type SearchableGroup = { label: string; items: SearchableOption[] }
 export const ungrouped = (items: SearchableOption[]): SearchableGroup[] => [{ label: '', items }]
 type GroupedOption = SearchableOption & { group: string }
 type Row = { kind: 'group'; label: string } | { kind: 'option'; option: GroupedOption; index: number }
+/** The most options a sheet fits itself to; a longer list holds its height while a search narrows it. */
+const SHORT_LIST = 8
 type VirtualList = { virtualizer: Virtualizer<HTMLDivElement, Element>; rowOf: (index: number) => number }
 
 type Props = {
@@ -67,7 +72,7 @@ type Props = {
   note?: string
   /** For a list that replaces another while the reader moves between levels. */
   defaultOpen?: boolean
-  onOpenChange?: (open: boolean, reason: ComboboxPrimitive.Root.ChangeEventReason) => void
+  onOpenChange?: (open: boolean, reason: ComboboxChangeReason) => void
   /** For a list that also searches elsewhere. */
   onSearchChange?: (text: string) => void
 }
@@ -118,9 +123,9 @@ export function SearchableSelect({
       isItemEqualToValue={(option, candidate) => option.value === candidate.value}
       defaultOpen={defaultOpen}
       onInputValueChange={onSearchChange ? (text) => onSearchChange(text) : undefined}
-      onOpenChange={(open, details) => {
+      onOpenChange={(open, reason) => {
         if (open && !virtualized) requestAnimationFrame(() => centreSelected(list.current))
-        onOpenChange?.(open, details.reason)
+        onOpenChange?.(open, reason)
       }}
       onItemHighlighted={(option, { reason, index }) => {
         const current = virtual.current
@@ -150,14 +155,20 @@ export function SearchableSelect({
         {loading ? <LoaderCircle className="size-4 shrink-0 animate-spin" aria-hidden /> : null}
       </ComboboxTrigger>
       <ComboboxContent
+        title={ariaLabel ?? placeholder}
+        long={Boolean(onSearchChange) || options.length > SHORT_LIST}
         align={align}
-        className={cn('transition-none', trigger ? 'w-72 min-w-64 max-w-[calc(100vw-2rem)]' : undefined, popupClassName)}
+        className={cn(trigger ? 'w-72 min-w-64 max-w-[calc(100vw-2rem)]' : undefined, popupClassName)}
       >
-        <ComboboxInput placeholder={searchPlaceholder} showTrigger={false} />
-        {header}
-        {note ? <p className="border-b border-edge px-2.5 py-2 text-xs text-dim">{note}</p> : null}
-        {emptyText ? <ComboboxEmpty className="text-dim">{emptyText}</ComboboxEmpty> : null}
-        <ComboboxList ref={list} className={virtualized ? 'max-h-none overflow-visible p-0' : undefined}>
+        <ComboboxInput placeholder={searchPlaceholder} />
+        {header ? <ComboboxAside>{header}</ComboboxAside> : null}
+        {note ? (
+          <ComboboxAside>
+            <p className="border-b border-edge px-2.5 py-2 text-xs text-dim">{note}</p>
+          </ComboboxAside>
+        ) : null}
+        {emptyText ? <ComboboxEmpty>{emptyText}</ComboboxEmpty> : null}
+        <ComboboxList ref={list} className={virtualized ? 'flex max-h-none flex-col overflow-visible p-0' : undefined}>
           {virtualized ? (
             <VirtualOptions handle={virtual} selected={value} />
           ) : (
@@ -170,7 +181,6 @@ export function SearchableSelect({
                       key={option.value}
                       value={option}
                       aria-label={[option.label, option.detail, option.description].filter(Boolean).join(', ')}
-                      className="data-highlighted:bg-edge"
                     >
                       <OptionContent option={option} />
                     </ComboboxItem>
@@ -220,6 +230,7 @@ function forgivingFilter(options: readonly GroupedOption[], matches: (option: Gr
 
 /** A virtual list cannot nest options inside group elements, so headings become rows. */
 function VirtualOptions({ handle, selected }: { handle: RefObject<VirtualList | null>; selected: string }) {
+  const sheet = useComboboxInSheet()
   const filtered = ComboboxPrimitive.useFilteredItems<GroupedOption>()
   const scroller = useRef<HTMLDivElement | null>(null)
   const { rows, rowByIndex } = useMemo(() => {
@@ -235,7 +246,7 @@ function VirtualOptions({ handle, selected }: { handle: RefObject<VirtualList | 
   const { items, totalSize, virtualizer } = useVirtualRows({
     count: rows.length,
     getScrollElement: () => scroller.current,
-    estimateSize: (index) => (rows[index]?.kind === 'group' ? 28 : 32),
+    estimateSize: (index) => (rows[index]?.kind === 'group' ? 28 : sheet ? 44 : 32),
     overscan: 12,
   })
   useImperativeHandle(handle, () => ({ virtualizer, rowOf: (index) => rowByIndex[index] ?? 0 }), [virtualizer, rowByIndex])
@@ -257,7 +268,10 @@ function VirtualOptions({ handle, selected }: { handle: RefObject<VirtualList | 
     <div
       ref={attach}
       role="presentation"
-      className="no-scrollbar max-h-[min(calc(--spacing(72)---spacing(9)),calc(var(--available-height)---spacing(9)))] overflow-y-auto overscroll-contain p-1"
+      className={cn(
+        'no-scrollbar overflow-y-auto overscroll-contain p-1',
+        sheet ? 'min-h-0 flex-auto px-2.5' : 'max-h-[min(calc(--spacing(72)---spacing(9)),calc(var(--available-height)---spacing(9)))]',
+      )}
     >
       <div role="presentation" className="relative w-full" style={{ height: totalSize }}>
         {items.map((item) => {
@@ -284,7 +298,7 @@ function VirtualOptions({ handle, selected }: { handle: RefObject<VirtualList | 
               aria-label={[row.option.label, row.option.group, row.option.detail].filter(Boolean).join(', ')}
               aria-setsize={filtered.length}
               aria-posinset={row.index + 1}
-              className="absolute top-0 left-0 data-highlighted:bg-edge"
+              className="absolute top-0 left-0"
               style={position}
             >
               <OptionContent option={row.option} />
