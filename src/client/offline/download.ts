@@ -58,11 +58,11 @@ export async function offlineApplication(data: OfflineReferenceData, version: Of
     const url = new URL(match[1]!, new URL(version.css, origin))
     if (url.protocol !== 'data:') css = css.replaceAll(match[0], `url("${await resource(url.href, signal)}")`)
   }
-  const assets: OfflineAssets = { css }
+  const assets: OfflineAssets = { css, logo: await resource(new URL('/logo.svg', origin).href, signal) }
   const scriptResponse = await fetchAsset(new URL(version.script, origin), signal)
   if (!scriptResponse.ok) throw new DownloadRefused('The offline app is unavailable. Please try again.')
   const script = await scriptResponse.text()
-  // The native shell injects the first script's download into hosted pages, so the styles follow apart.
+  // The native shell injects the first script's download into hosted pages, so the styles and logo follow apart.
   const html = `<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src 'self' data: https:; font-src data:; connect-src 'self' ${origin.replace(/^http/, 'ws')}; worker-src 'self' blob: data:; base-uri 'none'; form-action 'self'"></head><body><script>window.PraetoriumOffline=${referenceJsonExpression(JSON.stringify(data))};</script><script>window.PraetoriumOfflineAssets=${referenceJsonExpression(JSON.stringify(assets))};</script><script type="module">${script.replaceAll('</script', '<\\/script')}</script></body></html>`
   if (new TextEncoder().encode(html).byteLength > MAX_OFFLINE_BYTES) throw new Error('The reference exceeds this device’s download limit.')
   return html
