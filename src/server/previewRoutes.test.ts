@@ -10,6 +10,7 @@ import { Route as tournamentImage } from '../routes/api/previews/tournaments.$to
 import { Route as battleInviteImage } from '../routes/api/previews/battles.join.$invite'
 import { Route as friendInviteImage } from '../routes/api/previews/invite.$token'
 import { PRODUCT_DOCS } from '../contracts/productDocs'
+import { factionColour } from '../core/factionColours'
 
 const { service } = vi.hoisted(() => ({
   service: {
@@ -188,7 +189,13 @@ describe('reference preview images', () => {
 
   it('draws a datasheet with its points', async () => {
     expect(await (await fetchImage(datasheetImage, { catalogueId: 'necrons', slug: 'warriors' })).json()).toMatchObject({
-      card: { kind: 'reference', name: 'Necron Warriors', faction: 'Necrons', points: '90 pts', mark: { colour: '#3dff7a', icon: null } },
+      card: {
+        kind: 'reference',
+        name: 'Necron Warriors',
+        faction: 'Necrons',
+        points: '90 pts',
+        mark: { colour: factionColour('necrons'), icon: null },
+      },
     })
   })
 
