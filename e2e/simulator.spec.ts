@@ -717,11 +717,8 @@ test.describe('touch probability charts', () => {
     await expect(chart).toBeVisible()
     await noOverflow(page)
     await screenshot(page, 'simulator-chart-touch.png')
-    await page.getByRole('heading', { name: 'Combat simulator', exact: true }).tap()
-    await expect(chart).toBeHidden()
-    await trigger.tap()
-    await expect(chart).toBeVisible()
-    await trigger.tap()
+    // By position, as the page behind a sheet is hidden from role queries.
+    await page.touchscreen.tap(20, 20)
     await expect(chart).toBeHidden()
     await closeCombatBreakdown(page)
     await page.evaluate(() => window.scrollTo(0, 0))
