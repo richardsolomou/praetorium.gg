@@ -65,7 +65,6 @@ export const onboardingTargets = [
   'updates-sections',
   'updates-list',
   'updates-nav',
-  'league-start',
   'league-draft',
   'league-table',
   'league-fixtures',

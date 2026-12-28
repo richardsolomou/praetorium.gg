@@ -75,7 +75,7 @@ function NewGame({
       start: () => started.start.mutate(),
       action: (
         <>
-          <Trophy /> {started.start.isPending ? 'Starting…' : 'Start league'}
+          <Trophy /> {started.start.isPending ? 'Starting…' : 'Start game'}
         </>
       ),
     },
@@ -108,7 +108,7 @@ function NewGame({
               options={[
                 { value: 'battle', name: 'One battle', detail: 'Starts now. Each of you picks a list at setup.' },
                 { value: 'hidden', name: 'Hidden lists', detail: 'Everyone seals a list in secret, then all lists open together.' },
-                { value: 'league', name: 'League', detail: leagueDetail(league), disabled: league !== null },
+                { value: 'league', name: 'Round robin', detail: leagueDetail(league), disabled: league !== null },
               ]}
               disabled={pending}
               onChange={onKindChange}
@@ -129,12 +129,12 @@ function NewGame({
   )
 }
 
-/** A group runs one league at a time, so its choice says where that one stands; until that is known, starting one could redraw it. */
+/** A group runs one at a time, so its choice says where that one stands; until that is known, starting one could redraw it. */
 function leagueDetail(league: League | undefined) {
-  if (league === undefined) return 'Couldn’t check for a running league. Close this and try again.'
+  if (league === undefined) return 'Couldn’t check whether one is running. Close this and try again.'
   if (!league) return 'Everyone plays everyone once, over as many weeks as you like.'
-  if (league.complete) return 'Start the next one from its final table on the League tab.'
-  return league.published ? 'One is already running on the League tab.' : 'One is already being set up on the League tab.'
+  if (league.complete) return 'Play again from the final table on Overview.'
+  return league.published ? 'One is already running on Overview.' : 'One is already being set up on Overview.'
 }
 
 function useHiddenListGame(group: Group, onClose: () => void) {
@@ -154,7 +154,7 @@ function useHiddenListGame(group: Group, onClose: () => void) {
     start: () => save.mutate(),
     action: (
       <>
-        <FileLock2 /> {save.isPending ? 'Starting…' : 'Start hidden-list game'}
+        <FileLock2 /> {save.isPending ? 'Starting…' : 'Start game'}
       </>
     ),
   }

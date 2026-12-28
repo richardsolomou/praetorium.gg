@@ -700,7 +700,7 @@ export async function leaveHiddenListGames(ctx: Context, group: GroupRow, userId
   }
 }
 
-export const NOT_A_FIXTURE = 'this battle is not an open fixture of the league'
+export const NOT_A_FIXTURE = 'this battle is not one of the group’s open fixtures'
 
 export async function openFixture(
   ctx: Context,

@@ -15,7 +15,7 @@ web
 
 ## Product Purpose
 
-- Free army builder, combat simulator, battle tracker and rules reference that carries a game from list to final score, with 1v1, 2v1 and 2v2 games against friends or played alone, with every seat an account, round-robin group leagues, and tournaments with secretly sealed lists.
+- Free army builder, combat simulator, battle tracker and rules reference that carries a game from list to final score, with 1v1, 2v1 and 2v2 games against friends or played alone, with every seat an account, group round robins, and tournaments with secretly sealed lists.
 
 ## Positioning
 
@@ -33,7 +33,7 @@ web
 
 - Publish rule names, numbers, costs and computed results from verified community sources (VS Data), never authored rules prose; players read original VS Data summaries, never the official wording.
 - Report missing or unsupported rules; never guess them.
-- Tournaments pair Swiss rounds and groups run round-robin leagues with round deadlines; out of scope: matchmaking, chat, brackets, game appointments, locations, model positions, battle photos.
+- Tournaments pair Swiss rounds and groups run round robins with round deadlines; out of scope: matchmaking, chat, brackets, game appointments, locations, model positions, battle photos.
 - No account needed to watch public battles, read the leaderboard or reference, or try the builder.
 - Dark only.
 

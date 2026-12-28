@@ -287,9 +287,9 @@ export class PraetoriumService {
   /** For a game that wasn't tracked here: an unstarted fixture gets its battle now, seated as drawn. */
   async reportFixtureResult(groupToken: string, fixtureKey: string, vp: [number, number], missionPackId: string | null, userId: string) {
     const { group = null, league = null } = (await this.groupService.groupWithLeague(groupToken, userId)) ?? {}
-    if (!group?.organizer) throw new Response('only the group’s organizers can enter a league score', { status: 403 })
+    if (!group?.organizer) throw new Response('only the group’s organizers can enter a fixture’s score', { status: 403 })
     const fixture = league?.publishedAt === null ? undefined : league?.fixtures.find((candidate) => candidate.key === fixtureKey)
-    if (!fixture?.bId) throw new Response('no such fixture in this league', { status: 404 })
+    if (!fixture?.bId) throw new Response('no such fixture in this group', { status: 404 })
     // A league that sealed lists plays every fixture with them, so its battle starts from its game as a player's would.
     const token =
       fixture.battleToken ??

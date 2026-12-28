@@ -102,4 +102,4 @@ export const byLatestGame = (one: { lastBattleAt: number | null }, other: { last
   (other.lastBattleAt ?? 0) - (one.lastBattleAt ?? 0)
 
 /** The product database refuses with this text and the service codes it. */
-export const FIXTURE_GROUP_LOCKED = 'a league game counts for its league’s group'
+export const FIXTURE_GROUP_LOCKED = 'a fixture counts for the group that drew it'

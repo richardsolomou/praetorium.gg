@@ -208,15 +208,15 @@ export function noticeMessage(
       return {
         title: names.group,
         // As with the seal reminder, the deadline itself stays on the page, in the recipient's own timezone.
-        body: `Round ${notice.round} of the league ends soon. Finish your game before the deadline.`,
-        path: `/groups/${encodeURIComponent(notice.groupToken)}?tab=league`,
+        body: `Round ${notice.round} ends soon. Finish your game before the deadline.`,
+        path: `/groups/${encodeURIComponent(notice.groupToken)}`,
       }
     case 'group-league-complete':
       if (!names.group) return null
       return {
         title: names.group,
-        body: 'Every league game is played. See who won and the final table.',
-        path: `/groups/${encodeURIComponent(notice.groupToken)}?tab=league`,
+        body: 'Every game is played. See who won and the final table.',
+        path: `/groups/${encodeURIComponent(notice.groupToken)}`,
       }
     case 'roster-points-changed':
       return rosterPointsMessage(notice.rosters, notice.count)

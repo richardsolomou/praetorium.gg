@@ -143,7 +143,7 @@ test('explains how it works before public activity and opens an account-free mat
     'Play your way',
     'Ability reminders',
     'Replay and record',
-    'Groups, leagues and tournaments',
+    'Groups and tournaments',
     'King of the Colosseum',
   ]) {
     await expect(features.getByRole('heading', { name, exact: true })).toBeVisible()

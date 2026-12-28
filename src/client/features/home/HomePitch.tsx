@@ -63,7 +63,7 @@ const COLUMNS = [
       },
       {
         icon: Users,
-        title: 'Groups, leagues and tournaments',
+        title: 'Groups and tournaments',
         text: 'Keep a running table with your group, or run a tournament where everyone seals a list first.',
       },
       {

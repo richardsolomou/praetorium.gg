@@ -43,9 +43,9 @@ export function homeWidget(
 ): HomeWidget {
   const league = (game: LeagueGameDue): Item => ({
     kind: 'league',
-    title: clip(`League game against ${game.opponent}`),
+    title: clip(`Group game against ${game.opponent}`),
     detail: clip(`${game.groupName} · Round ${game.round}`),
-    path: `/groups/${encodeURIComponent(game.groupToken)}?tab=league`,
+    path: `/groups/${encodeURIComponent(game.groupToken)}`,
     due: game.deadline,
     urgent: game.overdue,
   })
