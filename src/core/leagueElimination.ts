@@ -77,6 +77,34 @@ export function eliminationTable(
 
 export const eliminationPlayers = (table: readonly EliminationRow[]) => table.filter(stillIn).map((row) => row.userId)
 
+/**
+ * The lists an unplayed fixture's players may bring. A corrected earlier result can put a chosen list out, which then no longer
+ * counts as chosen, or leave a player none, which voids the fixture as withdrawing does.
+ */
+export function standingPicks(
+  table: readonly EliminationRow[],
+  fixture: { aId: string; bId: string | null },
+  picks: readonly (number | null)[],
+) {
+  const rowOf = (userId: string | null) => table.find((row) => row.userId === userId)
+  return [fixture.aId, fixture.bId].map((userId, at) => {
+    const pick = picks[at] ?? null
+    return pick !== null && remainingSlots(rowOf(userId)).includes(pick) ? pick : null
+  })
+}
+
+/** Whether a round still waits on this fixture: both players are in the league, and once unplayed, both have a list to bring. */
+export function eliminationFixtureWaits(
+  table: readonly EliminationRow[],
+  fixture: { aId: string; bId: string | null; started: boolean; finished: boolean },
+) {
+  if (fixture.bId === null || fixture.finished) return false
+  return [fixture.aId, fixture.bId].every((userId) => {
+    const row = table.find((candidate) => candidate.userId === userId)
+    return row !== undefined && !row.withdrawn && (fixture.started || row.remaining > 0)
+  })
+}
+
 /** Over once a round has been paired, none of its games is left to finish and one player at most still has a list. */
 export const eliminationComplete = (table: readonly EliminationRow[], fixtures: readonly unknown[], unfinished: boolean) =>
   fixtures.length > 0 && !unfinished && eliminationPlayers(table).length <= 1

@@ -1,12 +1,11 @@
+import { leagueComplete, leagueDraw, leagueFixtureOverdue, leagueFixtureStatus, leagueWinners } from '../../core/groupLeague'
 import {
-  leagueComplete,
-  leagueDraw,
-  leagueFixtureOverdue,
-  leagueFixtureStatus,
-  leagueFixtureUnfinished,
-  leagueWinners,
-} from '../../core/groupLeague'
-import { eliminationComplete, eliminationTable, eliminationWinners } from '../../core/leagueElimination'
+  eliminationComplete,
+  eliminationFixtureWaits,
+  eliminationTable,
+  eliminationWinners,
+  standingPicks,
+} from '../../core/leagueElimination'
 import { hiddenFromViewer } from '../../core/group'
 import { groupSummary } from '../../core/groupSummary'
 import type { BattleFilter, BattleOrder } from '../../core/battleFilter'
@@ -252,17 +251,28 @@ export class GroupResultsService {
             tables.map(([aId, bId], at) => ({ key: null, round: index + 1, table: at + 1, aId, bId, battleToken: null, lists: null })),
           )
         : []
-    const picksFor = (key: string | null) => league.elimination?.picks.filter((pick) => pick.key === key) ?? []
+    const elimination = league.elimination && this.eliminationOf(league, league.elimination, battles)
     const fixtures = drawn.map((fixture) => {
       const battle = fixture.battleToken ? (byToken.get(fixture.battleToken) ?? null) : null
       const score = (userId: string | null) =>
         battle && userId ? sideScore(battle, battle.sides[battle.playerIds.indexOf(userId)] ?? -1) : 0
+      const pickOf = (userId: string | null) =>
+        league.elimination?.picks.find((pick) => pick.key === fixture.key && pick.userId === userId)?.list ?? null
+      const given = [pickOf(fixture.aId), pickOf(fixture.bId)]
+      const [aList, bList] = elimination && !battle ? standingPicks(elimination.table, fixture, given) : given
+      const picks = [
+        { userId: fixture.aId, list: aList ?? null },
+        { userId: fixture.bId, list: bList ?? null },
+      ].filter((pick) => pick.list !== null)
+      // A player a corrected result leaves without a list has nothing to play this game with.
+      const outOfLists = (userId: string) => !battle && elimination?.table.some((row) => row.userId === userId && row.remaining === 0)
       return {
         ...fixture,
-        status: leagueFixtureStatus({ ...fixture, battle }, (userId) => playing.has(userId)),
+        lists: fixture.bId !== null && picks.length === 2 ? ([aList!, bList!] as const) : null,
+        status: leagueFixtureStatus({ ...fixture, battle }, (userId) => playing.has(userId) && !outOfLists(userId)),
         // Everyone sees who has chosen; what they chose shows only to themselves until both have.
-        pickedIds: picksFor(fixture.key).map((pick) => pick.userId),
-        ownList: picksFor(fixture.key).find((pick) => pick.userId === viewerId)?.list ?? null,
+        pickedIds: picks.flatMap((pick) => pick.userId ?? []),
+        ownList: picks.find((pick) => pick.userId === viewerId)?.list ?? null,
         battle: battle && { token: battle.token, status: battle.status, scores: [score(fixture.aId), score(fixture.bId)] as const },
       }
     })
@@ -276,7 +286,6 @@ export class GroupResultsService {
           ),
         )
       : []
-    const elimination = league.elimination && this.eliminationOf(league, league.elimination, battles)
     const complete = published && (elimination ? elimination.complete : leagueComplete(fixtures))
     return {
       published,
@@ -349,20 +358,14 @@ export class GroupResultsService {
     { listsEach }: { listsEach: number },
     battles: ReturnType<BattleFeedService['battleSummaries']>,
   ) {
-    const byToken = new Map(battles.map((battle) => [battle.token, battle]))
-    const playing = activePlayerIds(league)
-    const unfinished = league.fixtures.some((fixture) =>
-      leagueFixtureUnfinished(
-        leagueFixtureStatus({ ...fixture, battle: (fixture.battleToken && byToken.get(fixture.battleToken)) || null }, (userId) =>
-          playing.has(userId),
-        ),
-      ),
-    )
     const matches = swissMatches(league.fixtures, battles, false)
     const table = eliminationTable(
       league.players,
       listsEach,
       league.fixtures.map((fixture, at) => ({ ...fixture, outcome: matches[at]!.outcome })),
+    )
+    const unfinished = league.fixtures.some((fixture, at) =>
+      eliminationFixtureWaits(table, { ...fixture, started: fixture.battleToken !== null, finished: matches[at]!.status === 'finished' }),
     )
     return { listsEach, table, complete: eliminationComplete(table, league.fixtures, unfinished), winnerIds: eliminationWinners(table) }
   }

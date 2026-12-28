@@ -217,8 +217,13 @@ export class GroupService {
   async startLeagueRound(token: string, actorId: string, round: number) {
     const result = await this.repository.startGroupLeagueRound(token, actorId, round)
     if (typeof result === 'object') {
+      const notice = { kind: 'group-league-round' as const, actorId, groupToken: token, round: result.round }
+      const ready = new Set(result.readyIds)
+      const choosing = result.playerIds.filter((userId) => !ready.has(userId))
       this.notifier.notify([
-        { kind: 'group-league-round', actorId, recipientIds: result.playerIds, groupToken: token, round: result.round, ready: false },
+        ...(choosing.length ? [{ ...notice, recipientIds: choosing, ready: false }] : []),
+        // Players on their last list have nothing to choose, so a game between two of them can start at once.
+        ...(ready.size ? [{ ...notice, recipientIds: [...ready], ready: true }] : []),
       ])
       return
     }
@@ -248,6 +253,8 @@ export class GroupService {
     }
     if (result === 'forbidden') throw new Response('only the player or an organizer can choose their list', { status: 403 })
     if (result === 'revealed') throw new Response('both lists are already out, so they can’t change', { status: 409 })
+    if (result === 'chosen') throw new Response('they have chosen their list already', { status: 409 })
+    if (result === 'unsealed') throw new Response('that list was unsealed; seal a replacement before choosing it', { status: 409 })
     if (result === 'eliminated') throw new Response('that list has been eliminated; choose one still in the league', { status: 409 })
     throw new Response('no such game to choose a list for', { status: 404 })
   }

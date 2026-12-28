@@ -222,7 +222,13 @@ async function myGroup(me: string, groupToken: string) {
           .map((fixture) => {
             const opponent = fixture.aId === me ? fixture.bId : fixture.aId
             const startTool = league.game ? 'start_event_battle' : 'create_battle'
-            const waitingForRoster = sealedIds ? [me, opponent].filter((id): id is string => id !== null && !sealedIds.includes(id)) : []
+            const isUnsealed = (id: string) => {
+              const slot = fixture.lists?.[id === fixture.aId ? 0 : 1]
+              return elimination
+                ? slot !== undefined && !elimination.games[slot - 1]!.sealedIds.includes(id)
+                : sealedIds && !sealedIds.includes(id)
+            }
+            const waitingForRoster = [me, opponent].filter((id): id is string => id !== null && Boolean(isUnsealed(id)))
             const start =
               fixture.status === 'open' && opponent && fixture.key && !waitingForRoster.length && (!elimination || fixture.lists)
                 ? league.game
@@ -340,9 +346,10 @@ async function myGroup(me: string, groupToken: string) {
     todo: [
       ...(own?.status === 'pending' ? ['Wait for an organizer to let you in.'] : []),
       ...(!own ? ['Join with join_group.'] : []),
-      ...(elimination && !league.published && own?.status === 'accepted'
+      // Before it starts every list is owed; after, only one an organizer sent back that is still in.
+      ...(elimination && own?.status === 'accepted' && !league.complete && (!league.published || inLeague)
         ? elimination.games.flatMap((game, at) =>
-            game.sealedIds.includes(me)
+            game.sealedIds.includes(me) || (league.published && !ownLists.includes(at + 1))
               ? []
               : [`Seal list ${at + 1} of ${elimination.listsEach} for the league using submit_event_roster with token ${game.token}.`],
           )

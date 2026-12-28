@@ -1,10 +1,12 @@
 import {
   eliminationComplete,
+  eliminationFixtureWaits,
   eliminationPairings,
   eliminationPlayers,
   eliminationTable,
   listRepeats,
   remainingSlots,
+  standingPicks,
   type EliminationFixture,
   type ListVariety,
 } from '../../../core/leagueElimination'
@@ -14,16 +16,7 @@ import { battleOutcome } from '../../../core/standings'
 import { seededRandom } from '../../../core/swiss'
 import type * as schema from '../../../db/schema'
 import { type Context, type RowOf, readProcedure, t } from '../runtime'
-import {
-  eventEntry,
-  leagueGameHosts,
-  leaguePlayers,
-  leagueUnfinished,
-  roundPairings,
-  type SealedEventEntryRow,
-  summariesOf,
-  type LeagueRow,
-} from '.'
+import { eventEntry, leagueGameHosts, leaguePlayers, roundPairings, type SealedEventEntryRow, summariesOf, type LeagueRow } from '.'
 
 type PairingRow = RowOf<typeof schema.roundPairings>
 
@@ -53,8 +46,15 @@ export async function eliminationStanding(ctx: Context, league: LeagueRow) {
     lists: pairing.aList === undefined || pairing.bList === undefined ? null : ([pairing.aList, pairing.bList] as const),
     outcome: outcome(pairing),
   }))
-  const unfinished = await leagueUnfinished(ctx, league.id, players)
   const table = eliminationTable(players, league.listsEach ?? 0, fixtures)
+  const unfinished = pairings.some((pairing, at) =>
+    eliminationFixtureWaits(table, {
+      aId: pairing.aId,
+      bId: pairing.bId ?? null,
+      started: pairing.battleId !== undefined,
+      finished: fixtures[at]!.outcome !== null,
+    }),
+  )
   return { table, pairings, fixtures, unfinished, complete: eliminationComplete(table, pairings, unfinished) }
 }
 
@@ -66,7 +66,9 @@ export async function pairEliminationRound(ctx: Context, league: LeagueRow) {
     const slots = remainingSlots(table.find((row) => row.userId === userId))
     return slots.length === 1 ? slots[0] : undefined
   }
-  for (const [at, [aId, bId]] of eliminationPairings(table, fixtures, seededRandom(league.seed)).entries())
+  const readyIds: string[] = []
+  for (const [at, [aId, bId]] of eliminationPairings(table, fixtures, seededRandom(league.seed)).entries()) {
+    if (bId !== null && only(aId) !== undefined && only(bId) !== undefined) readyIds.push(aId, bId)
     await ctx.db.roundPairings.insert({
       key: JSON.stringify([league.id, round, at + 1]),
       eventId: league.id,
@@ -77,7 +79,8 @@ export async function pairEliminationRound(ctx: Context, league: LeagueRow) {
       aList: bId === null ? undefined : only(aId),
       bList: bId === null ? undefined : only(bId),
     })
-  return { round, playerIds: eliminationPlayers(table) }
+  }
+  return { round, playerIds: eliminationPlayers(table), readyIds }
 }
 
 export async function startEliminationRound(ctx: Context, league: LeagueRow | null, round: number) {
@@ -90,39 +93,53 @@ export async function startEliminationRound(ctx: Context, league: LeagueRow | nu
   return pairEliminationRound(ctx, league)
 }
 
-/** A choice stays open until both are in, which reveals them together. */
+/**
+ * A choice stays open until both are in, which reveals them together. An organizer standing in for a player never replaces a choice
+ * they have made themselves.
+ */
 export async function pickLeagueList(
   ctx: Context,
   league: LeagueRow | null,
-  { fixture: key, userId, list }: { fixture: string; userId: string; list: number },
+  { fixture: key, userId, actorId, list }: { fixture: string; userId: string; actorId: string; list: number },
 ) {
   if (league?.publishedAt === undefined || league.listsEach === undefined) return 'missing'
   const { table, pairings } = await eliminationStanding(ctx, league)
   const fixture = pairings.find((pairing) => pairing.key === key)
   if (!fixture || fixture.bId === undefined || (fixture.aId !== userId && fixture.bId !== userId)) return 'missing'
-  if (table.some((row) => row.withdrawn && (row.userId === fixture.aId || row.userId === fixture.bId))) return 'missing'
-  if (fixture.battleId !== undefined || (fixture.aList !== undefined && fixture.bList !== undefined)) return 'revealed'
+  const waits = { aId: fixture.aId, bId: fixture.bId, started: fixture.battleId !== undefined, finished: false }
+  if (!eliminationFixtureWaits(table, waits)) return 'missing'
+  const [aList, bList] = standingPicks(table, waits, [fixture.aList ?? null, fixture.bList ?? null])
+  if (waits.started || (aList !== null && bList !== null)) return 'revealed'
+  const first = fixture.aId === userId
+  if (actorId !== userId && (first ? aList : bList) !== null) return 'chosen'
   if (!remainingSlots(table.find((row) => row.userId === userId)).includes(list)) return 'eliminated'
-  const own = fixture.aId === userId ? { aList: list } : { bList: list }
-  const picked = await ctx.db.roundPairings.key.update({ ...fixture, ...own })
-  const both = picked.aList !== undefined && picked.bList !== undefined
-  return { revealed: both, round: fixture.round, opponentId: fixture.aId === userId ? fixture.bId : fixture.aId }
+  // A list an organizer sent back can't be brought, and choosing it would show the other player's for nothing.
+  if (!(await sealedLeagueList(ctx, league, userId, list))) return 'unsealed'
+  const picks = first ? { aList: list, bList: bList ?? undefined } : { aList: aList ?? undefined, bList: list }
+  await ctx.db.roundPairings.key.update({ ...fixture, ...picks })
+  const revealed = picks.aList !== undefined && picks.bList !== undefined
+  return { revealed, round: fixture.round, opponentId: first ? fixture.bId : fixture.aId }
 }
 
-/** The two lists a fixture is played with, in its seat order; null until both are chosen and sealed. */
+/** A player's entry for one of their lists, while it is sealed. */
+async function sealedLeagueList(ctx: Context, league: LeagueRow, userId: string, slot: number) {
+  const group = await ctx.db.groups.id.find(league.groupId)
+  const host = group && (await leagueGameHosts(ctx, group, league.id)).find(({ game }) => game.leagueSlot === slot)
+  const entry = host && (await eventEntry(ctx, host.event.id, userId))
+  return entry?.rosterSnapshot === undefined ? null : entry
+}
+
+/** The two lists a fixture is played with, in its seat order; null until both are chosen, still in the league and sealed. */
 export async function fixtureEntries(ctx: Context, fixture: PairingRow): Promise<SealedEventEntryRow[] | null> {
   const league = await ctx.db.groupLeagues.id.find(fixture.eventId)
-  const group = league && (await ctx.db.groups.id.find(league.groupId))
-  if (!group || fixture.bId === undefined || fixture.aList === undefined || fixture.bList === undefined) return null
-  const hosts = await leagueGameHosts(ctx, group, league.id)
+  if (!league || fixture.bId === undefined) return null
+  const { table } = await eliminationStanding(ctx, league)
+  const players = { aId: fixture.aId, bId: fixture.bId }
+  const picks = standingPicks(table, players, [fixture.aList ?? null, fixture.bList ?? null])
   const entries = []
-  for (const [userId, slot] of [
-    [fixture.aId, fixture.aList],
-    [fixture.bId, fixture.bList],
-  ] as const) {
-    const host = hosts.find(({ game }) => game.leagueSlot === slot)
-    const entry = host && (await eventEntry(ctx, host.event.id, userId))
-    if (entry?.rosterSnapshot === undefined) return null
+  for (const [at, userId] of [fixture.aId, fixture.bId].entries()) {
+    const entry = picks[at] === null ? null : await sealedLeagueList(ctx, league, userId, picks[at]!)
+    if (!entry) return null
     entries.push(entry)
   }
   return entries
