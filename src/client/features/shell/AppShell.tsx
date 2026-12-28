@@ -150,7 +150,7 @@ function RailFeedback({ collapsed }: { collapsed: boolean }) {
         </span>
         <span className="truncate in-data-[rail=collapsed]:sr-only">Send feedback</span>
         {unread ? (
-          <span aria-hidden className={`${OUTLINE_TAG} ml-auto border-discarded/60 text-discarded in-data-[rail=collapsed]:hidden`}>
+          <span aria-hidden className={`${OUTLINE_TAG} ml-auto border-unread/60 text-unread in-data-[rail=collapsed]:hidden`}>
             {unread > 9 ? '9+' : unread}
           </span>
         ) : null}
@@ -179,7 +179,7 @@ function HeaderFeedback() {
 }
 
 const UnreadDot = () => (
-  <span aria-hidden className="absolute -top-1 -right-1 size-2 rounded-full border border-void bg-discarded box-content" />
+  <span aria-hidden className="absolute -top-1 -right-1 size-2 rounded-full border border-void bg-unread box-content" />
 )
 
 function RailSection({ name, ...links }: Parameters<typeof RailLinks>[0]) {

@@ -65,7 +65,7 @@ export function NoticeList({ onOpen, empty, className = '' }: { onOpen?: () => v
       empty ?? (
         <div className="px-3 py-6 text-center text-sm text-dim">
           <p className="font-semibold text-bone">Nothing new</p>
-          <p className="mt-1 text-balance">Friend requests, new battles, and news from your groups and tournaments show up here.</p>
+          <p className="mt-1 text-balance">Friend requests, new battles, and news from your groups show up here.</p>
         </div>
       )
     )
@@ -84,10 +84,7 @@ export function NoticeList({ onOpen, empty, className = '' }: { onOpen?: () => v
             }}
             className="flex gap-2.5 bleed-px-3 py-2.5 transition-colors hover:bg-raised focus-visible:bg-raised"
           >
-            <span
-              aria-hidden
-              className={`mt-1.5 size-2 shrink-0 rounded-full ${notice.read ? 'border border-runner-hi' : 'bg-parchment'}`}
-            />
+            <span aria-hidden className={`mt-1.5 size-2 shrink-0 rounded-full ${notice.read ? 'border border-runner-hi' : 'bg-unread'}`} />
             <span className="min-w-0 flex-1">
               <span className={`block truncate text-sm font-semibold ${notice.read ? 'text-dim' : 'text-bone'}`}>
                 {notice.read ? null : <span className="sr-only">Unread: </span>}
@@ -170,7 +167,7 @@ export function NotificationsButton({
             <span
               aria-hidden
               data-unread-notices
-              className="absolute -top-2 -right-2.5 grid h-4 min-w-4 place-items-center rounded-full border-2 border-void bg-parchment px-0.5 font-mono text-3xs leading-none font-bold text-parchment-ink tabular-nums box-content"
+              className="absolute -top-2 -right-2.5 grid h-4 min-w-4 place-items-center rounded-full border-2 border-void bg-unread px-0.5 font-mono text-3xs leading-none font-bold text-void tabular-nums box-content"
             >
               {unread > 9 ? '9+' : unread}
             </span>

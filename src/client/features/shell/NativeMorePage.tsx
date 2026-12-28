@@ -162,9 +162,7 @@ export function NativeMorePage() {
                   icon={Bell}
                   label="Notifications"
                   status={
-                    unreadNotices ? (
-                      <span className={`${OUTLINE_TAG} border-parchment/50 text-parchment`}>{unreadNotices} unread</span>
-                    ) : null
+                    unreadNotices ? <span className={`${OUTLINE_TAG} border-unread/60 text-unread`}>{unreadNotices} unread</span> : null
                   }
                 />
               </Link>
@@ -187,9 +185,7 @@ export function NativeMorePage() {
                 label="Feedback"
                 status={
                   unread ? (
-                    <span className={`${OUTLINE_TAG} border-parchment/50 text-parchment`}>
-                      {countLabel(unread, 'new reply', 'new replies')}
-                    </span>
+                    <span className={`${OUTLINE_TAG} border-unread/60 text-unread`}>{countLabel(unread, 'new reply', 'new replies')}</span>
                   ) : null
                 }
               />

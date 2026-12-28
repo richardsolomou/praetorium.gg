@@ -462,7 +462,7 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
           <span className="relative">
             <Ellipsis className="size-5" />
             {unreadNotices ? (
-              <span data-unread-notices aria-hidden className="absolute -top-0.5 -right-1 size-2 rounded-full bg-parchment" />
+              <span data-unread-notices aria-hidden className="absolute -top-0.5 -right-1 size-2 rounded-full bg-unread" />
             ) : null}
           </span>
           <span className="max-w-full truncate">More</span>
