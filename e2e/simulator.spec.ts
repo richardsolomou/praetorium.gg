@@ -301,7 +301,9 @@ test('automatic shooting and melee with stable edits', async ({ page }) => {
       const chart = page.getByRole('dialog', { name: `${phase} · ${label} probabilities`, exact: true })
       await expect(chart).toHaveCount(0)
       await atWidths(page, widths, async (width) => {
-        await (await combatEstimate(page, phase)).getByRole('button', { name: new RegExp(`${label}: .*Show probabilities`) }).hover()
+        const sheet = width < 860
+        const figure = (await combatEstimate(page, phase)).getByRole('button', { name: new RegExp(`${label}: .*Show probabilities`) })
+        await (sheet ? figure.click() : figure.hover())
         await expect(chart).toBeVisible()
         await expect(chart).toContainText('At least')
         await expect(chart.getByText('0', { exact: true })).toHaveCount(0)
@@ -310,7 +312,7 @@ test('automatic shooting and melee with stable edits', async ({ page }) => {
         await expect(chart).toBeVisible()
         await noOverflow(page)
         if (phase === 'Shooting' && label === 'Models lost') await screenshot(page, `simulator-chart-${width}.png`)
-        await page.mouse.move(0, 0)
+        await (sheet ? page.keyboard.press('Escape') : page.mouse.move(0, 0))
         await expect(chart).toBeHidden()
       })
     }
