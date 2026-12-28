@@ -38,7 +38,7 @@ export function nativeNavigation(path: string, search: Record<string, unknown> =
     return { back: '/friends', section: 'friends', title: 'Group' }
   }
   if (root === 'factions') {
-    if (!id) return { back: '/more', section: 'factions', title: 'Factions' }
+    if (!id) return { section: 'factions', title: 'Factions' }
     const factionPath = `/factions/${id}`
     if (child === 'datasheets' && detail) {
       return {

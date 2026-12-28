@@ -93,10 +93,13 @@ export function rememberMoreTab(href: string | null) {
   writeSessionValue(MORE_TAB, href)
 }
 
-/** A tournament's address only redirects or names nothing, so reopening one would never bring More back. */
+/**
+ * Never a tournament, whose address only redirects or names nothing, nor a faction, which More held until factions had their own
+ * tab: reopening either would never bring More back.
+ */
 export function recallMoreTab() {
   const href = readSessionValue(MORE_TAB)
-  return href?.startsWith('/tournaments') ? null : href
+  return href && /^\/(tournaments|factions)\b/.test(href) ? null : href
 }
 
 const TAB_OWNER = 'praetorium.native-tabs-owner'

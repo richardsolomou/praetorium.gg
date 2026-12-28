@@ -172,10 +172,10 @@ test('a stale page reopens a tab where the reader left it', async ({ page }) => 
   await serveRelease(page, () => served)
   await page.clock.install()
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/factions')
+  await page.goto('/factions/necrons')
   const tabs = page.locator('[data-native-app-tabs]')
-  await expect(page.getByRole('heading', { name: 'Factions', exact: true })).toBeVisible()
-  await page.evaluate(() => window.scrollTo(0, 1200))
+  await expect(page.getByRole('heading', { name: 'Necrons', exact: true })).toBeVisible()
+  await page.evaluate(() => window.scrollTo(0, 600))
   await tabs.getByRole('link', { name: 'Rosters', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Rosters', exact: true }).first()).toBeVisible()
   served = '99.0.0'
@@ -183,21 +183,21 @@ test('a stale page reopens a tab where the reader left it', async ({ page }) => 
   await expect(page.getByRole('complementary', { name: 'Release update' })).toBeVisible()
   await page.evaluate(() => Object.assign(window, { previousDocument: true }))
   // A second tap before the reload unloads the page must not add a back entry.
-  await tabs.getByRole('link', { name: 'More', exact: true }).evaluate((link: HTMLElement) => {
+  await tabs.getByRole('link', { name: 'Factions', exact: true }).evaluate((link: HTMLElement) => {
     link.click()
     link.click()
   })
   await expect(page).toHaveURL(staleBuildMarker)
   // The address changes before the reload replaces the document, so a read in between can land on the unloading page.
   await expect.poll(() => page.evaluate(() => 'previousDocument' in window).catch(() => true)).toBe(false)
-  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(1200)
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(600)
   await screenshot(page, 'stale-tab-reopened.png')
   // The app moves within the reloaded page, and leaving it before React holds its screen draws the page again.
   await screenHydrated(page)
-  // Factions sits above the More screen, which the reopened tab puts back under it once.
+  // A faction sits above the faction list, which the reopened tab puts back under it once.
   // The page it returns to is from before the reload, so it may load again on the way.
   await page.evaluate(() => history.back())
-  await expect.poll(() => new URL(page.url()).pathname).toBe('/more')
+  await expect.poll(() => new URL(page.url()).pathname).toBe('/factions')
   await screenHydrated(page)
   await page.evaluate(() => history.back())
   await expect.poll(() => new URL(page.url()).pathname).toBe('/rosters')
