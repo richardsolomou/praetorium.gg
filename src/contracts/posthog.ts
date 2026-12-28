@@ -43,8 +43,16 @@ export const bundledPostHog = import.meta.env?.PROD
     })
   : undefined
 
+function parsedUrl(value: string) {
+  try {
+    return new URL(value)
+  } catch {
+    return undefined
+  }
+}
+
 function httpUrl(value: string) {
-  const url = URL.parse(value)
+  const url = parsedUrl(value)
   if (!url || !['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
     throw new Error(`${hostVariable} must be an HTTP URL without credentials, query, or fragment`)
   }
