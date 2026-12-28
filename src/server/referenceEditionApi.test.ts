@@ -198,7 +198,7 @@ describe('a datasheet or Detachment named by its faction’s address', () => {
 
   const read = async (id: string) => {
     const [record, document] = await Promise.all([referenceRecordFor(id), referenceDocumentFor(id)])
-    return [record?.record?.document, document?.document].map((found) => found && { id: found.id, url: found.url })
+    return [record?.record?.document, document?.document].map((found) => (found ? { id: found.id, url: found.url } : null))
   }
 
   it.each([
@@ -217,7 +217,7 @@ describe('a datasheet or Detachment named by its faction’s address', () => {
   it.each(['datasheet:chapter:nobody', 'detachment:chapter:nothing', 'datasheet:successors:relic', 'datasheet:nowhere:squad'])(
     'still refuses %s, which no one page answers',
     async (asked) => {
-      expect(await read(asked)).toEqual([null, undefined])
+      expect(await read(asked)).toEqual([null, null])
     },
   )
 
