@@ -1,10 +1,10 @@
-import { type BattleState, builtDetachments } from '../core/battle'
+import { builtDetachments } from '../core/battle'
 import type { BattleDigest } from '../core/battleDigest'
 import { isPracticeSeat, playedSeatName } from '../core/newBattle'
 import { matchupMission, primaryReplacement } from './battleRules'
 import type { BattleMissionRules, LoadedRules } from './rules'
 import type { StandingFaction } from '../core/standings'
-import { historyFaction, historyFactionOf } from '../core/historyIds'
+import { historyFaction } from '../core/historyIds'
 import { deploymentName } from '../core/deploymentName'
 
 type SummaryRules = BattleMissionRules & Partial<Pick<LoadedRules, 'dispositions' | 'dispositionDetails' | 'deployments'>>
@@ -22,17 +22,6 @@ export type BattleFaction = {
   isDefault?: boolean
   vsFaction?: { id: string; name: string } | null
   detachments?: readonly { id?: string; name: string; referenceRoute?: { catalogueId: string; slug: string } | null }[]
-}
-
-/** Reads the retired-id map for a list fielded before its source was replaced. */
-export const battleFactionOf = historyFactionOf
-
-export function builtFaction(
-  built: Pick<NonNullable<NonNullable<BattleState['players'][number]['roster']>['built']>, 'catalogueId' | 'edition'> | undefined,
-  factionsById: ReadonlyMap<string, BattleFaction>,
-): StandingFaction | null {
-  const faction = built?.catalogueId ? battleFactionOf(built.catalogueId, factionsById) : undefined
-  return faction ? { slug: faction.slug, displayName: faction.displayName, icon: faction.icon, edition: built?.edition ?? null } : null
 }
 
 type FieldedSeat = {
