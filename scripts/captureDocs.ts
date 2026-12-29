@@ -46,7 +46,10 @@ const PICTURES: Record<string, (page: Page, shoot: Shoot) => Promise<void>> = {
     await page.goto('/battles')
     const checklist = page.locator('[data-setup-checklist] ul').first()
     const newBattle = page.getByRole('dialog', { name: 'New battle', exact: true })
-    await press(page.getByRole('button', { name: 'New battle', exact: true }).first(), newBattle)
+    // A player with no roster finds it in the page's menu.
+    const item = page.getByRole('menuitem', { name: 'New battle', exact: true })
+    await press(page.getByRole('button', { name: 'More for battles' }), item)
+    await press(item, newBattle)
     await press(newBattle.getByRole('button', { name: 'Open battle', exact: true }), checklist)
     await shoot('track-a-battle-new-battle', checklist)
   },

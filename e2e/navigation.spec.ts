@@ -91,7 +91,7 @@ test('the mobile website uses application navigation below 860 pixels', async ({
   await page.evaluate(() => (document.documentElement.style.fontSize = '200%'))
   const cutLabels = () =>
     sections.locator('a > .truncate').evaluateAll((labels) => labels.filter((label) => label.scrollWidth > label.clientWidth).length)
-  await expect(sections.locator('a > .truncate')).toHaveCount(6)
+  await expect(sections.locator('a > .truncate')).toHaveCount(5)
   expect(await cutLabels()).toBe(0)
   // A page wider than the phone stretches the bars too, and the tabs slide off the bottom.
   await sections.getByRole('link', { name: 'Factions' }).click()
@@ -682,6 +682,7 @@ test('faction routes keep a stable content width', async ({ page }) => {
 
 test('account libraries share their page width and fit a phone', async ({ page }) => {
   await signUp(page, 'MobilePlayer')
+  await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Library width' })
   await page.setViewportSize({ width: 1280, height: 800 })
 
   const widths: number[] = []
@@ -914,8 +915,12 @@ test('a player can enter through the roster library and browse the product', asy
   await expect(
     page.getByText("Build one from your faction's datasheets, or bring in a list you already made in another app."),
   ).toBeVisible()
+  // With no lists yet there is nothing to narrow.
+  await expect(page.getByLabel('Roster filters')).toHaveCount(0)
+  await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'First list' })
+  await page.goto('/rosters')
   await page.getByRole('button', { name: 'Battle size', exact: true }).click()
-  // With no lists yet, no size would find one, so each is refused.
+  // No list is of this size, so it is refused.
   await expect(page.getByRole('button', { name: /^Incursion/ })).toHaveAttribute('aria-disabled', 'true')
   await page.keyboard.press('Escape')
   await page.goto('/rosters?limit=1000')

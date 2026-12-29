@@ -5,6 +5,7 @@ import {
   befriend,
   createBattle,
   openSetup,
+  pressNewBattle,
   retryUntilVisible,
   setupRow,
   signInAsPreview,
@@ -840,7 +841,7 @@ async function startLeague(page: Page, { sealed = false } = {}) {
 
 async function openNewBattle(page: Page) {
   const dialog = page.getByRole('dialog', { name: 'New battle', exact: true })
-  await retryUntilVisible(dialog, () => page.getByRole('button', { name: 'New battle', exact: true }).click({ timeout: 1_000 }))
+  await retryUntilVisible(dialog, () => pressNewBattle(page))
   return dialog
 }
 

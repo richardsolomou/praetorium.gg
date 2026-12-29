@@ -156,10 +156,9 @@ test('password reset refreshes revoked auth state and preserves the destination'
   )
   await expect(page.getByText('Sign in with your new password.')).toBeVisible()
   await page.goBack()
-  await expect(page).toHaveURL('/')
-  // Home greets a visitor with its bar only when the cached account is gone, so a stale sign-in would show the rail.
-  await expect(page.getByRole('banner').getByRole('link', { name: 'Create a free account', exact: true })).toBeVisible()
-  await expect(page.locator('aside[data-web-app-chrome]')).toHaveCount(0)
+  await expect(page).toHaveURL('/rosters')
+  // A stale sign-in would still name the account in its menu.
+  await expect(page.getByRole('button', { name: 'Account menu', exact: true }).first()).toBeVisible()
 })
 
 test('password reset failures are announced', async ({ page }) => {
@@ -457,5 +456,5 @@ test('signing out in one tab signs the other tab out', async ({ page }) => {
 
   await signOut(page)
 
-  await expect(other.getByRole('link', { name: 'Sign in' }).first()).toBeVisible()
+  await expect(other.getByRole('button', { name: 'Account menu', exact: true }).first()).toBeVisible()
 })

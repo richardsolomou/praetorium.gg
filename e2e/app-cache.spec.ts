@@ -86,7 +86,7 @@ test(
     await reopened.setViewportSize(PHONE)
     await reopened.goto('/')
     await expect(reopened.getByRole('heading', { name: 'Rosters', exact: true, level: 1 })).toBeVisible()
-    await expect(reopened.getByRole('main').locator(`a[href="${battlePath}"]`).first()).toBeVisible()
+    await expect(reopened.locator(`[data-roster="${roster}"]`)).toBeVisible()
     await expect(reopened.getByRole('region', { name: 'Offline reference' })).toHaveCount(0)
     await expect(reopened.getByRole('button', { name: 'Refresh now' })).toHaveCount(0)
     await reopened.getByRole('button', { name: 'Search Praetorium', exact: true }).first().click()

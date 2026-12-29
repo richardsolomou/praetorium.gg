@@ -4,6 +4,7 @@ import {
   seededRoster,
   followLink,
   setupBattle,
+  NECRON_UNITS,
   signInAsPreview,
   signUp,
   uniqueName,
@@ -300,7 +301,12 @@ test('the navigation says a game is being played, whichever page is open', async
 
 test('a roster is played from its row', async ({ page }) => {
   await signUp(page, uniqueName('Row player'))
-  const roster = await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Row army' })
+  const roster = await seededRoster(page, {
+    faction: 'Necrons',
+    detachment: 'Awakened Dynasty',
+    name: 'Row army',
+    picks: [NECRON_UNITS.Immortals],
+  })
   await page.goto('/')
   await page.getByRole('button', { name: `Play ${roster}`, exact: true }).click()
   await expect(page).toHaveURL(/\/battles\/[^/]+$/)

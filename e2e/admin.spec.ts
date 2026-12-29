@@ -37,7 +37,7 @@ test('a player secures an account with an authenticator app', async ({ page, req
   await expect(page.getByText('Enabled · Protects password sign-in', { exact: true })).toBeVisible()
 
   await signOut(page)
-  await page.waitForURL('/rosters')
+  await page.waitForURL('/')
   await signIn(page, email, password)
   await expect(page.getByLabel('Authenticator code')).toBeVisible()
   await page.getByLabel('Authenticator code').fill(currentTotp(uri))

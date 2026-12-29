@@ -622,21 +622,21 @@ export async function accountName(page: Page) {
   return label.replace('Account menu for ', '')
 }
 
+/** On Battles a player with no roster is asked for one first, and finds New battle in the page's menu. */
+export async function pressNewBattle(page: Page) {
+  const button = page.getByRole('button', { name: 'New battle', exact: true })
+  if (await button.count()) return button.first().click({ timeout: 1_000 })
+  const item = page.getByRole('menuitem', { name: 'New battle', exact: true })
+  if (!(await item.isVisible())) await page.getByRole('button', { name: 'More for battles' }).click({ timeout: 1_000 })
+  await item.click({ timeout: 1_000 })
+}
+
 export async function newBattle(page: Page) {
   await page.goto('/battles')
   await expect(async () => {
     if (BATTLE_PAGE.test(new URL(page.url()).pathname)) return
     const open = page.getByRole('dialog', { name: 'New battle', exact: true }).getByRole('button', { name: 'Open battle' })
-    if (!(await open.isVisible())) {
-      // A player with no roster is asked for one first, and finds New battle in the page's menu.
-      const button = page.getByRole('button', { name: 'New battle', exact: true })
-      const item = page.getByRole('menuitem', { name: 'New battle', exact: true })
-      if (await button.count()) await button.first().click({ timeout: 1_000 })
-      else {
-        if (!(await item.isVisible())) await page.getByRole('button', { name: 'More for battles' }).click({ timeout: 1_000 })
-        await item.click({ timeout: 1_000 })
-      }
-    }
+    if (!(await open.isVisible())) await pressNewBattle(page)
     await open.click({ timeout: 1_000 })
     await page.waitForURL(BATTLE_PAGE, { timeout: 5_000 })
   }).toPass({ timeout: 30_000 })
@@ -1365,7 +1365,7 @@ function necronPick(tree: RosterPick, unit: string, model: string, count = 1, wa
   return { ...tree, vs: { models: { [id]: count }, options: {}, ...(warlord ? { warlord: id } : {}) } }
 }
 
-const NECRON_UNITS = {
+export const NECRON_UNITS = {
   Immortals: necronPick({ entryId: '821d-665-499f-e895' }, 'immortals', 'immortal', 5),
   'Lokhust Destroyers': necronPick({ entryId: 'd8f0-1727-fcdd-7ee9' }, 'lokhust-destroyers', 'lokhust-destroyer'),
 }

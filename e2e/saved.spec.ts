@@ -41,7 +41,7 @@ test('the server sends the roster library’s rows, and a move to it reserves th
   await firstFrame.goto('/rosters')
   const firstFrameRubric = firstFrame.locator('[data-roster-library] .rubric')
   await expect(firstFrameRubric.getByText('Rosters', { exact: true })).toBeVisible()
-  await expect(firstFrameRubric.locator('.readout')).toHaveText('1')
+  await expect(firstFrameRubric.locator('.readout').first()).toHaveText('1')
   const sentRow = firstFrame.locator(`[data-roster="${rosterName}"]`)
   await expect(sentRow).toContainText('Necrons · Awakened Dynasty')
   await expect(sentRow).toContainText('Take and Hold')
