@@ -12,7 +12,36 @@ import {
   weaponProfileGroups,
   weaponProfileMode,
 } from './datasheet'
-import { datasheetDescription, datasheetPoints, unitCostsSummary } from './datasheetSummary'
+import { datasheetDescription, datasheetPoints, priceRows, unitCostsSummary } from './datasheetSummary'
+
+describe('price rows', () => {
+  const cost = (models: number, points: number, copies?: string) => ({
+    models: String(models),
+    cost: String(points),
+    keyword: null,
+    faction: null,
+    detachment: null,
+    ...(copies ? { copies } : {}),
+  })
+  const shown = (costs: Parameters<typeof priceRows>[0]) =>
+    priceRows(costs).map((row) => [row.from, row.to, row.cost, ...row.conditions].join(' '))
+
+  it('reads neighbouring sizes at one price as one row', () => {
+    expect(shown([cost(12, 180), cost(10, 80), cost(11, 180), cost(13, 180)])).toEqual(['10 10 80', '11 13 180'])
+  })
+
+  it('keeps sizes apart where one between them is not sold', () => {
+    expect(shown([cost(5, 100), cost(10, 100)])).toEqual(['5 5 100', '10 10 100'])
+  })
+
+  it('never merges prices for different copies', () => {
+    expect(shown([cost(1, 90, 'first'), cost(2, 90, 'first'), cost(1, 95, 'later'), cost(2, 90, 'later')])).toEqual([
+      '1 2 90 first',
+      '1 1 95 later',
+      '2 2 90 later',
+    ])
+  })
+})
 
 describe('datasheet search description', () => {
   it('answers points and base-size searches from printed facts', () => {

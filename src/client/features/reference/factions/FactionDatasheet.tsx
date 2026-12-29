@@ -9,7 +9,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { Link, useParams } from '@tanstack/react-router'
 import { FactionBreadcrumb } from './FactionBreadcrumb'
 import { datasheetProfilesByKind, isWrittenInvulnerableSave, NON_STATLINE_KINDS, statlineValues } from '../../../../core/datasheetStructure'
-import { abilityRecordKey, costConditions } from '../../../../core/datasheet'
+import { abilityRecordKey } from '../../../../core/datasheet'
 import type { Datasheet, StructuredDatasheetProfile } from '../../../../contracts/catalogue'
 import {
   abilityPicks,
@@ -22,6 +22,8 @@ import {
 import { useHiddenDatasheetSources } from '../../../datasheetSources'
 import { routeSlug } from '../../../../core/slug'
 import { datasheetSlugQuery, referenceChangesQuery, topFinishUnitListsQuery } from '../../../queries'
+import { PriceRows, UnitFacts } from './UnitFacts'
+import { priceRows } from '../../../datasheetSummary'
 import { baseFootprints } from './hobbyKitBases'
 import { HobbyKitCard } from '../../../components/HobbyKitCard'
 import { changeDetail } from '../../../catalogueChanges'
@@ -124,12 +126,7 @@ export function FactionDatasheet() {
             </div>
           }
         >
-          {sheet.modelCount || sheet.points !== null ? (
-            <div className="flex flex-wrap gap-1">
-              {sheet.modelCount ? <span className="chip">{sheet.modelCount}</span> : null}
-              {sheet.points === null ? null : <span className="chip text-bone">{sheet.points} pts</span>}
-            </div>
-          ) : null}
+          <UnitFacts sheet={sheet} />
         </PageHeader>
         <PageContent className="space-y-6">
           <FactionBreadcrumb faction={faction} datasheets />
@@ -457,21 +454,7 @@ function UnitConfiguration({ sheet, catalogueId }: { sheet: Datasheet; catalogue
           </div>
           <div id="points" className="border-t border-edge bleed-px-3 py-3 md:border-t-0">
             <h3 className="eyebrow mb-2">Points</h3>
-            <div className="divide-y divide-edge">
-              {sheet.costs
-                .toSorted((left, right) => Number(left.models) - Number(right.models))
-                .map((cost) => (
-                  <div key={JSON.stringify(cost)} className="flex items-baseline justify-between gap-3 py-1.5 text-sm">
-                    <span className="min-w-0">
-                      {cost.models} {cost.models === '1' ? 'model' : 'models'}
-                      {costConditions(cost).length ? (
-                        <span className="ml-1 text-xs text-dim">· {costConditions(cost).join(' · ')}</span>
-                      ) : null}
-                    </span>
-                    <span className="readout font-semibold">{cost.cost} pts</span>
-                  </div>
-                ))}
-            </div>
+            <PriceRows rows={priceRows(sheet.costs)} />
           </div>
         </div>
         {loadout.length ? (
