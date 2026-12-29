@@ -1,9 +1,10 @@
 import type { LucideIcon } from 'lucide-react'
+import { cn } from '@/lib/utils'
 import { factionColour } from '../../core/factionColours'
 import { FactionMark, type FactionPresentation } from './FactionMark'
 
 const NONE: readonly FactionPresentation[] = []
-const FACING = 'absolute top-1/2 -translate-y-1/2 opacity-20'
+const FACING = 'absolute top-1/2 -translate-y-1/2'
 const BESIDE = '-right-6 sm:right-[max(1rem,calc(50%-31rem))]'
 
 /** Each colour falls from the header's top edge, the last at its right end, or from both ends for two that face each other. */
@@ -27,6 +28,7 @@ export function HeaderArt({
   factions = NONE,
   colours,
   facing = false,
+  faint = false,
 }: {
   icon?: LucideIcon
   factions?: readonly FactionPresentation[]
@@ -34,10 +36,13 @@ export function HeaderArt({
   colours?: readonly string[]
   /** Sets two armies at the header's two ends, for a header with a side at each. */
   facing?: boolean
+  /** For a header whose controls lie over the emblem. */
+  faint?: boolean
 }) {
   // One army against itself shows once.
   const armies = [...new Map(factions.map((faction) => [faction.slug, faction])).values()]
   const [first, second] = armies
+  const emblem = cn(FACING, faint ? 'opacity-10' : 'opacity-20')
   const lit = [...new Set(colours ?? armies.map((faction) => factionColour(faction.slug, faction.displayName)))]
   return (
     <div
@@ -52,20 +57,20 @@ export function HeaderArt({
           <Icon strokeWidth={1} className={`absolute top-1/2 -translate-y-1/2 ${BESIDE} size-40 text-bone opacity-[0.07] sm:size-48`} />
         ) : null
       ) : !second ? (
-        <span className={`${FACING} ${BESIDE}`}>
+        <span className={`${emblem} ${BESIDE}`}>
           <FactionMark faction={first} art edition={null} className="size-48 sm:size-64" />
         </span>
       ) : facing ? (
         <>
-          <span className={`${FACING} -left-6 sm:left-[max(1rem,calc(50%-31rem))]`}>
+          <span className={`${emblem} -left-6 sm:left-[max(1rem,calc(50%-31rem))]`}>
             <FactionMark faction={first} art edition={null} className="size-40 sm:size-56" />
           </span>
-          <span className={`${FACING} ${BESIDE}`}>
+          <span className={`${emblem} ${BESIDE}`}>
             <FactionMark faction={second} art edition={null} className="size-40 sm:size-56" />
           </span>
         </>
       ) : (
-        <span className={`${FACING} ${BESIDE} flex gap-2 sm:gap-6`}>
+        <span className={`${emblem} ${BESIDE} flex gap-2 sm:gap-6`}>
           {armies.map((faction) => (
             // A phone has room for two.
             <span key={faction.slug} className="flex max-sm:nth-[n+3]:hidden">
