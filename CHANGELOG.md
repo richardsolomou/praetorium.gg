@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.394.1 (2026-12-29)
+
+### Patch Changes
+
+- 6f16a25: [battles] A finished battle on a phone uses the same tabs as during play, one for each side and one for the battle.
+- 4c3ead2: [app] Friends & groups opens faster after the app starts, and arrows show which friends and groups open.
+
 ## 0.394.0 (2026-12-29)
 
 ### Minor Changes
