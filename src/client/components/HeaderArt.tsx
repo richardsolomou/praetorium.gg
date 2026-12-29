@@ -8,9 +8,9 @@ const FACING = 'absolute top-1/2 -translate-y-1/2'
 const BESIDE = '-right-6 sm:right-[max(1rem,calc(50%-31rem))]'
 
 /** Each colour falls from the header's top edge, the last at its right end, or from both ends for two that face each other. */
-function glow(colours: readonly string[], facing: boolean, faint: boolean) {
+function glow(colours: readonly string[], facing: boolean, bright: boolean) {
   const alone = colours.length === 1
-  const strength = faint ? 10 : alone ? 26 : 20
+  const strength = bright ? 20 : alone ? 10 : 8
   return colours
     .map((colour, at) => {
       const x = facing ? at * 100 : 100 - (colours.length - 1 - at) * 32
@@ -30,6 +30,7 @@ export function HeaderArt({
   colours,
   facing = false,
   faint = false,
+  bright = false,
 }: {
   icon?: LucideIcon
   factions?: readonly FactionPresentation[]
@@ -37,8 +38,10 @@ export function HeaderArt({
   colours?: readonly string[]
   /** Sets two armies at the header's two ends, for a header with a side at each. */
   facing?: boolean
-  /** For a header whose controls lie over the art. */
+  /** For a header whose controls lie over the emblem. */
   faint?: boolean
+  /** For the signed-out page, whose glow is a picture rather than a header's tint. */
+  bright?: boolean
 }) {
   // One army against itself shows once.
   const armies = [...new Map(factions.map((faction) => [faction.slug, faction])).values()]
@@ -51,7 +54,7 @@ export function HeaderArt({
       data-print-hide
       data-header-art={first ? 'emblem' : Icon ? 'icon' : undefined}
       className="pointer-events-none absolute inset-0 -z-10 overflow-hidden"
-      style={lit.length ? { background: glow(lit, facing && lit.length > 1, faint) } : undefined}
+      style={lit.length ? { background: glow(lit, facing && lit.length > 1, bright) } : undefined}
     >
       {!first ? (
         Icon ? (

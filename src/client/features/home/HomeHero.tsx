@@ -78,7 +78,7 @@ function HeroArmies({ battle }: { battle: Battle }) {
   const [ours, theirs] = armies
   return (
     <>
-      <HeaderArt colours={factionColours(armies)} facing />
+      <HeaderArt colours={factionColours(armies)} facing bright />
       <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 overflow-hidden opacity-15">
         {ours ? (
           <span className="absolute top-2 -right-12 lg:top-8 lg:right-[max(24rem,calc(50%-11rem))]">
@@ -107,7 +107,7 @@ function HeroBattle({ battle }: { battle: Battle }) {
       data-home-featured
       className="group relative isolate block w-full max-w-md overflow-hidden rounded-xl border border-edge bg-masthead shadow-lifted transition-colors hover:border-runner-hi"
     >
-      <HeaderArt colours={factionColours(sideFactions(sides))} facing />
+      <HeaderArt colours={factionColours(sideFactions(sides))} facing bright />
       <span className="flex flex-col items-center gap-2 px-5 pt-5 text-center">
         <span data-battle-status={battle.status} className={`chip gap-1.5 ${stage.tint}`}>
           <Eye className="size-3.5" aria-hidden /> {stage.name}
