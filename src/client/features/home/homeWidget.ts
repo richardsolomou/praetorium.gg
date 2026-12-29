@@ -3,7 +3,7 @@ import type { Battle } from '../battles/battle'
 import { eventFullName } from '../sealedEvents/sealedEvent'
 import { capitalised, clipped } from '../../../core/text'
 import { groupFixturesPath } from '../../../core/groupLeague'
-import type { LeagueGameDue, RosterDue } from './HomeInProgress'
+import type { LeagueGameDue, RosterDue } from './HomeNeedsYou'
 
 type Item = HomeWidget['items'][number]
 
@@ -25,7 +25,7 @@ function opponents(battle: Battle, viewerId: string) {
   return names.join(' & ') || 'your opponent'
 }
 
-/** In the order Home's In progress lists them; only the first few fit on a widget. */
+/** The games under way, then what is due; only the first few fit on a widget. */
 export function homeWidget(
   viewerId: string,
   {

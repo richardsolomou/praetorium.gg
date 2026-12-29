@@ -1,4 +1,5 @@
 import { Link } from '@tanstack/react-router'
+import { buttonClass } from '../../components/buttonClass'
 import { ShelfLink } from '../../components/ShelfLink'
 import { ScrollText } from 'lucide-react'
 import type { SavedRoster } from '../rosters/rosterLibrary'
@@ -14,7 +15,6 @@ import {
   rosterTitle,
 } from '../rosters/RosterSummary'
 import { SectionHeading } from '../../components/SectionHeading'
-import type { ReactNode } from 'react'
 
 export type HomeRoster = {
   roster: SavedRoster
@@ -27,10 +27,18 @@ export type HomeRoster = {
 /** The server sends a few more, and the library has the rest. */
 const ROSTERS_SHOWN = 3
 
-export function HomeRosters({ rosters, count, action }: { rosters: readonly HomeRoster[]; count: number; action?: ReactNode }) {
+export function HomeRosters({ rosters, count }: { rosters: readonly HomeRoster[]; count: number }) {
   return (
     <section data-home-rosters>
-      <SectionHeading title="Your rosters" count={count} action={action} />
+      <SectionHeading
+        title="Your rosters"
+        count={count}
+        action={
+          <Link to="/rosters/new" className={buttonClass({ variant: 'outline', size: 'sm' })}>
+            Build a roster
+          </Link>
+        }
+      />
       {rosters.length ? (
         <ul className="phone-bleed card-stack">
           {rosters.slice(0, ROSTERS_SHOWN).map(({ roster, faction, points, label, problem }) => (

@@ -78,7 +78,6 @@ export function SetUpFirstBattle({ rosterId }: { rosterId?: string }) {
   const start = useNewBattle()
   return (
     <Button
-      variant="outline"
       data-onboarding="create-battle"
       disabled={start.isPending}
       onClick={() => {

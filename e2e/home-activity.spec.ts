@@ -119,7 +119,7 @@ test('shows active practice battles to their player but not visitors', async ({ 
   await page.goto('/')
   await expect(page.getByRole('heading', { name: `Welcome back, ${name}` })).toBeVisible()
   const battlePath = new URL(battleUrl).pathname
-  await expect(page.locator('[data-battle-shelf="Your games"] a').filter({ hasText: roster })).toHaveAttribute('href', battlePath)
+  await expect(page.locator('[data-battle-shelf="Your games"] a')).toHaveAttribute('href', battlePath)
 
   const visitor = await browser.newContext()
   const guest = await visitor.newPage()
@@ -273,7 +273,7 @@ test('omits the games shelf when the player has no active game', async ({ page }
   await signUp(page, uniqueName('Idle'))
   await page.goto('/')
 
-  await expect(page.locator('[data-battle-shelf="Your game"], [data-battle-shelf="Your games"]')).toHaveCount(0)
+  await expect(page.locator('[data-home-band], [data-battle-shelf="Your games"]')).toHaveCount(0)
   // A new player is shown the way to a first game, rather than an empty shelf of lists.
   await expect(page.locator('[data-home-get-started]')).toBeVisible()
   await expect(page.locator('[data-home-record], [aria-label="Loading your record"]')).toHaveCount(0)
@@ -283,10 +283,8 @@ test('omits the games shelf when the player has no active game', async ({ page }
 /**
  * The signed-in home page runs outwards from the reader.
  *
- * The order is the whole point of the page: the games waiting on the player, then
- * the latest battles: their own last result first, then a friend's and a stranger's.
- * A finished game in the first shelf would put a game nobody can act on above one
- * that is live.
+ * The order is the whole point of the page: the game to go back to, then the player's results, then their lists. The browser
+ * chooses the columns, so only a browser can prove a phone keeps that order in one.
  */
 test('orders the signed-in home page from the player outwards', async ({ browser }) => {
   const hostContext = await browser.newContext()
@@ -310,17 +308,19 @@ test('orders the signed-in home page from the player outwards', async ({ browser
     // The record arrives in the server's HTML, not after hydration.
     await expect.poll(async () => (await (await host.request.get('/')).text()).includes('data-home-record')).toBe(true)
     await host.goto('/')
-    const idleHistory = host.locator('[data-battle-shelf="Your results"]')
-    await expect(idleHistory.locator(`a[href="${new URL(played).pathname}"]`)).toHaveCount(1)
+    await expect(host.getByRole('heading', { name: 'No game under way' })).toBeVisible()
+    const history = host.locator('[data-battle-shelf="Your battles"]')
+    const lists = host.locator('[data-home-rosters]')
+    await expect(history.locator(`a[href="${new URL(played).pathname}"]`)).toHaveCount(1)
     // A shelf in the DOM has no box until it is laid out, so measure once both are on screen.
-    await expect(idleHistory).toBeVisible()
-    await expect(host.locator('[data-home-rosters]')).toBeVisible()
-    expect((await idleHistory.boundingBox())!.x).toBeLessThan((await host.locator('[data-home-rosters]').boundingBox())!.x)
+    await expect(history).toBeVisible()
+    await expect(lists).toBeVisible()
+    // The browser balances the columns, so the lists come lower in the same one or in one further right.
+    const [first, second] = [(await history.boundingBox())!, (await lists.boundingBox())!]
+    expect(second.x > first.x || (second.x === first.x && second.y > first.y)).toBe(true)
     await host.setViewportSize(PHONE)
     // The phone layout stacks the shelves only once it has reflowed after the resize.
-    await expect
-      .poll(async () => (await host.locator('[data-home-rosters]').boundingBox())!.y < (await idleHistory.boundingBox())!.y)
-      .toBe(true)
+    await expect.poll(async () => (await history.boundingBox())!.y < (await lists.boundingBox())!.y).toBe(true)
     await expectNoPageOverflow(host)
     await host.setViewportSize({ width: 1440, height: 900 })
 
@@ -331,26 +331,23 @@ test('orders the signed-in home page from the player outwards', async ({ browser
 
     await host.goto('/')
     await expect(host.getByRole('heading', { name: `Welcome back, ${hostName}` })).toBeVisible()
-    const rubrics = host.locator('main').getByText(/^(In progress|Your results)$/)
-    await expect(rubrics).toHaveText(['In progress', 'Your results'])
-
     await expect(host.locator('[data-home-rosters]').getByRole('link', { name: /Host list/ })).toHaveCount(1)
     await expect(host.locator('[data-home-rosters]').getByRole('link', { name: 'Data updates' })).toHaveCount(0)
     // Data updates sits beside What's new on the updates page, so the footer reaches it through What's new.
     await expect(host.getByRole('contentinfo').getByRole('link', { name: /^What's new/ })).toHaveCount(1)
 
     const yours = host.locator('[data-battle-shelf="Your games"]')
-    const history = host.locator('[data-battle-shelf="Your results"]')
     await expect(yours.locator(`a[href="${new URL(going).pathname}"]`)).toHaveCount(1)
     await expect(yours.locator(`a[href="${new URL(played).pathname}"]`)).toHaveCount(0)
     await expect(history.locator(`a[href="${new URL(played).pathname}"]`)).toHaveCount(1)
     await expect(history.locator(`a[href="${new URL(going).pathname}"]`)).toHaveCount(0)
-    expect((await history.boundingBox())!.x).toBeLessThan((await host.locator('[data-home-rosters]').boundingBox())!.x)
     expect((await history.boundingBox())!.y).toBeGreaterThan((await yours.boundingBox())!.y)
     await host.setViewportSize(PHONE)
-    expect((await yours.boundingBox())!.y).toBeLessThan((await host.locator('[data-home-rosters]').boundingBox())!.y)
-    expect((await host.locator('[data-home-rosters]').boundingBox())!.y).toBeLessThan((await history.boundingBox())!.y)
+    await expect.poll(async () => (await history.boundingBox())!.y < (await lists.boundingBox())!.y).toBe(true)
     await expectNoPageOverflow(host)
+    // The whole scoreboard opens the game, not only its button, whose link lies over these words, so the press is forced through.
+    await yours.getByText('Setting up').click({ force: true })
+    await expect(host).toHaveURL(new RegExp(`${new URL(going).pathname}$`))
   } finally {
     await Promise.all([hostContext.close(), guestContext.close()])
   }

@@ -76,23 +76,72 @@ const game = (token: string, overrides: Partial<Battle> = {}) =>
     ...overrides,
   }) as unknown as Battle
 
+const league = (opponent: string, overdue = false) => ({
+  groupToken: 'group',
+  groupName: 'Thursday group',
+  round: overdue ? 1 : 2,
+  opponent,
+  deadline: null,
+  overdue,
+})
+
 describe('starting a game', () => {
-  const controls = { newBattle: createElement('button', null, 'New battle'), firstGame: createElement('button', null, 'Set up') }
+  const controls = {
+    newBattle: { primary: createElement('button', null, 'New battle'), secondary: createElement('button', null, 'New battle') },
+    firstGame: createElement('button', null, 'Set up'),
+  }
 
   it('offers no way into setup before the player has a list or a game', () => {
     expect(text(render({ ...controls, onboarding: progress([]) }))).not.toMatch(/New battle|Set up/)
   })
 
-  // Nothing above the sections holds it, so a page that dropped it from every heading would leave no way in.
+  it('offers the first game once the player has a list', () => {
+    expect(text(render({ ...controls, onboarding: progress(['roster']), rosterCount: 1 }))).toMatch(/Step 2 of 3 Track a game .* Set up/)
+  })
+
   it.each<[string, Partial<HomeData>, RegExp]>([
-    ['games in progress', { mine: [game('a')] }, /In progress \d+ New battle/],
-    ['finished games', { mine: [game('a', { status: 'finished' })], open: [game('p')] }, /Your results New battle/],
-    ["only other players' games", { open: [game('p', { status: 'finished' })] }, /Public games New battle/],
-    ['no battles at all', {}, /Your rosters \d+ Build a roster New battle/],
-  ])('puts New battle on the first battles heading with %s', (_, feeds, placed) => {
-    const page = text(render({ ...controls, rosterCount: 1, ...feeds }))
+    ['a game in progress', { mine: [game('a')] }, /Resume game New battle/],
+    ['a game being set up', { mine: [game('a', { status: 'setup' })] }, /Finish setup New battle/],
+    ['a group game due', { leagueGames: [league('Rival')] }, /Play Rival .*Open group game New battle/],
+    ['nothing under way', { mine: [game('a', { status: 'finished' })] }, /No game under way .*New battle/],
+  ])('puts New battle in the band, once, with %s', (_, feeds, placed) => {
+    const page = text(render({ ...controls, onboarding: progress(['roster', 'battle']), ...feeds }))
     expect(page).toMatch(placed)
     expect(page.match(/New battle/g)).toHaveLength(1)
+  })
+})
+
+describe('what the band leads with', () => {
+  const event = {
+    token: 'event',
+    group: { token: 'group', name: 'Thursday group' },
+    pointsBudget: 2000,
+  } as unknown as HomeData['rostersDue'][number]
+  const battled = (props: Partial<HomeData>) => text(render({ onboarding: progress(['battle']), ...props }))
+
+  it('leads with a game being played over one still being set up', () => {
+    expect(battled({ mine: [game('a', { status: 'setup' }), game('b')] })).toMatch(
+      /Opponent b .*Resume game .*1 other game in progress Against Opponent a/,
+    )
+  })
+
+  it('leads with an overdue group game, then a list an event needs, and lists the rest once', () => {
+    const upcoming = league('Later')
+    const overdue = league('Overdue', true)
+    expect(battled({ leagueGames: [upcoming, overdue], rostersDue: [event] })).toMatch(
+      /Play Overdue .*Needs you 2 .*needs your roster .*Group game against Later/,
+    )
+    expect(battled({ leagueGames: [upcoming], rostersDue: [event] })).toMatch(/Submit your roster .*Needs you 1 Group game against Later/)
+  })
+
+  it('keeps everything due in the list while a game is under way', () => {
+    expect(battled({ mine: [game('a')], leagueGames: [league('Rival')] })).toMatch(/Resume game .*Needs you 1 Group game against Rival/)
+  })
+
+  it('shows a new player what waits on them beside the first step', () => {
+    expect(text(render({ onboarding: progress([]), friendRequests: 1 }))).toMatch(
+      /Step 1 of 3 .*Needs you 1 A player wants to be your friend/,
+    )
   })
 })
 
@@ -107,21 +156,21 @@ const progress = (completedTasks: OnboardingTaskId[]) => ({ ...EMPTY_ONBOARDING_
 
 describe('home record', () => {
   const record = (rank: HomeRecordData['rank']): HomeRecordData => ({
-    record: { battles: 12, won: 7, lost: 4, drawn: 1, rate: 0.625, currentStreak: 3 },
+    record: { battles: 12, won: 7, lost: 4, drawn: 1 },
     rank,
   })
   const battled = (props: Partial<HomeData> = {}) => render({ onboarding: progress(['roster', 'battle']), ...props })
 
-  it('holds the strip open while the record is folded', () => {
+  it('holds the line open while the record is folded', () => {
     expect(battled()).toContain('aria-label="Loading your record"')
   })
 
   it('shows no record to a player who has never sat in a battle', () => {
-    expect(render({ onboarding: progress(['roster']), record: record(null) })).not.toContain('Win rate')
+    expect(render({ onboarding: progress(['roster']), record: record(null) })).not.toContain('7–1–4')
   })
 
-  it('leaves the strip out when the record could not be read', () => {
-    expect(battled({ record: null })).not.toContain('record')
+  it('leaves the line out when the record could not be read', () => {
+    expect(battled({ record: null })).not.toMatch(/data-home-record|Loading your record/)
   })
 
   it('says where the record starts before a battle has finished', () => {
@@ -130,14 +179,13 @@ describe('home record', () => {
     )
   })
 
-  it('reads the record, win rate, streak and leaderboard place', () => {
-    expect(text(battled({ record: record({ place: 4, of: 31 }) }))).toContain(
-      'Record 7 – 1 – 4 Won 63 % Streak 3 wins in a row Leaderboard # 4 of 31',
-    )
+  it('reads the record, the latest rating change and the leaderboard place', () => {
+    const rated = [12, -30].map((change, at) => game(`r${at}`, { status: 'finished', ratingChanges: { player: change } }))
+    expect(text(battled({ mine: rated, record: record({ place: 4, of: 31 }) }))).toContain('7–1–4 record −18 rating in 2 games #4 of 31')
   })
 
   it('calls a player off the leaderboard unranked', () => {
-    expect(text(battled({ record: record(null) }))).toContain('Leaderboard Unranked')
+    expect(text(battled({ record: record(null) }))).toContain('7–1–4 record Unranked')
   })
 })
 
@@ -151,13 +199,6 @@ describe('changed lists', () => {
   })
 })
 
-describe('rosters', () => {
-  it("keeps a player's lists in the side column when they have no games", () => {
-    const markup = render({ onboarding: progress(['roster']), rosterCount: 1 })
-    expect(markup.indexOf('data-home-rosters')).toBeGreaterThan(markup.indexOf('<aside'))
-  })
-})
-
 describe('battle rows', () => {
   const battle = game
 
@@ -165,29 +206,34 @@ describe('battle rows', () => {
     expect(text(render({ mine: [battle('a', { lastActivity: 0 })] }))).not.toContain('Opponent a')
   })
 
-  it('counts the games in progress past the ones it shows', () => {
-    expect(text(render({ mine: ['a', 'b', 'c'].map((token) => battle(token)) }))).toContain('1 more game in progress')
+  it('counts the games in progress past the one the band shows', () => {
+    expect(text(render({ mine: ['a', 'b', 'c'].map((token) => battle(token)) }))).toContain(
+      '2 other games in progress Against Opponent b, Opponent c',
+    )
   })
 
   it('names how a finished game went for the player', () => {
-    expect(text(render({ mine: [battle('a', { status: 'finished', scores: [20, 50] })] }))).toMatch(/Your results .*\bLost\b/)
+    expect(text(render({ mine: [battle('a', { status: 'finished', scores: [20, 50] })] }))).toMatch(/Your battles .*\bLost\b/)
   })
 
   const latest = (markup: string) => text(markup).match(/(Friend's|Public) game\b|Opponent \w+/g)
 
   it.each<[string, { mine?: string[]; friends?: string[]; open?: string[] }, string[]]>([
     [
-      "the player's last four results, then two friends' and two public games",
+      "the player's last three results, then two friends' games and a public one",
       { mine: ['m1', 'm2', 'm3', 'm4', 'm5'], friends: ['f1', 'f2', 'f3'], open: ['p1', 'p2', 'p3'] },
-      ['m1', 'm2', 'm3', 'm4', 'f1', 'f2', 'p1', 'p2'],
+      ['m1', 'm2', 'm3', 'f1', 'f2', 'p1'],
     ],
-    ["public games in the places friends' leave empty", { friends: ['f1'], open: ['p1', 'p2', 'p3', 'p4'] }, ['f1', 'p1', 'p2', 'p3']],
-    ["friends' games in the places public ones leave empty", { friends: ['f1', 'f2', 'f3', 'f4'], open: ['p1'] }, ['f1', 'f2', 'f3', 'p1']],
+    ["public games in the places friends' leave empty", { friends: ['f1'], open: ['p1', 'p2', 'p3'] }, ['f1', 'p1', 'p2']],
+    ["friends' games in the places public ones leave empty", { friends: ['f1', 'f2', 'f3', 'f4'] }, ['f1', 'f2', 'f3']],
     ["a game against a friend once, as the player's", { mine: ['m1'], friends: ['m1', 'f1'] }, ['m1', 'f1']],
   ])('shows %s', (_, feeds, shown) => {
     const finished = (tokens: readonly string[] = []) => tokens.map((token) => battle(token, { status: 'finished' }))
     const markup = render({ mine: finished(feeds.mine), friends: finished(feeds.friends), open: finished(feeds.open) })
-    expect(text(markup).match(/Opponent \w+/g)).toEqual(shown.map((token) => `Opponent ${token}`))
+    // From the first shelf on, as the band above them names the last opponent too.
+    expect(text(markup.slice(markup.indexOf('data-battle-shelf'))).match(/Opponent \w+/g)).toEqual(
+      shown.map((token) => `Opponent ${token}`),
+    )
   })
 
   it('opens the Community guide beside a public game, which it points at', () => {
@@ -265,11 +311,24 @@ describe('battle rows', () => {
     expect(text(render({ mine: [battle('a', { status: 'setup', scores: [3, 4] })] }))).not.toMatch(/\b3 – 4\b/)
   })
 
-  it("marks the player's own seat", () => {
+  it('names both armies of a side whose allies brought different ones', () => {
+    const doubles = (armies: string[]) =>
+      battle('a', {
+        players: ['Alex', 'Ally', 'Opponent a'],
+        playerIds: ['player', 'ally', 'opponent-a'],
+        sides: [0, 0, 1],
+        armies: [...armies, 'Necrons'],
+        detachments: [['War Horde'], [], []],
+      })
+    expect(text(render({ mine: [doubles(['Orks', 'Tau'])] }))).toMatch(/Alex Ally Orks · War Horde Tau /)
+  })
+
+  it("puts the player's side first when they took the second seat", () => {
     const playerDetails = [
-      { id: 'player', name: 'Alex', image: null, colour: null, automated: false },
       { id: 'opponent-a', name: 'Opponent a', image: null, colour: null, automated: false },
+      { id: 'player', name: 'Alex', image: null, colour: null, automated: false },
     ]
-    expect(text(render({ mine: [battle('a', { playerDetails })] }))).toMatch(/Alex You .*Opponent a(?! You)/)
+    const seated = battle('a', { players: ['Opponent a', 'Alex'], playerIds: ['opponent-a', 'player'], playerDetails, scores: [40, 25] })
+    expect(text(render({ mine: [seated] }))).toMatch(/Alex .*25 – 40 .*Opponent a .*Resume game/)
   })
 })
