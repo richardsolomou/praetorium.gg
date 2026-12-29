@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.391.0 (2026-12-29)
+
+### Minor Changes
+
+- 4488320: [app] Home opens on your current game, or what is due next, so you can get back to it in one press.
+
 ## 0.390.0 (2026-12-29)
 
 ### Minor Changes
