@@ -51,7 +51,7 @@ import { EnterScore } from './EnterScore'
 import { SealedEventResults } from '../sealedEvents/SealedEventResults'
 import { GuideHelp } from '../onboarding/GuideHelp'
 import { GroupRow } from './GroupRow'
-import { gameName, leagueOutcome, UNTRACKED, useGroupRefresh, usePlayGroupGame, type Group } from './group'
+import { leagueOutcome, UNTRACKED, useGroupRefresh, usePlayGroupGame, type Group } from './group'
 import {
   ChooseForPlayer,
   chosenUnsealed,
@@ -109,7 +109,7 @@ export function PastLeague({ group, past }: { group: Group; past: Past }) {
     queryFn: () => groupPastLeague({ data: { token: group.token, leagueId: past.id } }),
   })
   const title = past.winners.length
-    ? `${formatList(past.winners)} ${past.winners.length > 1 ? 'shared' : 'won'} ${gameName(past).toLowerCase()}`
+    ? `${formatList(past.winners)} ${past.winners.length > 1 ? 'shared' : 'won'} ${past.elimination ? 'last list standing' : 'the round robin'}`
     : `${past.elimination ? 'Last list standing' : 'The round robin'} ended with no winner`
   return (
     <div data-past-league>
