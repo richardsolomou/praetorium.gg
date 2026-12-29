@@ -12,7 +12,7 @@ export function HomeWidgetSync() {
   const wanted = useNativeHomeWidget()
   const reads = wanted && Boolean(me)
   const { data: feed } = useInfiniteQuery({ ...battlesQuery(), enabled: reads })
-  const { rostersDue, leagueGames, gamesRead } = useOutstanding(reads)
+  const { rostersDue, leagueGames, dueRead } = useOutstanding(reads)
   const [now] = useState(() => Date.now())
   // It waits for every list it draws from, so it never shows a partial picture as everything there is.
   const widget =
@@ -20,7 +20,7 @@ export function HomeWidgetSync() {
       ? undefined
       : me === null
         ? null
-        : feed && gamesRead
+        : feed && dueRead
           ? JSON.stringify(
               homeWidget(
                 me.id,

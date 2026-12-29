@@ -40,15 +40,15 @@ export function dueNow(leagueGames: readonly LeagueGameDue[], rostersDue: readon
 
 /** Everything waiting on the player, read from what it waits for, so doing it is the only thing that clears it. */
 export function useOutstanding(enabled: boolean) {
-  const { data: sealedEvents = [] } = useQuery({ ...sealedEventsQuery(), enabled })
+  const { data: sealedEvents } = useQuery({ ...sealedEventsQuery(), enabled })
   const { data: friendships } = useQuery({ ...friendshipsQuery(), enabled })
-  const { data: allGroups = [] } = useQuery({ ...groupsQuery(), enabled })
+  const { data: allGroups } = useQuery({ ...groupsQuery(), enabled })
   const { data: changedRosters = [] } = useQuery({ ...savedRosterChangedIdsQuery(), enabled })
-  const memberships = homeMemberships(allGroups)
+  const memberships = homeMemberships(allGroups ?? [])
   const summarised = summarisedGroups(memberships)
   const { data: summaries } = useQuery({ ...homeGroupsQuery(summarised), enabled: enabled && summarised.length > 0 })
   // An accepted entry with no list in it, before the reveal that would seal the event without it.
-  const rostersDue = sealedEvents.filter(
+  const rostersDue = (sealedEvents ?? []).filter(
     (sealedEvent) => sealedEvent.ownEntry?.status === 'accepted' && !sealedEvent.ownEntry.submitted && !sealedEvent.revealedAt,
   )
   const summaryOf = new Map(summaries?.map((summary) => [summary.token, summary]))
@@ -61,7 +61,8 @@ export function useOutstanding(enabled: boolean) {
     friendRequests: friendships?.incoming ?? [],
     changedRosters: changedRosters.length,
   }
-  return { outstanding, rostersDue, leagueGames, inGroup: memberships.length > 0, gamesRead: !summarised.length || Boolean(summaries) }
+  // Until every read behind `due` is in, an empty list may only mean that nothing has loaded.
+  return { outstanding, rostersDue, leagueGames, dueRead: Boolean(sealedEvents && allGroups) && (!summarised.length || Boolean(summaries)) }
 }
 
 /** What the bell counts: a game not yet due can wait for weeks, and a number that never clears stops being read. */

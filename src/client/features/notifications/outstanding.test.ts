@@ -1,7 +1,9 @@
-import { describe, expect, it, vi } from 'vitest'
-import { dueNow, type LeagueGameDue, type Outstanding, pressing, type RosterDue, toldAsToDo } from './outstanding'
-
-vi.mock('../home/homeRouteData', () => ({}))
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+import { groupsQuery, homeGroupsQuery, sealedEventsQuery } from '../../queries'
+import { dueNow, type LeagueGameDue, type Outstanding, pressing, type RosterDue, toldAsToDo, useOutstanding } from './outstanding'
 
 const game = (groupToken: string, overdue = false): LeagueGameDue => ({
   groupToken,
@@ -36,5 +38,28 @@ describe('news a to-do already tells', () => {
   ] as const)('%s at %s: %s', (kind, path, told) => {
     expect(toldAsToDo(waiting, { kind, path })).toBe(told)
     expect(toldAsToDo(outstanding(), { kind, path })).toBe(false)
+  })
+})
+
+describe('whether everything due has been read', () => {
+  const read = (fill: (client: QueryClient) => void) => {
+    const client = new QueryClient()
+    fill(client)
+    const Probe = () => String(useOutstanding(false).dueRead)
+    return renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(Probe)))
+  }
+  const events = (client: QueryClient) => client.setQueryData(sealedEventsQuery().queryKey, [])
+  const group = { token: 'group', name: 'Thursday', lastBattleAt: 1, ownMember: { status: 'accepted' } }
+  const groups = (client: QueryClient, held: unknown[]) => client.setQueryData(groupsQuery().queryKey, held as never)
+
+  it('waits for the sealed games, the groups, and the games in them', () => {
+    expect(read(() => {})).toBe('false')
+    expect(read(events)).toBe('false')
+    expect(read((client) => groups(client, []))).toBe('false')
+    expect(read((client) => (events(client), groups(client, [group])))).toBe('false')
+    expect(read((client) => (events(client), groups(client, [])))).toBe('true')
+    expect(read((client) => (events(client), groups(client, [group]), client.setQueryData(homeGroupsQuery(['group']).queryKey, [])))).toBe(
+      'true',
+    )
   })
 })

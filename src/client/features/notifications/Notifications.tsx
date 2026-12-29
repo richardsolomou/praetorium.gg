@@ -176,9 +176,9 @@ export function NotificationsButton({
   className?: string
 }) {
   const [open, setOpen] = useState(false)
-  // Read once hydrated, so the browser's first frame matches the server's and no page waits for it.
+  // Said once hydrated, so the browser's first frame matches the server's; `NavigationReads` asks for it.
   const hydrated = useHydrated()
-  const { outstanding } = useOutstanding(hydrated)
+  const { outstanding } = useOutstanding(false)
   const { data: notices } = useQuery(noticesQuery())
   const markRead = useMarkRead()
   const toDo = hydrated ? pressing(outstanding) : 0

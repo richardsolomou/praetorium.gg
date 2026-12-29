@@ -42,6 +42,7 @@ import { useMediaQuery } from '../../useMediaQuery'
 import { PHONE } from './useCompactChrome'
 import { ImpersonationBanner } from './ImpersonationBanner'
 import { NativeAppNavigation } from './NativeAppNavigation'
+import { NavigationReads } from './NavigationReads'
 import { useLiveGame } from '../battles/liveGame'
 import { LiveDot } from './LiveDot'
 import { HomeWidgetSync } from '../home/HomeWidgetSync'
@@ -433,7 +434,6 @@ function AppFrame() {
             {bundledPostHog && me !== undefined && !impersonating && <PostHogIdentity />}
             {bundledPostHog && !impersonating && <SupportIdentity />}
             {me && !impersonating ? <NoticeSync /> : null}
-            <HomeWidgetSync />
             <ShellLiveProduct signedIn={Boolean(me)} />
             <DialogHistoryProvider>
               <GlobalSearchProvider>
@@ -474,6 +474,8 @@ function AppFrame() {
                     >
                       <ScreenHydration>
                         <AfterScreenHydrates>
+                          <NavigationReads />
+                          <HomeWidgetSync />
                           <OfflineReference />
                           <AppPersistence />
                         </AfterScreenHydrates>
