@@ -1,4 +1,4 @@
-import { shuffle } from './swiss'
+import { shuffle } from './seededRandom'
 
 /**
  * A league where each player brings several lists and a list that loses is out. A player with none left is out too, and the last

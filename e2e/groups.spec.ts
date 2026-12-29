@@ -731,7 +731,7 @@ test('a round robin seals every list before it starts and plays its fixtures wit
   // An organizer sends a list back while the league runs, and its player seals a replacement.
   await lists.getByRole('button', { name: `Unseal ${names[2]}’s roster` }).click()
   await owner.getByRole('alertdialog').getByRole('button', { name: 'Unseal roster' }).click()
-  await expect(lists.getByText('No roster yet. The organizer unsealed it for a replacement.')).toBeVisible()
+  await expect(lists.getByText('No roster yet. Someone in the group unsealed it for a replacement.')).toBeVisible()
   await expect(owner.locator('[data-fixture]').filter({ hasText: names[2] }).getByText('Waiting for a list').first()).toBeVisible()
   await third.goto(`${url}#fixtures`)
   const replacement = third.getByRole('dialog', { name: 'Seal a roster' })

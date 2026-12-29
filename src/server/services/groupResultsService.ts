@@ -361,14 +361,15 @@ export class GroupResultsService {
     { listsEach }: { listsEach: number },
     battles: ReturnType<BattleFeedService['battleSummaries']>,
   ) {
-    const matches = swissMatches(league.fixtures, battles, false)
+    const byToken = new Map(battles.map((battle) => [battle.token, battle]))
+    const matches = league.fixtures.map((fixture) => leagueMatch(fixture, byToken))
     const table = eliminationTable(
       league.players,
       listsEach,
-      league.fixtures.map((fixture, at) => ({ ...fixture, outcome: matches[at]!.outcome })),
+      league.fixtures.map((fixture, at) => ({ ...fixture, outcome: matches[at]?.outcome ?? null })),
     )
     const unfinished = league.fixtures.some((fixture, at) =>
-      eliminationFixtureWaits(table, { ...fixture, started: fixture.battleToken !== null, finished: matches[at]!.status === 'finished' }),
+      eliminationFixtureWaits(table, { ...fixture, started: fixture.battleToken !== null, finished: matches[at] !== null }),
     )
     return { listsEach, table, complete: eliminationComplete(table, league.fixtures, unfinished), winnerIds: eliminationWinners(table) }
   }
@@ -408,26 +409,27 @@ export class GroupResultsService {
   }
 }
 
-function leagueMatches(
-  fixtures: readonly { aId: string; bId: string | null; battleToken: string | null }[],
-  battles: readonly (StandingBattle & { token: string })[],
-): LeagueMatch[] {
+type FixtureBattle = { aId: string; bId: string | null; battleToken: string | null }
+type TokenBattle = StandingBattle & { token: string }
+
+function leagueMatches(fixtures: readonly FixtureBattle[], battles: readonly TokenBattle[]): LeagueMatch[] {
   const byToken = new Map(battles.map((battle) => [battle.token, battle]))
-  return fixtures.flatMap(({ aId, bId, battleToken }): LeagueMatch[] => {
-    const battle = battleToken ? byToken.get(battleToken) : undefined
-    if (!bId || battle?.status !== 'finished') return []
-    const sideA = battle.sides[battle.playerIds.indexOf(aId)] ?? 0
-    const sideB = battle.sides[battle.playerIds.indexOf(bId)] ?? 1
-    const outcome = battleOutcome(battle, sideA)
-    return [
-      {
-        a: aId,
-        b: bId,
-        outcome: outcome === 'won' ? 'a' : outcome === 'lost' ? 'b' : 'draw',
-        vp: [sideScore(battle, sideA), sideScore(battle, sideB)],
-      },
-    ]
-  })
+  return fixtures.flatMap((fixture) => leagueMatch(fixture, byToken) ?? [])
+}
+
+/** Null until the fixture's battle has finished. */
+function leagueMatch({ aId, bId, battleToken }: FixtureBattle, byToken: ReadonlyMap<string, TokenBattle>): LeagueMatch | null {
+  const battle = battleToken ? byToken.get(battleToken) : undefined
+  if (!bId || battle?.status !== 'finished') return null
+  const sideA = battle.sides[battle.playerIds.indexOf(aId)] ?? 0
+  const sideB = battle.sides[battle.playerIds.indexOf(bId)] ?? 1
+  const outcome = battleOutcome(battle, sideA)
+  return {
+    a: aId,
+    b: bId,
+    outcome: outcome === 'won' ? 'a' : outcome === 'lost' ? 'b' : 'draw',
+    vp: [sideScore(battle, sideA), sideScore(battle, sideB)],
+  }
 }
 
 /** A game's battles name its event; one from before battles recorded events names only its sealed event, now this group. */

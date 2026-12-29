@@ -13,7 +13,7 @@ import {
 import { rosterSnapshotOrNull } from '../../../core/commands'
 import type { Roster } from '../../../core/battle'
 import { battleOutcome } from '../../../core/standings'
-import { seededRandom } from '../../../core/swiss'
+import { seededRandom } from '../../../core/seededRandom'
 import type * as schema from '../../../db/schema'
 import { type Context, type RowOf, readProcedure, t } from '../runtime'
 import { eventEntry, leagueGameHosts, leaguePlayers, roundPairings, type SealedEventEntryRow, summariesOf, type LeagueRow } from '.'

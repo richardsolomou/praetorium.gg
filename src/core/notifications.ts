@@ -148,11 +148,11 @@ export function noticeMessage(
       if (!names.sealedEvent) return null
       const body = {
         'sealed-event-revealed': 'The rosters are out. Start your battles.',
-        'sealed-event-roster-unsealed': 'The organizer unsealed your roster. Seal a replacement.',
+        'sealed-event-roster-unsealed': 'Someone in the group unsealed your roster. Seal a replacement.',
         // The recipient's timezone is unknown here, so the deadline stays on the page they open.
         'sealed-event-roster-reminder': 'Seal your list before the deadline.',
-        'sealed-event-battlefield-set': 'The organizer set your battlefield. Take a look before the game.',
-        'sealed-event-battlefield-cleared': 'The organizer cleared your battlefield, so you’ll choose it at the table.',
+        'sealed-event-battlefield-set': 'Someone in the group set your battlefield. Take a look before the game.',
+        'sealed-event-battlefield-cleared': 'Someone in the group cleared your battlefield, so you’ll choose it at the table.',
       }[notice.kind]
       return { title: names.sealedEvent, body, path: sealedEventPath(notice) }
     }

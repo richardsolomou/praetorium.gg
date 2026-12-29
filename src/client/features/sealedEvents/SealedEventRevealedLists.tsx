@@ -62,7 +62,7 @@ export function SealedListLine({
       ) : entry.submitted ? (
         'This roster can’t be shown.'
       ) : (
-        'No roster yet. The organizer unsealed it for a replacement.'
+        'No roster yet. Someone in the group unsealed it for a replacement.'
       )}
     </span>
   )
