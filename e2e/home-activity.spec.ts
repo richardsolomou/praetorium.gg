@@ -345,8 +345,8 @@ test('orders the signed-in home page from the player outwards', async ({ browser
     await host.setViewportSize(PHONE)
     await expect.poll(async () => (await history.boundingBox())!.y < (await lists.boundingBox())!.y).toBe(true)
     await expectNoPageOverflow(host)
-    // The whole scoreboard opens the game, not only its button.
-    await yours.getByText('Setting up').click()
+    // The whole scoreboard opens the game, not only its button, whose link lies over these words, so the press is forced through.
+    await yours.getByText('Setting up').click({ force: true })
     await expect(host).toHaveURL(new RegExp(`${new URL(going).pathname}$`))
   } finally {
     await Promise.all([hostContext.close(), guestContext.close()])
