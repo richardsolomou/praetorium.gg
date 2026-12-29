@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query'
-import { Link, useLocation, useNavigate } from '@tanstack/react-router'
+import { Link, useLocation, useNavigate, useRouter } from '@tanstack/react-router'
 import { Check, ChevronRight, EllipsisVertical, FileLock2, Link2, LogOut, Pencil, Swords, Trash2, UserPlus, X } from 'lucide-react'
-import { Suspense, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { hiddenListGameOpen } from '../../../core/group'
 import { FIXTURES_HASH, leagueFixtureOverdue } from '../../../core/groupLeague'
@@ -49,7 +49,7 @@ import { GroupLeague, PastLeague } from './GroupLeague'
 import { GroupRow } from './GroupRow'
 import { stopNativeTabScroll } from '../shell/nativeTabScroll'
 import type { GameKind } from './NewGame'
-import { loadNewGameDialog, NewGameDialog } from './newGameDialog'
+import { NewGameDialog, preloadNewGameDialog, warmNewGameDialog } from './lazyNewGame'
 import { RenameGroupDialog } from './RenameGroupDialog'
 
 type Member = Group['members'][number]
@@ -86,12 +86,12 @@ function GroupScreen({
   const { data: pastLeagues } = useQuery(groupPastLeaguesQuery(group.token))
   const feed = useInfiniteQuery(groupBattlesQuery(group.token))
   const [newGame, setNewGame] = useState<GameKind | null>(null)
-  // Stays drawn once used, so it can close as a dialog does.
-  const [newGameUsed, setNewGameUsed] = useState(false)
   const [open, setOpen] = useState<'rename' | 'delete' | 'leave' | null>(null)
   const isOwner = viewerId === group.ownerId
   const own = group.members.find((member) => member.userId === viewerId) ?? null
   const member = own?.status === 'accepted'
+  const router = useRouter()
+  useEffect(() => (member ? preloadNewGameDialog(router) : undefined), [member, router])
   const accepted = group.members.filter((candidate) => candidate.status === 'accepted')
   const others = accepted.filter((candidate) => candidate.userId !== viewerId)
   const invite = useInviteShare(`/groups/${group.token}`, group.name)
@@ -256,14 +256,7 @@ function GroupScreen({
         }
         primary={
           member ? (
-            <Button
-              data-onboarding="group-new-game"
-              onPointerDown={() => void loadNewGameDialog().catch(() => {})}
-              onClick={() => {
-                setNewGameUsed(true)
-                setNewGame('battle')
-              }}
-            >
+            <Button data-onboarding="group-new-game" onPointerDown={warmNewGameDialog} onClick={() => setNewGame('battle')}>
               <Swords /> New battle
             </Button>
           ) : null
@@ -362,20 +355,16 @@ function GroupScreen({
 
       {member && viewerId ? (
         <>
-          {newGameUsed ? (
-            <Suspense>
-              <NewGameDialog
-                group={group}
-                viewerId={viewerId}
-                kind={newGame}
-                onKindChange={setNewGame}
-                onClose={() => setNewGame(null)}
-                onOpenLeague={() => {
-                  void show({ hash: FIXTURES_HASH })
-                }}
-              />
-            </Suspense>
-          ) : null}
+          <NewGameDialog
+            group={group}
+            viewerId={viewerId}
+            kind={newGame}
+            onKindChange={setNewGame}
+            onClose={() => setNewGame(null)}
+            onOpenLeague={() => {
+              void show({ hash: FIXTURES_HASH })
+            }}
+          />
           <RenameGroupDialog group={group} open={open === 'rename'} onOpenChange={(next) => setOpen(next ? 'rename' : null)} />
         </>
       ) : null}

@@ -1,5 +1,5 @@
 import type { LocalState } from '../contracts/localState'
-import { localClient, localOwner } from './offline/localRuntime'
+import { localClient, localEngine, localOwner } from './offline/localRuntime'
 import { cachedRead, cachedPage, filteredPage, isOffline } from './offline/reads'
 import { battleFilterActive, matchesBattle, type BattleFilter } from '../core/battleFilter'
 import type { BattlesCursor } from '../contracts/battles'
@@ -19,6 +19,7 @@ import {
   playerRankingsKey,
   playerAchievementsKey,
   battleRatingChangesKey,
+  battlesKey,
   playerRostersKey,
   playerSearchKey,
   publicBattlesKey,
@@ -156,8 +157,8 @@ export const replayBattleAt = battles('replayBattleAt')
 export const replayBattleBatch = battles('replayBattleBatch')
 export const createBattle = battles('createBattle')
 export const createSealedEventBattle = battles('createSealedEventBattle')
-export const myBattles = battles('myBattles')
 export const battleFeedCounts = battles('battleFeedCounts')
+const withUnsyncedBattles = battles('withUnsyncedBattles')
 
 export const collection = actions('collection')
 export const collectionCounts = actions('collectionCounts')
@@ -226,6 +227,21 @@ const battleFeed = <T extends Parameters<typeof matchesBattle>[0] & { lastActivi
   return filteredPage<T>(key, online, (battle, viewerId) =>
     matchesBattle(battle, wanted, perspective ?? viewerId, battle.lastActivity, Date.now()),
   ) as ReturnType<typeof online>
+}
+/** With the device's unsynced battles in it, whose results only the offline engine can work out. */
+export async function myBattles(args: Parameters<typeof server.myBattles>[0]): ReturnType<typeof server.myBattles> {
+  const filter = args.data.filter as BattleFilter | undefined
+  if (battleFilterActive(filter) || args.data.order)
+    return filteredPage(
+      battlesKey(),
+      () => server.myBattles(args),
+      (battle, viewerId) => matchesBattle(battle, filter ?? {}, viewerId, battle.lastActivity, Date.now()),
+      args.data.order === 'oldest',
+    ) as ReturnType<typeof server.myBattles>
+  const page = await cachedPage(battlesKey(), args.data.before, () => server.myBattles(args))
+  const state = await localEngine()?.storage.read()
+  if (!state?.operations.some((operation) => operation.resource.startsWith('battle:'))) return page
+  return withUnsyncedBattles(page, state, args.data.before == null)
 }
 export const publicBattles = (args: Parameters<typeof server.publicBattles>[0]) =>
   battleFeed(publicBattlesKey(), args.data, () => server.publicBattles(args))

@@ -70,12 +70,11 @@ function gameSides(game: Game): Side[] {
   return [{ key: 'solo', title: 'Solo', side: 'solo', places: open ? 1 : solo.length, players: solo }, ...teams]
 }
 
-/** A game's dialog. A duel plays everyone else who sealed; a team game seats its players on sides and plays as one battle. */
-const { preload: preloadSimulator, Simulator: GameSimulator } = lazySimulator(
-  () => import('../sealedEvents/SealedEventCombatDialog').then((module) => module.SealedEventCombatDialog),
-  () => 'Combat simulator',
+const { preload: preloadSimulator, LazyDialog: GameSimulator } = lazySimulator(() =>
+  import('../sealedEvents/SealedEventCombatDialog').then((module) => module.SealedEventCombatDialog),
 )
 
+/** A game's dialog. A duel plays everyone else who sealed; a team game seats its players on sides and plays as one battle. */
 export function GroupHiddenListGame({
   group,
   game,
