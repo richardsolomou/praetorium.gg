@@ -22,7 +22,15 @@ import { FactionReferenceLink } from '../../components/FactionReferenceLink'
 import { PointsLimitField } from '../../components/PointsTotalInput'
 import { Problem } from '../../components/Problem'
 import { dispositionTag } from '../../components/rosterSetup'
-import { BattleSizeRows, ChoiceMark, SETUP_CHOICE, SETUP_PART, SetupChevron, SetupPicker } from '../../components/SetupPicker'
+import {
+  BattleSizeRows,
+  ChoiceMark,
+  type DismissDetails,
+  SETUP_CHOICE,
+  SETUP_PART,
+  SetupChevron,
+  SetupPicker,
+} from '../../components/SetupPicker'
 import { factionQuery } from '../../queries'
 import { countLabel } from '../../text'
 import { DETACHMENT_REFERENCE_ID, DetachmentsField, detachmentChoice, FactionSelect } from './ArmyChoiceFields'

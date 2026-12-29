@@ -8,7 +8,7 @@ import { buttonClass } from './buttonClass'
 import { Popover, PopoverContent, PopoverTrigger } from './Popover'
 
 /** What a popover's and a sheet's own change details share. */
-type DismissDetails = { cancel: () => void; allowPropagation: () => void }
+export type DismissDetails = { cancel: () => void; allowPropagation: () => void }
 
 export const SETUP_PART =
   'flex min-h-9 min-w-0 items-center gap-1.5 rounded-md px-1.5 text-left text-xs text-bone outline-none hover:bg-raised focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset aria-expanded:bg-raised sm:min-h-7'
