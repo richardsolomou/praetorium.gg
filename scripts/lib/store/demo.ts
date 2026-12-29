@@ -124,7 +124,7 @@ const PROMPT_ANSWERS = [
   /^(Take|Pass) the turn$/,
   /^End the phase$/,
   /^Draw at random$/,
-  /^Keep hand$/,
+  /^Keep (hand|all)$/,
   /^Gain \d+ CP$/,
   /^(Continue|Got it|Done|Skip)$/,
 ]
