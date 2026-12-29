@@ -94,7 +94,7 @@ test(
     // The battle fielding it is found too, named for both its armies.
     await reopened.getByRole('option').filter({ hasText: roster }).filter({ hasNotText: ' vs ' }).click()
     await expect(reopened.getByLabel('List name')).toHaveValue(roster)
-    await reopened.goto('/')
+    await reopened.goto('/battles')
 
     await reopened.getByRole('navigation', { name: 'Application sections' }).getByRole('link', { name: 'Rosters', exact: true }).click()
     await expect(reopened.getByLabel('List name')).toHaveValue(roster)
