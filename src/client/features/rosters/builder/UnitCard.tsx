@@ -735,7 +735,7 @@ export function UnitMenuItems({ members: given, context = false }: { members: Me
 function SaveAttachedUnit({ Item, onSave }: { Item: typeof DropdownMenuItem; onSave: () => void }) {
   return (
     <Item opens onClick={onSave}>
-      <Users /> Save attached unit
+      <Users /> <span>Save attached unit</span>
     </Item>
   )
 }
@@ -746,7 +746,7 @@ function AttachSub({ label, ...choices }: { label: string } & ComponentProps<typ
     <DropdownMenuLongSub
       label={
         <>
-          <Link /> {label}
+          <Link /> <span>{label}</span>
         </>
       }
       className="w-72 max-w-[calc(100vw-1rem)]"
@@ -780,7 +780,7 @@ function UnitActions({
     <>
       {onSaveLoadout ? (
         <Item opens onClick={onSaveLoadout}>
-          <BookmarkPlus /> Save loadout
+          <BookmarkPlus /> <span>Save loadout</span>
         </Item>
       ) : null}
       {onSaveAttachedUnit ? <SaveAttachedUnit Item={Item} onSave={onSaveAttachedUnit} /> : null}
@@ -788,7 +788,7 @@ function UnitActions({
   )
   const reporting = onReport ? (
     <Item opens onClick={onReport}>
-      <MessageSquareWarning /> Something wrong?
+      <MessageSquareWarning /> <span>Something wrong?</span>
     </Item>
   ) : null
   if (!editable)
@@ -820,12 +820,12 @@ function UnitActions({
       </Item>
       {onCustomise ? (
         <Item onClick={onCustomise}>
-          <Sparkles /> Customise unit
+          <Sparkles /> <span>Customise unit</span>
         </Item>
       ) : null}
       {onRemoveCustom ? (
         <Item opens onClick={onRemoveCustom}>
-          <Eraser /> Remove customisation
+          <Eraser /> <span>Remove customisation</span>
         </Item>
       ) : null}
       {saving ? <Separator /> : null}
@@ -835,14 +835,14 @@ function UnitActions({
       {attach?.canHost.length ? <AttachSub label="Attach unit" choices={attach.canHost} onChoose={attach.onHost} /> : null}
       {onDetach ? (
         <Item onClick={onDetach}>
-          <Unlink /> Detach from unit
+          <Unlink /> <span>Detach from unit</span>
         </Item>
       ) : null}
       {onReport ? <Separator /> : null}
       {reporting}
       <Separator />
       <Item variant="destructive" onClick={onRemove}>
-        <X /> Delete unit
+        <X /> <span>Delete unit</span>
       </Item>
     </>
   )
