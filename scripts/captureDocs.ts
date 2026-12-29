@@ -165,7 +165,7 @@ async function capture(browser: Browser, origin: string, key: string) {
       animations: 'disabled',
       caret: 'hide',
       style:
-        '[data-docs-highlight] { outline: 2px solid var(--color-parchment) !important; outline-offset: 3px !important; } [data-sonner-toaster], [data-native-app-tabs] { display: none !important; }',
+        '[data-docs-highlight] { outline: 2px solid var(--color-parchment) !important; outline-offset: 3px !important; } [data-sonner-toaster], [data-native-app-tabs], [data-conversation-action] { display: none !important; }',
     })
     if (clipHeight)
       await frame.evaluate((element, was) => Object.assign((element as HTMLElement).style, { maxHeight: was, overflow: '' }), height)

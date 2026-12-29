@@ -7,8 +7,10 @@ import { meQuery } from '../../queries'
 
 /** A friend's or a group's own page. On a phone it takes the place of the app's header, so its bar leads back to the list. */
 export function ConversationPage({ children }: { children: ReactNode }) {
+  const { data: me } = useQuery(meQuery())
+  // Somebody signed out has no list to go back to, so they keep the app's header.
   return (
-    <main data-conversation className="w-full flex-1">
+    <main data-conversation={me ? '' : undefined} className="w-full flex-1">
       {children}
     </main>
   )

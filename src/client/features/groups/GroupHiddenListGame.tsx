@@ -47,12 +47,12 @@ type Game = Group['games'][number]
 type Player = Game['players'][number]
 type Side = { key: string; title: string; side: SealedEventSide | null; places: number; players: Player[] }
 
+export const hiddenListGameAnchor = (token: string) => `game-${token}`
+
 /**
  * Before the reveal every seat a player may take shows, empty or not; a game carried over from a sealed event names its pairs
  * by id instead.
  */
-export const hiddenListGameAnchor = (token: string) => `game-${token}`
-
 function gameSides(game: Game): Side[] {
   const open = game.revealedAt === null
   const fixed = game.format === '2v1' ? ['pair'] : ['team-1', 'team-2']

@@ -100,24 +100,42 @@ function GroupScreen({
   const [heldInline, setHeldInline] = useState<string | null>(null)
   if (linked && hiddenListGameOpen(linked, now) && heldInline !== linked.token) setHeldInline(linked.token)
   const opened = linked && !hiddenListGameOpen(linked, now) && heldInline !== linked.token ? linked : undefined
-  // Notices and links elsewhere name a part of the page, which is scrolled to once it is there.
-  const led = useRef<string | null>(null)
+  // Notices and links elsewhere name a part of the page, which is scrolled to once it is there. The history entry remembers that it
+  // was, as somebody coming back to it returns to where they had scrolled since.
   const anchor =
     fixturesLinked && league
       ? FIXTURES_HASH
       : linked && hiddenListGameOpen(linked, now)
         ? hiddenListGameAnchor(linked.token)
-        : (tab ?? null)
+        : tab && table?.table.rows.length
+          ? tab
+          : null
+  const ledTo = useLocation({ select: (location) => location.state.ledTo })
+  const leading = useRef<string | null>(null)
   useEffect(() => {
-    if (!anchor) led.current = null
-    if (newGame !== null || !anchor || led.current === anchor) return
+    if (newGame !== null || !anchor || ledTo === anchor) return
     // The page can't scroll under New battle, nor for a moment after it closes.
     const timer = setTimeout(() => {
-      led.current = anchor
-      scrollToPart(anchor)
+      leading.current = anchor
+      void navigate({
+        to: '.',
+        search: true,
+        // Left in the address, the browser would scroll to it again whenever the reader came back.
+        hash: '',
+        replace: true,
+        resetScroll: false,
+        hashScrollIntoView: false,
+        state: (state) => ({ ...state, ledTo: anchor }),
+      })
     }, 50)
     return () => clearTimeout(timer)
-  }, [anchor, newGame])
+  }, [anchor, ledTo, navigate, newGame])
+  // Only once the entry says so, since a phone's tab puts its remembered place back whenever its entry changes.
+  useEffect(() => {
+    if (!ledTo || leading.current !== ledTo) return
+    leading.current = null
+    scrollToPart(ledTo)
+  }, [ledTo])
   const show = ({ hash, ...search }: { game?: string; hash?: string }) =>
     navigate({
       to: '/groups/$token',
@@ -127,7 +145,7 @@ function GroupScreen({
       // A dialog takes a history entry of its own.
       replace: true,
       resetScroll: false,
-      state: true,
+      state: (state) => ({ ...state, ledTo: undefined }),
     })
   const openGame = (game: Game) => {
     setHeldInline(null)
@@ -160,7 +178,7 @@ function GroupScreen({
                   status={
                     league.complete ? null : (
                       <GameStatus
-                        todo={league.published ? null : leagueTodo(league, viewerId, now, nameOf)}
+                        todo={league.published && !listSentBack(league, viewerId) ? null : leagueTodo(league, viewerId, now, nameOf)}
                         progress={leagueProgress(league)}
                       />
                     )
@@ -321,7 +339,12 @@ function GroupScreen({
             </div>
           </div>
         ) : (
-          <JoinGroup group={group} viewerId={viewerId} />
+          <>
+            <JoinGroup group={group} viewerId={viewerId} />
+            <section id={PEOPLE_ANCHOR} className="scroll-mt-24 sm:max-w-xl">
+              <Members group={group} viewerId={viewerId} isOwner={false} />
+            </section>
+          </>
         )}
       </ConversationContent>
 
@@ -333,9 +356,7 @@ function GroupScreen({
             kind={newGame}
             onKindChange={setNewGame}
             onClose={() => setNewGame(null)}
-            // The address may name the round robin already, and pressing for it again still leads there.
             onOpenLeague={() => {
-              led.current = null
               void show({ hash: FIXTURES_HASH })
             }}
           />
@@ -458,6 +479,14 @@ function gameTodo(game: Game, viewerId: string | null, now: number, nameOf: Name
   return opponents.length ? `Play ${namesPhrase(opponents.map((player) => nameOf(player.userId)))}` : null
 }
 
+/** Whether an organizer unsealed the list the reader plays a running round robin with. */
+const listSentBack = (league: League, viewerId: string | null) =>
+  league.published &&
+  !league.complete &&
+  league.game !== null &&
+  league.players.some((player) => player.userId === viewerId && !player.withdrawn) &&
+  !league.game.sealedIds.includes(viewerId ?? '')
+
 /** What the fixtures wait on the reader for: a place in them, a list, or their next game. */
 function leagueTodo(league: League, viewerId: string | null, now: number, nameOf: NameOf) {
   if (!viewerId) return null
@@ -467,7 +496,7 @@ function leagueTodo(league: League, viewerId: string | null, now: number, nameOf
     .filter((fixture) => fixture.status === 'open' && fixture.key && (fixture.aId === viewerId || fixture.bId === viewerId))
     .toSorted((one, other) => one.round - other.round)[0]
   if (!next) return null
-  if (league.game && !league.game.sealedIds.includes(viewerId)) return 'Seal a replacement list'
+  if (listSentBack(league, viewerId)) return 'Seal a replacement list'
   const overdue = leagueFixtureOverdue(next.status, league.deadlines[next.round - 1] ?? null, now)
   return `Play ${nameOf(next.aId === viewerId ? next.bId! : next.aId)}${overdue ? ', overdue' : ' next'}`
 }

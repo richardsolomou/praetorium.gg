@@ -101,6 +101,8 @@ declare module '@tanstack/react-router' {
     discoverySource?: DiscoverList['source']
     /** Opened from the friends list, so going back to it is one step back. */
     fromFriends?: boolean
+    /** The part of the page its address names, once it has been scrolled to. */
+    ledTo?: string
   }
   interface Register {
     router: ReturnType<typeof getRouter>

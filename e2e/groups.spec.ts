@@ -91,8 +91,24 @@ test('a link to a part of a group scrolls to it on a phone', async ({ page }) =>
     ['?tab=leaderboard', '#leaderboard'],
   ] as const) {
     await page.goto(`/groups/preview-group${link}`)
-    // Clear of the bar over the page.
-    await expect.poll(async () => (await page.locator(part).boundingBox())!.y).toBeLessThan(200)
+    // Just under the bar over the page.
+    const bar = page.locator('[data-conversation] > header')
+    const gap = async () => {
+      const [over, top] = [(await bar.boundingBox())!, (await page.locator(part).boundingBox())!.y]
+      return top - over.y - over.height
+    }
+    await expect.poll(gap).toBeLessThan(100)
+    expect(await gap()).toBeGreaterThanOrEqual(0)
+    // Coming back from a battle returns to where the page had been scrolled since, not to the part again.
+    await page.setViewportSize({ width: 1440, height: 900 })
+    const battle = page.locator('[data-battle-history] a[href^="/battles/"]').last()
+    await battle.scrollIntoViewIfNeeded()
+    const left = await page.evaluate(() => window.scrollY)
+    await battle.click()
+    await page.waitForURL(/\/battles\/[^/]+$/)
+    await page.goBack()
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(left)
+    await page.setViewportSize(PHONE)
   }
 })
 

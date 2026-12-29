@@ -399,6 +399,8 @@ function PublishedLeague({ group, league, viewerId, member, status }: LeagueProp
         action={reordering ? <></> : (menu ?? <></>)}
         className="mb-0"
       />
+      {results.problem ? <Problem>{results.problem}</Problem> : null}
+      {results.copied ? <output className="block text-sm text-dim">Copied the results.</output> : null}
       {league.complete ? <LeagueComplete group={group} league={league} /> : null}
       <div data-onboarding="league-fixtures">
         {reordering ? (

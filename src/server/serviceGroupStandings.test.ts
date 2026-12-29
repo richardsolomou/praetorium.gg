@@ -12,7 +12,13 @@ const lock = (sealedEventToken: string, eventToken?: string): Command => ({
 })
 const tagged: Command = { kind: 'set-battle-group', groupId: 'group-id' }
 
-function repositoryFor({ members = [ALICE, BOB], visibility = 'private', counted = tagged, finished = true } = {}) {
+function repositoryFor({
+  members = [ALICE, BOB],
+  visibility = 'private',
+  counted = tagged,
+  finished = true,
+  played = [] as [string, Command][],
+} = {}) {
   const history = {
     battle: { id: 'battle', token: 'token', createdAt: 0 },
     players: NAMES.map((player, side) => ({ ...player, side, automated: false })),
@@ -21,6 +27,7 @@ function repositoryFor({ members = [ALICE, BOB], visibility = 'private', counted
       [BOB, builtRoster('Bob army', ['Immortals'])],
       [ALICE, counted],
       [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
+      ...played,
       ...(finished ? [[ALICE, { kind: 'end-battle', reason: 'conceded', concededBy: BOB }] as [string, Command]] : []),
     ),
   }
@@ -179,8 +186,8 @@ it('gives a non-member no counts of a private group’s battles', async () => {
 const CAROL = 'carol'
 
 /** A published league of three where Alice's round 1 game against Bob has started and her round 2 game against Carol has not. */
-function leagueRepository(deadlines: (number | null)[] = [null, 5]) {
-  const repository = repositoryFor({ members: [ALICE, BOB, CAROL] })
+function leagueRepository(deadlines: (number | null)[] = [null, 5], played: [string, Command][] = []) {
+  const repository = repositoryFor({ members: [ALICE, BOB, CAROL], played })
   const group = groupRecord([ALICE, BOB, CAROL], 'private', '1:1')
   repository.groupByToken.mockResolvedValue({
     ...group,
@@ -218,4 +225,15 @@ it('scores nothing for a league bye', async () => {
   const table = (await serviceOf(repository).groupResultsService.groupLeague('group', ALICE))?.table
 
   expect(table?.find((row) => row.userId === CAROL)).toMatchObject({ won: 0, points: 0 })
+})
+
+it('names the winner of a league game its loser conceded while ahead', async () => {
+  const repository = leagueRepository(undefined, [[BOB, { kind: 'score', category: 'primary', delta: 40, playerId: BOB }]])
+  const { battles } = await repository.battlesByGroup()
+  Object.assign(repository, { battlesByLeague: vi.fn().mockResolvedValue(battles) })
+  const league = await serviceOf(repository).groupResultsService.groupLeague('group', ALICE)
+  const battle = league?.fixtures.find(({ key }) => key === 'r1')?.battle
+
+  expect(battle?.scores[1]).toBeGreaterThan(battle!.scores[0])
+  expect(battle?.outcome).toBe('won')
 })
