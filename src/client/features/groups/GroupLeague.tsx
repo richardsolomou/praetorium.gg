@@ -140,11 +140,13 @@ function EndedLeague({
   viewerId: string | null
 }) {
   const results = useExportResults({ event: group.name, rows: league.table, entries: league.players, label: resultsName })
+  // A server still on an older release answers without them, while a deploy or a rollback is under way.
+  const fixtures = (league as Partial<typeof league>).fixtures ?? []
   return (
     <div className="space-y-4">
       <RoundPicture
         group={group}
-        league={{ ...league, published: true, organizer: false, deadlines: [] }}
+        league={{ ...league, fixtures, published: true, organizer: false, deadlines: [] }}
         viewerId={viewerId}
         now={0}
         ended

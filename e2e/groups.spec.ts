@@ -45,18 +45,33 @@ async function joinGroup(page: Page, groupUrl: string) {
 const openFixture = (page: Page, player: string, opponent: string) =>
   page.locator('[data-round-picture]').getByRole('button', { name: `${player} v ${opponent}` })
 
-async function enterScore(page: Page, fixture: ReturnType<typeof openFixture>, scores: [string, string]) {
+const refusePosts = (route: Route) => (route.request().method() === 'POST' ? route.abort() : route.fallback())
+
+async function enterScore(
+  page: Page,
+  fixture: ReturnType<typeof openFixture>,
+  scores: [string, string],
+  options?: { refusedOnce: boolean },
+) {
   await fixture.click()
   await page.getByRole('menuitem', { name: 'Enter score' }).click()
-  await fillScore(page, scores)
+  await fillScore(page, scores, options)
 }
 
-async function fillScore(page: Page, scores: [string, string]) {
+/** `refusedOnce` loses the first save, which must keep what was entered. */
+async function fillScore(page: Page, scores: [string, string], { refusedOnce } = { refusedOnce: false }) {
   const score = page.getByRole('dialog', { name: /score$/ })
   await score.getByRole('textbox').first().fill(scores[0])
   await score.getByRole('textbox').last().fill(scores[1])
   await screenshot(page, 'league-enter-score.png')
-  await score.getByRole('button', { name: 'Save score' }).click()
+  const save = score.getByRole('button', { name: 'Save score' })
+  if (refusedOnce) {
+    await page.route('**/_serverFn/**', refusePosts)
+    await save.click()
+    await expect(score.getByRole('alert')).toBeVisible()
+    await page.unroute('**/_serverFn/**', refusePosts)
+  }
+  await save.click()
   await expect(score).toBeHidden()
 }
 
@@ -455,6 +470,23 @@ test('a fixture starts its battle from the group page and links to it', async ({
   const token = lastPathSegment(page.url())
   await page.goto('/groups/preview-group#fixtures')
   await expect(page.locator(`[data-next-game] a[href="/battles/${token}"]`)).toHaveText('Open battle')
+
+  // Any other game of the reader's starts from the table, again after a start that failed.
+  await page.goto('/groups/preview-group', { waitUntil: 'networkidle' })
+  const game = page
+    .locator('[data-round-picture]')
+    .getByRole('button', { name: /^Round \d, You v/ })
+    .last()
+  const start = async () => {
+    await game.click()
+    await page.getByRole('menuitem', { name: 'Start battle' }).click()
+  }
+  await page.route('**/_serverFn/**', refusePosts)
+  await start()
+  await expect(page.locator('[data-group-league]').getByRole('alert')).toBeVisible()
+  await page.unroute('**/_serverFn/**', refusePosts)
+  await start()
+  await page.waitForURL(/\/battles\/[^/]+$/)
 })
 
 test('New battle keeps each kind’s settings and holds a failed start', async ({ page }) => {
@@ -474,11 +506,10 @@ test('New battle keeps each kind’s settings and holds a failed start', async (
   await expect(dialog.getByRole('button', { name: /^Doubles/ })).toHaveAttribute('aria-pressed', 'true')
   await dialog.getByRole('button', { name: /^Duel/ }).click()
 
-  const refuse = (route: Route) => (route.request().method() === 'POST' ? route.abort() : route.fallback())
-  await page.route('**/_serverFn/**', refuse)
+  await page.route('**/_serverFn/**', refusePosts)
   await dialog.getByRole('button', { name: 'Start battle' }).click()
   await expect(dialog.getByRole('alert')).toBeVisible()
-  await page.unroute('**/_serverFn/**', refuse)
+  await page.unroute('**/_serverFn/**', refusePosts)
   await dialog.getByRole('button', { name: 'Start battle' }).click()
   await page.waitForURL(/\/battles\/[^/]+$/)
 })
@@ -695,7 +726,7 @@ test('an ended round robin stays readable in the history and another can start',
   await owner.getByRole('button', { name: 'Publish' }).click()
   await owner.getByRole('alertdialog').getByRole('button', { name: 'Publish' }).click()
   // An organizer outside a fixture records the score of a game that wasn't tracked here.
-  await enterScore(owner, openFixture(owner, names[1], names[2]), ['70', '55'])
+  await enterScore(owner, openFixture(owner, names[1], names[2]), ['70', '55'], { refusedOnce: true })
   // Each player's row shows it from their side.
   await expect(owner.locator('[data-round-picture]').getByRole('link', { name: /: won 70–55$/ })).toHaveCount(1)
   await expect(owner.locator('[data-round-picture]').getByRole('link', { name: /: lost 55–70$/ })).toHaveCount(1)
