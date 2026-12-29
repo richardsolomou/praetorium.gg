@@ -11,7 +11,7 @@ export type OpenChangeDetails = {
 }
 
 /** A choice closes a sheet by itself, with nothing left to cancel. */
-const CLOSED: OpenChangeDetails = { isCanceled: false, cancel: () => undefined, allowPropagation: () => undefined }
+export const CLOSED: OpenChangeDetails = { isCanceled: false, cancel: () => undefined, allowPropagation: () => undefined }
 
 /** What opened a sheet, for its title: nothing else says what it acts on once it is no longer beside it. */
 function triggerLabel(trigger: Element): string {
@@ -98,7 +98,8 @@ export const SHEET_ROWS = 'max-h-none min-h-0 w-full max-w-none min-w-0 overflow
 /** Moves through a sheet's rows by arrow, as the list it stands in for does. */
 export function moveThroughRows(event: KeyboardEvent<HTMLElement>, role: string) {
   const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
-  if (!step) return
+  // React also bubbles here the keys pressed in a sheet opened over this one.
+  if (!step || !event.currentTarget.contains(event.target as Node)) return
   const rows = [...event.currentTarget.querySelectorAll<HTMLElement>(`[role^="${role}"]`)]
   const at = rows.indexOf(document.activeElement as HTMLElement)
   event.preventDefault()

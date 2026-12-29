@@ -1,8 +1,8 @@
 import { mergeProps } from '@base-ui/react/merge-props'
 import type { Menu as MenuPrimitive } from '@base-ui/react/menu'
 import { useRender } from '@base-ui/react/use-render'
-import { CheckIcon } from 'lucide-react'
-import { createContext, useContext, useId, useMemo, type ComponentProps, type ReactNode } from 'react'
+import { CheckIcon, ChevronRightIcon } from 'lucide-react'
+import { createContext, useContext, useId, useMemo, useState, type ComponentProps, type ReactNode } from 'react'
 import {
   ContextMenu as UiContextMenu,
   ContextMenuContent as UiContextMenuContent,
@@ -25,7 +25,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import { DialogHeader, DialogTitle } from './Dialog'
-import { moveThroughRows, SHEET_ROW, SHEET_ROWS, TriggeredSheet, useSheetPicker, type SheetPicker } from './TriggeredSheet'
+import { CLOSED, moveThroughRows, SHEET_ROW, SHEET_ROWS, TriggeredSheet, useSheetPicker, type SheetPicker } from './TriggeredSheet'
 
 export { ContextMenuTrigger } from '@/components/ui/context-menu'
 export { DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -268,6 +268,53 @@ export function DropdownMenuSubTrigger({ children }: { children: ReactNode }) {
 
 export function DropdownMenuSubContent({ className, children }: ContentProps) {
   return useMenuSheet() ? children : <UiDropdownMenuSubContent className={className}>{children}</UiDropdownMenuSubContent>
+}
+
+/** A submenu too long for its menu's sheet, where its row opens a sheet of its own instead; a choice there closes both. */
+export function DropdownMenuLongSub({ label, className, children }: { label: ReactNode } & ContentProps) {
+  const sheet = useMenuSheet()
+  if (sheet)
+    return (
+      <SheetOverSheet under={sheet} label={label}>
+        {children}
+      </SheetOverSheet>
+    )
+  return (
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger>{label}</DropdownMenuSubTrigger>
+      <DropdownMenuSubContent className={className}>{children}</DropdownMenuSubContent>
+    </DropdownMenuSub>
+  )
+}
+
+const closingBoth = (picker: SheetPicker, under: SheetPicker): SheetPicker => ({
+  ...picker,
+  close: () => {
+    picker.close()
+    under.close()
+  },
+})
+
+function SheetOverSheet({ under, label, children }: { under: SheetPicker; label: ReactNode; children: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  const { picker } = useSheetPicker({ open, onOpenChange: setOpen })
+  const both = closingBoth(picker, under)
+  return (
+    <>
+      <SheetItem
+        picker={under}
+        opens
+        aria-haspopup="menu"
+        onClick={(event) => picker.change(true, { ...CLOSED, trigger: event.currentTarget })}
+      >
+        {label}
+        <ChevronRightIcon className="ml-auto text-faint" aria-hidden />
+      </SheetItem>
+      <MenuContext value={both}>
+        <MenuSheet picker={picker}>{children}</MenuSheet>
+      </MenuContext>
+    </>
+  )
 }
 
 /** The heading divides it from the group above, so no separator goes between them. */

@@ -286,8 +286,9 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
       >
         <RosterListRow
           key={members[0]!.key}
-          members={members.map((card) => {
+          members={members.map((card, at) => {
             const { index, name, models, warlord, unit, refused } = card
+            const offered = frozen || !building ? undefined : relationships.get(picks[index]?.key ?? -1)
             return {
               index,
               name: nicknamedUnit(name, (frozen ? frozen.units[index] : picks[index])?.nickname),
@@ -297,7 +298,16 @@ export const RosterUnitShelves = memo(function RosterUnitShelves({
               specials: [...unit.enhancements, ...unit.upgrades, ...customAbilityNames(picks[index]?.custom)],
               check: checks[index]?.item,
               refused,
-              actions: rosterUnitMenu(index, menuFor(card)),
+              actions: {
+                ...rosterUnitMenu(index, menuFor(card)),
+                attach: offered && {
+                  canJoin: offered.canJoin,
+                  onJoin: (choice) => onAttach(index, 'join', choice),
+                  // Another unit joins an attached unit through its bodyguard, which is drawn first.
+                  canHost: at ? NO_CHOICES : offered.canHost,
+                  onHost: (choice) => onAttach(index, 'host', choice),
+                },
+              },
             }
           })}
           points={members.reduce((total, member) => total + member.unit.points, 0)}

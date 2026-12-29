@@ -599,6 +599,37 @@ test('the compact roster offers card actions for every unit in an attachment', a
   await expect(page.locator('[data-roster-row]').getByRole('button', { name: /Overlord$/ })).toHaveCount(0)
 })
 
+test('the compact roster attaches a unit from its menu, by a sheet on a phone and a submenu beside it on a wide screen', async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem('praetorium.roster-layout', 'list'))
+  await openBuilder(page)
+  await addUnit(page, 'Immortals')
+  await addUnit(page, 'Overlord')
+  const immortals = page.locator('[data-roster-row="Immortals"]')
+  const attached = immortals.getByRole('button', { name: /Overlord$/ })
+
+  await page.locator('[data-roster-row="Overlord"]').getByRole('button', { name: 'Unit actions for Overlord' }).click()
+  await page.getByRole('menuitem', { name: 'Attach to unit', exact: true }).click()
+  await waitForRosterSave(page, () =>
+    page.getByRole('group', { name: 'In this roster' }).getByRole('menuitem', { name: 'Immortals', exact: true }).click(),
+  )
+  await expect(attached).toBeVisible()
+  await immortals.getByRole('button', { name: 'Unit actions for Immortals' }).click()
+  await waitForRosterSave(page, () => page.getByRole('menuitem', { name: 'Detach Overlord from unit', exact: true }).click())
+  await expect(attached).toHaveCount(0)
+
+  await page.setViewportSize(PHONE)
+  await immortals.getByRole('button', { name: 'Unit actions for Immortals' }).click()
+  await page.getByRole('menuitem', { name: 'Attach unit', exact: true }).click()
+  await waitForRosterSave(page, () =>
+    page.getByRole('group', { name: 'In this roster' }).getByRole('menuitem', { name: 'Overlord', exact: true }).click(),
+  )
+  await expect(attached).toBeVisible()
+  // The choice closes the unit's menu under it too.
+  await expect(page.getByRole('menu')).toHaveCount(0)
+})
+
 test('adding or deleting a unit keeps the rest of the roster visible while pricing catches up', async ({ page }) => {
   await openBuilder(page)
   await add(page, 'Immortals')
