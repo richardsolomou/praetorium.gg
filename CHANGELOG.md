@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.1.0 (2026-12-29)
+
+### Minor Changes
+
+- 791b468: [reference] A datasheet shows its points and base size at the top, beside the unit's name.
+
 ## 1.0.0 (2026-12-29)
 
 ### Major Changes
