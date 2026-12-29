@@ -150,7 +150,10 @@ describe('a datasheet or Detachment named by its faction’s address', () => {
     attribution: 'Community data',
   } satisfies CanonicalDetachment
   // The chapter lists its own Detachment by its rules version's ID, and the successor the same one by the chapter's address.
-  const listed = (catalogueId: string) => [{ id: 'host', slug: 'host', name: 'Host', referenceRoute: { catalogueId, slug: 'host' } }]
+  // VS Data's id needn't spell the faction's address, as `imperial-agents.imperialis-fleet` doesn't Agents of the Imperium's.
+  const listed = (catalogueId: string) => [
+    { id: 'host', vsDataId: 'first-chapter.host', slug: 'host', name: 'Host', referenceRoute: { catalogueId, slug: 'host' } },
+  ]
   const faction = (id: string, displayName: string, detachments = listed('chapter')) => ({
     id,
     slug: id,
@@ -167,6 +170,16 @@ describe('a datasheet or Detachment named by its faction’s address', () => {
     faction('agents', 'Agents'),
     faction('allies', 'Allies'),
   ]
+  // A rule's clarifications are sections of its document, each at the anchor of its own number.
+  const entry = { id: 'units', code: '01.02', anchor: '01.02', formerAnchors: [], title: 'Units', cost: null }
+  const clarification = { id: 'units.revived', code: '01.02.03', anchor: '01.02.03', title: 'Revived' }
+  const coreRules = {
+    id: 'core-rules',
+    slug: 'core-rules',
+    title: 'Core Rules',
+    provenance: { summaries: { revision: 'summaries' } },
+    sections: [{ id: 'units', slug: 'units-and-models', title: 'Units and Models', entries: [{ ...entry, clarifications: [clarification] }] }],
+  }
   const successors = shelfOf({
     id: 'successors',
     name: 'Successors',
@@ -188,6 +201,7 @@ describe('a datasheet or Detachment named by its faction’s address', () => {
       // The chapter's page, and one two allies print alike, which no address can choose between.
       datasheets: [sheet('codex~child', 'squad'), sheet('agents', 'relic'), sheet('allies', 'relic')],
       detachments: [host],
+      ruleDocuments: [coreRules],
     })
   })
   afterAll(() => {
@@ -207,6 +221,11 @@ describe('a datasheet or Detachment named by its faction’s address', () => {
     // The successor's address leads to the page its codex prints, as the site's does.
     ['datasheet:successors:squad', 'datasheet:codex~child:squad', '/factions/chapter/datasheets/squad'],
     ['detachment:successors:host', 'detachment:codex~child:host', '/factions/chapter/detachments/host'],
+    // VS Data's id of the Detachment, which its rules' and Enhancements' ids begin with.
+    ['first-chapter.host', 'detachment:codex~child:host', '/factions/chapter/detachments/host'],
+    ['detachment:first-chapter.host', 'detachment:codex~child:host', '/factions/chapter/detachments/host'],
+    // A clarification's number, which its rule's page holds as a section.
+    ['rule:core-rules:01.02.03', 'rule:core-rules:01.02', '/rules/core-rules/units-and-models#01.02'],
   ])('reads %s as the record of the page its address opens', async (asked, id, url) => {
     expect(await read(asked)).toEqual([
       { id, url },
@@ -214,7 +233,16 @@ describe('a datasheet or Detachment named by its faction’s address', () => {
     ])
   })
 
-  it.each(['datasheet:chapter:nobody', 'detachment:chapter:nothing', 'datasheet:successors:relic', 'datasheet:nowhere:squad'])(
+  it.each([
+    'datasheet:chapter:nobody',
+    'detachment:chapter:nothing',
+    'datasheet:successors:relic',
+    'datasheet:nowhere:squad',
+    'first-chapter.nothing',
+    'nowhere.host',
+    'first-chapter.host.oath',
+    'rule:core-rules:01.02.04',
+  ])(
     'still refuses %s, which no one page answers',
     async (asked) => {
       expect(await read(asked)).toEqual([null, null])
