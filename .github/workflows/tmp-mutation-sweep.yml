@@ -1,0 +1,43 @@
+name: tmp mutation sweep
+
+on:
+  push:
+    branches: ['tmp/pr4417-sweep*']
+
+permissions:
+  contents: read
+  # The GHCR copies of the service images CI pulls, read with the job's own token.
+  packages: read
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    services:
+      postgres:
+        image: ghcr.io/richardsolomou/praetorium.gg-mirror/postgres@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f
+        credentials:
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+        env:
+          POSTGRES_PASSWORD: ci
+        ports: ['5432:5432']
+        options: --tmpfs /var/lib/postgresql --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 20
+      valkey:
+        image: ghcr.io/richardsolomou/praetorium.gg-mirror/valkey@sha256:3ad5a213cb1bc2fd4a113c89b6248a88655a6bf1dda69519d04e03cd3e3d2742
+        credentials:
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+        ports: ['6379:6379']
+        options: --health-cmd "valkey-cli ping" --health-interval 2s --health-timeout 5s --health-retries 20
+    env:
+      DATABASE_URL: postgres://postgres:ci@127.0.0.1:5432/postgres
+      VALKEY_URL: redis://127.0.0.1:6379
+    steps:
+      - uses: actions/checkout@v7
+      - uses: richardsolomou/ras-stack/actions/setup-js@v1
+      - run: node tmp-sweep/run.mjs ${{ matrix.shard }} 10
