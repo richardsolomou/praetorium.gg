@@ -225,7 +225,7 @@ function SiteRail({ workspace }: { workspace: boolean }) {
          */}
         <div className="flex min-h-0 w-[calc(var(--app-rail)-1px)] shrink-0 flex-col pt-5 pb-3">
           <Link
-            to={me ? '/rosters' : '/'}
+            to="/"
             className="group mx-3 mb-3.5 flex items-center gap-2.5 border-b border-edge px-1 pb-4 font-display text-lg leading-none font-bold tracking-label text-bone uppercase in-data-[rail=collapsed]:justify-center in-data-[rail=collapsed]:px-0 hover:text-parchment"
           >
             <LogoMark />
@@ -450,7 +450,7 @@ function AppFrame() {
                         className="fixed inset-x-0 top-0 z-30 hidden h-12 items-center border-b border-edge bg-sunken/95 px-2 backdrop-blur"
                       >
                         <Link
-                          to={me ? '/rosters' : '/'}
+                          to="/"
                           aria-label="Praetorium home"
                           className="group flex h-7 min-w-0 flex-wrap content-start gap-x-2 overflow-hidden font-display text-base font-bold tracking-label text-bone uppercase hover:text-parchment"
                         >

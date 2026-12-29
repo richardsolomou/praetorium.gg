@@ -3,7 +3,7 @@ appId: gg.praetorium
 - launchApp:
     stopApp: false
 - extendedWaitUntil:
-    visible: New roster
+    visible: Open roster
     timeout: 30000
 - assertNotVisible: Refresh now
 - takeScreenshot: native-home-offline

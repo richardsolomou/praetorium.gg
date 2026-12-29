@@ -9,6 +9,9 @@ import { WinningListCard } from './WinningListsPage'
 
 const SHOWN = 3
 
+/** Below this a page has room for others' lists; a longer library would bury them, and Discover holds them all. */
+export const FEW_ROSTERS = 5
+
 /** The latest tournament lists, under the few of a player starting out. Read in the browser once theirs are up, so the library never waits for it. */
 export function TournamentShelf({ ready }: { ready: boolean }) {
   const { data } = useInfiniteQuery({ ...discoveredTournamentListsQuery({}), enabled: ready })

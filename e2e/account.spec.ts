@@ -156,9 +156,10 @@ test('password reset refreshes revoked auth state and preserves the destination'
   )
   await expect(page.getByText('Sign in with your new password.')).toBeVisible()
   await page.goBack()
-  await expect(page).toHaveURL('/rosters')
-  // A stale sign-in would still name the account in its menu.
-  await expect(page.getByRole('button', { name: 'Account menu', exact: true }).first()).toBeVisible()
+  await expect(page).toHaveURL('/')
+  // Home greets a visitor with its bar only when the cached account is gone, so a stale sign-in would show the rail.
+  await expect(page.getByRole('banner').getByRole('link', { name: 'Create a free account', exact: true })).toBeVisible()
+  await expect(page.locator('aside[data-web-app-chrome]')).toHaveCount(0)
 })
 
 test('password reset failures are announced', async ({ page }) => {
@@ -368,6 +369,7 @@ test('a player can reject an incoming friend request', async ({ browser }) => {
 
     await recipient.goto('/')
     await expect(bellOf(recipient)).toHaveAccessibleName('Notifications, 1 to do')
+    await expect(recipient.locator('[data-home-to-do]')).toContainText(`${requesterName} wants to be your friend`)
     await recipient.goto('/friends')
     const incoming = recipient.locator('section').filter({ hasText: 'Friend requests' }).locator(`[data-person="${requesterName}"]`)
     await expect(incoming).toBeVisible()
@@ -380,7 +382,8 @@ test('a player can reject an incoming friend request', async ({ browser }) => {
       await expect(incoming).toHaveCount(0, { timeout: 1_000 })
     }).toPass({ timeout: 15_000 })
     await recipient.goto('/')
-    await expect(recipient.getByRole('heading', { name: 'Rosters', exact: true, level: 1 })).toBeVisible()
+    await expect(recipient.getByRole('heading', { name: 'Home', exact: true, level: 1 })).toBeVisible()
+    await expect(recipient.locator('[data-home-to-do]')).toHaveCount(0)
     await expect(bellOf(recipient)).toHaveAccessibleName('Notifications')
     await requester.reload()
     await expect(requester.locator('section').filter({ hasText: 'Sent requests' }).locator(`[data-person="${recipientName}"]`)).toHaveCount(
@@ -403,7 +406,7 @@ test('a list saved under an account is there on another device', async ({ browse
   const second = await browser.newContext()
   const elsewhere = await second.newPage()
   await signIn(elsewhere, email, password)
-  await elsewhere.waitForURL('/rosters')
+  await elsewhere.waitForURL('/')
   await expect(elsewhere.getByRole('button', { name: 'Account menu for Alice' })).toBeVisible()
 
   await elsewhere.goto('/rosters')
@@ -456,5 +459,5 @@ test('signing out in one tab signs the other tab out', async ({ page }) => {
 
   await signOut(page)
 
-  await expect(other.getByRole('button', { name: 'Account menu', exact: true }).first()).toBeVisible()
+  await expect(other.getByRole('link', { name: 'Sign in' }).first()).toBeVisible()
 })

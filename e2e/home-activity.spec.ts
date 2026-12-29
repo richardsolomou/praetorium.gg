@@ -117,11 +117,10 @@ test('shows active practice battles to their player but not visitors', async ({ 
   const battleUrl = await practiceBattle(page, roster)
 
   await page.goto('/')
-  await expect(page).toHaveURL('/rosters')
   const battlePath = new URL(battleUrl).pathname
-  // Set up but not begun, so nothing says a game is on yet.
+  // Set up but not begun, so nothing says a game is on yet and the roster still leads.
+  await expect(page.locator('[data-home-band]')).toContainText('Watcher army')
   await expect(page.locator('[data-live-game]')).toHaveCount(0)
-  await page.goto('/battles')
   await expect(page.locator('[data-battle-shelf="In progress"] a')).toHaveAttribute('href', battlePath)
 
   const visitor = await browser.newContext()
@@ -277,13 +276,25 @@ test('offers native notification permission in the notifications panel and retri
   await expect(page.getByRole('switch', { name: 'Send notifications to my devices' })).toHaveCount(0)
 })
 
-test('a new player starts at their rosters, and Battles asks for one first', async ({ page }) => {
-  await signUp(page, uniqueName('Idle'))
+test('a new player starts a roster from its faction on Home, and Home then leads with it', async ({ page }) => {
+  await signUp(page, uniqueName('Starter'))
   await page.goto('/')
-
-  await expect(page).toHaveURL('/rosters')
-  await expect(page.getByRole('heading', { name: 'No rosters yet' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'What do you play?' })).toBeVisible()
   await screenshot(page, 'home-new-player.png')
+  await retryUntilVisible(page.getByLabel('List name'), () =>
+    page.getByRole('button', { name: 'Build Necrons', exact: true }).click({ timeout: 1_000 }),
+  )
+
+  await page.goto('/')
+  const band = page.locator('[data-home-band="roster"]')
+  await expect(band).toContainText('Necrons')
+  // There is nothing in it to play yet.
+  await expect(band.getByRole('button', { name: 'Play', exact: true })).toHaveCount(0)
+  await followLink(band.getByRole('link', { name: 'Open roster', exact: true }), /\/rosters\/[^/]+/)
+})
+
+test('Battles asks a player with no roster for one first', async ({ page }) => {
+  await signUp(page, uniqueName('Idle'))
   await page.goto('/battles')
   await expect(page.getByRole('heading', { name: 'Battles start with a roster' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'New battle', exact: true })).toHaveCount(0)
@@ -291,15 +302,16 @@ test('a new player starts at their rosters, and Battles asks for one first', asy
   await screenshot(page, 'home-no-active-game.png')
 })
 
-test('the navigation says a game is being played, whichever page is open', async ({ page }) => {
+test('Home opens on the game being played, and the navigation says so on every page', async ({ page }) => {
   await signInAsPreview(page)
+  await expect(page.locator('[data-home-band="game"]').getByRole('link', { name: 'Resume game', exact: true })).toBeVisible()
   await expect(page.locator('[data-web-app-chrome] [data-live-game]')).toBeVisible()
   await page.setViewportSize(PHONE)
   await page.goto('/factions')
   await expect(page.getByRole('navigation', { name: 'Application sections' }).locator('[data-live-game]')).toBeVisible()
 })
 
-test('a roster is played from its row', async ({ page }) => {
+test('a roster is played from its row and from Home', async ({ page }) => {
   await signUp(page, uniqueName('Row player'))
   const roster = await seededRoster(page, {
     faction: 'Necrons',
@@ -308,6 +320,8 @@ test('a roster is played from its row', async ({ page }) => {
     picks: [NECRON_UNITS.Immortals],
   })
   await page.goto('/')
+  await expect(page.locator('[data-home-band="roster"]').getByRole('button', { name: 'Play', exact: true })).toBeVisible()
+  await page.goto('/rosters')
   await page.getByRole('button', { name: `Play ${roster}`, exact: true }).click()
   await expect(page).toHaveURL(/\/battles\/[^/]+$/)
   await expect(page.locator('[data-panel][data-side="0"]')).toContainText(roster)

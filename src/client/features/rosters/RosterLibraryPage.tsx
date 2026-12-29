@@ -77,7 +77,7 @@ import {
 import { useListFactions } from '../../listFactions'
 import { LentRosterList } from './LentRosters'
 import { RostersHeader } from './RostersHeader'
-import { TournamentShelf } from './TournamentShelf'
+import { FEW_ROSTERS, TournamentShelf } from './TournamentShelf'
 import { useDispositionNames } from '../battle/setup/chrome'
 import { useOrigin } from '../../useOrigin'
 import { ROSTER_LIBRARY_BATCH_SIZE } from '../../../core/rosterLibrary'
@@ -121,9 +121,6 @@ const FIRST_PAINT_ROWS = 6
 type DeviceLibrary = { guest: GuestDraft | null; pending: boolean; onChange: (guest: GuestDraft | null) => void }
 
 /** A visitor's actions that would make a second list, or that need an account, ask them to sign up instead. */
-/** Below this the page has room for others' lists; a longer library would bury them, and Discover holds them all. */
-const FEW_ROSTERS = 5
-
 export function RosterLibraryPage({
   search: address,
   sort,
