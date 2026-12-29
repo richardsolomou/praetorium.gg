@@ -422,13 +422,21 @@ it.each([
   'InvalidStateError: Transition was aborted because of invalid state: Document hidden',
   'InvalidStateError: Transition was aborted because of invalid state: Viewport size changed',
   'Skipping view transition because viewport size changed',
-  'InvalidStateError: Skipping view transition because viewport size changed',
+  'InvalidStateError: Skipping view transition because viewport size changed.',
+  'InvalidStateError: Skipping view transition because document visibility state has become hidden.',
+  'InvalidStateError: View transition was skipped because document visibility state is hidden.',
+  'InvalidStateError: Skipped ViewTransition due to document being hidden',
+  'AbortError: Transition was skipped. New ViewTransition started',
 ])('drops the unactionable browser exception %s', (value) => {
   expect(dropUnactionableExceptions(exception(value))).toBeNull()
 })
 
-it('keeps an exception that names a fault in the page', () => {
-  const error = exception("Script error in loadout: Cannot read properties of undefined (reading 'flatMap')")
+it.each([
+  "Script error in loadout: Cannot read properties of undefined (reading 'flatMap')",
+  'InvalidStateError: Failed to execute startViewTransition',
+  'AbortError: signal is aborted without reason',
+])('keeps an exception that names a fault in the page: %s', (value) => {
+  const error = exception(value)
   expect(dropUnactionableExceptions(error)).toBe(error)
 })
 
