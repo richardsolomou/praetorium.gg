@@ -154,7 +154,7 @@ export function Spectator({
           <BattleCombatDialog view={view} selection={combatSelection} onKeep={keepSimulation} onClose={closeSimulator} />
         ) : null}
         <RoundSummary mark={roundSummary.mark} view={currentView} sides={liveTable} onClose={roundSummary.close} />
-        <div className="sticky top-(--app-header) z-20 space-y-2 bg-void/95 pb-2 backdrop-blur lg:contents">
+        <div data-battle-sticky-header className="sticky top-(--app-header) z-20 space-y-2 bg-void/95 pb-2 backdrop-blur lg:contents">
           <Scoreboard view={view} clock={clock} sides={table} />
           <SideTabs focus={focus} onFocus={setFocus} home={home} theirs={theirs} oneSided={!theirs} />
         </div>
