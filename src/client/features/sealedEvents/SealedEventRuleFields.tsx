@@ -3,9 +3,9 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { allowsPointsBudget, battleSizeOptionLabel, GAME_SIZES, pointsBudgetError, pointsLabel } from '../../../core/battle'
+import { allowsPointsBudget, battleSizeTitle, GAME_SIZES, pointsBudgetError, pointsLabel } from '../../../core/battle'
 import { useBattleSizes } from '../../components/battleSizes'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { PointsTotalError, PointsTotalInput } from '../../components/PointsTotalInput'
 import {
   isNonMatchedPlayAllowance,
@@ -21,8 +21,9 @@ import {
   type SealedEventArmyPoints,
 } from '../../../core/sealedEvent'
 import { TABLE_SHAPES, TABLE_SHAPE_LABELS, type TableShape } from '../../../core/tableShape'
-import { Choice } from '../../components/Choice'
+import { FieldRow, FieldRows } from '../../components/FieldRow'
 import { Problem } from '../../components/Problem'
+import { Segments } from '../../components/Segments'
 import { sealedEventAllowances } from './sealedEvent'
 import { asSentence } from '../../text'
 import {
@@ -34,7 +35,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '../../components/Menu'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/Select'
 
 type SealedEventRuleValue = {
   format: TableShape
@@ -65,6 +65,7 @@ export function SealedEventRuleFields({
   duel = false,
   shapeLock,
   disabled,
+  children,
   onChange,
 }: {
   value: SealedEventRuleValue
@@ -73,6 +74,8 @@ export function SealedEventRuleFields({
   /** Why the format, size and a duel's own total can no longer change, while points per army and house rules still can. */
   shapeLock: string | null
   disabled: boolean
+  /** More rows under the house rules. */
+  children?: ReactNode
   onChange: (value: SealedEventRuleValue) => void
 }) {
   const shapeDisabled = disabled || shapeLock !== null
@@ -81,19 +84,14 @@ export function SealedEventRuleFields({
   const budgeted = value.format === '1v1' && allowsPointsBudget(value.rosterLimit)
   const [budgetText, setBudgetText] = useState(value.pointsBudget === null ? '' : String(value.pointsBudget))
   const budgetError = budgetText.trim() ? pointsBudgetError(value.rosterLimit, Number(budgetText)) : null
-  const label = (limit: number) => {
-    const size = GAME_SIZES.find((candidate) => candidate.limit === limit)
-    return size ? battleSizeOptionLabel(size) : pointsLabel(limit)
-  }
 
   return (
     <>
       {duel ? null : (
-        <Choice
+        <Segments
           label="Battle format"
           value={value.format}
           options={TABLE_SHAPES.map((shape) => ({ value: shape, ...TABLE_SHAPE_LABELS[shape] }))}
-          columns={3}
           disabled={shapeDisabled}
           onChange={(format) =>
             onChange(
@@ -110,55 +108,41 @@ export function SealedEventRuleFields({
         />
       )}
       <div className="space-y-1.5">
-        {limits.length > 1 ? (
-          <>
-            <Label htmlFor="sealed-event-roster-limit">Points</Label>
-            <div className="flex items-stretch gap-2">
-              <Select
-                value={String(value.rosterLimit)}
-                disabled={shapeDisabled}
-                onValueChange={(limit) => limit && onChange(offeredAllowances({ ...value, rosterLimit: Number(limit) }))}
-              >
-                <SelectTrigger id="sealed-event-roster-limit" className="h-11 min-w-0 flex-1">
-                  <SelectValue>{() => label(value.rosterLimit)}</SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  {limits.map((limit) => (
-                    <SelectItem key={limit} value={String(limit)}>
-                      {label(limit)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              {budgeted ? (
-                <PointsTotalInput
-                  id="sealed-event-points-budget"
-                  className="h-auto"
-                  limit={value.rosterLimit}
-                  value={budgetText}
-                  error={budgetError}
-                  disabled={shapeDisabled}
-                  onChange={(text) => {
-                    setBudgetText(text)
-                    onChange({ ...value, pointsBudget: text.trim() ? Number(text) : null })
-                  }}
-                />
-              ) : null}
-            </div>
-            <PointsTotalError id="sealed-event-points-budget" error={budgetError} />
-            {value.format === '1v1' ? null : <ArmyPointsFields value={value} disabled={disabled} onChange={onChange} />}
-          </>
-        ) : (
-          // One size on offer is a fact to read, not a choice to make.
-          <>
-            <p className="text-sm leading-none font-medium">Points</p>
-            <p className="font-semibold">{label(value.rosterLimit)}</p>
-          </>
-        )}
+        <Segments
+          label="Points"
+          value={String(value.rosterLimit)}
+          options={limits.map((limit) => ({ value: String(limit), name: limit.toLocaleString('en'), detail: battleSizeTitle(limit) }))}
+          disabled={shapeDisabled}
+          onChange={(limit) => onChange(offeredAllowances({ ...value, rosterLimit: Number(limit) }))}
+        />
+        {value.format === '1v1' ? null : <ArmyPointsFields value={value} disabled={disabled} onChange={onChange} />}
         {ROSTER_RULE[value.format] ? <p className="text-xs text-dim">{ROSTER_RULE[value.format]}</p> : null}
       </div>
       {shapeLock ? <p className="text-xs text-dim">{shapeLock}</p> : null}
-      <HouseRules value={value} disabled={disabled} onChange={onChange} />
+      <FieldRows>
+        {budgeted ? (
+          <FieldRow
+            label="Points limit"
+            htmlFor="sealed-event-points-budget"
+            help={<PointsTotalError id="sealed-event-points-budget" error={budgetError} />}
+          >
+            <PointsTotalInput
+              id="sealed-event-points-budget"
+              className="h-10 w-24 text-right"
+              limit={value.rosterLimit}
+              value={budgetText}
+              error={budgetError}
+              disabled={shapeDisabled}
+              onChange={(text) => {
+                setBudgetText(text)
+                onChange({ ...value, pointsBudget: text.trim() ? Number(text) : null })
+              }}
+            />
+          </FieldRow>
+        ) : null}
+        <HouseRules value={value} disabled={disabled} onChange={onChange} />
+        {children}
+      </FieldRows>
     </>
   )
 }
@@ -284,8 +268,7 @@ function HouseRules({
     </DropdownMenuCheckboxItem>
   )
   return (
-    <div className="space-y-1.5">
-      <Label htmlFor="sealed-event-house-rules">House rules</Label>
+    <FieldRow label="House rules" htmlFor="sealed-event-house-rules">
       <DropdownMenu>
         <DropdownMenuTrigger
           render={
@@ -294,7 +277,7 @@ function HouseRules({
               aria-describedby="sealed-event-house-rules-summary"
               variant="outline"
               disabled={disabled}
-              className="h-11 w-full justify-between font-normal"
+              className="h-10 max-w-3/5 min-w-0 justify-between font-normal"
             />
           }
         >
@@ -303,9 +286,9 @@ function HouseRules({
           </span>
           <ChevronDown className="text-dim" />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start">
+        <DropdownMenuContent align="end">
           <DropdownMenuGroup>
-            <DropdownMenuLabel>Format restrictions</DropdownMenuLabel>
+            <DropdownMenuLabel>Lists must follow</DropdownMenuLabel>
             {options.filter((option) => !isNonMatchedPlayAllowance(option.id)).map((option) => item(option, !allowed(option.id)))}
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
@@ -315,7 +298,6 @@ function HouseRules({
           </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
-      <p className="text-xs text-dim">A list that breaks a ticked restriction or brings anything unticked can’t be sealed.</p>
-    </div>
+    </FieldRow>
   )
 }

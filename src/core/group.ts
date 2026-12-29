@@ -30,10 +30,21 @@ function dayEndsAt(at: number, timeZone: string) {
   return after
 }
 
-/** An undated game has no day to end, so only a newer game makes it past: its players may reveal late and read the lists for days. */
-export function hiddenListGamePastAt(game: { playsAt: number | null; supersededAt: number | null; timeZone: string }) {
-  const endsAt = game.playsAt === null ? null : dayEndsAt(game.playsAt, game.timeZone)
-  return game.supersededAt === null ? endsAt : endsAt === null ? game.supersededAt : Math.min(endsAt, game.supersededAt)
+/**
+ * Past once a newer game replaces it, its day ends, or everybody in it has played everybody they face. An undated game has no day
+ * to end, since its players may reveal late and read the lists for days.
+ */
+export function hiddenListGamePastAt(game: {
+  playsAt: number | null
+  supersededAt: number | null
+  /** When the last of its battles finished, once none is left to play. */
+  playedOutAt: number | null
+  timeZone: string
+}) {
+  const ends = [game.playsAt === null ? null : dayEndsAt(game.playsAt, game.timeZone), game.supersededAt, game.playedOutAt].filter(
+    (at) => at !== null,
+  )
+  return ends.length ? Math.min(...ends) : null
 }
 
 export function hiddenListGameOpen(game: { pastAt: number | null }, now: number) {

@@ -1,9 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { FileUp, Play, ScrollText, Swords } from 'lucide-react'
+import { FileUp, Play, ScrollText } from 'lucide-react'
 import { posthog } from 'posthog-js'
 import type { ReactNode } from 'react'
-import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { listSizeLabel, pointsBudgetOf } from '../../../core/battle'
 import { isPatrolList } from '../../../core/combatPatrol'
@@ -16,7 +15,7 @@ import { nameColour } from '../../playerName'
 import { factionIndexQuery, type homeRostersQuery, type QueryData } from '../../queries'
 import type { Battle } from '../battles/battle'
 import { readerSides } from '../battles/BattleCard'
-import { useNewBattle } from '../battles/NewBattle'
+import { NewBattleButton } from '../battles/NewBattleButton'
 import { shelve } from '../rosters/builder/factions'
 import { useNewRoster } from '../rosters/newRoster'
 import { PROBLEM_LABEL, rosterTitle } from '../rosters/RosterSummary'
@@ -36,12 +35,12 @@ function Band({ name, factions, children }: { name: string; factions?: readonly 
 const TITLE = 'mt-1 text-3xl leading-tight font-bold break-words normal-case sm:text-5xl'
 
 export function RosterBand({ entry: { roster, faction, points, label, problem } }: { entry: HomeRoster }) {
-  const startBattle = useNewBattle()
+  const title = rosterTitle(roster, faction, label)
   const detachments = roster.detachmentIds.flatMap((id) => faction?.detachments.find((entry) => entry.id === id)?.name ?? [])
   return (
     <Band name="roster" factions={faction ? [faction] : undefined}>
       <p className="text-xs text-dim">Last roster you worked on</p>
-      <h2 className={TITLE}>{rosterTitle(roster, faction, label)}</h2>
+      <h2 className={TITLE}>{title}</h2>
       <p className="mt-1 text-sm text-dim">{[faction?.displayName, ...detachments].filter(Boolean).join(' · ')}</p>
       <p className="mt-4 flex flex-wrap items-baseline gap-x-2">
         {isPatrolList(roster) ? (
@@ -60,15 +59,14 @@ export function RosterBand({ entry: { roster, faction, points, label, problem } 
           <ScrollText aria-hidden /> Open roster
         </Link>
         {roster.unitCount ? (
-          <Button
+          <NewBattleButton
+            label="Play"
+            source="home"
+            roster={{ id: roster.id, name: title }}
             variant="outline"
             size="lg"
             className="max-sm:flex-1"
-            disabled={startBattle.isPending}
-            onClick={() => startBattle.mutate({ rosterId: roster.id, source: 'home' })}
-          >
-            <Swords aria-hidden /> Play
-          </Button>
+          />
         ) : null}
       </div>
     </Band>

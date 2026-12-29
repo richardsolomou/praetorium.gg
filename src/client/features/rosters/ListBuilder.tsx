@@ -995,6 +995,7 @@ function PointsListBuilder({
                 guest={Boolean(guest)}
                 signedIn={Boolean(me)}
                 savedId={savedId}
+                name={shownName || 'this list'}
                 saving={saving}
                 building={building}
                 hasUnits={hasUnits}

@@ -424,12 +424,12 @@ function PublishedLeague({ group, league, viewerId, member, status }: LeagueProp
             <Download /> {results.native ? 'Copy results' : 'Export results'}
           </DropdownMenuItem>
         )}
-        {playing ? (
+        {playing && !league.complete ? (
           <DropdownMenuItem opens variant="destructive" onClick={() => (withdraw.reset(), setConfirming('withdraw'))}>
             <LogOut /> Withdraw
           </DropdownMenuItem>
         ) : null}
-        {league.organizer ? (
+        {league.organizer && !league.complete ? (
           <DropdownMenuItem opens variant="destructive" onClick={() => (end.reset(), setConfirming('end'))}>
             <Trash2 /> End game
           </DropdownMenuItem>
@@ -497,7 +497,7 @@ function PublishedLeague({ group, league, viewerId, member, status }: LeagueProp
         open={confirming === 'end'}
         title="End this game?"
         description={
-          elimination && !league.complete
+          elimination
             ? 'It ends as it stands, and whoever has the most lists left wins. Its table and battles stay in your history together.'
             : 'No more of its fixtures can be played. Its table and battles stay in your history together.'
         }
@@ -532,7 +532,7 @@ function LeagueComplete({ group, league }: { group: Group; league: League }) {
         <h2 className="text-2xl leading-tight break-words">{leagueOutcome(league)}</h2>
         <p className="mt-1 text-sm text-dim">
           {league.elimination ? 'Nobody else has a list left, so this is final.' : 'Every game is played, so these points are final.'}
-          {league.organizer ? ' Play again to start over with the same players.' : null}
+          {' It moves to your battles a day after the last game.'}
         </p>
       </div>
       {league.organizer ? (

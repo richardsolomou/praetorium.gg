@@ -3,6 +3,7 @@ import { useDateFormatting } from '../../dates'
 import { ABANDONED_AFTER, underWay, type Battle } from '../battles/battle'
 import { BattleRow } from './BattleRow'
 import { LoadMore } from '../../components/LoadMore'
+import { SectionHeading } from '../../components/SectionHeading'
 
 /** Something played besides single battles, such as a round robin that ended. */
 export type HistoryNote = {
@@ -47,10 +48,11 @@ export function BattleHistory({
     else months.push({ name, entries: [entry] })
   }
   return (
-    <section data-battle-history aria-label="Battles together" className="space-y-6">
+    <section data-battle-history aria-label="Battles together" className="space-y-5">
+      <SectionHeading title="Battles" />
       {live.length ? (
         <div data-running-now>
-          <h2 className="mb-2 text-xs font-bold text-dim">Now</h2>
+          <h3 className="mb-2 text-xs font-bold text-dim">Now</h3>
           <ul className="phone-bleed divide-y divide-edge border-y border-edge">
             {live.map((battle) => (
               <li key={battle.token}>
@@ -63,7 +65,7 @@ export function BattleHistory({
       {battles.length || !empty ? null : <div className="text-sm text-dim">{empty}</div>}
       {months.map(({ name, entries: held }) => (
         <div key={name}>
-          <h2 className="mb-2 text-xs font-bold text-dim">{name}</h2>
+          <h3 className="mb-2 text-xs font-bold text-dim">{name}</h3>
           <ol className="phone-bleed divide-y divide-edge border-y border-edge">
             {held.map(({ key, battle, note }) => (
               <li key={key}>{battle ? <BattleRow battle={battle} viewerId={viewerId} label={label?.(battle)} /> : note}</li>

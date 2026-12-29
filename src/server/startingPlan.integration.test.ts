@@ -155,6 +155,30 @@ describe.skipIf(!process.env.DATABASE_URL)('where a list starts its units', () =
         : [],
     )
 
+  it('puts a hidden-list game in the past once everybody has played everybody, and back when a result is reopened', async () => {
+    const { ids, owner, rival, start, groupToken } = await revealedEvent('game', 3)
+    const third = ids[2]!
+    const pastAt = async () => (await operator.groupByToken(groupToken))!.games[0]!.pastAt
+    const send = async (battleId: string, userId: string, command: Command) => {
+      const { log } = await operator.battleForOperator(battleId)
+      const { result } = await operator.submit({ battleId, userId, expectedSeq: log.at(-1)!.seq, command, now: Date.now() })
+      expect(result).toMatchObject({ outcome: 'appended' })
+    }
+    const play = async (battleId: string, userId: string) => {
+      await send(battleId, userId, { kind: 'begin-battle', firstPlayerId: userId, missions: 'later' })
+      await send(battleId, userId, { kind: 'end-battle', reason: 'conceded', concededBy: userId })
+    }
+    await play(await start(rival, owner), rival)
+    await play(await start(third, owner), third)
+    expect(await pastAt()).toBeNull()
+    const last = await start(third, rival)
+    expect(await pastAt()).toBeNull()
+    await play(last, third)
+    expect(await pastAt()).toEqual(expect.any(Number))
+    await send(last, third, { kind: 'reopen-battle' })
+    expect(await pastAt()).toBeNull()
+  })
+
   it('keeps the plan open between fixtures, each battle holding the one it started with', async () => {
     const { ids, owner, rival, plan, read, start, finish, reveal } = await sealedEvent('league', 3)
     const third = ids[2]!

@@ -2,7 +2,7 @@ Choose **New battle**, then **Open battle**, and you're in. Add armies and missi
 
 ![A new battle's list: your army, opponent, their army, battlefield, and attacker and defender.](screenshot:track-a-battle-new-battle 'Fill in what you like, in any order')
 
-1. On [Battles](/battles), choose **New battle**, then **Open battle**.
+1. On [Battles](/battles), choose **New battle**, then **Open battle**. **Play** on a roster brings its army too.
 2. Choose your army.
 3. Bring in your opponent.
 4. Choose **Start battle** and pick who goes first.

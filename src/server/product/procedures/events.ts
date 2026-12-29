@@ -39,6 +39,7 @@ import {
   GROUP_LEAGUE_SEED_MAX,
   leagueDeadlineReminderDue,
   leagueDraw,
+  LEAGUE_SETTLES_MS,
   leagueComplete,
   leagueFixtureStatus,
   leagueFixtureUnfinished,
@@ -1147,8 +1148,8 @@ export const groupCommand = procedure({ payload: t.string() }, async (tx, { payl
   }
   if (input.op === 'league-draw') {
     // A published draw is fixed, so no fixture already played is ever drawn again.
-    if (league?.publishedAt !== undefined) return 'published'
-    if (league) await tx.db.groupLeagues.id.update({ ...league, seed: input.seed })
+    if (league && league.publishedAt === undefined) await tx.db.groupLeagues.id.update({ ...league, seed: input.seed })
+    else if (!(await makeWayForLeague(tx, league))) return 'published'
     else
       await tx.db.groupLeagues.insert({
         id: input.leagueId,
@@ -1192,6 +1193,20 @@ export const groupCommand = procedure({ payload: t.string() }, async (tx, { payl
   }
   return startNextLeague(tx, group, league, input)
 })
+
+const leagueOver = async (tx: Context, league: LeagueRow) =>
+  league.publishedAt !== undefined &&
+  (league.listsEach === undefined
+    ? !(await leagueUnfinished(tx, league.id, await leaguePlayers(tx, league.id)))
+    : (await eliminationStanding(tx, league)).complete)
+
+/** A group runs one league at a time, so a complete one gives its place to the next; false while one still runs. */
+export async function makeWayForLeague(tx: Context, league: LeagueRow | null) {
+  if (!league) return true
+  if (!(await leagueOver(tx, league))) return false
+  await endLeague(tx, league)
+  return true
+}
 
 async function publishLeague(tx: Context, group: GroupRow, league: LeagueRow | null, input: GroupInput<'league-publish'>) {
   if (!league) return 'missing'
@@ -1261,8 +1276,7 @@ async function startNextLeague(tx: Context, group: GroupRow, league: LeagueRow |
   if (league?.publishedAt === undefined) return 'missing'
   const rows = await leaguePlayers(tx, league.id)
   // Only a complete league moves on, so a stale page cannot end one whose last game has been reopened.
-  if (league.listsEach === undefined ? await leagueUnfinished(tx, league.id, rows) : !(await eliminationStanding(tx, league)).complete)
-    return 'unfinished'
+  if (!(await leagueOver(tx, league))) return 'unfinished'
   // The next league opens as a draft, so nothing is played until an organizer reviews and publishes its draw.
   const players = []
   for (const row of rows) if (!row.withdrawn && (await isGroupMember(tx, group.id, row.userId))) players.push(row)
@@ -1368,6 +1382,20 @@ export const claimCompleteLeagues = procedure({}, async (tx, _input) => {
     await tx.db.groupLeagues.id.update({ ...league, completionNotice: 'sent' })
   }
   return announcements
+})
+
+/** Moves each complete league to its group's history once its last result has stood for `LEAGUE_SETTLES_MS`. */
+export const endSettledLeagues = procedure({}, async (tx, _input) => {
+  for (const league of await tx.db.groupLeagues.iter()) {
+    // Announced first, since the announcement is read off a league still running.
+    if (league.publishedAt === undefined || league.completionNotice !== 'sent' || !(await leagueOver(tx, league))) continue
+    const battleIds = (await roundPairings(tx, league.id)).flatMap((pairing) => pairing.battleId ?? [])
+    const finishes = [...(await finishesOf(tx, battleIds)).values()].map((at) => at ?? 0)
+    if (safeNumber(tx.now) - Math.max(safeNumber(league.publishedAt), ...finishes) < LEAGUE_SETTLES_MS) continue
+    await endLeague(tx, league)
+    await touchGroup(tx, league.groupId)
+  }
+  return null
 })
 
 /**

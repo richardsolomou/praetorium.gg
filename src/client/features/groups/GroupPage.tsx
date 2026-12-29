@@ -1,12 +1,13 @@
 import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query'
 import { Link, useLocation, useNavigate, useRouter } from '@tanstack/react-router'
-import { Check, ChevronRight, EllipsisVertical, FileLock2, Link2, LogOut, Pencil, Swords, Trash2, UserPlus, X } from 'lucide-react'
+import { Check, ChevronRight, EllipsisVertical, FileLock2, Link2, LogOut, Pencil, Swords, Trash2, UserPlus, Users, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { hiddenListGameOpen } from '../../../core/group'
 import { FIXTURES_HASH, leagueFixtureOverdue } from '../../../core/groupLeague'
 import { remainingSlots } from '../../../core/leagueElimination'
 import { isTeamFormat, sealedEventSealingClosed } from '../../../core/sealedEvent'
+import { playerColour, sideColour } from '../../../core/playerColours'
 import { averagePoints, winRate } from '../../../core/standings'
 import { cn } from '@/lib/utils'
 import { AvatarStack } from '../../components/AvatarStack'
@@ -14,6 +15,7 @@ import { buttonClass } from '../../components/buttonClass'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Dialog } from '../../components/Dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../components/Menu'
+import { PageContent, PageHeader } from '../../components/Page'
 import { PlayerAvatar } from '../../components/PlayerAvatar'
 import { Problem } from '../../components/Problem'
 import { SectionHeading } from '../../components/SectionHeading'
@@ -39,7 +41,7 @@ import type { Battle } from '../battles/battle'
 import { BattleHistory, type HistoryNote } from '../friends/BattleHistory'
 import { AddPeople } from '../friends/PickFriends'
 import { recordLabel } from '../friends/PlayedWith'
-import { ConversationContent, ConversationHeader, ConversationPage } from '../friends/ConversationPage'
+import { BackToFriends } from '../friends/BackToFriends'
 import { inviteFeedbackText, useInviteShare } from './inviteShare'
 import { namesPhrase } from '../sealedEvents/sealedEvent'
 import { gameName, leagueOutcome, memberNameOf, useGroupRefresh, type Group, type GroupTab } from './group'
@@ -48,7 +50,6 @@ import { GroupHiddenListGame, hiddenListGameAnchor, unplayedOpponents } from './
 import { GroupLeague, PastLeague } from './GroupLeague'
 import { GroupRow } from './GroupRow'
 import { stopNativeTabScroll } from '../shell/nativeTabScroll'
-import type { GameKind } from './NewGame'
 import { NewGameDialog, preloadNewGameDialog, warmNewGameDialog } from './lazyNewGame'
 import { RenameGroupDialog } from './RenameGroupDialog'
 
@@ -85,7 +86,7 @@ function GroupScreen({
   const { data: league } = useQuery(groupLeagueQuery(group.token))
   const { data: pastLeagues } = useQuery(groupPastLeaguesQuery(group.token))
   const feed = useInfiniteQuery(groupBattlesQuery(group.token))
-  const [newGame, setNewGame] = useState<GameKind | null>(null)
+  const [newGame, setNewGame] = useState(false)
   const [open, setOpen] = useState<'rename' | 'delete' | 'leave' | null>(null)
   const isOwner = viewerId === group.ownerId
   const own = group.members.find((member) => member.userId === viewerId) ?? null
@@ -94,6 +95,7 @@ function GroupScreen({
   useEffect(() => (member ? preloadNewGameDialog(router) : undefined), [member, router])
   const accepted = group.members.filter((candidate) => candidate.status === 'accepted')
   const others = accepted.filter((candidate) => candidate.userId !== viewerId)
+  const faces = (others.length ? others : accepted).map(({ userId, name, image, colour }) => ({ id: userId, name, image, colour }))
   const invite = useInviteShare(`/groups/${group.token}`, group.name)
   const shareLabel = shareButtonLabel(invite.feedback, useNativeShare(), 'invite')
   const now = useNow(group.games.map((game) => game.pastAt))
@@ -118,7 +120,7 @@ function GroupScreen({
   const ledTo = useLocation({ select: (location) => location.state.ledTo })
   const leading = useRef<string | null>(null)
   useEffect(() => {
-    if (newGame !== null || !anchor || ledTo === anchor) return
+    if (newGame || !anchor || ledTo === anchor) return
     // The page can't scroll under New battle, nor for a moment after it closes.
     const timer = setTimeout(() => {
       leading.current = anchor
@@ -245,65 +247,64 @@ function GroupScreen({
   })
 
   return (
-    <ConversationPage>
-      <ConversationHeader
+    <main className="w-full">
+      <PageHeader
+        icon={Users}
+        colours={faces.slice(0, 3).map((person) => sideColour(playerColour(person)).text)}
         title={group.name}
-        media={
-          <AvatarStack
-            className="size-10 text-xs"
-            people={(others.length ? others : accepted).map(({ userId, name, image, colour }) => ({ id: userId, name, image, colour }))}
-          />
-        }
-        primary={
-          member ? (
-            <Button data-onboarding="group-new-game" onPointerDown={warmNewGameDialog} onClick={() => setNewGame('battle')}>
-              <Swords /> New battle
-            </Button>
-          ) : null
+        media={<AvatarStack className="size-16 text-base sm:size-20 sm:text-lg" people={faces} />}
+        mediaBeside
+        description={
+          <button
+            type="button"
+            className="flex max-w-full items-center gap-1 text-left hover:text-bone"
+            onClick={() => scrollToPart(PEOPLE_ANCHOR)}
+          >
+            <span className="line-clamp-2">{[...(member ? ['You'] : []), ...others.map((person) => person.name)].join(', ')}</span>
+            <ChevronRight className="size-4 shrink-0" aria-hidden />
+          </button>
         }
         actions={
           member ? (
-            <DropdownMenu>
-              <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={`More for ${group.name}`} />}>
-                <EllipsisVertical />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-56">
-                <DropdownMenuItem onClick={invite.share}>
-                  <Link2 /> {shareLabel}
-                </DropdownMenuItem>
-                <DropdownMenuItem opens onClick={() => setOpen('rename')}>
-                  <Pencil /> Rename
-                </DropdownMenuItem>
-                {isOwner ? (
-                  <DropdownMenuItem opens variant="destructive" onClick={() => (remove.reset(), setOpen('delete'))}>
-                    <Trash2 /> Delete group
+            <>
+              <Button data-onboarding="group-new-game" onPointerDown={warmNewGameDialog} onClick={() => setNewGame(true)}>
+                <Swords /> New battle
+              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={`More for ${group.name}`} />}>
+                  <EllipsisVertical />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-56">
+                  <DropdownMenuItem onClick={invite.share}>
+                    <Link2 /> {shareLabel}
                   </DropdownMenuItem>
-                ) : (
-                  <DropdownMenuItem opens variant="destructive" onClick={() => (leave.reset(), setOpen('leave'))}>
-                    <LogOut /> Leave group
+                  <DropdownMenuItem opens onClick={() => setOpen('rename')}>
+                    <Pencil /> Rename
                   </DropdownMenuItem>
-                )}
-              </DropdownMenuContent>
-            </DropdownMenu>
+                  {isOwner ? (
+                    <DropdownMenuItem opens variant="destructive" onClick={() => (remove.reset(), setOpen('delete'))}>
+                      <Trash2 /> Delete group
+                    </DropdownMenuItem>
+                  ) : (
+                    <DropdownMenuItem opens variant="destructive" onClick={() => (leave.reset(), setOpen('leave'))}>
+                      <LogOut /> Leave group
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </>
           ) : null
         }
       >
-        <button
-          type="button"
-          className="flex max-w-full items-center gap-1 text-left text-sm text-dim hover:text-bone"
-          onClick={() => scrollToPart(PEOPLE_ANCHOR)}
-        >
-          <span className="truncate">{[...(member ? ['You'] : []), ...others.map((person) => person.name)].join(', ')}</span>
-          <ChevronRight className="size-4 shrink-0" aria-hidden />
-        </button>
         {invite.feedback ? (
-          <p aria-live="polite" className="mt-1 text-xs text-dim">
+          <p aria-live="polite" className="text-sm text-dim">
             {inviteFeedbackText(invite.feedback)}
           </p>
         ) : null}
-      </ConversationHeader>
+      </PageHeader>
 
-      <ConversationContent>
+      <PageContent className="space-y-6">
+        <BackToFriends />
         {/* A read from before they were removed may still hold the group's score and battles. */}
         {member ? (
           // Two columns on a wide screen. A phone has one, where the table comes before battles that may run on for years.
@@ -351,20 +352,11 @@ function GroupScreen({
             </section>
           </>
         )}
-      </ConversationContent>
+      </PageContent>
 
       {member && viewerId ? (
         <>
-          <NewGameDialog
-            group={group}
-            viewerId={viewerId}
-            kind={newGame}
-            onKindChange={setNewGame}
-            onClose={() => setNewGame(null)}
-            onOpenLeague={() => {
-              void show({ hash: FIXTURES_HASH })
-            }}
-          />
+          <NewGameDialog source="group" group={group} open={newGame} onClose={() => setNewGame(false)} />
           <RenameGroupDialog group={group} open={open === 'rename'} onOpenChange={(next) => setOpen(next ? 'rename' : null)} />
         </>
       ) : null}
@@ -397,7 +389,7 @@ function GroupScreen({
         onClose={() => setOpen(null)}
         onConfirm={() => leave.mutate()}
       />
-    </ConversationPage>
+    </main>
   )
 }
 

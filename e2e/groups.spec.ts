@@ -93,12 +93,7 @@ test('a group opens on a page of its own that leads back to the list', async ({ 
     await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible()
     await expect(page.locator('#people')).toBeVisible()
     await expect(row).toBeHidden()
-    if (viewport === PHONE) {
-      // Pinned over the tabs, so it stays in reach however far the battles run.
-      const start = (await page.locator('[data-conversation-action]').boundingBox())!
-      expect(start.y + start.height).toBe((await page.locator('[data-native-app-tabs]').boundingBox())!.y)
-    }
-    await page.getByRole('link', { name: 'Back to Friends' }).click()
+    await page.locator('main').getByRole('link', { name: 'Friends', exact: true }).click()
     await expect(row).toBeVisible()
   }
 })
@@ -111,8 +106,8 @@ test('a link to a part of a group scrolls to it on a phone', async ({ page }) =>
     ['?tab=leaderboard', '#leaderboard'],
   ] as const) {
     await page.goto(`/groups/preview-group${link}`)
-    // Just under the bar over the page.
-    const bar = page.locator('[data-conversation] > header')
+    // Just under the app's header.
+    const bar = page.locator('[data-mobile-app-header]')
     const gap = async () => {
       const [over, top] = [(await bar.boundingBox())!, (await page.locator(part).boundingBox())!.y]
       return top - over.y - over.height
@@ -230,7 +225,7 @@ test('members who are not friends start a group game from the group page', async
 
   await owner.reload()
   await openNewBattle(owner)
-  await owner.getByRole('dialog', { name: 'New battle', exact: true }).getByRole('button', { name: 'Start battle' }).click()
+  await owner.getByRole('dialog', { name: 'New battle', exact: true }).getByRole('button', { name: 'Open battle' }).click()
   await owner.waitForURL(/\/battles\/[^/]+$/)
   const battleId = await battleIdFor(lastPathSegment(owner.url()))
   await expectGroupBattle(battleId)
@@ -494,9 +489,10 @@ test('New battle keeps each kind’s settings and holds a failed start', async (
   await signInAsPreview(page)
   await page.goto('/groups/preview-group', { waitUntil: 'networkidle' })
   const dialog = await openNewBattle(page)
-  // A group plays one round robin at a time, so choosing it again leads to the one already running.
-  await dialog.getByRole('button', { name: /^Round robin/ }).click()
-  await dialog.getByRole('button', { name: 'Open round robin' }).click()
+  // A group plays one round robin at a time, so nothing starts, and the one running is a press away.
+  await dialog.getByRole('button', { name: /^Last list standing/ }).click()
+  await expect(dialog.getByRole('button', { name: 'Start game' })).toBeDisabled()
+  await dialog.getByRole('button', { name: 'See the round robin' }).click()
   await expect(dialog).toBeHidden()
   await expect(page.locator('[data-group-league]')).toBeInViewport()
   await openNewBattle(page)
@@ -508,10 +504,10 @@ test('New battle keeps each kind’s settings and holds a failed start', async (
   await dialog.getByRole('button', { name: /^Duel/ }).click()
 
   await page.route('**/_serverFn/**', refusePosts)
-  await dialog.getByRole('button', { name: 'Start battle' }).click()
+  await dialog.getByRole('button', { name: 'Open battle' }).click()
   await expect(dialog.getByRole('alert')).toBeVisible()
   await page.unroute('**/_serverFn/**', refusePosts)
-  await dialog.getByRole('button', { name: 'Start battle' }).click()
+  await dialog.getByRole('button', { name: 'Open battle' }).click()
   await page.waitForURL(/\/battles\/[^/]+$/)
 })
 
@@ -552,8 +548,7 @@ test('New battle on Battles starts a round robin for the group picked there', as
   await page.goto('/battles', { waitUntil: 'networkidle' })
   const dialog = await openNewBattle(page)
   await dialog.getByRole('button', { name: /^Round robin/ }).click()
-  await dialog.getByRole('combobox', { name: 'Group' }).click()
-  await page.getByRole('option', { name: second, exact: true }).click()
+  await dialog.getByRole('group', { name: 'Who with' }).getByRole('button', { name: second, exact: true }).click()
   await dialog.getByRole('button', { name: 'Start game' }).click()
   await page.waitForURL((url) => url.pathname === new URL(groupUrl).pathname)
   await expect(page.locator('[data-group-league]')).toBeVisible()
@@ -572,7 +567,7 @@ test('a group plays doubles with open lists from New battle', async ({ page }) =
     await dialog.getByRole('combobox', { name: seat }).click()
     await page.getByRole('option', { name, exact: true }).click()
   }
-  await dialog.getByRole('button', { name: 'Start battle' }).click()
+  await dialog.getByRole('button', { name: 'Open battle' }).click()
   await page.waitForURL(/\/battles\/[^/]+$/)
   const battleId = await battleIdFor(lastPathSegment(page.url()))
   await expectGroupBattle(battleId)
@@ -640,9 +635,8 @@ test('a group runs last list standing from sealing to its second round', async (
   await owner.reload()
   const setup = await openNewBattle(owner)
   await setup.getByRole('button', { name: /^Last list standing/ }).click()
-  await setup.getByRole('combobox', { name: 'Lists per player' }).click()
-  await owner.getByRole('option', { name: '2 lists' }).click()
-  await setup.getByRole('button', { name: /^No limit/ }).click()
+  await setup.getByRole('group', { name: 'Lists per player' }).getByRole('button', { name: '2', exact: true }).click()
+  await setup.getByRole('button', { name: 'Nothing', exact: true }).click()
   await setup.getByRole('button', { name: 'Start game' }).click()
   await expect(setup).toBeHidden()
 

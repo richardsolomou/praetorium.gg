@@ -84,6 +84,7 @@ test('a battle started from a saved roster opens with that roster on the playerâ
   await page.waitForLoadState('networkidle')
   await page.getByRole('button', { name: `Actions for ${name}`, exact: true }).click()
   await page.getByRole('menuitem', { name: 'Start a battle' }).click()
+  await page.getByRole('dialog', { name: 'New battle', exact: true }).getByRole('button', { name: 'Open battle' }).click()
   await page.waitForURL(BATTLE_PAGE)
 
   await expect(yourArmy(page).getByText(name, { exact: true })).toBeVisible()

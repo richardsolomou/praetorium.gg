@@ -27,6 +27,7 @@ import {
   eventEntry,
   eventPoints,
   exclusionKey,
+  finishesOf,
   friendshipBetween,
   groupMemberRows,
   holdToSide,
@@ -420,12 +421,47 @@ export async function gamePastAt(ctx: Context, host: EventHost) {
   return (await gamesPastAt(ctx, [host])).get(host.event.id) ?? null
 }
 
+/** When each revealed game's last battle finished, for those where every two players on opposite sides have played. */
+async function gamesPlayedOutAt(ctx: Context, hosts: readonly EventHost[]) {
+  const eventIds = hosts.flatMap(({ game, event }) =>
+    game.leagueId === undefined && game.supersededAt === undefined && event.revealedAt !== undefined ? [event.id] : [],
+  )
+  const started = await ctx.db.eventBattles.eventId.filterAny(eventIds)
+  const battleIds = started.map((row) => row.battleId)
+  const [entries, seats, finishes] = await Promise.all([
+    ctx.db.sealedEventEntries.eventId.filterAny(eventIds),
+    ctx.db.battleUsers.battleId.filterAny(battleIds),
+    finishesOf(ctx, battleIds),
+  ])
+  const playedOut = new Map<string, number>()
+  for (const eventId of eventIds) {
+    const own = new Set(started.flatMap((row) => (row.eventId === eventId && finishes.has(row.battleId) ? [row.battleId] : [])))
+    const ends = [...own].map((battleId) => finishes.get(battleId) ?? null)
+    if (!ends.length || ends.includes(null)) continue
+    const played = new Set<string>()
+    for (const one of seats)
+      if (own.has(one.battleId))
+        for (const other of seats)
+          if (other.battleId === one.battleId && other.side !== one.side) played.add(JSON.stringify([one.userId, other.userId]))
+    const players = entries.filter(
+      (entry) => entry.eventId === eventId && entry.status === 'accepted' && entry.rosterSnapshot !== undefined,
+    )
+    const sideOf = (entry: (typeof players)[number]) => entry.teamId ?? entry.userId
+    const owed = players.some((one) =>
+      players.some((other) => sideOf(one) !== sideOf(other) && !played.has(JSON.stringify([one.userId, other.userId]))),
+    )
+    if (!owed) playedOut.set(eventId, Math.max(...ends.filter((at) => at !== null)))
+  }
+  return playedOut
+}
+
 export async function gamesPastAt(ctx: Context, hosts: readonly EventHost[]) {
   const leagueIds = hosts.flatMap(({ game }) => game.leagueId ?? [])
   const running = new Set((await ctx.db.groupLeagues.id.filterAny(leagueIds)).map((league) => league.id))
   const ended = new Map(
     (await ctx.db.pastGroupLeagues.id.filterAny(leagueIds.filter((id) => !running.has(id)))).map((league) => [league.id, league.endedAt]),
   )
+  const playedOut = await gamesPlayedOutAt(ctx, hosts)
   return new Map(
     hosts.map(({ game, event }): [string, number | null] => {
       // A league's lists stay open while it runs and close when it ends.
@@ -436,6 +472,7 @@ export async function gamesPastAt(ctx: Context, hosts: readonly EventHost[]) {
         hiddenListGamePastAt({
           playsAt: event.playsAt === undefined ? null : Number(event.playsAt),
           supersededAt: game.supersededAt === undefined ? null : Number(game.supersededAt),
+          playedOutAt: playedOut.get(event.id) ?? null,
           timeZone: game.timeZone ?? 'UTC',
         }),
       ]

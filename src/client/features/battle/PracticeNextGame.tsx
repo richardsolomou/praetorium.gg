@@ -1,9 +1,10 @@
 import { posthog } from 'posthog-js'
 import { Button } from '@/components/ui/button'
-import { useNewBattle } from '../battles/NewBattle'
+import { useState } from 'react'
+import { NewGameDialog, warmNewGameDialog } from '../groups/lazyNewGame'
 
 export function PracticeNextGame() {
-  const start = useNewBattle()
+  const [open, setOpen] = useState(false)
   return (
     <aside data-practice-next className="flex flex-wrap items-center gap-3 border-y border-edge py-3">
       <div className="min-w-0 flex-1 basis-60">
@@ -15,14 +16,15 @@ export function PracticeNextGame() {
       </div>
       <Button
         size="sm"
-        disabled={start.isPending}
+        onPointerDown={warmNewGameDialog}
         onClick={() => {
           posthog.capture('practice_next_game_opened')
-          start.mutate({ source: 'practice' })
+          setOpen(true)
         }}
       >
         Start a game
       </Button>
+      <NewGameDialog source="practice" open={open} onClose={() => setOpen(false)} />
     </aside>
   )
 }

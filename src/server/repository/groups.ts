@@ -7,6 +7,7 @@ export function withGroups<B extends RepositoryBase>(Base: B) {
     'groupNames',
     'claimLeagueDeadlineReminders',
     'claimCompleteLeagues',
+    'endSettledLeagues',
     'claimFinishedLeagueRounds',
   ])(Base) {
     createGroup(input: {

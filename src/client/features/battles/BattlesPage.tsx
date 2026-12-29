@@ -18,7 +18,6 @@ import { BattleShelf } from './BattleShelf'
 import { SectionHeading } from '../../components/SectionHeading'
 import { MoreBattles } from './BattleFeedList'
 import { NewBattleButton } from './NewBattleButton'
-import type { GameKind } from '../groups/NewGame'
 import { NewGameDialog } from '../groups/lazyNewGame'
 import { DraftResume } from './DraftResume'
 import { DeleteBattleDialog } from './DeleteBattle'
@@ -247,7 +246,7 @@ function TitledShelf({
 
 function MoreForBattles() {
   const [importing, setImporting] = useState(false)
-  const [kind, setKind] = useState<GameKind | null>(null)
+  const [starting, setStarting] = useState(false)
   return (
     <>
       <DropdownMenu>
@@ -256,7 +255,7 @@ function MoreForBattles() {
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           {/* Where it stays for a player with no roster, whose page asks for one first. */}
-          <DropdownMenuItem opens onClick={() => setKind('battle')}>
+          <DropdownMenuItem opens onClick={() => setStarting(true)}>
             <Swords /> New battle
           </DropdownMenuItem>
           <DropdownMenuItem opens onClick={() => setImporting(true)}>
@@ -268,7 +267,7 @@ function MoreForBattles() {
         </DropdownMenuContent>
       </DropdownMenu>
       <ImportBattles open={importing} onOpenChange={setImporting} />
-      <NewGameDialog source="battles" kind={kind} onKindChange={setKind} onClose={() => setKind(null)} />
+      <NewGameDialog source="battles" open={starting} onClose={() => setStarting(false)} />
     </>
   )
 }

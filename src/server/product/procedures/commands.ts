@@ -77,6 +77,7 @@ import {
   removeFavouriteFactionIn,
   removeFriendIn,
   removeFromCollectionIn,
+  makeWayForLeague,
   repeatedLeagueList,
   replaceFriendInviteIn,
   requestFriendIn,
@@ -186,7 +187,7 @@ async function createHiddenListGame(tx: Context, value: unknown) {
       input.clockLimitMinutes !== null ||
       input.schedule.playsAt !== null ||
       input.schedule.sealBy !== null ||
-      (await tx.db.groupLeagues.groupId.find(group.id))
+      !(await makeWayForLeague(tx, await tx.db.groupLeagues.groupId.find(group.id)))
     )
       return 'forbidden'
     await tx.db.groupLeagues.insert({

@@ -203,6 +203,10 @@ export class GroupService {
       this.notifier.notify([{ kind: 'group-league-complete', actorId: '', recipientIds, groupToken }])
   }
 
+  async endSettledLeagues() {
+    await this.repository.endSettledLeagues()
+  }
+
   async announceFinishedLeagueRounds() {
     for (const { groupToken, round, recipientIds } of await this.repository.claimFinishedLeagueRounds())
       this.notifier.notify([{ kind: 'group-league-round-finished', actorId: '', recipientIds, groupToken, round }])

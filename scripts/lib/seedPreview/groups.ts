@@ -99,7 +99,12 @@ async function seedLoginGames(seeder: PreviewSeeder) {
     group,
     format: '1v1',
     schedule: { playsAt: now() - 35 * DAY, sealBy: null },
-    seats: [{ seat: [ally, 'preview-ally-astra-militarum'] }, { seat: [stranger, 'preview-stranger-necrons'] }],
+    // Somebody left to play keeps it open until it is dated.
+    seats: [
+      { seat: [ally, 'preview-ally-astra-militarum'] },
+      { seat: [stranger, 'preview-stranger-necrons'] },
+      { seat: [rival, 'preview-rival-orks'] },
+    ],
     battles: [{ key: 'ally-stranger', players: [ally, stranger], tail: finished(stranger, ally, [59, 57]) }],
   })
   await createHiddenListGame(seeder, {

@@ -321,6 +321,7 @@ test('the last roster worked on is played from Home', async ({ page }) => {
   })
   await page.goto('/')
   await page.locator('[data-home-band="roster"]').getByRole('button', { name: 'Play', exact: true }).click()
+  await page.getByRole('dialog', { name: 'New battle', exact: true }).getByRole('button', { name: 'Open battle' }).click()
   await expect(page).toHaveURL(/\/battles\/[^/]+$/)
   await expect(page.locator('[data-panel][data-side="0"]')).toContainText(roster)
 })
