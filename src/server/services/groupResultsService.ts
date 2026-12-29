@@ -252,7 +252,14 @@ export class GroupResultsService {
       return {
         ...fixture,
         status: leagueFixtureStatus({ ...fixture, battle }, (userId) => playing.has(userId)),
-        battle: battle && { token: battle.token, status: battle.status, scores: [score(fixture.aId), score(fixture.bId)] as const },
+        battle: battle && {
+          token: battle.token,
+          status: battle.status,
+          scores: [score(fixture.aId), score(fixture.bId)] as const,
+          // For the first player. Optional, as an answer saved by an older release has none.
+          outcome:
+            battle.status === 'finished' ? battleOutcome(battle, battle.sides[battle.playerIds.indexOf(fixture.aId)] ?? -1) : undefined,
+        },
       }
     })
     const table = published

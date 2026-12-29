@@ -1,12 +1,12 @@
 **Friends & groups** keeps score of the games you play with one friend or with several.
 
-1. On [Friends & groups](/friends), press **+** and choose **New group**.
+1. On [Friends & groups](/friends), press **New group**.
 2. Pick who you play with. A name is optional.
 3. Press **Create**.
 
-![A group page with the people in it, the score between them and New battle.](screenshot:groups-page 'The leaderboard sits above your battles')
+![A group's leaderboard, with each player's place, wins and losses.](screenshot:groups-page 'The leaderboard counts your battles together')
 
-To bring in someone who isn't your friend here yet, open the menu beside **New battle** and send them the invite link. Anyone who has the link can join, and nobody else can find the group.
+Add more friends under **People**. For someone who isn't your friend here yet, send them the invite link there. Anyone who has the link can join, and nobody else can find the group.
 
 ## Play together
 
@@ -25,7 +25,7 @@ Turn on **Referee a game between others** to run a game you aren't playing in. T
 Everyone picks a list in secret, then all lists open together.
 
 1. Choose **New battle**, then **Hidden lists**.
-2. Everyone opens **Hidden lists** on the group and seals a list.
+2. On the group's page, everyone presses **Seal your list**.
 3. Once the lists are revealed, press **Play** beside your opponent.
 
 If your list is refused, check it has a Warlord and fits the game's points. **House rules** say whether Legends and custom units can play. In doubles, limits across both lists are yours to check.
@@ -36,24 +36,24 @@ After the reveal, **Simulate** sets your list against another player's.
 
 Only you, and an ally beside you, see [where you plan to start your units](/docs/set-up-a-unit#plan-reserves-and-embarked-units). Until your battle starts, you can still change that with **Plan reserves** on your own list.
 
-Starting a new hidden-list game closes the last one. You can finish its battles under way, but not start more. Past games and their lists stay among the group's battles.
+Starting a new hidden-list game closes the last one. You can finish its battles under way, but not start more. Past games stay among the group's battles, and each battle opens with both lists.
 
 ## Round robins
 
 Everyone plays everyone once.
 
 1. Choose **New battle**, then **Round robin**.
-2. Everyone opens **Round robin** on the group and presses **Join**.
+2. On the group's page, everyone presses **Join**.
 3. With three players or more, press **Publish**.
-4. Press **Start battle** on your fixtures, in any order.
+4. Press **Start battle** on your next game, or press any other game of yours in the table.
 
-![A round with a finished game and its score, your fixture with Start battle, and a bye.](screenshot:groups-round-robin 'Your fixture has Start battle')
+![A table with a row for each player and a column for each round, with scores, games to play and byes, under your next game.](screenshot:groups-round-robin 'Each row is one player’s rounds')
 
-A win or a bye is 3 points and a draw is 1. Nobody can join after **Publish**.
+A win is 3 points and a draw is 1. The leaderboard counts all the group's battles, not only these. Nobody can join after **Publish**.
 
 ### Run a round robin
 
-In the menu beside **Fixtures**, you can set deadlines, reorder rounds or set a chess clock. Press **Enter score** for a game played elsewhere.
+In the menu beside **Round robin**, you can set deadlines, reorder rounds or set a chess clock. For a game played elsewhere, press it in the table, then **Enter score**.
 
 **Withdraw** voids your unplayed games and keeps the finished ones.
 

@@ -125,31 +125,25 @@ export function usePlayedWith() {
   }
 }
 
-export function PlayedWith({ current }: { current?: string }) {
-  const { played, unplayed } = usePlayedWith()
-  const props = (row: Row) => ({
-    row,
-    fromList: !current,
-    current: current === ('group' in row.link ? row.link.group : row.link.friend),
-  })
+export function PlayedWith({ played, unplayed }: { played: readonly Row[]; unplayed: readonly Row[] }) {
   return (
     <div data-played-with>
       {played.length ? (
         <ul className="phone-bleed divide-y divide-edge border-b border-edge">
           {played.map((row) => (
             <li key={row.key}>
-              <PlayedRow {...props(row)} />
+              <PlayedRow row={row} />
             </li>
           ))}
         </ul>
       ) : null}
       {unplayed.length ? (
         <section>
-          <h2 className="pt-4 pb-2 text-xs font-bold text-dim lg:px-4">Not played yet</h2>
-          <ul className="flex flex-wrap gap-1.5 pb-4 lg:px-4">
+          <h2 className="pt-4 pb-2 text-xs font-bold text-dim">Not played yet</h2>
+          <ul className="flex flex-wrap gap-1.5">
             {unplayed.map((row) => (
               <li key={row.key} className="max-w-full">
-                <UnplayedChip {...props(row)} />
+                <UnplayedChip row={row} />
               </li>
             ))}
           </ul>
@@ -159,10 +153,8 @@ export function PlayedWith({ current }: { current?: string }) {
   )
 }
 
-type RowProps = { row: Row; current: boolean; fromList: boolean }
-
-function RowLink({ row, current, fromList, className, children }: RowProps & { className: string; children: ReactNode }) {
-  const shared = { state: { fromFriends: fromList }, 'aria-current': current ? ('page' as const) : undefined, className }
+function RowLink({ row, className, children }: { row: Row; className: string; children: ReactNode }) {
+  const shared = { state: { fromFriends: true }, className }
   return 'group' in row.link ? (
     <Link to="/groups/$token" params={{ token: row.link.group }} {...shared}>
       {children}
@@ -181,18 +173,11 @@ const Unread = () => (
   </>
 )
 
-function PlayedRow(props: RowProps) {
-  const { row, current } = props
+function PlayedRow({ row }: { row: Row }) {
   const { date } = useDateFormatting()
   const hydrated = useHydrated()
   return (
-    <RowLink
-      {...props}
-      className={cn(
-        'flex min-h-16 min-w-0 items-center gap-3 bleed-px-2 py-2.5 transition-colors hover:bg-raised',
-        current && 'bg-parchment/8',
-      )}
-    >
+    <RowLink row={row} className="flex min-h-16 min-w-0 items-center gap-3 bleed-px-2 py-2.5 transition-colors hover:bg-raised">
       <AvatarStack people={row.people} />
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-center gap-2">
@@ -239,15 +224,11 @@ export function FormDots({ form }: { form: Form }) {
   )
 }
 
-function UnplayedChip(props: RowProps) {
-  const { row, current } = props
+function UnplayedChip({ row }: { row: Row }) {
   return (
     <RowLink
-      {...props}
-      className={cn(
-        'flex min-h-10 min-w-0 items-center gap-2 rounded-lg border border-edge py-1 pr-3 pl-2 text-sm font-semibold transition-colors hover:bg-raised',
-        current && 'bg-parchment/8',
-      )}
+      row={row}
+      className="flex min-h-10 min-w-0 items-center gap-2 rounded-lg border border-edge py-1 pr-3 pl-2 text-sm font-semibold transition-colors hover:bg-raised"
     >
       <AvatarStack people={row.people.slice(0, 1)} className="size-6 text-2xs" />
       <span className="min-w-0 truncate" style={row.colour}>

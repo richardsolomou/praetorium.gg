@@ -1,6 +1,11 @@
 const RETRY_DELAYS = [0, 50, 250, 1_000, 3_000] as const
 const INTERACTION_EVENTS = ['pointerdown', 'touchstart', 'wheel', 'keydown'] as const
 
+let stopRestoring: (() => void) | null = null
+
+/** For a page that scrolls to the part its address names, which the tab's remembered place would otherwise undo. */
+export const stopNativeTabScroll = () => stopRestoring?.()
+
 export function restoreNativeTabScroll(scrollY: number, regions: Record<string, number>, selectors: Record<string, string>) {
   const regionTargets = Object.entries(regions).filter(([name]) => selectors[name])
   let timers: number[] = []
@@ -32,5 +37,6 @@ export function restoreNativeTabScroll(scrollY: number, regions: Record<string, 
       if (index === RETRY_DELAYS.length - 1) cancel()
     }, delay),
   )
+  stopRestoring = cancel
   return cancel
 }

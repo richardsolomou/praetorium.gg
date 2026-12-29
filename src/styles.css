@@ -430,7 +430,7 @@ html[data-native-app='true'] [data-battle-sticky-header] {
   top: 0;
 }
 
-/* Without the friends list beside it, whoever is open has the screen to themselves: their own bar leads back to the list. */
+/* On a phone a friend or group has the screen to themselves: their own bar leads back to the list. */
 @media (max-width: 1023px) {
   html:has([data-conversation]) {
     --app-header: 0px;

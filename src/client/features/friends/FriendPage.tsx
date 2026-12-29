@@ -15,7 +15,7 @@ import { nameColour } from '../../playerName'
 import { countLabel } from '../../text'
 import { NewBattleButton } from '../battles/NewBattleButton'
 import { BattleHistory } from './BattleHistory'
-import { ConversationContent, ConversationHeader } from './FriendsLayout'
+import { ConversationContent, ConversationHeader, ConversationPage } from './ConversationPage'
 import { battlesWithQuery, FormDots } from './PlayedWith'
 import { refreshFriends } from './refreshFriends'
 
@@ -44,7 +44,7 @@ export function FriendPage({ userId }: { userId: string }) {
   if (!friend) return null
   const record = profile?.record.opponents.find((opponent) => opponent.id === userId)
   return (
-    <main className="w-full">
+    <ConversationPage>
       <ConversationHeader
         title={friend.name}
         media={<AvatarStack people={[friend]} className="size-10" />}
@@ -86,7 +86,7 @@ export function FriendPage({ userId }: { userId: string }) {
         onClose={() => setRemoving(false)}
         onConfirm={() => remove.mutate()}
       />
-    </main>
+    </ConversationPage>
   )
 }
 

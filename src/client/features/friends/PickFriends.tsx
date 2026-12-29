@@ -32,6 +32,8 @@ type Friend = { id: string; name: string; image?: string | null; colour?: string
 
 /** Past this many, finding a friend by name is quicker than reading down the list. */
 const SEARCHED_FROM = 8
+/** Friends listed beside a group before a search. */
+const ADDABLE_SHOWN = 4
 
 type OnCreated = (token: string) => void
 
@@ -131,62 +133,34 @@ function NewGroup({ onClose, onCreated }: { onClose: () => void; onCreated?: OnC
   )
 }
 
-export function AddPeopleDialog({
-  token,
-  memberIds,
-  open,
-  onOpenChange,
-}: {
-  token: string
-  memberIds: readonly string[]
-  open: boolean
-  onOpenChange: (open: boolean) => void
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      {open ? <AddPeople token={token} memberIds={memberIds} onClose={() => onOpenChange(false)} /> : null}
-    </Dialog>
-  )
-}
-
-function AddPeople({ token, memberIds, onClose }: { token: string; memberIds: readonly string[]; onClose: () => void }) {
+/** Puts friends in a group. Nothing shows once every friend is in it. */
+export function AddPeople({ token, memberIds }: { token: string; memberIds: readonly string[] }) {
   const queryClient = useQueryClient()
   const { data } = useQuery(friendshipsQuery())
   const friends = (data?.friends ?? []).filter((friend) => !memberIds.includes(friend.id))
   const [picked, setPicked] = useState<readonly string[]>([])
+  // Someone picked may have joined by themselves since.
+  const adding = picked.filter((id) => friends.some((friend) => friend.id === id))
   const add = useMutation({
-    mutationFn: () => addGroupMembers({ data: { token, userIds: [...picked] } }),
+    mutationFn: () => addGroupMembers({ data: { token, userIds: adding } }),
     onSettled: () =>
       Promise.all(
         [groupKey(token), groupsKey(), groupStandingsKeys()].map((queryKey) => queryClient.invalidateQueries({ queryKey }, AFTER_WRITE)),
       ),
-    onSuccess: onClose,
+    onSuccess: () => setPicked([]),
   })
+  if (!friends.length) return null
   return (
-    <DialogContent size="sm" showCloseButton={!add.isPending} aria-busy={add.isPending}>
-      <DialogHeader>
-        <DialogTitle className="text-2xl">Add people</DialogTitle>
-        <DialogDescription>They join at once and see your battles together.</DialogDescription>
-      </DialogHeader>
-      <DialogBody>
-        <FriendChoices
-          friends={friends}
-          picked={picked}
-          disabled={add.isPending}
-          empty="All your friends are here already. Send an invite link to bring in someone else."
-          onChange={setPicked}
-        />
-        {add.error ? <Problem error={add.error} /> : null}
-      </DialogBody>
-      <DialogFooter>
-        <DialogClose disabled={add.isPending} render={<Button variant="outline" />}>
-          Cancel
-        </DialogClose>
-        <Button disabled={add.isPending || !picked.length} onClick={() => add.mutate()}>
-          {add.isPending ? 'Adding…' : picked.length ? `Add ${countLabel(picked.length, 'friend')}` : 'Add'}
+    <section aria-label="Add friends" aria-busy={add.isPending} className="space-y-3">
+      <h3 className="text-xs font-bold text-dim">Add friends</h3>
+      <FriendChoices friends={friends} picked={adding} disabled={add.isPending} limit={ADDABLE_SHOWN} onChange={setPicked} />
+      {add.error ? <Problem error={add.error} /> : null}
+      {adding.length ? (
+        <Button className="w-full" disabled={add.isPending} onClick={() => add.mutate()}>
+          {add.isPending ? 'Adding…' : `Add ${countLabel(adding.length, 'friend')}`}
         </Button>
-      </DialogFooter>
-    </DialogContent>
+      ) : null}
+    </section>
   )
 }
 
@@ -194,21 +168,24 @@ function FriendChoices({
   friends,
   picked,
   disabled,
-  empty = 'No friends yet. Name the group, then send its invite link.',
+  limit = Infinity,
   onChange,
 }: {
   friends: readonly Friend[]
   picked: readonly string[]
   disabled: boolean
-  empty?: string
+  /** The most to list at once, besides those picked; the rest are found by name. */
+  limit?: number
   onChange: (picked: readonly string[]) => void
 }) {
   const [query, setQuery] = useState('')
-  const shown = query.trim() ? friends.filter((friend) => matchesSearch(friend.name, query)) : friends
-  if (!friends.length) return <p className="text-sm text-dim">{empty}</p>
+  const found = query.trim() ? friends.filter((friend) => matchesSearch(friend.name, query)) : friends
+  const listed = new Set([...picked, ...found.flatMap(({ id }) => (picked.includes(id) ? [] : [id])).slice(0, limit)])
+  const shown = found.filter((friend) => listed.has(friend.id))
+  if (!friends.length) return <p className="text-sm text-dim">No friends yet. Name the group, then send its invite link.</p>
   return (
     <div>
-      {friends.length >= SEARCHED_FROM ? (
+      {friends.length >= Math.min(SEARCHED_FROM, limit + 1) ? (
         <SearchField
           className="mb-3"
           value={query}

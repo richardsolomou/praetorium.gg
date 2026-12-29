@@ -17,7 +17,7 @@ export function leagueOutcome(league: { winnerIds: readonly string[]; players: r
   return league.winnerIds.length ? `${names} won` : 'Nobody won'
 }
 
-/** What a link may open over the history. */
+/** The parts of the page a link may name. */
 export const GROUP_TABS = ['leaderboard'] as const
 export type GroupTab = (typeof GROUP_TABS)[number]
 

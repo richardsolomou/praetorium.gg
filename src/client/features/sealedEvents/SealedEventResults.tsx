@@ -12,23 +12,19 @@ import { safeFileName } from '../../downloadFile'
 import { useExportText } from '../../useCopyText'
 import { nameColour } from '../../playerName'
 
-/** Ordered by match points, then victory points. */
-export function SealedEventResults<Entry extends { userId: string; name: string; image: string | null; colour?: string | null }>({
+type Entrant = { userId: string; name: string; image: string | null; colour?: string | null }
+
+/** Results as a file, or copied in the apps, which save none. */
+export function useExportResults<Entry extends Entrant>({
   event,
   rows,
   entries,
   label,
-  title,
-  detail,
-  actions,
 }: {
   event: string
   rows: readonly ResultRow[]
   entries: readonly Entry[]
   label: (entry: Entry) => string
-  title: string
-  detail?: (userId: string) => ReactNode
-  actions?: (userId: string) => ReactNode
 }) {
   const people = new Map(entries.map((entry) => [entry.userId, entry]))
   const { exportText, native, copied, problem } = useExportText()
@@ -49,6 +45,29 @@ export function SealedEventResults<Entry extends { userId: string; name: string;
       operation: 'sealed_event_results_export_copy',
     })
   }
+  return { exportFile, native, copied, problem }
+}
+
+/** Ordered by match points, then victory points. */
+export function SealedEventResults<Entry extends Entrant>({
+  event,
+  rows,
+  entries,
+  label,
+  title,
+  detail,
+  actions,
+}: {
+  event: string
+  rows: readonly ResultRow[]
+  entries: readonly Entry[]
+  label: (entry: Entry) => string
+  title: string
+  detail?: (userId: string) => ReactNode
+  actions?: (userId: string) => ReactNode
+}) {
+  const people = new Map(entries.map((entry) => [entry.userId, entry]))
+  const { exportFile, native, copied, problem } = useExportResults({ event, rows, entries, label })
   return (
     <section data-sealed-event-results>
       <SectionHeading

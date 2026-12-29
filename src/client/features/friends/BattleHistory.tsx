@@ -14,13 +14,11 @@ export type HistoryNote = {
 type Entry = { key: string; at: number; battle?: Battle; note?: ReactNode }
 
 /**
- * Battles still being played lead, with the rows of whatever else is `running` under them; the rest follow newest first under a heading for each
- * month. While older battles are still to load, notes from before the oldest one shown wait with them.
+ * Battles still being played lead; the rest follow newest first under a heading for each month. While older battles are still to load, notes from before the oldest one shown wait with them.
  */
 export function BattleHistory({
   battles,
   notes,
-  running,
   viewerId,
   label,
   empty,
@@ -28,7 +26,6 @@ export function BattleHistory({
 }: {
   battles: readonly Battle[]
   notes?: readonly HistoryNote[]
-  running?: ReactNode
   viewerId?: string
   label?: (battle: Battle) => string | undefined
   empty: ReactNode
@@ -51,7 +48,7 @@ export function BattleHistory({
   }
   return (
     <section data-battle-history aria-label="Battles together" className="space-y-6">
-      {live.length || running ? (
+      {live.length ? (
         <div data-running-now>
           <h2 className="mb-2 text-xs font-bold text-dim">Now</h2>
           <ul className="phone-bleed divide-y divide-edge border-y border-edge">
@@ -60,11 +57,10 @@ export function BattleHistory({
                 <BattleRow battle={battle} viewerId={viewerId} label={label?.(battle)} />
               </li>
             ))}
-            {running}
           </ul>
         </div>
       ) : null}
-      {battles.length || running ? null : <div className="text-sm text-dim">{empty}</div>}
+      {battles.length ? null : <div className="text-sm text-dim">{empty}</div>}
       {months.map(({ name, entries: held }) => (
         <div key={name}>
           <h2 className="mb-2 text-xs font-bold text-dim">{name}</h2>

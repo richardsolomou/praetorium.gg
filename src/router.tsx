@@ -11,10 +11,6 @@ import { siteOrigin } from './server/requestOrigin'
 import { routeTree } from './routeTree.gen'
 import type { DiscoverList } from './core/rosterTrending'
 
-const BESIDE_FRIENDS = /^\/(friends|groups)(\/|$)/
-/** The width from which `FriendsLayout` shows the list and whoever is open side by side. */
-const FRIENDS_PANES = '(min-width: 64rem)'
-
 export function getRouter() {
   const queryClient = createQueryClient()
   // The router's own, made here so frozen screens can hold a move through history until its copy has painted.
@@ -27,18 +23,13 @@ export function getRouter() {
     defaultPreload: 'intent',
     // A transition holds input until it ends, so it runs only between pages: never for a filter rewriting the address.
     // Nor going back, which a back swipe has already animated; fading after it flashes the page being left. Nor under a
-    // frozen copy, which has already taken the page's place. Nor beside the friends list, which stays where it is.
+    // frozen copy, which has already taken the page's place.
     defaultViewTransition: {
       types: ({ pathChanged, fromLocation, toLocation }) =>
         pathChanged &&
         !(fromLocation && toLocation.state.__TSR_index < fromLocation.state.__TSR_index) &&
         !prefersReducedMotion() &&
-        !frozenScreenShown() &&
-        !(
-          BESIDE_FRIENDS.test(toLocation.pathname) &&
-          BESIDE_FRIENDS.test(fromLocation?.pathname ?? '') &&
-          matchMedia(FRIENDS_PANES).matches
-        )
+        !frozenScreenShown()
           ? ['page']
           : false,
     },

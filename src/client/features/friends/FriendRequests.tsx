@@ -20,11 +20,11 @@ export function FriendRequests() {
   const error = accept.error ?? reject.error
   return (
     <>
-      {error ? <Problem error={error} className="my-4 border border-destructive/50 bg-destructive/10 p-3 lg:mx-4" /> : null}
+      {error ? <Problem error={error} className="mb-6 border border-destructive/50 bg-destructive/10 p-3" /> : null}
       {friendships?.incoming.length ? (
         <People
           onboarding="friend-requests"
-          className="part my-4 px-4 pt-3 [--gutter:0px] [--phone-bleed:0px] lg:mx-4 [&_[data-person]:last-child]:border-b-0"
+          className="part mb-6 px-4 pt-3 [--gutter:0px] [--phone-bleed:0px] [&_[data-person]:last-child]:border-b-0"
           title="Friend requests"
           people={friendships.incoming}
           action="Accept"

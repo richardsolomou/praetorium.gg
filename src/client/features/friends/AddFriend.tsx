@@ -4,7 +4,6 @@ import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { PLAYER_SEARCH_MAX_LENGTH, PLAYER_SEARCH_MIN_LENGTH } from '../../../core/playerSearch'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
-import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { Problem } from '../../components/Problem'
 import { SearchField } from '../../components/SearchField'
 import { removeFriend, requestFriend } from '../../functions'
@@ -16,23 +15,8 @@ import { InviteQr, useFriendInvite } from './friendInvite'
 import { inFlight, People, PersonRow, PersonRowSkeleton, type Person } from './People'
 import { refreshFriends } from './refreshFriends'
 
-export function AddFriendDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  return (
-    <Dialog sheet="tall" open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Add a friend</DialogTitle>
-        </DialogHeader>
-        <DialogBody>
-          <AddFriend />
-        </DialogBody>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-/** Finding a player, inviting someone new, and the requests already sent. The friend guide points at the `guided` one. */
-export function AddFriend({ guided = false }: { guided?: boolean }) {
+/** Finding a player, inviting someone new, and the requests already sent. */
+export function AddFriend() {
   const { data: friendships } = useQuery(friendshipsQuery())
   const [query, setQuery] = useState('')
   const [cancelling, setCancelling] = useState<Person | null>(null)
@@ -59,7 +43,7 @@ export function AddFriend({ guided = false }: { guided?: boolean }) {
       {error ? <Problem error={error} className="border border-destructive/50 bg-destructive/10 p-3" /> : null}
       <section>
         <SearchField
-          onboarding={guided ? 'friend-search' : undefined}
+          onboarding="friend-search"
           value={query}
           onChange={setQuery}
           placeholder="Search by account name"
@@ -92,7 +76,7 @@ export function AddFriend({ guided = false }: { guided?: boolean }) {
           ) : null}
         </div>
       </section>
-      <InviteFriend guided={guided} />
+      <InviteFriend />
       {friendships?.outgoing.length ? (
         <People title="Sent requests" people={friendships.outgoing} action="Cancel" pendingId={inFlight(remove)} onAction={setCancelling} />
       ) : null}
@@ -114,7 +98,7 @@ export function AddFriend({ guided = false }: { guided?: boolean }) {
   )
 }
 
-function InviteFriend({ guided }: { guided: boolean }) {
+function InviteFriend() {
   const invite = useFriendInvite()
   const nativeShare = useNativeShare()
   const [cancelling, setCancelling] = useState(false)
@@ -123,7 +107,7 @@ function InviteFriend({ guided }: { guided: boolean }) {
     <section>
       <h3 className="eyebrow text-dim">Not on Praetorium yet?</h3>
       <p className="mt-1 text-sm text-dim">Send them a one-time invite link.</p>
-      <div data-onboarding={guided ? 'friend-invite' : undefined} className="mt-3 flex flex-wrap gap-2">
+      <div data-onboarding="friend-invite" className="mt-3 flex flex-wrap gap-2">
         {invite.url ? (
           <>
             <Button variant="outline" disabled={invite.busy} onClick={() => void invite.share()}>
