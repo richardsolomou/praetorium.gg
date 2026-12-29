@@ -1,5 +1,18 @@
 # praetorium
 
+## 0.396.0 (2026-12-29)
+
+### Minor Changes
+
+- 89e00f0: [app] Every page's header is black like the navigation, lit by the armies on that page.
+- d2e58dc: [app] **Home** is back: your live game or latest roster first, then to-dos, battles, friends and tournament lists.
+
+### Patch Changes
+
+- d02267a: [battles] The leaderboard shows the army each player has played most.
+- 89e00f0: [rosters] Roster cards are less cramped: **Start a battle** is back in each card's menu.
+- 3c4e8fa: [app] The signed-out homepage shows what the army builder, simulator and battle tracker look like.
+
 ## 0.395.0 (2026-12-29)
 
 ### Minor Changes
