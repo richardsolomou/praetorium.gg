@@ -9,7 +9,7 @@ export function Home() {
   const { data: open } = useInfiniteQuery(publicBattlesQuery())
   const { data: standings } = useQuery(standingsQuery())
   // The route sends a player on before this draws, but one who signs in while it is open, such as in another tab, is still here.
-  if (me) return <Navigate to="/battles" replace />
+  if (me) return <Navigate to="/rosters" replace />
   return (
     <HomeView
       open={battlesFrom(open)}

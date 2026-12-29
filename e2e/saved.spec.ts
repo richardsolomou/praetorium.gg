@@ -39,7 +39,7 @@ test('the server sends the roster library’s rows, and a move to it reserves th
 
   const firstFrame = await serverDrawnPage(browser, savedPage)
   await firstFrame.goto('/rosters')
-  const firstFrameRubric = firstFrame.locator('main section').last().locator('.rubric')
+  const firstFrameRubric = firstFrame.locator('[data-roster-library] .rubric')
   await expect(firstFrameRubric.getByText('Rosters', { exact: true })).toBeVisible()
   await expect(firstFrameRubric.locator('.readout')).toHaveText('1')
   const sentRow = firstFrame.locator(`[data-roster="${rosterName}"]`)
@@ -69,7 +69,7 @@ test('the server sends the roster library’s rows, and a move to it reserves th
 
     await page.getByRole('link', { name: 'Rosters', exact: true }).click()
     await expect(page.getByRole('heading', { name: 'Rosters', exact: true, level: 1 })).toBeVisible()
-    const libraryRubric = page.locator('main section').last().locator('.rubric')
+    const libraryRubric = page.locator('[data-roster-library] .rubric')
     await expect(libraryRubric.getByText('Rosters', { exact: true })).toBeVisible()
     await expect(libraryRubric.getByLabel('Loading roster count')).toBeVisible()
     await expect(page.getByRole('link', { name: 'New roster', exact: true })).toBeVisible()
@@ -92,7 +92,7 @@ test('the server sends the roster library’s rows, and a move to it reserves th
 test('the roster library counts every saved list and shows more rows as the player scrolls', async ({ page }) => {
   const { email } = await signUp(page, 'Paged library')
   await page.goto('/rosters')
-  const count = page.locator('main section').last().locator('.rubric .readout')
+  const count = page.locator('[data-roster-library] .rubric .readout').first()
   await expect(count).toHaveText('0')
   await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'First roster' })
   const rosterId = lastPathSegment(page.url())

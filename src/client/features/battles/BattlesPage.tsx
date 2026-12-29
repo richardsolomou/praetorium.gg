@@ -18,6 +18,8 @@ import { BattleShelf } from './BattleShelf'
 import { SectionHeading } from '../../components/SectionHeading'
 import { MoreBattles } from './BattleFeedList'
 import { NewBattleButton } from './NewBattleButton'
+import type { GameKind } from '../groups/NewGame'
+import { NewGameDialog } from '../groups/lazyNewGame'
 import { DraftResume } from './DraftResume'
 import { DeleteBattleDialog } from './DeleteBattle'
 import { ImportBattles } from './ImportBattles'
@@ -26,7 +28,6 @@ import { PageContent, PageHeader } from '../../components/Page'
 import { PageState } from '../../components/PageState'
 import { battlesFrom, battlesQuery, friendBattlesQuery, meQuery, publicBattlesQuery } from '../../queries'
 import { SavedCopyNotice } from '../../offline/SavedCopyNotice'
-import { HomeGetStarted } from '../home/HomeGetStarted'
 import { PublicTables } from '../home/HomeFeed'
 import { leadingBattle, OverviewBand, usePlayerOverview } from '../home/PlayerOverview'
 import { useLightFirstPaint } from '../shell/useLightFirstPaint'
@@ -85,40 +86,33 @@ export function BattlesPage({ view: asked, search, order }: { view: BattlesView;
     <main className="w-full">
       {player ? (
         <>
-          {/* For assistive technology only, as the open tab says which page this is. */}
-          <h1 className="sr-only">Battles</h1>
           <OverviewBand
             overview={player.overview}
             since={player.since}
             newBattle={{ primary: <NewBattleButton source="battles" />, secondary: <NewBattleButton variant="outline" source="battles" /> }}
           />
-          {/* The band's own rule is the tabs' baseline at every width, as the buttons beside them share it. */}
-          <div className="border-b border-edge bg-masthead [&_[data-page-link-tabs]]:bg-none">
-            <div className="mx-auto flex max-w-5xl items-center gap-1 px-3 sm:px-4">
-              <div className="min-w-0 flex-1">
-                <PageLinkTabs label="Battles">
-                  {VIEWS.map(([section, label]) => (
-                    <Link
-                      key={section}
-                      to="/battles"
-                      search={{ view: section === 'mine' ? undefined : section }}
-                      activeOptions={{ exact: true }}
-                      aria-current={view === section ? 'page' : undefined}
-                      className={pageLinkTabClass(view === section)}
-                    >
-                      {label}
-                    </Link>
-                  ))}
-                </PageLinkTabs>
-              </div>
-              {view === 'public' ? (
-                <GuideHelp task="community">Watching games</GuideHelp>
-              ) : (
-                <GuideHelp task="battle">Battle guide</GuideHelp>
-              )}
-              <MoreForBattles />
-            </div>
-          </div>
+          <PageHeader
+            title="Battles"
+            help={
+              view === 'public' ? <GuideHelp task="community">Watching games</GuideHelp> : <GuideHelp task="battle">Battle guide</GuideHelp>
+            }
+            actions={<MoreForBattles />}
+          >
+            <PageLinkTabs label="Battles">
+              {VIEWS.map(([section, label]) => (
+                <Link
+                  key={section}
+                  to="/battles"
+                  search={{ view: section === 'mine' ? undefined : section }}
+                  activeOptions={{ exact: true }}
+                  aria-current={view === section ? 'page' : undefined}
+                  className={pageLinkTabClass(view === section)}
+                >
+                  {label}
+                </Link>
+              ))}
+            </PageLinkTabs>
+          </PageHeader>
         </>
       ) : (
         <PageHeader
@@ -175,10 +169,7 @@ export function BattlesPage({ view: asked, search, order }: { view: BattlesView;
                   </div>
                 </>
               ) : (
-                <>
-                  {player?.overview.rosterCount === 0 ? <HomeGetStarted inGroup={player.inGroup} /> : null}
-                  <OthersGames />
-                </>
+                <OthersGames />
               )
             ) : view === 'friends' ? (
               battles.length ? (
@@ -255,6 +246,7 @@ function TitledShelf({
 
 function MoreForBattles() {
   const [importing, setImporting] = useState(false)
+  const [kind, setKind] = useState<GameKind | null>(null)
   return (
     <>
       <DropdownMenu>
@@ -262,6 +254,10 @@ function MoreForBattles() {
           <EllipsisVertical />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
+          {/* Where it stays for a player with no roster, whose page asks for one first. */}
+          <DropdownMenuItem opens onClick={() => setKind('battle')}>
+            <Swords /> New battle
+          </DropdownMenuItem>
           <DropdownMenuItem opens onClick={() => setImporting(true)}>
             <Download /> Import battles
           </DropdownMenuItem>
@@ -271,6 +267,7 @@ function MoreForBattles() {
         </DropdownMenuContent>
       </DropdownMenu>
       <ImportBattles open={importing} onOpenChange={setImporting} />
+      <NewGameDialog source="battles" kind={kind} onKindChange={setKind} onClose={() => setKind(null)} />
     </>
   )
 }

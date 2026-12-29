@@ -9,7 +9,7 @@ import { type Facet, facetText } from '../../../core/listFilter'
 import { listFamilyId } from '../../../core/catalogueEdition'
 import { byId, uniqueBy } from '../../../core/collections'
 import { ROSTER_SEARCH_MAX_LENGTH } from '../../../core/rosterDiscovery'
-import { PageContent, PageHeader } from '../../components/Page'
+import { PageContent } from '../../components/Page'
 import { LoadFailed } from '../../components/LoadFailed'
 import { PageState } from '../../components/PageState'
 import { Problem } from '../../components/Problem'
@@ -46,7 +46,7 @@ import {
   type RosterSummaryFaction,
 } from './RosterSummary'
 import { SectionHeading } from '../../components/SectionHeading'
-import { RosterViews } from './RosterViews'
+import { RostersHeader } from './RostersHeader'
 import { TournamentListSources } from './TournamentListSources'
 import { useDuplicateWinningList } from './duplicateWinningList'
 import type { DiscoverSearch, WinningSearch } from './rosterSearch'
@@ -205,20 +205,10 @@ export function WinningListsPage({ search: address }: { search: WinningSearch })
 
   return (
     <main className="w-full">
-      <PageHeader
-        title="Rosters"
-        introduction
-        description="Build, import, organize, and share your armies, or find one your friends and other players made public."
-        help={<GuideHelp task="discover-lists">Discover guide</GuideHelp>}
-        actions={
-          <>
-            <RosterImport onImport={me ? undefined : create.keepImported} blocked={another} />
-            <CreateRoster blocked={another} />
-          </>
-        }
-      >
-        <RosterViews view="tournament-lists" />
-      </PageHeader>
+      <RostersHeader view="tournament-lists" help={<GuideHelp task="discover-lists">Discover guide</GuideHelp>}>
+        <RosterImport onImport={me ? undefined : create.keepImported} blocked={another} />
+        <CreateRoster blocked={another} />
+      </RostersHeader>
       <PageContent className="space-y-6">
         <div className="space-y-2">
           <FilterBar

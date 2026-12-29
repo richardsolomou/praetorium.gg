@@ -9,6 +9,7 @@ import { FactionMark } from '../../components/FactionMark'
 import { useMoment } from '../../dates'
 import type { Battle } from '../battles/battle'
 import { readerSides, useBattleWhen } from '../battles/BattleCard'
+import { TRACKER_PITCH } from '../battles/firstBattle'
 import { eventFullName, eventLink } from '../sealedEvents/sealedEvent'
 import type { Due } from '../notifications/outstanding'
 import { SideMark, SideNames } from './homeRow'
@@ -19,6 +20,7 @@ export function HomeBand({
   due,
   last,
   started,
+  hasRoster,
   viewerId,
   newBattle,
   record,
@@ -29,6 +31,8 @@ export function HomeBand({
   last?: Battle
   /** Whether the player has sat in a battle before. */
   started: boolean
+  /** True too while it is unknown. */
+  hasRoster: boolean
   viewerId: string
   newBattle?: { primary: ReactNode; secondary: ReactNode }
   record?: ReactNode
@@ -43,11 +47,21 @@ export function HomeBand({
         ) : (
           <div className="flex items-center justify-between gap-4 sm:py-2">
             <div className="min-w-0">
-              <h2 className="text-lg sm:text-2xl">{started ? 'No game under way' : 'No battles yet'}</h2>
+              <h2 className="text-lg leading-tight sm:text-2xl">
+                {!started && !hasRoster ? 'Battles start with a roster' : started ? 'No game under way' : 'No battles yet'}
+              </h2>
               {last ? <LastPlayed battle={last} viewerId={viewerId} /> : null}
-              {started ? null : <p className="mt-1 text-sm text-dim">Praetorium adds your CP, checks stratagems and keeps a replay.</p>}
+              {started ? null : (
+                <p className="mt-1 text-sm text-dim">{hasRoster ? TRACKER_PITCH : 'Build one or import it, then track the game here.'}</p>
+              )}
             </div>
-            {newBattle?.primary}
+            {!started && !hasRoster ? (
+              <Link to="/rosters" className={buttonClass()}>
+                <ScrollText aria-hidden /> Build a roster
+              </Link>
+            ) : (
+              newBattle?.primary
+            )}
           </div>
         )}
       </div>

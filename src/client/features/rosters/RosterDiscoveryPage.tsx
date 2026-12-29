@@ -12,7 +12,7 @@ import { type Facet, facetText, parseFacet } from '../../../core/listFilter'
 import { uniqueBy } from '../../../core/collections'
 import { GAME_SIZES, battleSizeOptionLabel } from '../../../core/battle'
 import { tallyOf } from '../../../core/facetCounts'
-import { PageContent, PageHeader } from '../../components/Page'
+import { PageContent } from '../../components/Page'
 import { LoadFailed } from '../../components/LoadFailed'
 import { PageState } from '../../components/PageState'
 import { ungrouped } from '../../components/SearchableSelect'
@@ -57,7 +57,7 @@ import {
   RosterSummary,
   rosterTitle,
 } from './RosterSummary'
-import { RosterViews } from './RosterViews'
+import { RostersHeader } from './RostersHeader'
 import { SaveListToggle } from './SaveListToggle'
 import { useSavedLists } from '../../savedLists'
 import { useAccountPrompt } from './AccountPrompt'
@@ -340,24 +340,14 @@ export function RosterDiscoveryPage({
 
   return (
     <main className="w-full">
-      <PageHeader
-        title="Rosters"
-        introduction
-        description={
-          discover
-            ? 'Explore community rosters, armies fielded in battles, and tournament lists.'
-            : 'Build, import, organize, and share your armies, or find one your friends and other players made public.'
-        }
+      <RostersHeader
+        view={view}
+        description={discover ? 'Explore community rosters, armies fielded in battles, and tournament lists.' : undefined}
         help={discover ? <GuideHelp task="discover-lists">Discover guide</GuideHelp> : null}
-        actions={
-          <>
-            <RosterImport onImport={me ? undefined : create.keepImported} blocked={another} />
-            <CreateRoster blocked={another} />
-          </>
-        }
       >
-        <RosterViews view={view} />
-      </PageHeader>
+        <RosterImport onImport={me ? undefined : create.keepImported} blocked={another} />
+        <CreateRoster blocked={another} />
+      </RostersHeader>
       <PageContent className="space-y-6">
         {saved ? null : (
           <div className="space-y-2">

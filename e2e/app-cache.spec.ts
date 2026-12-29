@@ -49,7 +49,7 @@ test(
     await expect(sideCard(page, 0).getByText(roster, { exact: true })).toBeVisible()
     await expect.poll(() => savedState(page)).toContain(JSON.stringify(['battle', lastPathSegment(page.url())]))
     await page.goto('/')
-    await expect(page.getByRole('heading', { name: 'Battles', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Rosters', exact: true, level: 1 })).toBeVisible()
     await expect.poll(() => savedState(page)).toContain(roster)
     await waitForOfflineApp(page)
     await page.goto(rosterPath)
@@ -85,7 +85,7 @@ test(
     reopened.on('pageerror', (error) => errors.push(error.message))
     await reopened.setViewportSize(PHONE)
     await reopened.goto('/')
-    await expect(reopened.getByRole('heading', { name: 'Battles', exact: true })).toBeVisible()
+    await expect(reopened.getByRole('heading', { name: 'Rosters', exact: true, level: 1 })).toBeVisible()
     await expect(reopened.getByRole('main').locator(`a[href="${battlePath}"]`).first()).toBeVisible()
     await expect(reopened.getByRole('region', { name: 'Offline reference' })).toHaveCount(0)
     await expect(reopened.getByRole('button', { name: 'Refresh now' })).toHaveCount(0)
@@ -202,7 +202,7 @@ test('email sign-in settles across two open welcome pages without alternating ac
   await expect(other.getByRole('heading', { level: 1 })).toContainText('Build your army')
   await signInAsPreview(page)
   for (const tab of [page, other]) {
-    await expect(tab.getByRole('heading', { level: 1 })).toHaveText('Battles')
+    await expect(tab.getByRole('heading', { level: 1 })).toHaveText('Rosters')
   }
   const transitions = await other.evaluate(async () => {
     let signedOut = false

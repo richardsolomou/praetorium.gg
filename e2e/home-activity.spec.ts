@@ -117,9 +117,9 @@ test('shows active practice battles to their player but not visitors', async ({ 
   const battleUrl = await practiceBattle(page, roster)
 
   await page.goto('/')
-  await expect(page).toHaveURL('/battles')
+  await expect(page).toHaveURL('/rosters')
   const battlePath = new URL(battleUrl).pathname
-  await expect(page.locator('[data-battle-shelf="Your games"] a')).toHaveAttribute('href', battlePath)
+  await expect(page.locator('[data-battle-bar] a')).toHaveAttribute('href', battlePath)
 
   const visitor = await browser.newContext()
   const guest = await visitor.newPage()
@@ -274,19 +274,33 @@ test('offers native notification permission in the notifications panel and retri
   await expect(page.getByRole('switch', { name: 'Send notifications to my devices' })).toHaveCount(0)
 })
 
-test('shows a new player the way to a first list and other people’s games', async ({ page }) => {
+test('a new player starts at their rosters, and Battles asks for one first', async ({ page }) => {
   await signUp(page, uniqueName('Idle'))
   await page.goto('/')
 
-  await expect(page.getByRole('heading', { name: 'No battles yet' })).toBeVisible()
-  await expect(page.locator('[data-home-get-started]')).toBeVisible()
+  await expect(page).toHaveURL('/rosters')
+  await expect(page.getByRole('heading', { name: 'No rosters yet' })).toBeVisible()
+  await expect(page.locator('[data-battle-bar]')).toHaveCount(0)
+  await screenshot(page, 'home-new-player.png')
+  await page.goto('/battles')
+  await expect(page.getByRole('heading', { name: 'Battles start with a roster' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'New battle', exact: true })).toHaveCount(0)
   await expect(page.locator('[data-battle-shelf="Public games"]')).toBeVisible()
-  await expect(page.locator('[data-battle-shelf="Your games"], [data-home-record], [aria-label="Loading your record"]')).toHaveCount(0)
   await screenshot(page, 'home-no-active-game.png')
 })
 
+test('a roster is played from its row', async ({ page }) => {
+  await signUp(page, uniqueName('Row player'))
+  const roster = await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Row army' })
+  await page.goto('/')
+  await expect(page.locator('[data-battle-bar]')).toContainText('Play your next game here')
+  await page.getByRole('button', { name: `Play ${roster}`, exact: true }).click()
+  await expect(page).toHaveURL(/\/battles\/[^/]+$/)
+  await expect(page.locator('[data-panel][data-side="0"]')).toContainText(roster)
+})
+
 /** The battles page runs outwards from the reader: the game to go back to, then what waits on them, then every battle they played. */
-test('a player’s first page leads with the game under way and lists the rest once', async ({ browser }) => {
+test('Battles leads with the game under way and lists the rest once', async ({ browser }) => {
   const hostContext = await browser.newContext()
   const guestContext = await browser.newContext()
   const host = await hostContext.newPage()
@@ -306,9 +320,8 @@ test('a player’s first page leads with the game under way and lists the rest o
     await host.getByRole('link', { name: 'Your battles together' }).click()
     await expect(host.locator('[data-head-to-head]')).toBeVisible()
     // The record arrives in the server's HTML, not after hydration.
-    await expect.poll(async () => (await (await host.request.get('/')).text()).includes('data-home-record')).toBe(true)
-    await host.goto('/')
-    await expect(host).toHaveURL('/battles')
+    await expect.poll(async () => (await (await host.request.get('/battles')).text()).includes('data-home-record')).toBe(true)
+    await host.goto('/battles')
     await expect(host.getByRole('heading', { name: 'No game under way' })).toBeVisible()
     const finished = host.locator('[data-battle-shelf="Finished"]')
     await expect(finished.locator(`a[href="${new URL(played).pathname}"]`)).toHaveCount(1)
@@ -319,6 +332,8 @@ test('a player’s first page leads with the game under way and lists the rest o
     await attachRoster(guest, guestRoster)
 
     await host.goto('/')
+    await expect(host.locator('[data-battle-bar]').getByRole('link', { name: 'Finish setup' })).toBeVisible()
+    await host.goto('/battles')
     const yours = host.locator('[data-battle-shelf="Your games"]')
     await expect(yours.locator(`a[href="${new URL(going).pathname}"]`)).toHaveCount(1)
     await expect(host.getByRole('main').locator(`a[href="${new URL(going).pathname}"]`)).toHaveCount(1)

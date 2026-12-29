@@ -381,7 +381,7 @@ test('a player can reject an incoming friend request', async ({ browser }) => {
       await expect(incoming).toHaveCount(0, { timeout: 1_000 })
     }).toPass({ timeout: 15_000 })
     await recipient.goto('/')
-    await expect(recipient.getByRole('heading', { name: 'Battles', exact: true })).toBeVisible()
+    await expect(recipient.getByRole('heading', { name: 'Rosters', exact: true, level: 1 })).toBeVisible()
     await expect(bellOf(recipient)).toHaveAccessibleName('Notifications')
     await requester.reload()
     await expect(requester.locator('section').filter({ hasText: 'Sent requests' }).locator(`[data-person="${recipientName}"]`)).toHaveCount(
@@ -404,7 +404,7 @@ test('a list saved under an account is there on another device', async ({ browse
   const second = await browser.newContext()
   const elsewhere = await second.newPage()
   await signIn(elsewhere, email, password)
-  await elsewhere.waitForURL('/battles')
+  await elsewhere.waitForURL('/rosters')
   await expect(elsewhere.getByRole('button', { name: 'Account menu for Alice' })).toBeVisible()
 
   await elsewhere.goto('/rosters')

@@ -11,7 +11,7 @@ import { HomeClosing, HomeFeatures, HomeIncluded } from './HomePitch'
 
 const VISITOR_GAMES = 3
 
-/** The front door for somebody signed out; a player's own first page is Battles. */
+/** The front door for somebody signed out; a player's own first page is Rosters. */
 export function HomeView({
   open,
   leaders,

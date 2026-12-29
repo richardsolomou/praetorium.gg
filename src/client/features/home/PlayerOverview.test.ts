@@ -24,10 +24,8 @@ function render(props: Partial<PlayerOverview> = {}) {
   const overview: PlayerOverview = {
     me: player,
     mine: [],
-    rosterCount: 0,
+    rosterCount: 1,
     rostersDue: [],
-    friendRequests: 0,
-    changedRosters: 0,
     leagueGames: [],
     ...props,
   }
@@ -75,12 +73,18 @@ describe('starting a game', () => {
     ['a game being set up', { mine: [game('a', { status: 'setup' })] }, /Finish setup New battle/],
     ['a group game due', { leagueGames: [league('Rival')] }, /Play Rival .*Open group game New battle/],
     ['nothing under way', { mine: [game('a', { status: 'finished' })] }, /No game under way .*New battle/],
-    ['no battle behind them', { onboarding: progress([]) }, /No battles yet .*New battle/],
+    ['a roster but no battle', { onboarding: progress([]) }, /No battles yet .*New battle/],
   ])('puts New battle in the band, once, with %s', (_, feeds, placed) => {
     const page = text(render({ onboarding: progress(['roster', 'battle']), ...feeds }))
     expect(page).toMatch(placed)
     expect(page.match(/New battle/g)).toHaveLength(1)
   })
+})
+
+it('asks for a roster before a first battle', () => {
+  const page = text(render({ rosterCount: 0, onboarding: progress([]) }))
+  expect(page).toMatch(/Battles start with a roster .*Build a roster/)
+  expect(page).not.toContain('New battle')
 })
 
 describe('what the band leads with', () => {

@@ -70,7 +70,7 @@ export async function signIn(page: Page, email: string, password: string) {
 /** The seeded preview player is an administrator. */
 export async function signInAsPreview(page: Page) {
   await signIn(page, PREVIEW_EMAIL, PREVIEW_PASSWORD)
-  await page.waitForURL('/battles')
+  await page.waitForURL('/rosters')
 }
 
 export async function savedArmy(
@@ -627,7 +627,16 @@ export async function newBattle(page: Page) {
   await expect(async () => {
     if (BATTLE_PAGE.test(new URL(page.url()).pathname)) return
     const open = page.getByRole('dialog', { name: 'New battle', exact: true }).getByRole('button', { name: 'Open battle' })
-    if (!(await open.isVisible())) await page.getByRole('button', { name: 'New battle', exact: true }).first().click({ timeout: 1_000 })
+    if (!(await open.isVisible())) {
+      // A player with no roster is asked for one first, and finds New battle in the page's menu.
+      const button = page.getByRole('button', { name: 'New battle', exact: true })
+      const item = page.getByRole('menuitem', { name: 'New battle', exact: true })
+      if (await button.count()) await button.first().click({ timeout: 1_000 })
+      else {
+        if (!(await item.isVisible())) await page.getByRole('button', { name: 'More for battles' }).click({ timeout: 1_000 })
+        await item.click({ timeout: 1_000 })
+      }
+    }
     await open.click({ timeout: 1_000 })
     await page.waitForURL(BATTLE_PAGE, { timeout: 5_000 })
   }).toPass({ timeout: 30_000 })

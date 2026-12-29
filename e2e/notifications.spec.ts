@@ -13,7 +13,7 @@ test('a friend request shows on every device the recipient uses, and answering i
   const account = await signUp(bob, bobName)
   await bob.goto('/')
   await signIn(bobElsewhere, account.email, account.password)
-  await bobElsewhere.waitForURL('/battles')
+  await bobElsewhere.waitForURL('/rosters')
   await signUp(alice, aliceName)
 
   await alice.goto('/friends')

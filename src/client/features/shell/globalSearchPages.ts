@@ -3,8 +3,8 @@ import { PRODUCT_DOCS } from '../../../contracts/productDocs'
 import { matchesSearch } from '../../text'
 
 const pages: GlobalSearchResult[] = [
-  { id: 'page:battles', group: 'Pages', label: 'Battles', detail: 'Your current and finished games', href: '/battles' },
   { id: 'page:rosters', group: 'Pages', label: 'Rosters', detail: 'Your saved rosters', href: '/rosters' },
+  { id: 'page:battles', group: 'Pages', label: 'Battles', detail: 'Your current and finished games', href: '/battles' },
   { id: 'page:new-roster', group: 'Pages', label: 'New roster', detail: 'Build a roster', href: '/rosters/new' },
   {
     id: 'page:friends',

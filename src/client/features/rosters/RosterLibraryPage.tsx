@@ -20,7 +20,7 @@ import { useGuestRosterRow } from './GuestRoster'
 import { useNewRoster } from './newRoster'
 import { DEFAULT_ROSTER_ROWS, keepRosterNotices, keepRosterRows, useRosterCookieChoice } from './rosterCookie'
 import { NO_ROSTER_NOTICES, ROSTER_GROUPING_COOKIE, ROSTER_SORT_COOKIE, type RosterNotices } from '../../../contracts/rosterCookies'
-import { PageContent, PageHeader } from '../../components/Page'
+import { PageContent } from '../../components/Page'
 import { PageState } from '../../components/PageState'
 import { RosterExportDialog } from './RosterExportDialog'
 import { RosterExchangeDialog } from './RosterExchangeDialog'
@@ -76,7 +76,8 @@ import {
 } from '../../queries'
 import { useListFactions } from '../../listFactions'
 import { LentRosterList } from './LentRosters'
-import { RosterViews } from './RosterViews'
+import { RostersHeader } from './RostersHeader'
+import { TournamentShelf } from './TournamentShelf'
 import { useDispositionNames } from '../battle/setup/chrome'
 import { useOrigin } from '../../useOrigin'
 import { ROSTER_LIBRARY_BATCH_SIZE } from '../../../core/rosterLibrary'
@@ -519,20 +520,10 @@ export function RosterLibraryPage({
 
   return (
     <main className="w-full">
-      <PageHeader
-        title="Rosters"
-        introduction
-        description="Build, import, organize, and share your armies, or find one your friends and other players made public."
-        actions={
-          <>
-            <RosterImport onImport={me ? undefined : keepImported} blocked={another} ref={importer} />
-            <CreateRoster limit={facets.limit?.in.length === 1 ? Number(facets.limit.in[0]) || undefined : undefined} blocked={another} />
-          </>
-        }
-        help={<GuideHelp task="roster">Build guide</GuideHelp>}
-      >
-        <RosterViews view="mine" />
-      </PageHeader>
+      <RostersHeader view="mine" help={<GuideHelp task="roster">Build guide</GuideHelp>}>
+        <RosterImport onImport={me ? undefined : keepImported} blocked={another} ref={importer} />
+        <CreateRoster limit={facets.limit?.in.length === 1 ? Number(facets.limit.in[0]) || undefined : undefined} blocked={another} />
+      </RostersHeader>
 
       <PageContent className="space-y-6">
         {/* Said once the visitor has the list it limits, so a first look at the page is not a restriction. */}
@@ -550,52 +541,70 @@ export function RosterLibraryPage({
           <RosterUpdatesNotice ids={[...changedIds]} linked={!facets.updates?.in.includes('changed')} />
         ) : null}
         {importError ? <Problem>{importError}</Problem> : null}
-        <RosterLibraryFilters
-          search={search}
-          facets={facets}
-          counts={counts?.filters}
-          rosters={saved}
-          factions={available?.factions ?? []}
-          factionOf={factionOf}
-          favourites={favourites}
-          drawn={drawn}
-          onChange={(next) => void navigate({ to: '/rosters', search: next, replace: true, resetScroll: false })}
-          sort={
-            <>
-              <RosterSortMenu
-                value={selectedSort}
-                onChange={(chosen) => {
-                  setSelectedSort(chosen)
-                  keepRosterSort(chosen)
-                }}
-              />
-              <RosterGroupMenu
-                value={selectedGrouping}
-                onChange={(chosen) => {
-                  setSelectedGrouping(chosen)
-                  keepRosterGrouping(chosen)
-                }}
-              />
-            </>
-          }
-        />
+        {/* A player with no roster has nothing to narrow. */}
+        {me && !libraryPending && !libraryError && !saved.length ? null : (
+          <RosterLibraryFilters
+            search={search}
+            facets={facets}
+            counts={counts?.filters}
+            rosters={saved}
+            factions={available?.factions ?? []}
+            factionOf={factionOf}
+            favourites={favourites}
+            drawn={drawn}
+            onChange={(next) => void navigate({ to: '/rosters', search: next, replace: true, resetScroll: false })}
+            sort={
+              <>
+                <RosterSortMenu
+                  value={selectedSort}
+                  onChange={(chosen) => {
+                    setSelectedSort(chosen)
+                    keepRosterSort(chosen)
+                  }}
+                />
+                <RosterGroupMenu
+                  value={selectedGrouping}
+                  onChange={(chosen) => {
+                    setSelectedGrouping(chosen)
+                    keepRosterGrouping(chosen)
+                  }}
+                />
+              </>
+            }
+          />
+        )}
         {actions.lock.isError ? <Problem error={actions.lock.error} /> : null}
         {actions.split.isError ? <Problem error={actions.split.error} /> : null}
         {tagActions.error ? <Problem error={tagActions.error} /> : null}
         {actions.exchange.isError ? <Problem>Could not make an exchange code: {errorMessage(actions.exchange.error)}</Problem> : null}
 
-        <section>
-          <div className="rubric flex min-h-8 items-center gap-3 pb-1">
-            <h2 className="min-w-0 truncate">Rosters</h2>
-            {libraryPending ? (
-              <Skeleton className="h-4 w-5" aria-label="Loading roster count" />
-            ) : (
-              <span className="readout font-sans text-sm font-semibold text-faint">{libraryError ? '—' : listCount}</span>
-            )}
-            <span className="mr-auto" />
+        <section data-roster-library>
+          <div className="rubric flex min-h-8 items-start gap-3 pb-1">
+            {/* For assistive technology only: the navigation names the page, and the All tag counts the lists. */}
+            <span className="sr-only">
+              <h2>Rosters</h2>
+              {libraryPending ? (
+                <Skeleton className="h-4 w-5" aria-label="Loading roster count" />
+              ) : (
+                <span className="readout font-sans text-sm font-semibold text-faint">{libraryError ? '—' : listCount}</span>
+              )}
+            </span>
+            <div className="min-w-0 flex-1 font-sans font-normal tracking-normal normal-case">
+              {/* Its row is held while the library loads, so the strip arriving with the rosters moves nothing below it. */}
+              {me && libraryPending ? (
+                <Skeleton className="h-8 w-60 rounded-full" aria-hidden />
+              ) : me && !libraryError && saved.length ? (
+                <TagStrip
+                  names={tagActions.names}
+                  open={tagScope}
+                  count={tagCount}
+                  onNew={() => setNamingTag(true)}
+                  onManage={() => setManagingTags(true)}
+                />
+              ) : null}
+            </div>
             {canSelect && !selection.active ? (
-              // The negative margin keeps the header its text's height, so the button arriving with the rosters moves nothing below it.
-              <Button variant="ghost" size="sm" className="-my-2 self-center tracking-normal normal-case" onClick={() => selection.start()}>
+              <Button variant="ghost" size="sm" className="tracking-normal normal-case" onClick={() => selection.start()}>
                 <ListChecks /> Select
               </Button>
             ) : null}
@@ -630,18 +639,6 @@ export function RosterLibraryPage({
           ) : null}
           {/* Only areas that render take part in the gap, so an absent strip leaves no space behind. */}
           <div className="mt-2 flex flex-col gap-6">
-            {/* Its row is held while the library loads, so the strip arriving with the rosters moves nothing below it. */}
-            {me && libraryPending ? (
-              <Skeleton className="h-8 w-60 rounded-full" aria-hidden />
-            ) : me && !libraryError && saved.length ? (
-              <TagStrip
-                names={tagActions.names}
-                open={tagScope}
-                count={tagCount}
-                onNew={() => setNamingTag(true)}
-                onManage={() => setManagingTags(true)}
-              />
-            ) : null}
             <div className="space-y-3 empty:hidden">
               {libraryError ? (
                 <PageState
@@ -743,6 +740,9 @@ export function RosterLibraryPage({
               <rosterMenus.List render={<div className="mt-2 phone-bleed card-stack" />}>{archivedGroups.map(renderCard)}</rosterMenus.List>
             </CollapsibleContent>
           </Collapsible>
+        ) : null}
+        {me && !filtering && !selection.active ? (
+          <TournamentShelf ready={hydrated && !libraryPending && (rowsSettled || !saved.length)} />
         ) : null}
         {/* Room under the last roster for the floating selection bar, so it never covers one. */}
         {selection.active ? <div aria-hidden className="h-16" /> : null}

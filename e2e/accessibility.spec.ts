@@ -24,6 +24,7 @@ async function doubleText(page: Page) {
 
 test('opening a battle is operable from the keyboard', async ({ page }) => {
   await signUp(page, 'Alice')
+  await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Keyboard army' })
   await page.goto('/battles')
   const initialResponse = await page.request.get('/battles')
   const initialDocument = await initialResponse.text()
@@ -70,6 +71,7 @@ test('opening a battle is operable from the keyboard', async ({ page }) => {
 
 test('reduced motion removes meaningful transitions', async ({ page }) => {
   await signUp(page, 'Alice')
+  await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Still army' })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/battles')
 

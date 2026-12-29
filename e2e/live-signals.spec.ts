@@ -32,7 +32,7 @@ test('a list renamed on one device is renamed in the library open on another', a
 
   const library = await (await browser.newContext()).newPage()
   await signIn(library, account.email, account.password)
-  await library.waitForURL('/battles')
+  await library.waitForURL('/rosters')
   // Signing in reconnects with the account's token, and the library opens a socket of its own.
   const socket = listen(library)
   await library.goto('/rosters')

@@ -29,28 +29,48 @@ export function leadingBattle(mine: readonly Battle[], since: number) {
   return going.find((battle) => battle.status === 'playing') ?? going[0]
 }
 
-export function usePlayerOverview(me: { id: string } | null | undefined) {
-  const signedIn = Boolean(me)
-  const { data: feed } = useInfiniteQuery({ ...battlesQuery(), enabled: signedIn })
-  const { data: homeRosters } = useQuery({ ...homeRostersQuery(), enabled: signedIn })
-  const { rostersDue, leagueGames, inGroup, gamesRead } = useOutstanding(signedIn)
-  const { data: onboarding } = useQuery({ ...onboardingQuery(), enabled: signedIn })
-  const profile = useQuery({ ...playerProfileQuery(me?.id ?? ''), enabled: signedIn, staleTime: 60_000 })
-  const rankings = useQuery({ ...playerRankingsQuery(me?.id ?? ''), enabled: signedIn })
+/**
+ * Keeps the phone's home screen widget to what the player's first pages show. It waits for every list it draws from, so it
+ * never shows a partial picture as everything there is.
+ */
+export function usePublishedWidget(
+  me: { id: string } | null | undefined,
+  mine: readonly Battle[] | undefined,
+  { rostersDue, leagueGames, gamesRead }: Pick<ReturnType<typeof useOutstanding>, 'rostersDue' | 'leagueGames' | 'gamesRead'>,
+) {
   const [now] = useState(() => Date.now())
-  const mine = battlesFrom(feed)
-  // The widget waits for every list it draws from, so it never shows a partial picture as everything there is.
   const widget =
     me === null
       ? null
-      : me && feed && gamesRead
+      : me && mine && gamesRead
         ? JSON.stringify(
-            homeWidget(me.id, { games: mine.filter((battle) => underWay(battle, now - ABANDONED_AFTER)), leagueGames, rostersDue }, now),
+            homeWidget(
+              me.id,
+              {
+                games: mine.filter((battle) => underWay(battle, now - ABANDONED_AFTER)),
+                leagueGames: [...leagueGames],
+                rostersDue: [...rostersDue],
+              },
+              now,
+            ),
           )
         : undefined
   useEffect(() => {
     if (widget !== undefined) setNativeHomeWidget(widget === null ? null : JSON.parse(widget))
   }, [widget])
+}
+
+export function usePlayerOverview(me: { id: string } | null | undefined) {
+  const signedIn = Boolean(me)
+  const { data: feed } = useInfiniteQuery({ ...battlesQuery(), enabled: signedIn })
+  const { data: homeRosters } = useQuery({ ...homeRostersQuery(), enabled: signedIn })
+  const { rostersDue, leagueGames, gamesRead } = useOutstanding(signedIn)
+  const { data: onboarding } = useQuery({ ...onboardingQuery(), enabled: signedIn })
+  const profile = useQuery({ ...playerProfileQuery(me?.id ?? ''), enabled: signedIn, staleTime: 60_000 })
+  const rankings = useQuery({ ...playerRankingsQuery(me?.id ?? ''), enabled: signedIn })
+  const [now] = useState(() => Date.now())
+  const mine = battlesFrom(feed)
+  usePublishedWidget(me, feed ? mine : undefined, { rostersDue, leagueGames, gamesRead })
   if (!me) return null
   const overview: PlayerOverview = {
     me,
@@ -65,11 +85,11 @@ export function usePlayerOverview(me: { id: string } | null | undefined) {
     leagueGames,
     onboarding,
   }
-  return { overview, inGroup, since: now - ABANDONED_AFTER }
+  return { overview, since: now - ABANDONED_AFTER }
 }
 
 export function OverviewBand({
-  overview: { me, mine, rostersDue, leagueGames, record, onboarding },
+  overview: { me, mine, rosterCount, rostersDue, leagueGames, record, onboarding },
   since,
   newBattle,
 }: {
@@ -85,6 +105,7 @@ export function OverviewBand({
       due={dueNow(leagueGames, rostersDue)[0]}
       last={finished[0]}
       started={battled || mine.length > 0}
+      hasRoster={rosterCount !== 0}
       viewerId={me.id}
       newBattle={newBattle}
       // A player who only builds lists has no record to show, and a strip of dashes would say they are losing.
