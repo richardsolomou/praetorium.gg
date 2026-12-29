@@ -130,6 +130,11 @@ function listSettlesAt(operation: LocalOperation, operations: readonly LocalOper
   return at
 }
 
+const sessionOf = (operation: LocalOperation) => (operation.input as { session?: { id: string } | null } | null)?.session?.id ?? null
+
+/** Saves from two edit sessions stay apart, so each session syncs as its own version of the list. */
+const sameSession = (left: LocalOperation, right: LocalOperation) => sessionOf(left) === sessionOf(right)
+
 /**
  * Leaves out an unsent roster save that a newer one of the same list replaced (`SyncEngine.enqueue`), which the service
  * has not seen.
@@ -227,7 +232,8 @@ export class SyncEngine {
         last.kind === 'saveRoster' &&
         operation.kind === 'saveRoster' &&
         !last.attempted &&
-        last.status === 'pending'
+        last.status === 'pending' &&
+        sameSession(last, operation)
       const operations = coalesce ? current.operations.slice(0, -1) : current.operations
       if (operations.length >= MAX_LOCAL_OPERATIONS) throw new OfflineRefusal(TOO_MANY_CHANGES_MESSAGE)
       const projected = update ? update(current.documents[operation.resource]?.data) : data

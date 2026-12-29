@@ -49,6 +49,8 @@ import { PickerPoints, RosterBuilderFooter } from './RosterBuilderFooter'
 import { type RosterVariant, RosterVariantMenu } from './RosterVariantMenu'
 import { CompareStrip, VariantsPanel } from './VariantsPanel'
 import { useVariantCompare } from './useVariantCompare'
+import { HistoryButton, RestoreVersionDialog, VersionHistoryPane, VersionStrip } from './VersionHistory'
+import { useVersionHistory } from './useVersionHistory'
 import type { NamedRosterDifferences } from '../../../core/rosterDifferences'
 import { type CatalogueEdition, rulesVersionDetails, rulesVersionLabel } from '../../../core/catalogueEdition'
 import { reportDataProblem } from '../feedback/support'
@@ -146,6 +148,8 @@ type Props = {
   variants?: readonly RosterVariant[]
   /** How this variant's saved row differs from its base's. */
   differences?: NamedRosterDifferences | null
+  /** The version of its history the owner's list is at, which each save sends back so a list restored since is kept. */
+  revision?: string | null
   /** The friend lending this reader the roster, who can take it back or have it returned. */
   lentBy?: { id: string; name: string } | null
   editable?: boolean
@@ -210,6 +214,7 @@ function PointsListBuilder({
   retiredFaction,
   variants = NO_VARIANTS,
   differences = null,
+  revision,
   lentBy = null,
   editable = true,
   locked = false,
@@ -323,8 +328,9 @@ function PointsListBuilder({
   )
 
   const listName = name.trim()
-  const { draft, storedPrep, save, saving, applied, markSaved } = useRosterAutosave({
+  const { draft, storedPrep, save, saving, applied, markSaved, nextSession, endSession, savedAt, adoptRestored } = useRosterAutosave({
     initial,
+    revision,
     olderCopy,
     prep,
     name,
@@ -637,6 +643,7 @@ function PointsListBuilder({
     draft,
     saving,
     markSaved,
+    nextSession,
     adopt: (saved, nextPicks, nextPrep) => {
       keepPlansThroughSave()
       resetPicks(nextPicks)
@@ -667,6 +674,24 @@ function PointsListBuilder({
     units: priced && !pricePending ? units : null,
     livePoints: priced && !pricePending ? priced.points : null,
     // Until the price is in, the list as last priced stands, so only a price that set something aside says otherwise.
+    builtAsSaved: priced?.builtAsSaved ?? true,
+    listBook: catalogueId,
+    priceFailed: priceUnanswered,
+    retryPrice,
+  })
+  const history = useVersionHistory({
+    savedId,
+    // Only the owner reads a list's history, never a friend it is lent to.
+    offered: Boolean(me) && ownsSaved && !lentBy,
+    locked,
+    saving,
+    savedAt,
+    endSession,
+    adoptRestored,
+    picks,
+    takenIn,
+    annotated,
+    units: priced && !pricePending ? units : null,
     builtAsSaved: priced?.builtAsSaved ?? true,
     listBook: catalogueId,
     priceFailed: priceUnanswered,
@@ -869,7 +894,8 @@ function PointsListBuilder({
         against={variantCompare.against}
         hold={saving}
         onOpenChange={variantCompare.setListing}
-        onToggle={variantCompare.comparing ? variantCompare.stop : variantCompare.start}
+        // The unit pane shows one of the two, so comparing puts the history away.
+        onToggle={variantCompare.comparing ? variantCompare.stop : () => (history.close(), variantCompare.start())}
         onOpenOther={openOther}
         onCreate={() => actions.createVariant.mutate(savedId)}
         creating={actions.createVariant.isPending}
@@ -916,6 +942,18 @@ function PointsListBuilder({
     setPreview(null)
     variantCompare.setPanelShown(true)
   }
+  // The history holds the unit pane in the same way, and opening it ends a comparison of variants.
+  const historyShown =
+    history.panelShown &&
+    (showing === null || (showing === 'picker' && wideWorkspace) || (showing === 'loadout' && selected === null && !preview))
+  const backToHistory = () => {
+    if (variantCompare.comparing) variantCompare.stop()
+    closeAllPanes()
+    setSelected(null)
+    setPreview(null)
+    history.setPanelShown(true)
+  }
+  const paneShown = variantsShown || historyShown
 
   const recordedUnit = (pick: number) => {
     const at = conversionPick(picks, pick, takenIn)
@@ -969,6 +1007,7 @@ function PointsListBuilder({
                 variantCount={variants.length}
                 actions={actions}
                 variantMenu={variantMenu}
+                historyButton={<HistoryButton history={history} shown={historyShown} onShow={backToHistory} />}
                 saveToggle={
                   // Someone else's list, opened from its link rather than as a battle or event fielded it.
                   savedId && resolvePersistedRoster && !editable && !locked && !frozen && !fielded && !guest ? (
@@ -1045,6 +1084,8 @@ function PointsListBuilder({
             onRetry={variantCompare.retry}
           />
         ) : null}
+        <VersionStrip history={history} historyShown={historyShown} onShowHistory={backToHistory} />
+        <RestoreVersionDialog history={history} />
 
         <div className="hidden px-3 py-2 text-xs print:block">
           <p>
@@ -1140,7 +1181,7 @@ function PointsListBuilder({
                 onChooseUnit={openPicker}
                 onReselect={pricePending ? undefined : edit.reselect}
                 canReselect={edit.canReselect}
-                marks={variantCompare.marks}
+                marks={history.open ? history.marks : variantCompare.marks}
               />
             </ListBar>
           </PricedMenu>
@@ -1148,21 +1189,38 @@ function PointsListBuilder({
           {loadoutAvailable ? (
             <Pane
               variant="loadout"
-              open={variantsShown || (showing === 'loadout' && Boolean(selected !== null || preview))}
+              open={paneShown || (showing === 'loadout' && Boolean(selected !== null || preview))}
               threeColumn={editable}
-              customising={!variantsShown && customising && !preview}
-              title={variantsShown ? 'Variants' : (preview?.name ?? frozenSelected?.name ?? selectedUnit?.name ?? 'Unit')}
-              ariaLabel={variantsShown ? 'Variants' : preview ? 'Datasheet' : 'Loadout'}
-              backLabel={
-                variantsShown ? undefined : paneHistory?.pane === 'loadout' && paneHistory.returnToPicker ? 'Back to units' : undefined
+              customising={!paneShown && customising && !preview}
+              title={
+                historyShown
+                  ? 'Version history'
+                  : variantsShown
+                    ? 'Variants'
+                    : (preview?.name ?? frozenSelected?.name ?? selectedUnit?.name ?? 'Unit')
               }
-              onClose={variantsShown ? () => variantCompare.setPanelShown(false) : closePane}
+              ariaLabel={historyShown ? 'Version history' : variantsShown ? 'Variants' : preview ? 'Datasheet' : 'Loadout'}
+              backLabel={
+                paneShown ? undefined : paneHistory?.pane === 'loadout' && paneHistory.returnToPicker ? 'Back to units' : undefined
+              }
+              onClose={
+                historyShown
+                  ? // Put away while a version is chosen, so the roster shows its changes; otherwise it closes the history.
+                    () => (history.viewing ? history.setPanelShown(false) : history.close())
+                  : variantsShown
+                    ? () => variantCompare.setPanelShown(false)
+                    : closePane
+              }
               actions={
-                variantsShown ? undefined : (
+                paneShown ? undefined : (
                   <>
                     {variantCompare.comparing ? (
                       <Button variant="ghost" size="xs" onClick={backToVariants}>
                         <ArrowLeft aria-hidden /> Variants
+                      </Button>
+                    ) : history.open ? (
+                      <Button variant="ghost" size="xs" onClick={backToHistory}>
+                        <ArrowLeft aria-hidden /> History
                       </Button>
                     ) : null}
                     <LoadoutPaneActions
@@ -1198,7 +1256,7 @@ function PointsListBuilder({
                 )
               }
               tools={
-                variantsShown ? undefined : (
+                paneShown ? undefined : (
                   <LoadoutPaneTools
                     frozen={Boolean(frozen)}
                     preview={preview}
@@ -1222,7 +1280,9 @@ function PointsListBuilder({
                 )
               }
             >
-              {variantsShown ? (
+              {historyShown ? (
+                <VersionHistoryPane history={history} setup={variantSetup} />
+              ) : variantsShown ? (
                 <VariantsPanel
                   open={savedId ?? ''}
                   variants={variants}

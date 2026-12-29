@@ -1,4 +1,6 @@
 import {
+  type ComparedDatasheet,
+  type ComparedList,
   type ComparedPick,
   type ComparedUnit,
   type LoadoutChange,
@@ -103,7 +105,7 @@ export function withLiveList(
 
 export type UnitMarkView = { mark: 'added' } | { mark: 'changed'; parts: ChangedPart[] }
 
-/** A unit only the comparison list has, drawn struck through on the shelf it sat on. */
+/** A unit only the list or version compared with has, drawn struck through on the shelf it sat on. */
 export type RemovedUnitView = { key: string; group: UnitGroup; name: string; line: string; points: number }
 
 /** Marks by the editor's own key for each unit, so a mark stays with its unit while an earlier one is removed. */
@@ -111,9 +113,9 @@ export type RosterMarks = { byKey: ReadonlyMap<number, UnitMarkView>; removed: r
 
 /** `keys` holds the editor's key for the unit at each position of the open list as it was compared. */
 export function rosterMarks(
-  datasheets: Comparison['datasheets'],
-  open: NonNullable<Member['units']>,
-  against: NonNullable<Member['units']>,
+  datasheets: readonly ComparedDatasheet[],
+  open: NonNullable<ComparedList>,
+  against: NonNullable<ComparedList>,
   keys: readonly number[],
 ): RosterMarks {
   const byKey = new Map<number, UnitMarkView>()

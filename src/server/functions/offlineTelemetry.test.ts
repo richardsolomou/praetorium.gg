@@ -101,6 +101,22 @@ it.each([
   expect(mocks.capture.mock.calls).toEqual([['actor', 'roster_created', { ...created, variant }]])
 })
 
+it('stores a queued save’s edit session, and fingerprints it as a server from before versions, which drops it, would', async () => {
+  const session = { id: 'editor', startedAt: 1, at: 2 }
+  const data = input()
+  await invoke({ data })
+  await invoke({ data: { ...data, roster: Object.assign({ ...data.roster }, { session, expectedRevision: 'roster-1:3' }) } })
+  const [without, withSession] = mocks.syncRoster.mock.calls.map(
+    ([sent]) => sent as { row: string; fingerprint: string; expectedRevision?: string | null },
+  )
+  expect(JSON.parse(withSession!.row)).toMatchObject({ session })
+  // The version the editor read is checked beside the row, never stored in it.
+  expect(JSON.parse(withSession!.row)).not.toHaveProperty('expectedRevision')
+  expect(withSession!.expectedRevision).toBe('roster-1:3')
+  expect(without!.expectedRevision).toBeUndefined()
+  expect(withSession!.fingerprint).toBe(without!.fingerprint)
+})
+
 it('does not repeat creation telemetry after a lost acknowledgement', async () => {
   mocks.syncRoster
     .mockResolvedValueOnce({ outcome: 'applied', version: 1, deleted: false, lifecycle: 'created' })

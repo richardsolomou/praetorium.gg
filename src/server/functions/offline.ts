@@ -18,9 +18,10 @@ import { z } from 'zod'
 import { app } from '../app'
 import { requireUser, requireUserId } from '../playerSession'
 import { mutationRpc, rpc } from '../rpc'
-import { saveRosterSchema } from '../../contracts/schemas'
+import { rosterEditFields, saveRosterSchema } from '../../contracts/schemas'
 import { captureWrite } from '../mutationTelemetry'
 import { captureRosterCreated, rosterVariantProperties } from '../rosterTelemetry'
+import { rosterSessionSchema } from '../../core/rosterRevisions'
 import { recordRosterEngagement } from '../trendingRosters'
 import { rosterRow } from '../rosterPersistence'
 import { withKeptTranslations } from '../savedPicks'
@@ -70,6 +71,13 @@ async function requireOwner(owner: string) {
 
 const offlineOperation = offlineActionSchema.pick({ owner: true, operationId: true })
 
+/** What the editor sends beside the list, which a server from before versions drops. */
+const withoutSession = <T extends { session?: unknown; expectedRevision?: unknown }>({
+  session: _session,
+  expectedRevision: _expectedRevision,
+  ...roster
+}: T) => roster
+
 export const syncRoster = createServerFn({ method: 'POST' })
   .validator(
     offlineOperation.extend({
@@ -79,6 +87,8 @@ export const syncRoster = createServerFn({ method: 'POST' })
         id: idSchema,
         baseRosterId: idSchema.nullable().optional(),
         copiedFromRosterId: idSchema.nullable().optional(),
+        session: rosterSessionSchema.optional(),
+        expectedRevision: rosterEditFields.expectedRevision,
       }),
     }),
   )
@@ -93,11 +103,14 @@ export const syncRoster = createServerFn({ method: 'POST' })
       const totals = reads ? calculateRosterTotals({ ...data.roster, units: data.roster.picks }, reads.catalogue, reads.rules) : null
       const held = data.deleted ? null : await keepServedTranslations(instance.repository, data.roster.id, player.id)
       const picks = await instance.service.rosterService.withIssuedRecords(player.id, data.roster.picks, data.roster)
+      // The version the editor read is checked beside the row, never stored in it.
+      const { expectedRevision, ...sent } = data.roster
       const row = {
-        ...rosterRow({ ...data.roster, picks: withKeptTranslations(picks, held) }),
+        ...rosterRow({ ...sent, picks: withKeptTranslations(picks, held) }),
         userId: player.id,
         automaticName,
         name: data.roster.name || totals?.label || '',
+        session: data.roster.session ?? null,
         now: Date.now(),
       }
       // Read before the delete applies, while the list still counts in its group.
@@ -106,8 +119,11 @@ export const syncRoster = createServerFn({ method: 'POST' })
         row: JSON.stringify(row),
         operationId: data.operationId,
         expectedVersion: data.expectedVersion,
+        expectedRevision,
         deleted: data.deleted,
-        fingerprint: hash('sha256', JSON.stringify({ roster: data.roster, deleted: data.deleted })),
+        // Without the session and the version read, which a server from before versions drops, so a retry of a save it
+        // applied matches it.
+        fingerprint: hash('sha256', JSON.stringify({ roster: withoutSession(data.roster), deleted: data.deleted })),
       })
       if (result.outcome === 'applied') {
         if (result.lifecycle === 'created') {

@@ -3,6 +3,11 @@ import { forwarding } from './area'
 export const withRosters = forwarding([
   'syncRoster',
   'saveRoster',
+  'rosterRevisions',
+  'rosterRevision',
+  'headRosterRevision',
+  'nameRosterRevision',
+  'restoreRosterRevision',
   'rostersByUser',
   'rostersByIds',
   'homeRostersByUser',

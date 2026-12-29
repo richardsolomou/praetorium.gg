@@ -29,6 +29,10 @@ import {
 import { productOperator, productSql, userIdFor, lastPathSegment } from './storage'
 import { screenshot } from './screenshots'
 
+const STALE_RESTORE =
+  'This roster changed since its versions were read. Nothing was restored: read its versions again, then restore the one you want.'
+const RESTORED_SINCE = 'This roster was restored to an earlier version after this edit began.'
+
 test('the server sends the roster library’s rows, and a move to it reserves them while they load', async ({ browser, page: savedPage }) => {
   await signUp(savedPage, 'Loading')
   const rosterName = await seededRoster(savedPage, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Loading roster' })
@@ -299,6 +303,141 @@ test('folders saved before tags open as tags and stay as they were saved', async
   await expect(tagsOf(page, 'Dynasty 2k')).toHaveText(/^\s*Tags:\s*GT\s*Events\s*$/)
   const [stored] = await productSql<{ folders: string }>`SELECT folders FROM roster_folders WHERE user_id = ${userId}`
   expect(stored.folders).toBe(saved)
+})
+
+test('a roster’s history restores an earlier version in place and makes another its own roster', async ({ page }) => {
+  await signUp(page, 'Version history')
+  await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Dynasty 2k' })
+  await waitForRosterSave(page, () => add(page, 'Immortals'))
+  const rosterUrl = page.url()
+  const history = page.getByRole('button', { name: 'History', exact: true })
+  const pane = page.getByRole('navigation', { name: 'Version history' })
+  await history.click()
+  await expect(pane.getByRole('button', { name: /^Current version/ })).toBeVisible()
+  await expect(pane).toContainText("Only you can see this list's history.")
+  // Naming the version ends its session, so the next edit starts another.
+  await pane.getByRole('button', { name: 'More for Current version' }).click()
+  await page.getByRole('menuitem', { name: 'Name this version' }).click()
+  await pane.getByRole('textbox', { name: 'Version name' }).fill('Immortals only')
+  await pane.getByRole('textbox', { name: 'Version name' }).press('Enter')
+  await expect(pane.getByRole('button', { name: /^Immortals only/ })).toBeVisible()
+  await waitForRosterSave(page, () => add(page, 'Lychguard'))
+  const named = pane.getByRole('button', { name: /^Immortals only/ })
+  await expect(pane.getByRole('button', { name: /^Current version/ })).toContainText('Lychguard')
+
+  const viewer = await page.context().newPage()
+  await viewer.goto(rosterUrl)
+  await expect(viewer.locator('[data-unit="Lychguard"]')).toBeVisible()
+
+  await named.click()
+  const strip = page.locator('[data-version-strip]')
+  await expect(strip).toContainText('Changes since Immortals only')
+  await expect(page.locator('[data-unit-mark]').filter({ hasText: 'Lychguard' }).getByText('Added', { exact: true })).toBeVisible()
+  await screenshot(page, 'roster-version-history.png')
+  await strip.getByRole('button', { name: 'Restore this version' }).click()
+  const confirm = page.getByRole('alertdialog', { name: 'Restore this version?' })
+  await expect(confirm).toContainText('The list as it is now stays in its history, so you can come back to it.')
+  await confirm.getByRole('button', { name: 'Restore this version' }).click()
+  await expect(strip).toBeHidden()
+  await expect(page.locator('[data-unit="Lychguard"]')).toHaveCount(0)
+  await expect(page.locator('[data-unit="Immortals"]')).toBeVisible()
+  // Another device showing the list follows the restore.
+  await expect(viewer.locator('[data-unit="Lychguard"]')).toHaveCount(0)
+  await viewer.close()
+  // The list as it was before the restore stays in its history.
+  await history.click()
+  await expect(pane.getByRole('button')).toContainText([/^Current version/])
+  await expect(pane.getByRole('button', { name: /Lychguard/ }).first()).toBeVisible()
+
+  await page.setViewportSize(PHONE)
+  await expectNoPageOverflow(page)
+  await screenshot(page, 'roster-version-history-phone.png')
+  await pane.getByRole('button', { name: /^Immortals only/ }).click()
+  // A phone shows the roster beneath the strip, which brings the versions back.
+  await expect(pane).toBeHidden()
+  await expect(strip.getByRole('button', { name: 'Show versions' })).toBeVisible()
+  await expectNoPageOverflow(page)
+  await screenshot(page, 'roster-version-strip-phone.png')
+  await strip.getByRole('button', { name: 'Make its own roster' }).click()
+  await expect(page.getByText("You're editing the new roster. The list it came from is unchanged.")).toBeVisible()
+  await expect(page.getByLabel('List name')).toHaveValue('Copy of Dynasty 2k')
+  expect(page.url()).not.toBe(rosterUrl)
+  await expect(page.locator('[data-unit="Immortals"]')).toBeVisible()
+  await page.setViewportSize({ width: 1440, height: 900 })
+
+  // The library lists each roster on its own, the copy included.
+  await page.goto('/rosters')
+  await expect
+    .poll(() => page.locator('[data-roster]').evaluateAll((rows) => rows.map((row) => row.getAttribute('data-roster'))))
+    .toEqual(['Copy of Dynasty 2k', 'Dynasty 2k'])
+  await screenshot(page, 'roster-library-lists.png', { fullPage: true })
+})
+
+test('a roster’s history refuses a restore over a change made since, and a tab still showing the list before a restore never undoes it', async ({
+  page,
+}) => {
+  await signUp(page, 'Version recovery')
+  await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Dynasty 2k' })
+  await waitForRosterSave(page, () => add(page, 'Immortals'))
+  const rosterUrl = page.url()
+  const id = lastPathSegment(rosterUrl)
+  const operator = await productOperator()
+  const history = page.getByRole('button', { name: 'History', exact: true })
+  const pane = page.getByRole('navigation', { name: 'Version history' })
+  const strip = page.locator('[data-version-strip]')
+  const confirm = page.getByRole('alertdialog', { name: 'Restore this version?' })
+  await history.click()
+  await pane.getByRole('button', { name: 'More for Current version' }).click()
+  await page.getByRole('menuitem', { name: 'Name this version' }).click()
+  await pane.getByRole('textbox', { name: 'Version name' }).fill('Immortals only')
+  await pane.getByRole('textbox', { name: 'Version name' }).press('Enter')
+  await expect(pane.getByRole('button', { name: /^Immortals only/ })).toBeVisible()
+  await waitForRosterSave(page, () => add(page, 'Lychguard'))
+  await expect(pane.getByRole('button', { name: /^Current version/ })).toContainText('Lychguard')
+
+  // The list changes elsewhere while the player confirms, so nothing is restored over it.
+  await pane.getByRole('button', { name: /^Immortals only/ }).click()
+  await strip.getByRole('button', { name: 'Restore this version' }).click()
+  await expect(confirm).toBeVisible()
+  const read = (await operator.roster(id))!
+  await operator.saveRoster({ ...read, name: 'Renamed elsewhere', automaticName: false, now: Date.now() + 1 })
+  await confirm.getByRole('button', { name: 'Restore this version' }).click()
+  await expect(page.getByText(STALE_RESTORE)).toBeVisible()
+  expect((await operator.roster(id))?.name).toBe('Renamed elsewhere')
+
+  // A second tab on this device shows the list, then stops hearing from the service, so it never takes the restore in.
+  const stale = await page.context().newPage()
+  await stale.goto(rosterUrl)
+  await expect(stale.getByLabel('List name')).toHaveValue('Renamed elsewhere')
+  await expect(stale.locator('[data-unit="Lychguard"]')).toBeVisible()
+  const { promise: held, resolve: release } = Promise.withResolvers<void>()
+  await stale.route('**/_serverFn/**', async (route) => {
+    if (route.request().method() === 'GET') await held
+    await route.continue()
+  })
+  try {
+    await page.reload()
+    await history.click()
+    await pane.getByRole('button', { name: /^Immortals only/ }).click()
+    await strip.getByRole('button', { name: 'Restore this version' }).click()
+    await confirm.getByRole('button', { name: 'Restore this version' }).click()
+    await expect(strip).toBeHidden()
+    await expect(page.locator('[data-unit="Lychguard"]')).toHaveCount(0)
+    const restored = (await operator.roster(id))!
+
+    // Online with nothing queued, the tab shows the service's answer, which it cannot refresh, so it still shows the list
+    // from before the restore; only the version it read shows the service that its edit began before the restore.
+    await expect(stale.locator('[data-unit="Lychguard"]')).toBeVisible()
+    await stale.getByLabel('List name').fill('Stale tab edit')
+    await expect(stale.getByText('Review saved changes', { exact: true })).toBeVisible({ timeout: 30_000 })
+    await stale.getByRole('button', { name: 'Details', exact: true }).click()
+    await expect(stale.getByRole('dialog', { name: 'Saved changes', exact: true })).toContainText(RESTORED_SINCE)
+    const kept = (await operator.roster(id))!
+    expect([kept.name, kept.picks]).toEqual([restored.name, restored.picks])
+  } finally {
+    release()
+    await stale.close()
+  }
 })
 
 test('a roster variant is numbered and grouped under its base without renaming', async ({ browser, page }) => {

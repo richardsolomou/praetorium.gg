@@ -49,7 +49,7 @@ export function loadOfflineFallbacks() {
 }
 
 export { favouriteFactions, favouriteDetachments, favouriteDatasheets, onboardingProgress } from './offline/accountReads'
-export { DELETED_ROSTER_MESSAGE } from './offline/rosterMessages'
+export { DELETED_ROSTER_MESSAGE, HISTORY_NEEDS_CONNECTION } from './offline/rosterMessages'
 
 const worker = lazily(() => import('./offline/constructionWorker'))
 const construction = lazily(() => import('./offline/constructionFunctions'))
@@ -122,6 +122,9 @@ export const deleteUnitLoadout = rosters('deleteUnitLoadout')
 export const setRosterLocked = rosters('setRosterLocked')
 export const setRosterArchived = rosters('setRosterArchived')
 export const splitRosterVariant = rosters('splitRosterVariant')
+export const restoreRosterRevision = rosters('restoreRosterRevision')
+export const copyRosterRevision = rosters('copyRosterRevision')
+export const nameRosterRevision = rosters('nameRosterRevision')
 export const changeRosters = rosters('changeRosters')
 export const savedRosterLoadoutDatasheets = rosters('savedRosterLoadoutDatasheets')
 export const savedRosterSummaries = rosters('savedRosterSummaries')

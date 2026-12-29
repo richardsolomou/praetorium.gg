@@ -44,6 +44,8 @@ import {
   unitBattleDetails,
   rosterAccess,
   rosterBootstrap,
+  rosterHistory,
+  rosterRevisionComparison,
   rosterVariantComparison,
   rosterLoans,
   rostersLentToMe,
@@ -81,6 +83,8 @@ import {
   homeRostersKey,
   rosterAccessKey,
   rosterBootstrapKey,
+  rosterHistoryKey,
+  rosterRevisionComparisonKey,
   rosterVariantComparisonKey,
   savedRosterPageKey,
   savedRosterSummariesKey,
@@ -581,6 +585,28 @@ export const rosterLoansQuery = (id: string) =>
 
 export const rostersLentToMeQuery = () =>
   queryOptions({ queryKey: ['rosters-lent-to-me'], queryFn: ({ signal }) => rostersLentToMe({ signal }), staleTime: SSR_STALE_TIME })
+
+/**
+ * A list's versions, newest first, a page at a time; read only by its owner, and only with a connection, since the device
+ * keeps no history. Read afresh each time the pane opens.
+ */
+export const rosterHistoryQuery = (id: string) =>
+  infiniteQueryOptions({
+    queryKey: rosterHistoryKey(id),
+    queryFn: ({ pageParam, signal }) => rosterHistory({ data: { id, before: pageParam }, signal }),
+    initialPageParam: undefined as number | undefined,
+    getNextPageParam: (page) => page?.olderBefore ?? undefined,
+    staleTime: 0,
+    refetchOnWindowFocus: () => !isOffline(),
+  })
+
+/** A version's units, for marking what the list as it is being edited changed since it. A version never changes. */
+export const rosterRevisionComparisonQuery = (id: string) =>
+  queryOptions({
+    queryKey: rosterRevisionComparisonKey(id),
+    queryFn: ({ signal }) => rosterRevisionComparison({ data: { id }, signal }),
+    staleTime: Infinity,
+  })
 
 export const rosterVariantComparisonQuery = (id: string, against: string) =>
   queryOptions({

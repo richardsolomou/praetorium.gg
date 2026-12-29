@@ -767,6 +767,7 @@ export const deleteUserData = procedure({ userId: t.string() }, async (ctx, { us
   await ctx.db.webPushSubscriptions.userId.delete(userId)
   await ctx.db.rosterPointsMarks.userId.delete(userId)
   await ctx.db.rosterConversions.userId.delete(userId)
+  await ctx.db.rosterRevisions.userId.delete(userId)
   await ctx.db.armySummaries.userId.delete(userId)
   await ctx.db.rosterPrices.userId.delete(userId)
   for (const row of await ctx.db.friendships.requesterId.filter(userId)) {

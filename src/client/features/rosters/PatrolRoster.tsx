@@ -38,6 +38,7 @@ export function PatrolRoster({
   guest,
   fielded = false,
   print = false,
+  revision,
 }: ComponentProps<typeof ListBuilder>) {
   const { data: me } = useQuery(meQuery())
   const { data: factionIndex } = useQuery(factionIndexQuery())
@@ -57,6 +58,7 @@ export function PatrolRoster({
   const savedId = initial.id
   const { storedPrep, save, saving, applied } = useRosterAutosave({
     initial,
+    revision,
     prep,
     name,
     setup,
@@ -136,6 +138,7 @@ export function PatrolRoster({
             variantCount={0}
             actions={actions}
             variantMenu={null}
+            historyButton={null}
             onAsk={account.ask}
             onShare={() => setSharing(true)}
             onDelete={() => setDeleting(true)}

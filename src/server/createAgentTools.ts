@@ -17,10 +17,13 @@ import { registerRosterFileTools } from './rosterFileTools'
 import { registerWinningListTools } from './winningListTools'
 import { registerAdditionalAccountTools } from './additionalAccountTools'
 
-/** `reader` lets the roster tools read the caller's own private rosters by id; without it they read public and unlisted ones only. */
-export function createAgentTools(userId: string | null, reader: PrivateRosterReader = NO_PRIVATE_READER) {
+/**
+ * `reader` lets the roster tools read the caller's own private rosters by id; without it they read public and unlisted ones
+ * only. `agent` names the calling client, so its saves within the idle window join one version of a list.
+ */
+export function createAgentTools(userId: string | null, reader: PrivateRosterReader = NO_PRIVATE_READER, agent = 'browser-agent') {
   const tools = new AgentTools()
-  tools.section('account', () => registerAccountMcpTools(tools, userId))
+  tools.section('account', () => registerAccountMcpTools(tools, userId, agent))
   tools.section('battles', () => registerBattleTools(tools, userId))
   tools.section('community', () => registerPublicPlayTools(tools))
   tools.section('reference', () => registerReferenceTools(tools))

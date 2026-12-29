@@ -56,7 +56,7 @@ export async function handleReferenceMcp(request: Request) {
         // A public roster tool reads the caller's own private rosters only under a read grant the account still holds.
         const subject = claims.sub
         const reader = async () => (scopes.includes('mcp:read') && (await auth.mcpTokenGrant(claims, 'mcp:read')) ? subject : null)
-        return serveMcp(verified, body.parsed, subject, reader)
+        return serveMcp(verified, body.parsed, subject, reader, `mcp:${claims.client_id}`)
       },
       {
         resource,
@@ -91,8 +91,8 @@ function revokedMcpResponse(resource: string) {
   })
 }
 
-async function serveMcp(request: Request, parsed: unknown, userId: string | null, reader?: PrivateRosterReader) {
-  const server = referenceMcpServer(userId, publicOrigin(request), reader)
+async function serveMcp(request: Request, parsed: unknown, userId: string | null, reader?: PrivateRosterReader, agent?: string) {
+  const server = referenceMcpServer(userId, publicOrigin(request), reader, agent)
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
   try {
     await server.connect(transport)
@@ -146,9 +146,9 @@ export function referenceMcpOptions() {
   })
 }
 
-function referenceMcpServer(userId: string | null, origin: string, reader?: PrivateRosterReader) {
+function referenceMcpServer(userId: string | null, origin: string, reader?: PrivateRosterReader, agent?: string) {
   const server = new McpServer({ name: 'praetorium-reference', version: '1.5.0' }, { instructions: PRAETORIUM_MCP_INSTRUCTIONS })
-  const tools = createAgentTools(userId, reader)
+  const tools = createAgentTools(userId, reader, agent)
   tools.registerMcp(server, origin, {
     scopes: ACCOUNT_MCP_SCOPES,
     optionalScopes: ROSTER_READ_SCOPES,

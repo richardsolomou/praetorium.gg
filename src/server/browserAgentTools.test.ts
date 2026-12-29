@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { beforeEach, expect, it, vi } from 'vitest'
 
 const { user, ownRoster, usableRoster, saveOwnedRoster, createGroup, updateGroup, capture } = vi.hoisted(() => ({
@@ -25,7 +26,16 @@ vi.mock('./app', () => ({
         }),
       },
       groupService: { createGroup, updateGroup },
-      rosterService: { usableRoster, rosterAccess: async () => ({ roster: { name: 'My army' } }) },
+      rosterService: {
+        usableRoster,
+        rosterAccess: async () => ({ roster: { name: 'My army' } }),
+        rosterRevision: async () => ({
+          revision: { id: 'roster-1:1', name: null, content: '{"name":"My army"}' },
+          rosterId: 'roster-1',
+          rosterName: 'My army',
+          current: false,
+        }),
+      },
     },
     telemetry: { posthog: { capture } },
     repository: { playerDefaults: async () => ({ rosterVisibility: 'public', battleSize: 2000 }) },
@@ -129,11 +139,13 @@ it('requires approval for each account write', async () => {
         .filter(([, scope]) => scope === 'mcp:manage')
         .map(([name]) => name),
       'copy_roster',
+      'copy_roster_version',
       'create_battle',
       'delete_battle',
       'delete_roster',
       'join_group',
       'join_league',
+      'restore_roster_version',
       'save_roster',
       'send_feedback',
       'set_roster_archived',
@@ -239,6 +251,17 @@ it('prepares a variant naming the visibility it will be saved with', async () =>
   expect((await prepareBrowserAgentWrite('copy_roster', { id: 'roster-1', variant: true }, 'player-1')).summary).toBe(
     'Save a variant of “My army” to your rosters. Visibility: public.',
   )
+})
+
+it('pins the visibility and the version a copy of a version shows, whatever the agent sent beside them', async () => {
+  const proposal = await prepareBrowserAgentWrite('copy_roster_version', { id: 'roster-1:1', versionKey: 'forged' }, 'player-1')
+  expect(proposal.summary).toBe('Save a version of “My army” as a roster of its own. Visibility: public.')
+  // The player's default can change, and the version too, before they approve; the copy runs with what they saw.
+  expect(JSON.parse(proposal.input)).toEqual({
+    id: 'roster-1:1',
+    visibility: 'public',
+    versionKey: createHash('sha256').update('{"name":"My army"}').digest('hex'),
+  })
 })
 
 it('names the opponent when an agent starts a hidden-list game’s battle', async () => {

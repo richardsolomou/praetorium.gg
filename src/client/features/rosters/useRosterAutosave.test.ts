@@ -47,8 +47,19 @@ const fetched = (updatedAt: number) => copy(updatedAt, false, [{ entryId: 'capta
 let edit: (picks: RosterPick[]) => void = () => {}
 let showPlan: (shown: boolean) => void = () => {}
 let reloads = 0
+let adoptRestored: (updatedAt: number) => void = () => {}
+let nextSession: () => { id: string } = () => ({ id: '' })
+let saving = false
 // The builder's own wiring: the picks it edits, and a reload that takes the opened copy in whole.
-function Builder({ initial, guest }: { initial: ReturnType<typeof copy>; guest?: { onDraftChange: (draft: unknown) => boolean } }) {
+function Builder({
+  initial,
+  guest,
+  revision,
+}: {
+  initial: ReturnType<typeof copy>
+  guest?: { onDraftChange: (draft: unknown) => boolean }
+  revision?: string | null
+}) {
   const [picks, setPicks] = useState(initial.picks)
   // Held in state as ListBuilder holds it: a setup new each render would rerun the autosave in the render that adopts a copy.
   const opened = () => {
@@ -61,7 +72,7 @@ function Builder({ initial, guest }: { initial: ReturnType<typeof copy>; guest?:
     edit = setPicks
     showPlan = (startingPlanShown) => setSetup(([current, rest]) => [current, { ...rest, startingPlanShown }])
   }, [])
-  useRosterAutosave({
+  const autosave = useRosterAutosave({
     initial,
     olderCopy: initial.older,
     prep,
@@ -77,14 +88,22 @@ function Builder({ initial, guest }: { initial: ReturnType<typeof copy>; guest?:
       setPicks(initial.picks)
       setSetup(opened)
     },
+    revision,
+  })
+  useEffect(() => {
+    adoptRestored = autosave.adoptRestored
+    nextSession = autosave.nextSession
+  }, [autosave.adoptRestored, autosave.nextSession])
+  useEffect(() => {
+    saving = autosave.saving
   })
   return null
 }
 
 const client = new QueryClient()
 let root: ReturnType<typeof createRoot>
-const show = (initial: ReturnType<typeof copy>, guest?: { onDraftChange: (draft: unknown) => boolean }) =>
-  act(async () => root.render(createElement(QueryClientProvider, { client }, createElement(Builder, { initial, guest }))))
+const show = (initial: ReturnType<typeof copy>, guest?: { onDraftChange: (draft: unknown) => boolean }, revision?: string | null) =>
+  act(async () => root.render(createElement(QueryClientProvider, { client }, createElement(Builder, { initial, guest, revision }))))
 // Past the autosave's settle pause, with the save it starts answered.
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 300)))
 const sent = () => mocks.save.mock.calls.map(([save]) => ({ fromOlderCopy: Boolean(save.fromOlderCopy), picks: save.data.picks.length }))
@@ -223,4 +242,74 @@ it('says who sees the plan only in the save after it was changed here, and again
   await show(shown(300, true))
   await add(4)
   expect(said().at(-1)).toBeUndefined()
+})
+
+it('names the version the page read with every save a device queues, as the service answers none to move it on', async () => {
+  mocks.engine = {}
+  mocks.save.mockResolvedValue({ id: 'list', updatedAt: 200, revision: null })
+  const opened = fetched(150)
+  await show(opened, undefined, 'list:2')
+  await act(async () => edit([...opened.picks, { entryId: 'wardens' }]))
+  await settle()
+  await act(async () => edit([...opened.picks, { entryId: 'wardens' }, { entryId: 'wardens' }]))
+  await settle()
+  expect(mocks.save.mock.calls.map(([save]) => save.data.expectedRevision)).toEqual(['list:2', 'list:2'])
+})
+
+it('says a device editor read no version when it opened a copy only the device held, so a restore since refuses it', async () => {
+  mocks.engine = {}
+  mocks.save.mockResolvedValue({ id: 'list', updatedAt: 200, revision: null })
+  const opened = fetched(150)
+  // Opened from the device's copy, which names no version, while another tab may restore the list.
+  await show(opened)
+  await act(async () => edit([...opened.picks, { entryId: 'wardens' }]))
+  await settle()
+  expect(mocks.save.mock.calls.map(([save]) => save.data.expectedRevision)).toEqual([null])
+})
+
+it('stays saved after restoring a version that holds the list as it is, which leaves the row and its answer as they were', async () => {
+  mocks.engine = {}
+  const opened = fetched(150)
+  await show(opened, undefined, 'list:2')
+  adoptRestored(150)
+  // The reads after the restore answer the same copy, which the query cache hands back as the same object.
+  await show(opened, undefined, 'list:2')
+  expect([saving, reloads]).toEqual([false, 0])
+})
+
+it('sends an edit made before another tab restored a version holding the same list with the version it began on', async () => {
+  mocks.save.mockResolvedValue({ id: 'list', updatedAt: 200, revision: 'list:4' })
+  const opened = fetched(150)
+  await show(opened, undefined, 'list:2')
+  await act(async () => edit([...opened.picks, { entryId: 'wardens' }]))
+  // The refetch lands inside the settle pause: the same list, under the restore's version.
+  await show(opened, undefined, 'list:3')
+  await settle()
+  expect(mocks.save.mock.calls.map(([save]) => save.data.expectedRevision)).toEqual(['list:2'])
+})
+
+it('gives a reviewed setup change the edit session the editor saved its last edit in', async () => {
+  mocks.save.mockResolvedValue({ id: 'list', updatedAt: 200, revision: 'list:3' })
+  const opened = fetched(150)
+  await show(opened, undefined, 'list:2')
+  await act(async () => edit([...opened.picks, { entryId: 'wardens' }]))
+  await settle()
+  expect(nextSession().id).toBe(mocks.save.mock.calls[0]![0].data.session.id)
+})
+
+it('takes in the list a restore here left, though the device clock dated its own saves past the service', async () => {
+  mocks.engine = {}
+  // The device's clock runs ahead, so its save dates the list past the service's later restore.
+  mocks.save.mockResolvedValue({ id: 'list', updatedAt: 5_000, revision: null })
+  const opened = fetched(150)
+  await show(opened, undefined, 'list:2')
+  await act(async () => edit([...opened.picks, { entryId: 'wardens' }]))
+  await settle()
+  adoptRestored(1_000)
+  await show(copy(1_000, false, [{ entryId: 'captain' }]), undefined, 'list:4')
+  expect(reloads).toBe(1)
+  // The page made the restore, so its next edit is never read as written before it.
+  await act(async () => edit([{ entryId: 'captain' }, { entryId: 'guard' }]))
+  await settle()
+  expect(mocks.save.mock.calls.at(-1)![0].data.expectedRevision).toBe('list:4')
 })

@@ -18,6 +18,8 @@ vi.mock('../playerSession', () => ({ currentUserId: async () => mocks.viewerId }
 vi.mock('../app', () => ({
   app: () => ({
     factionFor: async () => null,
+    // An owner's read asks for the list's version first.
+    repository: { headRosterRevision: async () => null },
     service: {
       rosterService: {
         rosterAccess: async (id: string, viewer: string | null) => {
