@@ -1,4 +1,4 @@
-import { useSyncExternalStore, type ReactNode, type Ref } from 'react'
+import type { ReactNode, Ref } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { ChevronRight } from 'lucide-react'
@@ -15,47 +15,14 @@ import { PlayerAvatar } from '../../components/PlayerAvatar'
 import { RatingChange } from '../../components/RatingChange'
 import { dispositionTag } from '../../components/rosterSetup'
 import { dispositionIn } from '../battle/setup/chrome'
-import type { Battle } from './battle'
-
-/** How long a game in progress goes untouched before its card calls it unfinished rather than live. */
-const UNFINISHED_AFTER = 2 * 60 * 60 * 1_000
-
-/*
- * One clock for every card, ticking each minute while any is mounted; null on the server and while
- * hydrating, as the reader's clock isn't known.
- */
-let clock = Date.now()
-const ticks = new Set<() => void>()
-let ticker: ReturnType<typeof setInterval> | undefined
-function onTick(listener: () => void) {
-  if (!ticker) {
-    clock = Date.now()
-    ticker = setInterval(() => {
-      clock = Date.now()
-      for (const tick of ticks) tick()
-    }, 60_000)
-  }
-  ticks.add(listener)
-  return () => {
-    ticks.delete(listener)
-    if (!ticks.size) {
-      clearInterval(ticker)
-      ticker = undefined
-    }
-  }
-}
-const useMinuteClock = () =>
-  useSyncExternalStore(
-    onTick,
-    () => clock,
-    () => null,
-  )
+import { beingPlayed, type Battle } from './battle'
+import { useMinuteClock } from './minuteClock'
 
 /** The server's frame dates a battle plainly and calls nothing unfinished. */
 export function useBattleWhen(battle: Battle) {
   const now = useMinuteClock()
   const { date } = useDateFormatting()
-  const idle = now !== null && battle.status === 'playing' && now - battle.lastActivity >= UNFINISHED_AFTER
+  const idle = now !== null && battle.status === 'playing' && !beingPlayed(battle, now)
   const text = now !== null ? formatAgo(battle.lastActivity, now) : date(battle.lastActivity)
   return {
     idle,

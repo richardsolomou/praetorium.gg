@@ -1,11 +1,11 @@
 import { expect, test, type Page } from './test'
 import {
-  attachRoster,
   befriend,
-  createBattle,
   seededRoster,
   followLink,
   setupBattle,
+  NECRON_UNITS,
+  signInAsPreview,
   signUp,
   uniqueName,
   expectNoPageOverflow,
@@ -72,7 +72,7 @@ test('asks a signed-in player whose provider supplied no name to choose one', as
   await prompt.getByRole('textbox', { name: 'Display name' }).fill('Castellan')
   await prompt.getByRole('button', { name: 'Save name' }).click()
   await expect(prompt).toHaveCount(0)
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Welcome, Castellan')
+  await expect(page.getByRole('button', { name: 'Account menu for Castellan' })).toBeVisible()
 })
 
 test('offers a secondary account-creation button below sign-in', async ({ page }) => {
@@ -117,9 +117,12 @@ test('shows active practice battles to their player but not visitors', async ({ 
   const battleUrl = await practiceBattle(page, roster)
 
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: `Welcome back, ${name}` })).toBeVisible()
+  await expect(page).toHaveURL('/rosters')
   const battlePath = new URL(battleUrl).pathname
-  await expect(page.locator('[data-battle-shelf="Your games"] a')).toHaveAttribute('href', battlePath)
+  // Set up but not begun, so nothing says a game is on yet.
+  await expect(page.locator('[data-live-game]')).toHaveCount(0)
+  await page.goto('/battles')
+  await expect(page.locator('[data-battle-shelf="In progress"] a')).toHaveAttribute('href', battlePath)
 
   const visitor = await browser.newContext()
   const guest = await visitor.newPage()
@@ -216,7 +219,7 @@ test.describe('the featured battle', () => {
   })
 })
 
-test('offers native notification permission on home and retries device setup', async ({ page }) => {
+test('offers native notification permission in the notifications panel and retries device setup', async ({ page }) => {
   await page.setViewportSize(PHONE)
   await page.addInitScript({
     content: `window.ReactNativeWebView = {
@@ -244,13 +247,17 @@ test('offers native notification permission on home and retries device setup', a
   await expect(page.getByRole('switch', { name: 'Send notifications to my devices' })).toHaveCount(0)
   await page.goto('/')
 
-  const offer = page.getByRole('region', { name: 'Notifications' })
+  const offer = page.getByRole('region', { name: 'Turn on notifications' })
+  const bell = page.locator('[data-mobile-app-header] [data-notifications-button]')
+  const openPanel = () => retryUntilVisible(page.getByText('Nothing new'), () => bell.click())
+  await openPanel()
   await expect(offer.getByRole('button', { name: 'Allow notifications' })).toBeVisible()
   await expectNoPageOverflow(page)
   await screenshot(page, 'home-notification-offer.png')
 
   await offer.getByRole('button', { name: 'Not now' }).click()
   await page.reload()
+  await openPanel()
   await expect(offer).toHaveCount(0)
 
   await page.evaluate(() => {
@@ -258,6 +265,7 @@ test('offers native notification permission on home and retries device setup', a
     localStorage.setItem('e2e-push-fail-once', 'true')
   })
   await page.reload()
+  await openPanel()
   await offer.getByRole('button', { name: 'Allow notifications' }).click()
   await expect(offer.getByRole('button', { name: 'Retry notifications' })).toBeVisible()
   await expect(offer.getByText('This device could not be set up for notifications.')).toBeVisible()
@@ -269,34 +277,51 @@ test('offers native notification permission on home and retries device setup', a
   await expect(page.getByRole('switch', { name: 'Send notifications to my devices' })).toHaveCount(0)
 })
 
-test('omits the games shelf when the player has no active game', async ({ page }) => {
+test('a new player starts at their rosters, and Battles asks for one first', async ({ page }) => {
   await signUp(page, uniqueName('Idle'))
   await page.goto('/')
 
-  await expect(page.locator('[data-home-band], [data-battle-shelf="Your games"]')).toHaveCount(0)
-  // A new player is shown the way to a first game, rather than an empty shelf of lists.
-  await expect(page.locator('[data-home-get-started]')).toBeVisible()
-  await expect(page.locator('[data-home-record], [aria-label="Loading your record"]')).toHaveCount(0)
+  await expect(page).toHaveURL('/rosters')
+  await expect(page.getByRole('heading', { name: 'No rosters yet' })).toBeVisible()
+  await screenshot(page, 'home-new-player.png')
+  await page.goto('/battles')
+  await expect(page.getByRole('heading', { name: 'Battles start with a roster' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'New battle', exact: true })).toHaveCount(0)
+  await expect(page.locator('[data-battle-shelf="Public games"]')).toBeVisible()
   await screenshot(page, 'home-no-active-game.png')
 })
 
-/**
- * The signed-in home page runs outwards from the reader.
- *
- * The order is the whole point of the page: the game to go back to, then the player's results, then their lists. The browser
- * chooses the columns, so only a browser can prove a phone keeps that order in one.
- */
-test('orders the signed-in home page from the player outwards', async ({ browser }) => {
+test('the navigation says a game is being played, whichever page is open', async ({ page }) => {
+  await signInAsPreview(page)
+  await expect(page.locator('[data-web-app-chrome] [data-live-game]')).toBeVisible()
+  await page.setViewportSize(PHONE)
+  await page.goto('/factions')
+  await expect(page.getByRole('navigation', { name: 'Application sections' }).locator('[data-live-game]')).toBeVisible()
+})
+
+test('a roster is played from its row', async ({ page }) => {
+  await signUp(page, uniqueName('Row player'))
+  const roster = await seededRoster(page, {
+    faction: 'Necrons',
+    detachment: 'Awakened Dynasty',
+    name: 'Row army',
+    picks: [NECRON_UNITS.Immortals],
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: `Play ${roster}`, exact: true }).click()
+  await expect(page).toHaveURL(/\/battles\/[^/]+$/)
+  await expect(page.locator('[data-panel][data-side="0"]')).toContainText(roster)
+})
+
+test('a finished battle against a friend opens their battles together', async ({ browser }) => {
   const hostContext = await browser.newContext()
   const guestContext = await browser.newContext()
   const host = await hostContext.newPage()
   const guest = await guestContext.newPage()
-  const hostName = uniqueName('Host')
-  const guestName = uniqueName('Guest')
   try {
-    await signUp(guest, guestName)
+    await signUp(guest, uniqueName('Guest'))
     const guestRoster = await seededRoster(guest, { faction: 'Death Guard', detachment: 'Shamblerot Vectorium', name: 'Guest list' })
-    await signUp(host, hostName)
+    await signUp(host, uniqueName('Host'))
     const hostRoster = await seededRoster(host, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Host list' })
 
     await befriend(host, guest)
@@ -305,49 +330,9 @@ test('orders the signed-in home page from the player outwards', async ({ browser
     await host.getByRole('menuitem', { name: 'Concede battle' }).click()
     await host.getByRole('alertdialog').getByRole('button', { name: 'Concede battle' }).click()
     await expect(scoreboard(host).getByRole('heading')).toContainText('wins by concession')
-    // The record arrives in the server's HTML, not after hydration.
-    await expect.poll(async () => (await (await host.request.get('/')).text()).includes('data-home-record')).toBe(true)
-    await host.goto('/')
-    await expect(host.getByRole('heading', { name: 'No game under way' })).toBeVisible()
-    const history = host.locator('[data-battle-shelf="Your battles"]')
-    const lists = host.locator('[data-home-rosters]')
-    await expect(history.locator(`a[href="${new URL(played).pathname}"]`)).toHaveCount(1)
-    // A shelf in the DOM has no box until it is laid out, so measure once both are on screen.
-    await expect(history).toBeVisible()
-    await expect(lists).toBeVisible()
-    // The browser balances the columns, so the lists come lower in the same one or in one further right.
-    const [first, second] = [(await history.boundingBox())!, (await lists.boundingBox())!]
-    expect(second.x > first.x || (second.x === first.x && second.y > first.y)).toBe(true)
-    await host.setViewportSize(PHONE)
-    // The phone layout stacks the shelves only once it has reflowed after the resize.
-    await expect.poll(async () => (await history.boundingBox())!.y < (await lists.boundingBox())!.y).toBe(true)
-    await expectNoPageOverflow(host)
-    await host.setViewportSize({ width: 1440, height: 900 })
-
-    // A second table, still being set, so the live shelf and the history shelf are both on the page.
-    const going = await createBattle(host, { opponent: guest })
-    await attachRoster(host, hostRoster)
-    await attachRoster(guest, guestRoster)
-
-    await host.goto('/')
-    await expect(host.getByRole('heading', { name: `Welcome back, ${hostName}` })).toBeVisible()
-    await expect(host.locator('[data-home-rosters]').getByRole('link', { name: /Host list/ })).toHaveCount(1)
-    await expect(host.locator('[data-home-rosters]').getByRole('link', { name: 'Data updates' })).toHaveCount(0)
-    // Data updates sits beside What's new on the updates page, so the footer reaches it through What's new.
-    await expect(host.getByRole('contentinfo').getByRole('link', { name: /^What's new/ })).toHaveCount(1)
-
-    const yours = host.locator('[data-battle-shelf="Your games"]')
-    await expect(yours.locator(`a[href="${new URL(going).pathname}"]`)).toHaveCount(1)
-    await expect(yours.locator(`a[href="${new URL(played).pathname}"]`)).toHaveCount(0)
-    await expect(history.locator(`a[href="${new URL(played).pathname}"]`)).toHaveCount(1)
-    await expect(history.locator(`a[href="${new URL(going).pathname}"]`)).toHaveCount(0)
-    expect((await history.boundingBox())!.y).toBeGreaterThan((await yours.boundingBox())!.y)
-    await host.setViewportSize(PHONE)
-    await expect.poll(async () => (await history.boundingBox())!.y < (await lists.boundingBox())!.y).toBe(true)
-    await expectNoPageOverflow(host)
-    // The whole scoreboard opens the game, not only its button, whose link lies over these words, so the press is forced through.
-    await yours.getByText('Setting up').click({ force: true })
-    await expect(host).toHaveURL(new RegExp(`${new URL(going).pathname}$`))
+    await host.getByRole('link', { name: 'Your battles together' }).click()
+    await expect(host.locator('[data-head-to-head]')).toBeVisible()
+    await expect(host.locator('[data-battle-history]').locator(`a[href="${new URL(played).pathname}"]`)).toHaveCount(1)
   } finally {
     await Promise.all([hostContext.close(), guestContext.close()])
   }

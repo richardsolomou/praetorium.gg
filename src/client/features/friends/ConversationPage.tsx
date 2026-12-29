@@ -38,7 +38,7 @@ export function ConversationHeader({
         {me ? (
           <Link
             to="/friends"
-            aria-label="Back to Friends & groups"
+            aria-label="Back to Friends"
             className={buttonClass({ variant: 'ghost', size: 'icon', className: '-mr-1 -ml-2 in-data-[native-shell=true]:hidden' })}
             onClick={(event) => {
               if (!router.history.location.state.fromFriends) return

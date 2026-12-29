@@ -14,7 +14,6 @@ import {
 } from './account'
 import { lastPathSegment } from './storage'
 import { downloadOfflineAppAtOnce, waitForOfflineApp } from './offline'
-import { PREVIEW_PLAYER_NAME } from '../scripts/lib/previewPeople'
 
 async function savedState(page: Page) {
   return page.evaluate(
@@ -50,7 +49,7 @@ test(
     await expect(sideCard(page, 0).getByText(roster, { exact: true })).toBeVisible()
     await expect.poll(() => savedState(page)).toContain(JSON.stringify(['battle', lastPathSegment(page.url())]))
     await page.goto('/')
-    await expect(page.getByRole('heading', { name: `Welcome back, ${player}` })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Rosters', exact: true, level: 1 })).toBeVisible()
     await expect.poll(() => savedState(page)).toContain(roster)
     await waitForOfflineApp(page)
     await page.goto(rosterPath)
@@ -86,9 +85,8 @@ test(
     reopened.on('pageerror', (error) => errors.push(error.message))
     await reopened.setViewportSize(PHONE)
     await reopened.goto('/')
-    await expect(reopened.getByRole('heading', { name: `Welcome back, ${player}` })).toBeVisible()
-    await expect(reopened.getByRole('main').getByText(roster, { exact: true }).first()).toBeVisible()
-    await expect(reopened.getByRole('main').locator(`a[href="${battlePath}"]`).first()).toBeVisible()
+    await expect(reopened.getByRole('heading', { name: 'Rosters', exact: true, level: 1 })).toBeVisible()
+    await expect(reopened.locator(`[data-roster="${roster}"]`)).toBeVisible()
     await expect(reopened.getByRole('region', { name: 'Offline reference' })).toHaveCount(0)
     await expect(reopened.getByRole('button', { name: 'Refresh now' })).toHaveCount(0)
     await reopened.getByRole('button', { name: 'Search Praetorium', exact: true }).first().click()
@@ -96,7 +94,7 @@ test(
     // The battle fielding it is found too, named for both its armies.
     await reopened.getByRole('option').filter({ hasText: roster }).filter({ hasNotText: ' vs ' }).click()
     await expect(reopened.getByLabel('List name')).toHaveValue(roster)
-    await reopened.goto('/')
+    await reopened.goto('/battles')
 
     await reopened.getByRole('navigation', { name: 'Application sections' }).getByRole('link', { name: 'Rosters', exact: true }).click()
     await expect(reopened.getByLabel('List name')).toHaveValue(roster)
@@ -109,7 +107,7 @@ test(
     await expect(reopened.getByRole('main').locator(`a[href="${battlePath}"]`).first()).toBeVisible()
     await reopened.goto(battlePath)
     await expect(reopened.getByText(roster, { exact: true }).filter({ visible: true }).first()).toBeVisible()
-    await reopened.goto('/')
+    await reopened.goto('/rosters')
     await context.setOffline(false)
     const other = await context.newPage()
     const newRoster = await createRoster(other, {
@@ -122,9 +120,9 @@ test(
       ;(window as Window & { navigationMarker?: string }).navigationMarker = 'same app'
       window.dispatchEvent(new Event('online'))
     })
-    await expect(reopened.getByRole('main').getByText(newRoster, { exact: true })).toBeVisible()
+    await expect(reopened.locator(`[data-roster="${newRoster}"]`)).toBeVisible()
     expect(await reopened.evaluate(() => (window as Window & { navigationMarker?: string }).navigationMarker)).toBe('same app')
-    await expect(reopened).toHaveURL('/')
+    await expect(reopened).toHaveURL('/rosters')
     // A battle starts on the server, not in this device's saved state, so a device that was offline reads it on its next load.
     await reopened.goto('/battles')
     await expect(reopened.getByRole('main').locator(`a[href="${newBattlePath}"]`).first()).toBeVisible()
@@ -166,7 +164,7 @@ test(
     await expect.poll(() => other.getByRole('button', { name: `Account menu for ${player}`, includeHidden: true }).count()).toBe(0)
     await context.setOffline(true)
     await reopened.reload()
-    await expect(reopened.getByRole('heading', { name: `Welcome back, ${player}` })).toHaveCount(0)
+    await expect(reopened.getByRole('button', { name: `Account menu for ${player}` })).toHaveCount(0)
     for (const name of ['Renamed twice saved army', newRoster]) await expect(reopened.getByText(name, { exact: true })).toHaveCount(0)
     await expect(reopened.locator(`a[href="${newBattlePath}"]`)).toHaveCount(0)
     expect(errors).toEqual([])
@@ -192,11 +190,11 @@ test('sign-out finishes when saved-device storage is unavailable', async ({ page
   await expect(page).toHaveURL('/')
   expect(await page.evaluate(() => (window as Window & { failedStorageAttempts?: number }).failedStorageAttempts)).toBeGreaterThan(0)
   await page.reload()
-  await expect(page.getByRole('heading', { name: new RegExp(`^Welcome(?: back)?, ${player}`) })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: `Account menu for ${player}` })).toHaveCount(0)
   expect(errors).toEqual([])
 })
 
-test('email sign-in settles across two open Home tabs without alternating account state', async ({ page, context }) => {
+test('email sign-in settles across two open welcome pages without alternating account state', async ({ page, context }) => {
   await page.goto('/')
   await expect.poll(() => savedState(page)).toContain('"owner":null')
   const other = await context.newPage()
@@ -204,7 +202,7 @@ test('email sign-in settles across two open Home tabs without alternating accoun
   await expect(other.getByRole('heading', { level: 1 })).toContainText('Build your army')
   await signInAsPreview(page)
   for (const tab of [page, other]) {
-    await expect(tab.getByRole('heading', { level: 1 })).toHaveText(`Welcome back, ${PREVIEW_PLAYER_NAME}`)
+    await expect(tab.getByRole('heading', { level: 1 })).toHaveText('Rosters')
   }
   const transitions = await other.evaluate(async () => {
     let signedOut = false

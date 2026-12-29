@@ -199,6 +199,18 @@ export function RosterRow({
           />
         )}
       </Link>
+      {/* A variant's row is too narrow for it, and keeps it in the menu. */}
+      {layout !== 'variant' && !selection && !roster.archived && roster.unitCount ? (
+        <Button
+          variant="outline"
+          size="sm"
+          className="shrink-0"
+          aria-label={`Play ${title}`}
+          onClick={onNeedsAccount ? () => onNeedsAccount('battle') : onStartBattle}
+        >
+          <Swords /> Play
+        </Button>
+      ) : null}
       <rosterMenus.Trigger
         render={
           <Button variant="ghost" size="icon-sm" aria-label={`Actions for ${title}`} className={selection ? 'invisible' : undefined} />

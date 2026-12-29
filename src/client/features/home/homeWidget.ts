@@ -3,7 +3,7 @@ import type { Battle } from '../battles/battle'
 import { eventFullName } from '../sealedEvents/sealedEvent'
 import { capitalised, clipped } from '../../../core/text'
 import { groupFixturesPath } from '../../../core/groupLeague'
-import type { LeagueGameDue, RosterDue } from './HomeNeedsYou'
+import type { LeagueGameDue, RosterDue } from '../notifications/outstanding'
 
 type Item = HomeWidget['items'][number]
 

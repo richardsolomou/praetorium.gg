@@ -10,21 +10,21 @@ import { syncNativeNotices } from '../../nativeBridge'
 import { NOTICE_ID } from '../../../core/notificationConfig'
 import { type QueryData, noticesQuery } from '../../queries'
 import { countLabel } from '../../text'
+import { NotificationsOffer } from './NotificationsOffer'
+import { type Outstanding, pressing, toldAsToDo, useOutstanding } from './outstanding'
+import { ToDoList } from './ToDoList'
 import { useHydrated } from '../../useClientValue'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '../../components/Popover'
 
 type Notices = QueryData<typeof noticesQuery>
 
-/** Counted once hydrated, so the browser's first frame matches the server's. */
-function useUnreadNotices() {
-  const hydrated = useHydrated()
-  const { data } = useQuery(noticesQuery())
-  return hydrated && data ? data.filter((notice) => !notice.read).length : 0
-}
+/** News alone, past what the to-do list already says. */
+const newsIn = (notices: Notices | undefined, outstanding: Outstanding) =>
+  notices?.filter((notice) => !toldAsToDo(outstanding, notice)) ?? []
 
 const FRIENDS_PATH = /^\/(?:friends|groups)(?:\/|$)/
 
-/** Those that open Friends & groups or somebody in it, by the page they open. */
+/** Those that open Friends or somebody in it, by the page they open. */
 export function useUnreadFriendPaths(enabled = true): readonly string[] {
   const hydrated = useHydrated()
   const { data } = useQuery({ ...noticesQuery(), enabled })
@@ -58,8 +58,9 @@ function useMarkRead() {
   })
 }
 
-function NoticeList({ onOpen }: { onOpen: () => void }) {
-  const { data: notices, isPending, isError, refetch } = useQuery(noticesQuery())
+function NoticeList({ outstanding, onOpen }: { outstanding: Outstanding; onOpen: () => void }) {
+  const { data, isPending, isError, refetch } = useQuery(noticesQuery())
+  const notices = newsIn(data, outstanding)
   const markRead = useMarkRead()
   const hydrated = useHydrated()
   if (isPending) return <p className="px-3 py-6 text-center text-sm text-dim">Loading notifications…</p>
@@ -72,6 +73,9 @@ function NoticeList({ onOpen }: { onOpen: () => void }) {
         </Button>
       </div>
     )
+  const toDo = outstanding.due.length + outstanding.friendRequests.length + outstanding.changedRosters > 0
+  // Under something to do, saying that nothing is new would contradict it.
+  if (!notices.length && toDo) return null
   if (!notices.length)
     return (
       <div className="px-3 py-6 text-center text-sm text-dim">
@@ -80,34 +84,40 @@ function NoticeList({ onOpen }: { onOpen: () => void }) {
       </div>
     )
   return (
-    <ul data-notice-list className="divide-y divide-edge">
-      {notices.map((notice) => (
-        <li key={notice.id}>
-          <Link
-            {...linkTo(notice.path)}
-            data-notice={notice.read ? 'read' : 'unread'}
-            // Capture, because a link into another phone tab is taken over before the router's own click handler runs.
-            onClickCapture={() => {
-              posthog.capture('notice_opened', { kind: notice.kind, unread: !notice.read })
-              if (!notice.read) markRead.mutate([notice.id])
-              onOpen()
-            }}
-            className="flex gap-2.5 bleed-px-3 py-2.5 transition-colors hover:bg-raised focus-visible:bg-raised"
-          >
-            <span aria-hidden className={`mt-1.5 size-2 shrink-0 rounded-full ${notice.read ? 'border border-runner-hi' : 'bg-unread'}`} />
-            <span className="min-w-0 flex-1">
-              <span className={`block truncate text-sm font-semibold ${notice.read ? 'text-dim' : 'text-bone'}`}>
-                {notice.read ? null : <span className="sr-only">Unread: </span>}
-                {notice.title}
+    <>
+      {toDo ? <h3 className="px-3 pt-2.5 pb-1 text-xs font-bold text-dim">News</h3> : null}
+      <ul data-notice-list className="divide-y divide-edge">
+        {notices.map((notice) => (
+          <li key={notice.id}>
+            <Link
+              {...linkTo(notice.path)}
+              data-notice={notice.read ? 'read' : 'unread'}
+              // Capture, because a link into another phone tab is taken over before the router's own click handler runs.
+              onClickCapture={() => {
+                posthog.capture('notice_opened', { kind: notice.kind, unread: !notice.read })
+                if (!notice.read) markRead.mutate([notice.id])
+                onOpen()
+              }}
+              className="flex gap-2.5 bleed-px-3 py-2.5 transition-colors hover:bg-raised focus-visible:bg-raised"
+            >
+              <span
+                aria-hidden
+                className={`mt-1.5 size-2 shrink-0 rounded-full ${notice.read ? 'border border-runner-hi' : 'bg-unread'}`}
+              />
+              <span className="min-w-0 flex-1">
+                <span className={`block truncate text-sm font-semibold ${notice.read ? 'text-dim' : 'text-bone'}`}>
+                  {notice.read ? null : <span className="sr-only">Unread: </span>}
+                  {notice.title}
+                </span>
+                <span className={`block text-sm leading-snug text-pretty ${notice.read ? 'text-faint' : 'text-dim'}`}>{notice.body}</span>
+                {/* Relative time depends on the clock, so it waits for the browser rather than mismatch the server's frame. */}
+                {hydrated ? <span className="mt-0.5 block text-xs text-faint">{formatAgo(notice.at)}</span> : null}
               </span>
-              <span className={`block text-sm leading-snug text-pretty ${notice.read ? 'text-faint' : 'text-dim'}`}>{notice.body}</span>
-              {/* Relative time depends on the clock, so it waits for the browser rather than mismatch the server's frame. */}
-              {hydrated ? <span className="mt-0.5 block text-xs text-faint">{formatAgo(notice.at)}</span> : null}
-            </span>
-          </Link>
-        </li>
-      ))}
-    </ul>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </>
   )
 }
 
@@ -146,10 +156,11 @@ export function NoticeSync() {
   return null
 }
 
-function MarkAllRead() {
-  const { data: notices } = useQuery(noticesQuery())
+function MarkAllRead({ outstanding }: { outstanding: Outstanding }) {
+  const { data } = useQuery(noticesQuery())
+  const notices = newsIn(data, outstanding)
   const markRead = useMarkRead()
-  const unread = notices?.filter((notice) => !notice.read).map((notice) => notice.id) ?? []
+  const unread = notices.filter((notice) => !notice.read).map((notice) => notice.id)
   if (!unread.length) return null
   return (
     <Button variant="ghost" size="xs" className="text-dim hover:text-bone" onClick={() => markRead.mutate(unread)}>
@@ -167,7 +178,19 @@ export function NotificationsButton({
   className?: string
 }) {
   const [open, setOpen] = useState(false)
-  const unread = useUnreadNotices()
+  // Said once hydrated, so the browser's first frame matches the server's; `NavigationReads` asks for it.
+  const hydrated = useHydrated()
+  const { outstanding } = useOutstanding(false)
+  const { data: notices } = useQuery(noticesQuery())
+  const markRead = useMarkRead()
+  const toDo = hydrated ? pressing(outstanding) : 0
+  const unread = hydrated ? newsIn(notices, outstanding).filter((notice) => !notice.read).length : 0
+  const waiting = toDo + unread
+  const openToDo = (about: (notice: Notices[number]) => boolean) => {
+    const announced = notices?.filter((notice) => !notice.read && about(notice)).map((notice) => notice.id) ?? []
+    if (announced.length) markRead.mutate(announced)
+    setOpen(false)
+  }
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
@@ -177,19 +200,21 @@ export function NotificationsButton({
             size="icon"
             data-notifications-button
             className={`shrink-0 text-dim hover:bg-raised hover:text-bone ${className}`}
-            aria-label={unread ? `Notifications, ${countLabel(unread, 'unread notification')}` : 'Notifications'}
+            aria-label={['Notifications', toDo ? `${toDo} to do` : null, unread ? countLabel(unread, 'unread notification') : null]
+              .filter(Boolean)
+              .join(', ')}
           />
         }
       >
         <span className="relative flex">
           <Bell aria-hidden className="size-4.5" />
-          {unread ? (
+          {waiting ? (
             <span
               aria-hidden
               data-unread-notices
               className="absolute -top-2 -right-2.5 grid h-4 min-w-4 place-items-center rounded-full border-2 border-void bg-unread px-0.5 font-mono text-3xs leading-none font-bold text-void tabular-nums box-content"
             >
-              {unread > 9 ? '9+' : unread}
+              {waiting > 9 ? '9+' : waiting}
             </span>
           ) : null}
         </span>
@@ -203,10 +228,12 @@ export function NotificationsButton({
       >
         <div className="flex items-center justify-between gap-2 border-b border-edge py-2 pr-2 pl-3">
           <PopoverTitle className="text-sm font-semibold text-bone">Notifications</PopoverTitle>
-          <MarkAllRead />
+          <MarkAllRead outstanding={outstanding} />
         </div>
         <div className="max-h-[min(28rem,65dvh)] overflow-y-auto overscroll-contain">
-          <NoticeList onOpen={() => setOpen(false)} />
+          <NotificationsOffer />
+          <ToDoList outstanding={outstanding} onOpen={openToDo} />
+          <NoticeList outstanding={outstanding} onOpen={() => setOpen(false)} />
         </div>
       </PopoverContent>
     </Popover>

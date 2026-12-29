@@ -4,8 +4,9 @@ import { GuideHelp } from '../onboarding/GuideHelp'
 import { pageLinkTabClass, PageLinkTabs } from '../../components/PageTabs'
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { BookOpen, Swords, Users } from 'lucide-react'
+import { BookOpen, Download, EllipsisVertical, ScrollText, Swords, Users } from 'lucide-react'
 import { useState } from 'react'
+import { Button } from '@/components/ui/button'
 import { buttonClass } from '../../components/buttonClass'
 import { battleFilterActive } from '../../../core/battleFilter'
 import type { Battle } from './battle'
@@ -17,14 +18,17 @@ import { BattleShelf } from './BattleShelf'
 import { SectionHeading } from '../../components/SectionHeading'
 import { MoreBattles } from './BattleFeedList'
 import { NewBattleButton } from './NewBattleButton'
+import type { GameKind } from '../groups/NewGame'
+import { NewGameDialog } from '../groups/lazyNewGame'
 import { DraftResume } from './DraftResume'
-import { TRACKER_PITCH } from './firstBattle'
 import { DeleteBattleDialog } from './DeleteBattle'
 import { ImportBattles } from './ImportBattles'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../components/Menu'
 import { PageContent, PageHeader } from '../../components/Page'
 import { PageState } from '../../components/PageState'
-import { battlesFrom, battlesQuery, friendBattlesQuery, meQuery, publicBattlesQuery } from '../../queries'
+import { battlesFrom, battlesQuery, friendBattlesQuery, homeRostersQuery, meQuery, publicBattlesQuery } from '../../queries'
 import { SavedCopyNotice } from '../../offline/SavedCopyNotice'
+import { PublicTables } from '../home/HomeFeed'
 import { useLightFirstPaint } from '../shell/useLightFirstPaint'
 
 const VIEWS: readonly [BattlesView, string][] = [
@@ -74,31 +78,21 @@ export function BattlesPage({ view: asked, search, order }: { view: BattlesView;
 
   return (
     <main className="w-full">
-      <PageHeader
-        title={me ? 'Battles' : 'Public battles'}
-        introduction
-        description={
-          me ? 'Start a game, pick one up, or watch your friends and others play.' : 'Watch a game in progress or review a finished battle.'
-        }
-        actions={
-          me ? (
+      {me ? (
+        <PageHeader
+          title="Battles"
+          introduction
+          description="Start a game, pick one up, or watch your friends and others play."
+          help={
+            view === 'public' ? <GuideHelp task="community">Watching games</GuideHelp> : <GuideHelp task="battle">Battle guide</GuideHelp>
+          }
+          actions={
             <>
-              <SampleLink />
-              {view === 'mine' ? <ImportBattles /> : null}
               {view === 'mine' && !battles.length ? null : <NewBattleButton source="battles" />}
+              <MoreForBattles />
             </>
-          ) : (
-            <>
-              <SampleLink />
-              <Link to="/sign-in" search={{ next: '/battles' }} className={buttonClass()}>
-                Sign in to play
-              </Link>
-            </>
-          )
-        }
-        help={me ? <GuideHelp task="battle">Battle guide</GuideHelp> : null}
-      >
-        {me ? (
+          }
+        >
           <PageLinkTabs label="Battles">
             {VIEWS.map(([section, label]) => (
               <Link
@@ -113,8 +107,24 @@ export function BattlesPage({ view: asked, search, order }: { view: BattlesView;
               </Link>
             ))}
           </PageLinkTabs>
-        ) : null}
-      </PageHeader>
+        </PageHeader>
+      ) : (
+        <PageHeader
+          title="Public battles"
+          introduction
+          description="Watch a game in progress or review a finished battle."
+          actions={
+            <>
+              <Link to="/battles/sample" className={buttonClass({ variant: 'outline' })}>
+                <BookOpen /> See a sample
+              </Link>
+              <Link to="/sign-in" search={{ next: '/battles' }} className={buttonClass()}>
+                Sign in to play
+              </Link>
+            </>
+          }
+        />
+      )}
       <PageContent className="space-y-6">
         <SavedCopyNotice queryKey={feedQuery.queryKey} onRetry={() => void feed.refetch()} />
         {battles.length || filtered ? (
@@ -153,13 +163,7 @@ export function BattlesPage({ view: asked, search, order }: { view: BattlesView;
                   </div>
                 </>
               ) : (
-                <PageState
-                  headingLevel={2}
-                  title="No battles yet"
-                  explanation={TRACKER_PITCH}
-                  icon={Swords}
-                  action={<NewBattleButton source="battles" />}
-                />
+                <FirstBattle />
               )
             ) : view === 'friends' ? (
               battles.length ? (
@@ -186,7 +190,7 @@ export function BattlesPage({ view: asked, search, order }: { view: BattlesView;
               )
             ) : battles.length ? (
               <div>
-                <div className="phone-bleed">
+                <div className="phone-bleed" data-onboarding="home-public">
                   <BattleShelf name="Public games" battles={battles} limit={limit} />
                 </div>
                 {more}
@@ -234,10 +238,65 @@ function TitledShelf({
   )
 }
 
-function SampleLink() {
+function MoreForBattles() {
+  const [importing, setImporting] = useState(false)
+  const [kind, setKind] = useState<GameKind | null>(null)
   return (
-    <Link to="/battles/sample" className={buttonClass({ variant: 'outline' })}>
-      <BookOpen /> See a sample
-    </Link>
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label="More for battles" />}>
+          <EllipsisVertical />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          {/* Where it stays for a player with no roster, whose page asks for one first. */}
+          <DropdownMenuItem opens onClick={() => setKind('battle')}>
+            <Swords /> New battle
+          </DropdownMenuItem>
+          <DropdownMenuItem opens onClick={() => setImporting(true)}>
+            <Download /> Import battles
+          </DropdownMenuItem>
+          <DropdownMenuItem render={<Link to="/battles/sample" />}>
+            <BookOpen /> See a sample
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <ImportBattles open={importing} onOpenChange={setImporting} />
+      <NewGameDialog source="battles" kind={kind} onKindChange={setKind} onClose={() => setKind(null)} />
+    </>
+  )
+}
+
+const OTHERS_SHOWN = 3
+
+/** For a player with no battle yet: a roster comes first, then a game, over what others are playing. */
+function FirstBattle() {
+  const { data: rosters } = useQuery(homeRostersQuery())
+  const { data } = useInfiniteQuery(publicBattlesQuery())
+  const games = battlesFrom(data).slice(0, OTHERS_SHOWN)
+  return (
+    <>
+      {rosters?.count === 0 ? (
+        <PageState
+          headingLevel={2}
+          title="Battles start with a roster"
+          explanation="Build one or import it, then track the game here."
+          icon={ScrollText}
+          action={
+            <Link to="/rosters" className={buttonClass()}>
+              <ScrollText /> Build a roster
+            </Link>
+          }
+        />
+      ) : (
+        <PageState
+          headingLevel={2}
+          title="No battles yet"
+          explanation="Praetorium adds your CP, checks stratagems and keeps a replay."
+          icon={Swords}
+          action={<NewBattleButton source="battles" />}
+        />
+      )}
+      {games.length ? <PublicTables battles={games} /> : null}
+    </>
   )
 }

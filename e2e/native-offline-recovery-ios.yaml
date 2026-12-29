@@ -7,7 +7,7 @@ appId: gg.praetorium
     timeout: 30000
 - takeScreenshot: native-renderer-recovered
 - tapOn: Praetorium home
-- assertVisible: '(?i)Welcome back, Native.*'
+- assertVisible: New roster
 - takeScreenshot: native-home-after-renderer-recovery
 - tapOn: Rosters
 - assertVisible: 'EDITED NATIVE ARMY OFFLINE.*'

@@ -1,6 +1,6 @@
-**Friends & groups** keeps score of the games you play with one friend or with several.
+**Friends** keeps score of the games you play with one friend or with several.
 
-1. On [Friends & groups](/friends), press **New group**.
+1. On [Friends](/friends), press **New group**.
 2. Pick who you play with. A name is optional.
 3. Press **Create**.
 
@@ -10,7 +10,7 @@ Add more friends under **People**. For someone who isn't your friend here yet, s
 
 ## Play together
 
-Choose **New battle** on the group. **New battle** on any other page starts the same games: for hidden lists, a round robin or last list standing, pick the group there, and for one battle choose **Friends & groups** as you set it up.
+Choose **New battle** on the group. **New battle** on any other page starts the same games: for hidden lists, a round robin or last list standing, pick the group there, and for one battle choose **Friends** as you set it up.
 
 ![The New battle dialog asking what you are playing: One battle, Hidden lists, Round robin or Last list standing, with the battle formats below.](screenshot:groups-new-game 'Anyone in the group can start any of these')
 

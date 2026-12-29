@@ -37,7 +37,7 @@ export const AREAS: Record<
   Groups: {
     icon: UsersRound,
     summary: 'Keep score of the games you play with friends.',
-    action: { to: '/friends', label: 'Open Friends & groups' },
+    action: { to: '/friends', label: 'Open Friends' },
   },
   'AI assistants': {
     icon: Bot,

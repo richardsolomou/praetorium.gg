@@ -26,7 +26,7 @@ const SECTIONS: Record<string, Section> = {
     missing: 'No such group',
     explanation: "This group was deleted, or you aren't in it.",
     home: '/friends',
-    label: 'Friends & groups',
+    label: 'Friends',
   },
   factions: {
     missing: 'Not in the current data',

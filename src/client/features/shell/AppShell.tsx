@@ -42,6 +42,10 @@ import { useMediaQuery } from '../../useMediaQuery'
 import { PHONE } from './useCompactChrome'
 import { ImpersonationBanner } from './ImpersonationBanner'
 import { NativeAppNavigation } from './NativeAppNavigation'
+import { NavigationReads } from './NavigationReads'
+import { useLiveGame } from '../battles/liveGame'
+import { LiveDot } from './LiveDot'
+import { HomeWidgetSync } from '../home/HomeWidgetSync'
 import { openFeedback, openReplies, SupportIdentity, unreadReplies, useSupportTickets } from '../feedback/support'
 import { meQuery } from '../../queries'
 import { countLabel } from '../../text'
@@ -101,6 +105,7 @@ function RailLinks({
   name: string
   collapsed: boolean
 }) {
+  const live = useLiveGame() ? '/battles' : null
   // Pages reached from a link's own page but living under another path.
   const under = useLocation({
     select: ({ pathname }) =>
@@ -114,9 +119,13 @@ function RailLinks({
             to={to}
             search={to === '/leaderboard' ? { faction: undefined } : undefined}
             aria-current={to === under ? 'page' : undefined}
+            aria-description={to === live ? 'Game under way' : undefined}
             className={RAIL_LINK_CLASS}
           >
-            <Icon aria-hidden className="size-4.5 shrink-0 text-faint group-hover:text-dim group-aria-[current=page]:text-parchment" />
+            <span className="relative flex shrink-0">
+              <Icon aria-hidden className="size-4.5 text-faint group-hover:text-dim group-aria-[current=page]:text-parchment" />
+              {to === live ? <LiveDot /> : null}
+            </span>
             <span className="truncate in-data-[rail=collapsed]:sr-only">{label}</span>
           </Link>
         </RailTooltip>
@@ -216,7 +225,7 @@ function SiteRail({ workspace }: { workspace: boolean }) {
          */}
         <div className="flex min-h-0 w-[calc(var(--app-rail)-1px)] shrink-0 flex-col pt-5 pb-3">
           <Link
-            to="/"
+            to={me ? '/rosters' : '/'}
             className="group mx-3 mb-3.5 flex items-center gap-2.5 border-b border-edge px-1 pb-4 font-display text-lg leading-none font-bold tracking-label text-bone uppercase in-data-[rail=collapsed]:justify-center in-data-[rail=collapsed]:px-0 hover:text-parchment"
           >
             <LogoMark />
@@ -236,12 +245,12 @@ function SiteRail({ workspace }: { workspace: boolean }) {
             className="no-scrollbar min-h-0 flex-1 divide-y divide-edge overflow-y-auto px-2.5 pt-0.5 in-data-[rail=collapsed]:px-2 [&>*]:py-3 [&>*:first-child]:pt-0 [&>*:last-child]:pb-0"
           >
             <RailSection links={ARMY_LINKS} name="Army" collapsed={collapsed} />
-            <RailSection links={REFERENCE_LINKS} name="Reference" collapsed={collapsed} />
             <RailSection
               links={me ? [BATTLES_LINK, FRIENDS_PAGE, ...COMMUNITY_PAGES] : [BATTLES_LINK, ...COMMUNITY_PAGES]}
               name="Play"
               collapsed={collapsed}
             />
+            <RailSection links={REFERENCE_LINKS} name="Reference" collapsed={collapsed} />
           </div>
           <div className="mt-2 px-2.5 in-data-[rail=collapsed]:px-2">
             <RailFeedback collapsed={collapsed} />
@@ -441,7 +450,7 @@ function AppFrame() {
                         className="fixed inset-x-0 top-0 z-30 hidden h-12 items-center border-b border-edge bg-sunken/95 px-2 backdrop-blur"
                       >
                         <Link
-                          to="/"
+                          to={me ? '/rosters' : '/'}
                           aria-label="Praetorium home"
                           className="group flex h-7 min-w-0 flex-wrap content-start gap-x-2 overflow-hidden font-display text-base font-bold tracking-label text-bone uppercase hover:text-parchment"
                         >
@@ -465,6 +474,8 @@ function AppFrame() {
                     >
                       <ScreenHydration>
                         <AfterScreenHydrates>
+                          <NavigationReads />
+                          <HomeWidgetSync />
                           <OfflineReference />
                           <AppPersistence />
                         </AfterScreenHydrates>

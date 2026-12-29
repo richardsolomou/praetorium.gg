@@ -155,7 +155,7 @@ export const PRODUCT_DOCS = [
   {
     slug: 'groups',
     section: 'Groups',
-    title: 'Friends & groups',
+    title: 'Friends and groups',
     description: 'Grouping the friends you play with, keeping score, hidden-list games and round robins.',
   },
   {

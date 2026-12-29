@@ -11,6 +11,8 @@ import { RosterSharingPrompt } from '../rosters/RosterSharingPrompt'
 import { recordSummary } from '../profile/recordSummary'
 import { tint } from './battleTints'
 
+const LINK = 'font-normal whitespace-nowrap text-info hover:text-bone'
+
 export function AfterBattle({ view }: { view: BattleView }) {
   const viewer = view.players.find((player) => player.isViewer)
   const others = view.players.filter((player) => player !== viewer)
@@ -46,14 +48,15 @@ export function AfterBattle({ view }: { view: BattleView }) {
                 Your first battle against <span className={tint(rival.side).text}>{rival.name}</span>.
               </>
             )}{' '}
-            <Link
-              to="/users/$userId"
-              params={{ userId: view.viewerId }}
-              search={{ opponentId: rival.id }}
-              className="font-normal whitespace-nowrap text-info hover:text-bone"
-            >
-              Your record
-            </Link>
+            {friend ? (
+              <Link to="/friends/$userId" params={{ userId: friend.id }} className={LINK}>
+                Your battles together
+              </Link>
+            ) : friendships.isPending ? null : (
+              <Link to="/users/$userId" params={{ userId: view.viewerId }} search={{ opponentId: rival.id }} className={LINK}>
+                Your record
+              </Link>
+            )}
           </p>
         ) : null}
         {strangers.length ? <p className="text-xs text-dim">Once you are friends, you can start battles with each other.</p> : null}

@@ -1,7 +1,15 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { BattlesPage } from '../client/features/battles/BattlesPage'
 import { battleFilterOf, parseBattlesSearch } from '../client/features/battles/battleSearch'
-import { battlesQuery, deploymentsQuery, friendBattlesQuery, meQuery, publicBattlesQuery } from '../client/queries'
+import {
+  battlesFrom,
+  battlesQuery,
+  deploymentsQuery,
+  friendBattlesQuery,
+  homeRostersQuery,
+  meQuery,
+  publicBattlesQuery,
+} from '../client/queries'
 import { sitePageHead } from '../client/linkPreview'
 
 export const Route = createFileRoute('/battles/')({
@@ -23,6 +31,12 @@ export const Route = createFileRoute('/battles/')({
       context.queryClient.infiniteQuery({ ...query, staleTime: 'static' }),
       context.queryClient.query({ ...deploymentsQuery(), staleTime: 'static' }).catch(() => null),
     ])
+    // A player with no battle yet is shown others' games, and asked for a roster if they have none.
+    if (view === 'mine' && !battlesFrom(context.queryClient.getQueryData(query.queryKey)).length)
+      await Promise.all([
+        context.queryClient.query({ ...homeRostersQuery(), staleTime: 'static' }).catch(() => null),
+        context.queryClient.infiniteQuery({ ...publicBattlesQuery(), staleTime: 'static' }).catch(() => null),
+      ])
   },
   head: ({ match }) => sitePageHead(match.context.origin, '/battles'),
   component: BattlesRoute,

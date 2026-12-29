@@ -15,7 +15,7 @@ export const storedOnboardingFocus = (userId: string): OnboardingFocus | undefin
   parseStored(onboardingFocusSchema, readSessionValue(onboardingFocusStorageKey(userId))) ?? undefined
 
 type OnboardingPage =
-  | 'home'
+  | 'battles-public'
   | 'rosters'
   | 'rosters-discover'
   | 'new-roster'
@@ -680,8 +680,8 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
   'reference-search': {
     task: 'reference',
     target: 'global-search',
-    page: 'home',
-    href: '/',
+    page: 'battles',
+    href: '/battles',
     title: 'Search everything',
     description: 'Search for a unit, rule, faction, mission, or one of your armies. Open a result to read it.',
     placement: 'left',
@@ -690,8 +690,8 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
   'community-public': {
     task: 'community',
     target: 'home-public',
-    page: 'home',
-    href: '/',
+    page: 'battles-public',
+    href: '/battles?view=public',
     title: 'Anybody’s games',
     description: 'Battles shared with everyone. Watching one takes no seat and changes nothing in it.',
     placement: 'top',
@@ -941,7 +941,6 @@ const DISCOVERY_VIEWS = new Set(['discover', 'tournament-lists', 'winning'])
 /** The guide's name for an address, its path and, on the rosters page, the view its search names. */
 export function onboardingPage(href: string): OnboardingPage | undefined {
   const { pathname, searchParams } = new URL(href, 'https://praetorium.invalid')
-  if (pathname === '/') return 'home'
   if (pathname === '/simulator' || pathname === '/simulator/') return 'simulator'
   if (/^\/battles\/[^/]+\/?$/.test(pathname)) return 'battle'
   if (pathname === '/friends') return 'friends'
@@ -949,7 +948,7 @@ export function onboardingPage(href: string): OnboardingPage | undefined {
     return DISCOVERY_VIEWS.has(searchParams.get('view') ?? '') ? 'rosters-discover' : 'rosters'
   if (/^\/rosters\/new\/?$/.test(pathname)) return 'new-roster'
   if (/^\/rosters\/(?:winning\/)?[^/]+\/?$/.test(pathname)) return 'roster'
-  if (pathname === '/battles' || pathname === '/battles/') return 'battles'
+  if (pathname === '/battles' || pathname === '/battles/') return searchParams.get('view') === 'public' ? 'battles-public' : 'battles'
   if (/^\/groups\/[^/]+\/?$/.test(pathname)) return 'group'
   if (pathname === '/collection' || pathname === '/collection/') return 'collection'
   if (/^\/data-updates(?:\/[^/]+)?\/?$/.test(pathname)) return 'data-updates'

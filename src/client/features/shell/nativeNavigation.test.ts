@@ -6,8 +6,8 @@ describe('native application navigation', () => {
     ['/rosters', { section: 'rosters', title: 'Rosters' }],
     ['/battles', { section: 'battles', title: 'Battles' }],
     ['/factions', { section: 'factions', title: 'Factions' }],
-    ['/friends', { section: 'friends', title: 'Friends & groups' }],
-    ['/', { section: 'home', title: 'Praetorium' }],
+    ['/friends', { section: 'friends', title: 'Friends' }],
+    ['/', { title: 'Praetorium' }],
     ['/more', { title: 'More' }],
   ])('leaves %s without a back action, because it is the bottom of its tab', (path, expected) => {
     expect(nativeNavigation(path)).toEqual(expected)

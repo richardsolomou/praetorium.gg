@@ -17,9 +17,9 @@ async function closeSearch(page: Page) {
 test('global search retains page shortcuts before a query is entered', async ({ page }) => {
   await page.goto('/search')
   await openSearch(page)
-  await expect(page.getByRole('option', { name: /^Home / })).toBeVisible()
+  await expect(page.getByRole('option', { name: /^Rosters / })).toBeVisible()
   await page.getByRole('combobox').press('Enter')
-  await expect(page).toHaveURL('/')
+  await expect(page).toHaveURL('/rosters')
 })
 
 test('global search closes when the page changes without a pick', async ({ page }) => {

@@ -10,7 +10,9 @@ test('battle screenshots', async ({ browser }) => {
   await signUp(page, 'Docs player')
   await page.goto('/battles', { waitUntil: 'networkidle' })
   const importer = page.getByRole('dialog', { name: 'Import battles' })
-  await retryUntilVisible(importer, () => page.getByRole('button', { name: 'Import battles', exact: true }).click({ timeout: 1_000 }))
+  const item = page.getByRole('menuitem', { name: 'Import battles', exact: true })
+  await retryUntilVisible(item, () => page.getByRole('button', { name: 'More for battles', exact: true }).click({ timeout: 1_000 }))
+  await item.click()
   await capture('import-battles-dialog', importer, importer.getByLabel('Best Coast Pairings profile link'))
   await page.keyboard.press('Escape')
 

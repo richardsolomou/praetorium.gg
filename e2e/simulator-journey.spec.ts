@@ -70,7 +70,7 @@ test(
 
     const elsewhere = await (await browser.newContext()).newPage()
     await signIn(elsewhere, account.email, account.password)
-    await elsewhere.waitForURL('/')
+    await elsewhere.waitForURL('/rosters')
     await elsewhere.goto('/simulator')
     await expect(
       elsewhere.getByRole('region', { name: 'Recent simulations', exact: true }).getByRole('link', { name: pairing }),

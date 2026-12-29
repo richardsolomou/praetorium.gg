@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useLocation, useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
-import { Ellipsis, Flag, House, ScrollText, Swords, Users } from 'lucide-react'
+import { Ellipsis, Flag, ScrollText, Swords, Users } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type MouseEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { backClosesDialog } from '../../dialogHistory'
@@ -26,17 +26,18 @@ import {
   releaseWhenRendered,
   showFrozenScreen,
 } from './frozenScreen'
+import { useLiveGame } from '../battles/liveGame'
+import { LiveDot } from './LiveDot'
 import { useUnreadFriendPaths } from '../notifications/Notifications'
 import { withoutRecoveryKeys } from '../../routeErrors'
 
 type Tab = { icon: ComponentType<{ className?: string }>; label: string; section: NativeSection; to: string }
 
 const PRIMARY_TABS: readonly Tab[] = [
-  { icon: House, label: 'Home', section: 'home', to: '/' },
   { icon: ScrollText, label: 'Rosters', section: 'rosters', to: '/rosters' },
   { icon: Swords, label: 'Battles', section: 'battles', to: '/battles' },
+  { icon: Users, label: 'Friends', section: 'friends', to: '/friends' },
   { icon: Flag, label: 'Factions', section: 'factions', to: '/factions' },
-  { icon: Users, label: 'Groups', section: 'friends', to: '/friends' },
 ]
 
 /**
@@ -153,6 +154,7 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
   const { href: address, pathname: path, search, state } = useLocation()
   const { data: me } = useQuery(meQuery())
   const friendsUnread = useUnreadFriendPaths(Boolean(me)).length > 0
+  const liveGame = useLiveGame()
   const navigate = useNavigate()
   const router = useRouter()
   const navigation = nativeNavigation(path, search)
@@ -162,7 +164,8 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
   const index = router.history.location.state.__TSR_index
   const staysInTab = backClosesDialog(state) || (Boolean(navigation.back) && historyBackStaysInTab(index, state))
   const notFound = useRouterState({ select: ({ matches }) => matches.some((match) => match.status === 'notFound' || match._notFound) })
-  const moreActive = path === '/more' || !PRIMARY_TABS.some(({ section }) => section === active)
+  // The welcome page a visitor lands on is in no tab, and More doesn't list it.
+  const moreActive = path === '/more' || (path !== '/' && !PRIMARY_TABS.some(({ section }) => section === active))
   // The tab a press is opening, lit before its screen renders: a screen takes a phone a few hundred milliseconds to
   // draw, and until the tab lights the press seems not to have landed.
   const [opening, setOpening] = useState<NativeSection | 'more' | null>(null)
@@ -465,6 +468,7 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
             to={to}
             onClick={(event) => openSection(event, section, to)}
             aria-current={active === section ? 'page' : undefined}
+            aria-description={section === 'battles' && liveGame ? 'Game under way' : undefined}
             className={`flex ${tabClass(lit === section)}`}
           >
             <span className="relative">
@@ -472,6 +476,7 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
               {section === 'friends' && friendsUnread ? (
                 <span data-unread-friends aria-hidden className="absolute -top-0.5 -right-1 size-2 rounded-full bg-unread" />
               ) : null}
+              {section === 'battles' && liveGame ? <LiveDot /> : null}
             </span>
             <span className={TAB_LABEL}>{label}</span>
             {section === 'friends' && friendsUnread ? <span className="sr-only">, something new</span> : null}

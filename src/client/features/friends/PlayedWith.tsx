@@ -4,17 +4,17 @@ import { ChevronRight } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { chunks } from '../../../core/collections'
-import { HOME_GROUPS_SHOWN } from '../../../core/group'
+import { byLatestGame, HOME_GROUPS_SHOWN } from '../../../core/group'
 import type { BattleOutcome } from '../../../core/standings'
-import { battleOutcomeStage } from '../../battleStage'
 import { AvatarStack } from '../../components/AvatarStack'
 import { formatAgo, useDateFormatting } from '../../dates'
 import { battlesFrom, battlesQuery, friendshipsQuery, groupsQuery, homeGroupsQuery, meQuery, playerProfileQuery } from '../../queries'
 import { nameColour } from '../../playerName'
+import { countLabel } from '../../text'
 import { afterInitialScreen, usableConnection } from '../../offline/background'
 import { useHydrated } from '../../useClientValue'
 import { ABANDONED_AFTER, underWay, type Battle } from '../battles/battle'
-import { battleLine } from '../battles/battleLine'
+import { type BattleLine, battleLine } from '../battles/battleLine'
 import { useUnreadFriendPaths } from '../notifications/Notifications'
 
 type Person = { id: string; name: string; image?: string | null; colour?: string | null }
@@ -27,18 +27,22 @@ type Row = {
   name: string
   /** A friend's own; a group's name has none. */
   colour?: ReturnType<typeof nameColour>
-  line: ReactNode
+  line: string
   /** Being played now or waiting on the reader, so the line stands out. */
   waiting: boolean
-  form?: Form
-  score?: string | null
-  outcome?: BattleOutcome | null
+  /** Where the reader stands with them; absent while it loads, before a result, and for a group that has not placed them. */
+  standing?: { figure: string; detail: string }
   /** Null until they have played together. */
   at: number | null
   /** Something about them the reader hasn't seen. */
   unread: boolean
   link: { group: string } | { friend: string }
 }
+
+const RESULT = { won: 'You won', drawn: 'You drew', lost: 'You lost' } as const
+
+/** How a battle went. A duel with the friend leaves `text` out, so the reader's result says it. */
+const resultLine = ({ text, score, outcome }: BattleLine) => [text ?? (outcome ? RESULT[outcome] : null), score].filter(Boolean).join(' ')
 
 /** Said the same for everyone in the battle, however many of the reader's friends share it. */
 const goingLine = (battle: Battle) => (battle.status === 'playing' ? 'Playing now' : 'Setting up a battle')
@@ -56,7 +60,8 @@ export function usePlayedWith() {
   const { data: groups = [] } = useQuery({ ...groupsQuery(), enabled: signedIn })
   const { data: profile } = useQuery({ ...playerProfileQuery(me?.id ?? ''), enabled: signedIn })
   const feed = useInfiniteQuery({ ...battlesQuery(), enabled: signedIn })
-  const mine = groups.filter((group) => group.ownMember?.status === 'accepted')
+  // In this order the first of them are the ones the Battles page reads, so the two share that read.
+  const mine = groups.filter((group) => group.ownMember?.status === 'accepted').toSorted(byLatestGame)
   const accepted = mine.map((group) => group.token)
   const summaries = useQueries({
     queries: chunks(accepted, HOME_GROUPS_SHOWN).map((tokens) => ({ ...homeGroupsQuery(tokens), enabled: signedIn })),
@@ -83,14 +88,9 @@ export function usePlayedWith() {
       key: `group-${group.token}`,
       people: own?.members?.filter((member) => member.id !== me.id) ?? [{ id: group.token, name: group.name }],
       name: group.name,
-      line: fixture
-        ? `Your next game: ${fixture.opponent}${due}`
-        : [active ? goingLine(active) : said?.text, own?.place ? `#${own.place.place} of ${own.place.of}` : null]
-            .filter(Boolean)
-            .join(' · '),
+      line: fixture ? `Your next game: ${fixture.opponent}${due}` : active ? goingLine(active) : said ? resultLine(said) : '',
       waiting: Boolean(active || fixture),
-      score: said?.score,
-      outcome: said?.outcome,
+      standing: own?.place ? { figure: `#${own.place.place}`, detail: `of ${own.place.of}` } : undefined,
       at: Math.max(group.lastBattleAt ?? 0, active?.lastActivity ?? 0) || null,
       unread: isUnread(`/groups/${encodeURIComponent(group.token)}`),
       link: { group: group.token },
@@ -108,17 +108,17 @@ export function usePlayedWith() {
       people: [friend],
       name: friend.name,
       colour: nameColour(friend),
-      line: active ? goingLine(active) : (said?.text ?? (record?.battles ? `${recordLabel(record)} against them` : 'Played before')),
+      line: active ? goingLine(active) : said ? resultLine(said) : '',
       waiting: Boolean(active),
-      form: active || said?.text ? undefined : record?.form,
-      score: said?.score,
-      outcome: said?.outcome,
+      // The record reads only a player's latest battles, so a friend missing from it may still have been faced: never 0–0.
+      standing: record?.battles ? { figure: recordLabel(record), detail: countLabel(record.battles, 'battle') } : undefined,
       at: last?.lastActivity ?? latest.get(friend.id) ?? null,
       unread: isUnread(`/friends/${encodeURIComponent(friend.id)}`),
       link: { friend: friend.id },
     }
   })
-  const rows = [...groupRows, ...friendRows]
+  // A battle played in a group counts for both, and the friend it was against comes first.
+  const rows = [...friendRows, ...groupRows]
   return {
     played: rows
       .filter((row) => row.at !== null || row.waiting)
@@ -158,29 +158,13 @@ function usePreloadedRows(rows: readonly Row[]) {
 export function PlayedWith({ played, unplayed }: { played: readonly Row[]; unplayed: readonly Row[] }) {
   usePreloadedRows(played)
   return (
-    <div data-played-with>
-      {played.length ? (
-        <ul className="phone-bleed divide-y divide-edge border-b border-edge">
-          {played.map((row) => (
-            <li key={row.key}>
-              <PlayedRow row={row} />
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {unplayed.length ? (
-        <section>
-          <h2 className="pt-4 pb-2 text-xs font-bold text-dim">Not played yet</h2>
-          <ul className="flex flex-wrap gap-1.5">
-            {unplayed.map((row) => (
-              <li key={row.key} className="max-w-full">
-                <UnplayedChip row={row} />
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-    </div>
+    <ul data-played-with className="phone-bleed divide-y divide-edge border-b border-edge">
+      {[...played, ...unplayed].map((row) => (
+        <li key={row.key}>
+          <PlayedRow row={row} />
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -204,35 +188,31 @@ const Unread = () => (
   </>
 )
 
+/** Says "You vs" a friend, as a name alone reads as a link to their profile. */
 function PlayedRow({ row }: { row: Row }) {
   const { date } = useDateFormatting()
   const hydrated = useHydrated()
+  const ago = row.at === null ? null : hydrated ? formatAgo(row.at) : date(row.at)
+  const line = row.waiting ? row.line : [row.line, ago].filter(Boolean).join(' · ') || 'No battles yet'
   return (
     <RowLink row={row} className="flex min-h-16 min-w-0 items-center gap-3 bleed-px-2 py-2.5 transition-colors hover:bg-raised">
       <AvatarStack people={row.people} />
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-center gap-2">
-          <span className="min-w-0 truncate text-[0.9375rem] leading-tight font-bold" style={row.colour}>
-            {row.name}
+          <span className="min-w-0 truncate text-[0.9375rem] leading-tight font-bold">
+            {'friend' in row.link ? <span className="font-medium text-dim">You vs </span> : null}
+            <span style={row.colour}>{row.name}</span>
           </span>
           {row.unread ? <Unread /> : null}
         </span>
-        <span className="mt-1 flex min-w-0 items-center gap-2 text-xs">
-          <span className={cn('min-w-0 truncate', row.waiting ? 'font-semibold text-parchment' : 'text-dim')}>{row.line}</span>
-          {row.form?.length ? <FormDots form={row.form} /> : null}
+        <span className={cn('mt-1 block truncate text-xs', row.waiting ? 'font-semibold text-parchment' : 'text-dim')}>{line}</span>
+      </span>
+      {row.standing ? (
+        <span className="shrink-0 text-right">
+          <span className="figure block text-lg leading-none text-bone">{row.standing.figure}</span>
+          <span className="mt-1 block text-2xs text-faint">{row.standing.detail}</span>
         </span>
-      </span>
-      <span className="shrink-0 text-right">
-        {row.score ? (
-          <span className="flex items-baseline justify-end gap-1.5">
-            {row.outcome ? (
-              <span className={cn('text-2xs font-bold', battleOutcomeStage(row.outcome).tint)}>{battleOutcomeStage(row.outcome).name}</span>
-            ) : null}
-            <span className="figure text-lg leading-none text-bone">{row.score}</span>
-          </span>
-        ) : null}
-        {row.at === null ? null : <span className="mt-1 block text-2xs text-faint">{hydrated ? formatAgo(row.at) : date(row.at)}</span>}
-      </span>
+      ) : null}
       <ChevronRight className="-ml-1 size-4 shrink-0 text-faint" aria-hidden />
     </RowLink>
   )
@@ -256,22 +236,6 @@ export function FormDots({ form }: { form: Form }) {
   )
 }
 
-function UnplayedChip({ row }: { row: Row }) {
-  return (
-    <RowLink
-      row={row}
-      className="flex min-h-10 min-w-0 items-center gap-2 rounded-lg border border-edge py-1 pr-3 pl-2 text-sm font-semibold transition-colors hover:bg-raised"
-    >
-      <AvatarStack people={row.people.slice(0, 1)} className="size-6 text-2xs" />
-      <span className="min-w-0 truncate" style={row.colour}>
-        {row.name}
-      </span>
-      {row.unread ? <Unread /> : null}
-      <ChevronRight className="-mr-1 -ml-1 size-4 shrink-0 text-faint" aria-hidden />
-    </RowLink>
-  )
-}
-
 /** Read with the page, so the list arrives whole; each part missing only leaves its own rows out. */
 export async function loadPlayedWith(queryClient: QueryClient) {
   const me = await queryClient.query({ ...meQuery(), staleTime: 'static' })
@@ -282,7 +246,10 @@ export async function loadPlayedWith(queryClient: QueryClient) {
     queryClient.query({ ...playerProfileQuery(me.id), staleTime: 'static' }).catch(() => null),
     queryClient.infiniteQuery({ ...battlesQuery(), staleTime: 'static' }).catch(() => null),
   ])
-  const accepted = groups.filter((group) => group.ownMember?.status === 'accepted').map((group) => group.token)
+  const accepted = groups
+    .filter((group) => group.ownMember?.status === 'accepted')
+    .toSorted(byLatestGame)
+    .map((group) => group.token)
   await Promise.all(
     chunks(accepted, HOME_GROUPS_SHOWN).map((tokens) =>
       queryClient.query({ ...homeGroupsQuery(tokens), staleTime: 'static' }).catch(() => null),

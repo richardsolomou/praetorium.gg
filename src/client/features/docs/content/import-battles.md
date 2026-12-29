@@ -2,7 +2,7 @@ Bring your finished tournament games in from Best Coast Pairings.
 
 ## Import your games
 
-1. On [Battles](/battles), choose **Import battles**.
+1. On [Battles](/battles), open **⋮** and choose **Import battles**.
 2. Enter the link to your Best Coast Pairings profile and choose **Next** to get a code.
 3. Paste the code into your bio there, and save.
 4. Back here, choose **Import battles**.

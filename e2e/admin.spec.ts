@@ -42,7 +42,7 @@ test('a player secures an account with an authenticator app', async ({ page, req
   await expect(page.getByLabel('Authenticator code')).toBeVisible()
   await page.getByLabel('Authenticator code').fill(currentTotp(uri))
   await page.getByRole('button', { name: 'Verify and sign in' }).click()
-  await page.waitForURL('/')
+  await page.waitForURL('/rosters')
   await expect(page.getByRole('button', { name: `Account menu for ${name}` })).toBeVisible()
 })
 
@@ -120,7 +120,7 @@ test('an administrator finds and manages a player', async ({ baseURL, browser, p
   await expect(page.getByText(`Viewing as ${supportName}`)).toBeVisible()
   await page.waitForLoadState('networkidle')
   await page.goto('/admin')
-  await expect(page).toHaveURL('/')
+  await expect(page).toHaveURL('/rosters')
   await page.getByRole('button', { name: 'Exit' }).click()
   await expect(page).toHaveURL('/admin')
   await page.waitForLoadState('networkidle')
@@ -144,7 +144,7 @@ test('an administrator finds and manages a player', async ({ baseURL, browser, p
   await details.getByRole('button', { name: 'Rename' }).click()
   await expect(details.getByText(`Renamed to ${renamed}.`)).toBeVisible()
   await supportPage.goto('/admin')
-  await expect(supportPage).toHaveURL('/')
+  await expect(supportPage).toHaveURL('/rosters')
 
   await details.getByRole('button', { name: /^Sign out / }).click()
   await confirm.getByRole('button', { name: 'Sign out', exact: true }).click()

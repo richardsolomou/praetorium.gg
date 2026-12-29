@@ -51,8 +51,9 @@ test('the mobile website uses application navigation below 860 pixels', async ({
   await expect(mobileHeader.getByRole('button', { name: 'Account menu' })).toBeVisible()
   await expect(primary).toBeHidden()
   await expect(sections).toBeVisible()
-  await expect(sections.getByRole('link')).toHaveText(['Home', 'Rosters', 'Battles', 'Factions', 'Groups', 'More'])
-  await expect(sections.getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page')
+  await expect(sections.getByRole('link')).toHaveText(['Rosters', 'Battles', 'Friends', 'Factions', 'More'])
+  // The welcome page is in no tab.
+  await expect(sections.locator('[aria-current]')).toHaveCount(0)
   await screenshot(page, 'navigation-phone.png', { fullPage: true })
 
   await more.click()
@@ -90,7 +91,7 @@ test('the mobile website uses application navigation below 860 pixels', async ({
   await page.evaluate(() => (document.documentElement.style.fontSize = '200%'))
   const cutLabels = () =>
     sections.locator('a > .truncate').evaluateAll((labels) => labels.filter((label) => label.scrollWidth > label.clientWidth).length)
-  await expect(sections.locator('a > .truncate')).toHaveCount(6)
+  await expect(sections.locator('a > .truncate')).toHaveCount(5)
   expect(await cutLabels()).toBe(0)
   // A page wider than the phone stretches the bars too, and the tabs slide off the bottom.
   await sections.getByRole('link', { name: 'Factions' }).click()
@@ -140,7 +141,7 @@ test('the mobile website uses application navigation below 860 pixels', async ({
   await screenshot(page, 'navigation-desktop-1000.png')
 })
 
-test('an old tournaments address opens Friends & groups', async ({ page }) => {
+test('an old tournaments address opens Friends', async ({ page }) => {
   await page.goto('/tournaments')
   await expect(page).toHaveURL('/friends')
 })
@@ -228,7 +229,6 @@ document.addEventListener('DOMContentLoaded', () => { document.documentElement.d
   await expect(sections.getByRole('link', { name: 'Factions' })).toHaveAttribute('aria-current', 'page')
   await expect(sections.getByRole('link', { name: 'Battles' })).toBeVisible()
   await expect(sections.getByRole('link', { name: 'Rosters' })).toBeVisible()
-  await expect(sections.getByRole('link', { name: 'Home' })).toBeVisible()
   expect((await more.boundingBox())?.width).toBeGreaterThanOrEqual(44)
   expect(hydrationErrors).toEqual([])
   await screenshot(page, 'native-navigation-phone.png', { fullPage: true })
@@ -682,6 +682,7 @@ test('faction routes keep a stable content width', async ({ page }) => {
 
 test('account libraries share their page width and fit a phone', async ({ page }) => {
   await signUp(page, 'MobilePlayer')
+  await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Library width' })
   await page.setViewportSize({ width: 1280, height: 800 })
 
   const widths: number[] = []
@@ -721,7 +722,7 @@ test('authentication panels and empty states fill the page above the footer', as
   expect(left?.x).toBe(0)
   expect(right ? Math.round(right.x + right.width) : 0).toBe(1280)
   await page.goto('/friends')
-  await expect(page.getByRole('heading', { name: 'Friends & groups' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Friends' })).toBeVisible()
   const state = await page.locator('main > div').boundingBox()
   const footer = await page.locator('footer').boundingBox()
   expect(state && footer ? Math.round(state.y + state.height) : 0).toBe(Math.round(footer?.y ?? 0))
@@ -914,8 +915,12 @@ test('a player can enter through the roster library and browse the product', asy
   await expect(
     page.getByText("Build one from your faction's datasheets, or bring in a list you already made in another app."),
   ).toBeVisible()
+  // With no lists yet there is nothing to narrow.
+  await expect(page.getByLabel('Roster filters')).toHaveCount(0)
+  await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'First list' })
+  await page.goto('/rosters')
   await page.getByRole('button', { name: 'Battle size', exact: true }).click()
-  // With no lists yet, no size would find one, so each is refused.
+  // No list is of this size, so it is refused.
   await expect(page.getByRole('button', { name: /^Incursion/ })).toHaveAttribute('aria-disabled', 'true')
   await page.keyboard.press('Escape')
   await page.goto('/rosters?limit=1000')
@@ -1274,7 +1279,7 @@ test('each application tab returns to where it was left', async ({ browser }) =>
 
 test('a link into another tab goes back up that tab', async ({ page }) => {
   await page.setViewportSize(PHONE)
-  await page.goto('/')
+  await page.goto('/factions/necrons')
   const battle = page.locator('article a[href^="/battles/"]').first()
   const href = (await battle.getAttribute('href'))!
   await battle.click()

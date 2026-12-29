@@ -13,7 +13,7 @@ Changes sync when you're back online. Until then, keep the app installed. **Deta
 
 ## Notifications
 
-Choose **Allow notifications** on Home to hear about new battles, friend requests, groups and deadlines. Turn them off in your phone's settings.
+Press the bell, then **Allow notifications**, to hear about new battles, friend requests, groups and deadlines. Turn them off in your phone's settings.
 
 ## During a battle
 
