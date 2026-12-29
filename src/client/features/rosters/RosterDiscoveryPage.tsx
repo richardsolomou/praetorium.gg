@@ -333,7 +333,9 @@ export function RosterDiscoveryPage({
       ]
         .toSorted((one, other) => other.at - one.at)
         .map(({ catalogueId }) => catalogueId)
-  const newestFactions = useListFactions(indexResult.data, newest)
+  const popular = trending ? (trendingRows.data?.pages.flatMap((page) => page.rows) ?? []).map(catalogueOf) : []
+  const leading = [...popular, ...newest]
+  const leadingFactions = useListFactions(indexResult.data, leading)
   const total = result.data?.pages[0]?.total ?? null
   // Only feeds this tab and its filters read can be updating; one they leave out holds its last answer until it is read again.
   const updating = (
@@ -360,7 +362,7 @@ export function RosterDiscoveryPage({
     <main className="w-full">
       <RostersHeader
         view={view}
-        recent={newest.flatMap((catalogueId) => newestFactions.factionOf(catalogueId) ?? [])}
+        recent={leading.flatMap((catalogueId) => leadingFactions.factionOf(catalogueId) ?? [])}
         description={discover ? 'Explore community rosters, armies fielded in battles, and tournament lists.' : undefined}
         help={discover ? <GuideHelp task="discover-lists">Discover guide</GuideHelp> : null}
       >
