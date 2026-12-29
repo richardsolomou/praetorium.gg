@@ -1058,15 +1058,32 @@ export const standingRow = (
 /** `seats` counts every seat the table has rated, whenever it was played. */
 export const leaderboard = readProcedure({ activeSince: t.u64(), limit: t.u32() }, async (tx, input) => {
   const tables = new Map<string, { seats: number; rows: ReturnType<typeof standingRow>[] }>()
+  // The one played last settles a tie.
+  const usual = new Map<string, { table: string; battles: number; finishedAt: bigint }>()
   const now = safeNumber(tx.now)
   for (const row of await tx.db.standings.iter()) {
     const held = tables.get(row.table) ?? { seats: 0, rows: [] }
     tables.set(row.table, held)
     held.seats += row.battles
+    const most = usual.get(row.playerId)
+    if (row.table && (!most || row.battles > most.battles || (row.battles === most.battles && row.finishedAt > most.finishedAt)))
+      usual.set(row.playerId, row)
     if (row.finishedAt >= input.activeSince) held.rows.push(standingRow(row, now))
   }
   return [...tables].flatMap(([name, { seats, rows }]) =>
-    rows.length ? [{ table: name, seats, players: rows.length, rows: rows.sort(compareStandings).slice(0, input.limit) }] : [],
+    rows.length
+      ? [
+          {
+            table: name,
+            seats,
+            players: rows.length,
+            rows: rows
+              .sort(compareStandings)
+              .slice(0, input.limit)
+              .map((row) => ({ ...row, army: name ? null : (usual.get(row.id)?.table ?? null) })),
+          },
+        ]
+      : [],
   )
 })
 

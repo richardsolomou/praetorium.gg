@@ -89,7 +89,7 @@ function product() {
     )
   }
   const tables = (answer: Awaited<ReturnType<typeof service.standingsService.standings>>) => ({
-    overall: answer.overall.rows,
+    overall: answer.overall.rows.map(({ plays: _plays, ...row }) => row),
     factions: answer.factions.map((table) => table.rows),
   })
   const replayed = (expected: Awaited<ReturnType<typeof replay>>) => ({
@@ -292,6 +292,21 @@ describe.skipIf(!process.env.DATABASE_URL)('standings', () => {
     await conceded('one', ALICE, BOB, NOW - 2_000)
     await conceded('two', ALICE, CAROL, NOW - 1_000, 'necrons')
     expect(tables(await service.standingsService.standings())).toEqual(replayed(await replay()))
+  })
+
+  it('names the army each player has played most, whichever they brought last', async () => {
+    const { service, conceded } = product()
+    await conceded('one', ALICE, BOB, NOW - 4_000, 'necrons')
+    await conceded('two', ALICE, CAROL, NOW - 3_000, 'necrons')
+    await conceded('three', ALICE, DAVE, NOW - 1_000)
+    const { overall, factions } = await service.standingsService.standings()
+    expect(Object.fromEntries(overall.rows.map((row) => [row.id, row.plays?.displayName]))).toEqual({
+      [ALICE]: 'Necrons',
+      [BOB]: 'Necrons',
+      [CAROL]: 'Necrons',
+      [DAVE]: 'Death Guard',
+    })
+    expect(factions.flatMap((table) => table.rows).some((row) => 'plays' in row)).toBe(false)
   })
 
   it('places a player on their profile where the leaderboard lists them', async () => {

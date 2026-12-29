@@ -100,7 +100,8 @@ export const leaderboardSchema = z.array(
     table: z.string(),
     seats: z.number().int().nonnegative(),
     players: z.number().int().nonnegative(),
-    rows: z.array(standingRowSchema),
+    /** `army` is the slug of the one they have played most, given overall alone, as every other table is one army's. */
+    rows: z.array(standingRowSchema.extend({ army: z.string().nullable() })),
   }),
 )
 

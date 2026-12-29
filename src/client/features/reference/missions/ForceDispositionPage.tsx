@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { BackLink } from '../BackLink'
 import { Skeleton } from '@/components/ui/skeleton'
-import { dispositionTag } from '../../../components/rosterSetup'
+import { dispositionColours, dispositionTag } from '../../../components/rosterSetup'
 import { dispositionDetachmentsQuery, gameReferencesQuery } from '../../../queries'
 import { FactionMark } from '../../../components/FactionMark'
 import { PageContent, PageHeader } from '../../../components/Page'
@@ -23,7 +23,7 @@ export function ForceDispositionPage({ dispositionId }: { dispositionId: string 
 
   return (
     <main className="w-full">
-      <PageHeader icon={BookOpen} title={disposition.name} description={disposition.text} />
+      <PageHeader icon={BookOpen} colours={dispositionColours([disposition.id])} title={disposition.name} description={disposition.text} />
       <PageContent className="space-y-8">
         <BackLink to="/missions">Missions</BackLink>
         {packs.map(({ pack, matchups }) => (

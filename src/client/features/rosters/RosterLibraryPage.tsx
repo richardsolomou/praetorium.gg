@@ -120,10 +120,10 @@ const FIRST_PAINT_ROWS = 6
 /** `pending` holds the row's place until the browser's storage is read. */
 type DeviceLibrary = { guest: GuestDraft | null; pending: boolean; onChange: (guest: GuestDraft | null) => void }
 
-/** A visitor's actions that would make a second list, or that need an account, ask them to sign up instead. */
 /** Below this the page has room for others' lists; a longer library would bury them, and Discover holds them all. */
 const FEW_ROSTERS = 5
 
+/** A visitor's actions that would make a second list, or that need an account, ask them to sign up instead. */
 export function RosterLibraryPage({
   search: address,
   sort,
@@ -207,6 +207,11 @@ export function RosterLibraryPage({
   }
   const olderRules = (roster: SavedRoster) => Boolean(currentRulesFor(roster.catalogueId, available?.factions ?? []))
   const factionOf = (roster: SavedRoster) => listFactions.factionOf(roster.catalogueId)
+  // Whatever the search and sort leave on the page, so the header holds still while they change.
+  const latest = saved.reduce<SavedRoster | undefined>(
+    (last, roster) => (roster.archived || (last && last.updatedAt >= roster.updatedAt) ? last : roster),
+    undefined,
+  )
   const bounds = periodBounds(periodSearch(search), now)
   const searched = (roster: SavedRoster) => {
     const faction = factionOf(roster)
@@ -523,7 +528,7 @@ export function RosterLibraryPage({
 
   return (
     <main className="w-full">
-      <RostersHeader view="mine" help={<GuideHelp task="roster">Build guide</GuideHelp>}>
+      <RostersHeader view="mine" faction={latest && factionOf(latest)} help={<GuideHelp task="roster">Build guide</GuideHelp>}>
         <RosterImport onImport={me ? undefined : keepImported} blocked={another} ref={importer} />
         <CreateRoster limit={facets.limit?.in.length === 1 ? Number(facets.limit.in[0]) || undefined : undefined} blocked={another} />
       </RostersHeader>

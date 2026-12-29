@@ -41,6 +41,10 @@ export type SummarySide = {
 }
 
 /** Folded by side, not seat order: a 2v1 creator can sit beside an ally in the first two seats. */
+/** The first army named on each side, for the art behind a header. */
+export const sideFactions = (sides: readonly (SummarySide | undefined)[]) =>
+  sides.flatMap((side) => side?.seats.find((seat) => seat.faction)?.faction ?? [])
+
 export function summarySides(battle: BattleSummary): SummarySide[] {
   const indexes = [...new Set(battle.sides)].toSorted((left, right) => left - right)
   return indexes.map((index) => {

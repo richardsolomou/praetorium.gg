@@ -42,6 +42,7 @@ import {
   type RostersTab,
 } from './profileSearch'
 import type { PlayerProfileFilter } from '../../queries'
+import { playerColour, sideColour } from '../../../core/playerColours'
 import { nameColour } from '../../playerName'
 
 const battleSearch = ({ tab: _tab, order: _order, ...search }: BattlesTab): BattleListSearch => search
@@ -109,6 +110,7 @@ export function PlayerProfilePage({ userId, search }: { userId: string; search: 
     <main className="w-full">
       <PageHeader
         icon={UserRound}
+        colours={[sideColour(playerColour(profile)).text]}
         title={
           profile.admin || profile.supporter ? (
             <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">

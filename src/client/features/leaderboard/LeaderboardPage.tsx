@@ -19,6 +19,7 @@ export function LeaderboardPage({ faction }: { faction?: string }) {
     <main className="w-full">
       <PageHeader
         icon={Medal}
+        factions={chosen?.faction ? [chosen.faction] : undefined}
         title="Leaderboard"
         description="Everyone with a public battle, ranked by rating."
         actions={

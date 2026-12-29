@@ -109,7 +109,7 @@ export function RosterHeader({
   return (
     // The swiped line keeps a full tap's height, which already leaves room above and below it on a phone.
     <header className={cn(ROSTER_MASTHEAD, setupBar && setupSwipes && 'max-sm:pb-1')}>
-      <HeaderArt icon={ScrollText} faction={faction} />
+      <HeaderArt icon={ScrollText} factions={faction ? [faction] : undefined} />
       {/* The actions sit beside the name at every width, and the facts take the next line. */}
       <div className="flex min-w-0 flex-wrap items-center gap-x-2">
         {/* A placeholder neither prints nor reads as a title, so only a field somebody can fill holds one. */}

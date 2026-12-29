@@ -118,7 +118,7 @@ export function NewRosterPage({ limit: asked, reference }: { limit?: number; ref
   return (
     <main className="flex min-h-0 w-full min-w-0 flex-1 flex-col" aria-busy={busy}>
       <header className="masthead-bleed relative isolate border-b border-edge bg-masthead px-4 pt-3 pb-2.5">
-        <HeaderArt icon={ScrollText} faction={patrolFaction} />
+        <HeaderArt icon={ScrollText} factions={patrolFaction ? [patrolFaction] : undefined} />
         <div className="flex items-center gap-2">
           <h1 className="min-w-0 flex-1 font-display text-[1.4375rem] leading-9 font-bold md:text-2xl">New roster</h1>
           <GuideHelp task="roster">Build guide</GuideHelp>

@@ -16,6 +16,8 @@ import { groupBy } from '../../../../core/collections'
 import { byShelfOrder, factionShelfName } from '../../../../shared/factionNames'
 import { countLabel, matchesSearch } from '../../../text'
 
+const HEADER_FACTIONS = 3
+
 export function FactionIndexPage() {
   const { data } = useQuery(factionIndexQuery())
   const { data: me } = useQuery(meQuery())
@@ -32,13 +34,19 @@ export function FactionIndexPage() {
 
   const matching = data.factions.filter((entry) => entry.isDefault && matchesSearch(`${entry.displayName} ${entry.name}`, factionQueryText))
   const favouriteFactions = matching.filter((entry) => favourites.has(entry.id))
+  const usual = data.factions.filter((entry) => entry.isDefault)
+  const kept = usual.filter((entry) => favourites.has(entry.id))
+  // One from each shelf for a reader with no favourites, so none of them stands for the page.
+  const shown = kept.length ? kept : [...groupBy(usual, (entry) => factionShelfName(entry.name)).values()].flatMap(([entry]) => entry ?? [])
   const groups = groupBy(matching, (entry) => factionShelfName(entry.name))
 
   return (
     <main className="w-full">
       <PageHeader
         icon={Flag}
+        factions={shown.slice(0, HEADER_FACTIONS)}
         title="Factions"
+        introduction
         description="Browse faction rules, detachments, datasheets, loadouts and points."
         help={<GuideHelp task="reference">Search help</GuideHelp>}
       />

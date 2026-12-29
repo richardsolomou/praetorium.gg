@@ -9,7 +9,7 @@ import { TerrainBoard } from './TerrainBoard'
 import { TerrainLayoutDialogContent } from './TerrainLayoutDialogContent'
 import { PageState } from '../../../components/PageState'
 import { type TerrainGeometry, type TerrainPiece, type TerrainTemplate } from './terrainGeometry'
-import { dispositionTag } from '../../../components/rosterSetup'
+import { dispositionColours, dispositionTag } from '../../../components/rosterSetup'
 import { gameReferencesQuery, terrainMatchupIds, terrainReferencesQuery } from '../../../queries'
 import { PageContent, PageHeader } from '../../../components/Page'
 import { buttonClass } from '../../../components/buttonClass'
@@ -36,6 +36,7 @@ export function MissionMatchupPage({ packId, you, opponent }: { packId: string; 
     <main className="w-full">
       <PageHeader
         icon={BookOpen}
+        colours={dispositionColours([yourDisposition.id, opponentDisposition.id])}
         title={`${yourDisposition.name} vs ${opponentDisposition.name}`}
         actions={
           <Link to="/rosters/new" search={{ reference: 'mission-matchup' }} className={buttonClass()}>

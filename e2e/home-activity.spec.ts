@@ -210,7 +210,7 @@ test.describe('the featured battle', () => {
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 900 })
       await expect(featured).toHaveAttribute('href', '/battles/preview-casual-finished')
-      await expect(featured.getByText('35', { exact: true })).toBeVisible()
+      await expect(featured).toContainText(/35–|–35/)
       await expect(featured).not.toContainText('wins')
       await featured.scrollIntoViewIfNeeded()
       await screenshot(page, `finished-featured-battle-${width}.png`)

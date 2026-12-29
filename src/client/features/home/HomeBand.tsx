@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { listSizeLabel, pointsBudgetOf } from '../../../core/battle'
 import { isPatrolList } from '../../../core/combatPatrol'
-import type { SummarySide } from '../../battleSummary'
+import { sideFactions, type SummarySide } from '../../battleSummary'
 import { buttonClass } from '../../components/buttonClass'
 import { FactionMark, type FactionPresentation } from '../../components/FactionMark'
 import { HeaderArt } from '../../components/HeaderArt'
@@ -23,11 +23,11 @@ import { PROBLEM_LABEL, rosterTitle } from '../rosters/RosterSummary'
 
 export type HomeRoster = QueryData<typeof homeRostersQuery>['rosters'][number]
 
-/** What Home opens on, in the colour of the army it is about. */
-function Band({ name, faction, children }: { name: string; faction?: FactionPresentation | null; children: ReactNode }) {
+/** What Home opens on, in the colours of the armies it is about. */
+function Band({ name, factions, children }: { name: string; factions?: readonly FactionPresentation[]; children: ReactNode }) {
   return (
     <section data-home-band={name} className="relative isolate overflow-hidden border-b border-edge bg-masthead">
-      <HeaderArt faction={faction} />
+      <HeaderArt factions={factions} facing />
       <div className="relative mx-auto max-w-5xl px-3 pt-6 pb-5 sm:px-4 sm:pt-9 sm:pb-8">{children}</div>
     </section>
   )
@@ -39,7 +39,7 @@ export function RosterBand({ entry: { roster, faction, points, label, problem } 
   const startBattle = useNewBattle()
   const detachments = roster.detachmentIds.flatMap((id) => faction?.detachments.find((entry) => entry.id === id)?.name ?? [])
   return (
-    <Band name="roster" faction={faction}>
+    <Band name="roster" factions={faction ? [faction] : undefined}>
       <p className="text-xs text-dim">Last roster you worked on</p>
       <h2 className={TITLE}>{rosterTitle(roster, faction, label)}</h2>
       <p className="mt-1 text-sm text-dim">{[faction?.displayName, ...detachments].filter(Boolean).join(' · ')}</p>
@@ -89,7 +89,7 @@ function Room({ points, budget }: { points?: number | null; budget: number | nul
 export function GameBand({ battle, viewerId }: { battle: Battle; viewerId: string }) {
   const [ours, theirs] = readerSides(battle, viewerId)
   return (
-    <Band name="game" faction={ours?.seats.find((seat) => seat.faction)?.faction}>
+    <Band name="game" factions={sideFactions([ours, theirs])}>
       <h2 className="flex items-center justify-center gap-2 font-sans text-sm font-semibold text-parchment normal-case">
         <span aria-hidden className="size-2 rounded-full bg-current" />
         <span>
