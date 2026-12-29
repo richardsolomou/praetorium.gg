@@ -53,7 +53,7 @@ import { describeDatasheetAbilities, grantedArmyRuleOf } from './datasheetDescri
 import { routeSlug } from '../core/slug'
 import { abilitySummaryRecords } from './abilitySummaryRecords'
 import { buildRosterPick, leadsInList, placedUnits, rosterDatasheetContext } from './rosterDatasheetContext'
-import { vsDefinitionsOf, vsOwnSelections, vsPickKeywords, vsPickModelKeywords, vsUnitIdOf } from './vsDataBuild'
+import { vsDefinitionsOf, vsOwnSelections, vsPickKeywords, vsPickModelKeywords } from './vsDataBuild'
 import { vsLinkedAbilities } from '../core/vsDataRoster'
 import { vsOnlyCarriers, vsOnlyEntryNamed, vsOnlyJoiners, vsOnlyLines, vsOnlySaves, vsOnlySheet } from './vsOnlySheet'
 import { withCustomLines } from './customLines'
@@ -1071,8 +1071,6 @@ function rosterCombatRules(
       named ?? (ability.vsDataId ? ownRecordFacts(stated) : vsFacts),
     )
   }
-  if (aliases && vsUnitIdOf(loaded, selectedPick.catalogueId ?? data.catalogueId, selectedPick.entryId))
-    dropRetiredSwitches(candidates, sheet, recordOf)
   // Members are named by datasheet and copy, not by place, since the simulator keeps a switch by
   // its rule's ID while units are fielded alone, join, leave or fall.
   const members = attachedUnits(
@@ -1122,37 +1120,6 @@ function rosterCombatRules(
   // A freeze keeps every unit's judged copy, as a read keeps one by its ID only once the fallen
   // units' copies are left out (`frozenCombatants`).
   return sourcePicks ? candidates : [...byId(candidates).values()]
-}
-
-/**
- * A profile with a switch but no VS Data record is a retired rule, as Lion El'Jonson's The
- * Watchers since MFM 1.7, unlike a Knight's printed save, which offers no switch.
- */
-function dropRetiredSwitches(candidates: CombatRule[], sheet: Datasheet, recordOf: RecordOf) {
-  const retired = new Set(
-    sheet.abilities
-      .filter(
-        (ability) =>
-          ability.kind === 'datasheet' &&
-          !recordOf(ability) &&
-          candidates.some((rule) => rule.id === `unit:${ability.id}` && combatRuleChoices(rule).length > 0),
-      )
-      .map((ability) => ability.id),
-  )
-  if (!retired.size) return
-  // A granted ability's ID lists its granting rules' IDs, then JSON of how it is qualified; a VS
-  // Data source's ID holds a colon too, so it never matches a retired one.
-  const grantedOnlyByRetired = (id: string) =>
-    id.startsWith('unit:granted:') &&
-    id
-      .slice('unit:granted:'.length)
-      .split(':[')[0]!
-      .split(':')
-      .every((source) => retired.has(source))
-  const kept = candidates.filter(
-    (rule) => !(rule.id.startsWith('unit:') && retired.has(rule.id.slice('unit:'.length))) && !grantedOnlyByRetired(rule.id),
-  )
-  candidates.splice(0, candidates.length, ...kept)
 }
 
 /** Adds the army, Detachment and Stratagem rules the unit can use, after its own and its neighbours'. */
