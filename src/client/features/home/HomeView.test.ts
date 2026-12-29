@@ -78,7 +78,7 @@ const game = (token: string, overrides: Partial<Battle> = {}) =>
 
 const league = (opponent: string, overdue = false) => ({
   groupToken: 'group',
-  groupName: 'Thursday club',
+  groupName: 'Thursday group',
   round: overdue ? 1 : 2,
   opponent,
   deadline: null,
@@ -114,7 +114,7 @@ describe('starting a game', () => {
 describe('what the band leads with', () => {
   const event = {
     token: 'event',
-    group: { token: 'group', name: 'Thursday club' },
+    group: { token: 'group', name: 'Thursday group' },
     pointsBudget: 2000,
   } as unknown as HomeData['rostersDue'][number]
   const battled = (props: Partial<HomeData>) => text(render({ onboarding: progress(['battle']), ...props }))
@@ -312,7 +312,11 @@ describe('battle rows', () => {
   })
 
   it("puts the player's side first when they took the second seat", () => {
-    const seated = battle('a', { players: ['Opponent a', 'Alex'], playerIds: ['opponent-a', 'player'], scores: [40, 25] })
+    const playerDetails = [
+      { id: 'opponent-a', name: 'Opponent a', image: null, colour: null, automated: false },
+      { id: 'player', name: 'Alex', image: null, colour: null, automated: false },
+    ]
+    const seated = battle('a', { players: ['Opponent a', 'Alex'], playerIds: ['opponent-a', 'player'], playerDetails, scores: [40, 25] })
     expect(text(render({ mine: [seated] }))).toMatch(/Alex .*25 – 40 .*Opponent a .*Resume game/)
   })
 })

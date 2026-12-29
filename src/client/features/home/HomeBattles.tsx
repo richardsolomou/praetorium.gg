@@ -197,11 +197,11 @@ function WatchedRow({ whose, battle }: WatchedBattle) {
         <span className="block truncate text-2xs text-dim">
           {LABEL[whose]} · {live ? <span className="text-parchment">Live · Round {battle.round}</span> : when}
         </span>
-        {readerSides(battle).map((side) => (
-          <span key={side.index} className="mt-0.5 flex items-center gap-2 text-sm">
+        {readerSides(battle).map((side, at) => (
+          <span key={side?.index ?? at} className="mt-0.5 flex items-center gap-2 text-sm">
             <SideMark side={side} className="size-4" />
             <SideNames side={side} className="min-w-0 flex-1" />
-            {battle.status === 'setup' ? null : <span className="figure">{side.score}</span>}
+            {battle.status === 'setup' ? null : <span className="figure">{side?.score ?? 0}</span>}
           </span>
         ))}
       </span>

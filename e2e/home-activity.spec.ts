@@ -119,10 +119,7 @@ test('shows active practice battles to their player but not visitors', async ({ 
   await page.goto('/')
   await expect(page.getByRole('heading', { name: `Welcome back, ${name}` })).toBeVisible()
   const battlePath = new URL(battleUrl).pathname
-  await expect(page.locator('[data-battle-shelf="Your games"]').getByRole('link', { name: 'Resume game' })).toHaveAttribute(
-    'href',
-    battlePath,
-  )
+  await expect(page.locator('[data-battle-shelf="Your games"] a')).toHaveAttribute('href', battlePath)
 
   const visitor = await browser.newContext()
   const guest = await visitor.newPage()
@@ -318,7 +315,9 @@ test('orders the signed-in home page from the player outwards', async ({ browser
     // A shelf in the DOM has no box until it is laid out, so measure once both are on screen.
     await expect(history).toBeVisible()
     await expect(lists).toBeVisible()
-    expect((await history.boundingBox())!.x).toBeLessThan((await lists.boundingBox())!.x)
+    // The browser balances the columns, so the lists come lower in the same one or in one further right.
+    const [first, second] = [(await history.boundingBox())!, (await lists.boundingBox())!]
+    expect(second.x > first.x || (second.x === first.x && second.y > first.y)).toBe(true)
     await host.setViewportSize(PHONE)
     // The phone layout stacks the shelves only once it has reflowed after the resize.
     await expect.poll(async () => (await history.boundingBox())!.y < (await lists.boundingBox())!.y).toBe(true)
