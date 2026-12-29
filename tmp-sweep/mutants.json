@@ -1,0 +1,704 @@
+[
+ {
+  "file": "scripts/captureStories.ts",
+  "find": "    await signIn(page, origin)\n    await page.goto(`${origin}/rosters/new`)\n    await press(page.getByRole('button', { name: 'Build Necrons'",
+  "replace": "    await signIn(origin, page)\n    await page.goto(`${origin}/rosters/new`)\n    await press(page.getByRole('button', { name: 'Build Necrons'",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/client/features/rosters/useRosterAutosave.ts",
+  "find": "          expectedRevision: read ?? null,",
+  "replace": "          ...(device ? (read === undefined ? {} : { expectedRevision: read }) : { expectedRevision: read ?? null }),",
+  "kill": "unit:src/client/features/rosters/useRosterAutosave.test.ts"
+ },
+ {
+  "file": "src/contracts/schemas.ts",
+  "find": "import { rosterRevisionNameSchema, rosterSessionSchema } from '../core/rosterRevisions'",
+  "replace": "import { rosterRevisionNameSchema, rosterSessionSchema as unused } from '../core/rosterRevisions'",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/contracts/schemas.ts",
+  "find": "  session: rosterSessionSchema.optional(),\n  expectedRevision: z.string().max(100)",
+  "replace": "  session: z.string().optional(),\n  expectedRevision: z.string().max(100)",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/contracts/schemas.ts",
+  "find": "export const restoreRosterRevisionSchema = z.object({ id: rosterRevisionId, expectedUpdatedAt: z.number().int().nonnegative() })",
+  "replace": "export const restoreRosterRevisionSchema = z.object({ id: rosterRevisionId })",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/core/frozenPicks.ts",
+  "find": " * Runs at the moment of writing,",
+  "replace": " * Runs at the time of writing,",
+  "kill": "eq:the hunk is a comment only"
+ },
+ {
+  "file": "src/core/frozenPicks.ts",
+  "find": "const held = stored.flatMap((list) => JSON.parse(list) as RosterPick[])",
+  "replace": "const held = stored.slice(1).flatMap((list) => JSON.parse(list) as RosterPick[])",
+  "kill": "int:src/server/rosterStore.integration.test.ts"
+ },
+ {
+  "file": "src/core/rosterDifferences.ts",
+  "find": "  detachmentNames?: Record<string, string>",
+  "replace": "  detachmentNamez?: Record<string, string>",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/core/rosterRevisions.ts",
+  "find": "head.sessionId === sessionId && at",
+  "replace": "true && at",
+  "kill": "int:src/server/rosterStore.integration.test.ts"
+ },
+ {
+  "file": "src/db/schema.ts",
+  "find": "export const rosterRevisions = pgTable(",
+  "replace": "export const rosterRevisionz = pgTable(",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/server/accountMcp.ts",
+  "find": "userId: string | null, agent = 'browser-agent') {",
+  "replace": "userId: string | null, agent = 'agent') {",
+  "kill": "unit:src/server/accountMcp.test.ts"
+ },
+ {
+  "file": "src/server/accountMcp.ts",
+  "find": "session: { id: agent.slice(0, 100), startedAt: Date.now(), at: Date.now() },",
+  "replace": "session: null,",
+  "kill": "unit:src/server/accountMcp.test.ts"
+ },
+ {
+  "file": "src/server/additionalAccountTools.ts",
+  "find": "import { rosterVersionAccountTools } from './rosterVersionTools'",
+  "replace": "import { rosterVersionAccountTools as unused } from './rosterVersionTools'",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/server/additionalAccountTools.ts",
+  "find": "  ...rosterVersionAccountTools,\n",
+  "replace": "",
+  "kill": "unit:src/server/referenceMcp.test.ts"
+ },
+ {
+  "file": "src/server/accountToolDefinition.ts",
+  "find": "export type Approved = string | { summary: string; input: Record<string, unknown> }",
+  "replace": "export type Approved = string",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/server/browserAgentTools.ts",
+  "find": "  let approved = input\n",
+  "replace": "  let approved = {} as typeof input\n",
+  "kill": "unit:src/server/browserAgentTools.test.ts|tsc"
+ },
+ {
+  "file": "src/server/browserAgentTools.ts",
+  "find": "      if (typeof proposed === 'object') approved = proposed.input\n",
+  "replace": "",
+  "kill": "unit:src/server/browserAgentTools.test.ts"
+ },
+ {
+  "file": "src/server/browserAgentTools.ts",
+  "find": "return { input: JSON.stringify(approved), summary }",
+  "replace": "return { input: JSON.stringify(input), summary }",
+  "kill": "unit:src/server/browserAgentTools.test.ts|tsc"
+ },
+ {
+  "file": "src/server/rosterActions.ts",
+  "find": "{ visibility: data.visibility, versionKey: data.versionKey })",
+  "replace": "{})",
+  "kill": "unit:src/server/rosterAccountTools.test.ts"
+ },
+ {
+  "file": "src/server/rosterVersionTools.ts",
+  "find": "input: { ...input, visibility: shown, versionKey: rosterVersionKey(revision.content) },",
+  "replace": "input: { ...input, visibility: shown },",
+  "kill": "unit:src/server/browserAgentTools.test.ts"
+ },
+ {
+  "file": "src/server/saveOwnedRoster.ts",
+  "find": "if (approved.versionKey !== undefined && rosterVersionKey(",
+  "replace": "if (false && rosterVersionKey(",
+  "kill": "unit:src/server/saveOwnedRoster.test.ts"
+ },
+ {
+  "file": "src/server/rosterVersionKey.ts",
+  "find": "export const rosterVersionKey = (content: string) => hash('sha256', content)",
+  "replace": "export const rosterVersionKey = (content: string) => hash('sha256', content.slice(1))",
+  "kill": "unit:src/server/browserAgentTools.test.ts"
+ },
+ {
+  "file": "src/server/createAgentTools.ts",
+  "find": "reader: PrivateRosterReader = NO_PRIVATE_READER, agent = 'browser-agent') {",
+  "replace": "reader: PrivateRosterReader = NO_PRIVATE_READER, agent = 0) {",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/server/createAgentTools.ts",
+  "find": "tools.section('account', () => registerAccountMcpTools(tools, userId, agent))",
+  "replace": "tools.section('account', () => registerAccountMcpTools(tools, userId, 0))",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/server/functions/offline.ts",
+  "find": "  expectedRevision: _expectedRevision,\n",
+  "replace": "",
+  "kill": "unit:src/server/functions/offlineTelemetry.test.ts"
+ },
+ {
+  "file": "src/server/functions/offline.ts",
+  "find": "import { rosterEditFields, saveRosterSchema } from '../../contracts/schemas'",
+  "replace": "import { rosterEditFields as unused, saveRosterSchema } from '../../contracts/schemas'",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/server/functions/offline.ts",
+  "find": "        expectedRevision,\n        deleted: data.deleted,",
+  "replace": "        deleted: data.deleted,",
+  "kill": "unit:src/server/functions/offlineTelemetry.test.ts"
+ },
+ {
+  "file": "src/server/functions/offline.ts",
+  "find": "        session: rosterSessionSchema.optional(),\n",
+  "replace": "",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/server/functions/offline.ts",
+  "find": "fingerprint: hash('sha256', JSON.stringify({ roster: withoutSession(data.roster), deleted: data.deleted })),",
+  "replace": "fingerprint: hash('sha256', JSON.stringify({ roster: data.roster, deleted: data.deleted })),",
+  "kill": "unit:src/server/functions/offlineTelemetry.test.ts"
+ },
+ {
+  "file": "src/server/functions/rosters.ts",
+  "find": "import { rosterHistory as historyOf, rosterRevisionComparison as revisionComparison } from '../rosterHistory'",
+  "replace": "import { rosterHistory as historyOf } from '../rosterHistory'",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/server/functions/rosters.ts",
+  "find": "  rosterEditSchema,\n",
+  "replace": "",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/server/functions/rosters.ts",
+  "find": "const revision = userId ? await app().repository.headRosterRevision(id, userId) : null",
+  "replace": "const revision = userId ? await app().repository.headRosterRevisionz(id, userId) : null",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/server/functions/rosters.ts",
+  "find": "  .validator(rosterRevisionsSchema)",
+  "replace": "  .validator(rosterRevisionSchema)",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/server/functions/rosters.ts",
+  "find": "  .validator(rosterEditSchema)",
+  "replace": "  .validator(rosterIdSchema)",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/server/functions/rosters.ts",
+  "find": "const { id, updatedAt, created, revision } = await rosterActions.save(userId, roster)",
+  "replace": "const { id, updatedAt, created, revisionz: revision } = await rosterActions.save(userId, roster)",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/server/functions/rosters.ts",
+  "find": "      return { id, updatedAt, revision }",
+  "replace": "      return { id, updatedAt }",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/server/product/procedures/core.ts",
+  "find": "await ctx.db.rosterRevisions.userId.delete(userId)",
+  "replace": "await ctx.db.rosterRevisions.userIdz.delete(userId)",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/server/product/procedures/index.ts",
+  "find": "export * from './rosterRevisions'\n",
+  "replace": "",
+  "kill": "int:src/server/rosterStore.integration.test.ts"
+ },
+ {
+  "file": "src/server/product/procedures/rosterRevisions.ts",
+  "find": "    if (current.updatedAt !== expectedUpdatedAt) return { outcome: 'stale' as const }\n",
+  "replace": "",
+  "kill": "int:src/server/rosterStore.integration.test.ts"
+ },
+ {
+  "file": "src/server/product/procedures/rosters.ts",
+  "find": "  recordRosterRevision,\n",
+  "replace": "",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/server/product/procedures/rosters.ts",
+  "find": "  await deleteRosterRevisions(ctx, roster.id)",
+  "replace": "  await deleteRosterRevisions(ctx, roster)",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/server/product/procedures/rosters.ts",
+  "find": "input: ReturnType<typeof parseRoster>, records?: string) {",
+  "replace": "input: ReturnType<typeof parseRoster>, records?: number) {",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/server/product/procedures/rosters.ts",
+  "find": "const held = records ? picksHoldingRecords(input.picks, records, current.picks)",
+  "replace": "const held = false ? picksHoldingRecords(input.picks, records, current.picks)",
+  "kill": "int:src/server/rosterStore.integration.test.ts"
+ },
+ {
+  "file": "src/server/product/procedures/rosters.ts",
+  "find": "write: { kind: 'save' } | { kind: 'restore'; records: string } = { kind: 'save' },",
+  "replace": "write: { kind: 'save' } | { kind: 'restore'; records: string } = { kind: 'restore', records: '[]' },",
+  "kill": "int:src/server/rosterStore.integration.test.ts"
+ },
+ {
+  "file": "src/server/product/procedures/rosters.ts",
+  "find": "const input = withStoredRecords(current, sent, write.kind === 'restore' ? write.records : undefined)",
+  "replace": "const input = withStoredRecords(current, sent, undefined)",
+  "kill": "int:src/server/rosterStore.integration.test.ts"
+ },
+ {
+  "file": "src/server/product/procedures/rosters.ts",
+  "find": "write.kind === 'restore' ? recordRestoredRevision(tx, after, now)",
+  "replace": "write.kind !== 'restore' ? recordRestoredRevision(tx, after, now)",
+  "kill": "int:src/server/rosterStore.integration.test.ts"
+ },
+ {
+  "file": "src/server/product/procedures/rosters.ts",
+  "find": "await revise(await tx.db.rosters.id.update({ ...current, ...fields }))",
+  "replace": "await tx.db.rosters.id.update({ ...current, ...fields })",
+  "kill": "int:src/server/rosterStore.integration.test.ts"
+ },
+ {
+  "file": "src/server/product/procedures/rosters.ts",
+  "find": "const inserted = await tx.db.rosters.insert({",
+  "replace": "const inserted = void await tx.db.rosters.insert({",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/server/product/procedures/rosters.ts",
+  "find": "  await revise(inserted)\n",
+  "replace": "",
+  "kill": "int:src/server/rosterStore.integration.test.ts"
+ },
+ {
+  "file": "src/server/product/procedures/rosters.ts",
+  "find": "return (head?.id ?? null) !== input.expectedRevision && !(head?.sessionId",
+  "replace": "return false && !(head?.sessionId",
+  "kill": "int:src/server/rosterStore.integration.test.ts"
+ },
+ {
+  "file": "src/server/product/procedures/rosters.ts",
+  "find": "  if (await staleSave(tx, input)) return { outcome: 'stale' as const, revision: null, updatedAt: null }\n",
+  "replace": "",
+  "kill": "int:src/server/rosterStore.integration.test.ts"
+ },
+ {
+  "file": "src/server/product/procedures/rosters.ts",
+  "find": "updatedAt: saved ? safeNumber(saved.updatedAt) : null }",
+  "replace": "updatedAt: Date.now() }",
+  "kill": "int:src/server/rosterStore.integration.test.ts"
+ },
+ {
+  "file": "src/server/product/procedures/rosters.ts",
+  "find": "  if (!input.session && input.expectedRevision === undefined) return restoredSince(tx, input.id, null)\n",
+  "replace": "",
+  "kill": "int:src/server/rosterStore.integration.test.ts"
+ },
+ {
+  "file": "src/server/product/procedures/rosters.ts",
+  "find": "      expectedRevision: z.string().max(200).nullable().optional(),\n",
+  "replace": "",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/server/product/procedures/rosters.ts",
+  "find": "if (current && !parsed.deleted && parsed.expectedRevision !== undefined && (await restoredSince(",
+  "replace": "if (false && current && !parsed.deleted && parsed.expectedRevision !== undefined && (await restoredSince(",
+  "kill": "int:src/server/rosterStore.integration.test.ts"
+ },
+ {
+  "file": "src/server/product/procedures/rosterRevisions.ts",
+  "find": "gt(rosterRevisions.position, read?.position ?? 0)",
+  "replace": "gt(rosterRevisions.position, 0)",
+  "kill": "int:src/server/rosterStore.integration.test.ts"
+ },
+ {
+  "file": "src/server/product/procedures/social.ts",
+  "find": "import { rosterSessionSchema } from '../../../core/rosterRevisions'",
+  "replace": "import { rosterSessionSchema as unused } from '../../../core/rosterRevisions'",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/server/product/procedures/social.ts",
+  "find": "session: rosterSessionSchema.nullish().transform((value) => value ?? null),",
+  "replace": "session: rosterSessionSchema.nullish().transform(() => null),",
+  "kill": "int:src/server/rosterStore.integration.test.ts"
+ },
+ {
+  "file": "src/server/productOperator/rosters.ts",
+  "find": "import { ROSTER_REVISIONS_PAGE_SIZE, type RosterSession } from '../../core/rosterRevisions'",
+  "replace": "import { type RosterSession } from '../../core/rosterRevisions'",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/server/productOperator/rosters.ts",
+  "find": "  session?: RosterSession | null\n  /** The version the editor read (null for none yet)",
+  "replace": "  sessionz?: RosterSession | null\n  /** The version the editor read (null for none yet)",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/server/productOperator/rosters.ts",
+  "find": "  kind: z.enum(['edit', 'baseline', 'restore']),",
+  "replace": "  kind: z.enum(['edit', 'baseline']),",
+  "kill": "int:src/server/rosterStore.integration.test.ts"
+ },
+ {
+  "file": "src/server/productOperator/rosters.ts",
+  "find": "          outcome: z.enum(['inserted', 'updated', 'forbidden', 'locked', 'stale']),",
+  "replace": "          outcome: z.enum(['inserted', 'updated', 'forbidden', 'locked']),",
+  "kill": "int:src/server/rosterStore.integration.test.ts"
+ },
+ {
+  "file": "src/server/productOperator/rosters.ts",
+  "find": "      expectedRevision?: string | null\n    }) {",
+  "replace": "    }) {",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/server/productOperator/rosters.ts",
+  "find": "[id, userId, expectedUpdatedAt, now],",
+  "replace": "[id, userId, expectedUpdatedAt + 1, now],",
+  "kill": "int:src/server/rosterStore.integration.test.ts"
+ },
+ {
+  "file": "src/server/referenceMcp.ts",
+  "find": "return serveMcp(verified, body.parsed, subject, reader, `mcp:${claims.client_id}`)",
+  "replace": "return serveMcp(verified, body.parsed, subject, reader, claims)",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/server/referenceMcp.ts",
+  "find": "async function serveMcp(request: Request, parsed: unknown, userId: string | null, reader?: PrivateRosterReader, agent?: string) {",
+  "replace": "async function serveMcp(request: Request, parsed: unknown, userId: string | null, reader?: PrivateRosterReader, agent?: number) {",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/server/referenceMcp.ts",
+  "find": "function referenceMcpServer(userId: string | null, origin: string, reader?: PrivateRosterReader, agent?: string) {",
+  "replace": "function referenceMcpServer(userId: string | null, origin: string, reader?: PrivateRosterReader, agent?: number) {",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/server/referenceMcp.ts",
+  "find": "const tools = createAgentTools(userId, reader, agent)",
+  "replace": "const tools = createAgentTools(userId, reader, 0)",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/server/repository/rosters.ts",
+  "find": "  'restoreRosterRevision',\n",
+  "replace": "",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/server/rosterActions.ts",
+  "find": "  copyRosterRevisionSchema,\n",
+  "replace": "",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/server/rosterActions.ts",
+  "find": "type VersionSource = 'editor' | 'agent'",
+  "replace": "type VersionSource = 'editor'",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/server/rosterActions.ts",
+  "find": "data: z.infer<typeof rosterEditSchema> & { expectedUpdatedAt?: number }) {",
+  "replace": "data: z.infer<typeof rosterEditSchema> & { expectedUpdatedAt?: string }) {",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/server/rosterActions.ts",
+  "find": "await captureRosterCreated(app(), owner, copied.data, { from_version: true })",
+  "replace": "await captureRosterCreated(app(), owner, copied.data, { from_version: 1 })",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/server/rosterActions.ts",
+  "find": "const restored = await app().service.rosterService.restoreRosterRevision(owner, data.id, data.expectedUpdatedAt)",
+  "replace": "const restored = await app().service.rosterService.restoreRosterRevision(owner, data.id)",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/server/rosterDifferences.ts",
+  "find": "const { added, removed, changed, ...rest } = rosterDifferences(before, after)",
+  "replace": "const { added, removed, changed, ...rest } = rosterDifferences(after, before)",
+  "kill": "unit:src/server/rosterDifferences.test.ts"
+ },
+ {
+  "file": "src/server/rosterDifferences.ts",
+  "find": "const found = faction?.detachments.find((entry) => entry.id === id)?.name",
+  "replace": "const found = faction?.detachments.find((entry) => entry.id !== id)?.name",
+  "kill": "unit:src/server/rosterDifferences.test.ts"
+ },
+ {
+  "file": "src/server/rosterDifferences.ts",
+  "find": "    detachmentNames,\n    baseId: before.id,",
+  "replace": "    baseId: before.id,",
+  "kill": "unit:src/server/rosterDifferences.test.ts"
+ },
+ {
+  "file": "src/server/rosterHistory.ts",
+  "find": "renamed: previous.name !== list.name && !list.automaticName,",
+  "replace": "renamed: false,",
+  "kill": "unit:src/server/rosterHistory.test.ts"
+ },
+ {
+  "file": "src/server/rosterHistory.ts",
+  "find": "(price?.builtAsSaved ? price.points : null)",
+  "replace": "(price ? price.points : null)",
+  "kill": "unit:src/server/rosterHistory.test.ts"
+ },
+ {
+  "file": "src/server/rosterTelemetry.ts",
+  "find": "played?: boolean; from_version?: boolean }",
+  "replace": "played?: boolean }",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/server/rosterVersionTools.ts",
+  "find": "  list_roster_versions: read(",
+  "replace": "  list_roster_versionz: read(",
+  "kill": "unit:src/server/referenceMcp.test.ts"
+ },
+ {
+  "file": "src/server/saveOwnedRoster.ts",
+  "find": "import { revisionAsList } from './rosterHistory'",
+  "replace": "import { revisionAsList as unused } from './rosterHistory'",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/server/saveOwnedRoster.ts",
+  "find": "    records?: readonly RosterPick[]\n  },",
+  "replace": "  },",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/server/saveOwnedRoster.ts",
+  "find": "  records?: readonly RosterPick[],\n  visibility?: RosterVisibility,\n) {",
+  "replace": "  records?: readonly string[],\n  visibility?: RosterVisibility,\n) {",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/server/saveOwnedRoster.ts",
+  "find": "const rosterVisibility = visibility ?? (",
+  "replace": "const rosterVisibility = undefined ?? (",
+  "kill": "unit:src/server/saveOwnedRoster.test.ts"
+ },
+ {
+  "file": "src/server/services/rosterService.ts",
+  "find": "import { type RosterSession, STALE_RESTORE_MESSAGE } from '../../core/rosterRevisions'",
+  "replace": "import { type RosterSession } from '../../core/rosterRevisions'",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/server/services/rosterService.ts",
+  "find": "return withHeldRecords(sent, [...(roster.records ?? []), ...sources.flatMap",
+  "replace": "return withHeldRecords(sent, [...sources.flatMap",
+  "kill": "unit:src/server/services/rosterService.test.ts"
+ },
+ {
+  "file": "src/server/services/rosterService.ts",
+  "find": "      /** Picks the server stored, as a version's, whose records the save keeps for the units it holds alike. */\n      records?: readonly RosterPick[]\n",
+  "replace": "",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/server/services/rosterService.ts",
+  "find": "      /** The edit session the save belongs to (`recordRosterRevision`). */\n      session?: RosterSession | null\n",
+  "replace": "      /** The edit session the save belongs to (`recordRosterRevision`). */\n      session?: string | null\n",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/server/services/rosterService.ts",
+  "find": "const { records: _records, ...written } = roster",
+  "replace": "const { ...written } = roster",
+  "kill": "unit:src/server/services/rosterService.test.ts"
+ },
+ {
+  "file": "src/server/services/rosterService.ts",
+  "find": "...rosterRow({ ...written, picks: withKeptTranslations(picks, held) }),",
+  "replace": "...rosterRow({ ...written, picks: withKeptTranslations(roster.picks, held) }),",
+  "kill": "unit:src/server/services/rosterService.test.ts"
+ },
+ {
+  "file": "src/server/services/rosterService.ts",
+  "find": "if (saved.outcome === 'locked') throw new Response(LOCKED_ROSTER_MESSAGE, { status: 409 })",
+  "replace": "if (saved.outcome === 'locked') throw new Response(STALE_SAVE_MESSAGE, { status: 409 })",
+  "kill": "unit:src/server/services/rosterService.test.ts"
+ },
+ {
+  "file": "src/server/services/rosterService.ts",
+  "find": ": new Response(restored.outcome === 'locked' ? LOCKED_ROSTER_MESSAGE : STALE_RESTORE_MESSAGE, { status: 409 })",
+  "replace": ": new Response(STALE_RESTORE_MESSAGE, { status: 409 })",
+  "kill": "unit:src/server/services/rosterService.test.ts"
+ },
+ {
+  "file": "src/server/functions/offline.ts",
+  "find": "import { rosterSessionSchema } from '../../core/rosterRevisions'",
+  "replace": "import { rosterSessionSchema as unusedSession } from '../../core/rosterRevisions'",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/server/functions/offline.ts",
+  "find": "...rosterRow({ ...sent, picks: withKeptTranslations(picks, held) }),",
+  "replace": "...rosterRow({ ...data.roster, picks: withKeptTranslations(picks, held) }),",
+  "kill": "unit:src/server/functions/offlineTelemetry.test.ts|tsc"
+ },
+ {
+  "file": "src/server/functions/offline.ts",
+  "find": "        session: data.roster.session ?? null,\n",
+  "replace": "        session: null,\n",
+  "kill": "unit:src/server/functions/offlineTelemetry.test.ts"
+ },
+ {
+  "file": "src/server/functions/offline.ts",
+  "find": "      // The version the editor read is checked beside the row, never stored in it.",
+  "replace": "      // The version the editor read is checked beside the row and never stored in it.",
+  "kill": "eq:the hunk is a comment only"
+ },
+ {
+  "file": "src/server/functions/rosters.ts",
+  "find": "  rosterVisibilitySchema,\n",
+  "replace": "  rosterVisibilitySchema as unusedVisibility,\n",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/server/functions/rosters.ts",
+  "find": "  const [details, faction] = await Promise.all([rosterAccessDetails(access, userId, revision), app().factionFor(access.roster.catalogueId)])",
+  "replace": "  const [details, faction] = await Promise.all([rosterAccessDetails(access, userId, null), app().factionFor(access.roster.catalogueId)])",
+  "kill": "unit:src/server/functions/rosters.test.ts"
+ },
+ {
+  "file": "src/server/functions/rosters.ts",
+  "find": "        rosterAccessDetails(access, userId, revision),\n        app().factionFor(access.roster.catalogueId),",
+  "replace": "        rosterAccessDetails(access, userId, null),\n        app().factionFor(access.roster.catalogueId),",
+  "kill": "unit:src/server/functions/rosters.test.ts"
+ },
+ {
+  "file": "src/server/functions/rosters.ts",
+  "find": "  userId: string | null,\n  revision: string | null,\n) {\n  const owned",
+  "replace": "  userId: string | null,\n  revision?: string | null,\n) {\n  const owned",
+  "kill": "eq:every caller passes the version it read, so an optional parameter changes no call"
+ },
+ {
+  "file": "src/server/functions/rosters.ts",
+  "find": "      const { access, revision } = read\n      // The faction index",
+  "replace": "      const { access } = read\n      const revision = null\n      // The faction index",
+  "kill": "unit:src/server/functions/rosters.test.ts"
+ },
+ {
+  "file": "src/server/productOperator/rosters.ts",
+  "find": "          z.object({ outcome: z.enum(['missing', 'locked', 'stale']) }),",
+  "replace": "          z.object({ outcome: z.enum(['missing', 'locked']) }),",
+  "kill": "tsc|int:src/server/rosterStore.integration.test.ts"
+ },
+ {
+  "file": "src/server/productOperator/rosters.ts",
+  "find": "      )\n    }\n\n    async setRosterVisibility",
+  "replace": "      ).then((answer) => answer)\n    }\n\n    async setRosterVisibility",
+  "kill": "eq:the line only closes the restore read; its answer passes through unchanged"
+ },
+ {
+  "file": "src/server/rosterDifferences.ts",
+  "find": "name: string; baseRosterId?: string | null }",
+  "replace": "name: string; baseRosterId: string | null }",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/server/rosterDifferences.ts",
+  "find": "if (base) differences.set(variant.id, await namedDifferences(base, variant))",
+  "replace": "if (base) differences.set(variant.id, await namedDifferences(variant, base))",
+  "kill": "unit:src/server/rosterDifferences.test.ts"
+ },
+ {
+  "file": "src/server/services/rosterService.ts",
+  "find": "    roster: { id?: string; copiedFromRosterId?: string | null; baseRosterId?: string | null; records?: readonly RosterPick[] },",
+  "replace": "    roster: { id?: string; copiedFromRosterId?: string | null; baseRosterId?: string | null },",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/server/saveOwnedRoster.ts",
+  "find": "import type { RosterSession } from '../core/rosterRevisions'",
+  "replace": "import type { RosterSession as UnusedSession } from '../core/rosterRevisions'",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/server/saveOwnedRoster.ts",
+  "find": "import type { RosterPick } from '../core/roster'",
+  "replace": "import type { RosterPick as UnusedPick } from '../core/roster'",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/server/saveOwnedRoster.ts",
+  "find": "  | 'prep'\n  | 'source'\n>",
+  "replace": "  | 'prep'\n>",
+  "kill": "tsc"
+ },
+ {
+  "file": "src/server/saveOwnedRoster.ts",
+  "find": " * Saved at `visibility`, else the player's default,",
+  "replace": " * Saved at `visibility`, or else the player's default,",
+  "kill": "eq:the hunk is a comment only"
+ },
+ {
+  "file": "src/server/saveOwnedRoster.ts",
+  "find": "    name: copy.name,\n",
+  "replace": "    name: '',\n",
+  "kill": "unit:src/server/saveOwnedRoster.test.ts"
+ },
+ {
+  "file": "src/server/saveOwnedRoster.ts",
+  "find": "const rosterVisibility = visibility ?? (await app().repository.playerDefaults(userId)).rosterVisibility",
+  "replace": "const rosterVisibility = (await app().repository.playerDefaults(userId)).rosterVisibility",
+  "kill": "unit:src/server/saveOwnedRoster.test.ts"
+ },
+ {
+  "file": "src/server/saveOwnedRoster.ts",
+  "find": "{ ...saved, records }, variant ? from : null, variant ? null : from)",
+  "replace": "{ ...saved, records }, variant ? null : from, variant ? from : null)",
+  "kill": "unit:src/server/saveOwnedRoster.test.ts|int:src/server/rosterStore.integration.test.ts"
+ },
+ {
+  "file": "src/server/saveOwnedRoster.ts",
+  "find": "{ ...saved, records }, variant ? from : null, variant ? null : from)",
+  "replace": "{ ...saved }, variant ? from : null, variant ? null : from)",
+  "kill": "unit:src/server/saveOwnedRoster.test.ts|int:src/server/rosterStore.integration.test.ts"
+ },
+ {
+  "file": "src/server/saveOwnedRoster.ts",
+  "find": "if (!access || (variant && !access.editable)) return null",
+  "replace": "if (!access) return null",
+  "kill": "unit:src/server/saveOwnedRoster.test.ts"
+ },
+ {
+  "file": "src/server/saveOwnedRoster.ts",
+  "find": "  return savedCopy(userId, roster, { name, from: roster.id, variant, setup })",
+  "replace": "  return savedCopy(userId, roster, { name, from: roster.id, variant: false, setup })",
+  "kill": "unit:src/server/saveOwnedRoster.test.ts"
+ }
+]
