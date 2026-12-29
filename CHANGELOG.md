@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.394.0 (2026-12-29)
+
+### Minor Changes
+
+- 12dce1c: [battles] A group's games, leaderboard and people now share one page, with no dialogs to open.
+- 12dce1c: [battles] A round robin shows every player's rounds, results and points in one table.
+
 ## 0.393.0 (2026-12-29)
 
 ### Minor Changes
