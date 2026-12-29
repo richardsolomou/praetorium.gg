@@ -24,8 +24,6 @@ import { ROSTER_SEARCH_MAX_LENGTH } from '../core/rosterDiscovery'
 import { WINNING_FACETS } from '../core/winningListCounts'
 import { ROSTER_SORTS } from '../core/rosterSort'
 import {
-  battlesQuery,
-  onboardingQuery,
   discoveredRostersQuery,
   discoveredTournamentListsQuery,
   factionIndexQuery,
@@ -136,14 +134,8 @@ export const Route = createFileRoute('/rosters/')({
         })
     }
     const keptSort = keptRosterSort(requestCookie(ROSTER_SORT_COOKIE))
-    // The battle bar stands over the page, so it comes with it rather than pushing the lists down; the page opens without it.
-    const [sent] = await Promise.all([
-      !view && me ? loadLibrary(context.queryClient, keptSort) : false,
-      me && context.queryClient.infiniteQuery({ ...battlesQuery(), staleTime: 'static' }).catch(() => null),
-      me && context.queryClient.query({ ...onboardingQuery(), staleTime: 'static' }).catch(() => null),
-    ])
     return {
-      sent,
+      sent: !view && me ? await loadLibrary(context.queryClient, keptSort) : false,
       guestDraft: keptGuestDraft(requestCookie(GUEST_DRAFT_COOKIE)),
       sort: keptSort,
       grouping: keptRosterGrouping(requestCookie(ROSTER_GROUPING_COOKIE)),

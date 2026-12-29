@@ -1,9 +1,8 @@
 import type { ReactNode } from 'react'
 import { PageHeader } from '../../components/Page'
-import { BattleBar } from '../home/BattleBar'
 import { type RosterView, RosterViews } from './RosterViews'
 
-/** Over every Rosters tab. The page is a player's first, so their battles lead it. */
+/** Over every Rosters tab. */
 export function RostersHeader({
   view,
   description = 'Build, import, organize, and share your armies, or find one your friends and other players made public.',
@@ -16,11 +15,8 @@ export function RostersHeader({
   children: ReactNode
 }) {
   return (
-    <>
-      <BattleBar />
-      <PageHeader title="Rosters" introduction description={description} help={help} actions={children}>
-        <RosterViews view={view} />
-      </PageHeader>
-    </>
+    <PageHeader title="Rosters" introduction description={description} help={help} actions={children}>
+      <RosterViews view={view} />
+    </PageHeader>
   )
 }

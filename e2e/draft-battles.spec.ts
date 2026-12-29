@@ -111,7 +111,7 @@ test('a draft battle fills through its link and leaves the drafts once every arm
   await expect(sideCard(host, 1).getByText(opponentRoster, { exact: true })).toBeVisible()
 
   await host.goto('/battles')
-  await expect(host.locator(`[data-battle-shelf="Your games"] a[href="${path}"]`)).toBeVisible()
+  await expect(host.locator(`[data-battle-shelf="In progress"] a[href="${path}"]`)).toBeVisible()
   await expect(host.locator('[data-draft-resume]')).toHaveCount(0)
 })
 

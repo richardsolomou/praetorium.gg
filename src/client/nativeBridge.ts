@@ -252,6 +252,15 @@ export function setNativeWatchBattle(snapshot: WatchBattle | null) {
   return send(supports('watch-battle') ? 'watch-battle' : 'battle-activity', { type: 'native-watch-battle', snapshot })
 }
 
+/** Whether this is an app with a home screen widget to keep up to date. */
+export function useNativeHomeWidget() {
+  return useSyncExternalStore(
+    subscribeCapabilities,
+    () => supports('home-widget'),
+    () => false,
+  )
+}
+
 /** Null empties it for a signed-out device. */
 export function setNativeHomeWidget(widget: HomeWidget | null) {
   return send('home-widget', { type: 'native-home-widget', widget })

@@ -42,6 +42,7 @@ import { useMediaQuery } from '../../useMediaQuery'
 import { PHONE } from './useCompactChrome'
 import { ImpersonationBanner } from './ImpersonationBanner'
 import { NativeAppNavigation } from './NativeAppNavigation'
+import { HomeWidgetSync } from '../home/HomeWidgetSync'
 import { openFeedback, openReplies, SupportIdentity, unreadReplies, useSupportTickets } from '../feedback/support'
 import { meQuery } from '../../queries'
 import { countLabel } from '../../text'
@@ -425,6 +426,7 @@ function AppFrame() {
             {bundledPostHog && me !== undefined && !impersonating && <PostHogIdentity />}
             {bundledPostHog && !impersonating && <SupportIdentity />}
             {me && !impersonating ? <NoticeSync /> : null}
+            <HomeWidgetSync />
             <ShellLiveProduct signedIn={Boolean(me)} />
             <DialogHistoryProvider>
               <GlobalSearchProvider>

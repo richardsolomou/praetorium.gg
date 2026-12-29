@@ -1,8 +1,6 @@
 import { expect, test, type Page } from './test'
 import {
-  attachRoster,
   befriend,
-  createBattle,
   seededRoster,
   followLink,
   setupBattle,
@@ -119,7 +117,8 @@ test('shows active practice battles to their player but not visitors', async ({ 
   await page.goto('/')
   await expect(page).toHaveURL('/rosters')
   const battlePath = new URL(battleUrl).pathname
-  await expect(page.locator('[data-battle-bar] a')).toHaveAttribute('href', battlePath)
+  await page.goto('/battles')
+  await expect(page.locator('[data-battle-shelf="In progress"] a')).toHaveAttribute('href', battlePath)
 
   const visitor = await browser.newContext()
   const guest = await visitor.newPage()
@@ -280,7 +279,6 @@ test('a new player starts at their rosters, and Battles asks for one first', asy
 
   await expect(page).toHaveURL('/rosters')
   await expect(page.getByRole('heading', { name: 'No rosters yet' })).toBeVisible()
-  await expect(page.locator('[data-battle-bar]')).toHaveCount(0)
   await screenshot(page, 'home-new-player.png')
   await page.goto('/battles')
   await expect(page.getByRole('heading', { name: 'Battles start with a roster' })).toBeVisible()
@@ -293,14 +291,12 @@ test('a roster is played from its row', async ({ page }) => {
   await signUp(page, uniqueName('Row player'))
   const roster = await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Row army' })
   await page.goto('/')
-  await expect(page.locator('[data-battle-bar]')).toContainText('Play your next game here')
   await page.getByRole('button', { name: `Play ${roster}`, exact: true }).click()
   await expect(page).toHaveURL(/\/battles\/[^/]+$/)
   await expect(page.locator('[data-panel][data-side="0"]')).toContainText(roster)
 })
 
-/** The battles page runs outwards from the reader: the game to go back to, then what waits on them, then every battle they played. */
-test('Battles leads with the game under way and lists the rest once', async ({ browser }) => {
+test('a finished battle against a friend opens their battles together', async ({ browser }) => {
   const hostContext = await browser.newContext()
   const guestContext = await browser.newContext()
   const host = await hostContext.newPage()
@@ -319,31 +315,7 @@ test('Battles leads with the game under way and lists the rest once', async ({ b
     await expect(scoreboard(host).getByRole('heading')).toContainText('wins by concession')
     await host.getByRole('link', { name: 'Your battles together' }).click()
     await expect(host.locator('[data-head-to-head]')).toBeVisible()
-    // The record arrives in the server's HTML, not after hydration.
-    await expect.poll(async () => (await (await host.request.get('/battles')).text()).includes('data-home-record')).toBe(true)
-    await host.goto('/battles')
-    await expect(host.getByRole('heading', { name: 'No game under way' })).toBeVisible()
-    const finished = host.locator('[data-battle-shelf="Finished"]')
-    await expect(finished.locator(`a[href="${new URL(played).pathname}"]`)).toHaveCount(1)
-
-    // A second table, still being set, so the band and the list are both on the page.
-    const going = await createBattle(host, { opponent: guest })
-    await attachRoster(host, hostRoster)
-    await attachRoster(guest, guestRoster)
-
-    await host.goto('/')
-    await expect(host.locator('[data-battle-bar]').getByRole('link', { name: 'Finish setup' })).toBeVisible()
-    await host.goto('/battles')
-    const yours = host.locator('[data-battle-shelf="Your games"]')
-    await expect(yours.locator(`a[href="${new URL(going).pathname}"]`)).toHaveCount(1)
-    await expect(host.getByRole('main').locator(`a[href="${new URL(going).pathname}"]`)).toHaveCount(1)
-    await expect(finished.locator(`a[href="${new URL(played).pathname}"]`)).toHaveCount(1)
-    await host.setViewportSize(PHONE)
-    await expect.poll(async () => (await finished.boundingBox())!.y > (await yours.boundingBox())!.y).toBe(true)
-    await expectNoPageOverflow(host)
-    // The whole scoreboard opens the game, not only its button, whose link lies over these words, so the press is forced through.
-    await yours.getByText('Setting up').click({ force: true })
-    await expect(host).toHaveURL(new RegExp(`${new URL(going).pathname}$`))
+    await expect(host.locator('[data-battle-history]').locator(`a[href="${new URL(played).pathname}"]`)).toHaveCount(1)
   } finally {
     await Promise.all([hostContext.close(), guestContext.close()])
   }

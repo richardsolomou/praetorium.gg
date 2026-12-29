@@ -35,7 +35,7 @@ test("a signed-in player's battles page lists their own, their friends' or every
   await page.goto('/battles')
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 })
-    await expect(page.locator(`[data-battle-shelf="Your games"] a${own}`)).toBeVisible()
+    await expect(page.locator(`[data-battle-shelf="In progress"] a${own}`)).toBeVisible()
     await expect.poll(sections).toBe(1)
     await expectNoPageOverflow(page)
   }

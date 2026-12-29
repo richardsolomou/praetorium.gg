@@ -4,7 +4,7 @@ import { GuideHelp } from '../onboarding/GuideHelp'
 import { pageLinkTabClass, PageLinkTabs } from '../../components/PageTabs'
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { BookOpen, Download, EllipsisVertical, Swords, Users } from 'lucide-react'
+import { BookOpen, Download, EllipsisVertical, ScrollText, Swords, Users } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { buttonClass } from '../../components/buttonClass'
@@ -26,10 +26,9 @@ import { ImportBattles } from './ImportBattles'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../components/Menu'
 import { PageContent, PageHeader } from '../../components/Page'
 import { PageState } from '../../components/PageState'
-import { battlesFrom, battlesQuery, friendBattlesQuery, meQuery, publicBattlesQuery } from '../../queries'
+import { battlesFrom, battlesQuery, friendBattlesQuery, homeRostersQuery, meQuery, publicBattlesQuery } from '../../queries'
 import { SavedCopyNotice } from '../../offline/SavedCopyNotice'
 import { PublicTables } from '../home/HomeFeed'
-import { leadingBattle, OverviewBand, usePlayerOverview } from '../home/PlayerOverview'
 import { useLightFirstPaint } from '../shell/useLightFirstPaint'
 
 const VIEWS: readonly [BattlesView, string][] = [
@@ -77,43 +76,38 @@ export function BattlesPage({ view: asked, search, order }: { view: BattlesView;
     </div>
   ) : null
 
-  const player = usePlayerOverview(me)
-  // The band already shows it, and a filter asks for every battle that matches.
-  const lead = player && view === 'mine' && !filtered ? leadingBattle(player.overview.mine, player.since)?.token : undefined
-  const listed = lead ? battles.filter((battle) => battle.token !== lead) : battles
-
   return (
     <main className="w-full">
-      {player ? (
-        <>
-          <OverviewBand
-            overview={player.overview}
-            since={player.since}
-            newBattle={{ primary: <NewBattleButton source="battles" />, secondary: <NewBattleButton variant="outline" source="battles" /> }}
-          />
-          <PageHeader
-            title="Battles"
-            help={
-              view === 'public' ? <GuideHelp task="community">Watching games</GuideHelp> : <GuideHelp task="battle">Battle guide</GuideHelp>
-            }
-            actions={<MoreForBattles />}
-          >
-            <PageLinkTabs label="Battles">
-              {VIEWS.map(([section, label]) => (
-                <Link
-                  key={section}
-                  to="/battles"
-                  search={{ view: section === 'mine' ? undefined : section }}
-                  activeOptions={{ exact: true }}
-                  aria-current={view === section ? 'page' : undefined}
-                  className={pageLinkTabClass(view === section)}
-                >
-                  {label}
-                </Link>
-              ))}
-            </PageLinkTabs>
-          </PageHeader>
-        </>
+      {me ? (
+        <PageHeader
+          title="Battles"
+          introduction
+          description="Start a game, pick one up, or watch your friends and others play."
+          help={
+            view === 'public' ? <GuideHelp task="community">Watching games</GuideHelp> : <GuideHelp task="battle">Battle guide</GuideHelp>
+          }
+          actions={
+            <>
+              {view === 'mine' && !battles.length ? null : <NewBattleButton source="battles" />}
+              <MoreForBattles />
+            </>
+          }
+        >
+          <PageLinkTabs label="Battles">
+            {VIEWS.map(([section, label]) => (
+              <Link
+                key={section}
+                to="/battles"
+                search={{ view: section === 'mine' ? undefined : section }}
+                activeOptions={{ exact: true }}
+                aria-current={view === section ? 'page' : undefined}
+                className={pageLinkTabClass(view === section)}
+              >
+                {label}
+              </Link>
+            ))}
+          </PageLinkTabs>
+        </PageHeader>
       ) : (
         <PageHeader
           title="Public battles"
@@ -133,7 +127,7 @@ export function BattlesPage({ view: asked, search, order }: { view: BattlesView;
       )}
       <PageContent className="space-y-6">
         <SavedCopyNotice queryKey={feedQuery.queryKey} onRetry={() => void feed.refetch()} />
-        {listed.length || filtered ? (
+        {battles.length || filtered ? (
           <BattleFilters
             feed={{ view }}
             search={search}
@@ -152,7 +146,7 @@ export function BattlesPage({ view: asked, search, order }: { view: BattlesView;
                 <>
                   <TitledShelf
                     title="In progress"
-                    battles={listed.filter((battle) => battle.status !== 'finished')}
+                    battles={battles.filter((battle) => battle.status !== 'finished')}
                     viewerId={me?.id}
                     onDelete={setDeleting}
                     limit={limit}
@@ -169,7 +163,7 @@ export function BattlesPage({ view: asked, search, order }: { view: BattlesView;
                   </div>
                 </>
               ) : (
-                <OthersGames />
+                <FirstBattle />
               )
             ) : view === 'friends' ? (
               battles.length ? (
@@ -274,9 +268,35 @@ function MoreForBattles() {
 
 const OTHERS_SHOWN = 3
 
-/** Public games, in place of the battles a new player has yet to play. */
-function OthersGames() {
+/** For a player with no battle yet: a roster comes first, then a game, over what others are playing. */
+function FirstBattle() {
+  const { data: rosters } = useQuery(homeRostersQuery())
   const { data } = useInfiniteQuery(publicBattlesQuery())
   const games = battlesFrom(data).slice(0, OTHERS_SHOWN)
-  return games.length ? <PublicTables battles={games} /> : null
+  return (
+    <>
+      {rosters?.count === 0 ? (
+        <PageState
+          headingLevel={2}
+          title="Battles start with a roster"
+          explanation="Build one or import it, then track the game here."
+          icon={ScrollText}
+          action={
+            <Link to="/rosters" className={buttonClass()}>
+              <ScrollText /> Build a roster
+            </Link>
+          }
+        />
+      ) : (
+        <PageState
+          headingLevel={2}
+          title="No battles yet"
+          explanation="Praetorium adds your CP, checks stratagems and keeps a replay."
+          icon={Swords}
+          action={<NewBattleButton source="battles" />}
+        />
+      )}
+      {games.length ? <PublicTables battles={games} /> : null}
+    </>
+  )
 }
