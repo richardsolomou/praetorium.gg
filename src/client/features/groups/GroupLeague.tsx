@@ -442,7 +442,7 @@ function PublishedLeague({ group, league, viewerId, member, status }: LeagueProp
         title={gameName(league)}
         detail={reordering ? <span className={`${OUTLINE_TAG} border-edge text-dim`}>Reordering</span> : status}
         action={reordering ? <></> : (menu ?? <></>)}
-        className="mb-0"
+        className="mb-0 flex-nowrap"
       />
       {results.problem ? <Problem>{results.problem}</Problem> : null}
       {results.copied ? <output className="block text-sm text-dim">Copied the results.</output> : null}

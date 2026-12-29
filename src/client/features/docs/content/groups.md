@@ -68,14 +68,14 @@ Turn on **Seal lists before it starts** to have everyone play one list throughou
 Everyone brings several lists, and the last player with one left wins.
 
 1. Choose **New battle**, then **Last list standing**. Pick how many lists each player brings and how they must differ.
-2. Everyone opens **Last list standing** on the group and seals all of theirs. **Publish** reveals them and pairs round 1.
+2. On the group's page, everyone seals all of theirs. **Publish** reveals them and pairs round 1.
 3. Each round, press **Choose your list**. Neither player sees the other's choice until both are in.
 4. The list that loses can't be used again. A draw keeps both.
 5. When every game is finished, anyone in the group can start the next round.
 
 ![Your round 2 game with both players' lists side by side, and Choose your list.](screenshot:groups-last-list-standing 'Pick one of the lists you have left')
 
-If a player can't be reached, someone who isn't in that game can **Choose for** them. **End game** stops early, and whoever has the most lists left wins.
+If a player can't be reached, someone who isn't in that game can press it in the table and **Choose for** them. **End game** stops early, and whoever has the most lists left wins.
 
 ## Leave or delete a group
 
