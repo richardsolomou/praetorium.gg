@@ -8,7 +8,7 @@ import { Problem } from '../../components/Problem'
 import { SettingsSection } from './SettingsSection'
 
 /** Null until the browser has answered, or where it never can. */
-export function useBrowserNotifications(surface: 'home' | 'profile') {
+export function useBrowserNotifications(surface: 'notifications' | 'profile') {
   const { data: settings } = useQuery(notificationSettingsQuery())
   const key = settings?.webPushKey ?? null
   const [state, setState] = useState<{ permission: NotificationPermission; subscribed: boolean } | null>(null)

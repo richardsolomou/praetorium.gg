@@ -4,8 +4,9 @@ import { GuideHelp } from '../onboarding/GuideHelp'
 import { pageLinkTabClass, PageLinkTabs } from '../../components/PageTabs'
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { BookOpen, Swords, Users } from 'lucide-react'
+import { BookOpen, Download, EllipsisVertical, Swords, Users } from 'lucide-react'
 import { useState } from 'react'
+import { Button } from '@/components/ui/button'
 import { buttonClass } from '../../components/buttonClass'
 import { battleFilterActive } from '../../../core/battleFilter'
 import type { Battle } from './battle'
@@ -18,13 +19,16 @@ import { SectionHeading } from '../../components/SectionHeading'
 import { MoreBattles } from './BattleFeedList'
 import { NewBattleButton } from './NewBattleButton'
 import { DraftResume } from './DraftResume'
-import { TRACKER_PITCH } from './firstBattle'
 import { DeleteBattleDialog } from './DeleteBattle'
 import { ImportBattles } from './ImportBattles'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../components/Menu'
 import { PageContent, PageHeader } from '../../components/Page'
 import { PageState } from '../../components/PageState'
 import { battlesFrom, battlesQuery, friendBattlesQuery, meQuery, publicBattlesQuery } from '../../queries'
 import { SavedCopyNotice } from '../../offline/SavedCopyNotice'
+import { HomeGetStarted } from '../home/HomeGetStarted'
+import { PublicTables } from '../home/HomeFeed'
+import { leadingBattle, OverviewBand, overviewNeeds, usePlayerOverview } from '../home/PlayerOverview'
 import { useLightFirstPaint } from '../shell/useLightFirstPaint'
 
 const VIEWS: readonly [BattlesView, string][] = [
@@ -33,8 +37,8 @@ const VIEWS: readonly [BattlesView, string][] = [
   ['public', 'Public'],
 ]
 
-/** How many cards each shelf draws before a phone first paints the page: enough to fill its screen. */
-const FIRST_PAINT_CARDS = 3
+/** How many battles each shelf draws before a phone first paints the page: enough to fill its screen. */
+const FIRST_PAINT_CARDS = 6
 
 export function BattlesPage({ view: asked, search, order }: { view: BattlesView; search: BattleListSearch; order?: BattleOrder }) {
   const { data: me } = useQuery(meQuery())
@@ -72,137 +76,158 @@ export function BattlesPage({ view: asked, search, order }: { view: BattlesView;
     </div>
   ) : null
 
+  const player = usePlayerOverview(me)
+  const needs = view === 'mine' && player ? overviewNeeds(player.overview, player.since) : null
+  // The band already shows it, and a filter asks for every battle that matches.
+  const lead = player && view === 'mine' && !filtered ? leadingBattle(player.overview.mine, player.since)?.token : undefined
+  const listed = lead ? battles.filter((battle) => battle.token !== lead) : battles
+
   return (
     <main className="w-full">
-      <PageHeader
-        title={me ? 'Battles' : 'Public battles'}
-        introduction
-        description={
-          me ? 'Start a game, pick one up, or watch your friends and others play.' : 'Watch a game in progress or review a finished battle.'
-        }
-        actions={
-          me ? (
+      {player ? (
+        <>
+          {/* For assistive technology only, as the open tab says which page this is. */}
+          <h1 className="sr-only">Battles</h1>
+          <OverviewBand
+            overview={player.overview}
+            since={player.since}
+            newBattle={{ primary: <NewBattleButton source="battles" />, secondary: <NewBattleButton variant="outline" source="battles" /> }}
+          />
+          {/* The band's own rule is the tabs' baseline at every width, as the buttons beside them share it. */}
+          <div className="border-b border-edge bg-masthead [&_[data-page-link-tabs]]:bg-none">
+            <div className="mx-auto flex max-w-5xl items-center gap-1 px-3 sm:px-4">
+              <div className="min-w-0 flex-1">
+                <PageLinkTabs label="Battles">
+                  {VIEWS.map(([section, label]) => (
+                    <Link
+                      key={section}
+                      to="/battles"
+                      search={{ view: section === 'mine' ? undefined : section }}
+                      activeOptions={{ exact: true }}
+                      aria-current={view === section ? 'page' : undefined}
+                      className={pageLinkTabClass(view === section)}
+                    >
+                      {label}
+                    </Link>
+                  ))}
+                </PageLinkTabs>
+              </div>
+              {view === 'public' ? (
+                <GuideHelp task="community">Watching games</GuideHelp>
+              ) : (
+                <GuideHelp task="battle">Battle guide</GuideHelp>
+              )}
+              <MoreForBattles />
+            </div>
+          </div>
+        </>
+      ) : (
+        <PageHeader
+          title="Public battles"
+          introduction
+          description="Watch a game in progress or review a finished battle."
+          actions={
             <>
-              <SampleLink />
-              {view === 'mine' ? <ImportBattles /> : null}
-              {view === 'mine' && !battles.length ? null : <NewBattleButton source="battles" />}
-            </>
-          ) : (
-            <>
-              <SampleLink />
+              <Link to="/battles/sample" className={buttonClass({ variant: 'outline' })}>
+                <BookOpen /> See a sample
+              </Link>
               <Link to="/sign-in" search={{ next: '/battles' }} className={buttonClass()}>
                 Sign in to play
               </Link>
             </>
-          )
-        }
-        help={me ? <GuideHelp task="battle">Battle guide</GuideHelp> : null}
+          }
+        />
+      )}
+      <PageContent
+        className={cn('space-y-6', needs && 'lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-x-10 lg:space-y-0')}
       >
-        {me ? (
-          <PageLinkTabs label="Battles">
-            {VIEWS.map(([section, label]) => (
-              <Link
-                key={section}
-                to="/battles"
-                search={{ view: section === 'mine' ? undefined : section }}
-                activeOptions={{ exact: true }}
-                aria-current={view === section ? 'page' : undefined}
-                className={pageLinkTabClass(view === section)}
-              >
-                {label}
-              </Link>
-            ))}
-          </PageLinkTabs>
-        ) : null}
-      </PageHeader>
-      <PageContent className="space-y-6">
-        <SavedCopyNotice queryKey={feedQuery.queryKey} onRetry={() => void feed.refetch()} />
-        {battles.length || filtered ? (
-          <BattleFilters
-            feed={{ view }}
-            search={search}
-            onChange={choose}
-            order={order}
-            onOrder={(next) => go(search, next)}
-            signedIn={Boolean(me)}
-            updating={feed.isPlaceholderData}
-          />
-        ) : null}
-        {view === 'mine' && !filtered ? <DraftResume viewerId={me?.id} onDelete={setDeleting} /> : null}
-        <div className={cn('space-y-6', updatingClass(feed.isPlaceholderData))}>
-          {matches ??
-            (view === 'mine' ? (
-              battles.length ? (
-                <>
-                  <TitledShelf
-                    title="In progress"
-                    battles={battles.filter((battle) => battle.status !== 'finished')}
-                    viewerId={me?.id}
-                    onDelete={setDeleting}
-                    limit={limit}
-                  />
-                  <div>
+        {needs ? <div className="lg:col-start-2">{needs}</div> : null}
+        <div className={cn('min-w-0 space-y-6', needs && 'lg:col-start-1 lg:row-start-1')}>
+          <SavedCopyNotice queryKey={feedQuery.queryKey} onRetry={() => void feed.refetch()} />
+          {listed.length || filtered ? (
+            <BattleFilters
+              feed={{ view }}
+              search={search}
+              onChange={choose}
+              order={order}
+              onOrder={(next) => go(search, next)}
+              signedIn={Boolean(me)}
+              updating={feed.isPlaceholderData}
+            />
+          ) : null}
+          {view === 'mine' && !filtered ? <DraftResume viewerId={me?.id} onDelete={setDeleting} /> : null}
+          <div className={cn('space-y-6', updatingClass(feed.isPlaceholderData))}>
+            {matches ??
+              (view === 'mine' ? (
+                battles.length ? (
+                  <>
                     <TitledShelf
-                      title="Finished"
-                      battles={battles.filter((battle) => battle.status === 'finished')}
+                      title="In progress"
+                      battles={listed.filter((battle) => battle.status !== 'finished')}
                       viewerId={me?.id}
                       onDelete={setDeleting}
                       limit={limit}
                     />
+                    <div>
+                      <TitledShelf
+                        title="Finished"
+                        battles={battles.filter((battle) => battle.status === 'finished')}
+                        viewerId={me?.id}
+                        onDelete={setDeleting}
+                        limit={limit}
+                      />
+                      {more}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    {player?.overview.rosterCount === 0 ? <HomeGetStarted inGroup={player.inGroup} /> : null}
+                    <OthersGames />
+                  </>
+                )
+              ) : view === 'friends' ? (
+                battles.length ? (
+                  <div>
+                    <div className="phone-bleed">
+                      <BattleShelf name="Friends' games" battles={battles} limit={limit} />
+                    </div>
                     {more}
                   </div>
-                </>
-              ) : (
-                <PageState
-                  headingLevel={2}
-                  title="No battles yet"
-                  explanation={TRACKER_PITCH}
-                  icon={Swords}
-                  action={<NewBattleButton source="battles" />}
-                />
-              )
-            ) : view === 'friends' ? (
-              battles.length ? (
+                ) : (
+                  <div data-friends-empty>
+                    <PageState
+                      headingLevel={2}
+                      title="No friends' games yet."
+                      explanation="Games your friends play appear here, apart from the ones you sit in."
+                      icon={Users}
+                      action={
+                        <Link to="/friends" className={buttonClass({ variant: 'outline' })}>
+                          <Users /> Your friends
+                        </Link>
+                      }
+                    />
+                  </div>
+                )
+              ) : battles.length ? (
                 <div>
-                  <div className="phone-bleed">
-                    <BattleShelf name="Friends' games" battles={battles} limit={limit} />
+                  <div className="phone-bleed" data-onboarding="home-public">
+                    <BattleShelf name="Public games" battles={battles} limit={limit} />
                   </div>
                   {more}
                 </div>
               ) : (
-                <div data-friends-empty>
-                  <PageState
-                    headingLevel={2}
-                    title="No friends' games yet."
-                    explanation="Games your friends play appear here, apart from the ones you sit in."
-                    icon={Users}
-                    action={
-                      <Link to="/friends" className={buttonClass({ variant: 'outline' })}>
-                        <Users /> Your friends
-                      </Link>
-                    }
-                  />
-                </div>
-              )
-            ) : battles.length ? (
-              <div>
-                <div className="phone-bleed">
-                  <BattleShelf name="Public games" battles={battles} limit={limit} />
-                </div>
-                {more}
-              </div>
-            ) : (
-              <PageState
-                headingLevel={2}
-                title={me ? 'No other public battles yet.' : 'No public battles yet.'}
-                explanation={
-                  me
-                    ? "Other players' public games appear here; your own are under Mine."
-                    : 'Games will appear here when players start a public battle.'
-                }
-                icon={Swords}
-              />
-            ))}
+                <PageState
+                  headingLevel={2}
+                  title={me ? 'No other public battles yet.' : 'No public battles yet.'}
+                  explanation={
+                    me
+                      ? "Other players' public games appear here; your own are under Mine."
+                      : 'Games will appear here when players start a public battle.'
+                  }
+                  icon={Swords}
+                />
+              ))}
+          </div>
         </div>
       </PageContent>
       <DeleteBattleDialog battle={deleting} onClose={() => setDeleting(null)} />
@@ -228,16 +253,39 @@ function TitledShelf({
     <div>
       <SectionHeading title={title} count={battles.length} />
       <div className="phone-bleed">
-        <BattleShelf name={title} battles={battles} viewerId={viewerId} onDelete={onDelete} limit={limit} />
+        <BattleShelf name={title} battles={battles} viewerId={viewerId} onDelete={onDelete} limit={limit} rows />
       </div>
     </div>
   )
 }
 
-function SampleLink() {
+function MoreForBattles() {
+  const [importing, setImporting] = useState(false)
   return (
-    <Link to="/battles/sample" className={buttonClass({ variant: 'outline' })}>
-      <BookOpen /> See a sample
-    </Link>
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label="More for battles" />}>
+          <EllipsisVertical />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem opens onClick={() => setImporting(true)}>
+            <Download /> Import battles
+          </DropdownMenuItem>
+          <DropdownMenuItem render={<Link to="/battles/sample" />}>
+            <BookOpen /> See a sample
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <ImportBattles open={importing} onOpenChange={setImporting} />
+    </>
   )
+}
+
+const OTHERS_SHOWN = 3
+
+/** Public games, in place of the battles a new player has yet to play. */
+function OthersGames() {
+  const { data } = useInfiniteQuery(publicBattlesQuery())
+  const games = battlesFrom(data).slice(0, OTHERS_SHOWN)
+  return games.length ? <PublicTables battles={games} /> : null
 }

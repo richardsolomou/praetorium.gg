@@ -30,8 +30,8 @@ type Row = {
   line: string
   /** Being played now or waiting on the reader, so the line stands out. */
   waiting: boolean
-  /** Where the reader stands with them over every battle; absent while it loads, and for a group that has not placed them. */
-  standing?: { figure: string; detail: string; unplayed?: boolean }
+  /** Where the reader stands with them; absent while it loads, before a result, and for a group that has not placed them. */
+  standing?: { figure: string; detail: string }
   /** Null until they have played together. */
   at: number | null
   /** Something about them the reader hasn't seen. */
@@ -50,24 +50,19 @@ const goingLine = (battle: Battle) => (battle.status === 'playing' ? 'Playing no
 export const recordLabel = ({ won, drawn, lost }: { won: number; drawn: number; lost: number }) =>
   drawn ? `${won}–${drawn}–${lost}` : `${won}–${lost}`
 
-const NO_RECORD = { won: 0, drawn: 0, lost: 0 }
-
 export const battlesWithQuery = (userId: string) => battlesQuery({ player: { in: [userId], out: [] } })
 
-/**
- * Everyone the reader plays with, one friend or several to a row, whoever they played last first. `latestGroups` reads only the
- * groups played last in full, which the top of the list needs.
- */
-export function usePlayedWith({ latestGroups = false } = {}) {
+/** Everyone the reader plays with, one friend or several to a row, whoever they played last first. */
+export function usePlayedWith() {
   const { data: me } = useQuery(meQuery())
   const signedIn = Boolean(me)
   const { data: friendships } = useQuery({ ...friendshipsQuery(), enabled: signedIn })
   const { data: groups = [] } = useQuery({ ...groupsQuery(), enabled: signedIn })
   const { data: profile } = useQuery({ ...playerProfileQuery(me?.id ?? ''), enabled: signedIn })
   const feed = useInfiniteQuery({ ...battlesQuery(), enabled: signedIn })
-  // In this order the first of them are the ones Home's loader reads, so the two share that read.
+  // In this order the first of them are the ones the Battles page reads, so the two share that read.
   const mine = groups.filter((group) => group.ownMember?.status === 'accepted').toSorted(byLatestGame)
-  const accepted = mine.slice(0, latestGroups ? HOME_GROUPS_SHOWN : undefined).map((group) => group.token)
+  const accepted = mine.map((group) => group.token)
   const summaries = useQueries({
     queries: chunks(accepted, HOME_GROUPS_SHOWN).map((tokens) => ({ ...homeGroupsQuery(tokens), enabled: signedIn })),
   })
@@ -115,9 +110,8 @@ export function usePlayedWith({ latestGroups = false } = {}) {
       colour: nameColour(friend),
       line: active ? goingLine(active) : said ? resultLine(said) : '',
       waiting: Boolean(active),
-      standing: profile
-        ? { figure: recordLabel(record ?? NO_RECORD), detail: countLabel(record?.battles ?? 0, 'battle'), unplayed: !record?.battles }
-        : undefined,
+      // The record reads only a player's latest battles, so a friend missing from it may still have been faced: never 0–0.
+      standing: record?.battles ? { figure: recordLabel(record), detail: countLabel(record.battles, 'battle') } : undefined,
       at: last?.lastActivity ?? latest.get(friend.id) ?? null,
       unread: isUnread(`/friends/${encodeURIComponent(friend.id)}`),
       link: { friend: friend.id },
@@ -163,13 +157,9 @@ function usePreloadedRows(rows: readonly Row[]) {
 
 export function PlayedWith({ played, unplayed }: { played: readonly Row[]; unplayed: readonly Row[] }) {
   usePreloadedRows(played)
-  return <PlayedRows rows={[...played, ...unplayed]} />
-}
-
-export function PlayedRows({ rows, className }: { rows: readonly Row[]; className?: string }) {
   return (
-    <ul data-played-with className={cn('phone-bleed divide-y divide-edge border-b border-edge', className)}>
-      {rows.map((row) => (
+    <ul data-played-with className="phone-bleed divide-y divide-edge border-b border-edge">
+      {[...played, ...unplayed].map((row) => (
         <li key={row.key}>
           <PlayedRow row={row} />
         </li>
@@ -219,9 +209,7 @@ function PlayedRow({ row }: { row: Row }) {
       </span>
       {row.standing ? (
         <span className="shrink-0 text-right">
-          <span className={cn('figure block text-lg leading-none', row.standing.unplayed ? 'text-faint' : 'text-bone')}>
-            {row.standing.figure}
-          </span>
+          <span className="figure block text-lg leading-none text-bone">{row.standing.figure}</span>
           <span className="mt-1 block text-2xs text-faint">{row.standing.detail}</span>
         </span>
       ) : null}

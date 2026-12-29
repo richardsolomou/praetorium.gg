@@ -11,7 +11,8 @@ import { useBrowserNotifications } from '../account/BrowserNotifications'
 
 const DISMISSED_KEY = 'praetorium-notifications-dismissed'
 
-export function HomeNotifications() {
+/** Asks to send notifications, atop the panel that lists them. */
+export function NotificationsOffer() {
   const dismissed = useStoredValue(DISMISSED_KEY) === 'true'
   if (dismissed) return null
   return supportsNativePush() ? <AppNotificationsOffer /> : <BrowserNotificationsOffer />
@@ -45,7 +46,7 @@ function AppNotificationsOffer() {
   }
 
   return (
-    <NotificationsOffer
+    <Offer
       pending={pending}
       error={error}
       allowLabel={device.status === 'undetermined' ? 'Allow notifications' : 'Retry notifications'}
@@ -56,35 +57,28 @@ function AppNotificationsOffer() {
 
 /** Hidden once this browser gets notices or blocks them; from then on the profile changes it. */
 function BrowserNotificationsOffer() {
-  const browser = useBrowserNotifications('home')
+  const browser = useBrowserNotifications('notifications')
   if (!browser || browser.subscribed || browser.permission === 'denied') return null
   return (
-    <NotificationsOffer
-      pending={browser.pending}
-      error={browser.error}
-      allowLabel="Allow notifications"
-      onAllow={() => void browser.change(true)}
-    />
+    <Offer pending={browser.pending} error={browser.error} allowLabel="Allow notifications" onAllow={() => void browser.change(true)} />
   )
 }
 
-function NotificationsOffer(props: { pending: boolean; error: unknown; allowLabel: string; onAllow: () => void }) {
+function Offer(props: { pending: boolean; error: unknown; allowLabel: string; onAllow: () => void }) {
   return (
-    <section className="mx-auto max-w-6xl px-5 pt-6 sm:px-6" aria-label="Notifications">
-      <div className="part flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
-        <div>
-          <p className="font-semibold">Get notified about your games</p>
-          <p className="text-sm text-dim">Allow notifications for new battles, friend requests, and group updates.</p>
-          {props.error ? <Problem error={props.error} className="mt-1" /> : null}
-        </div>
-        <div className="flex gap-2">
-          <Button size="sm" disabled={props.pending} onClick={props.onAllow}>
-            {props.allowLabel}
-          </Button>
-          <Button size="sm" variant="ghost" onClick={() => writeStoredValue(DISMISSED_KEY, 'true')}>
-            Not now
-          </Button>
-        </div>
+    <section className="space-y-2.5 border-b border-edge bg-sunken px-3 py-3" aria-label="Turn on notifications">
+      <div>
+        <p className="font-semibold">Get notified about your games</p>
+        <p className="text-sm text-dim">Allow notifications for new battles, friend requests, and group updates.</p>
+        {props.error ? <Problem error={props.error} className="mt-1" /> : null}
+      </div>
+      <div className="flex gap-2">
+        <Button size="sm" disabled={props.pending} onClick={props.onAllow}>
+          {props.allowLabel}
+        </Button>
+        <Button size="sm" variant="ghost" onClick={() => writeStoredValue(DISMISSED_KEY, 'true')}>
+          Not now
+        </Button>
       </div>
     </section>
   )

@@ -1,4 +1,4 @@
-export type NativeSection = 'battles' | 'factions' | 'friends' | 'home' | 'leaderboard' | 'missions' | 'rosters' | 'rules'
+export type NativeSection = 'battles' | 'factions' | 'friends' | 'leaderboard' | 'missions' | 'rosters' | 'rules'
 
 type NativeNavigation = {
   /** A tab's own top screen has none: the tabs, not a back stack, are how a player leaves a section. */
@@ -109,5 +109,5 @@ export function nativeNavigation(path: string, search: Record<string, unknown> =
   if (root === 'data-updates') return { back: '/more', title: 'Data updates' }
   if (root === 'delete-account') return { back: '/', title: 'Delete account' }
   if (root) return { back: '/', title: 'Praetorium' }
-  return { section: 'home', title: 'Praetorium' }
+  return { title: 'Praetorium' }
 }

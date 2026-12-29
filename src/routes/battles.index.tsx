@@ -2,6 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { BattlesPage } from '../client/features/battles/BattlesPage'
 import { battleFilterOf, parseBattlesSearch } from '../client/features/battles/battleSearch'
 import { battlesQuery, deploymentsQuery, friendBattlesQuery, meQuery, publicBattlesQuery } from '../client/queries'
+import { loadPlayerOverview } from '../client/features/home/homeRouteData'
 import { sitePageHead } from '../client/linkPreview'
 
 export const Route = createFileRoute('/battles/')({
@@ -20,6 +21,7 @@ export const Route = createFileRoute('/battles/')({
           ? friendBattlesQuery(filter, order)
           : publicBattlesQuery(filter, order)
     await Promise.all([
+      me ? loadPlayerOverview(context.queryClient, me.id) : null,
       context.queryClient.infiniteQuery({ ...query, staleTime: 'static' }),
       context.queryClient.query({ ...deploymentsQuery(), staleTime: 'static' }).catch(() => null),
     ])

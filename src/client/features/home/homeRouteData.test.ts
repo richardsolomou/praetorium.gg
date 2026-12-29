@@ -9,15 +9,14 @@ vi.mock('../../../server/functions', () => ({ listGroups: async () => Promise.re
 vi.mock('../../../server/functions/offline', () => ({}))
 vi.mock('../../nativeBridge', () => ({ nativeBridgeVersion: () => undefined }))
 import { configureLocalRuntime } from '../../offline/localRuntime'
-import { battlesKey, homeRostersKey, meKey } from '../../queries/queryKeys'
-import { loadHome } from './homeRouteData'
+import { battlesKey, homeRostersKey } from '../../queries/queryKeys'
+import { loadPlayerOverview } from './homeRouteData'
 
-it('opens offline when the public and friends’ games, events and groups were never saved', async () => {
+it('opens offline when the public games, events and groups were never saved', async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  client.setQueryData(meKey(), { id: 'alice' })
   client.setQueryData(battlesKey(), { pages: [{ battles: [], nextCursor: null }], pageParams: [null] })
   client.setQueryData(homeRostersKey(), { count: 0, rosters: [] })
   configureLocalRuntime(client, () => {})
 
-  await expect(loadHome(client)).resolves.toBeUndefined()
+  await expect(loadPlayerOverview(client, 'alice')).resolves.toBeUndefined()
 })

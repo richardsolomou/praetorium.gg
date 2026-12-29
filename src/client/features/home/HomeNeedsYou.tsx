@@ -1,10 +1,9 @@
 import { Link } from '@tanstack/react-router'
-import { Hourglass, ScrollText, Swords, UserPlus } from 'lucide-react'
+import { FileDiff, ScrollText, Swords, UserPlus } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { FIXTURES_HASH } from '../../../core/groupLeague'
 import { SectionHeading } from '../../components/SectionHeading'
 import { useMoment } from '../../dates'
-import { countLabel } from '../../text'
 import { eventFullName, eventLink } from '../sealedEvents/sealedEvent'
 import { HOME_LIST, HOME_ROW, RowChevron } from './homeRow'
 
@@ -29,18 +28,16 @@ export function dueNow(leagueGames: readonly LeagueGameDue[], rostersDue: readon
 
 export function HomeNeedsYou({
   due,
-  staleGames,
   friendRequests,
+  changedRosters,
 }: {
   /** Leaves out the one the band leads with. */
   due: readonly Due[]
-  /** Unfinished games untouched long enough to leave the page, still waiting to be finished on the battles page. */
-  staleGames: number
   friendRequests: number
+  changedRosters: number
 }) {
   const moment = useMoment()
-  const count = due.length + (staleGames ? 1 : 0) + (friendRequests ? 1 : 0)
-  if (!count) return null
+  const count = due.length + (friendRequests ? 1 : 0) + (changedRosters ? 1 : 0)
   return (
     <section data-home-needs-you>
       <SectionHeading title="Needs you" count={count} />
@@ -83,11 +80,11 @@ export function HomeNeedsYou({
             </Link>
           </li>
         ) : null}
-        {staleGames ? (
+        {changedRosters ? (
           <li>
-            <Link to="/battles" className={HOME_ROW}>
-              <Row icon={<Hourglass className="size-4 text-dim" aria-hidden />} detail="Untouched for two weeks or more">
-                {countLabel(staleGames, 'unfinished game')} waiting
+            <Link to="/rosters" search={{ updates: 'changed' }} className={HOME_ROW}>
+              <Row icon={<FileDiff className="size-4 text-bone" aria-hidden />} detail="Check their points and options still hold">
+                {changedRosters === 1 ? 'A data update changed one of your lists' : `A data update changed ${changedRosters} of your lists`}
               </Row>
             </Link>
           </li>

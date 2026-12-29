@@ -37,7 +37,7 @@ const PAGE_ADDRESSES = [
   ['/battles/a-token/', 'battle'],
   ['/simulator', 'simulator'],
   ['/simulator/', 'simulator'],
-  ['/', 'home'],
+  ['/battles?view=public', 'battles-public'],
   ['/groups/a-group', 'group'],
   ['/collection', 'collection'],
   ['/data-updates', 'data-updates'],
@@ -157,7 +157,7 @@ describe('onboarding steps', () => {
 
   it('keeps community help on the public games shelf', () => {
     const community = Object.values(ONBOARDING_UI).filter((step) => step.task === 'community')
-    expect([...new Set(community.map((step) => step.page))]).toEqual(['home'])
+    expect([...new Set(community.map((step) => step.page))]).toEqual(['battles-public'])
   })
 
   it('gives every step a control of its own, so no prompt describes a whole screen', () => {
@@ -217,15 +217,12 @@ describe('onboarding targets', () => {
   /**
    * One marker per target, except where one control is drawn in two shapes: the picker
    * a phone opens from its own button, the filters and results Discover and
-   * Tournament lists each draw for the same guide, New battle and the Set up beside Home's first list, and the public game Home shows a
-   * visitor in its public shelf and a player in Friends and public games.
+   * Tournament lists each draw for the same guide.
    */
   it('marks one control per target, except where a screen draws that control two ways', () => {
     expect([...markers].filter(([, count]) => count > 1).toSorted(([left], [right]) => left.localeCompare(right))).toEqual([
-      ['create-battle', 2],
       ['discover-filters', 2],
       ['discover-results', 2],
-      ['home-public', 2],
       ['roster-picker', 2],
     ])
   })
@@ -233,8 +230,6 @@ describe('onboarding targets', () => {
   it('moves the guide on from a control that handles its own press', () => {
     const edges = new Set(Object.entries(ONBOARDING_UI).map(([id, step]) => `${id}->${step.next ?? ''}`))
     edges.add('tools-review->tools-input')
-    // Set up on Home already has its list, so it opens the battle without asking what is being played.
-    edges.add('battle-start->battle-setup-size')
     expect([...advancesInSource()].filter((advance) => !edges.has(advance))).toEqual([])
   })
 

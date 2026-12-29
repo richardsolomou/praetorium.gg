@@ -1,5 +1,4 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Download } from 'lucide-react'
 import { posthog } from 'posthog-js'
 import { type ReactNode, useState } from 'react'
 import { Button } from '@/components/ui/button'
@@ -7,16 +6,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Choice } from '../../components/Choice'
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '../../components/Dialog'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { Problem } from '../../components/Problem'
 import { NEW_ISSUE } from '../../projectLinks'
 import { errorMessage } from '../../queryClient'
@@ -31,12 +21,11 @@ const APPS: { value: App; name: string; detail: string }[] = [
   { value: 'other', name: 'Another app', detail: 'Ask for it to be added' },
 ]
 
-export function ImportBattles() {
-  const [open, setOpen] = useState(false)
+export function ImportBattles({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const [app, setApp] = useState<App>('bcp')
   const [busy, setBusy] = useState(false)
   const close = () => {
-    setOpen(false)
+    onOpenChange(false)
     setApp('bcp')
   }
   const picker = <Choice label="Where did you play?" value={app} options={APPS} disabled={busy} onChange={setApp} />
@@ -46,13 +35,10 @@ export function ImportBattles() {
       open={open}
       onOpenChange={(next) => {
         if (busy) return
-        if (next) setOpen(true)
+        if (next) onOpenChange(true)
         else close()
       }}
     >
-      <DialogTrigger render={<Button variant="outline" />}>
-        <Download /> Import battles
-      </DialogTrigger>
       <DialogContent>
         <DialogHeader>
           <DialogTitle className="text-2xl">Import battles</DialogTitle>

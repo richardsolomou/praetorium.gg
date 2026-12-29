@@ -2,14 +2,12 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { posthog } from 'posthog-js'
 import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
 import { inviteToBattle, startDraft, submit } from '../../functions'
 import { isPatrolList } from '../../../core/combatPatrol'
 import { isRosterNotUsable } from '../../../core/rosterUse'
 import { battleQuery, myDraftsQuery, savedRosterSummariesQuery } from '../../queries'
 import { errorMessage } from '../../queryClient'
 import { asSentence } from '../../text'
-import { advanceOnboarding } from '../onboarding/onboarding'
 import { useStartBattle } from './useStartBattle'
 
 type Start = { rosterId?: string; friendId?: string; source?: string }
@@ -71,21 +69,4 @@ export function useNewBattle() {
       if (problem) toast.error(`Your army wasn’t added. ${asSentence(problem)}`)
     },
   })
-}
-
-/** Skips New battle's choices: a first battle starts with the army the player has. */
-export function SetUpFirstBattle({ rosterId }: { rosterId?: string }) {
-  const start = useNewBattle()
-  return (
-    <Button
-      data-onboarding="create-battle"
-      disabled={start.isPending}
-      onClick={() => {
-        advanceOnboarding('battle', 'battle-start', 'battle-setup-size')
-        start.mutate({ rosterId, source: 'get-started' })
-      }}
-    >
-      Set up
-    </Button>
-  )
 }

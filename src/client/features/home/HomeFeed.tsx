@@ -14,7 +14,7 @@ export function PublicTables({ battles }: { battles: readonly Battle[] }) {
     )
   }
   return (
-    <div data-onboarding="home-public">
+    <div>
       {/* The heading stays on the gutter while the shelf's cards run to a phone's edges. */}
       <div>
         <SectionHeading title="Public games" count={battles.length} />

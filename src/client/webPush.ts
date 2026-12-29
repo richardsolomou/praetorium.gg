@@ -49,7 +49,7 @@ async function save(subscription: PushSubscription) {
 }
 
 /** Only ever called from a player's tap, since browsers show their prompt only then. */
-export async function turnOnWebPush(key: string, surface: 'home' | 'profile'): Promise<NotificationPermission> {
+export async function turnOnWebPush(key: string, surface: 'notifications' | 'profile'): Promise<NotificationPermission> {
   const permission = await Notification.requestPermission()
   if (permission === 'granted') {
     const registration = await navigator.serviceWorker.register(WORKER, { scope: SCOPE })

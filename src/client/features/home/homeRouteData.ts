@@ -1,15 +1,14 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { playerProfile, playerRankings, savedRosterChangedIds } from '../../functions'
 import {
+  battlesFrom,
   battlesQuery,
   deploymentsQuery,
-  friendBattlesQuery,
   friendshipsQuery,
   groupsQuery,
   homeGroupsQuery,
   homeRostersQuery,
   sealedEventsQuery,
-  meQuery,
   onboardingQuery,
   playerProfileQuery,
   playerRankingsQuery,
@@ -34,10 +33,7 @@ export function summarisedGroups(memberships: readonly GroupRow[]) {
   return memberships.slice(0, HOME_GROUPS_SHOWN).map(({ token }) => token)
 }
 
-/**
- * Offline, leaves out a section this device never saved. The player's own battles and lists never go through it, since Home would
- * say that they have none.
- */
+/** Offline, leaves out what this device never saved. The player's own battles never go through it, since the page would say they have none. */
 const ifSaved = <T>(work: Promise<T>) =>
   work.catch((error: unknown) => {
     if (isOffline()) return null
@@ -47,7 +43,18 @@ const ifSaved = <T>(work: Promise<T>) =>
 /** How long the loader waits, from its start, for the record and the changed lists before leaving them to the client. */
 const RECORD_BUDGET_MS = 300
 
+/** A visitor's front page. */
 export async function loadHome(queryClient: QueryClient) {
+  await Promise.all([
+    ifSaved(queryClient.infiniteQuery({ ...publicBattlesQuery(), staleTime: 'static' })),
+    // Battle rows name their battlefield from it; without it the rows can only add it after hydration.
+    queryClient.query({ ...deploymentsQuery(), staleTime: 'static' }).catch(() => null),
+    queryClient.query({ ...standingsQuery(), staleTime: 'static' }),
+  ])
+}
+
+/** What leads a player's Battles page, whichever of its tabs is open. */
+export async function loadPlayerOverview(queryClient: QueryClient, playerId: string) {
   const startedAt = performance.now()
   const durations: Record<string, number> = {}
   const timed = async <T>(name: string, work: Promise<T>) => {
@@ -68,50 +75,43 @@ export async function loadHome(queryClient: QueryClient) {
         () => undefined,
       ),
     )
-  // A return to home within the app shows what it already holds at once, and the page refreshes it in place.
+  // A return to the page within the app shows what it already holds at once, and the page refreshes it in place.
   const held = (queryKey: readonly unknown[]) => queryClient.getQueryData(queryKey) !== undefined
+  if (!held(playerProfileQuery(playerId).queryKey) || !held(playerRankingsQuery(playerId).queryKey))
+    withinBudget(
+      Promise.all([playerProfile({ data: { userId: playerId } }), playerRankings({ data: { userId: playerId } })]),
+      ([profile, rankings]) => {
+        queryClient.setQueryData(playerProfileQuery(playerId).queryKey, profile)
+        queryClient.setQueryData(playerRankingsQuery(playerId).queryKey, rankings)
+      },
+    )
   await Promise.all([
-    timed('publicBattles', ifSaved(queryClient.infiniteQuery({ ...publicBattlesQuery(), staleTime: 'static' }))),
-    // Battle rows name their battlefield from it; without it the rows can only add it after hydration.
-    timed(
-      'deployments',
-      queryClient.query({ ...deploymentsQuery(), staleTime: 'static' }).catch(() => null),
+    timed('myBattles', queryClient.infiniteQuery({ ...battlesQuery(), staleTime: 'static' })).then((mine) =>
+      // They stand in for the games of a player who has none.
+      battlesFrom(mine).length
+        ? null
+        : timed('publicBattles', ifSaved(queryClient.infiniteQuery({ ...publicBattlesQuery(), staleTime: 'static' }))),
     ),
-    timed('me', queryClient.query({ ...meQuery(), staleTime: 'static' })).then((me): Promise<unknown> => {
-      if (!me) return timed('standings', queryClient.query({ ...standingsQuery(), staleTime: 'static' }))
-      if (!held(playerProfileQuery(me.id).queryKey) || !held(playerRankingsQuery(me.id).queryKey))
-        withinBudget(
-          Promise.all([playerProfile({ data: { userId: me.id } }), playerRankings({ data: { userId: me.id } })]),
-          ([profile, rankings]) => {
-            queryClient.setQueryData(playerProfileQuery(me.id).queryKey, profile)
-            queryClient.setQueryData(playerRankingsQuery(me.id).queryKey, rankings)
-          },
-        )
-      return Promise.all([
-        timed('myBattles', queryClient.infiniteQuery({ ...battlesQuery(), staleTime: 'static' })),
-        timed('friendBattles', ifSaved(queryClient.infiniteQuery({ ...friendBattlesQuery(), staleTime: 'static' }))),
-        timed('homeRosters', queryClient.query({ ...homeRostersQuery(), staleTime: 'static' })).then((home) => {
-          if (!home.count || held(savedRosterChangedIdsQuery().queryKey)) return
-          withinBudget(savedRosterChangedIds(), (ids) => queryClient.setQueryData(savedRosterChangedIdsQuery().queryKey, ids))
-        }),
-        timed('sealedEvents', ifSaved(queryClient.query({ ...sealedEventsQuery(), staleTime: 'static' }))),
-        timed('friendships', ifSaved(queryClient.query({ ...friendshipsQuery(), staleTime: 'static' }))),
-        timed('groups', ifSaved(queryClient.query({ ...groupsQuery(), staleTime: 'static' }))).then((groups) => {
-          const tokens = summarisedGroups(homeMemberships(groups ?? []))
-          // The groups panel reads fine without places, so a failure leaves them to the client rather than failing the page.
-          return tokens.length
-            ? timed(
-                'homeGroups',
-                queryClient.query({ ...homeGroupsQuery(tokens), staleTime: 'static' }).catch(() => null),
-              )
-            : null
-        }),
-        timed(
-          'onboarding',
-          queryClient.query({ ...onboardingQuery(), staleTime: 'static' }).catch(() => null),
-        ),
-      ])
+    timed('homeRosters', ifSaved(queryClient.query({ ...homeRostersQuery(), staleTime: 'static' }))).then((home) => {
+      if (!home?.count || held(savedRosterChangedIdsQuery().queryKey)) return
+      withinBudget(savedRosterChangedIds(), (ids) => queryClient.setQueryData(savedRosterChangedIdsQuery().queryKey, ids))
     }),
+    timed('sealedEvents', ifSaved(queryClient.query({ ...sealedEventsQuery(), staleTime: 'static' }))),
+    timed('friendships', ifSaved(queryClient.query({ ...friendshipsQuery(), staleTime: 'static' }))),
+    timed('groups', ifSaved(queryClient.query({ ...groupsQuery(), staleTime: 'static' }))).then((groups) => {
+      const tokens = summarisedGroups(homeMemberships(groups ?? []))
+      // Only the fixtures due come from it, so a failure leaves them to the client rather than failing the page.
+      return tokens.length
+        ? timed(
+            'homeGroups',
+            queryClient.query({ ...homeGroupsQuery(tokens), staleTime: 'static' }).catch(() => null),
+          )
+        : null
+    }),
+    timed(
+      'onboarding',
+      queryClient.query({ ...onboardingQuery(), staleTime: 'static' }).catch(() => null),
+    ),
   ])
   const late = new Promise<void>((resolve) => setTimeout(resolve, startedAt + RECORD_BUDGET_MS - performance.now()))
   await Promise.all(budgeted.map((work) => Promise.race([work, late]).then((fill) => fill?.())))

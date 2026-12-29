@@ -70,7 +70,7 @@ export async function signIn(page: Page, email: string, password: string) {
 /** The seeded preview player is an administrator. */
 export async function signInAsPreview(page: Page) {
   await signIn(page, PREVIEW_EMAIL, PREVIEW_PASSWORD)
-  await page.waitForURL('/')
+  await page.waitForURL('/battles')
 }
 
 export async function savedArmy(

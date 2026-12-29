@@ -255,7 +255,7 @@ test('self-account deletion removes populated shared history and sealed entries 
       await expect(dialog.getByRole('button', { name: 'Permanently delete account', exact: true })).toBeInViewport()
     }
     await dialog.getByRole('button', { name: 'Permanently delete account', exact: true }).click()
-    await owner.waitForURL('/')
+    await owner.waitForURL('/battles')
     await expect(owner.getByRole('link', { name: 'Sign in' }).first()).toBeVisible()
     expect(await productSql`SELECT id FROM "user" WHERE id = ${ownerId}`).toEqual([])
     expect(await productSql`SELECT id FROM rosters WHERE user_id = ${ownerId}`).toEqual([])

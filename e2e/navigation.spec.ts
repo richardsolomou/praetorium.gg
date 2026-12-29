@@ -51,8 +51,9 @@ test('the mobile website uses application navigation below 860 pixels', async ({
   await expect(mobileHeader.getByRole('button', { name: 'Account menu' })).toBeVisible()
   await expect(primary).toBeHidden()
   await expect(sections).toBeVisible()
-  await expect(sections.getByRole('link')).toHaveText(['Home', 'Rosters', 'Battles', 'Factions', 'Friends', 'More'])
-  await expect(sections.getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page')
+  await expect(sections.getByRole('link')).toHaveText(['Battles', 'Friends', 'Rosters', 'Factions', 'More'])
+  // The welcome page is in no tab.
+  await expect(sections.locator('[aria-current]')).toHaveCount(0)
   await screenshot(page, 'navigation-phone.png', { fullPage: true })
 
   await more.click()
@@ -228,7 +229,6 @@ document.addEventListener('DOMContentLoaded', () => { document.documentElement.d
   await expect(sections.getByRole('link', { name: 'Factions' })).toHaveAttribute('aria-current', 'page')
   await expect(sections.getByRole('link', { name: 'Battles' })).toBeVisible()
   await expect(sections.getByRole('link', { name: 'Rosters' })).toBeVisible()
-  await expect(sections.getByRole('link', { name: 'Home' })).toBeVisible()
   expect((await more.boundingBox())?.width).toBeGreaterThanOrEqual(44)
   expect(hydrationErrors).toEqual([])
   await screenshot(page, 'native-navigation-phone.png', { fullPage: true })
@@ -1274,7 +1274,7 @@ test('each application tab returns to where it was left', async ({ browser }) =>
 
 test('a link into another tab goes back up that tab', async ({ page }) => {
   await page.setViewportSize(PHONE)
-  await page.goto('/')
+  await page.goto('/factions/necrons')
   const battle = page.locator('article a[href^="/battles/"]').first()
   const href = (await battle.getAttribute('href'))!
   await battle.click()

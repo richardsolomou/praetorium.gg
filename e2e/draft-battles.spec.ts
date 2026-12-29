@@ -101,7 +101,7 @@ test('a draft battle fills through its link and leaves the drafts once every arm
   await host.goto('/battles')
   const resume = host.locator('[data-draft-resume]')
   await expect(resume).toHaveAttribute('href', path)
-  await expect(host.locator(`[data-battle-shelf="In progress"] a[href="${path}"]`)).toHaveCount(0)
+  await expect(host.locator(`[data-battle-shelf] a[href="${path}"]`)).toHaveCount(0)
   await followLink(resume, url)
 
   await joinBattle(opponent, await shareBattleLink(host), 1)
@@ -111,7 +111,7 @@ test('a draft battle fills through its link and leaves the drafts once every arm
   await expect(sideCard(host, 1).getByText(opponentRoster, { exact: true })).toBeVisible()
 
   await host.goto('/battles')
-  await expect(host.locator(`[data-battle-shelf="In progress"] a[href="${path}"]`).first()).toBeVisible()
+  await expect(host.locator(`[data-battle-shelf="Your games"] a[href="${path}"]`)).toBeVisible()
   await expect(host.locator('[data-draft-resume]')).toHaveCount(0)
 })
 

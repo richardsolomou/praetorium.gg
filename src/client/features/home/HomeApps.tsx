@@ -1,7 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { posthog } from 'posthog-js'
 import { cn } from '@/lib/utils'
-import { SectionHeading } from '../../components/SectionHeading'
 import { APP_STORE, CHATGPT_DIRECTORY, CLAUDE_DIRECTORY, GOOGLE_PLAY } from '../../projectLinks'
 import appStoreBadge from './app-store-badge.svg?no-inline'
 import chatgptLogo from './chatgpt-logo.svg?no-inline'
@@ -13,12 +12,11 @@ import googlePlayBadge from './google-play-badge.png?no-inline'
  * and both for a quarter of their height clear around them; an iPhone sees neither, as Safari's own App Store banner offers
  * the app.
  */
-function StoreBadges({ className, tiled = false }: { className?: string; tiled?: boolean }) {
-  // Tiled, the badges fall into the caller's grid, under its heading, rather than wrapping in a row of their own.
+function StoreBadges({ className }: { className?: string }) {
   return (
-    <div data-store-link data-app-band className={tiled ? 'contents' : cn('grid gap-1.5', className)}>
-      {tiled ? null : <p className="text-xs leading-none text-faint">Take it to the table</p>}
-      <div className={tiled ? 'contents' : 'flex flex-wrap items-center gap-3'}>
+    <div data-store-link data-app-band className={cn('grid gap-1.5', className)}>
+      <p className="text-xs leading-none text-faint">Take it to the table</p>
+      <div className="flex flex-wrap items-center gap-3">
         <span data-store-apple className="contents">
           <AppStoreBadge />
         </span>
@@ -89,29 +87,16 @@ export function AssistantButton({
   )
 }
 
-function AssistantButtons({ tiled = false }: { tiled?: boolean }) {
+function AssistantButtons() {
   return (
-    <div className={tiled ? 'contents' : 'grid gap-1.5'}>
-      {tiled ? null : <p className="text-xs leading-none text-faint">Ask your AI assistant</p>}
-      <div className={tiled ? 'contents' : 'flex flex-wrap items-center gap-3'}>
+    <div className="grid gap-1.5">
+      <p className="text-xs leading-none text-faint">Ask your AI assistant</p>
+      <div className="flex flex-wrap items-center gap-3">
         {Object.values(ASSISTANTS).map((assistant) => (
-          <AssistantButton key={assistant.name} assistant={assistant} className={tiled ? 'w-full' : undefined} />
+          <AssistantButton key={assistant.name} assistant={assistant} />
         ))}
       </div>
     </div>
-  )
-}
-
-export function AppCard() {
-  return (
-    <section data-home-apps aria-label="Apps">
-      <SectionHeading title="Apps" />
-      {/* Two columns as wide as their widest item; each button lines up under the badge above it. */}
-      <div className="grid grid-cols-[repeat(2,max-content)] items-center gap-2">
-        <StoreBadges tiled />
-        <AssistantButtons tiled />
-      </div>
-    </section>
   )
 }
 

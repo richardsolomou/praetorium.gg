@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useLocation, useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
-import { Ellipsis, Flag, House, ScrollText, Swords, Users } from 'lucide-react'
+import { Ellipsis, Flag, ScrollText, Swords, Users } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentType, type MouseEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { backClosesDialog } from '../../dialogHistory'
@@ -32,11 +32,10 @@ import { withoutRecoveryKeys } from '../../routeErrors'
 type Tab = { icon: ComponentType<{ className?: string }>; label: string; section: NativeSection; to: string }
 
 const PRIMARY_TABS: readonly Tab[] = [
-  { icon: House, label: 'Home', section: 'home', to: '/' },
-  { icon: ScrollText, label: 'Rosters', section: 'rosters', to: '/rosters' },
   { icon: Swords, label: 'Battles', section: 'battles', to: '/battles' },
-  { icon: Flag, label: 'Factions', section: 'factions', to: '/factions' },
   { icon: Users, label: 'Friends', section: 'friends', to: '/friends' },
+  { icon: ScrollText, label: 'Rosters', section: 'rosters', to: '/rosters' },
+  { icon: Flag, label: 'Factions', section: 'factions', to: '/factions' },
 ]
 
 /**
@@ -162,7 +161,8 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
   const index = router.history.location.state.__TSR_index
   const staysInTab = backClosesDialog(state) || (Boolean(navigation.back) && historyBackStaysInTab(index, state))
   const notFound = useRouterState({ select: ({ matches }) => matches.some((match) => match.status === 'notFound' || match._notFound) })
-  const moreActive = path === '/more' || !PRIMARY_TABS.some(({ section }) => section === active)
+  // The welcome page a visitor lands on is in no tab, and More doesn't list it.
+  const moreActive = path === '/more' || (path !== '/' && !PRIMARY_TABS.some(({ section }) => section === active))
   // The tab a press is opening, lit before its screen renders: a screen takes a phone a few hundred milliseconds to
   // draw, and until the tab lights the press seems not to have landed.
   const [opening, setOpening] = useState<NativeSection | 'more' | null>(null)

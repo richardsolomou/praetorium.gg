@@ -18,6 +18,7 @@ export function HomeBand({
   battle,
   due,
   last,
+  started,
   viewerId,
   newBattle,
   record,
@@ -26,13 +27,15 @@ export function HomeBand({
   due?: Due
   /** The player's latest finished game. */
   last?: Battle
+  /** Whether the player has sat in a battle before. */
+  started: boolean
   viewerId: string
   newBattle?: { primary: ReactNode; secondary: ReactNode }
   record?: ReactNode
 }) {
   return (
     <section data-home-band aria-label="Next up" className="masthead-bleed border-b border-edge bg-sunken [--band:var(--color-sunken)]">
-      <div className="mx-auto max-w-6xl px-5 pt-5 pb-4 sm:px-6 sm:pt-7">
+      <div className="mx-auto max-w-5xl px-3 pt-5 pb-4 sm:px-4 sm:pt-7">
         {battle ? (
           <Scoreboard battle={battle} viewerId={viewerId} newBattle={newBattle?.secondary} />
         ) : due ? (
@@ -40,8 +43,9 @@ export function HomeBand({
         ) : (
           <div className="flex items-center justify-between gap-4 sm:py-2">
             <div className="min-w-0">
-              <h2 className="text-lg sm:text-2xl">No game under way</h2>
+              <h2 className="text-lg sm:text-2xl">{started ? 'No game under way' : 'No battles yet'}</h2>
               {last ? <LastPlayed battle={last} viewerId={viewerId} /> : null}
+              {started ? null : <p className="mt-1 text-sm text-dim">Praetorium adds your CP, checks stratagems and keeps a replay.</p>}
             </div>
             {newBattle?.primary}
           </div>
@@ -49,7 +53,7 @@ export function HomeBand({
       </div>
       {record ? (
         <div className="border-t border-edge">
-          <div className="mx-auto max-w-6xl px-5 py-2.5 sm:px-6">{record}</div>
+          <div className="mx-auto max-w-5xl px-3 py-2.5 sm:px-4">{record}</div>
         </div>
       ) : null}
     </section>

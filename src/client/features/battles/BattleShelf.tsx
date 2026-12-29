@@ -1,8 +1,10 @@
 import { Link } from '@tanstack/react-router'
 import { EllipsisVertical, Eye, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import type { Battle } from './battle'
 import { BattleCard } from './BattleCard'
+import { MyBattleRow } from './MyBattleRow'
 import { SectionHeading } from '../../components/SectionHeading'
 import { createRowMenus } from '../../components/RowMenus'
 
@@ -33,6 +35,7 @@ export function BattleShelf({
   onDelete,
   label,
   limit,
+  rows = false,
 }: {
   title?: string
   name?: string
@@ -42,12 +45,14 @@ export function BattleShelf({
   label?: (battle: Battle) => string
   /** How many of the battles to draw, for a page that draws its first cards before the rest; the heading still counts them all. */
   limit?: number
+  /** The reader's own battles on a line each, rather than a card. */
+  rows?: boolean
 }) {
   if (!battles.length) return null
   return (
     <section data-battle-shelf={name ?? ''}>
       {title ? <SectionHeading title={title} count={battles.length} /> : null}
-      <battleMenus.List render={<div className="card-stack" />}>
+      <battleMenus.List render={<div className={rows ? 'divide-y divide-edge border-y border-edge' : 'card-stack'} />}>
         {battles.slice(0, limit).map((battle) => {
           const canDelete = Boolean(viewerId && onDelete && battle.playerIds[0] === viewerId)
           const actions = { battle, onDelete: canDelete && onDelete ? () => onDelete(battle) : undefined }
@@ -55,7 +60,13 @@ export function BattleShelf({
             <battleMenus.Row
               key={battle.token}
               row={actions}
-              render={<BattleCard battle={battle} viewerId={viewerId} label={label?.(battle)} />}
+              render={
+                rows && viewerId ? (
+                  <MyBattleRow battle={battle} viewerId={viewerId} />
+                ) : (
+                  <BattleCard battle={battle} viewerId={viewerId} label={label?.(battle)} />
+                )
+              }
             >
               {canDelete ? (
                 <battleMenus.Trigger
@@ -63,7 +74,10 @@ export function BattleShelf({
                     <Button
                       variant="ghost"
                       size="icon-sm"
-                      className="absolute right-[calc(--spacing(1)+var(--card-bleed,0px))] bottom-0.5 z-[3] size-7 opacity-60 group-hover:opacity-100"
+                      className={cn(
+                        'absolute z-[3] size-7 opacity-60 group-hover:opacity-100',
+                        rows ? 'top-1/2 right-2 -translate-y-1/2' : 'right-[calc(--spacing(1)+var(--card-bleed,0px))] bottom-0.5',
+                      )}
                       aria-label={`Actions for ${battle.players.join(' versus ')}`}
                     />
                   }

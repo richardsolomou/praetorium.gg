@@ -10,6 +10,7 @@ import { syncNativeNotices } from '../../nativeBridge'
 import { NOTICE_ID } from '../../../core/notificationConfig'
 import { type QueryData, noticesQuery } from '../../queries'
 import { countLabel } from '../../text'
+import { NotificationsOffer } from './NotificationsOffer'
 import { useHydrated } from '../../useClientValue'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '../../components/Popover'
 
@@ -206,6 +207,7 @@ export function NotificationsButton({
           <MarkAllRead />
         </div>
         <div className="max-h-[min(28rem,65dvh)] overflow-y-auto overscroll-contain">
+          <NotificationsOffer />
           <NoticeList onOpen={() => setOpen(false)} />
         </div>
       </PopoverContent>
