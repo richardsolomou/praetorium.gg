@@ -1,5 +1,15 @@
 # praetorium
 
+## 1.0.0 (2026-12-29)
+
+### Major Changes
+
+- fa73b98: [app] Praetorium reaches version 1.0.
+
+### Patch Changes
+
+- fa73b98: [app] The Rosters and Battles headers show your most recent armies instead of only the latest.
+
 ## 0.396.1 (2026-12-29)
 
 ### Patch Changes
