@@ -39,8 +39,9 @@ export function BaseSizes({ needs, models, children }: { needs: BaseNeed[] | nul
   )
 }
 
-function BaseRows({ needs }: { needs: BaseNeed[] }) {
+export function BaseRows({ needs }: { needs: BaseNeed[] }) {
   const largest = Math.max(1, ...needs.flatMap((need) => need.sizes.map((size) => baseFootprint(size)?.width ?? 0)))
+  const counted = needs.some((need) => need.count !== null)
   return (
     <ul className="space-y-1.5 py-0.5 font-sans">
       {needs.map((need) => {
@@ -50,7 +51,7 @@ function BaseRows({ needs }: { needs: BaseNeed[] }) {
         return (
           <li key={key.join('|')} className="flex items-center gap-2.5">
             <BaseShape size={need.sizes[0]!} largest={largest} />
-            <span className="readout w-6 shrink-0 text-right">{need.count === null ? '' : `${need.count}×`}</span>
+            {counted ? <span className="readout w-6 shrink-0 text-right">{need.count === null ? '' : `${need.count}×`}</span> : null}
             <span className="min-w-0">
               <span className="block font-semibold text-bone">
                 {labels.map((label, at) => (
