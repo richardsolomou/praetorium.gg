@@ -4,7 +4,7 @@
 2. Pick who you play with. A name is optional.
 3. Press **Create**.
 
-![A group page with the people in it, the score between them and New battle.](screenshot:groups-page 'The leaderboard sits above your battles')
+![A group page with what is waiting for you and how everyone ranks.](screenshot:groups-page 'The leaderboard sits above your battles')
 
 To bring in someone who isn't your friend here yet, open the menu beside **New battle** and send them the invite link. Anyone who has the link can join, and nobody else can find the group.
 

@@ -382,13 +382,13 @@ function Lists({
                 )}
               </span>
               {lost ? (
-                <span className="block text-xs text-dim">
+                <span className="block pl-7 text-xs text-dim">
                   Lost to {name(lost.by)} in round {lost.round}
                 </span>
               ) : null}
             </span>
             {unsealable && !lost && !row.withdrawn && entry?.army ? (
-              <UnsealRoster token={token} eventToken={token} userId={row.userId} label={name(row.userId)} />
+              <UnsealRoster token={token} eventToken={token} userId={row.userId} label={name(row.userId)} compact />
             ) : null}
           </li>
         )

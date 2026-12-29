@@ -18,7 +18,7 @@ If the switch is blocked, allow notifications for praetorium.gg in your browser'
 
 - **Friends:** requests and accepted requests.
 - **Battles:** someone starts one with you or invites you.
-- **Groups:** being added to one, and deadlines a day ahead.
+- **Groups:** being added to one, deadlines a day ahead, and the rounds and lists of last list standing.
 - **Hidden-list games:** reminders to seal, reveals and battlefields.
 - **Lists:** an update makes one no longer legal or needs you to pick options again. In the app, also when its points change.
 
