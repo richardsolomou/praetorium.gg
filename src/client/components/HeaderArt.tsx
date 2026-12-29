@@ -8,12 +8,13 @@ const FACING = 'absolute top-1/2 -translate-y-1/2'
 const BESIDE = '-right-6 sm:right-[max(1rem,calc(50%-31rem))]'
 
 /** Each colour falls from the header's top edge, the last at its right end, or from both ends for two that face each other. */
-function glow(colours: readonly string[], facing: boolean) {
+function glow(colours: readonly string[], facing: boolean, faint: boolean) {
   const alone = colours.length === 1
+  const strength = faint ? 10 : alone ? 26 : 20
   return colours
     .map((colour, at) => {
       const x = facing ? at * 100 : 100 - (colours.length - 1 - at) * 32
-      return `radial-gradient(${alone ? '120% 160%' : '65% 130%'} at ${x}% 0%, color-mix(in oklab, ${colour} ${alone ? 26 : 20}%, transparent), transparent ${alone ? 62 : 72}%)`
+      return `radial-gradient(${alone ? '120% 160%' : '65% 130%'} at ${x}% 0%, color-mix(in oklab, ${colour} ${strength}%, transparent), transparent ${alone ? 62 : 72}%)`
     })
     .join(', ')
 }
@@ -36,13 +37,13 @@ export function HeaderArt({
   colours?: readonly string[]
   /** Sets two armies at the header's two ends, for a header with a side at each. */
   facing?: boolean
-  /** For a header whose controls lie over the emblem. */
+  /** For a header whose controls lie over the art. */
   faint?: boolean
 }) {
   // One army against itself shows once.
   const armies = [...new Map(factions.map((faction) => [faction.slug, faction])).values()]
   const [first, second] = armies
-  const emblem = cn(FACING, faint ? 'opacity-10' : 'opacity-20')
+  const emblem = cn(FACING, faint ? 'opacity-6' : 'opacity-20')
   const lit = [...new Set(colours ?? armies.map((faction) => factionColour(faction.slug, faction.displayName)))]
   return (
     <div
@@ -50,7 +51,7 @@ export function HeaderArt({
       data-print-hide
       data-header-art={first ? 'emblem' : Icon ? 'icon' : undefined}
       className="pointer-events-none absolute inset-0 -z-10 overflow-hidden"
-      style={lit.length ? { background: glow(lit, facing && lit.length > 1) } : undefined}
+      style={lit.length ? { background: glow(lit, facing && lit.length > 1, faint) } : undefined}
     >
       {!first ? (
         Icon ? (
