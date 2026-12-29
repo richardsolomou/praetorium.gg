@@ -16,11 +16,15 @@ const BATTLE_FIELDS =
 
 const player = z.object({ id: z.string(), username: z.string(), tagline: z.string().nullable() })
 
+/** BattleBase answers 403 to every app but its own, so trying again cannot help. */
+const REFUSED = 'BattleBase no longer lets other apps read its lists and games.'
+
 async function query<T extends z.ZodType>(
   schema: T,
   document: string,
   variables: Record<string, unknown>,
   signal?: AbortSignal,
+  refused = REFUSED,
 ): Promise<z.infer<T>> {
   const response = await fetchWithRetry(endpoint(), {
     method: 'POST',
@@ -28,6 +32,10 @@ async function query<T extends z.ZodType>(
     body: JSON.stringify({ query: document, variables }),
     signal,
   })
+  if (response.status === 403) {
+    await response.body?.cancel()
+    throw new Response(refused, { status: 403 })
+  }
   const body = response.ok ? z.object({ data: z.unknown() }).safeParse(await response.json().catch(() => null)) : null
   const data = body?.success ? schema.safeParse(body.data.data) : null
   if (!data?.success) throw new Response('BattleBase did not answer as expected. Try again later.', { status: 502 })
@@ -79,6 +87,8 @@ export async function battlebaseRosters(username: string) {
     }),
     'query Rosters($username: String!) { user(username: $username) { rosters { id data updatedAt } } }',
     { username },
+    undefined,
+    `${REFUSED} Copy the list from BattleBase as text and paste it under Paste.`,
   )
   return user?.rosters.toSorted((left, right) => (right.updatedAt ?? '').localeCompare(left.updatedAt ?? '')) ?? null
 }

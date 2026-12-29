@@ -33,8 +33,10 @@ export const findImportableRosters = createServerFn({ method: 'POST' })
           ? { kind: 'read' as const, key, imported: await importParsedList(list, format, factions) }
           : { kind: 'unread' as const, key, problem: `${list.name} has no units yet.` }
       if (data.source === 'battlebase') {
-        const [rosters, names] = await Promise.all([battlebaseRosters(data.username), battlebaseNames()])
+        // In turn, so a refused or empty lookup downloads none of BattleBase's army data.
+        const rosters = await battlebaseRosters(data.username)
         if (!rosters) return { found: false as const }
+        const names = await battlebaseNames()
         return {
           found: true as const,
           rosters: inTurn(rosters, async (roster) => {
