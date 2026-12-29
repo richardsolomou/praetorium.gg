@@ -558,7 +558,7 @@ test('a last list standing game is played with the lists both players chose', as
   await expect(game.getByRole('link', { name: 'Resume battle' })).toHaveAttribute('href', `/battles/${battleToken}`)
 })
 
-test('an organizer runs last list standing from sealing to its second round', async ({ browser }) => {
+test('a group runs last list standing from sealing to its second round', async ({ browser }) => {
   test.setTimeout(240_000)
   const contexts = await Promise.all([
     browser.newContext({ viewport: { width: 1440, height: 1000 } }),
@@ -585,8 +585,10 @@ test('an organizer runs last list standing from sealing to its second round', as
   await expect(setup).toBeHidden()
 
   const publish = owner.locator('[data-group-league]').getByRole('button', { name: 'Publish' })
+  await expect(owner.locator('[data-group-league]')).toBeVisible()
   for (const [index, page] of [owner, second, third].entries()) {
-    await page.goto(`${url}#fixtures`)
+    // Starting it opened the lists for the owner.
+    if (page !== owner) await page.goto(`${url}#fixtures`)
     const lists = page.getByRole('list', { name: 'Your lists' })
     for (const sealed of [1, 2]) {
       const chooser = page.getByRole('dialog', { name: 'Seal a roster' })
@@ -606,7 +608,7 @@ test('an organizer runs last list standing from sealing to its second round', as
 
   // Two of the three are drawn together and each chooses on their own page, as nobody may pick what they face.
   for (const page of [owner, second, third]) {
-    await page.goto(`${url}#fixtures`, { waitUntil: 'networkidle' })
+    await page.reload({ waitUntil: 'networkidle' })
     const choose = page.locator('[data-own-game]').getByRole('button', { name: 'Choose your list' })
     await expect(page.locator('[data-group-league]')).toBeVisible()
     if (!(await choose.isVisible())) continue
