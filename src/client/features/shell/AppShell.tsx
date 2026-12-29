@@ -236,12 +236,12 @@ function SiteRail({ workspace }: { workspace: boolean }) {
             className="no-scrollbar min-h-0 flex-1 divide-y divide-edge overflow-y-auto px-2.5 pt-0.5 in-data-[rail=collapsed]:px-2 [&>*]:py-3 [&>*:first-child]:pt-0 [&>*:last-child]:pb-0"
           >
             <RailSection links={ARMY_LINKS} name="Army" collapsed={collapsed} />
-            <RailSection links={REFERENCE_LINKS} name="Reference" collapsed={collapsed} />
             <RailSection
               links={me ? [BATTLES_LINK, FRIENDS_PAGE, ...COMMUNITY_PAGES] : [BATTLES_LINK, ...COMMUNITY_PAGES]}
               name="Play"
               collapsed={collapsed}
             />
+            <RailSection links={REFERENCE_LINKS} name="Reference" collapsed={collapsed} />
           </div>
           <div className="mt-2 px-2.5 in-data-[rail=collapsed]:px-2">
             <RailFeedback collapsed={collapsed} />
