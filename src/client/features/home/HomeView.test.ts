@@ -311,6 +311,18 @@ describe('battle rows', () => {
     expect(text(render({ mine: [battle('a', { status: 'setup', scores: [3, 4] })] }))).not.toMatch(/\b3 – 4\b/)
   })
 
+  it('names both armies of a side whose allies brought different ones', () => {
+    const doubles = (armies: string[]) =>
+      battle('a', {
+        players: ['Alex', 'Ally', 'Opponent a'],
+        playerIds: ['player', 'ally', 'opponent-a'],
+        sides: [0, 0, 1],
+        armies: [...armies, 'Necrons'],
+        detachments: [['War Horde'], [], []],
+      })
+    expect(text(render({ mine: [doubles(['Orks', 'Tau'])] }))).toMatch(/Alex Ally Orks · War Horde Tau /)
+  })
+
   it("puts the player's side first when they took the second seat", () => {
     const playerDetails = [
       { id: 'opponent-a', name: 'Opponent a', image: null, colour: null, automated: false },

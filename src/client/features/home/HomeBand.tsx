@@ -110,17 +110,28 @@ function Scoreboard({ battle, viewerId, newBattle }: { battle: Battle; viewerId:
 }
 
 function Side({ side, mirrored = false }: { side?: SummarySide; mirrored?: boolean }) {
-  const seat = side?.seats[0]
-  const army = seat ? (seat.faction?.displayName ?? seat.army ?? 'List not attached') : 'Waiting for an opponent'
+  // Teammates who brought the same army and detachments read as one line, not the same line twice.
+  const armies = new Map(
+    side?.seats.map(({ faction, army, detachments }) => {
+      const name = faction?.displayName ?? army ?? 'List not attached'
+      return [[name, ...detachments].join(' · '), { name, detachments }]
+    }),
+  )
   return (
     <div className={cn('flex min-w-0 flex-col gap-1.5', mirrored && 'items-end text-right')}>
       <SideMark side={side} className="size-8 sm:size-10" />
       <SideNames side={side} stacked className="max-w-full text-base leading-tight sm:text-xl" />
-      <span className="max-w-full truncate text-xs text-dim">
-        {army}
-        {/* A phone has no room for these beside the score. */}
-        {seat?.detachments.length ? <span className="max-sm:hidden"> · {seat.detachments.join(' · ')}</span> : null}
-      </span>
+      <div className="max-w-full text-xs text-dim">
+        {armies.size
+          ? [...armies].map(([key, { name, detachments }]) => (
+              <span key={key} className="block truncate">
+                {name}
+                {/* A phone has no room for these beside the score. */}
+                {detachments.length ? <span className="max-sm:hidden"> · {detachments.join(' · ')}</span> : null}
+              </span>
+            ))
+          : 'Waiting for an opponent'}
+      </div>
     </div>
   )
 }
