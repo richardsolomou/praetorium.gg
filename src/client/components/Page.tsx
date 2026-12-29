@@ -16,6 +16,7 @@ export function PageHeader({
   icon,
   faction,
   factions,
+  recent,
   colours,
 }: {
   title: ReactNode
@@ -32,6 +33,8 @@ export function PageHeader({
   faction?: FactionPresentation | null
   /** The armies a page is showing, for one that isn't about a single faction. */
   factions?: readonly FactionPresentation[]
+  /** The armies of what a page lists, newest first. */
+  recent?: readonly FactionPresentation[]
   colours?: readonly string[]
 }) {
   return (
@@ -39,7 +42,7 @@ export function PageHeader({
       className={cn('relative isolate overflow-hidden border-b border-edge bg-masthead', faction && 'border-t-[3px]')}
       style={faction ? { borderTopColor: factionColour(faction.slug, faction.displayName) } : undefined}
     >
-      <HeaderArt icon={icon} factions={faction ? [faction] : factions} colours={colours} />
+      <HeaderArt icon={icon} factions={faction ? [faction] : (recent ?? factions)} trail={Boolean(recent)} colours={colours} />
       {/* Link tabs at the band's foot sit on its bottom rule. */}
       <div className="relative mx-auto max-w-5xl px-3 pt-6 pb-5 sm:px-4 sm:pt-8 sm:pb-6 has-data-page-link-tabs:pb-0">
         {help ? <div className="absolute top-1 right-1.5 sm:top-2.5 sm:right-2.5">{help}</div> : null}

@@ -208,10 +208,10 @@ export function RosterLibraryPage({
   const olderRules = (roster: SavedRoster) => Boolean(currentRulesFor(roster.catalogueId, available?.factions ?? []))
   const factionOf = (roster: SavedRoster) => listFactions.factionOf(roster.catalogueId)
   // Whatever the search and sort leave on the page, so the header holds still while they change.
-  const latest = saved.reduce<SavedRoster | undefined>(
-    (last, roster) => (roster.archived || (last && last.updatedAt >= roster.updatedAt) ? last : roster),
-    undefined,
-  )
+  const recent = saved
+    .filter((roster) => !roster.archived)
+    .toSorted((one, other) => other.updatedAt - one.updatedAt)
+    .flatMap((roster) => factionOf(roster) ?? [])
   const bounds = periodBounds(periodSearch(search), now)
   const searched = (roster: SavedRoster) => {
     const faction = factionOf(roster)
@@ -528,7 +528,7 @@ export function RosterLibraryPage({
 
   return (
     <main className="w-full">
-      <RostersHeader view="mine" faction={latest && factionOf(latest)} help={<GuideHelp task="roster">Build guide</GuideHelp>}>
+      <RostersHeader view="mine" recent={recent} help={<GuideHelp task="roster">Build guide</GuideHelp>}>
         <RosterImport onImport={me ? undefined : keepImported} blocked={another} ref={importer} />
         <CreateRoster limit={facets.limit?.in.length === 1 ? Number(facets.limit.in[0]) || undefined : undefined} blocked={another} />
       </RostersHeader>

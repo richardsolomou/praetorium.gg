@@ -5,6 +5,14 @@ import { FactionMark, type FactionPresentation } from './FactionMark'
 
 const NONE: readonly FactionPresentation[] = []
 const FACING = 'absolute top-1/2 -translate-y-1/2'
+/** The newest first; a phone has room for three. */
+const TRAIL = [
+  'size-42 opacity-20 sm:size-56',
+  'size-26 opacity-15 sm:size-38',
+  'size-18 opacity-[0.11] sm:size-28',
+  'size-21 opacity-8 max-sm:hidden',
+  'size-16 opacity-6 max-sm:hidden',
+]
 const BESIDE = '-right-6 sm:right-[max(1rem,calc(50%-31rem))]'
 
 /** Each colour falls from the header's top edge, the last at its right end, or from both ends for two that face each other. */
@@ -29,6 +37,7 @@ export function HeaderArt({
   factions = NONE,
   colours,
   facing = false,
+  trail = false,
   faint = false,
   bright = false,
 }: {
@@ -38,6 +47,8 @@ export function HeaderArt({
   colours?: readonly string[]
   /** Sets two armies at the header's two ends, for a header with a side at each. */
   facing?: boolean
+  /** Shows the armies newest first, each older one smaller and fainter behind the last. */
+  trail?: boolean
   /** For a header whose controls lie over the emblem. */
   faint?: boolean
   /** For the signed-out page, whose glow is a picture rather than a header's tint. */
@@ -47,7 +58,8 @@ export function HeaderArt({
   const armies = [...new Map(factions.map((faction) => [faction.slug, faction])).values()]
   const [first, second] = armies
   const emblem = cn(FACING, faint ? 'opacity-6' : 'opacity-20')
-  const lit = [...new Set(colours ?? armies.map((faction) => factionColour(faction.slug, faction.displayName)))]
+  const lights = trail ? armies.slice(0, 3).toReversed() : armies
+  const lit = [...new Set(colours ?? lights.map((faction) => factionColour(faction.slug, faction.displayName)))]
   return (
     <div
       aria-hidden
@@ -73,6 +85,12 @@ export function HeaderArt({
             <FactionMark faction={second} art edition={null} className="size-40 sm:size-56" />
           </span>
         </>
+      ) : trail ? (
+        <span className={`${FACING} ${BESIDE} flex flex-row-reverse items-center gap-1 sm:gap-3.5`}>
+          {armies.slice(0, TRAIL.length).map((faction, at) => (
+            <FactionMark key={faction.slug} faction={faction} art edition={null} className={TRAIL[at]} />
+          ))}
+        </span>
       ) : (
         <span className={`${emblem} ${BESIDE} flex gap-2 sm:gap-6`}>
           {armies.map((faction) => (
