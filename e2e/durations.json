@@ -228,7 +228,7 @@
   "groups.spec.ts › a league seals every list before it starts and plays its fixtures with them": 30.9,
   "groups.spec.ts › a new hidden-list game replaces the previous one in another open tab": 12.3,
   "groups.spec.ts › an ended league stays readable under past leagues and another can start": 12.9,
-  "groups.spec.ts › group members choose their group at battle setup": 14.9,
+  "groups.spec.ts › a battle between group members counts for their group from setup": 14.9,
   "groups.spec.ts › group team rows keep their actions inside the card at narrow widths": 10.2,
   "groups.spec.ts › members who are not friends start a group game from the group page": 5,
   "guest-battles.spec.ts › a signed-in player's battles page lists their own, their friends' or everyone's games, one list at a time": 37.6,

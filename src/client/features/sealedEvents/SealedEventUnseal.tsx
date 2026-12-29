@@ -6,7 +6,20 @@ import { unsealSealedEventRoster } from '../../functions'
 import { useSealedEventRefresh } from './sealedEvent'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 
-export function UnsealRoster({ token, eventToken, userId, label }: { token: string; eventToken: string; userId: string; label: string }) {
+export function UnsealRoster({
+  token,
+  eventToken,
+  userId,
+  label,
+  compact = false,
+}: {
+  token: string
+  eventToken: string
+  userId: string
+  label: string
+  /** Its icon alone, where every line has one. */
+  compact?: boolean
+}) {
   const refresh = useSealedEventRefresh(token)
   const [confirming, setConfirming] = useState(false)
   const unseal = useMutation({
@@ -20,16 +33,17 @@ export function UnsealRoster({ token, eventToken, userId, label }: { token: stri
     <>
       <Button
         variant="ghost"
-        size="sm"
+        size={compact ? 'icon' : 'sm'}
         className="text-dim hover:text-discarded"
         aria-label={`Unseal ${label}’s roster`}
+        title={compact ? 'Unseal' : undefined}
         disabled={unseal.isPending}
         onClick={() => {
           unseal.reset()
           setConfirming(true)
         }}
       >
-        <LockKeyholeOpen aria-hidden /> Unseal
+        <LockKeyholeOpen aria-hidden /> {compact ? null : 'Unseal'}
       </Button>
       <ConfirmDialog
         open={confirming}

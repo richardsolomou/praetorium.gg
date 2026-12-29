@@ -6,7 +6,7 @@ import type { Command } from '../core/battle'
 import { builtRoster, configureBattle } from '../core/battle.fixtures'
 import { groups as groupRows } from '../db/schema'
 import { freshDatabase } from '../db/testDatabase'
-import { refusal, seedAccounts, serviceOn } from './service.fixtures'
+import { configure, refusal, seedAccounts, serviceOn } from './service.fixtures'
 
 describe.skipIf(!process.env.DATABASE_URL)('league scores, accounts and practice seats through the service', () => {
   let fresh: Awaited<ReturnType<typeof freshDatabase>>
@@ -131,6 +131,17 @@ describe.skipIf(!process.env.DATABASE_URL)('league scores, accounts and practice
     // Nothing was written, and the battle plays on.
     expect(await view()).toMatchObject({ seq, groupId })
     expect((await read()).fixtures.find((fixture) => fixture.key === played.key)).toMatchObject({ battleToken })
+  })
+
+  it('keeps a fixture in its league’s group when somebody outside it takes a seat added later', async () => {
+    const { service, operator, ids, token, played } = await league()
+    const players = { opponentIds: [played.bId!], missionPackId: 'pack', groupToken: token, fixture: played.key! }
+    const { token: battleToken, battleId } = await service.createBattle(played.aId, players)
+    const { log } = await operator.battleForOperator(battleId)
+    const command = configure({ missionPackId: 'pack', teamBattle: true, playerCount: 3, places: [2, 1] })
+    await operator.submit({ battleId, userId: played.aId, expectedSeq: log.length, command, now: Date.now() })
+    await service.joinBattle((await service.shareBattle(battleToken, played.aId)).invite, ids.Mallory, 0)
+    expect((await service.groupResultsService.battleGroups(battleToken, played.aId)).current?.token).toBe(token)
   })
 
   it('takes a fixture’s score once, and refuses a second report', async () => {

@@ -37,6 +37,9 @@ export const noticeSubjectSchema = z.union([
   z.object({ kind: z.enum(['group-member-requested', 'group-member-accepted']), groupToken: token }),
   z.object({ kind: z.literal('group-league-deadline-reminder'), groupToken: token, round: z.number().int().positive() }),
   z.object({ kind: z.literal('group-league-complete'), groupToken: token }),
+  /** `ready` once both players of a game have chosen their lists; before that the round is paired and waits for them to. */
+  z.object({ kind: z.literal('group-league-round-finished'), groupToken: token, round: z.number().int().positive() }),
+  z.object({ kind: z.literal('group-league-round'), groupToken: token, round: z.number().int().positive(), ready: z.boolean() }),
   /** `count` is every affected list; only the ones it names are kept. */
   z.object({
     kind: z.literal('roster-points-changed'),
@@ -145,11 +148,11 @@ export function noticeMessage(
       if (!names.sealedEvent) return null
       const body = {
         'sealed-event-revealed': 'The rosters are out. Start your battles.',
-        'sealed-event-roster-unsealed': 'The organizer unsealed your roster. Seal a replacement.',
+        'sealed-event-roster-unsealed': 'Someone in the group unsealed your roster. Seal a replacement.',
         // The recipient's timezone is unknown here, so the deadline stays on the page they open.
         'sealed-event-roster-reminder': 'Seal your list before the deadline.',
-        'sealed-event-battlefield-set': 'The organizer set your battlefield. Take a look before the game.',
-        'sealed-event-battlefield-cleared': 'The organizer cleared your battlefield, so you’ll choose it at the table.',
+        'sealed-event-battlefield-set': 'Someone in the group set your battlefield. Take a look before the game.',
+        'sealed-event-battlefield-cleared': 'Someone in the group cleared your battlefield, so you’ll choose it at the table.',
       }[notice.kind]
       return { title: names.sealedEvent, body, path: sealedEventPath(notice) }
     }
@@ -168,6 +171,22 @@ export function noticeMessage(
         title: names.group,
         // As with the seal reminder, the deadline itself stays on the page, in the recipient's own timezone.
         body: `Round ${notice.round} ends soon. Finish your game before the deadline.`,
+        path: `/groups/${encodeURIComponent(notice.groupToken)}`,
+      }
+    case 'group-league-round-finished':
+      if (!names.group) return null
+      return {
+        title: names.group,
+        body: `Round ${notice.round} is finished. Start the next one.`,
+        path: `/groups/${encodeURIComponent(notice.groupToken)}`,
+      }
+    case 'group-league-round':
+      if (!names.group) return null
+      return {
+        title: names.group,
+        body: notice.ready
+          ? `Round ${notice.round}: both lists are out. You can start your game.`
+          : `Round ${notice.round} is paired. See who you play.`,
         path: `/groups/${encodeURIComponent(notice.groupToken)}`,
       }
     case 'group-league-complete':

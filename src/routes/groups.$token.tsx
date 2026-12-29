@@ -43,8 +43,10 @@ export const Route = createFileRoute('/groups/$token')({
     const me = await context.queryClient.query({ ...meQuery(), staleTime: 'static' })
     const own = group.members.some((member) => member.userId === me?.id && member.status === 'accepted')
     const games = group.games.slice(0, PRELOADED_GAMES)
+    // A last list standing names every list on the page, each read from the game it was sealed in.
+    const leagueLists = (league?.elimination?.games ?? (league?.game ? [league.game] : [])).map((game) => game.token)
     await Promise.all([
-      ...[...games.map((game) => game.token), ...(league?.game ? [league.game.token] : [])].map((token) =>
+      ...[...games.map((game) => game.token), ...leagueLists].map((token) =>
         context.queryClient.query({ ...sealedEventQuery(token), staleTime: 'static' }).catch(() => null),
       ),
       // What the page shows of a revealed game, and who could still be added.

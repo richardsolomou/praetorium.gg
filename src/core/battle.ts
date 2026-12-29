@@ -549,7 +549,8 @@ export type Command =
   | ({ kind: 'attach-roster'; roster: Roster; prep?: BattlePrep | null; painted?: boolean } & OnBehalfOf)
   | ({ kind: 'detach-roster' } & OnBehalfOf)
   /** By internal id, since every battle is public and a group's token is its invite. */
-  | { kind: 'set-battle-group'; groupId: string | null }
+  /** `filled` when the table filling up chose it rather than a player, so nobody's choice is taken for made. */
+  | { kind: 'set-battle-group'; groupId: string | null; filled?: true }
   /** A group organizer who keeps the whole game from their own device without a seat; only battle creation sends it. */
   | { kind: 'appoint-referee'; refereeId: PlayerId }
   | {
@@ -1240,15 +1241,15 @@ export function senderRefusal(state: BattleState, sender: PlayerId, command: Com
  */
 export function commandRefusal(state: BattleState, by: PlayerId, command: Command, organizer = false, queued = false): Refusal | null {
   if (command.kind === 'report-result') {
-    if (!organizer) return refuse('organizer-only', 'only the organizer can report a score')
+    if (!organizer) return refuse('organizer-only', 'only someone running this game can report a score')
     return reportRefusal(state, by, command.vp, organizer)
   }
   if (command.kind === 'fix-battlefield') {
-    if (!organizer) return refuse('organizer-only', 'only the organizer can set this battlefield')
+    if (!organizer) return refuse('organizer-only', 'only someone running this game can set its battlefield')
     return state.status === 'setup' ? null : refuse('battle-started', 'the battle has started')
   }
   if (command.kind === 'fix-clock') {
-    if (!organizer) return refuse('organizer-only', 'only the organizer can set this chess clock')
+    if (!organizer) return refuse('organizer-only', 'only someone running this game can set its chess clock')
     return state.status === 'setup' ? null : refuse('battle-started', 'the battle has started')
   }
   const actor = state.players.find((candidate) => candidate.id === by)
@@ -1279,9 +1280,9 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
         state.battlefieldFixed &&
         (command.terrainLayoutId !== state.settings.terrainLayoutId || command.missionPackId !== state.settings.missionPackId)
       )
-        return refuse('battlefield-fixed', 'the organizer set this battlefield')
+        return refuse('battlefield-fixed', 'this game’s battlefield is already set')
       if (state.clockFixed && command.clockLimitMinutes !== (state.settings.clockLimitMinutes ?? null))
-        return refuse('clock-fixed', 'the organizer set this chess clock')
+        return refuse('clock-fixed', 'this game’s chess clock is already set')
       if (command.manual && state.sealedEventToken) return refuse('sealed-event-sealed', 'this battle plays its event’s mission pack')
       if (command.manual && state.groupId) return refuse('group-ineligible', 'a battle counting for a group keeps its missions and scoring')
       if (command.manual && (command.missionPackId || command.twistId || command.terrainLayoutId))
@@ -1349,7 +1350,7 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
     case 'set-side-disposition': {
       if (!setupOpen(state)) return refuse('battle-started', 'the battle has started')
       if (state.dispositionsSealed) return refuse('sealed-event-sealed', 'each side’s force disposition is sealed')
-      if (state.battlefieldFixed) return refuse('battlefield-fixed', 'the organizer set this battlefield for these Force Dispositions')
+      if (state.battlefieldFixed) return refuse('battlefield-fixed', 'this battlefield was set for these Force Dispositions')
       return sideDispositionChoices(state, command.side).includes(command.disposition)
         ? null
         : refuse('disposition-not-brought', 'that force disposition is not one this side brought')
@@ -1674,7 +1675,7 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
         (command.kind === 'set-battlefield' && state.settings.terrainLayoutId === null && command.patternId === state.deploymentId)
       if (!setupOpen(state) && !(state.status === 'playing' && state.begunOpen && unrecorded))
         return refuse('battle-started', 'the battle has started')
-      if (state.battlefieldFixed) return refuse('battlefield-fixed', 'the organizer set this battlefield')
+      if (state.battlefieldFixed) return refuse('battlefield-fixed', 'this game’s battlefield is already set')
       return null
     }
     case 'set-prep': {

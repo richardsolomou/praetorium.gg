@@ -48,16 +48,18 @@ import {
   deleteBattle,
   dropCollectionRowPhotos,
   endLoan,
+  finishedAt,
   fixClock,
   friendshipBetween,
   friendshipKey,
   fixtureGroupId,
+  fixtureOrganizerIds,
   GROUP_MEMBERS_ONLY,
   groupActivities,
   heldSide,
   idInput,
   indexGroupBattle,
-  leagueGameHost,
+  leagueGameHosts,
   MAX_ID_LENGTH,
   movesFixture,
   newBattle,
@@ -292,7 +294,7 @@ export async function createBattleIn(tx: Context, args: unknown[]) {
   const opened = battle.fixtureKey === undefined ? undefined : await openFixture(tx, battle.fixtureKey, battle)
   const sealedLeague = opened && (await tx.db.groups.id.find(opened.league.groupId))
   // A league that sealed lists plays its fixtures with them, through its game's battles alone.
-  if (sealedLeague && (await leagueGameHost(tx, sealedLeague, opened.league.id))) throw new SenderError(NOT_A_FIXTURE)
+  if (sealedLeague && (await leagueGameHosts(tx, sealedLeague, opened.league.id)).length) throw new SenderError(NOT_A_FIXTURE)
   await insertBattle(
     tx,
     { id, token, now, by: userId, seats },
@@ -335,6 +337,10 @@ export const importBattle = procedure({ payload: t.string() }, async (tx, { payl
 export async function removeBattleIn(tx: Context, args: unknown[]) {
   const [battleId, userId] = z.tuple([textArg, textArg]).parse(args)
   if ((await battleOpener(tx, battleId)) !== userId) return false
+  // Who has which list left folds from a list elimination league's battles, so a result goes only with the people who may change it.
+  const link = (await finishedAt(tx, battleId)) === null ? undefined : await tx.db.eventBattles.battleId.find(battleId)
+  const league = link && ((await tx.db.groupLeagues.id.find(link.eventId)) ?? (await tx.db.pastGroupLeagues.id.find(link.eventId)))
+  if (league?.listsEach !== undefined && !(await fixtureOrganizerIds(tx, battleId))?.includes(userId)) return false
   await deleteBattle(tx, battleId)
   return true
 }
@@ -402,6 +408,7 @@ export const seatBattlePlayer = procedure({ payload: t.string() }, async (tx, { 
   await takePlaces(tx, input.battleId, seats, [input], input.now)
   // A practice opponent's battles are nobody else's to watch.
   if (input.by !== input.userId) await dropBattleSummaries(tx, input.battleId)
+  await fillSharedGroup(tx, input.battleId)
   await settleDraft(tx, input.battleId)
   return 'joined'
 })
@@ -463,6 +470,31 @@ export const seatBattleGroup = procedure({ payload: t.string() }, async (tx, { p
   await settleDraft(tx, battleId)
   return { outcome: 'seated', joined: joining.map(({ userId }) => userId) }
 })
+
+/**
+ * Once everyone is seated, a battle counts for the one group they all share, unless a player has chosen, and stops counting for a
+ * group that a newcomer isn't in. One scored by hand never counts for a group.
+ */
+async function fillSharedGroup(ctx: Context, battleId: string) {
+  const battle = { battleId, ...(await battleState(ctx, battleId)) }
+  const { seats, log, state } = battle
+  // A league's game keeps its league's group, whatever seats are added to it.
+  if (openPlaces(state).some(Boolean) || (await fixtureGroupId(ctx, battleId)) !== null) return
+  const shared = await battleGroupIds(ctx, seats)
+  const undone = new Set(log.flatMap(({ command }) => (command.kind === 'undo' ? [command.target] : [])))
+  // A player's own choice that stands, or a fill a player took back.
+  const chosen = log.some(({ seq, command }) => command.kind === 'set-battle-group' && undone.has(seq) === Boolean(command.filled))
+  const kept = state.groupId && shared.includes(state.groupId) ? state.groupId : null
+  const [only, ...others] = state.settings.missionPackId === null ? [] : shared
+  const groupId = kept ?? (chosen || others.length ? null : (only ?? null))
+  if (groupId === state.groupId) return
+  // In the opener's name, as a command of a player who is removed later stops counting.
+  const opener = (await battleOpener(ctx, battleId))!
+  const command: Command = { kind: 'set-battle-group', groupId, filled: true }
+  if (validate(state, opener, command)) return
+  await appendOrganizerCommand(ctx, battle, opener, command)
+  await indexGroupBattle(ctx, battleId)
+}
 
 /** A battle already listed goes back to being a draft until the place fills again. */
 export async function removeBattlePlayerIn(tx: Context, args: unknown[]) {

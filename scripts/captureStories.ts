@@ -196,6 +196,11 @@ const STORY_FRAMES: Record<string, (page: Page, origin: string) => Promise<Locat
     await badges.evaluate((list) => Object.assign((list as HTMLElement).style, { maxHeight: '480px', overflow: 'hidden' }))
     return badges
   },
+  'last-list-standing': async (page, origin) => {
+    await signIn(page, origin)
+    await page.goto(`${origin}/groups/preview-group-elimination#fixtures`)
+    return page.locator('[data-own-game]')
+  },
   collection: async (page, origin) => {
     await signIn(page, origin)
     await page.goto(`${origin}/collection`)

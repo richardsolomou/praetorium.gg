@@ -393,10 +393,16 @@ export async function hiddenListGameHosts(ctx: Context, group: GroupRow) {
   )
 }
 
-export async function leagueGameHost(ctx: Context, group: GroupRow, leagueId: string) {
-  const game = (await ctx.db.hiddenListGames.groupId.filter(group.id)).find((row) => row.leagueId === leagueId)
-  const event = game && (await ctx.db.sealedEvents.id.find(game.eventId))
-  return game && event ? { game, group, event } : undefined
+/** One for a league that seals a list each, one per list in list order for a list elimination league, none otherwise. */
+export async function leagueGameHosts(ctx: Context, group: GroupRow, leagueId: string) {
+  const games = (await ctx.db.hiddenListGames.groupId.filter(group.id)).filter((row) => row.leagueId === leagueId)
+  const events = new Map((await ctx.db.sealedEvents.id.filterAny(games.map((game) => game.eventId))).map((event) => [event.id, event]))
+  return games
+    .toSorted((one, other) => (one.leagueSlot ?? 1) - (other.leagueSlot ?? 1))
+    .flatMap((game) => {
+      const event = events.get(game.eventId)
+      return event ? [{ game, group, event }] : []
+    })
 }
 
 /** Operations on a league's sealed lists; joining, revealing and playing go through the league itself. */
@@ -541,8 +547,7 @@ export async function deleteGroup(ctx: Context, group: GroupRow) {
   const league = await ctx.db.groupLeagues.groupId.find(group.id)
   if (league) await deleteLeague(ctx, league)
   for (const past of await ctx.db.pastGroupLeagues.groupId.filter(group.id)) {
-    const game = await leagueGameHost(ctx, group, past.id)
-    if (game) await deleteHost(ctx, game)
+    for (const game of await leagueGameHosts(ctx, group, past.id)) await deleteHost(ctx, game)
     await deleteLeagueFixtures(ctx, past.id)
     await ctx.db.pastGroupLeagues.id.delete(past.id)
   }
@@ -577,6 +582,7 @@ export async function endLeague(ctx: Context, league: LeagueRow) {
     publishedAt: league.publishedAt,
     endedAt: ctx.now,
     players: JSON.stringify((await leaguePlayers(ctx, league.id)).map((row) => ({ userId: row.userId, withdrawn: row.withdrawn }))),
+    listsEach: league.listsEach,
   })
   await ctx.db.groupLeaguePlayers.leagueId.delete(league.id)
   await ctx.db.groupLeagues.id.delete(league.id)
@@ -585,8 +591,7 @@ export async function endLeague(ctx: Context, league: LeagueRow) {
 /** A league takes its players, sealed lists and fixtures with it; its battles stay. */
 export async function deleteLeague(ctx: Context, league: LeagueRow) {
   const group = await ctx.db.groups.id.find(league.groupId)
-  const game = group && (await leagueGameHost(ctx, group, league.id))
-  if (game) await deleteHost(ctx, game)
+  if (group) for (const game of await leagueGameHosts(ctx, group, league.id)) await deleteHost(ctx, game)
   await ctx.db.groupLeaguePlayers.leagueId.delete(league.id)
   await deleteLeagueFixtures(ctx, league.id)
   await ctx.db.groupLeagues.id.delete(league.id)
@@ -604,18 +609,14 @@ export async function leaveLeague(ctx: Context, groupId: string, userId: string)
   if (league.publishedAt === undefined) {
     await ctx.db.groupLeaguePlayers.key.delete(row.key)
     // In a league that seals lists, a list is how a player is in its draft, so leaving takes it back.
-    const game = group && (await leagueGameHost(ctx, group, league.id))
-    if (game) {
+    for (const game of group ? await leagueGameHosts(ctx, group, league.id) : []) {
       await ctx.db.sealedEventEntries.key.delete(JSON.stringify([game.event.id, userId]))
       await touchEvent(ctx, game)
     }
     return true
   }
   await ctx.db.groupLeaguePlayers.key.update({ ...row, withdrawn: true })
-  if (group) {
-    const game = await leagueGameHost(ctx, group, league.id)
-    if (game) await forgetStartingPlan(ctx, game.event.id, userId)
-  }
+  if (group) for (const game of await leagueGameHosts(ctx, group, league.id)) await forgetStartingPlan(ctx, game.event.id, userId)
   for (const fixture of await roundPairings(ctx, league.id))
     if ((fixture.aId === userId || fixture.bId === userId) && fixture.battleId !== undefined && !(await pairingFinished(ctx, fixture))) {
       await ctx.db.eventBattles.battleId.delete(fixture.battleId)
@@ -673,17 +674,16 @@ export async function openFixture(
 }
 
 /** A league's sealed lists as its page reads them: their terms and who has sealed, never the lists themselves. */
-export async function leagueGameView(ctx: Context, group: GroupRow, leagueId: string) {
-  const host = await leagueGameHost(ctx, group, leagueId)
-  if (!host) return null
-  const { event } = host
-  return {
-    token: event.token,
-    rosterLimit: event.rosterLimit ?? null,
-    pointsBudget: event.pointsBudget ?? null,
-    revealedAt: event.revealedAt ?? null,
-    sealedIds: await sealedEventPlayerIds(ctx, event.id),
-  }
+export async function leagueGameViews(ctx: Context, group: GroupRow, leagueId: string) {
+  return Promise.all(
+    (await leagueGameHosts(ctx, group, leagueId)).map(async ({ event }) => ({
+      token: event.token,
+      rosterLimit: event.rosterLimit ?? null,
+      pointsBudget: event.pointsBudget ?? null,
+      revealedAt: event.revealedAt ?? null,
+      sealedIds: await sealedEventPlayerIds(ctx, event.id),
+    })),
+  )
 }
 
 export async function sealedEventPlayerIds(ctx: Context, eventId: string) {
@@ -699,15 +699,29 @@ export const leagueDeadlines = (league: LeagueRow) => leagueRounds(league.deadli
 export async function leagueRecord(ctx: Context, group: GroupRow) {
   const league = await ctx.db.groupLeagues.groupId.find(group.id)
   if (!league) return null
+  const [games, pairings] = await Promise.all([leagueGameViews(ctx, group, league.id), roundPairings(ctx, league.id)])
   return {
-    game: await leagueGameView(ctx, group, league.id),
+    game: games[0] ?? null,
+    elimination:
+      league.listsEach === undefined
+        ? null
+        : {
+            listsEach: league.listsEach,
+            variety: league.listVariety ?? 'any',
+            games,
+            // A choice before the other player's is theirs alone, so whoever serves this shows it to nobody else.
+            picks: pairings.flatMap((row) => [
+              ...(row.aList === undefined ? [] : [{ key: row.key, userId: row.aId, list: row.aList }]),
+              ...(row.bList === undefined ? [] : [{ key: row.key, userId: row.bId!, list: row.bList }]),
+            ]),
+          },
     seed: league.seed,
     createdAt: league.createdAt,
     publishedAt: league.publishedAt ?? null,
     deadlines: leagueDeadlines(league),
     clockLimitMinutes: league.clockLimitMinutes ?? null,
     players: (await leaguePlayers(ctx, league.id)).map((row) => ({ userId: row.userId, withdrawn: row.withdrawn })),
-    fixtures: await pairingViews(ctx, await roundPairings(ctx, league.id)),
+    fixtures: await pairingViews(ctx, pairings),
   }
 }
 

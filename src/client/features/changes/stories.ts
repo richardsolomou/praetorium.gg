@@ -23,6 +23,14 @@ export const STORIES_MAX = 24
 /** Newest first, and a day's biggest first. CONTRIBUTING.md says what earns a story. */
 export const STORIES: readonly Story[] = [
   {
+    slug: 'last-list-standing',
+    date: '2026-12-29',
+    area: 'events',
+    title: 'Play last list standing in your group',
+    summary: 'Everyone brings several lists. One that loses is gone, and the last player with a list wins.',
+    doc: { slug: 'groups', section: 'last-list-standing' },
+  },
+  {
     slug: 'version-history',
     date: '2026-12-28',
     area: 'rosters',

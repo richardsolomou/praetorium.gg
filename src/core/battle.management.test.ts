@@ -67,8 +67,8 @@ describe('a reported score', () => {
 
   it('is not a player’s to report, even at a table with sealed lists', () => {
     expect([reduceBattle(PLAYERS, []), fold([ALICE, event])].map((state) => validate(state, ALICE, report))).toEqual([
-      'only the organizer can report a score',
-      'only the organizer can report a score',
+      'only someone running this game can report a score',
+      'only someone running this game can report a score',
     ])
   })
 
@@ -91,7 +91,7 @@ describe('a reported score', () => {
   })
 
   it('is refused from an outsider', () => {
-    expect(validate(fold([ALICE, event]), 'stranger', report)).toBe('only the organizer can report a score')
+    expect(validate(fold([ALICE, event]), 'stranger', report)).toBe('only someone running this game can report a score')
   })
 
   it('goes back to setup when a battle reported before it started is reopened', () => {
@@ -128,12 +128,12 @@ describe('an organizer-set battlefield', () => {
   const state = () => fold([ALICE, fixed])
 
   it('stops a player setting it', () => {
-    expect(validate(reduceBattle(PLAYERS, []), ALICE, fixed)).toBe('only the organizer can set this battlefield')
+    expect(validate(reduceBattle(PLAYERS, []), ALICE, fixed)).toBe('only someone running this game can set its battlefield')
   })
 
   it('stops a side changing the Force Disposition it was set for', () => {
     expect(validate(state(), ALICE, { kind: 'set-side-disposition', side: 0, disposition: 'recon' })).toBe(
-      'the organizer set this battlefield for these Force Dispositions',
+      'this battlefield was set for these Force Dispositions',
     )
   })
 
@@ -145,7 +145,7 @@ describe('an organizer-set battlefield', () => {
     ['set-battlefield', { kind: 'set-battlefield', patternId: 'dusk', terrainLayoutId: 'other' }],
     ['set-deployment', { kind: 'set-deployment', patternId: 'dusk' }],
   ])('refuses %s from a player', (_, command) => {
-    expect(validate(state(), ALICE, command)).toBe('the organizer set this battlefield')
+    expect(validate(state(), ALICE, command)).toBe('this game’s battlefield is already set')
   })
 
   it('applies the battlefield without a seated sender', () => {
@@ -163,7 +163,7 @@ describe('an organizer-set chess clock', () => {
   const configure = (clockLimitMinutes: number | null): Command => configureBattle({ limit: null, clockLimitMinutes })
 
   it('stops a player setting it', () => {
-    expect(validate(reduceBattle(PLAYERS, []), ALICE, fixed)).toBe('only the organizer can set this chess clock')
+    expect(validate(reduceBattle(PLAYERS, []), ALICE, fixed)).toBe('only someone running this game can set its chess clock')
   })
 
   it('applies the limit without a seated sender', () => {
@@ -172,7 +172,7 @@ describe('an organizer-set chess clock', () => {
   })
 
   it('refuses a setup change to the limit', () => {
-    expect(validate(fold(['organizer', fixed]), ALICE, configure(60))).toBe('the organizer set this chess clock')
+    expect(validate(fold(['organizer', fixed]), ALICE, configure(60))).toBe('this game’s chess clock is already set')
   })
 
   it('hands the choice back when the organizer lifts it', () => {

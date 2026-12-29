@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { hiddenListGameOpen } from '../../../core/group'
 import { FIXTURES_HASH, leagueFixtureOverdue } from '../../../core/groupLeague'
+import { remainingSlots } from '../../../core/leagueElimination'
 import { isTeamFormat, sealedEventSealingClosed } from '../../../core/sealedEvent'
 import { averagePoints, winRate } from '../../../core/standings'
 import { cn } from '@/lib/utils'
@@ -41,7 +42,8 @@ import { recordLabel } from '../friends/PlayedWith'
 import { ConversationContent, ConversationHeader, ConversationPage } from '../friends/ConversationPage'
 import { inviteFeedbackText, useInviteShare } from './inviteShare'
 import { namesPhrase } from '../sealedEvents/sealedEvent'
-import { leagueOutcome, memberNameOf, useGroupRefresh, type Group, type GroupTab } from './group'
+import { gameName, leagueOutcome, memberNameOf, useGroupRefresh, type Group, type GroupTab } from './group'
+import { chosenUnsealed, isElimination, latestRound, ownFixture, roundFinished, type EliminationOf } from './EliminationLeague'
 import { GroupHiddenListGame, hiddenListGameAnchor, unplayedOpponents } from './GroupHiddenListGame'
 import { GroupLeague, PastLeague } from './GroupLeague'
 import { GroupRow } from './GroupRow'
@@ -169,7 +171,7 @@ function GroupScreen({
             key: FIXTURES_HASH,
             todo: leagueTodo(league, viewerId, now, nameOf),
             content: (
-              <section id={FIXTURES_HASH} aria-label="Round robin" className="scroll-mt-24">
+              <section id={FIXTURES_HASH} aria-label={gameName(league)} className="scroll-mt-24">
                 <GroupLeague
                   group={group}
                   viewerId={viewerId}
@@ -460,6 +462,10 @@ const gameProgress = (game: Game) =>
 function leagueProgress(league: League) {
   if (!league.published) return `${countLabel(league.players.length, 'player')} so far`
   if (league.complete) return leagueOutcome(league)
+  if (isElimination(league)) {
+    const left = league.elimination.table.filter((row) => !row.withdrawn && row.remaining > 0).length
+    return `Round ${latestRound(league)} · ${countLabel(left, 'player')} left`
+  }
   const games = league.fixtures.filter((fixture) => fixture.bId !== null && fixture.status !== 'void')
   return `${games.filter((fixture) => fixture.status === 'finished').length} of ${countLabel(games.length, 'game')} played`
 }
@@ -483,6 +489,7 @@ function gameTodo(game: Game, viewerId: string | null, now: number, nameOf: Name
 const listSentBack = (league: League, viewerId: string | null) =>
   league.published &&
   !league.complete &&
+  !league.elimination &&
   league.game !== null &&
   league.players.some((player) => player.userId === viewerId && !player.withdrawn) &&
   !league.game.sealedIds.includes(viewerId ?? '')
@@ -490,6 +497,7 @@ const listSentBack = (league: League, viewerId: string | null) =>
 /** What the fixtures wait on the reader for: a place in them, a list, or their next game. */
 function leagueTodo(league: League, viewerId: string | null, now: number, nameOf: NameOf) {
   if (!viewerId) return null
+  if (isElimination(league)) return eliminationTodo(league, viewerId, now, nameOf)
   if (!league.published)
     return league.players.some((player) => player.userId === viewerId) ? null : league.game ? 'Seal a list to join' : 'Join in'
   const next = league.fixtures
@@ -499,6 +507,27 @@ function leagueTodo(league: League, viewerId: string | null, now: number, nameOf
   if (listSentBack(league, viewerId)) return 'Seal a replacement list'
   const overdue = leagueFixtureOverdue(next.status, league.deadlines[next.round - 1] ?? null, now)
   return `Play ${nameOf(next.aId === viewerId ? next.bId! : next.aId)}${overdue ? ', overdue' : ' next'}`
+}
+
+function eliminationTodo(league: EliminationOf<League>, viewerId: string, now: number, nameOf: NameOf) {
+  const { games, listsEach, table } = league.elimination
+  if (!league.published) {
+    const missing = games.filter((game) => !game.sealedIds.includes(viewerId)).length
+    if (!missing) return null
+    return missing === listsEach
+      ? `Seal ${countLabel(listsEach, 'list')} to join`
+      : `Seal ${missing} more ${missing > 1 ? 'lists' : 'list'}`
+  }
+  const row = table.find((candidate) => candidate.userId === viewerId)
+  if (!league.complete && row && !row.withdrawn && remainingSlots(row).some((slot) => !games[slot - 1]!.sealedIds.includes(viewerId)))
+    return 'Seal a replacement list'
+  if (roundFinished(league)) return `Start round ${latestRound(league) + 1}`
+  const fixture = ownFixture(league, viewerId)
+  if (fixture?.status !== 'open' || fixture.bId === null || chosenUnsealed(league, fixture)) return null
+  const opponent = nameOf(fixture.aId === viewerId ? fixture.bId : fixture.aId)
+  const overdue = leagueFixtureOverdue(fixture.status, league.deadlines[fixture.round - 1] ?? null, now) ? ', overdue' : ''
+  if (fixture.lists) return `Play ${opponent}${overdue || ' next'}`
+  return fixture.ownList === null ? `Choose your list against ${opponent}${overdue}` : null
 }
 
 const SCORE_CELL = 'readout shrink-0 text-right text-sm text-dim'

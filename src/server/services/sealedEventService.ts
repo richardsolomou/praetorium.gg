@@ -10,6 +10,7 @@ import { randomInt, randomUUID } from 'node:crypto'
 import { randomToken } from '../random'
 import { hiddenFromViewer } from '../../core/group'
 import { GROUP_LEAGUE_PLAYERS_MAX, GROUP_LEAGUE_SEED_MAX } from '../../core/groupLeague'
+import type { ListVariety } from '../../core/leagueElimination'
 import { pointsBudgetError, pointsLabel, type Roster } from '../../core/battle'
 import { commandSchema, entryPlanSchema, parseRosterSnapshot, rosterSnapshotOrNull } from '../../core/commands'
 import { frozenCombatBytes, withinBattleFreeze } from '../../shared/frozenCombatBudget'
@@ -88,14 +89,31 @@ export class SealedEventService {
 
   async startSealedLeague(
     ownerId: string,
-    { groupToken, ...input }: Pick<EventRuleInput, 'rosterLimit' | 'pointsBudget' | 'allowances'> & { groupToken: string },
+    {
+      groupToken,
+      elimination,
+      ...input
+    }: Pick<EventRuleInput, 'rosterLimit' | 'pointsBudget' | 'allowances'> & {
+      groupToken: string
+      /** Makes it a list elimination league. */
+      elimination?: { listsEach: number; variety: ListVariety } | null
+    },
   ) {
     const result = await this.repository.createHiddenListGame({
       eventId: randomUUID(),
       eventToken: randomToken(),
       groupToken,
       ownerId,
-      league: { id: randomUUID(), seed: randomInt(GROUP_LEAGUE_SEED_MAX + 1) },
+      league: {
+        id: randomUUID(),
+        seed: randomInt(GROUP_LEAGUE_SEED_MAX + 1),
+        elimination: elimination
+          ? {
+              variety: elimination.variety,
+              moreEvents: Array.from({ length: elimination.listsEach - 1 }, () => ({ id: randomUUID(), token: randomToken() })),
+            }
+          : undefined,
+      },
       ...eventRule({ ...input, format: '1v1' }),
       now: this.clock(),
     })
@@ -116,7 +134,7 @@ export class SealedEventService {
     const result = await this.repository.updateSealedEvent(token, ownerId, { ...input, rule: input.rule && eventRule(input.rule) })
     if (typeof result === 'object') return result
     if (result === 'missing') throw new Response('no such event', { status: 404 })
-    if (result === 'forbidden') throw new Response('only the organizer can edit this event', { status: 403 })
+    if (result === 'forbidden') throw new Response('only someone in the group can change this game', { status: 403 })
     if (result === 'closed') throw new Response('the event’s rules cannot change after reveal', { status: 409 })
     if (result === 'sealed') throw new Response('the event’s format and size cannot change once a list is sealed', { status: 409 })
     throw new Response('a sealed list would no longer fit; ask its player to reseal, or keep the current rules', { status: 409 })
@@ -126,7 +144,7 @@ export class SealedEventService {
     const result = await this.repository.deleteSealedEvent(token, ownerId)
     if (result === 'deleted') return
     if (result === 'missing') throw new Response('no such event', { status: 404 })
-    throw new Response('only the organizer can delete this event', { status: 403 })
+    throw new Response('only someone in the group can delete this game', { status: 403 })
   }
 
   async sealedEvents(userId: string | null) {
@@ -235,6 +253,11 @@ export class SealedEventService {
       throw new Response(`choose a roster built to this event’s ${result.pointsBudget.toLocaleString('en')} points`, { status: 409 })
     if (result.outcome === 'over-points')
       throw new Response(`choose a roster that spends at most ${result.points.toLocaleString('en')} points`, { status: 409 })
+    if (result.outcome === 'repeats')
+      throw new Response(
+        `this game wants each of your lists to have a different ${result.repeats}, and ${result.name || 'another you sealed'} already has this one`,
+        { status: 409 },
+      )
     if (result.outcome === 'ally-mismatch')
       throw new Response(`your ally sealed a list saved to ${pointsLabel(result.pointsBudget)}; choose one saved to the same total`, {
         status: 409,
@@ -287,7 +310,7 @@ export class SealedEventService {
       this.notifySealedEvent('sealed-event-revealed', ownerId, result.entrantIds, token, eventToken)
       return
     }
-    if (result.outcome === 'forbidden') throw new Response('only the organizer can reveal the rosters', { status: 403 })
+    if (result.outcome === 'forbidden') throw new Response('only someone in the group can reveal the rosters', { status: 403 })
     if (result.outcome === 'invalid-warlords')
       throw new Response('each sealed roster must select exactly one eligible Warlord before reveal', { status: 409 })
     throw new Response('wait for every accepted list and every pair’s Force Disposition and Warlord before reveal', { status: 409 })
@@ -300,7 +323,7 @@ export class SealedEventService {
       return { reminded: result.recipientIds.length }
     }
     if (result === 'missing') throw new Response('no such event', { status: 404 })
-    if (result === 'forbidden') throw new Response('only the organizer can remind entrants', { status: 403 })
+    if (result === 'forbidden') throw new Response('only someone in the group can remind entrants', { status: 403 })
     if (result.outcome === 'too-soon') throw new Response('the entrants were reminded recently, so try again later', { status: 409 })
     throw new Response('nobody is waiting to seal a list', { status: 409 })
   }
@@ -311,7 +334,7 @@ export class SealedEventService {
       this.notifySealedEvent('sealed-event-roster-unsealed', ownerId, [userId], token, eventToken)
       return
     }
-    if (result === 'forbidden') throw new Response('only the organizer can unseal a roster', { status: 403 })
+    if (result === 'forbidden') throw new Response('only someone in the group can unseal a roster', { status: 403 })
     if (result === 'not-revealed') throw new Response('an entrant can swap their own roster until reveal', { status: 409 })
     throw new Response('no such revealed event roster', { status: 404 })
   }
@@ -460,7 +483,7 @@ export class SealedEventService {
       return chosen ? { patternId: chosen.patternId, terrainLayoutId: chosen.terrainLayoutId } : null
     }
     if (result === 'missing') throw new Response('no such event', { status: 404 })
-    if (result === 'forbidden') throw new Response('only the organizer can set a battlefield', { status: 403 })
+    if (result === 'forbidden') throw new Response('only someone in the group can set a battlefield', { status: 403 })
     if (result === 'started') throw new Response('this table has already started its battle', { status: 409 })
     throw new Response('this table has changed, so reload and try again', { status: 409 })
   }

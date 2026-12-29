@@ -1,5 +1,12 @@
 # praetorium
 
+## 0.393.0 (2026-12-29)
+
+### Minor Changes
+
+- b607a00: [battles] A battle between members of the same group now counts for it by itself, and setup still lets you change it.
+- ded1070: [events] Play last list standing in your group, where each player brings several lists and one that loses is out.
+
 ## 0.392.1 (2026-12-29)
 
 ### Patch Changes

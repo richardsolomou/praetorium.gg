@@ -8,12 +8,15 @@ export function SealingPlayer({
   userId,
   viewerId,
   sealed,
+  progress,
   list,
 }: {
   group: Group
   userId: string
   viewerId: string | null
   sealed: boolean
+  /** How many of several lists are in, in place of whether one is. */
+  progress?: string
   list: string | null
 }) {
   const person = group.members.find((member) => member.userId === userId)
@@ -31,7 +34,7 @@ export function SealingPlayer({
         {list ? <span className="mt-0.5 block truncate text-2xs text-dim">{list}</span> : null}
       </span>
       <span className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-1">
-        {sealed ? <SealedChip /> : <span className="shrink-0 text-sm text-faint">Choosing</span>}
+        {sealed ? <SealedChip /> : <span className="shrink-0 text-sm text-faint">{progress ?? 'Choosing'}</span>}
       </span>
     </li>
   )

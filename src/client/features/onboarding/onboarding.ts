@@ -564,7 +564,7 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
     href: '/friends',
     title: 'Every round',
     description:
-      'Each row is one player’s games, ranked by points. Play the rounds in any order, and press a game to start it. Set deadlines and a chess clock from the menu.',
+      'Each row is one player’s games. A round robin plays its rounds in any order, and last list standing pairs one at a time. Press a game to start it, and set deadlines or a chess clock from the menu.',
     placement: 'top',
     next: 'league-section',
     nextLabel: 'Next',
@@ -769,7 +769,7 @@ export const ONBOARDING_UI: Record<OnboardingStepId, OnboardingStep> = {
     page: 'group',
     href: '/friends',
     title: 'Play together',
-    description: 'New battle starts one between you, a game with hidden lists, or a round robin.',
+    description: 'New battle starts one between you, a game with hidden lists, a round robin or last list standing.',
     placement: 'bottom-end',
     final: true,
   },

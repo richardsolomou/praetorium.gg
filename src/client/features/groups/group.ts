@@ -17,6 +17,10 @@ export function leagueOutcome(league: { winnerIds: readonly string[]; players: r
   return league.winnerIds.length ? `${names} won` : 'Nobody won'
 }
 
+export const gameName = (league: { elimination?: unknown }) => (league.elimination ? 'Last list standing' : 'Round robin')
+
+export const UNTRACKED = 'For a game that wasn’t tracked here. It counts for this table but not the leaderboard.'
+
 /** The parts of the page a link may name. */
 export const GROUP_TABS = ['leaderboard'] as const
 export type GroupTab = (typeof GROUP_TABS)[number]

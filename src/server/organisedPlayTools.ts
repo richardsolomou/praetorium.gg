@@ -147,7 +147,10 @@ async function myGroup(me: string, groupToken: string) {
   const named = (id: string | null) => (id ? { id, name: names.get(id) ?? 'A player' } : null)
   const now = Date.now()
   const games = found.games.filter((game) => game.pastAt === null)
-  const sealedIds = league?.game?.sealedIds
+  const elimination = league?.elimination
+  // A list elimination league seals several lists each, so which one waits is on each list below instead.
+  const sealedIds = elimination ? undefined : league?.game?.sealedIds
+  const ownLists = elimination?.table.find((row) => row.userId === me)?.lists.flatMap((lost, at) => (lost ? [] : [at + 1])) ?? []
   const myFixtures =
     league?.published === true
       ? league.fixtures
@@ -155,9 +158,15 @@ async function myGroup(me: string, groupToken: string) {
           .map((fixture) => {
             const opponent = fixture.aId === me ? fixture.bId : fixture.aId
             const startTool = league.game ? 'start_event_battle' : 'create_battle'
-            const waitingForRoster = sealedIds ? [me, opponent].filter((id): id is string => id !== null && !sealedIds.includes(id)) : []
+            const isUnsealed = (id: string) => {
+              const slot = fixture.lists?.[id === fixture.aId ? 0 : 1]
+              return elimination
+                ? slot !== undefined && !elimination.games[slot - 1]!.sealedIds.includes(id)
+                : sealedIds && !sealedIds.includes(id)
+            }
+            const waitingForRoster = [me, opponent].filter((id): id is string => id !== null && Boolean(isUnsealed(id)))
             const start =
-              fixture.status === 'open' && opponent && fixture.key && !waitingForRoster.length
+              fixture.status === 'open' && opponent && fixture.key && !waitingForRoster.length && (!elimination || fixture.lists)
                 ? league.game
                   ? { token: league.game.token, opponentId: opponent, fixtureKey: fixture.key }
                   : { opponentIds: [opponent], groupToken: found.token, fixture: fixture.key }
@@ -176,6 +185,16 @@ async function myGroup(me: string, groupToken: string) {
               start,
               startTool: start ? startTool : null,
               waitingForRoster: waitingForRoster.map(named),
+              ...(elimination
+                ? {
+                    lists: fixture.lists,
+                    yourList: fixture.ownList,
+                    pickList:
+                      fixture.status === 'open' && fixture.key && fixture.ownList === null
+                        ? { token: found.token, fixture: fixture.key, choices: ownLists }
+                        : null,
+                  }
+                : {}),
             }
           })
       : []
@@ -225,6 +244,20 @@ async function myGroup(me: string, groupToken: string) {
         token: league.game.token,
         url: groupPath(found.token),
       },
+      ...(elimination
+        ? {
+            elimination: {
+              listsEach: elimination.listsEach,
+              variety: elimination.variety,
+              lists: elimination.games.map((game, at) => ({ list: at + 1, token: game.token, youSealed: game.sealedIds.includes(me) })),
+              remaining: elimination.table.map((row) => ({
+                ...named(row.userId)!,
+                remaining: row.withdrawn ? 0 : row.remaining,
+                eliminated: row.lists.flatMap((lost, at) => (lost ? [{ list: at + 1, round: lost.round, by: named(lost.by) }] : [])),
+              })),
+            },
+          }
+        : {}),
       ...(league.seed === null
         ? {}
         : {
@@ -249,7 +282,15 @@ async function myGroup(me: string, groupToken: string) {
     todo: [
       ...(own?.status === 'pending' ? ['Wait for an organizer to let you in.'] : []),
       ...(!own ? ['Join with join_group.'] : []),
-      ...(league && !league.published && own?.status === 'accepted' && !inLeague
+      // Before it starts every list is owed; after, only one an organizer sent back that is still in.
+      ...(elimination && own?.status === 'accepted' && !league.complete && (!league.published || inLeague)
+        ? elimination.games.flatMap((game, at) =>
+            game.sealedIds.includes(me) || (league.published && !ownLists.includes(at + 1))
+              ? []
+              : [`Seal list ${at + 1} of ${elimination.listsEach} using submit_event_roster with token ${game.token}.`],
+          )
+        : []),
+      ...(league && !elimination && !league.published && own?.status === 'accepted' && !inLeague
         ? [
             league.game
               ? `Seal a list for the round robin using submit_event_roster with token ${league.game.token}.`
@@ -259,6 +300,11 @@ async function myGroup(me: string, groupToken: string) {
       ...games.flatMap((game) =>
         game.revealedAt === null && game.players.some((entry) => entry.userId === me && !entry.sealed)
           ? [`Seal a list for hidden-list game ${game.token}: read it with get_my_event.`]
+          : [],
+      ),
+      ...myFixtures.flatMap((fixture) =>
+        'pickList' in fixture && fixture.pickList
+          ? [`Choose your list for round ${fixture.round} against ${fixture.opponent?.name} with pick_league_list.`]
           : [],
       ),
       ...myFixtures.flatMap((fixture) =>

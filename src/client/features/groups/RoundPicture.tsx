@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { PencilLine, Swords } from 'lucide-react'
+import { ListChecks, PencilLine, Swords } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -18,8 +18,9 @@ import {
 import { useMoment } from '../../dates'
 import { reportFixtureResult, type groupLeague } from '../../functions'
 import { nameColour } from '../../playerName'
+import { PickListDialog } from './EliminationLeague'
 import { EnterScoreDialog } from './EnterScore'
-import { memberNameOf, useGroupRefresh, usePlayGroupGame, type Group } from './group'
+import { memberNameOf, UNTRACKED, useGroupRefresh, usePlayGroupGame, type Group } from './group'
 
 type League = NonNullable<Awaited<ReturnType<typeof groupLeague>>>
 type Fixture = League['fixtures'][number]
@@ -28,7 +29,8 @@ const CELL = 'flex h-11 w-full min-w-14 flex-col items-center justify-center rou
 
 /**
  * A round robin as one table: a row for each player, in order of points, and a column for each round, so a row reads as how that player
- * got there. Each game shows in both its players' rows. A draft's is the organizer's preview, with no points yet.
+ * got there. Each game shows in both its players' rows. A draft's is the organizer's preview, with no points yet. Last list standing
+ * counts lists left instead, and gains a column with each round it pairs.
  */
 export function RoundPicture({
   group,
@@ -38,7 +40,10 @@ export function RoundPicture({
   ended = false,
 }: {
   group: Group
-  league: Pick<League, 'fixtures' | 'players' | 'table' | 'published' | 'organizer' | 'deadlines' | 'game'>
+  league: Pick<League, 'fixtures' | 'players' | 'table' | 'published' | 'organizer' | 'deadlines' | 'game'> & {
+    /** Last list standing, ranked by the lists everyone has left. */
+    elimination?: Pick<NonNullable<League['elimination']>, 'table' | 'games'> | null
+  }
   viewerId: string | null
   now: number
   /** Past, so its games can only be read. */
@@ -48,6 +53,7 @@ export function RoundPicture({
   const refresh = useGroupRefresh(group.token)
   const moment = useMoment()
   const [scoring, setScoring] = useState<Fixture | null>(null)
+  const [standIn, setStandIn] = useState<{ fixture: Fixture; userId: string } | null>(null)
   const players = new Map(league.players.map((player) => [player.userId, player]))
   const former = memberNameOf(group)
   const nameOf = (userId: string) => (userId === viewerId ? 'You' : (players.get(userId)?.name ?? former(userId)))
@@ -55,8 +61,15 @@ export function RoundPicture({
     <span style={nameColour({ id: userId, colour: players.get(userId)?.colour })}>{players.get(userId)?.name ?? former(userId)}</span>
   )
   const rounds = [...new Set(league.fixtures.map((fixture) => fixture.round))].toSorted((a, b) => a - b)
-  const points = new Map(league.table.map((row) => [row.userId, row.points]))
-  const order = league.published ? league.table.map((row) => row.userId) : league.players.map((player) => player.userId)
+  const elimination = league.elimination ?? null
+  const figures = new Map(
+    elimination
+      ? elimination.table.map((row) => [row.userId, row.withdrawn ? 0 : row.remaining])
+      : league.table.map((row) => [row.userId, row.points]),
+  )
+  const order = !league.published
+    ? league.players.map((player) => player.userId)
+    : (elimination?.table ?? league.table).map((row) => row.userId)
   // Rounds play in any order, so the earliest with a game still to finish is current.
   const current =
     league.published && !ended
@@ -64,17 +77,34 @@ export function RoundPicture({
       : undefined
   const deadlineOf = (fixture: Fixture) => league.deadlines[fixture.round - 1] ?? null
   const overdue = (fixture: Fixture) => leagueFixtureOverdue(fixture.status, deadlineOf(fixture), now)
+  /** Both still pick what they play a last list standing game with. */
+  const choosing = (fixture: Fixture) => elimination !== null && fixture.status === 'open' && !fixture.lists
   const waiting = (fixture: Fixture) =>
-    [fixture.aId, fixture.bId].some((userId) => Boolean(userId && league.game && !league.game.sealedIds.includes(userId)))
+    [fixture.aId, fixture.bId].some((userId, at) => {
+      const game = elimination ? elimination.games[(fixture.lists?.[at as 0 | 1] ?? 0) - 1] : league.game
+      return Boolean(userId && game && !game.sealedIds.includes(userId))
+    })
   const mine = (fixture: Fixture) => fixture.aId === viewerId || fixture.bId === viewerId
-  const startable = (fixture: Fixture) => !ended && fixture.status === 'open' && fixture.key !== null && mine(fixture) && !waiting(fixture)
-  const scorable = (fixture: Fixture) => league.organizer && fixture.key !== null && leagueFixtureUnfinished(fixture.status)
+  const startable = (fixture: Fixture) =>
+    !ended && fixture.status === 'open' && fixture.key !== null && mine(fixture) && !waiting(fixture) && !choosing(fixture)
+  const scorable = (fixture: Fixture) =>
+    league.organizer &&
+    fixture.key !== null &&
+    leagueFixtureUnfinished(fixture.status) &&
+    !choosing(fixture) &&
+    // Its battle can't start without both lists.
+    (fixture.battle !== null || !waiting(fixture))
+  /** Players somebody outside the game may choose for, as nobody picks what they face. */
+  const standIns = (fixture: Fixture) =>
+    league.organizer && choosing(fixture) && fixture.bId !== null && !mine(fixture)
+      ? [fixture.aId, fixture.bId].filter((userId) => !fixture.pickedIds.includes(userId))
+      : []
   const start = (fixture: Fixture) => {
     const opponent = fixture.aId === viewerId ? fixture.bId : fixture.aId
     if (opponent && fixture.key) play.mutate({ opponentIds: [opponent], fixture: fixture.key })
   }
-  // One already started leads until it is finished.
-  const next = league.fixtures
+  // One already started leads until it is finished. Last list standing leads with the lists to choose from instead.
+  const next = (elimination ? [] : league.fixtures)
     .filter((fixture) => startable(fixture) || (!ended && fixture.status === 'playing' && mine(fixture)))
     .toSorted((one, other) => Number(Boolean(other.battle)) - Number(Boolean(one.battle)) || one.round - other.round)[0]
   const due = rounds.filter((round) => league.deadlines[round - 1] != null && round !== next?.round && (current ?? Infinity) <= round)
@@ -126,7 +156,7 @@ export function RoundPicture({
         </Link>
       )
     }
-    const wait = overdue(fixture) ? 'Overdue' : waiting(fixture) ? 'No list' : 'v'
+    const wait = overdue(fixture) ? 'Overdue' : choosing(fixture) ? 'Choosing' : waiting(fixture) ? 'No list' : 'v'
     const open = cn(
       CELL,
       'border-dashed',
@@ -140,7 +170,7 @@ export function RoundPicture({
         {against}
       </>
     )
-    if (!startable(fixture) && !scorable(fixture))
+    if (!startable(fixture) && !scorable(fixture) && !standIns(fixture).length)
       return battle ? (
         <Link to="/battles/$token" params={{ token: battle.token }} className={cn(open, 'hover:bg-raised')}>
           {face}
@@ -167,6 +197,11 @@ export function RoundPicture({
                 <Swords /> Start battle
               </DropdownMenuItem>
             ) : null}
+            {standIns(fixture).map((player) => (
+              <DropdownMenuItem key={player} opens onClick={() => setStandIn({ fixture, userId: player })}>
+                <ListChecks /> Choose for {nameOf(player)}
+              </DropdownMenuItem>
+            ))}
             {scorable(fixture) ? (
               <DropdownMenuItem opens onClick={() => setScoring(fixture)}>
                 <PencilLine /> Enter score
@@ -212,7 +247,7 @@ export function RoundPicture({
               >
                 <span className="flex justify-between gap-2">
                   <span>Player</span>
-                  {league.published ? <span>Points</span> : null}
+                  {league.published ? <span>{elimination ? 'Lists' : 'Points'}</span> : null}
                 </span>
               </th>
               {rounds.map((round) => (
@@ -251,7 +286,7 @@ export function RoundPicture({
                       >
                         {nameOf(userId)}
                       </span>
-                      {league.published ? <span className="figure text-lg leading-none text-bone">{points.get(userId) ?? 0}</span> : null}
+                      {league.published ? <span className="figure text-lg leading-none text-bone">{figures.get(userId) ?? 0}</span> : null}
                     </span>
                     {player?.withdrawn ? <span className="block text-2xs font-normal text-faint">Withdrawn</span> : null}
                   </th>
@@ -272,10 +307,21 @@ export function RoundPicture({
       {due.length ? (
         <p className="text-xs text-dim">{due.map((round) => `Round ${round} due ${moment(league.deadlines[round - 1]!)}`).join('. ')}.</p>
       ) : null}
+      {standIn && elimination ? (
+        <PickListDialog
+          group={group}
+          league={{ elimination }}
+          fixture={standIn.fixture}
+          userId={standIn.userId}
+          viewerId={viewerId}
+          open
+          onClose={() => setStandIn(null)}
+        />
+      ) : null}
       {scoring?.bId ? (
         <EnterScoreDialog
           title={`Round ${scoring.round} score`}
-          description="For a game that wasn’t tracked here. It counts for these points but not the leaderboard."
+          description={UNTRACKED}
           names={[coloured(scoring.aId), coloured(scoring.bId)]}
           save={async (vp, missionPackId) => {
             await reportFixtureResult({ data: { token: group.token, fixture: scoring.key!, vp, missionPackId } })
