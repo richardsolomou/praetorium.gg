@@ -523,23 +523,4 @@ describe.skipIf(!process.env.DATABASE_URL)('importing from Best Coast Pairings',
     expect(await imported(first!.id, account)).toMatchObject({ outcome: 'imported' })
     expect([(await links(first!.id)).map((link) => link.playerId), await links(second!.id)]).toEqual([[account], []])
   })
-
-  it('seats only whoever holds an account now in the games imported with it', async () => {
-    const [me, first, second] = await players(3)
-    const account = first!.bcp
-    const sourceId = randomUUID()
-    serveBcp({ [me!.bcp]: await bcpChallenge(me!.id, me!.bcp) }, [{ id: sourceId, seats: [me!.bcp, account], points: [72, 60] }])
-    await imported(me!.id, me!.bcp)
-    const claim = (userId: string) => repository.claimImportedBattle({ source: 'bcp', sourceId, userId, playerId: account })
-    const refused = { status: 400 }
-
-    // Nobody linked the account yet, so its seat is nobody's to take.
-    await expect(claim(first!.id)).rejects.toMatchObject(refused)
-    await repository.linkExternalAccount({ source: 'bcp', playerId: account, userId: first!.id, name: 'First' })
-    await repository.linkExternalAccount({ source: 'bcp', playerId: account, userId: second!.id, name: 'Second' })
-    // Its earlier holder keeps the seat linking gave them, but claims nothing more through the account.
-    await expect(claim(first!.id)).rejects.toMatchObject(refused)
-    expect(await claim(second!.id)).toBe('unavailable')
-    expect([(await battlesOf(first!.id)).length, (await battlesOf(second!.id)).length]).toEqual([1, 0])
-  })
 })

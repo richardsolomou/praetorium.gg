@@ -116,15 +116,6 @@ export const STORIES: readonly Story[] = [
     addedLater: true,
   },
   {
-    slug: 'import-battles',
-    date: '2026-10-29',
-    area: 'battles',
-    title: 'Import your games from other apps',
-    summary: 'Bring in finished games from BattleBase or Best Coast Pairings.',
-    doc: { slug: 'import-battles', section: 'import-your-games' },
-    addedLater: true,
-  },
-  {
     slug: 'leagues',
     date: '2026-10-27',
     area: 'events',

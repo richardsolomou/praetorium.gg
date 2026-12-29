@@ -60,17 +60,13 @@ You're seeing a saved copy. Choose **Try again**. Your result is safe.
 
 Nobody is in this battle any more.
 
-### Your BattleBase tagline doesn't show the code yet
-
-Check that your BattleBase tagline is saved with the whole code, then choose **Import battles** again.
-
 ### Your Best Coast Pairings bio doesn't show the code yet
 
 Check that the bio is saved with the whole code, and that the link is to your own profile. Codes last 30 minutes, so close and reopen **Import battles** for a new one.
 
 ### Some games were left out
 
-Only finished games come in. Make a BattleBase game public, then import again. From Best Coast Pairings, only one-on-one 40k games with a score come across.
+Only finished one-on-one 40k games with a score come across.
 
 ### An army shows as a list rather than units
 

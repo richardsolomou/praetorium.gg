@@ -93,7 +93,6 @@ export const playerSearchKey = (query?: string) => (query === undefined ? ['play
 export const standingsKey = () => ['standings']
 
 export const battlesKey = () => ['battles']
-export const battlebaseAccountKey = () => ['battlebase-account']
 export const bcpAccountKey = () => ['bcp-account']
 export const publicBattlesKey = () => ['public-battles']
 export const friendBattlesKey = () => ['friend-battles']

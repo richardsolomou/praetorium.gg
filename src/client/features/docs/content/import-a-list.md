@@ -11,15 +11,11 @@ Paste a list from another app and Praetorium rebuilds it. You check it before an
 
 A share link from New Recruit or ListForge works too.
 
-## Import from BattleBase or New Recruit
-
-Bring in several lists at once:
+## Import several lists from New Recruit
 
 1. On [Rosters](/rosters), choose **Import roster**.
-2. For **BattleBase**, enter a username and choose **Find**. For **New Recruit**, choose **Paste**, add one link per line and choose **Find lists**.
+2. Paste one New Recruit link per line and choose **Find lists**.
 3. Import the ticked lists. Open **Review** on any other to fix it first.
-
-BattleBase only shares public rosters.
 
 ## Import a tournament list
 

@@ -31,7 +31,6 @@ import { importedReportedPoints, importPointsMismatch, importRosterFormat, UNSUP
 import { listSizeLabel, ROSTER_NAME_MAX_LENGTH } from '../../../core/battle'
 import { openFeedback } from '../feedback/support'
 import { Problem } from '../../components/Problem'
-import { Choice } from '../../components/Choice'
 import { toast } from 'sonner'
 import { countLabel } from '../../text'
 import { RosterAppImport } from './RosterAppImport'
@@ -253,7 +252,6 @@ export function RosterImport({
   ref?: Ref<{ show: () => void }>
 }) {
   const [open, setOpen] = useState(false)
-  const [mode, setMode] = useState<'paste' | 'battlebase'>('paste')
   const [picked, setPicked] = useState<MatchedImport | null>(null)
   const [text, setText] = useState('')
   const [refusal, setRefusal] = useState<Error | null>(null)
@@ -324,7 +322,7 @@ export function RosterImport({
         const found = newRecruitShareId(file)
           ? await findImportableRosters({ data: { source: 'newrecruit', links: [file] } }).catch(() => null)
           : null
-        const shared = found?.found ? await found.rosters[0]?.catch(() => undefined) : undefined
+        const shared = await found?.rosters[0]?.catch(() => undefined)
         if (shared?.kind === 'read' && isMatchedImport(shared.imported)) return shared.imported
         throw refuseLink(
           file,
@@ -391,7 +389,7 @@ export function RosterImport({
   }, [reviewed, queryClient])
   const fromCode = !picked && bring.variables !== undefined && isRosterExchangeCode(bring.variables.file)
   const matchedAll = Boolean(review) && !review?.unknown.length && !review?.unplaced.length
-  const fillPaste = !review && mode === 'paste'
+  const fillPaste = !review
   const working = bring.isPending || keep.isPending || keepAll.isPending || findingLists
   const failure = refusal ?? bring.error ?? keep.error ?? keepAll.error
   const pastedLinks = text.trim().split(/\s+/)
@@ -485,11 +483,7 @@ export function RosterImport({
           <DialogHeader>
             <DialogTitle className="text-2xl">Import roster</DialogTitle>
             <DialogDescription className={review ? 'sr-only' : undefined}>
-              {review
-                ? 'Check the roster before importing.'
-                : mode === 'paste'
-                  ? 'Paste a roster export, share link or exchange code.'
-                  : 'Find public rosters by BattleBase username.'}
+              {review ? 'Check the roster before importing.' : 'Paste a roster export, share link or exchange code.'}
             </DialogDescription>
           </DialogHeader>
 
@@ -505,71 +499,46 @@ export function RosterImport({
             ) : null}
             {/* Kept mounted under a review, so the lists found are still there to go back to. */}
             <div hidden={Boolean(review)} className={fillPaste ? 'flex min-h-0 flex-col gap-3' : 'space-y-3'}>
-              <Choice
-                label="Import from"
-                columns={2}
-                value={mode}
-                disabled={working}
-                options={[
-                  { value: 'paste', name: 'Paste' },
-                  { value: 'battlebase', name: 'BattleBase', detail: 'Public rosters' },
-                ]}
-                onChange={(next) => {
-                  bring.reset()
-                  setRefusal(null)
-                  setMode(next)
-                }}
-              />
-              {mode === 'battlebase' ? (
-                <RosterAppImport
-                  key="battlebase"
-                  search={{ app: 'battlebase' }}
-                  working={working}
-                  onSearching={setFindingLists}
-                  onReview={setPicked}
-                  onImport={onImport || blocked ? undefined : (lists) => keepAll.mutate(lists)}
+              <div className="flex min-h-0 flex-1 flex-col gap-2">
+                <Label htmlFor="roster-text" className="eyebrow">
+                  Roster text, share links or exchange code
+                </Label>
+                <Textarea
+                  data-onboarding="import-input"
+                  id="roster-text"
+                  value={text}
+                  onChange={(event) => {
+                    setRefusal(null)
+                    bring.reset()
+                    setText(event.target.value)
+                  }}
+                  // Cancelling dragover for files makes the box a drop target, so a dropped roster file is refused rather than opened.
+                  onDragOver={(event) => event.dataTransfer.types.includes('Files') && event.preventDefault()}
+                  onDrop={(event) => {
+                    const format = structuredRosterFile(event.dataTransfer.files[0]?.name ?? '')
+                    if (!format) return
+                    event.preventDefault()
+                    bring.reset()
+                    setRefusal(refuseRosterFile(format, 'file'))
+                  }}
+                  placeholder={PASTE_EXAMPLES}
+                  className="min-h-24 flex-1 field-sizing-fixed resize-none overflow-y-auto px-4 py-3 font-mono text-xs leading-relaxed md:text-2xs pointer-coarse:text-[13px]!"
+                  disabled={working}
+                  maxLength={200_000}
                 />
-              ) : (
-                <div className="flex min-h-0 flex-1 flex-col gap-2">
-                  <Label htmlFor="roster-text" className="eyebrow">
-                    Roster text, share links or exchange code
-                  </Label>
-                  <Textarea
-                    data-onboarding="import-input"
-                    id="roster-text"
-                    value={text}
-                    onChange={(event) => {
-                      setRefusal(null)
-                      bring.reset()
-                      setText(event.target.value)
-                    }}
-                    // Cancelling dragover for files makes the box a drop target, so a dropped roster file is refused rather than opened.
-                    onDragOver={(event) => event.dataTransfer.types.includes('Files') && event.preventDefault()}
-                    onDrop={(event) => {
-                      const format = structuredRosterFile(event.dataTransfer.files[0]?.name ?? '')
-                      if (!format) return
-                      event.preventDefault()
-                      bring.reset()
-                      setRefusal(refuseRosterFile(format, 'file'))
-                    }}
-                    placeholder={PASTE_EXAMPLES}
-                    className="min-h-24 flex-1 field-sizing-fixed resize-none overflow-y-auto px-4 py-3 font-mono text-xs leading-relaxed md:text-2xs pointer-coarse:text-[13px]!"
-                    disabled={working}
-                    maxLength={200_000}
+                {newRecruitBatch ? (
+                  <RosterAppImport
+                    key={text}
+                    links={newRecruitBatch}
+                    formId={batchFormId}
+                    className="max-h-[35dvh] shrink-0 overflow-y-auto"
+                    working={working}
+                    onSearching={setFindingLists}
+                    onReview={setPicked}
+                    onImport={onImport || blocked ? undefined : (lists) => keepAll.mutate(lists)}
                   />
-                  {newRecruitBatch ? (
-                    <RosterAppImport
-                      key={text}
-                      search={{ app: 'newrecruit', links: newRecruitBatch, formId: batchFormId }}
-                      className="max-h-[35dvh] shrink-0 overflow-y-auto"
-                      working={working}
-                      onSearching={setFindingLists}
-                      onReview={setPicked}
-                      onImport={onImport || blocked ? undefined : (lists) => keepAll.mutate(lists)}
-                    />
-                  ) : null}
-                </div>
-              )}
+                ) : null}
+              </div>
             </div>
 
             {failure ? <Problem error={failure} className="whitespace-pre-line" /> : null}
@@ -610,11 +579,11 @@ export function RosterImport({
                   {onImport ? 'Open imported draft' : matchedAll ? 'Import roster' : 'Import anyway'}
                 </Button>
               </>
-            ) : mode === 'paste' && newRecruitBatch ? (
+            ) : newRecruitBatch ? (
               <Button type="submit" form={batchFormId} disabled={working}>
                 Find lists
               </Button>
-            ) : mode === 'paste' ? (
+            ) : (
               <Button
                 disabled={!text.trim() || working}
                 onClick={() => {
@@ -625,7 +594,7 @@ export function RosterImport({
                 {working ? <LoaderCircle className="animate-spin" /> : <Copy />}
                 Import pasted roster
               </Button>
-            ) : null}
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>

@@ -64,7 +64,7 @@ it('reads the book’s Detachment of each name where a request names them alone,
   expect(offered(['Blood Legion'])).toEqual([shroud, rage])
 })
 
-// A BattleBase import keeps a stored selection pricing dropped and names the Detachment its battle header gives.
+// A battle once imported from BattleBase keeps a stored selection pricing dropped and names the Detachment its header gave.
 it('reads a bought name by the book’s option of that name, never by a stored selection in its place', () => {
   expect(offered(['Plague Legion'], ['blood'])).toEqual([rot])
   expect(offered(['Bloodthirst Legion'], ['blood'])).toEqual([])

@@ -366,7 +366,6 @@ export const productStats = readProcedure({ userIds: t.array(t.string()) }, asyn
 const PRACTICE_OPPONENTS_MAX = 100
 
 const externalPlayer = { source: z.enum(IMPORT_SOURCES), playerId: idInput }
-const claimImportedInput = z.strictObject({ ...externalPlayer, sourceId: idInput, userId: idInput })
 const linkExternalInput = z.strictObject({
   ...externalPlayer,
   userId: idInput,
@@ -414,11 +413,7 @@ export async function seatExternalPlayer(ctx: Context, player: string, userId: s
   return seated
 }
 
-export const claimImportedBattle = procedure({ payload: t.string() }, (tx, { payload }) =>
-  claimImportedIn(tx, decodePayload(claimImportedInput, payload, 'Invalid imported battle')),
-)
-
-export async function claimImportedIn(ctx: Context, input: z.infer<typeof claimImportedInput>) {
+export async function claimImportedIn(ctx: Context, input: { source: ImportSource; sourceId: string; userId: string; playerId: string }) {
   if (isGuestSeat(input.userId)) throw new SenderError('Invalid user ID')
   // Only whoever holds the source account now takes its seats, read in the same transaction as the seat.
   if ((await externalOwner(ctx, input.source, input.playerId)) !== input.userId) throw new SenderError('Invalid imported battle')
@@ -450,7 +445,7 @@ export const linkExternalAccount = procedure({ payload: t.string() }, async (tx,
     )
       throw new SenderError(EXTERNAL_LINK_CHANGED)
   }
-  // A player links one BCP account; BattleBase keeps each account it was given, for switching between them.
+  // A player links one BCP account.
   if (input.source === 'bcp')
     for (const row of await tx.db.externalAccounts.userId.filter(input.userId))
       if (row.key !== key && (JSON.parse(row.key) as [string, string])[0] === input.source) {

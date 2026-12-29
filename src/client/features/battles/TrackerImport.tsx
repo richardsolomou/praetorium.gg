@@ -25,7 +25,7 @@ export type TrackerImportProps<Linked, Details> = {
   picker: ReactNode
   onBusy: (busy: boolean) => void
   onDone: () => void
-  account: { key: QueryKey; read: () => Promise<Linked | null>; notice: (linked: Linked) => ReactNode; switchLabel?: string }
+  account: { key: QueryKey; read: () => Promise<Linked | null>; notice: (linked: Linked) => ReactNode }
   field: {
     id: string
     label: string
@@ -66,10 +66,9 @@ export function TrackerImport<Linked, Details>({
   const [value, setValue] = useState('')
   /** Whether the player left the field or submitted it, so a link half typed is never called wrong. */
   const [touched, setTouched] = useState(false)
-  const [switching, setSwitching] = useState(false)
   const queryClient = useQueryClient()
   const linkedAccount = useQuery({ queryKey: account.key, queryFn: () => account.read() })
-  const linked = switching ? null : (linkedAccount.data ?? null)
+  const linked = linkedAccount.data ?? null
   const valid = field.valid(value)
   const invalid = touched && value.trim().length > 0 && !valid && field.invalidMessage !== undefined
   const describedBy = [invalid ? `${field.id}-error` : null, field.hint ? `${field.id}-hint` : null].filter(Boolean).join(' ') || undefined
@@ -144,19 +143,6 @@ export function TrackerImport<Linked, Details>({
             <>
               {account.notice(linked)}
               {run.error ? <Problem error={run.error} /> : null}
-              {account.switchLabel ? (
-                <Button
-                  variant="link"
-                  className="h-auto self-start p-0"
-                  disabled={run.isPending}
-                  onClick={() => {
-                    setSwitching(true)
-                    setTouched(false)
-                  }}
-                >
-                  {account.switchLabel}
-                </Button>
-              ) : null}
             </>
           ) : (
             <>

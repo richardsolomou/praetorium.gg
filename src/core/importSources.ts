@@ -1,4 +1,7 @@
-/** Each tracker names players by its own account id. */
+/**
+ * Each tracker names players by its own account id. Nothing imports from BattleBase any more, but the battles and accounts
+ * stored from it keep its key.
+ */
 export const IMPORT_SOURCES = ['battlebase', 'bcp'] as const
 export type ImportSource = (typeof IMPORT_SOURCES)[number]
 

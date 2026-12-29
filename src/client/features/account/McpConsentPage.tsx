@@ -55,7 +55,6 @@ export function McpConsentPage({
               <>
                 <li>Edit your collection, publish, lend or delete saved rosters, and manage battle invites.</li>
                 <li>Act as you in groups, including ones you organize.</li>
-                <li>Link your BattleBase account and import its battles.</li>
               </>
             )}
             {scopes.includes('offline_access') && <li>Stay connected until you revoke access.</li>}

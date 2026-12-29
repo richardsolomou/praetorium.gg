@@ -196,13 +196,6 @@ const STORY_FRAMES: Record<string, (page: Page, origin: string) => Promise<Locat
     await badges.evaluate((list) => Object.assign((list as HTMLElement).style, { maxHeight: '480px', overflow: 'hidden' }))
     return badges
   },
-  'import-battles': async (page, origin) => {
-    await signIn(page, origin)
-    await page.goto(`${origin}/battles`)
-    const dialog = page.getByRole('dialog', { name: 'Import battles', exact: true })
-    await press(page.getByRole('button', { name: 'Import battles', exact: true }).first(), () => dialog.waitFor({ timeout: 5_000 }))
-    return dialog.getByRole('group', { name: 'Where did you play?', exact: true })
-  },
   leagues: async (page, origin) => {
     await signIn(page, origin)
     await page.goto(`${origin}/groups/preview-group#fixtures`)

@@ -122,7 +122,6 @@ export function withBattles<B extends ProductBase>(Base: B) {
       now: number
       fixtureKey?: string
       draft?: boolean
-      imported?: { source: ImportSource; sourceId: string; times: number[]; players: [string, string] }
     }) {
       return this.read(
         'create_battle',
@@ -138,7 +137,6 @@ export function withBattles<B extends ProductBase>(Base: B) {
             now: input.now,
             ...(input.fixtureKey ? { fixtureKey: input.fixtureKey } : {}),
             ...(input.draft ? { draft: true } : {}),
-            imported: input.imported,
           }),
         ],
         battleSnapshot,
@@ -248,13 +246,8 @@ export function withBattles<B extends ProductBase>(Base: B) {
       return this.read('sweep_drafts', [before], z.number().int().nonnegative())
     }
 
-    async claimImportedBattle(input: { source: ImportSource; sourceId: string; userId: string; playerId: string }) {
-      return this.read('claim_imported_battle', [JSON.stringify(input)], z.enum(['absent', 'seated', 'unavailable', 'claimed']))
-    }
-
     /**
-     * Settles the player into the copy another import of the same game already made, answering as `claimImportedBattle` does, or
-     * `imported` for a new one.
+     * Settles the player into the copy another import of the same game already made, or answers `imported` for a new one.
      */
     async importBattle(input: {
       id: string

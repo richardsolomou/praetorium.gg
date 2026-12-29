@@ -11,7 +11,7 @@ test('battle screenshots', async ({ browser }) => {
   await page.goto('/battles', { waitUntil: 'networkidle' })
   const importer = page.getByRole('dialog', { name: 'Import battles' })
   await retryUntilVisible(importer, () => page.getByRole('button', { name: 'Import battles', exact: true }).click({ timeout: 1_000 }))
-  await capture('import-battles-dialog', importer, importer.getByLabel('BattleBase username'))
+  await capture('import-battles-dialog', importer, importer.getByLabel('Best Coast Pairings profile link'))
   await page.keyboard.press('Escape')
 
   page = await (

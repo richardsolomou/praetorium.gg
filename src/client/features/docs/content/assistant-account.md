@@ -10,7 +10,7 @@ An assistant needs your permission to use your rosters, battles or groups.
 
 - **Read:** see your rosters, battles, record, collection, groups and feedback conversations.
 - **Change:** also create, edit and delete your rosters, change who can see them, create, play and delete battles, join groups and seal lists, and send us feedback as you.
-- **Manage:** also run your groups, invite players, edit your collection, lend or lock rosters, and import BattleBase games.
+- **Manage:** also run your groups, invite players, edit your collection, and lend or lock rosters.
 
 It sees only what you can see on the site. Before a reveal, that's your own sealed list and your teammate's.
 

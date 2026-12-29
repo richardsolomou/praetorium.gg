@@ -6,7 +6,6 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import type { ImportSource } from '../../../core/importSources'
 import { Choice } from '../../components/Choice'
 import {
   Dialog,
@@ -23,22 +22,22 @@ import { NEW_ISSUE } from '../../projectLinks'
 import { errorMessage } from '../../queryClient'
 import { FEEDBACK_MESSAGE_MAX_LENGTH, feedbackTicketMessage } from '../../../contracts/feedback'
 import { openConversation, refreshSupport, startConversation } from '../feedback/support'
-import { BattlebaseImport } from './BattlebaseImport'
 import { BcpImport } from './BcpImport'
 
-const APPS: { value: ImportSource | 'other'; name: string; detail: string }[] = [
-  { value: 'battlebase', name: 'BattleBase', detail: 'Finished public games' },
+type App = 'bcp' | 'other'
+
+const APPS: { value: App; name: string; detail: string }[] = [
   { value: 'bcp', name: 'Best Coast Pairings', detail: 'Finished 40k tournament games' },
   { value: 'other', name: 'Another app', detail: 'Ask for it to be added' },
 ]
 
 export function ImportBattles() {
   const [open, setOpen] = useState(false)
-  const [app, setApp] = useState<ImportSource | 'other'>('battlebase')
+  const [app, setApp] = useState<App>('bcp')
   const [busy, setBusy] = useState(false)
   const close = () => {
     setOpen(false)
-    setApp('battlebase')
+    setApp('bcp')
   }
   const picker = <Choice label="Where did you play?" value={app} options={APPS} disabled={busy} onChange={setApp} />
 
@@ -58,18 +57,16 @@ export function ImportBattles() {
         <DialogHeader>
           <DialogTitle className="text-2xl">Import battles</DialogTitle>
           <DialogDescription>
-            Bring in games you finished in another app as battles on the dates you played them, with what that app recorded: from
-            BattleBase, armies, missions, cards, stratagems, scores and command points; from Best Coast Pairings, factions and final scores.
+            Bring in tournament games you finished on Best Coast Pairings as battles on the dates you played them, with both factions and
+            the final scores.
           </DialogDescription>
         </DialogHeader>
         {/* Mounted only while open, so each opening starts afresh. */}
         {open ? (
           app === 'other' ? (
             <SuggestApp picker={picker} onBusy={setBusy} onDone={close} />
-          ) : app === 'bcp' ? (
-            <BcpImport picker={picker} onBusy={setBusy} onDone={close} />
           ) : (
-            <BattlebaseImport picker={picker} onBusy={setBusy} onDone={close} />
+            <BcpImport picker={picker} onBusy={setBusy} onDone={close} />
           )
         ) : null}
       </DialogContent>

@@ -1,7 +1,5 @@
 import { expect, it, vi } from 'vitest'
 
-vi.mock('./battlebase', () => ({ battlebaseCode: vi.fn() }))
-vi.mock('./battlebaseAccountImport', () => ({ importBattlebaseHistory: vi.fn(), linkedBattlebaseAccount: vi.fn() }))
 vi.mock('./productActions', () => ({ productActions: {} }))
 vi.mock('./app', () => ({
   app: () => ({
