@@ -1,5 +1,18 @@
 # praetorium
 
+## 0.395.0 (2026-12-29)
+
+### Minor Changes
+
+- 7955609: [app] The bell lists what is waiting on you, such as an overdue game or a list to seal, until it is done.
+- 4a4a27b: [rosters] **Rosters** is now the first page, with a **Play** button on every list to start a battle with it.
+
+### Patch Changes
+
+- 7d29901: [app] The phone app has five wider tabs, with Rosters and Battles first.
+- 8f8b3b8: [battles] After a battle with a friend, a link opens your score and every battle you have played together.
+- 1711bcf: [battles] **Friends** shows your overall score against each friend, and opens straight to your battles together.
+
 ## 0.394.1 (2026-12-29)
 
 ### Patch Changes
