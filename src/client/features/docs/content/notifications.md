@@ -4,7 +4,7 @@ Praetorium tells you when someone or something needs you. Tap a notification to 
 
 Look for the bell: beside your picture on a computer, or at the top on a phone and in the app.
 
-![The side menu with the bell beside the account picture at the bottom, showing 1 unread notification.](screenshot:notifications-bell 'The number is what is unread or pressing')
+![The side menu with the bell beside the account picture at the bottom, showing 1.](screenshot:notifications-bell 'The number is what is unread or pressing')
 
 ## In your browser
 
@@ -28,10 +28,10 @@ Nothing is sent about turns or scores during a game.
 
 A game to play, a list to seal, a friend request or lists a data update changed stay under **To do** until you deal with them. The bell counts the overdue games, lists to seal and friend requests.
 
+![The Notifications panel with a friend request from Aurelia under To do.](screenshot:notifications-panel 'It stays until you answer it')
+
 ## Read and unread
 
 Everything else is marked read everywhere once you open it. **Mark all read** clears the rest.
-
-![The Notifications panel with an unread friend request from Aurelia and Mark all read at the top.](screenshot:notifications-panel 'Mark all read, at the top')
 
 You keep your latest 50, for up to 90 days.

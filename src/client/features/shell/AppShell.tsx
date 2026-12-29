@@ -42,6 +42,8 @@ import { useMediaQuery } from '../../useMediaQuery'
 import { PHONE } from './useCompactChrome'
 import { ImpersonationBanner } from './ImpersonationBanner'
 import { NativeAppNavigation } from './NativeAppNavigation'
+import { useLiveGame } from '../battles/liveGame'
+import { LiveDot } from './LiveDot'
 import { HomeWidgetSync } from '../home/HomeWidgetSync'
 import { openFeedback, openReplies, SupportIdentity, unreadReplies, useSupportTickets } from '../feedback/support'
 import { meQuery } from '../../queries'
@@ -102,6 +104,7 @@ function RailLinks({
   name: string
   collapsed: boolean
 }) {
+  const live = useLiveGame() ? '/battles' : null
   // Pages reached from a link's own page but living under another path.
   const under = useLocation({
     select: ({ pathname }) =>
@@ -115,9 +118,13 @@ function RailLinks({
             to={to}
             search={to === '/leaderboard' ? { faction: undefined } : undefined}
             aria-current={to === under ? 'page' : undefined}
+            aria-description={to === live ? 'Game under way' : undefined}
             className={RAIL_LINK_CLASS}
           >
-            <Icon aria-hidden className="size-4.5 shrink-0 text-faint group-hover:text-dim group-aria-[current=page]:text-parchment" />
+            <span className="relative flex shrink-0">
+              <Icon aria-hidden className="size-4.5 text-faint group-hover:text-dim group-aria-[current=page]:text-parchment" />
+              {to === live ? <LiveDot /> : null}
+            </span>
             <span className="truncate in-data-[rail=collapsed]:sr-only">{label}</span>
           </Link>
         </RailTooltip>

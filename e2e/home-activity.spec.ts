@@ -4,6 +4,7 @@ import {
   seededRoster,
   followLink,
   setupBattle,
+  signInAsPreview,
   signUp,
   uniqueName,
   expectNoPageOverflow,
@@ -117,6 +118,8 @@ test('shows active practice battles to their player but not visitors', async ({ 
   await page.goto('/')
   await expect(page).toHaveURL('/rosters')
   const battlePath = new URL(battleUrl).pathname
+  // Set up but not begun, so nothing says a game is on yet.
+  await expect(page.locator('[data-live-game]')).toHaveCount(0)
   await page.goto('/battles')
   await expect(page.locator('[data-battle-shelf="In progress"] a')).toHaveAttribute('href', battlePath)
 
@@ -285,6 +288,14 @@ test('a new player starts at their rosters, and Battles asks for one first', asy
   await expect(page.getByRole('button', { name: 'New battle', exact: true })).toHaveCount(0)
   await expect(page.locator('[data-battle-shelf="Public games"]')).toBeVisible()
   await screenshot(page, 'home-no-active-game.png')
+})
+
+test('the navigation says a game is being played, whichever page is open', async ({ page }) => {
+  await signInAsPreview(page)
+  await expect(page.locator('[data-web-app-chrome] [data-live-game]')).toBeVisible()
+  await page.setViewportSize(PHONE)
+  await page.goto('/factions')
+  await expect(page.getByRole('navigation', { name: 'Application sections' }).locator('[data-live-game]')).toBeVisible()
 })
 
 test('a roster is played from its row', async ({ page }) => {

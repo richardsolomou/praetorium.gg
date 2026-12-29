@@ -121,6 +121,9 @@ const FIRST_PAINT_ROWS = 6
 type DeviceLibrary = { guest: GuestDraft | null; pending: boolean; onChange: (guest: GuestDraft | null) => void }
 
 /** A visitor's actions that would make a second list, or that need an account, ask them to sign up instead. */
+/** Below this the page has room for others' lists; a longer library would bury them, and Discover holds them all. */
+const FEW_ROSTERS = 5
+
 export function RosterLibraryPage({
   search: address,
   sort,
@@ -741,8 +744,8 @@ export function RosterLibraryPage({
             </CollapsibleContent>
           </Collapsible>
         ) : null}
-        {me && !filtering && !selection.active ? (
-          <TournamentShelf ready={hydrated && !libraryPending && (rowsSettled || !saved.length)} />
+        {me && !filtering && !selection.active && !libraryPending && !libraryError && saved.length < FEW_ROSTERS ? (
+          <TournamentShelf ready={hydrated && (rowsSettled || !saved.length)} />
         ) : null}
         {/* Room under the last roster for the floating selection bar, so it never covers one. */}
         {selection.active ? <div aria-hidden className="h-16" /> : null}

@@ -26,6 +26,8 @@ import {
   releaseWhenRendered,
   showFrozenScreen,
 } from './frozenScreen'
+import { useLiveGame } from '../battles/liveGame'
+import { LiveDot } from './LiveDot'
 import { useUnreadFriendPaths } from '../notifications/Notifications'
 import { withoutRecoveryKeys } from '../../routeErrors'
 
@@ -152,6 +154,7 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
   const { href: address, pathname: path, search, state } = useLocation()
   const { data: me } = useQuery(meQuery())
   const friendsUnread = useUnreadFriendPaths(Boolean(me)).length > 0
+  const liveGame = useLiveGame()
   const navigate = useNavigate()
   const router = useRouter()
   const navigation = nativeNavigation(path, search)
@@ -465,6 +468,7 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
             to={to}
             onClick={(event) => openSection(event, section, to)}
             aria-current={active === section ? 'page' : undefined}
+            aria-description={section === 'battles' && liveGame ? 'Game under way' : undefined}
             className={`flex ${tabClass(lit === section)}`}
           >
             <span className="relative">
@@ -472,6 +476,7 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
               {section === 'friends' && friendsUnread ? (
                 <span data-unread-friends aria-hidden className="absolute -top-0.5 -right-1 size-2 rounded-full bg-unread" />
               ) : null}
+              {section === 'battles' && liveGame ? <LiveDot /> : null}
             </span>
             <span className={TAB_LABEL}>{label}</span>
             {section === 'friends' && friendsUnread ? <span className="sr-only">, something new</span> : null}

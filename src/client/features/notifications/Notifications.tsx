@@ -154,10 +154,11 @@ export function NoticeSync() {
   return null
 }
 
-function MarkAllRead() {
-  const { data: notices } = useQuery(noticesQuery())
+function MarkAllRead({ outstanding }: { outstanding: Outstanding }) {
+  const { data } = useQuery(noticesQuery())
+  const notices = newsIn(data, outstanding)
   const markRead = useMarkRead()
-  const unread = notices?.filter((notice) => !notice.read).map((notice) => notice.id) ?? []
+  const unread = notices.filter((notice) => !notice.read).map((notice) => notice.id)
   if (!unread.length) return null
   return (
     <Button variant="ghost" size="xs" className="text-dim hover:text-bone" onClick={() => markRead.mutate(unread)}>
@@ -225,7 +226,7 @@ export function NotificationsButton({
       >
         <div className="flex items-center justify-between gap-2 border-b border-edge py-2 pr-2 pl-3">
           <PopoverTitle className="text-sm font-semibold text-bone">Notifications</PopoverTitle>
-          <MarkAllRead />
+          <MarkAllRead outstanding={outstanding} />
         </div>
         <div className="max-h-[min(28rem,65dvh)] overflow-y-auto overscroll-contain">
           <NotificationsOffer />

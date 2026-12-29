@@ -9,7 +9,7 @@ import { WinningListCard } from './WinningListsPage'
 
 const SHOWN = 3
 
-/** The latest tournament lists under the player's own. Read in the browser once theirs are up, so the library never waits for it. */
+/** The latest tournament lists, under the few of a player starting out. Read in the browser once theirs are up, so the library never waits for it. */
 export function TournamentShelf({ ready }: { ready: boolean }) {
   const { data } = useInfiniteQuery({ ...discoveredTournamentListsQuery({}), enabled: ready })
   const { data: index } = useQuery({ ...factionIndexQuery(), enabled: ready })
