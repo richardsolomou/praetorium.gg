@@ -1,3 +1,4 @@
+import { Flag } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
@@ -10,7 +11,6 @@ import { enhancementTakenBy } from '../../../../core/vsDataRoster'
 import { DatasheetUnit, detachmentRulesOwner, useVsDataSummaries } from '../../../components/UnitFromVsData'
 import { dispositionTag } from '../../../components/rosterSetup'
 import { FactionMark, type FactionPresentation } from '../../../components/FactionMark'
-import { factionColour } from '../../../../core/factionColours'
 import { FavouriteDetachmentToggle } from './FavouriteDetachmentToggle'
 import { PageState } from '../../../components/PageState'
 import { PageContent, PageHeader } from '../../../components/Page'
@@ -62,8 +62,8 @@ export function DetachmentReference({
   return (
     <DatasheetUnit.Provider value={owner}>
       <div id="summary">
-        <PageHeader
-          tint={faction ? factionColour(faction.slug, faction.displayName) : undefined}
+        <PageHeader icon={Flag}
+          faction={faction}
           title={detachment.name}
           media={faction ? <FactionMark faction={faction} /> : undefined}
           actions={

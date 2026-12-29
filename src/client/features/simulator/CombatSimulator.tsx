@@ -2,7 +2,7 @@ import type { CombatAdjustments } from '../../../core/combatAdjustments'
 import { GuideHelp } from '../onboarding/GuideHelp'
 import { memo, startTransition, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { posthog } from 'posthog-js'
-import { ArrowLeftRight } from 'lucide-react'
+import { ArrowLeftRight, Calculator } from 'lucide-react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { ControlTooltip } from '../../components/ControlTooltip'
@@ -77,7 +77,7 @@ export const CombatSimulator = memo(function CombatSimulator({
   )
   return (
     <main className="w-full">
-      <PageHeader
+      <PageHeader icon={Calculator}
         title="Combat simulator"
         help={<GuideHelp task="simulator">First matchup guide</GuideHelp>}
         description="Compare shooting and melee between units or whole rosters. Try an editable example of led Intercessors against Lychguard, or choose your own matchup."

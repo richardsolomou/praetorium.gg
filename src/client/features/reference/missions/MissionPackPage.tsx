@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { ArrowDown, ArrowRight } from 'lucide-react'
+import { ArrowDown, ArrowRight, BookOpen } from 'lucide-react'
 import { buttonClass } from '../../../components/buttonClass'
 import { dispositionTag, OUTLINE_TAG } from '../../../components/rosterSetup'
 import { gameReferencesQuery } from '../../../queries'
@@ -42,7 +42,7 @@ export function MissionPackPage({ packId }: { packId: string }) {
 
   return (
     <main className="w-full">
-      <PageHeader
+      <PageHeader icon={BookOpen}
         title={pack.name}
         help={<GuideHelp task="reference">Search help</GuideHelp>}
         actions={
@@ -151,7 +151,7 @@ export function MissionPackPage({ packId }: { packId: string }) {
 function DetachmentPackPage({ pack }: { pack: DetachmentPack }) {
   return (
     <main className="w-full">
-      <PageHeader title={pack.name} help={<GuideHelp task="reference">Search help</GuideHelp>}>
+      <PageHeader icon={BookOpen} title={pack.name} help={<GuideHelp task="reference">Search help</GuideHelp>}>
         <p className="readout mt-1 text-xs text-dim">Each army plays the primary mission of its Detachment.</p>
       </PageHeader>
       <PageContent className="space-y-6">

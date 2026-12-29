@@ -3,13 +3,12 @@ import { FactionReferenceLink } from '../../../components/FactionReferenceLink'
 import { factionArmyRuleAnchor } from '../../../../core/factionReferenceRoute'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, Flag } from 'lucide-react'
 import { favouriteDetachmentsFirst, useFavouriteDetachments } from '../../../favouriteDetachments'
 import { factionQuery } from '../../../queries'
 import { FavouriteDetachmentToggle } from './FavouriteDetachmentToggle'
 import { FavouriteFactionToggle } from './FavouriteFactionToggle'
 import { FactionMark } from '../../../components/FactionMark'
-import { factionColour } from '../../../../core/factionColours'
 import { dispositionTag } from '../../../components/rosterSetup'
 import { RuleText } from '../../../components/RuleText'
 import { DatasheetUnit, factionRulesOwner } from '../../../components/UnitFromVsData'
@@ -48,8 +47,8 @@ export function FactionPage({ catalogueId }: { catalogueId: string }) {
 
   return (
     <main className="w-full">
-      <PageHeader
-        tint={factionColour(faction.slug, faction.displayName)}
+      <PageHeader icon={Flag}
+        faction={faction}
         title={faction.displayName}
         media={<FactionMark faction={faction} size="lg" />}
         actions={pageActions}

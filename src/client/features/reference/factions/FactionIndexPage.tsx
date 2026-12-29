@@ -2,7 +2,7 @@ import { GuideHelp } from '../../onboarding/GuideHelp'
 import { FactionReferenceLink } from '../../../components/FactionReferenceLink'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { Heart } from 'lucide-react'
+import { Flag, Heart } from 'lucide-react'
 import { useState } from 'react'
 import { Toggle } from '@/components/ui/toggle'
 import { factionIndexQuery, meQuery } from '../../../queries'
@@ -36,7 +36,7 @@ export function FactionIndexPage() {
 
   return (
     <main className="w-full">
-      <PageHeader
+      <PageHeader icon={Flag}
         title="Factions"
         description="Browse faction rules, detachments, datasheets, loadouts and points."
         help={<GuideHelp task="reference">Search help</GuideHelp>}

@@ -22,20 +22,19 @@ import {
   type meQuery,
 } from '../../queries'
 import { useHydrated } from '../../useClientValue'
-import { ABANDONED_AFTER, beingPlayed, underWay } from '../battles/battle'
 import { BattleShelf } from '../battles/BattleShelf'
+import { useMinuteClock } from '../battles/minuteClock'
 import { PlayedWith, recordLabel, usePlayedWith } from '../friends/PlayedWith'
 import { useReadAnnounced } from '../notifications/Notifications'
 import { useOutstanding } from '../notifications/outstanding'
 import { hasToDo, ToDoRows } from '../notifications/ToDoList'
 import { PROBLEM_LABEL, ROSTER_CARD, rosterCardStyle, rosterTitle } from '../rosters/RosterSummary'
-import { FEW_ROSTERS, TournamentShelf } from '../rosters/TournamentShelf'
+import { TournamentShelf } from '../rosters/TournamentShelf'
 import { FactionBand, GameBand, type HomeRoster, RosterBand } from './HomeBand'
+import { homeBattles } from './homeBattles'
 
 /** The rest of each section is on the page its link opens. */
 const ROSTERS_SHOWN = 3
-const UNDER_WAY_SHOWN = 2
-const PLAYED_SHOWN = 2
 const FRIENDS_SHOWN = 4
 
 type Player = NonNullable<QueryData<typeof meQuery>>
@@ -48,9 +47,8 @@ export function PlayerHome({ me, now }: { me: Player; now: number }) {
   const readAnnounced = useReadAnnounced()
   const hydrated = useHydrated()
   const battles = battlesFrom(feed)
-  const live = battles.find((battle) => beingPlayed(battle, now))
-  const going = battles.filter((battle) => battle !== live && underWay(battle, now - ABANDONED_AFTER)).slice(0, UNDER_WAY_SHOWN)
-  const finished = battles.filter((battle) => battle.status === 'finished').slice(0, PLAYED_SHOWN)
+  // The clock starts once the page has hydrated, and moves a game nobody touches down while Home stays open.
+  const { live, going, finished } = homeBattles(battles, useMinuteClock() ?? now)
   const rosters = lists?.rosters ?? []
   const others = (live ? rosters : rosters.slice(1)).slice(0, ROSTERS_SHOWN)
   return (
@@ -65,7 +63,7 @@ export function PlayerHome({ me, now }: { me: Player; now: number }) {
       ) : null}
       {finished.length ? <RecordLine userId={me.id} /> : null}
       <PageContent className="grid gap-x-10 gap-y-8 pt-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
-        <div className="min-w-0 space-y-8">
+        <div className="min-w-0 space-y-8 empty:hidden">
           {hasToDo(outstanding) ? (
             <section data-home-to-do>
               <SectionHeading title="To do" />
@@ -102,9 +100,12 @@ export function PlayerHome({ me, now }: { me: Player; now: number }) {
               </ShelfLink>
             </section>
           ) : null}
-          {lists && lists.count < FEW_ROSTERS ? <TournamentShelf ready={hydrated} /> : null}
         </div>
         <Friends />
+        {/* After Friends on a phone; beside them, under the player's own, from `lg`. */}
+        <div className="min-w-0 empty:hidden lg:col-start-1">
+          <TournamentShelf ready={hydrated} />
+        </div>
       </PageContent>
     </main>
   )
@@ -185,7 +186,7 @@ function Friends() {
   const shown = [...played, ...unplayed].slice(0, FRIENDS_SHOWN)
   if (!shown.length && !friendships) return null
   return (
-    <section data-home-friends className="min-w-0">
+    <section data-home-friends className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
       <SectionHeading title="Friends" />
       {shown.length ? (
         <>

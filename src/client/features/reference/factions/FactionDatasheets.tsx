@@ -2,7 +2,7 @@ import { useReferenceFaction } from './useReferenceFaction'
 import { FactionReferenceLink } from '../../../components/FactionReferenceLink'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { FactionBreadcrumb } from './FactionBreadcrumb'
-import { FileSearch } from 'lucide-react'
+import { FileSearch, Flag } from 'lucide-react'
 import { memo, useDeferredValue, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
@@ -30,7 +30,6 @@ import {
 import { useSettled } from '../../../useSettled'
 import { DEFAULT_HIDDEN_SOURCES, keepHiddenDatasheetSources, useHiddenDatasheetSources } from '../../../datasheetSources'
 import { FactionMark } from '../../../components/FactionMark'
-import { factionColour } from '../../../../core/factionColours'
 import { FavouriteDatasheetToggle } from './FavouriteDatasheetToggle'
 import { listedEntryId, type ListedEntries } from '../../../../core/listedUnits'
 import { useFavouriteDatasheets } from '../../../favouriteDatasheets'
@@ -109,7 +108,7 @@ export function FactionDatasheets() {
 
   return (
     <main className="w-full">
-      <PageHeader tint={factionColour(faction.slug, faction.displayName)} title="Datasheets" media={<FactionMark faction={faction} />} />
+      <PageHeader icon={Flag} faction={faction} title="Datasheets" media={<FactionMark faction={faction} />} />
       <PageContent className="space-y-6">
         <FactionBreadcrumb faction={faction} />
         <SearchField

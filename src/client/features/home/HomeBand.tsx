@@ -7,10 +7,10 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { listSizeLabel, pointsBudgetOf } from '../../../core/battle'
 import { isPatrolList } from '../../../core/combatPatrol'
-import { factionColour } from '../../../core/factionColours'
 import type { SummarySide } from '../../battleSummary'
 import { buttonClass } from '../../components/buttonClass'
 import { FactionMark, type FactionPresentation } from '../../components/FactionMark'
+import { HeaderArt } from '../../components/HeaderArt'
 import { Problem } from '../../components/Problem'
 import { nameColour } from '../../playerName'
 import { factionIndexQuery, type homeRostersQuery, type QueryData } from '../../queries'
@@ -25,23 +25,9 @@ export type HomeRoster = QueryData<typeof homeRostersQuery>['rosters'][number]
 
 /** What Home opens on, in the colour of the army it is about. */
 function Band({ name, faction, children }: { name: string; faction?: FactionPresentation | null; children: ReactNode }) {
-  const colour = faction ? factionColour(faction.slug, faction.displayName) : 'var(--color-edge)'
   return (
-    <section
-      data-home-band={name}
-      className="relative overflow-hidden border-b border-edge"
-      style={{
-        background: `radial-gradient(120% 160% at 100% 0%, color-mix(in oklab, ${colour} 26%, var(--color-sunken)), var(--color-sunken) 62%)`,
-      }}
-    >
-      {faction ? (
-        <span
-          aria-hidden
-          className="pointer-events-none absolute top-1/2 -right-6 -translate-y-1/2 opacity-20 sm:right-[max(1rem,calc(50%-31rem))]"
-        >
-          <FactionMark faction={faction} edition={null} className="size-48 sm:size-64" />
-        </span>
-      ) : null}
+    <section data-home-band={name} className="relative isolate overflow-hidden border-b border-edge bg-masthead">
+      <HeaderArt faction={faction} />
       <div className="relative mx-auto max-w-5xl px-3 pt-6 pb-5 sm:px-4 sm:pt-9 sm:pb-8">{children}</div>
     </section>
   )

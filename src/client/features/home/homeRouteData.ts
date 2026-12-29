@@ -33,10 +33,7 @@ export function summarisedGroups(memberships: readonly GroupRow[]) {
   return memberships.slice(0, HOME_GROUPS_SHOWN).map(({ token }) => token)
 }
 
-/**
- * Offline, leaves out what this device never saved. The player's own battles and rosters never go through it, since Home
- * would say that they have none.
- */
+/** Offline, leaves out what this device never saved. */
 const ifSaved = <T>(work: Promise<T>) =>
   work.catch((error: unknown) => {
     if (isOffline()) return null
@@ -96,16 +93,21 @@ async function loadPlayer(queryClient: QueryClient, userId: string, startedAt: n
     withinBudget(playerRankingsQuery(userId).queryKey, () => playerRankings({ data: { userId } })),
     withinBudget(savedRosterChangedIdsQuery().queryKey, () => savedRosterChangedIds()),
     timed('battles', queryClient.infiniteQuery({ ...battlesQuery(), staleTime: 'static' })),
-    timed('rosters', queryClient.query({ ...homeRostersQuery(), staleTime: 'static' })).then((lists) =>
+    timed('rosters', queryClient.query({ ...homeRostersQuery(), staleTime: 'static' })).then((lists) => {
+      if (lists.count) return null
+      // The only roster may still be on its way from this device, so the browser asks again once it draws the page.
+      if (import.meta.env.SSR) queryClient.setQueryData(homeRostersQuery().queryKey, lists, { updatedAt: 1 })
       // Only a player with no roster is shown the factions.
-      lists.count ? null : queryClient.query({ ...factionIndexQuery(), staleTime: 'static' }).catch(() => null),
-    ),
-    timed('sealedEvents', ifSaved(queryClient.query({ ...sealedEventsQuery(), staleTime: 'static' }))),
-    timed('friendships', ifSaved(queryClient.query({ ...friendshipsQuery(), staleTime: 'static' }))),
-    timed('groups', ifSaved(queryClient.query({ ...groupsQuery(), staleTime: 'static' }))).then((groups) => {
-      const tokens = summarisedGroups(homeMemberships(groups ?? []))
-      // The groups read fine without their places, so a failure leaves them to the browser rather than failing the page.
-      return tokens.length ? queryClient.query({ ...homeGroupsQuery(tokens), staleTime: 'static' }).catch(() => null) : null
+      return queryClient.query({ ...factionIndexQuery(), staleTime: 'static' }).catch(() => null)
     }),
+    // The rest fill sections of their own, so one that fails is left to the browser rather than failing the page.
+    timed('sealedEvents', queryClient.query({ ...sealedEventsQuery(), staleTime: 'static' })).catch(() => null),
+    timed('friendships', queryClient.query({ ...friendshipsQuery(), staleTime: 'static' })).catch(() => null),
+    timed('groups', queryClient.query({ ...groupsQuery(), staleTime: 'static' }))
+      .then((groups) => {
+        const tokens = summarisedGroups(homeMemberships(groups))
+        return tokens.length ? queryClient.query({ ...homeGroupsQuery(tokens), staleTime: 'static' }) : null
+      })
+      .catch(() => null),
   ])
 }

@@ -1,5 +1,9 @@
+import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
+import { factionColour } from '../../core/factionColours'
+import type { FactionPresentation } from './FactionMark'
+import { HeaderArt } from './HeaderArt'
 
 export function PageHeader({
   title,
@@ -9,7 +13,8 @@ export function PageHeader({
   help,
   media,
   children,
-  tint,
+  icon,
+  faction,
 }: {
   title: ReactNode
   description?: ReactNode
@@ -19,15 +24,19 @@ export function PageHeader({
   help?: ReactNode
   media?: ReactNode
   children?: ReactNode
-  tint?: string
+  /** The page's own icon in the navigation, or its nearest, faint behind the title. */
+  icon: LucideIcon
+  /** For a page about one faction, whose emblem and colour take the icon's place. */
+  faction?: FactionPresentation | null
 }) {
   return (
     <header
-      className={cn('relative overflow-hidden border-b border-edge bg-masthead', tint && 'border-t-[3px]')}
-      style={tint ? { borderTopColor: tint } : undefined}
+      className={cn('relative isolate overflow-hidden border-b border-edge bg-masthead', faction && 'border-t-[3px]')}
+      style={faction ? { borderTopColor: factionColour(faction.slug, faction.displayName) } : undefined}
     >
-      {/* On a phone, link tabs at the band's foot sit on its bottom rule. */}
-      <div className="relative mx-auto max-w-5xl px-3 pt-6 pb-5 has-data-page-link-tabs:max-sm:pb-0.5 sm:px-4 sm:pt-8 sm:pb-6">
+      <HeaderArt icon={icon} faction={faction} />
+      {/* Link tabs at the band's foot sit on its bottom rule. */}
+      <div className="relative mx-auto max-w-5xl px-3 pt-6 pb-5 sm:px-4 sm:pt-8 sm:pb-6 has-data-page-link-tabs:pb-0">
         {help ? <div className="absolute top-1 right-1.5 sm:top-2.5 sm:right-2.5">{help}</div> : null}
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="flex min-w-0 flex-wrap items-center gap-4">

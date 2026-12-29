@@ -1,3 +1,4 @@
+import { Gavel } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { BackLink } from '../BackLink'
@@ -11,7 +12,7 @@ export function RuleContents({ documentId }: { documentId: string }) {
 
   return (
     <main className="w-full">
-      <PageHeader title={document.title} description={`${document.sections.length} sections.`} />
+      <PageHeader icon={Gavel} title={document.title} description={`${document.sections.length} sections.`} />
       <PageContent className="space-y-6">
         <BackLink to="/rules">Rules</BackLink>
         {document.sections.map((section) => (

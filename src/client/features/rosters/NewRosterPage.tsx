@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, ScrollText } from 'lucide-react'
 import { posthog } from 'posthog-js'
 import { useEffect, useEffectEvent, useState } from 'react'
 import { battleSizeName } from '../../../core/battle'
@@ -9,6 +9,7 @@ import { shelve } from './builder/factions'
 import { buttonClass } from '../../components/buttonClass'
 import { FactionRowLabel, FactionShelf } from '../../components/FactionShelf'
 import { FullPageState, PageState } from '../../components/PageState'
+import { HeaderArt } from '../../components/HeaderArt'
 import { Problem } from '../../components/Problem'
 import { SearchField } from '../../components/SearchField'
 import { useFavouriteFactions } from '../../favouriteFactions'
@@ -116,7 +117,8 @@ export function NewRosterPage({ limit: asked, reference }: { limit?: number; ref
 
   return (
     <main className="flex min-h-0 w-full min-w-0 flex-1 flex-col" aria-busy={busy}>
-      <header className="masthead-bleed relative border-b border-edge bg-void px-4 pt-3 pb-2.5 [--band:var(--color-void)]">
+      <header className="masthead-bleed relative isolate border-b border-edge bg-masthead px-4 pt-3 pb-2.5">
+        <HeaderArt icon={ScrollText} faction={patrolFaction} />
         <div className="flex items-center gap-2">
           <h1 className="min-w-0 flex-1 font-display text-[1.4375rem] leading-9 font-bold md:text-2xl">New roster</h1>
           <GuideHelp task="roster">Build guide</GuideHelp>

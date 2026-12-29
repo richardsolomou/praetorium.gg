@@ -1,3 +1,4 @@
+import { ShieldCheck } from 'lucide-react'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { PaginationState, SortingState } from '@tanstack/react-table'
@@ -54,7 +55,7 @@ export function AdminUsers({
 
   return (
     <main className="ph-no-capture w-full">
-      <PageHeader
+      <PageHeader icon={ShieldCheck}
         title="Administration"
         description="Change a player’s access, help them sign in, delete their account, or review battles on the leaderboard and players’ photos."
       />

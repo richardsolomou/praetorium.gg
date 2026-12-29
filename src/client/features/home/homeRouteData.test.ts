@@ -12,7 +12,11 @@ import { configureLocalRuntime } from '../../offline/localRuntime'
 import { battlesKey, homeRostersKey, meKey } from '../../queries/queryKeys'
 import { loadHome } from './homeRouteData'
 
-it('opens offline when the friends, events, groups and record were never saved', async () => {
+it.each([
+  ['offline', false],
+  ['online', true],
+])('opens %s on the battles and rosters alone when no other read answers', async (_name, onLine) => {
+  vi.stubGlobal('navigator', { onLine })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   client.setQueryData(meKey(), { id: 'alice' })
   client.setQueryData(battlesKey(), { pages: [{ battles: [], nextCursor: null }], pageParams: [null] })

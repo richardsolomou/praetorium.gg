@@ -1,3 +1,4 @@
+import { ScrollText } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { PageHeader } from '../../components/Page'
 import { type RosterView, RosterViews } from './RosterViews'
@@ -15,7 +16,7 @@ export function RostersHeader({
   children: ReactNode
 }) {
   return (
-    <PageHeader title="Rosters" introduction description={description} help={help} actions={children}>
+    <PageHeader icon={ScrollText} title="Rosters" introduction description={description} help={help} actions={children}>
       <RosterViews view={view} />
     </PageHeader>
   )

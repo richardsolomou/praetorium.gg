@@ -9,7 +9,6 @@ import { editionFamilyId } from '../../../core/catalogueEdition'
 import { CHANGE_SECTIONS, type ChangeOutcome, type ChangeSection, changeOutcome, changeSection, changeTally } from '../../catalogueChanges'
 import type { FactionPresentation } from '../../components/FactionMark'
 import { routeSlug } from '../../../core/slug'
-import { factionColour } from '../../../core/factionColours'
 import { PageContent, PageHeader } from '../../components/Page'
 import { PageState } from '../../components/PageState'
 import { useDateFormatting } from '../../dates'
@@ -59,8 +58,8 @@ export function CatalogueChangesPage({ before, faction }: { before?: string; fac
 
   return (
     <main className="w-full">
-      <PageHeader
-        tint={faction ? factionColour(faction.slug, faction.name) : undefined}
+      <PageHeader icon={History}
+        faction={faction && index?.factions.find((entry) => entry.slug === faction.slug)}
         title={faction ? `${faction.name} data updates` : 'Data updates'}
         description={
           faction

@@ -1,7 +1,7 @@
 import { FactionReferenceLink } from '../../components/FactionReferenceLink'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { LoaderCircle } from 'lucide-react'
+import { LoaderCircle, ScrollText } from 'lucide-react'
 import type { ChangeEventHandler, ReactNode } from 'react'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -11,6 +11,7 @@ import { touchGuardCommitted } from '../../hydrationTouchGuard'
 import { listSizeLabel, type FormatRule } from '../../../core/battle'
 import type { OnboardingTarget } from '../../onboardingTargets'
 import { FactionLabel, type FactionPresentation } from '../../components/FactionMark'
+import { HeaderArt } from '../../components/HeaderArt'
 import { WaiverChip } from '../../components/FormatWaivers'
 import { dispositionTag, factionDisposition } from '../../components/rosterSetup'
 import type { CatalogueEdition } from '../../../core/catalogueEdition'
@@ -67,7 +68,7 @@ type RosterHeaderProps = {
   children?: ReactNode
 }
 
-const ROSTER_MASTHEAD = 'masthead-bleed relative border-b border-edge bg-void px-4 pt-3 pb-2.5 [--band:var(--color-void)]'
+const ROSTER_MASTHEAD = 'masthead-bleed relative isolate border-b border-edge bg-masthead px-4 pt-3 pb-2.5'
 const ROSTER_NAME = 'h-9 font-display text-[1.4375rem] font-bold tracking-heading md:text-2xl'
 
 export function RosterHeader({
@@ -108,6 +109,7 @@ export function RosterHeader({
   return (
     // The swiped line keeps a full tap's height, which already leaves room above and below it on a phone.
     <header className={cn(ROSTER_MASTHEAD, setupBar && setupSwipes && 'max-sm:pb-1')}>
+      <HeaderArt icon={ScrollText} faction={faction} />
       {/* The actions sit beside the name at every width, and the facts take the next line. */}
       <div className="flex min-w-0 flex-wrap items-center gap-x-2">
         {/* A placeholder neither prints nor reads as a title, so only a field somebody can fill holds one. */}

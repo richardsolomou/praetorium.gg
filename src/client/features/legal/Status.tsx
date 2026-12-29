@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { CircleAlert, CircleCheck, LoaderCircle, type LucideIcon } from 'lucide-react'
+import { Activity, CircleAlert, CircleCheck, LoaderCircle, type LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { STATUS_DESCRIPTION, type ServiceStatus } from '../../../contracts/serviceStatus'
 import { PageContent, PageHeader } from '../../components/Page'
@@ -40,7 +40,7 @@ export function Status() {
   const { Icon, tone, summary } = CHECK[isError ? 'unreachable' : !data ? 'checking' : data.up ? 'up' : 'down']
   return (
     <main className="w-full">
-      <PageHeader title="Status" description={STATUS_DESCRIPTION} />
+      <PageHeader icon={Activity} title="Status" description={STATUS_DESCRIPTION} />
       <PageContent>
         <div className="max-w-2xl space-y-10">
           <section aria-labelledby="service" className="space-y-2">

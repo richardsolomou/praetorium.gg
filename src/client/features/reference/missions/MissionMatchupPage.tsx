@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { Fragment } from 'react'
-import { MapPinned, Maximize2 } from 'lucide-react'
+import { BookOpen, MapPinned, Maximize2 } from 'lucide-react'
 import { BackLink } from '../BackLink'
 import { Dialog, DialogTrigger } from '../../../components/Dialog'
 import { MissionCardReference } from '../../../components/MissionCardReference'
@@ -34,7 +34,7 @@ export function MissionMatchupPage({ packId, you, opponent }: { packId: string; 
 
   return (
     <main className="w-full">
-      <PageHeader
+      <PageHeader icon={BookOpen}
         title={`${yourDisposition.name} vs ${opponentDisposition.name}`}
         actions={
           <Link to="/rosters/new" search={{ reference: 'mission-matchup' }} className={buttonClass()}>

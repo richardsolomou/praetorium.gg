@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { ArrowLeft, ArrowRight, ChevronRight, Link2, TriangleAlert } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ChevronRight, GraduationCap, Link2, TriangleAlert } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import Markdown, { type Components, defaultUrlTransform, type ExtraProps } from 'react-markdown'
 import { DOC_SECTIONS, PRODUCT_DOCS, type ProductDoc } from '../../../contracts/productDocs'
@@ -173,7 +173,7 @@ export function DocsPage() {
   const [query, setQuery] = useState('')
   return (
     <main className="w-full">
-      <PageHeader title="Docs" description="How Praetorium works, what it checks and where its limits are.">
+      <PageHeader icon={GraduationCap} title="Docs" description="How Praetorium works, what it checks and where its limits are.">
         <DocsSearchField value={query} onChange={setQuery} />
       </PageHeader>
       <PageContent className="space-y-6 pt-6">
@@ -257,7 +257,7 @@ export function DocPage({ doc }: { doc: ProductDoc }) {
   const { action } = AREAS[doc.section]
   return (
     <main className="w-full">
-      <PageHeader
+      <PageHeader icon={GraduationCap}
         title={doc.title}
         description={doc.description}
         actions={

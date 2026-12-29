@@ -34,7 +34,7 @@ export function WhatsNewPage() {
   const days = releaseDays(notes ?? [], STORIES)
   return (
     <main className="w-full">
-      <PageHeader title="What's new">
+      <PageHeader icon={Sparkles} title="What's new">
         <UpdatesNavigation current="app" />
       </PageHeader>
       <PageContent className="sm:pt-6">

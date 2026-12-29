@@ -1,3 +1,4 @@
+import { BookOpen } from 'lucide-react'
 import { routeSlug } from '../../../../core/slug'
 import { FactionReferenceLink } from '../../../components/FactionReferenceLink'
 import { useQuery } from '@tanstack/react-query'
@@ -22,7 +23,7 @@ export function ForceDispositionPage({ dispositionId }: { dispositionId: string 
 
   return (
     <main className="w-full">
-      <PageHeader title={disposition.name} description={disposition.text} />
+      <PageHeader icon={BookOpen} title={disposition.name} description={disposition.text} />
       <PageContent className="space-y-8">
         <BackLink to="/missions">Missions</BackLink>
         {packs.map(({ pack, matchups }) => (

@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { UserX } from 'lucide-react'
+import { UserRound, UserX } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { byId, countBy } from '../../../core/collections'
@@ -107,7 +107,7 @@ export function PlayerProfilePage({ userId, search }: { userId: string; search: 
   const buildsMost = factions.data?.factions.find((faction) => faction.id === mostBuilt) ?? null
   return (
     <main className="w-full">
-      <PageHeader
+      <PageHeader icon={UserRound}
         title={
           profile.admin || profile.supporter ? (
             <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">

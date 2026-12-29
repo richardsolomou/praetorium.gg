@@ -311,18 +311,16 @@ test('Home opens on the game being played, and the navigation says so on every p
   await expect(page.getByRole('navigation', { name: 'Application sections' }).locator('[data-live-game]')).toBeVisible()
 })
 
-test('a roster is played from its row and from Home', async ({ page }) => {
-  await signUp(page, uniqueName('Row player'))
+test('the last roster worked on is played from Home', async ({ page }) => {
+  await signUp(page, uniqueName('Home player'))
   const roster = await seededRoster(page, {
     faction: 'Necrons',
     detachment: 'Awakened Dynasty',
-    name: 'Row army',
+    name: 'Home army',
     picks: [NECRON_UNITS.Immortals],
   })
   await page.goto('/')
-  await expect(page.locator('[data-home-band="roster"]').getByRole('button', { name: 'Play', exact: true })).toBeVisible()
-  await page.goto('/rosters')
-  await page.getByRole('button', { name: `Play ${roster}`, exact: true }).click()
+  await page.locator('[data-home-band="roster"]').getByRole('button', { name: 'Play', exact: true }).click()
   await expect(page).toHaveURL(/\/battles\/[^/]+$/)
   await expect(page.locator('[data-panel][data-side="0"]')).toContainText(roster)
 })
