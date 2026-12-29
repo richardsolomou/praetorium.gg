@@ -12,7 +12,7 @@ const RAIL =
  */
 const BLEED = 'phone-bleed px-[max(0px,var(--phone-bleed,0px)-var(--spacing)*3.5)] max-sm:w-auto'
 
-const GATE = 'after:absolute after:inset-x-2 after:-bottom-0.5 after:h-[3px] after:animate-draw after:bg-parchment'
+const GATE = 'after:absolute after:inset-x-2 after:bottom-0 after:h-[3px] after:animate-draw after:bg-parchment'
 
 function useActiveTabInView<T extends HTMLElement>() {
   const rail = useRef<T>(null)
@@ -62,7 +62,7 @@ export function PageTabsList({
 }
 
 /**
- * At the foot of a `PageHeader` band on a phone, the band's own bottom rule is the baseline, so the rail draws none.
+ * At the foot of a `PageHeader` band, whose own bottom rule is the baseline, so the rail draws none.
  */
 export function PageLinkTabs({ label, onboarding, children }: { label: string; onboarding?: OnboardingTarget; children: ReactNode }) {
   const rail = useActiveTabInView<HTMLElement>()
@@ -72,7 +72,7 @@ export function PageLinkTabs({ label, onboarding, children }: { label: string; o
       aria-label={label}
       data-page-link-tabs=""
       data-onboarding={onboarding}
-      className={`${RAIL} ${BLEED} [--gutter:--spacing(3)] max-sm:bg-none`}
+      className={`no-scrollbar flex gap-1 overflow-x-auto ${BLEED} [--gutter:--spacing(3)]`}
     >
       {children}
     </nav>

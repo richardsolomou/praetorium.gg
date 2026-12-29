@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { Fragment } from 'react'
-import { MapPinned, Maximize2 } from 'lucide-react'
+import { BookOpen, MapPinned, Maximize2 } from 'lucide-react'
 import { BackLink } from '../BackLink'
 import { Dialog, DialogTrigger } from '../../../components/Dialog'
 import { MissionCardReference } from '../../../components/MissionCardReference'
@@ -9,7 +9,7 @@ import { TerrainBoard } from './TerrainBoard'
 import { TerrainLayoutDialogContent } from './TerrainLayoutDialogContent'
 import { PageState } from '../../../components/PageState'
 import { type TerrainGeometry, type TerrainPiece, type TerrainTemplate } from './terrainGeometry'
-import { dispositionTag } from '../../../components/rosterSetup'
+import { dispositionColours, dispositionTag } from '../../../components/rosterSetup'
 import { gameReferencesQuery, terrainMatchupIds, terrainReferencesQuery } from '../../../queries'
 import { PageContent, PageHeader } from '../../../components/Page'
 import { buttonClass } from '../../../components/buttonClass'
@@ -35,6 +35,8 @@ export function MissionMatchupPage({ packId, you, opponent }: { packId: string; 
   return (
     <main className="w-full">
       <PageHeader
+        icon={BookOpen}
+        colours={dispositionColours([yourDisposition.id, opponentDisposition.id])}
         title={`${yourDisposition.name} vs ${opponentDisposition.name}`}
         actions={
           <Link to="/rosters/new" search={{ reference: 'mission-matchup' }} className={buttonClass()}>

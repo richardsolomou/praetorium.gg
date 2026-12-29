@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Plus } from 'lucide-react'
+import { Plus, Users } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { PageContent, PageHeader } from '../../components/Page'
@@ -21,7 +21,7 @@ export function FriendsPage() {
   if (!me) return <SignInRequired title="Friends" explanation="Sign in to connect with the people you play against." />
   return (
     <main className="w-full">
-      <PageHeader title="Friends" description="Open a friend or group to start a battle and see your score together." />
+      <PageHeader icon={Users} title="Friends" description="Open a friend or group to start a battle and see your score together." />
       <PageContent className="grid gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:pt-6">
         <div className="min-w-0">
           <FriendRequests />

@@ -21,6 +21,7 @@ export type RosterReference =
   | 'detachment-closing'
   | 'faction'
   | 'faction-closing'
+  | 'home'
   | MissionReference
 
 /** What a new roster is started with; the rest comes from the player's own defaults. */

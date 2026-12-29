@@ -1,7 +1,7 @@
 import { GuideHelp } from '../../onboarding/GuideHelp'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, Gavel } from 'lucide-react'
 import { useState } from 'react'
 import type { RuleDocumentSummary } from '../../../../contracts/rules'
 import { ruleIndexQuery } from '../../../queries'
@@ -30,6 +30,7 @@ export function RulesIndex() {
   return (
     <main className="w-full">
       <PageHeader
+        icon={Gavel}
         title="Rules"
         description="Core rules, mission sequence, event and Combat Patrol rules."
         help={<GuideHelp task="reference">Search help</GuideHelp>}

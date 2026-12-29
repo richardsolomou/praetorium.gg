@@ -2,11 +2,13 @@ import { Link } from '@tanstack/react-router'
 import {
   Bell,
   Boxes,
-  ClipboardPaste,
   Code,
   Coffee,
   Crosshair,
   Heart,
+  Map as MapIcon,
+  Printer,
+  Radar,
   RefreshCw,
   RotateCcw,
   Swords,
@@ -41,6 +43,16 @@ const COLUMNS = [
         title: 'Your collection',
         text: 'Mark the models you own and filter the builder to them.',
       },
+      {
+        icon: MapIcon,
+        title: 'Deployment plans',
+        text: 'Drag your units onto the mission’s layout, and shade what each one can’t see.',
+      },
+      {
+        icon: Printer,
+        title: 'Share and print',
+        text: 'Send a link or a QR code, print the datasheets, or export to text and Tabletop Simulator.',
+      },
     ],
   },
   {
@@ -50,6 +62,11 @@ const COLUMNS = [
         icon: Bell,
         title: 'Ability reminders',
         text: 'Your abilities come up in the phase they apply to, only on your screen.',
+      },
+      {
+        icon: Radar,
+        title: 'Enemy threats',
+        text: 'See how far each of your opponent’s units can move and shoot, longest reach first.',
       },
       {
         icon: RotateCcw,
@@ -79,21 +96,18 @@ export function HomeFeatures() {
   return (
     <section data-home-features>
       <h2 className="text-2xl leading-none sm:text-3xl">For your lists and your games</h2>
-      <div className="mt-5 grid gap-x-10 gap-y-6 md:grid-cols-2">
+      <div className="mt-6 grid overflow-hidden part bg-masthead max-md:divide-y max-md:divide-edge md:grid-cols-2 md:divide-x md:divide-edge">
         {COLUMNS.map(({ heading, features }) => (
-          <div key={heading} className="min-w-0">
-            <h3 className="eyebrow text-faint">{heading}</h3>
-            <ul className="runner phone-bleed mt-2">
+          <div key={heading} className="min-w-0 p-5 sm:p-6">
+            <h3 className="text-xl leading-none">{heading}</h3>
+            <ul className="mt-5 grid gap-4">
               {features.map(({ icon: Icon, title, text }) => (
-                <li
-                  key={title}
-                  className="min-w-0 border-b border-edge py-3.5 pr-(--phone-bleed) pl-[max(--spacing(2),var(--phone-bleed,0px))] last:border-0"
-                >
-                  <h4 className="flex items-center gap-2 font-sans text-base leading-tight font-bold normal-case">
-                    <Icon className="size-4 shrink-0 text-dim" aria-hidden />
-                    {title}
-                  </h4>
-                  <p className="mt-1 text-sm leading-relaxed text-dim">{text}</p>
+                <li key={title} className="flex min-w-0 gap-3">
+                  <Icon className="size-4 shrink-0 text-dim" aria-hidden />
+                  <div className="min-w-0">
+                    <h4 className="font-sans text-base leading-none font-bold normal-case">{title}</h4>
+                    <p className="mt-1.5 text-sm leading-relaxed text-dim">{text}</p>
+                  </div>
                 </li>
               ))}
             </ul>
@@ -106,8 +120,11 @@ export function HomeFeatures() {
 
 export function HomeIncluded() {
   return (
-    <section data-home-included className="grid gap-4 lg:grid-cols-2">
-      <div className="min-w-0 part p-5 sm:p-6">
+    <section
+      data-home-included
+      className="grid overflow-hidden part bg-masthead max-lg:divide-y max-lg:divide-edge lg:grid-cols-2 lg:divide-x lg:divide-edge"
+    >
+      <div className="min-w-0 p-5 sm:p-6">
         <h2 className="text-2xl leading-none">All free. No subscription.</h2>
         <p className="mt-4 max-w-2xl font-rules text-bone/80">
           Every feature is free. Save lists and play with an account. Help keep it running:{' '}
@@ -129,10 +146,9 @@ export function HomeIncluded() {
           Once a visit has finished downloading, the reference, the simulator and your saved lists keep working offline.
         </p>
       </div>
-      <aside data-home-import className="part p-5 sm:p-6">
-        <ClipboardPaste className="size-6 text-info" aria-hidden />
-        <h2 className="mt-4 text-2xl leading-none text-balance">Bring your existing lists</h2>
-        <p className="mt-2 font-rules text-sm leading-relaxed text-dim">
+      <aside data-home-import className="min-w-0 p-5 sm:p-6">
+        <h2 className="text-2xl leading-none text-balance">Bring your existing lists</h2>
+        <p className="mt-4 font-rules text-sm leading-relaxed text-dim">
           Paste a list from the official app, New Recruit, BattleBase and others, or a Praetorium exchange code. Review any unmatched units
           or options.
         </p>

@@ -1,3 +1,4 @@
+import { Medal } from 'lucide-react'
 import { GuideHelp } from '../onboarding/GuideHelp'
 import { useQuery } from '@tanstack/react-query'
 import { PageContent, PageHeader } from '../../components/Page'
@@ -17,6 +18,8 @@ export function LeaderboardPage({ faction }: { faction?: string }) {
   return (
     <main className="w-full">
       <PageHeader
+        icon={Medal}
+        factions={chosen?.faction ? [chosen.faction] : undefined}
         title="Leaderboard"
         description="Everyone with a public battle, ranked by rating."
         actions={

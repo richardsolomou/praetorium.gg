@@ -1,6 +1,7 @@
 import { Link, useNavigate } from '@tanstack/react-router'
 import type { Standing, StandingFaction } from '../../../core/standings'
 import { averagePoints, winRate } from '../../../core/standings'
+import { RowArt } from '../../components/HeaderArt'
 import { PlayerAvatar } from '../../components/PlayerAvatar'
 import { RankFigure } from '../../components/RankFigure'
 import { SearchableSelect, ungrouped } from '../../components/SearchableSelect'
@@ -27,14 +28,18 @@ export function Standings({
   empty?: string
 }) {
   const player = (row: Standing) => (
-    <td className="overflow-hidden px-2 py-2.5 sm:px-3">
+    <td className="relative isolate overflow-hidden px-2 py-2.5 sm:px-3">
+      {row.plays ? <RowArt faction={row.plays} className="right-6 max-sm:hidden" /> : null}
       <Link to="/users/$userId" params={{ userId: row.id }} className="group flex min-w-0 items-center gap-2.5">
         <PlayerAvatar name={row.name} image={row.image} className="size-7 shrink-0 text-3xs" />
-        <span className="flex min-w-0 items-center gap-2.5 group-hover:text-parchment">
-          <span className="truncate text-[0.9375rem] font-bold" style={nameColour(row)}>
-            {row.name}
+        <span className="min-w-0">
+          <span className="flex min-w-0 items-center gap-2.5 group-hover:text-parchment">
+            <span className="truncate text-[0.9375rem] font-bold" style={nameColour(row)}>
+              {row.name}
+            </span>
+            {row.id === viewerId ? <span className="shrink-0 text-xs font-medium text-parchment">You</span> : null}
           </span>
-          {row.id === viewerId ? <span className="shrink-0 text-xs font-medium text-parchment">You</span> : null}
+          {row.plays ? <span className="block truncate text-xs text-dim">{row.plays.displayName}</span> : null}
         </span>
       </Link>
     </td>

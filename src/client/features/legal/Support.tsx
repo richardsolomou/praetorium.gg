@@ -1,5 +1,5 @@
 import { Link, useNavigate } from '@tanstack/react-router'
-import { MessageSquareWarning } from 'lucide-react'
+import { CircleHelp, MessageSquareWarning } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { PageContent, PageHeader } from '../../components/Page'
@@ -21,6 +21,7 @@ export function Support({ conversation }: { conversation?: string }) {
   return (
     <main className="w-full">
       <PageHeader
+        icon={CircleHelp}
         title="Support"
         description="Find an answer in the docs, or send us feedback and follow our replies here."
         actions={

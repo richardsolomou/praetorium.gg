@@ -1,16 +1,20 @@
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
+import { cn } from '@/lib/utils'
 import { ChevronRight, Eye } from 'lucide-react'
 import { buttonClass } from '../../components/buttonClass'
 import { battleStage } from '../../battleStage'
-import { summarySides, type SummarySide } from '../../battleSummary'
+import { sideFactions, summarySides, type SummarySide } from '../../battleSummary'
 import type { Battle } from '../battles/battle'
-import { FactionMark } from '../../components/FactionMark'
-import { PlayerAvatar } from '../../components/PlayerAvatar'
+import { useSideDisposition } from '../battles/BattleCard'
+import { dispositionTag } from '../../components/rosterSetup'
+import { FactionMark, type FactionPresentation } from '../../components/FactionMark'
+import { HeaderArt } from '../../components/HeaderArt'
 import { SOURCE } from '../../projectLinks'
 import { AppBand } from './HomeApps'
 import { nameColour } from '../../playerName'
 import { pointsLabel } from '../../../core/battle'
+import { factionColour } from '../../../core/factionColours'
 
 /**
  * Without a public battle a wide screen's slot shows the logo, so the hero beside it keeps its size; a narrow screen leaves
@@ -18,7 +22,8 @@ import { pointsLabel } from '../../../core/battle'
  */
 export function HomeHero({ battle, guestDraft }: { battle?: Battle; guestDraft?: ReactNode }) {
   return (
-    <section className="masthead-bleed relative overflow-hidden border-b border-edge bg-masthead">
+    <section className="masthead-bleed relative isolate overflow-hidden border-b border-edge bg-masthead">
+      {battle ? <HeroArmies battle={battle} /> : null}
       <div className="relative mx-auto grid w-full max-w-6xl gap-8 px-5 py-10 sm:px-6 md:py-16 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-center lg:gap-14">
         <div>
           <h1 className="text-[2.5rem] leading-[0.95] sm:text-6xl">
@@ -64,29 +69,50 @@ export function HomeHero({ battle, guestDraft }: { battle?: Battle; guestDraft?:
   )
 }
 
-/** The strip along the top is the two scores as shares of the whole; an unscored table splits it evenly. */
+const factionColours = (factions: readonly FactionPresentation[]) =>
+  factions.map((faction) => factionColour(faction.slug, faction.displayName))
+
+/** The featured game's two armies, either side of its card and clear of the headline. */
+function HeroArmies({ battle }: { battle: Battle }) {
+  const armies = sideFactions(summarySides(battle))
+  const [ours, theirs] = armies
+  return (
+    <>
+      <HeaderArt colours={factionColours(armies)} facing bright />
+      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 overflow-hidden opacity-15">
+        {ours ? (
+          <span className="absolute top-2 -right-12 lg:top-8 lg:right-[max(24rem,calc(50%-11rem))]">
+            <FactionMark faction={ours} art edition={null} className="size-44 lg:size-72" />
+          </span>
+        ) : null}
+        {theirs ? (
+          <span className="absolute -right-10 bottom-0 max-lg:hidden">
+            <FactionMark faction={theirs} art edition={null} className="size-72" />
+          </span>
+        ) : null}
+      </div>
+    </>
+  )
+}
+
+/** The featured game as its scoreboard: a side at each end, as `GameBand` shows a player their own. */
 function HeroBattle({ battle }: { battle: Battle }) {
-  const [ours, theirs] = summarySides(battle)
+  const sides = summarySides(battle)
+  const [ours, theirs] = sides
   const stage = battleStage(battle.status)
-  const a = ours?.score ?? 0
-  const b = theirs?.score ?? 0
-  const share = a + b ? (a / (a + b)) * 100 : 50
   return (
     <Link
       to="/battles/$token"
       params={{ token: battle.token }}
       data-home-featured
-      className="group relative block w-full max-w-md overflow-hidden rounded-xl border border-edge bg-panel shadow-lifted transition-colors hover:border-runner-hi hover:bg-raised"
+      className="group relative isolate block w-full max-w-md overflow-hidden rounded-xl border border-edge bg-masthead shadow-lifted transition-colors hover:border-runner-hi"
     >
-      <span className="flex h-1" aria-hidden>
-        <span className="bg-side-a" style={{ width: `${share}%` }} />
-        <span className="flex-1 bg-side-b" />
-      </span>
-      <span className="flex items-center justify-between gap-3 px-5 pt-4">
+      <HeaderArt colours={factionColours(sideFactions(sides))} facing bright />
+      <span className="flex flex-col items-center gap-2 px-5 pt-5 text-center">
         <span data-battle-status={battle.status} className={`chip gap-1.5 ${stage.tint}`}>
           <Eye className="size-3.5" aria-hidden /> {stage.name}
         </span>
-        <span className="truncate text-xs text-faint">
+        <span className="text-xs text-dim">
           {battle.status === 'playing'
             ? `Round ${battle.round} · ${battle.phase} phase`
             : battle.settings.limit
@@ -94,14 +120,14 @@ function HeroBattle({ battle }: { battle: Battle }) {
               : 'Casual battle'}
         </span>
       </span>
-      <HeroSide sideSummary={ours} score={a} side="a" />
-      <span className="mx-5 flex items-center gap-3 text-xs font-medium text-faint" aria-hidden>
-        <span className="h-px flex-1 bg-edge" />
-        versus
-        <span className="h-px flex-1 bg-edge" />
+      <span className="figure mt-3 block text-center text-6xl leading-none whitespace-nowrap text-bone">
+        {ours?.score ?? 0}–{theirs?.score ?? 0}
       </span>
-      <HeroSide sideSummary={theirs} score={b} side="b" />
-      <span className="flex items-center justify-between border-t border-edge px-5 py-3 text-sm font-semibold text-bone/85 group-hover:text-parchment">
+      <span className="mt-4 grid grid-cols-2 gap-6 px-5 pb-5">
+        <HeroSide side={ours} />
+        <HeroSide side={theirs} mirrored />
+      </span>
+      <span className="flex items-center justify-center gap-1 border-t border-edge px-5 py-3 text-sm font-semibold text-bone/85 group-hover:text-parchment">
         Watch this battle
         <ChevronRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden />
       </span>
@@ -109,45 +135,31 @@ function HeroBattle({ battle }: { battle: Battle }) {
   )
 }
 
-function HeroSide({ sideSummary, score, side }: { sideSummary?: SummarySide; score: number; side: 'a' | 'b' }) {
-  const seats = sideSummary?.seats ?? []
+function HeroSide({ side, mirrored = false }: { side?: SummarySide; mirrored?: boolean }) {
+  const seats = side?.seats ?? []
+  const disposition = useSideDisposition(side)
+  const armies = new Set(seats.map(({ faction, army }) => faction?.displayName ?? army ?? 'List not attached'))
   return (
-    <span className="flex items-center justify-between gap-4 px-5 py-4">
-      <span className="min-w-0">
-        <span className="flex min-w-0 items-center gap-2">
-          <span className="flex shrink-0 -space-x-2">
-            {seats.map(({ player }) => (
-              <PlayerAvatar
-                key={player.id || player.name}
-                name={player.name}
-                image={player.image}
-                className="size-8 border-2 border-panel text-2xs"
-              />
-            ))}
+    <span className={cn('block min-w-0', mirrored && 'text-right')}>
+      {seats.length ? (
+        seats.map(({ player }) => (
+          <span
+            key={player.id || player.name}
+            className="block text-lg leading-tight font-bold break-words"
+            style={player.id ? nameColour(player) : undefined}
+          >
+            {player.name}
           </span>
-          <span className="min-w-0 text-lg leading-tight font-bold">
-            {seats.length ? (
-              seats.map(({ player }) => (
-                <span key={player.id || player.name} className="block break-words" style={player.id ? nameColour(player) : undefined}>
-                  {player.name}
-                </span>
-              ))
-            ) : (
-              <span className="block break-words">Unknown</span>
-            )}
-          </span>
+        ))
+      ) : (
+        <span className="block text-lg leading-tight font-bold text-faint">Open seat</span>
+      )}
+      {[...armies].map((army) => (
+        <span key={army} className="mt-1 block text-xs text-dim">
+          {army}
         </span>
-        {seats.map(({ player, army, faction, detachments }) => (
-          <span key={player.id || player.name} className="mt-1.5 flex min-w-0 items-center gap-1.5 text-xs text-dim">
-            {faction ? <FactionMark faction={faction} size="sm" /> : null}
-            <span className="truncate">
-              {faction?.displayName ?? army ?? 'List not attached'}
-              {detachments.length ? <span className="text-faint"> · {detachments.join(' · ')}</span> : null}
-            </span>
-          </span>
-        ))}
-      </span>
-      <span className={`figure shrink-0 text-5xl leading-none font-bold ${side === 'a' ? 'text-side-a' : 'text-side-b'}`}>{score}</span>
+      ))}
+      {disposition ? <span className={cn(dispositionTag(disposition.id), 'mt-2 inline-block')}>{disposition.name}</span> : null}
     </span>
   )
 }

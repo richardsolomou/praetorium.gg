@@ -13,7 +13,7 @@ test('a friend request shows on every device the recipient uses, and answering i
   const account = await signUp(bob, bobName)
   await bob.goto('/')
   await signIn(bobElsewhere, account.email, account.password)
-  await bobElsewhere.waitForURL('/rosters')
+  await bobElsewhere.waitForURL('/')
   await signUp(alice, aliceName)
 
   await alice.goto('/friends')
@@ -29,7 +29,10 @@ test('a friend request shows on every device the recipient uses, and answering i
   await expect(bobElsewhere.locator('[data-unread-friends]')).toBeAttached()
 
   await bell(bob).click()
-  await bob.getByRole('link', { name: `${aliceName} wants to be your friend` }).click()
+  await bob
+    .locator('[data-to-do]')
+    .getByRole('link', { name: `${aliceName} wants to be your friend` })
+    .click()
   const request = bob.locator('section').filter({ hasText: 'Friend requests' }).filter({ hasText: aliceName })
   await expect(request).toBeVisible()
   // Opening it is not answering it, so it stays to do.

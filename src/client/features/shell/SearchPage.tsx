@@ -1,3 +1,4 @@
+import { Search } from 'lucide-react'
 import { useNavigate } from '@tanstack/react-router'
 import { useRef } from 'react'
 import { Button } from '@/components/ui/button'
@@ -21,7 +22,7 @@ export function SearchPage({ query }: { query: string }) {
 
   return (
     <main className="w-full">
-      <PageHeader title="Search" description="Find factions, datasheets, rules, rosters and battles." />
+      <PageHeader icon={Search} title="Search" description="Find factions, datasheets, rules, rosters and battles." />
       <PageContent>
         <search>
           <Input

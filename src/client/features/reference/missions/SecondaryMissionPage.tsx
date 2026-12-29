@@ -1,3 +1,4 @@
+import { BookOpen } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
 import { BackLink } from '../BackLink'
 import { MissionCardReference } from '../../../components/MissionCardReference'
@@ -12,7 +13,7 @@ export function SecondaryMissionPage({ packId, cardId }: { packId: string; cardI
 
   return (
     <main className="w-full">
-      <PageHeader title={card.name} />
+      <PageHeader icon={BookOpen} title={card.name} />
       <PageContent className="space-y-6 *:max-w-3xl">
         <BackLink to="/missions/$packId" params={{ packId }}>
           {pack.name}

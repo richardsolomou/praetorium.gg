@@ -20,7 +20,7 @@ export function tabParents(href: string, root: string) {
     const back = child.back
     if (!back || parents.includes(back)) return parents
     const parent = navigationAt(back)
-    // The welcome page is in no tab, as Profile is, but isn't above it.
+    // Home is in no tab, as Profile is, but isn't above it.
     if (back !== root && (back === '/' || parent.section !== child.section)) return parents
     parents.unshift(back)
     child = parent

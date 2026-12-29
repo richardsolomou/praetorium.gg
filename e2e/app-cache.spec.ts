@@ -49,7 +49,7 @@ test(
     await expect(sideCard(page, 0).getByText(roster, { exact: true })).toBeVisible()
     await expect.poll(() => savedState(page)).toContain(JSON.stringify(['battle', lastPathSegment(page.url())]))
     await page.goto('/')
-    await expect(page.getByRole('heading', { name: 'Rosters', exact: true, level: 1 })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Home', exact: true, level: 1 })).toBeVisible()
     await expect.poll(() => savedState(page)).toContain(roster)
     await waitForOfflineApp(page)
     await page.goto(rosterPath)
@@ -85,8 +85,9 @@ test(
     reopened.on('pageerror', (error) => errors.push(error.message))
     await reopened.setViewportSize(PHONE)
     await reopened.goto('/')
-    await expect(reopened.getByRole('heading', { name: 'Rosters', exact: true, level: 1 })).toBeVisible()
-    await expect(reopened.locator(`[data-roster="${roster}"]`)).toBeVisible()
+    await expect(reopened.getByRole('heading', { name: 'Home', exact: true, level: 1 })).toBeVisible()
+    await expect(reopened.locator('[data-home-band="roster"]')).toContainText(roster)
+    await expect(reopened.getByRole('main').locator(`a[href="${battlePath}"]`).first()).toBeVisible()
     await expect(reopened.getByRole('region', { name: 'Offline reference' })).toHaveCount(0)
     await expect(reopened.getByRole('button', { name: 'Refresh now' })).toHaveCount(0)
     await reopened.getByRole('button', { name: 'Search Praetorium', exact: true }).first().click()
@@ -134,7 +135,8 @@ test(
       await other.goto('/rosters')
     })
     await reopened.locator('[data-web-app-chrome]').getByRole('link', { name: 'Praetorium', exact: true }).click()
-    await reopened.getByRole('main').getByText('Renamed saved army', { exact: true }).click()
+    await expect(reopened.locator('[data-home-band="roster"]')).toContainText('Renamed saved army')
+    await reopened.getByRole('link', { name: 'Open roster', exact: true }).click()
     await expect(reopened.getByLabel('List name')).toHaveValue('Renamed saved army')
     await waitForRosterSave(
       reopened,
@@ -194,7 +196,7 @@ test('sign-out finishes when saved-device storage is unavailable', async ({ page
   expect(errors).toEqual([])
 })
 
-test('email sign-in settles across two open welcome pages without alternating account state', async ({ page, context }) => {
+test('email sign-in settles across two open Home tabs without alternating account state', async ({ page, context }) => {
   await page.goto('/')
   await expect.poll(() => savedState(page)).toContain('"owner":null')
   const other = await context.newPage()
@@ -202,7 +204,7 @@ test('email sign-in settles across two open welcome pages without alternating ac
   await expect(other.getByRole('heading', { level: 1 })).toContainText('Build your army')
   await signInAsPreview(page)
   for (const tab of [page, other]) {
-    await expect(tab.getByRole('heading', { level: 1 })).toHaveText('Rosters')
+    await expect(tab.getByRole('heading', { level: 1 })).toHaveText('Home')
   }
   const transitions = await other.evaluate(async () => {
     let signedOut = false

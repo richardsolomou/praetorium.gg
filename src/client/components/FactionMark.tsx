@@ -16,12 +16,15 @@ export function FactionMark({
   size = 'md',
   className,
   colour = factionColour(faction.slug, faction.displayName),
+  art = false,
 }: {
   faction: FactionPresentation
   edition?: FactionPresentation['edition']
   size?: 'sm' | 'md' | 'lg'
   className?: string
   colour?: string
+  /** Drawn faint behind something, where it doesn't name the faction. */
+  art?: boolean
 }) {
   const { slug: id, icon } = faction
   const mask = icon ? `url(${JSON.stringify(icon)})` : undefined
@@ -41,7 +44,7 @@ export function FactionMark({
   const mark = (
     <span
       aria-hidden
-      data-faction-mark={id}
+      data-faction-mark={art ? undefined : id}
       style={style}
       className={`${className ?? (size === 'lg' ? 'size-14' : size === 'sm' ? 'size-5' : 'size-9')} inline-block shrink-0`}
     />

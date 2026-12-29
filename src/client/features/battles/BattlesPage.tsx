@@ -22,8 +22,10 @@ import type { GameKind } from '../groups/NewGame'
 import { NewGameDialog } from '../groups/lazyNewGame'
 import { DraftResume } from './DraftResume'
 import { DeleteBattleDialog } from './DeleteBattle'
+import { readerSides } from './BattleCard'
 import { ImportBattles } from './ImportBattles'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../components/Menu'
+import { sideFactions } from '../../battleSummary'
 import { PageContent, PageHeader } from '../../components/Page'
 import { PageState } from '../../components/PageState'
 import { battlesFrom, battlesQuery, friendBattlesQuery, homeRostersQuery, meQuery, publicBattlesQuery } from '../../queries'
@@ -54,6 +56,8 @@ export function BattlesPage({ view: asked, search, order }: { view: BattlesView;
         : publicBattlesQuery(filter, order)
   const feed = useInfiniteQuery({ ...feedQuery, placeholderData: keepPreviousData })
   const battles = battlesFrom(feed.data)
+  const [latest] = battles
+  const armies = latest && sideFactions(readerSides(latest, me?.id))
   const [deleting, setDeleting] = useState<Battle | null>(null)
   const limit = useLightFirstPaint() ? FIRST_PAINT_CARDS : undefined
   const navigate = useNavigate()
@@ -80,6 +84,8 @@ export function BattlesPage({ view: asked, search, order }: { view: BattlesView;
     <main className="w-full">
       {me ? (
         <PageHeader
+          icon={Swords}
+          factions={armies}
           title="Battles"
           introduction
           description="Start a game, pick one up, or watch your friends and others play."
@@ -110,6 +116,8 @@ export function BattlesPage({ view: asked, search, order }: { view: BattlesView;
         </PageHeader>
       ) : (
         <PageHeader
+          icon={Swords}
+          factions={armies}
           title="Public battles"
           introduction
           description="Watch a game in progress or review a finished battle."

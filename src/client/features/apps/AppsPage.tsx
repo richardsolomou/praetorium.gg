@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { Check, Copy } from 'lucide-react'
+import { Check, Copy, Smartphone } from 'lucide-react'
 import { posthog } from 'posthog-js'
 import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
@@ -49,6 +49,7 @@ export function AppsPage() {
   return (
     <main className="w-full">
       <PageHeader
+        icon={Smartphone}
         title="Apps"
         description="Take Praetorium to the table on your phone, or ask your AI assistant about units, points and missions."
       />

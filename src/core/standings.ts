@@ -49,6 +49,8 @@ export type Standing = {
   rating: number
   points: number
   lastPlayed: number
+  /** The army they have played most, on the overall leaderboard. */
+  plays?: StandingFaction
 }
 
 /** After one of their counted battles. */

@@ -3,7 +3,7 @@ import { useReferenceFaction } from './useReferenceFaction'
 import { ChipRow } from '../../../components/ChipRow'
 import { FactionReferenceLink } from '../../../components/FactionReferenceLink'
 import { useQuery } from '@tanstack/react-query'
-import { MessageSquareWarning } from 'lucide-react'
+import { Flag, MessageSquareWarning } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Link, useParams } from '@tanstack/react-router'
@@ -27,7 +27,6 @@ import { HobbyKitCard } from '../../../components/HobbyKitCard'
 import { changeDetail } from '../../../catalogueChanges'
 import { useDateFormatting } from '../../../dates'
 import { FactionMark } from '../../../components/FactionMark'
-import { factionColour } from '../../../../core/factionColours'
 import { DatasheetAddMenu } from './DatasheetAddMenu'
 import { AddToRoster } from '../../rosters/ReferenceRosterActions'
 import { DatasheetPhotos } from './DatasheetPhotos'
@@ -86,7 +85,8 @@ export function FactionDatasheet() {
     <DatasheetUnit.Provider value={unitKey}>
       <main id="summary" className="w-full">
         <PageHeader
-          tint={factionColour(faction.slug, faction.displayName)}
+          icon={Flag}
+          faction={faction}
           title={sheet.name}
           media={<FactionMark faction={faction} />}
           actions={

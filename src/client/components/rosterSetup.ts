@@ -4,26 +4,31 @@ import { countLabel } from '../text'
 
 type DispositionOption = { id: string; name: string }
 
-const dispositionTones: Record<string, { quiet: string; strong: string }> = {
+const dispositionTones: Record<string, { quiet: string; strong: string; colour: string }> = {
   'take-and-hold': {
     quiet: 'border-achieved/60 bg-achieved/10 text-achieved',
     strong: 'border-achieved bg-achieved/25 text-bone',
+    colour: 'var(--color-achieved)',
   },
   'purge-the-foe': {
     quiet: 'border-purge/60 bg-purge/10 text-purge',
     strong: 'border-purge bg-purge/25 text-bone',
+    colour: 'var(--color-purge)',
   },
   disruption: {
     quiet: 'border-disruption/60 bg-disruption/10 text-disruption',
     strong: 'border-disruption bg-disruption/25 text-bone',
+    colour: 'var(--color-disruption)',
   },
   reconnaissance: {
     quiet: 'border-admin/60 bg-admin/10 text-admin',
     strong: 'border-admin bg-admin/25 text-bone',
+    colour: 'var(--color-admin)',
   },
   'priority-assets': {
     quiet: 'border-discarded/60 bg-discarded/10 text-discarded',
     strong: 'border-discarded bg-discarded/25 text-bone',
+    colour: 'var(--color-discarded)',
   },
 }
 
@@ -31,6 +36,9 @@ const dispositionTones: Record<string, { quiet: string; strong: string }> = {
 export const OUTLINE_TAG = 'shrink-0 rounded-sm border px-1.5 text-2xs leading-5 font-medium whitespace-nowrap'
 
 export const dispositionTag = (id: string) => `${OUTLINE_TAG} ${dispositionTone(id)}`
+
+/** For the glow behind a header about them. */
+export const dispositionColours = (ids: readonly string[]) => ids.flatMap((id) => dispositionTones[routeSlug(id)]?.colour ?? [])
 
 export function dispositionTone(id: string, selected = false) {
   const key = routeSlug(id)

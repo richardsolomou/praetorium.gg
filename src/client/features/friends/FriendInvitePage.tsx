@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { UserPlus } from 'lucide-react'
+import { UserPlus, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { buttonClass } from '../../components/buttonClass'
 import { PageContent, PageHeader } from '../../components/Page'
@@ -30,6 +30,7 @@ export function FriendInvitePage({ token }: { token: string }) {
   return (
     <main className="w-full">
       <PageHeader
+        icon={Users}
         title={`${invite.inviter.name} invited you`}
         description="Join them on Praetorium to build army lists, track battles and play together."
         media={<PlayerAvatar name={invite.inviter.name} image={invite.inviter.image} className="size-14 text-lg" />}

@@ -58,6 +58,16 @@ function useMarkRead() {
   })
 }
 
+/** Reads the notices about something still to do, for the row that opens it. */
+export function useReadAnnounced() {
+  const { data: notices } = useQuery(noticesQuery())
+  const markRead = useMarkRead()
+  return (about: (notice: Notices[number]) => boolean) => {
+    const announced = notices?.filter((notice) => !notice.read && about(notice)).map((notice) => notice.id) ?? []
+    if (announced.length) markRead.mutate(announced)
+  }
+}
+
 function NoticeList({ outstanding, onOpen }: { outstanding: Outstanding; onOpen: () => void }) {
   const { data, isPending, isError, refetch } = useQuery(noticesQuery())
   const notices = newsIn(data, outstanding)
@@ -182,13 +192,12 @@ export function NotificationsButton({
   const hydrated = useHydrated()
   const { outstanding } = useOutstanding(false)
   const { data: notices } = useQuery(noticesQuery())
-  const markRead = useMarkRead()
+  const readAnnounced = useReadAnnounced()
   const toDo = hydrated ? pressing(outstanding) : 0
   const unread = hydrated ? newsIn(notices, outstanding).filter((notice) => !notice.read).length : 0
   const waiting = toDo + unread
   const openToDo = (about: (notice: Notices[number]) => boolean) => {
-    const announced = notices?.filter((notice) => !notice.read && about(notice)).map((notice) => notice.id) ?? []
-    if (announced.length) markRead.mutate(announced)
+    readAnnounced(about)
     setOpen(false)
   }
   return (

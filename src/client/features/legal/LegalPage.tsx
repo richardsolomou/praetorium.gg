@@ -1,3 +1,4 @@
+import { Scale } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { PageContent, PageHeader } from '../../components/Page'
 import { PRIVACY_EMAIL } from '../../projectLinks'
@@ -5,7 +6,7 @@ import { PRIVACY_EMAIL } from '../../projectLinks'
 export function LegalPage({ title, updated, children }: { title: string; updated: string; children: ReactNode }) {
   return (
     <main className="w-full">
-      <PageHeader title={title} description={`Last updated ${updated}`} />
+      <PageHeader icon={Scale} title={title} description={`Last updated ${updated}`} />
       <PageContent>
         {/* Narrower than the page, so a paragraph of legal prose keeps a readable measure. */}
         <div className="max-w-2xl pt-4 font-rules">{children}</div>

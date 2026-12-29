@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useLocation } from '@tanstack/react-router'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Gavel } from 'lucide-react'
 import { useEffect, useSyncExternalStore } from 'react'
 import type { RuleEntry, RuleSummary } from '../../../../contracts/rules'
 import { ruleIndexQuery, ruleSectionQuery } from '../../../queries'
@@ -33,7 +33,7 @@ export function RuleSectionPage({ documentId, sectionId }: { documentId: string;
 
   return (
     <main className="w-full">
-      <PageHeader title={shown.title} />
+      <PageHeader icon={Gavel} title={shown.title} />
       <PageContent className="space-y-6 *:max-w-3xl">
         <BackLink to="/rules/$documentId" params={{ documentId }}>
           {data.document.title}

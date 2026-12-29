@@ -2,7 +2,7 @@ import { GuideHelp } from '../../onboarding/GuideHelp'
 import { FactionReferenceLink } from '../../../components/FactionReferenceLink'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { Heart } from 'lucide-react'
+import { Flag, Heart } from 'lucide-react'
 import { useState } from 'react'
 import { Toggle } from '@/components/ui/toggle'
 import { factionIndexQuery, meQuery } from '../../../queries'
@@ -15,6 +15,8 @@ import { PageContent, PageHeader } from '../../../components/Page'
 import { groupBy } from '../../../../core/collections'
 import { byShelfOrder, factionShelfName } from '../../../../shared/factionNames'
 import { countLabel, matchesSearch } from '../../../text'
+
+const HEADER_FACTIONS = 3
 
 export function FactionIndexPage() {
   const { data } = useQuery(factionIndexQuery())
@@ -32,12 +34,19 @@ export function FactionIndexPage() {
 
   const matching = data.factions.filter((entry) => entry.isDefault && matchesSearch(`${entry.displayName} ${entry.name}`, factionQueryText))
   const favouriteFactions = matching.filter((entry) => favourites.has(entry.id))
+  const usual = data.factions.filter((entry) => entry.isDefault)
+  const kept = usual.filter((entry) => favourites.has(entry.id))
+  // One from each shelf for a reader with no favourites, so none of them stands for the page.
+  const shown = kept.length ? kept : [...groupBy(usual, (entry) => factionShelfName(entry.name)).values()].flatMap(([entry]) => entry ?? [])
   const groups = groupBy(matching, (entry) => factionShelfName(entry.name))
 
   return (
     <main className="w-full">
       <PageHeader
+        icon={Flag}
+        factions={shown.slice(0, HEADER_FACTIONS)}
         title="Factions"
+        introduction
         description="Browse faction rules, detachments, datasheets, loadouts and points."
         help={<GuideHelp task="reference">Search help</GuideHelp>}
       />

@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { UserX } from 'lucide-react'
+import { UserRound, UserX } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { byId, countBy } from '../../../core/collections'
@@ -42,6 +42,7 @@ import {
   type RostersTab,
 } from './profileSearch'
 import type { PlayerProfileFilter } from '../../queries'
+import { playerColour, sideColour } from '../../../core/playerColours'
 import { nameColour } from '../../playerName'
 
 const battleSearch = ({ tab: _tab, order: _order, ...search }: BattlesTab): BattleListSearch => search
@@ -108,6 +109,8 @@ export function PlayerProfilePage({ userId, search }: { userId: string; search: 
   return (
     <main className="w-full">
       <PageHeader
+        icon={UserRound}
+        colours={[sideColour(playerColour(profile)).text]}
         title={
           profile.admin || profile.supporter ? (
             <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">

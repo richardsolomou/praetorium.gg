@@ -75,7 +75,13 @@ export class StandingsService {
     const read = async (): Promise<StandingsAnswer> => {
       const armies = await this.armyTables()
       const tables = await Promise.all(
-        (await this.repository.leaderboard(0, STANDINGS_ROWS)).map(async (table) => ({ ...table, rows: await this.namedRows(table.rows) })),
+        (await this.repository.leaderboard(0, STANDINGS_ROWS)).map(async (table) => ({
+          ...table,
+          rows: (await this.namedRows(table.rows)).map(({ army, ...row }) => {
+            const plays = army && armies.get(army)
+            return plays ? { ...row, plays } : row
+          }),
+        })),
       )
       const overall = tables.find((table) => table.table === OVERALL)
       return {
