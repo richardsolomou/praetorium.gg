@@ -7,7 +7,10 @@ function printedBase(text: string): PlainBase | null {
   if (!across) return null
   const kind = text.match(/^(Large|Small) Flying Base/)?.[1]
   if (kind) return { flyingBase: kind === 'Large' ? 'large' : 'small', diameter: Number(across) }
-  const flags = { ...(about ? { approximate: true } : {}), ...(text.endsWith('flying base') ? { flying: true } : {}) }
+  const flags = {
+    ...(about ? { approximate: true as const } : {}),
+    ...(text.endsWith('flying base') ? { flying: true as const } : {}),
+  }
   return deep ? { length: Number(across), width: Number(deep), ...flags } : { diameter: Number(across), ...flags }
 }
 
