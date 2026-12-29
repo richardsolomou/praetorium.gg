@@ -300,7 +300,7 @@ export function withGroups<B extends ProductBase>(Base: B) {
 
     async sealedEventCommand<S extends z.ZodType>(command: Record<string, unknown>, result: S): Promise<z.output<S>> {
       const value = await this.read('sealed_event_command', [JSON.stringify(command)], z.unknown())
-      if (value === 'past') throw new Response('This hidden-list game has moved to Past. Start a new game to play again.', { status: 409 })
+      if (value === 'past') throw new Response('This hidden-list game is over. Start another to play again.', { status: 409 })
       return result.parse(value)
     }
   }
