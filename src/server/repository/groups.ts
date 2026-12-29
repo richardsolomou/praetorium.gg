@@ -3,7 +3,12 @@ import { z } from 'zod'
 import { forwarding, profileOf, type RepositoryBase } from './area'
 
 export function withGroups<B extends RepositoryBase>(Base: B) {
-  return class GroupRepository extends forwarding(['groupNames', 'claimLeagueDeadlineReminders', 'claimCompleteLeagues'])(Base) {
+  return class GroupRepository extends forwarding([
+    'groupNames',
+    'claimLeagueDeadlineReminders',
+    'claimCompleteLeagues',
+    'claimFinishedLeagueRounds',
+  ])(Base) {
     createGroup(input: {
       id: string
       token: string
@@ -99,11 +104,34 @@ export function withGroups<B extends RepositoryBase>(Base: B) {
     nextGroupLeague(
       token: string,
       actorId: string,
-      { id, ...input }: { id: string; seed: number; eventId: string; eventToken: string; now: number },
+      {
+        id,
+        ...input
+      }: { id: string; seed: number; eventId: string; eventToken: string; moreEvents?: { id: string; token: string }[]; now: number },
     ) {
       return this.product.groupCommand(
         { op: 'league-next', token, actorId, leagueId: id, ...input },
         z.enum(['drawn', 'missing', 'forbidden', 'unfinished']),
+      )
+    }
+
+    startGroupLeagueRound(token: string, actorId: string, round: number) {
+      return this.product.groupCommand(
+        { op: 'league-round', token, actorId, round },
+        z.union([
+          z.object({ round: z.number(), playerIds: z.array(z.string()), readyIds: z.array(z.string()) }),
+          z.enum(['missing', 'forbidden', 'stale', 'unfinished', 'complete']),
+        ]),
+      )
+    }
+
+    pickGroupLeagueList(token: string, actorId: string, input: { userId: string; fixture: string; list: number }) {
+      return this.product.groupCommand(
+        { op: 'league-pick', token, actorId, ...input },
+        z.union([
+          z.object({ revealed: z.boolean(), round: z.number(), opponentId: z.string() }),
+          z.enum(['missing', 'forbidden', 'revealed', 'eliminated', 'chosen', 'unsealed', 'replacing']),
+        ]),
       )
     }
 

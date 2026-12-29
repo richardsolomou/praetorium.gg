@@ -57,7 +57,7 @@ import {
   heldSide,
   idInput,
   indexGroupBattle,
-  leagueGameHost,
+  leagueGameHosts,
   MAX_ID_LENGTH,
   movesFixture,
   newBattle,
@@ -292,7 +292,7 @@ export async function createBattleIn(tx: Context, args: unknown[]) {
   const opened = battle.fixtureKey === undefined ? undefined : await openFixture(tx, battle.fixtureKey, battle)
   const sealedLeague = opened && (await tx.db.groups.id.find(opened.league.groupId))
   // A league that sealed lists plays its fixtures with them, through its game's battles alone.
-  if (sealedLeague && (await leagueGameHost(tx, sealedLeague, opened.league.id))) throw new SenderError(NOT_A_FIXTURE)
+  if (sealedLeague && (await leagueGameHosts(tx, sealedLeague, opened.league.id)).length) throw new SenderError(NOT_A_FIXTURE)
   await insertBattle(
     tx,
     { id, token, now, by: userId, seats },
@@ -335,6 +335,10 @@ export const importBattle = procedure({ payload: t.string() }, async (tx, { payl
 export async function removeBattleIn(tx: Context, args: unknown[]) {
   const [battleId, userId] = z.tuple([textArg, textArg]).parse(args)
   if ((await battleOpener(tx, battleId)) !== userId) return false
+  // Who has which list left folds from a list elimination league's battles, so a result goes only with the people who may change it.
+  const link = (await finishedAt(tx, battleId)) === null ? undefined : await tx.db.eventBattles.battleId.find(battleId)
+  const league = link && ((await tx.db.groupLeagues.id.find(link.eventId)) ?? (await tx.db.pastGroupLeagues.id.find(link.eventId)))
+  if (league?.listsEach !== undefined && !(await fixtureOrganizerIds(tx, battleId))?.includes(userId)) return false
   await deleteBattle(tx, battleId)
   return true
 }

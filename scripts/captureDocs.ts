@@ -140,6 +140,9 @@ const PICTURES: Record<string, (page: Page, shoot: Shoot) => Promise<void>> = {
       .locator(`xpath=ancestor::*[.//button[normalize-space()='Start battle']][1]`)
     // The first round alone, which has a finished game, one to play and a bye.
     await shoot('groups-round-robin', round, round.getByRole('button', { name: 'Start battle', exact: true }).first(), 285)
+    await page.goto('/groups/preview-group-elimination#fixtures')
+    const game = page.locator('[data-own-game]')
+    await shoot('groups-last-list-standing', game, game.getByRole('button', { name: 'Choose your list', exact: true }))
   },
 }
 

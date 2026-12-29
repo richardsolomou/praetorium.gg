@@ -37,6 +37,9 @@ export const noticeSubjectSchema = z.union([
   z.object({ kind: z.enum(['group-member-requested', 'group-member-accepted']), groupToken: token }),
   z.object({ kind: z.literal('group-league-deadline-reminder'), groupToken: token, round: z.number().int().positive() }),
   z.object({ kind: z.literal('group-league-complete'), groupToken: token }),
+  /** `ready` once both players of a game have chosen their lists; before that the round is paired and waits for them to. */
+  z.object({ kind: z.literal('group-league-round-finished'), groupToken: token, round: z.number().int().positive() }),
+  z.object({ kind: z.literal('group-league-round'), groupToken: token, round: z.number().int().positive(), ready: z.boolean() }),
   /** `count` is every affected list; only the ones it names are kept. */
   z.object({
     kind: z.literal('roster-points-changed'),
@@ -168,6 +171,22 @@ export function noticeMessage(
         title: names.group,
         // As with the seal reminder, the deadline itself stays on the page, in the recipient's own timezone.
         body: `Round ${notice.round} ends soon. Finish your game before the deadline.`,
+        path: `/groups/${encodeURIComponent(notice.groupToken)}`,
+      }
+    case 'group-league-round-finished':
+      if (!names.group) return null
+      return {
+        title: names.group,
+        body: `Round ${notice.round} is finished. Start the next one.`,
+        path: `/groups/${encodeURIComponent(notice.groupToken)}`,
+      }
+    case 'group-league-round':
+      if (!names.group) return null
+      return {
+        title: names.group,
+        body: notice.ready
+          ? `Round ${notice.round}: both lists are out. You can start your game.`
+          : `Round ${notice.round} is paired. See who you play.`,
         path: `/groups/${encodeURIComponent(notice.groupToken)}`,
       }
     case 'group-league-complete':

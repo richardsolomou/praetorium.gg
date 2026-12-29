@@ -10,6 +10,7 @@ import { randomInt, randomUUID } from 'node:crypto'
 import { randomToken } from '../random'
 import { hiddenFromViewer } from '../../core/group'
 import { GROUP_LEAGUE_PLAYERS_MAX, GROUP_LEAGUE_SEED_MAX } from '../../core/groupLeague'
+import type { ListVariety } from '../../core/leagueElimination'
 import { pointsBudgetError, pointsLabel, type Roster } from '../../core/battle'
 import { commandSchema, entryPlanSchema, parseRosterSnapshot, rosterSnapshotOrNull } from '../../core/commands'
 import { frozenCombatBytes, withinBattleFreeze } from '../../shared/frozenCombatBudget'
@@ -88,14 +89,31 @@ export class SealedEventService {
 
   async startSealedLeague(
     ownerId: string,
-    { groupToken, ...input }: Pick<EventRuleInput, 'rosterLimit' | 'pointsBudget' | 'allowances'> & { groupToken: string },
+    {
+      groupToken,
+      elimination,
+      ...input
+    }: Pick<EventRuleInput, 'rosterLimit' | 'pointsBudget' | 'allowances'> & {
+      groupToken: string
+      /** Makes it a list elimination league. */
+      elimination?: { listsEach: number; variety: ListVariety } | null
+    },
   ) {
     const result = await this.repository.createHiddenListGame({
       eventId: randomUUID(),
       eventToken: randomToken(),
       groupToken,
       ownerId,
-      league: { id: randomUUID(), seed: randomInt(GROUP_LEAGUE_SEED_MAX + 1) },
+      league: {
+        id: randomUUID(),
+        seed: randomInt(GROUP_LEAGUE_SEED_MAX + 1),
+        elimination: elimination
+          ? {
+              variety: elimination.variety,
+              moreEvents: Array.from({ length: elimination.listsEach - 1 }, () => ({ id: randomUUID(), token: randomToken() })),
+            }
+          : undefined,
+      },
       ...eventRule({ ...input, format: '1v1' }),
       now: this.clock(),
     })
@@ -235,6 +253,11 @@ export class SealedEventService {
       throw new Response(`choose a roster built to this event’s ${result.pointsBudget.toLocaleString('en')} points`, { status: 409 })
     if (result.outcome === 'over-points')
       throw new Response(`choose a roster that spends at most ${result.points.toLocaleString('en')} points`, { status: 409 })
+    if (result.outcome === 'repeats')
+      throw new Response(
+        `this game wants each of your lists to have a different ${result.repeats}, and ${result.name || 'another you sealed'} already has this one`,
+        { status: 409 },
+      )
     if (result.outcome === 'ally-mismatch')
       throw new Response(`your ally sealed a list saved to ${pointsLabel(result.pointsBudget)}; choose one saved to the same total`, {
         status: 409,

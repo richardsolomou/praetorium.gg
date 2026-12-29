@@ -489,6 +489,8 @@ export const hiddenListGames = pgTable(
     timeZone: text('time_zone'),
     supersededAt: bigint('superseded_at', { mode: 'bigint' }),
     leagueId: text('league_id'),
+    /** Which of each player's lists, from 1, it holds in a list elimination league, which owns one per list. */
+    leagueSlot: integer('league_slot'),
   },
   (table) => [index('hidden_list_games_group_id_idx').on(table.groupId)],
 )
@@ -503,6 +505,9 @@ export const roundPairings = pgTable(
     aId: text('a_id').notNull(),
     bId: text('b_id'),
     battleId: text('battle_id'),
+    /** The list each player brings to a list elimination fixture, secret until both are chosen. */
+    aList: integer('a_list'),
+    bList: integer('b_list'),
   },
   (table) => [index('round_pairings_event_id_idx').on(table.eventId)],
 )
@@ -528,6 +533,7 @@ export const pastGroupLeagues = pgTable(
     publishedAt: bigint('published_at', { mode: 'bigint' }).notNull(),
     endedAt: bigint('ended_at', { mode: 'bigint' }).notNull(),
     players: text('players').notNull(),
+    listsEach: integer('lists_each'),
   },
   (table) => [index('past_group_leagues_group_id_idx').on(table.groupId)],
 )
@@ -681,6 +687,11 @@ export const groupLeagues = pgTable('group_leagues', {
   clockLimitMinutes: integer('clock_limit_minutes'),
   /** `pending` until its completion is announced, then `sent`; absent on a league published before announcements, which is announced only if seen unfinished first. */
   completionNotice: text('completion_notice'),
+  /** How many lists each player brings to a list elimination league; absent for a round robin. */
+  listsEach: integer('lists_each'),
+  listVariety: text('list_variety'),
+  /** The latest finished round its organizers were told to follow with another. */
+  roundNotice: integer('round_notice'),
 })
 
 export const groupLeaguePlayers = pgTable(
