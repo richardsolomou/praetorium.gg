@@ -13,7 +13,7 @@ import {
   Users,
   X,
 } from 'lucide-react'
-import { type ComponentProps, createContext, Fragment, type ReactElement, type ReactNode, useContext, useId } from 'react'
+import { type ComponentProps, createContext, type ReactElement, type ReactNode, useContext, useId } from 'react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { Attachment } from '../../../../core/attach'
@@ -700,6 +700,7 @@ export function UnitContextMenu({ members, row, children }: { members: MenuMembe
   )
 }
 
+/** An attached unit's menu names its units first, each opening its own actions: every unit's actions in one list run off the screen. */
 export function UnitMenuItems({ members: given, context = false }: { members: MenuMember[]; context?: boolean }) {
   const priced = useContext(PricedMenu)
   const members = given.map((member) => {
@@ -710,18 +711,33 @@ export function UnitMenuItems({ members: given, context = false }: { members: Me
   })
   const parts = context ? CONTEXT_PARTS : DROPDOWN_PARTS
   const { Separator } = parts
-  const saveAttachedAt = members.findIndex(({ actions }) => actions.onSaveAttachedUnit)
-  return members.map(({ index, name, actions }, position) => (
-    <Fragment key={index}>
-      {position > 0 ? <Separator /> : null}
-      <UnitActions
-        parts={parts}
-        name={members.length > 1 ? name : undefined}
-        {...actions}
-        onSaveAttachedUnit={position === saveAttachedAt ? actions.onSaveAttachedUnit : undefined}
-      />
-    </Fragment>
-  ))
+  const [only, ...others] = members
+  if (!only) return null
+  if (!others.length) return <UnitActions parts={parts} {...only.actions} />
+  const onSaveAttachedUnit = members.find(({ actions }) => actions.onSaveAttachedUnit)?.actions.onSaveAttachedUnit
+  return (
+    <>
+      {members.map(({ index, name, actions }) => (
+        <DropdownMenuLongSub key={index} label={<span className="min-w-0 wrap-anywhere">{name}</span>} className={MENU}>
+          <UnitActions parts={parts} {...actions} onSaveAttachedUnit={undefined} />
+        </DropdownMenuLongSub>
+      ))}
+      {onSaveAttachedUnit ? (
+        <>
+          <Separator />
+          <SaveAttachedUnit Item={parts.Item} onSave={onSaveAttachedUnit} />
+        </>
+      ) : null}
+    </>
+  )
+}
+
+function SaveAttachedUnit({ Item, onSave }: { Item: typeof DropdownMenuItem; onSave: () => void }) {
+  return (
+    <Item opens onClick={onSave}>
+      <Users /> <span>Save attached unit</span>
+    </Item>
+  )
 }
 
 /** A context menu takes it too, as both kinds of menu are built from the same parts. */
@@ -730,7 +746,7 @@ function AttachSub({ label, ...choices }: { label: string } & ComponentProps<typ
     <DropdownMenuLongSub
       label={
         <>
-          <Link /> <span className="min-w-0 wrap-anywhere">{label}</span>
+          <Link /> <span>{label}</span>
         </>
       }
       className="w-72 max-w-[calc(100vw-1rem)]"
@@ -742,7 +758,6 @@ function AttachSub({ label, ...choices }: { label: string } & ComponentProps<typ
 
 function UnitActions({
   parts: { Item, Separator },
-  name,
   editable,
   onDuplicate,
   canDuplicate,
@@ -757,31 +772,23 @@ function UnitActions({
   attach,
 }: UnitMenuActions & {
   parts: typeof DROPDOWN_PARTS | typeof CONTEXT_PARTS
-  name?: string
 }) {
   const limitId = useId()
   const limit = canDuplicate ? null : duplicateLimit
-  const duplicate = name ? `Duplicate ${name}` : 'Duplicate unit'
-  const saveLoadout = name ? `Save loadout for ${name}` : 'Save loadout'
-  const report = name ? `Something wrong with ${name}?` : 'Something wrong?'
   const saving = Boolean(onSaveLoadout || onSaveAttachedUnit)
   const saves = (
     <>
       {onSaveLoadout ? (
         <Item opens onClick={onSaveLoadout}>
-          <BookmarkPlus /> <span className="min-w-0 wrap-anywhere">{saveLoadout}</span>
+          <BookmarkPlus /> <span>Save loadout</span>
         </Item>
       ) : null}
-      {onSaveAttachedUnit ? (
-        <Item opens onClick={onSaveAttachedUnit}>
-          <Users /> Save attached unit
-        </Item>
-      ) : null}
+      {onSaveAttachedUnit ? <SaveAttachedUnit Item={Item} onSave={onSaveAttachedUnit} /> : null}
     </>
   )
   const reporting = onReport ? (
     <Item opens onClick={onReport}>
-      <MessageSquareWarning /> <span className="min-w-0 wrap-anywhere">{report}</span>
+      <MessageSquareWarning /> <span>Something wrong?</span>
     </Item>
   ) : null
   if (!editable)
@@ -796,14 +803,14 @@ function UnitActions({
     <>
       <Item
         className="items-start data-disabled:opacity-100"
-        aria-label={duplicate}
+        aria-label="Duplicate unit"
         disabled={!canDuplicate}
         aria-describedby={limit ? limitId : undefined}
         onClick={onDuplicate}
       >
         <Copy className={`mt-0.5 ${canDuplicate ? '' : 'text-faint'}`} />
         <span className="min-w-0 flex-1">
-          <span className={canDuplicate ? 'block wrap-anywhere' : 'block text-faint wrap-anywhere'}>{duplicate}</span>
+          <span className={canDuplicate ? 'block' : 'block text-faint'}>Duplicate unit</span>
           {limit ? (
             <span id={limitId} className="mt-0.5 block text-2xs text-discarded">
               {limit}
@@ -813,33 +820,29 @@ function UnitActions({
       </Item>
       {onCustomise ? (
         <Item onClick={onCustomise}>
-          <Sparkles /> <span className="min-w-0 wrap-anywhere">{name ? `Customise ${name}` : 'Customise unit'}</span>
+          <Sparkles /> <span>Customise unit</span>
         </Item>
       ) : null}
       {onRemoveCustom ? (
         <Item opens onClick={onRemoveCustom}>
-          <Eraser /> <span className="min-w-0 wrap-anywhere">{name ? `Remove ${name}’s customisation` : 'Remove customisation'}</span>
+          <Eraser /> <span>Remove customisation</span>
         </Item>
       ) : null}
       {saving ? <Separator /> : null}
       {saves}
       {attach?.canJoin.length || attach?.canHost.length || onDetach ? <Separator /> : null}
-      {attach?.canJoin.length ? (
-        <AttachSub label={name ? `Attach ${name} to unit` : 'Attach to unit'} choices={attach.canJoin} onChoose={attach.onJoin} />
-      ) : null}
-      {attach?.canHost.length ? (
-        <AttachSub label={name ? `Attach unit to ${name}` : 'Attach unit'} choices={attach.canHost} onChoose={attach.onHost} />
-      ) : null}
+      {attach?.canJoin.length ? <AttachSub label="Attach to unit" choices={attach.canJoin} onChoose={attach.onJoin} /> : null}
+      {attach?.canHost.length ? <AttachSub label="Attach unit" choices={attach.canHost} onChoose={attach.onHost} /> : null}
       {onDetach ? (
         <Item onClick={onDetach}>
-          <Unlink /> <span className="min-w-0 wrap-anywhere">{name ? `Detach ${name} from unit` : 'Detach from unit'}</span>
+          <Unlink /> <span>Detach from unit</span>
         </Item>
       ) : null}
       {onReport ? <Separator /> : null}
       {reporting}
       <Separator />
       <Item variant="destructive" onClick={onRemove}>
-        <X /> <span className="min-w-0 wrap-anywhere">{name ? `Delete ${name}` : 'Delete unit'}</span>
+        <X /> <span>Delete unit</span>
       </Item>
     </>
   )
