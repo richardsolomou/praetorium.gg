@@ -480,15 +480,11 @@ export async function chooseFaction(setup: Locator, faction: string) {
 }
 
 export async function chooseBattleSize(setup: Locator, size: RegExp) {
-  const box = setup.getByRole('combobox', { name: 'Battle size' })
-  // Each standard size lists before the custom size that keeps its limits.
-  const option = setup.page().getByRole('option', { name: size }).first()
-  await expect(async () => {
-    await box.click()
-    const label = (await option.innerText({ timeout: 5_000 })).trim()
-    await option.click({ timeout: 5_000 })
-    await expect(box).toContainText(label, { timeout: 5_000 })
-  }).toPass({ timeout: 30_000 })
+  const picker = setup.page().getByRole('dialog', { name: 'Battle size', exact: true })
+  await retryUntilVisible(picker, () => setup.getByRole('button', { name: /^Battle size: / }).click())
+  await picker.getByRole('button', { name: size }).click()
+  await expect(picker).toBeHidden()
+  await expect(setup.getByRole('button', { name: size })).toBeVisible()
 }
 
 export async function createRoster(page: Page, { faction, detachment, name }: { faction: string; detachment: string; name?: string }) {

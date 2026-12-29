@@ -1,8 +1,9 @@
-import { BookOpen, Check } from 'lucide-react'
+import { BookOpen } from 'lucide-react'
 import { type ComponentProps, useEffect, useId, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { ChoiceMark } from '../../components/SetupPicker'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { detachmentLimit, detachmentPointBudget, detachmentPointsError, enforces, isKotcLimit } from '../../../core/battle'
 import { currentCatalogueFamilyId } from '../../../core/retiredCatalogueIds'
@@ -262,17 +263,6 @@ export function DetachmentsField({
         </DialogContent>
       </Dialog>
     </fieldset>
-  )
-}
-
-export function ChoiceMark({ chosen }: { chosen: boolean }) {
-  return (
-    <span
-      aria-hidden
-      className={`grid size-5 shrink-0 place-items-center rounded-full border ${chosen ? 'border-parchment bg-parchment text-parchment-ink' : 'border-runner-hi'}`}
-    >
-      {chosen ? <Check className="size-3.5" strokeWidth={3} /> : null}
-    </span>
   )
 }
 

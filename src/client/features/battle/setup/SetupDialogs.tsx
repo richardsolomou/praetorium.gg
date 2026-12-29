@@ -168,7 +168,7 @@ export function SetupDialogs({
       <SetupDialog sheet="fit" open={dialog === 'clock'} title="Chess clock" onClose={closeDialog}>
         <ClockLimitChoice
           value={view.settings.clockLimitMinutes ?? null}
-          none={{ name: 'No limit', detail: 'Times each turn' }}
+          none={{ name: 'No limit', facts: 'Times each turn' }}
           disabled={setup.busy}
           onChange={(clockLimitMinutes) => {
             setup.configure({ clockLimitMinutes })

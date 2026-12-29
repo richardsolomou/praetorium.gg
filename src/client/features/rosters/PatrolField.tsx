@@ -1,6 +1,6 @@
 import type { OfferedPatrol } from '../../../core/combatPatrol'
 import { countLabel } from '../../text'
-import { ChoiceMark } from './ArmyChoiceFields'
+import { ChoiceMark } from '../../components/SetupPicker'
 
 const patrolFacts = ({ units, models }: OfferedPatrol) => `${countLabel(units, 'unit')} · ${countLabel(models, 'model')}`
 

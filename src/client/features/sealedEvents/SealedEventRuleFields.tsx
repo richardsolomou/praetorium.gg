@@ -1,12 +1,13 @@
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
-import { ChevronDown } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { allowsPointsBudget, battleSizeTitle, GAME_SIZES, pointsBudgetError, pointsLabel } from '../../../core/battle'
+import { cn } from '@/lib/utils'
+import { allowsPointsBudget, battleSizeTitle, pointsBudgetError, pointsLabel } from '../../../core/battle'
 import { useBattleSizes } from '../../components/battleSizes'
 import { useState, type ReactNode } from 'react'
-import { PointsTotalError, PointsTotalInput } from '../../components/PointsTotalInput'
+import { PointsLimitField } from '../../components/PointsTotalInput'
+import { BattleSizeField, SETUP_FIELD, SetupChevron } from '../../components/SetupPicker'
 import {
   isNonMatchedPlayAllowance,
   sealedEventAllowanceOptions,
@@ -62,15 +63,12 @@ export const ROSTER_RULE: Partial<Record<TableShape, string>> = {
 
 export function SealedEventRuleFields({
   value,
-  duel = false,
   shapeLock,
   disabled,
   children,
   onChange,
 }: {
   value: SealedEventRuleValue
-  /** Whether the format is fixed one on one, as a league's is, so only its points and house rules are chosen. */
-  duel?: boolean
   /** Why the format, size and a duel's own total can no longer change, while points per army and house rules still can. */
   shapeLock: string | null
   disabled: boolean
@@ -79,70 +77,104 @@ export function SealedEventRuleFields({
   onChange: (value: SealedEventRuleValue) => void
 }) {
   const shapeDisabled = disabled || shapeLock !== null
-  const limits = value.format === '1v1' ? GAME_SIZES.map((size) => size.limit) : SEALED_EVENT_TEAM_ROSTER_LIMITS
-  // A duel may play its size at its own total, typed beside the size; the text is kept so a half-typed total stays as typed.
+  return (
+    <>
+      <Segments
+        label="Battle format"
+        value={value.format}
+        options={TABLE_SHAPES.map((shape) => ({ value: shape, ...TABLE_SHAPE_LABELS[shape] }))}
+        disabled={shapeDisabled}
+        onChange={(format) =>
+          onChange(
+            offeredAllowances({
+              ...value,
+              format,
+              rosterLimit:
+                format !== '1v1' && !SEALED_EVENT_TEAM_ROSTER_LIMITS.some((limit) => limit === value.rosterLimit)
+                  ? SEALED_EVENT_DEFAULT_ROSTER_LIMIT
+                  : value.rosterLimit,
+            }),
+          )
+        }
+      />
+      {ROSTER_RULE[value.format] ? <p className="text-xs text-dim">{ROSTER_RULE[value.format]}</p> : null}
+      {shapeLock ? <p className="text-xs text-dim">{shapeLock}</p> : null}
+      <FieldRows>
+        {/* A format drops the total typed for another. */}
+        <SealedEventRuleRows key={value.format} value={value} shapeDisabled={shapeDisabled} disabled={disabled} onChange={onChange} />
+        {children}
+      </FieldRows>
+    </>
+  )
+}
+
+/** The size, points and house rules lists are sealed under, which are all a one-on-one league chooses. */
+export function SealedEventRuleRows({
+  value,
+  shapeDisabled,
+  disabled,
+  onChange,
+}: {
+  value: SealedEventRuleValue
+  shapeDisabled: boolean
+  disabled: boolean
+  onChange: (value: SealedEventRuleValue) => void
+}) {
+  // The text is kept so a half-typed total stays as typed.
   const budgeted = value.format === '1v1' && allowsPointsBudget(value.rosterLimit)
+  const battleSizes = useBattleSizes()
   const [budgetText, setBudgetText] = useState(value.pointsBudget === null ? '' : String(value.pointsBudget))
   const budgetError = budgetText.trim() ? pointsBudgetError(value.rosterLimit, Number(budgetText)) : null
+  const pointsError = budgeted ? budgetError : sealedEventArmyPointsError(value.format, value)
+  const resize = (rosterLimit: number) => {
+    const next = offeredAllowances({ ...value, rosterLimit })
+    if (next.pointsBudget === null) setBudgetText('')
+    onChange(next)
+  }
 
   return (
     <>
-      {duel ? null : (
-        <Segments
-          label="Battle format"
-          value={value.format}
-          options={TABLE_SHAPES.map((shape) => ({ value: shape, ...TABLE_SHAPE_LABELS[shape] }))}
-          disabled={shapeDisabled}
-          onChange={(format) =>
-            onChange(
-              offeredAllowances({
-                ...value,
-                format,
-                rosterLimit:
-                  format !== '1v1' && !SEALED_EVENT_TEAM_ROSTER_LIMITS.some((limit) => limit === value.rosterLimit)
-                    ? SEALED_EVENT_DEFAULT_ROSTER_LIMIT
-                    : value.rosterLimit,
-              }),
-            )
-          }
-        />
-      )}
-      <div className="space-y-1.5">
-        <Segments
-          label="Points"
-          value={String(value.rosterLimit)}
-          options={limits.map((limit) => ({ value: String(limit), name: limit.toLocaleString('en'), detail: battleSizeTitle(limit) }))}
-          disabled={shapeDisabled}
-          onChange={(limit) => onChange(offeredAllowances({ ...value, rosterLimit: Number(limit) }))}
-        />
-        {value.format === '1v1' ? null : <ArmyPointsFields value={value} disabled={disabled} onChange={onChange} />}
-        {ROSTER_RULE[value.format] ? <p className="text-xs text-dim">{ROSTER_RULE[value.format]}</p> : null}
-      </div>
-      {shapeLock ? <p className="text-xs text-dim">{shapeLock}</p> : null}
-      <FieldRows>
-        {budgeted ? (
-          <FieldRow
-            label="Points limit"
-            htmlFor="sealed-event-points-budget"
-            help={<PointsTotalError id="sealed-event-points-budget" error={budgetError} />}
-          >
-            <PointsTotalInput
-              id="sealed-event-points-budget"
-              className="h-10 w-24 text-right"
-              limit={value.rosterLimit}
-              value={budgetText}
-              error={budgetError}
-              disabled={shapeDisabled}
-              onChange={(text) => {
-                setBudgetText(text)
-                onChange({ ...value, pointsBudget: text.trim() ? Number(text) : null })
-              }}
-            />
-          </FieldRow>
-        ) : null}
-        <HouseRules value={value} disabled={disabled} onChange={onChange} />
-        {children}
-      </FieldRows>
+      <FieldRow
+        label="Battle size"
+        htmlFor="sealed-event-size"
+        help={
+          pointsError ? (
+            <span className="text-destructive">{asSentence(pointsError)}</span>
+          ) : (
+            (sealedEventRosterSplit(value) ?? pointsLabel(value.pointsBudget ?? value.rosterLimit))
+          )
+        }
+      >
+        <BattleSizeField
+          id="sealed-event-size"
+          limit={value.rosterLimit}
+          limits={value.format === '1v1' ? undefined : SEALED_EVENT_TEAM_ROSTER_LIMITS}
+          value={battleSizeTitle(value.rosterLimit)}
+          sizes={battleSizes}
+          align="end"
+          disabled={value.format === '1v1' ? shapeDisabled : disabled}
+          busy={shapeDisabled}
+          onChoose={resize}
+        >
+          {budgeted ? (
+            <div>
+              <PointsLimitField
+                id="sealed-event-points-budget"
+                limit={value.rosterLimit}
+                value={budgetText}
+                error={budgetError}
+                disabled={shapeDisabled}
+                onChange={(text) => {
+                  setBudgetText(text)
+                  onChange({ ...value, pointsBudget: text.trim() ? Number(text) : null })
+                }}
+              />
+            </div>
+          ) : null}
+          {value.format === '1v1' ? null : <ArmyPointsFields value={value} disabled={disabled} onChange={onChange} />}
+        </BattleSizeField>
+      </FieldRow>
+      <HouseRules value={value} disabled={disabled} onChange={onChange} />
     </>
   )
 }
@@ -160,88 +192,52 @@ function ArmyPointsFields({
   disabled: boolean
   onChange: (value: SealedEventRuleValue) => void
 }) {
-  const pairAlwaysShares = value.format === '2v1'
-  const seats: { key: 'soloPoints' | 'allyPoints'; label: string; solo: boolean }[] = pairAlwaysShares
-    ? [{ key: 'soloPoints', label: 'Solo player', solo: true }]
-    : [{ key: 'allyPoints', label: 'Each player', solo: false }]
+  const solo = value.format === '2v1'
+  const key = solo ? 'soloPoints' : 'allyPoints'
   const error = sealedEventArmyPointsError(value.format, value)
-  const [open, setOpen] = useState(false)
   const pairPoints = sealedEventSeatPoints(value, false)! * 2
   const splitExample = `such as ${(pairPoints / 2 - 100).toLocaleString('en')} and ${(pairPoints / 2 + 100).toLocaleString('en')}`
-  const sharing = pairAlwaysShares ? null : (
-    <label htmlFor="sealed-event-shared-points" className="flex items-start justify-between gap-3 pt-2">
-      <span>
-        <span className="block text-sm font-medium">Allies split their points</span>
-        <span className="block text-xs text-dim">
-          Each pair spends {pointsLabel(pairPoints)} between them however they agree, {splitExample}.
-        </span>
-      </span>
-      <Switch
-        id="sealed-event-shared-points"
-        checked={value.sharedPoints}
-        disabled={disabled}
-        onCheckedChange={(sharedPoints) => onChange({ ...value, sharedPoints })}
-      />
-    </label>
-  )
-  const pairNote = pairAlwaysShares ? ` The pair splits theirs however they agree, ${splitExample}.` : ''
-  if (!open && value.soloPoints === null && value.allyPoints === null)
-    return (
-      <>
-        <p className="text-xs text-dim">
-          {sealedEventRosterSplit(value)}
-          {pairAlwaysShares || value.sharedPoints ? '.' : ', an even split.'}
-          {pairNote}{' '}
-          <Button variant="link" size="xs" className="h-auto px-0 text-xs text-info" disabled={disabled} onClick={() => setOpen(true)}>
-            {pairAlwaysShares ? 'Set the solo player’s points' : 'Set points per army'}
-          </Button>
-        </p>
-        {sharing}
-      </>
-    )
   return (
-    <div className="space-y-1.5 pt-2">
-      <p className="text-sm leading-none font-medium">{pairAlwaysShares ? 'Solo player’s points' : 'Points per army'}</p>
-      <div className="grid gap-2 sm:grid-cols-2">
-        {seats.map((seat) => (
-          <div key={seat.key} className="space-y-1">
-            <Label htmlFor={`sealed-event-${seat.key}`} className="text-xs text-dim">
-              {seat.label}
-            </Label>
-            <Input
-              id={`sealed-event-${seat.key}`}
-              inputMode="numeric"
-              autoComplete="off"
-              placeholder={String(sealedEventSeatPoints({ rosterLimit: value.rosterLimit }, seat.solo))}
-              value={value[seat.key] === null ? '' : String(value[seat.key])}
-              disabled={disabled}
-              aria-invalid={Boolean(error)}
-              className="h-11 text-base"
-              onChange={(event) => onChange({ ...value, [seat.key]: event.target.value.trim() ? Number(event.target.value) : null })}
-            />
-          </div>
-        ))}
-      </div>
-      {error ? <Problem className="text-xs">{asSentence(error)}</Problem> : null}
-      <p className="text-xs text-dim">
-        {pairAlwaysShares
-          ? `${sealedEventRosterSplit(value)}. Lists are built at the battle size or smaller.${pairNote}`
-          : `Lists are built at the battle size or smaller and spend up to their seat’s points.${value.sharedPoints ? '' : ' Allies bring lists saved to the same total.'}`}{' '}
-        <Button
-          variant="link"
-          size="xs"
-          className="h-auto px-0 text-xs text-info"
+    <>
+      <div>
+        <Label htmlFor="sealed-event-army-points" className="eyebrow block">
+          {solo ? 'Solo player’s points' : 'Points per army'}
+        </Label>
+        <Input
+          id="sealed-event-army-points"
+          inputMode="numeric"
+          autoComplete="off"
+          placeholder={String(sealedEventSeatPoints({ rosterLimit: value.rosterLimit }, solo))}
+          value={value[key] === null ? '' : String(value[key])}
           disabled={disabled}
-          onClick={() => {
-            setOpen(false)
-            onChange({ ...value, soloPoints: null, allyPoints: null })
-          }}
-        >
-          {pairAlwaysShares ? 'Use the battle size' : 'Use an even split'}
-        </Button>
-      </p>
-      {sharing}
-    </div>
+          aria-invalid={Boolean(error)}
+          className="mt-1 h-11 text-base"
+          onChange={(event) => onChange({ ...value, [key]: event.target.value.trim() ? Number(event.target.value) : null })}
+        />
+        {error ? <Problem className="mt-1.5 text-xs">{asSentence(error)}</Problem> : null}
+        <p className="mt-1.5 text-xs text-dim">
+          {solo
+            ? `The pair splits theirs however they agree, ${splitExample}.`
+            : `Lists are built at the battle size or smaller.${value.sharedPoints ? '' : ' Allies bring lists saved to the same total.'}`}
+        </p>
+      </div>
+      {solo ? null : (
+        <label htmlFor="sealed-event-shared-points" className="flex items-start justify-between gap-3">
+          <span>
+            <span className="block text-sm font-medium">Allies split their points</span>
+            <span className="block text-xs text-dim">
+              Each pair spends {pointsLabel(pairPoints)} between them however they agree, {splitExample}.
+            </span>
+          </span>
+          <Switch
+            id="sealed-event-shared-points"
+            checked={value.sharedPoints}
+            disabled={disabled}
+            onCheckedChange={(sharedPoints) => onChange({ ...value, sharedPoints })}
+          />
+        </label>
+      )}
+    </>
   )
 }
 
@@ -273,20 +269,20 @@ function HouseRules({
         <DropdownMenuTrigger
           render={
             <Button
+              variant="outline"
               id="sealed-event-house-rules"
               aria-describedby="sealed-event-house-rules-summary"
-              variant="outline"
               disabled={disabled}
-              className="h-10 max-w-3/5 min-w-0 justify-between font-normal"
+              className={cn(SETUP_FIELD, 'max-w-3/5 min-w-0 shrink gap-1.5')}
             />
           }
         >
           <span id="sealed-event-house-rules-summary" className="min-w-0 truncate">
             {sealedEventAllowances(value)}
           </span>
-          <ChevronDown className="text-dim" />
+          <SetupChevron />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
+        <DropdownMenuContent align="end" className="w-80">
           <DropdownMenuGroup>
             <DropdownMenuLabel>Lists must follow</DropdownMenuLabel>
             {options.filter((option) => !isNonMatchedPlayAllowance(option.id)).map((option) => item(option, !allowed(option.id)))}

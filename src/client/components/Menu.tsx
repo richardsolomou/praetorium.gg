@@ -98,7 +98,8 @@ type ContentProps = { className?: string; children: ReactNode }
 
 export function DropdownMenuContent(props: ContentProps & Pick<ComponentProps<typeof UiDropdownMenuContent>, 'align' | 'side'>) {
   const sheet = useMenuSheet()
-  return sheet ? <MenuSheet picker={sheet} {...props} /> : <UiDropdownMenuContent {...props} />
+  if (sheet) return <MenuSheet picker={sheet} {...props} />
+  return <UiDropdownMenuContent {...props} className={cn('w-max max-w-(--available-width)', props.className)} />
 }
 
 export function ContextMenuContent(props: ContentProps) {

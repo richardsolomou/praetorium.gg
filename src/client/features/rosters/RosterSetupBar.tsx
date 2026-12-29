@@ -1,37 +1,39 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { BookOpen, ChevronDown, Dot } from 'lucide-react'
+import { BookOpen, Dot } from 'lucide-react'
 import { posthog } from 'posthog-js'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/utils'
 import {
   allowsPointsBudget,
-  type BattleSize,
   battleSizeName,
-  battleSizeOptionLabel,
   customPointsBudget,
-  detachmentPointBudget,
-  GAME_SIZES,
   listSizeLabel,
   optionalRules,
   pickedOptionalRules,
   pointsBudgetError,
 } from '../../../core/battle'
-import { COMBAT_PATROL, PATROL_LIMIT } from '../../../core/combatPatrol'
+import { COMBAT_PATROL } from '../../../core/combatPatrol'
 import { currentCatalogueFamilyId } from '../../../core/retiredCatalogueIds'
 import { FactionLabel, type FactionPresentation } from '../../components/FactionMark'
 import { FactionReferenceLink } from '../../components/FactionReferenceLink'
-import { PointsTotalError, PointsTotalInput } from '../../components/PointsTotalInput'
+import { PointsLimitField } from '../../components/PointsTotalInput'
 import { Problem } from '../../components/Problem'
 import { dispositionTag } from '../../components/rosterSetup'
-import { Popover, PopoverContent, PopoverTrigger } from '../../components/Popover'
+import {
+  BattleSizeRows,
+  ChoiceMark,
+  type DismissDetails,
+  SETUP_CHOICE,
+  SETUP_PART,
+  SetupChevron,
+  SetupPicker,
+} from '../../components/SetupPicker'
 import { factionQuery } from '../../queries'
 import { countLabel } from '../../text'
-import type { OnboardingTarget } from '../../onboardingTargets'
-import { ChoiceMark, DETACHMENT_REFERENCE_ID, DetachmentsField, detachmentChoice, FactionSelect } from './ArmyChoiceFields'
+import { DETACHMENT_REFERENCE_ID, DetachmentsField, detachmentChoice, FactionSelect } from './ArmyChoiceFields'
 import { undoToast } from './builder/offerUndo'
 import { advanceOnboarding } from '../onboarding/onboarding'
 import { OptionalRulesDialog } from './OptionalRulesDialog'
@@ -52,17 +54,10 @@ import { SetupReviewDialog } from './SetupReviewDialog'
 /** The picker a player has open on the bar, with the setup it would save. */
 export type SetupPartDraft = { part: 'detachments' | 'disposition' | 'size'; setup: RosterSetup }
 
-/** What a popover's and a sheet's own change details share. */
-type DismissDetails = { cancel: () => void; allowPropagation: () => void }
-
 const UNDO_TOAST = 'roster-setup-undo'
-const PART =
-  'flex min-h-9 min-w-0 items-center gap-1.5 rounded-md px-1.5 text-left text-xs text-bone outline-none hover:bg-raised focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset aria-expanded:bg-raised sm:min-h-7'
 const CHOOSE_DETACHMENTS = 'Choose detachments'
 /** One line that a phone swipes and a wider screen wraps. */
 const BAR = 'flex items-center gap-x-1 text-xs text-dim max-sm:shrink-0 max-sm:*:shrink-0 sm:-ml-1.5 sm:min-w-0 sm:flex-wrap'
-const CHOICE = 'flex min-h-11 min-w-0 flex-1 items-center gap-3 bleed-px-1.5 py-1.5 text-left hover:bg-raised disabled:opacity-60'
-
 /**
  * What a list is, as the controls that change it: each fact opens its own picker. A change that costs the list nothing
  * saves at once, with a way back; any other is reviewed first.
@@ -189,11 +184,11 @@ export function RosterSetupBar({
         factionOptions={factions}
         faction={faction}
         catalogueId={setup.catalogueId}
-        className={cn(PART, 'h-auto w-auto border-0 bg-transparent hover:bg-raised data-popup-open:bg-raised')}
+        className={cn(SETUP_PART, 'h-auto w-auto border-0 bg-transparent hover:bg-raised data-popup-open:bg-raised')}
         trigger={
           <span className="flex min-w-0 items-center gap-1.5">
             <FactionLabel faction={faction} />
-            <Chevron />
+            <SetupChevron />
           </span>
         }
         header={
@@ -264,7 +259,7 @@ export function RosterSetupBar({
                       type="button"
                       aria-label={entry.name}
                       aria-pressed={chosen}
-                      className={CHOICE}
+                      className={SETUP_CHOICE}
                       onClick={() => {
                         onSave({ disposition: chosen ? null : entry.id })
                         show(null)
@@ -297,7 +292,7 @@ export function RosterSetupBar({
           {offeredRules.length ? (
             <button
               type="button"
-              className={cn(CHOICE, 'mt-3 w-full justify-between border-y border-edge')}
+              className={cn(SETUP_CHOICE, 'mt-3 w-full justify-between border-y border-edge')}
               onClick={() => {
                 show(null)
                 setChoosingRules(true)
@@ -421,7 +416,7 @@ export function RosterReadBar({ setup, faction }: { setup: RosterSetup; faction:
 }
 
 const ReadPart = ({ last = false, children }: { last?: boolean; children: ReactNode }) => (
-  <span className={cn(PART, 'hover:bg-transparent')}>
+  <span className={cn(SETUP_PART, 'hover:bg-transparent')}>
     {children}
     {/* The last keeps the room without the dot, so it wraps where Edit's does. */}
     <span className="size-3.5 shrink-0 text-faint" aria-hidden>
@@ -452,8 +447,6 @@ function shownDisposition(faction: RosterSetupFaction, setup: RosterSetup) {
   }
 }
 
-const Chevron = () => <ChevronDown className="size-3.5 shrink-0 text-faint print:hidden" aria-hidden />
-
 function DispositionLink({ id, className, children }: { id: string; className: string; children: ReactNode }) {
   return (
     <Link to="/force-dispositions/$dispositionId" params={{ dispositionId: id }} className={className}>
@@ -477,108 +470,17 @@ export function PatrolSetupBar({ faction, patrolName, onOpen }: { faction: Facti
         type="button"
         aria-haspopup="dialog"
         aria-label={`Combat Patrol: ${patrolName ?? 'Choose a Combat Patrol'}`}
-        className={PART}
+        className={SETUP_PART}
         onClick={() => {
           posthog.capture('roster_setup_opened', { part: 'patrol' })
           onOpen()
         }}
       >
         <span className="min-w-0">{patrolName ?? 'Choose a Combat Patrol'}</span>
-        <Chevron />
+        <SetupChevron />
       </button>
       <span className="px-1.5">{COMBAT_PATROL}</span>
     </div>
-  )
-}
-
-/** The battle sizes to choose from, and Combat Patrol where a new list can still be one. */
-export function BattleSizeRows({
-  limit,
-  sizes,
-  patrols = false,
-  busy = false,
-  onChoose,
-}: {
-  limit: number
-  /** What the faction's rules version records; a list without a faction yet reads the usual allowances. */
-  sizes?: readonly BattleSize[]
-  patrols?: boolean
-  busy?: boolean
-  onChoose: (limit: number) => void
-}) {
-  const row = (size: number, name: string, facts: string, label: string) => {
-    const chosen = size === limit
-    return (
-      <button
-        key={size}
-        type="button"
-        aria-label={label}
-        aria-pressed={chosen}
-        disabled={busy}
-        className={cn(CHOICE, 'w-full border-b border-edge', chosen && 'bg-parchment/6')}
-        onClick={() => onChoose(size)}
-      >
-        <ChoiceMark chosen={chosen} />
-        <span className="min-w-0 flex-1 text-sm font-medium text-bone">{name}</span>
-        <span className="readout shrink-0 text-xs text-dim">{facts}</span>
-      </button>
-    )
-  }
-  return (
-    <div className="phone-bleed mt-2 border-t border-edge">
-      {patrols ? row(PATROL_LIMIT, COMBAT_PATROL, 'A fixed force', COMBAT_PATROL) : null}
-      {GAME_SIZES.map((size) => {
-        const allowance = detachmentPointBudget(size.limit, sizes)
-        const facts = `${size.limit.toLocaleString('en')} pts${allowance === null ? '' : ` · ${allowance} DP`}`
-        return row(size.limit, size.name, facts, battleSizeOptionLabel(size))
-      })}
-    </div>
-  )
-}
-
-/** One fact on the bar and the picker behind it: a popover beside it, or a sheet from the foot of a phone. */
-export function SetupPicker({
-  label,
-  value,
-  shown,
-  wide = false,
-  onboarding,
-  className,
-  open,
-  onOpenChange,
-  children,
-}: {
-  label: string
-  value: string
-  shown?: ReactNode
-  wide?: boolean
-  onboarding?: OnboardingTarget
-  className?: string
-  open: boolean
-  onOpenChange: (open: boolean, details: DismissDetails) => void
-  children: ReactNode
-}) {
-  const trigger = <button type="button" aria-label={`${label}: ${value}`} data-onboarding={onboarding} className={cn(PART, className)} />
-  const face = (
-    <>
-      {shown ?? <span className="min-w-0">{value}</span>}
-      <Chevron />
-    </>
-  )
-  return (
-    <Popover open={open} onOpenChange={onOpenChange}>
-      <PopoverTrigger render={trigger}>{face}</PopoverTrigger>
-      <PopoverContent
-        aria-label={label}
-        align="start"
-        className={cn(
-          'flex max-h-(--available-height) max-w-[calc(100vw-1.5rem)] flex-col gap-0 overflow-y-auto p-0 [--gutter:--spacing(4)] min-[860px]:[--gutter:--spacing(3)]',
-          wide ? 'w-2xl' : 'w-88',
-        )}
-      >
-        {children}
-      </PopoverContent>
-    </Popover>
   )
 }
 
@@ -660,23 +562,11 @@ function PointsLimit({ setup, busy, onSet }: { setup: RosterSetup; busy: boolean
         if (!error && !busy && budget !== setup.pointsBudget) onSet(budget)
       }}
     >
-      <Label className="eyebrow block" htmlFor="bar-points-limit">
-        Points limit
-      </Label>
-      <div className="mt-1 flex items-center gap-2">
-        <PointsTotalInput
-          id="bar-points-limit"
-          className="min-w-0 flex-1"
-          limit={setup.limit}
-          value={text}
-          error={error}
-          onChange={setText}
-        />
+      <PointsLimitField id="bar-points-limit" limit={setup.limit} value={text} error={error} onChange={setText}>
         <Button type="submit" variant="outline" className="h-11" disabled={busy || Boolean(error) || budget === setup.pointsBudget}>
           Set limit
         </Button>
-      </div>
-      <PointsTotalError id="bar-points-limit" error={error} />
+      </PointsLimitField>
     </form>
   )
 }

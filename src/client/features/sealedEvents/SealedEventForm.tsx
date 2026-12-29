@@ -2,7 +2,7 @@ import { Input } from '@/components/ui/input'
 import { sealedEventArmyPointsError, sealedEventFormat, type SealedEventAllowance } from '../../../core/sealedEvent'
 import { pointsBudgetError } from '../../../core/battle'
 import type { TableShape } from '../../../core/tableShape'
-import { ClockLimitSelect } from '../../components/ClockLimitChoice'
+import { ClockLimitField } from '../../components/ClockLimitChoice'
 import { FieldRow, FieldRows } from '../../components/FieldRow'
 import { inputMoment, momentFromInput } from '../../dates'
 import { SealedEventRuleFields, ROSTER_RULE } from './SealedEventRuleFields'
@@ -100,7 +100,7 @@ function ScheduleRows({
         {moment('sealBy', `${idPrefix}-seal-by`)}
       </FieldRow>
       <FieldRow label="Chess clock" htmlFor={`${idPrefix}-clock`}>
-        <ClockLimitSelect
+        <ClockLimitField
           id={`${idPrefix}-clock`}
           value={value.clockLimitMinutes}
           disabled={disabled}

@@ -15,7 +15,7 @@ import { useEntrantGroups } from '../sealedEvents/SealedEventEntrants'
 import { SealedListLine, useRevealedFaction } from '../sealedEvents/SealedEventRevealedLists'
 import { UnsealRoster } from '../sealedEvents/SealedEventUnseal'
 import { useSealList } from '../sealedEvents/SealList'
-import { SealedEventRuleFields } from '../sealedEvents/SealedEventRuleFields'
+import { SealedEventRuleRows } from '../sealedEvents/SealedEventRuleFields'
 import { useSealedEventRefresh } from '../sealedEvents/sealedEvent'
 import { SealedEventRosterSharing } from '../sealedEvents/SealedEventRosterSharing'
 import { memberNameOf, useGroupRefresh, type Group } from './group'
@@ -23,7 +23,7 @@ import { SealingPlayer } from './SealingPlayer'
 
 type League = NonNullable<Awaited<ReturnType<typeof groupLeague>>>
 type LeagueGame = NonNullable<League['game']>
-type LeagueRule = Parameters<typeof SealedEventRuleFields>[0]['value']
+type LeagueRule = Parameters<typeof SealedEventRuleRows>[0]['value']
 
 export const leaguePoints = (game: LeagueGame) => pointsLabel(game.pointsBudget ?? game.rosterLimit ?? SEALED_EVENT_DEFAULT_ROSTER_LIMIT)
 
@@ -101,8 +101,9 @@ export function useStartLeague({
               onChange={setVariety}
             />
           </>
-        ) : (
-          <FieldRows>
+        ) : null}
+        <FieldRows>
+          {elimination ? null : (
             <FieldRow
               label="Seal lists before it starts"
               htmlFor="league-sealed"
@@ -114,17 +115,11 @@ export function useStartLeague({
             >
               <Switch id="league-sealed" checked={sealed} disabled={start.isPending} onCheckedChange={setSealing} />
             </FieldRow>
-          </FieldRows>
-        )}
-        {sealed ? (
-          <SealedEventRuleFields
-            value={rule}
-            duel
-            shapeLock={null}
-            disabled={start.isPending}
-            onChange={(next) => setRule({ ...next, format: '1v1' })}
-          />
-        ) : null}
+          )}
+          {sealed ? (
+            <SealedEventRuleRows value={rule} shapeDisabled={start.isPending} disabled={start.isPending} onChange={setRule} />
+          ) : null}
+        </FieldRows>
         {start.error ? <Problem error={start.error} /> : null}
       </>
     ),
