@@ -30,12 +30,19 @@ const weaponRule = (id: string, name: string, ability: string, to: string, more 
   summary: 'A rule.',
   data: { facts: { format: 'vs-data-facts', version: '1', fields: { weaponAbilities: [{ ability, attacks: ['ranged'], to }], ...more } } },
 })
-/** How the simulator reads Hunting Eye: Lethal Hits for the ranged attacks of the unit its bearer leads. */
+/**
+ * How the simulator reads Hunting Eye: Lethal Hits for the ranged attacks of the unit its bearer leads. `shown: null`
+ * keeps the reading off the sheet, so only the rule's grant can print it there.
+ */
 const huntingEyeCombat = {
   combat: {
     applies: { leading: true, reachesAttached: true },
     readings: [
-      { choices: [{ conditions: [], effects: [{ role: 'attacker', attacks: ['ranged'], weaponAbility: 'lethal hits' }] }], default: 1 },
+      {
+        choices: [{ conditions: [], effects: [{ role: 'attacker', attacks: ['ranged'], weaponAbility: 'lethal hits' }] }],
+        default: 1,
+        shown: null,
+      },
     ],
     trees: [[{ reading: 0 }]],
     contexts: { 'leading.one.known': 0, 'leading.many.known': 0 },
