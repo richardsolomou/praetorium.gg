@@ -1196,7 +1196,7 @@ test('a dense squad datasheet remains readable at desktop and phone widths', asy
   await expect(page.getByRole('heading', { name: 'Deathwing Terminator Squad', exact: true })).toBeVisible()
   const header = page.locator('main header')
   await expect(header.getByText('5 models', { exact: true })).toBeVisible()
-  await retryUntilVisible(page.getByRole('tooltip').getByText('10 models'), () =>
+  await retryUntilVisible(page.getByRole('tooltip').getByText('10 models').first(), () =>
     header.getByRole('button', { name: /pts, all prices$/ }).click(),
   )
   await page.keyboard.press('Escape')
