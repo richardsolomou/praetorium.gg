@@ -178,7 +178,9 @@ describe('a datasheet or Detachment named by its faction’s address', () => {
     slug: 'core-rules',
     title: 'Core Rules',
     provenance: { summaries: { revision: 'summaries' } },
-    sections: [{ id: 'units', slug: 'units-and-models', title: 'Units and Models', entries: [{ ...entry, clarifications: [clarification] }] }],
+    sections: [
+      { id: 'units', slug: 'units-and-models', title: 'Units and Models', entries: [{ ...entry, clarifications: [clarification] }] },
+    ],
   }
   const successors = shelfOf({
     id: 'successors',
@@ -242,12 +244,9 @@ describe('a datasheet or Detachment named by its faction’s address', () => {
     'nowhere.host',
     'first-chapter.host.oath',
     'rule:core-rules:01.02.04',
-  ])(
-    'still refuses %s, which no one page answers',
-    async (asked) => {
-      expect(await read(asked)).toEqual([null, null])
-    },
-  )
+  ])('still refuses %s, which no one page answers', async (asked) => {
+    expect(await read(asked)).toEqual([null, null])
+  })
 
   it.each([
     [referenceDatasheetResponse, 'chapter', 'squad', '/factions/chapter/datasheets/squad'],

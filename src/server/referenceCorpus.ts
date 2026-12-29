@@ -273,13 +273,18 @@ function* referenceCorpusSteps(sources: ReferenceSources): Steps<ReferenceCorpus
   const revision = yield* jsonHashSteps({ catalogue, documents })
   yield
   const ids = new Map(byId(documents))
-  // A rule addressed before VS Data outlined the documents keeps answering to the id it had then.
-  for (const document of catalogue.ruleDocuments)
-    for (const entry of document.sections.flatMap((section) => section.entries))
-      for (const former of entry.formerAnchors) {
-        const found = ids.get(`rule:${document.slug}:${entry.anchor}`)
-        if (found && !ids.has(`rule:${document.slug}:${former}`)) ids.set(`rule:${document.slug}:${former}`, found)
-      }
+  // A rule addressed before VS Data outlined the documents keeps answering to the id it had then, and then a
+  // clarification's number answers with the rule whose document holds it as a section.
+  for (const anchorsOf of [
+    (entry: RuleEntry) => entry.formerAnchors,
+    (entry: RuleEntry) => entry.clarifications.map(({ anchor }) => anchor),
+  ])
+    for (const document of catalogue.ruleDocuments)
+      for (const entry of document.sections.flatMap((section) => section.entries))
+        for (const alias of anchorsOf(entry)) {
+          const found = ids.get(`rule:${document.slug}:${entry.anchor}`)
+          if (found && !ids.has(`rule:${document.slug}:${alias}`)) ids.set(`rule:${document.slug}:${alias}`, found)
+        }
   const corpus = {
     catalogue: kept,
     versionReference: sources.versionReference,
