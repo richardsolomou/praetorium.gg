@@ -8,7 +8,6 @@ import { AppCard, HomeAppCredits } from './HomeApps'
 import { PublicTables } from './HomeFeed'
 import { HomeWatched, HomeYourBattles, watchedBattles } from './HomeBattles'
 import { HomeGetStarted } from './HomeGetStarted'
-import { type HomeGroup, HomeGroups } from './HomeGroups'
 import { HomeHero } from './HomeHero'
 import { HomeIntro } from './HomeIntro'
 import { HomeSteps } from './HomeSteps'
@@ -33,7 +32,9 @@ export type HomeData = {
   changedRosters: readonly string[]
   /** Absent until it has been folded, which happens after the page is drawn; null when it could not be. */
   record?: HomeRecordData | null
-  groups: readonly HomeGroup[]
+  inGroup: boolean
+  /** The friends and groups met last, supplied as it reads them itself. */
+  playedWith?: ReactNode
   /** League games in the player's groups that nobody has started yet. */
   leagueGames: readonly LeagueGameDue[]
   onboarding?: OnboardingProgress
@@ -59,7 +60,8 @@ export function HomeView({
   friendRequests,
   changedRosters,
   record,
-  groups,
+  inGroup,
+  playedWith,
   leagueGames,
   onboarding,
   leaders,
@@ -108,12 +110,12 @@ export function HomeView({
          * hole. The order a phone and a screen reader take never changes; the column a section lands in does.
          */}
         <div className="mx-auto w-full max-w-6xl gap-10 px-5 py-6 *:not-last:mb-8 *:break-inside-avoid sm:px-6 sm:py-8 md:columns-[3_18rem]">
-          {started ? null : <HomeGetStarted hasRoster={rosterCount > 0} inGroup={groups.length > 0} firstGame={firstGame} />}
+          {started ? null : <HomeGetStarted hasRoster={rosterCount > 0} inGroup={inGroup} firstGame={firstGame} />}
           <HomeNeedsYou due={started && !lead ? due.slice(1) : due} staleGames={stale} friendRequests={friendRequests} />
           <HomeYourBattles others={going.filter((battle) => battle !== lead)} finished={finished} viewerId={me.id} />
           {/* An empty shelf would only repeat Get started's first step. */}
           {started || rosterCount > 0 ? <HomeRosters rosters={rosters} count={rosterCount} /> : null}
-          <HomeGroups groups={groups} />
+          {playedWith}
           <HomeWatched battles={watchedBattles(mine, friends, open)} />
           <AppCard />
         </div>

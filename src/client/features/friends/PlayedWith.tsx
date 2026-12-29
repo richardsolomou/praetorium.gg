@@ -4,7 +4,7 @@ import { ChevronRight } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { chunks } from '../../../core/collections'
-import { HOME_GROUPS_SHOWN } from '../../../core/group'
+import { byLatestGame, HOME_GROUPS_SHOWN } from '../../../core/group'
 import type { BattleOutcome } from '../../../core/standings'
 import { AvatarStack } from '../../components/AvatarStack'
 import { formatAgo, useDateFormatting } from '../../dates'
@@ -54,16 +54,20 @@ const NO_RECORD = { won: 0, drawn: 0, lost: 0 }
 
 export const battlesWithQuery = (userId: string) => battlesQuery({ player: { in: [userId], out: [] } })
 
-/** Everyone the reader plays with, one friend or several to a row, whoever they played last first. */
-export function usePlayedWith() {
+/**
+ * Everyone the reader plays with, one friend or several to a row, whoever they played last first. `latestGroups` reads only the
+ * groups played last in full, which the top of the list needs.
+ */
+export function usePlayedWith({ latestGroups = false } = {}) {
   const { data: me } = useQuery(meQuery())
   const signedIn = Boolean(me)
   const { data: friendships } = useQuery({ ...friendshipsQuery(), enabled: signedIn })
   const { data: groups = [] } = useQuery({ ...groupsQuery(), enabled: signedIn })
   const { data: profile } = useQuery({ ...playerProfileQuery(me?.id ?? ''), enabled: signedIn })
   const feed = useInfiniteQuery({ ...battlesQuery(), enabled: signedIn })
-  const mine = groups.filter((group) => group.ownMember?.status === 'accepted')
-  const accepted = mine.map((group) => group.token)
+  // In this order the first of them are the ones Home's loader reads, so the two share that read.
+  const mine = groups.filter((group) => group.ownMember?.status === 'accepted').toSorted(byLatestGame)
+  const accepted = mine.slice(0, latestGroups ? HOME_GROUPS_SHOWN : undefined).map((group) => group.token)
   const summaries = useQueries({
     queries: chunks(accepted, HOME_GROUPS_SHOWN).map((tokens) => ({ ...homeGroupsQuery(tokens), enabled: signedIn })),
   })
@@ -159,9 +163,13 @@ function usePreloadedRows(rows: readonly Row[]) {
 
 export function PlayedWith({ played, unplayed }: { played: readonly Row[]; unplayed: readonly Row[] }) {
   usePreloadedRows(played)
+  return <PlayedRows rows={[...played, ...unplayed]} />
+}
+
+export function PlayedRows({ rows, className }: { rows: readonly Row[]; className?: string }) {
   return (
-    <ul data-played-with className="phone-bleed divide-y divide-edge border-b border-edge">
-      {[...played, ...unplayed].map((row) => (
+    <ul data-played-with className={cn('phone-bleed divide-y divide-edge border-b border-edge', className)}>
+      {rows.map((row) => (
         <li key={row.key}>
           <PlayedRow row={row} />
         </li>
@@ -250,7 +258,10 @@ export async function loadPlayedWith(queryClient: QueryClient) {
     queryClient.query({ ...playerProfileQuery(me.id), staleTime: 'static' }).catch(() => null),
     queryClient.infiniteQuery({ ...battlesQuery(), staleTime: 'static' }).catch(() => null),
   ])
-  const accepted = groups.filter((group) => group.ownMember?.status === 'accepted').map((group) => group.token)
+  const accepted = groups
+    .filter((group) => group.ownMember?.status === 'accepted')
+    .toSorted(byLatestGame)
+    .map((group) => group.token)
   await Promise.all(
     chunks(accepted, HOME_GROUPS_SHOWN).map((tokens) =>
       queryClient.query({ ...homeGroupsQuery(tokens), staleTime: 'static' }).catch(() => null),

@@ -26,7 +26,7 @@ function render(props: Partial<HomeData> = {}) {
     rostersDue: [],
     friendRequests: 0,
     changedRosters: [],
-    groups: [],
+    inGroup: false,
     leagueGames: [],
     leaders: null,
     ...props,

@@ -28,7 +28,7 @@ import { setNativeHomeWidget } from '../../nativeBridge'
 import { GroupsMoved } from './GroupsMoved'
 import { HomeNotifications } from './HomeNotifications'
 import { ContinueGuestDraft } from '../rosters/ContinueGuestDraft'
-import type { HomeGroup } from './HomeGroups'
+import { HomeFriends } from './HomeFriends'
 import type { LeagueGameDue } from './HomeNeedsYou'
 import { homeMemberships, summarisedGroups } from './homeRouteData'
 
@@ -59,15 +59,6 @@ export function Home() {
   const summarised = summarisedGroups(memberships)
   const { data: summaries } = useQuery({ ...homeGroupsQuery(summarised), enabled: summarised.length > 0 })
   const summaryOf = new Map(summaries?.map((summary) => [summary.token, summary]))
-  const groups = memberships.map(({ token, name, battleCount, lastBattleAt }): HomeGroup => ({
-    token,
-    name,
-    battles: battleCount ?? 0,
-    lastBattleAt,
-    place: summaries ? (summaryOf.get(token)?.place ?? null) : undefined,
-    // A summary an older version saved on this device names no members.
-    people: summaryOf.get(token)?.members?.filter((member) => member.id !== me?.id),
-  }))
   const leagueGames = memberships.flatMap(({ token, name }): LeagueGameDue[] => {
     const fixture = summaryOf.get(token)?.fixture
     return fixture ? [{ groupToken: token, groupName: name, ...fixture }] : []
@@ -138,7 +129,8 @@ export function Home() {
             ? { record: profile.data.record, rank: rankings.data?.overall ?? null }
             : undefined
       }
-      groups={groups}
+      inGroup={memberships.length > 0}
+      playedWith={<HomeFriends />}
       leagueGames={leagueGames}
       onboarding={onboarding}
       leaders={standings ? { rows: standings.overall.rows } : null}
