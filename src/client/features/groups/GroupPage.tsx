@@ -462,10 +462,7 @@ const gameProgress = (game: Game) =>
 function leagueProgress(league: League) {
   if (!league.published) return `${countLabel(league.players.length, 'player')} so far`
   if (league.complete) return leagueOutcome(league)
-  if (isElimination(league)) {
-    const left = league.elimination.table.filter((row) => !row.withdrawn && row.remaining > 0).length
-    return `Round ${latestRound(league)} · ${countLabel(left, 'player')} left`
-  }
+  if (isElimination(league)) return `Round ${latestRound(league)}`
   const games = league.fixtures.filter((fixture) => fixture.bId !== null && fixture.status !== 'void')
   return `${games.filter((fixture) => fixture.status === 'finished').length} of ${countLabel(games.length, 'game')} played`
 }
