@@ -1,5 +1,17 @@
 # praetorium
 
+## 1.1.1 (2026-12-29)
+
+### Patch Changes
+
+- 2115264: [battles] Last list standing no longer opens a group's running round robin; it picks a group that's free.
+- 2115264: [battles] A finished round robin or last list standing no longer has to be ended before you start another.
+- 2115264: [app] A friend's or group's page now looks like the rest of the app, with New battle beside the name.
+- 2115264: [battles] New battle is shorter: press a face to pick who you play, and see each setting on one line.
+- 2115264: [battles] Play on Home and on a roster opens New battle with that army, instead of starting a battle straight away.
+- 2115264: [battles] A hidden-list game leaves the top of the group once everyone has played each other.
+- 2115264: [battles] New battle asks the same questions on every page, and lets you pick a friend or group first.
+
 ## 1.1.0 (2026-12-29)
 
 ### Minor Changes
