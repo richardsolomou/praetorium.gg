@@ -1,34 +1,34 @@
 import { Swords } from 'lucide-react'
-import { useState } from 'react'
+import { useState, type ComponentProps } from 'react'
 import { Button } from '@/components/ui/button'
-import type { GameKind } from '../groups/NewGame'
 import { NewGameDialog, warmNewGameDialog } from '../groups/lazyNewGame'
 import { advanceOnboarding } from '../onboarding/onboarding'
 
 export function NewBattleButton({
-  variant,
+  label = 'New battle',
   source,
   friend,
-}: {
-  variant?: 'outline'
-  source: string
-  friend?: { id: string; name: string }
-}) {
-  const [kind, setKind] = useState<GameKind | null>(null)
+  roster,
+  ...button
+}: Pick<ComponentProps<typeof Button>, 'variant' | 'size' | 'className'> & { label?: string } & Pick<
+    ComponentProps<typeof NewGameDialog>,
+    'source' | 'friend' | 'roster'
+  >) {
+  const [open, setOpen] = useState(false)
   return (
     <>
       <Button
-        variant={variant}
+        {...button}
         data-onboarding="create-battle"
         onPointerDown={warmNewGameDialog}
         onClick={() => {
           advanceOnboarding('battle', 'battle-start', 'battle-kind')
-          setKind('battle')
+          setOpen(true)
         }}
       >
-        <Swords /> New battle
+        <Swords aria-hidden /> {label}
       </Button>
-      <NewGameDialog source={source} friend={friend} kind={kind} onKindChange={setKind} onClose={() => setKind(null)} />
+      <NewGameDialog source={source} friend={friend} roster={roster} open={open} onClose={() => setOpen(false)} />
     </>
   )
 }

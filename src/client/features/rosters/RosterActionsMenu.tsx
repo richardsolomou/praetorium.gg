@@ -19,13 +19,13 @@ import {
   Trash2,
 } from 'lucide-react'
 import { posthog } from 'posthog-js'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { RosterVisibility } from '../../../core/savedRoster'
 import type { DiscoverList } from '../../../core/rosterTrending'
-import { useNewBattle } from '../battles/NewBattle'
+import { NewGameDialog } from '../groups/lazyNewGame'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -46,6 +46,7 @@ export function RosterActionsMenu({
   guest,
   signedIn,
   savedId,
+  name,
   saving,
   building,
   hasUnits,
@@ -78,6 +79,7 @@ export function RosterActionsMenu({
   guest: boolean
   signedIn: boolean
   savedId: string
+  name: string
   saving: boolean
   building: boolean
   hasUnits: boolean
@@ -108,7 +110,7 @@ export function RosterActionsMenu({
   onStats: () => void
   onReadOnlyMode: (next: boolean) => void
 }) {
-  const battle = useNewBattle()
+  const [playing, setPlaying] = useState(false)
   const shareItem = (
     <DropdownMenuItem opens onClick={onShare}>
       <Share2 /> Share…
@@ -172,14 +174,7 @@ export function RosterActionsMenu({
     testTargets || planItem || reservesItem || canTrack ? (
       <MenuSection label="Play">
         {canTrack ? (
-          <DropdownMenuItem
-            opens={guest}
-            disabled={!hasUnits || saving || battle.isPending}
-            onClick={() => {
-              if (guest) onAsk('battle')
-              else battle.mutate({ rosterId: savedId, source: discoverySource ? 'discover-roster' : 'roster' })
-            }}
-          >
+          <DropdownMenuItem opens disabled={!hasUnits || saving} onClick={() => (guest ? onAsk('battle') : setPlaying(true))}>
             <Swords /> Track a battle
           </DropdownMenuItem>
         ) : null}
@@ -299,6 +294,14 @@ export function RosterActionsMenu({
           {manageItems}
         </DropdownMenuContent>
       </DropdownMenu>
+      {savedId ? (
+        <NewGameDialog
+          source={discoverySource ? 'discover-roster' : 'roster'}
+          roster={{ id: savedId, name }}
+          open={playing}
+          onClose={() => setPlaying(false)}
+        />
+      ) : null}
     </>
   )
 }

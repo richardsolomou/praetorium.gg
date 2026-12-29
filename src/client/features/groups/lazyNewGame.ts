@@ -9,5 +9,5 @@ export const {
   title: () => 'New battle',
   loading: 'Loading New battle…',
   failed: 'New battle could not load. Check your connection.',
-  shown: ({ kind }) => kind !== null,
+  shown: ({ open }) => open,
 })

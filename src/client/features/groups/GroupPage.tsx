@@ -48,7 +48,6 @@ import { GroupHiddenListGame, hiddenListGameAnchor, unplayedOpponents } from './
 import { GroupLeague, PastLeague } from './GroupLeague'
 import { GroupRow } from './GroupRow'
 import { stopNativeTabScroll } from '../shell/nativeTabScroll'
-import type { GameKind } from './NewGame'
 import { NewGameDialog, preloadNewGameDialog, warmNewGameDialog } from './lazyNewGame'
 import { RenameGroupDialog } from './RenameGroupDialog'
 
@@ -85,7 +84,7 @@ function GroupScreen({
   const { data: league } = useQuery(groupLeagueQuery(group.token))
   const { data: pastLeagues } = useQuery(groupPastLeaguesQuery(group.token))
   const feed = useInfiniteQuery(groupBattlesQuery(group.token))
-  const [newGame, setNewGame] = useState<GameKind | null>(null)
+  const [newGame, setNewGame] = useState(false)
   const [open, setOpen] = useState<'rename' | 'delete' | 'leave' | null>(null)
   const isOwner = viewerId === group.ownerId
   const own = group.members.find((member) => member.userId === viewerId) ?? null
@@ -118,7 +117,7 @@ function GroupScreen({
   const ledTo = useLocation({ select: (location) => location.state.ledTo })
   const leading = useRef<string | null>(null)
   useEffect(() => {
-    if (newGame !== null || !anchor || ledTo === anchor) return
+    if (newGame || !anchor || ledTo === anchor) return
     // The page can't scroll under New battle, nor for a moment after it closes.
     const timer = setTimeout(() => {
       leading.current = anchor
@@ -256,7 +255,7 @@ function GroupScreen({
         }
         primary={
           member ? (
-            <Button data-onboarding="group-new-game" onPointerDown={warmNewGameDialog} onClick={() => setNewGame('battle')}>
+            <Button data-onboarding="group-new-game" onPointerDown={warmNewGameDialog} onClick={() => setNewGame(true)}>
               <Swords /> New battle
             </Button>
           ) : null
@@ -355,16 +354,7 @@ function GroupScreen({
 
       {member && viewerId ? (
         <>
-          <NewGameDialog
-            group={group}
-            viewerId={viewerId}
-            kind={newGame}
-            onKindChange={setNewGame}
-            onClose={() => setNewGame(null)}
-            onOpenLeague={() => {
-              void show({ hash: FIXTURES_HASH })
-            }}
-          />
+          <NewGameDialog source="group" group={group} open={newGame} onClose={() => setNewGame(false)} />
           <RenameGroupDialog group={group} open={open === 'rename'} onOpenChange={(next) => setOpen(next ? 'rename' : null)} />
         </>
       ) : null}

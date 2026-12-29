@@ -10,9 +10,9 @@ Add more friends under **People**. For someone who isn't your friend here yet, s
 
 ## Play together
 
-Choose **New battle** on the group. **New battle** on any other page starts the same games: for hidden lists, a round robin or last list standing, pick the group there, and for one battle choose **Friends** as you set it up.
+Choose **New battle** on the group. It's the same on every other page, where you pick the group under **Who with**.
 
-![The New battle dialog asking what you are playing: One battle, Hidden lists, Round robin or Last list standing, with the battle formats below.](screenshot:groups-new-game 'Anyone in the group can start any of these')
+![The New battle dialog asking what you are playing: One battle, Hidden lists, Round robin or Last list standing, and who with.](screenshot:groups-new-game 'Anyone in the group can start any of these')
 
 A battle between people who all share one group counts for that group by itself. Change **Group** at setup if it shouldn't.
 
@@ -38,7 +38,7 @@ After the reveal, **Simulate** sets your list against another player's.
 
 Only you, and an ally beside you, see [where you plan to start your units](/docs/set-up-a-unit#plan-reserves-and-embarked-units). Until your battle starts, you can still change that with **Plan reserves** on your own list.
 
-Starting a new hidden-list game closes the last one. You can finish its battles under way, but not start more. Past games stay among the group's battles, and each battle opens with both lists.
+A hidden-list game closes once everyone has played each other, or when you start a new one. You can finish its battles under way, but not start more. Past games stay among the group's battles, and each battle opens with both lists.
 
 ## Round robins
 
@@ -52,6 +52,8 @@ Everyone plays everyone once. For a game where a list that loses is out, see [la
 ![A table with a row for each player and a column for each round, with scores, games to play and byes, under your next game.](screenshot:groups-round-robin 'Each row is one player’s rounds')
 
 A win is 3 points and a draw is 1. The leaderboard counts all the group's battles, not only these. Nobody can join after **Publish**.
+
+A group plays one round robin or last list standing at a time. A finished one makes way for the next, or moves to the group's battles after a day.
 
 ### Run a round robin
 

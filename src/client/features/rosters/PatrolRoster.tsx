@@ -127,6 +127,7 @@ export function PatrolRoster({
             guest={Boolean(guest)}
             signedIn={Boolean(me)}
             savedId={savedId}
+            name={name || 'this list'}
             saving={saving}
             building
             hasUnits={Boolean(offered)}

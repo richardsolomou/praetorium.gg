@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { eq } from 'drizzle-orm'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import type { Command } from '../core/battle'
 import { builtRoster, configureBattle } from '../core/battle.fixtures'
+import { LEAGUE_SETTLES_MS } from '../core/groupLeague'
 import { groups as groupRows } from '../db/schema'
 import { freshDatabase } from '../db/testDatabase'
 import { configure, refusal, seedAccounts, serviceOn } from './service.fixtures'
@@ -66,6 +67,39 @@ describe.skipIf(!process.env.DATABASE_URL)('league scores, accounts and practice
       status: 403,
       text: 'you are not in this battle',
     })
+  })
+
+  async function finishedLeague() {
+    const setup = await league()
+    const { service, ids, token, read } = setup
+    for (const fixture of (await read()).fixtures)
+      if (fixture.bId !== null) await service.reportFixtureResult(token, fixture.key!, [60, 40], null, ids.Olivia)
+    const past = async () => (await service.groupResultsService.groupPastLeagues(token, ids.Olivia))!.length
+    return { ...setup, past }
+  }
+
+  it('starts another round robin over a finished one, which goes to the history, but never over one still playing', async () => {
+    const running = await league()
+    expect(await refusal(running.service.groupService.drawLeague(running.token, running.ids.Olivia))).toMatchObject({ status: 409 })
+    const { service, ids, token, read, past } = await finishedLeague()
+    await service.groupService.drawLeague(token, ids.Olivia)
+    expect(await read()).toMatchObject({ published: false, players: [] })
+    expect(await past()).toBe(1)
+  })
+
+  it('moves a finished round robin to the history by itself, a day after its last result', async () => {
+    const { service, read, past } = await finishedLeague()
+    await service.groupService.announceCompleteLeagues()
+    await service.groupService.endSettledLeagues()
+    expect((await read()).complete).toBe(true)
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + LEAGUE_SETTLES_MS })
+    try {
+      await service.groupService.endSettledLeagues()
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(await read()).toBeNull()
+    expect(await past()).toBe(1)
   })
 
   it('reports the score of a fixture its players started, on the battle they started', async () => {

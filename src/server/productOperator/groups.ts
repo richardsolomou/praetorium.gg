@@ -250,6 +250,10 @@ export function withGroups<B extends ProductBase>(Base: B) {
       return this.read('claim_complete_leagues', [], z.array(z.object({ groupToken: z.string(), recipientIds: z.array(z.string()) })))
     }
 
+    async endSettledLeagues() {
+      await this.read('end_settled_leagues', [], z.null())
+    }
+
     async groupByToken(token: string) {
       return this.read('group_by_token', [token], groupRecord.nullable())
     }

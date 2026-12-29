@@ -59,6 +59,9 @@ export function leagueFixtureUnfinished(status: LeagueFixtureStatus) {
   return status === 'open' || status === 'playing'
 }
 
+/** How long a complete league stays up before it goes to its group's history: time to read the result, or reopen a slip. */
+export const LEAGUE_SETTLES_MS = 24 * 60 * 60_000
+
 /** Lets a league read as complete without storing it. */
 export function leagueComplete(fixtures: readonly { status: LeagueFixtureStatus }[]) {
   return fixtures.length > 0 && !fixtures.some((fixture) => leagueFixtureUnfinished(fixture.status))

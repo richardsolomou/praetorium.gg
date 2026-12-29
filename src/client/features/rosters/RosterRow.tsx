@@ -268,7 +268,7 @@ function RosterActionItems({
         </>
       ) : null}
       <MenuSection label="Play">
-        <Item opens={asks} disabled={!roster.unitCount} onClick={orAccount('battle', onStartBattle)}>
+        <Item opens disabled={!roster.unitCount} onClick={orAccount('battle', onStartBattle)}>
           <Swords /> Start a battle
         </Item>
         {legal && firstBattle ? <p className="max-w-60 px-2 pb-1 pl-8 text-xs text-dim">{TRACKER_HINT}</p> : null}

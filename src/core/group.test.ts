@@ -2,11 +2,15 @@ import { describe, expect, it } from 'vitest'
 import { hiddenListGamePastAt, hiddenListGameOpen, latestHiddenListGameSealedBy } from './group'
 
 const at = Date.parse
-const game = { playsAt: null, supersededAt: null, timeZone: 'Asia/Nicosia' }
+const game = { playsAt: null, supersededAt: null, playedOutAt: null, timeZone: 'Asia/Nicosia' }
 
 describe('a group game’s lifetime', () => {
-  it('keeps an undated game open until replaced', () => {
+  it('keeps an undated game open while somebody has still to play', () => {
     expect(hiddenListGamePastAt(game)).toBeNull()
+  })
+
+  it('ends an undated game once everybody has played', () => {
+    expect(hiddenListGamePastAt({ ...game, playedOutAt: at('2026-10-25T16:00:00Z') })).toBe(at('2026-10-25T16:00:00Z'))
   })
 
   it('ends a scheduled game after its day', () => {

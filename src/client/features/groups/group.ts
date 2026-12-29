@@ -2,7 +2,9 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { createBattle, createSealedEventBattle, refereeBattle, type openGroup } from '../../functions'
 import { friendSealedEventRostersKey, groupKey, groupLeagueKey, groupsKey, sealedEventsKey } from '../../queries'
 import { AFTER_WRITE } from '../../productSignals'
+import { errorMessage } from '../../queryClient'
 import { formatList } from '../../text'
+import { useBattleRoster } from '../battles/useBattleRoster'
 import { useStartBattle } from '../battles/useStartBattle'
 
 export type Group = NonNullable<Awaited<ReturnType<typeof openGroup>>>
@@ -40,15 +42,29 @@ export function useGroupRefresh(token: string) {
 
 /** A league that sealed lists, named by `sealedLists`, plays its fixtures with them. */
 export function usePlayGroupGame(token: string, sealedLists: string | null = null) {
-  const { defaultMissionPackId, openBattle } = useStartBattle()
+  const { openBattle } = useStartBattle()
+  const { packFor, attach, tell } = useBattleRoster()
   return useMutation({
-    mutationFn: async ({ fixture, ...players }: { opponentIds: string[]; allyId?: string; fixture?: string }) => {
-      const missionPackId = await defaultMissionPackId()
-      return sealedLists && fixture
+    mutationFn: async ({
+      fixture,
+      rosterId,
+      ...players
+    }: {
+      opponentIds: string[]
+      allyId?: string
+      fixture?: string
+      rosterId?: string
+    }) => {
+      const missionPackId = await packFor(rosterId)
+      const { token: battleToken } = await (sealedLists && fixture
         ? createSealedEventBattle({ data: { token: sealedLists, opponentId: players.opponentIds[0]!, missionPackId, fixtureKey: fixture } })
-        : createBattle({ data: { ...players, fixture, groupToken: token, missionPackId } })
+        : createBattle({ data: { ...players, fixture, groupToken: token, missionPackId } }))
+      return { battleToken, problem: rosterId ? await attach(battleToken, rosterId).catch(errorMessage) : null }
     },
-    onSuccess: ({ token: battleToken }) => openBattle(battleToken),
+    onSuccess: async ({ battleToken, problem }) => {
+      await openBattle(battleToken)
+      tell(problem)
+    },
   })
 }
 

@@ -54,7 +54,7 @@ import { tagKey } from '../../../core/rosterTags'
 import { matchesSearch } from '../../text'
 import { RosterRow, rosterMenus } from './RosterRow'
 import { RosterLoanDialog } from './RosterLoanDialog'
-import { useNewBattle } from '../battles/NewBattle'
+import { NewGameDialog } from '../groups/lazyNewGame'
 import { type RosterShareChoices, RosterShareDialog } from './RosterShareDialog'
 import { ROSTER_CARD_STILL, rosterCardStyle, rosterTitle } from './RosterSummary'
 import { RosterSelectionToolbar } from './RosterSelectionToolbar'
@@ -410,7 +410,7 @@ export function RosterLibraryPage({
   const [sharingId, setSharingId] = useState<string | null>(null)
   const sharing = saved.find((roster) => roster.id === sharingId) ?? null
   const [lendingId, setLendingId] = useState<string | null>(null)
-  const startBattle = useNewBattle()
+  const [playing, setPlaying] = useState<{ id: string; name: string } | null>(null)
   // Only a signed-in player's own rosters can be changed together; rosters a filter hides stay out of the action.
   const canSelect = Boolean(me && !libraryPending && !libraryError && shown.length)
   const selection = useRosterSelection({
@@ -475,7 +475,7 @@ export function RosterLibraryPage({
         actions={actions}
         onShare={() => setSharingId(roster.id)}
         onLend={() => setLendingId(roster.id)}
-        onStartBattle={() => startBattle.mutate({ rosterId: roster.id })}
+        onStartBattle={() => setPlaying({ id: roster.id, name: rosterTitle(roster, factionOf(roster), pageById.get(roster.id)?.label) })}
         onDelete={() => setDeleting({ rosters: [roster], together: false })}
         onNeedsAccount={guest ? account.ask : undefined}
         selection={selection.of(roster.id)}
@@ -808,6 +808,7 @@ export function RosterLibraryPage({
           {...libraryShare(sharing, rosterTitle(sharing, factionOf(sharing), pageById.get(sharing.id)?.label))}
         />
       ) : null}
+      <NewGameDialog source="roster" roster={playing ?? undefined} open={playing !== null} onClose={() => setPlaying(null)} />
       {lendingId ? <RosterLoanDialog rosterId={lendingId} open onClose={() => setLendingId(null)} /> : null}
       <RosterExportDialog exported={actions.exportText} onClose={actions.clearExport} />
       <RosterExchangeDialog exchange={actions.exchangeCode} onClose={actions.clearExchange} />

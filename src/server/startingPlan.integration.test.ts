@@ -155,6 +155,24 @@ describe.skipIf(!process.env.DATABASE_URL)('where a list starts its units', () =
         : [],
     )
 
+  it('puts a hidden-list game in the past once everybody has played everybody, and back when a result is reopened', async () => {
+    const { ids, owner, rival, start, finish, groupToken } = await revealedEvent('game', 3)
+    const third = ids[2]!
+    const pastAt = async () => (await operator.groupByToken(groupToken))!.games[0]!.pastAt
+    await finish(await start())
+    await finish(await start(third, owner), third, owner)
+    expect(await pastAt()).toBeNull()
+    const last = await start(third, rival)
+    expect(await pastAt()).toBeNull()
+    await finish(last, third, rival)
+    expect(await pastAt()).toEqual(expect.any(Number))
+    const { log } = await operator.battleForOperator(last)
+    const command = { kind: 'reopen-battle' as const }
+    const { result } = await operator.submit({ battleId: last, userId: third, expectedSeq: log.length, command, now: Date.now() })
+    expect(result.outcome).toBe('appended')
+    expect(await pastAt()).toBeNull()
+  })
+
   it('keeps the plan open between fixtures, each battle holding the one it started with', async () => {
     const { ids, owner, rival, plan, read, start, finish, reveal } = await sealedEvent('league', 3)
     const third = ids[2]!

@@ -2,13 +2,10 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { posthog } from 'posthog-js'
 import { toast } from 'sonner'
-import { inviteToBattle, startDraft, submit } from '../../functions'
-import { isPatrolList } from '../../../core/combatPatrol'
-import { isRosterNotUsable } from '../../../core/rosterUse'
-import { battleQuery, myDraftsQuery, savedRosterSummariesQuery } from '../../queries'
+import { inviteToBattle, startDraft } from '../../functions'
+import { battleQuery, myDraftsQuery } from '../../queries'
 import { errorMessage } from '../../queryClient'
-import { asSentence } from '../../text'
-import { useStartBattle } from './useStartBattle'
+import { useBattleRoster } from './useBattleRoster'
 
 type Start = { rosterId?: string; friendId?: string; source?: string }
 
@@ -16,46 +13,16 @@ type Start = { rosterId?: string; friendId?: string; source?: string }
 export function useNewBattle() {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
-  const { defaultMissionPackId, patrolPackId } = useStartBattle()
+  const { packFor, attach, tell } = useBattleRoster()
   return useMutation({
     onMutate: ({ rosterId, friendId, source = rosterId ? 'roster' : friendId ? 'friend' : undefined }: Start) =>
       posthog.capture('battle_creation_started', source ? { source } : {}),
     mutationFn: async ({ rosterId, friendId }: Start) => {
-      // Unread lists only cost a patrol its pack, which setup still offers.
-      const saved = rosterId ? await queryClient.query({ ...savedRosterSummariesQuery(), staleTime: 'static' }).catch(() => null) : null
-      const patrol = saved?.some((roster) => roster.id === rosterId && isPatrolList(roster))
-      const draft = await startDraft({ data: { missionPackId: (patrol ? await patrolPackId() : null) ?? (await defaultMissionPackId()) } })
+      const { token } = await startDraft({ data: { missionPackId: await packFor(rosterId) } })
       // Setup still offers both, so either failing here is only a step left to do there.
-      let problem: string | null = null
-      if (rosterId) {
-        const screen = await queryClient.query(battleQuery(draft.token))
-        if (screen?.kind === 'battle') {
-          problem = await submit({
-            data: { token: draft.token, expectedSeq: screen.view.seq, command: { kind: 'attach-saved-roster', rosterId } },
-          }).then(
-            ({ result, screen: answered }) => {
-              // The battle's page opens on the screen held here, so it holds the one with the army, not the empty table read above.
-              if (answered) queryClient.setQueryData(battleQuery(draft.token).queryKey, answered)
-              if (result.outcome === 'appended') return null
-              posthog.capture(
-                'battle_roster_attach_failed',
-                result.outcome === 'refused' ? { reason: 'refused', code: result.code } : { reason: 'stale' },
-              )
-              // Setup's words for a stale roster choice (`explain` in useCommand, kept out of this module's imports with the battle queue).
-              return result.outcome === 'refused' ? result.reason : 'The setup changed while that was saving. Choose the roster again.'
-            },
-            (error: unknown) => {
-              posthog.capture(
-                'battle_roster_attach_failed',
-                isRosterNotUsable(error) ? { reason: 'refused', code: 'roster-not-usable' } : { reason: 'error' },
-              )
-              return errorMessage(error)
-            },
-          )
-        }
-      }
-      if (friendId) await inviteToBattle({ data: { token: draft.token, friendId } }).catch(() => null)
-      return { token: draft.token, problem }
+      const problem = rosterId ? await attach(token, rosterId) : null
+      if (friendId) await inviteToBattle({ data: { token, friendId } }).catch(() => null)
+      return { token, problem }
     },
     onError: (error) => {
       posthog.capture('battle_creation_failed', { reason: 'request' })
@@ -65,8 +32,7 @@ export function useNewBattle() {
       void queryClient.invalidateQueries({ queryKey: battleQuery(token).queryKey })
       void queryClient.invalidateQueries({ queryKey: myDraftsQuery().queryKey })
       await navigate({ to: '/battles/$token', params: { token } })
-      // Setup says only "No army yet", so it is told there, once it shows, in the words setup's roster chooser uses.
-      if (problem) toast.error(`Your army wasn’t added. ${asSentence(problem)}`)
+      tell(problem)
     },
   })
 }

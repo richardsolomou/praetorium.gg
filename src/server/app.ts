@@ -853,6 +853,9 @@ export function app(): App {
           .announceCompleteLeagues()
           .catch((error: unknown) => reportServerFailure({ event: 'league_completion_announcements_failed', error })),
         instance.service.groupService
+          .endSettledLeagues()
+          .catch((error: unknown) => reportServerFailure({ event: 'settled_leagues_failed', error })),
+        instance.service.groupService
           .announceFinishedLeagueRounds()
           .catch((error: unknown) => reportServerFailure({ event: 'league_round_announcements_failed', error })),
       ])
