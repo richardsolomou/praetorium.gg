@@ -140,6 +140,19 @@ test('a spectator scrubs a finished five-round battle by event', async ({ page }
   }
 })
 
+test('a finished battle on a phone shows one tab at a time', async ({ page }) => {
+  await page.setViewportSize(PHONE)
+  await page.goto('/battles/preview-casual-finished')
+  await screenHydrated(page)
+  const report = page.locator('[data-battle-report-scroll]')
+  const points = page.getByText('Victory points', { exact: true }).filter({ visible: true })
+  await expect(report).toBeVisible()
+  await expect(points).toHaveCount(0)
+  await page.locator('.battle-focus-tabs').getByRole('tab').first().click()
+  await expect(points).toHaveCount(1)
+  await expect(report).toBeHidden()
+})
+
 test('the native app keeps the replay timeline above the application tabs', async ({ page }) => {
   await page.setViewportSize(PHONE)
   await page.goto('/battles/preview-casual-finished')

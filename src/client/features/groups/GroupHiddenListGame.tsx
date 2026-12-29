@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query'
 import { Download, EllipsisVertical, Eye, FileLock2, LogOut, Pencil, Swords, Trash2, UserPlus } from 'lucide-react'
+import { useRouter } from '@tanstack/react-router'
 import { posthog } from 'posthog-js'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
@@ -26,7 +27,6 @@ import { useNow } from '../../useNow'
 import { useEntrantGroups } from '../sealedEvents/SealedEventEntrants'
 import { RevealedLists } from '../sealedEvents/SealedEventRevealedLists'
 import { SealedEventRosterSharing } from '../sealedEvents/SealedEventRosterSharing'
-import { SealedEventCombatDialog } from '../sealedEvents/SealedEventCombatDialog'
 import { useSealList } from '../sealedEvents/SealList'
 import { RemindEntrants } from '../sealedEvents/RemindEntrants'
 import { OpenTableBattlefield } from '../sealedEvents/OpenTableBattlefield'
@@ -38,7 +38,7 @@ import { latestHiddenListGameSealedBy } from '../../../core/group'
 import { memberNameOf, useGroupRefresh, type Group } from './group'
 import { BattleRow } from '../friends/BattleRow'
 import { useStartBattle } from '../battles/useStartBattle'
-import { warmLocalRules } from '../../offline/construction'
+import { lazySimulator } from '../simulator/lazySimulator'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../components/Menu'
 import { SealingPlayer } from './SealingPlayer'
 import { useExportRevealedLists } from './exportRevealedLists'
@@ -70,6 +70,10 @@ function gameSides(game: Game): Side[] {
   return [{ key: 'solo', title: 'Solo', side: 'solo', places: open ? 1 : solo.length, players: solo }, ...teams]
 }
 
+const { preload: preloadSimulator, LazyDialog: GameSimulator } = lazySimulator(() =>
+  import('../sealedEvents/SealedEventCombatDialog').then((module) => module.SealedEventCombatDialog),
+)
+
 /** A game's dialog. A duel plays everyone else who sealed; a team game seats its players on sides and plays as one battle. */
 export function GroupHiddenListGame({
   group,
@@ -92,7 +96,22 @@ export function GroupHiddenListGame({
   // Sealing a roster and starting a battle price lists with the rules on this device, which take a moment to prepare.
   // On the page itself they wait until the reader reaches for a button that needs them, as most only pass it.
   const [reached, setReached] = useState(past)
-  useEffect(() => (reached ? warmLocalRules() : undefined), [reached])
+  useEffect(() => {
+    if (!reached) return
+    let left = false
+    let stop: (() => void) | undefined
+    void import('../../offline/construction').then(
+      ({ warmLocalRules }) => {
+        if (!left) stop = warmLocalRules()
+      },
+      // Whatever needs the rules loads them itself, and reports a failure.
+      () => {},
+    )
+    return () => {
+      left = true
+      stop?.()
+    }
+  }, [reached])
   const moment = useMoment()
   const { date } = useDateFormatting()
   const now = useNow(game.sealBy)
@@ -120,6 +139,9 @@ export function GroupHiddenListGame({
   // Past the deadline only those who sealed in time are playing.
   const players = game.players.filter((player) => !closed || player.sealed)
   const own = players.find((player) => player.userId === viewerId)
+  const maySimulate = Boolean(revealed && member && own?.sealed)
+  const router = useRouter()
+  useEffect(() => (maySimulate ? preloadSimulator(router) : undefined), [maySimulate, router])
   const ownEntry = record?.entries.find((entry) => entry.userId === viewerId)
   const sealed = players.filter((player) => player.sealed)
   const checks = record ? sealedEventRevealChecklist(record, record.entries, now) : []
@@ -377,8 +399,8 @@ export function GroupHiddenListGame({
   )
   const dialogs = (
     <>
-      {simulating && revealed && member && own?.sealed && viewerId ? (
-        <SealedEventCombatDialog
+      {simulating && maySimulate && viewerId ? (
+        <GameSimulator
           token={game.token}
           eventToken={game.token}
           viewerId={viewerId}

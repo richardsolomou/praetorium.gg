@@ -4,7 +4,6 @@ import { toast } from 'sonner'
 import { posthog } from 'posthog-js'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { deleteBattle } from '../../functions'
 import { battleQuery, forgetBattle, gameReferencesQuery } from '../../queries'
 import { missionCardsByKey, secondaryCards } from './missionDeck'
@@ -43,7 +42,7 @@ import { TurnControl } from './TurnControl'
 import { StratagemDialog } from './StratagemDialog'
 import { reportPlayers } from './Report'
 import { BattleEvents, FILL } from './BattleEvents'
-import { SideDot } from './PlayerName'
+import { SideTabs } from './SideTabs'
 import { BattleMinimizeContext } from './BattlePromptDialog'
 import { BattleNote } from './BattleNote'
 import { errorMessage } from '../../queryClient'
@@ -53,11 +52,11 @@ import { QuickStartPractice, useQuickStartPractice } from './setup/QuickStartPra
 import { RecordPrep } from './setup/Prep'
 import { SetupDialogs } from './setup/SetupDialogs'
 import { StartBattle } from './setup/StartBattle'
-import { type BattleSetup, BattleSetupProvider, useBattleSetup } from './setup/useBattleSetup'
+import { BattleSetupProvider, useBattleSetup } from './setup/useBattleSetup'
 import { BattleFacts } from './BattleFacts'
 import { useEmptySettlement, useMissionCardRepair } from './useAutomaticCommands'
 import { useReminderQueue } from './useReminderQueue'
-import { type Focus, useSwipe, useTrackerFocus, VIEWS } from './useTrackerFocus'
+import { useSwipe, useTrackerFocus, VIEWS } from './useTrackerFocus'
 import { mayQuickStartPractice } from '../../../core/newBattle'
 
 type Props = {
@@ -389,7 +388,16 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
           <div data-battle-sticky-header className="sticky top-(--app-header) z-20 space-y-2 bg-void/95 pb-2 backdrop-blur lg:contents">
             <Scoreboard view={view} clock={clock} sides={table} onboarding="battle-live-score" />
 
-            <SideTabs setup={setup} focus={focus} onFocus={setFocus} home={home} theirs={theirs} oneSided={oneSided} />
+            {settingUp ? null : (
+              <SideTabs
+                focus={focus}
+                onFocus={setFocus}
+                home={home}
+                theirs={theirs}
+                oneSided={oneSided}
+                missingOn={(side) => setup.items.filter((item) => !item.done && item.side === side).length}
+              />
+            )}
           </div>
           {focus === 'battle' ? null : <NotSetUpLine setup={setup} onOpen={() => setFocus('battle')} />}
 
@@ -693,55 +701,6 @@ function Referee({ view }: { view: BattleView }) {
       )}
     </p>
   )
-}
-
-type SideTabsProps = {
-  setup: BattleSetup
-  focus: Focus
-  onFocus: (focus: Focus) => void
-  home?: Side
-  theirs?: Side
-  oneSided: boolean
-}
-
-function SideTabs({ setup, focus, onFocus, home, theirs, oneSided }: SideTabsProps) {
-  const seated = home?.isViewer
-  const missingOn = (side: number | undefined) => setup.items.filter((item) => !item.done && item.side === side).length
-  return (
-    <Tabs
-      value={focus}
-      onValueChange={(value) => onFocus(value as Focus)}
-      className={`battle-focus-tabs lg:hidden ${setup.settingUp ? 'hidden' : ''}`}
-    >
-      <TabsList className={`grid w-full ${oneSided ? 'grid-cols-2' : 'grid-cols-3'}`}>
-        <TabsTrigger value="yours">
-          {home ? <SideDot side={home.index} /> : null}
-          {seated || !home ? 'Your side' : <span className="truncate">{sideName(home)}</span>}
-          <MissingCount count={missingOn(home?.index)} />
-        </TabsTrigger>
-        <TabsTrigger value="battle">
-          Battle
-          <MissingCount count={missingOn(undefined)} />
-        </TabsTrigger>
-        {oneSided ? null : (
-          <TabsTrigger value="theirs">
-            {theirs ? <SideDot side={theirs.index} /> : null}
-            {seated || !theirs ? 'Opponent' : <span className="truncate">{sideName(theirs)}</span>}
-            <MissingCount count={missingOn(theirs?.index)} />
-          </TabsTrigger>
-        )}
-      </TabsList>
-    </Tabs>
-  )
-}
-
-function MissingCount({ count }: { count: number }) {
-  return count ? (
-    <span className="grid size-4.5 shrink-0 place-items-center rounded-full border border-parchment text-3xs font-semibold text-bone">
-      {count}
-      <span className="sr-only"> still to set up</span>
-    </span>
-  ) : null
 }
 
 const needsCardReferences = (side: Side | undefined) =>

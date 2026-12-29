@@ -28,6 +28,8 @@ import { ArmyRoster } from './ArmyRoster'
 import { ArmyChoiceUses } from './ArmyChoiceUses'
 import { PrimaryMission, type ReferenceCard, SecondaryMissions } from './MissionCards'
 import { Scoreboard } from './Scoreboard'
+import { SideTabs } from './SideTabs'
+import { type Focus, useSwipe, VIEWS } from './useTrackerFocus'
 import { RoundSummary, useRoundSummary } from './RoundSummary'
 import { tint } from './battleTints'
 import { Fact } from '../../components/Fact'
@@ -133,6 +135,16 @@ export function Spectator({
   // Follows the live battle, never a replayed moment, so scrubbing back through a game shows no summaries.
   const roundSummary = useRoundSummary(currentView)
   const liveTable = useMemo(() => sides(currentView, currentMissions), [currentMissions, currentView])
+  // The panel a narrow screen shows: a finished battle opens on what comes after it, a live one on the armies as its players see it.
+  const [focus, setFocus] = useState<Focus>(currentView.status === 'finished' ? 'battle' : 'yours')
+  const home = table.find((side) => side.isViewer) ?? table[0]
+  const theirs = table.find((side) => side !== home)
+  const swipe = useSwipe((step) => {
+    const views = theirs ? VIEWS : VIEWS.slice(0, 2)
+    const next = views[views.indexOf(focus) + step]
+    if (next) setFocus(next)
+  })
+  const onBattle = focus === 'battle' ? '' : 'max-lg:hidden'
 
   return (
     <>
@@ -142,16 +154,22 @@ export function Spectator({
           <BattleCombatDialog view={view} selection={combatSelection} onKeep={keepSimulation} onClose={closeSimulator} />
         ) : null}
         <RoundSummary mark={roundSummary.mark} view={currentView} sides={liveTable} onClose={roundSummary.close} />
-        <Scoreboard view={view} clock={clock} sides={table} />
+        <div data-battle-sticky-header className="sticky top-(--app-header) z-20 space-y-2 bg-void/95 pb-2 backdrop-blur lg:contents">
+          <Scoreboard view={view} clock={clock} sides={table} />
+          <SideTabs focus={focus} onFocus={setFocus} home={home} theirs={theirs} oneSided={!theirs} />
+        </div>
         {currentView.status === 'finished' ? (
           <SpectatorInvite
             view={currentView}
-            className="phone-bleed max-w-7xl border-y border-edge bleed-px-0 py-3 max-sm:border-t-0 sm:mx-auto"
+            className={cn('phone-bleed max-w-7xl border-y border-edge bleed-px-0 py-3 max-sm:border-t-0 sm:mx-auto', onBattle)}
           />
         ) : null}
-        {currentView.status === 'finished' && lead ? <div className="mx-auto w-full max-w-7xl">{lead}</div> : null}
+        {currentView.status === 'finished' && lead ? <div className={cn('mx-auto w-full max-w-7xl', onBattle)}>{lead}</div> : null}
 
-        <div className="mx-auto grid max-w-7xl items-start gap-x-6 gap-y-8 pt-3 lg:grid-cols-[minmax(0,1fr)_minmax(19rem,22rem)_minmax(0,1fr)]">
+        <div
+          {...swipe}
+          className="mx-auto grid max-w-7xl items-start gap-x-6 gap-y-8 pt-3 lg:grid-cols-[minmax(0,1fr)_minmax(19rem,22rem)_minmax(0,1fr)]"
+        >
           {table.map((side) => (
             <SpectatorSide
               key={side.index}
@@ -159,11 +177,14 @@ export function Spectator({
               side={side}
               onSimulate={simulate}
               referenceFor={referenceFor}
-              className={side.index === 0 ? 'lg:col-start-1' : 'lg:col-start-3 lg:row-start-1'}
+              className={cn(
+                side.index === 0 ? 'lg:col-start-1' : 'lg:col-start-3 lg:row-start-1',
+                focus !== (side === home ? 'yours' : 'theirs') && 'max-lg:hidden',
+              )}
             />
           ))}
 
-          <section className="min-w-0 space-y-5 lg:col-start-2 lg:row-start-1 lg:border-x lg:border-edge lg:px-5">
+          <section className={cn('min-w-0 space-y-5 lg:col-start-2 lg:row-start-1 lg:border-x lg:border-edge lg:px-5', onBattle)}>
             {view.sealedEventToken || view.groupId ? (
               <div className="flex min-w-0 items-center gap-3 text-xs">
                 {view.sealedEventToken ? (

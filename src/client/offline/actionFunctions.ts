@@ -1,5 +1,13 @@
 import { CancelledError } from '@tanstack/react-query'
-import { accountRead, favouriteFactions, favouriteDetachments, favouriteDatasheets, onboardingProgress } from './accountReads'
+import {
+  accountRead,
+  favouriteFactions,
+  favouriteDetachments,
+  favouriteDatasheets,
+  listSealedEvents,
+  onboardingProgress,
+  openSealedEvent,
+} from './accountReads'
 import { boundedProgress, wishMove, withCountsAs, withProgress, withWanted, type CollectionProgress } from '../../core/collection'
 import { withEntry, withMember } from '../../core/collections'
 import { withFavouriteDetachment } from '../../core/favouriteDetachments'
@@ -13,7 +21,7 @@ import { matchingSealedEventBattles } from '../../shared/sealedEventBattleOption
 import { onboardingProgress as foldOnboarding, type StoredOnboarding } from '../../core/onboarding'
 import * as server from './sharedReads'
 import { offlineActionSchemas, type OfflineActionKind } from '../../contracts/offlineActions'
-import { localOwner, localDocument, localEngine, hasLocalChanges, hasSyncableChanges, queueLocal } from './localRuntime'
+import { localOwner, localDocument, localEngine, hasSyncableChanges, queueLocal } from './localRuntime'
 import { localConstruction } from './construction'
 import type { LocalRoster } from './localRuntime'
 import { queryResource } from '../../contracts/localState'
@@ -32,14 +40,7 @@ import {
   wishlistSuggestionsKey,
   ownRosterSuggestionsKey,
   friendInviteKey,
-  friendshipsKey,
-  sealedEventKey,
-  sealedEventRosterKey,
-  sealedEventsKey,
   onboardingKey,
-  opponentsKey,
-  friendSealedEventRostersKey,
-  outdatedSealedEventEntriesKey,
   playerDefaultsKey,
   rosterTagsKey,
   recentMatchupsKey,
@@ -80,34 +81,6 @@ export const rosterTags = async () => {
     if (saved === undefined || error instanceof CancelledError) throw error
     return saved
   }
-}
-export const friendships = () => cachedRead(friendshipsKey(), () => server.friendships())
-export const opponents = () => cachedRead(opponentsKey(), () => server.opponents())
-export const listSealedEvents = async (): ReturnType<typeof server.listSealedEvents> => {
-  const sealedEvents = await cachedRead(sealedEventsKey(), () => server.listSealedEvents())
-  const operations = (await localEngine()?.storage.read())?.operations ?? []
-  const deleted = new Set(operations.flatMap(({ kind, resource }) => (kind === 'deleteSealedEvent' ? [resource.slice(13)] : [])))
-  return sealedEvents.filter((sealedEvent) => !deleted.has(sealedEvent.token))
-}
-export const activeFriendInvite = () => accountRead(friendInviteKey('active'), () => server.activeFriendInvite())
-export const friendInvite = (args: Parameters<typeof server.friendInvite>[0]) =>
-  cachedRead(friendInviteKey(args.data.token), () => server.friendInvite(args))
-export const openSealedEventRoster = (args: Parameters<typeof server.openSealedEventRoster>[0]) =>
-  cachedRead(sealedEventRosterKey(args.data.token, args.data.eventToken, args.data.userId), () => server.openSealedEventRoster(args))
-export const listFriendSealedEventRosters = () => cachedRead(friendSealedEventRostersKey(), () => server.listFriendSealedEventRosters())
-export const outdatedSealedEventEntriesForRoster = (args: Parameters<typeof server.outdatedSealedEventEntriesForRoster>[0]) =>
-  cachedRead(outdatedSealedEventEntriesKey(args.data.rosterId), () => server.outdatedSealedEventEntriesForRoster(args))
-export const openSealedEvent = async (args: Parameters<typeof server.openSealedEvent>[0]): ReturnType<typeof server.openSealedEvent> => {
-  const resource = `sealed-event:${args.data.token}`
-  const draft = await localDocument<Awaited<ReturnType<typeof server.openSealedEvent>>>(resource)
-  if (
-    (await localEngine()?.storage.read())?.operations.some(
-      (operation) => operation.resource === resource && operation.kind === 'deleteSealedEvent',
-    )
-  )
-    return null
-  if (draft && (!args.data.eventToken || args.data.eventToken === draft.eventToken) && (await hasLocalChanges(resource))) return draft
-  return cachedRead(sealedEventKey(args.data.token, args.data.eventToken), () => server.openSealedEvent(args))
 }
 
 function deferredForAccount(waitForSync = true) {
