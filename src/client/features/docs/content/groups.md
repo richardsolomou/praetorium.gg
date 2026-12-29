@@ -14,6 +14,8 @@ Choose **New battle** on the group. **New battle** on any other page starts the 
 
 ![The New battle dialog asking what you are playing: One battle, Hidden lists, Round robin or Last list standing, with the battle formats below.](screenshot:groups-new-game 'Anyone in the group can start any of these')
 
+A battle between people who all share one group counts for that group by itself. Change **Group** at setup if it shouldn't.
+
 Every player needs an account. Practice games and games scored by hand or tracked on one device don't count.
 
 ### Referee a game

@@ -37,7 +37,7 @@ import { patrolPlayable, usePatrolPack } from './patrol'
 import type { Configure } from './configure'
 import { leftToSetUp, nextItem, scoredByHandForNow, setupItems, setupStanding } from './setupItems'
 
-/** How often the page asks whether someone has joined an open place, as joining adds no command that would say so. */
+/** How often the page asks whether someone has joined an open place, as joining adds a command only when it fills in the group. */
 const JOIN_POLL_MS = 3_000
 
 /** Holds, per battle and device, that the player chose to keep scoring by hand although the missions could be dealt. */

@@ -63,7 +63,6 @@ function sameRosterSeat(before: BattleState, after: BattleState, by: PlayerId, c
         state.sideWarlords[seat.side] ?? null,
         state.sealedEventToken,
         state.refereeId,
-        state.groupId,
         state.firstPlayerId,
         state.deploymentId,
       ])
