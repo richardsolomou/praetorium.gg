@@ -24,7 +24,11 @@ export function storeDevice(command: string, serial?: string) {
   const accessible = async () => (JSON.parse(await agent('snapshot', '--raw', '--json')) as { data: { nodes: ScreenNode[] } }).data.nodes
   let page: ScreenNode['rect'] | undefined
   const nodes = async () => {
-    if (!serial) return accessible()
+    if (!serial) {
+      const screen = await accessible()
+      page ??= screen.find(({ type }) => type?.endsWith('Application'))?.rect
+      return screen
+    }
     page ??= (await accessible()).find(({ type }) => type?.endsWith('WebView'))?.rect
     return androidPageNodes(serial, page?.y ?? 0)
   }
@@ -47,20 +51,21 @@ export function storeDevice(command: string, serial?: string) {
     }
   }
   /** iOS stretches an option in a list to several rows' height, so a press lands near its top unless asked for the middle. */
-  async function pressAt({ x, y, width, height }: NonNullable<ScreenNode['rect']>, settle: number, middle = Boolean(serial)) {
-    const down = middle ? height / 2 : Math.min(height / 2, 18)
-    await agent('press', String(Math.round(x + width / 2)), String(Math.round(y + down)))
+  const pressY = ({ y, height }: NonNullable<ScreenNode['rect']>, middle = Boolean(serial)) =>
+    y + (middle ? height / 2 : Math.min(height / 2, 18))
+  async function pressAt(rect: NonNullable<ScreenNode['rect']>, settle: number, middle?: boolean) {
+    await agent('press', String(Math.round(rect.x + rect.width / 2)), String(Math.round(pressY(rect, middle))))
     await sleep(settle)
   }
 
-  /** Presses a control and says whether the page had to scroll to it. */
+  /** Presses a control and says what share of the screen the page had to scroll to reach it. */
   async function tap(name: string | RegExp, settle = 1_200) {
     for (let pass = 0; ; pass += 1) {
       const rect = await find(named(name), String(name))
-      // An emulator's page also names what is below the screen.
-      if (!page || rect.y + rect.height < page.y + page.height || pass === 8) {
+      // A page also names what is below the screen.
+      if (!page || pressY(rect) < page.y + page.height - 40 || pass === 8) {
         await pressAt(rect, settle)
-        return pass > 0
+        return pass * 0.25
       }
       await agent('scroll', 'down', '0.25')
       await sleep(1_000)
@@ -123,7 +128,14 @@ export function storeDevice(command: string, serial?: string) {
     },
     /** Drags a table sideways until one of its headings sits beside the heading that stays in place. */
     dragBeside: async (fixed: string, heading: RegExp) => {
-      const { x, y, width, height } = await find(named(fixed), fixed)
+      let start = await find(named(fixed), fixed)
+      const end = page ? page.y + page.height - 40 : Infinity
+      for (let pass = 0; start.y + start.height * 1.5 > end && pass < 4; pass += 1) {
+        await agent('scroll', 'down', '0.25')
+        await sleep(1_000)
+        start = await find(named(fixed), fixed)
+      }
+      const { x, y, width, height } = start
       for (let pass = 0; pass < 6; pass += 1) {
         const gap = (await find(named(heading), String(heading))).x - x - width * 1.2
         if (gap < width * 0.1) return

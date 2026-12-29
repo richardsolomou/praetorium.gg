@@ -15,7 +15,7 @@ function pageNodes(): ScreenNode[] {
       const field = element instanceof HTMLInputElement ? element : null
       return [
         {
-          label: element.getAttribute('aria-label') ?? element.innerText.trim(),
+          label: element.getAttribute('aria-label') ?? (field?.labels?.[0] ?? element).innerText.trim(),
           placeholder: field?.placeholder,
           editable: field !== null,
           hittable: element.matches('a, button, input, summary, [role^="menuitem"], [role="option"], [role="tab"], [role="combobox"]'),

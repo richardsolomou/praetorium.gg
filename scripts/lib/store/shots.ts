@@ -57,6 +57,12 @@ async function openBoard(device: StoreDevice) {
   await device.tapMiddle(/^Plan on terrain layout A/, 2_500)
 }
 
+/** A drag over the board moves a model and one past the top closes a phone's sheet, so the page goes back up only as far as it came down. */
+async function placeUnits(device: StoreDevice) {
+  const scrolled = await device.tap('Place all', 2_000)
+  if (scrolled) await device.scroll(-scrolled)
+}
+
 async function openMatchups(device: StoreDevice) {
   await rosterAction(device, 'Test targets')
   // A device keeps the sides it last compared.
@@ -87,8 +93,7 @@ export const STORE_SHOTS: Record<string, (device: StoreDevice) => Promise<void>>
   '01-battle': openBattle,
   '02-deployment': async (device) => {
     await openBoard(device)
-    // A drag over the board moves a model, so the page only goes back up when it had to come down.
-    if (await device.tap('Place all', 2_000)) await device.scroll(-0.5)
+    await placeUnits(device)
   },
   '03-matchups': async (device) => {
     await openMatchups(device)
@@ -113,10 +118,8 @@ export const STORE_SHOTS: Record<string, (device: StoreDevice) => Promise<void>>
   },
   '09-league': async (device) => {
     await device.open()
-    await device.tap('More')
     await device.tap('Groups', 2_500)
     await device.tapRow(/^Sunday Round Robin/, 3_000)
-    await device.scroll(0.3)
   },
 }
 
@@ -142,9 +145,7 @@ export const STORE_SCENES: Scene[] = [
   {
     name: 'deployment',
     open: openBoard,
-    play: async (device) => {
-      await device.tap('Place all')
-    },
+    play: placeUnits,
   },
   { name: 'matchups', open: openMatchups, play: showBestTargets },
   {

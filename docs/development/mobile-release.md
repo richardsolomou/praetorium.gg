@@ -63,7 +63,7 @@ The screenshots, preview videos and artwork are scripted, so change a script and
 4. Run `just store-preview "<agent-device command>" <video.mp4> iphone`, and again with `ipad`. It needs `ffmpeg`.
 5. Run `just store-artwork <iPhone screenshots> <directory>`.
 
-Google Play takes eight screenshots of 9:16. Set the emulator with `adb shell wm size 1080x1920` and `wm density 380` for a phone, or `1440x2560` and `224` for a tablet, and `reset` both afterwards.
+Google Play takes eight screenshots of 9:16. Set the emulator with `adb shell wm size 1080x1920` and `wm density 380` for a phone, or `1440x2560` and `224` for a tablet, and `reset` both afterwards. Set the status bar's demo mode after each size change, because a change made during it draws the icons twice.
 
 App Store Connect takes new pictures only on a version being prepared for submission, and keeps the Apple Watch ones from the last version. Play Console saves them as a draft of the store listing. Upload Play's screenshots first and attach them in order afterwards, because an upload lists them in the order they finish.
 
