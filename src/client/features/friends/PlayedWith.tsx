@@ -129,6 +129,8 @@ export function usePlayedWith() {
 
 /** The rows most likely to be pressed, whose pages load once the list has settled so they open at once. */
 const ROWS_PRELOADED = 3
+/** Long enough that a press made as the list appears has the connection to itself. */
+const ROWS_PRELOADED_AFTER_MS = 1_000
 
 function usePreloadedRows(rows: readonly Row[]) {
   const router = useRouter()
@@ -136,15 +138,19 @@ function usePreloadedRows(rows: readonly Row[]) {
   const links = JSON.stringify(first)
   useEffect(
     () =>
-      afterInitialScreen(router, () => {
-        if (!usableConnection()) return
-        for (const link of JSON.parse(links) as typeof first)
-          void (
-            'group' in link
-              ? router.preloadRoute({ to: '/groups/$token', params: { token: link.group } })
-              : router.preloadRoute({ to: '/friends/$userId', params: { userId: link.friend } })
-          ).catch(() => undefined)
-      }),
+      afterInitialScreen(
+        router,
+        () => {
+          if (!usableConnection()) return
+          for (const link of JSON.parse(links) as typeof first)
+            void (
+              'group' in link
+                ? router.preloadRoute({ to: '/groups/$token', params: { token: link.group } })
+                : router.preloadRoute({ to: '/friends/$userId', params: { userId: link.friend } })
+            ).catch(() => undefined)
+        },
+        ROWS_PRELOADED_AFTER_MS,
+      ),
     [links, router],
   )
 }
