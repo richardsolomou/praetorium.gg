@@ -16,9 +16,9 @@ const press = (button: Locator, arrived: Locator) =>
     await expect(arrived).toBeVisible({ timeout: 6_000 })
   }).toPass({ timeout: 45_000 })
 
-async function signUp(page: Page) {
+async function signUp(page: Page, name = 'Aurelia') {
   const { origin } = new URL(page.url())
-  const account = { name: 'Aurelia', email: `docs-${crypto.randomUUID()}@example.test`, password: 'correct-horse-battery' }
+  const account = { name, email: `docs-${crypto.randomUUID()}@example.test`, password: 'correct-horse-battery' }
   const response = await page.request.post(`${origin}/api/auth/sign-up/email`, { data: account, headers: { origin } })
   if (!response.ok()) throw new Error(`Signing up failed with HTTP ${response.status()}`)
 }
@@ -45,7 +45,9 @@ const PICTURES: Record<string, (page: Page, shoot: Shoot) => Promise<void>> = {
     await signUp(page)
     await page.goto('/battles')
     const checklist = page.locator('[data-setup-checklist] ul').first()
-    await press(page.getByRole('button', { name: 'New battle', exact: true }).first(), checklist)
+    const newBattle = page.getByRole('dialog', { name: 'New battle', exact: true })
+    await press(page.getByRole('button', { name: 'New battle', exact: true }).first(), newBattle)
+    await press(newBattle.getByRole('button', { name: 'Open battle', exact: true }), checklist)
     await shoot('track-a-battle-new-battle', checklist)
   },
   simulator: async (page, shoot) => {
@@ -117,6 +119,34 @@ const PICTURES: Record<string, (page: Page, shoot: Shoot) => Promise<void>> = {
     await expect(dialog.getByText(/^Matches/).nth(1)).toBeVisible({ timeout: 30_000 })
     await shoot('search-results', dialog, dialog.getByText(/^Matches/).nth(1), 520)
   },
+  notifications: async (page, shoot) => {
+    const name = `Brannoc ${crypto.randomUUID().slice(0, 8)}`
+    await signUp(page, name)
+    const friend = await page
+      .context()
+      .browser()!
+      .newPage({ baseURL: new URL(page.url()).origin })
+    await friend.goto('/privacy')
+    await signUp(friend)
+    await friend.goto('/friends')
+    const found = friend.locator(`[data-person="${name}"]`)
+    await expect(async () => {
+      if (await friend.getByText('Sent requests').isVisible()) return
+      await friend.getByPlaceholder('Search by account name').fill('')
+      await friend.getByPlaceholder('Search by account name').fill(name)
+      await found.getByRole('button', { name: 'Add friend' }).click({ timeout: 4_000 })
+      await expect(friend.getByText('Sent requests')).toBeVisible({ timeout: 4_000 })
+    }).toPass({ timeout: 45_000 })
+    await friend.close()
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.goto('/privacy')
+    const bell = page.getByRole('button', { name: 'Notifications, 1 unread notification' })
+    await shoot('notifications-bell', page.locator('aside').filter({ has: bell }), bell)
+    const panel = page.locator('[data-slot="popover-content"]')
+    const read = panel.getByRole('button', { name: 'Mark all read' })
+    await press(bell, read)
+    await shoot('notifications-panel', panel, read)
+  },
   events: async (page, shoot) => {
     const { origin } = new URL(page.url())
     const signedIn = await page.request.post(`${origin}/api/auth/sign-in/email`, {
@@ -125,14 +155,11 @@ const PICTURES: Record<string, (page: Page, shoot: Shoot) => Promise<void>> = {
     })
     if (!signedIn.ok()) throw new Error(`Signing in failed with HTTP ${signedIn.status()}`)
     await page.goto('/groups/preview-group')
-    const header = page
-      .locator('header')
-      .filter({ has: page.getByRole('heading', { level: 1 }) })
-      .first()
-    await shoot('groups-page', header, header.getByRole('button', { name: 'New battle' }))
+    const group = page.locator('main')
+    await shoot('groups-page', group, group.locator('[data-group-score]'), 500)
     const newBattle = page.getByRole('dialog', { name: 'New battle', exact: true })
-    await press(header.getByRole('button', { name: 'New battle', exact: true }), newBattle)
-    await shoot('groups-new-game', newBattle, newBattle.getByRole('group', { name: 'What are you playing?' }), 620)
+    await press(group.getByRole('button', { name: 'New battle', exact: true }), newBattle)
+    await shoot('groups-new-game', newBattle, newBattle.getByRole('group', { name: 'What are you playing?' }), 760)
     await page.goto('/groups/preview-group#fixtures')
     const round = page
       .locator('[data-group-league]')
@@ -140,6 +167,9 @@ const PICTURES: Record<string, (page: Page, shoot: Shoot) => Promise<void>> = {
       .locator(`xpath=ancestor::*[.//button[normalize-space()='Start battle']][1]`)
     // The first round alone, which has a finished game, one to play and a bye.
     await shoot('groups-round-robin', round, round.getByRole('button', { name: 'Start battle', exact: true }).first(), 285)
+    await page.goto('/groups/preview-group-elimination#fixtures')
+    const game = page.locator('[data-own-game]')
+    await shoot('groups-last-list-standing', game, game.getByRole('button', { name: 'Choose your list', exact: true }))
   },
 }
 
@@ -154,9 +184,10 @@ async function capture(browser: Browser, origin: string, key: string) {
   await page.goto('/privacy')
   await PICTURES[key]!(page, async (name, frame, highlight, clipHeight) => {
     await frame.scrollIntoViewIfNeeded()
-    // A dialog has room of its own; anything else would sit flush against the picture's edge.
-    if ((await frame.getAttribute('role')) !== 'dialog')
-      await frame.evaluate((element) => ((element as HTMLElement).style.padding = '12px'))
+    // A dialog and the side menu have room of their own; anything else would sit flush against the picture's edge.
+    await frame.evaluate((element) => {
+      if (!element.matches('[role="dialog"], aside')) (element as HTMLElement).style.padding = '12px'
+    })
     await highlight?.evaluate((element) => element.setAttribute('data-docs-highlight', ''))
     const height = clipHeight && (await frame.evaluate((element) => (element as HTMLElement).style.maxHeight))
     if (clipHeight)

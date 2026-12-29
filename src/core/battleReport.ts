@@ -222,7 +222,7 @@ function describe(
     case 'set-battle-group':
       return command.groupId ? 'The battle counts for a group' : 'The battle no longer counts for a group'
     case 'appoint-referee':
-      return 'A group organizer referees this battle'
+      return 'Someone in the group referees this battle'
     case 'set-prep': {
       if (command.deals) return `${who} deals the missions; the battle scores its cards and adds CP from here`
       const parts = [
@@ -420,7 +420,7 @@ function describe(
     }
     case 'reopen-battle':
       // Only an event's organizer reopens a battle without a seat in it.
-      return `${named.has(by) ? who : 'The organizer'} reopens the battle`
+      return `${named.has(by) ? who : 'Someone in the group'} reopens the battle`
     case 'add-note':
       return `${who} notes: ${command.text.trim()}`
     case 'undo':

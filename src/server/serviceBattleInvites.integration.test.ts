@@ -133,6 +133,76 @@ describe.skipIf(!process.env.DATABASE_URL)('joining a battle through its link', 
     expect(await refusal(service.battleDraft(randomUUID(), ids.Alice))).toEqual({ status: 404, text: 'no such battle' })
   })
 
+  /** Alice's draft with a mission pack or without, and the groups she runs. */
+  async function groupedDraft(missionPackId: string | null = 'pack') {
+    const draft = await aliceDraft()
+    const { service, operator, ids, battleId, token, send } = draft
+    await send(ids.Alice, configure({ places: [1, 1], missionPackId }))
+    const group = async (name: string, ...members: string[]) => {
+      const details = { name, description: '', visibility: 'private', admission: 'automatic' } as const
+      const { token: groupToken } = await service.groupService.createGroup(ids.Alice, details)
+      for (const id of members) await service.groupService.joinGroup(groupToken, id)
+      return groupToken
+    }
+    /** Seats `id`, and answers with the group the battle then counts for, by its index and by its log. */
+    const seat = async (id: string) => {
+      await service.joinBattle((await service.shareBattle(token, ids.Alice)).invite, id, 1)
+      const { current } = await service.groupResultsService.battleGroups(token, ids.Alice)
+      const { screen } = await service.seatedBattle(token, ids.Alice)
+      expect(screen.view.groupId !== null).toBe(current !== null)
+      return current?.token ?? null
+    }
+    const remove = (id: string) => operator.removeBattlePlayer(battleId, ids.Alice, id)
+    return { ...draft, group, seat, remove }
+  }
+
+  it('counts a full table for the one group everyone shares, whoever takes the seat', async () => {
+    const { operator, battleId, ids, group, seat, remove, send } = await groupedDraft()
+    // Alice's own group says nothing about a game against somebody outside it.
+    const thursday = await group('Thursday', ids.Bob, ids.Dan)
+    const sunday = await group('Sunday', ids.Carol)
+    expect(await seat(ids.Bob)).toBe(thursday)
+    await remove(ids.Bob)
+    expect(await seat(ids.Dan)).toBe(thursday)
+    // Taking back something else says nothing about the group.
+    await send(ids.Alice, builtRoster('Necrons', ['Warriors']))
+    await send(ids.Alice, { kind: 'undo', target: (await operator.battleForOperator(battleId)).log.at(-1)!.seq })
+    await remove(ids.Dan)
+    expect(await seat(ids.Carol)).toBe(sunday)
+  })
+
+  it('stops counting for a group the newcomer is not in', async () => {
+    const { ids, group, seat, remove } = await groupedDraft()
+    const thursday = await group('Thursday', ids.Bob)
+    expect(await seat(ids.Bob)).toBe(thursday)
+    await remove(ids.Bob)
+    expect(await seat(ids.Carol)).toBeNull()
+  })
+
+  it('keeps a player’s own choice, and leaves a battle scored by hand alone', async () => {
+    const { ids, group, seat, remove, send } = await groupedDraft()
+    await group('Thursday', ids.Bob)
+    await seat(ids.Bob)
+    await send(ids.Alice, { kind: 'set-battle-group', groupId: null })
+    await remove(ids.Bob)
+    expect(await seat(ids.Bob)).toBeNull()
+
+    const byHand = await groupedDraft(null)
+    await byHand.group('Thursday', byHand.ids.Bob)
+    expect(await byHand.seat(byHand.ids.Bob)).toBeNull()
+  })
+
+  it('leaves the group to the players when they share more than one', async () => {
+    const { service, ids, token, group, seat } = await groupedDraft()
+    for (const name of ['Thursday', 'Sunday']) await group(name, ids.Bob)
+    await seat(ids.Bob)
+    const { current, options } = await service.groupResultsService.battleGroups(token, ids.Alice)
+    expect({ current, options: options.map((option) => option.name).toSorted() }).toEqual({
+      current: null,
+      options: ['Sunday', 'Thursday'],
+    })
+  })
+
   it('invites only a friend who is not at the table yet, and only from a seat in the battle', async () => {
     const { service, operator, notices, ids, token } = await aliceDraft({ friends: ['Bob'] })
     await operator.requestFriend(ids.Alice, ids.Carol, Date.now())

@@ -852,6 +852,9 @@ export function app(): App {
         instance.service.groupService
           .announceCompleteLeagues()
           .catch((error: unknown) => reportServerFailure({ event: 'league_completion_announcements_failed', error })),
+        instance.service.groupService
+          .announceFinishedLeagueRounds()
+          .catch((error: unknown) => reportServerFailure({ event: 'league_round_announcements_failed', error })),
       ])
     hourly(remindLeagueDeadlines)
     // A crash drops the freezes still queued off the click, so the sweep queues again every army still marked pending, each

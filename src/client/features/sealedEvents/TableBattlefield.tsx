@@ -80,7 +80,7 @@ export function TableBattlefield({ sealedEvent, token, canChange }: Props) {
             <DialogDescription>
               {canChange
                 ? 'Players see this ahead of the game and can’t change it. You can change it until the battle starts.'
-                : 'The organizer set this battlefield, so you can prepare for it.'}
+                : 'Your group set this battlefield, so you can prepare for it.'}
             </DialogDescription>
           </DialogHeader>
           <DialogBody>

@@ -77,7 +77,7 @@ test('a group opens beside the friends list on a wide screen and in its place on
   await expect(row).toBeVisible()
 })
 
-test('group members choose their group at battle setup', async ({ browser }) => {
+test('a battle between group members counts for their group from setup', async ({ browser }) => {
   const owner = await (await browser.newContext({ viewport: { width: 1440, height: 1000 } })).newPage()
   const member = await (await browser.newContext()).newPage()
   const ownerName = uniqueName('Group owner')
@@ -94,9 +94,7 @@ test('group members choose their group at battle setup', async ({ browser }) => 
   const battleUrl = await createBattle(owner, { opponent: member })
   const choice = await openSetup(owner, 'group')
   const group = choice.getByRole('combobox', { name: 'Record for a group' })
-  await expect(group).toHaveText(/No group/)
-  await retryUntilVisible(owner.getByRole('option', { name: groupName }), () => group.click())
-  await owner.getByRole('option', { name: groupName }).click()
+  // The one group both are in is already chosen, and stays theirs to change.
   await expect(group).toHaveText(new RegExp(groupName))
   await group.scrollIntoViewIfNeeded()
   await screenshot(owner, 'group-setup.png')
@@ -519,6 +517,121 @@ test('a group plays doubles with open lists from New battle', async ({ page }) =
   expect(await productSql`SELECT user_id FROM battle_users WHERE battle_id = ${battleId}`).toHaveLength(4)
 })
 
+test('a last list standing game is played with the lists both players chose', async ({ page }) => {
+  await signInAsPreview(page)
+  await page.goto('/groups/preview-group-elimination#fixtures', { waitUntil: 'networkidle' })
+  const game = page.locator('[data-own-game]')
+  const opponent = game.locator('[data-side="opponent"]')
+  // The opponent has already chosen, which shows without saying what.
+  await expect(game).toContainText('has chosen')
+  await expect(opponent.locator('[data-list]')).toHaveCount(2)
+  const chooser = page.getByRole('dialog', { name: 'Choose your list' })
+  await retryUntilVisible(chooser, () => game.getByRole('button', { name: 'Choose your list' }).click({ timeout: 1_000 }))
+  // A different number from the opponent's, so the battle shows each player's own choice.
+  await chooser.getByRole('group', { name: 'Your lists' }).getByRole('button').first().click()
+  await chooser.getByRole('button', { name: /^Bring / }).click()
+  await expect(chooser).toBeHidden()
+  // Both choices are in, so only the two lists being played are left on show.
+  await expect(game.locator('[data-list]')).toHaveCount(2)
+  await expect(game.locator('[data-side="own"] [data-list="1"]')).toBeVisible()
+  await expect(opponent.locator('[data-list="2"]')).toBeVisible()
+  // The draw follows the players' ids, which are new in every database, so who the opponent is and what they brought varies.
+  const opponentList = await opponent.locator('[data-list="2"]').innerText()
+  await screenshot(page, 'league-elimination.png', { fullPage: true })
+  await game.getByRole('button', { name: 'Start battle' }).click()
+  await page.waitForURL(/\/battles\/[^/]+$/)
+  const battleToken = lastPathSegment(page.url())
+  const battleId = await battleIdFor(battleToken)
+  await expectGroupBattle(battleId)
+  const commands = await productSql<{ body: string }>`SELECT body FROM commands WHERE battle_id = ${battleId}`
+  const { user } = (await (await page.request.get('/api/auth/get-session')).json()) as { user: { id: string } }
+  const fielded = commands.flatMap(({ body }) => {
+    const command = JSON.parse(body) as Command
+    return command.kind === 'attach-roster' ? [[command.playerId === user.id ? 'own' : 'opponent', command.roster.name]] : []
+  })
+  const { own, opponent: theirs } = Object.fromEntries(fielded) as Record<string, string>
+  expect(own).toBe('Cursed Skyshroud 2K')
+  expect(theirs).toBeTruthy()
+  expect(opponentList).toContain(theirs)
+  // Back on the group, the fixture itself leads to that battle.
+  await page.goto('/groups/preview-group-elimination#fixtures')
+  await expect(game.getByRole('link', { name: 'Resume battle' })).toHaveAttribute('href', `/battles/${battleToken}`)
+})
+
+test('a group runs last list standing from sealing to its second round', async ({ browser }) => {
+  test.setTimeout(240_000)
+  const contexts = await Promise.all([
+    browser.newContext({ viewport: { width: 1440, height: 1000 } }),
+    browser.newContext(),
+    browser.newContext({ viewport: PHONE }),
+  ])
+  const [owner, second, third] = await Promise.all(contexts.map((context) => context.newPage()))
+  const names = ['Elimination host', 'Elimination second', 'Elimination third'].map(uniqueName)
+  for (const [index, page] of [owner, second, third].entries()) {
+    await signUp(page, names[index])
+    await sealableRoster(page, `Elimination army ${index}`)
+  }
+  await createGroup(owner, uniqueName('Elimination group'))
+  const url = owner.url().split('?')[0]
+  await joinGroup(second, url, names[1])
+  await joinGroup(third, url, names[2])
+  await owner.reload()
+  const setup = await openNewBattle(owner)
+  await setup.getByRole('button', { name: /^Last list standing/ }).click()
+  await setup.getByRole('combobox', { name: 'Lists per player' }).click()
+  await owner.getByRole('option', { name: '2 lists' }).click()
+  await setup.getByRole('button', { name: /^No limit/ }).click()
+  await setup.getByRole('button', { name: 'Start game' }).click()
+  await expect(setup).toBeHidden()
+
+  const publish = owner.locator('[data-group-league]').getByRole('button', { name: 'Publish' })
+  await expect(owner.locator('[data-group-league]')).toBeVisible()
+  for (const [index, page] of [owner, second, third].entries()) {
+    // Starting it opened the lists for the owner.
+    if (page !== owner) await page.goto(`${url}#fixtures`)
+    const lists = page.getByRole('list', { name: 'Your lists' })
+    for (const sealed of [1, 2]) {
+      const chooser = page.getByRole('dialog', { name: 'Seal a roster' })
+      await retryUntilVisible(chooser, () => lists.getByRole('button', { name: 'Seal a list' }).first().click({ timeout: 1_000 }))
+      await chooser.locator(`[data-roster="Elimination army ${index}"]`).click()
+      await chooser.getByRole('button', { name: `Seal Elimination army ${index}` }).click()
+      await expect(lists.getByRole('button', { name: 'Swap' })).toHaveCount(sealed)
+    }
+    // Nobody is waited for until everyone who joined has sealed all of theirs.
+    if (index < 2) await expect(publish).toBeDisabled()
+  }
+  await owner.reload()
+  await expect(publish).toBeEnabled()
+  await publish.click()
+  await owner.getByRole('alertdialog').getByRole('button', { name: 'Publish' }).click()
+  await expect(owner.getByRole('heading', { name: 'Lists left' })).toBeVisible()
+
+  // Two of the three are drawn together and each chooses on their own page, as nobody may pick what they face.
+  for (const page of [owner, second, third]) {
+    await page.reload({ waitUntil: 'networkidle' })
+    const choose = page.locator('[data-own-game]').getByRole('button', { name: 'Choose your list' })
+    await expect(page.locator('[data-group-league]')).toBeVisible()
+    if (!(await choose.isVisible())) continue
+    const chooser = page.getByRole('dialog', { name: 'Choose your list' })
+    await retryUntilVisible(chooser, () => choose.click({ timeout: 1_000 }))
+    await chooser.getByRole('group', { name: 'Your lists' }).getByRole('button').first().click()
+    await chooser.getByRole('button', { name: /^Bring / }).click()
+    await expect(chooser).toBeHidden()
+  }
+  await owner.reload()
+  const score = owner.getByRole('button', { name: /^Enter score for round 1/ })
+  await score.click()
+  const entry = owner.getByRole('dialog', { name: /score$/ })
+  await entry.getByRole('textbox').first().fill('70')
+  await entry.getByRole('textbox').last().fill('55')
+  await entry.getByRole('button', { name: 'Save score' }).click()
+  await expect(entry).toBeHidden()
+  await expect(owner.getByText('5 of 6', { exact: true })).toBeVisible()
+  await owner.getByRole('button', { name: 'Start round 2' }).click()
+  await expect(owner.locator('[data-league-round="2"]')).toBeVisible()
+  await screenshot(owner, 'league-elimination-round.png', { fullPage: true })
+})
+
 test('an ended round robin stays readable in the history and another can start', async ({ browser }) => {
   const contexts = await Promise.all([
     browser.newContext({ viewport: { width: 1440, height: 1000 } }),
@@ -620,7 +733,7 @@ test('a round robin seals every list before it starts and plays its fixtures wit
   // An organizer sends a list back while the league runs, and its player seals a replacement.
   await lists.getByRole('button', { name: `Unseal ${names[2]}’s roster` }).click()
   await owner.getByRole('alertdialog').getByRole('button', { name: 'Unseal roster' }).click()
-  await expect(lists.getByText('No roster yet. The organizer unsealed it for a replacement.')).toBeVisible()
+  await expect(lists.getByText('No roster yet. Someone in the group unsealed it for a replacement.')).toBeVisible()
   await expect(owner.locator('[data-fixture]').filter({ hasText: names[2] }).getByText('Waiting for a list').first()).toBeVisible()
   await third.goto(`${url}#fixtures`)
   const replacement = third.getByRole('dialog', { name: 'Seal a roster' })

@@ -306,10 +306,70 @@ async function seedCompleteLeague({ repository, now, createGroup, publishLeague,
     )
 }
 
+/** Round 1 is played and round 2 waits for the login to choose, with their opponent's choice already in. */
+async function seedEliminationLeague({ repository, now, createGroup, sealRoster, playSealed, users }: PreviewSeeder) {
+  const { preview, opponent, wanderer, stranger } = users
+  const token = 'preview-group-elimination'
+  if (await repository.groupByToken(token)) return
+  await createGroup(token, preview, {
+    name: 'Last List Standing',
+    description: 'Two lists each. Lose with one and it’s gone.',
+    visibility: 'private',
+    admission: 'automatic',
+  })
+  for (const userId of [opponent, wanderer, stranger]) await repository.joinGroup(token, userId, now())
+  const lists = new Map([
+    [preview, ['preview-necrons-cursed-skyshroud', 'preview-astra-militarum-combined-arms']],
+    [opponent, ['preview-opponent-orks', 'preview-opponent-aeldari']],
+    [wanderer, ['preview-wanderer-orks', 'preview-wanderer-astra-militarum']],
+    [stranger, ['preview-stranger-necrons', 'preview-stranger-aeldari']],
+  ])
+  const eventToken = (slot: number) => `${token}-list-${slot}`
+  await repository.createHiddenListGame({
+    eventId: eventToken(1),
+    eventToken: eventToken(1),
+    groupToken: token,
+    ownerId: preview,
+    format: '1v1',
+    rosterLimit: 2_000,
+    league: {
+      id: `${token}-league`,
+      seed: 1,
+      elimination: { variety: 'factions', moreEvents: [{ id: eventToken(2), token: eventToken(2) }] },
+    },
+    now: now(),
+  })
+  for (const [userId, rosterIds] of lists)
+    for (const [index, rosterId] of rosterIds.entries()) await sealRoster('elimination league', eventToken(index + 1), [userId, rosterId])
+  await repository.publishGroupLeague(token, preview, { seed: 1, playerIds: [...lists.keys()], now: now() })
+  const fixtures = async (round: number) =>
+    (await repository.groupByToken(token))!.league!.fixtures.filter((fixture) => fixture.round === round)
+  const pick = (fixture: string, userId: string, list: number) => repository.pickGroupLeagueList(token, userId, { userId, fixture, list })
+  for (const [index, { key, aId, bId }] of (await fixtures(1)).entries()) {
+    await pick(key, aId, 1)
+    await pick(key, bId!, 1)
+    // The login wins, and otherwise whoever is seated first.
+    const [winner, loser] = bId === preview ? [bId, aId] : [aId, bId!]
+    await playSealed({
+      id: `${token}-battle-${index}`,
+      token: eventToken(1),
+      players: [aId, bId!],
+      fixtureKey: key,
+      tail: finished(winner, loser, index ? [58, 41] : [72, 55]),
+    })
+  }
+  await repository.startGroupLeagueRound(token, preview, 2)
+  await repository.setGroupLeagueDeadline(token, preview, 2, now() + 7 * DAY)
+  const own = (await fixtures(2)).find((fixture) => fixture.aId === preview || fixture.bId === preview)
+  const rival = own && (own.aId === preview ? own.bId : own.aId)
+  if (rival) await pick(own.key, rival, 2)
+}
+
 export async function seedGroupLeagues(seeder: PreviewSeeder) {
   await seedLoginLeague(seeder)
   await seedOpenLeague(seeder)
   await seedCompleteLeague(seeder)
+  await seedEliminationLeague(seeder)
 }
 
 /** A busy group beside the hand-built ones the tests rely on. */

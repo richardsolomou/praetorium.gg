@@ -15,6 +15,8 @@ import {
   groupLeagueRoundsSchema,
   createGroupSchema,
   publishGroupLeagueSchema,
+  pickGroupLeagueListSchema,
+  startGroupLeagueRoundSchema,
   startSealedGroupLeagueSchema,
   reportFixtureResultSchema,
   tokenSchema,
@@ -88,7 +90,32 @@ export const startSealedGroupLeague = createServerFn({ method: 'POST' })
     mutationRpc(async () => {
       const userId = await requireUserId()
       await app().service.sealedEventService.startSealedLeague(userId, { groupToken: token, ...rule })
-      captureMutation(userId, 'group_league_drawn', { sealed_lists: true, roster_limit: rule.rosterLimit })
+      captureMutation(userId, 'group_league_drawn', {
+        sealed_lists: true,
+        roster_limit: rule.rosterLimit,
+        lists_each: rule.elimination?.listsEach ?? 1,
+      })
+    }),
+  )
+
+export const startGroupLeagueRound = createServerFn({ method: 'POST' })
+  .validator(startGroupLeagueRoundSchema)
+  .handler(({ data }) =>
+    mutationRpc(async () => {
+      const userId = await requireUserId()
+      await app().service.groupService.startLeagueRound(data.token, userId, data.round)
+      captureMutation(userId, 'group_league_round_started', { round: data.round })
+    }),
+  )
+
+export const pickGroupLeagueList = createServerFn({ method: 'POST' })
+  .validator(pickGroupLeagueListSchema)
+  .handler(({ data: { token, userId: playerId, ...pick } }) =>
+    mutationRpc(async () => {
+      const userId = await requireUserId()
+      const result = await app().service.groupService.pickLeagueList(token, userId, { ...pick, userId: playerId ?? userId })
+      captureMutation(userId, 'group_league_list_picked', { for_another: playerId !== undefined && playerId !== userId })
+      return result
     }),
   )
 

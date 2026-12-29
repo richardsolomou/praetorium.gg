@@ -1,6 +1,6 @@
 {
-  "id": "00c55363-59e7-47d6-9e4c-09fad70085f1",
-  "prevId": "2ba3732d-71d1-4919-b238-c5dd3196bd6a",
+  "id": "d8562e63-c03e-4e41-b8db-f5248b1f712e",
+  "prevId": "00c55363-59e7-47d6-9e4c-09fad70085f1",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -2181,6 +2181,24 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "lists_each": {
+          "name": "lists_each",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "list_variety": {
+          "name": "list_variety",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "round_notice": {
+          "name": "round_notice",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},
@@ -2487,6 +2505,12 @@
         "league_id": {
           "name": "league_id",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "league_slot": {
+          "name": "league_slot",
+          "type": "integer",
           "primaryKey": false,
           "notNull": false
         }
@@ -2819,6 +2843,12 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "lists_each": {
+          "name": "lists_each",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -4182,6 +4212,18 @@
         "battle_id": {
           "name": "battle_id",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "a_list": {
+          "name": "a_list",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "b_list": {
+          "name": "b_list",
+          "type": "integer",
           "primaryKey": false,
           "notNull": false
         }

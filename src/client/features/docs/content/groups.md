@@ -4,15 +4,17 @@
 2. Pick who you play with. A name is optional.
 3. Press **Create**.
 
-![A group page with the people in it, the score between them and New battle.](screenshot:groups-page 'The leaderboard sits above your battles')
+![A group page with what is waiting for you and how everyone ranks.](screenshot:groups-page 'The leaderboard sits above your battles')
 
 To bring in someone who isn't your friend here yet, open the menu beside **New battle** and send them the invite link. Anyone who has the link can join, and nobody else can find the group.
 
 ## Play together
 
-Choose **New battle** on the group. **New battle** on any other page starts the same games: for hidden lists or a round robin, pick the group there, and for one battle choose **Friends & groups** as you set it up.
+Choose **New battle** on the group. **New battle** on any other page starts the same games: for hidden lists, a round robin or last list standing, pick the group there, and for one battle choose **Friends & groups** as you set it up.
 
-![The New battle dialog asking what you are playing: One battle, Hidden lists or Round robin, with the battle formats below.](screenshot:groups-new-game 'Anyone in the group can start any of these')
+![The New battle dialog asking what you are playing: One battle, Hidden lists, Round robin or Last list standing, with the battle formats below.](screenshot:groups-new-game 'Anyone in the group can start any of these')
+
+A battle between people who all share one group counts for that group by itself. Change **Group** at setup if it shouldn't.
 
 Every player needs an account. Practice games and games scored by hand or tracked on one device don't count.
 
@@ -40,7 +42,7 @@ Starting a new hidden-list game closes the last one. You can finish its battles 
 
 ## Round robins
 
-Everyone plays everyone once.
+Everyone plays everyone once. For a game where a list that loses is out, see [last list standing](#last-list-standing).
 
 1. Choose **New battle**, then **Round robin**.
 2. Everyone opens **Round robin** on the group and presses **Join**.
@@ -61,8 +63,22 @@ In the menu beside **Fixtures**, you can set deadlines, reorder rounds or set a 
 
 Turn on **Seal lists before it starts** to have everyone play one list throughout. **Publish** reveals them all. You can change **Plan reserves** on your own list for each new opponent.
 
+## Last list standing
+
+Everyone brings several lists, and the last player with one left wins.
+
+1. Choose **New battle**, then **Last list standing**. Pick how many lists each player brings and how they must differ.
+2. Everyone opens **Last list standing** on the group and seals all of theirs. **Publish** reveals them and pairs round 1.
+3. Each round, press **Choose your list**. Neither player sees the other's choice until both are in.
+4. The list that loses can't be used again. A draw keeps both.
+5. When every game is finished, anyone in the group can start the next round.
+
+![Your round 2 game with both players' lists side by side, and Choose your list.](screenshot:groups-last-list-standing 'Pick one of the lists you have left')
+
+If a player can't be reached, someone who isn't in that game can **Choose for** them. **End game** stops early, and whoever has the most lists left wins.
+
 ## Leave or delete a group
 
 If you leave, your results come back when you rejoin. Only the person who made the group can remove people or delete it.
 
-**Delete group** removes its score, round robin and hidden-list games for everyone. The battles stay.
+**Delete group** removes its score and its hidden-list, round robin and last list standing games for everyone. The battles stay.

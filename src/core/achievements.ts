@@ -117,7 +117,7 @@ export const ACHIEVEMENTS = [
     tier: 'silver',
     metric: 'leagues',
     count: 1,
-    goal: 'Play every game of a group’s round robin.',
+    goal: 'Play a group’s round robin or last list standing to the end.',
   },
   {
     id: 'commissioner',
@@ -125,7 +125,7 @@ export const ACHIEVEMENTS = [
     tier: 'gold',
     metric: 'leagues-run',
     count: 1,
-    goal: 'Run a group’s round robin until every game is played.',
+    goal: 'Run a group’s round robin or last list standing to the end.',
   },
   {
     id: 'sealed-orders',

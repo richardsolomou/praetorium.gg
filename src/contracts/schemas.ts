@@ -81,6 +81,7 @@ import {
   hiddenListGameTimeZoneSchema,
 } from '../core/group'
 import { GROUP_LEAGUE_PLAYERS_MAX, GROUP_LEAGUE_SEED_MAX } from '../core/groupLeague'
+import { LEAGUE_LISTS_MAX, LEAGUE_LISTS_MIN, LIST_VARIETIES } from '../core/leagueElimination'
 import { PASSWORD_MIN_LENGTH, SOCIAL_PROVIDERS } from '../authConfig'
 import { PROFILE_NAME_MAX_LENGTH } from '../core/profileName'
 
@@ -251,8 +252,23 @@ export const startSealedGroupLeagueSchema = z
     rosterLimit: sealedEventRuleFields.rosterLimit,
     pointsBudget: sealedEventRuleFields.pointsBudget,
     allowances: sealedEventRuleFields.allowances,
+    elimination: z
+      .object({
+        listsEach: z.number().int().min(LEAGUE_LISTS_MIN).max(LEAGUE_LISTS_MAX),
+        variety: z.enum(LIST_VARIETIES),
+      })
+      .nullish()
+      .describe('For last list standing: how many lists each player seals and how those must differ. A list that loses is out.'),
   })
   .superRefine((value, context) => validateSealedEventRule({ ...value, format: '1v1' }, context))
+export const startGroupLeagueRoundSchema = z.object({ token, round: z.number().int().min(2).max(1_000) })
+export const pickGroupLeagueListSchema = z.object({
+  token,
+  fixture: z.string().min(1).max(256),
+  list: z.number().int().min(1).max(LEAGUE_LISTS_MAX),
+  /** Another player, whom only somebody outside their game chooses for. */
+  userId: id.optional(),
+})
 export const groupLeagueClockSchema = z.object({ token, minutes: clockLimitMinutes.nullable() })
 /** In the fixture's order. */
 export const reportFixtureResultSchema = z.object({

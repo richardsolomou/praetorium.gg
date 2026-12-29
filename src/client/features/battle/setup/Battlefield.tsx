@@ -82,7 +82,7 @@ export function Battlefield({ view, send, pending, allowedIds, matchup, optional
             </p>
           ) : null}
         </div>
-        {fixedByOrganizer ? <p className="text-sm text-dim">The organizer set this battlefield.</p> : null}
+        {fixedByOrganizer ? <p className="text-sm text-dim">Your group set this battlefield.</p> : null}
         {!singleColosseum && !fixedByOrganizer ? (
           <SelectRandom
             options={available}

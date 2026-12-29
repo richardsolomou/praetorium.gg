@@ -158,7 +158,7 @@ describe('notice messages', () => {
       ),
     ).toEqual({
       title: 'Tuesday',
-      body: 'The organizer unsealed your roster. Seal a replacement.',
+      body: 'Someone in the group unsealed your roster. Seal a replacement.',
       path: '/tournaments/game?event=event',
     })
   })
