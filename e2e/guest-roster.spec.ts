@@ -235,6 +235,8 @@ test("a visitor's account-only roster actions ask them to sign up", async ({ pag
   await page.getByRole('menuitem', { name: 'Save loadout' }).click()
   await expect(page.getByRole('dialog', { name: 'Save loadouts with an account' })).toBeVisible()
   await page.keyboard.press('Escape')
+  // Version history keeps an account's lists, so a visitor's editor offers none.
+  await expect(page.getByRole('button', { name: 'History', exact: true })).toHaveCount(0)
   await expect.poll(() => guestDraft(page)).toContain('"picks":[{')
   await page.goto('/rosters')
   await page.getByRole('button', { name: /^Actions for / }).click()

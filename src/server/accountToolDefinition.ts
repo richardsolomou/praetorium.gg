@@ -4,7 +4,12 @@ import { READ_ONLY_TOOL, signedInPlayer, type AgentTools } from './agentTools'
 import { resultOf } from './accountToolResult'
 import type { McpAccountScope } from '../shared/mcpConsent'
 
-type Approval = (owner: string, input: Record<string, unknown>) => string | Promise<string>
+/**
+ * What the player approves: a summary, or with it the arguments the change then runs with, for a tool that pins what the
+ * summary read, such as a default that could change before the player approves.
+ */
+export type Approved = string | { summary: string; input: Record<string, unknown> }
+type Approval = (owner: string, input: Record<string, unknown>) => Approved | Promise<Approved>
 
 function accountTool<Shape extends z.ZodRawShape>(
   scope: McpAccountScope,

@@ -66,10 +66,11 @@ export function withHeldRecords<T extends RosterPick>(picks: readonly T[], held:
 }
 
 /**
- * Runs at the moment of writing, so a record captured after the server read the roster is never overwritten; both arguments
- * are JSON.
+ * Runs at the moment of writing, so a record captured after the server read the roster is never overwritten; every argument
+ * is JSON, and `stored` the picks whose records the write keeps, as the list's and a version's being restored.
  */
-export function picksHoldingRecords(picks: string, stored: string) {
-  if (!picks.includes('"frozen"') && !stored.includes('"frozen"')) return picks
-  return JSON.stringify(withHeldRecords(JSON.parse(picks) as RosterPick[], JSON.parse(stored) as RosterPick[]))
+export function picksHoldingRecords(picks: string, ...stored: string[]) {
+  if (!picks.includes('"frozen"') && stored.every((held) => !held.includes('"frozen"'))) return picks
+  const held = stored.flatMap((list) => JSON.parse(list) as RosterPick[])
+  return JSON.stringify(withHeldRecords(JSON.parse(picks) as RosterPick[], held))
 }

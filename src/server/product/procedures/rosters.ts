@@ -39,6 +39,12 @@ import {
   friendshipBetween,
   idInput,
   keepVariantsTagged,
+  deleteRosterRevisions,
+  headRevision,
+  headRevisionId,
+  recordRestoredRevision,
+  restoredSince,
+  recordRosterRevision,
   moveHeartsToFavourites,
   pageCursorInput,
   playedInPublic,
@@ -358,6 +364,7 @@ async function deleteRosterRow(ctx: Context, roster: StoredRoster) {
   await endLoans(ctx, roster.id)
   await ctx.db.rosterPointsMarks.rosterId.delete(roster.id)
   await ctx.db.rosterConversions.rosterId.delete(roster.id)
+  await deleteRosterRevisions(ctx, roster.id)
   await ctx.db.armySummaries.key.delete(roster.id)
   await deleteRosterPlans(ctx, roster.id)
   await ctx.db.rosters.id.delete(roster.id)
@@ -432,19 +439,27 @@ const withStoredPatrol = (current: StoredRoster, input: ReturnType<typeof parseR
  * Restored before the lock check, so a save from a client that can't read records, customisations or removed abilities neither
  * drops them nor reads as an edit of a locked list.
  */
-function withStoredRecords(current: StoredRoster | null, input: ReturnType<typeof parseRoster>) {
+function withStoredRecords(current: StoredRoster | null, input: ReturnType<typeof parseRoster>, records?: string) {
   if (!current) return { ...input, picks: picksWithOneStart(input.picks) }
   if (!input.combatPatrols && isPatrolList({ detachmentIds: detachmentIds(current.detachmentId) })) return withStoredPatrol(current, input)
-  const held = picksHoldingRecords(input.picks, current.picks)
+  const held = records ? picksHoldingRecords(input.picks, records, current.picks) : picksHoldingRecords(input.picks, current.picks)
   const picks = picksWithOneStart(input.startingPlans ? held : picksKeepingStarts(held, current.picks, input.catalogueId))
   if (!input.customUnits) return { ...input, picks: picksKeepingCustom(picks, current.picks, input.catalogueId) }
   return { ...input, picks: input.removedAbilities ? picks : picksKeepingRemoved(picks, current.picks, input.catalogueId) }
 }
 
-async function saveRosterIn(tx: Context, sent: ReturnType<typeof parseRoster>) {
+/**
+ * A restore writes its own version (`recordRestoredRevision`), and keeps the records of the version's picks, stored by
+ * the server, as a save keeps the list's; every other save keeps its edit session's (`recordRosterRevision`).
+ */
+export async function saveRosterIn(
+  tx: Context,
+  sent: ReturnType<typeof parseRoster>,
+  write: { kind: 'save' } | { kind: 'restore'; records: string } = { kind: 'save' },
+) {
   const current = await tx.db.rosters.id.find(sent.id)
   if (current?.userId !== undefined && current.userId !== sent.userId) return 'forbidden'
-  const input = withStoredRecords(current, sent)
+  const input = withStoredRecords(current, sent, write.kind === 'restore' ? write.records : undefined)
   if (lockedEdit(current, input)) return 'locked'
   // A moved choice can add to a spread past what the reader takes; checked here, not in the parser, so a sync's delete or replay
   // of the list still goes through.
@@ -474,8 +489,11 @@ async function saveRosterIn(tx: Context, sent: ReturnType<typeof parseRoster>) {
     startingPlanShown: input.startingPlanShown === undefined ? current?.startingPlanShown : (input.startingPlanShown ?? undefined),
     updatedAt: nextVersion(current, now),
   }
+  const revise = (after: StoredRoster) =>
+    write.kind === 'restore' ? recordRestoredRevision(tx, after, now) : recordRosterRevision(tx, current, after, input.session, now)
   if (current) {
-    await tx.db.rosters.id.update({ ...current, ...fields })
+    // A variant keeps its base: the fields never name one, so a save or restore leaves the group as it is.
+    await revise(await tx.db.rosters.id.update({ ...current, ...fields }))
     if (input.visibility !== 'public') await tx.db.armySummaries.key.delete(input.id)
     await touchProduct(tx, input.userId, 'rosters', 'onboarding')
     await touchBorrowers(tx, input.id)
@@ -484,7 +502,7 @@ async function saveRosterIn(tx: Context, sent: ReturnType<typeof parseRoster>) {
   }
   const baseRosterId = input.baseRosterId ? await variantGroupOf(tx, input.userId, input.baseRosterId) : undefined
   if (baseRosterId === null) return 'forbidden'
-  await tx.db.rosters.insert({
+  const inserted = await tx.db.rosters.insert({
     id: input.id,
     userId: input.userId,
     createdAt: BigInt(input.now),
@@ -495,21 +513,44 @@ async function saveRosterIn(tx: Context, sent: ReturnType<typeof parseRoster>) {
     archived: false,
     ...fields,
   })
+  await revise(inserted)
   await touchProduct(tx, input.userId, 'rosters', 'onboarding')
   if (input.visibility !== 'private') await touchPublic(tx, 'rosters')
   touchAdmin(tx)
   return 'inserted'
 }
 
+/**
+ * Checked in the save's own transaction, so an edit made after the read this save was written against is never overwritten:
+ * by the version for an editor, by `expectedUpdatedAt` for an agent. A save that states neither and has no session, from an
+ * editor that predates versions, can't have read any restore, so it is refused on a list restored at any point and reloads
+ * the list; an edit made after the restore would otherwise not stop it undoing both. An agent's save that omits
+ * `expectedUpdatedAt` asked to save over whatever is stored, so only a restore it would undo at once stops it.
+ */
+async function staleSave(tx: Context, input: ReturnType<typeof parseRoster>) {
+  const current = await tx.db.rosters.id.find(input.id)
+  if (current?.userId !== input.userId) return false
+  if (input.expectedUpdatedAt !== undefined) return safeNumber(current.updatedAt) !== input.expectedUpdatedAt
+  if (!input.session && input.expectedRevision === undefined) return restoredSince(tx, input.id, null)
+  const head = await headRevision(tx, input.id)
+  // A version the editor's own session wrote was read too, though its answer may never have come back: each of its saves
+  // passed this check in turn.
+  if (input.expectedRevision !== undefined)
+    return (head?.id ?? null) !== input.expectedRevision && !(head?.sessionId && head.sessionId === input.session?.id)
+  return head?.kind === 'restore'
+}
+
+/** Answers the version the list is at after the save, which the editor sends with its next save. */
 export const saveRoster = procedure({ payload: t.string() }, async (tx, { payload }) => {
   if (payload.length > 1_200_000) throw new SenderError('Roster is too large')
   const input = parseRoster(payload)
-  // Checked in the save's own transaction, so an edit made after the read this save was written against is never overwritten.
-  if (input.expectedUpdatedAt !== undefined) {
-    const current = await tx.db.rosters.id.find(input.id)
-    if (current?.userId === input.userId && safeNumber(current.updatedAt) !== input.expectedUpdatedAt) return 'stale'
-  }
-  return saveRosterIn(tx, input)
+  if (await staleSave(tx, input)) return { outcome: 'stale' as const, revision: null, updatedAt: null }
+  const outcome = await saveRosterIn(tx, input)
+  if (outcome !== 'inserted' && outcome !== 'updated') return { outcome, revision: null, updatedAt: null }
+  // Read in the save's own transaction: one read after it commits can hold a later write the caller never saw, which a
+  // restore then takes as read.
+  const saved = await tx.db.rosters.id.find(input.id)
+  return { outcome, revision: await headRevisionId(tx, input.id), updatedAt: saved ? safeNumber(saved.updatedAt) : null }
 })
 
 export const syncRoster = procedure({ payload: t.string() }, async (tx, { payload }) => {
@@ -521,6 +562,8 @@ export const syncRoster = procedure({ payload: t.string() }, async (tx, { payloa
       fingerprint: z.string().length(64),
       expectedVersion: z.number().int().nonnegative().nullable(),
       deleted: z.boolean(),
+      // The version the editor read, which a queue from before versions leaves out; null for a list it read with none.
+      expectedRevision: z.string().max(200).nullable().optional(),
     }),
     payload,
     'Invalid roster',
@@ -536,6 +579,10 @@ export const syncRoster = procedure({ payload: t.string() }, async (tx, { payloa
   }
   const refusal = parsed.deleted ? null : lockedEdit(current, withStoredRecords(current, input))
   if (refusal) return { outcome: 'refused', cause: 'locked', message: refusal }
+  // The device's copy can move to a restore made in another tab while an editor still holds the list from before it, and
+  // the queue's own version then matches, so the version the editor read decides whether it saw the restore.
+  if (current && !parsed.deleted && parsed.expectedRevision !== undefined && (await restoredSince(tx, input.id, parsed.expectedRevision)))
+    return { outcome: 'conflict', cause: 'stale', message: 'This roster was restored to an earlier version after this edit began.' }
   if ((current ? safeNumber(current.updatedAt) : null) !== parsed.expectedVersion || (!current && receipt))
     return current
       ? {

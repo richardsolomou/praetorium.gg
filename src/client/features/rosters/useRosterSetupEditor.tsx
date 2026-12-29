@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { type Dispatch, type SetStateAction, useState } from 'react'
 import type { RosterPick } from '../../../core/roster'
+import type { RosterSession } from '../../../core/rosterRevisions'
 import { currentCatalogueFamilyId } from '../../../core/retiredCatalogueIds'
 import { saveRoster } from '../../functions'
 import { requireReviewedRoster } from '../../offline/reviewedRoster'
@@ -31,6 +32,7 @@ export function useRosterSetupEditor({
   draft,
   saving,
   markSaved,
+  nextSession,
   adopt,
   onFactionChanged,
 }: {
@@ -48,6 +50,8 @@ export function useRosterSetupEditor({
   draft: RosterDraft
   saving: boolean
   markSaved: (key: string, updatedAt: number) => void
+  /** The editor's edit session, which the reviewed save joins as the autosave's saves do. */
+  nextSession: () => RosterSession
   /** Takes the reviewed roster into the builder in place of the one it replaced. */
   adopt: (saved: RosterSetup, picks: readonly RosterPick[], prep: NonNullable<RosterDraft['prep']>) => void
   onFactionChanged: () => void
@@ -72,7 +76,12 @@ export function useRosterSetupEditor({
         if (!guest.onReviewedChange(review.candidate, review.source)) throw new Error('This browser could not keep the reviewed roster.')
         return { updatedAt: Date.now() }
       }
-      return saveRoster({ data: editedDraft(review.candidate, review.source) }, review.source, review.ownerId, review.serverSave)
+      return saveRoster(
+        { data: { ...editedDraft(review.candidate, review.source), session: nextSession() } },
+        review.source,
+        review.ownerId,
+        review.serverSave,
+      )
     },
   })
   const applySetup = async (saved: RosterSetup, review?: RosterSetupReview, options?: { keepOriginal: boolean }) => {

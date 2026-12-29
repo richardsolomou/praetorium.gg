@@ -37,7 +37,7 @@ import { orderVariantGroup, variantName } from '../../core/rosterVariants'
 import type { LocalState } from '../../contracts/localState'
 import { playerDefaults } from './actionFunctions'
 import { localRosterAssessment } from './rosterAssessment'
-import { ACCOUNT_CHANGED_AFTER_REVIEW, DELETED_ROSTER_MESSAGE } from './rosterMessages'
+import { ACCOUNT_CHANGED_AFTER_REVIEW, DELETED_ROSTER_MESSAGE, HISTORY_NEEDS_CONNECTION } from './rosterMessages'
 import { calculationRead, SERVER_ONLY_TIMEOUT_MS } from './calculationRead'
 import { withTimeout } from '../abortSignals'
 import {
@@ -100,6 +100,9 @@ function accessFor(roster: LocalRoster, state?: LocalState) {
     faction: factionFor(roster.catalogueId) ?? cached?.faction ?? null,
     variants: variants.length ? variants : (cached?.variants ?? []),
     differences,
+    // The version the service last answered with; undefined for a copy only the device read, which the editor takes as
+    // naming none (`useRosterAutosave`), so it is never read as the list having no versions.
+    revision: cached?.revision as string | null,
     lentBy: null,
   }
 }
@@ -286,9 +289,13 @@ export async function saveRoster(
       throw new Error('This roster changed after your review. Go back, reload it and review the changes again.')
     // The schema drops a pick's served translation, which the server keeps as that pick on the first save after it.
     requireReviewedRoster(saved, { ...saveRosterSchema.parse(args.data), picks: args.data.picks.map(withHeldVs) })
-    return { id: args.data.id, updatedAt: answer.version }
+    return { id: args.data.id, updatedAt: answer.version, revision: null }
   }
   const { tournamentListId, ...content } = saveRosterSchema.parse(args.data)
+  // Queued with the save, so it joins the session it was made in whenever it syncs. The queue checks its own version, which
+  // follows the device's copy, so the version the editor read goes too: a restore another tab made since moved the copy
+  // without this editor seeing it (`syncRoster`).
+  const { session, expectedRevision } = args.data
   const input = {
     ...content,
     id: args.data.id ?? crypto.randomUUID(),
@@ -358,6 +365,8 @@ export async function saveRoster(
       borrowedDetachmentId: args.data.borrowedDetachmentId ?? null,
       picks: args.data.picks,
       tournamentListId,
+      session,
+      ...(expectedRevision === undefined ? {} : { expectedRevision }),
     },
     resource,
     {
@@ -374,7 +383,8 @@ export async function saveRoster(
   )
   if (!previous && navigator.onLine) await attemptLocalSync()
   if (localOwner()?.id !== owner) throw new Error('The account changed while saving this roster.')
-  return { id: input.id, updatedAt: now }
+  // The service names the version once the queue sends it, so the editor keeps the one it read.
+  return { id: input.id, updatedAt: now, revision: null }
 }
 
 export async function copyRoster(args: Parameters<typeof server.copyRoster>[0]): ReturnType<typeof server.copyRoster> {
@@ -625,6 +635,45 @@ export function splitRosterVariant(args: Parameters<typeof server.splitRosterVar
   return serverAcceptedRoster(args.data.id, 'make this variant its own roster', () => server.splitRosterVariant(args), {
     baseRosterId: null,
   })
+}
+
+function requireHistoryConnection() {
+  if (isOffline()) throw new Error(HISTORY_NEEDS_CONNECTION)
+}
+
+/**
+ * Sent once this device has sent the list's saved changes, so its edits are kept in the history before the version comes
+ * back, and then the list as restored is kept here, so the next edit builds on it rather than conflict with it. The
+ * version the player read is checked against the list's, unless what changed it since was this device's own edits.
+ */
+export async function restoreRosterRevision({
+  rosterId,
+  ...args
+}: Parameters<typeof server.restoreRosterRevision>[0] & { rosterId: string }): ReturnType<typeof server.restoreRosterRevision> {
+  requireHistoryConnection()
+  const owner = localOwner()?.id
+  const resource = `roster:${rosterId}`
+  let { expectedUpdatedAt } = args.data
+  if (localEngine() && (await hasLocalChanges(resource))) {
+    await sendRosterChanges(resource)
+    const synced = (await localEngine()?.storage.read())?.documents[resource]?.serverVersion
+    if (synced) expectedUpdatedAt = synced
+  }
+  const restored = await server.restoreRosterRevision({ ...args, data: { ...args.data, expectedUpdatedAt } })
+  if (localOwner()?.id !== owner) throw accountChanged()
+  const read = await server.rosterAccess({ data: { id: rosterId } })
+  if (read?.editable) await rememberDocument(resource, downloaded(read.roster), read.roster.updatedAt, owner)
+  return restored
+}
+
+export function copyRosterRevision(args: Parameters<typeof server.copyRosterRevision>[0]): ReturnType<typeof server.copyRosterRevision> {
+  requireHistoryConnection()
+  return server.copyRosterRevision(args)
+}
+
+export function nameRosterRevision(args: Parameters<typeof server.nameRosterRevision>[0]): ReturnType<typeof server.nameRosterRevision> {
+  requireHistoryConnection()
+  return server.nameRosterRevision(args)
 }
 
 /** Accepted by the server all together, after this device has sent their saved changes, so it needs a connection. */

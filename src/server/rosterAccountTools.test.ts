@@ -1,14 +1,15 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 
-const { ownRoster, deleteRoster, copySavedRoster, capture, counts, countsAs } = vi.hoisted(() => ({
+const { ownRoster, deleteRoster, copySavedRoster, copyRosterRevision, capture, counts, countsAs } = vi.hoisted(() => ({
   ownRoster: vi.fn(),
   deleteRoster: vi.fn(),
   copySavedRoster: vi.fn(),
+  copyRosterRevision: vi.fn(),
   capture: vi.fn(),
   counts: { value: {} },
   countsAs: { value: {} },
 }))
-vi.mock('./saveOwnedRoster', () => ({ copySavedRoster, saveOwnedRoster: vi.fn() }))
+vi.mock('./saveOwnedRoster', () => ({ copySavedRoster, copyRosterRevision, saveOwnedRoster: vi.fn() }))
 vi.mock('./servedVsData', () => ({ servedVsDataSummaries: async () => null }))
 vi.mock('./app', () => ({
   app: () => ({
@@ -53,6 +54,7 @@ vi.mock('./app', () => ({
 
 import { AgentTools } from './agentTools'
 import { registerRosterAccountTools } from './rosterAccountTools'
+import { rosterActions } from './rosterActions'
 
 beforeEach(() => {
   vi.clearAllMocks()
@@ -81,6 +83,14 @@ it('deletes an owned roster and reports it as an agent’s deletion', async () =
 it('refuses to copy a roster the player cannot open', async () => {
   copySavedRoster.mockResolvedValueOnce(null)
   expect((await call('copy_roster', { id: 'private-roster' })).isError).toBe(true)
+})
+
+it('copies a version with the visibility and content its approval pinned', async () => {
+  copyRosterRevision.mockResolvedValueOnce(null)
+  await expect(
+    rosterActions.copyRevision('player-1', { id: 'list:2', name: 'Kept', visibility: 'unlisted', versionKey: 'read-key' }, 'agent'),
+  ).rejects.toBeInstanceOf(Response)
+  expect(copyRosterRevision).toHaveBeenCalledWith('player-1', 'list:2', 'Kept', { visibility: 'unlisted', versionKey: 'read-key' })
 })
 
 it('names each owned datasheet by the id list_units gives, with what it counts as', async () => {
