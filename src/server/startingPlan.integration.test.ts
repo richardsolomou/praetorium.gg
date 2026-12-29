@@ -115,7 +115,7 @@ describe.skipIf(!process.env.DATABASE_URL)('where a list starts its units', () =
         token: tokens.get(battleId)!,
         players: [a, b],
         vp: [50, 40],
-        userId: owner,
+        userId: b,
         now,
       })
     const reveal = async () => {
