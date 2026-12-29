@@ -1,12 +1,18 @@
-import { GuideHelp } from '../onboarding/GuideHelp'
-import type { ReactNode } from 'react'
-import { ShelfLink } from '../../components/ShelfLink'
+import { Link } from '@tanstack/react-router'
+import { Swords } from 'lucide-react'
+import { playerOutcome } from '../../../core/standings'
+import { RatingChange } from '../../components/RatingChange'
 import { SectionHeading } from '../../components/SectionHeading'
+import { ShelfLink } from '../../components/ShelfLink'
+import { countLabel } from '../../text'
 import type { Battle } from '../battles/battle'
-import { BattleCard } from '../battles/BattleCard'
-import { BattleLines } from '../battles/BattleLines'
+import { readerSides, useBattleWhen } from '../battles/BattleCard'
+import { ResultLetter } from '../battles/ResultLetter'
+import { GuideHelp } from '../onboarding/GuideHelp'
+import { HOME_LIST, HOME_ROW, RowChevron, SideMark, SideNames } from './homeRow'
 
-const SHOWN = 4
+const RESULTS_SHOWN = 3
+const WATCHED_SHOWN = 3
 /** How many of the watched games may be friends' while there are strangers' games to show too. */
 const FRIENDS_SHOWN = 2
 
@@ -14,7 +20,7 @@ export type WatchedBattle = { whose: 'friends' | 'public'; battle: Battle }
 
 const LABEL: Record<WatchedBattle['whose'], string> = { friends: "Friend's game", public: 'Public game' }
 
-/** Two friends' games and two strangers', either kind taking the other's empty places; a public game a friend sits in is the friend's. */
+/** Two friends' games and a stranger's, either kind taking the other's empty places; a public game a friend sits in is the friend's. */
 export function watchedBattles(mine: readonly Battle[], friends: readonly Battle[], open: readonly Battle[]): WatchedBattle[] {
   const seen = new Set(mine.map(({ token }) => token))
   const unseen = (battles: readonly Battle[]) =>
@@ -25,11 +31,11 @@ export function watchedBattles(mine: readonly Battle[], friends: readonly Battle
     })
   const theirs = unseen(friends)
   const strangers = unseen(open)
-  const friendsShown = Math.max(FRIENDS_SHOWN, SHOWN - strangers.length)
+  const friendsShown = Math.max(FRIENDS_SHOWN, WATCHED_SHOWN - strangers.length)
   return [
     ...theirs.slice(0, friendsShown).map((battle) => ({ whose: 'friends' as const, battle })),
     ...strangers.map((battle) => ({ whose: 'public' as const, battle })),
-  ].slice(0, SHOWN)
+  ].slice(0, WATCHED_SHOWN)
 }
 
 /** How many pages of public games Home reads, at most, looking for a stranger's game for the shelf. */
@@ -64,47 +70,142 @@ export function shelfPublicPages<Page>(
   return friends && !friendsHasNextPage ? [...open] : open.slice(0, friends?.pages.length ?? 0)
 }
 
-/** The player's latest finished games; the ones still going lead the page in In progress. */
-export function HomeResults({ battles, viewerId, action }: { battles: readonly Battle[]; viewerId: string; action?: ReactNode }) {
-  if (!battles.length) return null
+/** The rest of the player's games: those still going past the one the band leads with, then the latest results. */
+export function HomeYourBattles({
+  others,
+  finished,
+  viewerId,
+}: {
+  others: readonly Battle[]
+  finished: readonly Battle[]
+  viewerId: string
+}) {
+  if (!others.length && !finished.length) return null
   return (
-    <section data-battle-shelf="Your results">
-      <SectionHeading title="Your results" action={action} />
-      <div className="phone-bleed">
-        <BattleLines battles={battles.slice(0, SHOWN)} viewerId={viewerId} />
-      </div>
-      <ShelfLink to="/battles" className="mt-3">
-        All my battles
-      </ShelfLink>
+    <section data-battle-shelf="Your battles">
+      <SectionHeading title="Your battles" action={<ShelfLink to="/battles">All</ShelfLink>} />
+      <ul className={HOME_LIST}>
+        {others.length ? (
+          <li>
+            <OtherGames battles={others} viewerId={viewerId} />
+          </li>
+        ) : null}
+        {finished.slice(0, RESULTS_SHOWN).map((battle) => (
+          <li key={battle.token}>
+            <ResultRow battle={battle} viewerId={viewerId} />
+          </li>
+        ))}
+      </ul>
     </section>
   )
 }
 
-/** Other players' latest games, each card saying whether it is a friend's or a stranger's. */
-export function HomeWatched({ battles, viewerId, action }: { battles: readonly WatchedBattle[]; viewerId: string; action?: ReactNode }) {
+function OtherGames({ battles, viewerId }: { battles: readonly Battle[]; viewerId: string }) {
+  const opponents = [...new Set(battles.flatMap((battle) => readerSides(battle, viewerId)[1]?.players ?? []))]
+  const only = battles.length === 1 ? battles[0] : undefined
+  const row = (
+    <>
+      <Swords className="size-4 shrink-0 text-dim" aria-hidden />
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm text-bone/85">{countLabel(battles.length, 'other game')} in progress</span>
+        {opponents.length ? <span className="block truncate text-xs text-dim">Against {opponents.join(', ')}</span> : null}
+      </span>
+      <RowChevron />
+    </>
+  )
+  return only ? (
+    <Link to="/battles/$token" params={{ token: only.token }} className={HOME_ROW}>
+      {row}
+    </Link>
+  ) : (
+    <Link to="/battles" className={HOME_ROW}>
+      {row}
+    </Link>
+  )
+}
+
+function ResultRow({ battle, viewerId }: { battle: Battle; viewerId: string }) {
+  const [ours, theirs] = readerSides(battle, viewerId)
+  const { when } = useBattleWhen(battle)
+  const outcome = playerOutcome(battle, viewerId)
+  const change = battle.ratingChanges?.[viewerId]
+  const faction = theirs?.seats.find((seat) => seat.faction)?.faction
+  return (
+    <Link to="/battles/$token" params={{ token: battle.token }} className={HOME_ROW}>
+      {outcome ? <ResultLetter outcome={outcome} /> : null}
+      <span className="min-w-0 flex-1">
+        <SideNames side={theirs} className="text-sm leading-tight" />
+        <span className="flex items-center gap-1.5 text-xs text-dim">
+          <SideMark side={theirs} className="size-3.5" />
+          <span className="truncate">
+            {faction ? `${faction.displayName} · ` : null}
+            {when}
+          </span>
+        </span>
+      </span>
+      <span className="shrink-0 text-right">
+        <span className="figure block text-base leading-tight whitespace-nowrap">
+          {ours?.score ?? 0}–{theirs?.score ?? 0}
+        </span>
+        {change === undefined ? null : <RatingChange change={change} />}
+      </span>
+    </Link>
+  )
+}
+
+/** Other players' latest games, each saying whether it is a friend's or a stranger's. */
+export function HomeWatched({ battles }: { battles: readonly WatchedBattle[] }) {
   if (!battles.length) return null
   const firstPublic = battles.find(({ whose }) => whose === 'public')
-  const title = battles.some(({ whose }) => whose === 'friends') ? 'Friends and public games' : 'Public games'
+  const title = !firstPublic
+    ? "Friends' games"
+    : battles.some(({ whose }) => whose === 'friends')
+      ? 'Friends and public games'
+      : 'Public games'
   return (
     <section data-battle-shelf={title}>
-      <SectionHeading title={title} action={action} />
-      <div className="phone-bleed">
-        <ul className="card-stack">
-          {battles.map((watched) => (
-            // The Community guide points at a stranger's game, which only the public kind holds.
-            <li key={watched.battle.token} data-onboarding={watched === firstPublic ? 'home-public' : undefined}>
-              <BattleCard battle={watched.battle} viewerId={viewerId} label={LABEL[watched.whose]} compact />
-            </li>
-          ))}
-        </ul>
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <ShelfLink to="/battles" search={{ view: 'public' }} className="mt-3">
-          All public games
-        </ShelfLink>
-        {/* The Community guide's way in, which walks to the public card, so it shows only beside one. */}
-        {firstPublic ? <GuideHelp task="community">Watching games</GuideHelp> : null}
-      </div>
+      <SectionHeading
+        title={title}
+        action={
+          <span className="flex items-center gap-1">
+            {/* The Community guide's way in, which walks to the public game, so it shows only beside one. */}
+            {firstPublic ? <GuideHelp task="community">Watching games</GuideHelp> : null}
+            <ShelfLink to="/battles" search={{ view: 'public' }}>
+              All
+            </ShelfLink>
+          </span>
+        }
+      />
+      <ul className={HOME_LIST}>
+        {battles.map((watched) => (
+          // The Community guide points at a stranger's game, which only the public kind holds.
+          <li key={watched.battle.token} data-onboarding={watched === firstPublic ? 'home-public' : undefined}>
+            <WatchedRow {...watched} />
+          </li>
+        ))}
+      </ul>
     </section>
+  )
+}
+
+function WatchedRow({ whose, battle }: WatchedBattle) {
+  const { idle, when } = useBattleWhen(battle)
+  const live = battle.status === 'playing' && !idle
+  return (
+    <Link to="/battles/$token" params={{ token: battle.token }} className={HOME_ROW}>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-2xs text-dim">
+          {LABEL[whose]} · {live ? <span className="text-parchment">Live · Round {battle.round}</span> : when}
+        </span>
+        {readerSides(battle).map((side) => (
+          <span key={side.index} className="mt-0.5 flex items-center gap-2 text-sm">
+            <SideMark side={side} className="size-4" />
+            <SideNames side={side} className="min-w-0 flex-1" />
+            {battle.status === 'setup' ? null : <span className="figure">{side.score}</span>}
+          </span>
+        ))}
+      </span>
+      <RowChevron />
+    </Link>
   )
 }

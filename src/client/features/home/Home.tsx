@@ -17,10 +17,8 @@ import {
   savedRosterChangedIdsQuery,
   standingsQuery,
 } from '../../queries'
-import type { Battle } from '../battles/battle'
 import { SetUpFirstBattle } from '../battles/NewBattle'
 import { NewBattleButton } from '../battles/NewBattleButton'
-import { DeleteBattleDialog } from '../battles/DeleteBattle'
 import type { HomeRoster } from './HomeRosters'
 import { shelfPagesToRead, shelfPublicPages } from './HomeBattles'
 import { ABANDONED_AFTER, underWay } from '../battles/battle'
@@ -31,7 +29,7 @@ import { GroupsMoved } from './GroupsMoved'
 import { HomeNotifications } from './HomeNotifications'
 import { ContinueGuestDraft } from '../rosters/ContinueGuestDraft'
 import type { HomeGroup } from './HomeGroups'
-import type { LeagueGameDue } from './HomeInProgress'
+import type { LeagueGameDue } from './HomeNeedsYou'
 import { homeMemberships, summarisedGroups } from './homeRouteData'
 
 /** Only this half knows there is a server, so `HomeView` can be drawn from fixtures. */
@@ -102,7 +100,6 @@ export function Home() {
   }, [readsOpen, readsFriends, readOpen, readFriends])
   // Only the public pages that the friends' pages read so far cover can tell a stranger's game from a friend's.
   const shelfOpen = signedIn && open ? { pages: shelfPublicPages(open.pages, friends, friendsFeed.hasNextPage) } : open
-  const [deleting, setDeleting] = useState<Battle | null>(null)
   // The widget waits for every list it draws from, so it never shows a partial picture as everything there is.
   const widget =
     me === null
@@ -124,42 +121,38 @@ export function Home() {
     if (widget !== undefined) setNativeHomeWidget(widget === null ? null : JSON.parse(widget))
   }, [widget])
   return (
-    <>
-      <HomeView
-        me={me ?? null}
-        mine={battlesFrom(mine)}
-        friends={signedIn ? battlesFrom(friends) : []}
-        open={battlesFrom(shelfOpen)}
-        rosters={rosters}
-        rosterCount={homeRosters?.count ?? 0}
-        rostersDue={rostersDue}
-        friendRequests={friendships?.incoming.length ?? 0}
-        changedRosters={changedRosters}
-        record={
-          profile.isError
-            ? null
-            : profile.data && !rankings.isPending
-              ? { record: profile.data.record, rank: rankings.data?.overall ?? null }
-              : undefined
-        }
-        groups={groups}
-        leagueGames={leagueGames}
-        onboarding={onboarding}
-        leaders={standings ? { rows: standings.overall.rows } : null}
-        newBattle={<NewBattleButton variant="outline" source="home" />}
-        firstGame={<SetUpFirstBattle rosterId={rosters.find((roster) => !roster.problem)?.roster.id} />}
-        notifications={
-          me && !me.impersonatedBy ? (
-            <>
-              <HomeNotifications />
-              <GroupsMoved groups={memberships} />
-            </>
-          ) : null
-        }
-        guestDraft={me ? null : <ContinueGuestDraft surface="home" className="mt-6 max-w-md" />}
-        onDelete={setDeleting}
-      />
-      <DeleteBattleDialog battle={deleting} onClose={() => setDeleting(null)} />
-    </>
+    <HomeView
+      me={me ?? null}
+      mine={battlesFrom(mine)}
+      friends={signedIn ? battlesFrom(friends) : []}
+      open={battlesFrom(shelfOpen)}
+      rosters={rosters}
+      rosterCount={homeRosters?.count ?? 0}
+      rostersDue={rostersDue}
+      friendRequests={friendships?.incoming.length ?? 0}
+      changedRosters={changedRosters}
+      record={
+        profile.isError
+          ? null
+          : profile.data && !rankings.isPending
+            ? { record: profile.data.record, rank: rankings.data?.overall ?? null }
+            : undefined
+      }
+      groups={groups}
+      leagueGames={leagueGames}
+      onboarding={onboarding}
+      leaders={standings ? { rows: standings.overall.rows } : null}
+      newBattle={{ primary: <NewBattleButton source="home" />, secondary: <NewBattleButton variant="outline" source="home" /> }}
+      firstGame={<SetUpFirstBattle rosterId={rosters.find((roster) => !roster.problem)?.roster.id} />}
+      notifications={
+        me && !me.impersonatedBy ? (
+          <>
+            <HomeNotifications />
+            <GroupsMoved groups={memberships} />
+          </>
+        ) : null
+      }
+      guestDraft={me ? null : <ContinueGuestDraft surface="home" className="mt-6 max-w-md" />}
+    />
   )
 }

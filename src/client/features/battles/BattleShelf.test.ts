@@ -39,7 +39,7 @@ const battle: Battle = {
   organised: false,
 }
 
-function render(overrides: Partial<Battle> = {}, loaded = true, lead = false) {
+function render(overrides: Partial<Battle> = {}, loaded = true) {
   const client = new QueryClient()
   if (loaded)
     client.setQueryData(deploymentsQuery().queryKey, [
@@ -47,20 +47,17 @@ function render(overrides: Partial<Battle> = {}, loaded = true, lead = false) {
       { id: 'current-search-id', name: 'Search And Destroy', description: null, zones: [], attackerTerritory: null, objectives: [] },
     ])
   return renderToStaticMarkup(
-    createElement(QueryClientProvider, { client }, createElement(BattleShelf, { battles: [{ ...battle, ...overrides }], lead })),
+    createElement(QueryClientProvider, { client }, createElement(BattleShelf, { battles: [{ ...battle, ...overrides }] })),
   ).replaceAll(/<[^>]+>/g, '')
 }
 
-// The lead plate and a row share one card, footer and all.
-const plate = (overrides: Partial<Battle> = {}, loaded = true) => render(overrides, loaded, true)
-
-describe('lead plate battlefield label', () => {
+describe('battlefield label', () => {
   it('shows the published name for a UUID', () => {
-    expect(plate()).toContain('1,000 pointsDawn Of War')
+    expect(render()).toContain('1,000 pointsDawn Of War')
   })
 
   it('shows the published name for an older slug', () => {
-    expect(plate({ deploymentId: 'search-and-destroy' })).toContain('1,000 pointsSearch And Destroy')
+    expect(render({ deploymentId: 'search-and-destroy' })).toContain('1,000 pointsSearch And Destroy')
   })
 
   it.each([
@@ -68,7 +65,7 @@ describe('lead plate battlefield label', () => {
     ['an unknown deployment', 'missing-deployment', true],
     ['no deployment', null, true],
   ])('omits the battlefield when there is %s', (_, deploymentId, loaded) => {
-    expect(plate({ deploymentId }, loaded)).not.toContain('Dawn Of War')
+    expect(render({ deploymentId }, loaded)).not.toContain('Dawn Of War')
   })
 })
 

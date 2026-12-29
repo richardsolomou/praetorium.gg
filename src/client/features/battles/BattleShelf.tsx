@@ -32,7 +32,6 @@ export function BattleShelf({
   viewerId,
   onDelete,
   label,
-  lead = false,
   limit,
 }: {
   title?: string
@@ -41,7 +40,6 @@ export function BattleShelf({
   viewerId?: string
   onDelete?: (battle: Battle) => void
   label?: (battle: Battle) => string
-  lead?: boolean
   /** How many of the battles to draw, for a page that draws its first cards before the rest; the heading still counts them all. */
   limit?: number
 }) {
@@ -57,7 +55,7 @@ export function BattleShelf({
             <battleMenus.Row
               key={battle.token}
               row={actions}
-              render={<BattleCard battle={battle} viewerId={viewerId} label={label?.(battle)} lead={lead} />}
+              render={<BattleCard battle={battle} viewerId={viewerId} label={label?.(battle)} />}
             >
               {canDelete ? (
                 <battleMenus.Trigger

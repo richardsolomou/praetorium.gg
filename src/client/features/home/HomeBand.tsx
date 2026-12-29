@@ -1,0 +1,185 @@
+import { Link } from '@tanstack/react-router'
+import { Play, ScrollText, Swords } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { cn } from '@/lib/utils'
+import { FIXTURES_HASH } from '../../../core/groupLeague'
+import type { SummarySide } from '../../battleSummary'
+import { buttonClass } from '../../components/buttonClass'
+import { FactionMark } from '../../components/FactionMark'
+import { useMoment } from '../../dates'
+import type { Battle } from '../battles/battle'
+import { readerSides, useBattleWhen } from '../battles/BattleCard'
+import { eventFullName, eventLink } from '../sealedEvents/sealedEvent'
+import type { Due } from './HomeNeedsYou'
+import { SideMark, SideNames } from './homeRow'
+
+/** The page leads with the game under way, else the most pressing thing due, else a new battle. */
+export function HomeBand({
+  battle,
+  due,
+  last,
+  viewerId,
+  newBattle,
+  record,
+}: {
+  battle?: Battle
+  due?: Due
+  /** The player's latest finished game. */
+  last?: Battle
+  viewerId: string
+  newBattle?: { primary: ReactNode; secondary: ReactNode }
+  record?: ReactNode
+}) {
+  return (
+    <section data-home-band aria-label="Next up" className="masthead-bleed border-b border-edge bg-sunken [--band:var(--color-sunken)]">
+      <div className="mx-auto max-w-6xl px-5 pt-5 pb-4 sm:px-6 sm:pt-7">
+        {battle ? (
+          <Scoreboard battle={battle} viewerId={viewerId} newBattle={newBattle?.secondary} />
+        ) : due ? (
+          <DueNext due={due} newBattle={newBattle?.secondary} />
+        ) : (
+          <div className="flex items-center justify-between gap-4 sm:py-2">
+            <div className="min-w-0">
+              <h2 className="text-lg sm:text-2xl">No game under way</h2>
+              {last ? <LastPlayed battle={last} viewerId={viewerId} /> : null}
+            </div>
+            {newBattle?.primary}
+          </div>
+        )}
+      </div>
+      {record ? (
+        <div className="border-t border-edge">
+          <div className="mx-auto max-w-6xl px-5 py-2.5 sm:px-6">{record}</div>
+        </div>
+      ) : null}
+    </section>
+  )
+}
+
+function Scoreboard({ battle, viewerId, newBattle }: { battle: Battle; viewerId: string; newBattle?: ReactNode }) {
+  const { idle, when } = useBattleWhen(battle)
+  const [ours, theirs] = readerSides(battle, viewerId)
+  const settingUp = battle.status === 'setup'
+  return (
+    <div data-battle-shelf="Your games" className="relative isolate">
+      <Emblem side={ours} className="right-[calc(50%+4.5rem)] sm:right-[calc(50%+7rem)]" />
+      <Emblem side={theirs} className="left-[calc(50%+4.5rem)] sm:left-[calc(50%+7rem)]" />
+      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 sm:gap-8">
+        <Side side={ours} />
+        <div className="flex flex-col items-center gap-2 text-center text-xs text-dim sm:text-sm">
+          <span className="figure text-4xl leading-none whitespace-nowrap text-bone sm:text-6xl">
+            {settingUp ? (
+              <span className="text-[0.6em] text-faint">vs</span>
+            ) : (
+              <>
+                {ours?.score ?? 0}
+                <span className="px-1.5 text-[0.6em] text-faint">–</span>
+                {theirs?.score ?? 0}
+              </>
+            )}
+          </span>
+          <span className="flex flex-col gap-x-2 sm:flex-row">
+            <span className="font-semibold text-bone">{settingUp ? 'Setting up' : `Round ${battle.round}`}</span>
+            {settingUp ? null : (
+              <span>
+                {battle.phase.charAt(0).toUpperCase()}
+                {battle.phase.slice(1)} phase
+              </span>
+            )}
+          </span>
+          {idle ? <span className="text-xs">{when}</span> : null}
+        </div>
+        <Side side={theirs} mirrored />
+      </div>
+      <div className="mt-4 flex items-center justify-center gap-2">
+        {/* Its press area covers the whole scoreboard. It must not move while pressed, or it would become that area's frame and drop the press. */}
+        <Link
+          to="/battles/$token"
+          params={{ token: battle.token }}
+          className={cn(
+            buttonClass({ size: 'lg' }),
+            'flex-1 after:absolute after:inset-0 active:not-aria-[haspopup]:translate-none sm:max-w-64',
+          )}
+        >
+          <Play aria-hidden /> {settingUp ? 'Finish setup' : 'Resume game'}
+        </Link>
+        <span className="relative z-1">{newBattle}</span>
+      </div>
+    </div>
+  )
+}
+
+function Side({ side, mirrored = false }: { side?: SummarySide; mirrored?: boolean }) {
+  const seat = side?.seats[0]
+  const army = seat ? (seat.faction?.displayName ?? seat.army ?? 'List not attached') : 'Waiting for an opponent'
+  return (
+    <div className={cn('flex min-w-0 flex-col gap-1.5', mirrored && 'items-end text-right')}>
+      <SideMark side={side} className="size-8 sm:size-10" />
+      <SideNames side={side} stacked className="max-w-full text-base leading-tight sm:text-xl" />
+      <span className="max-w-full truncate text-xs text-dim">
+        {army}
+        {/* A phone has no room for these beside the score. */}
+        {seat?.detachments.length ? <span className="max-sm:hidden"> · {seat.detachments.join(' · ')}</span> : null}
+      </span>
+    </div>
+  )
+}
+
+/** The army's mark, faint behind its side, as on the battle's own scoreboard. */
+function Emblem({ side, className }: { side?: SummarySide; className: string }) {
+  const faction = side?.seats.find((seat) => seat.faction)?.faction
+  if (!faction) return null
+  return (
+    <span aria-hidden className={cn('pointer-events-none absolute top-1/2 -z-10 -translate-y-1/2 opacity-[0.05]', className)}>
+      <FactionMark faction={faction} edition={null} className="size-20 sm:size-36" />
+    </span>
+  )
+}
+
+function DueNext({ due: { game, event }, newBattle }: { due: Due; newBattle?: ReactNode }) {
+  const moment = useMoment()
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-4 sm:py-2">
+      {game ? (
+        <div className="min-w-0">
+          <p className="text-xs text-dim">
+            {game.groupName} · Round {game.round}
+          </p>
+          <h2 className="mt-1 text-xl sm:text-2xl">Play {game.opponent}</h2>
+          {game.deadline !== null ? (
+            <p className={cn('mt-1 text-sm', game.overdue ? 'text-discarded' : 'text-dim')}>
+              {game.overdue ? 'Overdue since' : 'Due'} {moment(game.deadline)}
+            </p>
+          ) : null}
+        </div>
+      ) : (
+        <div className="min-w-0">
+          <h2 className="text-xl sm:text-2xl">Submit your roster</h2>
+          <p className="mt-1 text-sm text-dim">{eventFullName(event)}</p>
+        </div>
+      )}
+      <div className="flex gap-2 max-sm:w-full">
+        {game ? (
+          <Link to="/groups/$token" params={{ token: game.groupToken }} hash={FIXTURES_HASH} className={cn(buttonClass(), 'max-sm:flex-1')}>
+            <Swords aria-hidden /> Open group game
+          </Link>
+        ) : (
+          <Link {...eventLink(event)} className={cn(buttonClass(), 'max-sm:flex-1')}>
+            <ScrollText aria-hidden /> Choose a roster
+          </Link>
+        )}
+        {newBattle}
+      </div>
+    </div>
+  )
+}
+
+function LastPlayed({ battle, viewerId }: { battle: Battle; viewerId: string }) {
+  const [ours, theirs] = readerSides(battle, viewerId)
+  if (!theirs) return null
+  return (
+    <p className="mt-1 text-sm text-dim">
+      Last game: {ours?.score ?? 0}–{theirs.score} against {theirs.players.join(' and ')}
+    </p>
+  )
+}

@@ -2,161 +2,52 @@ import { Link } from '@tanstack/react-router'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import type { ServiceRecord } from '../../../core/serviceRecord'
-import type { BattleOutcome } from '../../../core/standings'
-import { battleOutcomeStage } from '../../battleStage'
-import { FactionMark, type FactionPresentation } from '../../components/FactionMark'
 import { countLabel } from '../../text'
-import { ResultLetter } from '../battles/BattleLines'
-import type { ReactNode } from 'react'
-import { Flame, TrendingDown, TrendingUp } from 'lucide-react'
 
 export type HomeRecordData = {
-  record: Pick<ServiceRecord, 'battles' | 'won' | 'lost' | 'drawn' | 'rate' | 'currentStreak'>
+  record: Pick<ServiceRecord, 'battles' | 'won' | 'lost' | 'drawn'>
   rank: { place: number; of: number } | null
 }
 
-export type HomeForm = {
-  outcomes: readonly BattleOutcome[]
-  main: { faction: FactionPresentation; battles: number } | null
-  /** Null until a game has moved the rating, which a streak then stands in for. */
-  rating: { change: number; games: number } | null
-}
+/** What the player's latest rated games did to their rating; null until a game has moved it. */
+export type RatingTrend = { change: number; games: number } | null
 
-/** A skeleton of the same height holds the part while the record is folded, so the band does not jump when it arrives. */
-export function HomeRecord({ userId, data, form }: { userId: string; data: HomeRecordData | undefined; form: HomeForm }) {
-  if (!data) return <Skeleton className="h-69 rounded-none sm:h-46.5 lg:h-24" aria-label="Loading your record" />
+/** A skeleton of the same height holds the line while the record is folded, so the page does not jump when it arrives. */
+export function HomeRecord({ userId, data, rating }: { userId: string; data: HomeRecordData | undefined; rating: RatingTrend }) {
+  if (!data) return <Skeleton className="h-6 w-64 max-w-full" aria-label="Loading your record" />
   const { record, rank } = data
-  if (!record.battles) {
-    return <p className="text-sm text-dim">Your record starts with your first finished battle.</p>
-  }
-  const { rating, main } = form
-  const profile = { to: '/users/$userId', params: { userId }, className: FACT } as const
-  const leaderboard = { to: '/leaderboard', search: { faction: undefined }, className: FACT } as const
+  if (!record.battles) return <p className="text-sm leading-6 text-dim">Your record starts with your first finished battle.</p>
   return (
-    <section aria-label="Your record" data-home-record className="phone-bleed overflow-hidden">
-      {/* Every cell draws its own right and bottom hairline; the negative margin clips the outer ones, whatever the cell count. */}
-      <div className="-mr-px -mb-px grid grid-cols-2 sm:grid-cols-3 lg:flex">
-        <Link {...profile}>
-          <Fact label="Record">
-            <span className="text-achieved">{record.won}</span>
-            <span className="text-faint">–</span>
-            <span className="text-dim">{record.drawn}</span>
-            <span className="text-faint">–</span>
-            <span className="text-rust">{record.lost}</span>
-          </Fact>
-          <RecordBar won={record.won} drawn={record.drawn} lost={record.lost} />
-        </Link>
-        <Link {...profile}>
-          <Fact label="Won">
-            {Math.round(record.rate * 100)}
-            <span className="text-[0.6em] text-dim">%</span>
-          </Fact>
-          <RateBar rate={record.rate} />
-        </Link>
-        {rating ? (
-          <Link {...leaderboard}>
-            <Fact label="Rating" after={`in ${countLabel(rating.games, 'game')}`}>
-              <span
-                className={cn(
-                  'inline-flex items-center gap-1',
-                  rating.change > 0 ? 'text-achieved' : rating.change < 0 ? 'text-rust' : 'text-dim',
-                )}
-              >
-                {rating.change > 0 ? (
-                  <TrendingUp aria-hidden className="size-4" />
-                ) : rating.change < 0 ? (
-                  <TrendingDown aria-hidden className="size-4" />
-                ) : null}
-                {rating.change > 0 ? '+' : rating.change < 0 ? '−' : ''}
-                {Math.abs(rating.change)}
-              </span>
-            </Fact>
-          </Link>
-        ) : record.currentStreak ? (
-          <Link {...profile}>
-            <Fact label="Streak" after="wins in a row">
-              <span className="inline-flex items-center gap-1">
-                <Flame aria-hidden className="size-4 text-achieved" />
-                {record.currentStreak}
-              </span>
-            </Fact>
-          </Link>
-        ) : null}
-        <Link {...leaderboard}>
-          {rank ? (
-            <Fact label="Leaderboard" after={`of ${rank.of}`}>
-              <span className="text-[0.6em] text-dim">#</span>
-              {rank.place}
-            </Fact>
-          ) : (
-            <Fact label="Leaderboard">
-              <span className="text-dim">Unranked</span>
-            </Fact>
-          )}
-        </Link>
-        {form.outcomes.length ? (
-          <span className={CELL}>
-            <span className="eyebrow">Form</span>
-            <span
-              className="flex h-8 items-center gap-1"
-              aria-label={`Latest results: ${form.outcomes.map((outcome) => battleOutcomeStage(outcome).name).join(', ')}`}
-            >
-              {form.outcomes.map((outcome, index) => (
-                // oxlint-disable-next-line react/no-array-index-key -- A form guide's slots are positions: the newest result is always first.
-                <ResultLetter key={index} outcome={outcome} />
-              ))}
-            </span>
-          </span>
-        ) : null}
-        {main ? (
-          <span className={cn(CELL, 'lg:flex-[1.6_1_auto]')}>
-            <span className="eyebrow">Plays most</span>
-            <span className="flex h-8 min-w-0 items-center gap-2 font-display text-base font-bold text-bone">
-              <FactionMark faction={main.faction} size="sm" />
-              <span className="truncate">{main.faction.displayName}</span>
-              <span className="text-sm font-semibold text-faint">{main.battles}</span>
-            </span>
-          </span>
-        ) : null}
-      </div>
-    </section>
-  )
-}
-
-/**
- * On a phone the part runs to the screen's edges, so a row's outer cells take the bleed as padding to put their text on the
- * gutter.
- */
-const CELL =
-  'flex min-w-0 flex-col gap-0.5 border-r border-b border-edge px-3 py-3.5 max-sm:odd:pl-(--phone-bleed) max-sm:even:pr-(--phone-bleed) sm:px-4 lg:flex-auto'
-const FACT = cn(CELL, 'transition-colors hover:bg-raised/60')
-
-function Fact({ label, after, children }: { label: string; after?: string; children: ReactNode }) {
-  return (
-    <>
-      <span className="eyebrow">{label}</span>
-      <span className="flex h-8 items-baseline gap-1.5 whitespace-nowrap">
-        <span className="figure self-center text-xl leading-none text-bone sm:text-2xl">{children}</span>
-        {after ? <span className="self-center text-sm text-faint">{after}</span> : null}
+    <Link
+      to="/users/$userId"
+      params={{ userId }}
+      data-home-record
+      className="group flex w-fit flex-wrap gap-x-5 text-sm leading-6 text-dim"
+    >
+      <span>
+        <b className="figure text-bone group-hover:text-parchment">
+          {record.won}–{record.drawn}–{record.lost}
+        </b>{' '}
+        record
       </span>
-    </>
-  )
-}
-
-function RecordBar({ won, drawn, lost }: { won: number; drawn: number; lost: number }) {
-  return (
-    <span aria-hidden className="flex h-1 gap-0.5 overflow-hidden rounded-full">
-      {won ? <span className="bg-achieved" style={{ flexGrow: won }} /> : null}
-      {drawn ? <span className="bg-runner-hi" style={{ flexGrow: drawn }} /> : null}
-      {lost ? <span className="bg-rust" style={{ flexGrow: lost }} /> : null}
-    </span>
-  )
-}
-
-function RateBar({ rate }: { rate: number }) {
-  return (
-    <span aria-hidden className="h-1 overflow-hidden rounded-full bg-edge">
-      <span className="block h-full rounded-full bg-achieved" style={{ width: `${Math.round(rate * 100)}%` }} />
-    </span>
+      {rating ? (
+        <span>
+          <b className={cn('figure', rating.change > 0 ? 'text-achieved' : rating.change < 0 ? 'text-rust' : 'text-bone')}>
+            {rating.change > 0 ? '+' : rating.change < 0 ? '−' : ''}
+            {Math.abs(rating.change)}
+          </b>{' '}
+          rating in {countLabel(rating.games, 'game')}
+        </span>
+      ) : null}
+      <span>
+        {rank ? (
+          <>
+            <b className="figure text-bone">#{rank.place}</b> of {rank.of}
+          </>
+        ) : (
+          'Unranked'
+        )}
+      </span>
+    </Link>
   )
 }
