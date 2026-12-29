@@ -152,7 +152,7 @@ test('a faction-only King of the Colosseum duel leaves its battlefield optional,
     await expect(dialog).toBeVisible()
     // The first army names the size; the second plays at it.
     if (side === 0) await chooseBattleSize(dialog, /King of the Colosseum/)
-    else await expect(dialog.getByRole('combobox', { name: 'Battle size' })).toHaveCount(0)
+    else await expect(dialog.getByRole('button', { name: /^Battle size: / })).toHaveCount(0)
     await chooseFaction(dialog, faction)
     await dialog.getByRole('button', { name: `Select ${detachment}`, exact: true }).click()
     await dialog.getByRole('button', { name: 'Use this army' }).click()

@@ -1,5 +1,4 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { GAME_SIZES, pointsLabel } from '../../../core/battle'
 import { DEFAULT_PLAYER_DEFAULTS, type PlayerDefaults } from '../../../core/playerDefaults'
 import type { RosterVisibility } from '../../../core/savedRoster'
 import { setPlayerDefaults } from '../../functions'
@@ -7,18 +6,13 @@ import { playerDefaultsQuery } from '../../queries'
 import { Choice, type ChoiceOption } from '../../components/Choice'
 import { VISIBILITY_NAME, VISIBILITY_REACH } from '../rosters/visibility'
 import { Problem } from '../../components/Problem'
+import { battleSizeOptions, PickRows } from '../../components/SetupPicker'
 import { SettingsSection } from './SettingsSection'
 
 const VISIBILITIES: ChoiceOption<RosterVisibility>[] = (['public', 'unlisted', 'private'] as const).map((value) => ({
   value,
   name: VISIBILITY_NAME[value],
   detail: VISIBILITY_REACH[value],
-}))
-
-const SIZES: ChoiceOption<string>[] = GAME_SIZES.map((size) => ({
-  value: String(size.limit),
-  name: size.name,
-  count: pointsLabel(size.limit),
 }))
 
 export function PlayerDefaultsSettings() {
@@ -44,12 +38,12 @@ export function PlayerDefaultsSettings() {
           options={VISIBILITIES}
           onChange={(rosterVisibility) => save.mutate({ ...defaults, rosterVisibility })}
         />
-        <Choice
+        <PickRows
           label="Battle size"
+          labelled
           value={String(defaults.battleSize)}
-          options={SIZES}
-          columns={2}
-          onChange={(size) => save.mutate({ ...defaults, battleSize: Number(size) })}
+          options={battleSizeOptions()}
+          onChoose={(size) => save.mutate({ ...defaults, battleSize: Number(size) })}
         />
         {save.error ? <Problem error={save.error} /> : null}
       </div>

@@ -20,8 +20,7 @@ import {
   customPointsBudget,
   detachmentLimit,
   type FormatRuleId,
-  battleSizeOptionLabel,
-  GAME_SIZES,
+  battleSizeLabel,
   optionalRules,
   pickedOptionalRules,
   type OptionalRuleId,
@@ -32,17 +31,18 @@ import { rosterLabel } from '../../../core/rosterLabel'
 import { ROSTER_VISIBILITIES, type RosterVisibility } from '../../../core/savedRoster'
 import { VISIBILITY_NAME, visibilityDetail, visibilityReach } from './visibility'
 import { factionQuery } from '../../queries'
-import { SearchableSelect, type SearchableGroup, ungrouped } from '../../components/SearchableSelect'
-import { PointsTotalError, PointsTotalInput } from '../../components/PointsTotalInput'
+import { SearchableSelect, ungrouped } from '../../components/SearchableSelect'
+import { PointsLimitField } from '../../components/PointsTotalInput'
 import { OptionalRulesDialog } from './OptionalRulesDialog'
 import { dispositionTag } from '../../components/rosterSetup'
 import { type CatalogueEdition, rulesVersionLabel } from '../../../core/catalogueEdition'
 import { currentCatalogueFamilyId } from '../../../core/retiredCatalogueIds'
 import { Problem } from '../../components/Problem'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/Select'
-import { COMBAT_PATROL, isPatrolList, type OfferedPatrol, PATROL_SIZE_KEY } from '../../../core/combatPatrol'
+import { COMBAT_PATROL, isPatrolList, type OfferedPatrol } from '../../../core/combatPatrol'
 import { PatrolField } from './PatrolField'
-import { ChoiceMark, DetachmentsField, detachmentChoice, FactionField } from './ArmyChoiceFields'
+import { DetachmentsField, detachmentChoice, FactionField } from './ArmyChoiceFields'
+import { BattleSizeField, ChoiceMark } from '../../components/SetupPicker'
 
 type Detachment = {
   id: string
@@ -112,13 +112,6 @@ type Props = {
   /** A visitor's list, which stays private until an account saves it, so its access is shown but not chosen. */
   guest?: boolean
 }
-
-const PATROL_CHOICE = { label: COMBAT_PATROL, value: PATROL_SIZE_KEY }
-const POINTS_SIZES: SearchableGroup[] = ungrouped(
-  GAME_SIZES.map((size) => ({ label: battleSizeOptionLabel(size), value: String(size.limit) })),
-)
-/** A saved patrol stays one: its units are its own, so another size would have none of them to keep. */
-const PATROL_SIZE: SearchableGroup[] = ungrouped([PATROL_CHOICE])
 
 export function RosterSetupDialog({
   open,
@@ -200,9 +193,7 @@ export function RosterSetupDialog({
     setBudgetText(text)
     changeDraft({ ...draft, pointsBudget: savedBudget(draft.limit, text) })
   }
-  const changeSize = (next: string) => {
-    if (patrolSize) return
-    const limit = Number(next)
+  const changeSize = (limit: number) => {
     // A points limit the player typed survives a change of size, unless the new size takes none or it was the old size's total.
     const typed = typedBudget(budgetText)
     const text = allowsPointsBudget(limit) && typed !== draft.limit ? budgetText : ''
@@ -292,41 +283,25 @@ export function RosterSetupDialog({
         ) : null}
 
         <div>
-          <div className="flex gap-2">
-            <div className="min-w-0 flex-1">
-              <Label className="eyebrow block" htmlFor="setup-size">
-                Battle size
-              </Label>
-              <SearchableSelect
-                id="setup-size"
-                disabled={mode === 'convert'}
-                ariaLabel="Battle size"
-                value={patrolSize ? PATROL_SIZE_KEY : String(draft.limit)}
-                groups={patrolSize ? PATROL_SIZE : POINTS_SIZES}
-                onValueChange={changeSize}
-                placeholder="Battle size"
-                popupClassName="min-w-[min(22rem,var(--available-width))]"
-                className="mt-1 h-11 w-full"
-              />
-            </div>
+          <Label className="eyebrow block" htmlFor="setup-size">
+            Battle size
+          </Label>
+          <BattleSizeField
+            id="setup-size"
+            limit={draft.limit}
+            value={patrolSize ? COMBAT_PATROL : battleSizeLabel(draft.limit, draft.pointsBudget)}
+            sizes={faction?.battleSizes}
+            disabled={patrolSize || mode === 'convert'}
+            className="mt-1 h-11 w-full"
+            onChoose={changeSize}
+          >
             {allowsPointsBudget(draft.limit) ? (
               <div>
-                <Label className="eyebrow block" htmlFor="setup-budget">
-                  Points limit
-                </Label>
-                <PointsTotalInput
-                  id="setup-budget"
-                  className="mt-1"
-                  limit={draft.limit}
-                  value={budgetText}
-                  error={budgetError}
-                  disabled={mode === 'convert'}
-                  onChange={changeBudget}
-                />
+                <PointsLimitField id="setup-budget" limit={draft.limit} value={budgetText} error={budgetError} onChange={changeBudget} />
               </div>
             ) : null}
-          </div>
-          <PointsTotalError id="setup-budget" error={budgetError} />
+          </BattleSizeField>
+          {budgetError ? <p className="mt-1.5 text-xs text-destructive">{budgetError}</p> : null}
         </div>
       </div>
 

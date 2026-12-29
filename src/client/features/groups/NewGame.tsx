@@ -233,7 +233,7 @@ function useRoundsGame({
           {name} is already {busy.published ? 'playing' : 'setting up'} {gamePhrase(busy)}, and a group plays one of these at a time.
         </p>
         <Button type="button" variant="outline" size="sm" onClick={show}>
-          <Trophy /> See {busy.elimination ? 'last list standing' : 'the round robin'}
+          {busy.elimination ? <Trophy /> : <Grid3x3 />} See {busy.elimination ? 'last list standing' : 'the round robin'}
         </Button>
       </div>
     ) : (
@@ -244,7 +244,7 @@ function useRoundsGame({
     start: () => start.mutate(),
     action: (
       <>
-        <Trophy /> {start.isPending ? 'Starting…' : 'Start game'}
+        {kind === 'last-list' ? <Trophy /> : <Grid3x3 />} {start.isPending ? 'Starting…' : 'Start game'}
       </>
     ),
   }

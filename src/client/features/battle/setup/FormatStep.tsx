@@ -1,54 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
-import { Label } from '@/components/ui/label'
-import { battleSizeOptionLabel, GAME_SIZES, isKotcLimit } from '../../../../core/battle'
+import { GAME_SIZES, isKotcLimit } from '../../../../core/battle'
 import { Choice } from '../../../components/Choice'
-import { SearchableSelect, type SearchableGroup, ungrouped } from '../../../components/SearchableSelect'
+import { battleSizeOptions, PickRows } from '../../../components/SetupPicker'
 import { battleGroupsQuery } from '../../../queries'
 import { patrolPlayable } from './patrol'
 import type { BattleSetup } from './useBattleSetup'
-
-/** King of the Colosseum is a duel, so a team battle isn't offered it. */
-const sizeOptions = (teamBattle: boolean): SearchableGroup[] =>
-  ungrouped(
-    GAME_SIZES.filter((size) => !teamBattle || !isKotcLimit(size.limit)).map((size) => ({
-      label: battleSizeOptionLabel(size),
-      value: String(size.limit),
-    })),
-  )
-
-export function BattleSizeSelect({
-  id,
-  limit,
-  onChange,
-  teamBattle = false,
-  labelClassName,
-  className,
-}: {
-  id: string
-  limit: number | null
-  onChange: (limit: number) => void
-  teamBattle?: boolean
-  labelClassName: string
-  className: string
-}) {
-  return (
-    <div>
-      <Label htmlFor={id} className={labelClassName}>
-        Battle size
-      </Label>
-      <SearchableSelect
-        id={id}
-        ariaLabel="Battle size"
-        groups={sizeOptions(teamBattle)}
-        value={limit === null ? '' : String(limit)}
-        onValueChange={(value) => onChange(Number(value))}
-        placeholder="Choose a battle size"
-        searchPlaceholder="Search sizes…"
-        className={className}
-      />
-    </div>
-  )
-}
 
 const NO_PACK = 'none'
 
@@ -102,27 +58,25 @@ export function PackChoice({ setup, onChosen }: { setup: BattleSetup; onChosen: 
 }
 
 const FROM_ARMIES = 'armies'
+/** King of the Colosseum is a duel, so a team battle isn't offered it. */
+const TEAM_SIZES = GAME_SIZES.flatMap((size) => (isKotcLimit(size.limit) ? [] : [size.limit]))
 
 export function SizeChoice({ setup, onChosen }: { setup: BattleSetup; onChosen: () => void }) {
   const { settings } = setup.view
   const inPlay = !setup.settingUp
   return (
     <>
-      <Choice
+      <PickRows
         label="Battle size"
         value={settings.sizeFromRosters ? FROM_ARMIES : String(settings.limit)}
-        columns={1}
-        disabled={setup.busy}
+        busy={setup.busy}
         options={[
           ...(inPlay && !settings.sizeFromRosters
             ? []
-            : [{ value: FROM_ARMIES, name: 'Set by the armies', detail: 'The bigger side’s lists decide it.' }]),
-          ...GAME_SIZES.filter((size) => !settings.teamBattle || !isKotcLimit(size.limit)).map((size) => ({
-            value: String(size.limit),
-            name: battleSizeOptionLabel(size),
-          })),
+            : [{ value: FROM_ARMIES, name: 'Set by the armies', facts: 'By the bigger side’s lists' }]),
+          ...battleSizeOptions({ limits: settings.teamBattle ? TEAM_SIZES : undefined }),
         ]}
-        onChange={(value) => {
+        onChoose={(value) => {
           setup.configure({ limit: value === FROM_ARMIES ? null : Number(value) })
           onChosen()
         }}

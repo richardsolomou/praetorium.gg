@@ -22,7 +22,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { GROUP_LEAGUE_PLAYERS_MIN, leagueFixtureOverdue } from '../../../core/groupLeague'
-import { ClockLimitChoice, clockLimitLabel } from '../../components/ClockLimitChoice'
+import { ClockLimitChoice, clockLimitLabel, PLAYERS_CHOOSE } from '../../components/ClockLimitChoice'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { Problem } from '../../components/Problem'
@@ -710,12 +710,7 @@ function ClockDialog({ group, minutes, onClose }: { group: Group; minutes: numbe
       onClose={onClose}
       onConfirm={() => save.mutate()}
     >
-      <ClockLimitChoice
-        value={value}
-        none={{ name: 'Players choose', detail: 'Each table sets its own' }}
-        disabled={save.isPending}
-        onChange={setValue}
-      />
+      <ClockLimitChoice value={value} none={PLAYERS_CHOOSE} disabled={save.isPending} onChange={setValue} />
     </ConfirmDialog>
   )
 }

@@ -12,7 +12,7 @@ import {
 } from '../../components/AlertDialog'
 import { dispositionsFor, dispositionTag } from '../../components/rosterSetup'
 import { factionQuery } from '../../queries'
-import { ChoiceMark } from '../rosters/ArmyChoiceFields'
+import { ChoiceMark } from '../../components/SetupPicker'
 import type { SavedRoster } from '../rosters/rosterLibrary'
 
 type Card = { id: string; name: string }

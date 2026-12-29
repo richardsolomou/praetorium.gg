@@ -1,5 +1,5 @@
-import { Choice } from './Choice'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './Select'
+import { useState } from 'react'
+import { PickRows, SETUP_FIELD, SetupPicker } from './SetupPicker'
 
 const MINUTES = [60, 75, 90, 105, 120]
 
@@ -13,24 +13,25 @@ export function ClockLimitChoice({
   onChange,
 }: {
   value: number | null
-  none: { name: string; detail: string }
-  disabled: boolean
+  none: { name: string; facts: string }
+  disabled?: boolean
   onChange: (minutes: number | null) => void
 }) {
   return (
-    <Choice
+    <PickRows
       label="Chess clock"
       value={String(value ?? 0)}
-      options={[{ value: '0', ...none }, ...MINUTES.map((each) => ({ value: String(each), name: `${each} min`, detail: 'Each side' }))]}
-      columns={3}
-      disabled={disabled}
-      onChange={(minutes) => onChange(Number(minutes) || null)}
+      options={[{ value: '0', ...none }, ...MINUTES.map((each) => ({ value: String(each), name: `${each} min`, facts: 'Each side' }))]}
+      busy={disabled}
+      onChoose={(minutes) => onChange(Number(minutes) || null)}
     />
   )
 }
 
-/** The same limits as one line of a form, where each table may choose its own. */
-export function ClockLimitSelect({
+export const PLAYERS_CHOOSE = { name: 'Players choose', facts: 'Each table sets its own' }
+
+/** The same limits behind one line of a form, where each table may choose its own. */
+export function ClockLimitField({
   id,
   value,
   disabled,
@@ -41,19 +42,29 @@ export function ClockLimitSelect({
   disabled: boolean
   onChange: (minutes: number | null) => void
 }) {
-  const label = (minutes: number) => (minutes ? clockLimitLabel(minutes) : 'Players choose')
+  const [open, setOpen] = useState(false)
   return (
-    <Select value={String(value ?? 0)} disabled={disabled} onValueChange={(minutes) => onChange(Number(minutes) || null)}>
-      <SelectTrigger id={id} className="h-10">
-        <SelectValue>{() => label(value ?? 0)}</SelectValue>
-      </SelectTrigger>
-      <SelectContent>
-        {[0, ...MINUTES].map((minutes) => (
-          <SelectItem key={minutes} value={String(minutes)}>
-            {label(minutes)}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    <SetupPicker
+      id={id}
+      label="Chess clock"
+      value={value ? clockLimitLabel(value) : PLAYERS_CHOOSE.name}
+      align="end"
+      disabled={disabled}
+      className={SETUP_FIELD}
+      open={open}
+      onOpenChange={setOpen}
+    >
+      <div className="space-y-2 p-(--gutter)">
+        <p className="rubric">Chess clock</p>
+        <ClockLimitChoice
+          value={value}
+          none={PLAYERS_CHOOSE}
+          onChange={(minutes) => {
+            onChange(minutes)
+            setOpen(false)
+          }}
+        />
+      </div>
+    </SetupPicker>
   )
 }

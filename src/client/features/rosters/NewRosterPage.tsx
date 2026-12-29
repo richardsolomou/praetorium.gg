@@ -21,7 +21,7 @@ import { GuideHelp } from '../onboarding/GuideHelp'
 import { EMPTY_SETUP, GUEST_PATH, type GuestDraft, peekGuestDraft, readGuestDraft } from './guestDraft'
 import { useNewRoster } from './newRoster'
 import { PatrolField } from './PatrolField'
-import { BattleSizeRows, SetupPicker } from './RosterSetupBar'
+import { BattleSizeRows, SetupPicker } from '../../components/SetupPicker'
 import type { RosterSetupFactionOption } from './RosterSetupDialog'
 import type { MissionReference } from './rosterStart'
 
