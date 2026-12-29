@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useRouterState } from '@tanstack/react-router'
 import { Bell } from 'lucide-react'
 import { posthog } from 'posthog-js'
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
+import { type RefObject, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { formatAgo } from '../../dates'
 import { markNoticesRead } from '../../functions'
@@ -15,10 +15,10 @@ import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '../../com
 
 type Notices = QueryData<typeof noticesQuery>
 
-/** Counted once hydrated: the shell asks for the notices, and its answer can beat a page that also shows the count. */
-export function useUnreadNotices(enabled = true) {
+/** Counted once hydrated, so the browser's first frame matches the server's. */
+function useUnreadNotices() {
   const hydrated = useHydrated()
-  const { data } = useQuery({ ...noticesQuery(), enabled })
+  const { data } = useQuery(noticesQuery())
   return hydrated && data ? data.filter((notice) => !notice.read).length : 0
 }
 
@@ -58,8 +58,7 @@ function useMarkRead() {
   })
 }
 
-/** `empty` and `className` let a page draw its own empty state and frame around the list the bell shows bare. */
-export function NoticeList({ onOpen, empty, className = '' }: { onOpen?: () => void; empty?: ReactNode; className?: string }) {
+function NoticeList({ onOpen }: { onOpen: () => void }) {
   const { data: notices, isPending, isError, refetch } = useQuery(noticesQuery())
   const markRead = useMarkRead()
   const hydrated = useHydrated()
@@ -75,15 +74,13 @@ export function NoticeList({ onOpen, empty, className = '' }: { onOpen?: () => v
     )
   if (!notices.length)
     return (
-      empty ?? (
-        <div className="px-3 py-6 text-center text-sm text-dim">
-          <p className="font-semibold text-bone">Nothing new</p>
-          <p className="mt-1 text-balance">Friend requests, new battles, and news from your groups show up here.</p>
-        </div>
-      )
+      <div className="px-3 py-6 text-center text-sm text-dim">
+        <p className="font-semibold text-bone">Nothing new</p>
+        <p className="mt-1 text-balance">Friend requests, new battles, and news from your groups show up here.</p>
+      </div>
     )
   return (
-    <ul data-notice-list className={`divide-y divide-edge ${className}`}>
+    <ul data-notice-list className="divide-y divide-edge">
       {notices.map((notice) => (
         <li key={notice.id}>
           <Link
@@ -93,7 +90,7 @@ export function NoticeList({ onOpen, empty, className = '' }: { onOpen?: () => v
             onClickCapture={() => {
               posthog.capture('notice_opened', { kind: notice.kind, unread: !notice.read })
               if (!notice.read) markRead.mutate([notice.id])
-              onOpen?.()
+              onOpen()
             }}
             className="flex gap-2.5 bleed-px-3 py-2.5 transition-colors hover:bg-raised focus-visible:bg-raised"
           >
@@ -149,7 +146,7 @@ export function NoticeSync() {
   return null
 }
 
-export function MarkAllRead() {
+function MarkAllRead() {
   const { data: notices } = useQuery(noticesQuery())
   const markRead = useMarkRead()
   const unread = notices?.filter((notice) => !notice.read).map((notice) => notice.id) ?? []
