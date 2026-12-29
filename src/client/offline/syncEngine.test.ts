@@ -110,6 +110,19 @@ it('coalesces roster autosaves that have never been attempted', async () => {
   await engine.enqueue(last, 'latest')
   expect((await storage.read()).operations.map((edit) => edit.id)).toEqual([last.id])
 })
+it('keeps unsent roster saves from two edit sessions apart, so each syncs as its own version', async () => {
+  const storage = memory()
+  const engine = engineFor(storage, async () => {
+    throw new Error('offline')
+  })
+  const inSession = (id: string): LocalOperation => ({ ...operation(), input: { session: { id, startedAt: 1, at: 1 } } })
+  const [first, sameSession, nextSession] = [inSession('a'), inSession('a'), inSession('b')]
+  await engine.enqueue(first, 'first')
+  await engine.enqueue(sameSession, 'second')
+  await engine.enqueue(nextSession, 'third')
+  expect((await storage.read()).operations.map((edit) => edit.id)).toEqual([sameSession.id, nextSession.id])
+})
+
 it('sends a list saved at every press of a held stepper once the presses pause, from whichever window, as one save', async () => {
   vi.useFakeTimers({ now: 10_000 })
   try {

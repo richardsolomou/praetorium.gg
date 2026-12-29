@@ -42,4 +42,4 @@ Open the battle size and enter a **Points limit** from 500 to 10,000. Everything
 
 This browser keeps one private roster for you. Choose **Save roster** to create an account and keep it for good.
 
-You need an account to share a roster, make variants or play a battle with it.
+You need an account to share a roster, make variants, keep its history or play a battle with it.

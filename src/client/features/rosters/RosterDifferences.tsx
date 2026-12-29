@@ -172,7 +172,7 @@ export function ChangeSummary({ parts }: { parts: readonly SummaryPart[] }) {
 /** A changed datasheet is just its name in blue, so its "changed" is spoken but not shown, and the size is left to the points beside it. */
 export function RosterDifferenceLine({ differences, setup }: { differences: NamedRosterDifferences; setup: VariantSetup }) {
   const changed = new Set(differences.setup)
-  const named = (id: string) => setup.detachmentName(id) ?? id
+  const named = (id: string) => differences.detachmentNames?.[id] ?? setup.detachmentName(id) ?? id
   const { added, removed } = differences.detachments
   const detachment = [...added.map((id) => `+ ${named(id)}`), ...removed.map((id) => `− ${named(id)}`)].join(', ')
   const parts: (SummaryPart | null)[] = [
@@ -204,10 +204,13 @@ export function RosterDifferenceLine({ differences, setup }: { differences: Name
     !differences.changed && differences.loadouts ? { tone: 'changed', text: countLabel(differences.loadouts, 'changed loadout') } : null,
   ]
   const shown = parts.filter((part): part is SummaryPart => part !== null)
+  if (differences.renamed) shown.unshift({ tone: 'changed', text: 'Renamed' })
   if (shown.length) return <ChangeSummary parts={shown} />
-  return sameRoster(differences) ? (
+  if (!sameRoster(differences)) return null
+  // A version that changed only what no difference shows still changed, and restoring it puts that back.
+  return (
     <span data-slot="roster-differences" className="block text-xs text-dim">
-      No changes
+      {differences.edited ? 'Details changed' : 'No changes'}
     </span>
-  ) : null
+  )
 }

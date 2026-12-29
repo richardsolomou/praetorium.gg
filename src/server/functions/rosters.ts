@@ -26,6 +26,7 @@ import { listFaction } from '../../shared/listFaction'
 import { variantDifferences } from '../rosterDifferences'
 import { variantGroupComparison } from '../variantComparison'
 import type { RosterService } from '../services/rosterService'
+import { rosterHistory as historyOf, rosterRevisionComparison as revisionComparison } from '../rosterHistory'
 import { discoverRosterPage } from '../rosterDiscoveryPage'
 import { discoverCountsFor, discoverRowsFor, rosterViewCountsFor } from '../discoverIndex'
 import { discoverCountsSchema, rosterViewCountsSchema } from '../../core/discoverCounts'
@@ -48,6 +49,12 @@ import {
   priceSchema,
   rosterIdSchema,
   rosterComparisonSchema,
+  rosterRevisionsSchema,
+  rosterRevisionSchema,
+  nameRosterRevisionSchema,
+  restoreRosterRevisionSchema,
+  copyRosterRevisionSchema,
+  rosterEditSchema,
   rosterDiscoverySchema,
   clearRosterUpdatesSchema,
   rosterIdsSchema,
@@ -63,7 +70,6 @@ import {
   unitLoadoutIdSchema,
   rosterLoanSchema,
   rosterVisibilitySchema,
-  saveRosterSchema,
   rosterContentSchema,
   userSchema,
 } from '../../contracts/schemas'
@@ -271,20 +277,42 @@ export const sharedRoster = createServerFn({ method: 'GET' })
   .validator(rosterIdSchema)
   .handler(({ data }) => rpc(async () => app().service.rosterService.sharedRoster(data.id, await currentUserId())))
 
-async function rosterAccessDetails(access: NonNullable<Awaited<ReturnType<RosterService['rosterAccess']>>>, userId: string | null) {
+async function rosterAccessDetails(
+  access: NonNullable<Awaited<ReturnType<RosterService['rosterAccess']>>>,
+  userId: string | null,
+  revision: string | null,
+) {
   const owned = access.editable && userId
   const [variants, differences] = await Promise.all([
     owned ? app().service.rosterService.rosterGroup(owned, access.roster) : [],
     owned ? variantDifferences(owned, [access.roster]) : null,
   ])
-  return { lentBy: null, ...access, variants, differences: differences?.get(access.roster.id) ?? null }
+  return {
+    lentBy: null,
+    ...access,
+    variants,
+    differences: differences?.get(access.roster.id) ?? null,
+    revision: access.editable ? revision : null,
+  }
+}
+
+/**
+ * The owner's editor sends `revision`, the version it read, with each save, so a list restored since is never overwritten.
+ * The version is read before the list, so a restore landing between the two reads pairs the restored list with the version
+ * before it, whose save is refused, never the list before it with the restored version, whose save would undo the restore.
+ */
+async function readWithRevision(id: string, userId: string | null) {
+  const revision = userId ? await app().repository.headRosterRevision(id, userId) : null
+  const access = await app().service.rosterService.rosterAccess(id, userId)
+  return access ? { access, revision } : null
 }
 
 async function accessibleRoster(data: { id: string }) {
   const userId = await currentUserId()
-  const access = await app().service.rosterService.rosterAccess(data.id, userId)
-  if (!access) return null
-  const [details, faction] = await Promise.all([rosterAccessDetails(access, userId), app().factionFor(access.roster.catalogueId)])
+  const read = await readWithRevision(data.id, userId)
+  if (!read) return null
+  const { access, revision } = read
+  const [details, faction] = await Promise.all([rosterAccessDetails(access, userId, revision), app().factionFor(access.roster.catalogueId)])
   return { ...details, faction }
 }
 
@@ -296,6 +324,33 @@ export const rosterAccess = createServerFn({ method: 'GET' })
 export const rosterVariantComparison = createServerFn({ method: 'GET' })
   .validator(rosterComparisonSchema)
   .handler(({ data }) => rpc(() => forSignedIn(null, (userId) => variantGroupComparison(userId, data.id, data.against))))
+
+/** Null for a roster that is not the reader's own: only its owner reads a list's history. */
+export const rosterHistory = createServerFn({ method: 'GET' })
+  .validator(rosterRevisionsSchema)
+  .handler(({ data }) => rpc(() => forSignedIn(null, (userId) => historyOf(userId, data.id, data.before))))
+
+/** Null for a version that is not the reader's own. */
+export const rosterRevisionComparison = createServerFn({ method: 'GET' })
+  .validator(rosterRevisionSchema)
+  .handler(({ data }) => rpc(() => forSignedIn(null, (userId) => revisionComparison(userId, data.id))))
+
+export const nameRosterRevision = createServerFn({ method: 'POST' })
+  .validator(nameRosterRevisionSchema)
+  .handler(({ data }) =>
+    mutationRpc(async () => {
+      await app().service.rosterService.nameRosterRevision(await requireUserId(), data.id, data.name)
+      return null
+    }),
+  )
+
+export const restoreRosterRevision = createServerFn({ method: 'POST' })
+  .validator(restoreRosterRevisionSchema)
+  .handler(({ data }) => mutationRpc(async () => rosterActions.restoreRevision(await requireUserId(), data, 'editor')))
+
+export const copyRosterRevision = createServerFn({ method: 'POST' })
+  .validator(copyRosterRevisionSchema)
+  .handler(({ data }) => mutationRpc(async () => rosterActions.copyRevision(await requireUserId(), data, 'editor')))
 
 /** A list untouched for longer than this many updates is only told about the most recent. */
 const CHANGE_SETS_READ = 50
@@ -428,11 +483,12 @@ export const rosterBootstrap = createServerFn({ method: 'GET' })
   .handler(({ data }) =>
     rpc(async () => {
       const userId = await currentUserId()
-      const access = await app().service.rosterService.rosterAccess(data.id, userId)
-      if (!access) return null
+      const read = await readWithRevision(data.id, userId)
+      if (!read) return null
+      const { access, revision } = read
       // The faction index omits exact root IDs a saved roster may still carry, so resolve the book as the builder would.
       const [details, faction, price] = await Promise.all([
-        rosterAccessDetails(access, userId),
+        rosterAccessDetails(access, userId, revision),
         app().factionFor(access.roster.catalogueId),
         cachedRosterPrice(access.roster, access.editable),
       ])
@@ -455,14 +511,14 @@ export const rosterConversion = createServerFn({ method: 'GET' })
   .handler(({ data }) => rpc(() => forSignedIn(null, (userId) => app().repository.rosterConversion(data.id, userId))))
 
 export const saveRoster = createServerFn({ method: 'POST' })
-  .validator(saveRosterSchema)
+  .validator(rosterEditSchema)
   .handler(({ data }) =>
     mutationRpc(async () => {
       const userId = await requireUserId()
       const { tournamentListId, ...roster } = data
-      const { id, updatedAt, created } = await rosterActions.save(userId, roster)
+      const { id, updatedAt, created, revision } = await rosterActions.save(userId, roster)
       if (created && tournamentListId) await recordRosterEngagement({ source: 'tournament', id: tournamentListId }, userId, 'keep', roster)
-      return { id, updatedAt }
+      return { id, updatedAt, revision }
     }),
   )
 

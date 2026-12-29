@@ -273,7 +273,7 @@ it('fields and seals a saved roster as it is stored, never by the translation it
 describe('a write to a list saved before the copy', () => {
   const writer = () => {
     const keepRosterTranslations = vi.fn().mockResolvedValue(true)
-    const saveRoster = vi.fn().mockResolvedValue('updated')
+    const saveRoster = vi.fn().mockResolvedValue({ outcome: 'updated', revision: 'revision-1', updatedAt: 1 })
     const repository = {
       roster: vi.fn().mockResolvedValue(row(before)),
       keepRosterTranslations,

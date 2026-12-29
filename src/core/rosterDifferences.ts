@@ -139,6 +139,12 @@ export type NamedRosterDifferences = Omit<RosterDifferences, 'added' | 'removed'
   removed: { name: string; count: number }[]
   /** Absent from differences a device saved before they were named. */
   changed?: { name: string; count: number }[]
+  /** The added and removed detachments' names, each from its own list's faction. */
+  detachmentNames?: Record<string, string>
+  /** A version only: the list's name changed, other than by its automatic name following the army. */
+  renamed?: boolean
+  /** A version only: something no difference shows changed, such as a unit's name or note or the battle preparation. */
+  edited?: boolean
 }
 
 export const sameRoster = (differences: RosterDifferences | NamedRosterDifferences) =>

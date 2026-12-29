@@ -12,5 +12,6 @@
   "start-a-battle": [1040, 736],
   "stream-overlay": [1040, 330],
   "threats": [1040, 654],
-  "tournament-lists": [988, 470]
+  "tournament-lists": [988, 470],
+  "version-history": [1040, 668]
 }

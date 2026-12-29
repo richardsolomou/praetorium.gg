@@ -3,7 +3,7 @@ import { byId } from '../core/collections'
 import { variantUnitName } from '../shared/variantNames'
 import { app } from './app'
 
-type Compared = Parameters<typeof rosterDifferences>[0] & { id: string; name: string; baseRosterId: string | null }
+type Compared = Parameters<typeof rosterDifferences>[0] & { id: string; name: string; baseRosterId?: string | null }
 
 export async function variantDifferences(userId: string, rosters: readonly Compared[]) {
   const variants = rosters.filter((roster) => roster.baseRosterId)
@@ -14,16 +14,33 @@ export async function variantDifferences(userId: string, rosters: readonly Compa
   const differences = new Map<string, NamedRosterDifferences>()
   for (const variant of variants) {
     const base = known.get(variant.baseRosterId!)
-    if (base) differences.set(variant.id, await named(base, variant))
+    if (base) differences.set(variant.id, await namedDifferences(base, variant))
   }
   return differences
 }
 
-async function named(base: Compared, variant: Compared): Promise<NamedRosterDifferences> {
-  const { added, removed, changed, ...rest } = rosterDifferences(base, variant)
-  const { catalogueFor, rulesFor } = app()
+/**
+ * What `after` changed from `before`, a variant from its base or a list from one of its versions, each unit and detachment
+ * named by its own list's book, so a detachment the list left behind with its faction still reads by name.
+ */
+export async function namedDifferences(before: Compared, after: Compared): Promise<NamedRosterDifferences> {
+  const { added, removed, changed, ...rest } = rosterDifferences(before, after)
+  const { catalogueFor, rulesFor, factionFor } = app()
   const read = (list: Compared) => Promise.all([catalogueFor(list.catalogueId), rulesFor(list.catalogueId)])
-  const [before, after] = await Promise.all([read(base), read(variant)])
+  const detachmentsOf = async (ids: readonly string[], list: Compared) => {
+    const faction = ids.length ? await factionFor(list.catalogueId) : null
+    return ids.flatMap((id) => {
+      const found = faction?.detachments.find((entry) => entry.id === id)?.name
+      return found ? [[id, found] as const] : []
+    })
+  }
+  const [earlier, later, removedNames, addedNames] = await Promise.all([
+    read(before),
+    read(after),
+    detachmentsOf(rest.detachments.removed, before),
+    detachmentsOf(rest.detachments.added, after),
+  ])
+  const detachmentNames = Object.fromEntries([...removedNames, ...addedNames])
   // A datasheet nothing names any more reads as retired, never as its ID, and a list whose catalogue is gone says only
   // that it was a unit.
   const name =
@@ -34,10 +51,11 @@ async function named(base: Compared, variant: Compared): Promise<NamedRosterDiff
     })
   return {
     ...rest,
-    baseId: base.id,
-    baseName: base.name,
-    added: added.map(name(after, variant)),
-    removed: removed.map(name(before, base)),
-    changed: changed.map(name(after, variant)),
+    detachmentNames,
+    baseId: before.id,
+    baseName: before.name,
+    added: added.map(name(later, after)),
+    removed: removed.map(name(earlier, before)),
+    changed: changed.map(name(later, after)),
   }
 }

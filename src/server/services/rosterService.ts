@@ -16,6 +16,7 @@ import { optionalRulesFrom, readerRosterFromRow, rosterFromRow, rosterRow, waive
 import { servedLoadout, servedRoster, storedWithTranslations, withKeptTranslations } from '../savedPicks'
 import { detachmentIds } from '../../core/savedRoster'
 import { LOCKED_ROSTER_MESSAGE, STALE_SAVE_MESSAGE } from '../../core/rosterLock'
+import { type RosterSession, STALE_RESTORE_MESSAGE } from '../../core/rosterRevisions'
 import { RETIRED_RULES_VERSION } from '../../core/catalogueEdition'
 import { withHeldRecords } from '../../core/frozenPicks'
 import { favouriteDetachmentFamily, favouriteFactionFamily, type ServedFactionId } from '../preferenceIds'
@@ -113,7 +114,7 @@ export class RosterService {
   async withIssuedRecords<Pick extends RosterPick>(
     userId: string,
     picks: readonly Pick[],
-    roster: { id?: string; copiedFromRosterId?: string | null; baseRosterId?: string | null },
+    roster: { id?: string; copiedFromRosterId?: string | null; baseRosterId?: string | null; records?: readonly RosterPick[] },
   ): Promise<Pick[]> {
     const sent = picks.map(({ frozen: _frozen, ...pick }) => pick as Pick)
     if (sent.every((pick) => pick.vs)) return sent
@@ -128,10 +129,7 @@ export class RosterService {
           // A variant's picks are its device's copy of a list of the group; where that copy held no record, the group goes unread.
           ...(baseRosterId && picks.some((pick) => pick.frozen) ? await this.savedGroup(userId, baseRosterId) : []),
         ]
-    return withHeldRecords(
-      sent,
-      sources.flatMap((source) => source?.picks ?? []),
-    )
+    return withHeldRecords(sent, [...(roster.records ?? []), ...sources.flatMap((source) => source?.picks ?? [])])
   }
 
   /** Read in batches, since `rostersByIds` takes at most one of unique ids. */
@@ -161,6 +159,8 @@ export class RosterService {
       baseRosterId?: string | null
       /** Only read when the roster is created: the roster this one was duplicated from. */
       copiedFromRosterId?: string | null
+      /** Picks the server stored, as a version's, whose records the save keeps for the units it holds alike. */
+      records?: readonly RosterPick[]
       visibility: RosterVisibility
       source: RosterSource
       /** Sent by code that starts a choice on its printed default; without it the product database keeps each unit on its cheapest. */
@@ -177,6 +177,10 @@ export class RosterService {
       startingPlanShown?: boolean | null
       /** The updatedAt of the read this save was written against; a roster saved since is refused and left as it is. */
       expectedUpdatedAt?: number
+      /** The edit session the save belongs to (`recordRosterRevision`). */
+      session?: RosterSession | null
+      /** The version the editor read; a list at another, as after a restore elsewhere, is refused and left as it is. */
+      expectedRevision?: string | null
     },
   ) {
     if (await this.archived(roster.catalogueId)) throw new Response(RETIRED_RULES_VERSION, { status: 409 })
@@ -184,17 +188,20 @@ export class RosterService {
     const held = roster.id ? await keepServedTranslations(this.repository, id, userId) : null
     const now = this.clock()
     const picks = await this.withIssuedRecords(userId, roster.picks, roster)
+    const { records: _records, ...written } = roster
     const saved = await this.repository.saveRoster({
-      ...rosterRow({ ...roster, picks: withKeptTranslations(picks, held) }),
+      ...rosterRow({ ...written, picks: withKeptTranslations(picks, held) }),
       automaticName: roster.automaticName ?? false,
       id,
       userId,
       now,
     })
     if (!saved) throw new Response('you do not own this roster', { status: 403 })
-    if (saved === 'locked') throw new Response(LOCKED_ROSTER_MESSAGE, { status: 409 })
-    if (saved === 'stale') throw new Response(STALE_SAVE_MESSAGE, { status: 409 })
-    return { id, created: saved === 'inserted', updatedAt: await this.storedUpdatedAt(id, userId) }
+    if (saved.outcome === 'locked') throw new Response(LOCKED_ROSTER_MESSAGE, { status: 409 })
+    if (saved.outcome === 'stale') throw new Response(STALE_SAVE_MESSAGE, { status: 409 })
+    if (saved.updatedAt === null) throw new Response('the saved roster is no longer available', { status: 409 })
+    // The version the save wrote, not one read after it, which can hold a later write the caller never saw.
+    return { id, created: saved.outcome === 'inserted', updatedAt: saved.updatedAt, revision: saved.revision }
   }
 
   async savedRosters(userId: string) {
@@ -395,6 +402,36 @@ export class RosterService {
 
   async declineRosterSharing(userId: string, id: string) {
     if (!(await this.repository.declineRosterSharing(id, userId))) throw new Response('you do not own this roster', { status: 403 })
+  }
+
+  /** The owner's versions of a list, newest first; null for a list that is not theirs. */
+  async rosterRevisions(userId: string, id: string, before?: number) {
+    return this.repository.rosterRevisions(id, userId, before)
+  }
+
+  async rosterRevision(userId: string, id: string) {
+    return this.repository.rosterRevision(id, userId)
+  }
+
+  async nameRosterRevision(userId: string, id: string, name: string) {
+    if (!(await this.repository.nameRosterRevision(id, userId, name))) throw new Response('That version is not yours.', { status: 404 })
+  }
+
+  /**
+   * The list as it is now is kept as a version first, with the translations it was served, so coming back to it reads as
+   * it does now.
+   */
+  async restoreRosterRevision(userId: string, id: string, expectedUpdatedAt: number) {
+    const found = await this.repository.rosterRevision(id, userId)
+    if (!found) throw new Response('That version is not yours, or its list was deleted.', { status: 404 })
+    // Keeping translations moves no version, so the read the player made still holds.
+    await keepServedTranslations(this.repository, found.rosterId, userId)
+    const restored = await this.repository.restoreRosterRevision(id, userId, expectedUpdatedAt, this.clock())
+    if (restored.outcome !== 'restored')
+      throw restored.outcome === 'missing'
+        ? new Response('That version is not yours, or its list was deleted.', { status: 404 })
+        : new Response(restored.outcome === 'locked' ? LOCKED_ROSTER_MESSAGE : STALE_RESTORE_MESSAGE, { status: 409 })
+    return { id: restored.rosterId, updatedAt: restored.updatedAt }
   }
 
   async splitRosterVariant(userId: string, id: string) {

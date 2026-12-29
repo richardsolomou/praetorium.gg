@@ -49,10 +49,10 @@ export async function loadRoster(
     const seed = (key: readonly unknown[], data: unknown) => {
       if ((queryClient.getQueryState(key)?.dataUpdatedAt ?? 0) <= updatedAt) queryClient.setQueryData(key, data, { updatedAt })
     }
-    const { roster, editable, variants, differences, lentBy, faction, price, changes } = value
+    const { roster, editable, variants, differences, revision, lentBy, faction, price, changes } = value
     // A copy an older app left on this device says so beside the roster (`accessFor`), which the builder's saves read.
     const olderCopy = value.olderCopy === undefined ? {} : { olderCopy: value.olderCopy }
-    seed(rosterAccessQuery(id).queryKey, { roster, editable, variants, differences, lentBy, faction, ...olderCopy })
+    seed(rosterAccessQuery(id).queryKey, { roster, editable, variants, differences, revision, lentBy, faction, ...olderCopy })
     seed(rosterChangesQuery(id).queryKey, changes)
     // Keyed as the builder asks, so the editor opens on this answer, unless a price worked out on this device lacks an
     // owner's unit limits or the list was served translations, which the server's price of the stored list ignores.

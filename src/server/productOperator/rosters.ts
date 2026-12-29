@@ -13,6 +13,7 @@ import {
   type UnpricedRostersQuery,
 } from '../../core/storedRosterPrices'
 import type { ProductBase } from './client'
+import { ROSTER_REVISIONS_PAGE_SIZE, type RosterSession } from '../../core/rosterRevisions'
 import { rankedRosterEngagementSchema, rosterEngagementSchema, type TrendingCursor } from '../../core/rosterTrending'
 
 const rosterRow = z.object({
@@ -116,8 +117,24 @@ type SaveRosterInput = {
   source: RosterSource
   /** The version the save was written against; a roster saved since comes back `stale` and is left as it is. */
   expectedUpdatedAt?: number
+  /** The edit session the save belongs to, which decides whether it extends the newest version or starts one. */
+  session?: RosterSession | null
+  /** The version the editor read (null for none yet); a list at another one comes back `stale`. */
+  expectedRevision?: string | null
   now: number
 }
+
+const revisionRow = z.object({
+  id: z.string(),
+  position: z.number().int().positive(),
+  kind: z.enum(['edit', 'baseline', 'restore']),
+  name: z.string().nullable(),
+  sessionId: z.string().nullable(),
+  startedAt: z.number().int(),
+  endedAt: z.number().int(),
+  content: z.string(),
+})
+export type RosterRevisionRow = z.infer<typeof revisionRow>
 
 export function withRosters<B extends ProductBase>(Base: B) {
   return class RosterOperations extends Base {
@@ -209,7 +226,14 @@ export function withRosters<B extends ProductBase>(Base: B) {
       return this.read('rosters_by_user', [userId, publicOnly, limit], z.array(rosterRow))
     }
 
-    async syncRoster(input: { row: string; operationId: string; fingerprint: string; expectedVersion: number | null; deleted: boolean }) {
+    async syncRoster(input: {
+      row: string
+      operationId: string
+      fingerprint: string
+      expectedVersion: number | null
+      deleted: boolean
+      expectedRevision?: string | null
+    }) {
       return this.read(
         'sync_roster',
         [JSON.stringify(input)],
@@ -244,9 +268,56 @@ export function withRosters<B extends ProductBase>(Base: B) {
             startingPlans: input.startingPlans === true ? true : undefined,
           }),
         ],
-        z.enum(['inserted', 'updated', 'forbidden', 'locked', 'stale']),
+        z.object({
+          outcome: z.enum(['inserted', 'updated', 'forbidden', 'locked', 'stale']),
+          revision: z.string().nullable(),
+          updatedAt: z.number().int().nonnegative().nullable(),
+        }),
       )
-      return outcome === 'forbidden' ? null : outcome
+      return outcome.outcome === 'forbidden' ? null : outcome
+    }
+
+    async rosterRevisions(rosterId: string, userId: string, before?: number) {
+      return this.read(
+        'roster_revisions_by_roster',
+        [rosterId, userId, before ?? null],
+        z
+          .object({
+            current: z.string(),
+            updatedAt: z.number().int(),
+            locked: z.boolean(),
+            revisions: z.array(revisionRow).max(ROSTER_REVISIONS_PAGE_SIZE),
+            older: revisionRow.nullable(),
+          })
+          .nullable(),
+      )
+    }
+
+    async headRosterRevision(rosterId: string, userId: string) {
+      return this.read('head_roster_revision', [rosterId, userId], z.string().nullable())
+    }
+
+    async rosterRevision(id: string, userId: string) {
+      return this.read(
+        'roster_revision_by_id',
+        [id, userId],
+        z.object({ revision: revisionRow, rosterId: z.string(), rosterName: z.string(), current: z.boolean() }).nullable(),
+      )
+    }
+
+    async nameRosterRevision(id: string, userId: string, name: string) {
+      return this.read('name_roster_revision', [id, userId, name], z.boolean())
+    }
+
+    async restoreRosterRevision(id: string, userId: string, expectedUpdatedAt: number, now: number) {
+      return this.read(
+        'restore_roster_revision',
+        [id, userId, expectedUpdatedAt, now],
+        z.discriminatedUnion('outcome', [
+          z.object({ outcome: z.literal('restored'), rosterId: z.string(), updatedAt: z.number().int() }),
+          z.object({ outcome: z.enum(['missing', 'locked', 'stale']) }),
+        ]),
+      )
     }
 
     async setRosterVisibility(id: string, userId: string, visibility: RosterVisibility, now: number) {

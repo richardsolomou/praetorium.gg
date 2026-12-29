@@ -11,6 +11,7 @@ import { ROSTER_SOURCES, ROSTER_VISIBILITIES } from '../../../core/savedRoster'
 import { migrateStoredRoster } from '../../../core/savedRosterMigrations'
 import { currentRosterIds } from '../../../core/retiredCatalogueIds'
 import type { RosterPick } from '../../../core/roster'
+import { rosterSessionSchema } from '../../../core/rosterRevisions'
 import { scoringMoment } from '../../../core/scoringDraft'
 import { commandSchema, frozenArmyRulesSchema, frozenCombatSchema } from '../../../core/commands'
 import { FIXTURE_GROUP_LOCKED } from '../../../core/group'
@@ -737,6 +738,13 @@ export const rosterInput = z
     startingPlans: z.literal(true).optional(),
     startingPlanShown: z.boolean().nullish(),
     expectedUpdatedAt: z.number().int().nonnegative().optional(),
+    // The edit session the save belongs to (`recordRosterRevision`); none from a client that predates versions.
+    session: rosterSessionSchema.nullish().transform((value) => value ?? null),
+    /**
+     * The version the editor read, or null for a list it read before any; a save over a version made since, such as a
+     * restore on another device, is refused. Omitted by code that checks `expectedUpdatedAt` instead, or predates versions.
+     */
+    expectedRevision: z.string().max(200).nullable().optional(),
     now: z.number().int().nonnegative(),
   })
   .refine(({ limit, pointsBudget }) => !pointsBudgetError(limit, pointsBudget))

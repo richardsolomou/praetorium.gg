@@ -10,7 +10,7 @@ export async function captureRosterCreated(
   instance: Pick<ReturnType<typeof app>, 'catalogueFor' | 'rulesFor'>,
   userId: string,
   data: z.infer<typeof saveRosterSchema>,
-  { delivery = 'direct', ...extra }: { delivery?: 'sync' | 'direct'; variant?: boolean; played?: boolean } = {},
+  { delivery = 'direct', ...extra }: { delivery?: 'sync' | 'direct'; variant?: boolean; played?: boolean; from_version?: boolean } = {},
 ) {
   captureWrite(userId, 'roster_created', delivery, {
     ...rosterTelemetryProperties(data, await instance.catalogueFor(data.catalogueId), await instance.rulesFor(data.catalogueId)),

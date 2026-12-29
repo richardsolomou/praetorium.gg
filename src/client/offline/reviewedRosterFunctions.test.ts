@@ -149,7 +149,7 @@ it('uses the captured server version and receipt for a native-v3 account save', 
   mocks.shared.mockResolvedValue({ ...original, limit: 1000, updatedAt: 9 })
   const saved = await nativeSave()
   expect({ saved, request: mocks.sync.mock.calls[0]?.[0].data, directWrites: mocks.directSave.mock.calls.length }).toEqual({
-    saved: { id: 'army', updatedAt: 9 },
+    saved: { id: 'army', updatedAt: 9, revision: null },
     request: {
       ...receipt,
       owner: 'alice',
@@ -211,6 +211,7 @@ it('accepts a native save whose served translation the server kept as the pick',
   await expect(saveRoster({ data: { ...served, visibility: 'public' } }, served, 'alice', receipt)).resolves.toEqual({
     id: 'army',
     updatedAt: 9,
+    revision: null,
   })
 })
 

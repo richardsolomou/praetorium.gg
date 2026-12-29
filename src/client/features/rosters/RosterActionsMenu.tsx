@@ -58,6 +58,7 @@ export function RosterActionsMenu({
   variantCount,
   actions: { take, duplicateRoster, createVariant, lockRoster, archiveRoster },
   variantMenu,
+  historyButton,
   saveToggle,
   onAsk,
   onShare,
@@ -90,6 +91,8 @@ export function RosterActionsMenu({
   variantCount: number
   actions: RosterActions
   variantMenu: ReactNode
+  /** The list's version history, which only its owner reads. */
+  historyButton: ReactNode
   /** Saves someone else's list under Saved, beside the menu of a list the reader cannot edit. */
   saveToggle?: ReactNode
   onAsk: (reason: AccountReason) => void
@@ -241,6 +244,7 @@ export function RosterActionsMenu({
     <>
       {/* A phone has it above the list instead, so the roster's name keeps its room. */}
       <span className="contents max-sm:hidden">{variantMenu}</span>
+      {historyButton}
       {!editable ? (
         saveToggle
       ) : fixed ? null : (

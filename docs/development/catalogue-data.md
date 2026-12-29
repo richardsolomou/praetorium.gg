@@ -147,6 +147,12 @@ A unit's customisation (`custom` on the pick, read only through `isCustomPick` i
 
 A unit's start in reserves (`startsIn` on the pick, beside `embarkedIn`, and only one of the two) is kept the same way, by `startingPlans` and `picksKeepingStarts`, except where the older app embarked the unit or joined it to another; an exchange code holding one is format 7. `startingPlanShown`, who sees where units start, is kept by any save that leaves it out, and the builder and a setup review send it only where the player changed it there (`editedDraft`).
 
+## Version history
+
+- A list's history is `roster_revisions`, written in the save's own transaction (`recordRosterRevision` in `src/server/product/procedures/rosterRevisions.ts`). It keeps only what the player chose (`rosterRevisionContent` in `src/core/rosterRevisions.ts`), never sharing, lock, lending, tags or archive, and its owner alone reads it. Every content write goes through `saveRosterIn`; a write that keeps no version, such as a retired-rules conversion, is kept as a `baseline` before the next save.
+- A version is one edit session. Every save sends its `session` (the editor, the device's queue and sync, an agent's `save_roster`), and only a save in the newest version's open session within `ROSTER_SESSION_IDLE_MS` extends it; naming or restoring a version closes it. The sync engine merges queued saves only within one session.
+- A restore runs in one transaction against the `expectedUpdatedAt` its reader saw, keeps the list as it is now first, and is refused on a locked list. Editors send the version they read as `expectedRevision`. A save that sends neither, from an app older than versions, is refused while the newest version is a restore, so it reloads instead of undoing it.
+
 ## Privacy
 
 - Who reads a roster, its notes, and its preparation follows the [privacy contract](../product-design.md#privacy-contract); exports never carry notes.
