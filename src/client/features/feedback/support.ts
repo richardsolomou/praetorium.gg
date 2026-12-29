@@ -100,6 +100,19 @@ export const refreshSupport = (client: QueryClient) =>
 /** A reset, because a refresh joins a read still in flight, which would show the previous reader's conversations. */
 export const readAsNewIdentity = (client: QueryClient) => client.resetQueries({ queryKey: supportKey() })
 
+/**
+ * `setIdentity` aliases the account to whatever ID the browser holds, and `identify` never moves a browser to an ID it holds as
+ * an alias, so the account comes first, with an alias left by an earlier visit dropped.
+ */
+function proveAccount({ distinctId, hash }: { distinctId: string; hash: string }) {
+  const held: unknown = posthog.get_property('$user_id')
+  // As `PostHogIdentity` does: a second account on the same browser must not carry on as the first.
+  if (held && held !== distinctId) posthog.reset()
+  posthog.unregister('__alias')
+  posthog.identify(distinctId)
+  posthog.setIdentity(distinctId, hash)
+}
+
 /** The SDK keeps the proof in memory, so a reload starts without one. */
 let provenId: string | undefined
 
@@ -120,7 +133,7 @@ export function SupportIdentity() {
   const proven = me && identity?.distinctId === me.id ? identity : undefined
   useEffect(() => {
     // Both also forget the conversation the SDK has open, so each runs only on a change of account.
-    if (proven && provenId !== proven.distinctId) posthog.setIdentity(proven.distinctId, proven.hash)
+    if (proven && provenId !== proven.distinctId) proveAccount(proven)
     else if (!me && provenId) posthog.clearIdentity()
     else return
     provenId = proven?.distinctId
