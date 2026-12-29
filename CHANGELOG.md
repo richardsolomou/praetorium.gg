@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.396.1 (2026-12-29)
+
+### Patch Changes
+
+- 3b4a9f5: [battles] The leaderboard counts and shows the army for battles played on older points versions.
+
 ## 0.396.0 (2026-12-29)
 
 ### Minor Changes
