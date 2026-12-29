@@ -192,6 +192,14 @@ describe('a copy of a version', () => {
     expect(saved()).toMatchObject({ name: 'Copy of Gladius 2K · 2', baseRosterId: null, copiedFromRosterId: 'second' })
   })
 
+  it('sends the version’s own records, since the list may no longer hold a unit the version priced', async () => {
+    library([])
+    const held = { entryId: 'captain', frozen: { key: 'captain', points: 80 } }
+    version(approved, { ...base, picks: [held] })
+    await copyRosterRevision('player', 'base:1')
+    expect(saved()).toMatchObject({ records: [held], copiedFromRosterId: 'base' })
+  })
+
   it('is refused, and nothing made, once the version holds something else than when it was approved', async () => {
     library([])
     version('{"name":"Gladius 2K, edited since"}')
