@@ -52,7 +52,7 @@ describe('whether everything due has been read', () => {
   const group = { token: 'group', name: 'Thursday', lastBattleAt: 1, ownMember: { status: 'accepted' } }
   const groups = (client: QueryClient, held: unknown[]) => client.setQueryData(groupsQuery().queryKey, held as never)
 
-  it('waits for the sealed games, the groups, and the games in them', () => {
+  it('waits for the sealed events, the groups, and the games in them', () => {
     expect(read(() => {})).toBe('false')
     expect(read(events)).toBe('false')
     expect(read((client) => groups(client, []))).toBe('false')

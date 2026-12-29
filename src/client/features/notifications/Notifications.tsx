@@ -73,6 +73,9 @@ function NoticeList({ outstanding, onOpen }: { outstanding: Outstanding; onOpen:
         </Button>
       </div>
     )
+  const toDo = outstanding.due.length + outstanding.friendRequests.length + outstanding.changedRosters > 0
+  // Under something to do, saying that nothing is new would contradict it.
+  if (!notices.length && toDo) return null
   if (!notices.length)
     return (
       <div className="px-3 py-6 text-center text-sm text-dim">
@@ -80,7 +83,6 @@ function NoticeList({ outstanding, onOpen }: { outstanding: Outstanding; onOpen:
         <p className="mt-1 text-balance">Friend requests, new battles, and news from your groups show up here.</p>
       </div>
     )
-  const toDo = outstanding.due.length + outstanding.friendRequests.length + outstanding.changedRosters > 0
   return (
     <>
       {toDo ? <h3 className="px-3 pt-2.5 pb-1 text-xs font-bold text-dim">News</h3> : null}
