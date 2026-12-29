@@ -1,14 +1,12 @@
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { FileLock2, Swords, Trophy, Users } from 'lucide-react'
+import { FileLock2, Grid3x3, Swords, Trophy, UserRoundPlus } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { Button } from '@/components/ui/button'
-import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { HOME_GROUPS_SHOWN } from '../../../core/group'
 import { FIXTURES_HASH } from '../../../core/groupLeague'
 import { TABLE_SHAPES, TABLE_SHAPE_LABELS, type TableShape } from '../../../core/tableShape'
-import { Choice } from '../../components/Choice'
 import {
   Dialog,
   DialogBody,
@@ -19,14 +17,17 @@ import {
   DialogHeader,
   DialogTitle,
 } from '../../components/Dialog'
+import { FieldRow, FieldRows } from '../../components/FieldRow'
+import { PeoplePicker } from '../../components/PeoplePicker'
 import { Problem } from '../../components/Problem'
-import { SearchableSelect } from '../../components/SearchableSelect'
 import { SeatRows, seatOption } from '../../components/Seats'
+import { Segments } from '../../components/Segments'
 import { disambiguatedPlayerLabels } from '../../playerLabels'
 import { friendshipsQuery, groupLeagueQuery, groupQuery, groupsQuery, meQuery, type QueryData } from '../../queries'
 import { refereedSeats, refereedSides, seatedPlayers, seatsFor, type Seat, type SoloPairRole } from '../../seats'
 import { useNewBattle } from '../battles/NewBattle'
 import { NewGroupButton } from '../friends/PickFriends'
+import { usePlayedWith } from '../friends/PlayedWith'
 import { homeMemberships } from '../home/homeRouteData'
 import { advanceOnboarding } from '../onboarding/onboarding'
 import { useSealedEventSettings } from '../sealedEvents/SealedEventSettingsDialog'
@@ -70,7 +71,9 @@ const withFirst = <T,>(rows: readonly T[], first: T | undefined, same: (one: T, 
 
 function NewGame({ onClose, pendingRef, source, friend, group, roster }: Props & { pendingRef: RefObject<boolean> }) {
   const [kind, setKind] = useState<GameKind>('battle')
-  const [picked, setPicked] = useState(friend ? friendValue(friend.id) : group ? groupValue(group.token) : null)
+  const openedOn = friend ? friendValue(friend.id) : group ? groupValue(group.token) : null
+  const [picked, setPicked] = useState(openedOn)
+  const { played, unplayed } = usePlayedWith()
   const { data: me } = useQuery(meQuery())
   const groupsRead = useQuery(groupsQuery())
   const { data: friendships } = useQuery(friendshipsQuery())
@@ -105,6 +108,36 @@ function NewGame({ onClose, pendingRef, source, friend, group, roster }: Props &
   const setups = { battle: token ? together : alone, hidden, 'round-robin': league, 'last-list': league }
   const pending = [alone, together, hidden, league].some((each) => each.pending)
   const labels = disambiguatedPlayerLabels(friends)
+  const faces = new Map(
+    [...played, ...unplayed].map(({ link, people }) => ['group' in link ? groupValue(link.group) : friendValue(link.friend), people]),
+  )
+  const lastPlayed = [...faces.keys()]
+  const place = (value: string) => (lastPlayed.includes(value) ? lastPlayed.indexOf(value) : Infinity)
+  const everyone = [
+    ...(kind === 'battle'
+      ? friends.map((person) => ({
+          value: friendValue(person.id),
+          name: labels.get(person.id) ?? person.name,
+          people: [person],
+          group: 'Friends',
+        }))
+      : []),
+    ...groups.map((each) => {
+      const busy = rounds ? running.get(each.token) : undefined
+      return {
+        value: groupValue(each.token),
+        name: each.name,
+        people: faces.get(groupValue(each.token)) ?? [{ id: each.token, name: each.name }],
+        description: busy ? `Already playing ${gamePhrase(busy)}` : undefined,
+        group: 'Groups',
+      }
+    }),
+  ].toSorted((one, other) => place(one.value) - place(other.value) || 0)
+  const options = [
+    ...(kind === 'battle' ? [{ value: NOBODY, name: 'Nobody yet', icon: <UserRoundPlus aria-hidden className="size-5" /> }] : []),
+    // Whoever the page it was opened on is about comes first.
+    ...everyone.toSorted((one, other) => Number(other.value === openedOn) - Number(one.value === openedOn)),
+  ]
 
   return (
     <GameForm
@@ -112,62 +145,19 @@ function NewGame({ onClose, pendingRef, source, friend, group, roster }: Props &
       onKindChange={setKind}
       pendingRef={pendingRef}
       pending={pending}
-      description={roster ? `One battle with ${roster.name}, or a game for a whole group.` : 'One battle, or a game for a whole group.'}
+      roster={roster?.name}
       setup={kind === 'battle' || token ? setups[kind] : { ...setups[kind], fields: null, ready: false }}
     >
       {kind === 'battle' || groups.length ? (
-        <div>
-          <Label htmlFor="new-game-who" className="eyebrow">
-            Who with
-          </Label>
-          <SearchableSelect
-            id="new-game-who"
-            ariaLabel="Who with"
-            groups={[
-              ...(kind === 'battle'
-                ? [
-                    {
-                      label: '',
-                      items: [{ value: NOBODY, label: 'Choose in setup', description: 'Share a link, or play on your own.' }],
-                    },
-                    ...(friends.length
-                      ? [
-                          {
-                            label: 'Friends',
-                            items: friends.map((person) => ({
-                              ...seatOption({ ...person, image: person.image ?? null }, labels),
-                              value: friendValue(person.id),
-                            })),
-                          },
-                        ]
-                      : []),
-                  ]
-                : []),
-              ...(groups.length
-                ? [
-                    {
-                      label: 'Groups',
-                      items: groups.map((each) => {
-                        const busy = rounds ? running.get(each.token) : undefined
-                        return {
-                          value: groupValue(each.token),
-                          label: each.name,
-                          icon: <Users aria-hidden className="size-5 text-dim" />,
-                          description: busy ? `Already playing ${gamePhrase(busy)}` : undefined,
-                        }
-                      }),
-                    },
-                  ]
-                : []),
-            ]}
-            value={who}
-            onValueChange={setPicked}
-            placeholder="Choose a group"
-            searchPlaceholder={kind === 'battle' ? 'Search friends and groups…' : 'Search groups…'}
-            className="mt-1 h-11"
-            disabled={pending}
-          />
-        </div>
+        <PeoplePicker
+          label="Who with"
+          value={who}
+          options={options}
+          detail={who === NOBODY ? 'Share a link, or play on your own.' : null}
+          searchPlaceholder={kind === 'battle' ? 'Search friends and groups…' : 'Search groups…'}
+          disabled={pending}
+          onChange={setPicked}
+        />
       ) : groupsRead.error ? (
         <Problem error={groupsRead.error} />
       ) : groupsRead.data ? (
@@ -265,7 +255,7 @@ function GameForm({
   onKindChange,
   pendingRef,
   pending,
-  description,
+  roster,
   setup,
   children,
 }: {
@@ -273,7 +263,8 @@ function GameForm({
   onKindChange: (kind: GameKind) => void
   pendingRef: RefObject<boolean>
   pending: boolean
-  description: string
+  /** The list a battle opens with. */
+  roster?: string
   setup: Setup
   children: ReactNode
 }) {
@@ -285,7 +276,7 @@ function GameForm({
     <DialogContent showCloseButton={!pending} aria-busy={pending} size="md">
       <DialogHeader>
         <DialogTitle className="text-2xl">New battle</DialogTitle>
-        <DialogDescription>{description}</DialogDescription>
+        {roster && kind === 'battle' ? <DialogDescription>Playing {roster}</DialogDescription> : null}
       </DialogHeader>
       <form
         className="contents"
@@ -295,16 +286,22 @@ function GameForm({
         }}
       >
         <DialogBody>
-          <Choice
+          <Segments
             label="What are you playing?"
             value={kind}
             options={[
-              { value: 'battle', name: 'One battle', detail: 'Opens now. Add whatever is missing there.' },
-              { value: 'hidden', name: 'Hidden lists', detail: 'Everyone seals a list in secret, then all lists open together.' },
-              { value: 'round-robin', name: 'Round robin', detail: 'Everyone plays everyone once, in any order.' },
+              { value: 'battle', name: 'One battle', icon: Swords, detail: 'Opens now. Add whatever is missing there.' },
+              {
+                value: 'hidden',
+                name: 'Hidden lists',
+                icon: FileLock2,
+                detail: 'Everyone seals a list in secret, then all lists open together.',
+              },
+              { value: 'round-robin', name: 'Round robin', icon: Grid3x3, detail: 'Everyone plays everyone once, in any order.' },
               {
                 value: 'last-list',
                 name: 'Last list standing',
+                icon: Trophy,
                 detail: 'Bring several lists. One that loses is out, and the last player with a list wins.',
               },
             ]}
@@ -394,64 +391,78 @@ function useGroupBattle(token: string, viewerId: string | null, rosterId?: strin
         {opponents.length ? (
           <>
             {shapes.length > 1 ? (
-              <Choice
+              <Segments
                 label="Battle format"
                 value={shape}
                 options={shapes.map((candidate) => ({ value: candidate, ...TABLE_SHAPE_LABELS[candidate] }))}
-                columns={3}
                 disabled={pending}
                 onChange={(next) => (setShape(next), setPicked({}))}
               />
             ) : null}
             {shape === '2v1' && !refereeing ? (
-              <Choice
+              <Segments
                 label="Your role"
                 value={role}
                 options={[
                   { value: 'solo', name: 'I’m solo', detail: 'Face two opponents' },
                   { value: 'pair', name: 'I’m on the pair', detail: 'Bring an ally' },
                 ]}
-                columns={2}
                 disabled={pending}
                 onChange={(next) => (setRole(next), setPicked({}))}
               />
             ) : null}
-            <SeatRows
-              idPrefix="group-game"
-              seats={seats}
-              seatedIn={seatedIn}
-              groupsFor={(_, taken) => [
-                {
-                  label: 'Friends here',
-                  items: opponents
-                    .filter((member) => !taken.has(member.userId))
-                    .map((member) => seatOption({ id: member.userId, name: member.name, image: member.image }, labels)),
-                },
-              ]}
-              onPick={(seat, id) => setPicked((current) => ({ ...current, [seat.id]: id }))}
-            />
+            {seats.length === 1 ? (
+              <PeoplePicker
+                label={seats[0]!.label}
+                value={seatedIn(seats[0]!)}
+                options={opponents.map((member) => ({
+                  value: member.userId,
+                  name: labels.get(member.userId) ?? member.name,
+                  people: [{ ...member, id: member.userId }],
+                }))}
+                searchPlaceholder="Search players…"
+                disabled={pending}
+                onChange={(id) => setPicked({ [seats[0]!.id]: id })}
+              />
+            ) : (
+              <SeatRows
+                idPrefix="group-game"
+                seats={seats}
+                seatedIn={seatedIn}
+                groupsFor={(_, taken) => [
+                  {
+                    label: 'Friends here',
+                    items: opponents
+                      .filter((member) => !taken.has(member.userId))
+                      .map((member) => seatOption({ id: member.userId, name: member.name, image: member.image }, labels)),
+                  },
+                ]}
+                onPick={(seat, id) => setPicked((current) => ({ ...current, [seat.id]: id }))}
+              />
+            )}
           </>
         ) : (
           <p className="text-sm text-dim">Nobody else is here yet. Add people or send an invite link first.</p>
         )}
         {canReferee ? (
-          <div className="space-y-1.5">
-            <label htmlFor="group-game-referee" className="flex items-center justify-between gap-3">
-              <span className="text-sm font-medium">Referee a game between others</span>
+          <FieldRows>
+            <FieldRow
+              label="Referee a game between others"
+              htmlFor="group-game-referee"
+              help={
+                refereeing
+                  ? `${seats.length > 2 ? 'All players are' : 'Both players are'} seated now and can play their side from their own phones. You can run every side from yours, and the game counts for the group as if they had played it.`
+                  : null
+              }
+            >
               <Switch
                 id="group-game-referee"
                 checked={refereeing}
                 disabled={pending}
                 onCheckedChange={(next) => (setRefereeing(next), setShape('1v1'), setPicked({}))}
               />
-            </label>
-            {refereeing ? (
-              <p className="text-sm text-dim">
-                {seats.length > 2 ? 'All players are' : 'Both players are'} seated now and can play their side from their own phones. You
-                can run every side from yours, and the game counts for the group as if they had played it.
-              </p>
-            ) : null}
-          </div>
+            </FieldRow>
+          </FieldRows>
         ) : null}
         {pending ? <output className="sr-only">Starting battle…</output> : null}
         {error ? <Problem error={error} /> : null}

@@ -3,14 +3,12 @@ import { FileLock2, Lock } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
-import { Label } from '@/components/ui/label'
 import { pointsBudgetError, pointsLabel } from '../../../core/battle'
 import { LEAGUE_LISTS_DEFAULT, LEAGUE_LISTS_MAX, LEAGUE_LISTS_MIN, type ListVariety } from '../../../core/leagueElimination'
 import { SEALED_EVENT_DEFAULT_ROSTER_LIMIT } from '../../../core/sealedEvent'
-import { Choice } from '../../components/Choice'
+import { FieldRow, FieldRows } from '../../components/FieldRow'
 import { Problem } from '../../components/Problem'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/Select'
-import { countLabel } from '../../text'
+import { Segments } from '../../components/Segments'
 import { drawGroupLeague, startSealedGroupLeague, type groupLeague } from '../../functions'
 import { sealedEventQuery } from '../../queries'
 import { useEntrantGroups } from '../sealedEvents/SealedEventEntrants'
@@ -81,46 +79,42 @@ export function useStartLeague({
       <>
         {elimination ? (
           <>
-            <div className="space-y-1.5">
-              <Label htmlFor="league-lists-each">Lists per player</Label>
-              <Select value={String(listsEach)} disabled={start.isPending} onValueChange={(value) => value && setListsEach(Number(value))}>
-                <SelectTrigger id="league-lists-each" className="h-11 w-full">
-                  <SelectValue>{() => countLabel(listsEach, 'list')}</SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  {Array.from({ length: LEAGUE_LISTS_MAX - LEAGUE_LISTS_MIN + 1 }, (_, at) => LEAGUE_LISTS_MIN + at).map((count) => (
-                    <SelectItem key={count} value={String(count)}>
-                      {countLabel(count, 'list')}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <p className="text-xs text-dim">Everyone seals theirs before it starts. More lists make a longer game.</p>
-            </div>
-            <Choice
-              label="A player’s lists need"
+            <Segments
+              label="Lists per player"
+              value={String(listsEach)}
+              options={Array.from({ length: LEAGUE_LISTS_MAX - LEAGUE_LISTS_MIN + 1 }, (_, at) => String(LEAGUE_LISTS_MIN + at)).map(
+                (count) => ({ value: count, name: count }),
+              )}
+              detail="Everyone seals theirs before it starts. More lists make a longer game."
+              disabled={start.isPending}
+              onChange={(count) => setListsEach(Number(count))}
+            />
+            <Segments
+              label="What must differ between a player’s lists"
               value={variety}
               options={[
-                { value: 'detachments', name: 'Different detachments', detail: 'One faction is enough to take part.' },
-                { value: 'factions', name: 'Different factions', detail: 'For players with several armies.' },
-                { value: 'any', name: 'No limit', detail: 'Even the same list again.' },
+                { value: 'detachments', name: 'Detachment', detail: 'One faction is enough to take part.' },
+                { value: 'factions', name: 'Faction', detail: 'For players with several armies.' },
+                { value: 'any', name: 'Nothing', detail: 'Even the same list again.' },
               ]}
               disabled={start.isPending}
               onChange={setVariety}
             />
           </>
         ) : (
-          <div className="space-y-1.5">
-            <label htmlFor="league-sealed" className="flex items-center justify-between gap-3">
-              <span className="text-sm font-medium">Seal lists before it starts</span>
+          <FieldRows>
+            <FieldRow
+              label="Seal lists before it starts"
+              htmlFor="league-sealed"
+              help={
+                sealed
+                  ? 'Each player seals one list in secret to join. Publishing reveals them all, and every game is played with them.'
+                  : 'Each of you picks a list when a game starts.'
+              }
+            >
               <Switch id="league-sealed" checked={sealed} disabled={start.isPending} onCheckedChange={setSealing} />
-            </label>
-            <p className="text-sm text-dim">
-              {sealed
-                ? 'Each player seals one list in secret to join. Publishing reveals them all, and every game is played with them.'
-                : 'Each of you picks a list when a game starts.'}
-            </p>
-          </div>
+            </FieldRow>
+          </FieldRows>
         )}
         {sealed ? (
           <SealedEventRuleFields

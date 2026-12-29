@@ -1,9 +1,9 @@
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { sealedEventArmyPointsError, sealedEventFormat, type SealedEventAllowance } from '../../../core/sealedEvent'
 import { pointsBudgetError } from '../../../core/battle'
 import type { TableShape } from '../../../core/tableShape'
-import { ClockLimitChoice } from '../../components/ClockLimitChoice'
+import { ClockLimitSelect } from '../../components/ClockLimitChoice'
+import { FieldRow, FieldRows } from '../../components/FieldRow'
 import { inputMoment, momentFromInput } from '../../dates'
 import { SealedEventRuleFields, ROSTER_RULE } from './SealedEventRuleFields'
 import { sealedEventAllowances } from './sealedEvent'
@@ -38,33 +38,23 @@ export function SealedEventFormFields({
   disabled: boolean
   onChange: (value: SealedEventFormValue) => void
 }) {
+  const rows = <ScheduleRows idPrefix={idPrefix} value={value} disabled={disabled} onChange={onChange} />
+  if (ruleLock)
+    return (
+      <>
+        <div className="space-y-1.5">
+          <p className="eyebrow">Format and points</p>
+          <p className="font-semibold">{sealedEventFormat(value)}</p>
+          <p className="text-sm text-dim">House rules: {sealedEventAllowances(value)}</p>
+          <p className="text-xs text-dim">{[ROSTER_RULE[value.format], ruleLock].filter(Boolean).join(' ')}</p>
+        </div>
+        <FieldRows>{rows}</FieldRows>
+      </>
+    )
   return (
-    <>
-      <div className="space-y-4">
-        {ruleLock ? (
-          <div className="space-y-1.5">
-            <p className="eyebrow">Format and points</p>
-            <p className="font-semibold">{sealedEventFormat(value)}</p>
-            <p className="text-sm text-dim">House rules: {sealedEventAllowances(value)}</p>
-            <p className="text-xs text-dim">{[ROSTER_RULE[value.format], ruleLock].filter(Boolean).join(' ')}</p>
-          </div>
-        ) : (
-          <SealedEventRuleFields
-            value={value}
-            shapeLock={shapeLock}
-            disabled={disabled}
-            onChange={(rule) => onChange({ ...value, ...rule })}
-          />
-        )}
-      </div>
-      <ScheduleFields idPrefix={idPrefix} value={value} disabled={disabled} onChange={onChange} />
-      <ClockLimitChoice
-        value={value.clockLimitMinutes}
-        none={{ name: 'Players choose', detail: 'Each table sets its own' }}
-        disabled={disabled}
-        onChange={(clockLimitMinutes) => onChange({ ...value, clockLimitMinutes })}
-      />
-    </>
+    <SealedEventRuleFields value={value} shapeLock={shapeLock} disabled={disabled} onChange={(rule) => onChange({ ...value, ...rule })}>
+      {rows}
+    </SealedEventRuleFields>
   )
 }
 
@@ -74,7 +64,7 @@ export const sealedEventFormValid = (value: SealedEventFormValue) =>
 const scheduleProblem = ({ playsAt, sealBy }: Pick<SealedEventFormValue, 'playsAt' | 'sealBy'>) =>
   playsAt !== null && sealBy !== null && sealBy > playsAt ? 'Set the roster deadline before the date it’s played.' : null
 
-function ScheduleFields({
+function ScheduleRows({
   idPrefix,
   value,
   disabled,
@@ -86,34 +76,37 @@ function ScheduleFields({
   onChange: (value: SealedEventFormValue) => void
 }) {
   const problem = scheduleProblem(value)
+  const moment = (key: 'playsAt' | 'sealBy', id: string) => (
+    <Input
+      id={id}
+      type="datetime-local"
+      className="h-10 w-auto min-w-44 shrink-0"
+      value={inputMoment(value[key])}
+      aria-invalid={key === 'sealBy' && problem ? true : undefined}
+      disabled={disabled}
+      onChange={(event) => onChange({ ...value, [key]: momentFromInput(event.target.value) })}
+    />
+  )
   return (
-    <div className="space-y-1.5">
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <Label htmlFor={`${idPrefix}-plays-at`}>Played on</Label>
-          <Input
-            id={`${idPrefix}-plays-at`}
-            type="datetime-local"
-            value={inputMoment(value.playsAt)}
-            disabled={disabled}
-            onChange={(event) => onChange({ ...value, playsAt: momentFromInput(event.target.value) })}
-          />
-        </div>
-        <div className="space-y-1.5">
-          <Label htmlFor={`${idPrefix}-seal-by`}>Lists due</Label>
-          <Input
-            id={`${idPrefix}-seal-by`}
-            type="datetime-local"
-            value={inputMoment(value.sealBy)}
-            aria-invalid={problem ? true : undefined}
-            disabled={disabled}
-            onChange={(event) => onChange({ ...value, sealBy: momentFromInput(event.target.value) })}
-          />
-        </div>
-      </div>
-      <p className={`text-xs ${problem ? 'text-destructive' : 'text-dim'}`}>
-        {problem ?? 'Both optional. After the deadline nobody can seal, and anyone who hasn’t sealed doesn’t play.'}
-      </p>
-    </div>
+    <>
+      <FieldRow label="Played on" htmlFor={`${idPrefix}-plays-at`} help="Optional">
+        {moment('playsAt', `${idPrefix}-plays-at`)}
+      </FieldRow>
+      <FieldRow
+        label="Lists due"
+        htmlFor={`${idPrefix}-seal-by`}
+        help={problem ? <span className="text-destructive">{problem}</span> : value.sealBy ? 'Nobody can seal after this.' : 'Optional'}
+      >
+        {moment('sealBy', `${idPrefix}-seal-by`)}
+      </FieldRow>
+      <FieldRow label="Chess clock" htmlFor={`${idPrefix}-clock`}>
+        <ClockLimitSelect
+          id={`${idPrefix}-clock`}
+          value={value.clockLimitMinutes}
+          disabled={disabled}
+          onChange={(clockLimitMinutes) => onChange({ ...value, clockLimitMinutes })}
+        />
+      </FieldRow>
+    </>
   )
 }

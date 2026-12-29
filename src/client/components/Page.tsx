@@ -12,6 +12,7 @@ export function PageHeader({
   actions,
   help,
   media,
+  mediaBeside = false,
   children,
   icon,
   faction,
@@ -26,6 +27,8 @@ export function PageHeader({
   actions?: ReactNode
   help?: ReactNode
   media?: ReactNode
+  /** Keeps the media beside a title long enough to wrap, rather than above it. */
+  mediaBeside?: boolean
   children?: ReactNode
   /** The page's own icon in the navigation, or its nearest, faint behind the title. */
   icon: LucideIcon
@@ -47,7 +50,7 @@ export function PageHeader({
       <div className="relative mx-auto max-w-5xl px-3 pt-6 pb-5 sm:px-4 sm:pt-8 sm:pb-6 has-data-page-link-tabs:pb-0">
         {help ? <div className="absolute top-1 right-1.5 sm:top-2.5 sm:right-2.5">{help}</div> : null}
         <div className="flex flex-wrap items-end justify-between gap-4">
-          <div className="flex min-w-0 flex-wrap items-center gap-4">
+          <div className={cn('flex min-w-0 items-center gap-4', !mediaBeside && 'flex-wrap')}>
             {media}
             <div className="min-w-0">
               <h1 className="font-display text-3xl leading-tight font-bold break-words normal-case sm:text-4xl">{title}</h1>

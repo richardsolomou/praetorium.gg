@@ -3,20 +3,20 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import { EllipsisVertical, UserMinus, UserRound } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { cn } from '@/lib/utils'
+import { playerColour, sideColour } from '../../../core/playerColours'
 import type { BattleOutcome } from '../../../core/standings'
 import { AvatarStack } from '../../components/AvatarStack'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../components/Menu'
+import { PageContent, PageHeader } from '../../components/Page'
 import { SignInRequired } from '../../components/SignInRequired'
 import { removeFriend } from '../../functions'
 import { battlesFrom, friendshipsQuery, meQuery, playerProfileQuery } from '../../queries'
 import { nameColour } from '../../playerName'
-import { countLabel } from '../../text'
 import { NewBattleButton } from '../battles/NewBattleButton'
+import { BackToFriends } from './BackToFriends'
 import { BattleHistory } from './BattleHistory'
-import { ConversationContent, ConversationHeader, ConversationPage } from './ConversationPage'
-import { battlesWithQuery, FormDots } from './PlayedWith'
+import { battlesWithQuery, FormDots, recordLabel } from './PlayedWith'
 import { refreshFriends } from './refreshFriends'
 
 export function FriendPage({ userId }: { userId: string }) {
@@ -44,36 +44,41 @@ export function FriendPage({ userId }: { userId: string }) {
   if (!friend) return null
   const record = profile?.record.opponents.find((opponent) => opponent.id === userId)
   return (
-    <ConversationPage>
-      <ConversationHeader
-        title={friend.name}
-        media={<AvatarStack people={[friend]} className="size-10" />}
-        primary={<NewBattleButton source="friend" friend={friend} />}
+    <main className="w-full">
+      <PageHeader
+        icon={UserRound}
+        colours={[sideColour(playerColour(friend)).text]}
+        title={<span style={nameColour(friend)}>{friend.name}</span>}
+        media={<AvatarStack people={[friend]} className="size-16 text-2xl sm:size-20" />}
         actions={
-          <DropdownMenu>
-            <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={`More for ${friend.name}`} />}>
-              <EllipsisVertical />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem render={<Link to="/users/$userId" params={{ userId }} />}>
-                <UserRound /> View profile
-              </DropdownMenuItem>
-              <DropdownMenuItem opens variant="destructive" onClick={() => (remove.reset(), setRemoving(true))}>
-                <UserMinus /> Remove friend
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <>
+            <NewBattleButton source="friend" friend={friend} />
+            <DropdownMenu>
+              <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={`More for ${friend.name}`} />}>
+                <EllipsisVertical />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem render={<Link to="/users/$userId" params={{ userId }} />}>
+                  <UserRound /> View profile
+                </DropdownMenuItem>
+                <DropdownMenuItem opens variant="destructive" onClick={() => (remove.reset(), setRemoving(true))}>
+                  <UserMinus /> Remove friend
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </>
         }
       />
-      <ConversationContent>
-        {record?.battles ? <HeadToHead me={me} friend={friend} record={record} /> : null}
+      <PageContent className="space-y-6">
+        <BackToFriends />
+        {record?.battles ? <HeadToHead friend={friend.name} record={record} /> : null}
         <BattleHistory
           battles={battlesFrom(feed.data)}
           viewerId={me.id}
           empty="No battles yet. Start the first with New battle."
           more={feed}
         />
-      </ConversationContent>
+      </PageContent>
       <ConfirmDialog
         open={removing}
         title={`Remove ${friend.name}?`}
@@ -86,47 +91,39 @@ export function FriendPage({ userId }: { userId: string }) {
         onClose={() => setRemoving(false)}
         onConfirm={() => remove.mutate()}
       />
-    </ConversationPage>
+    </main>
   )
 }
 
-type Person = { id: string; name: string; image?: string | null; colour?: string | null }
+const STAT = 'min-w-0 px-2 py-2.5 max-sm:first:pl-(--phone-bleed) max-sm:last:pr-(--phone-bleed) sm:px-4 sm:py-3'
 
 function HeadToHead({
-  me,
   friend,
   record,
 }: {
-  me: Person
-  friend: Person
-  record: { won: number; lost: number; drawn: number; form: readonly BattleOutcome[] }
+  friend: string
+  record: { battles: number; won: number; lost: number; drawn: number; form: readonly BattleOutcome[] }
 }) {
-  const figure = (value: number, ahead: boolean) => <span className={cn(!ahead && 'text-faint')}>{value}</span>
-  const side = (person: Person, name: string) => (
-    <span className="flex min-w-0 flex-col items-center gap-2">
-      <AvatarStack people={[person]} className="size-14 text-lg" />
-      <span className="max-w-full truncate text-sm font-semibold" style={nameColour(person)}>
-        {name}
-      </span>
-    </span>
-  )
   return (
-    <section
+    <dl
       data-head-to-head
-      aria-label={`You against ${friend.name}`}
-      className="phone-bleed grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 border-y border-edge py-5 max-sm:-mt-4 max-sm:border-t-0"
+      aria-label={`You against ${friend}`}
+      className="phone-bleed grid grid-cols-3 divide-x divide-edge border-y border-edge"
     >
-      {side(me, 'You')}
-      <span className="flex flex-col items-center gap-2.5">
-        <span className="figure text-5xl leading-none">
-          {figure(record.won, record.won >= record.lost)}
-          <span className="px-1.5 text-faint">–</span>
-          {figure(record.lost, record.lost >= record.won)}
-        </span>
-        <FormDots form={record.form} />
-        {record.drawn ? <span className="text-xs text-dim">{countLabel(record.drawn, 'draw')}</span> : null}
-      </span>
-      {side(friend, friend.name)}
-    </section>
+      <div className={STAT}>
+        <dt className="eyebrow">Your record</dt>
+        <dd className="figure mt-1.5 text-3xl leading-none text-bone">{recordLabel(record)}</dd>
+      </div>
+      <div className={STAT}>
+        <dt className="eyebrow">Battles</dt>
+        <dd className="figure mt-1.5 text-3xl leading-none text-bone">{record.battles}</dd>
+      </div>
+      <div className={STAT}>
+        <dt className="eyebrow">Latest</dt>
+        <dd className="mt-1.5 flex h-7.5 items-center">
+          <FormDots form={record.form} />
+        </dd>
+      </div>
+    </dl>
   )
 }

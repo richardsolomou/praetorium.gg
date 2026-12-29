@@ -34,6 +34,7 @@ import {
   DropdownMenuTrigger,
   MenuSection,
 } from '../../components/Menu'
+import { SEGMENT } from '../../components/Segments'
 import type { AccountReason } from './AccountPrompt'
 import { peekGuestDraft } from './guestDraft'
 import type { RosterActions } from './useRosterActions'
@@ -257,12 +258,12 @@ export function RosterActionsMenu({
                   aria-label="Roster mode"
                   className="shadow-[inset_0_0_0_1px_var(--color-edge)]"
                 >
-                  <ToggleGroupItem value="build" className={SEGMENT}>
+                  <ToggleGroupItem value="build" className={MODE}>
                     <Pencil aria-hidden />
                     {/* A phone shows the icons alone, so a long roster name keeps its room; the words still name each mode. */}
                     <span className="max-sm:sr-only">Edit</span>
                   </ToggleGroupItem>
-                  <ToggleGroupItem value="view" className={SEGMENT}>
+                  <ToggleGroupItem value="view" className={MODE}>
                     <Eye aria-hidden />
                     <span className="max-sm:sr-only">Read</span>
                   </ToggleGroupItem>
@@ -312,6 +313,4 @@ const chosen = (event: string, action: () => void) => () => {
   action()
 }
 
-/** An Edit or Read segment: the current one raised and underlined in green. */
-const SEGMENT =
-  'rounded-none px-3 font-semibold max-sm:px-2.5 text-dim hover:bg-transparent hover:text-bone aria-pressed:bg-raised aria-pressed:text-bone aria-pressed:shadow-[inset_0_-2px_0_var(--color-parchment)]'
+const MODE = `${SEGMENT} px-3 max-sm:px-2.5`
