@@ -33,6 +33,7 @@ const NOW = Date.UTC(2026, 9, 1)
 const FACTIONS: BattleFaction[] = [
   { id: 'cat', slug: 'death-guard', displayName: 'Death Guard', icon: null },
   { id: 'necrons', slug: 'necrons', displayName: 'Necrons', icon: null },
+  { id: '1f19-6509-d906-ca10', slug: 'adeptus-custodes', displayName: 'Adeptus Custodes', icon: null },
 ]
 
 let fresh: Awaited<ReturnType<typeof freshDatabase>>
@@ -307,6 +308,15 @@ describe.skipIf(!process.env.DATABASE_URL)('standings', () => {
       [DAVE]: 'Death Guard',
     })
     expect(factions.flatMap((table) => table.rows).some((row) => 'plays' in row)).toBe(false)
+  })
+
+  it('counts a battle fielded on a rules version folded since for the army that version names now', async () => {
+    const { service, conceded, replay, tables, replayed } = product()
+    await conceded('one', ALICE, BOB, NOW - 1_000, 'mfm-1-6~1f19-6509-d906-ca10')
+    const answer = await service.standingsService.standings()
+    expect(answer.overall.rows.map((row) => row.plays?.displayName)).toEqual(['Adeptus Custodes', 'Adeptus Custodes'])
+    expect(answer.factions.map((table) => table.faction.displayName)).toEqual(['Adeptus Custodes'])
+    expect(tables(answer)).toEqual(replayed(await replay()))
   })
 
   it('places a player on their profile where the leaderboard lists them', async () => {

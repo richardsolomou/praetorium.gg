@@ -22,14 +22,14 @@ import {
   type StandingStep,
   type StandingsVersions,
 } from '../contracts/battleResults'
-import { battleSummary, builtFaction, type BattleFaction } from '../shared/battleSummary'
+import { battleSummary, seatFaction, type BattleFaction } from '../shared/battleSummary'
 import type { BattleHistory, RepositoryPort } from './productRepository'
 import { rating } from 'openskill'
 
 /** Raise when what a stored result holds changes: the next refresh rereads every battle's log. */
 const RESULTS_VERSION = '3'
 /** Raise when how a battle moves a rating, or which battles do, changes: the next refresh replays every rating. */
-const RATINGS_VERSION = '2'
+const RATINGS_VERSION = '3'
 const BATCH = 500
 const RESULT_PAGE = 5_000
 const STEP_WRITE = 2_000
@@ -58,7 +58,10 @@ export function storedBattle(
     players: stored.playerIds.map(() => ''),
     sides: stored.sides,
     scores: stored.scores,
-    factions: stored.built.map((built) => builtFaction(built ?? undefined, factionsById)),
+    // A folded rules version names its army only through a copy, which finds it by the book ID alone, so none is stored.
+    factions: stored.built.map((built) =>
+      seatFaction({ built, copied: built && { catalogueId: built.catalogueId, detachmentIds: [] } }, factionsById),
+    ),
     result: { concededBy: stored.concededBy, ...(stored.reported ? { reason: 'reported' } : {}) },
     lastActivity: finishedAt,
     settings: { manual: stored.manual },
