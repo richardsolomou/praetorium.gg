@@ -79,7 +79,6 @@ import { isUpgrade, withoutUpgrade } from './mfm'
 import { deploymentRules, grantedDeployment } from './rosterDeployment'
 import {
   type CheckedUnit,
-  vsDataEnhancementsRefused,
   vsDataCheck,
   isUnnamedWarlordError,
   vsDataPlaces,
@@ -784,13 +783,11 @@ const specialFactsOf = (loaded: LoadedCatalogue, vsDataId: string) => vsRecordFa
 
 type DescribedChoice = PricedPick['choices'][number] & { kind?: 'enhancement' | 'upgrade' }
 
-/** Leaves out an Enhancement in `refused`, but not one already taken, which stays to be undone. */
 function describedChoicesOf(
   loaded: LoadedCatalogue,
   unit: PricedPick,
   vsDefinitions: VsDataDefinitions | null | undefined,
   specials: DetachmentSpecials,
-  refused: ReadonlySet<string>,
 ): DescribedChoice[] {
   return unit.choices.map((choice) => {
     // A VS bundle's option names what it holds, read from the release that built the pick
@@ -805,29 +802,27 @@ function describedChoicesOf(
     return {
       ...choice,
       kind,
-      options: choiceOptions
-        .filter((option) => option.count > 0 || !refused.has(option.id))
-        .map((option) => {
-          const description = specials.describe(option.name)
-          const filed = specials.filedAs(option.id, vsDefinitions?.get('enhancement', option.id))
-          const detachment = filed?.detachment ?? specials.printedBy(option.name)
-          const facts = filed && specialFactsOf(loaded, filed.vsDataId)
-          // An option with words leaves out its record's null combat block, and suggests no
-          // reminder.
-          const combat = description === null ? facts?.combat : (facts?.combat ?? undefined)
-          const reminder = description === null ? facts?.reminder : undefined
-          return {
-            ...option,
-            description,
-            keywordRules: rulesReferencedIn(loaded, [description], [description ? undefined : facts]),
-            ...(detachment ? { detachment } : {}),
-            ...(filed ? { vsDataId: filed.vsDataId, ...specials.savedIds(filed.vsDataId) } : {}),
-            // A device holds no words, so it judges the option in combat and suggests its
-            // reminder from these.
-            ...(combat === undefined ? {} : { combat }),
-            ...(reminder ? { reminder } : {}),
-          }
-        }),
+      options: choiceOptions.map((option) => {
+        const description = specials.describe(option.name)
+        const filed = specials.filedAs(option.id, vsDefinitions?.get('enhancement', option.id))
+        const detachment = filed?.detachment ?? specials.printedBy(option.name)
+        const facts = filed && specialFactsOf(loaded, filed.vsDataId)
+        // An option with words leaves out its record's null combat block, and suggests no
+        // reminder.
+        const combat = description === null ? facts?.combat : (facts?.combat ?? undefined)
+        const reminder = description === null ? facts?.reminder : undefined
+        return {
+          ...option,
+          description,
+          keywordRules: rulesReferencedIn(loaded, [description], [description ? undefined : facts]),
+          ...(detachment ? { detachment } : {}),
+          ...(filed ? { vsDataId: filed.vsDataId, ...specials.savedIds(filed.vsDataId) } : {}),
+          // A device holds no words, so it judges the option in combat and suggests its
+          // reminder from these.
+          ...(combat === undefined ? {} : { combat }),
+          ...(reminder ? { reminder } : {}),
+        }
+      }),
     }
   })
 }
@@ -1323,11 +1318,7 @@ function calculatePointsRoster(
       )
       const { enhancements: selectedEnhancements, upgrades } = specialsByKey.get(unit.key)!
       const vsDefinitions = vsDefinitionsIn(loaded, unit.vs)
-      const refused =
-        vsData === null
-          ? new Set<string>()
-          : vsDataEnhancementsRefused(loaded.vsRoster, data, { ...unit, vs: unit.vs.rulesVersion ? undefined : unit.vs.unit })
-      const choices = describedChoicesOf(loaded, unit, vsDefinitions, specials, refused)
+      const choices = describedChoicesOf(loaded, unit, vsDefinitions, specials)
       const fixedEnhancements = fixedEnhancementsOf(loaded, unit, selectedEnhancements, choices, specials)
       const strategicReserveExempt =
         reserveExemptionSelectors.some((selector) => matchesKeywordSelector(selector, unitKeywords)) ||

@@ -27,13 +27,11 @@ import { completeSteps, type Steps } from '../shared/steps'
 /** Keyed by BSData datasheet or `<book>/<datasheet>`. */
 export const legacyUnitIds = legacyIdsSchema.parse(rawUnits).ids
 
-const frozenEnhancements = legacyIdsSchema.parse(rawEnhancements)
 const ids: VsDataIds = {
   books: legacyIdsSchema.parse(rawBooks).ids,
   detachments: legacyIdsSchema.parse(rawDetachments).ids,
   units: legacyUnitIds,
-  enhancements: frozenEnhancements.ids,
-  retiredEnhancements: frozenEnhancements.retired ?? {},
+  enhancements: legacyIdsSchema.parse(rawEnhancements).ids,
 }
 
 /**
