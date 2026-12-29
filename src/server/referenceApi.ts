@@ -198,9 +198,19 @@ async function datasheetHomeIn(corpus: ReferenceCorpus, catalogueId: string, slu
 /**
  * The id of the page the site opens at the address an id spells, `/factions/<faction>/<kind>s/<slug>`: the current rules
  * file Space Marines' pages under `mfm-1-7~<book>`, though `datasheet:space-marines:chaplain` spells the address of one.
- * Null where the address finds no faction or no one page, as the site answers 404 there.
+ * Null where the address finds no faction or no one page, as the site answers 404 there. A Detachment's VS Data id, which
+ * its rules' and Enhancements' ids begin with, opens the page of the faction listing it: its faction part needn't be an
+ * address, as `imperial-agents` isn't, nor its slug the page's, as `leagues-of-votann.delve-assault-shift` isn't.
  */
-async function servedReferenceId(id: string) {
+async function servedReferenceId(id: string): Promise<string | null> {
+  const vsDataId = /^(?:detachment:)?([^:.]+\.[^:.]+)$/.exec(id)?.[1]
+  if (vsDataId) {
+    for (const faction of (await app().factionsFor())?.factions ?? []) {
+      const listed = faction.detachments.find((detachment) => detachment.vsDataId === vsDataId)
+      if (listed) return servedReferenceId(`detachment:${faction.slug}:${listed.slug}`)
+    }
+    return null
+  }
   const [kind, address = '', slug = '', ...rest] = id.split(':')
   if ((kind !== 'datasheet' && kind !== 'detachment') || !slug || rest.length) return null
   const faction = await app().factionFor(address)
