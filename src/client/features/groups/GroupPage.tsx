@@ -192,7 +192,7 @@ function GroupScreen({
     ...(pastLeagues ?? []).map((ended) => ({
       key: ended.id,
       at: ended.endedAt,
-      content: <PastLeague group={group} past={ended} />,
+      content: <PastLeague group={group} past={ended} viewerId={viewerId} />,
     })),
     // Its battles say what they were part of, so only a game nobody played needs a line of its own.
     ...past
@@ -299,7 +299,8 @@ function GroupScreen({
                   notes={notes}
                   viewerId={viewerId ?? undefined}
                   label={gameLabel}
-                  empty="No battles yet. Start the first with New battle."
+                  // A running game above already says how to start.
+                  empty={running.length ? null : 'No battles yet. Start the first with New battle.'}
                   more={feed}
                 />
               </div>

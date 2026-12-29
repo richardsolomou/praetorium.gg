@@ -30,7 +30,20 @@ const CELL = 'flex h-11 w-full min-w-14 flex-col items-center justify-center rou
  * A round robin as one table: a row for each player, in order of points, and a column for each round, so a row reads as how that player
  * got there. Each game shows in both its players' rows. A draft's is the organizer's preview, with no points yet.
  */
-export function RoundPicture({ group, league, viewerId, now }: { group: Group; league: League; viewerId: string | null; now: number }) {
+export function RoundPicture({
+  group,
+  league,
+  viewerId,
+  now,
+  ended = false,
+}: {
+  group: Group
+  league: Pick<League, 'fixtures' | 'players' | 'table' | 'published' | 'organizer' | 'deadlines' | 'game'>
+  viewerId: string | null
+  now: number
+  /** Past, so its games can only be read. */
+  ended?: boolean
+}) {
   const play = usePlayGroupGame(group.token, league.game?.token)
   const refresh = useGroupRefresh(group.token)
   const moment = useMoment()
@@ -45,15 +58,16 @@ export function RoundPicture({ group, league, viewerId, now }: { group: Group; l
   const points = new Map(league.table.map((row) => [row.userId, row.points]))
   const order = league.published ? league.table.map((row) => row.userId) : league.players.map((player) => player.userId)
   // Rounds play in any order, so the earliest with a game still to finish is current.
-  const current = league.published
-    ? rounds.find((round) => league.fixtures.some((fixture) => fixture.round === round && leagueFixtureUnfinished(fixture.status)))
-    : undefined
+  const current =
+    league.published && !ended
+      ? rounds.find((round) => league.fixtures.some((fixture) => fixture.round === round && leagueFixtureUnfinished(fixture.status)))
+      : undefined
   const deadlineOf = (fixture: Fixture) => league.deadlines[fixture.round - 1] ?? null
   const overdue = (fixture: Fixture) => leagueFixtureOverdue(fixture.status, deadlineOf(fixture), now)
   const waiting = (fixture: Fixture) =>
     [fixture.aId, fixture.bId].some((userId) => Boolean(userId && league.game && !league.game.sealedIds.includes(userId)))
   const mine = (fixture: Fixture) => fixture.aId === viewerId || fixture.bId === viewerId
-  const startable = (fixture: Fixture) => fixture.status === 'open' && fixture.key !== null && mine(fixture) && !waiting(fixture)
+  const startable = (fixture: Fixture) => !ended && fixture.status === 'open' && fixture.key !== null && mine(fixture) && !waiting(fixture)
   const scorable = (fixture: Fixture) => league.organizer && fixture.key !== null && leagueFixtureUnfinished(fixture.status)
   const start = (fixture: Fixture) => {
     const opponent = fixture.aId === viewerId ? fixture.bId : fixture.aId
@@ -61,7 +75,7 @@ export function RoundPicture({ group, league, viewerId, now }: { group: Group; l
   }
   // One already started leads until it is finished.
   const next = league.fixtures
-    .filter((fixture) => startable(fixture) || (fixture.status === 'playing' && mine(fixture)))
+    .filter((fixture) => startable(fixture) || (!ended && fixture.status === 'playing' && mine(fixture)))
     .toSorted((one, other) => Number(Boolean(other.battle)) - Number(Boolean(one.battle)) || one.round - other.round)[0]
   const due = rounds.filter((round) => league.deadlines[round - 1] != null && round !== next?.round && (current ?? Infinity) <= round)
 

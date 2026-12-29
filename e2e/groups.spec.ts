@@ -574,7 +574,7 @@ test('an ended round robin stays readable in the history and another can start',
   await expect(owner.locator('[data-group-league]')).toHaveCount(0)
   const past = owner.getByRole('dialog', { name: /the round robin/ })
   await retryUntilVisible(past, () => owner.locator('[data-past-league]').getByRole('button').click({ timeout: 1_000 }))
-  await expect(past.getByRole('table').getByText(names[2])).toBeVisible()
+  await expect(past.getByRole('rowheader').filter({ hasText: names[2] })).toBeVisible()
   await screenshot(owner, 'past-leagues.png', { fullPage: true })
   await past.getByRole('button', { name: 'Close', exact: true }).click()
   await expect((await openNewBattle(owner)).getByRole('button', { name: /^Round robin/ })).toBeEnabled()

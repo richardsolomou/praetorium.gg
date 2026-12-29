@@ -47,10 +47,10 @@ export function FriendsPage() {
 
 function AddFriendSection({ className }: { className?: string }) {
   return (
-    <section className={className}>
+    <div className={className}>
       <SectionHeading title="Add a friend" detail={<GuideHelp task="friend">Friend guide</GuideHelp>} />
       <AddFriend />
-    </section>
+    </div>
   )
 }
 

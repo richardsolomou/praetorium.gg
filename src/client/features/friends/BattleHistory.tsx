@@ -60,7 +60,7 @@ export function BattleHistory({
           </ul>
         </div>
       ) : null}
-      {battles.length ? null : <div className="text-sm text-dim">{empty}</div>}
+      {battles.length || !empty ? null : <div className="text-sm text-dim">{empty}</div>}
       {months.map(({ name, entries: held }) => (
         <div key={name}>
           <h2 className="mb-2 text-xs font-bold text-dim">{name}</h2>

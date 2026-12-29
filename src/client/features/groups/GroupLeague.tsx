@@ -44,7 +44,7 @@ import { groupLeagueQuery, type groupPastLeaguesQuery, type QueryData } from '..
 import { countLabel, formatList } from '../../text'
 import { useNow } from '../../useNow'
 import { RoundPicture } from './RoundPicture'
-import { SealedEventResults, useExportResults } from '../sealedEvents/SealedEventResults'
+import { useExportResults } from '../sealedEvents/useExportResults'
 import { GuideHelp } from '../onboarding/GuideHelp'
 import { GroupRow } from './GroupRow'
 import { leagueOutcome, useGroupRefresh, type Group } from './group'
@@ -94,10 +94,11 @@ export function GroupLeague({
 
 type Past = NonNullable<QueryData<typeof groupPastLeaguesQuery>>[number]
 
-export function PastLeague({ group, past }: { group: Group; past: Past }) {
+export function PastLeague({ group, past, viewerId }: { group: Group; past: Past; viewerId: string | null }) {
   const [open, setOpen] = useState(false)
-  const { data: table } = useQuery({
-    queryKey: [...groupLeagueQuery(group.token).queryKey, 'past', past.id],
+  const { data: league } = useQuery({
+    // Apart from the answers an older release saved, which hold no games.
+    queryKey: [...groupLeagueQuery(group.token).queryKey, 'ended', past.id],
     enabled: open,
     queryFn: () => groupPastLeague({ data: { token: group.token, leagueId: past.id } }),
   })
@@ -112,53 +113,65 @@ export function PastLeague({ group, past }: { group: Group; past: Past }) {
           <DialogHeader>
             <DialogTitle className="text-2xl">{title}</DialogTitle>
           </DialogHeader>
-          <DialogBody>{table ? <LeagueTable group={group} league={table} title="Final table" /> : null}</DialogBody>
+          <DialogBody>{league ? <EndedLeague group={group} league={league} viewerId={viewerId} /> : null}</DialogBody>
         </DialogContent>
       </Dialog>
     </div>
   )
 }
 
-/** How a round robin that ended left everyone. */
-function LeagueTable({ group, league, title }: { group: Group; league: Pick<League, 'table' | 'players' | 'game'>; title: string }) {
-  const lists = useLeagueLists({ group, game: league.game, viewerId: null })
+function EndedLeague({
+  group,
+  league,
+  viewerId,
+}: {
+  group: Group
+  league: NonNullable<Awaited<ReturnType<typeof groupPastLeague>>>
+  viewerId: string | null
+}) {
+  const results = useExportResults({ event: group.name, rows: league.table, entries: league.players, label: resultsName })
   return (
-    <div className="space-y-3">
-      <SealedEventResults
-        event={group.name}
-        title={title}
-        rows={league.table}
-        entries={league.players}
-        label={(player) => (player.withdrawn ? `${player.name} (withdrawn)` : player.name)}
-        detail={lists?.detail}
+    <div className="space-y-4">
+      <RoundPicture
+        group={group}
+        league={{ ...league, published: true, organizer: false, deadlines: [] }}
+        viewerId={viewerId}
+        now={0}
+        ended
       />
-      {league.game ? (
-        <p className="text-xs text-dim">Every game is played with these lists, sealed to {leaguePoints(league.game)}.</p>
-      ) : null}
+      {league.game ? <LeagueLists group={group} players={league.players} game={league.game} viewerId={null} /> : null}
+      <Button variant="outline" onClick={() => void results.exportFile()}>
+        <Download /> {results.native ? (results.copied ? 'Copied results' : 'Copy results') : 'Export results'}
+      </Button>
+      {results.problem ? <Problem>{results.problem}</Problem> : null}
     </div>
   )
 }
 
+const resultsName = (player: League['players'][number]) => (player.withdrawn ? `${player.name} (withdrawn)` : player.name)
+
 /** The lists everyone plays with, which a published round robin shows to all of them. */
 function LeagueLists({
   group,
-  league,
+  players,
   game,
   viewerId,
+  running = false,
 }: {
   group: Group
-  league: League
+  players: League['players']
   game: NonNullable<League['game']>
   viewerId: string | null
+  running?: boolean
 }) {
-  const playerIds = league.complete ? undefined : league.players.map((player) => player.userId)
+  const playerIds = running ? players.map((player) => player.userId) : undefined
   const lists = useLeagueLists({ group, game, viewerId, playerIds })
   return (
     <div data-league-lists className="space-y-3">
       {lists?.own}
       <h3 className="text-xs font-bold text-dim">Lists, sealed to {leaguePoints(game)}</h3>
       <ul className="phone-bleed divide-y divide-edge border-y border-edge">
-        {league.players.map((player) => (
+        {players.map((player) => (
           <li key={player.userId} data-list-of={player.name} className="flex min-h-11 min-w-0 items-center gap-3 bleed-px-2 py-1.5">
             <span
               className="w-24 shrink-0 truncate text-sm font-semibold sm:w-36"
@@ -340,7 +353,7 @@ function PublishedLeague({ group, league, viewerId, member, status }: LeagueProp
     event: group.name,
     rows: league.table,
     entries: league.players,
-    label: (player) => (player.withdrawn ? `${player.name} (withdrawn)` : player.name),
+    label: resultsName,
   })
   const playing = league.players.some((player) => player.userId === viewerId && !player.withdrawn)
   const games = league.fixtures.filter((fixture) => fixture.bId !== null && fixture.status !== 'void')
@@ -412,7 +425,9 @@ function PublishedLeague({ group, league, viewerId, member, status }: LeagueProp
         ) : null}
         {clocking ? <ClockDialog group={group} minutes={league.clockLimitMinutes} onClose={() => setClocking(false)} /> : null}
       </div>
-      {league.game ? <LeagueLists group={group} league={league} game={league.game} viewerId={viewerId} /> : null}
+      {league.game ? (
+        <LeagueLists group={group} players={league.players} game={league.game} viewerId={viewerId} running={!league.complete} />
+      ) : null}
       <ConfirmDialog
         open={confirming === 'withdraw'}
         title="Withdraw from this game?"
