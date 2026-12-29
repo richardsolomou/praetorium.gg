@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.392.0 (2026-12-29)
+
+### Minor Changes
+
+- 04c6372: [battles] Importing from BattleBase is gone, because it no longer lets other apps in; you can still paste its lists.
+
 ## 0.391.1 (2026-12-29)
 
 ### Patch Changes
