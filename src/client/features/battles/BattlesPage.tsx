@@ -56,8 +56,7 @@ export function BattlesPage({ view: asked, search, order }: { view: BattlesView;
         : publicBattlesQuery(filter, order)
   const feed = useInfiniteQuery({ ...feedQuery, placeholderData: keepPreviousData })
   const battles = battlesFrom(feed.data)
-  const [latest] = battles
-  const armies = latest && sideFactions(readerSides(latest, me?.id))
+  const armies = battles.flatMap((battle) => sideFactions(readerSides(battle, me?.id)))
   const [deleting, setDeleting] = useState<Battle | null>(null)
   const limit = useLightFirstPaint() ? FIRST_PAINT_CARDS : undefined
   const navigate = useNavigate()
@@ -85,7 +84,7 @@ export function BattlesPage({ view: asked, search, order }: { view: BattlesView;
       {me ? (
         <PageHeader
           icon={Swords}
-          factions={armies}
+          recent={armies}
           title="Battles"
           introduction
           description="Start a game, pick one up, or watch your friends and others play."
@@ -117,7 +116,7 @@ export function BattlesPage({ view: asked, search, order }: { view: BattlesView;
       ) : (
         <PageHeader
           icon={Swords}
-          factions={armies}
+          recent={armies}
           title="Public battles"
           introduction
           description="Watch a game in progress or review a finished battle."

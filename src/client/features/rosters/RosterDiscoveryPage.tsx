@@ -316,6 +316,24 @@ export function RosterDiscoveryPage({
     indexResult.data,
     shown.map((entry) => entry.roster.catalogueId),
   )
+  const savedResult = useInfiniteQuery({ ...savedListsQuery(), enabled: saved && Boolean(me) })
+  // The feeds a view leaves out hold their last answers, so only those it lists are read.
+  const newest = saved
+    ? (savedResult.data?.pages.flatMap((page) => page.rows) ?? []).flatMap((row) => (row.source === 'unavailable' ? [] : catalogueOf(row)))
+    : [
+        ...(played || (discover && !sources.community) ? [] : shown.map(({ roster }) => ({ ...roster, at: roster.updatedAt }))),
+        ...(played || (discover && sources.played) ? (playedResult.data?.pages.flatMap((page) => page.armies) ?? []) : []).map((army) => ({
+          ...army,
+          at: army.activityAt,
+        })),
+        ...(discover && sources.tournament ? (tournament.data?.pages.flatMap((page) => page.lists) ?? []) : []).map((list) => ({
+          ...list,
+          at: Date.parse(list.event.date),
+        })),
+      ]
+        .toSorted((one, other) => other.at - one.at)
+        .map(({ catalogueId }) => catalogueId)
+  const newestFactions = useListFactions(indexResult.data, newest)
   const total = result.data?.pages[0]?.total ?? null
   // Only feeds this tab and its filters read can be updating; one they leave out holds its last answer until it is read again.
   const updating = (
@@ -342,6 +360,7 @@ export function RosterDiscoveryPage({
     <main className="w-full">
       <RostersHeader
         view={view}
+        recent={newest.flatMap((catalogueId) => newestFactions.factionOf(catalogueId) ?? [])}
         description={discover ? 'Explore community rosters, armies fielded in battles, and tournament lists.' : undefined}
         help={discover ? <GuideHelp task="discover-lists">Discover guide</GuideHelp> : null}
       >

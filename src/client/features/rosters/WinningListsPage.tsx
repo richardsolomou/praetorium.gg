@@ -186,6 +186,7 @@ export function WinningListsPage({ search: address }: { search: WinningSearch })
   }, [index, complete, router, queryClient])
 
   const factionById = byId(factions)
+  const factionOf = (list: WinningList) => factionById.get(list.catalogueId) ?? factionById.get(listFamilyId(list))
   const canFetch = result.hasNextPage && !updating
   const loadMore = () => void result.fetchNextPage({ cancelRefetch: false })
   const results = useRef<HTMLElement>(null)
@@ -205,7 +206,11 @@ export function WinningListsPage({ search: address }: { search: WinningSearch })
 
   return (
     <main className="w-full">
-      <RostersHeader view="tournament-lists" help={<GuideHelp task="discover-lists">Discover guide</GuideHelp>}>
+      <RostersHeader
+        view="tournament-lists"
+        recent={shown.flatMap((list) => factionOf(list) ?? [])}
+        help={<GuideHelp task="discover-lists">Discover guide</GuideHelp>}
+      >
         <RosterImport onImport={me ? undefined : create.keepImported} blocked={another} />
         <CreateRoster blocked={another} />
       </RostersHeader>
@@ -272,7 +277,7 @@ export function WinningListsPage({ search: address }: { search: WinningSearch })
                 <WinningListRows
                   shown={shown}
                   // By its own book, else its family's where the index leaves that rules version out.
-                  factionOf={(list) => factionById.get(list.catalogueId) ?? factionById.get(listFamilyId(list))}
+                  factionOf={factionOf}
                   dispositionName={(id) => references?.dispositions.find((entry) => entry.id === id)?.name}
                   duplicatingId={duplicate.isPending ? duplicate.variables.id : undefined}
                   disabled={duplicate.isPending}
