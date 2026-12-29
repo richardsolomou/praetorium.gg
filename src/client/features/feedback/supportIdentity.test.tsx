@@ -76,11 +76,11 @@ it('repairs a browser an earlier visit left on its visitor ID', async () => {
   expect(aliases()).toEqual([])
 })
 
-it('never joins an administrator to the player they impersonated', async () => {
-  posthog.identify('player')
+it('never joins two accounts that sign in on the same browser', async () => {
+  posthog.identify('first-account')
   sent.length = 0
-  await openAs('administrator')
+  await openAs('second-account')
 
-  expect(posthog.get_distinct_id()).toBe('administrator')
-  expect(sent.filter(({ properties }) => JSON.stringify(properties).includes('player'))).toEqual([])
+  expect(posthog.get_distinct_id()).toBe('second-account')
+  expect(sent.filter(({ properties }) => JSON.stringify(properties).includes('first-account'))).toEqual([])
 })

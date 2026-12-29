@@ -106,7 +106,7 @@ export const readAsNewIdentity = (client: QueryClient) => client.resetQueries({ 
  */
 function proveAccount({ distinctId, hash }: { distinctId: string; hash: string }) {
   const held: unknown = posthog.get_property('$user_id')
-  // As `PostHogIdentity` does: a browser back from impersonating a player must not carry on as them.
+  // As `PostHogIdentity` does: a second account on the same browser must not carry on as the first.
   if (held && held !== distinctId) posthog.reset()
   posthog.unregister('__alias')
   posthog.identify(distinctId)
