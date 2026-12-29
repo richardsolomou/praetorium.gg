@@ -226,7 +226,6 @@ describe('onboarding targets', () => {
       ['discover-filters', 2],
       ['discover-results', 2],
       ['home-public', 2],
-      ['league-table', 2],
       ['roster-picker', 2],
     ])
   })

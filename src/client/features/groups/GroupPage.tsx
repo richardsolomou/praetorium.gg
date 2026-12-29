@@ -1,34 +1,22 @@
 import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query'
 import { Link, useLocation, useNavigate } from '@tanstack/react-router'
-import {
-  CalendarDays,
-  Check,
-  ChevronRight,
-  EllipsisVertical,
-  FileLock2,
-  Link2,
-  LogOut,
-  Pencil,
-  Swords,
-  Trash2,
-  UserPlus,
-  X,
-} from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { Check, ChevronRight, EllipsisVertical, FileLock2, Link2, LogOut, Pencil, Swords, Trash2, UserPlus, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { hiddenListGameOpen } from '../../../core/group'
 import { FIXTURES_HASH, leagueFixtureOverdue } from '../../../core/groupLeague'
 import { remainingSlots } from '../../../core/leagueElimination'
-import { sealedEventSealingClosed } from '../../../core/sealedEvent'
+import { isTeamFormat, sealedEventSealingClosed } from '../../../core/sealedEvent'
 import { averagePoints, winRate } from '../../../core/standings'
 import { cn } from '@/lib/utils'
 import { AvatarStack } from '../../components/AvatarStack'
 import { buttonClass } from '../../components/buttonClass'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
+import { Dialog } from '../../components/Dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../components/Menu'
 import { PlayerAvatar } from '../../components/PlayerAvatar'
 import { Problem } from '../../components/Problem'
+import { SectionHeading } from '../../components/SectionHeading'
 import { RankFigure } from '../../components/RankFigure'
 import { useDateFormatting } from '../../dates'
 import { deleteGroup, joinGroup, leaveGroup, removeGroupMember } from '../../functions'
@@ -49,17 +37,17 @@ import { useNow } from '../../useNow'
 import { shareButtonLabel } from '../../useShareLink'
 import type { Battle } from '../battles/battle'
 import { BattleHistory, type HistoryNote } from '../friends/BattleHistory'
-import { AddPeopleDialog } from '../friends/PickFriends'
+import { AddPeople } from '../friends/PickFriends'
 import { recordLabel } from '../friends/PlayedWith'
-import { ConversationContent, ConversationHeader } from '../friends/FriendsLayout'
+import { ConversationContent, ConversationHeader, ConversationPage } from '../friends/ConversationPage'
 import { inviteFeedbackText, useInviteShare } from './inviteShare'
 import { namesPhrase } from '../sealedEvents/sealedEvent'
 import { gameName, leagueOutcome, memberNameOf, useGroupRefresh, type Group, type GroupTab } from './group'
 import { chosenUnsealed, isElimination, latestRound, ownFixture, roundFinished, type EliminationOf } from './EliminationLeague'
-import { GroupHiddenListGame, unplayedOpponents } from './GroupHiddenListGame'
+import { GroupHiddenListGame, hiddenListGameAnchor, unplayedOpponents } from './GroupHiddenListGame'
 import { GroupLeague, PastLeague } from './GroupLeague'
 import { GroupRow } from './GroupRow'
-import { HeadToHead } from './HeadToHead'
+import { stopNativeTabScroll } from '../shell/nativeTabScroll'
 import { NewGameDialog, type GameKind } from './NewGame'
 import { RenameGroupDialog } from './RenameGroupDialog'
 
@@ -97,7 +85,7 @@ function GroupScreen({
   const { data: pastLeagues } = useQuery(groupPastLeaguesQuery(group.token))
   const feed = useInfiniteQuery(groupBattlesQuery(group.token))
   const [newGame, setNewGame] = useState<GameKind | null>(null)
-  const [open, setOpen] = useState<'add' | 'people' | 'rename' | 'delete' | 'leave' | null>(null)
+  const [open, setOpen] = useState<'rename' | 'delete' | 'leave' | null>(null)
   const isOwner = viewerId === group.ownerId
   const own = group.members.find((member) => member.userId === viewerId) ?? null
   const member = own?.status === 'accepted'
@@ -106,51 +94,105 @@ function GroupScreen({
   const invite = useInviteShare(`/groups/${group.token}`, group.name)
   const shareLabel = shareButtonLabel(invite.feedback, useNativeShare(), 'invite')
   const now = useNow(group.games.map((game) => game.pastAt))
-  const playing = new Set(table?.playing)
   const current = group.games.filter((game) => hiddenListGameOpen(game, now))
-  // A game whose day has ended still has a battle on, so it stays current, read only, until that battle ends.
-  const running = [...current, ...group.games.filter((game) => !current.includes(game) && playing.has(game.token))]
-  const past = group.games.filter((game) => !hiddenListGameOpen(game, now) && !playing.has(game.token))
-  // What is open over the page is in its address, so notices and links elsewhere open it too.
-  const fixturesOpen = useLocation({ select: (location) => location.hash === FIXTURES_HASH })
-  const opened = group.games.find((game) => game.token === gameToken)
-  const show = ({ hash, ...search }: { tab?: GroupTab; game?: string; hash?: string }) =>
-    void navigate({
+  const past = group.games.filter((game) => !hiddenListGameOpen(game, now))
+  const fixturesLinked = useLocation({ select: (location) => location.hash === FIXTURES_HASH })
+  const linked = group.games.find((game) => game.token === gameToken)
+  // Another game may replace the one the address names while it is on the page, which then moves to the history without opening over it.
+  const [heldInline, setHeldInline] = useState<string | null>(null)
+  if (linked && hiddenListGameOpen(linked, now) && heldInline !== linked.token) setHeldInline(linked.token)
+  const opened = linked && !hiddenListGameOpen(linked, now) && heldInline !== linked.token ? linked : undefined
+  // Notices and links elsewhere name a part of the page, which is scrolled to once it is there. The history entry remembers that it
+  // was, as somebody coming back to it returns to where they had scrolled since.
+  const anchor =
+    fixturesLinked && league
+      ? FIXTURES_HASH
+      : linked && hiddenListGameOpen(linked, now)
+        ? hiddenListGameAnchor(linked.token)
+        : tab && table?.table.rows.length
+          ? tab
+          : null
+  const ledTo = useLocation({ select: (location) => location.state.ledTo })
+  const leading = useRef<string | null>(null)
+  useEffect(() => {
+    if (newGame !== null || !anchor || ledTo === anchor) return
+    // The page can't scroll under New battle, nor for a moment after it closes.
+    const timer = setTimeout(() => {
+      leading.current = anchor
+      void navigate({
+        to: '.',
+        search: true,
+        // Left in the address, the browser would scroll to it again whenever the reader came back.
+        hash: '',
+        replace: true,
+        resetScroll: false,
+        hashScrollIntoView: false,
+        state: (state) => ({ ...state, ledTo: anchor }),
+      })
+    }, 50)
+    return () => clearTimeout(timer)
+  }, [anchor, ledTo, navigate, newGame])
+  // Only once the entry says so, since a phone's tab puts its remembered place back whenever its entry changes.
+  useEffect(() => {
+    if (!ledTo || leading.current !== ledTo) return
+    leading.current = null
+    scrollToPart(ledTo)
+  }, [ledTo])
+  const show = ({ hash, ...search }: { game?: string; hash?: string }) =>
+    navigate({
       to: '/groups/$token',
       params: { token: group.token },
       search,
       hash,
-      // The dialog takes a history entry of its own.
+      // A dialog takes a history entry of its own.
       replace: true,
       resetScroll: false,
-      state: true,
+      state: (state) => ({ ...state, ledTo: undefined }),
     })
-  const close = () => show({})
+  const openGame = (game: Game) => {
+    setHeldInline(null)
+    void show({ game: game.token })
+  }
   const { date } = useDateFormatting()
   const nameOf = memberNameOf(group)
-  const underWay = [
-    ...running.map((game) => ({
-      key: `game-${game.token}`,
-      icon: FileLock2,
-      title: 'Hidden lists',
-      detail: gameProgress(game),
-      todo: gameTodo(game, viewerId, now, nameOf),
-      onOpen: () => show({ game: game.token }),
-    })),
+  const running = [
+    ...current.map((game) => {
+      const todo = gameTodo(game, viewerId, now, nameOf)
+      const status = <GameStatus todo={todo} progress={gameProgress(game)} />
+      return {
+        key: game.token,
+        todo,
+        content: <GroupHiddenListGame group={group} game={game} viewerId={viewerId} past={false} status={status} />,
+      }
+    }),
     ...(league
       ? [
           {
             key: FIXTURES_HASH,
-            icon: CalendarDays,
-            title: gameName(league),
-            detail: leagueProgress(league),
             todo: leagueTodo(league, viewerId, now, nameOf),
-            onOpen: () => show({ hash: FIXTURES_HASH }),
+            content: (
+              <section id={FIXTURES_HASH} aria-label={gameName(league)} className="scroll-mt-24">
+                <GroupLeague
+                  group={group}
+                  viewerId={viewerId}
+                  member={member}
+                  // A finished one says who won right below, and a running one names the reader's next game there.
+                  status={
+                    league.complete ? null : (
+                      <GameStatus
+                        todo={league.published && !listSentBack(league, viewerId) ? null : leagueTodo(league, viewerId, now, nameOf)}
+                        progress={leagueProgress(league)}
+                      />
+                    )
+                  }
+                />
+              </section>
+            ),
           },
         ]
       : []),
-  ]
-  const waiting = underWay.filter((entry) => entry.todo)
+    // What waits on the reader comes first.
+  ].toSorted((one, other) => Number(Boolean(other.todo)) - Number(Boolean(one.todo)))
   const rounds = new Map([
     ...(pastLeagues?.flatMap((ended) => ended.rounds) ?? []),
     ...(league?.fixtures.flatMap((fixture) => (fixture.battle ? [[fixture.battle.token, fixture.round] as const] : [])) ?? []),
@@ -170,20 +212,23 @@ function GroupScreen({
     ...(pastLeagues ?? []).map((ended) => ({
       key: ended.id,
       at: ended.endedAt,
-      content: <PastLeague group={group} past={ended} />,
+      content: <PastLeague group={group} past={ended} viewerId={viewerId} />,
     })),
-    ...past.map((game) => ({
-      key: game.token,
-      at: closedAt(game),
-      content: (
-        <GroupRow
-          icon={FileLock2}
-          title="Hidden lists"
-          detail={`${date(closedAt(game))} · ${countLabel(game.players.length, 'list')}`}
-          onOpen={() => show({ game: game.token })}
-        />
-      ),
-    })),
+    // Its battles say what they were part of, so only a game nobody played needs a line of its own.
+    ...past
+      .filter((game) => !game.battles)
+      .map((game) => ({
+        key: game.token,
+        at: closedAt(game),
+        content: (
+          <GroupRow
+            icon={FileLock2}
+            title="Hidden lists"
+            detail={`${date(closedAt(game))} · ${countLabel(game.players.length, 'list')}`}
+            onOpen={() => openGame(game)}
+          />
+        ),
+      })),
   ]
   const remove = useMutation({
     mutationFn: () => deleteGroup({ data: { token: group.token } }),
@@ -197,7 +242,7 @@ function GroupScreen({
   })
 
   return (
-    <main className="w-full">
+    <ConversationPage>
       <ConversationHeader
         title={group.name}
         media={
@@ -220,9 +265,6 @@ function GroupScreen({
                 <EllipsisVertical />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-56">
-                <DropdownMenuItem opens onClick={() => setOpen('add')}>
-                  <UserPlus /> Add people
-                </DropdownMenuItem>
                 <DropdownMenuItem onClick={invite.share}>
                   <Link2 /> {shareLabel}
                 </DropdownMenuItem>
@@ -245,9 +287,8 @@ function GroupScreen({
       >
         <button
           type="button"
-          data-onboarding="group-invite"
           className="flex max-w-full items-center gap-1 text-left text-sm text-dim hover:text-bone"
-          onClick={() => setOpen('people')}
+          onClick={() => scrollToPart(PEOPLE_ANCHOR)}
         >
           <span className="truncate">{[...(member ? ['You'] : []), ...others.map((person) => person.name)].join(', ')}</span>
           <ChevronRight className="size-4 shrink-0" aria-hidden />
@@ -262,42 +303,50 @@ function GroupScreen({
       <ConversationContent>
         {/* A read from before they were removed may still hold the group's score and battles. */}
         {member ? (
-          <>
-            {waiting.length ? (
-              <section>
-                <h2 className="mb-2 text-xs font-bold text-parchment">Your turn</h2>
-                <ul className="part divide-y divide-edge overflow-hidden">
-                  {waiting.map(({ key, icon, title, todo, onOpen }) => (
-                    <li key={key}>
-                      <GroupRow data-running={key} icon={icon} title={todo!} detail={title} className="px-3 py-3.5" onOpen={onOpen} />
-                    </li>
+          // Two columns on a wide screen. A phone has one, where the table comes before battles that may run on for years.
+          <div className="flex flex-col gap-8 lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-x-10">
+            <div className="contents lg:block lg:min-w-0 lg:space-y-10">
+              {running.length ? (
+                <div data-group-games className="order-1 space-y-10">
+                  {running.map(({ key, content }) => (
+                    <div key={key}>{content}</div>
                   ))}
-                </ul>
+                </div>
+              ) : null}
+              <div className="order-3">
+                <BattleHistory
+                  battles={battles}
+                  notes={notes}
+                  viewerId={viewerId ?? undefined}
+                  label={gameLabel}
+                  // A running game above already says how to start.
+                  empty={running.length ? null : 'No battles yet. Start the first with New battle.'}
+                  more={feed}
+                />
+              </div>
+            </div>
+            <div className="contents lg:block lg:min-w-0 lg:space-y-8">
+              {table?.table.rows.length ? (
+                <div className="order-2">
+                  <GroupLeaderboard table={table} viewerId={viewerId} whole={tab === 'leaderboard'} />
+                </div>
+              ) : null}
+              <section id={PEOPLE_ANCHOR} data-onboarding="group-invite" className="order-4 scroll-mt-24 space-y-4">
+                <Members group={group} viewerId={viewerId} isOwner={isOwner} />
+                <AddPeople token={group.token} memberIds={accepted.map((person) => person.userId)} />
+                <Button variant="outline" className="w-full" onClick={invite.share}>
+                  {invite.feedback === 'copied' ? <Check /> : <Link2 />} {shareLabel}
+                </Button>
               </section>
-            ) : null}
-            {table ? <GroupPlaces table={table} viewerId={viewerId} onAll={() => show({ tab: 'leaderboard' })} /> : null}
-            <BattleHistory
-              battles={battles}
-              notes={notes}
-              running={
-                waiting.length < underWay.length
-                  ? underWay
-                      .filter((entry) => !entry.todo)
-                      .map(({ key, icon, title, detail, onOpen }) => (
-                        <li key={key}>
-                          <GroupRow data-running={key} icon={icon} title={title} detail={detail} onOpen={onOpen} />
-                        </li>
-                      ))
-                  : null
-              }
-              viewerId={viewerId ?? undefined}
-              label={gameLabel}
-              empty="No battles yet. Start the first with New battle."
-              more={feed}
-            />
-          </>
+            </div>
+          </div>
         ) : (
-          <JoinGroup group={group} viewerId={viewerId} />
+          <>
+            <JoinGroup group={group} viewerId={viewerId} />
+            <section id={PEOPLE_ANCHOR} className="scroll-mt-24 sm:max-w-xl">
+              <Members group={group} viewerId={viewerId} isOwner={false} />
+            </section>
+          </>
         )}
       </ConversationContent>
 
@@ -309,61 +358,15 @@ function GroupScreen({
             kind={newGame}
             onKindChange={setNewGame}
             onClose={() => setNewGame(null)}
-            onOpenLeague={() => show({ hash: FIXTURES_HASH })}
-          />
-          <AddPeopleDialog
-            token={group.token}
-            memberIds={accepted.map((person) => person.userId)}
-            open={open === 'add'}
-            onOpenChange={(next) => setOpen(next ? 'add' : null)}
+            onOpenLeague={() => {
+              void show({ hash: FIXTURES_HASH })
+            }}
           />
           <RenameGroupDialog group={group} open={open === 'rename'} onOpenChange={(next) => setOpen(next ? 'rename' : null)} />
         </>
       ) : null}
-      <Dialog open={open === 'people'} onOpenChange={(next) => setOpen(next ? 'people' : null)}>
-        <DialogContent size="sm">
-          <DialogHeader>
-            <DialogTitle className="text-2xl">{countLabel(accepted.length, 'person', 'people')}</DialogTitle>
-          </DialogHeader>
-          <DialogBody>
-            <Members group={group} viewerId={viewerId} isOwner={isOwner} />
-          </DialogBody>
-          {member ? (
-            <DialogFooter>
-              <Button variant="outline" onClick={invite.share}>
-                {invite.feedback === 'copied' ? <Check /> : <Link2 />} {shareLabel}
-              </Button>
-              <Button onClick={() => setOpen('add')}>
-                <UserPlus /> Add people
-              </Button>
-            </DialogFooter>
-          ) : null}
-        </DialogContent>
-      </Dialog>
-      <Dialog open={member && tab === 'leaderboard'} onOpenChange={close}>
-        <DialogContent size="lg">
-          <DialogHeader>
-            <DialogTitle className="text-2xl">{group.name}</DialogTitle>
-            <DialogDescription>Ranked by wins over losses.</DialogDescription>
-          </DialogHeader>
-          <DialogBody className="space-y-8">
-            <GroupLeaderboard table={table} viewerId={viewerId} />
-            {table ? <HeadToHead summary={table.summary} members={group.members} /> : null}
-          </DialogBody>
-        </DialogContent>
-      </Dialog>
-      <Dialog sheet="tall" open={member && opened !== undefined} onOpenChange={close}>
-        {opened ? <GroupHiddenListGame group={group} game={opened} viewerId={viewerId} past={!current.includes(opened)} /> : null}
-      </Dialog>
-      <Dialog open={member && fixturesOpen && Boolean(league)} onOpenChange={close}>
-        <DialogContent size="md">
-          <DialogHeader>
-            <DialogTitle className="text-2xl">{league ? gameName(league) : null}</DialogTitle>
-          </DialogHeader>
-          <DialogBody>
-            <GroupLeague group={group} viewerId={viewerId} member={member} />
-          </DialogBody>
-        </DialogContent>
+      <Dialog sheet="tall" open={member && opened !== undefined} onOpenChange={() => void show({})}>
+        {opened ? <GroupHiddenListGame group={group} game={opened} viewerId={viewerId} past /> : null}
       </Dialog>
       <ConfirmDialog
         open={open === 'delete'}
@@ -391,48 +394,29 @@ function GroupScreen({
         onClose={() => setOpen(null)}
         onConfirm={() => leave.mutate()}
       />
-    </main>
+    </ConversationPage>
   )
 }
 
-const PLACES_SHOWN = 3
+const PEOPLE_ANCHOR = 'people'
+const scrollToPart = (id: string) => {
+  stopNativeTabScroll()
+  document.getElementById(id)?.scrollIntoView({ block: 'start' })
+}
 
-/** The top of the group's table and the reader's own place; pressing it opens the whole table. */
-function GroupPlaces({ table, viewerId, onAll }: { table: GroupTable; viewerId: string | null; onAll: () => void }) {
-  const { rows } = table.table
-  if (!rows.length) return null
-  const shown = rows.filter((row, place) => place < PLACES_SHOWN || row.id === viewerId)
+/** Rows a big group's table and list of people each show before the rest are asked for. */
+const ROWS_SHOWN = 8
+
+/** What a running game waits on the reader for, or how far along it is. */
+const GameStatus = ({ todo, progress }: { todo: string | null; progress: string }) => (
+  <span className={cn('text-sm', todo ? 'font-semibold text-parchment' : 'text-dim')}>{todo ?? progress}</span>
+)
+
+function ShowAll({ count, onShow }: { count: string; onShow: () => void }) {
   return (
-    <button type="button" data-group-score aria-label="Open the leaderboard" className="group block w-full text-left" onClick={onAll}>
-      <span className="mb-2 flex items-center justify-between gap-2 text-xs text-dim group-hover:text-bone">
-        <span className="font-bold">Leaderboard</span>
-        <span className="flex items-center gap-1">
-          {countLabel(rows.length, 'player')}
-          <ChevronRight className="size-4" aria-hidden />
-        </span>
-      </span>
-      <span className="phone-bleed block divide-y divide-edge border-y border-edge">
-        {shown.map((row) => {
-          const you = row.id === viewerId
-          return (
-            <span
-              key={row.id}
-              className={cn(
-                'flex min-w-0 items-center gap-2 bleed-px-2 py-2 transition-colors group-hover:bg-raised',
-                you && 'bg-parchment/8',
-              )}
-            >
-              <AvatarStack people={[row]} className="size-6 text-3xs" />
-              <span className="min-w-0 flex-1 truncate text-sm font-semibold" style={nameColour(row)}>
-                {you ? 'You' : row.name}
-              </span>
-              <span className="readout shrink-0 text-xs text-faint">#{rows.indexOf(row) + 1}</span>
-              <span className="figure min-w-10 text-right text-lg leading-none">{recordLabel(row)}</span>
-            </span>
-          )
-        })}
-      </span>
-    </button>
+    <Button variant="ghost" size="sm" className="mt-2 w-full" onClick={onShow}>
+      Show all {count}
+    </Button>
   )
 }
 
@@ -478,10 +462,7 @@ const gameProgress = (game: Game) =>
 function leagueProgress(league: League) {
   if (!league.published) return `${countLabel(league.players.length, 'player')} so far`
   if (league.complete) return leagueOutcome(league)
-  if (isElimination(league)) {
-    const left = league.elimination.table.filter((row) => !row.withdrawn && row.remaining > 0).length
-    return `Round ${latestRound(league)} · ${countLabel(left, 'player')} left`
-  }
+  if (isElimination(league)) return `Round ${latestRound(league)}`
   const games = league.fixtures.filter((fixture) => fixture.bId !== null && fixture.status !== 'void')
   return `${games.filter((fixture) => fixture.status === 'finished').length} of ${countLabel(games.length, 'game')} played`
 }
@@ -494,10 +475,21 @@ function gameTodo(game: Game, viewerId: string | null, now: number, nameOf: Name
   if (game.revealedAt === null)
     return sealedEventSealingClosed(game, now) || game.players.some((player) => player.userId === viewerId && player.sealed)
       ? null
-      : 'Seal your list'
+      : isTeamFormat(game.format) && !game.players.some((player) => player.userId === viewerId)
+        ? 'Pick a side'
+        : 'Seal your list'
   const opponents = unplayedOpponents(game, viewerId)
   return opponents.length ? `Play ${namesPhrase(opponents.map((player) => nameOf(player.userId)))}` : null
 }
+
+/** Whether an organizer unsealed the list the reader plays a running round robin with. */
+const listSentBack = (league: League, viewerId: string | null) =>
+  league.published &&
+  !league.complete &&
+  !league.elimination &&
+  league.game !== null &&
+  league.players.some((player) => player.userId === viewerId && !player.withdrawn) &&
+  !league.game.sealedIds.includes(viewerId ?? '')
 
 /** What the fixtures wait on the reader for: a place in them, a list, or their next game. */
 function leagueTodo(league: League, viewerId: string | null, now: number, nameOf: NameOf) {
@@ -509,7 +501,7 @@ function leagueTodo(league: League, viewerId: string | null, now: number, nameOf
     .filter((fixture) => fixture.status === 'open' && fixture.key && (fixture.aId === viewerId || fixture.bId === viewerId))
     .toSorted((one, other) => one.round - other.round)[0]
   if (!next) return null
-  if (league.game && !league.game.sealedIds.includes(viewerId)) return 'Seal a replacement list'
+  if (listSentBack(league, viewerId)) return 'Seal a replacement list'
   const overdue = leagueFixtureOverdue(next.status, league.deadlines[next.round - 1] ?? null, now)
   return `Play ${nameOf(next.aId === viewerId ? next.bId! : next.aId)}${overdue ? ', overdue' : ' next'}`
 }
@@ -537,34 +529,36 @@ function eliminationTodo(league: EliminationOf<League>, viewerId: string, now: n
 
 const SCORE_CELL = 'readout shrink-0 text-right text-sm text-dim'
 
-function GroupLeaderboard({ table, viewerId }: { table: GroupTable | null | undefined; viewerId: string | null }) {
-  if (!table) return null
+/** The top of the table and the reader's own place; `whole` starts with everyone. */
+function GroupLeaderboard({ table, viewerId, whole }: { table: GroupTable; viewerId: string | null; whole: boolean }) {
   const { rows } = table.table
+  const [expanded, setExpanded] = useState(false)
+  const all = expanded || whole || rows.length <= ROWS_SHOWN
   return (
-    <section data-standings className="space-y-4">
-      {rows.length ? (
-        <ol className="phone-bleed divide-y divide-edge border-y border-edge">
-          {rows.map((row, place) => (
+    <section id="leaderboard" data-standings className="scroll-mt-24">
+      <SectionHeading title="Leaderboard" detail={<span className="text-sm text-dim">All battles</span>} />
+      <ol className="phone-bleed divide-y divide-edge border-y border-edge">
+        {rows.map((row, place) =>
+          all || place < ROWS_SHOWN || row.id === viewerId ? (
             <li
               key={row.id}
               data-standing={row.id}
-              className={cn('flex min-h-14 items-center gap-3 bleed-px-2 py-2', row.id === viewerId && 'bg-parchment/8')}
+              className={cn('flex min-h-12 items-center gap-2.5 bleed-px-2 py-2', row.id === viewerId && 'bg-parchment/8')}
             >
-              <span className="w-6 shrink-0">
+              <span className="w-5 shrink-0">
                 <RankFigure place={place + 1} />
               </span>
               <MemberLink member={{ ...row, userId: row.id }} you={row.id === viewerId} />
-              <span className={cn(SCORE_CELL, 'max-sm:hidden')}>{Math.round(averagePoints(row))} VP</span>
+              <span className={cn(SCORE_CELL, 'max-sm:hidden lg:hidden')}>{Math.round(averagePoints(row))} VP</span>
               <span className={cn(SCORE_CELL, 'w-10')}>{percentLabel(winRate(row))}</span>
-              <span className="figure min-w-12 shrink-0 text-right text-2xl leading-none text-bone">{recordLabel(row)}</span>
+              <span className="figure min-w-10 shrink-0 text-right text-xl leading-none text-bone">{recordLabel(row)}</span>
             </li>
-          ))}
-        </ol>
-      ) : (
-        <p className="phone-bleed border-y border-edge bleed-px-2 py-6 text-sm text-dim">No battles finished yet.</p>
-      )}
-      <p className="text-sm text-faint">
-        Practice battles and battles scored by hand don’t count.
+          ) : null,
+        )}
+      </ol>
+      {all ? null : <ShowAll count={countLabel(rows.length, 'player')} onShow={() => setExpanded(true)} />}
+      <p className="mt-2 text-xs text-faint">
+        Ranked by wins over losses. Practice battles and battles scored by hand don’t count.
         {table.partial ? ' Only the latest 10,000 battles are counted.' : ''}
       </p>
     </section>
@@ -580,10 +574,12 @@ function Members({ group, viewerId, isOwner }: { group: Group; viewerId: string 
   })
   const [removing, setRemoving] = useState<Member | null>(null)
   const accepted = group.members.filter((member) => member.status === 'accepted')
+  const [all, setAll] = useState(accepted.length <= ROWS_SHOWN)
   return (
-    <section>
+    <div>
+      <SectionHeading title="People" count={accepted.length} />
       <ul className="phone-bleed divide-y divide-edge border-y border-edge">
-        {accepted.map((member) => {
+        {(all ? accepted : accepted.slice(0, ROWS_SHOWN)).map((member) => {
           return (
             <li
               key={member.userId}
@@ -607,6 +603,7 @@ function Members({ group, viewerId, isOwner }: { group: Group; viewerId: string 
           )
         })}
       </ul>
+      {all ? null : <ShowAll count={countLabel(accepted.length, 'person', 'people')} onShow={() => setAll(true)} />}
       <ConfirmDialog
         open={removing !== null}
         title={`Remove ${removing?.name ?? ''}?`}
@@ -620,7 +617,7 @@ function Members({ group, viewerId, isOwner }: { group: Group; viewerId: string 
         onClose={() => setRemoving(null)}
         onConfirm={() => removing && remove.mutate(removing.userId)}
       />
-    </section>
+    </div>
   )
 }
 

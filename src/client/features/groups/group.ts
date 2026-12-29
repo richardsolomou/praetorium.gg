@@ -21,7 +21,7 @@ export const gameName = (league: { elimination?: unknown }) => (league.eliminati
 
 export const UNTRACKED = 'For a game that wasn’t tracked here. It counts for this table but not the leaderboard.'
 
-/** What a link may open over the history. */
+/** The parts of the page a link may name. */
 export const GROUP_TABS = ['leaderboard'] as const
 export type GroupTab = (typeof GROUP_TABS)[number]
 

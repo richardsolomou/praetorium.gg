@@ -432,10 +432,7 @@ function AppFrame() {
                   measure. */}
                 <div data-native-app-frame className={`flex ${immersive ? 'h-dvh' : 'min-h-dvh'}`}>
                   {frontDoor ? null : <SiteRail workspace={immersive} />}
-                  {/* Friends & groups fills a wide window with panes that scroll on their own, so nothing sits under them. */}
-                  <div
-                    className={`flex min-w-0 flex-1 flex-col ${immersive ? 'h-dvh' : 'min-h-dvh lg:has-data-friends-layout:h-dvh lg:has-data-friends-layout:[&>footer]:hidden'}`}
-                  >
+                  <div className={`flex min-w-0 flex-1 flex-col ${immersive ? 'h-dvh' : 'min-h-dvh'}`}>
                     {frontDoor ? <VisitorBar signingIn={signingIn} /> : null}
                     {immersive ? null : (
                       <header

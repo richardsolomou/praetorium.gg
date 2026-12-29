@@ -196,14 +196,6 @@ const STORY_FRAMES: Record<string, (page: Page, origin: string) => Promise<Locat
     await badges.evaluate((list) => Object.assign((list as HTMLElement).style, { maxHeight: '480px', overflow: 'hidden' }))
     return badges
   },
-  leagues: async (page, origin) => {
-    await signIn(page, origin)
-    await page.goto(`${origin}/groups/preview-group#fixtures`)
-    return page
-      .locator('section')
-      .filter({ has: page.getByRole('heading', { name: 'Table', exact: true }) })
-      .last()
-  },
   'last-list-standing': async (page, origin) => {
     await signIn(page, origin)
     await page.goto(`${origin}/groups/preview-group-elimination#fixtures`)

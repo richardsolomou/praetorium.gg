@@ -1,27 +1,11 @@
 import { ChevronRight, type LucideIcon } from 'lucide-react'
-import { cn } from '@/lib/utils'
 
 /** A line for something the group plays besides single battles, which opens it over the page. */
-export function GroupRow({
-  icon: Icon,
-  title,
-  detail,
-  className,
-  onOpen,
-  ...data
-}: {
-  icon: LucideIcon
-  title: string
-  detail?: string
-  className?: string
-  onOpen: () => void
-  'data-running'?: string
-}) {
+export function GroupRow({ icon: Icon, title, detail, onOpen }: { icon: LucideIcon; title: string; detail?: string; onOpen: () => void }) {
   return (
     <button
       type="button"
-      {...data}
-      className={cn('flex min-h-12 w-full items-center gap-2 bleed-px-2 py-2.5 text-left transition-colors hover:bg-raised', className)}
+      className="flex min-h-12 w-full items-center gap-2 bleed-px-2 py-2.5 text-left transition-colors hover:bg-raised"
       onClick={onOpen}
     >
       <span className="grid size-6 shrink-0 place-items-center">

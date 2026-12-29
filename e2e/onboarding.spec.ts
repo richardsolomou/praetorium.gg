@@ -210,12 +210,7 @@ test('the group guide follows creation onto the new group', async ({ page }) => 
   await page.setViewportSize({ width: 390, height: 900 })
   await launch(page, '/friends', 'Group guide')
   await expect(prompt(page)).toContainText('Group your friends')
-  await page.getByRole('button', { name: 'Add a friend or group' }).click()
-  // A sheet opened from the menu's own goes over it, so going back finds the menu where it was.
-  await page.getByRole('menuitem', { name: 'Add a friend', exact: true }).click()
-  await expect(page.getByRole('dialog', { name: 'Add a friend', exact: true })).toBeVisible()
-  await page.goBack()
-  await page.getByRole('menuitem', { name: 'New group', exact: true }).click()
+  await page.getByRole('button', { name: 'New group', exact: true }).click()
   await page.getByRole('dialog').getByLabel('Name (optional)').fill(uniqueName('Guided group'))
   await expect(prompt(page)).toContainText('Pick who is in it')
   await page.locator('[data-onboarding="group-create"]').click()

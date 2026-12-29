@@ -99,6 +99,12 @@ describe('native tab memory', () => {
     })
   })
 
+  it('remembers the part of a page a link already led to, so reopening the tab keeps the place left since', () => {
+    rememberTab('/groups/thursday?tab=leaderboard', { scrollY: 900, state: { ledTo: 'leaderboard' } })
+
+    expect(recallTab('friends')).toMatchObject({ scrollY: 900, state: { ledTo: 'leaderboard' } })
+  })
+
   it('forgets a location that turned out not to exist', () => {
     rememberTab('/rosters/deleted-army')
     forgetTab('/rosters/deleted-army')

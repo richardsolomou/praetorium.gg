@@ -156,17 +156,13 @@ const PICTURES: Record<string, (page: Page, shoot: Shoot) => Promise<void>> = {
     if (!signedIn.ok()) throw new Error(`Signing in failed with HTTP ${signedIn.status()}`)
     await page.goto('/groups/preview-group')
     const group = page.locator('main')
-    await shoot('groups-page', group, group.locator('[data-group-score]'), 500)
+    await shoot('groups-page', page.locator('[data-standings]'))
     const newBattle = page.getByRole('dialog', { name: 'New battle', exact: true })
     await press(group.getByRole('button', { name: 'New battle', exact: true }), newBattle)
     await shoot('groups-new-game', newBattle, newBattle.getByRole('group', { name: 'What are you playing?' }), 760)
     await page.goto('/groups/preview-group#fixtures')
-    const round = page
-      .locator('[data-group-league]')
-      .getByText('Round 2', { exact: true })
-      .locator(`xpath=ancestor::*[.//button[normalize-space()='Start battle']][1]`)
-    // The first round alone, which has a finished game, one to play and a bye.
-    await shoot('groups-round-robin', round, round.getByRole('button', { name: 'Start battle', exact: true }).first(), 285)
+    const league = page.locator('[data-group-league]')
+    await shoot('groups-round-robin', league, league.getByRole('button', { name: 'Start battle', exact: true }))
     await page.goto('/groups/preview-group-elimination#fixtures')
     const game = page.locator('[data-own-game]')
     await shoot('groups-last-list-standing', game, game.getByRole('button', { name: 'Choose your list', exact: true }))
@@ -200,7 +196,7 @@ async function capture(browser: Browser, origin: string, key: string) {
       animations: 'disabled',
       caret: 'hide',
       style:
-        '[data-docs-highlight] { outline: 2px solid var(--color-parchment) !important; outline-offset: 3px !important; } [data-sonner-toaster], [data-native-app-tabs] { display: none !important; }',
+        '[data-docs-highlight] { outline: 2px solid var(--color-parchment) !important; outline-offset: 3px !important; } [data-sonner-toaster], [data-native-app-tabs], [data-conversation-action] { display: none !important; }',
     })
     if (clipHeight)
       await frame.evaluate((element, was) => Object.assign((element as HTMLElement).style, { maxHeight: was, overflow: '' }), height)

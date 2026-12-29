@@ -1,6 +1,6 @@
 import { useMutation, useQueries } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { ArrowRight, Check, ListChecks, Play, Swords } from 'lucide-react'
+import { ArrowRight, Check, ListChecks, PencilLine, Play, Swords } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { GROUP_LEAGUE_PLAYERS_MIN, leagueFixtureUnfinished } from '../../../core/groupLeague'
@@ -17,7 +17,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '../../components/Dialog'
-import { FactionMark } from '../../components/FactionMark'
 import { Problem } from '../../components/Problem'
 import { OUTLINE_TAG } from '../../components/rosterSetup'
 import { SectionHeading } from '../../components/SectionHeading'
@@ -28,7 +27,7 @@ import { countLabel } from '../../text'
 import { SealedChip } from '../sealedEvents/SealedEventEntrants'
 import { SealedListLine, type RevealedEntry } from '../sealedEvents/SealedEventRevealedLists'
 import { UnsealRoster } from '../sealedEvents/SealedEventUnseal'
-import { EnterScore } from './EnterScore'
+import { EnterScoreDialog } from './EnterScore'
 import { memberNameOf, UNTRACKED, useGroupRefresh, usePlayGroupGame, type Group } from './group'
 import { SealLeagueList } from './GroupLeagueLists'
 import { SealingPlayer } from './SealingPlayer'
@@ -216,7 +215,7 @@ function Panel({ title, detail, error, children }: { title: string; detail: stri
     <div className="phone-bleed border-y border-edge bleed-px-2 py-4">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
         <div className="min-w-0 flex-1 basis-56">
-          <h2 className="text-xl leading-tight break-words">{title}</h2>
+          <h3 className="text-xl leading-tight break-words">{title}</h3>
           <p className="mt-1 text-sm text-dim">{detail}</p>
         </div>
         {children}
@@ -243,6 +242,7 @@ function OwnGame({
   const play = usePlayGroupGame(group.token, league.game?.token)
   const refresh = useGroupRefresh(group.token)
   const [choosing, setChoosing] = useState(false)
+  const [scoring, setScoring] = useState(false)
   const nameOf = memberNameOf(group)
   const opponentId = fixture.aId === viewerId ? fixture.bId! : fixture.aId
   const opponent = nameOf(opponentId)
@@ -289,16 +289,9 @@ function OwnGame({
           <p className="min-w-0 flex-1 basis-48 text-sm text-dim">{status}</p>
           <div className="flex flex-wrap items-center gap-2">
             {league.organizer && fixture.lists && !sentBack ? (
-              <EnterScore
-                title={`Round ${fixture.round}, game ${fixture.table} score`}
-                label={`Enter score for round ${fixture.round}, game ${fixture.table}`}
-                description={UNTRACKED}
-                names={[nameOf(fixture.aId), nameOf(fixture.bId!)]}
-                save={async (vp, missionPackId) => {
-                  await reportFixtureResult({ data: { token: group.token, fixture: fixture.key!, vp, missionPackId } })
-                  await refresh()
-                }}
-              />
+              <Button variant="ghost" className="pointer-coarse:h-11" onClick={() => setScoring(true)}>
+                <PencilLine /> Enter score
+              </Button>
             ) : null}
             {fixture.battle ? (
               <Link
@@ -329,6 +322,18 @@ function OwnGame({
         </div>
         {play.error ? <Problem error={play.error} className="bleed-px-2 pb-3" /> : null}
       </div>
+      {scoring ? (
+        <EnterScoreDialog
+          title={`Round ${fixture.round} score`}
+          description={UNTRACKED}
+          names={[nameOf(fixture.aId), nameOf(fixture.bId!)]}
+          save={async (vp, missionPackId) => {
+            await reportFixtureResult({ data: { token: group.token, fixture: fixture.key!, vp, missionPackId } })
+            await refresh()
+          }}
+          onClose={() => setScoring(false)}
+        />
+      ) : null}
       <PickListDialog
         group={group}
         league={league}
@@ -417,7 +422,7 @@ export function EliminationTable({
   const nameOf = memberNameOf(group)
   const left = table.reduce((sum, row) => sum + (row.withdrawn ? 0 : row.remaining), 0)
   return (
-    <section data-league-lists data-onboarding="league-table">
+    <section data-league-lists>
       <SectionHeading title={title} detail={<span className="text-sm text-dim">{`${left} of ${table.length * listsEach}`}</span>} />
       <ol className="phone-bleed divide-y divide-edge border-y border-edge">
         {table.map((row) => {
@@ -466,93 +471,13 @@ export function EliminationTable({
   )
 }
 
-/** What a game is played with, once both players have chosen; before that, who has. */
-export function FixtureLists({ group, league, fixture }: { group: Group; league: Elimination; fixture: Fixture }) {
-  const listOf = useSealedLists(league.elimination.games)
-  const nameOf = memberNameOf(group)
-  if (fixture.bId === null || fixture.status === 'void') return null
-  if (!fixture.lists) {
-    const chosen = fixture.pickedIds.map(nameOf)
-    return <span className="block text-xs font-normal text-dim">{chosen.length ? `${chosen[0]} has chosen` : 'Choosing lists'}</span>
-  }
-  const lost = (userId: string, slot: number) =>
-    league.elimination.table.find((row) => row.userId === userId)?.lists[slot - 1]?.round === fixture.round
-  return (
-    <span className="flex flex-wrap items-center gap-x-1.5 text-xs font-normal text-dim">
-      {[fixture.aId, fixture.bId].map((userId, at) => (
-        <span key={userId} className="inline-flex items-center gap-1.5">
-          {at ? <span>vs</span> : null}
-          <FixtureList entry={listOf(userId, fixture.lists![at]!)} lost={lost(userId, fixture.lists![at]!)}>
-            {listName(listOf, userId, fixture.lists![at]!)}
-          </FixtureList>
-        </span>
-      ))}
-    </span>
-  )
-}
-
-/** Lists often keep the name of their Detachment, so the faction tells two apart. */
-function FixtureList({ entry, lost, children }: { entry: RevealedEntry | null; lost: boolean; children: string }) {
-  return (
-    <span className="inline-flex items-center gap-1">
-      {entry?.armyFaction ? (
-        <span title={entry.armyFaction.displayName} className="inline-flex shrink-0">
-          <FactionMark faction={entry.armyFaction} size="sm" />
-          <span className="sr-only">{entry.armyFaction.displayName}</span>
-        </span>
-      ) : null}
-      <span className={lost ? 'line-through decoration-discarded' : undefined}>{children}</span>
-    </span>
-  )
-}
-
-/** The way past a player who can't be reached, for anyone but their opponent, who would pick what they face. */
-export function ChooseForPlayer({
-  group,
-  league,
-  fixture,
-  viewerId,
-}: {
-  group: Group
-  league: Elimination
-  fixture: Fixture
-  viewerId: string | null
-}) {
-  const [choosing, setChoosing] = useState<string | null>(null)
-  const nameOf = memberNameOf(group)
-  if (!league.organizer || fixture.status !== 'open' || fixture.lists || fixture.bId === null) return null
-  if (fixture.aId === viewerId || fixture.bId === viewerId) return null
-  const waiting = [fixture.aId, fixture.bId].filter((userId) => !fixture.pickedIds.includes(userId))
-  return (
-    <>
-      {waiting.map((userId) => (
-        <Button key={userId} variant="ghost" size="sm" onClick={() => setChoosing(userId)}>
-          Choose for {nameOf(userId)}
-        </Button>
-      ))}
-      {waiting.map((userId) => (
-        <PickListDialog
-          key={userId}
-          group={group}
-          league={league}
-          fixture={fixture}
-          userId={userId}
-          viewerId={viewerId}
-          open={choosing === userId}
-          onClose={() => setChoosing(null)}
-        />
-      ))}
-    </>
-  )
-}
-
 export function PickListDialog({
   open,
   onClose,
   ...props
 }: {
   group: Group
-  league: Elimination
+  league: { elimination: Pick<Elimination['elimination'], 'games' | 'table'> }
   fixture: Fixture
   /** Whose list it is, the reader's own unless they stand in for them. */
   userId: string

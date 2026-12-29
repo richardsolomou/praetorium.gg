@@ -51,7 +51,9 @@ type AnyGameProps = { group?: undefined; friend?: Friend; source: string }
 export function NewGameDialog({
   kind,
   ...props
-}: Omit<GameProps, 'kind' | 'pendingRef'> & { kind: GameKind | null } & (GroupGameProps | AnyGameProps)) {
+}: Omit<GameProps, 'kind' | 'pendingRef'> & {
+  kind: GameKind | null
+} & (GroupGameProps | AnyGameProps)) {
   // Read as it closes, so a start under way keeps the dialog without drawing it again.
   const pending = useRef(false)
   return (
