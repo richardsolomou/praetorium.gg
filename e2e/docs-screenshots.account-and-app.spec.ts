@@ -51,7 +51,7 @@ test('notifications screenshots', async ({ browser }) => {
   })
 
   const bell = bob.locator('[data-web-app-chrome] [data-notifications-button]')
-  await expect(bell).toHaveAccessibleName('Notifications, 1 unread notification')
+  await expect(bell).toHaveAccessibleName('Notifications, 1 to do')
   // A short window keeps the whole side menu in one image, so the bell is shown where it sits.
   await bob.setViewportSize({ width: 1280, height: 640 })
   await capture('notifications-bell', bob.locator('aside[data-web-app-chrome]'), bell)

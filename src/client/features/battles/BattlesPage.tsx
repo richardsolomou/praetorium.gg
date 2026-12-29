@@ -28,7 +28,7 @@ import { battlesFrom, battlesQuery, friendBattlesQuery, meQuery, publicBattlesQu
 import { SavedCopyNotice } from '../../offline/SavedCopyNotice'
 import { HomeGetStarted } from '../home/HomeGetStarted'
 import { PublicTables } from '../home/HomeFeed'
-import { leadingBattle, OverviewBand, overviewNeeds, usePlayerOverview } from '../home/PlayerOverview'
+import { leadingBattle, OverviewBand, usePlayerOverview } from '../home/PlayerOverview'
 import { useLightFirstPaint } from '../shell/useLightFirstPaint'
 
 const VIEWS: readonly [BattlesView, string][] = [
@@ -37,8 +37,8 @@ const VIEWS: readonly [BattlesView, string][] = [
   ['public', 'Public'],
 ]
 
-/** How many battles each shelf draws before a phone first paints the page: enough to fill its screen. */
-const FIRST_PAINT_CARDS = 6
+/** How many cards each shelf draws before a phone first paints the page: enough to fill its screen. */
+const FIRST_PAINT_CARDS = 3
 
 export function BattlesPage({ view: asked, search, order }: { view: BattlesView; search: BattleListSearch; order?: BattleOrder }) {
   const { data: me } = useQuery(meQuery())
@@ -77,7 +77,6 @@ export function BattlesPage({ view: asked, search, order }: { view: BattlesView;
   ) : null
 
   const player = usePlayerOverview(me)
-  const needs = view === 'mine' && player ? overviewNeeds(player.overview, player.since) : null
   // The band already shows it, and a filter asks for every battle that matches.
   const lead = player && view === 'mine' && !filtered ? leadingBattle(player.overview.mine, player.since)?.token : undefined
   const listed = lead ? battles.filter((battle) => battle.token !== lead) : battles
@@ -138,96 +137,91 @@ export function BattlesPage({ view: asked, search, order }: { view: BattlesView;
           }
         />
       )}
-      <PageContent
-        className={cn('space-y-6', needs && 'lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-x-10 lg:space-y-0')}
-      >
-        {needs ? <div className="lg:col-start-2">{needs}</div> : null}
-        <div className={cn('min-w-0 space-y-6', needs && 'lg:col-start-1 lg:row-start-1')}>
-          <SavedCopyNotice queryKey={feedQuery.queryKey} onRetry={() => void feed.refetch()} />
-          {listed.length || filtered ? (
-            <BattleFilters
-              feed={{ view }}
-              search={search}
-              onChange={choose}
-              order={order}
-              onOrder={(next) => go(search, next)}
-              signedIn={Boolean(me)}
-              updating={feed.isPlaceholderData}
-            />
-          ) : null}
-          {view === 'mine' && !filtered ? <DraftResume viewerId={me?.id} onDelete={setDeleting} /> : null}
-          <div className={cn('space-y-6', updatingClass(feed.isPlaceholderData))}>
-            {matches ??
-              (view === 'mine' ? (
-                battles.length ? (
-                  <>
+      <PageContent className="space-y-6">
+        <SavedCopyNotice queryKey={feedQuery.queryKey} onRetry={() => void feed.refetch()} />
+        {listed.length || filtered ? (
+          <BattleFilters
+            feed={{ view }}
+            search={search}
+            onChange={choose}
+            order={order}
+            onOrder={(next) => go(search, next)}
+            signedIn={Boolean(me)}
+            updating={feed.isPlaceholderData}
+          />
+        ) : null}
+        {view === 'mine' && !filtered ? <DraftResume viewerId={me?.id} onDelete={setDeleting} /> : null}
+        <div className={cn('space-y-6', updatingClass(feed.isPlaceholderData))}>
+          {matches ??
+            (view === 'mine' ? (
+              battles.length ? (
+                <>
+                  <TitledShelf
+                    title="In progress"
+                    battles={listed.filter((battle) => battle.status !== 'finished')}
+                    viewerId={me?.id}
+                    onDelete={setDeleting}
+                    limit={limit}
+                  />
+                  <div>
                     <TitledShelf
-                      title="In progress"
-                      battles={listed.filter((battle) => battle.status !== 'finished')}
+                      title="Finished"
+                      battles={battles.filter((battle) => battle.status === 'finished')}
                       viewerId={me?.id}
                       onDelete={setDeleting}
                       limit={limit}
                     />
-                    <div>
-                      <TitledShelf
-                        title="Finished"
-                        battles={battles.filter((battle) => battle.status === 'finished')}
-                        viewerId={me?.id}
-                        onDelete={setDeleting}
-                        limit={limit}
-                      />
-                      {more}
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    {player?.overview.rosterCount === 0 ? <HomeGetStarted inGroup={player.inGroup} /> : null}
-                    <OthersGames />
-                  </>
-                )
-              ) : view === 'friends' ? (
-                battles.length ? (
-                  <div>
-                    <div className="phone-bleed">
-                      <BattleShelf name="Friends' games" battles={battles} limit={limit} />
-                    </div>
                     {more}
                   </div>
-                ) : (
-                  <div data-friends-empty>
-                    <PageState
-                      headingLevel={2}
-                      title="No friends' games yet."
-                      explanation="Games your friends play appear here, apart from the ones you sit in."
-                      icon={Users}
-                      action={
-                        <Link to="/friends" className={buttonClass({ variant: 'outline' })}>
-                          <Users /> Your friends
-                        </Link>
-                      }
-                    />
-                  </div>
-                )
-              ) : battles.length ? (
+                </>
+              ) : (
+                <>
+                  {player?.overview.rosterCount === 0 ? <HomeGetStarted inGroup={player.inGroup} /> : null}
+                  <OthersGames />
+                </>
+              )
+            ) : view === 'friends' ? (
+              battles.length ? (
                 <div>
-                  <div className="phone-bleed" data-onboarding="home-public">
-                    <BattleShelf name="Public games" battles={battles} limit={limit} />
+                  <div className="phone-bleed">
+                    <BattleShelf name="Friends' games" battles={battles} limit={limit} />
                   </div>
                   {more}
                 </div>
               ) : (
-                <PageState
-                  headingLevel={2}
-                  title={me ? 'No other public battles yet.' : 'No public battles yet.'}
-                  explanation={
-                    me
-                      ? "Other players' public games appear here; your own are under Mine."
-                      : 'Games will appear here when players start a public battle.'
-                  }
-                  icon={Swords}
-                />
-              ))}
-          </div>
+                <div data-friends-empty>
+                  <PageState
+                    headingLevel={2}
+                    title="No friends' games yet."
+                    explanation="Games your friends play appear here, apart from the ones you sit in."
+                    icon={Users}
+                    action={
+                      <Link to="/friends" className={buttonClass({ variant: 'outline' })}>
+                        <Users /> Your friends
+                      </Link>
+                    }
+                  />
+                </div>
+              )
+            ) : battles.length ? (
+              <div>
+                <div className="phone-bleed" data-onboarding="home-public">
+                  <BattleShelf name="Public games" battles={battles} limit={limit} />
+                </div>
+                {more}
+              </div>
+            ) : (
+              <PageState
+                headingLevel={2}
+                title={me ? 'No other public battles yet.' : 'No public battles yet.'}
+                explanation={
+                  me
+                    ? "Other players' public games appear here; your own are under Mine."
+                    : 'Games will appear here when players start a public battle.'
+                }
+                icon={Swords}
+              />
+            ))}
         </div>
       </PageContent>
       <DeleteBattleDialog battle={deleting} onClose={() => setDeleting(null)} />
@@ -253,7 +247,7 @@ function TitledShelf({
     <div>
       <SectionHeading title={title} count={battles.length} />
       <div className="phone-bleed">
-        <BattleShelf name={title} battles={battles} viewerId={viewerId} onDelete={onDelete} limit={limit} rows />
+        <BattleShelf name={title} battles={battles} viewerId={viewerId} onDelete={onDelete} limit={limit} />
       </div>
     </div>
   )

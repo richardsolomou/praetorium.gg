@@ -3,24 +3,11 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { isPracticeSeat } from '../../../core/newBattle'
 import type { OnboardingProgress } from '../../../core/onboarding'
 import { setNativeHomeWidget } from '../../nativeBridge'
-import {
-  battlesFrom,
-  battlesQuery,
-  friendshipsQuery,
-  groupsQuery,
-  homeGroupsQuery,
-  homeRostersQuery,
-  onboardingQuery,
-  playerProfileQuery,
-  playerRankingsQuery,
-  savedRosterChangedIdsQuery,
-  sealedEventsQuery,
-} from '../../queries'
+import { battlesFrom, battlesQuery, homeRostersQuery, onboardingQuery, playerProfileQuery, playerRankingsQuery } from '../../queries'
 import { ABANDONED_AFTER, underWay, type Battle } from '../battles/battle'
+import { dueNow, type LeagueGameDue, type RosterDue, useOutstanding } from '../notifications/outstanding'
 import { HomeBand } from './HomeBand'
-import { dueNow, HomeNeedsYou, type LeagueGameDue, type RosterDue } from './HomeNeedsYou'
 import { HomeRecord, type HomeRecordData, type RatingTrend } from './HomeRecord'
-import { homeMemberships, summarisedGroups } from './homeRouteData'
 import { homeWidget } from './homeWidget'
 
 export type PlayerOverview = {
@@ -29,9 +16,6 @@ export type PlayerOverview = {
   /** Absent while it is unread, such as offline on a device that never saved it. */
   rosterCount?: number
   rostersDue: readonly RosterDue[]
-  friendRequests: number
-  /** Lists a data update changed, less the ones the player cleared. */
-  changedRosters: number
   /** Absent until it has been folded, which happens after the page is drawn; null when it could not be. */
   record?: HomeRecordData | null
   /** Group games that nobody has started yet. */
@@ -49,32 +33,17 @@ export function usePlayerOverview(me: { id: string } | null | undefined) {
   const signedIn = Boolean(me)
   const { data: feed } = useInfiniteQuery({ ...battlesQuery(), enabled: signedIn })
   const { data: homeRosters } = useQuery({ ...homeRostersQuery(), enabled: signedIn })
-  const { data: sealedEvents = [] } = useQuery({ ...sealedEventsQuery(), enabled: signedIn })
-  const { data: friendships } = useQuery({ ...friendshipsQuery(), enabled: signedIn })
-  const { data: allGroups = [] } = useQuery({ ...groupsQuery(), enabled: signedIn })
+  const { rostersDue, leagueGames, inGroup, gamesRead } = useOutstanding(signedIn)
   const { data: onboarding } = useQuery({ ...onboardingQuery(), enabled: signedIn })
   const profile = useQuery({ ...playerProfileQuery(me?.id ?? ''), enabled: signedIn, staleTime: 60_000 })
   const rankings = useQuery({ ...playerRankingsQuery(me?.id ?? ''), enabled: signedIn })
-  const { data: changedRosters = [] } = useQuery({ ...savedRosterChangedIdsQuery(), enabled: Boolean(homeRosters?.count) })
-  const memberships = homeMemberships(allGroups)
-  const summarised = summarisedGroups(memberships)
-  const { data: summaries } = useQuery({ ...homeGroupsQuery(summarised), enabled: summarised.length > 0 })
   const [now] = useState(() => Date.now())
   const mine = battlesFrom(feed)
-  // An accepted entry with no list in it, before the reveal that would seal the event without it.
-  const rostersDue = sealedEvents.filter(
-    (sealedEvent) => sealedEvent.ownEntry?.status === 'accepted' && !sealedEvent.ownEntry.submitted && !sealedEvent.revealedAt,
-  )
-  const summaryOf = new Map(summaries?.map((summary) => [summary.token, summary]))
-  const leagueGames = memberships.flatMap(({ token, name }): LeagueGameDue[] => {
-    const fixture = summaryOf.get(token)?.fixture
-    return fixture ? [{ groupToken: token, groupName: name, ...fixture }] : []
-  })
   // The widget waits for every list it draws from, so it never shows a partial picture as everything there is.
   const widget =
     me === null
       ? null
-      : me && feed && (!summarised.length || summaries)
+      : me && feed && gamesRead
         ? JSON.stringify(
             homeWidget(me.id, { games: mine.filter((battle) => underWay(battle, now - ABANDONED_AFTER)), leagueGames, rostersDue }, now),
           )
@@ -88,8 +57,6 @@ export function usePlayerOverview(me: { id: string } | null | undefined) {
     mine,
     rosterCount: homeRosters?.count,
     rostersDue,
-    friendRequests: friendships?.incoming.length ?? 0,
-    changedRosters: changedRosters.length,
     record: profile.isError
       ? null
       : profile.data && !rankings.isPending
@@ -98,7 +65,7 @@ export function usePlayerOverview(me: { id: string } | null | undefined) {
     leagueGames,
     onboarding,
   }
-  return { overview, inGroup: memberships.length > 0, since: now - ABANDONED_AFTER }
+  return { overview, inGroup, since: now - ABANDONED_AFTER }
 }
 
 export function OverviewBand({
@@ -124,14 +91,6 @@ export function OverviewBand({
       record={battled && record !== null ? <HomeRecord userId={me.id} data={record} rating={ratingTrend(finished, me.id)} /> : null}
     />
   )
-}
-
-/** What waits on the player, past the one thing the band leads with; null when nothing does. */
-export function overviewNeeds({ mine, rostersDue, leagueGames, friendRequests, changedRosters }: PlayerOverview, since: number) {
-  const due = dueNow(leagueGames, rostersDue).slice(leadingBattle(mine, since) ? 0 : 1)
-  return due.length || friendRequests || changedRosters ? (
-    <HomeNeedsYou due={due} friendRequests={friendRequests} changedRosters={changedRosters} />
-  ) : null
 }
 
 /** How many rated games the rating trend sums, so it says which way the player is going now rather than overall. */

@@ -10,7 +10,7 @@ import { useMoment } from '../../dates'
 import type { Battle } from '../battles/battle'
 import { readerSides, useBattleWhen } from '../battles/BattleCard'
 import { eventFullName, eventLink } from '../sealedEvents/sealedEvent'
-import type { Due } from './HomeNeedsYou'
+import type { Due } from '../notifications/outstanding'
 import { SideMark, SideNames } from './homeRow'
 
 /** The page leads with the game under way, else the most pressing thing due, else a new battle. */

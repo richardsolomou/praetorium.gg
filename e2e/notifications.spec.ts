@@ -4,7 +4,7 @@ import { retryUntilVisible, signIn, signUp, uniqueName } from './account'
 
 const bell = (page: Page) => page.locator('[data-web-app-chrome] [data-notifications-button]')
 
-test('a friend request shows on every device the recipient uses, and reading it on one clears it on both', async ({ browser }) => {
+test('a friend request shows on every device the recipient uses, and answering it on one clears it on both', async ({ browser }) => {
   const alice = await (await browser.newContext()).newPage()
   const bob = await (await browser.newContext()).newPage()
   const bobElsewhere = await (await browser.newContext()).newPage()
@@ -23,14 +23,18 @@ test('a friend request shows on every device the recipient uses, and reading it 
     await alice.locator(`[data-person="${bobName}"]`).getByRole('button', { name: 'Add friend' }).click({ timeout: 1_000 })
   })
 
-  await expect(bell(bob)).toHaveAccessibleName('Notifications, 1 unread notification')
-  await expect(bell(bobElsewhere)).toHaveAccessibleName('Notifications, 1 unread notification')
+  await expect(bell(bob)).toHaveAccessibleName('Notifications, 1 to do')
+  await expect(bell(bobElsewhere)).toHaveAccessibleName('Notifications, 1 to do')
 
   await expect(bobElsewhere.locator('[data-unread-friends]')).toBeAttached()
 
   await bell(bob).click()
-  await bob.getByRole('link', { name: `${aliceName} wants to be friends.` }).click()
-  await expect(bob.locator('section').filter({ hasText: 'Friend requests' }).filter({ hasText: aliceName })).toBeVisible()
+  await bob.getByRole('link', { name: `${aliceName} wants to be your friend` }).click()
+  const request = bob.locator('section').filter({ hasText: 'Friend requests' }).filter({ hasText: aliceName })
+  await expect(request).toBeVisible()
+  // Opening it is not answering it, so it stays to do.
+  await expect(bell(bob)).toHaveAccessibleName('Notifications, 1 to do')
+  await request.getByRole('button', { name: 'Accept' }).click()
   await expect(bell(bob)).toHaveAccessibleName('Notifications')
   await expect(bell(bobElsewhere)).toHaveAccessibleName('Notifications')
   await expect(bobElsewhere.locator('[data-unread-friends]')).toHaveCount(0)

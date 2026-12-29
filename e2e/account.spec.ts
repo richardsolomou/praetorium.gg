@@ -1,4 +1,4 @@
-import { expect, test } from './test'
+import { expect, type Page, test } from './test'
 import {
   befriend,
   choosePlayerDefault,
@@ -22,6 +22,8 @@ import {
   openRosterShare,
 } from './account'
 import { screenshot } from './screenshots'
+
+const bellOf = (page: Page) => page.locator('[data-web-app-chrome] [data-notifications-button]')
 
 test('account forms show the server error', async ({ page }) => {
   const email = `auth-error-${crypto.randomUUID()}@example.test`
@@ -366,7 +368,7 @@ test('a player can reject an incoming friend request', async ({ browser }) => {
     }).toPass({ timeout: 15_000 })
 
     await recipient.goto('/')
-    await expect(recipient.getByText('A player wants to be your friend')).toBeVisible()
+    await expect(bellOf(recipient)).toHaveAccessibleName('Notifications, 1 to do')
     await recipient.goto('/friends')
     const incoming = recipient.locator('section').filter({ hasText: 'Friend requests' }).locator(`[data-person="${requesterName}"]`)
     await expect(incoming).toBeVisible()
@@ -380,7 +382,7 @@ test('a player can reject an incoming friend request', async ({ browser }) => {
     }).toPass({ timeout: 15_000 })
     await recipient.goto('/')
     await expect(recipient.getByRole('heading', { name: 'Battles', exact: true })).toBeVisible()
-    await expect(recipient.locator('[data-home-needs-you]')).toHaveCount(0)
+    await expect(bellOf(recipient)).toHaveAccessibleName('Notifications')
     await requester.reload()
     await expect(requester.locator('section').filter({ hasText: 'Sent requests' }).locator(`[data-person="${recipientName}"]`)).toHaveCount(
       0,

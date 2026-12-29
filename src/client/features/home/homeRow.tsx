@@ -1,13 +1,7 @@
-import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { SummarySide } from '../../battleSummary'
 import { FactionMark } from '../../components/FactionMark'
 import { nameColour } from '../../playerName'
-
-export const HOME_LIST = 'phone-bleed divide-y divide-edge border-y border-edge'
-export const HOME_ROW = 'group flex min-h-13 items-center gap-3 bleed-px-2 py-2.5 transition-colors hover:bg-raised'
-
-export const RowChevron = () => <ChevronRight className="size-4 shrink-0 text-dim group-hover:text-parchment" aria-hidden />
 
 /** A side's players on one line, or one under the other when `stacked`. */
 export function SideNames({ side, stacked = false, className }: { side?: SummarySide; stacked?: boolean; className?: string }) {

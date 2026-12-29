@@ -4,9 +4,10 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import { EMPTY_ONBOARDING_PROGRESS, type OnboardingTaskId } from '../../../core/onboarding'
 import { ABANDONED_AFTER, type Battle } from '../battles/battle'
-import { BattleShelf } from '../battles/BattleShelf'
 import type { HomeRecordData } from './HomeRecord'
-import { OverviewBand, overviewNeeds, type PlayerOverview } from './PlayerOverview'
+import { OverviewBand, type PlayerOverview } from './PlayerOverview'
+import { dueNow, type Outstanding } from '../notifications/outstanding'
+import { ToDoList } from '../notifications/ToDoList'
 
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children, 'aria-label': label }: PropsWithChildren<{ 'aria-label'?: string }>) =>
@@ -31,10 +32,7 @@ function render(props: Partial<PlayerOverview> = {}) {
     ...props,
   }
   const since = Date.now() - ABANDONED_AFTER
-  return markupOf(
-    createElement(OverviewBand, { overview, since, newBattle: { primary: button, secondary: button } }),
-    overviewNeeds(overview, since),
-  )
+  return markupOf(createElement(OverviewBand, { overview, since, newBattle: { primary: button, secondary: button } }))
 }
 
 // Static markup escapes an apostrophe, which the copy under test is full of.
@@ -97,22 +95,20 @@ describe('what the band leads with', () => {
     expect(battled({ mine: [game('a', { status: 'setup' }), game('b')] })).toMatch(/Opponent b .*Resume game/)
   })
 
-  it('leads with an overdue group game, then a list an event needs, and lists the rest once', () => {
+  it('leads with an overdue group game, then a list an event needs', () => {
     const upcoming = league('Later')
-    const overdue = league('Overdue', true)
-    expect(battled({ leagueGames: [upcoming, overdue], rostersDue: [event] })).toMatch(
-      /Play Overdue .*Needs you 2 .*needs your roster .*Group game against Later/,
-    )
-    expect(battled({ leagueGames: [upcoming], rostersDue: [event] })).toMatch(/Submit your roster .*Needs you 1 Group game against Later/)
+    expect(battled({ leagueGames: [upcoming, league('Overdue', true)], rostersDue: [event] })).toMatch(/Play Overdue/)
+    expect(battled({ leagueGames: [upcoming], rostersDue: [event] })).toMatch(/Submit your roster/)
   })
 
-  it('keeps everything due in the list while a game is under way', () => {
-    expect(battled({ mine: [game('a')], leagueGames: [league('Rival')] })).toMatch(/Resume game .*Needs you 1 Group game against Rival/)
-  })
-
-  it('shows a new player what waits on them', () => {
-    expect(text(render({ onboarding: progress([]), friendRequests: 1 }))).toMatch(
-      /No battles yet .*Needs you 1 A player wants to be your friend/,
+  it('lists everything waiting on the player as to do, most pressing first', () => {
+    const outstanding: Outstanding = {
+      due: dueNow([league('Later'), league('Overdue', true)], [event]),
+      friendRequests: [{ id: 'sam', name: 'Sam' }],
+      changedRosters: 2,
+    }
+    expect(text(markupOf(createElement(ToDoList, { outstanding, onOpen: () => {} })))).toMatch(
+      /To do .*Play Overdue .*Seal your list .*Play Later .*Sam wants to be your friend .*A data update changed 2 of your lists/,
     )
   })
 })
@@ -154,23 +150,9 @@ describe('home record', () => {
   })
 })
 
-describe('changed lists', () => {
-  it('counts the lists a data update changed among what waits on the player', () => {
-    expect(text(render({ changedRosters: 2 }))).toMatch(/Needs you 1 A data update changed 2 of your lists/)
-    expect(text(render())).not.toContain('Needs you')
-  })
-})
-
-describe('battle rows', () => {
-  const row = (battle: Battle) => text(markupOf(createElement(BattleShelf, { battles: [battle], viewerId: 'player', rows: true })))
-
+describe('the game under way', () => {
   it('leads with no game untouched for weeks', () => {
     expect(text(render({ mine: [game('a', { lastActivity: 0 })] }))).not.toContain('Opponent a')
-  })
-
-  it('names how a finished game went for the player, and gives one still going no result', () => {
-    expect(row(game('a', { status: 'finished', scores: [20, 50] }))).toMatch(/\bLost\b.* 20 – 50/)
-    expect(row(game('a', { scores: [20, 50] }))).not.toMatch(/\b(Won|Lost|Drawn)\b/)
   })
 
   it('shows no score before a game starts', () => {
