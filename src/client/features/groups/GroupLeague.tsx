@@ -44,6 +44,7 @@ import { groupLeagueQuery, type groupPastLeaguesQuery, type QueryData } from '..
 import { countLabel, formatList } from '../../text'
 import { useNow } from '../../useNow'
 import { RoundPicture } from './RoundPicture'
+import { useSealedEventRefresh } from '../sealedEvents/sealedEvent'
 import { useExportResults } from '../sealedEvents/useExportResults'
 import { GuideHelp } from '../onboarding/GuideHelp'
 import { GroupRow } from './GroupRow'
@@ -223,10 +224,13 @@ function DraftLeague({ group, league, viewerId, member, status }: LeagueProps) {
   const join = useMutation({ mutationFn: () => joinGroupLeague({ data: { token: group.token } }), onSettled: refresh })
   const leave = useMutation({ mutationFn: () => leaveGroupLeague({ data: { token: group.token } }), onSettled: refresh })
   const draw = useMutation({ mutationFn: () => drawGroupLeague({ data: { token: group.token } }), onSettled: refresh })
+  const refreshLists = useSealedEventRefresh(league.game?.token ?? '')
   const publish = useMutation({
     mutationFn: (seed: number) =>
       publishGroupLeague({ data: { token: group.token, seed, playerIds: league.players.map((player) => player.userId) } }),
     ...done,
+    // Publishing reveals the sealed lists, which the page shows straight away.
+    onSettled: () => Promise.all([refresh(), league.game ? refreshLists() : null]),
   })
   const discard = useMutation({ mutationFn: () => deleteGroupLeague({ data: { token: group.token } }), ...done })
   const joined = league.players.some((player) => player.userId === viewerId)
