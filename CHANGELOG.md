@@ -1,5 +1,11 @@
 # praetorium
 
+## 0.392.1 (2026-12-29)
+
+### Patch Changes
+
+- 8fed0d8: [rosters] An attached unit's ⋯ menu in the list view names its units first, and each opens its own actions.
+
 ## 0.392.0 (2026-12-29)
 
 ### Minor Changes
