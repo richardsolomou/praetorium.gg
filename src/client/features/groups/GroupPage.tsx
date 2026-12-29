@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query'
 import { Link, useLocation, useNavigate } from '@tanstack/react-router'
 import { Check, ChevronRight, EllipsisVertical, FileLock2, Link2, LogOut, Pencil, Swords, Trash2, UserPlus, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { hiddenListGameOpen } from '../../../core/group'
 import { FIXTURES_HASH, leagueFixtureOverdue } from '../../../core/groupLeague'
@@ -48,7 +48,8 @@ import { GroupHiddenListGame, hiddenListGameAnchor, unplayedOpponents } from './
 import { GroupLeague, PastLeague } from './GroupLeague'
 import { GroupRow } from './GroupRow'
 import { stopNativeTabScroll } from '../shell/nativeTabScroll'
-import { NewGameDialog, type GameKind } from './NewGame'
+import type { GameKind } from './NewGame'
+import { loadNewGameDialog, NewGameDialog } from './newGameDialog'
 import { RenameGroupDialog } from './RenameGroupDialog'
 
 type Member = Group['members'][number]
@@ -85,6 +86,8 @@ function GroupScreen({
   const { data: pastLeagues } = useQuery(groupPastLeaguesQuery(group.token))
   const feed = useInfiniteQuery(groupBattlesQuery(group.token))
   const [newGame, setNewGame] = useState<GameKind | null>(null)
+  // Stays drawn once used, so it can close as a dialog does.
+  const [newGameUsed, setNewGameUsed] = useState(false)
   const [open, setOpen] = useState<'rename' | 'delete' | 'leave' | null>(null)
   const isOwner = viewerId === group.ownerId
   const own = group.members.find((member) => member.userId === viewerId) ?? null
@@ -253,7 +256,14 @@ function GroupScreen({
         }
         primary={
           member ? (
-            <Button data-onboarding="group-new-game" onClick={() => setNewGame('battle')}>
+            <Button
+              data-onboarding="group-new-game"
+              onPointerDown={() => void loadNewGameDialog().catch(() => {})}
+              onClick={() => {
+                setNewGameUsed(true)
+                setNewGame('battle')
+              }}
+            >
               <Swords /> New battle
             </Button>
           ) : null
@@ -352,16 +362,20 @@ function GroupScreen({
 
       {member && viewerId ? (
         <>
-          <NewGameDialog
-            group={group}
-            viewerId={viewerId}
-            kind={newGame}
-            onKindChange={setNewGame}
-            onClose={() => setNewGame(null)}
-            onOpenLeague={() => {
-              void show({ hash: FIXTURES_HASH })
-            }}
-          />
+          {newGameUsed ? (
+            <Suspense>
+              <NewGameDialog
+                group={group}
+                viewerId={viewerId}
+                kind={newGame}
+                onKindChange={setNewGame}
+                onClose={() => setNewGame(null)}
+                onOpenLeague={() => {
+                  void show({ hash: FIXTURES_HASH })
+                }}
+              />
+            </Suspense>
+          ) : null}
           <RenameGroupDialog group={group} open={open === 'rename'} onOpenChange={(next) => setOpen(next ? 'rename' : null)} />
         </>
       ) : null}

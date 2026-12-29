@@ -12,12 +12,19 @@ import {
   favouriteDetachmentsKey,
   favouriteFactionsKey,
   friendInviteKey,
+  friendSealedEventRostersKey,
+  friendshipsKey,
   onboardingKey,
+  opponentsKey,
+  outdatedSealedEventEntriesKey,
   playerDefaultsKey,
   recentMatchupsKey,
   rosterTagsKey,
+  sealedEventKey,
+  sealedEventRosterKey,
+  sealedEventsKey,
 } from '../queries/queryKeys'
-import { localOwner, localClient, localDocument, hasLocalChanges, rememberDocument } from './localRuntime'
+import { localOwner, localClient, localDocument, localEngine, hasLocalChanges, rememberDocument } from './localRuntime'
 import { accountChanged, cachedRead, isOffline } from './reads'
 
 export async function accountRead<T>(key: readonly unknown[], online: () => Promise<T>) {
@@ -37,6 +44,36 @@ export const favouriteFactions = () => accountRead(favouriteFactionsKey(), () =>
 export const favouriteDetachments = () => accountRead(favouriteDetachmentsKey(), () => server.favouriteDetachments())
 export const favouriteDatasheets = () => accountRead(favouriteDatasheetsKey(), () => server.favouriteDatasheets())
 export const onboardingProgress = () => accountRead(onboardingKey(), () => server.onboardingProgress())
+
+// Kept apart from the actions, whose prices and rules a page listing friends would otherwise download before it could show them.
+export const friendships = () => cachedRead(friendshipsKey(), () => server.friendships())
+export const opponents = () => cachedRead(opponentsKey(), () => server.opponents())
+export const listSealedEvents = async (): ReturnType<typeof server.listSealedEvents> => {
+  const sealedEvents = await cachedRead(sealedEventsKey(), () => server.listSealedEvents())
+  const operations = (await localEngine()?.storage.read())?.operations ?? []
+  const deleted = new Set(operations.flatMap(({ kind, resource }) => (kind === 'deleteSealedEvent' ? [resource.slice(13)] : [])))
+  return sealedEvents.filter((sealedEvent) => !deleted.has(sealedEvent.token))
+}
+export const activeFriendInvite = () => accountRead(friendInviteKey('active'), () => server.activeFriendInvite())
+export const friendInvite = (args: Parameters<typeof server.friendInvite>[0]) =>
+  cachedRead(friendInviteKey(args.data.token), () => server.friendInvite(args))
+export const openSealedEventRoster = (args: Parameters<typeof server.openSealedEventRoster>[0]) =>
+  cachedRead(sealedEventRosterKey(args.data.token, args.data.eventToken, args.data.userId), () => server.openSealedEventRoster(args))
+export const listFriendSealedEventRosters = () => cachedRead(friendSealedEventRostersKey(), () => server.listFriendSealedEventRosters())
+export const outdatedSealedEventEntriesForRoster = (args: Parameters<typeof server.outdatedSealedEventEntriesForRoster>[0]) =>
+  cachedRead(outdatedSealedEventEntriesKey(args.data.rosterId), () => server.outdatedSealedEventEntriesForRoster(args))
+export const openSealedEvent = async (args: Parameters<typeof server.openSealedEvent>[0]): ReturnType<typeof server.openSealedEvent> => {
+  const resource = `sealed-event:${args.data.token}`
+  const draft = await localDocument<Awaited<ReturnType<typeof server.openSealedEvent>>>(resource)
+  if (
+    (await localEngine()?.storage.read())?.operations.some(
+      (operation) => operation.resource === resource && operation.kind === 'deleteSealedEvent',
+    )
+  )
+    return null
+  if (draft && (!args.data.eventToken || args.data.eventToken === draft.eventToken) && (await hasLocalChanges(resource))) return draft
+  return cachedRead(sealedEventKey(args.data.token, args.data.eventToken), () => server.openSealedEvent(args))
+}
 
 const KEPT_ANSWERS = [
   abilityRemindersKey,

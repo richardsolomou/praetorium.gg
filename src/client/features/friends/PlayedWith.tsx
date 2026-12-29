@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useQueries, useQuery, type QueryClient } from '@tanstack/react-query'
-import { Link } from '@tanstack/react-router'
-import { useState, type ReactNode } from 'react'
+import { Link, useRouter } from '@tanstack/react-router'
+import { ChevronRight } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { chunks } from '../../../core/collections'
 import { HOME_GROUPS_SHOWN } from '../../../core/group'
@@ -10,6 +11,7 @@ import { AvatarStack } from '../../components/AvatarStack'
 import { formatAgo, useDateFormatting } from '../../dates'
 import { battlesFrom, battlesQuery, friendshipsQuery, groupsQuery, homeGroupsQuery, meQuery, playerProfileQuery } from '../../queries'
 import { nameColour } from '../../playerName'
+import { afterInitialScreen, usableConnection } from '../../offline/background'
 import { useHydrated } from '../../useClientValue'
 import { ABANDONED_AFTER, underWay, type Battle } from '../battles/battle'
 import { battleLine } from '../battles/battleLine'
@@ -125,7 +127,30 @@ export function usePlayedWith() {
   }
 }
 
+/** The rows most likely to be pressed, whose pages load once the list has settled so they open at once. */
+const ROWS_PRELOADED = 3
+
+function usePreloadedRows(rows: readonly Row[]) {
+  const router = useRouter()
+  const first = rows.slice(0, ROWS_PRELOADED).map(({ link }) => link)
+  const links = JSON.stringify(first)
+  useEffect(
+    () =>
+      afterInitialScreen(router, () => {
+        if (!usableConnection()) return
+        for (const link of JSON.parse(links) as typeof first)
+          void (
+            'group' in link
+              ? router.preloadRoute({ to: '/groups/$token', params: { token: link.group } })
+              : router.preloadRoute({ to: '/friends/$userId', params: { userId: link.friend } })
+          ).catch(() => undefined)
+      }),
+    [links, router],
+  )
+}
+
 export function PlayedWith({ played, unplayed }: { played: readonly Row[]; unplayed: readonly Row[] }) {
+  usePreloadedRows(played)
   return (
     <div data-played-with>
       {played.length ? (
@@ -202,6 +227,7 @@ function PlayedRow({ row }: { row: Row }) {
         ) : null}
         {row.at === null ? null : <span className="mt-1 block text-2xs text-faint">{hydrated ? formatAgo(row.at) : date(row.at)}</span>}
       </span>
+      <ChevronRight className="-ml-1 size-4 shrink-0 text-faint" aria-hidden />
     </RowLink>
   )
 }
@@ -235,6 +261,7 @@ function UnplayedChip({ row }: { row: Row }) {
         {row.name}
       </span>
       {row.unread ? <Unread /> : null}
+      <ChevronRight className="-mr-1 -ml-1 size-4 shrink-0 text-faint" aria-hidden />
     </RowLink>
   )
 }

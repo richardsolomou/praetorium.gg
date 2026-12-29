@@ -48,7 +48,21 @@ export function loadOfflineFallbacks() {
   return Promise.all(idleLoads.map((load) => load()))
 }
 
-export { favouriteFactions, favouriteDetachments, favouriteDatasheets, onboardingProgress } from './offline/accountReads'
+export {
+  activeFriendInvite,
+  favouriteDatasheets,
+  favouriteDetachments,
+  favouriteFactions,
+  friendInvite,
+  friendships,
+  listFriendSealedEventRosters,
+  listSealedEvents,
+  onboardingProgress,
+  openSealedEvent,
+  openSealedEventRoster,
+  opponents,
+  outdatedSealedEventEntriesForRoster,
+} from './offline/accountReads'
 export { DELETED_ROSTER_MESSAGE, HISTORY_NEEDS_CONNECTION } from './offline/rosterMessages'
 
 const worker = lazily(() => import('./offline/constructionWorker'))
@@ -157,15 +171,6 @@ export const updateOnboardingProgress = actions('updateOnboardingProgress')
 export const recentMatchups = actions('recentMatchups')
 export const playerDefaults = actions('playerDefaults')
 export const rosterTags = actions('rosterTags')
-export const friendships = actions('friendships')
-export const opponents = actions('opponents')
-export const listSealedEvents = actions('listSealedEvents')
-export const activeFriendInvite = actions('activeFriendInvite')
-export const friendInvite = actions('friendInvite')
-export const openSealedEventRoster = actions('openSealedEventRoster')
-export const listFriendSealedEventRosters = actions('listFriendSealedEventRosters')
-export const outdatedSealedEventEntriesForRoster = actions('outdatedSealedEventEntriesForRoster')
-export const openSealedEvent = actions('openSealedEvent')
 export const requestFriend = actions('requestFriend')
 export const acceptFriend = actions('acceptFriend')
 export const rejectFriend = actions('rejectFriend')
