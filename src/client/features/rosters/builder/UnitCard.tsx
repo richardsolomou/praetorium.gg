@@ -5,6 +5,7 @@ import {
   Crown,
   EllipsisVertical,
   Eraser,
+  Link,
   MessageSquareWarning,
   Plus,
   Sparkles,
@@ -12,7 +13,7 @@ import {
   Users,
   X,
 } from 'lucide-react'
-import { createContext, Fragment, type ReactElement, type ReactNode, useContext, useId } from 'react'
+import { type ComponentProps, createContext, Fragment, type ReactElement, type ReactNode, useContext, useId } from 'react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { Attachment } from '../../../../core/attach'
@@ -33,6 +34,7 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuLongSub,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '../../../components/Menu'
@@ -545,11 +547,19 @@ export function AttachMenu({
   choices: AttachChoice[]
   onChoose: (choice: AttachChoice) => void
 }) {
+  return (
+    <CardMenu label={label} unit={unit}>
+      <AttachChoices choices={choices} onChoose={onChoose} />
+    </CardMenu>
+  )
+}
+
+function AttachChoices({ choices, onChoose }: { choices: AttachChoice[]; onChoose: (choice: AttachChoice) => void }) {
   const id = useId()
   const roster = choices.filter((choice) => choice.kind === 'roster')
   const added = choices.filter((choice) => choice.kind === 'new')
   return (
-    <CardMenu label={label} unit={unit}>
+    <>
       {roster.length ? (
         <DropdownMenuGroup>
           <DropdownMenuLabel>In this roster</DropdownMenuLabel>
@@ -587,7 +597,7 @@ export function AttachMenu({
           ))}
         </DropdownMenuGroup>
       ) : null}
-    </CardMenu>
+    </>
   )
 }
 
@@ -664,6 +674,8 @@ export type UnitMenuActions = Pick<
   | 'onRemove'
 > & {
   editable: boolean
+  /** For a row with no attach buttons of its own, as a card has. */
+  attach?: Pick<Editing, 'canJoin' | 'onJoin' | 'canHost' | 'onHost'>
 }
 
 /** Only an open menu reads it: every edit prices the list again, and handing the answer to each card would redraw them all. */
@@ -712,6 +724,22 @@ export function UnitMenuItems({ members: given, context = false }: { members: Me
   ))
 }
 
+/** A context menu takes it too, as both kinds of menu are built from the same parts. */
+function AttachSub({ label, ...choices }: { label: string } & ComponentProps<typeof AttachChoices>) {
+  return (
+    <DropdownMenuLongSub
+      label={
+        <>
+          <Link /> <span className="min-w-0 wrap-anywhere">{label}</span>
+        </>
+      }
+      className="w-72 max-w-[calc(100vw-1rem)]"
+    >
+      <AttachChoices {...choices} />
+    </DropdownMenuLongSub>
+  )
+}
+
 function UnitActions({
   parts: { Item, Separator },
   name,
@@ -726,6 +754,7 @@ function UnitActions({
   onCustomise,
   onRemoveCustom,
   onRemove,
+  attach,
 }: UnitMenuActions & {
   parts: typeof DROPDOWN_PARTS | typeof CONTEXT_PARTS
   name?: string
@@ -794,13 +823,17 @@ function UnitActions({
       ) : null}
       {saving ? <Separator /> : null}
       {saves}
+      {attach?.canJoin.length || attach?.canHost.length || onDetach ? <Separator /> : null}
+      {attach?.canJoin.length ? (
+        <AttachSub label={name ? `Attach ${name} to unit` : 'Attach to unit'} choices={attach.canJoin} onChoose={attach.onJoin} />
+      ) : null}
+      {attach?.canHost.length ? (
+        <AttachSub label={name ? `Attach unit to ${name}` : 'Attach unit'} choices={attach.canHost} onChoose={attach.onHost} />
+      ) : null}
       {onDetach ? (
-        <>
-          <Separator />
-          <Item onClick={onDetach}>
-            <Unlink /> <span className="min-w-0 wrap-anywhere">{name ? `Detach ${name} from unit` : 'Detach from unit'}</span>
-          </Item>
-        </>
+        <Item onClick={onDetach}>
+          <Unlink /> <span className="min-w-0 wrap-anywhere">{name ? `Detach ${name} from unit` : 'Detach from unit'}</span>
+        </Item>
       ) : null}
       {onReport ? <Separator /> : null}
       {reporting}
