@@ -61,7 +61,7 @@ export function PlayerHome({ me, now }: { me: Player; now: number }) {
       ) : lists ? (
         <FactionBand name={me.name} />
       ) : null}
-      {finished.length ? <RecordLine userId={me.id} /> : null}
+      {battles.length ? <RecordLine userId={me.id} /> : null}
       <PageContent className="grid gap-x-10 gap-y-8 pt-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
         <div className="min-w-0 space-y-8 empty:hidden">
           {hasToDo(outstanding) ? (
