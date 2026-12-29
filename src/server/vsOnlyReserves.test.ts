@@ -37,11 +37,15 @@ const pickedGrant = (ability: string, picked: Record<string, unknown>, more: Rec
   grants: { abilities: [{ ability, to: 'unit', picked, ...more }] },
 })
 
-/** The Gladius Task Force with `detachmentRules` and two Enhancements a Captain may take, beside a Captain in Gravis Armour. */
+/**
+ * The Gladius Task Force with `detachmentRules` and two Enhancements a Captain may take, and one more for each of
+ * `enhancementRules`, beside a Captain in Gravis Armour.
+ */
 function catalogueWith(
   detachmentRules: ReturnType<typeof rule>[],
   captainData: Record<string, unknown> = {},
   captainRules: ReturnType<typeof rule>[] = [],
+  enhancementRules: ReturnType<typeof rule>[] = [],
 ): LoadedCatalogue {
   const enhancement = (name: string) =>
     record(name, { detachment: gladiusTaskForce.id, type: 'model', eligibility: { anyOf: [{ keywords: ['CAPTAIN'] }] } })
@@ -52,12 +56,16 @@ function catalogueWith(
         [gladiusTaskForce.id]: record('Gladius Task Force', {
           faction: spaceMarines.faction,
           rules: detachmentRules.map((detachmentRule) => detachmentRule.id),
-          enhancements: [beacon, cloak],
+          enhancements: [beacon, cloak, ...enhancementRules.map((enhancementRule) => enhancementRule.id)],
         }),
       },
       unit: { [captain]: record(captainRecord.name, { ...captainRecord.data, ...captainData }) },
       model: { [`${captain}.captain`]: record('Captain in Gravis Armour', { unit: captain, min: 1, max: 1, wargear: {} }) },
-      enhancement: { [beacon]: enhancement('Homing Beacon'), [cloak]: enhancement('Shroud Cloak') },
+      enhancement: {
+        [beacon]: enhancement('Homing Beacon'),
+        [cloak]: enhancement('Shroud Cloak'),
+        ...Object.fromEntries(enhancementRules.map((enhancementRule) => [enhancementRule.id, enhancement(enhancementRule.name)])),
+      },
     },
     factions: [
       {
@@ -69,6 +77,7 @@ function catalogueWith(
             enhancements: [
               { id: beacon, points: 10 },
               { id: cloak, points: 10 },
+              ...enhancementRules.map((enhancementRule) => ({ id: enhancementRule.id, points: 10 })),
             ],
           },
         ],
@@ -80,6 +89,7 @@ function catalogueWith(
       ...captainRules,
       rule(beacon, 'Homing Beacon', pickedGrant('Infiltrators', { count: 1 })),
       rule(cloak, 'Shroud Cloak', { reserves: { exempt: true } }),
+      ...enhancementRules,
     ],
   }
   return vsOnlyCatalogue(vsOnlyLoaded(records))
@@ -184,6 +194,37 @@ describe('the units a rule offers for a deployment ability as the battle begins'
       undefined,
       undefined,
     ])
+  })
+})
+
+describe('the deployment abilities an Enhancement gives its bearer', () => {
+  const grantOf = (grant: Record<string, unknown>) => ({ grants: { abilities: [grant] } })
+
+  it('deploys its bearer by the core ability VS Data types for the grant, under whatever name the grant is written, and not the Captain without it', () => {
+    const homer = id('teleport-homer')
+    const loaded = catalogueWith(
+      [],
+      {},
+      [],
+      [rule(homer, 'Teleport Homer', grantOf({ ability: 'Teleport Strike', to: 'bearer', core: { ability: 'deep-strike' } }))],
+    )
+    const [bearer, plain] = pricedUnits(loaded, [captainHolding(homer), captainHolding()])
+    expect([bearer, plain].map((unit) => [unit!.formationOptions, unit!.prebattleRules])).toEqual([
+      [['deep-strike'], []],
+      [[], []],
+    ])
+  })
+
+  it('gives a bearer that leads no unit nothing its Enhancement grants only while it leads one', () => {
+    const vanguard = id('vanguard-sigil')
+    const loaded = catalogueWith(
+      [],
+      {},
+      [],
+      [rule(vanguard, 'Vanguard Sigil', grantOf({ ability: 'Infiltrators', to: 'unit', whileAttached: true }))],
+    )
+    const [bearer] = pricedUnits(loaded, [captainHolding(vanguard)])
+    expect([bearer!.formationOptions, bearer!.prebattleRules]).toEqual([[], []])
   })
 })
 
