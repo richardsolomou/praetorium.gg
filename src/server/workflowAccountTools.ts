@@ -5,9 +5,7 @@ import { battleInvitePath } from '../core/notifications'
 import { read, write } from './accountToolDefinition'
 import { app } from './app'
 import { battlefieldRules } from './battlefieldRules'
-import { battlebaseCode } from './battlebase'
 import { collectionNamesOf } from './collectionUnits'
-import { importBattlebaseHistory, linkedBattlebaseAccount } from './battlebaseAccountImport'
 import { captureMutation, inviteFriendToBattle } from './mutationTelemetry'
 import { battlePath } from './pagePaths'
 import { productActions } from './productActions'
@@ -197,40 +195,6 @@ export const workflowAccountTools = {
     async (owner, { id }) => {
       await app().service.rosterService.deleteUnitLoadout(owner, id)
       captureMutation(owner, 'unit_loadout_deleted')
-    },
-    publicChange,
-  ),
-  get_linked_battlebase_account: read(
-    'Read my linked BattleBase account',
-    'Returns the BattleBase username previously verified by this player, or null.',
-    empty,
-    async (owner) => ({ username: (await linkedBattlebaseAccount(owner))?.name ?? null }),
-  ),
-  get_battlebase_link_code: read(
-    'Get a BattleBase account verification code',
-    'Returns the code the player must put in their BattleBase profile tagline before importing games for this username. The player updates the tagline on BattleBase.',
-    forms.battlebaseUsernameSchema,
-    async (owner, { username }) => ({ code: battlebaseCode(owner, username) }),
-  ),
-  import_battlebase_history: write(
-    'Import finished games from BattleBase',
-    'Imports up to 20 public games at a time from a verified BattleBase account, skipping unfinished or already imported games. Use a username when linking a new account after the player adds their verification code to their tagline. Confirm the import first, then repeat with nextCursor as before until nextCursor is null. Retrying the same page is safe.',
-    forms.battlebaseImportSchema.extend({
-      before: z.string().min(1).max(128).optional().describe('The nextCursor from an earlier import call. Omit on the first call.'),
-    }),
-    async (owner, { username, before }) => {
-      if (!username && !(await linkedBattlebaseAccount(owner)))
-        throw new Response('Name a BattleBase username to link, and first add its verification code to the tagline.', { status: 400 })
-      const result = await importBattlebaseHistory(owner, username, { before })
-      return result.outcome === 'imported'
-        ? {
-            outcome: result.outcome,
-            username: result.username,
-            counts: await result.counts,
-            linkedSeats: result.linkedSeats,
-            nextCursor: result.nextCursor,
-          }
-        : { outcome: result.outcome }
     },
     publicChange,
   ),

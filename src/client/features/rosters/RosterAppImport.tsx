@@ -1,12 +1,10 @@
 import { groupBy, toggled } from '../../../core/collections'
 import { newRecruitShareId } from '../../../core/newRecruit'
 import { useMutation } from '@tanstack/react-query'
-import { Copy, LoaderCircle, Search, TriangleAlert } from 'lucide-react'
+import { Copy, LoaderCircle, TriangleAlert } from 'lucide-react'
 import { posthog } from 'posthog-js'
 import { useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { Problem } from '../../components/Problem'
 import { ProgressBar } from '../../components/ProgressBar'
 import { findImportableRosters } from '../../functions'
@@ -14,8 +12,7 @@ import { countLabel } from '../../text'
 import { reportImportFailure } from './importReport'
 import { isMatchedImport, type MatchedImport } from './importedSetup'
 
-type Found = Awaited<Extract<Awaited<ReturnType<typeof findImportableRosters>>, { found: true }>['rosters'][number]>
-type RosterAppSearch = { app: 'battlebase' } | { app: 'newrecruit'; links: string[]; formId: string }
+type Found = Awaited<Awaited<ReturnType<typeof findImportableRosters>>['rosters'][number]>
 
 const matched = (found: Found): found is Extract<Found, { kind: 'read' }> & { imported: MatchedImport } =>
   found.kind === 'read' && isMatchedImport(found.imported)
@@ -28,36 +25,33 @@ const counted = new Set<string>()
  * where only one list may be kept.
  */
 export function RosterAppImport({
-  search,
+  links,
+  formId,
   className,
   working,
   onSearching,
   onReview,
   onImport,
 }: {
-  search: RosterAppSearch
+  links: string[]
+  formId: string
   className?: string
   working: boolean
   onSearching: (searching: boolean) => void
   onReview: (imported: MatchedImport) => void
   onImport?: (imported: readonly MatchedImport[]) => void
 }) {
-  const { app } = search
-  const [username, setUsername] = useState('')
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set())
   const [progress, setProgress] = useState<{ read: number; total: number } | null>(null)
   const find = useMutation({
     mutationFn: async () => {
       setProgress(null)
-      if (search.app === 'newrecruit' && search.links.length > 20) throw new Error('Paste up to 20 New Recruit share links at a time.')
-      const result = await findImportableRosters({
-        data: app === 'battlebase' ? { source: 'battlebase', username: username.trim() } : { source: 'newrecruit', links: search.links },
-      })
-      if (!result.found) return result
+      if (links.length > 20) throw new Error('Paste up to 20 New Recruit share links at a time.')
+      const result = await findImportableRosters({ data: { source: 'newrecruit', links } })
       const total = result.rosters.length
       let read = 0
       setProgress({ read, total })
-      const rosters = await Promise.all(
+      return Promise.all(
         result.rosters.map((pending) =>
           pending.then((found) => {
             setProgress({ read: ++read, total })
@@ -65,23 +59,22 @@ export function RosterAppImport({
           }),
         ),
       )
-      return { found: true as const, rosters }
     },
     onMutate: () => onSearching(true),
     onSettled: () => onSearching(false),
-    onError: () => posthog.capture('roster_app_import_failed', { source: app, reason: 'request' }),
-    onSuccess: (result) => {
+    onError: () => posthog.capture('roster_app_import_failed', { source: 'newrecruit', reason: 'request' }),
+    onSuccess: (rosters) => {
+      const whole = rosters.filter((found) => matched(found) && complete(found.imported))
       posthog.capture('roster_app_import_found', {
-        source: app,
-        found: result.found,
-        rosters: result.found ? result.rosters.length : 0,
-        complete: result.found ? result.rosters.filter((found) => matched(found) && complete(found.imported)).length : 0,
-        unread: result.found ? result.rosters.filter((found) => found.kind === 'unread').length : 0,
+        source: 'newrecruit',
+        found: true,
+        rosters: rosters.length,
+        complete: whole.length,
+        unread: rosters.filter((found) => found.kind === 'unread').length,
       })
-      if (!result.found) return
-      setChosen(new Set(result.rosters.filter((found) => matched(found) && complete(found.imported)).map((found) => found.key)))
-      // Each New Recruit link is one the player chose, so a list it cannot import whole counts when found, reviewed or not.
-      if (app === 'newrecruit') result.rosters.forEach(countShortfall)
+      setChosen(new Set(whole.map((found) => found.key)))
+      // Each link is one the player chose, so a list it cannot import whole counts when found, reviewed or not.
+      rosters.forEach(countShortfall)
     },
   })
   const count = (outcome: string, key: string, capture: () => void) => {
@@ -89,50 +82,45 @@ export function RosterAppImport({
     counted.add(`${outcome}:${key}`)
     capture()
   }
-  const captureReview = (imported: MatchedImport) =>
-    posthog.capture('roster_import_review_required', {
-      source: app,
-      missing_count: imported.unknown.length,
-      unplaced_count: imported.unplaced.length,
-    })
-  const countReview = (key: string, imported: MatchedImport) => count('review_required', key, () => captureReview(imported))
-  /** Counts a New Recruit list that cannot be imported whole the way the pasted link would be, without a report. */
+  const countReview = (key: string, imported: MatchedImport) =>
+    count('review_required', key, () =>
+      posthog.capture('roster_import_review_required', {
+        source: 'newrecruit',
+        missing_count: imported.unknown.length,
+        unplaced_count: imported.unplaced.length,
+      }),
+    )
+  /** Counts a list that cannot be imported whole the way the pasted link would be, without a report. */
   const countShortfall = (found: Found) => {
     if (matched(found)) {
       if (!complete(found.imported)) countReview(found.key, found.imported)
       return
     }
     const reason = found.kind === 'unread' ? 'share_link' : 'catalogue_unmatched'
-    count(reason, found.key, () => posthog.capture('roster_import_failed', { reason, source: app, input: 'text', format: 'newrecruit' }))
+    count(reason, found.key, () =>
+      posthog.capture('roster_import_failed', { reason, source: 'newrecruit', input: 'text', format: 'newrecruit' }),
+    )
   }
   /** Lists already reported, so going back and forth between reviews files each one once. */
   const reported = useRef(new Set<string>())
   const review = (key: string, imported: MatchedImport) => {
     if (!complete(imported)) {
-      // A New Recruit list counts once a page load, as when found; a BattleBase list counts on its first review here.
-      if (app === 'newrecruit') countReview(key, imported)
-      else if (!reported.current.has(key)) captureReview(imported)
-      // Only a review files the report, so a search of many links sends no burst; a BattleBase list can predate a data
-      // update, a New Recruit link is live.
+      countReview(key, imported)
+      // Only a review files the report, so a search of many links sends no burst.
       if (!reported.current.has(key)) {
         reported.current.add(key)
-        if (app === 'newrecruit')
-          reportImportFailure({
-            reason: 'review_required',
-            inputKind: 'newrecruit-link',
-            unknown: imported.unknown,
-            unplaced: imported.unplaced,
-            input: `https://www.newrecruit.eu/app/list/${key}`,
-          })
+        reportImportFailure({
+          reason: 'review_required',
+          inputKind: 'newrecruit-link',
+          unknown: imported.unknown,
+          unplaced: imported.unplaced,
+          input: `https://www.newrecruit.eu/app/list/${key}`,
+        })
       }
     }
     onReview(imported)
   }
-  const restart = () => {
-    find.reset()
-    setChosen(new Set())
-  }
-  const rosters = find.data?.found ? find.data.rosters : null
+  const rosters = find.data ?? null
   const unread = groupBy(rosters?.filter((found) => found.kind === 'unread') ?? [], (found) => found.problem)
   const picked =
     rosters?.filter((found) => matched(found) && chosen.has(found.key)).map((found) => (found as { imported: MatchedImport }).imported) ??
@@ -140,40 +128,15 @@ export function RosterAppImport({
 
   return (
     <div className={className ? `space-y-3 ${className}` : 'space-y-3'}>
+      {/* The dialog's own button submits it. */}
       <form
-        id={search.app === 'newrecruit' ? search.formId : undefined}
-        hidden={search.app === 'newrecruit'}
-        className="space-y-1"
+        id={formId}
+        hidden
         onSubmit={(event) => {
           event.preventDefault()
           if (!find.isPending && !working) find.mutate()
         }}
-      >
-        {app === 'battlebase' ? (
-          <>
-            <Label htmlFor="import-battlebase-player">BattleBase username</Label>
-            <div className="flex gap-2">
-              <Input
-                id="import-battlebase-player"
-                value={username}
-                maxLength={64}
-                autoComplete="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                className="h-11"
-                onChange={(event) => {
-                  setUsername(event.target.value)
-                  restart()
-                }}
-              />
-              <Button type="submit" className="h-11" disabled={!username.trim() || find.isPending || working}>
-                {find.isPending ? <LoaderCircle className="animate-spin" /> : <Search />} Find
-              </Button>
-            </div>
-            <p className="text-xs text-dim">Anyone’s public rosters, yours or another player’s.</p>
-          </>
-        ) : null}
-      </form>
+      />
       {find.isPending ? (
         <ProgressBar
           label="Lists read"
@@ -183,8 +146,6 @@ export function RosterAppImport({
         />
       ) : null}
       {find.error ? <Problem error={find.error} /> : null}
-      {find.data && !find.data.found ? <Problem>No BattleBase player is called {username.trim()}.</Problem> : null}
-      {rosters && !rosters.length ? <p className="text-sm text-dim">{username.trim()} has no public rosters.</p> : null}
       {rosters?.length ? (
         <ul className="space-y-1.5" aria-label="Lists found">
           {rosters.map((found) => {
@@ -196,13 +157,11 @@ export function RosterAppImport({
                   <TriangleAlert className="mt-0.5 size-4 shrink-0 text-discarded" aria-hidden />
                   <div className="min-w-0">
                     <p>{found.problem}</p>
-                    {search.app === 'newrecruit'
-                      ? affected.map(({ key }) => (
-                          <p key={key} className="text-xs break-all">
-                            {search.links.find((url) => (newRecruitShareId(url) ?? url) === key) ?? key}
-                          </p>
-                        ))
-                      : affected.length > 1 && <p className="text-xs">{countLabel(affected.length, 'list')}</p>}
+                    {affected.map(({ key }) => (
+                      <p key={key} className="text-xs break-all">
+                        {links.find((url) => (newRecruitShareId(url) ?? url) === key) ?? key}
+                      </p>
+                    ))}
                   </div>
                 </li>
               )

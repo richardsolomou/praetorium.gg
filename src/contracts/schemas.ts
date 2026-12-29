@@ -366,15 +366,6 @@ export const friendSchema = z.object({ userId: id })
 /** Only a tour can be completed by saying so; every other task is folded from what the player did. */
 export const onboardingUpdateSchema = z.object({ operation: z.literal('complete'), task: z.enum([...tourTaskIds, ...retiredTourTaskIds]) })
 export const friendInviteSchema = z.object({ token })
-export const battlebaseUsernameSchema = z.object({
-  username: z
-    .string()
-    .trim()
-    .regex(/^[\w.-]{1,64}$/),
-})
-/** With no username, imports again from the account already linked. */
-export const battlebaseImportSchema = battlebaseUsernameSchema.partial()
-
 /**
  * The browser reads the id out of a pasted profile link, so nothing else the link carries reaches
  * the server.
@@ -639,10 +630,10 @@ export const submitSchema = z.object({
 
 /** No roster comes close to filling this. */
 export const importRosterSchema = z.object({ file: z.string().min(1).max(200_000) })
-export const importableRostersSchema = z.discriminatedUnion('source', [
-  z.object({ source: z.literal('battlebase'), username: battlebaseUsernameSchema.shape.username }),
-  z.object({ source: z.literal('newrecruit'), links: z.array(z.string().trim().min(1).max(200)).min(1).max(20) }),
-])
+export const importableRostersSchema = z.object({
+  source: z.literal('newrecruit'),
+  links: z.array(z.string().trim().min(1).max(200)).min(1).max(20),
+})
 export type ImportRosterInput = z.infer<typeof importRosterSchema>
 
 /**

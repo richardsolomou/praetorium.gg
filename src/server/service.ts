@@ -7,7 +7,6 @@ import {
   type NewBattlePlayers,
   type CreateBattleInput,
 } from '../core/newBattle'
-import { type BattlebaseBattle, battlebaseBattleImport, battlebaseBattleSchema } from '../core/battlebaseBattle'
 import { BCP_GUEST_NAME, type BcpTable, bcpTableCommands } from '../core/bcpBattle'
 import { matchingSealedEventBattles } from '../shared/sealedEventBattleOptions'
 import type { BattleFaction } from '../shared/battleSummary'
@@ -584,42 +583,6 @@ export class PraetoriumService {
 
   sweepDrafts() {
     return this.repository.sweepDrafts(this.clock() - DRAFT_RETENTION_MS)
-  }
-
-  /**
-   * A battle the opponent already brought in seats this account on its guest seat, so one game stays one battle; otherwise the
-   * opponent sits as their linked account, or as a guest until they link one.
-   */
-  async importBattlebaseBattle(
-    userId: string,
-    battlebaseId: string,
-    raw: unknown,
-    context: (battle: BattlebaseBattle) => Parameters<typeof battlebaseBattleImport>[2],
-  ): Promise<'imported' | 'joined' | 'alreadyImported' | 'unfinished' | 'skipped'> {
-    const parsed = battlebaseBattleSchema.safeParse(raw)
-    if (!parsed.success) return 'skipped'
-    const battle = parsed.data
-    if (!battle.isFinished) return 'unfinished'
-    const claim = await this.repository.claimImportedBattle({ source: 'battlebase', sourceId: battle.id, userId, playerId: battlebaseId })
-    if (claim !== 'absent') return claim === 'claimed' ? 'joined' : claim === 'seated' ? 'alreadyImported' : 'skipped'
-    const id = randomUUID()
-    const copy = battlebaseBattleImport(battle, { battlebaseId, userId, guestId: guestSeatId(id, 0) }, context(battle))
-    if (typeof copy === 'string') return copy === 'unfinished' ? 'unfinished' : 'skipped'
-    await this.repository.createBattle({
-      id,
-      token: randomToken(),
-      userId,
-      guestNames: [copy.guestName],
-      initialCommands: copy.commands.map(({ command }) => command),
-      now: copy.createdAt,
-      imported: {
-        source: 'battlebase',
-        sourceId: copy.sourceId,
-        times: copy.commands.map(({ at }) => at),
-        players: [battlebaseId, copy.opponentId],
-      },
-    })
-    return 'imported'
   }
 
   /**

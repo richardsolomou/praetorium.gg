@@ -1,12 +1,8 @@
 import { createServerFn } from '@tanstack/react-start'
 import { getRequest } from '@tanstack/react-start/server'
-import { battlebaseRosterSchema, battlebaseTextRoster } from '../../core/battlebaseRoster'
 import { fromNewRecruitShare, newRecruitShareId } from '../../core/newRecruit'
-import type { TextRoster } from '../../core/textRoster'
 import { importableRostersSchema } from '../../contracts/schemas'
 import { app } from '../app'
-import { battlebaseRosters } from '../battlebase'
-import { battlebaseNames } from '../battlebaseData'
 import { newRecruitShare } from '../newRecruit'
 import { fixedWindowRateLimit } from '../rateLimit'
 import { importParsedList } from '../rosterImport'
@@ -16,8 +12,8 @@ import { inTurn, mutationRpc } from '../rpc'
 const rateLimit = fixedWindowRateLimit('too many roster searches', 10)
 
 /**
- * From a player's public BattleBase rosters or New Recruit share links, matched as a pasted list is; each streams in as
- * it is read, and one that cannot be read is named with the reason, never left out.
+ * From New Recruit share links, matched as a pasted list is; each streams in as it is read, and one that cannot be read is
+ * named with the reason, never left out.
  */
 export const findImportableRosters = createServerFn({ method: 'POST' })
   .validator(importableRostersSchema)
@@ -28,29 +24,6 @@ export const findImportableRosters = createServerFn({ method: 'POST' })
       const instance = app()
       if (!instance.catalogue()) throw new Response('Army data is unavailable. Try again later.', { status: 503 })
       const factions = (await instance.factionsFor())?.factions ?? []
-      const read = async (key: string, list: TextRoster, format: 'battlebase' | 'newrecruit') =>
-        list.units.length
-          ? { kind: 'read' as const, key, imported: await importParsedList(list, format, factions) }
-          : { kind: 'unread' as const, key, problem: `${list.name} has no units yet.` }
-      if (data.source === 'battlebase') {
-        // In turn, so a refused or empty lookup downloads none of BattleBase's army data.
-        const rosters = await battlebaseRosters(data.username)
-        if (!rosters) return { found: false as const }
-        const names = await battlebaseNames()
-        return {
-          found: true as const,
-          rosters: inTurn(rosters, async (roster) => {
-            let parsed: ReturnType<typeof battlebaseRosterSchema.safeParse> | null = null
-            try {
-              parsed = battlebaseRosterSchema.safeParse(JSON.parse(roster.data))
-            } catch {}
-            const list = parsed?.success ? battlebaseTextRoster(parsed.data, names) : null
-            if (!list)
-              return { kind: 'unread' as const, key: roster.id, problem: 'BattleBase’s data no longer names everything in this roster.' }
-            return read(roster.id, list, 'battlebase')
-          }),
-        }
-      }
       // Entry ids are the same in every rules version, so the frozen BSData names name them all, the newest last; one
       // not frozen reads as unknown, which `scripts/legacyIds.integration.test.ts` refuses.
       const known = (id: string) => {
@@ -69,8 +42,10 @@ export const findImportableRosters = createServerFn({ method: 'POST' })
         const opened = await share
         const list = opened && fromNewRecruitShare(opened, known)
         if (!list) return { kind: 'unread' as const, key: id, problem: 'This link does not open a list.' }
-        return read(id, list, 'newrecruit')
+        if (!list.units.length) return { kind: 'unread' as const, key: id, problem: `${list.name} has no units yet.` }
+        return { kind: 'read' as const, key: id, imported: await importParsedList(list, 'newrecruit', factions) }
       })
+      // A page opened before a release still reads `found`.
       return { found: true as const, rosters }
     }),
   )

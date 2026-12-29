@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto'
 import { expect, it } from 'vitest'
-import { concededBattle, CREATOR, IMPORTED_ARMIES, OPPONENT } from '../core/battlebaseBattle.fixtures'
 import { BCP_40K, bcpTable } from '../core/bcpBattle'
 import { user } from '../db/authSchema'
 import { freshDatabase } from '../db/testDatabase'
@@ -327,73 +326,16 @@ it.skipIf(!process.env.DATABASE_URL)('refuses an import from a BCP account the p
   }
 })
 
-/** Two players with no linked accounts, and a link of a BattleBase account to either. */
-async function battlebasePlayers() {
-  const { local, repository, creatorId, opponentId } = await twoPlayers()
-  const link = (userId: string, playerId: string) =>
-    repository.linkExternalAccount({ source: 'battlebase', playerId, userId, name: playerId })
-  return { local, repository, creatorId, opponentId, link }
-}
-
-/** One player's import of the fixture BattleBase battle through the service, as a BattleBase import brings each battle in. */
-function importBattlebase(repository: ProductRepository, userId: string, battlebaseId: string) {
-  return new PraetoriumService(repository, Date.now, () => 0).importBattlebaseBattle(userId, battlebaseId, concededBattle(), () => ({
-    armies: IMPORTED_ARMIES,
-    pack: null,
-    stratagemNames: ['Command Re-roll', 'Methodical Murder'],
-  }))
-}
-
-/** Who sits in each of a player's battles. */
-async function seatsOf(repository: ProductRepository, userId: string) {
-  const { battles } = await repository.battlesByUser(userId)
-  return Promise.all(
-    battles.map(async (card) =>
-      foldHistory((await repository.battleHistoryByToken(card.battle.token))!)
-        .players.map((player) => player.id)
-        .toSorted(),
-    ),
-  )
-}
-
-for (const linked of ['before', 'after'] as const)
-  it.skipIf(!process.env.DATABASE_URL)(
-    `shares one BattleBase battle when the opponent links ${linked} the import, and brings nothing in twice`,
-    async () => {
-      const { local, repository, creatorId, opponentId, link } = await battlebasePlayers()
-      try {
-        await link(creatorId, CREATOR)
-        if (linked === 'before') expect(await link(opponentId, OPPONENT)).toEqual([])
-        expect(await importBattlebase(repository, creatorId, CREATOR)).toBe('imported')
-        // Linking afterwards seats the opponent on the guest seat of the battle already brought in.
-        if (linked === 'after') expect(await link(opponentId, OPPONENT)).toEqual([concededBattle().id])
-        expect(await importBattlebase(repository, opponentId, OPPONENT)).toBe('alreadyImported')
-        expect(await importBattlebase(repository, creatorId, CREATOR)).toBe('alreadyImported')
-        const both = [[creatorId, opponentId].toSorted()]
-        expect([await seatsOf(repository, creatorId), await seatsOf(repository, opponentId)]).toEqual([both, both])
-      } finally {
-        await local.close()
-      }
-    },
-  )
-
-it.skipIf(!process.env.DATABASE_URL)('refuses a BattleBase import from an account the player does not hold', async () => {
-  const { local, repository, creatorId, opponentId, link } = await battlebasePlayers()
+it.skipIf(!process.env.DATABASE_URL)('lets only whoever holds a BCP account now import with it', async () => {
+  const { local, repository, creatorId, opponentId } = await bcpPlayers()
   try {
-    // An account nobody linked brings nothing in.
-    await expect(importBattlebase(repository, opponentId, OPPONENT)).rejects.toThrow('Invalid imported battle')
-    await link(creatorId, CREATOR)
-    expect(await importBattlebase(repository, creatorId, CREATOR)).toBe('imported')
+    expect(await importBcp(repository, creatorId, 'bcp-creator', 'pairing1')).toBe('imported')
     // Once another player proves the account, its earlier holder keeps the battle but imports nothing more under it.
-    await link(opponentId, CREATOR)
-    await expect(importBattlebase(repository, creatorId, CREATOR)).rejects.toThrow('Invalid imported battle')
+    await repository.linkExternalAccount({ source: 'bcp', playerId: 'bcp-creator', userId: opponentId, name: 'Creator' })
+    await expect(importBcp(repository, creatorId, 'bcp-creator', 'pairing1')).rejects.toThrow('Invalid imported battle')
     // The new holder finds the account's seat already taken.
-    expect(await importBattlebase(repository, opponentId, CREATOR)).toBe('skipped')
-    const creatorSeats = await seatsOf(repository, creatorId)
-    expect([
-      creatorSeats.map((seats) => seats.includes(creatorId) && !seats.includes(opponentId)),
-      await seatsOf(repository, opponentId),
-    ]).toEqual([[true], []])
+    expect(await importBcp(repository, opponentId, 'bcp-creator', 'pairing1')).toBe('skipped')
+    expect([(await bcpBattlesOf(repository, creatorId)).length, await bcpBattlesOf(repository, opponentId)]).toEqual([1, []])
   } finally {
     await local.close()
   }

@@ -58,7 +58,8 @@ it('counts every New Recruit list it cannot import whole when found, once, and r
         <QueryClientProvider client={new QueryClient()}>
           <RosterAppImport
             key={key}
-            search={{ app: 'newrecruit', links, formId: 'links' }}
+            links={links}
+            formId="links"
             working={false}
             onSearching={() => {}}
             onReview={onReview}
