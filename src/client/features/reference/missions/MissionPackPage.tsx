@@ -42,7 +42,8 @@ export function MissionPackPage({ packId }: { packId: string }) {
 
   return (
     <main className="w-full">
-      <PageHeader icon={BookOpen}
+      <PageHeader
+        icon={BookOpen}
         title={pack.name}
         help={<GuideHelp task="reference">Search help</GuideHelp>}
         actions={

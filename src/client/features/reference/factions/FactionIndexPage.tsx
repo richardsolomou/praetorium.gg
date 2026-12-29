@@ -36,7 +36,8 @@ export function FactionIndexPage() {
 
   return (
     <main className="w-full">
-      <PageHeader icon={Flag}
+      <PageHeader
+        icon={Flag}
         title="Factions"
         description="Browse faction rules, detachments, datasheets, loadouts and points."
         help={<GuideHelp task="reference">Search help</GuideHelp>}

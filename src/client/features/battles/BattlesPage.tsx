@@ -79,7 +79,8 @@ export function BattlesPage({ view: asked, search, order }: { view: BattlesView;
   return (
     <main className="w-full">
       {me ? (
-        <PageHeader icon={Swords}
+        <PageHeader
+          icon={Swords}
           title="Battles"
           introduction
           description="Start a game, pick one up, or watch your friends and others play."
@@ -109,7 +110,8 @@ export function BattlesPage({ view: asked, search, order }: { view: BattlesView;
           </PageLinkTabs>
         </PageHeader>
       ) : (
-        <PageHeader icon={Swords}
+        <PageHeader
+          icon={Swords}
           title="Public battles"
           introduction
           description="Watch a game in progress or review a finished battle."

@@ -84,7 +84,8 @@ export function FactionDatasheet() {
   return (
     <DatasheetUnit.Provider value={unitKey}>
       <main id="summary" className="w-full">
-        <PageHeader icon={Flag}
+        <PageHeader
+          icon={Flag}
           faction={faction}
           title={sheet.name}
           media={<FactionMark faction={faction} />}

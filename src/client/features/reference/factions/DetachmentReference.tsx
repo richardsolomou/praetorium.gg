@@ -62,7 +62,8 @@ export function DetachmentReference({
   return (
     <DatasheetUnit.Provider value={owner}>
       <div id="summary">
-        <PageHeader icon={Flag}
+        <PageHeader
+          icon={Flag}
           faction={faction}
           title={detachment.name}
           media={faction ? <FactionMark faction={faction} /> : undefined}

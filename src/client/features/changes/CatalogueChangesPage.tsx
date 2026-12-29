@@ -58,7 +58,8 @@ export function CatalogueChangesPage({ before, faction }: { before?: string; fac
 
   return (
     <main className="w-full">
-      <PageHeader icon={History}
+      <PageHeader
+        icon={History}
         faction={faction && index?.factions.find((entry) => entry.slug === faction.slug)}
         title={faction ? `${faction.name} data updates` : 'Data updates'}
         description={

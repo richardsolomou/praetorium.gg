@@ -212,7 +212,8 @@ export function CollectionPage() {
   }
   return (
     <main className="w-full">
-      <PageHeader icon={Boxes}
+      <PageHeader
+        icon={Boxes}
         title="Collection"
         description="The models on your shelf, from sprue to painted, counted by datasheet, with those you want under each. Add them here or from any datasheet’s page."
         actions={<CollectionExchange sheets={[...datasheets.values()]} current={exchanged} />}

@@ -29,7 +29,8 @@ export function RulesIndex() {
   const matches = matchingRules(data.documents, wanted)
   return (
     <main className="w-full">
-      <PageHeader icon={Gavel}
+      <PageHeader
+        icon={Gavel}
         title="Rules"
         description="Core rules, mission sequence, event and Combat Patrol rules."
         help={<GuideHelp task="reference">Search help</GuideHelp>}

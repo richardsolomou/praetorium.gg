@@ -47,7 +47,8 @@ export function FactionPage({ catalogueId }: { catalogueId: string }) {
 
   return (
     <main className="w-full">
-      <PageHeader icon={Flag}
+      <PageHeader
+        icon={Flag}
         faction={faction}
         title={faction.displayName}
         media={<FactionMark faction={faction} size="lg" />}

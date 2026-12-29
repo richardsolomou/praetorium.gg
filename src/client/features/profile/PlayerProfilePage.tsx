@@ -107,7 +107,8 @@ export function PlayerProfilePage({ userId, search }: { userId: string; search: 
   const buildsMost = factions.data?.factions.find((faction) => faction.id === mostBuilt) ?? null
   return (
     <main className="w-full">
-      <PageHeader icon={UserRound}
+      <PageHeader
+        icon={UserRound}
         title={
           profile.admin || profile.supporter ? (
             <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">

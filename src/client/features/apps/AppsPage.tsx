@@ -48,7 +48,8 @@ function McpAddress() {
 export function AppsPage() {
   return (
     <main className="w-full">
-      <PageHeader icon={Smartphone}
+      <PageHeader
+        icon={Smartphone}
         title="Apps"
         description="Take Praetorium to the table on your phone, or ask your AI assistant about units, points and missions."
       />

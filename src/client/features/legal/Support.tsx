@@ -20,7 +20,8 @@ export function Support({ conversation }: { conversation?: string }) {
   }, [conversation, navigate])
   return (
     <main className="w-full">
-      <PageHeader icon={CircleHelp}
+      <PageHeader
+        icon={CircleHelp}
         title="Support"
         description="Find an answer in the docs, or send us feedback and follow our replies here."
         actions={

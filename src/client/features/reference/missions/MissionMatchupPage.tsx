@@ -34,7 +34,8 @@ export function MissionMatchupPage({ packId, you, opponent }: { packId: string; 
 
   return (
     <main className="w-full">
-      <PageHeader icon={BookOpen}
+      <PageHeader
+        icon={BookOpen}
         title={`${yourDisposition.name} vs ${opponentDisposition.name}`}
         actions={
           <Link to="/rosters/new" search={{ reference: 'mission-matchup' }} className={buttonClass()}>

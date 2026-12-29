@@ -29,7 +29,8 @@ export function FriendInvitePage({ token }: { token: string }) {
 
   return (
     <main className="w-full">
-      <PageHeader icon={Users}
+      <PageHeader
+        icon={Users}
         title={`${invite.inviter.name} invited you`}
         description="Join them on Praetorium to build army lists, track battles and play together."
         media={<PlayerAvatar name={invite.inviter.name} image={invite.inviter.image} className="size-14 text-lg" />}

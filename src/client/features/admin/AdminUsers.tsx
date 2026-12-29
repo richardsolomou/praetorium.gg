@@ -55,7 +55,8 @@ export function AdminUsers({
 
   return (
     <main className="ph-no-capture w-full">
-      <PageHeader icon={ShieldCheck}
+      <PageHeader
+        icon={ShieldCheck}
         title="Administration"
         description="Change a player’s access, help them sign in, delete their account, or review battles on the leaderboard and players’ photos."
       />

@@ -17,7 +17,8 @@ export function LeaderboardPage({ faction }: { faction?: string }) {
   const table = chosen ?? data?.overall ?? EMPTY
   return (
     <main className="w-full">
-      <PageHeader icon={Medal}
+      <PageHeader
+        icon={Medal}
         title="Leaderboard"
         description="Everyone with a public battle, ranked by rating."
         actions={

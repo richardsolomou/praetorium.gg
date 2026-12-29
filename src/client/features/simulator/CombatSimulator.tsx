@@ -77,7 +77,8 @@ export const CombatSimulator = memo(function CombatSimulator({
   )
   return (
     <main className="w-full">
-      <PageHeader icon={Calculator}
+      <PageHeader
+        icon={Calculator}
         title="Combat simulator"
         help={<GuideHelp task="simulator">First matchup guide</GuideHelp>}
         description="Compare shooting and melee between units or whole rosters. Try an editable example of led Intercessors against Lychguard, or choose your own matchup."

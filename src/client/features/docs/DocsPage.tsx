@@ -257,7 +257,8 @@ export function DocPage({ doc }: { doc: ProductDoc }) {
   const { action } = AREAS[doc.section]
   return (
     <main className="w-full">
-      <PageHeader icon={GraduationCap}
+      <PageHeader
+        icon={GraduationCap}
         title={doc.title}
         description={doc.description}
         actions={

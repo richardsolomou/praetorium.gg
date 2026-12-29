@@ -213,7 +213,8 @@ function ProfileForm({
 
   return (
     <main className="ph-no-capture w-full">
-      <PageHeader icon={UserRound}
+      <PageHeader
+        icon={UserRound}
         title="Account settings"
         description="Your name and picture, sign-in, roster defaults and calendar link."
         media={
