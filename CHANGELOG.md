@@ -1,5 +1,13 @@
 # praetorium
 
+## 0.391.1 (2026-12-29)
+
+### Patch Changes
+
+- a6e161b: [assistant] Assistants can now open a detachment by the id its rules print, and a core rule clarification by its number.
+- cc7d951: [rosters] A BattleBase import now says BattleBase no longer shares lists and games, instead of asking you to try again.
+- 66bad58: [rosters] Attach Leaders and Support units from a unit's ⋯ menu when your roster shows as a list.
+
 ## 0.391.0 (2026-12-29)
 
 ### Minor Changes
