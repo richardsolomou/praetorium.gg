@@ -7,7 +7,14 @@ import { leagueFixtureOverdue, leagueFixtureUnfinished } from '../../../core/gro
 import { buttonClass } from '../../components/buttonClass'
 import { PlayerAvatar } from '../../components/PlayerAvatar'
 import { Problem } from '../../components/Problem'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '../../components/Menu'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from '../../components/Menu'
 import { useMoment } from '../../dates'
 import { reportFixtureResult, type groupLeague } from '../../functions'
 import { nameColour } from '../../playerName'
@@ -133,23 +140,25 @@ export function RoundPicture({ group, league, viewerId, now }: { group: Group; l
           {face}
         </DropdownMenuTrigger>
         <DropdownMenuContent align="center" className="w-56">
-          <DropdownMenuLabel>
-            Round {fixture.round}: {nameOf(userId)} v {nameOf(opponent)}
-          </DropdownMenuLabel>
-          {battle ? (
-            <DropdownMenuItem render={<Link to="/battles/$token" params={{ token: battle.token }} />}>
-              <Swords /> Open battle
-            </DropdownMenuItem>
-          ) : startable(fixture) ? (
-            <DropdownMenuItem disabled={play.isPending} onClick={() => start(fixture)}>
-              <Swords /> Start battle
-            </DropdownMenuItem>
-          ) : null}
-          {scorable(fixture) ? (
-            <DropdownMenuItem opens onClick={() => setScoring(fixture)}>
-              <PencilLine /> Enter score
-            </DropdownMenuItem>
-          ) : null}
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>
+              Round {fixture.round}: {nameOf(userId)} v {nameOf(opponent)}
+            </DropdownMenuLabel>
+            {battle ? (
+              <DropdownMenuItem render={<Link to="/battles/$token" params={{ token: battle.token }} />}>
+                <Swords /> Open battle
+              </DropdownMenuItem>
+            ) : startable(fixture) ? (
+              <DropdownMenuItem disabled={play.isPending} onClick={() => start(fixture)}>
+                <Swords /> Start battle
+              </DropdownMenuItem>
+            ) : null}
+            {scorable(fixture) ? (
+              <DropdownMenuItem opens onClick={() => setScoring(fixture)}>
+                <PencilLine /> Enter score
+              </DropdownMenuItem>
+            ) : null}
+          </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
     )

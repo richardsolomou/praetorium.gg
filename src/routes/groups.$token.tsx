@@ -9,6 +9,7 @@ import {
   groupStandingsQuery,
   deploymentsQuery,
   friendshipsQuery,
+  meQuery,
   sealedEventBattlesQuery,
   sealedEventQuery,
 } from '../client/queries'
@@ -39,7 +40,8 @@ export const Route = createFileRoute('/groups/$token')({
     // The group's link was replaced, and its old address still leads its members here.
     if (group.token !== params.token)
       throw redirect({ to: '/groups/$token', params: { token: group.token }, search: location.search, hash: location.hash, replace: true })
-    const own = group.ownMember?.status === 'accepted'
+    const me = await context.queryClient.query({ ...meQuery(), staleTime: 'static' })
+    const own = group.members.some((member) => member.userId === me?.id && member.status === 'accepted')
     const games = group.games.slice(0, PRELOADED_GAMES)
     await Promise.all([
       ...[...games.map((game) => game.token), ...(league?.game ? [league.game.token] : [])].map((token) =>

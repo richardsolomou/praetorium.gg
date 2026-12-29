@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { hiddenListGameOpen } from '../../../core/group'
 import { FIXTURES_HASH, leagueFixtureOverdue } from '../../../core/groupLeague'
-import { sealedEventSealingClosed } from '../../../core/sealedEvent'
+import { isTeamFormat, sealedEventSealingClosed } from '../../../core/sealedEvent'
 import { averagePoints, winRate } from '../../../core/standings'
 import { cn } from '@/lib/utils'
 import { AvatarStack } from '../../components/AvatarStack'
@@ -450,7 +450,9 @@ function gameTodo(game: Game, viewerId: string | null, now: number, nameOf: Name
   if (game.revealedAt === null)
     return sealedEventSealingClosed(game, now) || game.players.some((player) => player.userId === viewerId && player.sealed)
       ? null
-      : 'Seal your list'
+      : isTeamFormat(game.format) && !game.players.some((player) => player.userId === viewerId)
+        ? 'Pick a side'
+        : 'Seal your list'
   const opponents = unplayedOpponents(game, viewerId)
   return opponents.length ? `Play ${namesPhrase(opponents.map((player) => nameOf(player.userId)))}` : null
 }
