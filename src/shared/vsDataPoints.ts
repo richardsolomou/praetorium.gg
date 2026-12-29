@@ -39,10 +39,7 @@ export type VsPointsIndex = {
 }
 
 /** Frozen from BSData IDs to VS Data's (`catalogue/legacy-ids/`). */
-export type VsDataIds = Record<'books' | 'detachments' | 'units' | 'enhancements', Readonly<Record<string, string>>> & {
-  /** As `enhancements.json` files them under `retired`. */
-  retiredEnhancements?: Readonly<Record<string, string>>
-}
+export type VsDataIds = Record<'books' | 'detachments' | 'units' | 'enhancements', Readonly<Record<string, string>>>
 
 const priced = (points: PointsCost['points']) => (typeof points === 'number' ? points : null)
 

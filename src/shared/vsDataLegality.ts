@@ -1,13 +1,5 @@
 import { type VsDataConstruction, type VsDataDefinitions, vsDataDefinitions, type VsKeywordChanges } from '../core/vsDataConstruction'
-import {
-  checkVsRoster,
-  enhancementAdmits,
-  keywordsOf,
-  type VsProblem,
-  type VsProblemCode,
-  type VsRoster,
-  type VsRosterUnit,
-} from '../core/vsDataRoster'
+import { checkVsRoster, type VsProblem, type VsProblemCode, type VsRoster, type VsRosterUnit } from '../core/vsDataRoster'
 import { grantedOutright, type TextFacts, type VsRecordFacts } from '../core/textFacts'
 import { bareBookId } from '../core/bareBookId'
 import { vsDataRecordOfBsdata, type BsdataRecords } from './vsData'
@@ -33,11 +25,6 @@ export type VsRosterData = {
   detachments: Record<string, string>
   units: Record<string, string | null>
   enhancements: Record<string, string>
-  /**
-   * The `<detachment>/<option>` keys no unit is offered, kept by the base version alone, as
-   * `enhancements` files each for an earlier version that still holds it.
-   */
-  retiredEnhancements?: string[]
   /** Kept per rules version, so its lists are judged by its own attachment records. */
   attachments: Record<string, VsAttachment>
   /** By record key (`vsRecordFactsOf`). */
@@ -165,7 +152,6 @@ export function* vsRosterDataSteps(
     detachments: Object.fromEntries(idsIn(ids.detachments, edition)),
     units,
     enhancements: Object.fromEntries(idsIn(ids.enhancements, edition)),
-    ...(edition === null && ids.retiredEnhancements ? { retiredEnhancements: Object.keys(ids.retiredEnhancements) } : {}),
     attachments,
   }
 }
@@ -255,37 +241,6 @@ function fieldedByCatalogue(definitions: VsDataDefinitions, id: string, unit: Pi
       if (allegiance) read.allegiance ??= allegiance
     }
   return { read, allegiances }
-}
-
-/**
- * Read as `vsDataErrors` reads the list, so a unit is never offered an Enhancement the check then
- * refuses; empty for a VS pick, whose options are VS Data's own.
- */
-export function vsDataEnhancementsRefused(
-  data: VsRosterData | undefined,
-  list: { catalogueId: string; detachmentIds: readonly string[] },
-  unit: Pick<CheckedUnit, 'entryId' | 'name' | 'size' | 'choices' | 'vs'>,
-): Set<string> {
-  const placed = vsDataPlacement(data, list)
-  const id = placed && !unit.vs ? vsDataChecks(data, list.catalogueId, unit) : undefined
-  if (!data || !placed || !id) return new Set()
-  const { definitions, faction, detachments } = placed
-  const { read } = fieldedByCatalogue(definitions, id, unit)
-  const keywords = keywordsOf(definitions, { faction, detachments: detachments.flatMap((d) => d ?? []), units: [read] }, read)
-  const retired = new Set(data.retiredEnhancements)
-  return new Set(
-    unit.choices.flatMap((choice) =>
-      choice.options.flatMap((option) => {
-        const offered = detachments.flatMap((detachment) => data.enhancements[`${detachment}/${option.id}`] ?? [])
-        const admitted = offered.some((candidate) => {
-          const enhancement = definitions.get('enhancement', candidate)
-          return enhancement && enhancementAdmits(definitions, enhancement, read, keywords)
-        })
-        const gone = !offered.length && detachments.some((detachment) => retired.has(`${detachment}/${option.id}`))
-        return (offered.length && !admitted) || gone ? [option.id] : []
-      }),
-    ),
-  )
 }
 
 /** Null where VS Data cannot place the list, which leaves it to the catalogue's checks. */
