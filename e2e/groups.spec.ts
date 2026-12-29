@@ -97,7 +97,7 @@ test('a group opens on a page of its own that leads back to the list', async ({ 
       const start = (await page.locator('[data-conversation-action]').boundingBox())!
       expect(start.y + start.height).toBe((await page.locator('[data-native-app-tabs]').boundingBox())!.y)
     }
-    await page.getByRole('link', { name: 'Back to Friends & groups' }).click()
+    await page.getByRole('link', { name: 'Back to Friends' }).click()
     await expect(row).toBeVisible()
   }
 })
@@ -191,7 +191,7 @@ test('setting up a battle groups friends and plays one of them for the group', a
   await retryUntilVisible(step, () =>
     owner.locator('[data-setup-row^="place-"]').getByRole('button').filter({ hasText: /\w/ }).first().click({ timeout: 2_000 }),
   )
-  await step.getByRole('button', { name: /^Friends & groups/ }).click()
+  await step.getByRole('button', { name: /^Friends/ }).click()
   await expect(step).toContainText('Play with the same people often?')
   await step.getByRole('button', { name: 'New group' }).click()
   const create = owner.getByRole('dialog', { name: 'Who do you play with?' })

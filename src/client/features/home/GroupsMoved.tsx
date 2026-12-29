@@ -20,7 +20,7 @@ export function GroupsMoved({ groups }: { groups: readonly { createdAt: number }
       <div className="flex max-w-md items-center part pr-1 transition-colors hover:border-runner hover:bg-raised">
         <Link to="/friends" onClick={dismiss} className="flex min-w-0 flex-1 items-center gap-3 self-stretch py-2 pr-1 pl-4">
           <span className="min-w-0 flex-1">
-            <span className="block text-sm font-semibold">Your groups are now in Friends & groups</span>
+            <span className="block text-sm font-semibold">Your groups are now in Friends</span>
             <span className="block text-xs text-dim">Scores and battles came with them, and old links still work.</span>
           </span>
           <ChevronRight className="size-4 shrink-0 text-dim" aria-hidden />

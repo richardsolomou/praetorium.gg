@@ -6,7 +6,7 @@ Friends play in groups; how they play is a format. A new feature fits as a forma
 
 | Term               | Means                                                                                                                                                                          | Code                |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------- |
-| group              | Friends who play together repeatedly; private, joined by its link, with no page to find it on. A single friend and a group share one kind of screen under **Friends & groups** | `group`             |
+| group              | Friends who play together repeatedly; private, joined by its link, with no page to find it on. A single friend and a group share one kind of screen under **Friends** | `group`             |
 | round robin        | A group's fixtures where everyone plays everyone once, in any order; one of the formats **New battle** offers, and shown by name among what the group has running              | `groupLeague`       |
 | last list standing | Another format of **New battle**: players bring several lists, one that loses is out, and the last player with a list left wins; a `groupLeague` with `listsEach`              | `leagueElimination` |
 | hidden-list game   | A group's one-off game where everyone seals a list in secret before the reveal; shown among what the group has running while current, and in its battle history once past      | `hiddenListGame`    |

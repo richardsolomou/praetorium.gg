@@ -26,7 +26,7 @@ export function HomeGroups({ groups }: { groups: readonly HomeGroup[] }) {
   if (!groups.length) return null
   return (
     <section data-home-groups>
-      <SectionHeading title="Friends & groups" action={<ShelfLink to="/friends">All</ShelfLink>} />
+      <SectionHeading title="Friends" action={<ShelfLink to="/friends">All</ShelfLink>} />
       <ul className="phone-bleed divide-y divide-edge border-y border-edge">
         {groups.slice(0, SHOWN).map((group) => (
           <li key={group.token}>

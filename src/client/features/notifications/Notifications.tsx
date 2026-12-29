@@ -24,7 +24,7 @@ function useUnreadNotices() {
 
 const FRIENDS_PATH = /^\/(?:friends|groups)(?:\/|$)/
 
-/** Those that open Friends & groups or somebody in it, by the page they open. */
+/** Those that open Friends or somebody in it, by the page they open. */
 export function useUnreadFriendPaths(enabled = true): readonly string[] {
   const hydrated = useHydrated()
   const { data } = useQuery({ ...noticesQuery(), enabled })

@@ -36,7 +36,7 @@ const PRIMARY_TABS: readonly Tab[] = [
   { icon: ScrollText, label: 'Rosters', section: 'rosters', to: '/rosters' },
   { icon: Swords, label: 'Battles', section: 'battles', to: '/battles' },
   { icon: Flag, label: 'Factions', section: 'factions', to: '/factions' },
-  { icon: Users, label: 'Groups', section: 'friends', to: '/friends' },
+  { icon: Users, label: 'Friends', section: 'friends', to: '/friends' },
 ]
 
 /**

@@ -83,7 +83,7 @@ export type Way = 'link' | 'friend' | 'both'
 
 const WAYS = {
   link: { icon: QrCode, name: 'Share a link', detail: 'They scan a QR code or open the link, sign in and join' },
-  friend: { icon: Users, name: 'Friends & groups', detail: 'Invite a friend, or play with a group and keep score' },
+  friend: { icon: Users, name: 'Friends', detail: 'Invite a friend, or play with a group and keep score' },
   both: { icon: Smartphone, name: 'Track on this device', detail: 'You record both sides. It stays off the leaderboard' },
 } as const satisfies Record<Way, { icon: LucideIcon; name: string; detail: string }>
 

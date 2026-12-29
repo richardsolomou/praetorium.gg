@@ -93,7 +93,7 @@ export function nativeNavigation(path: string, search: Record<string, unknown> =
   if (root === 'leaderboard') return { back: '/more', section: 'leaderboard', title: 'Leaderboard' }
   if (root === 'users') return { back: '/', title: 'Profile' }
   if (root === 'friends') {
-    return id ? { back: '/friends', section: 'friends', title: 'Friend' } : { section: 'friends', title: 'Friends & groups' }
+    return id ? { back: '/friends', section: 'friends', title: 'Friend' } : { section: 'friends', title: 'Friends' }
   }
   if (root === 'notifications') return { back: '/more', title: 'Notifications' }
   if (root === 'admin') return { back: '/profile', title: 'Admin' }

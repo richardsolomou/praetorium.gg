@@ -334,7 +334,7 @@ export function OpenPlaces({
             </Button>
             <div className="flex flex-wrap gap-2 empty:hidden">
               <Button variant="outline" className="h-11 flex-1" onClick={() => setup.openDialog('opponent-friend')}>
-                <Users /> Friends & groups
+                <Users /> Friends
               </Button>
               {alone ? (
                 <Button variant="outline" className="h-11 flex-1" disabled={setup.busy} onClick={setup.trackHere}>

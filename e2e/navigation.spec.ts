@@ -51,7 +51,7 @@ test('the mobile website uses application navigation below 860 pixels', async ({
   await expect(mobileHeader.getByRole('button', { name: 'Account menu' })).toBeVisible()
   await expect(primary).toBeHidden()
   await expect(sections).toBeVisible()
-  await expect(sections.getByRole('link')).toHaveText(['Home', 'Rosters', 'Battles', 'Factions', 'Groups', 'More'])
+  await expect(sections.getByRole('link')).toHaveText(['Home', 'Rosters', 'Battles', 'Factions', 'Friends', 'More'])
   await expect(sections.getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page')
   await screenshot(page, 'navigation-phone.png', { fullPage: true })
 
@@ -140,7 +140,7 @@ test('the mobile website uses application navigation below 860 pixels', async ({
   await screenshot(page, 'navigation-desktop-1000.png')
 })
 
-test('an old tournaments address opens Friends & groups', async ({ page }) => {
+test('an old tournaments address opens Friends', async ({ page }) => {
   await page.goto('/tournaments')
   await expect(page).toHaveURL('/friends')
 })
@@ -721,7 +721,7 @@ test('authentication panels and empty states fill the page above the footer', as
   expect(left?.x).toBe(0)
   expect(right ? Math.round(right.x + right.width) : 0).toBe(1280)
   await page.goto('/friends')
-  await expect(page.getByRole('heading', { name: 'Friends & groups' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Friends' })).toBeVisible()
   const state = await page.locator('main > div').boundingBox()
   const footer = await page.locator('footer').boundingBox()
   expect(state && footer ? Math.round(state.y + state.height) : 0).toBe(Math.round(footer?.y ?? 0))
