@@ -4,7 +4,9 @@ import { nativeNavigation, type NativeSection } from './nativeNavigation'
 /** Tabs kept under the earlier `native-tab:` name have no owner to check, so they are never read. */
 const TAB_PREFIX = 'praetorium.native-tab-owned:'
 
-type NativeTabState = { rosterPane?: unknown; rosterSnapshotPane?: unknown }
+/** What a history entry holds that its screen needs when the tab reopens in a new one. */
+const KEPT_STATE = ['rosterPane', 'rosterSnapshotPane', 'ledTo'] as const
+type NativeTabState = Partial<Record<(typeof KEPT_STATE)[number], unknown>>
 
 type NativeTabMemory = {
   href: string
@@ -17,10 +19,8 @@ type NativeTabMemory = {
 
 function rememberedState(value: unknown): NativeTabState | undefined {
   if (!value || typeof value !== 'object') return undefined
-  const state: NativeTabState = {}
-  if ('rosterPane' in value) state.rosterPane = value.rosterPane
-  if ('rosterSnapshotPane' in value) state.rosterSnapshotPane = value.rosterSnapshotPane
-  return 'rosterPane' in state || 'rosterSnapshotPane' in state ? state : undefined
+  const state: NativeTabState = Object.fromEntries(Object.entries(value).filter(([key]) => KEPT_STATE.some((kept) => kept === key)))
+  return Object.keys(state).length ? state : undefined
 }
 
 export function tabLocation(href: string): { section: NativeSection; href: string } | null {
