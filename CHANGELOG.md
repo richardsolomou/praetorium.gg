@@ -1,5 +1,12 @@
 # praetorium
 
+## 1.1.2 (2026-12-29)
+
+### Patch Changes
+
+- d78a47c: [app] Battle size and chess clock are picked from the same list everywhere, with any points limit inside it.
+- d78a47c: [app] Menus opened from a small button, such as House rules, are wide enough to read.
+
 ## 1.1.1 (2026-12-29)
 
 ### Patch Changes
