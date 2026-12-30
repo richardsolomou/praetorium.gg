@@ -166,7 +166,7 @@ export function WeaponProfiles({
         key={first.id}
         aria-label={`${name} profiles`}
         {...marked(state)}
-        className={`${embedded ? 'mx-2 my-1.5' : 'border-b border-edge bleed-px-2 py-2.5'} scroll-mt-2.5 ${state?.fallen ? 'opacity-50' : ''}`}
+        className={`${embedded ? 'mx-2.5 my-1.5' : 'border-b border-edge bleed-px-2 py-2.5'} scroll-mt-2.5 ${state?.fallen ? 'opacity-50' : ''}`}
       >
         <h3 className="flex items-baseline justify-between gap-2 text-xs">
           {showName ? (
@@ -243,7 +243,7 @@ function WeaponProfile({
   return (
     <div
       {...marked(state)}
-      className={`${embedded ? 'px-2 py-1.5' : 'border-b border-edge bleed-px-2 py-2.5'} scroll-mt-2.5 ${state?.fallen ? 'opacity-50' : ''}`}
+      className={`${embedded ? 'px-2.5 py-1.5' : 'border-b border-edge bleed-px-2 py-2.5'} scroll-mt-2.5 ${state?.fallen ? 'opacity-50' : ''}`}
     >
       {showName ? (
         <h3

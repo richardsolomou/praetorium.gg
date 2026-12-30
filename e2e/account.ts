@@ -571,6 +571,7 @@ const ARMIES = {
   'Leagues of Votann': { catalogueId: 'f616-3f08-ee8e-3349', detachments: { Hearthband: ['1077-70a1-0570-5685', 'priority-assets'] } },
   Orks: { catalogueId: 'a55f-b7b3-6c65-a05f', detachments: { 'War Horde': ['496c-ddb9-3e71-e0b3', 'take-and-hold'] } },
   "T'au Empire": { catalogueId: 'd81a-61dd-6d27-a3ce', detachments: { 'Retaliation Cadre': ['3bae-cf7-b9e3-4f00', 'purge-the-foe'] } },
+  Tyranids: { catalogueId: 'b984-7317-81cc-20f', detachments: { 'Ambush Predators': ['cf1b-eb18-c465-27a5', 'disruption'] } },
 } as const satisfies Record<string, { catalogueId: string; detachments: Record<string, readonly [string, string]> }>
 
 export type Army = keyof typeof ARMIES
