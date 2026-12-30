@@ -108,7 +108,7 @@ const UNACTIONABLE_EXCEPTIONS = [
   /^Script error\.?$/,
   /^ResizeObserver loop (completed with undelivered notifications|limit exceeded)/,
   /^Non-Error promise rejection captured with value: Object Not Found Matching Id:\d+, MethodName:\w+, ParamCount:\d+$/,
-  /^((InvalidState|Abort)Error: )?((View )?transition was (aborted because of invalid state|skipped)|Skipp(ing|ed) view ?transition)/i,
+  /^((InvalidState|Abort)Error: )?((View )?transition was (aborted because of invalid state|skipped)|Skipp(ing|ed) view ?transition|Old view transition aborted by new view transition)/i,
 ]
 
 export const dropUnactionableExceptions: BeforeSendFn = (event) => {
