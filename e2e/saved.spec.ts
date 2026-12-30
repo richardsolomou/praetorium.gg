@@ -4,6 +4,7 @@ import { recordEvents } from './telemetry.harness'
 import { add, arrangeByRole, expectNoHorizontalOverflow } from './builder.harness'
 import {
   chooseRosterAction,
+  createRosterVariant,
   attachRoster,
   createBattle,
   createRoster,
@@ -609,7 +610,7 @@ test('a battle’s roster chooser tells a variant apart from its base', async ({
   await signUp(page, 'Variant chooser')
   await seededRoster(page, { faction: 'Necrons', detachment: 'Awakened Dynasty', name: 'Dynasty 2k' })
   await waitForRosterSave(page, () => add(page, 'Immortals'))
-  await chooseRosterAction(page, 'Create variant')
+  await createRosterVariant(page)
   await expect(page.getByLabel('List name')).toHaveValue('Dynasty 2k · 2')
   await waitForRosterSave(page, async () => {
     const picker = page.getByLabel('Add a unit')

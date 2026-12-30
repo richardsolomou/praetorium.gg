@@ -182,12 +182,6 @@ export function RosterBuilderFooter({
           </span>
         </span>
 
-        {onSave && hasUnits ? (
-          // Between the total and the buttons where the footer is wide enough for all three, so it stays one row; else below.
-          <p className="order-last min-w-0 basis-full text-right text-2xs text-dim @2xl:order-none @2xl:flex-1 @2xl:basis-0">
-            Kept on this device until you save it to an account.
-          </p>
-        ) : null}
         <span className="ml-auto flex items-center gap-2">
           {editable ? (
             <Button

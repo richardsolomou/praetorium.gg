@@ -13,19 +13,21 @@ export const ListBar = createContext<ReactNode>(null)
 
 export const ListBarSlot = () => useContext(ListBar)
 
-/** Above a roster's units, and scrolled away with them: what the list adds up to, and how it is shown. */
+/** Above a roster's units, and scrolled away with them: what the list adds up to, its variants and history, and how it is shown. */
 export function RosterListBar({
   units,
   models,
   variantMenu,
+  historyButton,
   display,
   layout,
 }: {
   units: number
   /** Absent until the list is priced. */
   models?: number
-  /** Drawn here only on a phone, where the header has no room for it beside the roster's name. */
   variantMenu: ReactNode
+  /** The list's version history, which only its owner reads. */
+  historyButton: ReactNode
   display: ReactNode
   layout: RosterLayout
 }) {
@@ -35,17 +37,19 @@ export function RosterListBar({
       // A shelf of cards starts with room of its own, which the bar sits partly in; a list's shelf has none.
       className={cn('flex min-h-9 flex-wrap items-center gap-x-1 text-xs text-dim', layout === 'cards' && '-mb-2')}
     >
-      <span className="flex items-center gap-1.5">
+      {/* One line high, so where the buttons leave no room the models wrap out of sight rather than the buttons onto a second row. */}
+      <span className="flex h-[1lh] min-w-13 flex-1 flex-wrap gap-x-1.5 overflow-hidden whitespace-nowrap">
         <span>{countLabel(units, 'unit')}</span>
         {models === undefined ? null : (
-          <>
+          <span className="flex gap-1.5">
             <span aria-hidden>·</span>
             <span>{countLabel(models, 'model')}</span>
-          </>
+          </span>
         )}
       </span>
-      <span className="ml-auto flex items-center gap-1" data-print-hide>
-        <span className="contents sm:hidden">{variantMenu}</span>
+      <span className="ml-auto flex shrink-0 items-center gap-1" data-print-hide>
+        {variantMenu}
+        {historyButton}
         {display}
       </span>
     </div>
@@ -65,7 +69,7 @@ export function RosterDisplayMenu({
 }) {
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="ghost" size="sm" className="-mr-2" />}>
+      <DropdownMenuTrigger render={<Button variant="ghost" size="xs" className="-mr-2" />}>
         <SlidersHorizontal aria-hidden />
         <span className="max-sm:sr-only">Display</span>
       </DropdownMenuTrigger>

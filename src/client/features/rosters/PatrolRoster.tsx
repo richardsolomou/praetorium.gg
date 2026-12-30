@@ -136,10 +136,7 @@ export function PatrolRoster({
             ownsSaved={ownsSaved}
             archived={initial.archived}
             visibility={setup.visibility}
-            variantCount={0}
             actions={actions}
-            variantMenu={null}
-            historyButton={null}
             onAsk={account.ask}
             onShare={() => setSharing(true)}
             onDelete={() => setDeleting(true)}
@@ -182,8 +179,7 @@ export function PatrolRoster({
       )}
       {guest?.onSave ? (
         <footer className="sticky bottom-0 z-20 flex items-center gap-3 border-t border-edge bg-void px-4 py-2.5">
-          <p className="min-w-0 flex-1 text-2xs text-dim">Kept on this device until you save it to an account.</p>
-          <Button className="h-9 px-4.5 text-base" onClick={guest.onSave}>
+          <Button className="ml-auto h-9 px-4.5 text-base" onClick={guest.onSave}>
             Save roster
           </Button>
         </footer>

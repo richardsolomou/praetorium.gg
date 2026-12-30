@@ -84,7 +84,6 @@ import { RosterReadBar } from './RosterSetupBar'
 import { PlanDeploymentDialog } from './PlanDeploymentDialog'
 import { useDeploymentPlans } from './useDeploymentPlans'
 import { RosterHeaderNotices } from './RosterHeaderNotices'
-import { GuideHelp } from '../onboarding/GuideHelp'
 import { advanceOnboarding, ONBOARDING_FOCUS_EVENT, type OnboardingFocus } from '../onboarding/onboarding'
 import { conversionPick, useConversionRow } from './RosterConversionChanges'
 import { carrierChecks, CarrierCheckStrip } from './carrierCheck'
@@ -920,31 +919,6 @@ function PointsListBuilder({
   const hasUnits = positioned.length > 0
   // An older battle's copy holds its units without the picks they were built from.
   const showsUnits = frozen ? frozen.units.length > 0 : hasUnits
-  const listBar =
-    showsUnits || (variantMenu && variants.length > 1) ? (
-      <RosterListBar
-        units={fieldedUnitCount}
-        models={
-          frozen
-            ? frozen.units.reduce((count, unit) => count + unit.models, 0)
-            : priced
-              ? units.reduce((count, unit) => count + unit.size.models, 0)
-              : undefined
-        }
-        variantMenu={variantMenu}
-        layout={layout}
-        display={
-          showsUnits ? (
-            <RosterDisplayMenu
-              layout={layout}
-              compactLoadout={compactLoadout}
-              arrangement={arrangement}
-              hasAttachedUnits={cards.some((card) => card.attachedTo !== undefined)}
-            />
-          ) : null
-        }
-      />
-    ) : null
   // While comparing, the unit pane holds the Variants panel until a unit is chosen; a phone puts it away to read the roster.
   const variantsShown =
     variantCompare.comparing &&
@@ -967,6 +941,33 @@ function PointsListBuilder({
     setPreview(null)
     history.setPanelShown(true)
   }
+  const listBar =
+    // An emptied list keeps its variants and history in reach, to bring the units back.
+    showsUnits || variantMenu || history.offered ? (
+      <RosterListBar
+        units={fieldedUnitCount}
+        models={
+          frozen
+            ? frozen.units.reduce((count, unit) => count + unit.models, 0)
+            : priced
+              ? units.reduce((count, unit) => count + unit.size.models, 0)
+              : undefined
+        }
+        variantMenu={variantMenu}
+        historyButton={<HistoryButton history={history} shown={historyShown} onShow={backToHistory} />}
+        layout={layout}
+        display={
+          showsUnits ? (
+            <RosterDisplayMenu
+              layout={layout}
+              compactLoadout={compactLoadout}
+              arrangement={arrangement}
+              hasAttachedUnits={cards.some((card) => card.attachedTo !== undefined)}
+            />
+          ) : null
+        }
+      />
+    ) : null
   const paneShown = variantsShown || historyShown
 
   const recordedUnit = (pick: number) => {
@@ -1001,46 +1002,40 @@ function PointsListBuilder({
           }
           setupSwipes
           actions={
-            <>
-              <GuideHelp task="roster-editor">Roster guide</GuideHelp>
-              <RosterActionsMenu
-                editable={editable}
-                locked={locked}
-                guest={Boolean(guest)}
-                signedIn={Boolean(me)}
-                savedId={savedId}
-                name={shownName || 'this list'}
-                saving={saving}
-                building={building}
-                hasUnits={hasUnits}
-                frozen={Boolean(frozen)}
-                pricing={pricePending || priceLoading}
-                ownsSaved={ownsSaved}
-                discoverySource={discoverySource}
-                archived={initial.archived}
-                visibility={visibility}
-                variantCount={variants.length}
-                actions={actions}
-                variantMenu={variantMenu}
-                historyButton={<HistoryButton history={history} shown={historyShown} onShow={backToHistory} />}
-                saveToggle={
-                  // Someone else's list, opened from its link rather than as a battle or event fielded it.
-                  savedId && resolvePersistedRoster && !editable && !locked && !frozen && !fielded && !guest ? (
-                    <SaveListToggle list={{ source: 'community', id: savedId }} name={shownName || 'Roster'} />
-                  ) : undefined
-                }
-                onAsk={account.ask}
-                onShare={() => setSharing(true)}
-                onDelete={() => setDeleting(true)}
-                onTestTargets={() => openCombat(0, true)}
-                onPlanDeployment={() => setPlanning(true)}
-                onPlanReserves={(frozen ? sealedPlan : editable) ? () => setPlanningReserves(true) : undefined}
-                reservesPending={!frozen && !planned}
-                onPhaseSheet={() => setOverview('phases')}
-                onStats={() => setOverview('stats')}
-                onReadOnlyMode={setReadOnlyMode}
-              />
-            </>
+            <RosterActionsMenu
+              editable={editable}
+              locked={locked}
+              guest={Boolean(guest)}
+              signedIn={Boolean(me)}
+              savedId={savedId}
+              name={shownName || 'this list'}
+              saving={saving}
+              building={building}
+              hasUnits={hasUnits}
+              frozen={Boolean(frozen)}
+              pricing={pricePending || priceLoading}
+              ownsSaved={ownsSaved}
+              discoverySource={discoverySource}
+              archived={initial.archived}
+              visibility={visibility}
+              actions={actions}
+              saveToggle={
+                // Someone else's list, opened from its link rather than as a battle or event fielded it.
+                savedId && resolvePersistedRoster && !editable && !locked && !frozen && !fielded && !guest ? (
+                  <SaveListToggle list={{ source: 'community', id: savedId }} name={shownName || 'Roster'} />
+                ) : undefined
+              }
+              onAsk={account.ask}
+              onShare={() => setSharing(true)}
+              onDelete={() => setDeleting(true)}
+              onTestTargets={() => openCombat(0, true)}
+              onPlanDeployment={() => setPlanning(true)}
+              onPlanReserves={(frozen ? sealedPlan : editable) ? () => setPlanningReserves(true) : undefined}
+              reservesPending={!frozen && !planned}
+              onPhaseSheet={() => setOverview('phases')}
+              onStats={() => setOverview('stats')}
+              onReadOnlyMode={setReadOnlyMode}
+            />
           }
         >
           <RosterHeaderNotices

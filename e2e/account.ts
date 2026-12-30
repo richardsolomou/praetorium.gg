@@ -247,6 +247,13 @@ export async function chooseRosterAction(page: Page, item: string | RegExp) {
   await choice.click()
 }
 
+/** Makes a variant of the open roster, from the bar above its units. */
+export async function createRosterVariant(page: Page) {
+  const choice = page.getByRole('menuitem', { name: 'Create variant', exact: true })
+  await retryUntilVisible(choice, () => page.getByRole('button', { name: /^Variants/ }).click())
+  await choice.click()
+}
+
 /** Chooses how the open roster is shown, from the bar above its units. */
 export async function chooseRosterDisplay(page: Page, name: string) {
   const choice = page.getByRole('menuitemcheckbox', { name, exact: true })
