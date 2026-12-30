@@ -1,5 +1,12 @@
 # praetorium
 
+## 1.1.9 (2026-12-30)
+
+### Patch Changes
+
+- f74d911: [app] Friends no longer says "No battles yet" for someone you played long ago or before your battles have loaded.
+- bc2d2bb: [rosters] A unit you open before adding it shows its points and model count beside Add to list.
+
 ## 1.1.8 (2026-12-30)
 
 ### Patch Changes
