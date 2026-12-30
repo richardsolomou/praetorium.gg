@@ -1,10 +1,9 @@
 import { randomUUID } from 'node:crypto'
-import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { rm } from 'node:fs/promises'
 import path from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { migrateDatabase } from '../db/database'
-import { freshDatabase } from '../db/testDatabase'
+import { freshDatabase, migrationsBefore } from '../db/testDatabase'
 
 // Seeds MCP authorizations as they stood before drizzle/0015 bound each to its consent, then runs 0015 and the rest.
 const tested = '0015_mcp_authorization_consent'
@@ -136,18 +135,6 @@ beforeAll(async () => {
 })
 
 afterAll(() => local?.close())
-
-/** A copy of the migrations folder whose journal stops before `tag`, so the database migrates only that far. */
-async function migrationsBefore(tag: string) {
-  const folder = await mkdtemp(path.join(tmpdir(), 'migrations-'))
-  await cp(path.resolve('drizzle'), folder, { recursive: true })
-  const journalPath = path.join(folder, 'meta', '_journal.json')
-  const journal = JSON.parse(await readFile(journalPath, 'utf8')) as { entries: { tag: string }[] }
-  const index = journal.entries.findIndex((entry) => entry.tag === tag)
-  if (index < 1) throw new Error(`${tag} is not a migration with earlier ones before it`)
-  await writeFile(journalPath, JSON.stringify({ ...journal, entries: journal.entries.slice(0, index) }))
-  return folder
-}
 
 /** Stores the seed in the tables' pre-migration shape and returns its authorization codes and consent IDs. */
 async function store({ consents, authorizations }: Seed) {

@@ -1,17 +1,6 @@
 import { expect, test } from './test'
 import { PREVIEW_EMAIL } from '../scripts/seedPreview'
-import {
-  befriend,
-  currentTotp,
-  enableAuthenticator,
-  serverDrawnPage,
-  signIn,
-  signInAsPreview,
-  signUp,
-  uniqueName,
-  signOut,
-  PHONE,
-} from './account'
+import { currentTotp, enableAuthenticator, serverDrawnPage, signIn, signInAsPreview, signUp, uniqueName, signOut, PHONE } from './account'
 import { PREVIEW_PLAYER_NAME } from '../scripts/lib/previewPeople'
 import { screenshot } from './screenshots'
 
@@ -46,23 +35,11 @@ test('a player secures an account with an authenticator app', async ({ page, req
   await expect(page.getByRole('button', { name: `Account menu for ${name}` })).toBeVisible()
 })
 
-test('an administrator finds and manages a player', async ({ baseURL, browser, page, request }) => {
+test('an administrator finds a player, views the app as them and deletes their account', async ({ browser, page }) => {
   const supportName = uniqueName('Support Player')
-  // Joining before the support player and signing in after it makes the two sort orders differ.
-  const earlier = { name: `${supportName} Earlier`, email: `${crypto.randomUUID()}@example.test`, password: 'a-long-enough-password' }
-  expect((await request.post('/api/auth/sign-up/email', { data: earlier })).ok()).toBe(true)
   const supportPage = await (await browser.newContext()).newPage()
   const { email: supportEmail } = await signUp(supportPage, supportName)
-  const friendContext = await browser.newContext()
-  const friendPage = await friendContext.newPage()
-  await signUp(friendPage, uniqueName('Support Friend'))
-  await befriend(supportPage, friendPage)
-  await friendContext.close()
-  const signedIn = await request.post('/api/auth/sign-in/email', {
-    data: { email: earlier.email, password: earlier.password },
-    headers: { origin: baseURL! },
-  })
-  expect(signedIn.ok()).toBe(true)
+  await signUp(await (await browser.newContext()).newPage(), `${supportName} Later`)
 
   await signInAsPreview(page)
   await expect(page.getByRole('button', { name: `Account menu for ${PREVIEW_PLAYER_NAME}` })).toBeVisible()
@@ -72,51 +49,37 @@ test('an administrator finds and manages a player', async ({ baseURL, browser, p
   await expect(serverPage.getByText(PREVIEW_EMAIL, { exact: true })).toHaveCount(0)
 
   await page.goto('/admin')
-  await expect(page.getByRole('heading', { name: 'Administration' })).toBeVisible()
-  const table = page.getByRole('table', { name: 'Players' })
-  const firstRow = table.locator('tbody').getByRole('row').first()
-  await expect(table.getByRole('columnheader', { name: 'Name', exact: true })).toBeVisible()
-  await page.getByLabel('Search users').fill(supportName)
-  await expect(table.locator('tbody').getByRole('row')).toHaveCount(2)
-  await expect(table.getByRole('columnheader', { name: 'Joined' })).toHaveAttribute('aria-sort', 'descending')
-  await table.getByRole('button', { name: 'Last seen' }).click()
-  await expect(table.getByRole('columnheader', { name: 'Last seen' })).toHaveAttribute('aria-sort', 'descending')
-  await expect(firstRow).toContainText(earlier.email)
-  await table.getByRole('button', { name: 'Joined' }).click()
-  await expect(firstRow).toContainText(supportEmail)
-  await table.getByRole('button', { name: 'Joined' }).click()
-  await expect(table.getByRole('columnheader', { name: 'Joined' })).toHaveAttribute('aria-sort', 'ascending')
-  await expect(firstRow).toContainText(earlier.email)
-  await expect.poll(() => Object.fromEntries(new URL(page.url()).searchParams)).toEqual({ q: supportName, order: 'asc' })
+  await expect(page.getByRole('heading', { name: 'Admin', exact: true })).toBeVisible()
+  const players = page.getByRole('list', { name: 'Players' }).getByRole('listitem')
+  await page.getByLabel('Search players').fill(supportName)
+  await expect(players).toHaveCount(2)
+  await expect(players.first()).toContainText(`${supportName} Later`)
+  await page.getByRole('button', { name: 'Name', exact: true }).click()
+  await expect(players.first()).toContainText(supportEmail)
+  await expect.poll(() => Object.fromEntries(new URL(page.url()).searchParams)).toEqual({ q: supportName, sort: 'name' })
   await page.reload()
   await page.waitForLoadState('networkidle')
-  await expect(page.getByLabel('Search users')).toHaveValue(supportName)
-  await expect(table.getByRole('columnheader', { name: 'Joined' })).toHaveAttribute('aria-sort', 'ascending')
-  await expect(firstRow).toContainText(earlier.email)
-  await page.getByLabel('Search users').fill(supportEmail)
-  const playerButton = table.getByRole('button', { name: supportName, exact: true })
-  const row = table.getByRole('row').filter({ hasText: supportEmail })
-  await expect(table.getByRole('columnheader').nth(5)).toHaveText('Friends')
-  await expect(row.getByRole('cell').nth(5)).toHaveText('1')
-  await page.getByRole('button', { name: 'Role', exact: true }).click()
-  // No administrator matches the search, so the role is greyed rather than emptying the table.
-  await expect(page.getByRole('menuitemcheckbox', { name: /^Administrator/ })).toBeDisabled()
-  await page.keyboard.press('Escape')
-  await expect(playerButton).toBeVisible()
-  await expect(page.getByText('1 player', { exact: true })).toBeVisible()
-  await page.getByLabel('Search users').fill('')
-  await expect(table.getByText(PREVIEW_EMAIL, { exact: true })).toBeVisible()
+  await expect(page.getByLabel('Search players')).toHaveValue(supportName)
+  await expect(players.first()).toContainText(supportEmail)
+  await page.getByRole('button', { name: 'Name, ascending', exact: true }).click()
+  await expect(players.first()).toContainText(`${supportName} Later`)
   await page.setViewportSize(PHONE)
-  await expect(table.getByRole('columnheader', { name: 'Name', exact: true })).toBeVisible()
-  await expect(page.locator('body')).toHaveJSProperty('scrollWidth', 390)
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await page.getByLabel('Search users').fill(supportEmail)
-  await expect(table.locator('tbody').getByRole('row')).toHaveCount(1)
+  await expect(page.locator('body')).toHaveJSProperty('scrollWidth', PHONE.width)
 
-  await row.getByRole('cell', { name: supportEmail }).click()
-  const details = page.getByRole('dialog', { name: supportName })
-  await expect(details.getByRole('button', { name: /^Sign out / })).toBeVisible()
-  await details.getByRole('button', { name: 'View', exact: true }).click()
+  // An administrator's account can be neither viewed as nor deleted.
+  await page.getByLabel('Search players').fill(PREVIEW_EMAIL)
+  await expect(players).toHaveCount(1)
+  await expect(players.getByRole('button', { name: /^View as/ })).toHaveCount(0)
+  await players.getByRole('button', { name: /^More for/ }).click()
+  const menu = page.getByRole('menu')
+  await expect(menu.getByRole('menuitem', { name: 'Public profile' })).toBeVisible()
+  await expect(menu.getByRole('menuitem', { name: 'Delete account' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+
+  await page.getByLabel('Search players').fill(supportEmail)
+  await expect(players).toHaveCount(1)
+  await players.getByRole('button', { name: `View as ${supportName}`, exact: true }).click()
   await expect(page.getByText(`Viewing as ${supportName}`)).toBeVisible()
   await page.waitForLoadState('networkidle')
   await page.goto('/admin')
@@ -125,34 +88,12 @@ test('an administrator finds and manages a player', async ({ baseURL, browser, p
   await expect(page).toHaveURL('/admin')
   await page.waitForLoadState('networkidle')
 
-  await page.getByLabel('Search users').fill(supportEmail)
-  await playerButton.focus()
-  await page.keyboard.press('Enter')
-  const confirm = page.getByRole('alertdialog')
-  await details.getByRole('button', { name: /^Administrator/ }).click()
-  await confirm.getByRole('button', { name: 'Make administrator' }).click()
-  await expect(details.getByText(`${supportName} is now an administrator.`)).toBeVisible()
-  await expect(details.getByRole('button', { name: 'Delete account' })).toBeDisabled()
-  await supportPage.goto('/admin')
-  await expect(supportPage.getByRole('heading', { name: 'Administration' })).toBeVisible()
-
-  await details.getByRole('button', { name: /^Player/ }).click()
-  await confirm.getByRole('button', { name: 'Make user' }).click()
-  await expect(details.getByText(`${supportName} is now a user.`)).toBeVisible()
-  const renamed = `${supportName} Renamed`
-  await details.getByLabel('Display name').fill(renamed)
-  await details.getByRole('button', { name: 'Rename' }).click()
-  await expect(details.getByText(`Renamed to ${renamed}.`)).toBeVisible()
-  await supportPage.goto('/admin')
-  await expect(supportPage).toHaveURL('/')
-
-  await details.getByRole('button', { name: /^Sign out / }).click()
-  await confirm.getByRole('button', { name: 'Sign out', exact: true }).click()
-  await expect(details.getByText(`${renamed} is not signed in anywhere.`)).toBeVisible()
+  await page.getByLabel('Search players').fill(supportEmail)
+  await expect(players).toHaveCount(1)
+  await page.getByRole('button', { name: `More for ${supportName}`, exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Delete account' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete account' }).click()
+  await expect(page.getByText('No players match this search.')).toBeVisible()
   await supportPage.reload()
   await expect(supportPage.getByRole('button', { name: `Account menu for ${supportName}` })).toHaveCount(0)
-
-  await details.getByRole('button', { name: 'Delete account' }).click()
-  await confirm.getByRole('button', { name: 'Delete account' }).click()
-  await expect(page.getByText('No players match this search.')).toBeVisible()
 })

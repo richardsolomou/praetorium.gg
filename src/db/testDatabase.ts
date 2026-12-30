@@ -1,4 +1,7 @@
 import { randomUUID } from 'node:crypto'
+import { cp, mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import { sql } from 'drizzle-orm'
 import { connect, openDatabase } from './database'
 
@@ -28,4 +31,16 @@ export async function freshDatabase(migrationsFolder?: string) {
       await admin.$client.end({ timeout: 5 })
     },
   }
+}
+
+/** A copy of the migrations folder whose journal stops before `tag`, so the database migrates only that far. */
+export async function migrationsBefore(tag: string) {
+  const folder = await mkdtemp(path.join(tmpdir(), 'migrations-'))
+  await cp(path.resolve('drizzle'), folder, { recursive: true })
+  const journalPath = path.join(folder, 'meta', '_journal.json')
+  const journal = JSON.parse(await readFile(journalPath, 'utf8')) as { entries: { tag: string }[] }
+  const index = journal.entries.findIndex((entry) => entry.tag === tag)
+  if (index < 1) throw new Error(`${tag} is not a migration with earlier ones before it`)
+  await writeFile(journalPath, JSON.stringify({ ...journal, entries: journal.entries.slice(0, index) }))
+  return folder
 }

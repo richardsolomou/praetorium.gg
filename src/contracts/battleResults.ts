@@ -40,43 +40,6 @@ export type BattleResult = z.infer<typeof battleResultSchema>
 
 export const storedBattleResultSchema = z.object({ battleId: z.string(), finishedAt: time, result: z.string() })
 
-/** Adds what the administrators' leaderboard check reads. */
-export const battleResultWriteSchema = storedBattleResultSchema.extend({
-  handPoints: z.number().int().nonnegative().nullable().default(null),
-  playedMs: time.nullable().default(null),
-})
-
-/** Only the IDs are shown beyond administrators. */
-export const leaderboardExclusionSchema = z.object({
-  kind: z.enum(['battle', 'player']),
-  subjectId: z.string(),
-  excludedBy: z.string().nullable(),
-  excludedAt: time,
-})
-export type LeaderboardExclusion = z.infer<typeof leaderboardExclusionSchema>
-
-/** With the reasons (`hintKey`) it was listed for then. */
-export const leaderboardReviewSchema = z.object({
-  battleId: z.string(),
-  reasons: z.array(z.string()),
-  reviewedBy: z.string().nullable(),
-  reviewedAt: time,
-})
-
-export const leaderboardCheckFactsSchema = z.object({
-  battles: z.array(
-    z.object({ battleId: z.string(), finishedAt: time, handPoints: z.number().nullable(), playedMs: z.number().nullable() }),
-  ),
-  pairs: z.array(z.array(storedBattleResultSchema)),
-  climbers: z.array(
-    z.object({
-      playerId: z.string(),
-      joinedAt: time,
-      battles: z.array(z.object({ battleId: z.string(), at: time, rating: z.number(), others: z.array(z.string()) })),
-    }),
-  ),
-})
-
 /** `table` is '' overall, or an army's slug. */
 export const standingStepSchema = z.object({
   table: z.string(),

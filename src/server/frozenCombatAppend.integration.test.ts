@@ -114,14 +114,14 @@ describe.skipIf(!process.env.DATABASE_URL)('frozen armies a battle log holds', (
         expect(await operator.storeCombatFreeze(battleId, 1, frozenOf(10))).toBe('stored')
         return fieldedBattle
       }
-      const [byOperator, byBattle, byCommand] = [await cached(), await cached(), await cached()]
-      await byOperator.operator.deleteBattleForOperator(byOperator.battleId)
+      const [byCreator, byBattle, byCommand] = [await cached(), await cached(), await cached()]
+      await byCreator.operator.deleteBattle(byCreator.battleId, byCreator.creatorId)
       // As the database's own foreign keys hold it, whichever path deletes the rows: an account's deletion takes its
       // commands, and a battle's every row of it.
       await fresh.database.execute(sql`DELETE FROM battles WHERE id = ${byBattle.battleId}`)
       await fresh.database.execute(sql`DELETE FROM commands WHERE battle_id = ${byCommand.battleId}`)
       expect(
-        await Promise.all([byOperator, byBattle, byCommand].map(({ operator, battleId }) => operator.combatFreeze(battleId, 1))),
+        await Promise.all([byCreator, byBattle, byCommand].map(({ operator, battleId }) => operator.combatFreeze(battleId, 1))),
       ).toEqual([null, null, null])
     })
 

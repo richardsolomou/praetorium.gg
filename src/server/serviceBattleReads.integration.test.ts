@@ -122,40 +122,14 @@ describe.skipIf(!process.env.DATABASE_URL)('reading and removing a battle throug
     expect(elapsed(replayed.report)).toEqual([[5, { phase: 60_000, turn: null }]])
   })
 
-  it('lists a player’s battles for an admin, and deletes one only once', async () => {
-    const { service, ids, begun } = await accounts()
-    const { token } = await begun()
-    expect((await service.adminLeaderboardService.playerBattles(ids.Alice, null)).battles).toEqual([
-      {
-        token,
-        createdAt: expect.any(Number),
-        lastActivity: expect.any(Number),
-        status: 'playing',
-        round: 1,
-        players: [
-          { id: ids.Alice, name: 'Alice', side: 0 },
-          { id: ids.Bob, name: 'Bob', side: 1 },
-        ],
-        byHand: null,
-        keptOff: null,
-        judgedFine: null,
-      },
-    ])
-    expect(await service.deleteBattleAsAdmin(token)).toBe(true)
-    expect((await service.adminLeaderboardService.playerBattles(ids.Bob, null)).battles).toEqual([])
-    expect(await refusal(service.seatedBattle(token, ids.Alice))).toEqual({ status: 404, text: 'no such battle' })
-    expect(await service.deleteBattleAsAdmin(token)).toBe(false)
-    expect(await service.deleteBattleAsAdmin(randomUUID())).toBe(false)
-  })
-
   it('opens the battle a guest seat’s link was made for, until the battle is gone', async () => {
-    const { service, operator, table } = await accounts()
+    const { service, operator, ids, table } = await accounts()
     const battle = await table({ guestNames: ['Guest'] })
     const invite = randomUUID()
     await fresh.database.insert(guestSeats).values({ seatId: guestSeatId(battle.id, 0), battleId: battle.id, invite })
     expect(await service.guestInviteBattle(invite)).toBe(battle.token)
     expect(await service.guestInviteBattle(randomUUID())).toBeNull()
-    await operator.deleteBattleForOperator(battle.id)
+    await operator.deleteBattle(battle.id, ids.Alice)
     expect(await service.guestInviteBattle(invite)).toBeNull()
   })
 

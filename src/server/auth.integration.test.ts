@@ -6,8 +6,6 @@ import { APIError, createEmailVerificationToken } from 'better-auth/api'
 import { account, deletedUser, session, twoFactor, user } from '../db/authSchema'
 import { mcpClientUse, oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken } from '../db/oauthSchema'
 import { AccountRepository } from './accountRepository'
-import type { ProductOperator } from './productOperator'
-import { ProductRepository } from './productRepository'
 import { createAuth } from './auth'
 import { answerAuthPost, INTEGRITY_TOKEN_MAX } from './authPostRequest'
 import type { NativeAttestation } from './nativeAttestation'
@@ -132,7 +130,7 @@ it('discards email registration images before provider avatar storage', async ()
 it('requires provider email verification for automatic account linking', async () => {
   const auth = authFor({ ...testEnvironment, DISCORD_CLIENT_ID: 'discord-client', DISCORD_CLIENT_SECRET: 'discord-secret' })
   const player = await signUpAs(auth, 'Discord player', 'user')
-  await auth.markEmailVerified(player.user.id)
+  await local.database.update(user).set({ emailVerified: true }).where(eq(user.id, player.user.id))
   let verified = false
   vi.stubGlobal('fetch', (input: string | URL | Request) => {
     const url = new URL(input instanceof Request ? input.url : input)
@@ -195,7 +193,7 @@ it('counts a verification link only in a browser signed in to its account', asyn
 /** A player with Discord linked, two-factor on and an app connected, after resetting their password from the emailed link. */
 async function afterReset(auth: ReturnType<typeof authFor>, verified: boolean) {
   const { user: player } = await signUpAs(auth, 'Reset player', 'user')
-  if (verified) await auth.markEmailVerified(player.id)
+  if (verified) await local.database.update(user).set({ emailVerified: true }).where(eq(user.id, player.id))
   const context = await auth.$context
   await context.internalAdapter.linkAccount({ providerId: 'discord', accountId: randomUUID(), userId: player.id })
   await local.database.insert(twoFactor).values({ id: randomUUID(), secret: 'secret', backupCodes: '[]', userId: player.id })
@@ -616,143 +614,37 @@ async function insertPlayers(
   return ids
 }
 
-it('pages through players by last seen with never-seen players last', async () => {
+it('sorts players by name, last seen or joining either way, never-seen players as the longest away, without practice opponents', async () => {
   const tag = randomUUID()
-  const [never, older, newer] = await insertPlayers([
-    { name: `Sorted ${tag} never` },
-    { name: `Sorted ${tag} older`, lastSeenAt: new Date(1_000) },
-    { name: `Sorted ${tag} newer`, lastSeenAt: new Date(2_000) },
+  const [never, older, newer, practice] = await insertPlayers([
+    { name: `Listed ${tag} b`, lastSeenAt: null },
+    { name: `Listed ${tag} C`, lastSeenAt: new Date(1_000) },
+    { name: `Listed ${tag} A`, lastSeenAt: new Date(2_000) },
+    { name: `Listed ${tag} practice` },
   ])
   const accounts = new AccountRepository(local.database)
-  const pages = await Promise.all(
-    [0, 1, 2].map((page) => accounts.adminUserRows({ query: `Sorted ${tag}`, sort: 'seen', page, pageSize: 1 }, [])),
-  )
-  expect(pages.map(({ users, total }) => ({ id: users[0]?.id, total }))).toEqual([
-    { id: newer, total: 3 },
-    { id: older, total: 3 },
-    { id: never, total: 3 },
-  ])
-})
-
-it('sorts players by name in either direction', async () => {
-  const tag = randomUUID()
-  await insertPlayers([{ name: `Named ${tag} b` }, { name: `Named ${tag} A` }, { name: `Named ${tag} c` }])
-  const accounts = new AccountRepository(local.database)
-  const names = async (descending: boolean) =>
-    (await accounts.adminUserRows({ query: `Named ${tag}`, sort: 'name', descending }, [])).users.map((row) => row.name.split(' ').at(-1))
-  expect({ ascending: await names(false), descending: await names(true) }).toEqual({
-    ascending: ['A', 'b', 'c'],
-    descending: ['c', 'b', 'A'],
-  })
-})
-
-it('narrows players by role', async () => {
-  const tag = randomUUID()
-  await insertPlayers([{ name: `Filtered ${tag} admin`, role: 'admin' }, { name: `Filtered ${tag} user` }])
-  const accounts = new AccountRepository(local.database)
-  const names = async (role: ('admin' | 'user')[]) =>
-    (await accounts.adminUserRows({ query: `Filtered ${tag}`, sort: 'name', descending: false, role }, [])).users.map((row) =>
-      row.name.split(' ').at(-1),
+  const ids = async (sort: 'joined' | 'seen' | 'name') => {
+    const [down, up] = await Promise.all(
+      [true, false].map((descending) => accounts.adminUserRows({ query: `Listed ${tag}`, sort, descending }, [practice!])),
     )
-  expect({ admins: await names(['admin']), users: await names(['user']), either: await names(['admin', 'user']) }).toEqual({
-    admins: ['admin'],
-    users: ['user'],
-    either: ['admin', 'user'],
-  })
-})
-
-it('counts players by role beside the search, whichever roles are chosen', async () => {
-  const tag = randomUUID()
-  const [, , practice] = await insertPlayers([
-    { name: `Roles ${tag} admin`, role: 'admin' },
-    { name: `Roles ${tag} user` },
-    { name: `Roles ${tag} practice` },
-    { name: `Elsewhere ${tag}` },
-  ])
-  const accounts = new AccountRepository(local.database)
-  expect(await accounts.adminUserRoleCounts({ query: `Roles ${tag}`, role: ['admin'] }, [practice!])).toEqual({ admin: 1, user: 1 })
-})
-
-function productWithRosters(rosters: Map<string, number>) {
-  const product = {
-    practiceOpponentIds: async () => [],
-    productStats: async (ids: readonly string[]) => {
-      if (ids.length > 100) throw new Error('Invalid product stats query')
-      return new Map(ids.map((id) => [id, { userId: id, rosterCount: rosters.get(id) ?? 0, battleCount: 0, friendCount: 0 }]))
-    },
+    expect(up!.users.map((row) => row.id)).toEqual(down!.users.map((row) => row.id).toReversed())
+    return down!.users.map((row) => row.id)
   }
-  return new ProductRepository(new AccountRepository(local.database), product as unknown as ProductOperator)
-}
+  expect({ joined: await ids('joined'), seen: await ids('seen'), name: await ids('name') }).toEqual({
+    joined: [never, older, newer],
+    seen: [newer, older, never],
+    name: [older, never, newer],
+  })
+})
 
-it('sorts players by roster count either way, newest first among ties, a page at a time', async () => {
+it('pages through every matching player once', async () => {
   const tag = randomUUID()
-  const [newest, middle, oldest] = await insertPlayers([
-    { name: `Counted ${tag} newest` },
-    { name: `Counted ${tag} middle` },
-    { name: `Counted ${tag} oldest` },
-  ])
-  const repository = productWithRosters(
-    new Map([
-      [newest!, 2],
-      [oldest!, 2],
-    ]),
-  )
-  const ids = async (descending: boolean, page = 0, pageSize = 25) =>
-    (await repository.adminUsers({ query: `Counted ${tag}`, sort: 'rosters', descending, page, pageSize })).users.map((row) => row.id)
-  expect({ descending: await ids(true), ascending: await ids(false), secondPage: await ids(true, 1, 2) }).toEqual({
-    descending: [newest, oldest, middle],
-    ascending: [middle, newest, oldest],
-    secondPage: [middle],
-  })
-})
-
-it('counts every matching player when sorting by a count beyond one stats batch', async () => {
-  const tag = randomUUID()
-  const players = await insertPlayers(Array.from({ length: 101 }, (_, index) => ({ name: `Batched ${tag} ${index}` })))
-  const repository = productWithRosters(new Map([[players.at(-1)!, 1]]))
-  const page = await repository.adminUsers({ query: `Batched ${tag}`, sort: 'rosters', pageSize: 1 })
-  expect({ first: page.users[0]?.id, rosters: page.users[0]?.rosterCount, total: page.total }).toEqual({
-    first: players.at(-1),
-    rosters: 1,
-    total: 101,
-  })
-})
-
-it('lists a player’s live sessions without their tokens and ends only that player’s session', async () => {
-  const auth = authFor(testEnvironment)
-  const player = await signUpAs(auth, 'Session player', 'user')
-  const other = await signUpAs(auth, 'Other session player', 'user')
-  const listed = await auth.userSessions(player.user.id)
-  expect({
-    ids: listed.map((row) => row.id),
-    tokens: listed.some((row) => 'token' in row),
-    foreign: await auth.revokeUserSession(other.user.id, player.session.id),
-    own: await auth.revokeUserSession(player.user.id, player.session.id),
-    after: (await auth.userSessions(player.user.id)).length,
-  }).toEqual({ ids: [player.session.id], tokens: false, foreign: false, own: true, after: 0 })
-})
-
-it('renames a player and removes their picture through the profile checks', async () => {
-  const checked: Record<string, unknown>[] = []
-  const auth = createAuth(local.database, secret, {
-    environment: testEnvironment,
-    deleteUserData: async () => {},
-    storeSocialAvatar: async () => null,
-    updateProfile: async (data) => {
-      checked.push(data)
-      return data.name === '' ? { ok: false, error: 'Enter a display name.' } : { ok: true, data }
-    },
-  })
-  const player = await signUpAs(auth, 'Unmoderated name', 'user')
-  await local.database.update(user).set({ image: 'https://example.com/picture.png' }).where(eq(user.id, player.user.id))
-  const refused = await auth.moderateProfile(player.user.id, { name: '' })
-  await auth.moderateProfile(player.user.id, { name: 'Moderated name' })
-  await auth.moderateProfile(player.user.id, { image: null })
-  const [row] = await local.database.select({ name: user.name, image: user.image }).from(user).where(eq(user.id, player.user.id))
-  expect({ refused, checked, row }).toEqual({
-    refused: { ok: false, error: 'Enter a display name.' },
-    checked: [{ name: '' }, { name: 'Moderated name' }, { image: null }],
-    row: { name: 'Moderated name', image: null },
+  const players = await insertPlayers(Array.from({ length: 26 }, (_, index) => ({ name: `Paged ${tag} ${index}` })))
+  const accounts = new AccountRepository(local.database)
+  const pages = await Promise.all([0, 1].map((page) => accounts.adminUserRows({ query: `Paged ${tag}`, page }, [])))
+  expect({ ids: pages.flatMap(({ users }) => users.map((row) => row.id)), totals: pages.map(({ total }) => total) }).toEqual({
+    ids: players,
+    totals: [26, 26],
   })
 })
 
@@ -1710,15 +1602,6 @@ it('counts a linked GitHub account as a sign-in method', async () => {
   const userId = await playerWithGithub('only-password@example.com', '9005')
 
   expect(await accounts.unlinkAccount(userId, 'credential', ['credential', 'github'])).toMatchObject({ status: 'removed' })
-})
-
-it('shows a linked GitHub account among sign-in methods for administrators', async () => {
-  const accounts = new AccountRepository(local.database)
-  const userId = await playerWithGithub('admin-listed-sponsor@example.com', '9006')
-
-  const { users } = await accounts.adminUserRows({ query: 'admin-listed-sponsor@example.com' }, [])
-
-  expect(users.find((row) => row.id === userId)?.signInMethods.map((method) => method.providerId)).toEqual(['credential', 'github'])
 })
 
 it('captures confirmed email account creation once and distinguishes later sign-ins', async () => {

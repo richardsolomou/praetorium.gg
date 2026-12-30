@@ -225,16 +225,15 @@ export type BattleView = {
 }
 
 /**
- * A finished battle scored by hand and one an administrator keeps off read the same, so neither the page nor its data singles out one
- * kept off; a battle with an automated seat or an imported one that wouldn't count never says it.
+ * A finished battle scored by hand says it doesn't count; one with an automated seat, or an imported one, never does.
  */
 export function saysOffLeaderboard(
   state: Pick<BattleState, 'status' | 'result' | 'settings'>,
   players: readonly { automated: boolean }[],
-  { keptOff, imported }: { keptOff: boolean; imported: boolean },
+  imported: boolean,
 ) {
   if (state.status !== 'finished' || players.some((player) => player.automated)) return false
-  return state.settings.manual || state.result?.reason === 'reported' ? !imported : keptOff
+  return !imported && (Boolean(state.settings.manual) || state.result?.reason === 'reported')
 }
 
 /**

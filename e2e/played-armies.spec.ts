@@ -81,7 +81,7 @@ test('a played army is found, copied, edited and simulated without changing its 
     await expect(reader).toHaveURL(/\/rosters\?view=played$/)
     expect(await operator.log(token)).toEqual(fielded)
   } finally {
-    await operator.deleteBattleForOperator(token)
+    await operator.deleteBattle(token, seated[0])
   }
 })
 

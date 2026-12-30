@@ -26,15 +26,7 @@ export type StandingBattle = {
   result: { concededBy: string | null; reason?: string } | null
   lastActivity: number
   settings?: { manual?: boolean }
-  /** An administrator keeps this battle, or a player in it, off the leaderboard (`isKeptOff`). */
-  keptOff?: boolean
 }
-
-/** Single battles, and every battle of some players. */
-export type KeptOff = { battleIds: ReadonlySet<string>; playerIds: ReadonlySet<string> }
-
-export const isKeptOff = ({ battleIds, playerIds }: KeptOff, battleId: string, seated: readonly string[]) =>
-  battleIds.has(battleId) || seated.some((id) => playerIds.has(id))
 
 export type Standing = {
   id: string
@@ -112,7 +104,6 @@ export function counted<B extends StandingBattle>(battles: readonly B[], exclude
       battle.status === 'finished' &&
       battle.result?.reason !== 'reported' &&
       !battle.settings?.manual &&
-      !battle.keptOff &&
       !battle.playerIds.some((id) => excluded.has(id) || isGuestSeat(id)),
   )
 }

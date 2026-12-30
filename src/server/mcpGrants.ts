@@ -2,9 +2,18 @@ import { getOAuthProviderApi, type OAuthClaimExtensionInput } from '@better-auth
 import { APIError } from 'better-auth/api'
 import { and, desc, eq, isNotNull, lt, or, sql } from 'drizzle-orm'
 import type { JWTPayload } from 'jose'
-import type { AdminConnection } from '../admin'
 import type { AppDatabase } from '../db/database'
 import { mcpAuthorizationConsent, mcpClientUse, oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken } from '../db/oauthSchema'
+
+type McpConnection = {
+  id: string
+  clientId: string
+  name: string
+  scopes: string[]
+  createdAt: Date
+  /** When the app last called the MCP server, to within five minutes; null when it has not since this was recorded. */
+  lastUsedAt: Date | null
+}
 
 /** The consent that authorized an MCP call, which its use is recorded against. */
 export type McpGrant = { consentId: string; userId: string; clientId: string }
@@ -25,7 +34,7 @@ type McpGrantHooks = {
 export function mcpGrants(database: AppDatabase, mcpResource: string, { logFailure, captureConnection }: McpGrantHooks) {
   const grantedMcpResource = (resources: string[] | null) => Boolean(resources?.includes(mcpResource))
 
-  const mcpConnectionsFor = async (userId: string): Promise<AdminConnection[]> => {
+  const mcpConnectionsFor = async (userId: string): Promise<McpConnection[]> => {
     const rows = await database
       .select({
         id: oauthConsent.id,

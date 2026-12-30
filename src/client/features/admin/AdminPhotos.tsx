@@ -70,6 +70,7 @@ export function AdminPhotos() {
       confirm="Remove"
       pendingLabel="Removing…"
       destructive
+      uncaptured
       pending={remove.isPending}
       error={remove.error}
       onClose={() => {
@@ -118,6 +119,7 @@ export function AdminPhotos() {
       {error ? <Problem error={error} /> : null}
       {viewing ? null : confirmRemoval}
       <PhotoLightbox
+        uncaptured
         open={Boolean(viewing)}
         onClose={viewer.close}
         title={viewing?.name}
