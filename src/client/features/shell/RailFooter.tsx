@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { MessageSquareWarning, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
-import { type ReactElement, type RefObject, useLayoutEffect, useRef } from 'react'
+import { type ReactElement, useLayoutEffect, useRef } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { meQuery } from '../../queries'
 import { countLabel } from '../../text'
@@ -75,15 +75,7 @@ function useGlide() {
   }
 }
 
-export function RailFooter({
-  frame,
-  collapsed,
-  onToggle,
-}: {
-  frame: RefObject<HTMLElement | null>
-  collapsed: boolean
-  onToggle: () => void
-}) {
+export function RailFooter({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
   const { data: me } = useQuery(meQuery())
   const { footer, remember } = useGlide()
   const Toggle = collapsed ? PanelLeftOpen : PanelLeftClose
@@ -122,7 +114,7 @@ export function RailFooter({
       {/* The account stays last when the row turns into a column, so the bottom corner never moves. */}
       <div className="mt-2 flex items-center gap-0.5 border-t border-edge pt-2 in-data-[rail=collapsed]:flex-col-reverse">
         <Account rail={{ collapsed }} />
-        {me ? <NotificationsButton beside={frame} className="mr-1 size-8 in-data-[rail=collapsed]:mr-0" /> : null}
+        {me ? <NotificationsButton side="top" className="mr-1 size-8 in-data-[rail=collapsed]:mr-0" /> : null}
       </div>
     </div>
   )

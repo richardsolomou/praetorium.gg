@@ -979,6 +979,18 @@ export const markNoticesRead = procedure({ userId: t.string(), ids: t.array(t.st
   return moved
 })
 
+export const deleteNotices = procedure({ userId: t.string(), ids: t.array(t.string()) }, async (tx, { userId, ids }) => {
+  if (ids.length > NOTICES_PER_USER) throw new SenderError('Too many notices')
+  let deleted = 0
+  for (const id of new Set(ids)) {
+    if (!NOTICE_ID.test(id) || (await tx.db.notices.id.find(BigInt(id)))?.userId !== userId) continue
+    await tx.db.notices.id.delete(BigInt(id))
+    deleted++
+  }
+  if (deleted) await touchProduct(tx, userId, 'notifications')
+  return deleted
+})
+
 export const sealedEventNames = readProcedure({ tokens: t.array(t.string()) }, async (tx, { tokens }) => {
   if (tokens.length > 100) throw new SenderError('Too many sealed event names')
   return [...(await eventHosts(tx, tokens))].map(([token, host]): [string, string] => [token, eventTitle(host)])

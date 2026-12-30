@@ -30,14 +30,27 @@ export const notices = createServerFn({ method: 'GET' }).handler(() =>
   rpc(() => forSignedIn([], (id) => app().service.preferencesService.notices(id))),
 )
 
+const noticeIds = z.object({ ids: z.array(z.string().max(20)).min(1).max(NOTICES_PER_USER) })
+
 export const markNoticesRead = createServerFn({ method: 'POST' })
-  .validator(z.object({ ids: z.array(z.string().max(20)).min(1).max(NOTICES_PER_USER) }))
+  .validator(noticeIds)
   .handler(({ data }) =>
     mutationRpc(async () => {
       const userId = await requireUserId()
       const moved = await app().service.preferencesService.markNoticesRead(userId, data.ids)
       if (moved) captureMutation(userId, 'notices_read', { count: data.ids.length })
       return moved
+    }),
+  )
+
+export const deleteNotices = createServerFn({ method: 'POST' })
+  .validator(noticeIds)
+  .handler(({ data }) =>
+    mutationRpc(async () => {
+      const userId = await requireUserId()
+      const deleted = await app().service.preferencesService.deleteNotices(userId, data.ids)
+      if (deleted) captureMutation(userId, 'notices_deleted', { count: deleted })
+      return deleted
     }),
   )
 

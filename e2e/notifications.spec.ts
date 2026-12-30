@@ -41,4 +41,15 @@ test('a friend request shows on every device the recipient uses, and answering i
   await expect(bell(bob)).toHaveAccessibleName('Notifications')
   await expect(bell(bobElsewhere)).toHaveAccessibleName('Notifications')
   await expect(bobElsewhere.locator('[data-unread-friends]')).toHaveCount(0)
+
+  // The answer is news to Alice, which they delete for good.
+  const news = alice.locator('[data-notice]').filter({ hasText: bobName })
+  await bell(alice).click()
+  await expect(news).toBeVisible()
+  await alice.getByRole('button', { name: /^Delete notification:/ }).click()
+  await expect(news).toHaveCount(0)
+  await expect(alice.getByText('Nothing new')).toBeVisible()
+  await alice.reload()
+  await retryUntilVisible(alice.getByText('Nothing new'), () => bell(alice).click({ timeout: 1_000 }))
+  await expect(news).toHaveCount(0)
 })
