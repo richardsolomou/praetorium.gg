@@ -127,7 +127,9 @@ export function InvulnerableSaves({
                 <p key={save.key} className="flex items-baseline gap-1.5">
                   {save.scope || figures.length > 1 ? <span className="text-xs text-dim">{scopeLabel(save.scope)}</span> : null}
                   <span
-                    className={look === 'page' ? 'figure text-2xl leading-none font-semibold text-bone sm:text-3xl' : 'readout text-base text-bone'}
+                    className={
+                      look === 'page' ? 'figure text-2xl leading-none font-semibold text-bone sm:text-3xl' : 'readout text-base text-bone'
+                    }
                   >
                     <SaveValue save={save} />
                   </span>
