@@ -12,7 +12,6 @@ import {
   queryWords,
 } from './datasheetSearch'
 import type { CatalogueEdition } from './catalogueEdition'
-import type { NonMatchedPlayKind } from './name'
 import { rosterLabel } from './rosterLabel'
 import { escapeRegExp } from './text'
 import { pointsLabel } from './battleFormat'
@@ -32,7 +31,6 @@ export type GlobalSearchResult = {
   matchReasons?: DatasheetSearchReason[]
   /** A typo-tolerant fallback, shown separately from direct matches. */
   fuzzy?: boolean
-  nonMatchedPlay?: NonMatchedPlayKind
 }
 
 export type IndexedResult = { search: string; result: GlobalSearchResult }

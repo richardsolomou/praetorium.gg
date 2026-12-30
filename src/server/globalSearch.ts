@@ -17,8 +17,6 @@ import { alliedSource, listedAsIn, vsReferenceUnitsIn, vsUnitName } from '../sha
 import { vsReferenceSlugsIn } from './vsReferencePages'
 import { vsDefinitionsOf } from '../shared/vsDataBuild'
 import { vsOnlySearchFields } from '../shared/vsOnlySheet'
-import { nonMatchedPlayKindIn } from '../shared/catalogueUnit'
-import type { NonMatchedPlayKind } from '../core/name'
 import { vsUnitWargear } from '../core/vsDataRoster'
 import { factionsFor } from '../shared/factionReferences'
 import { detachmentReference } from '../shared/detachmentReference'
@@ -71,20 +69,13 @@ function ownCoreAbilityName(typed: CoreAbility) {
 
 type Faction = ReturnType<typeof factionsFor>['factions'][number]
 
-const datasheetResult = (
-  faction: Faction,
-  entryId: string,
-  name: string,
-  slug: string,
-  nonMatchedPlay: NonMatchedPlayKind | null,
-): GlobalSearchResult => ({
+const datasheetResult = (faction: Faction, entryId: string, name: string, slug: string): GlobalSearchResult => ({
   id: datasheetResultId(faction.id, entryId),
   group: 'Datasheets',
   label: name,
   detail: faction.displayName,
   href: factionReferenceHref(faction, `/datasheets/${slug}`),
   faction: { slug: faction.slug, displayName: faction.displayName, icon: faction.icon, edition: faction.edition },
-  ...(nonMatchedPlay ? { nonMatchedPlay } : {}),
 })
 
 /**
@@ -114,7 +105,7 @@ function vsDatasheets(
         allied: Boolean(alliedSource(loaded, faction.id, entryId)),
         name,
         fields: effects.length ? { ...fields, abilityDescriptions: effects } : fields,
-        result: datasheetResult(faction, entryId, name, slugs.get(entryId)!, nonMatchedPlayKindIn(loaded, faction.id, entryId)),
+        result: datasheetResult(faction, entryId, name, slugs.get(entryId)!),
       },
     ]
   })

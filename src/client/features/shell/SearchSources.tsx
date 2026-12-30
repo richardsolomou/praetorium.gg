@@ -1,21 +1,27 @@
 import { useMemo } from 'react'
 import { Button } from '@/components/ui/button'
 import { toggled } from '../../../core/collections'
-import { NON_MATCHED_PLAY_KINDS, type NonMatchedPlayKind } from '../../../core/name'
+import { NON_MATCHED_PLAY_KINDS, nonMatchedPlayKind, type NonMatchedPlayKind } from '../../../core/name'
 import { FilterChip } from '../../components/FilterChip'
 import { keepHiddenDatasheetSources, useHiddenDatasheetSources } from '../../datasheetSources'
 import type { GlobalSearchResult } from '../../functions'
 
 const LABELS: Record<NonMatchedPlayKind, string> = { legends: 'Legends', crucible: 'Crucible' }
 
+/** By the name search shows (`vsUnitName`), so results from any download answer alike. */
+const sourceOf = ({ group, label }: GlobalSearchResult) => (group === 'Datasheets' ? nonMatchedPlayKind(label) : null)
+
 /** Search follows the choice the roster picker and faction pages keep on this device. */
 export function useSearchSources(results: GlobalSearchResult[]) {
   const hidden = useHiddenDatasheetSources()
   return useMemo(() => {
-    const isHidden = ({ nonMatchedPlay }: GlobalSearchResult) => Boolean(nonMatchedPlay && hidden.has(nonMatchedPlay))
+    const isHidden = (result: GlobalSearchResult) => {
+      const kind = sourceOf(result)
+      return Boolean(kind && hidden.has(kind))
+    }
     return {
       shown: results.some(isHidden) ? results.filter((result) => !isHidden(result)) : results,
-      found: NON_MATCHED_PLAY_KINDS.filter((kind) => results.some((result) => result.nonMatchedPlay === kind)),
+      found: NON_MATCHED_PLAY_KINDS.filter((kind) => results.some((result) => sourceOf(result) === kind)),
     }
   }, [results, hidden])
 }
