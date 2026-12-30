@@ -930,6 +930,11 @@ test('a player can enter through the roster library and browse the product', asy
   await page.getByRole('menuitemradio', { name: 'A to Z' }).click()
   await expect(page.getByRole('button', { name: 'Sort: A to Z' })).toBeVisible()
   await expect(page).toHaveURL('/rosters')
+  // A tab opened on another page reads only cookies written for the whole site, even after the router moves it here.
+  await page.goto('/')
+  await page.getByRole('navigation', { name: 'Army' }).getByRole('link', { name: 'Rosters', exact: true }).click()
+  await expect(page).toHaveURL('/rosters')
+  await expect(page.getByRole('button', { name: 'Sort: A to Z' })).toBeVisible()
   await page.getByRole('button', { name: /^Sort:/ }).click()
   await page.getByRole('menuitemradio', { name: 'Recently updated', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Sort: Recently updated' })).toBeVisible()
