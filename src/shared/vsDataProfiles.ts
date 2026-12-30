@@ -220,13 +220,7 @@ export function vsProfilesIndex(
       // VS Data names a mode alone, and a weapon's one profile in each phase by the phase, so
       // they take the weapon's name, a mode's as the marked `➤ Weapon - mode` that mode grouping
       // and rules naming the weapon read.
-      const printed = !wargear
-        ? name
-        : count > 1
-          ? weaponModeName(wargear, name)
-          : (profiles.get(data.wargear!) ?? 1) > 1
-            ? wargear
-            : name
+      const printed = !wargear ? name : count > 1 ? weaponModeName(wargear, name) : (profiles.get(data.wargear!) ?? 1) > 1 ? wargear : name
       const namesWargear = !wargear || [false, true].some((unmarked) => wargearKey(printed, unmarked) === wargearKey(wargear))
       return {
         keys: weaponKeys(wargear && same(wargear), name, count, data.range === 'melee'),
