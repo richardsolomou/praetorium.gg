@@ -186,7 +186,7 @@ export function Account({
       {rail ? (
         <RailTooltip label={me ? me.name : 'Sign in'} collapsed={rail.collapsed}>
           <DropdownMenuTrigger
-            render={<button type="button" aria-label={me ? label : 'Sign in, account menu'} className={RAIL_BUTTON_CLASS} />}
+            render={<button type="button" aria-label={me ? undefined : 'Sign in, account menu'} className={RAIL_BUTTON_CLASS} />}
           >
             {/* Wider than the other rows' icons, so it hangs over both sides to share their centre line. */}
             {me ? (
@@ -195,7 +195,15 @@ export function Account({
               <CircleUserRound aria-hidden className="size-4.5 shrink-0 text-faint group-hover:text-dim" />
             )}
             <RailLabel title={me && !rail.collapsed ? me.name : undefined}>
-              {me ? <span style={nameColour(me)}>{me.name}</span> : 'Sign in'}
+              {/* Named by its own words: a label beside the avatar's initial wouldn't match the text on screen. */}
+              {me ? (
+                <>
+                  <span className="sr-only">Account menu for </span>
+                  <span style={nameColour(me)}>{me.name}</span>
+                </>
+              ) : (
+                'Sign in'
+              )}
             </RailLabel>
           </DropdownMenuTrigger>
         </RailTooltip>
