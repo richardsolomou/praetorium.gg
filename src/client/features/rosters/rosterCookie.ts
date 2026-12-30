@@ -14,11 +14,16 @@ export function keptRosterRows(value: string | undefined) {
   return Number.isInteger(rows) ? Math.min(Math.max(rows, 1), ROSTER_LIBRARY_BATCH_SIZE) : DEFAULT_ROSTER_ROWS
 }
 
-/** A choice back at its default writes the default: the iOS shell keeps a copy of every cookie and never drops one the page expires. */
+/**
+ * A choice back at its default writes the default: the iOS shell keeps a copy of every cookie and never drops one the page expires.
+ *
+ * Written for the whole site, as a tab opened on another page never sees a `/rosters` cookie, even once the router has moved it to
+ * `/rosters`. Written for `/rosters` too, as browsers still hold cookies from when that was the only path, and those are read first.
+ */
 export function setRosterCookie(name: string, value: string) {
   if (typeof document === 'undefined') return
   const secure = location.protocol === 'https:' ? '; Secure' : ''
-  document.cookie = `${name}=${value}; Path=/rosters; SameSite=Lax; Max-Age=${KEPT_FOR}${secure}`
+  for (const path of ['/', '/rosters']) document.cookie = `${name}=${value}; Path=${path}; SameSite=Lax; Max-Age=${KEPT_FOR}${secure}`
 }
 
 /** Remembers which notices the library showed, so the next visit's first frame holds their space. */
