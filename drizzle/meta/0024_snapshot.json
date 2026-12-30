@@ -1,6 +1,6 @@
 {
-  "id": "d8562e63-c03e-4e41-b8db-f5248b1f712e",
-  "prevId": "00c55363-59e7-47d6-9e4c-09fad70085f1",
+  "id": "028080b7-45cf-4d63-844d-91d2ebb648d2",
+  "prevId": "d8562e63-c03e-4e41-b8db-f5248b1f712e",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -2594,86 +2594,6 @@
           "with": {}
         }
       },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.leaderboard_exclusions": {
-      "name": "leaderboard_exclusions",
-      "schema": "",
-      "columns": {
-        "key": {
-          "name": "key",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "subject_id": {
-          "name": "subject_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "excluded_by": {
-          "name": "excluded_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "excluded_at": {
-          "name": "excluded_at",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.leaderboard_reviews": {
-      "name": "leaderboard_reviews",
-      "schema": "",
-      "columns": {
-        "battle_id": {
-          "name": "battle_id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "reasons": {
-          "name": "reasons",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "reviewed_by": {
-          "name": "reviewed_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "reviewed_at": {
-          "name": "reviewed_at",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},

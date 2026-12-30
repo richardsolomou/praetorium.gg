@@ -745,32 +745,12 @@ export const battleResults = pgTable(
     battleId: text('battle_id').primaryKey(),
     finishedAt: bigint('finished_at', { mode: 'bigint' }).notNull(),
     result: text('result').notNull(),
-    /** Unused since the leaderboard review was removed, as are `playedMs` and the two tables below: the release before still reads them, so a later one drops them. */
+    /** Unused, as is `playedMs`, since the leaderboard review was removed. */
     handPoints: integer('hand_points'),
     playedMs: bigint('played_ms', { mode: 'bigint' }),
   },
   (table) => [index('battle_results_finished_at_idx').on(table.finishedAt)],
 )
-
-/** Unused, see `battleResults.handPoints`. */
-export const leaderboardExclusions = pgTable('leaderboard_exclusions', {
-  key: text('key').primaryKey(),
-  kind: text('kind', { enum: ['battle', 'player'] }).notNull(),
-  /** The battle's or player's ID. */
-  subjectId: text('subject_id').notNull(),
-  /** The administrator who decided it, for administrators only; null once their account is deleted. */
-  excludedBy: text('excluded_by'),
-  excludedAt: bigint('excluded_at', { mode: 'bigint' }).notNull(),
-})
-
-/** Unused, see `battleResults.handPoints`. */
-export const leaderboardReviews = pgTable('leaderboard_reviews', {
-  battleId: text('battle_id').primaryKey(),
-  reasons: text('reasons').array().notNull(),
-  /** The administrator who judged it, for administrators only; null once their account is deleted. */
-  reviewedBy: text('reviewed_by'),
-  reviewedAt: bigint('reviewed_at', { mode: 'bigint' }).notNull(),
-})
 
 export const ratingSteps = pgTable(
   'rating_steps',
