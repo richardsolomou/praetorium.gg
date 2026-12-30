@@ -316,7 +316,10 @@ test('signing in from the account menu returns to the exact page, query and frag
     await context.clearCookies()
     await page.goto(destination)
     await page.waitForLoadState('networkidle')
-    await page.getByRole('button', { name: 'Account menu', exact: true }).filter({ visible: true }).click()
+    await page
+      .getByRole('button', { name: /account menu$/i })
+      .filter({ visible: true })
+      .click()
     await page.getByRole('menuitem', { name: 'Sign in' }).click()
     await page.waitForLoadState('networkidle')
     await page.getByLabel('Email').fill(email)
@@ -740,6 +743,15 @@ test('the signed-out home has a visitor bar and other pages a rail that stays fo
   await expect(visitorBar).toHaveCount(0)
   const width = async () => (await rail.boundingBox())!.width
   const expanded = await width()
+  // The logo, search and every navigation link, whose icons folding must not move.
+  const icons = () =>
+    rail.locator('a[href^="/"] svg, [aria-label="Search Praetorium"] svg').evaluateAll((elements) =>
+      elements
+        .map((element) => element.getBoundingClientRect())
+        .filter((bounds) => bounds.width)
+        .map((bounds) => [Math.round(bounds.x), Math.round(bounds.y)]),
+    )
+  const places = await icons()
 
   await rail.getByRole('button', { name: 'Collapse navigation', exact: true }).click()
   await expect(page.locator('html')).toHaveAttribute('data-rail', 'collapsed')
@@ -753,6 +765,7 @@ test('the signed-out home has a visitor bar and other pages a rail that stays fo
   expect(await page.evaluate(() => Reflect.get(window, 'railBeforeApp'))).toBe('collapsed')
   await expect(page.locator('html')).toHaveAttribute('data-rail', 'collapsed')
   expect(await width()).toBeLessThan(expanded / 2)
+  expect(await icons()).toEqual(places)
   await rail.getByRole('link', { name: 'Battles', exact: true }).hover()
   await expect(page.locator('[data-slot="tooltip-content"]')).toHaveText('Battles')
   await rail.getByRole('button', { name: 'Expand navigation', exact: true }).click()
