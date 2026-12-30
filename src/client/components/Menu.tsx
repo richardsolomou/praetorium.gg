@@ -75,9 +75,9 @@ export function ContextMenu({ open, defaultOpen, onOpenChange, about, children, 
   )
 }
 
-function MenuSheet({ picker, className, children }: { picker: SheetPicker; className?: string; children: ReactNode }) {
+function MenuSheet({ picker, className, uncaptured, children }: { picker: SheetPicker } & ContentProps) {
   return (
-    <TriggeredSheet picker={picker} onFinished={picker.close}>
+    <TriggeredSheet picker={picker} onFinished={picker.close} className={uncaptured ? 'ph-no-capture' : undefined}>
       <DialogHeader className="border-b-0 pb-1">
         <DialogTitle className="text-base text-dim">{picker.title}</DialogTitle>
       </DialogHeader>
@@ -94,15 +94,25 @@ function MenuSheet({ picker, className, children }: { picker: SheetPicker; class
   )
 }
 
-type ContentProps = { className?: string; children: ReactNode }
-
-export function DropdownMenuContent(props: ContentProps & Pick<ComponentProps<typeof UiDropdownMenuContent>, 'align' | 'side'>) {
-  const sheet = useMenuSheet()
-  if (sheet) return <MenuSheet picker={sheet} {...props} />
-  return <UiDropdownMenuContent {...props} className={cn('w-max max-w-(--available-width)', props.className)} />
+type ContentProps = {
+  className?: string
+  /** Keeps it and its heading, which open outside the page, out of session recordings. */
+  uncaptured?: boolean
+  children: ReactNode
 }
 
-export function ContextMenuContent(props: ContentProps) {
+export function DropdownMenuContent({
+  uncaptured,
+  ...props
+}: ContentProps & Pick<ComponentProps<typeof UiDropdownMenuContent>, 'align' | 'side'>) {
+  const sheet = useMenuSheet()
+  if (sheet) return <MenuSheet picker={sheet} uncaptured={uncaptured} {...props} />
+  return (
+    <UiDropdownMenuContent {...props} className={cn('w-max max-w-(--available-width)', uncaptured && 'ph-no-capture', props.className)} />
+  )
+}
+
+export function ContextMenuContent(props: Omit<ContentProps, 'uncaptured'>) {
   const sheet = useMenuSheet()
   return sheet ? <MenuSheet picker={sheet} {...props} /> : <UiContextMenuContent {...props} />
 }

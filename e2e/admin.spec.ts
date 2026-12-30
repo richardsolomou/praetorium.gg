@@ -70,6 +70,12 @@ test('an administrator finds a player, views the app as them and deletes their a
   await page.getByLabel('Search players').fill(PREVIEW_EMAIL)
   await expect(players).toHaveCount(1)
   await expect(players.getByRole('button', { name: /^View as/ })).toHaveCount(0)
+  await players.getByRole('button', { name: /^More for/ }).click()
+  const menu = page.getByRole('menu')
+  await expect(menu.getByRole('menuitem', { name: 'Public profile' })).toBeVisible()
+  await expect(menu.getByRole('menuitem', { name: 'Delete account' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
 
   await page.getByLabel('Search players').fill(supportEmail)
   await expect(players).toHaveCount(1)

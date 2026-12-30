@@ -146,6 +146,7 @@ export function AdminPlayers({
           confirm="Delete account"
           pendingLabel="Deleting…"
           destructive
+          uncaptured
           pending={remove.isPending}
           error={remove.error}
           onClose={() => {
@@ -223,7 +224,7 @@ function PlayerRow({
           <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" className="shrink-0" aria-label={`More for ${user.name}`} />}>
             <Ellipsis />
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-48">
+          <DropdownMenuContent align="end" className="w-48" uncaptured>
             <DropdownMenuItem render={<Link to="/users/$userId" params={{ userId: user.id }} />}>
               <UserRound /> Public profile
             </DropdownMenuItem>

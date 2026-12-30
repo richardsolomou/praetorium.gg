@@ -13,7 +13,7 @@ import { rating } from 'openskill'
 /** Raise when what a stored result holds changes: the next refresh rereads every battle's log. */
 const RESULTS_VERSION = '3'
 /** Raise when how a battle moves a rating, or which battles do, changes: the next refresh replays every rating. */
-const RATINGS_VERSION = '3'
+const RATINGS_VERSION = '4'
 const BATCH = 500
 const RESULT_PAGE = 5_000
 const STEP_WRITE = 2_000

@@ -403,7 +403,6 @@ export const playerProfileSchema = z.object({
 })
 export const setOwnPasswordSchema = z.object({ password: z.string().min(PASSWORD_MIN_LENGTH).max(128) })
 export const unlinkOwnAccountSchema = z.object({ provider: z.enum(['credential', ...SOCIAL_PROVIDERS]) })
-/** With no reasons (`hintKey`), has the battle checked again. */
 export const adminUsersSchema = z.object({
   query: z.string().trim().max(100).default(''),
   sort: z.enum(ADMIN_USER_SORTS).default('joined'),

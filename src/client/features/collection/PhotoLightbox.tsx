@@ -30,6 +30,8 @@ type LightboxProps = {
   onPrevious?: () => void
   onNext?: () => void
   footer?: ReactNode
+  /** Keeps it out of session recordings, for an administrator reviewing someone's photo. */
+  uncaptured?: boolean
   children?: ReactNode
 }
 
@@ -50,7 +52,7 @@ export function PhotoLightbox(props: LightboxProps) {
   }
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent size="md" onKeyDown={onKeyDown}>
+      <DialogContent size="md" onKeyDown={onKeyDown} className={props.uncaptured ? 'ph-no-capture' : undefined}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>

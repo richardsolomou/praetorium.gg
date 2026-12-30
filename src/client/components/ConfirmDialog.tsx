@@ -22,6 +22,7 @@ export function ConfirmDialog({
   destructive = false,
   pending = false,
   disabled = false,
+  uncaptured = false,
   error = null,
   onClose,
   onConfirm,
@@ -37,13 +38,15 @@ export function ConfirmDialog({
   pending?: boolean
   /** Refuses the action without the pending state, for a precondition the dialog explains. */
   disabled?: boolean
+  /** Keeps what it names, outside the page it opened from, out of session recordings. */
+  uncaptured?: boolean
   error?: Error | null
   onClose: () => void
   onConfirm: () => void
 }) {
   return (
     <AlertDialog open={open} onOpenChange={(next) => !next && !pending && onClose()}>
-      <AlertDialogContent aria-busy={pending}>
+      <AlertDialogContent aria-busy={pending} className={uncaptured ? 'ph-no-capture' : undefined}>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>
