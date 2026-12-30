@@ -1,5 +1,5 @@
 import { boughtDetachmentIds } from './rosterDetachments'
-import type { CharacteristicChange, PickedGrant, StatChange, TextFacts, UnitKeywordPath, WeaponChange } from '../core/textFacts'
+import type { CharacteristicChange, PickedGrant, StatChange, UnitKeywordPath, WeaponChange } from '../core/textFacts'
 import { datasheetCharacteristicKind, isWrittenInvulnerableSave, withInvulnerableColumn } from '../core/datasheetStructure'
 import { abilityKey } from './vsDataAbilities'
 import { normalizedName, normalizedNameVariants, withoutFactionPrefix } from '../core/name'
@@ -776,7 +776,7 @@ export function withVsListGrants(
   const at = context.unitSelectionIndex
   const picked = at === undefined ? undefined : context.vsAtSelection?.[at]
   if (at === undefined || !picked) return sheet
-  const weaponGrants = [...weaponAbilitiesInSelectedUnit(context, loaded), ...weaponAbilitiesInAttachedUnit(context, loaded)]
+  const weaponGrants = grantedWeaponAbilities(context, loaded)
   const keywords = sheet.keywords.map((keyword) => keyword.replace(/^Faction: /, ''))
   const shown = vsShownChanges(loaded, context, catalogueId, keywords, sheet.modelKeywords)
   const carriedBy = new Map<string, Set<string>>()
@@ -1680,48 +1680,22 @@ export function vsDataAbilityIdOf(loaded: LoadedCatalogue, catalogueId: string, 
   return swapped && links.names[swapped] ? swapped : ability
 }
 
-function weaponAbilitiesInSelectedUnit(context: DatasheetContext, loaded: LoadedCatalogue): GrantedWeaponAbility[] {
-  const { unitSelectionIndex } = context
-  if (unitSelectionIndex === undefined) return []
-  const found = new Map<string, GrantedWeaponAbility>()
-  const add = (granted: GrantedWeaponAbility) =>
-    found.set(`${granted.keyword.toLowerCase()}:${granted.profileTypes.join(',')}:${granted.source}`, granted)
-  for (const { name, facts } of vsHoldingAt(loaded, context, unitSelectionIndex)?.held() ?? [])
-    if (facts?.ownWeaponGrant) add({ keyword: facts.ownWeaponGrant.keyword, source: name, profileTypes: facts.ownWeaponGrant.profileTypes })
-  return [...found.values()]
-}
-
-function weaponAbilitiesInAttachedUnit(context: DatasheetContext, loaded: LoadedCatalogue): GrantedWeaponAbility[] {
-  const { unitSelectionIndex } = context
-  const companionIndexes = context.companions ?? []
-  if (unitSelectionIndex === undefined || !companionIndexes.length) return []
-  const found = new Map<string, GrantedWeaponAbility>()
-  const add = (granted: GrantedWeaponAbility) =>
-    found.set(`${granted.source}:${granted.keyword}:${granted.profileTypes.join(',')}`, granted)
-  // `companions` leaves out the selected pick, so asking `vsOnlyAt` at a companion would miss a
-  // catalogue pick selected beside it.
-  const vsOnly = vsOnlyAt(context, unitSelectionIndex)
-  // The simulator applies a leader's weapon ability from the rule's combat reading, which follows
-  // its toggle (#3516); one no combat reading applies, as Swift Assault's Assault, stays on the
-  // sheet.
-  const readByRule = (facts: TextFacts | undefined) => {
-    const keyword = facts?.ledWeaponGrant?.keyword
-    return Boolean(
-      keyword &&
-      vsOnly &&
-      context.forCombat &&
-      facts?.combat?.judging.reachesAttached &&
-      facts.combat.leaves.some((leaf) =>
-        leaf.compiled?.choices.some((choice) => choice.effects.some((effect) => effect.keyword === keyword)),
-      ),
-    )
-  }
-  for (const at of [unitSelectionIndex, ...companionIndexes]) {
-    for (const { name, facts } of vsHoldingAt(loaded, context, at)?.held() ?? [])
-      if (facts?.ledWeaponGrant && !readByRule(facts))
-        add({ keyword: facts.ledWeaponGrant.keyword, source: name, profileTypes: facts.ledWeaponGrant.profileTypes })
-  }
-  return [...found.values()]
+/**
+ * A rule's grant to its own unit's weapons, then a leader's to the unit it leads, which holds only
+ * while attached. `addGrantedWeaponAbilities` prints a keyword and its source once, however many
+ * pieces repeat them.
+ */
+function grantedWeaponAbilities(context: DatasheetContext, loaded: LoadedCatalogue): GrantedWeaponAbility[] {
+  const { unitSelectionIndex: selected, companions = [] } = context
+  if (selected === undefined) return []
+  const held = (at: number) => vsHoldingAt(loaded, context, at)?.held() ?? []
+  const grants = [
+    ...held(selected).map(({ name, facts }) => [name, facts?.ownWeaponGrant] as const),
+    ...(companions.length ? [selected, ...companions] : []).flatMap((at) =>
+      held(at).map(({ name, facts }) => [name, facts?.ledWeaponGrant] as const),
+    ),
+  ]
+  return grants.flatMap(([source, grant]) => (grant ? [{ keyword: grant.keyword, source, profileTypes: grant.profileTypes }] : []))
 }
 
 /**
