@@ -53,13 +53,37 @@ const layoutIds = (field: keyof typeof LAYOUT_FIELDS, value: unknown) =>
     ? entries(value).map((entry) => entry.terrainId)
     : entries(value).flatMap((setup) => entries(setup.terrain).map((terrain) => terrain.id))
 
-/** A refusal names the valid options. */
+/**
+ * Names assistants ask for that one field of a datasheet answers, used only where the record has no field of the asked
+ * name and has this one. A datasheet's profiles hold its models' and its weapons' characteristics.
+ */
+const SECTION_SYNONYMS: Record<string, string> = {
+  weapons: 'profiles',
+  rangedWeapons: 'profiles',
+  weaponProfiles: 'profiles',
+  modelProfiles: 'profiles',
+  profile: 'profiles',
+  stats: 'profiles',
+  options: 'wargearOptions',
+  loadouts: 'loadout',
+  unitComposition: 'composition',
+  unitCosts: 'costs',
+  leader: 'leaders',
+}
+
+/** Asked names the record lacks are answered by what it has; a refusal, when it has none of them, names the valid options. */
 export function filterReferenceRecord(record: ReferenceRecord, { sections, layout }: ReferenceRecordFilter) {
   const { document } = record
   const data = isEntry(record.data) ? record.data : {}
   const names = Object.keys(data)
-  const missing = sections?.filter((name) => !Object.hasOwn(data, name)) ?? []
-  if (missing.length) return { error: `${document.id} has no section named ${missing.join(', ')}. Its sections are: ${names.join(', ')}.` }
+  const has = (name: string | undefined): name is string => name !== undefined && Object.hasOwn(data, name)
+  // The field of data that answers an asked name, if any.
+  const read = (name: string) => [name, Object.hasOwn(SECTION_SYNONYMS, name) ? SECTION_SYNONYMS[name] : undefined].find(has)
+  const renamed = sections?.filter((name) => !has(name) && read(name)) ?? []
+  const missing = sections?.filter((name) => !read(name)) ?? []
+  const lacking = `${document.id} has no section named ${missing.join(', ')}. Its sections are: ${names.join(', ')}.`
+  if (sections && missing.length === sections.length) return { error: lacking }
+  const note = [...renamed.map((name) => `${name} is read from ${read(name) ?? name}.`), ...(missing.length ? [lacking] : [])].join(' ')
   let picked: Entry = data
   let layoutField: keyof typeof LAYOUT_FIELDS | null = null
   if (layout !== undefined) {
@@ -77,13 +101,20 @@ export function filterReferenceRecord(record: ReferenceRecord, { sections, layou
       }
     picked = { ...data, [layoutField]: matched }
   }
-  const wanted = new Set([...ALWAYS_KEPT, ...(sections ?? names), ...(layoutField ? [layoutField] : [])])
+  const asked = sections ? sections.flatMap((name) => read(name) ?? []) : names
+  const wanted = new Set([...ALWAYS_KEPT, ...asked, ...(layoutField ? [layoutField] : [])])
   const kept = names.filter((name) => wanted.has(name))
   return {
     record: {
       document: { ...document, sections: [] },
       data: Object.fromEntries(kept.map((name) => [name, picked[name]])),
-      filter: { sections: kept, omitted: names.filter((name) => !wanted.has(name)), layout: layout ?? null },
+      filter: {
+        sections: kept,
+        omitted: names.filter((name) => !wanted.has(name)),
+        layout: layout ?? null,
+        ...(missing.length ? { missing } : {}),
+        ...(note ? { note } : {}),
+      },
     },
   }
 }
