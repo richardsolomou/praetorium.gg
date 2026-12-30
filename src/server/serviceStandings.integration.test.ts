@@ -227,16 +227,21 @@ describe.skipIf(!process.env.DATABASE_URL)('standings', () => {
   })
 
   it('rates a battle the release before had kept off the leaderboard, though nothing else changed', async () => {
-    const { service, conceded, tables } = product()
+    const { service, conceded } = product()
     await conceded('one', ALICE, BOB, NOW - 2_000)
     await conceded('two', BOB, CAROL, NOW - 1_000)
-    const every = tables(await service.standingsService.standings())
+    const { standingsService } = service
+    await standingsService.standings()
+    const changes = await standingsService.battleRatingChanges('one-token')
+    expect(changes).not.toBeNull()
     await fresh.database.execute(sql`delete from rating_steps where battle_id = 'one'`)
+    expect(await standingsService.battleRatingChanges('one-token')).toBeNull()
     await fresh.database
       .update(derivedState)
       .set({ ratings: sql`'3:' || split_part(${derivedState.ratings}, ':', 2)`, versionsAt: 0n })
       .where(eq(derivedState.name, 'standings'))
-    expect(tables(await service.standingsService.standings())).toEqual(every)
+    await standingsService.standings()
+    expect(await standingsService.battleRatingChanges('one-token')).toEqual(changes)
   })
 
   it('counts finished battles for the saved list fielded, or the one of its name before battles named it', async () => {
