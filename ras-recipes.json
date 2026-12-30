@@ -174,7 +174,7 @@
         "Vite's `telemetry` chunk group keeps posthog-js and the PostHog packages in their own chunk.",
         "`postHogOptions` adds `ConversationsExtensions` for the support panel. The app's feedback form sends survey events directly.",
         "src/client/posthog.tsx has no `captureRenderError`: the router's `defaultOnCatch` is `reportRouteError` in src/client/routeErrors.ts.",
-        "`hydrate` in src/client/posthog.tsx only logs a recovered error whose cause a route's error page has already dealt with, and a hydration mismatch on a page the browser translated, instead of sending each to PostHog.",
+        "`hydrate` in src/client/posthog.tsx only logs a recovered error whose cause a route's error page has already dealt with, one from a page left before it hydrated, and a hydration mismatch on a page the browser translated, instead of sending each to PostHog.",
         "src/server/posthogProxy.ts does not copy `cf-connecting-ip` into `x-forwarded-for`: scripts/nodeServer.ts `forwardVisitor` already sets it for every request. The proxy bounds telemetry batches to four MiB before forwarding them."
       ]
     },

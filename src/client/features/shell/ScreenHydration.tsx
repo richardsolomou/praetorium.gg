@@ -1,4 +1,5 @@
 import { createContext, memo, startTransition, useContext, useEffect, useState, type ReactNode } from 'react'
+import { noteScreenHydrated } from '../../firstPage'
 
 /** True outside `ScreenHydration`, where no page the server drew is waiting to hydrate. */
 const ScreenHydrated = createContext(true)
@@ -18,6 +19,9 @@ const Unchanged = memo(function Unchanged({ children }: { children: ReactNode })
 export function ScreenHydration({ children }: { children: ReactNode }) {
   const [hydrated, setHydrated] = useState(false)
   useEffect(() => startTransition(() => setHydrated(true)), [])
+  useEffect(() => {
+    if (hydrated) noteScreenHydrated()
+  }, [hydrated])
   return (
     <ScreenHydrated value={hydrated}>
       <Unchanged>{children}</Unchanged>
