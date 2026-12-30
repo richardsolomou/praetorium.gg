@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { shownSaves } from './InvulnerableSaves'
+import { saveLines, shownSaves } from './InvulnerableSaves'
 
 const profile = (value: string, modifiers?: string[]) => ({
   id: 'paladin',
@@ -87,3 +87,54 @@ it('shows a save a custom unit sets in place of VS Data’s for its line', () =>
       { profile: 'drukhari.wyches', roll: 4, against: 'melee' },
     ]).map(({ value }) => value),
   ).toEqual(['5+']))
+
+const lines = (...args: Parameters<typeof saveLines>) =>
+  saveLines(...args).map(({ holders, figures }) => [holders, figures.map(({ value }) => value)])
+
+it('shows a save every model holds once, naming none', () =>
+  expect(
+    lines(
+      [
+        { key: 'dragon', model: 'Fire Dragon', value: '5+' },
+        { key: 'exarch', model: 'Fire Dragon Exarch', value: '5+' },
+      ],
+      ['Fire Dragon', 'Fire Dragon Exarch'],
+    ),
+  ).toEqual([[[], ['5+']]]))
+
+it('names the holders of a save that some of the unit’s models lack', () =>
+  expect(lines([{ key: 'exarch', model: 'Exarch', value: '5+' }], ['Guardian', 'Exarch'])).toEqual([[['Exarch'], ['5+']]]))
+
+it('names the models of each save where they differ', () =>
+  expect(
+    lines(
+      [
+        { key: 'guardian', model: 'Guardian', value: '5+' },
+        { key: 'exarch', model: 'Exarch', value: '4+' },
+      ],
+      ['Guardian', 'Exarch'],
+    ),
+  ).toEqual([
+    [['Guardian'], ['5+']],
+    [['Exarch'], ['4+']],
+  ]))
+
+it('puts ranged and melee saves on one line, and a save with a condition on its own', () => {
+  const summary = { blocks: [{ paragraph: [{ text: 'While leading a unit.' }] }], questions: [] }
+  expect(
+    lines(
+      [
+        { key: 'ranged', value: '6+', scope: 'Against ranged attacks' },
+        { key: 'melee', value: '4+', scope: 'Against melee attacks' },
+        { key: 'conditional', value: '3+', summary },
+      ],
+      ['Wych'],
+    ),
+  ).toEqual([
+    [[], ['6+', '4+']],
+    [[], ['3+']],
+  ])
+})
+
+it('reads the catalogue’s ranged and melee saves as VS Data’s, so nothing moves when those load', () =>
+  expect(lines([{ key: 'wych', value: '6+ (Ranged) / 4+ (Melee)' }], ['Wych'])).toEqual([[[], ['6+', '4+']]]))

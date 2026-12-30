@@ -33,9 +33,9 @@ export function PatrolDatasheet({
   const unitKey = datasheetUnit(catalogueId, sheet.id)
   const content = (
     <div className="w-full min-w-0 space-y-4">
-      <div className="space-y-1.5">
+      <div>
         {profile ? <UnitLines profile={profile} lines={distinctUnitLines(sheet)} keywordRules={sheet.keywordRules} /> : null}
-        <DatasheetSaves sheet={sheet} look="panel" />
+        <DatasheetSaves sheet={sheet} />
       </div>
       <div>
         <h2 className="rubric mb-3">Loadout</h2>

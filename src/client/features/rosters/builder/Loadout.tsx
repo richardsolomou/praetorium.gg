@@ -390,12 +390,13 @@ export function Loadout({
                       {...customising}
                     />
                   ) : profile ? (
-                    <UnitLines profile={profile} lines={lines} keywordRules={rules} />
+                    <div>
+                      <UnitLines profile={profile} lines={lines} keywordRules={rules} />
+                      <DatasheetSaves sheet={{ ...sheet, id: unit.entryId }} />
+                    </div>
                   ) : null}
                   {customising && printedSheet && savesSheet ? (
                     <CustomSaves sheet={savesSheet} lines={sheet} printed={printedSheet} {...customising} />
-                  ) : savesSheet ? (
-                    <DatasheetSaves sheet={savesSheet} look="panel" />
                   ) : null}
                   <BattleChoices
                     choices={battle.choices}
