@@ -1,5 +1,12 @@
 # praetorium
 
+## 1.1.13 (2026-12-30)
+
+### Patch Changes
+
+- 5f4919c: [rosters] The faction at the top of a roster no longer fades out and back each time you make a change.
+- 1773bcb: [rosters] Variants and History sit by name above your units, so making a first variant is easier to find.
+
 ## 1.1.12 (2026-12-30)
 
 ### Patch Changes
