@@ -455,6 +455,7 @@ export function vsModelKinds(definitions: VsDataDefinitions, picked: VsRosterUni
         const plain = per !== undefined && n === per * count
         return {
           name: wargearName(definitions, id),
+          wargearIds: [id],
           ...(plain ? {} : { count: Math.max(0, n) }),
           ...(plain && per !== 1 ? { each: { [model.id]: per } } : {}),
         }
@@ -472,6 +473,7 @@ export function vsModelKinds(definitions: VsDataDefinitions, picked: VsRosterUni
               choiceKey: option.id,
               optionId: choice.id,
               name: choice.name,
+              wargearIds: inside.size ? [...inside.keys()] : [choice.id],
               ...(pieces.length ? { pieces: pieces.map(([name]) => name) } : {}),
               ...(many.length ? { each: Object.fromEntries(many) } : {}),
             }

@@ -28,6 +28,8 @@ export type LoadoutChoice = Omit<UnitChoice, 'options'> & {
   options: (Omit<UnitChoice['options'][number], 'profile'> & {
     pieces?: string[]
     pieceCounts?: { name: string; count: number }[]
+    /** The VS Data wargear it holds, as `ModelRow.wargearIds`. */
+    wargearIds?: string[]
     replacements?: { choiceKey: string; optionId: string }[]
     description?: string | null
     keywordRules?: Datasheet['keywordRules']
@@ -341,10 +343,22 @@ export function weaponTotals(profiles: readonly WeaponProfileData[]) {
 export const weaponProfileNames = (profile: WeaponProfileData) =>
   profile.equipmentName ? [profile.name, profile.equipmentName] : [profile.name]
 
-export function weaponProfilesFor(
-  option: { name: string; pieces?: readonly string[] },
-  profiles: readonly WeaponProfileData[],
-): WeaponProfileData[] {
+/** What a loadout row holds, as its weapon profiles are found by. */
+export type HeldWargear = { name: string; pieces?: readonly string[]; wargearIds?: readonly string[] }
+
+/**
+ * By VS Data's own link from a profile to its wargear, since the two can be named apart and two weapons alike. Only wargear
+ * with no linked profile is found by name, among the profiles that say no wargear: all of them in an older offline download.
+ */
+export function weaponProfilesFor(option: HeldWargear, profiles: readonly WeaponProfileData[]): WeaponProfileData[] {
+  const linked = (option.wargearIds ?? []).map((id) => profiles.filter((profile) => profile.wargear === id))
+  const found = linked.flat()
+  if (linked.length && linked.every((lines) => lines.length)) return uniqueWeaponProfiles(found)
+  const unlinked = option.wargearIds ? profiles.filter((profile) => !profile.wargear) : profiles
+  return uniqueWeaponProfiles([...found, ...weaponProfilesNamed(option, unlinked)])
+}
+
+function weaponProfilesNamed(option: HeldWargear, profiles: readonly WeaponProfileData[]): WeaponProfileData[] {
   const found = namedProfiles(option, profiles)
   if (found.length || option.pieces?.length) return found
   // A name the loose match misses, as one spelt with other punctuation or listed in the spelling table, matches by wargear key.
@@ -352,7 +366,7 @@ export function weaponProfilesFor(
   return uniqueWeaponProfiles(profiles.filter((profile) => weaponProfileNames(profile).some((name) => keys.has(wargearKey(name)))))
 }
 
-function namedProfiles(option: { name: string; pieces?: readonly string[] }, profiles: readonly WeaponProfileData[]) {
+function namedProfiles(option: HeldWargear, profiles: readonly WeaponProfileData[]) {
   return uniqueWeaponProfiles(
     option.pieces?.length
       ? option.pieces.flatMap((name) =>
@@ -424,10 +438,14 @@ export const defaultFirst = <T extends { default?: boolean }>(entries: readonly 
 export function orderedModelWargear(model: LoadoutModel, choices: readonly LoadoutChoice[], weapons: readonly WeaponProfileData[]) {
   return ordered(
     defaultFirst([
-      ...model.fixed.map((entry) => ({ name: entry.name, fixed: entry, default: true })),
+      ...model.fixed.map((entry) => ({ name: entry.name, wargearIds: entry.wargearIds, fixed: entry, default: true })),
       ...model.rows.flatMap((row) => {
         const pieces = modelRowPieces(row, model.rows)
-        return (row.separatePieces ? pieces.map((name) => ({ name, pieces: [name] })) : [{ name: row.name, pieces }]).map((entry) => ({
+        return (
+          row.separatePieces
+            ? pieces.map((name) => ({ name, pieces: [name], wargearIds: undefined }))
+            : [{ name: row.name, pieces, wargearIds: row.wargearIds }]
+        ).map((entry) => ({
           ...entry,
           row,
           default: loadoutRowSources(row, choices).some(({ option }) => option.default),
@@ -893,7 +911,7 @@ function carriedByModel(unit: Pick<LoadoutUnit, 'models' | 'choices'>, available
         // A weapon the model starts with has no place: it waits on the fixed-wargear positions.
         const taken = 'row' in entry ? loadoutRowSources(entry.row, unit.choices).filter(({ option }) => option.count > 0) : []
         const labels = taken.every(({ choice }) => choice.slotLabel) ? taken.map(({ choice }) => choice.slotLabel!) : []
-        return weaponProfilesFor({ name: entry.name, pieces }, available).map((profile) => {
+        return weaponProfilesFor({ name: entry.name, pieces, wargearIds: entry.wargearIds }, available).map((profile) => {
           const held = carried * ('row' in entry ? rowHolds(entry.row, profile) : 1)
           tally(slots, profile, held, labels)
           return { ...profile, count: held }
@@ -984,7 +1002,7 @@ export function improvedOnCard<Model extends LoadoutModel>(
  */
 export function improvedOnce(improved: readonly WeaponProfileData[] | undefined, available: readonly WeaponProfileData[]) {
   let left = improved ?? []
-  return (row: { name: string; pieces?: readonly string[] }, count: number) => {
+  return (row: HeldWargear, count: number) => {
     if (!count || !left.length) return undefined
     const held = new Set(weaponProfilesFor(row, available).map((profile) => profile.id))
     if (!left.some((profile) => held.has(upgradedFrom(profile.id)!))) return undefined

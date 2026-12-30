@@ -793,9 +793,13 @@ function describedChoicesOf(
     // A VS bundle's option names what it holds, read from the release that built the pick
     // (`buildPick`).
     const choiceOptions = choiceOptionsForPricing(choice).map((option) => {
-      const inside = Object.entries(vsDefinitions?.get('wargear', option.id)?.data.includes ?? {})
+      const wargear = vsDefinitions?.get('wargear', option.id)
+      if (!wargear) return option
+      const inside = Object.entries(wargear.data.includes ?? {})
       const pieceCounts = inside.map(([id, n]) => ({ name: vsDefinitions?.get('wargear', id)?.name ?? id, count: n * option.count }))
-      return pieceCounts.length ? { ...option, pieces: pieceCounts.map((piece) => piece.name), pieceCounts } : option
+      return pieceCounts.length
+        ? { ...option, pieces: pieceCounts.map((piece) => piece.name), pieceCounts, wargearIds: inside.map(([id]) => id) }
+        : { ...option, wargearIds: [option.id] }
     })
     const kind = specialKind(choice, specials.upgradeOption)
     if (!kind) return { ...choice, options: choiceOptions }

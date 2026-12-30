@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import type { Datasheet } from '../../../../contracts/catalogue'
 import type { LoadoutChoice, LoadoutModel, LoadoutOption, SpreadUpdate, WeaponProfileData } from './loadoutModel'
 import { countBy } from '../../../../core/collections'
-import { improvedOnce, modelCount, weaponProfilesFor } from './loadoutModel'
+import { type HeldWargear, improvedOnce, modelCount, weaponProfilesFor } from './loadoutModel'
 import { AbilityNotes, type OptionNote, optionAbilities, PoolStepper, signedPoints, WargearRow } from './LoadoutControls'
 import type { WargearPress } from './usePicks'
 import {
@@ -87,7 +87,8 @@ export function ChoiceCard({
   const twins = twinNotes(card)
   const squad = squadLoadout(card, bodies, (option) => optionAbilities(option, abilities).length > 0)
   const improvedFor = improvedOnce(improved, weapons)
-  const described = (row: { name: string; pieces?: readonly string[] }, count: number) => ({
+  const described = (row: HeldWargear, count: number) => ({
+    wargearIds: row.wargearIds,
     weapons,
     abilities,
     rules,
@@ -575,7 +576,7 @@ export function ChoiceCard({
         }
         // Two of the same weapon held in one place say how many; one says nothing, nor does a menu, whose name already says it.
         control={count > 1 && !menu ? undefined : <span />}
-        {...described({ name, pieces: held?.pieces }, count)}
+        {...described({ name, pieces: held?.pieces, wargearIds: held?.wargearIds }, count)}
       />
     )
   }

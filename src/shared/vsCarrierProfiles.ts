@@ -82,8 +82,9 @@ export function vsDataFiring(
 }
 
 /**
- * Listing a weapon asks for no mode, so it keeps the lines `vsDataFiring` leaves out; null where VS
- * Data prints no weapon lines for the unit.
+ * Listing a weapon asks for no mode, so it keeps the lines `vsDataFiring` leaves out, and says the
+ * wargear each is a line of, which a battle's saved sheet has no use for; null where VS Data prints
+ * no weapon lines for the unit.
  */
 export function vsWeaponLines(
   index: VsProfilesIndex | undefined,
@@ -92,7 +93,9 @@ export function vsWeaponLines(
   carriers: readonly CombatCarrier[],
 ): { weapons: Datasheet['profiles']; carriers: CombatCarrier[] } | null {
   const lines = weaponLinesOf(index, catalogueId, entryId)
-  return lines.length ? { weapons: lines.map(vsWeaponLineProfile), carriers: firingLines(carriers, lines) } : null
+  if (!lines.length) return null
+  const weapons = lines.map((line) => ({ ...vsWeaponLineProfile(line), ...(line.wargear ? { wargear: line.wargear } : {}) }))
+  return { weapons, carriers: firingLines(carriers, lines) }
 }
 
 /**

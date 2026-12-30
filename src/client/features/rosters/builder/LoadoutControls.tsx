@@ -122,6 +122,7 @@ export type OptionNote = (choiceKey: string, optionId: string) => ReactNode
 export function WargearRow({
   name,
   pieces,
+  wargearIds,
   count,
   points,
   weapons,
@@ -144,6 +145,8 @@ export function WargearRow({
 }: Described & {
   name: string
   pieces?: readonly string[]
+  /** Finds its weapon profiles, as `HeldWargear`. */
+  wargearIds?: readonly string[]
   count: number
   points?: number
   control?: ReactNode
@@ -169,7 +172,7 @@ export function WargearRow({
   /** The profiles of the one copy of the row's weapon an Enhancement improves, where this row holds it. */
   improved?: readonly WeaponProfileData[]
 }) {
-  const printed = weaponProfilesFor({ name, pieces }, weapons)
+  const printed = weaponProfilesFor({ name, pieces, wargearIds }, weapons)
   const improvedOf = (profile: WeaponProfileData) => improved?.find((candidate) => upgradedFrom(candidate.id) === profile.id)
   // An only copy fires its improved numbers alone; one of several stands under the numbers the others keep.
   const matching = count === 1 ? printed.map((profile) => improvedOf(profile) ?? profile) : printed
@@ -730,7 +733,7 @@ function OptionProfiles({
   rules,
   showCount = false,
 }: {
-  option: Pick<LoadoutOption, 'name' | 'pieces' | 'pieceCounts'>
+  option: Pick<LoadoutOption, 'name' | 'pieces' | 'pieceCounts' | 'wargearIds'>
   weapons: readonly WeaponProfileData[]
   rules: Datasheet['keywordRules']
   showCount?: boolean

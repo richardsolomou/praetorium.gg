@@ -29,6 +29,7 @@ const sharedSnapshotSuites = [
   'libraryDetachmentRoutes',
   'listRulesLimits',
   'loadoutRead',
+  'loadoutWeaponProfiles',
   'marineDetachments',
   'movedUnitPicks',
   'offeredPicks',
