@@ -446,6 +446,23 @@ it('returns only the record sections asked for, still citing the record, and ref
   })
 })
 
+it('answers the asked sections a record has and names the ones it lacks with the valid ones', async () => {
+  const response = await handleReferenceMcp(toolRequest('get_reference_record', { id: document.id, sections: ['faction', 'wargear'] }))
+
+  expect(await response.json()).toMatchObject({
+    result: {
+      structuredContent: {
+        data: { id: document.id, faction: 'Space Marines' },
+        filter: {
+          sections: ['id', 'kind', 'title', 'faction', 'url', 'revisions', 'attribution'],
+          missing: ['wargear'],
+          note: expect.stringContaining('Its sections are: id, kind, title, faction, url, sections, revisions, attribution.'),
+        },
+      },
+    },
+  })
+})
+
 it('tells every client to load the matching skill before planning a list', async () => {
   const initialized = await handleReferenceMcp(
     rpcRequest('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1.0.0' } }),
