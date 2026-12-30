@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.1.6 (2026-12-30)
+
+### Patch Changes
+
+- b694615: [rosters] See the stats of an Acolyte Leader’s bio-weapons, and other weapons that were missing theirs, while building a list.
+
 ## 1.1.5 (2026-12-30)
 
 ### Patch Changes
