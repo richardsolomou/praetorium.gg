@@ -2,4 +2,4 @@
 'praetorium.gg': patch
 ---
 
-[app] The sidebar shows your name at the bottom, and its menu icons stay put when you fold it.
+[app] The sidebar shows your name at the bottom, and folds smoothly with its icons in one line.

@@ -119,7 +119,10 @@ function HeaderFeedback() {
 function RailSection({ name, ...links }: Parameters<typeof RailLinks>[0]) {
   return (
     <div>
-      <p className="eyebrow mb-1.5 ml-[1.0625rem] overflow-hidden whitespace-nowrap in-data-[rail=collapsed]:opacity-0">{name}</p>
+      {/* Gives up its height as the rail folds, in step with the width, so the groups slide together over the gap it leaves. */}
+      <p className="eyebrow mb-1.5 ml-[1.0625rem] h-5 overflow-hidden leading-5 whitespace-nowrap transition-[height,margin,opacity] duration-200 ease-out in-data-[rail=collapsed]:mb-0 in-data-[rail=collapsed]:h-0 in-data-[rail=collapsed]:opacity-0">
+        {name}
+      </p>
       <RailLinks name={name} {...links} />
     </div>
   )
@@ -148,12 +151,12 @@ function SiteRail({ workspace }: { workspace: boolean }) {
         <div className="flex min-h-0 w-[calc(var(--app-rail)-1px)] shrink-0 flex-col pt-5 pb-3">
           <Link
             to="/"
-            className="group mx-3 mb-3.5 flex items-center gap-2.5 border-b border-edge pb-4 pl-[calc(0.5rem-0.5px)] font-display text-lg leading-none font-bold tracking-label text-bone uppercase hover:text-parchment"
+            className="group mx-2 mb-3.5 flex items-center gap-2.5 border-b border-edge pb-4 pl-[calc(0.75rem-0.5px)] font-display text-lg leading-none font-bold tracking-label text-bone uppercase hover:text-parchment"
           >
             <LogoMark />
             <span className="in-data-[rail=collapsed]:sr-only">Praetorium</span>
           </Link>
-          <div className="mx-3 mb-4 in-data-[rail=collapsed]:hidden">
+          <div className="mx-2 mb-4 in-data-[rail=collapsed]:hidden">
             <GlobalSearch />
           </div>
           {/* As tall as the open box, which its larger press area overhangs, so nothing below it moves. */}

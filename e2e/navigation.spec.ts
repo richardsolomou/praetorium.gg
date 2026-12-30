@@ -743,13 +743,13 @@ test('the signed-out home has a visitor bar and other pages a rail that stays fo
   await expect(visitorBar).toHaveCount(0)
   const width = async () => (await rail.boundingBox())!.width
   const expanded = await width()
-  // The logo, search and every navigation link, whose icons folding must not move.
+  // The logo, search and every navigation link, whose icons folding must not move sideways.
   const icons = () =>
     rail.locator('a[href^="/"] svg, [aria-label="Search Praetorium"] svg').evaluateAll((elements) =>
       elements
         .map((element) => element.getBoundingClientRect())
         .filter((bounds) => bounds.width)
-        .map((bounds) => [Math.round(bounds.x), Math.round(bounds.y)]),
+        .map((bounds) => Math.round(bounds.x)),
     )
   const places = await icons()
 

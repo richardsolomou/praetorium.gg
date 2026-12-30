@@ -2,8 +2,8 @@ import type { ReactElement, ReactNode } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
 /**
- * The left inset puts the icon on the folded rail's centre line, open or folded, so folding hides the words and moves
- * no icon. The logo, search and section headings in `AppShell` hold their places the same way.
+ * The left inset puts the icon on the folded rail's centre line, open or folded, so folding never moves
+ * it sideways. The logo, search and section headings in `AppShell` line up with it.
  */
 export const RAIL_ROW_CLASS =
   'group flex h-8 items-center gap-3 rounded-md pr-3 pl-[calc(1.0625rem-0.5px)] text-sm font-medium text-dim transition-colors in-data-[rail=collapsed]:pr-0 hover:bg-raised/60 hover:text-bone aria-[current=page]:bg-raised aria-[current=page]:text-bone'
