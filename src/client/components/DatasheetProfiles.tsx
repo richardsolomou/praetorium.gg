@@ -63,7 +63,7 @@ export function UnitLines({
   keywordRules: KeywordRule[]
 }) {
   return lines.length > 1 ? (
-    <ProfileTable title="Models" profiles={lines} omit={NON_STATLINE_KINDS} keywordRules={keywordRules} />
+    <ProfileTable statline="pane" profiles={lines} omit={NON_STATLINE_KINDS} keywordRules={keywordRules} />
   ) : (
     <UnitProfile profile={profile} invulnerable={false} />
   )
@@ -357,14 +357,22 @@ const PHONE_RUNNER =
   'max-sm:relative max-sm:border-l-transparent max-sm:before:absolute max-sm:before:inset-y-0 max-sm:before:left-[calc(var(--phone-bleed,0px)-1px)] max-sm:before:w-px max-sm:before:bg-runner'
 const noProfileAnchorIds: ReadonlyMap<string, readonly string[]> = new Map()
 
+const STATLINE_FIGURES = {
+  page: 'figure px-1 text-2xl leading-none font-semibold sm:px-3 sm:text-3xl',
+  pane: 'readout px-1 text-base sm:px-3',
+}
+
 export function ProfileTable({
   title,
+  statline,
   profiles,
   omit = noColumns,
   keywordRules,
   anchorIds = noProfileAnchorIds,
 }: {
-  title: string
+  title?: string
+  /** Shows a unit's models, with figures the size its view gives a unit of one model, and no heading. */
+  statline?: keyof typeof STATLINE_FIGURES
   profiles: StructuredDatasheetProfile[]
   omit?: readonly DatasheetCharacteristicKind[]
   keywordRules: KeywordRule[]
@@ -379,14 +387,14 @@ export function ProfileTable({
       : profiles.map((profile) => [profile])
   return (
     <section>
-      <SectionHeading title={title} count={groups.length} />
+      {title ? <SectionHeading title={title} count={groups.length} /> : null}
       <div className="phone-bleed overflow-x-auto border-y border-edge">
-        <table className="w-full min-w-max text-left text-sm">
+        <table aria-label={statline && 'Models'} className={`w-full text-left text-sm ${statline ? '' : 'min-w-max'}`}>
           <thead className="eyebrow border-b border-edge">
             <tr>
               <th className="bleed-px-3 py-2">Name</th>
               {columns.map(({ key, characteristic }) => (
-                <th key={key} className="px-3 py-2 text-center last:bleed-px-3">
+                <th key={key} className={`${statline ? 'px-1 sm:px-3' : 'px-3'} py-2 text-center last:bleed-px-3`}>
                   {characteristic.name}
                 </th>
               ))}
@@ -421,7 +429,10 @@ export function ProfileTable({
                   {columns.map((column) => {
                     const value = profileTableValue(profile, column)
                     return (
-                      <td key={column.key} className="readout px-3 py-2 text-center text-bone last:bleed-px-3">
+                      <td
+                        key={column.key}
+                        className={`${statline ? STATLINE_FIGURES[statline] : 'readout px-3'} py-2 text-center text-bone last:bleed-px-3`}
+                      >
                         {datasheetCharacteristicKindOf(column.characteristic) === 'keywords' && value?.value ? (
                           <KeywordList value={value.value} rules={keywordRules} className="text-bone" />
                         ) : value ? (

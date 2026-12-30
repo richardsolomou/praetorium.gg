@@ -373,7 +373,7 @@ export function CustomSaves({
       />
     )
   }
-  return <InvulnerableSaves saves={ordered.map((row) => row.save)} look="panel" figure={figure} />
+  return <InvulnerableSaves saves={ordered.map((row) => row.save)} figure={figure} />
 }
 
 /** What an ability the player wrote gives in the simulator, by the names its choices (`AbilityGrants`) have, in their order. */

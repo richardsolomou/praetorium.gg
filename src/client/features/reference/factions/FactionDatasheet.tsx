@@ -43,7 +43,7 @@ import type { RuleSummary } from '../../../../contracts/rules'
 import { useTransportCapacity } from '../../../components/TransportCapacity'
 import { DatasheetUnit, datasheetUnit, unitOptions, useVsDataUnit } from '../../../components/UnitFromVsData'
 import { unitComposition, unitLoadout } from '../../../../shared/vsDataUnitLines'
-import { InvulnerableSaves, shownSaves } from '../../../components/InvulnerableSaves'
+import { InvulnerableSaves, shownSaves, unitModels } from '../../../components/InvulnerableSaves'
 import { PageContent, PageHeader } from '../../../components/Page'
 import { groupBy } from '../../../../core/collections'
 import { rulesVersionLabel } from '../../../../core/catalogueEdition'
@@ -72,7 +72,7 @@ export function FactionDatasheet() {
   const unit = unitGroups.map((group) => group[0]!)
   const unitAnchorIds = new Map(unitGroups.map((group) => [group[0]!.id, group.map((profile) => profile.id)]))
   // VS Data's saves replace the catalogue's figure, which shows while they load in the same place, so nothing moves.
-  const saves = shownSaves({ profiles: unit }, vsDataSaves)
+  const saves = shownSaves(sheet, vsDataSaves)
   const ranged = structured.ranged
   const melee = structured.melee
   // The save shown above stands for the catalogue's ability writing it out.
@@ -132,17 +132,21 @@ export function FactionDatasheet() {
           <FactionBreadcrumb faction={faction} datasheets />
           <ContinueGuestDraft surface="datasheet" />
 
-          {unit.length === 1 && unit[0] ? <UnitCharacteristics profile={unit[0]} anchorIds={unitAnchorIds.get(unit[0].id)} /> : null}
-          {unit.length > 1 ? (
-            <ProfileTable
-              title="Models"
-              profiles={unit}
-              omit={NON_STATLINE_KINDS}
-              keywordRules={sheet.keywordRules}
-              anchorIds={unitAnchorIds}
-            />
+          {unit.length || saves.length ? (
+            <div>
+              {unit.length === 1 && unit[0] ? <UnitCharacteristics profile={unit[0]} anchorIds={unitAnchorIds.get(unit[0].id)} /> : null}
+              {unit.length > 1 ? (
+                <ProfileTable
+                  statline="page"
+                  profiles={unit}
+                  omit={NON_STATLINE_KINDS}
+                  keywordRules={sheet.keywordRules}
+                  anchorIds={unitAnchorIds}
+                />
+              ) : null}
+              {saves.length ? <InvulnerableSaves saves={saves} models={unitModels(sheet)} look="page" /> : null}
+            </div>
           ) : null}
-          {saves.length ? <InvulnerableSaves saves={saves} /> : null}
           {ranged.length ? <ProfileTable title="Ranged weapons" profiles={ranged} keywordRules={sheet.keywordRules} /> : null}
           {melee.length ? <ProfileTable title="Melee weapons" profiles={melee} keywordRules={sheet.keywordRules} /> : null}
           {staging ? null : (

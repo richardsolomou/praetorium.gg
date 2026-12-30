@@ -23,7 +23,7 @@ import {
 import { RuleText, SummaryById } from '../../../components/RuleText'
 import { DatasheetUnit, datasheetUnit, ownerCatalogueId, useVsDataUnit } from '../../../components/UnitFromVsData'
 import { HoverTooltip } from '../../../components/HoverTooltip'
-import { InvulnerableSaves, shownSaves } from '../../../components/InvulnerableSaves'
+import { InvulnerableSaves, shownSaves, unitModels } from '../../../components/InvulnerableSaves'
 import { useTransportCapacity } from '../../../components/TransportCapacity'
 import { ProfileRules } from '../ProfileRules'
 import { ReminderButton, type ReminderControls } from '../ReminderButton'
@@ -142,10 +142,7 @@ export function DatasheetPanel({
 
   const model = primaryUnitProfile(sheet)
   const lines = distinctUnitLines(sheet)
-  const saves = shownSaves(
-    model ? { profiles: lines.length > 1 ? lines : [model], bearerSaves: sheet.bearerSaves, customSaves: sheet.customSaves } : sheet,
-    vsDataSaves,
-  )
+  const saves = shownSaves(sheet, vsDataSaves)
   const structured = datasheetProfilesByKind(sheet)
   // The unit carries none of its options yet, so a count would read as its loadout.
   const uncounted = (profiles: typeof structured.ranged) =>
@@ -159,8 +156,12 @@ export function DatasheetPanel({
       data-onboarding="roster-datasheet"
       className="w-full min-w-0 space-y-4 [&>[data-ruled-rows]+*]:border-t-0 [&>[data-ruled-rows]+*]:pt-0"
     >
-      {!embedded && model ? <UnitLines profile={model} lines={lines} keywordRules={sheet.keywordRules} /> : null}
-      {!embedded && saves.length ? <InvulnerableSaves saves={saves} look="panel" /> : null}
+      {!embedded && (model || saves.length) ? (
+        <div>
+          {model ? <UnitLines profile={model} lines={lines} keywordRules={sheet.keywordRules} /> : null}
+          {saves.length ? <InvulnerableSaves saves={saves} models={unitModels(sheet)} /> : null}
+        </div>
+      ) : null}
       {!embedded && ranged.length ? (
         <WeaponSummary title={everyWeapon ? 'Ranged weapon options' : 'Ranged weapons'} weapons={ranged} rules={sheet.keywordRules} />
       ) : null}

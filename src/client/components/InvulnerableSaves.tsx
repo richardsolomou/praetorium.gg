@@ -4,10 +4,11 @@ import type { Datasheet } from '../../core/datasheet'
 import { datasheetCharacteristicKind, datasheetProfileKind } from '../../core/datasheetStructure'
 import type { VsDataInvulnerableSave } from '../../shared/vsData'
 import { hasCustomSave, typedSavesBeside } from '../../shared/vsDataSaves'
+import { groupBy } from '../../core/collections'
 import { CUSTOM_MODIFIER } from '../../core/customUnits'
+import { plainQuotes } from '../../core/text'
 import { ModifiedMark } from './DatasheetProfiles'
 import { RuleSummaryText } from './RuleSummaryText'
-import { SectionHeading } from './SectionHeading'
 import { DatasheetUnit, invulnerableSaveScope, useVsDataUnit } from './UnitFromVsData'
 
 export type ShownSave = {
@@ -80,22 +81,20 @@ export function useTypedSaves(sheet: Pick<Datasheet, 'id' | 'vsUnitId'>) {
   return useVsDataUnit(catalogueId, entryId, Boolean(catalogueId), sheet.vsUnitId)?.invulnerableSaves
 }
 
-const LOOKS = {
-  datasheet: {
-    list: 'phone-bleed grid border-t border-edge md:grid-cols-2 md:gap-x-6',
-    save: 'border-b border-edge bleed-px-0 py-2.5',
-    value: 'figure text-2xl leading-none font-semibold',
-  },
-  panel: { list: 'phone-bleed', save: 'border-b border-edge bleed-px-2 py-2', value: 'readout text-base' },
-}
+const NO_MODELS: readonly string[] = []
 
+/** The line under a unit's stats that names its saves, or each save's own row where `figure` puts a control in it. */
 export function InvulnerableSaves({
   saves,
-  look = 'datasheet',
+  models = NO_MODELS,
+  look = 'pane',
   figure,
 }: {
   saves: readonly ShownSave[]
-  look?: keyof typeof LOOKS | 'print'
+  /** The unit's models by name, so a save they all hold alike names none of them. */
+  models?: readonly string[]
+  /** `page` and `pane` size the figures as the statline above them. */
+  look?: 'page' | 'pane' | 'print'
   /** With it, each save keeps its own row so its control changes that save alone; null leaves a save as it reads. */
   figure?: (save: ShownSave) => ReactNode
 }) {
@@ -113,113 +112,120 @@ export function InvulnerableSaves({
         ))}
       </div>
     )
-  const classes = LOOKS[look]
-  const table = figure ? null : saveTable(saves)
-  const list = table ? (
-    <SaveTable table={table} />
-  ) : (
-    <div className={classes.list}>
+  if (figure) return <SaveControls saves={saves} figure={figure} />
+  return (
+    <div className="phone-bleed first:border-t first:border-edge">
+      {saveLines(saves, models).map(({ key, holders, figures }) => (
+        <div key={key} data-slot="invulnerable-save" className="border-b border-edge bleed-px-3 py-2">
+          <div className="flex items-center justify-between gap-3">
+            <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm">
+              <span className="font-semibold text-bone">Invulnerable save</span>
+              {holders.length ? <span className="text-dim">{holders.join(', ')}</span> : null}
+            </p>
+            <div className="flex shrink-0 items-baseline gap-4">
+              {figures.map((save) => (
+                <p key={save.key} className="flex items-baseline gap-1.5">
+                  {save.scope || figures.length > 1 ? <span className="text-xs text-dim">{scopeLabel(save.scope)}</span> : null}
+                  <span
+                    className={look === 'page' ? 'figure text-2xl leading-none font-semibold text-bone sm:text-3xl' : 'readout text-base text-bone'}
+                  >
+                    <SaveValue save={save} />
+                  </span>
+                </p>
+              ))}
+            </div>
+          </div>
+          {figures.map((save) => (save.summary ? <RuleSummaryText key={save.key} summary={save.summary} className="mt-1" /> : null))}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function SaveControls({ saves, figure }: { saves: readonly ShownSave[]; figure: (save: ShownSave) => ReactNode }) {
+  const list = (
+    <div className="phone-bleed">
       {saves.map((save) => (
-        <div key={save.key} data-slot="invulnerable-save" className={classes.save}>
-          {/* A save with nothing to name beside it leads with its value rather than leaving it adrift at the far edge. */}
-          <div className={`flex items-center gap-3 ${save.model || save.scope || look !== 'datasheet' ? 'justify-between' : ''}`}>
+        <div key={save.key} data-slot="invulnerable-save" className="border-b border-edge bleed-px-2 py-2">
+          <div className="flex items-center justify-between gap-3">
             <div>
-              {save.model || look !== 'datasheet' ? <p className="rubric text-xs text-bone">{save.model ?? 'Invulnerable save'}</p> : null}
+              <p className="rubric text-xs text-bone">{save.model ?? 'Invulnerable save'}</p>
               {save.scope ? <p className="text-sm text-dim">{save.scope}</p> : null}
             </div>
-            <span className={classes.value}>
-              {figure?.(save) ??
-                (save.customFrom ? (
-                  <ModifiedMark name="Invulnerable save" value={save.value} from={save.customFrom} sources={[CUSTOM_MODIFIER]} />
-                ) : (
-                  save.value
-                ))}
-            </span>
+            <span className="readout text-base">{figure(save) ?? <SaveValue save={save} />}</span>
           </div>
           {save.summary ? <RuleSummaryText summary={save.summary} className="mt-1" /> : null}
         </div>
       ))}
     </div>
   )
-  if (look === 'panel') {
-    // A lone save names itself in its row; a table or rows named by model need the heading to say what they are.
-    if (!table && saves.every((save) => !save.model)) return list
-    return (
-      <section>
-        <h2 className="rubric">Invulnerable saves</h2>
-        <div className="mt-2">{list}</div>
-      </section>
-    )
-  }
+  // A lone save names itself in its row; rows named by model need the heading to say what they are.
+  if (saves.every((save) => !save.model)) return list
   return (
     <section>
-      <SectionHeading title="Invulnerable save" />
-      {list}
+      <h2 className="rubric">Invulnerable saves</h2>
+      <div className="mt-2">{list}</div>
     </section>
   )
 }
 
-/** For a view with no other use for VS Data's unit. */
-export function DatasheetSaves({
-  sheet,
-  look,
-}: {
-  sheet: Pick<Datasheet, 'id' | 'vsUnitId' | 'profiles' | 'bearerSaves' | 'customSaves'>
-  look?: keyof typeof LOOKS | 'print'
-}) {
+const SaveValue = ({ save }: { save: ShownSave }) =>
+  save.customFrom ? (
+    <ModifiedMark name="Invulnerable save" value={save.value} from={save.customFrom} sources={[CUSTOM_MODIFIER]} />
+  ) : (
+    save.value
+  )
+
+/** For a view with no other use for VS Data's unit. `sheet` holds every line, since VS Data can save only some of those that read alike. */
+export function DatasheetSaves({ sheet }: { sheet: Pick<Datasheet, 'id' | 'vsUnitId' | 'profiles' | 'bearerSaves' | 'customSaves'> }) {
   const saves = useInvulnerableSaves(sheet)
-  return saves.length ? <InvulnerableSaves saves={saves} look={look} /> : null
+  return saves.length ? <InvulnerableSaves saves={saves} models={unitModels(sheet)} /> : null
 }
 
+export const unitModels = (sheet: Pick<Datasheet, 'profiles'>) =>
+  sheet.profiles.filter((profile) => datasheetProfileKind(profile.type) === 'unit').map((profile) => profile.name)
+
 /** "Against ranged attacks" reads as "Ranged". */
-const scopeHeading = (scope: string | null | undefined) => {
+const scopeLabel = (scope: string | null | undefined) => {
   const rest = (scope ?? 'All attacks').replace(/^against\s+/i, '').replace(/\s+attacks?$/i, '')
   return rest.charAt(0).toUpperCase() + rest.slice(1)
 }
 
-/** Null when there is nothing to cross, or a save carries a condition that needs its own words. */
-function saveTable(saves: readonly ShownSave[]) {
-  if (saves.length < 2 || !saves.some((save) => save.scope) || saves.some((save) => save.summary)) return null
-  const scopes = [...new Set(saves.map((save) => scopeHeading(save.scope)))]
-  const rows: { models: string[]; values: string[] }[] = []
-  for (const model of new Set(saves.map((save) => save.model ?? ''))) {
-    const values = scopes.map(
-      (scope) => saves.find((save) => (save.model ?? '') === model && scopeHeading(save.scope) === scope)?.value ?? '—',
-    )
-    const same = rows.find((row) => row.values.join() === values.join())
-    if (same) same.models.push(model)
-    else rows.push({ models: [model], values })
-  }
-  return { scopes, rows }
+/** The catalogue's "6+ (Ranged) / 4+ (Melee)" as the two saves VS Data types, so nothing moves when those load. */
+const splitByAttacks = (save: ShownSave): ShownSave[] => {
+  const parts = save.value.split(' / ').map((part) => /^(\d\+) \((Ranged|Melee)\)$/.exec(part))
+  if (save.scope || save.customFrom || !parts.every((part) => part !== null)) return [save]
+  return parts.map(([, value, attacks]) => ({
+    ...save,
+    key: `${save.key}:${attacks}`,
+    value: value!,
+    scope: `Against ${attacks!.toLowerCase()} attacks`,
+  }))
 }
 
-function SaveTable({ table }: { table: NonNullable<ReturnType<typeof saveTable>> }) {
-  return (
-    <div className="phone-bleed">
-      <table className="w-full border-y border-edge text-left text-sm">
-        <thead className="eyebrow border-b border-edge">
-          <tr>
-            <th className="bleed-px-3 py-2 font-semibold">Model</th>
-            {table.scopes.map((scope) => (
-              <th key={scope} className="w-24 px-3 py-2 text-right font-semibold last:bleed-px-3">
-                {scope}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-edge">
-          {table.rows.map((row) => (
-            <tr key={row.models.join()} data-slot="invulnerable-save">
-              <th className="bleed-px-3 py-2.5 font-semibold text-bone">{row.models.filter(Boolean).join(', ') || 'Every model'}</th>
-              {row.values.map((save, at) => (
-                <td key={table.scopes[at]} className="readout px-3 py-2.5 text-right text-base text-bone last:bleed-px-3">
-                  {save}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+type SaveLine = { key: string; holders: string[]; figures: ShownSave[] }
+
+/** One line for each set of saves, whichever models hold it, naming them only where the unit has others. */
+export function saveLines(saves: readonly ShownSave[], models: readonly string[]): SaveLine[] {
+  const held: { model?: string; figures: ShownSave[] }[] = []
+  for (const save of saves.flatMap(splitByAttacks)) {
+    // A condition needs its own words beside its save, and two saves against the same attacks are never one set.
+    const beside = held.find(
+      ({ model, figures }) =>
+        model === save.model && !save.summary && figures.every((other) => !other.summary && (other.scope ?? '') !== (save.scope ?? '')),
+    )
+    if (beside) beside.figures.push(save)
+    else held.push({ model: save.model, figures: [save] })
+  }
+  const sets = groupBy(held, ({ figures }) =>
+    JSON.stringify(figures.map(({ value, scope, summary, customFrom }) => [value, scope ?? null, summary ?? null, customFrom ?? null])),
   )
+  return [...sets.values()].map((set) => {
+    const holders = [...new Set(set.flatMap(({ model }) => model ?? []))]
+    const names = new Set(holders.map(plainQuotes))
+    // A save naming no model is the whole unit's.
+    const shared = set.some(({ model }) => !model) || (models.length > 0 && models.every((model) => names.has(plainQuotes(model))))
+    const figures = set[0]!.figures
+    return { key: figures[0]!.key, holders: shared ? [] : holders, figures }
+  })
 }
