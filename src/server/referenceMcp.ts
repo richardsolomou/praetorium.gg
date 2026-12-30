@@ -1,7 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
 import { requireMcpAuth } from '@better-auth/mcp'
-import { createInsufficientScopeError } from 'better-auth/oauth2'
+import { DPOP_SIGNING_ALGORITHMS, parseAccessTokenAuthorization } from 'better-auth/oauth2'
 import { instrumentReferenceMcp } from '../adapters/mcpAnalytics'
 import { app } from './app'
 import { referenceRateLimit } from './referenceApi'
@@ -48,7 +48,7 @@ export async function handleReferenceMcp(request: Request) {
         )
         if ('error' in body) return body.error
         const scope = body.tool && Object.hasOwn(ACCOUNT_MCP_SCOPES, body.tool) ? ACCOUNT_MCP_SCOPES[body.tool] : undefined
-        if (scope && !scopes.includes(scope)) throw createInsufficientScopeError([scope])
+        if (scope && !scopes.includes(scope)) return insufficientScopeResponse(verified, resource, scope)
         const grant = importGrant && scope === 'mcp:manage' ? importGrant : await auth.mcpTokenGrant(claims, scope)
         if (!grant) return revokedMcpResponse(resource)
         // Unawaited: the record never throws and the call need not wait on it.
@@ -89,6 +89,18 @@ function revokedMcpResponse(resource: string) {
   return mcpError(401, -32000, 'MCP authorization is no longer active.', {
     'WWW-Authenticate': `Bearer resource_metadata="${resourceMetadata(resource)}", error="invalid_token"`,
   })
+}
+
+// The challenge `requireMcpAuth` gives for `createInsufficientScopeError`, built here because the library recognises
+// that error only by its own module's registry, and the server build bundles a second copy of that module.
+function insufficientScopeResponse(request: Request, resource: string, scope: string) {
+  const description = `access token is missing required scope: ${scope}`
+  const scheme = parseAccessTokenAuthorization(request.headers.get('authorization'))?.scheme
+  const challenge =
+    scheme === 'DPoP'
+      ? `DPoP error="insufficient_scope", scope="${scope}", error_description="${description}", algs="${DPOP_SIGNING_ALGORITHMS.join(' ')}"`
+      : `Bearer error="insufficient_scope", scope="${scope}", resource_metadata="${resourceMetadata(resource)}", error_description="${description}"`
+  return mcpError(403, -32000, description, { 'WWW-Authenticate': challenge })
 }
 
 async function serveMcp(request: Request, parsed: unknown, userId: string | null, reader?: PrivateRosterReader, agent?: string) {

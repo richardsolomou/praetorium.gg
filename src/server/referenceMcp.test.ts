@@ -550,9 +550,22 @@ it('challenges an existing read and write grant for management access', async ()
     const response = await handleReferenceMcp(
       await signedRequest(toolRequest('import_collection', { rows, replace: false }), 'mcp:read mcp:write'),
     )
-    expect({ status: response.status, challenge: response.headers.get('www-authenticate') }).toMatchObject({
+    // The whole answer `requireMcpAuth` gives for `createInsufficientScopeError`, so a client can step up to the scope.
+    expect({
+      status: response.status,
+      challenge: response.headers.get('www-authenticate'),
+      cors: response.headers.get('access-control-allow-origin'),
+      expose: response.headers.get('access-control-expose-headers'),
+      cache: response.headers.get('cache-control'),
+      body: await response.json(),
+    }).toEqual({
       status: 403,
-      challenge: expect.stringContaining('scope="mcp:manage"'),
+      challenge:
+        'Bearer error="insufficient_scope", scope="mcp:manage", resource_metadata="https://praetorium.gg/.well-known/oauth-protected-resource/mcp", error_description="access token is missing required scope: mcp:manage"',
+      cors: '*',
+      expose: 'WWW-Authenticate',
+      cache: 'no-store',
+      body: { jsonrpc: '2.0', error: { code: -32000, message: 'access token is missing required scope: mcp:manage' }, id: null },
     })
     expect(importCollection).not.toHaveBeenCalled()
   } finally {
