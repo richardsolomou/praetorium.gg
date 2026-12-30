@@ -110,15 +110,15 @@ const memberShape = {
       "Enhancement name from list_units for the side's detachment, given to this unit's character; it needs that detachment named.",
     ),
   choices: rosterPickSchema.shape.choices.describe(
-    "Wargear choices, choice key to option id from get_unit_options or a get_my_roster pick: pass that pick's entryId as unit with its models, choices and spreads unchanged. An enhancement among them needs the side's detachment named. Omitted, the unit takes its default loadout.",
+    'Not taken: every unit takes its wargear in vs, so a unit given choices is refused. Omitted or empty, the unit takes its default loadout.',
   ),
   vs: vsPickSchema
     .optional()
     .describe(
-      "A get_my_roster pick's vs, unchanged, for a unit saved by VS Data IDs: it stands for the unit's models, choices and spreads, so pass it with the pick's entryId as unit and leave those out.",
+      "The unit's wargear by VS Data IDs: the vs get_unit_options returns for it, with its wargear set in vs.options, or a get_my_roster pick's vs unchanged. It stands for the unit's models, so pass it with that entryId as unit and leave models out. Omitted, the unit takes its default loadout.",
     ),
   spreads: rosterPickSchema.shape.spreads.describe(
-    'How many models take each option of a choice group, choice key to {option id: count}, for groups get_unit_options sets with spreads.',
+    'Not taken, as choices: a unit given spreads is refused; set counts in vs.options instead. Omitted or empty, the unit takes its default loadout.',
   ),
   modelsLost: z
     .union([z.int().min(1).max(59), lostByLoadout])
@@ -493,6 +493,9 @@ function withEnhancements(
   })
 }
 
+/** An empty object sets nothing, so it reads as left out. */
+const given = <Value extends object>(value: Value | undefined) => (value && Object.keys(value).length ? value : undefined)
+
 /** A default-loadout pick can be stood in for by its pick by VS Data IDs. */
 const fieldedByDefault = (pick: RosterPick) => !pick.choices && !pick.spreads && !pick.vs
 
@@ -634,8 +637,8 @@ async function namedFielding(corpus: ReferenceCorpus, side: SideInput, catalogue
   const found = await Promise.all(others.map((member) => resolve(member.faction ?? side.faction!, member.unit)))
   const fielded = (member: MemberInput = {}) => ({
     ...(member.models ? { models: member.models } : {}),
-    ...(member.choices ? { choices: member.choices } : {}),
-    ...(member.spreads ? { spreads: member.spreads } : {}),
+    ...(given(member.choices) ? { choices: member.choices } : {}),
+    ...(given(member.spreads) ? { spreads: member.spreads } : {}),
     ...(member.vs ? { vs: member.vs } : {}),
   })
   const picks: RosterPick[] = [
@@ -651,6 +654,19 @@ async function namedFielding(corpus: ReferenceCorpus, side: SideInput, catalogue
   const [loaded, rules] = await Promise.all([catalogues.catalogueFor(catalogueId), catalogues.rulesFor(catalogueId)])
   if (!loaded) throw new CombatRefusal([REFERENCE_UNAVAILABLE], 'unavailable')
   const detachmentIds = sideDetachmentIds(loaded, catalogueId, side)
+  // Every unit takes its wargear by VS Data IDs now, so choices and spreads would field nothing it can load.
+  const byVs = [host, ...found].flatMap(({ unit }, index) => {
+    const pick = picks[index]!
+    return pick.vs || fieldedByDefault(pick) || !offeredVsPick(loaded, catalogueId, detachmentIds, pick) ? [] : [unit.name]
+  })
+  if (byVs.length)
+    throw new CombatRefusal(
+      byVs.map(
+        (unit) =>
+          `${unit} takes its wargear by VS Data IDs, so choices and spreads can't field it. Send vs as get_unit_options returns it, with its wargear in vs.options, and leave choices and spreads out; for a saved list's unit, give roster and entry instead.`,
+      ),
+      'validation',
+    )
   const named = picks.map((pick) => (fieldedByDefault(pick) ? (offeredVsPick(loaded, catalogueId, detachmentIds, pick) ?? pick) : pick))
   const joined = joinedPicks(named)
   refuseIllegalLoadouts(loaded, rules, catalogueId, detachmentIds, joined)
@@ -1048,7 +1064,7 @@ const compactUnits = (side: Pick<Combatant, 'units'>) =>
 
 /** Worth flagging, as a saved list rarely matches its datasheet's default loadout. */
 const defaultLoadout = (member: Pick<MemberInput, 'choices' | 'spreads' | 'vs'> | undefined) =>
-  !member?.choices && !member?.spreads && !member?.vs
+  !given(member?.choices) && !given(member?.spreads) && !member?.vs
 
 const COMMAND_REROLL = 'stratagem:core.command-re-roll'
 
@@ -1908,7 +1924,7 @@ export function registerCombatTools(tools: AgentTools, reader: PrivateRosterRead
     {
       title: 'Estimate combat between two units',
       description:
-        "Runs Praetorium's exact combat simulator for one attacking unit, with any attached leaders, against one defending unit: shooting, melee, and shooting followed by melee. Returns expected models destroyed, expected wounds lost, the chance to destroy the unit, cumulative odds, weapons used, the wargear each unit fielded, the rule and weapon-mode choices each side can change, datasheet citations, and a simulator link. To field a unit of a saved roster, give the side roster (the roster's id or link) and entry (check_roster's 1-based number of a main unit) instead of faction and unit: it fields the unit as saved, with its attached units, wargear, enhancement and the roster's Detachments, and units give each one's entry. A side named by faction and unit takes its datasheet's default loadout unless given choices and spreads or vs, and is then marked loadout default in units, which a saved list rarely matches. Give detachments to field several Detachments a list buys together. Units start at full strength unless modelsLost or woundsLost say otherwise; when a unit's models carry different wargear, modelsLost names how many of each loadout fell. Passive datasheet rules apply by default; stratagems and conditional rules, including below-strength ones, stay off until chosen in rules. A modifier never chooses a rule: charged and heavy change only weapon abilities such as [LANCE] and [HEAVY], so a rule whose option needs the unit to have charged or remained stationary must also be chosen. Rules the simulator cannot calculate are never approximated: a phase it cannot estimate has status refused with its reasons, and a weapon whose rule stops it can be left out with the attacker's excludedWeapons, which the answer then lists under the attacker and each phase, so report that result as the unit without those weapons; and recognised rules it leaves out are listed under notCalculated, so explain those gaps rather than retrying; a rule there with calculateWith is calculated by that modifier instead, and one with unrecorded is a gap in Praetorium's rules data, which has no record of what it does yet, rather than a rule the simulator cannot model, and one with why says what stopped its answer. units name each unit's enhancement and Detachment upgrade; a rule that cannot affect this defender, such as one that excludes its keywords, is in neither rules nor notCalculated. A modifier that leaves every attack's characteristics unchanged in this matchup is listed under ignoredModifiers with why, so never read it as applied; when the player wants one calculated, offer to report it with send_feedback, passing its id. A weapon keyword whose effect lies outside the attacks, as [HARPOONED]'s charge bonus, is named in that phase's notModelled. melee.fightsBack lists what each of the defender's rules that let a destroyed model answer does to the attacker: its expected wounds lost and models destroyed for that rule's answer alone, over every outcome of the melee, a fight that destroys no such model counting as none, and when, after-attacker or with-unit, says whether the models fight once the attacker finishes or as their own unit does. Errors are reserved for unknown factions, units, rosters, entries or weapons, illegal unit sizes, wargear, attachments, Detachments, enhancements, or losses, and unavailable reference data. A weapon choice left out of weaponModes takes the option that does most against this defender. A side fields a detachment's rules and offers its stratagems only when its detachment is named, an enhancement applies only when named for its unit or among its choices, and another unit's aura applies only when that unit is listed in nearby and its rule chosen. The simulator link keeps loadouts but opens every unit at full strength. brief returns each phase's status, expected models and wounds and destroyedChance, with the units, chosenRules naming the rules switched on for each side, and every warning above.",
+        "Runs Praetorium's exact combat simulator for one attacking unit, with any attached leaders, against one defending unit: shooting, melee, and shooting followed by melee. Returns expected models destroyed, expected wounds lost, the chance to destroy the unit, cumulative odds, weapons used, the wargear each unit fielded, the rule and weapon-mode choices each side can change, datasheet citations, and a simulator link. To field a unit of a saved roster, give the side roster (the roster's id or link) and entry (check_roster's 1-based number of a main unit) instead of faction and unit: it fields the unit as saved, with its attached units, wargear, enhancement and the roster's Detachments, and units give each one's entry. A side named by faction and unit takes its datasheet's default loadout unless given vs, and is then marked loadout default in units, which a saved list rarely matches. Give detachments to field several Detachments a list buys together. Units start at full strength unless modelsLost or woundsLost say otherwise; when a unit's models carry different wargear, modelsLost names how many of each loadout fell. Passive datasheet rules apply by default; stratagems and conditional rules, including below-strength ones, stay off until chosen in rules. A modifier never chooses a rule: charged and heavy change only weapon abilities such as [LANCE] and [HEAVY], so a rule whose option needs the unit to have charged or remained stationary must also be chosen. Rules the simulator cannot calculate are never approximated: a phase it cannot estimate has status refused with its reasons, and a weapon whose rule stops it can be left out with the attacker's excludedWeapons, which the answer then lists under the attacker and each phase, so report that result as the unit without those weapons; and recognised rules it leaves out are listed under notCalculated, so explain those gaps rather than retrying; a rule there with calculateWith is calculated by that modifier instead, and one with unrecorded is a gap in Praetorium's rules data, which has no record of what it does yet, rather than a rule the simulator cannot model, and one with why says what stopped its answer. units name each unit's enhancement and Detachment upgrade; a rule that cannot affect this defender, such as one that excludes its keywords, is in neither rules nor notCalculated. A modifier that leaves every attack's characteristics unchanged in this matchup is listed under ignoredModifiers with why, so never read it as applied; when the player wants one calculated, offer to report it with send_feedback, passing its id. A weapon keyword whose effect lies outside the attacks, as [HARPOONED]'s charge bonus, is named in that phase's notModelled. melee.fightsBack lists what each of the defender's rules that let a destroyed model answer does to the attacker: its expected wounds lost and models destroyed for that rule's answer alone, over every outcome of the melee, a fight that destroys no such model counting as none, and when, after-attacker or with-unit, says whether the models fight once the attacker finishes or as their own unit does. Errors are reserved for unknown factions, units, rosters, entries or weapons, illegal unit sizes, wargear, attachments, Detachments, enhancements, or losses, and unavailable reference data. A weapon choice left out of weaponModes takes the option that does most against this defender. A side fields a detachment's rules and offers its stratagems only when its detachment is named, an enhancement applies only when named for its unit or among its choices, and another unit's aura applies only when that unit is listed in nearby and its rule chosen. The simulator link keeps loadouts but opens every unit at full strength. brief returns each phase's status, expected models and wounds and destroyedChance, with the units, chosenRules naming the rules switched on for each side, and every warning above.",
       inputSchema: simulateCombatToolSchema,
       annotations: READ_ONLY_TOOL,
     },
@@ -1919,7 +1935,7 @@ export function registerCombatTools(tools: AgentTools, reader: PrivateRosterRead
     {
       title: 'Find the best loadout against a unit',
       description:
-        "Searches the attacking unit's legal wargear, with any attached leaders, for the loadout most likely to destroy the defender, then the most models destroyed, then the most wounds, then the most optional wargear that costs no points and replaces nothing, then the fewest choices changed from the start, as the simulator's Optimize does. Takes the same sides as simulate_combat, including a saved roster's unit by roster and entry; the attacker's choices and spreads, a unit's vs, or the roster unit's saved wargear are where the search starts, and excludedWeapons leaves weapons out of every loadout it scores, and model counts, enhancements and detachment upgrades stay fixed. mode ranks shooting followed by melee (combined), or one phase. Returns best and current, each with every attacking unit's choices and spreads, or its vs for a unit saved by VS Data IDs, ready for a roster pick or simulate_combat (a group left out keeps its default), its wargear by name, the weapon modes it used, and its odds; better says whether best beats current, or ties it while adding free wargear. exhaustive is true only when every legal loadout was checked; otherwise notes say why a better one may exist. Loadouts with rules the simulator cannot estimate are left out and named in notes. Takes up to about 20 seconds. Searches sent together wait their turn and answer within about 25 seconds, searching for less time when they waited, which notes say; one that cannot start in time answers that searches are busy.",
+        "Searches the attacking unit's legal wargear, with any attached leaders, for the loadout most likely to destroy the defender, then the most models destroyed, then the most wounds, then the most optional wargear that costs no points and replaces nothing, then the fewest choices changed from the start, as the simulator's Optimize does. Takes the same sides as simulate_combat, including a saved roster's unit by roster and entry; a unit's vs or the roster unit's saved wargear is where the search starts, and excludedWeapons leaves weapons out of every loadout it scores, and model counts, enhancements and detachment upgrades stay fixed. mode ranks shooting followed by melee (combined), or one phase. Returns best and current, each with every attacking unit's choices and spreads, or its vs for a unit saved by VS Data IDs, ready for a roster pick or simulate_combat (a group left out keeps its default), its wargear by name, the weapon modes it used, and its odds; better says whether best beats current, or ties it while adding free wargear. exhaustive is true only when every legal loadout was checked; otherwise notes say why a better one may exist. Loadouts with rules the simulator cannot estimate are left out and named in notes. Takes up to about 20 seconds. Searches sent together wait their turn and answer within about 25 seconds, searching for less time when they waited, which notes say; one that cannot start in time answers that searches are busy.",
       inputSchema: optimizeLoadoutInputSchema,
       annotations: READ_ONLY_TOOL,
     },
