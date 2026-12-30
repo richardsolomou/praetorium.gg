@@ -52,11 +52,14 @@ const withPoints = (custom: CustomUnit, points: number): CustomUnit => {
 export function UnitPoints({
   points,
   printed,
+  over = null,
   custom,
   onChange,
   settled = true,
 }: {
   points: number
+  /** Points beyond the list's room, for a unit not added yet, marked on the price alone as the picker marks it. */
+  over?: number | null
   /**
    * Its cost without the customisation's points (`printedPoints`), absent for a unit nothing prices or a price saved by
    * an earlier release, whose points then read plainly.
@@ -73,7 +76,7 @@ export function UnitPoints({
 }) {
   if (onChange && printed !== undefined) return <PointsControl printed={printed} custom={custom} onChange={onChange} settled={settled} />
   return (
-    <span className={`${POINTS_FIGURE} text-bone`}>
+    <span className={`${POINTS_FIGURE} ${over === null ? 'text-bone' : 'text-discarded'}`}>
       {/* Marked from the price itself, so a step whose price hasn't come back reads as the price it still shows. */}
       {printed !== undefined && points !== printed ? (
         <ModifiedMark name="Points" value={String(points)} from={String(printed)} sources={[CUSTOM_MODIFIER]} />
@@ -81,6 +84,7 @@ export function UnitPoints({
         points
       )}
       <span className="sr-only"> pts</span>
+      {over === null ? null : <span className="sr-only">, {over} pts over the limit</span>}
     </span>
   )
 }
