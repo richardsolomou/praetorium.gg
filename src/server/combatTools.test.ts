@@ -245,6 +245,27 @@ it('still names what a brief answer leaves out, without the wargear or the simul
   expect(brief).not.toHaveProperty('simulatorUrl')
 })
 
+// Every unit takes its wargear by VS Data IDs, so choices and spreads name nothing it can field.
+describe('a named unit given choices or spreads', () => {
+  it('fields its default loadout for empty ones, as if left out', async () => {
+    const [empty, omitted] = await Promise.all([
+      simulateCombat({ attacker: { ...squad, choices: {} }, defender: { ...squad, spreads: {} } }),
+      simulateCombat({ attacker: squad, defender: squad }),
+    ])
+    expect(empty.structuredContent).toEqual(omitted.structuredContent)
+  })
+
+  it('refuses wargear in them, naming vs.options to send it in', async () => {
+    const sergeant = `${intercessorSquad.unit}.intercessor-sergeant-knives-and-fists`
+    const [chosen, spread] = await Promise.all([
+      simulateCombat({ attacker: { ...squad, choices: { [sergeant]: `${intercessorSquad.unit}.chainsword` } }, defender: squad }),
+      simulateCombat({ attacker: squad, defender: { ...squad, spreads: { [sergeant]: { [powerFist]: 1 } } } }),
+    ])
+    for (const answer of [chosen, spread])
+      expect(answer).toMatchObject({ isError: true, content: [{ text: expect.stringContaining('vs.options') }] })
+  })
+})
+
 describe('a unit of a saved roster', () => {
   it('refuses naming the unit beside the roster', async () => {
     const result = await simulateCombat({ attacker: { roster: SAVED_ROSTER, entry: 1, unit: 'Intercessor Squad' }, defender: squad })
