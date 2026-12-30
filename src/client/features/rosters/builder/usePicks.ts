@@ -404,6 +404,13 @@ export function unitLimitMessage(
   return unlockedBy ? `${reached} More ${unlockedBy} units allow more.` : reached
 }
 
+/** What of `unitLimitMessage` fits beside the unit's name; null while the limits are still being checked. */
+export function unitLimitNote(entryId: string, held: number, limits: ReadonlyMap<string, number | null>, unlocks?: LimitUnlocks) {
+  const limit = limits.get(entryId)
+  if (limit && held >= limit) return `${held}/${limit} in roster`
+  return limits.size ? unitLimitMessage(entryId, held, limits, unlocks) : null
+}
+
 /** What one more of a datasheet costs a roster that already holds `held` of it. */
 export const nextCopyPoints = (unit: { points: number | null; laterCopyPoints?: readonly number[] }, held: number) =>
   (held > 0 && unit.laterCopyPoints ? unit.laterCopyPoints[Math.min(held, unit.laterCopyPoints.length) - 1] : undefined) ?? unit.points

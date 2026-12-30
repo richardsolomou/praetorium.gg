@@ -27,7 +27,7 @@ import { SaveLoadoutDialog } from './builder/SaveLoadoutDialog'
 import { Pane } from './builder/Pane'
 import { useRosterPanes } from './builder/useRosterPanes'
 import { detachmentRuleOwners, useDetachmentRules } from './builder/useDetachmentRules'
-import { canAddCopy, draftModels, heldCopies, unitLimitMessage, usePicks } from './builder/usePicks'
+import { canAddCopy, draftModels, heldCopies, nextCopyPoints, unitLimitMessage, unitLimitNote, usePicks } from './builder/usePicks'
 import type { RosterSetup, RosterSetupFaction } from './RosterSetupDialog'
 import { RosterExportDialog } from './RosterExportDialog'
 import { RosterExchangeDialog } from './RosterExchangeDialog'
@@ -92,7 +92,7 @@ import { rosterCards, RosterUnitShelves } from './RosterUnitShelves'
 import { draftedUnit } from './draftedUnit'
 import { useUnitCustomising } from './useUnitCustomising'
 import { shownCustom } from './customUnitPicks'
-import { LoadoutPaneActions, LoadoutPaneTools } from './LoadoutPaneActions'
+import { LoadoutPaneActions, LoadoutPaneTools, type PreviewFacts } from './LoadoutPaneActions'
 import type { PickBases } from './builder/BaseSizes'
 import { useCompactLoadout, useRosterArrangement, useRosterLayout } from './rosterArrangement'
 import { FieldedUnit } from './FieldedUnit'
@@ -245,7 +245,6 @@ function PointsListBuilder({
     setSetup(next)
   }
   const [savedPrep, setSavedPrep] = useState(prep)
-  const previewLimitId = useId()
   const abilityAlerts = useAbilityReminders(Boolean(guest))
   const [reference, setReference] = useState<{ entryId: string; route: Datasheet['referenceRoute'] | undefined } | null>(null)
   const [lending, setLending] = useState(false)
@@ -369,6 +368,7 @@ function PointsListBuilder({
     unitLimits,
     limitUnlocks,
     listedAs,
+    firstPicks,
     evaluatedPicks,
   } = price
   // A price that settled with nothing, as when the catalogue can't be read, is as failed as one that errored.
@@ -594,14 +594,15 @@ function PointsListBuilder({
   const reminders = useReminderEditor({ abilityAlerts, editable, catalogueId, detachmentIds, positioned, units })
   const { data: attachCandidates } = useQuery({
     ...unitsQuery(catalogueId, limit, waivedRules, detachmentIds),
-    enabled: building && workspaceMeasured && Boolean(catalogueId),
+    // A unit looked at from Read shows its points too.
+    enabled: (building || preview !== null) && workspaceMeasured && Boolean(catalogueId),
     placeholderData: keepPreviousData,
   })
   const budget = pointsBudget ?? limit
   const room = priced && enforces(waivedRules, 'points-limit') ? budget - priced.points : null
   const attachDiscovery = useMemo(
     () =>
-      attachCandidates
+      building && attachCandidates
         ? {
             candidates: attachCandidates.filter((unit) => !unit.listedAs && shownKind(unit.nonMatchedPlay, pickerFilters)),
             held,
@@ -610,8 +611,23 @@ function PointsListBuilder({
             room,
           }
         : null,
-    [attachCandidates, pickerFilters, held, limitUnlocks, unitLimits, room],
+    [attachCandidates, building, pickerFilters, held, limitUnlocks, unitLimits, room],
   )
+  const canEdit = building || toEdit !== undefined
+  const previewFactsOf = ({ entryId, catalogueId: previewCatalogueId }: { entryId: string; catalogueId: string }): PreviewFacts => {
+    const copies = held[entryId] ?? 0
+    const listed = attachCandidates?.find((unit) => unit.id === entryId)
+    const cost = listed && nextCopyPoints(listed, copies)
+    const first = firstPicks.get(entryId)
+    const message = canEdit && !priceFailed ? unitLimitMessage(entryId, copies, unitLimits, limitUnlocks) : null
+    return {
+      catalogueId: previewCatalogueId,
+      models: first && Object.values(first.models).reduce((total, count) => total + count, 0),
+      points: cost,
+      over: canEdit ? pointsOver(cost, room) : null,
+      limit: message ? { message, note: unitLimitNote(entryId, copies, unitLimits, limitUnlocks) } : null,
+    }
+  }
   const reserveLimit = priced?.strategicReserveFactsComplete ? strategicReserveLimit(budget) : undefined
   // Judged as the Plan reserves dialog judges it, and only for a player editing the list.
   const embarks = useMemo(
@@ -746,9 +762,7 @@ function PointsListBuilder({
     unit.toggles.some((toggle) => toggle.name === 'Warlord' && toggle.required && toggle.selected),
   )
   const inspectedEntryId = preview?.entryId ?? optimisticUnit?.entryId ?? null
-  const previewLimitMessage =
-    preview && !priceFailed ? unitLimitMessage(preview.entryId, held[preview.entryId] ?? 0, unitLimits, limitUnlocks) : null
-  const previewOver = preview && building ? pointsOver(attachCandidates?.find((unit) => unit.id === preview.entryId)?.points, room) : null
+  const previewFacts = preview && !frozen ? previewFactsOf(preview) : undefined
   const referenceRoute = reference?.entryId === inspectedEntryId ? reference.route : undefined
   const limitFailure = priceFailed ? (
     <div role="alert" className="border-b border-edge px-3 py-2 text-xs text-discarded">
@@ -1228,7 +1242,7 @@ function PointsListBuilder({
                       preview={preview}
                       building={building}
                       canAdd={preview !== null && canAddCopy(preview.entryId, held[preview.entryId] ?? 0, unitLimits)}
-                      limitMessageId={previewLimitMessage ? previewLimitId : undefined}
+                      previewFacts={previewFacts}
                       onAdd={(entryId) => preview && addUnit(entryId, preview.name)}
                       pickBases={pickBases}
                       unit={optimisticUnit}
@@ -1299,13 +1313,6 @@ function PointsListBuilder({
               ) : preview ? (
                 <>
                   {limitFailure}
-                  {previewLimitMessage || previewOver !== null ? (
-                    <output className="block border-b border-edge px-3 py-2 text-xs text-discarded">
-                      {previewLimitMessage ? <span id={previewLimitId}>{previewLimitMessage}</span> : null}
-                      {previewLimitMessage && previewOver !== null ? ' ' : null}
-                      {previewOver !== null ? <span>{previewOver} pts over the points limit.</span> : null}
-                    </output>
-                  ) : null}
                   {datasheet}
                 </>
               ) : fieldedFallback ? (
