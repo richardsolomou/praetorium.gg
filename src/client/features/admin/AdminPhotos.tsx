@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { collectionPhotoPath } from '../../../contracts/collection'
 import { keepCollectionPhotoAsAdmin, removeCollectionPhotoAsAdmin } from '../../functions'
 import { adminCollectionPhotosQuery, heldCollectionPhotosQuery, refreshAdminQueries } from '../../queries'
-import { useMoment } from '../../dates'
+import { TimeAgo } from '../../components/TimeAgo'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
 import { Problem } from '../../components/Problem'
 import { PhotoLightbox, usePhotoSteps } from '../collection/PhotoLightbox'
@@ -152,7 +152,6 @@ export function AdminPhotos() {
 }
 
 function PhotoCredit({ photo, stacked = false }: { photo: AdminPhoto; stacked?: boolean }) {
-  const moment = useMoment()
   return (
     <>
       <Link
@@ -164,7 +163,7 @@ function PhotoCredit({ photo, stacked = false }: { photo: AdminPhoto; stacked?: 
         {photo.owner.name}
       </Link>
       {stacked ? <br /> : ' · '}
-      {moment(photo.at)}
+      <TimeAgo at={photo.at} />
     </>
   )
 }

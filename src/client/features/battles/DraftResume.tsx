@@ -13,7 +13,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '../../components/Menu'
-import { useDateFormatting } from '../../dates'
+import { TimeAgo } from '../../components/TimeAgo'
 import { myDraftsQuery } from '../../queries'
 import { formatList } from '../../text'
 import type { Battle } from './battle'
@@ -21,7 +21,6 @@ import type { Battle } from './battle'
 /** Drafts stay out of every battle list, and New battle reuses an untouched one. */
 export function DraftResume({ viewerId, onDelete }: { viewerId?: string; onDelete: (battle: Battle) => void }) {
   const { data: drafts } = useQuery(myDraftsQuery())
-  const { date } = useDateFormatting()
   const draft = drafts?.find((candidate) => candidate.players.length > 1 || candidate.armies.some(Boolean))
   if (!draft) return null
   const sides = summarySides(draft).map((side) => formatList(side.armies.length ? side.armies : side.players))
@@ -39,7 +38,7 @@ export function DraftResume({ viewerId, onDelete }: { viewerId?: string; onDelet
           <span className="min-w-0 flex-1">
             <span className="block text-sm font-bold">Continue your draft</span>
             <span className="block truncate text-xs text-dim">
-              {sides.length > 1 ? sides.join(' vs ') : `${sides[0]} · no opponent yet`} · {date(draft.lastActivity)}
+              {sides.length > 1 ? sides.join(' vs ') : `${sides[0]} · no opponent yet`} · <TimeAgo at={draft.lastActivity} />
             </span>
           </span>
           <ChevronRight className="size-4 shrink-0 text-parchment" aria-hidden />

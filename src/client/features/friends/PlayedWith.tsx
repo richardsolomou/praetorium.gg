@@ -7,12 +7,12 @@ import { chunks } from '../../../core/collections'
 import { byLatestGame, HOME_GROUPS_SHOWN } from '../../../core/group'
 import type { BattleOutcome } from '../../../core/standings'
 import { AvatarStack } from '../../components/AvatarStack'
-import { formatAgo, useDateFormatting } from '../../dates'
+import { TimeAgo } from '../../components/TimeAgo'
+import { useDateFormatting } from '../../dates'
 import { battlesFrom, battlesQuery, friendshipsQuery, groupsQuery, homeGroupsQuery, meQuery, playerProfileQuery } from '../../queries'
 import { nameColour } from '../../playerName'
 import { countLabel } from '../../text'
 import { afterInitialScreen, usableConnection } from '../../offline/background'
-import { useHydrated } from '../../useClientValue'
 import { ABANDONED_AFTER, underWay, type Battle } from '../battles/battle'
 import { type BattleLine, battleLine } from '../battles/battleLine'
 import { useUnreadFriendPaths } from '../notifications/Notifications'
@@ -190,10 +190,8 @@ const Unread = () => (
 
 /** Says "You vs" a friend, as a name alone reads as a link to their profile. */
 function PlayedRow({ row }: { row: Row }) {
-  const { date } = useDateFormatting()
-  const hydrated = useHydrated()
-  const ago = row.at === null ? null : hydrated ? formatAgo(row.at) : date(row.at)
-  const line = row.waiting ? row.line : [row.line, ago].filter(Boolean).join(' · ') || 'No battles yet'
+  const at = row.waiting ? null : row.at
+  const line = row.line || (at === null ? 'No battles yet' : null)
   return (
     <RowLink row={row} className="flex min-h-16 min-w-0 items-center gap-3 bleed-px-2 py-2.5 transition-colors hover:bg-raised">
       <AvatarStack people={row.people} />
@@ -205,7 +203,11 @@ function PlayedRow({ row }: { row: Row }) {
           </span>
           {row.unread ? <Unread /> : null}
         </span>
-        <span className={cn('mt-1 block truncate text-xs', row.waiting ? 'font-semibold text-parchment' : 'text-dim')}>{line}</span>
+        <span className={cn('mt-1 block truncate text-xs', row.waiting ? 'font-semibold text-parchment' : 'text-dim')}>
+          {line}
+          {line && at !== null ? ' · ' : null}
+          {at === null ? null : <TimeAgo at={at} />}
+        </span>
       </span>
       {row.standing ? (
         <span className="shrink-0 text-right">

@@ -11,12 +11,14 @@ import { remindSealedEventEntrants } from '../../functions'
 import { namesPhrase, useSealedEventRefresh, type SealedEvent } from './sealedEvent'
 import { Problem } from '../../components/Problem'
 import { entrantLabels } from '../../playerLabels'
+import { useAgo } from '../../components/TimeAgo'
 import { useMoment } from '../../dates'
 import { useNow } from '../../useNow'
 
 /** Spaced out, so nobody hears about one deadline over and over. */
 export function RemindEntrants({ token, sealedEvent, viewerId }: { token: string; sealedEvent: SealedEvent; viewerId: string | null }) {
   const moment = useMoment()
+  const ago = useAgo()
   const refresh = useSealedEventRefresh(token)
   const nextAt = sealedEvent.remindedAt === null ? null : sealedEvent.remindedAt + SEALED_EVENT_REMINDER_COOLDOWN_MS
   const now = useNow([sealedEvent.sealBy, nextAt])
@@ -31,7 +33,7 @@ export function RemindEntrants({ token, sealedEvent, viewerId }: { token: string
   const labels = entrantLabels(sealedEvent.entries)
   const note = [
     waiting.length && !cooling ? `Notifies ${namesPhrase(waiting.map((userId) => labels.get(userId) ?? 'a player'))}.` : null,
-    sealedEvent.remindedAt === null ? null : `Last reminder ${moment(sealedEvent.remindedAt)}.`,
+    sealedEvent.remindedAt === null ? null : `Last reminder ${ago(sealedEvent.remindedAt)}.`,
     cooling && nextAt !== null && waiting.length ? `You can send another from ${moment(nextAt)}.` : null,
   ]
     .filter(Boolean)

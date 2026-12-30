@@ -36,8 +36,7 @@ import { useCopyText } from '../../useCopyText'
 import { useQrCode } from '../../components/useQrCode'
 import { DisclosureChevron } from '../../components/DisclosureChevron'
 import { SettingsSection } from './SettingsSection'
-import { formatAgo, useDateFormatting } from '../../dates'
-import { useHydrated } from '../../useClientValue'
+import { TimeAgo } from '../../components/TimeAgo'
 
 type AccountIdentity = {
   email: string
@@ -449,9 +448,17 @@ function DeleteAccountForm({ hasPassword }: { hasPassword: boolean }) {
 
 /** Apps connected before uses were recorded read as not used until their next call. */
 function LastUsed({ at }: { at: Date | null }) {
-  const hydrated = useHydrated()
-  const { date } = useDateFormatting()
-  return <span className="readout text-xs text-faint">{at ? `Used ${hydrated ? formatAgo(at) : date(at)}` : 'Not used yet'}</span>
+  return (
+    <span className="readout text-xs text-faint">
+      {at ? (
+        <>
+          Used <TimeAgo at={at} />
+        </>
+      ) : (
+        'Not used yet'
+      )}
+    </span>
+  )
 }
 
 function MethodRow({

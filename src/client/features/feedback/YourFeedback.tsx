@@ -5,7 +5,7 @@ import type { Ticket } from 'posthog-js'
 import { cn } from '@/lib/utils'
 import { useVirtualRows } from '../../components/useVirtualRows'
 import { Problem } from '../../components/Problem'
-import { formatAgo } from '../../dates'
+import { TimeAgo } from '../../components/TimeAgo'
 import { messagePreview, ticketSubject } from '../../../contracts/feedback'
 import { openConversation, TICKET_STATUS, unreadReplies, useSupportTickets } from './support'
 import { openingMessageQuery } from '../../queries'
@@ -104,7 +104,9 @@ function TicketRow({ ticket, onOpen }: { ticket: Ticket; onOpen: (ticketId: stri
             {subject ??
               (opening === undefined ? <span className="inline-block h-3.5 w-48 animate-pulse bg-raised align-middle" /> : latest)}
           </span>
-          <span className="readout shrink-0 text-xs text-faint">{formatAgo(at)}</span>
+          <span className="readout shrink-0 text-xs text-faint">
+            <TimeAgo at={at} />
+          </span>
         </span>
         {subject && latest && latest !== subject ? <span className="mt-0.5 block truncate text-sm text-dim">{latest}</span> : null}
         <span className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-faint">

@@ -3,6 +3,7 @@ import { factionColour } from '../../../core/factionColours'
 import { listSizeLabel, pointsBudgetOf } from '../../../core/battle'
 import { isPatrolList, type OfferedPatrol } from '../../../core/combatPatrol'
 import { rosterLabel } from '../../../core/rosterLabel'
+import { TimeAgo } from '../../components/TimeAgo'
 import { useDateFormatting } from '../../dates'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
@@ -110,6 +111,7 @@ export function RosterSummary({
   showLegality = false,
   updates,
   dateLabel = 'updated',
+  exactDate = false,
   tags,
 }: {
   roster: RosterCardFacts
@@ -127,8 +129,10 @@ export function RosterSummary({
   pointsLoading?: boolean
   problem?: RosterProblem | null
   updates?: RosterUpdates
-  /** What the date in the details line marks; a sealed copy names when it was sealed. */
+  /** What the moment in the details line marks. */
   dateLabel?: string
+  /** Says the day itself, as for a tournament, rather than how long ago it was. */
+  exactDate?: boolean
   tags?: readonly string[]
 }) {
   const { date } = useDateFormatting()
@@ -192,7 +196,7 @@ export function RosterSummary({
           <span className="sm:hidden">Legal · </span>
         ) : null}
         {showLegality || !roster.visibility ? null : <span className="sm:hidden">{VISIBILITY_NAME[roster.visibility]} · </span>}
-        {dateLabel} {date(roster.updatedAt)}
+        {dateLabel} {exactDate ? date(roster.updatedAt) : <TimeAgo at={roster.updatedAt} />}
         <TagNames names={tags ?? []} />
       </span>
       {differences ? (
@@ -247,7 +251,7 @@ export function RosterSummarySkeleton() {
         <SkeletonText className={cn(OUTLINE_TAG, 'max-sm:hidden')}>Take and Hold</SkeletonText>
       </span>
       <span className={SUMMARY_DETAILS}>
-        <SkeletonText>Strike Force · 12 units · updated 30 Nov 2026</SkeletonText>
+        <SkeletonText>Strike Force · 12 units · updated 3 weeks ago</SkeletonText>
       </span>
     </span>
   )

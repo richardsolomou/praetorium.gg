@@ -23,7 +23,7 @@ import {
 } from '../../queries'
 import { useHydrated } from '../../useClientValue'
 import { BattleShelf } from '../battles/BattleShelf'
-import { useMinuteClock } from '../battles/minuteClock'
+import { useMinuteClock } from '../../minuteClock'
 import { PlayedWith, recordLabel, usePlayedWith } from '../friends/PlayedWith'
 import { useReadAnnounced } from '../notifications/Notifications'
 import { useOutstanding } from '../notifications/outstanding'

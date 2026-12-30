@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils'
 import type { AdminUser, AdminUserSort } from '../../../admin'
 import { deleteUserAsAdmin } from '../../functions'
 import { authClient } from '../../authClient'
-import { useDateFormatting } from '../../dates'
+import { TimeAgo } from '../../components/TimeAgo'
 import { adminUsersQuery, refreshAdminQueries } from '../../queries'
 import { countLabel, formatList } from '../../text'
 import { useCopyText } from '../../useCopyText'
@@ -178,11 +178,10 @@ function PlayerRow({
   onViewAs: () => void
   onDelete: () => void
 }) {
-  const dates = useDateFormatting()
   const { copy } = useCopyText()
   const isAdmin = user.role === 'admin'
-  const seen = user.lastSeenAt ? dates.date(user.lastSeenAt) : 'Never'
-  const joined = dates.date(user.createdAt)
+  const seen = user.lastSeenAt ? <TimeAgo at={user.lastSeenAt} /> : 'Never'
+  const joined = <TimeAgo at={user.createdAt} />
   return (
     <li className={cn('flex items-center gap-3 py-2.5', GRID)}>
       <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -200,7 +199,7 @@ function PlayerRow({
           </p>
           <p className="truncate text-xs text-dim">{user.email}</p>
           <p className="readout truncate text-xs text-faint sm:hidden">
-            {sort === 'joined' ? `Joined ${joined}` : user.lastSeenAt ? `Seen ${seen}` : 'Never seen'}
+            {sort === 'joined' ? <>Joined {joined}</> : user.lastSeenAt ? <>Seen {seen}</> : 'Never seen'}
           </p>
         </div>
       </div>

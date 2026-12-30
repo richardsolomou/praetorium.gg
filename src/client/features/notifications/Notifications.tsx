@@ -4,7 +4,7 @@ import { Bell } from 'lucide-react'
 import { posthog } from 'posthog-js'
 import { type RefObject, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { formatAgo } from '../../dates'
+import { TimeAgo } from '../../components/TimeAgo'
 import { markNoticesRead } from '../../functions'
 import { syncNativeNotices } from '../../nativeBridge'
 import { NOTICE_ID } from '../../../core/notificationConfig'
@@ -121,7 +121,11 @@ function NoticeList({ outstanding, onOpen }: { outstanding: Outstanding; onOpen:
                 </span>
                 <span className={`block text-sm leading-snug text-pretty ${notice.read ? 'text-faint' : 'text-dim'}`}>{notice.body}</span>
                 {/* Relative time depends on the clock, so it waits for the browser rather than mismatch the server's frame. */}
-                {hydrated ? <span className="mt-0.5 block text-xs text-faint">{formatAgo(notice.at)}</span> : null}
+                {hydrated ? (
+                  <span className="mt-0.5 block text-xs text-faint">
+                    <TimeAgo at={notice.at} />
+                  </span>
+                ) : null}
               </span>
             </Link>
           </li>
