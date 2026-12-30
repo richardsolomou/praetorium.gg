@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // @vitest-environment-options {"url": "http://127.0.0.1:9/"}
 import { posthog, type CaptureResult } from 'posthog-js'
-import { act, Component, createElement, startTransition, useState, type ReactNode } from 'react'
+import { act, createElement, startTransition, useState } from 'react'
 import { renderToStaticMarkup, renderToString } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 import { pageTranslated } from './pageTranslation'
@@ -70,40 +70,26 @@ it.each<[string, Shape, Shape]>([
   expect(raised.filter((message) => message.includes('Hydration'))).toEqual([])
 })
 
-class ErrorPage extends Component<{ onCatch: (error: Error) => void; children: ReactNode }> {
-  state = { failed: false }
-  static getDerivedStateFromError() {
-    return { failed: true }
-  }
-  componentDidCatch(error: Error) {
-    this.props.onCatch(error)
-  }
-  render() {
-    return this.state.failed ? 'This request has expired' : this.props.children
-  }
-}
-
 it.each([
-  ['leaves an error to the route whose error page has it', noteRouteError, []],
-  ['reports an error no route has', () => {}, ['This authorization request has expired.']],
-])('%s', async (_name, onCatch, reported) => {
+  ['leaves out an error a route has already dealt with', noteRouteError, []],
+  ['reports an error no route has dealt with', () => {}, ['This authorization request has expired.']],
+])('%s, when React recovers from it', async (_name, onCatch, reported) => {
   const refusal = new Error('This authorization request has expired.')
-  function Refused(): ReactNode {
-    throw refusal
-  }
+  // React retries a render that threw, and reports the error as recovered only when the retry succeeds.
+  const read = vi
+    .fn(() => 'This request has expired')
+    .mockImplementationOnce(() => {
+      throw refusal
+    })
+  const Consent = () => read()
   function Site() {
     const [opened, setOpened] = useState(false)
-    return opened ? (
-      <ErrorPage onCatch={onCatch}>
-        <Refused />
-      </ErrorPage>
-    ) : (
-      <button onClick={() => startTransition(() => setOpened(true))}>Open</button>
-    )
+    return opened ? <Consent /> : <button onClick={() => startTransition(() => setOpened(true))}>Open</button>
   }
   const container = document.createElement('div')
   container.innerHTML = renderToString(<Site />)
   await act(async () => void hydrate(container, <Site />))
+  onCatch(refusal)
 
   const exceptions = await capturedExceptions(() => act(async () => container.querySelector('button')!.click()))
 
