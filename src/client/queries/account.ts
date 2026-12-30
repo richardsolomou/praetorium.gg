@@ -18,6 +18,7 @@ import {
   adminCollectionPhotos,
   me,
   notificationSettings,
+  deletedNoticeIds,
   notices,
   onboardingProgress,
   listFilterPreferences,
@@ -37,6 +38,7 @@ import {
   friendInviteKey,
   meKey,
   notificationSettingsKey,
+  deletedNoticeIdsKey,
   noticesKey,
   onboardingKey,
   listFilterPreferencesKey,
@@ -66,6 +68,8 @@ export const meQuery = () =>
 export const notificationSettingsQuery = () =>
   queryOptions({ queryKey: notificationSettingsKey(), queryFn: () => notificationSettings(), staleTime: SSR_STALE_TIME })
 export const noticesQuery = () => queryOptions({ queryKey: noticesKey(), queryFn: () => notices(), staleTime: SSR_STALE_TIME })
+export const deletedNoticeIdsQuery = () =>
+  queryOptions({ queryKey: deletedNoticeIdsKey(), queryFn: () => deletedNoticeIds(), staleTime: SSR_STALE_TIME })
 export const listFilterPreferencesQuery = () =>
   queryOptions({ queryKey: listFilterPreferencesKey(), queryFn: () => listFilterPreferences(), staleTime: SSR_STALE_TIME })
 

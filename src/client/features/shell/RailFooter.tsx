@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { MessageSquareWarning, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { Bug, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { type ReactElement, useLayoutEffect, useRef } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { meQuery } from '../../queries'
@@ -39,7 +39,7 @@ function RailFeedback({ collapsed }: { collapsed: boolean }) {
         onClick={() => openReplies(tickets) || openFeedback({ from: 'rail' })}
       >
         <span className="relative flex">
-          <MessageSquareWarning aria-hidden className="size-4.5" />
+          <Bug aria-hidden className="size-4.5 text-destructive" />
           {unread ? <UnreadDot /> : null}
         </span>
       </button>
@@ -89,8 +89,7 @@ export function RailFooter({ collapsed, onToggle }: { collapsed: boolean; onTogg
           {COMMUNITY_LINKS.map(({ href, label, Icon }) => (
             <IconTooltip key={href} label={label} collapsed={collapsed}>
               <a href={href} data-rail-moves target="_blank" rel="noreferrer noopener" className={ICON_CLASS}>
-                {/* One quiet tone, whatever the brand's own colour. */}
-                <Icon className="size-4.5 opacity-65 brightness-0 invert transition-opacity group-hover:opacity-95" />
+                <Icon className="size-4.5" />
                 <span className="sr-only">{label}</span>
               </a>
             </IconTooltip>

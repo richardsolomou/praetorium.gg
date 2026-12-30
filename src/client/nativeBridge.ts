@@ -216,6 +216,10 @@ export async function requestNativePush(prompt: boolean, timeoutMs = prompt ? 12
   return typeof answer === 'string' ? null : answer
 }
 
+export function supportsNativeNotices() {
+  return supports('notice-sync')
+}
+
 export function syncNativeNotices(readIds: readonly string[], unread: number) {
   return send('notice-sync', { type: 'native-notices', readIds, unread })
 }

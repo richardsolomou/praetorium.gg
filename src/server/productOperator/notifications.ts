@@ -85,6 +85,10 @@ export function withNotifications<B extends ProductBase>(Base: B) {
       return this.read('mark_notices_read', [userId, [...ids], now], z.boolean())
     }
 
+    async deletedNoticeIds(userId: string, now: number) {
+      return this.read('deleted_notice_ids', [userId, now], z.array(z.string()))
+    }
+
     /** How many were the player's to delete. */
     async deleteNotices(userId: string, ids: readonly string[]) {
       return this.read('delete_notices', [userId, [...ids]], z.number().int())

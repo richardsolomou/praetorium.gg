@@ -30,6 +30,11 @@ export const notices = createServerFn({ method: 'GET' }).handler(() =>
   rpc(() => forSignedIn([], (id) => app().service.preferencesService.notices(id))),
 )
 
+/** For an app to dismiss the pushes of notices deleted while it was closed. */
+export const deletedNoticeIds = createServerFn({ method: 'GET' }).handler(() =>
+  rpc(() => forSignedIn([], (id) => app().service.preferencesService.deletedNoticeIds(id))),
+)
+
 const noticeIds = z.object({ ids: z.array(z.string().max(20)).min(1).max(NOTICES_PER_USER) })
 
 export const markNoticesRead = createServerFn({ method: 'POST' })

@@ -6,7 +6,7 @@ import { HeadContent, Link, Outlet, Scripts, useLocation, useRouter, useRouterSt
 import { updateNoticeId } from '../../chunkRecovery'
 import { useScrollEdges } from '../../scrollEdges'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { Boxes, BookOpen, Calculator, Gavel, MessageSquareWarning, ScrollText, Swords, Flag, type LucideIcon } from 'lucide-react'
+import { Boxes, BookOpen, Bug, Calculator, Gavel, ScrollText, Swords, Flag, type LucideIcon } from 'lucide-react'
 import { bundledPostHog } from '../../../contracts/posthog'
 import { PostHogIntegration } from '../../posthog'
 import { PostHogIdentity } from '../../postHogIdentity'
@@ -109,7 +109,7 @@ function HeaderFeedback() {
       onClick={() => openReplies(tickets) || openFeedback({ from: 'header' })}
     >
       <span className="relative flex">
-        <MessageSquareWarning aria-hidden className="size-4.5" />
+        <Bug aria-hidden className="size-4.5 text-destructive" />
         {unread ? <UnreadDot /> : null}
       </span>
     </Button>

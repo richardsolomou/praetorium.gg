@@ -6,9 +6,9 @@ import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { TimeAgo } from '../../components/TimeAgo'
 import { deleteNotices, markNoticesRead } from '../../functions'
-import { syncNativeNotices } from '../../nativeBridge'
+import { supportsNativeNotices, syncNativeNotices } from '../../nativeBridge'
 import { NOTICE_ID, NOTICES_PER_USER } from '../../../core/notificationConfig'
-import { type QueryData, noticesQuery } from '../../queries'
+import { type QueryData, deletedNoticeIdsQuery, noticesQuery } from '../../queries'
 import { countLabel } from '../../text'
 import { NotificationsOffer } from './NotificationsOffer'
 import { type Outstanding, pressing, toldAsToDo, useOutstanding } from './outstanding'
@@ -184,6 +184,8 @@ function NoticeList({ outstanding, onOpen }: { outstanding: Outstanding; onOpen:
  */
 export function NoticeSync() {
   const { data: notices } = useQuery(noticesQuery())
+  const native = supportsNativeNotices()
+  const { data: deleted } = useQuery({ ...deletedNoticeIdsQuery(), enabled: native })
   const markRead = useMarkRead()
   const opened = useRouterState({ select: (state) => (state.location.search as Record<string, unknown>).notice })
   const pathname = useRouterState({ select: (state) => state.location.pathname })
@@ -203,16 +205,12 @@ export function NoticeSync() {
     for (const id of seen) marked.current.add(id)
     markRead.mutate(seen)
   }, [notices, pathname, markRead])
-  const listed = useRef<readonly string[]>([])
   useEffect(() => {
-    if (!notices) return
-    const held = new Set(notices.map((notice) => notice.id))
-    const gone = listed.current.filter((id) => !held.has(id))
-    listed.current = [...held]
-    // The shell refuses more ids than a player keeps notices.
-    const done = [...gone, ...notices.filter((notice) => notice.read).map((notice) => notice.id)].slice(0, NOTICES_PER_USER)
-    syncNativeNotices(done, notices.filter((notice) => !notice.read).length)
-  }, [notices])
+    if (!native || !notices) return
+    // The two reads can overlap for a moment, and the shell refuses more ids than a player keeps notices.
+    const done = new Set([...(deleted ?? []), ...notices.filter((notice) => notice.read).map((notice) => notice.id)])
+    syncNativeNotices([...done].slice(0, NOTICES_PER_USER), notices.filter((notice) => !notice.read).length)
+  }, [native, notices, deleted])
   return null
 }
 

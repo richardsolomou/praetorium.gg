@@ -870,7 +870,7 @@ export const noticesByUser = readProcedure({ userId: t.string(), now: t.u64() },
   const { kept, expired } = await heldNotices(tx, userId, now)
   const rows = kept.flatMap((row) => {
     const notice = storedNoticeSchema.safeParse(JSON.parse(row.notice))
-    // A kept row can be of a retired kind.
+    // A kept row can be deleted, or of a retired kind.
     return notice.success ? [{ row, notice: notice.data }] : []
   })
   const subjects = rows.map(({ notice }) => notice)
@@ -911,6 +911,10 @@ export const noticesByUser = readProcedure({ userId: t.string(), now: t.u64() },
     ),
   }
 })
+
+export const deletedNoticeIds = readProcedure({ userId: t.string(), now: t.u64() }, async (tx, { userId, now }) =>
+  (await heldNotices(tx, userId, now)).kept.flatMap((row) => (row.notice === DELETED_NOTICE ? [String(row.id)] : [])),
+)
 
 export const dropExpiredNotices = procedure({ userId: t.string(), now: t.u64() }, (tx, { userId, now }) => pruneNotices(tx, userId, now))
 
@@ -979,12 +983,17 @@ export const markNoticesRead = procedure({ userId: t.string(), ids: t.array(t.st
   return moved
 })
 
+/** What a deleted notice holds. Its id stays until it expires, so a phone can still dismiss the push it was sent. */
+const DELETED_NOTICE = JSON.stringify({ kind: 'deleted' })
+
 export const deleteNotices = procedure({ userId: t.string(), ids: t.array(t.string()) }, async (tx, { userId, ids }) => {
   if (ids.length > NOTICES_PER_USER) throw new SenderError('Too many notices')
   let deleted = 0
   for (const id of new Set(ids)) {
-    if (!NOTICE_ID.test(id) || (await tx.db.notices.id.find(BigInt(id)))?.userId !== userId) continue
-    await tx.db.notices.id.delete(BigInt(id))
+    if (!NOTICE_ID.test(id)) continue
+    const row = await tx.db.notices.id.find(BigInt(id))
+    if (row?.userId !== userId || row.notice === DELETED_NOTICE) continue
+    await tx.db.notices.id.update({ ...row, notice: DELETED_NOTICE, readAt: row.readAt ?? tx.now })
     deleted++
   }
   if (deleted) await touchProduct(tx, userId, 'notifications')

@@ -61,6 +61,10 @@ it.skipIf(!process.env.DATABASE_URL)('deletes only the player’s own notices, a
     expect(await operator.deleteNotices(ALICE, [named!, named!, bobs!, 'not-an-id'])).toBe(1)
     const left = async (userId: string) => (await operator.noticesByUser(userId, NOW)).map((row) => row.id)
     expect([await left(ALICE), await left(BOB)]).toEqual([[other], [bobs]])
+    // Only the id outlives it, for a phone to dismiss its push.
+    expect([await operator.deletedNoticeIds(ALICE, NOW), await operator.deletedNoticeIds(BOB, NOW)]).toEqual([[named], []])
+    const [stored] = await database.select().from(notices).where(eq(notices.id, BigInt(named!)))
+    expect(stored!.notice).not.toContain(CAROL)
   } finally {
     await local.close()
   }

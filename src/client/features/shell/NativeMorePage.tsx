@@ -4,6 +4,7 @@ import {
   ArrowUpRight,
   BookOpen,
   Boxes,
+  Bug,
   Calculator,
   ChevronRight,
   CircleHelp,
@@ -18,6 +19,7 @@ import type { ComponentType, ReactNode } from 'react'
 import { meQuery } from '../../queries'
 import { PageContent } from '../../components/Page'
 import { PlayerAvatar } from '../../components/PlayerAvatar'
+import { openFeedback, openReplies, useSupportTickets } from '../feedback/support'
 import { useUnseenStory } from './seenStories'
 import { UnseenDot, unseenLabel } from './WhatsNew'
 import { COMMUNITY_LINKS, COMMUNITY_PAGES } from './CommunityLinks'
@@ -48,16 +50,18 @@ function Row({
   label,
   status,
   external = false,
+  iconClassName = 'text-dim',
 }: {
   icon: ComponentType<{ className?: string; 'aria-hidden'?: boolean }>
   label: string
   status?: ReactNode
   external?: boolean
+  iconClassName?: string
 }) {
   const Trailing = external ? ArrowUpRight : ChevronRight
   return (
     <>
-      <Icon className="size-4.5 shrink-0 text-dim" aria-hidden />
+      <Icon className={`size-4.5 shrink-0 ${iconClassName}`} aria-hidden />
       <span className="min-w-0 flex-1 truncate font-medium">{label}</span>
       {status}
       <Trailing className="size-4 shrink-0 text-faint" aria-hidden />
@@ -112,6 +116,7 @@ function Tools() {
 export function NativeMorePage() {
   const { data: me } = useQuery(meQuery())
   const unseenStory = useUnseenStory()
+  const { tickets } = useSupportTickets()
 
   return (
     <main className="w-full">
@@ -147,6 +152,9 @@ export function NativeMorePage() {
               <Row icon={WHATS_NEW.Icon} label={WHATS_NEW.label} status={unseenStory ? <UnseenDot /> : null} />
             </Link>
             <Links links={HELP} />
+            <button type="button" onClick={() => openReplies(tickets) || openFeedback({ from: 'more' })} className={rowClass}>
+              <Row icon={Bug} iconClassName="text-destructive" label="Send feedback" />
+            </button>
             <Link to="/support" className={rowClass}>
               <Row icon={CircleHelp} label="Support" />
             </Link>
