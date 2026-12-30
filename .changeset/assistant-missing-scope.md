@@ -2,4 +2,4 @@
 'praetorium.gg': patch
 ---
 
-[assistant] A signed-in assistant that calls a tool its connection may not use is now asked for the missing permission instead of getting a server error.
+[assistant] An assistant that calls a tool it lacks permission for is now asked for that permission, not shown a server error.
