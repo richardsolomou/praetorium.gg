@@ -99,6 +99,7 @@
       "played-armies.spec.ts"
     ],
     "reference": [
+      "ability-search.spec.ts",
       "custodes-codex.spec.ts",
       "datasheet-keywords.spec.ts",
       "exclusive-detachments.spec.ts",
@@ -111,6 +112,7 @@
       "vs-data-summaries.spec.ts"
     ],
     "rosters": [
+      "ability-search.spec.ts",
       "army-choice-uses.spec.ts",
       "army-loadout.spec.ts",
       "army-roster.spec.ts",
