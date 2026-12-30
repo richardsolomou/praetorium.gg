@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.1.12 (2026-12-30)
+
+### Patch Changes
+
+- dcb93b1: [reference] Units with several models show their stats larger, with invulnerable saves on one line underneath.
+
 ## 1.1.11 (2026-12-30)
 
 ### Patch Changes
