@@ -36,8 +36,19 @@ export function routerReloading(error: unknown) {
 /** Set while the router's reload is in flight, so the reloaded page can report how it ended. */
 const ROUTER_RECOVERY_SESSION_KEY = 'praetorium.router-module-reload'
 
+const routeErrors = new WeakSet<object>()
+
+/** Notes an error a route's error page shows, for `shownByRoute`. */
+export function noteRouteError(error: unknown) {
+  if (typeof error === 'object' && error !== null) routeErrors.add(error)
+}
+
+/** React reports the same error once more, as the cause of one it recovered from, after the route's error page has it. */
+export const shownByRoute = (error: unknown) => typeof error === 'object' && error !== null && routeErrors.has(error)
+
 /** React passes errors caught by a route's error page only to console.error, so report them here. */
 export function reportRouteError(error: unknown) {
+  noteRouteError(error)
   if (routerReloading(error)) {
     if (readSessionValue(ROUTER_RECOVERY_SESSION_KEY) === null)
       posthog.capture('route_recovery_started', { failure_kind: 'module_load', trigger: 'router' })
