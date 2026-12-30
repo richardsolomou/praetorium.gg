@@ -4,24 +4,8 @@ import { battleDigest } from '../core/battleDigest'
 import { byId } from '../core/collections'
 import { battleFoldArgs } from '../core/offlineBattle'
 import type { PlayedBattle } from '../core/rosterPlays'
-import {
-  counted,
-  isKeptOff,
-  type KeptOff,
-  newcomer,
-  OVERALL,
-  rateBattle,
-  shownRating,
-  type Rated,
-  type StandingBattle,
-} from '../core/standings'
-import {
-  battleResultSchema,
-  type BattleResult,
-  type LeaderboardExclusion,
-  type StandingStep,
-  type StandingsVersions,
-} from '../contracts/battleResults'
+import { counted, newcomer, OVERALL, rateBattle, shownRating, type Rated, type StandingBattle } from '../core/standings'
+import { battleResultSchema, type BattleResult, type StandingStep, type StandingsVersions } from '../contracts/battleResults'
 import { battleSummary, seatFaction, type BattleFaction } from '../shared/battleSummary'
 import type { BattleHistory, RepositoryPort } from './productRepository'
 import { rating } from 'openskill'
@@ -36,19 +20,7 @@ const STEP_WRITE = 2_000
 
 type StoredResult = { battleId: string; finishedAt: number; result: string }
 
-const NONE_KEPT_OFF: KeptOff = { battleIds: new Set(), playerIds: new Set() }
-
-export function keptOffBy(exclusions: readonly LeaderboardExclusion[]): KeptOff {
-  const ids = (kind: LeaderboardExclusion['kind']) =>
-    new Set(exclusions.filter((exclusion) => exclusion.kind === kind).map((exclusion) => exclusion.subjectId))
-  return { battleIds: ids('battle'), playerIds: ids('player') }
-}
-
-export function storedBattle(
-  { battleId, finishedAt, result }: StoredResult,
-  factionsById: ReadonlyMap<string, BattleFaction>,
-  keptOff: KeptOff = NONE_KEPT_OFF,
-) {
+export function storedBattle({ battleId, finishedAt, result }: StoredResult, factionsById: ReadonlyMap<string, BattleFaction>) {
   const stored = battleResultSchema.parse(JSON.parse(result))
   return {
     battleId,
@@ -65,7 +37,6 @@ export function storedBattle(
     result: { concededBy: stored.concededBy, ...(stored.reported ? { reason: 'reported' } : {}) },
     lastActivity: finishedAt,
     settings: { manual: stored.manual },
-    keptOff: isKeptOff(keptOff, battleId, stored.playerIds),
   } satisfies StandingBattle & { battleId: string; token: string }
 }
 
@@ -109,7 +80,6 @@ export class StandingsRefresh {
       | 'saveRatingSteps'
       | 'finishStandingsRefresh'
       | 'practiceOpponentIds'
-      | 'leaderboardExclusions'
     >,
     /**
      * Read here rather than from a caller, so ratings always derive from the same armies; a catalogue that names them
@@ -185,9 +155,8 @@ export class StandingsRefresh {
       if (!last || page.length < RESULT_PAGE) break
       after = { at: last.finishedAt, id: last.battleId }
     }
-    const keptOff = keptOffBy(await this.repository.leaderboardExclusions())
     const battles = counted(
-      stored.map((row) => storedBattle(row, factionsById, keptOff)),
+      stored.map((row) => storedBattle(row, factionsById)),
       await this.repository.practiceOpponentIds(),
     )
     const held = new Map<string, Rated>()
@@ -260,13 +229,9 @@ function storedResult(history: BattleHistory) {
     eventToken: digest.eventToken ?? null,
     sealedEventToken: digest.sealedEventToken ?? null,
   }
-  const byHand = state.players.flatMap(({ handScored }) => (handScored ? [handScored.primary + handScored.secondary] : []))
-  const began = history.log.findLast(({ command }) => command.kind === 'begin-battle')
   return {
     battleId: history.battle.id,
     finishedAt: summary.lastActivity,
     result: JSON.stringify(result),
-    handPoints: byHand.length ? Math.max(0, ...byHand) : null,
-    playedMs: began && state.result?.reason !== 'reported' ? Math.max(0, summary.lastActivity - began.at) : null,
   }
 }

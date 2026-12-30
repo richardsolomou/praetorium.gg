@@ -10,12 +10,11 @@ import { hiddenFromViewer } from '../../core/group'
 import { groupSummary } from '../../core/groupSummary'
 import type { BattleFilter, BattleOrder } from '../../core/battleFilter'
 import { leagueStandings, type LeagueMatch } from '../../core/leagueStandings'
-import { battleOutcome, isKeptOff, sideScore, standings, type StandingBattle } from '../../core/standings'
+import { battleOutcome, sideScore, standings, type StandingBattle } from '../../core/standings'
 import type { BattlesCursor } from '../../contracts/battles'
 import type { BattleMissionRules } from '../../shared/rules'
 import type { BattleFaction } from '../../shared/battleSummary'
 import type { BattleCard, RepositoryPort } from '../productRepository'
-import { keptOffBy } from '../standingsRefresh'
 import type { BattleFeedService, FeedPage } from './battleFeedService'
 import { isSeated } from './battleHistory'
 import type { GroupService } from './groupService'
@@ -114,25 +113,21 @@ export class GroupResultsService {
     rules: BattleMissionRules | null = null,
   ) {
     const memberIds = new Set(group.members.filter((member) => member.status === 'accepted').map((member) => member.userId))
-    const [{ battles: histories, partial }, practice, exclusions] = await Promise.all([
+    const [{ battles: histories, partial }, practice] = await Promise.all([
       this.heldGroupBattles(group.token, battlesRevision),
       this.repository.practiceOpponents(),
-      this.repository.leaderboardExclusions(),
     ])
     const gameOf = new Map<string, string>()
     const counted = this.battleFeedService.battleSummaries(groupBattlesOf({ ...group, id }, histories, gameOf), viewerId, rules, factions)
     const exclude = practice.map((opponent) => opponent.id)
-    const keptOff = keptOffBy(exclusions)
-    const idOf = new Map(histories.map((history) => [history.battle.token, history.battle.id]))
-    const rated = counted.map((battle) => ({ ...battle, keptOff: isKeptOff(keptOff, idOf.get(battle.token)!, battle.playerIds) }))
-    const tables = standings(rated, { exclude, now: this.clock() })
+    const tables = standings(counted, { exclude, now: this.clock() })
     const rows = tables.overall.filter((row) => memberIds.has(row.id)).toSorted(byRecord)
     const recent = counted.filter((battle) => battle.status === 'finished').slice(0, GROUP_RECENT_BATTLES)
     const active = viewerId ? counted.filter((battle) => battle.status !== 'finished' && battle.playerIds.includes(viewerId)) : []
     return {
       table: { faction: null, players: rows.length, rows },
       finished: counted.filter((battle) => battle.status === 'finished').length,
-      summary: groupSummary(rated, { members: memberIds, exclude, now: this.clock() }),
+      summary: groupSummary(counted, { members: memberIds, exclude, now: this.clock() }),
       recent,
       active,
       games: Object.fromEntries(

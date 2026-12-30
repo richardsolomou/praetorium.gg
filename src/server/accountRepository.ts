@@ -1,13 +1,13 @@
-import { and, asc, count, desc, eq, exists, gt, inArray, isNull, lt, ne, not, notInArray, or, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, exists, gt, inArray, isNull, lt, ne, not, notInArray, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import type { AppDatabase } from '../db/database'
 import { account, discordSupporterGrant, githubSponsor, kofiSupporter, user } from '../db/authSchema'
-import { byId, remember } from '../core/collections'
+import { byId } from '../core/collections'
 import { DAY_MS } from '../core/listFilter'
 import type { GithubSponsor } from './githubSponsors'
 import type { DiscordRoleGrant } from './discordSupporterRole'
 import type { KofiSupporter } from './kofiSupporters'
-import { ADMIN_USER_ROLES, type AdminUser, type AdminUserCountSort, type AdminUserSort, type AdminUsersRequest } from '../admin'
+import { ADMIN_USERS_PAGE_SIZE, type AdminUsersRequest } from '../admin'
 
 const APP_USE_WINDOW_MS = 30 * DAY_MS
 
@@ -19,28 +19,22 @@ function contains(query: string) {
   return `%${query.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_')}%`
 }
 
-type AdminUserQuery = Partial<Pick<AdminUsersRequest, 'query' | 'role' | 'descending'>>
-type AccountSort = Exclude<AdminUserSort, AdminUserCountSort>
-
 const profileColumns = { id: user.id, name: user.name, image: user.image, colour: user.colour }
 
 const adminUserColumns = {
   ...profileColumns,
   email: user.email,
   role: user.role,
-  emailVerified: user.emailVerified,
-  twoFactorEnabled: user.twoFactorEnabled,
   createdAt: user.createdAt,
   lastSeenAt: user.lastSeenAt,
 }
 
-function adminUserWhere(input: AdminUserQuery, practiceIds: readonly string[]) {
+function adminUserWhere(search: string | undefined, practiceIds: readonly string[]) {
   if (practiceIds.length > 100) throw new Error('Too many practice opponents')
-  const query = input.query?.trim().toLowerCase()
+  const query = search?.trim().toLowerCase()
   return and(
     practiceIds.length ? notInArray(user.id, [...practiceIds]) : undefined,
     query ? or(sql`${user.name} ilike ${contains(query)} escape '\\'`, sql`${user.email} ilike ${contains(query)} escape '\\'`) : undefined,
-    input.role?.length ? inArray(user.role, input.role) : undefined,
   )
 }
 
@@ -191,79 +185,24 @@ export class AccountRepository {
     return byId(rows)
   }
 
-  async adminUserRows(input: AdminUserQuery & { sort?: AccountSort; page?: number; pageSize?: number }, practiceIds: readonly string[]) {
-    const pageSize = Math.min(Math.max(input.pageSize ?? 25, 1), 100)
-    const ordered = { name: sql`lower(${user.name})`, email: user.email, joined: user.createdAt, seen: user.lastSeenAt }[
-      input.sort ?? 'joined'
-    ]
-    const descending = input.descending ?? true
-    const direction = descending ? desc : asc
-    const where = adminUserWhere(input, practiceIds)
-    const [rows, total] = await Promise.all([
+  async adminUserRows({ query, sort = 'joined', page = 0 }: Partial<AdminUsersRequest>, practiceIds: readonly string[]) {
+    const where = adminUserWhere(query, practiceIds)
+    const order = {
+      joined: desc(user.createdAt),
+      seen: sql`${user.lastSeenAt} desc nulls last`,
+      name: sql`lower(${user.name})`,
+    }[sort]
+    const [users, total] = await Promise.all([
       this.database
         .select(adminUserColumns)
         .from(user)
         .where(where)
-        // Never-seen players lead the oldest-first order and trail the newest-first one.
-        .orderBy(sql`${ordered} ${sql.raw(descending ? 'desc nulls last' : 'asc nulls first')}`, direction(user.id))
-        .limit(pageSize)
-        .offset((input.page ?? 0) * pageSize),
+        .orderBy(order, desc(user.id))
+        .limit(ADMIN_USERS_PAGE_SIZE)
+        .offset(page * ADMIN_USERS_PAGE_SIZE),
       this.database.$count(user, where),
     ])
-    return { users: await this.withSignInMethods(rows), total }
-  }
-
-  async adminUserIds(input: AdminUserQuery, practiceIds: readonly string[]) {
-    const rows = await this.database
-      .select({ id: user.id })
-      .from(user)
-      .where(adminUserWhere(input, practiceIds))
-      .orderBy(desc(user.createdAt), desc(user.id))
-    return rows.map((row) => row.id)
-  }
-
-  async adminUserRoleCounts(input: AdminUserQuery, practiceIds: readonly string[]): Promise<Record<AdminUser['role'], number>> {
-    const rows = await this.database
-      .select({ role: user.role, players: count() })
-      .from(user)
-      .where(adminUserWhere({ ...input, role: undefined }, practiceIds))
-      .groupBy(user.role)
-    return Object.fromEntries(ADMIN_USER_ROLES.map((role) => [role, rows.find((row) => row.role === role)?.players ?? 0])) as Record<
-      AdminUser['role'],
-      number
-    >
-  }
-
-  async adminUsersByIds(ids: readonly string[]) {
-    if (ids.length > 100) throw new Error('Too many players')
-    const rows = ids.length
-      ? await this.database
-          .select(adminUserColumns)
-          .from(user)
-          .where(inArray(user.id, [...ids]))
-      : []
-    const found = byId(rows)
-    return this.withSignInMethods(ids.flatMap((id) => found.get(id) ?? []))
-  }
-
-  private async withSignInMethods<Row extends { id: string }>(rows: Row[]) {
-    const ids = rows.map((row) => row.id)
-    const methods = ids.length
-      ? await this.database
-          .select({ userId: account.userId, providerId: account.providerId, linkedAt: account.createdAt })
-          .from(account)
-          .where(inArray(account.userId, ids))
-          .orderBy(asc(account.createdAt))
-      : []
-    const methodsByUser = new Map<string, Map<string, Date>>()
-    for (const method of methods) {
-      const providers = remember(methodsByUser, method.userId, () => new Map<string, Date>())
-      if (!providers.has(method.providerId)) providers.set(method.providerId, method.linkedAt)
-    }
-    return rows.map((entry) => ({
-      ...entry,
-      signInMethods: [...(methodsByUser.get(entry.id) ?? [])].map(([providerId, linkedAt]) => ({ providerId, linkedAt })),
-    }))
+    return { users, total }
   }
 
   async searchPlayerRows(userId: string, query: string, after: { name: string; id: string } | null, limit: number) {

@@ -23,8 +23,6 @@ const battleSnapshot = z.object({
     }),
   ),
   /** Set only on a battle read by its token. */
-  keptOff: z.literal(true).optional(),
-  /** Set only on a battle read by its token. */
   imported: z.literal(true).optional(),
 })
 /**
@@ -337,15 +335,6 @@ export function withBattles<B extends ProductBase>(Base: B) {
 
     async deleteBattle(battleId: string, userId: string) {
       return this.read('remove_battle', [battleId, userId], z.boolean())
-    }
-
-    async battleCardsForOperator(battleIds: readonly string[]) {
-      return this.read('battle_cards_for_operator', [battleIds], battleFeedResult.shape.battles)
-    }
-
-    /** The creator check in `deleteBattle` is the player's rule, not an administrator's. */
-    async deleteBattleForOperator(battleId: string) {
-      return this.read('delete_battle_for_operator', [battleId], z.boolean())
     }
 
     async log(battleId: string) {

@@ -1,6 +1,6 @@
 import { BATTLE_PARTS_VERSION } from '../core/battleParts'
 import { MISSION_SUMMARIES, RULE_SUMMARIES } from './rules'
-import { ADMIN_USER_ROLES, ADMIN_USER_SORTS } from '../admin'
+import { ADMIN_USER_SORTS } from '../admin'
 import { z } from 'zod'
 import { LIST_FILTER_SCOPES, listPreferencesSchema } from '../core/listFilter'
 import { BATTLE_ORDERS, battleFilterSchema } from '../core/battleFilter'
@@ -83,7 +83,6 @@ import {
 import { GROUP_LEAGUE_PLAYERS_MAX, GROUP_LEAGUE_SEED_MAX } from '../core/groupLeague'
 import { LEAGUE_LISTS_MAX, LEAGUE_LISTS_MIN, LIST_VARIETIES } from '../core/leagueElimination'
 import { PASSWORD_MIN_LENGTH, SOCIAL_PROVIDERS } from '../authConfig'
-import { PROFILE_NAME_MAX_LENGTH } from '../core/profileName'
 
 const token = id
 // Ids a client sends may predate a retired source: a guest draft, an open tab, an agent's cache.
@@ -404,25 +403,11 @@ export const playerProfileSchema = z.object({
 })
 export const setOwnPasswordSchema = z.object({ password: z.string().min(PASSWORD_MIN_LENGTH).max(128) })
 export const unlinkOwnAccountSchema = z.object({ provider: z.enum(['credential', ...SOCIAL_PROVIDERS]) })
-export const setAdminRoleSchema = z.object({ userId: id, role: z.enum(['admin', 'user']) })
-export const adminSessionSchema = z.object({ userId: id, sessionId: z.string().min(1).max(128) })
-export const adminRenameSchema = z.object({ userId: id, name: z.string().trim().min(1).max(PROFILE_NAME_MAX_LENGTH) })
-export const adminUnlinkSchema = z.object({ userId: id, provider: z.enum(['credential', ...SOCIAL_PROVIDERS]) })
-export const adminConnectionSchema = z.object({ userId: id, connectionId: z.string().min(1).max(200) })
-export const adminBattleSchema = z.object({ battle: token })
-export const adminPlayerBattlesSchema = userSchema.extend({ before: battlesCursor.nullable().default(null) })
-export const adminLeaderboardChecksSchema = z.object({ page: z.number().int().min(0).max(10_000).default(0) })
-export const adminBattleRankingSchema = z.object({ battle: token, counts: z.boolean() })
 /** With no reasons (`hintKey`), has the battle checked again. */
-export const adminBattleReviewSchema = z.object({ battle: token, reasons: z.array(z.string().max(200)).max(20) })
-export const adminPlayerRankingSchema = userSchema.extend({ counts: z.boolean() })
 export const adminUsersSchema = z.object({
   query: z.string().trim().max(100).default(''),
   sort: z.enum(ADMIN_USER_SORTS).default('joined'),
-  descending: z.boolean().default(true),
-  role: z.array(z.enum(ADMIN_USER_ROLES)).max(ADMIN_USER_ROLES.length).default([]),
   page: z.number().int().min(0).max(10_000).default(0),
-  pageSize: z.number().int().min(1).max(100).default(25),
 })
 
 /**

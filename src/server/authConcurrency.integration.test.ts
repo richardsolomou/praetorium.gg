@@ -41,26 +41,6 @@ test('concurrent first sign-ups on independent connections create ordinary accou
   })
 })
 
-test('concurrent administrator demotions preserve one administrator', async () => {
-  await isolatedDatabase(async (left, right) => {
-    const leftAuth = auth(left)
-    const rightAuth = auth(right)
-    const first = await leftAuth.api.signUpEmail({ body: { email: 'first@example.test', password: 'password1234', name: 'First' } })
-    const second = await rightAuth.api.signUpEmail({ body: { email: 'second@example.test', password: 'password1234', name: 'Second' } })
-    await left.database.update(user).set({ role: 'admin' }).where(eq(user.id, first.user.id))
-    await leftAuth.changeUserRole(first.user.id, second.user.id, 'admin')
-    const results = await Promise.all([
-      leftAuth.changeUserRole(first.user.id, second.user.id, 'user'),
-      rightAuth.changeUserRole(second.user.id, first.user.id, 'user'),
-    ])
-    const administrators = await left.database.select({ id: user.id }).from(user).where(eq(user.role, 'admin'))
-    expect({ administrators: administrators.length, results: results.toSorted() }).toEqual({
-      administrators: 1,
-      results: ['changed', 'forbidden'],
-    })
-  })
-})
-
 test('concurrent unlinks on independent connections preserve one sign-in method', async () => {
   await isolatedDatabase(async (left, right) => {
     const created = await auth(left).api.signUpEmail({ body: { email: 'player@example.test', password: 'password1234', name: 'Player' } })

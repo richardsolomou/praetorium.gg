@@ -38,7 +38,6 @@ import {
   bumpRevision,
   cancelFriendInviteIn,
   decodePayload,
-  deleteBattle,
   dropScoringDrafts,
   externalRevisionScope,
   externalUserRevisionScope,
@@ -73,12 +72,6 @@ import {
 export const removeBattle = procedure({ battleId: t.string(), userId: t.string() }, (tx, input) =>
   removeBattleIn(tx, [input.battleId, input.userId]),
 )
-
-export const deleteBattleForOperator = procedure({ battleId: t.string() }, async (tx, { battleId }) => {
-  if (!(await tx.db.battles.id.find(battleId))) return false
-  await deleteBattle(tx, battleId)
-  return true
-})
 
 async function cachedFrozenBytes(ctx: Context, battleId: string, except?: string) {
   const encoder = new TextEncoder()
@@ -354,10 +347,6 @@ export const productStats = readProcedure({ userIds: t.array(t.string()) }, asyn
       userId,
       rosterCount: (await tx.db.rosters.userId.filter(userId)).length,
       battleCount,
-      friendCount: [
-        ...(await tx.db.friendships.requesterId.filter(userId)),
-        ...(await tx.db.friendships.addresseeId.filter(userId)),
-      ].filter((row) => row.acceptedAt !== undefined).length,
     })
   }
   return stats

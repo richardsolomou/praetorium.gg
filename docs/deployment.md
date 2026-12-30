@@ -31,7 +31,7 @@ Every other production credential belongs in `main-only` too, never in the repos
 
 ## First administrator
 
-Register and verify the operator account, then confirm its player ID from that account’s profile. From `psql` in production's Postgres container, run `UPDATE "user" SET role = 'admin' WHERE id = '<ID>' AND "emailVerified" AND NOT EXISTS (SELECT 1 FROM "user" WHERE role = 'admin') RETURNING id`. Verify that it returns the intended ID and sign in again. On an installation without mail delivery or a social sign-in provider, confirm control of the intended player account out of band and use the same query with the ID and empty-admin checks alone. An existing administrator can manage subsequent role changes in the app.
+Register and verify the operator account, then confirm its player ID from that account’s profile. From `psql` in production's Postgres container, run `UPDATE "user" SET role = 'admin' WHERE id = '<ID>' AND "emailVerified" AND NOT EXISTS (SELECT 1 FROM "user" WHERE role = 'admin') RETURNING id`. Verify that it returns the intended ID and sign in again. On an installation without mail delivery or a social sign-in provider, confirm control of the intended player account out of band and use the same query with the ID and empty-admin checks alone. The app has no control for it, so change a role later with the same kind of query, setting `role` to `admin` or `user` for the ID, and have that player sign in again.
 
 ## Services
 

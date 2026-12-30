@@ -26,7 +26,6 @@ import {
   dropScoringDrafts,
   eventEntry,
   eventPoints,
-  exclusionKey,
   finishesOf,
   friendshipBetween,
   groupMemberRows,
@@ -330,7 +329,8 @@ export async function deleteBattle(ctx: Context, battleId: string) {
   await ctx.db.eventBattles.battleId.delete(battleId)
   await ctx.db.groupBattles.battleId.delete(battleId)
   await ctx.db.battleImports.battleId.delete(battleId)
-  await ctx.db.leaderboardExclusions.key.delete(exclusionKey('battle', battleId))
+  // Nothing writes these two tables any more, but what they still hold goes with the battle or player until they are dropped.
+  await ctx.db.leaderboardExclusions.key.delete(JSON.stringify(['battle', battleId]))
   await ctx.db.leaderboardReviews.battleId.delete(battleId)
   await ctx.db.importedSeats.battleId.delete(battleId)
   await ctx.db.battleDrafts.battleId.delete(battleId)
@@ -797,7 +797,7 @@ export const deleteUserData = procedure({ userId: t.string() }, async (ctx, { us
     .values({ id: userId, deletedAt: Number(ctx.now) })
     .onConflictDoNothing()
   await ctx.db.userOnboarding.userId.delete(userId)
-  await ctx.db.leaderboardExclusions.key.delete(exclusionKey('player', userId))
+  await ctx.db.leaderboardExclusions.key.delete(JSON.stringify(['player', userId]))
   // What a former administrator decided stands, without saying who decided it.
   for (const row of await ctx.db.leaderboardExclusions.excludedBy.filter(userId))
     await ctx.db.leaderboardExclusions.key.update({ ...row, excludedBy: undefined })

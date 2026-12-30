@@ -14,7 +14,7 @@ import { battleFoldArgs } from '../../../core/offlineBattle'
 import { groupBy, remember } from '../../../core/collections'
 import { historyCopy } from '../../../core/historyIds'
 import { IMPORT_SOURCES } from '../../../core/importSources'
-import { battleResultWriteSchema } from '../../../contracts/battleResults'
+import { storedBattleResultSchema } from '../../../contracts/battleResults'
 import type * as schema from '../../../db/schema'
 import { user } from '../../../db/authSchema'
 import {
@@ -38,7 +38,6 @@ import {
   signalBattle,
   acceptedFriendIds,
   battleInviteIn,
-  battleOffLeaderboard,
   createBattleIn,
   decodePayload,
   deleteBattle,
@@ -408,10 +407,8 @@ export const battleByToken = readProcedure({ token: t.string() }, async (tx, { t
   const battle = await tx.db.battles.token.find(token)
   if (!battle) return null
   const data = await battleData(tx, battle.id)
-  const seated = data.seats.map((seat) => seat.id)
   return {
     ...data,
-    ...((await battleOffLeaderboard(tx, battle.id, seated)) ? { keptOff: true } : {}),
     ...((await tx.db.battleImports.battleId.find(battle.id)) ? { imported: true } : {}),
   }
 })
@@ -778,7 +775,7 @@ async function battleAchievers(ctx: Context, battleId: string, seats: readonly s
 export const storedResult = z.looseObject({ playerIds: z.array(z.string()) })
 const resultWrite = z.object({
   holder: z.string(),
-  results: z.array(battleResultWriteSchema).max(RESULTS_PER_WRITE),
+  results: z.array(storedBattleResultSchema).max(RESULTS_PER_WRITE),
   removed: z.array(z.string()).max(RESULTS_PER_WRITE),
 })
 const stepWrite = z.object({
@@ -908,7 +905,6 @@ export const saveBattleResults = procedure({ payload: t.string() }, async (tx, {
   const written = input.results.map((row) => ({
     ...row,
     finishedAt: BigInt(row.finishedAt),
-    playedMs: row.playedMs === null ? null : BigInt(row.playedMs),
   }))
   if (removed.length) await tx.sql.delete(battleResults).where(inArray(battleResults.battleId, removed))
   if (written.length)
@@ -920,8 +916,6 @@ export const saveBattleResults = procedure({ payload: t.string() }, async (tx, {
         set: {
           finishedAt: sql`excluded.finished_at`,
           result: sql`excluded.result`,
-          handPoints: sql`excluded.hand_points`,
-          playedMs: sql`excluded.played_ms`,
         },
       })
   let from: bigint | undefined

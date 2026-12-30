@@ -83,7 +83,7 @@ it.skipIf(!process.env.DATABASE_URL)('seeds an empty database, then finds everyt
     const [preview] = await database.select({ id: user.id, role: user.role }).from(user).where(eq(user.email, PREVIEW_EMAIL))
     if (!preview) throw new Error('Preview account missing')
     expect(preview.role).toBe('admin')
-    expect((await repository.adminUsers({ pageSize: 50 })).users.find((row) => row.id === preview.id)?.rosterCount).toBe(41)
+    expect((await repository.adminUsers({ query: PREVIEW_EMAIL })).users.find((row) => row.id === preview.id)?.rosterCount).toBe(41)
     expect((await repository.sealedEventByToken('preview-group-game-doubles', preview.id))?.entries).toHaveLength(4)
     expect((await repository.battleByToken('preview-group-league-battle'))?.players).toHaveLength(2)
     const practice = ['practice-opponent-1', 'practice-opponent-2', 'practice-opponent-3']

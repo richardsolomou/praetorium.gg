@@ -1,32 +1,7 @@
-import { isAdminUserCountSort, type AdminUser, type AdminUserCountSort, type AdminUserPage, type AdminUsersRequest } from '../../admin'
-import { chunks } from '../../core/collections'
+import type { AdminUserPage, AdminUsersRequest } from '../../admin'
 import type { AccountRepository } from '../accountRepository'
 import type { KofiSupporter } from '../kofiSupporters'
-import type { ProductOperator } from '../productOperator'
 import { forwarding, profileOf, type RepositoryBase } from './area'
-
-const ADMIN_USER_COUNT_FIELDS = {
-  rosters: 'rosterCount',
-  battles: 'battleCount',
-  friends: 'friendCount',
-} as const satisfies Record<AdminUserCountSort, keyof AdminUser>
-
-type ProductStat = ReturnType<Awaited<ReturnType<ProductOperator['productStats']>>['get']>
-
-function productCounts(stat: ProductStat) {
-  return {
-    rosterCount: stat?.rosterCount ?? 0,
-    battleCount: stat?.battleCount ?? 0,
-    friendCount: stat?.friendCount ?? 0,
-  }
-}
-
-function withProductStats<Row extends Omit<AdminUser, (typeof ADMIN_USER_COUNT_FIELDS)[AdminUserCountSort]>>(
-  rows: Row[],
-  stats: Awaited<ReturnType<ProductOperator['productStats']>>,
-) {
-  return rows.map((row) => ({ ...row, ...productCounts(stats.get(row.id)) }))
-}
 
 export function withAccounts<B extends RepositoryBase>(Base: B) {
   return class AccountArea extends forwarding([
@@ -45,36 +20,14 @@ export function withAccounts<B extends RepositoryBase>(Base: B) {
     }
 
     async adminUsers(input: Partial<AdminUsersRequest> = {}): Promise<AdminUserPage> {
-      const practice = await this.product.practiceOpponentIds()
-      const sort = input.sort ?? 'joined'
-      if (!isAdminUserCountSort(sort)) {
-        const [page, roles] = await Promise.all([
-          this.accounts.adminUserRows({ ...input, sort }, practice),
-          this.accounts.adminUserRoleCounts(input, practice),
-        ])
-        return {
-          users: withProductStats(page.users, await this.product.productStats(page.users.map((row) => row.id))),
-          total: page.total,
-          roles,
-        }
-      }
-      const [ids, roles] = await Promise.all([
-        this.accounts.adminUserIds(input, practice),
-        this.accounts.adminUserRoleCounts(input, practice),
-      ])
-      const stats = new Map(
-        (await Promise.all(chunks(ids, 100).map((batch) => this.product.productStats(batch)))).flatMap((batch) => [...batch]),
-      )
-      const field = ADMIN_USER_COUNT_FIELDS[sort]
-      const count = (id: string) => productCounts(stats.get(id))[field]
-      // A stable sort keeps tied players newest first.
-      const ranked = ids.toSorted((a, b) => ((input.descending ?? true) ? count(b) - count(a) : count(a) - count(b)))
-      const pageSize = input.pageSize ?? 25
-      const start = (input.page ?? 0) * pageSize
+      const { users, total } = await this.accounts.adminUserRows(input, await this.product.practiceOpponentIds())
+      const stats = await this.product.productStats(users.map((row) => row.id))
       return {
-        users: withProductStats(await this.accounts.adminUsersByIds(ranked.slice(start, start + pageSize)), stats),
-        total: ids.length,
-        roles,
+        users: users.map((row) => {
+          const { rosterCount = 0, battleCount = 0 } = stats.get(row.id) ?? {}
+          return { ...row, rosterCount, battleCount }
+        }),
+        total,
       }
     }
 

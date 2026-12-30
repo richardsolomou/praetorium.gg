@@ -10,10 +10,10 @@ type BattlePlayer = NonNullable<Awaited<ReturnType<AccountRepository['profileByU
 
 export type BattleSeats = { battle: Snapshot['battle']; players: BattlePlayer[] }
 /**
- * `keptOff` and `imported` are known only to a battle read by its token, and neither leaves the server: a screen says only what
+ * `imported` is known only to a battle read by its token, and never leaves the server: a screen says only what
  * `saysOffLeaderboard` answers.
  */
-export type BattleHistory = BattleSeats & { log: Snapshot['log']; keptOff?: true; imported?: true }
+export type BattleHistory = BattleSeats & { log: Snapshot['log']; imported?: true }
 /** A battle as a list reads it, with the digest of its log in place of the log. */
 export type BattleCard = BattleSeats & { digest: BattleDigest; at: number }
 
@@ -46,7 +46,6 @@ export function withBattles<B extends RepositoryBase>(Base: B) {
     'battleTokenByGuestInvite',
     'sweepDrafts',
     'importBattle',
-    'deleteBattleForOperator',
     'deleteBattle',
     'battleGroups',
     'battleChanges',
@@ -146,11 +145,6 @@ export function withBattles<B extends RepositoryBase>(Base: B) {
 
     async battlesByFriends(userId: string, page: { limit: number; before?: BattlesCursor | null; order?: BattleOrder }) {
       return this.feed({ scope: 'friends', userId, before: page.before, order: page.order, limit: page.limit })
-    }
-
-    /** At most 500, leaving out battles no longer held. */
-    async battleCardsByIds(battleIds: readonly string[]): Promise<BattleCard[]> {
-      return this.withPlayers(await this.product.battleCardsForOperator(battleIds))
     }
 
     /** At most 500, leaving out battles no longer held. */

@@ -7,7 +7,6 @@ const productStat = z.object({
   userId: z.string(),
   rosterCount: z.number().int().nonnegative(),
   battleCount: z.number().int().nonnegative(),
-  friendCount: z.number().int().nonnegative(),
 })
 const invite = z.object({ token: z.string(), inviterId: z.string() })
 const acceptedInvite = z.union([z.enum(['missing', 'self', 'already-friends']), z.object({ inviterId: z.string() })])

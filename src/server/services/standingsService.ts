@@ -4,7 +4,7 @@ import { routeSlug } from '../../core/slug'
 import { OVERALL, type RatingPoint, type Standing, type StandingFaction } from '../../core/standings'
 import { ACHIEVEMENTS, achievementPoints, achievements, type AchievementId, type EarnedAchievements } from '../../core/achievements'
 import type { BattleFaction } from '../../shared/battleSummary'
-import { keptOffBy, type StandingsRefresh, storedBattle } from '../standingsRefresh'
+import { type StandingsRefresh, storedBattle } from '../standingsRefresh'
 import type { RepositoryPort } from '../productRepository'
 
 type StandingsTable = { faction: StandingFaction | null; players: number; rows: Standing[] }
@@ -183,11 +183,10 @@ export class StandingsService {
   }
 
   private async earnedAchievements(userId: string) {
-    const [factions, stored, practice, exclusions, facts] = await Promise.all([
+    const [factions, stored, practice, facts] = await Promise.all([
       this.battleFactions(),
       this.repository.battleResultsByUser(userId),
       this.repository.practiceOpponentIds(),
-      this.repository.leaderboardExclusions(),
       this.repository.achievementFacts(userId),
     ])
     const signups = new Map(
@@ -202,8 +201,7 @@ export class StandingsService {
       return signedUpAt === undefined ? [] : [{ ...claim, signedUpAt }]
     })
     const factionsById = byId(factions)
-    const keptOff = keptOffBy(exclusions)
-    return achievements(userId, { ...facts, battles: stored.map((row) => storedBattle(row, factionsById, keptOff)), recruits }, practice)
+    return achievements(userId, { ...facts, battles: stored.map((row) => storedBattle(row, factionsById)), recruits }, practice)
   }
 
   /** Null when the leaderboard does not count the battle. */

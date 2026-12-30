@@ -1,16 +1,11 @@
 import type { StandingsViewQuery } from '../../core/standings'
 import { z } from 'zod'
 import {
-  battleResultWriteSchema,
-  leaderboardCheckFactsSchema,
-  leaderboardExclusionSchema,
-  leaderboardReviewSchema,
   leaderboardSchema,
   playerStandingsSchema,
   ratingChangesSchema,
   standingStepSchema,
   storedBattleResultSchema,
-  type LeaderboardExclusion,
   type StandingStep,
   type StandingsVersions,
 } from '../../contracts/battleResults'
@@ -40,7 +35,7 @@ export function withStandings<B extends ProductBase>(Base: B) {
       )
     }
 
-    async saveBattleResults(input: { holder: string; results: z.input<typeof battleResultWriteSchema>[]; removed: string[] }) {
+    async saveBattleResults(input: { holder: string; results: z.input<typeof storedBattleResultSchema>[]; removed: string[] }) {
       return this.read(
         'save_battle_results',
         [JSON.stringify(input)],
@@ -100,36 +95,6 @@ export function withStandings<B extends ProductBase>(Base: B) {
 
     async battleResultsByUser(userId: string) {
       return this.read('battle_results_by_user', [userId], z.array(storedBattleResultSchema))
-    }
-
-    async leaderboardExclusions() {
-      return this.read('leaderboard_exclusions_held', [], z.array(leaderboardExclusionSchema))
-    }
-
-    /** A subject already kept off keeps who first decided it. */
-    async keepOffLeaderboard(kind: LeaderboardExclusion['kind'], subjectId: string, adminId: string) {
-      await this.call('keep_off_leaderboard', [kind, subjectId, adminId])
-    }
-
-    async putBackOnLeaderboard(kind: LeaderboardExclusion['kind'], subjectId: string) {
-      await this.call('put_back_on_leaderboard', [kind, subjectId])
-    }
-
-    async leaderboardReviews() {
-      return this.read('leaderboard_reviews_held', [], z.array(leaderboardReviewSchema))
-    }
-
-    async reviewLeaderboardBattle(battleId: string, reasons: readonly string[], adminId: string) {
-      await this.call('review_leaderboard_battle', [battleId, [...reasons], adminId])
-    }
-
-    async dropLeaderboardReview(battleId: string) {
-      await this.call('drop_leaderboard_review', [battleId])
-    }
-
-    /** Narrowed in the database to what could pass one of its thresholds. */
-    async leaderboardCheckFacts() {
-      return this.read('leaderboard_check_facts', [], leaderboardCheckFactsSchema)
     }
   }
 }

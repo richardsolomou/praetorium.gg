@@ -69,7 +69,6 @@ import { RosterService } from './services/rosterService'
 import { SocialService } from './services/socialService'
 import { BattleFeedService } from './services/battleFeedService'
 import { StandingsService } from './services/standingsService'
-import { AdminLeaderboardService } from './services/adminLeaderboardService'
 import { ProfileService } from './services/profileService'
 import { PreferencesService } from './services/preferencesService'
 import { BattleClocks } from './battleClocks'
@@ -150,7 +149,6 @@ export class PraetoriumService {
   readonly socialService: SocialService
   readonly battleFeedService: BattleFeedService
   readonly standingsService: StandingsService
-  readonly adminLeaderboardService: AdminLeaderboardService
   readonly profileService: ProfileService
   readonly preferencesService: PreferencesService
 
@@ -187,7 +185,6 @@ export class PraetoriumService {
     this.sealedEventBattlesService = new SealedEventBattlesService(repository, this.battleFeedService)
     this.groupResultsService = new GroupResultsService(repository, clock, this.groupService, this.battleFeedService)
     this.standingsService = new StandingsService(repository, clock, battleFactions, standingsRefresh)
-    this.adminLeaderboardService = new AdminLeaderboardService(repository, standingsRefresh)
     this.profileService = new ProfileService(repository, this.battleFeedService, clock)
     this.preferencesService = new PreferencesService(repository, clock)
   }
@@ -623,11 +620,6 @@ export class PraetoriumService {
     return matchingSealedEventBattles(candidates, userId, input)
   }
 
-  async deleteBattleAsAdmin(token: string) {
-    const history = await this.repository.battleHistoryByToken(token)
-    return Boolean(history && (await this.repository.deleteBattleForOperator(history.battle.id)))
-  }
-
   async deleteBattle(token: string, userId: string) {
     const seats = await this.mustSeat(token, userId)
     if (!(await this.repository.deleteBattle(seats.battle.id, userId)))
@@ -776,7 +768,7 @@ export class PraetoriumService {
 
   /** The history a device keeps, with only `userId`'s own alerts and unit notes; a referee's has nobody's. */
   private workspace(
-    { keptOff: _keptOff, imported: _imported, ...history }: BattleHistory,
+    { imported: _imported, ...history }: BattleHistory,
     userId: string,
     refereeName: string | null,
     { view }: SeatedScreen,
@@ -944,9 +936,7 @@ export class PraetoriumService {
     const viewerSide = state.players.find((player) => player.id === actingSeat(state, userId))?.side
     return {
       kind: 'battle',
-      view: saysOffLeaderboard(state, history.players, { keptOff: Boolean(history.keptOff), imported: Boolean(history.imported) })
-        ? { ...view, offLeaderboard: true }
-        : view,
+      view: saysOffLeaderboard(state, history.players, Boolean(history.imported)) ? { ...view, offLeaderboard: true } : view,
       clock,
       mission: viewerSide === undefined ? null : missionForSide(viewerSide),
       missions: [...new Set(view.players.map((player) => player.side))].map((side) => ({ side, mission: missionForSide(side) })),

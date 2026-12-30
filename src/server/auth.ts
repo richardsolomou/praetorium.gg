@@ -8,14 +8,13 @@ import { admin, jwt, oneTimeToken, twoFactor } from 'better-auth/plugins'
 import { mcp } from '@better-auth/mcp'
 import { cimd } from '@better-auth/cimd'
 import { fetchClientMetadataResource } from '@better-auth/cimd/node'
-import { and, desc, eq, gt, ne, sql } from 'drizzle-orm'
+import { and, eq, ne } from 'drizzle-orm'
 import type { AppDatabase } from '../db/database'
 import { z } from 'zod'
 import { authEmails, type EmailDelivery } from '../adapters/email'
 import { PASSWORD_MIN_LENGTH, SOCIAL_PROVIDERS, type SocialAuthProvider } from '../authConfig'
-import { account, deletedUser, schema, session as sessionTable, twoFactor as twoFactorTable, user } from '../db/authSchema'
+import { account, deletedUser, schema, twoFactor as twoFactorTable, user } from '../db/authSchema'
 import { oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken, oauthSchema } from '../db/oauthSchema'
-import type { AdminSession } from '../admin'
 import { APPLE_AUTH_ORIGIN, appleCredentials, revokeAppleToken } from './appleAuth'
 import { configuredAuthProviderOptions } from './authProviders'
 import { MCP_CONSENT_CLAIM, type McpConnectionEvent, type McpGrant, mcpGrants } from './mcpGrants'
@@ -436,35 +435,6 @@ export function createAuth(database: AppDatabase, secret: string, options: AuthO
   const roleOf = async (userId: string) =>
     (await database.select({ role: user.role }).from(user).where(eq(user.id, userId)).limit(1))[0]?.role
 
-  const changeUserRole = async (actorId: string, targetId: string, role: 'admin' | 'user') => {
-    if (actorId === targetId) return 'self' as const
-    // Role changes take one lock, so two administrators demoting each other cannot both see the other still in place.
-    const changed = await database.transaction(async (transaction) => {
-      await transaction.execute(sql`select pg_advisory_xact_lock(hashtext('user-roles'))`)
-      const [row] = await transaction
-        .update(user)
-        .set({ role })
-        .where(
-          and(
-            eq(user.id, targetId),
-            sql`exists (select 1 from "user" as actor where actor.id = ${actorId} and actor.role = 'admin')`,
-            role === 'admin' ? undefined : sql`(${user.role} <> 'admin' or (select count(*) from "user" where role = 'admin') > 1)`,
-          ),
-        )
-        .returning()
-      return row
-    })
-    if (changed) {
-      await (await auth.$context).internalAdapter.refreshUserSessions(changed)
-      // The admin channel is granted per connection, so a changed role takes effect on reconnect.
-      options.disconnectUser?.(changed.id)
-      return 'changed' as const
-    }
-    if ((await roleOf(actorId)) !== 'admin') return 'forbidden' as const
-    if (!(await roleOf(targetId))) return 'missing' as const
-    return 'last-admin' as const
-  }
-
   // Better Auth's own removal skips `beforeDelete`, which would leave the player's product data behind.
   const deleteUserAsAdmin = async (actorId: string, targetId: string) => {
     if (actorId === targetId) return 'self' as const
@@ -476,66 +446,6 @@ export function createAuth(database: AppDatabase, secret: string, options: AuthO
     await deleteUserData(targetId)
     await (await auth.$context).internalAdapter.deleteUser(targetId)
     return 'deleted' as const
-  }
-
-  // Tokens stay on the server: the admin page names a session by its id.
-  const userSessions = async (userId: string): Promise<AdminSession[]> =>
-    database
-      .select({
-        id: sessionTable.id,
-        userAgent: sessionTable.userAgent,
-        ipAddress: sessionTable.ipAddress,
-        createdAt: sessionTable.createdAt,
-        updatedAt: sessionTable.updatedAt,
-        impersonatedBy: sessionTable.impersonatedBy,
-      })
-      .from(sessionTable)
-      .where(and(eq(sessionTable.userId, userId), gt(sessionTable.expiresAt, new Date())))
-      .orderBy(desc(sessionTable.updatedAt))
-      .limit(50)
-
-  const revokeUserSession = async (userId: string, sessionId: string) => {
-    const [found] = await database
-      .select({ token: sessionTable.token })
-      .from(sessionTable)
-      .where(and(eq(sessionTable.id, sessionId), eq(sessionTable.userId, userId)))
-      .limit(1)
-    if (!found) return false
-    await (await auth.$context).internalAdapter.deleteSession(found.token)
-    return true
-  }
-
-  const revokeAllUserSessions = async (userId: string) => (await auth.$context).internalAdapter.deleteUserSessions(userId)
-
-  /** A rename goes through the same checks as a player's own; a picture can only be taken away. */
-  const moderateProfile = async (userId: string, change: { name: string } | { image: null }) => {
-    const checked = await options.updateProfile(change)
-    if (!checked.ok) return checked
-    const updated = await (await auth.$context).internalAdapter.updateUser(userId, checked.data)
-    if (!updated) return { ok: false as const, error: 'The user does not exist.' }
-    return { ok: true as const }
-  }
-
-  const markEmailVerified = async (userId: string) => {
-    const [updated] = await database.update(user).set({ emailVerified: true }).where(eq(user.id, userId)).returning({ id: user.id })
-    return Boolean(updated)
-  }
-
-  const emailOf = async (userId: string) =>
-    (await database.select({ email: user.email }).from(user).where(eq(user.id, userId)).limit(1))[0]?.email
-
-  const sendVerificationEmailTo = async (userId: string) => {
-    const email = await emailOf(userId)
-    if (!email) return false
-    await auth.api.sendVerificationEmail({ body: { email, callbackURL: '/profile?verified=true' } })
-    return true
-  }
-
-  const sendPasswordResetTo = async (userId: string) => {
-    const email = await emailOf(userId)
-    if (!email) return false
-    await auth.api.requestPasswordReset({ body: { email, redirectTo: '/reset-password' } })
-    return true
   }
 
   const deleteAppleAccount = async (subject: string) => {
@@ -554,15 +464,7 @@ export function createAuth(database: AppDatabase, secret: string, options: AuthO
   return Object.assign(auth, {
     mcpResource,
     issuer,
-    changeUserRole,
     deleteUserAsAdmin,
-    userSessions,
-    revokeUserSession,
-    revokeAllUserSessions,
-    moderateProfile,
-    markEmailVerified,
-    sendVerificationEmailTo,
-    sendPasswordResetTo,
     deleteAppleAccount,
     revokeAppleTokens,
     ...grants,
