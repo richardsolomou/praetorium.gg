@@ -239,6 +239,12 @@ describe('judging a rule by its record', () => {
       { origin: 'own' },
       { scope: 'unit', own: true, keywords: necrons },
     ],
+    [
+      'its own ability that is no leading one on a unit a leader leads',
+      {},
+      { origin: 'own', attached: true },
+      { scope: 'unit', own: true, keywords: necrons },
+    ],
     ['its own ability that selects another unit', { selectsOther: true }, { origin: 'own' }, null],
     ["another unit's aura, as no ability of its own", { recipient: true }, { origin: 'support' }, { scope: 'nearby', keywords: necrons }],
     [
