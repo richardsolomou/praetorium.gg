@@ -21,7 +21,12 @@ import { record } from '../core/vsRecord.fixtures'
 // The weapon abilities a builder sheet prints for an Intercessor Squad whose own rule, or whose Captain's, gives its
 // weapons one. The rule names are invented.
 const squad = intercessorSquad.unit
-const [steadyAim, huntingEye] = [`${squad}.steady-aim`, `${gravisCaptain.unit}.hunting-eye`]
+const [steadyAim, huntingEye, markedShot, bladeDrill] = [
+  `${squad}.steady-aim`,
+  `${gravisCaptain.unit}.hunting-eye`,
+  `${gravisCaptain.unit}.marked-shot`,
+  `${squad}.blade-drill`,
+]
 const weaponRule = (id: string, name: string, ability: string, to: string, more = {}) => ({
   kind: 'ability',
   id,
@@ -48,24 +53,73 @@ const huntingEyeCombat = {
     contexts: { 'leading.one.known': 0, 'leading.many.known': 0 },
   },
 }
+/**
+ * How the simulator reads Blade Drill: Lethal Hits for the melee attacks of the squad's Sergeant and Precision for those
+ * of its INFANTRY models, which are all of them. Its default choice also prints on the sheet.
+ */
+const bladeDrillRule = {
+  kind: 'ability',
+  id: bladeDrill,
+  aliases: [],
+  name: 'Blade Drill',
+  summary: 'A rule.',
+  data: {
+    facts: {
+      format: 'vs-data-facts',
+      version: '1',
+      fields: {
+        combat: {
+          applies: {},
+          readings: [
+            {
+              choices: [
+                {
+                  conditions: [],
+                  effects: [
+                    { role: 'attacker', attacks: ['melee'], weaponAbility: 'lethal hits', modelKeywords: ['INTERCESSOR SERGEANT'] },
+                    { role: 'attacker', attacks: ['melee'], weaponAbility: 'precision', modelKeywords: ['INFANTRY'] },
+                  ],
+                },
+              ],
+              default: 1,
+            },
+          ],
+          trees: [[{ reading: 0 }]],
+          contexts: { 'own.one.known': 0, 'own.many.known': 0 },
+        },
+      },
+    },
+  },
+}
 const captainRecord = gravisCaptainRecords.definitions!.unit![gravisCaptain.unit]!
 
 /**
  * Every model's Bolt Pistol prints PISTOL and ASSAULT as VS Data spells them, its Bolt Rifle and Knives and Fists
  * nothing; the Captain's Hunting Eye gives the ranged weapons of the unit it leads Lethal Hits, with the simulator's
  * reading of it given `combat`, and `ownAbility`, when given, is what the squad's own Steady Aim gives its ranged weapons.
+ * `leaderOwnAbility` is what the Captain's Marked Shot gives the ranged weapons of its own unit, and `drilled` gives the
+ * squad Blade Drill.
  */
-function releaseWith({ ownAbility, combat = false }: { ownAbility?: string; combat?: boolean } = {}): LoadedCatalogue {
+function releaseWith({
+  ownAbility,
+  combat = false,
+  leaderOwnAbility,
+  drilled = false,
+}: { ownAbility?: string; combat?: boolean; leaderOwnAbility?: string; drilled?: boolean } = {}): LoadedCatalogue {
   const [pistol, knives] = [`${squad}.bolt-pistol`, `${squad}.knives-and-fists`]
   return vsOnlyProfiled(
     vsOnlyLoaded(
       joinedRecords(squadProfileRecords, gravisCaptainRecords, {
         definitions: {
           unit: {
-            [squad]: squadRecordWith({ abilities: ownAbility ? [steadyAim] : [] }),
+            [squad]: squadRecordWith({ abilities: [...(ownAbility ? [steadyAim] : []), ...(drilled ? [bladeDrill] : [])] }),
             [gravisCaptain.unit]: {
               ...captainRecord,
-              data: { ...captainRecord.data, abilities: [huntingEye], coreAbilities: [{ ability: 'leader' }] },
+              data: {
+                ...captainRecord.data,
+                abilities: [huntingEye, ...(leaderOwnAbility ? [markedShot] : [])],
+                coreAbilities: [{ ability: 'leader' }],
+              },
             },
           },
           'weapon-profile': {
@@ -96,6 +150,8 @@ function releaseWith({ ownAbility, combat = false }: { ownAbility?: string; comb
         rules: [
           weaponRule(huntingEye, 'Hunting Eye', 'lethal hits', 'led-unit', combat ? huntingEyeCombat : {}),
           ...(ownAbility ? [weaponRule(steadyAim, 'Steady Aim', ownAbility, 'own-unit')] : []),
+          ...(leaderOwnAbility ? [weaponRule(markedShot, 'Marked Shot', leaderOwnAbility, 'own-unit')] : []),
+          ...(drilled ? [bladeDrillRule] : []),
         ],
       }),
     ),
@@ -108,9 +164,25 @@ const picksOf = (loaded: LoadedCatalogue, led: boolean): RosterPick[] => {
   const pickOf = (entryId: string): RosterPick => ({ entryId, vs: vsFirstPickOf(loaded, list, entryId)! })
   return [pickOf(intercessorSquad.entryId), ...(led ? [{ ...pickOf(gravisCaptain.entryId), attachedTo: 0 }] : [])]
 }
-/** The Keywords cell of each named weapon on the builder sheet of the pick at `pickIndex`, null where it has none. */
-const keywordsOn = (loaded: LoadedCatalogue, picks: RosterPick[], pickIndex: number, weapons: string[]) => {
-  const sheet = rosterLoadoutDatasheets(loaded, { ...list, entryId: picks[pickIndex]!.entryId, picks, pickIndex }, null).selected!
+/** The squad with its Sergeant's Knives and Fists swapped for a Chainsword, which no other model carries. */
+const sergeantWithChainsword = ([squadPick]: RosterPick[]): RosterPick[] => [
+  {
+    ...squadPick!,
+    vs: { ...squadPick!.vs!, options: { [`${squad}.intercessor-sergeant-knives-and-fists`]: { [`${squad}.chainsword`]: 1 } } },
+  },
+]
+/**
+ * The Keywords cell of each named weapon on the builder sheet of the pick at `pickIndex`, null where it has none; the
+ * `available` sheet also lists the weapons the pick's options offer.
+ */
+const keywordsOn = (
+  loaded: LoadedCatalogue,
+  picks: RosterPick[],
+  pickIndex: number,
+  weapons: string[],
+  which: 'selected' | 'available' = 'selected',
+) => {
+  const sheet = rosterLoadoutDatasheets(loaded, { ...list, entryId: picks[pickIndex]!.entryId, picks, pickIndex }, null)[which]!
   return weapons.map((weapon) => {
     const line = sheet.profiles.find((profile) => profile.name === weapon)
     return line ? (line.values.find(({ name }) => name === 'Keywords') ?? null) : `no ${weapon} line`
@@ -160,5 +232,42 @@ describe('a weapon ability a rule gives', () => {
       { name: 'Keywords', value: 'Lethal Hits', baseValue: '', modifiers: ['Steady Aim', 'Hunting Eye'] },
       { name: 'Keywords', value: 'PISTOL, ASSAULT, Lethal Hits', baseValue: 'PISTOL, ASSAULT', modifiers: ['Steady Aim', 'Hunting Eye'] },
     ])
+  })
+
+  it('from the leader’s own rule, shows on the leader’s weapons and not the squad’s, nor the squad’s own on the leader', () => {
+    const loaded = releaseWith({ ownAbility: 'heavy', leaderOwnAbility: 'precision' })
+    const led = picksOf(loaded, true)
+    expect([keywordsOn(loaded, led, 0, squadWeapons.slice(0, 2)), keywordsOn(loaded, led, 1, ['Master-crafted Boltgun'])]).toEqual([
+      [
+        { name: 'Keywords', value: 'Heavy, Lethal Hits', baseValue: '', modifiers: ['Steady Aim', 'Hunting Eye'] },
+        {
+          name: 'Keywords',
+          value: 'PISTOL, ASSAULT, Heavy, Lethal Hits',
+          baseValue: 'PISTOL, ASSAULT',
+          modifiers: ['Steady Aim', 'Hunting Eye'],
+        },
+      ],
+      [{ name: 'Keywords', value: 'Precision, Lethal Hits', baseValue: '', modifiers: ['Marked Shot', 'Hunting Eye'] }],
+    ])
+  })
+})
+
+describe('a weapon ability a rule gives only some models', () => {
+  const blades = ['Chainsword', 'Knives and Fists']
+  const precision = { name: 'Keywords', value: 'Precision', baseValue: '', modifiers: ['Blade Drill'] }
+
+  it('shows on a weapon only the models it reaches carry, and not on one others carry too', () => {
+    const loaded = releaseWith({ drilled: true })
+    expect([
+      keywordsOn(loaded, sergeantWithChainsword(picksOf(loaded, false)), 0, blades),
+      keywordsOn(loaded, picksOf(loaded, false), 0, ['Knives and Fists']),
+    ]).toEqual([[{ ...precision, value: 'Lethal Hits, Precision' }, precision], [precision]])
+  })
+
+  // The squad's one line stands for every model, so a weapon an option offers takes what all of them would.
+  it('shows on a weapon an option offers that no model carries yet, where every model would take it', () => {
+    const loaded = releaseWith({ drilled: true })
+    const [offered] = keywordsOn(loaded, picksOf(loaded, false), 0, ['Chainsword'], 'available')
+    expect(offered).toMatchObject({ value: expect.stringContaining('Precision'), modifiers: ['Blade Drill'] })
   })
 })
