@@ -339,7 +339,7 @@ const tools = {
       captureMutation(owner, 'group_league_list_picked', { for_another: userId !== undefined && userId !== owner })
       return result
     },
-    publicAdd,
+    publicChange,
   ),
   publish_league: write(
     'Publish a round robin’s fixtures',
