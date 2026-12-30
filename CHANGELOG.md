@@ -1,5 +1,12 @@
 # praetorium
 
+## 1.1.5 (2026-12-30)
+
+### Patch Changes
+
+- fadd3c8: [assistant] Assistants can now warn you that a last list standing pick may be final before they make it.
+- fadd3c8: [assistant] Assistants no longer look for public groups or join requests: every group is private, and its link lets you in.
+
 ## 1.1.4 (2026-12-30)
 
 ### Patch Changes
