@@ -348,7 +348,7 @@ export type HeldWargear = { name: string; pieces?: readonly string[]; wargearIds
 
 /**
  * By VS Data's own link from a profile to its wargear, since the two can be named apart and two weapons alike. Only wargear
- * with no linked profile is found by name, among the profiles that say no wargear: all of them in an older offline download.
+ * with no linked profile is found by name, among the profiles that say no wargear: all of them in an answer saved before they did.
  */
 export function weaponProfilesFor(option: HeldWargear, profiles: readonly WeaponProfileData[]): WeaponProfileData[] {
   const linked = (option.wargearIds ?? []).map((id) => profiles.filter((profile) => profile.wargear === id))

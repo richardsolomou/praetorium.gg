@@ -687,7 +687,7 @@ describe('matching a wargear name to what describes it', () => {
     expect(shown('Hand flamer', 'hand-flamer')).toEqual([])
   })
 
-  it('finds a weapon by name in an offline download saved before profiles said their wargear', () => {
+  it('finds a weapon by name in an answer saved before profiles said their wargear', () => {
     expect(
       weaponProfilesFor({ name: 'Rifle', wargearIds: ['squad.rifle'] }, [weapon('Rifle', 'Ranged Weapons')]).map((profile) => profile.name),
     ).toEqual(['Rifle'])
