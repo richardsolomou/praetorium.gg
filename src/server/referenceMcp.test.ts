@@ -544,13 +544,13 @@ it.each([
   }
 })
 
-it('challenges an existing read and write grant for management access', async () => {
+it('challenges an existing read and write grant for management access on top of the scopes it holds', async () => {
   try {
     const rows = [{ entryId: 'marines', models: 1, built: 0, painted: 0, wanted: 0 }]
     const response = await handleReferenceMcp(
-      await signedRequest(toolRequest('import_collection', { rows, replace: false }), 'mcp:read mcp:write'),
+      await signedRequest(toolRequest('import_collection', { rows, replace: false }), 'mcp:read mcp:write offline_access'),
     )
-    // The whole answer `requireMcpAuth` gives for `createInsufficientScopeError`, so a client can step up to the scope.
+    // Approving again replaces the consent's scopes, so a challenge without the held ones would cost the player that access.
     expect({
       status: response.status,
       challenge: response.headers.get('www-authenticate'),
@@ -561,7 +561,7 @@ it('challenges an existing read and write grant for management access', async ()
     }).toEqual({
       status: 403,
       challenge:
-        'Bearer error="insufficient_scope", scope="mcp:manage", resource_metadata="https://praetorium.gg/.well-known/oauth-protected-resource/mcp", error_description="access token is missing required scope: mcp:manage"',
+        'Bearer error="insufficient_scope", scope="mcp:read mcp:write offline_access mcp:manage", resource_metadata="https://praetorium.gg/.well-known/oauth-protected-resource/mcp", error_description="access token is missing required scope: mcp:manage"',
       cors: '*',
       expose: 'WWW-Authenticate',
       cache: 'no-store',

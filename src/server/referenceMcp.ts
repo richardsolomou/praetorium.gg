@@ -48,7 +48,7 @@ export async function handleReferenceMcp(request: Request) {
         )
         if ('error' in body) return body.error
         const scope = body.tool && Object.hasOwn(ACCOUNT_MCP_SCOPES, body.tool) ? ACCOUNT_MCP_SCOPES[body.tool] : undefined
-        if (scope && !scopes.includes(scope)) return insufficientScopeResponse(verified, resource, scope)
+        if (scope && !scopes.includes(scope)) return insufficientScopeResponse(verified, resource, scope, scopes)
         const grant = importGrant && scope === 'mcp:manage' ? importGrant : await auth.mcpTokenGrant(claims, scope)
         if (!grant) return revokedMcpResponse(resource)
         // Unawaited: the record never throws and the call need not wait on it.
@@ -92,14 +92,17 @@ function revokedMcpResponse(resource: string) {
 }
 
 // The challenge `requireMcpAuth` gives for `createInsufficientScopeError`, built here because the library recognises
-// that error only by its own module's registry, and the server build bundles a second copy of that module.
-function insufficientScopeResponse(request: Request, resource: string, scope: string) {
+// that error only by its own module's registry, and the server build bundles a second copy of that module. Unlike the
+// library's, it asks for the held scopes too: clients request exactly the scopes it lists, and approving an app again
+// replaces the scopes of its consent, so naming only the missing one would take away the access the player already gave.
+function insufficientScopeResponse(request: Request, resource: string, scope: string, held: readonly string[]) {
+  const asked = [...new Set([...held.filter(Boolean), scope])].join(' ')
   const description = `access token is missing required scope: ${scope}`
   const scheme = parseAccessTokenAuthorization(request.headers.get('authorization'))?.scheme
   const challenge =
     scheme === 'DPoP'
-      ? `DPoP error="insufficient_scope", scope="${scope}", error_description="${description}", algs="${DPOP_SIGNING_ALGORITHMS.join(' ')}"`
-      : `Bearer error="insufficient_scope", scope="${scope}", resource_metadata="${resourceMetadata(resource)}", error_description="${description}"`
+      ? `DPoP error="insufficient_scope", scope="${asked}", error_description="${description}", algs="${DPOP_SIGNING_ALGORITHMS.join(' ')}"`
+      : `Bearer error="insufficient_scope", scope="${asked}", resource_metadata="${resourceMetadata(resource)}", error_description="${description}"`
   return mcpError(403, -32000, description, { 'WWW-Authenticate': challenge })
 }
 
