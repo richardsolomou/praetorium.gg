@@ -27,6 +27,7 @@ type Row = {
   name: string
   /** A friend's own; a group's name has none. */
   colour?: ReturnType<typeof nameColour>
+  /** Empty when there is nothing the reader can be sure of to say. */
   line: string
   /** Being played now or waiting on the reader, so the line stands out. */
   waiting: boolean
@@ -40,6 +41,8 @@ type Row = {
 }
 
 const RESULT = { won: 'You won', drawn: 'You drew', lost: 'You lost' } as const
+
+const NONE = 'No battles yet'
 
 /** How a battle went. A duel with the friend leaves `text` out, so the reader's result says it. */
 const resultLine = ({ text, score, outcome }: BattleLine) => [text ?? (outcome ? RESULT[outcome] : null), score].filter(Boolean).join(' ')
@@ -71,6 +74,8 @@ export function usePlayedWith() {
   const [since] = useState(() => Date.now() - ABANDONED_AFTER)
   if (!me) return { played: [], unplayed: [] }
   const battles = battlesFrom(feed.data)
+  // Only the whole feed can show a friend was never played: the profile reads just the latest battles.
+  const wholeFeed = feed.isSuccess && !feed.hasNextPage
   const friends = friendships?.friends ?? []
   const summary = new Map(summaries.flatMap(({ data }) => data ?? []).map((entry) => [entry.token, entry]))
   const records = new Map(profile?.record.opponents.map((opponent) => [opponent.id, opponent]))
@@ -84,14 +89,16 @@ export function usePlayedWith() {
     const due = fixture?.deadline ? ` · ${fixture.overdue ? 'was due' : 'due'} ${date(fixture.deadline)}` : ''
     const shown = fixture ? null : (active ?? own?.latest)
     const said = shown ? battleLine(shown, me.id) : null
+    const at = Math.max(group.lastBattleAt ?? 0, active?.lastActivity ?? 0) || null
     return {
       key: `group-${group.token}`,
       people: own?.members?.filter((member) => member.id !== me.id) ?? [{ id: group.token, name: group.name }],
       name: group.name,
-      line: fixture ? `Your next game: ${fixture.opponent}${due}` : active ? goingLine(active) : said ? resultLine(said) : '',
+      // The group's own last battle counts all of its battles, so with none it has not played.
+      line: fixture ? `Your next game: ${fixture.opponent}${due}` : active ? goingLine(active) : said ? resultLine(said) : at ? '' : NONE,
       waiting: Boolean(active || fixture),
       standing: own?.place ? { figure: `#${own.place.place}`, detail: `of ${own.place.of}` } : undefined,
-      at: Math.max(group.lastBattleAt ?? 0, active?.lastActivity ?? 0) || null,
+      at,
       unread: isUnread(`/groups/${encodeURIComponent(group.token)}`),
       link: { group: group.token },
     }
@@ -103,16 +110,17 @@ export function usePlayedWith() {
     const last = active ?? together[0]
     const record = records.get(friend.id)
     const said = last ? battleLine(last, me.id, friend.id) : null
+    const at = last?.lastActivity ?? latest.get(friend.id) ?? null
     return {
       key: friend.id,
       people: [friend],
       name: friend.name,
       colour: nameColour(friend),
-      line: active ? goingLine(active) : said ? resultLine(said) : '',
+      line: active ? goingLine(active) : said ? resultLine(said) : at === null && wholeFeed ? NONE : '',
       waiting: Boolean(active),
       // The record reads only a player's latest battles, so a friend missing from it may still have been faced: never 0–0.
       standing: record?.battles ? { figure: recordLabel(record), detail: countLabel(record.battles, 'battle') } : undefined,
-      at: last?.lastActivity ?? latest.get(friend.id) ?? null,
+      at,
       unread: isUnread(`/friends/${encodeURIComponent(friend.id)}`),
       link: { friend: friend.id },
     }
@@ -193,7 +201,7 @@ function PlayedRow({ row }: { row: Row }) {
   const { date } = useDateFormatting()
   const hydrated = useHydrated()
   const ago = row.at === null ? null : hydrated ? formatAgo(row.at) : date(row.at)
-  const line = row.waiting ? row.line : [row.line, ago].filter(Boolean).join(' · ') || 'No battles yet'
+  const line = row.waiting ? row.line : [row.line, ago].filter(Boolean).join(' · ')
   return (
     <RowLink row={row} className="flex min-h-16 min-w-0 items-center gap-3 bleed-px-2 py-2.5 transition-colors hover:bg-raised">
       <AvatarStack people={row.people} />
@@ -205,7 +213,9 @@ function PlayedRow({ row }: { row: Row }) {
           </span>
           {row.unread ? <Unread /> : null}
         </span>
-        <span className={cn('mt-1 block truncate text-xs', row.waiting ? 'font-semibold text-parchment' : 'text-dim')}>{line}</span>
+        {line ? (
+          <span className={cn('mt-1 block truncate text-xs', row.waiting ? 'font-semibold text-parchment' : 'text-dim')}>{line}</span>
+        ) : null}
       </span>
       {row.standing ? (
         <span className="shrink-0 text-right">
