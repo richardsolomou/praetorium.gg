@@ -2,7 +2,7 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { battlesFrom, battlesQuery, meQuery } from '../../queries'
 import { useHydrated } from '../../useClientValue'
 import { beingPlayed } from './battle'
-import { useMinuteClock } from './minuteClock'
+import { useMinuteClock } from '../../minuteClock'
 
 /** Whether the player has a game being played now, for the navigation to say so on every page. `NavigationReads` asks for it. */
 export function useLiveGame() {

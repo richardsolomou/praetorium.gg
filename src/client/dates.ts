@@ -28,19 +28,24 @@ const timeOptions = { hour: '2-digit', minute: '2-digit' } as const
 const formatTime = formatter([], timeOptions)
 
 const ago = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' })
+const WEEK = 7 * 86_400_000
 const UNITS = [
   ['minute', 60_000],
   ['hour', 3_600_000],
   ['day', 86_400_000],
+  ['week', WEEK],
+  ['month', 30.44 * 86_400_000],
+  ['year', 365.25 * 86_400_000],
 ] as const
 
-/** Past a week it reads as a date. */
+/** Weeks and longer count only once whole, so a year and a half never reads as two years. */
 export function formatAgo(at: string | number | Date, now = Date.now()) {
   const elapsed = now - new Date(at).getTime()
-  if (elapsed >= 7 * 86_400_000) return formatDate(at)
+  if (Number.isNaN(elapsed)) return formatDate(at)
   if (elapsed < 60_000) return ago.format(0, 'second')
   const [unit, size] = UNITS.findLast(([, step]) => elapsed >= step)!
-  return ago.format(-Math.round(elapsed / size), unit)
+  const count = elapsed / size
+  return ago.format(-(size < WEEK ? Math.round(count) : Math.floor(count)), unit)
 }
 
 /** A calendar day such as `2026-10-03`, which names the same day in every timezone. */
@@ -71,7 +76,7 @@ export function useDateFormatting() {
 /** Such as "2 Nov 2026, 18:00". */
 export function useMoment() {
   const { date, time } = useDateFormatting()
-  return (at: number) => `${date(at)}, ${time(at)}`
+  return (at: string | number | Date) => `${date(at)}, ${time(at)}`
 }
 
 /** A moment as a `datetime-local` field holds it, in the reader's own timezone. */

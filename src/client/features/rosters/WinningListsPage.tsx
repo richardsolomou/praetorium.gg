@@ -394,6 +394,7 @@ export function WinningListCard({
           showLock={false}
           showLegality
           dateLabel={discoverySearch ? 'event' : 'played'}
+          exactDate
         />
       </Link>
       <div className={ROSTER_ROW_FOOT}>

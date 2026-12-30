@@ -5,25 +5,12 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { HeadContent, Link, Outlet, Scripts, useLocation, useRouter, useRouterState } from '@tanstack/react-router'
 import { updateNoticeId } from '../../chunkRecovery'
 import { useScrollEdges } from '../../scrollEdges'
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
-import {
-  ArrowUpRight,
-  Boxes,
-  BookOpen,
-  Calculator,
-  Gavel,
-  MessageSquareWarning,
-  ScrollText,
-  Swords,
-  Flag,
-  PanelLeftClose,
-  PanelLeftOpen,
-  type LucideIcon,
-} from 'lucide-react'
+import { TooltipProvider } from '@/components/ui/tooltip'
+import { Boxes, BookOpen, Calculator, Gavel, MessageSquareWarning, ScrollText, Swords, Flag, type LucideIcon } from 'lucide-react'
 import { bundledPostHog } from '../../../contracts/posthog'
 import { PostHogIntegration } from '../../posthog'
 import { PostHogIdentity } from '../../postHogIdentity'
-import { type ReactElement, useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import { buttonClass } from '../../components/buttonClass'
 import { LogoMark } from '../../components/LogoMark'
@@ -50,9 +37,11 @@ import { openFeedback, openReplies, SupportIdentity, unreadReplies, useSupportTi
 import { meQuery } from '../../queries'
 import { countLabel } from '../../text'
 import { KOFI } from '../../projectLinks'
-import { OUTLINE_TAG } from '../../components/rosterSetup'
 import { meKey } from '../../queries/queryKeys'
-import { COMMUNITY_LINKS, COMMUNITY_PAGES, FRIENDS_PAGE } from './CommunityLinks'
+import { COMMUNITY_PAGES, FRIENDS_PAGE } from './CommunityLinks'
+import { RailFooter } from './RailFooter'
+import { RAIL_ROW_CLASS, RailLabel, RailTooltip } from './RailRow'
+import { UnreadDot } from './UnreadDot'
 import { forgetRulesTextSources } from '../../forgetRulesText'
 import { OfflineReference } from '../../offline/OfflineReference'
 import { WebMcp } from '../agents/WebMcp'
@@ -78,33 +67,7 @@ const REFERENCE_LINKS = [
 ] as const
 
 type RailLink = { to: string; label: string; Icon: LucideIcon }
-type RailSiteLink = (typeof COMMUNITY_LINKS)[number]
-
-const RAIL_LINK_CLASS =
-  'group flex h-8 items-center gap-3 rounded-md px-3 text-sm font-medium text-dim transition-colors in-data-[rail=collapsed]:justify-center in-data-[rail=collapsed]:px-0 hover:bg-raised/60 hover:text-bone aria-[current=page]:bg-raised aria-[current=page]:text-bone'
-
-function RailTooltip({ label, collapsed, children }: { label: string; collapsed: boolean; children: ReactElement }) {
-  return (
-    <Tooltip disabled={!collapsed}>
-      <TooltipTrigger delay={0} render={children} />
-      <TooltipContent side="right" sideOffset={8}>
-        {label}
-      </TooltipContent>
-    </Tooltip>
-  )
-}
-
-function RailLinks({
-  links,
-  sites,
-  name,
-  collapsed,
-}: {
-  links: readonly RailLink[]
-  sites?: readonly RailSiteLink[]
-  name: string
-  collapsed: boolean
-}) {
+function RailLinks({ links, name, collapsed }: { links: readonly RailLink[]; name: string; collapsed: boolean }) {
   const live = useLiveGame() ? '/battles' : null
   // Pages reached from a link's own page but living under another path.
   const under = useLocation({
@@ -120,53 +83,17 @@ function RailLinks({
             search={to === '/leaderboard' ? { faction: undefined } : undefined}
             aria-current={to === under ? 'page' : undefined}
             aria-description={to === live ? 'Game under way' : undefined}
-            className={RAIL_LINK_CLASS}
+            className={RAIL_ROW_CLASS}
           >
             <span className="relative flex shrink-0">
               <Icon aria-hidden className="size-4.5 text-faint group-hover:text-dim group-aria-[current=page]:text-parchment" />
               {to === live ? <LiveDot /> : null}
             </span>
-            <span className="truncate in-data-[rail=collapsed]:sr-only">{label}</span>
+            <RailLabel>{label}</RailLabel>
           </Link>
         </RailTooltip>
       ))}
-      {sites?.map(({ href, label, Icon }) => (
-        <RailTooltip key={href} label={label} collapsed={collapsed}>
-          <a href={href} target="_blank" rel="noreferrer noopener" className={RAIL_LINK_CLASS}>
-            <Icon className="size-4.5 shrink-0 opacity-60 transition-opacity group-hover:opacity-100" />
-            <span className="truncate in-data-[rail=collapsed]:sr-only">{label}</span>
-            <ArrowUpRight aria-hidden className="ml-auto size-3.5 shrink-0 text-faint in-data-[rail=collapsed]:hidden" />
-          </a>
-        </RailTooltip>
-      ))}
     </nav>
-  )
-}
-
-function RailFeedback({ collapsed }: { collapsed: boolean }) {
-  const { tickets } = useSupportTickets()
-  const unread = unreadReplies(tickets)
-  const label = unread ? `Send feedback, ${countLabel(unread, 'new reply', 'new replies')}` : 'Send feedback'
-  return (
-    <RailTooltip label={label} collapsed={collapsed}>
-      <button
-        type="button"
-        aria-label={label}
-        onClick={() => openReplies(tickets) || openFeedback({ from: 'rail' })}
-        className={`${RAIL_LINK_CLASS} w-full`}
-      >
-        <span className="relative flex shrink-0">
-          <MessageSquareWarning aria-hidden className="size-4.5 text-faint group-hover:text-dim" />
-          {unread ? <UnreadDot /> : null}
-        </span>
-        <span className="truncate in-data-[rail=collapsed]:sr-only">Send feedback</span>
-        {unread ? (
-          <span aria-hidden className={`${OUTLINE_TAG} ml-auto border-unread/60 text-unread in-data-[rail=collapsed]:hidden`}>
-            {unread > 9 ? '9+' : unread}
-          </span>
-        ) : null}
-      </button>
-    </RailTooltip>
   )
 }
 
@@ -189,14 +116,13 @@ function HeaderFeedback() {
   )
 }
 
-const UnreadDot = () => (
-  <span aria-hidden className="absolute -top-1 -right-1 size-2 rounded-full border border-void bg-unread box-content" />
-)
-
 function RailSection({ name, ...links }: Parameters<typeof RailLinks>[0]) {
   return (
     <div>
-      <p className="eyebrow mx-3 mb-1.5 in-data-[rail=collapsed]:sr-only">{name}</p>
+      {/* Gives up its height as the rail folds, in step with the width, so the groups slide together over the gap it leaves. */}
+      <p className="eyebrow mb-1.5 ml-[1.0625rem] h-5 overflow-hidden leading-5 whitespace-nowrap transition-[height,margin,opacity] duration-200 ease-out in-data-[rail=collapsed]:mb-0 in-data-[rail=collapsed]:h-0 in-data-[rail=collapsed]:opacity-0">
+        {name}
+      </p>
       <RailLinks name={name} {...links} />
     </div>
   )
@@ -209,7 +135,6 @@ function RailSection({ name, ...links }: Parameters<typeof RailLinks>[0]) {
 function SiteRail({ workspace }: { workspace: boolean }) {
   const collapsed = useRailCollapsed(workspace)
   const { data: me } = useQuery(meQuery())
-  const Toggle = collapsed ? PanelLeftOpen : PanelLeftClose
   const frame = useRef<HTMLDivElement>(null)
   const { ref: linksRef, style: linksStyle } = useScrollEdges<HTMLDivElement>('y', '3.5rem')
   return (
@@ -226,23 +151,20 @@ function SiteRail({ workspace }: { workspace: boolean }) {
         <div className="flex min-h-0 w-[calc(var(--app-rail)-1px)] shrink-0 flex-col pt-5 pb-3">
           <Link
             to="/"
-            className="group mx-3 mb-3.5 flex items-center gap-2.5 border-b border-edge px-1 pb-4 font-display text-lg leading-none font-bold tracking-label text-bone uppercase in-data-[rail=collapsed]:justify-center in-data-[rail=collapsed]:px-0 hover:text-parchment"
+            className="group mx-2 mb-3.5 flex items-center gap-2.5 border-b border-edge pb-4 pl-[calc(0.75rem-0.5px)] font-display text-lg leading-none font-bold tracking-label text-bone uppercase hover:text-parchment"
           >
             <LogoMark />
             <span className="in-data-[rail=collapsed]:sr-only">Praetorium</span>
           </Link>
-          <div className="mx-3 mb-4 in-data-[rail=collapsed]:hidden">
-            <GlobalSearch />
-          </div>
-          <div className="mx-auto mb-3 hidden in-data-[rail=collapsed]:block">
+          <div className="mx-2 mb-4">
             <RailTooltip label="Search" collapsed={collapsed}>
-              <GlobalSearch compact />
+              <GlobalSearch />
             </RailTooltip>
           </div>
           <div
             ref={linksRef}
             style={linksStyle}
-            className="no-scrollbar min-h-0 flex-1 divide-y divide-edge overflow-y-auto px-2.5 pt-0.5 in-data-[rail=collapsed]:px-2 [&>*]:py-3 [&>*:first-child]:pt-0 [&>*:last-child]:pb-0"
+            className="no-scrollbar min-h-0 flex-1 divide-y divide-edge overflow-y-auto px-2 pt-0.5 [&>*]:py-3 [&>*:first-child]:pt-0 [&>*:last-child]:pb-0"
           >
             <RailSection links={ARMY_LINKS} name="Army" collapsed={collapsed} />
             <RailSection
@@ -252,32 +174,7 @@ function SiteRail({ workspace }: { workspace: boolean }) {
             />
             <RailSection links={REFERENCE_LINKS} name="Reference" collapsed={collapsed} />
           </div>
-          <div className="mt-2 px-2.5 in-data-[rail=collapsed]:px-2">
-            <RailFeedback collapsed={collapsed} />
-            <RailLinks links={[]} sites={COMMUNITY_LINKS} name="Community" collapsed={collapsed} />
-          </div>
-          {/*
-           * Folded, the column reverses the open row: the toggle keeps the bottom corner under the pointer so the rail
-           * opens again without moving, with the bell and account above it.
-           */}
-          <div className="mx-2.5 mt-2 flex items-center justify-between gap-1 border-t border-edge pt-3 in-data-[rail=collapsed]:flex-col-reverse">
-            <RailTooltip label="Expand navigation" collapsed={collapsed}>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'}
-                title={collapsed ? undefined : 'Collapse navigation'}
-                className="size-8 text-dim hover:text-bone"
-                onClick={() => setRailCollapsed(workspace, !collapsed)}
-              >
-                <Toggle aria-hidden className="size-4.5" />
-              </Button>
-            </RailTooltip>
-            <div className="flex items-center gap-1 in-data-[rail=collapsed]:flex-col-reverse">
-              {me ? <NotificationsButton beside={frame} className="size-8" /> : null}
-              <Account className="size-8" />
-            </div>
-          </div>
+          <RailFooter frame={frame} collapsed={collapsed} onToggle={() => setRailCollapsed(workspace, !collapsed)} />
         </div>
       </div>
     </aside>

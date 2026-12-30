@@ -613,9 +613,11 @@ export async function seededRoster(
 export const BATTLE_PAGE = /\/battles\/(?!join\/)[^/?#]+$/
 
 export async function accountName(page: Page) {
-  const label = await page.locator('button[aria-label^="Account menu for "]').first().getAttribute('aria-label')
-  if (!label) throw new Error('The page must be signed in.')
-  return label.replace('Account menu for ', '')
+  // The desktop rail's button is named by its own text and the others by a label.
+  const button = page.getByRole('button', { name: /^Account menu for /, includeHidden: true }).first()
+  const name = (await button.evaluate((element) => element.getAttribute('aria-label') ?? element.textContent)).split('Account menu for ')[1]
+  if (!name) throw new Error('The page must be signed in.')
+  return name
 }
 
 /** On Battles a player with no roster is asked for one first, and finds New battle in the page's menu. */

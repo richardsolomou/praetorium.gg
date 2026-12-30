@@ -19,6 +19,7 @@ import { PlayerAvatar } from '../../components/PlayerAvatar'
 import { errorMessage } from '../../queryClient'
 import { OPEN_SYNC_EVENT } from '../../offline/SyncStatus'
 import { useUnseenStory } from './seenStories'
+import { RAIL_BUTTON_CLASS, RailLabel, RailTooltip } from './RailRow'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -149,9 +150,19 @@ function AccountMenuItems() {
   )
 }
 
-export function Account({ native = false, className = '' }: { native?: boolean; className?: string }) {
+export function Account({
+  native = false,
+  rail,
+  className = '',
+}: {
+  native?: boolean
+  /** Draws it as a named row of the desktop rail. */
+  rail?: { collapsed: boolean }
+  className?: string
+}) {
   const { me } = useAccountControls()
   const [nativeOpen, setNativeOpen] = useState(false)
+  const label = me ? `Account menu for ${me.name}` : 'Account menu'
 
   useEffect(() => {
     if (!native) return
@@ -172,19 +183,45 @@ export function Account({ native = false, className = '' }: { native?: boolean; 
           : undefined
       }
     >
-      <DropdownMenuTrigger
-        render={
-          <Button
-            variant="ghost"
-            size={native ? 'icon' : 'icon-sm'}
-            className={`${native ? 'size-12' : ''} shrink-0 text-dim hover:bg-raised hover:text-info ${className}`}
-            aria-label={me ? `Account menu for ${me.name}` : 'Account menu'}
-          />
-        }
-      >
-        {me ? <PlayerAvatar name={me.name} image={me.image} className="size-7 text-xs" /> : <CircleUserRound className="size-5" />}
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-52">
+      {rail ? (
+        <RailTooltip label={me ? me.name : 'Sign in'} collapsed={rail.collapsed}>
+          <DropdownMenuTrigger
+            render={<button type="button" aria-label={me ? undefined : 'Sign in, account menu'} className={RAIL_BUTTON_CLASS} />}
+          >
+            {/* Wider than the other rows' icons, so it hangs over both sides to share their centre line. */}
+            {me ? (
+              <PlayerAvatar name={me.name} image={me.image} className="-mx-0.75 size-6 text-xs" />
+            ) : (
+              <CircleUserRound aria-hidden className="size-4.5 shrink-0 text-faint group-hover:text-dim" />
+            )}
+            <RailLabel title={me && !rail.collapsed ? me.name : undefined}>
+              {/* Named by its own words: a label beside the avatar's initial wouldn't match the text on screen. */}
+              {me ? (
+                <>
+                  <span className="sr-only">Account menu for </span>
+                  <span style={nameColour(me)}>{me.name}</span>
+                </>
+              ) : (
+                'Sign in'
+              )}
+            </RailLabel>
+          </DropdownMenuTrigger>
+        </RailTooltip>
+      ) : (
+        <DropdownMenuTrigger
+          render={
+            <Button
+              variant="ghost"
+              size={native ? 'icon' : 'icon-sm'}
+              className={`${native ? 'size-12' : ''} shrink-0 text-dim hover:bg-raised hover:text-info ${className}`}
+              aria-label={label}
+            />
+          }
+        >
+          {me ? <PlayerAvatar name={me.name} image={me.image} className="size-7 text-xs" /> : <CircleUserRound className="size-5" />}
+        </DropdownMenuTrigger>
+      )}
+      <DropdownMenuContent side={rail ? 'right' : undefined} align="end" className="w-52">
         <AccountMenuItems />
       </DropdownMenuContent>
     </DropdownMenu>

@@ -134,7 +134,7 @@ test('docs can be discovered from the home page, sitemap and agent text', async 
     await expect(page.locator('main').getByRole('link', { name: doc.title, exact: true })).toHaveAttribute('href', `/docs/${doc.slug}`)
   await page
     .locator('[data-web-app-chrome]')
-    .getByRole('button', { name: /Account menu/ })
+    .getByRole('button', { name: /account menu$/i })
     .click()
   await expect(page.getByRole('menuitem', { name: 'Docs', exact: true })).toHaveAttribute('href', '/docs')
   await page.keyboard.press('Escape')

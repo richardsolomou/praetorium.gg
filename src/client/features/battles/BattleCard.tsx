@@ -8,7 +8,7 @@ import { factionColour } from '../../../core/factionColours'
 import { playerColour, sideColour } from '../../../core/playerColours'
 import { battleStage, sideLost, sideWon, viewerStage } from '../../battleStage'
 import { deploymentName, summarySides, type SummarySide } from '../../battleSummary'
-import { formatAgo, useDateFormatting } from '../../dates'
+import { TimeAgo } from '../../components/TimeAgo'
 import { deploymentsQuery, gameReferencesQuery } from '../../queries'
 import { FactionMark } from '../../components/FactionMark'
 import { PlayerAvatar } from '../../components/PlayerAvatar'
@@ -16,14 +16,13 @@ import { RatingChange } from '../../components/RatingChange'
 import { dispositionTag } from '../../components/rosterSetup'
 import { dispositionIn } from '../battle/setup/chrome'
 import { beingPlayed, type Battle } from './battle'
-import { useMinuteClock } from './minuteClock'
+import { useMinuteClock } from '../../minuteClock'
 
 /** The server's frame dates a battle plainly and calls nothing unfinished. */
 export function useBattleWhen(battle: Battle) {
   const now = useMinuteClock()
-  const { date } = useDateFormatting()
   const idle = now !== null && battle.status === 'playing' && !beingPlayed(battle, now)
-  const text = now !== null ? formatAgo(battle.lastActivity, now) : date(battle.lastActivity)
+  const text = <TimeAgo at={battle.lastActivity} />
   return {
     idle,
     when: idle ? (

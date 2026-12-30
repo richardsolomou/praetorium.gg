@@ -1,6 +1,6 @@
 import { ACHIEVEMENT_TIERS, ACHIEVEMENTS, latestAchievements, type EarnedAchievements } from '../../../core/achievements'
 import { HoverTooltip } from '../../components/HoverTooltip'
-import { useDateFormatting } from '../../dates'
+import { TimeAgo, useAgo } from '../../components/TimeAgo'
 import { AchievementBadge } from './AchievementBadge'
 
 const TOTAL = ACHIEVEMENTS.reduce((sum, achievement) => sum + ACHIEVEMENT_TIERS[achievement.tier], 0)
@@ -8,7 +8,7 @@ const LATEST_MEDALS = 3
 const TIER_NAMES = { bronze: 'Bronze', silver: 'Silver', gold: 'Gold', platinum: 'Platinum' } as const
 
 export function AchievementsPanel({ achievements }: { achievements: EarnedAchievements }) {
-  const dates = useDateFormatting()
+  const ago = useAgo()
   const count = Object.keys(achievements.earned).length
   const latest = latestAchievements(achievements.earned, LATEST_MEDALS)
   return (
@@ -33,7 +33,9 @@ export function AchievementsPanel({ achievements }: { achievements: EarnedAchiev
                 <span className="min-w-0">
                   <span className="block text-xs font-semibold text-bone">{achievement.name}</span>
                   <span className="block text-xs text-dim">{achievement.goal}</span>
-                  <span className="block text-xs text-faint">{dates.date(at)}</span>
+                  <span className="block text-xs text-faint">
+                    <TimeAgo at={at} />
+                  </span>
                 </span>
               </li>
             ))}
@@ -44,7 +46,7 @@ export function AchievementsPanel({ achievements }: { achievements: EarnedAchiev
         {ACHIEVEMENTS.map((achievement) => {
           const at = achievements.earned[achievement.id]
           const worth = `${TIER_NAMES[achievement.tier]} · ${ACHIEVEMENT_TIERS[achievement.tier]} points`
-          const status = at === undefined ? 'Not earned yet' : at === null ? 'Earned' : `Earned ${dates.date(at)}`
+          const status = at === undefined ? 'Not earned yet' : at === null ? 'Earned' : `Earned ${ago(at)}`
           return (
             <li key={achievement.id} data-achievement={achievement.id} data-earned={at !== undefined}>
               <HoverTooltip

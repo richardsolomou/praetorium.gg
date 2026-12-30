@@ -103,7 +103,7 @@ test('keeps the navigation rail controls on screen at double text size', async (
   await doubleText(page)
   const rail = page.locator('[data-web-app-chrome]')
   const outside = await rail.evaluate((element) =>
-    ['nav[aria-label="Army"]', '[aria-label="Search Praetorium"]', '[aria-label="Account menu"]'].some((selector) => {
+    ['nav[aria-label="Army"]', '[aria-label="Search Praetorium"]', '[aria-label="Sign in, account menu"]'].some((selector) => {
       const bounds = element.querySelector(selector)!.getBoundingClientRect()
       return bounds.width === 0 || bounds.right > innerWidth || bounds.bottom > innerHeight
     }),

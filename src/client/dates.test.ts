@@ -3,7 +3,7 @@ import { act, createElement } from 'react'
 import { hydrateRoot } from 'react-dom/client'
 import { renderToString } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
-import { formatAgo, formatDate, useDateFormatting } from './dates'
+import { formatAgo, useDateFormatting } from './dates'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -56,12 +56,11 @@ it.each([
   [3 * 3_600_000, '3 hours ago'],
   [30 * 3_600_000, 'yesterday'],
   [6 * 86_400_000, '6 days ago'],
+  [8 * 86_400_000, 'last week'],
+  [29 * 86_400_000, '4 weeks ago'],
+  [75 * 86_400_000, '2 months ago'],
+  [600 * 86_400_000, 'last year'],
 ])('reads a moment %i ms ago as "%s"', (elapsed, text) => {
   const now = Date.parse('2026-10-24T12:00:00Z')
   expect(formatAgo(now - elapsed, now)).toBe(text)
-})
-
-it('dates a moment more than a week ago instead of counting days', () => {
-  const now = Date.parse('2026-10-24T12:00:00Z')
-  expect(formatAgo(now - 8 * 86_400_000, now)).toBe(formatDate(now - 8 * 86_400_000))
 })

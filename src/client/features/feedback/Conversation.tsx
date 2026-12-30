@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils'
 import { DialogBody, DialogDescription, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { PageState } from '../../components/PageState'
 import { Problem } from '../../components/Problem'
+import { TimeAgo } from '../../components/TimeAgo'
 import { useDateFormatting } from '../../dates'
 import { NEW_ISSUE } from '../../projectLinks'
 import { FEEDBACK_MESSAGE_MAX_LENGTH, readConversationOpening, readTicketMessage, ticketSubject } from '../../../contracts/feedback'
@@ -29,7 +30,6 @@ const FOLLOW_PX = 160
 
 export function Conversation({ ticketId, onBack }: { ticketId: string; onBack: () => void }) {
   const available = useSupportAvailable()
-  const dates = useDateFormatting()
   const { data, error, isPending } = useQuery(supportMessagesQuery(ticketId, Boolean(available)))
   const queryClient = useQueryClient()
   const list = useSupportTickets()
@@ -73,7 +73,9 @@ export function Conversation({ ticketId, onBack }: { ticketId: string; onBack: (
               <>
                 <StatusChip status={data.status} />
                 {kind ? <span className={`${OUTLINE_TAG} border-edge text-dim`}>{kind}</span> : null}
-                <span>Started {dates.date(first.created_at)}</span>
+                <span>
+                  Started <TimeAgo at={first.created_at} />
+                </span>
               </>
             ) : (
               'Your feedback and our replies'
