@@ -601,7 +601,7 @@ test('a roster variant is numbered and grouped under its base without renaming',
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.getByRole('link', { name: /Another list/ }).click()
   await expect(page.getByLabel('List name')).toHaveValue('Another list')
-  await expect(page.getByRole('button', { name: /^Variant/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Variants', exact: true })).toBeVisible()
   // A variant's place in its group costs the header no extra line.
   expect((await header.boundingBox())!.height).toBe(variantHeight)
 })

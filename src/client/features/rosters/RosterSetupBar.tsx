@@ -180,7 +180,7 @@ export function RosterSetupBar({
         open
         ariaLabel="Faction"
         align="start"
-        disabled={busy}
+        // Open while a save or check runs: it only opens the detachments, whose Done waits for both.
         factionOptions={factions}
         faction={faction}
         catalogueId={setup.catalogueId}
