@@ -957,6 +957,22 @@ test('an option says what taking it does to the unit’s points', async ({ page 
   await expect.poll(total).toBe(full + menuSaving)
 })
 
+test('only a weapon the player can change is marked as picked, and a lone option says its limit inside its own card', async ({ page }) => {
+  await openBuilder(page, 'Tyranids', 'Ambush Predators')
+  await add(page, 'Hyperadapted Raveners')
+  await page.locator('[data-unit="Hyperadapted Raveners"]').getByRole('button', { name: 'Hyperadapted Raveners', exact: true }).click()
+  const loadout = page.locator('aside[aria-label="Loadout"]')
+  const plain = 'rgb(40, 50, 58)'
+
+  // The Prime has nothing to choose and the others do, which draws them by different cards.
+  await expect(loadout.locator('li[aria-label="Prime claws and talons"]')).toHaveCSS('border-color', plain)
+  await expect(loadout.locator('li[aria-label="Ravener heavy claws and talons"]')).toHaveCSS('border-color', plain)
+  const bolt = loadout.locator('li[aria-label="Venom bolt"]')
+  await expect(bolt).not.toHaveCSS('border-color', plain)
+  await expect(bolt.locator('[data-cap]')).toHaveText('Up to 1')
+  await expect(loadout.locator('[data-cap]')).toHaveCount(1)
+})
+
 test('a long unit name wraps inside the loadout pane on a small phone', async ({ page }) => {
   await openBuilder(page, 'Astra Militarum', 'Combined Arms')
   await add(page, 'Militarum Tempestus Command Squad')

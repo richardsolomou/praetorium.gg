@@ -154,7 +154,8 @@ export function ModelCard({
                 weapons={weapons}
                 abilities={abilities}
                 rules={rules}
-                highlightSelection={showOptions}
+                // Carried, not chosen, as `ChoiceCard` draws it.
+                highlightSelection={false}
                 standing={standing}
               />
             )
