@@ -427,6 +427,7 @@ it.each([
   'InvalidStateError: View transition was skipped because document visibility state is hidden.',
   'InvalidStateError: Skipped ViewTransition due to document being hidden',
   'AbortError: Transition was skipped. New ViewTransition started',
+  'AbortError: Old view transition aborted by new view transition.',
 ])('drops the unactionable browser exception %s', (value) => {
   expect(dropUnactionableExceptions(exception(value))).toBeNull()
 })
