@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.1.8 (2026-12-30)
+
+### Patch Changes
+
+- 01c0760: [rosters] Your roster grouping and sort order stay as you left them when you open Rosters from Home.
+
 ## 1.1.7 (2026-12-30)
 
 ### Patch Changes
