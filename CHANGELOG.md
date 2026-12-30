@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.1.7 (2026-12-30)
+
+### Patch Changes
+
+- 2a96163: [rosters] Each weapon in the builder shows only its own stats, even when a unit has several with the same name.
+
 ## 1.1.6 (2026-12-30)
 
 ### Patch Changes
