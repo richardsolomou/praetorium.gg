@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Datasheet } from '../contracts/catalogue'
-import type { CombatInput, CombatPhase, CombatTargetGroup, DiceExpression } from './combat'
+import type { CombatInput, CombatOptions, CombatPhase, CombatTargetGroup, DiceExpression } from './combat'
 import { D3, D6, flat, profileValues, ruleFixture } from './combat.fixtures'
 import { combatWeapons } from './combatProfiles'
 import {
@@ -26,7 +26,9 @@ import {
   type CombatRule,
   type CombatRuleChoice,
   type CombatRuleEffect,
+  type CombatJudging,
   type CombatRuleJudge,
+  type CombatTarget,
   judgedCombatRule,
   woundsRemainingRange,
 } from './combatRules'
@@ -211,6 +213,98 @@ describe('judging a rule in its place in a roster', () => {
         origin: 'own',
       }),
     ).toBeNull())
+})
+
+// A roster reads a VS Data rule's place from its record's judging (`recordedCombatText`), not its words.
+describe('judging a rule by its record', () => {
+  const plusOne = recorded([{ label: 'Rule', effects: [{ ...rangedAttack, options: { hitModifier: 1 } }] }])
+  const only = (...keywords: string[]): CombatTarget => ({ excluded: [], allowed: [keywords] })
+  const placed = (
+    judging: Partial<CombatJudging>,
+    judge: Partial<CombatRuleJudge>,
+    { scope = 'unit', reading = plusOne }: { scope?: CombatRule['scope']; reading?: NonNullable<CombatRule['reading']> } = {},
+  ): Pick<CombatRule, 'scope' | 'own' | 'keywords' | 'sourcePicks'> | null => {
+    const rule = judgedCombatRule(
+      ruleFixture('', { scope }),
+      { origin: 'listed', keywords: ['Necrons', 'Infantry'], unitKeywords: ['Necrons', 'Infantry'], supportKeywords: [], ...judge },
+      { judging: { target: null, ...judging }, readingFor: () => reading },
+    )
+    return rule && { scope: rule.scope, own: rule.own, keywords: rule.keywords, sourcePicks: rule.sourcePicks }
+  }
+  const necrons = ['Necrons', 'Infantry']
+  it.each<[string, Partial<CombatJudging>, Partial<CombatRuleJudge>, ReturnType<typeof placed>]>([
+    [
+      'its own leading ability on a unit it leads none of',
+      { leading: true },
+      { origin: 'own' },
+      { scope: 'unit', own: true, keywords: necrons },
+    ],
+    ['its own ability that selects another unit', { selectsOther: true }, { origin: 'own' }, null],
+    ["another unit's aura, as no ability of its own", { recipient: true }, { origin: 'support' }, { scope: 'nearby', keywords: necrons }],
+    [
+      'an Order, with the keywords of the unit that fields it',
+      { orders: { target: null } },
+      { origin: 'army', keywords: ['Militarum'] },
+      { scope: 'unit', keywords: ['Militarum'] },
+    ],
+  ])('places %s', (_, judging, judge, expected) => expect(placed(judging, judge)).toEqual(expected))
+
+  it('leaves out a record whose choices give nothing, but keeps one naming options a datasheet tracks', () => {
+    const option = (name: string) => ({ label: name, option: name, effects: [] })
+    expect([
+      placed({}, {}, { reading: recorded([{ label: 'Rule', effects: [] }]) }),
+      placed({}, {}, { reading: recorded([option('Lethal Hits'), option('Sustained Hits 1')]) })?.scope,
+    ]).toEqual([null, 'unit'])
+  })
+
+  it.each<[string, Partial<CombatJudging>, Partial<CombatRuleJudge>, ReturnType<typeof placed>]>([
+    [
+      'a CHARACTER Stratagem on a unit its CHARACTER leads',
+      { target: only('Character') },
+      { unitKeywords: [...necrons, 'Character'] },
+      { scope: 'stratagem', keywords: necrons },
+    ],
+    [
+      'a Stratagem whose target only some sources match, with the pick of each',
+      { target: only('Cryptek'), recipient: true, recipientTarget: only('Necrons') },
+      {
+        supportKeywords: [
+          { keywords: ['Necrons', 'Cryptek'], pick: 1 },
+          { keywords: ['Necrons'] },
+          { keywords: ['Necrons', 'Cryptek'], pick: 3 },
+        ],
+      },
+      { scope: 'stratagem', keywords: necrons, sourcePicks: [1, 3] },
+    ],
+    [
+      'a Stratagem with a source that needs no pick, without picks',
+      { target: only('Cryptek'), recipient: true, recipientTarget: only('Necrons') },
+      { supportKeywords: [{ keywords: ['Necrons', 'Cryptek'], pick: 1 }, { keywords: ['Necrons', 'Cryptek'] }] },
+      { scope: 'stratagem', keywords: necrons },
+    ],
+    [
+      'no Stratagem while no source matches its target',
+      { target: only('Cryptek'), recipient: true, recipientTarget: only('Necrons') },
+      { supportKeywords: [{ keywords: ['Necrons'], pick: 1 }] },
+      null,
+    ],
+    [
+      'no Stratagem whose recipient this unit is not',
+      { target: only('Cryptek'), recipient: true, recipientTarget: only('Vehicle') },
+      { supportKeywords: [{ keywords: ['Necrons', 'Cryptek'] }] },
+      null,
+    ],
+  ])('holds %s', (_, judging, judge, expected) => expect(placed(judging, judge, { scope: 'stratagem' })).toEqual(expected))
+
+  // A Detachment rule's target reads the unit's own keywords: a leader's do not bring it onto the unit, nor a source.
+  it.each<[string, Partial<CombatJudging>, Partial<CombatRuleJudge>]>([
+    ['for CHARACTER units on a unit a CHARACTER leads', { target: only('Character') }, { unitKeywords: [...necrons, 'Character'] }],
+    [
+      'for another unit beside one it can target',
+      { target: only('Cryptek'), recipient: true, recipientTarget: only('Necrons') },
+      { supportKeywords: [{ keywords: ['Necrons', 'Cryptek'] }] },
+    ],
+  ])('leaves out a Detachment rule %s', (_, judging, judge) => expect(placed(judging, judge, { scope: 'detachment' })).toBeNull())
 })
 
 // Combat Doctrines changes no roll; what it gives, [ASSAULT] and Advancing before a charge, acts outside the damage.
@@ -782,6 +876,56 @@ describe('combat rule effects', () => {
         'ranged',
       ),
     ).toMatchObject({ feelNoPain: 4, damageReduction: 1 }))
+  // What a side's attack rolls take from its rules in a matchup against an INFANTRY unit.
+  const hitBonus = { ...rangedAttack, options: { hitModifier: 1 } }
+  it.each<[string, CombatRuleEffect, CombatRuleEffect['role']]>([
+    ['the other side', hitBonus, 'defender'],
+    ['a condition', { ...hitBonus, condition: 'stronger' }, 'attacker'],
+    ['some weapons', { ...hitBonus, weapon: 'Rifle' }, 'attacker'],
+    ['targets other than VEHICLES, which give only single-die re-rolls', { ...hitBonus, excludedTargetKeywords: ['Vehicle'] }, 'attacker'],
+  ])('leaves out an effect for %s', (_, effect, role) =>
+    expect(combatRuleOptions(inPlay(effect), role, 'ranged', ['Infantry'])).toEqual({}),
+  )
+  it.each<[string, CombatRuleEffect['options'][], CombatRuleEffect['role'], Partial<CombatOptions>]>([
+    [
+      'adds only the positive Wound modifiers for attacks that ignore the rest',
+      [{ woundModifier: 1 }, { woundModifier: -1 }, { woundModifier: 1 }],
+      'attacker',
+      { woundModifier: 1, positiveWoundModifier: 2 },
+    ],
+    [
+      'keeps the best re-roll of each roll',
+      [
+        { hitReroll: 'failed', woundReroll: 'ones' },
+        { hitReroll: 'ones', woundReroll: 'failed' },
+      ],
+      'attacker',
+      { hitReroll: 'failed', woundReroll: 'failed' },
+    ],
+    [
+      'keeps the shortest range the attacker must be within',
+      [{ targetableWithin: 18 }, { targetableWithin: 12 }, { targetableWithin: 24 }],
+      'defender',
+      { targetableWithin: 12 },
+    ],
+  ])('%s', (_, options, role, expected) =>
+    expect(
+      combatRuleOptions(inPlay(...options.map((each) => ({ role, phases: ['ranged' as const], options: each }))), role, 'ranged'),
+    ).toMatchObject(expected),
+  )
+  it('gathers every single-die re-roll, the ones for some targets where the target matches', () =>
+    expect(
+      combatRuleOptions(
+        inPlay(
+          { ...rangedAttack, options: { singleRerolls: ['hit'] } },
+          { ...rangedAttack, targetKeywords: ['Vehicle'], options: { singleRerolls: ['damage'] } },
+          { ...rangedAttack, options: { singleRerolls: ['wound'] } },
+        ),
+        'attacker',
+        'ranged',
+        ['Vehicle'],
+      ).singleRerolls,
+    ).toEqual(['hit', 'damage', 'wound']))
 })
 
 describe('conditional support auras', () => {
