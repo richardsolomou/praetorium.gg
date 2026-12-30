@@ -185,19 +185,17 @@ export class AccountRepository {
     return byId(rows)
   }
 
-  async adminUserRows({ query, sort = 'joined', page = 0 }: Partial<AdminUsersRequest>, practiceIds: readonly string[]) {
+  async adminUserRows({ query, sort = 'joined', descending = true, page = 0 }: Partial<AdminUsersRequest>, practiceIds: readonly string[]) {
     const where = adminUserWhere(query, practiceIds)
-    const order = {
-      joined: desc(user.createdAt),
-      seen: sql`${user.lastSeenAt} desc nulls last`,
-      name: sql`lower(${user.name})`,
-    }[sort]
+    const column = { name: sql`lower(${user.name})`, seen: user.lastSeenAt, joined: user.createdAt }[sort]
+    const direction = descending ? desc : asc
     const [users, total] = await Promise.all([
       this.database
         .select(adminUserColumns)
         .from(user)
         .where(where)
-        .orderBy(order, desc(user.id))
+        // Never-seen players lead the oldest-first order and trail the newest-first one.
+        .orderBy(sql`${column} ${sql.raw(descending ? 'desc nulls last' : 'asc nulls first')}`, direction(user.id))
         .limit(ADMIN_USERS_PAGE_SIZE)
         .offset(page * ADMIN_USERS_PAGE_SIZE),
       this.database.$count(user, where),

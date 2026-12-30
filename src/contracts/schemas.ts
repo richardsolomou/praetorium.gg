@@ -407,6 +407,7 @@ export const unlinkOwnAccountSchema = z.object({ provider: z.enum(['credential',
 export const adminUsersSchema = z.object({
   query: z.string().trim().max(100).default(''),
   sort: z.enum(ADMIN_USER_SORTS).default('joined'),
+  descending: z.boolean().default(true),
   page: z.number().int().min(0).max(10_000).default(0),
 })
 

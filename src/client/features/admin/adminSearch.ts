@@ -5,7 +5,16 @@ export const DEFAULT_SORT: AdminUserSort = 'joined'
 const ADMIN_TABS = ['players', 'photos'] as const
 export type AdminTab = (typeof ADMIN_TABS)[number]
 
-export type AdminSearch = { tab?: AdminTab; q?: string; sort?: AdminUserSort }
+export type AdminSearch = {
+  tab?: AdminTab
+  q?: string
+  sort?: AdminUserSort
+  /** Absent for the order a column starts with. */
+  order?: 'asc' | 'desc'
+}
+
+/** Names start from A, dates from the latest. */
+export const startsDescending = (sort: AdminUserSort) => sort !== 'name'
 
 /**
  * Defaults stay out of the address. Every key is named even when undefined, since the router keeps an address's own value for a key
@@ -16,5 +25,6 @@ export function readAdminSearch(search: Record<string, unknown>): AdminSearch {
   // The router parses a numeric value such as `q=42` as a number.
   const q = typeof search.q === 'string' || typeof search.q === 'number' ? String(search.q).slice(0, 100) : ''
   const sort = ADMIN_USER_SORTS.find((value) => value === search.sort && value !== DEFAULT_SORT)
-  return { tab, q: q || undefined, sort }
+  const reversed = startsDescending(sort ?? DEFAULT_SORT) ? 'asc' : 'desc'
+  return { tab, q: q || undefined, sort, order: search.order === reversed ? reversed : undefined }
 }

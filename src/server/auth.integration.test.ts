@@ -614,7 +614,7 @@ async function insertPlayers(
   return ids
 }
 
-it('lists players newest first, by last seen with never-seen players last, or by name, without practice opponents', async () => {
+it('sorts players by name, last seen or joining either way, never-seen players as the longest away, without practice opponents', async () => {
   const tag = randomUUID()
   const [never, older, newer, practice] = await insertPlayers([
     { name: `Listed ${tag} b`, lastSeenAt: null },
@@ -623,12 +623,17 @@ it('lists players newest first, by last seen with never-seen players last, or by
     { name: `Listed ${tag} practice` },
   ])
   const accounts = new AccountRepository(local.database)
-  const ids = async (sort: 'joined' | 'seen' | 'name') =>
-    (await accounts.adminUserRows({ query: `Listed ${tag}`, sort }, [practice!])).users.map((row) => row.id)
+  const ids = async (sort: 'joined' | 'seen' | 'name') => {
+    const [down, up] = await Promise.all(
+      [true, false].map((descending) => accounts.adminUserRows({ query: `Listed ${tag}`, sort, descending }, [practice!])),
+    )
+    expect(up!.users.map((row) => row.id)).toEqual(down!.users.map((row) => row.id).toReversed())
+    return down!.users.map((row) => row.id)
+  }
   expect({ joined: await ids('joined'), seen: await ids('seen'), name: await ids('name') }).toEqual({
     joined: [never, older, newer],
     seen: [newer, older, never],
-    name: [newer, never, older],
+    name: [older, never, newer],
   })
 })
 

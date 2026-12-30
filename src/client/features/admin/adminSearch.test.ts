@@ -3,7 +3,12 @@ import { readAdminSearch } from './adminSearch'
 
 describe('readAdminSearch', () => {
   it('keeps a bookmarked tab, search and order', () => {
-    expect(readAdminSearch({ tab: 'photos', q: 'kieran', sort: 'seen' })).toEqual({ tab: 'photos', q: 'kieran', sort: 'seen' })
+    expect(readAdminSearch({ tab: 'photos', q: 'kieran', sort: 'seen', order: 'asc' })).toEqual({
+      tab: 'photos',
+      q: 'kieran',
+      sort: 'seen',
+      order: 'asc',
+    })
   })
 
   it('reads a numeric search as text', () => {
@@ -15,6 +20,14 @@ describe('readAdminSearch', () => {
       tab: undefined,
       q: 'kieran',
       sort: undefined,
+      order: undefined,
     })
+  })
+
+  it('leaves out the direction a column starts with', () => {
+    expect([readAdminSearch({ sort: 'name', order: 'asc' }).order, readAdminSearch({ sort: 'name', order: 'desc' }).order]).toEqual([
+      undefined,
+      'desc',
+    ])
   })
 })
