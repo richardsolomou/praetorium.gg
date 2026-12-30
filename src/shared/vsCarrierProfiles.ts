@@ -34,6 +34,7 @@ export const vsWeaponLineProfile = (line: WeaponLine): Datasheet['profiles'][num
     ? `${line.name.replace(/\s+-\s+hunter$/i, '')} HUNTER:${line.onlyAgainst.map(printedKeyword).join('/')}`
     : line.name,
   type: line.melee ? 'Melee Weapons' : 'Ranged Weapons',
+  ...(line.equipmentName ? { equipmentName: line.equipmentName } : {}),
   values: (Object.keys(LABELS) as (keyof typeof LABELS)[]).flatMap((kind) => {
     const value = line.values[kind]
     return value && kind !== (line.melee ? 'ballistic-skill' : 'weapon-skill') ? [{ name: LABELS[kind], value }] : []

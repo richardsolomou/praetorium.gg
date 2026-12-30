@@ -367,10 +367,12 @@ function namedProfiles(option: { name: string; pieces?: readonly string[] }, pro
  * "Onslaught gatling cannon".
  */
 function profilesNamedBy(optionName: string, profiles: readonly WeaponProfileData[]) {
-  const matched = profiles.filter((profile) => weaponProfileNames(profile).some((name) => optionNameMatches(optionName, name)))
-  const bases = new Set(matched.flatMap((profile) => weaponProfileNames(profile).map((name) => normalizeName(wargearBaseName(name)))))
+  // A profile is judged only by the name that matched, or its other name would keep it past the longer weapon's.
+  const matching = (profile: WeaponProfileData) => weaponProfileNames(profile).filter((name) => optionNameMatches(optionName, name))
+  const matched = profiles.filter((profile) => matching(profile).length)
+  const bases = new Set(matched.flatMap((profile) => matching(profile).map((name) => normalizeName(wargearBaseName(name)))))
   return matched.filter((profile) =>
-    weaponProfileNames(profile).some((name) => {
+    matching(profile).some((name) => {
       const base = normalizeName(wargearBaseName(name))
       const rest = [...bases]
         .filter((longer) => longer.length > base.length && longer.includes(base))

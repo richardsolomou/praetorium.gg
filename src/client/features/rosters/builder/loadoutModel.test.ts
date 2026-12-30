@@ -667,6 +667,15 @@ describe('matching a wargear name to what describes it', () => {
     ).toEqual(['Special target'])
   })
 
+  it('leaves out a weapon named only inside a longer one, though its equipment has another name', () => {
+    expect(
+      weaponProfilesFor({ name: 'High-yield missile pods' }, [
+        weapon('High-yield missile pods', 'Ranged Weapons'),
+        { ...weapon('Missile pod', 'Ranged Weapons'), equipmentName: 'Missile Drone' },
+      ]).map((profile) => profile.name),
+    ).toEqual(['High-yield missile pods'])
+  })
+
   it('collapses equivalent profiles whose names differ only in presentation', () => {
     const profiles = [
       { ...weapon('Storm Bolter', 'Ranged Weapons'), id: 'sergeant', values: [{ name: 'BS', value: '3+' }] },
