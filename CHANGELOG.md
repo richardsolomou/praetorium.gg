@@ -1,5 +1,16 @@
 # praetorium
 
+## 1.1.11 (2026-12-30)
+
+### Patch Changes
+
+- a99d029: [app] On a computer, notifications and the account menu open right above the button you press.
+- a99d029: [app] Delete notifications one at a time or clear them all, instead of only marking them read.
+- 5017371: [rosters] Search units in a roster by what their abilities do, such as objective control, just as in the main search.
+- 5017371: [app] Search hides Legends and Crucible datasheets until you turn them on.
+- b2e28a4: [app] Send feedback has a red bug that is easy to find, and a row under More on a phone.
+- 5017371: [app] Cmd-click or Ctrl-click a search result to open it in a new tab.
+
 ## 1.1.10 (2026-12-30)
 
 ### Patch Changes
