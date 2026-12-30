@@ -221,7 +221,7 @@ export function Account({
           {me ? <PlayerAvatar name={me.name} image={me.image} className="size-7 text-xs" /> : <CircleUserRound className="size-5" />}
         </DropdownMenuTrigger>
       )}
-      <DropdownMenuContent side={rail ? 'right' : undefined} align="end" className="w-52">
+      <DropdownMenuContent side={rail ? 'top' : undefined} align={rail ? 'start' : 'end'} sideOffset={6} className="w-52">
         <AccountMenuItems />
       </DropdownMenuContent>
     </DropdownMenu>
