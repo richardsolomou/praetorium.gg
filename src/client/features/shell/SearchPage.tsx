@@ -1,6 +1,6 @@
 import { Search } from 'lucide-react'
 import { useNavigate } from '@tanstack/react-router'
-import { useRef } from 'react'
+import { useMemo, useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { PageContent, PageHeader } from '../../components/Page'
@@ -8,6 +8,7 @@ import { PageState } from '../../components/PageState'
 import { matchingPages } from './globalSearchPages'
 import { RecentSearches } from './RecentSearches'
 import { SearchResults } from './SearchResults'
+import { onlyHiddenFound, SearchSources, ShowHiddenSources, useSearchSources } from './SearchSources'
 import { useGlobalSearch } from './useGlobalSearch'
 import { SEARCH_MIN_LENGTH } from '../../../core/referenceSearch'
 
@@ -15,7 +16,7 @@ export function SearchPage({ query }: { query: string }) {
   const navigate = useNavigate()
   const trimmed = query.trim()
   const { query: settled, data, isPending, isFetching, isError, refetch } = useGlobalSearch(trimmed)
-  const results = [...matchingPages(settled), ...data]
+  const { shown: results, found } = useSearchSources(useMemo(() => [...matchingPages(settled), ...data], [data, settled]))
   const searchable = trimmed.length >= SEARCH_MIN_LENGTH
   const searching = trimmed !== settled || isFetching
   const inputRef = useRef<HTMLInputElement>(null)
@@ -37,6 +38,7 @@ export function SearchPage({ query }: { query: string }) {
             maxLength={80}
             className="min-w-0 flex-1"
           />
+          {searchable ? <SearchSources found={found} className="mt-2" /> : null}
         </search>
         {trimmed ? null : (
           // The page's lists run to a phone's edges, each row's text on the gutter.
@@ -61,6 +63,13 @@ export function SearchPage({ query }: { query: string }) {
             <div className="phone-bleed">
               <SearchResults results={results} query={settled} />
             </div>
+          ) : found.length ? (
+            <PageState
+              headingLevel={2}
+              title="No matched play results"
+              explanation={onlyHiddenFound(found)}
+              action={<ShowHiddenSources found={found} />}
+            />
           ) : (
             <PageState headingLevel={2} title="No results found" explanation="Try another name or search term." />
           )}

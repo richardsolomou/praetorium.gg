@@ -3,6 +3,7 @@ import { ChevronRight, X } from 'lucide-react'
 import { useId, useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import type { GlobalSearchResult } from '../../functions'
+import { pickedElsewhere } from './pickResult'
 import { clearRecentSearches, forgetSearch, rememberSearch, useRecentSearches } from './searchHistory'
 import { SearchResultDetail } from './SearchResultDetail'
 
@@ -10,7 +11,13 @@ import { SearchResultDetail } from './SearchResultDetail'
  * Removing one moves focus to its neighbour, or to `onEmptied`'s target once none are left, so a keyboard user keeps their
  * place.
  */
-export function RecentSearches({ onOpen, onEmptied }: { onOpen?: (result: GlobalSearchResult) => void; onEmptied: () => void }) {
+export function RecentSearches({
+  onOpen,
+  onEmptied,
+}: {
+  onOpen?: (result: GlobalSearchResult, elsewhere: boolean) => void
+  onEmptied: () => void
+}) {
   const recent = useRecentSearches()
   const headingId = useId()
   const rows = useRef(new Map<string, HTMLElement>())
@@ -60,14 +67,14 @@ export function RecentSearches({ onOpen, onEmptied }: { onOpen?: (result: Global
               className={`flex items-center gap-1 ${onOpen ? 'pb-1' : 'border-b border-edge pr-[var(--phone-bleed,0px)]'}`}
             >
               {onOpen ? (
-                <button
+                <a
                   ref={row(result.id)}
-                  type="button"
+                  href={result.href}
                   className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-raised"
-                  onClick={() => onOpen(result)}
+                  onClick={(event) => onOpen(result, pickedElsewhere(event))}
                 >
                   {content}
-                </button>
+                </a>
               ) : (
                 <Link
                   ref={row(result.id)}

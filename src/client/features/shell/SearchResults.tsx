@@ -6,6 +6,7 @@ import type { GlobalSearchResult } from '../../functions'
 import { DatasheetMatchReasons } from '../../components/DatasheetMatchReasons'
 import { useVirtualRows } from '../../components/useVirtualRows'
 import { searchGroupsFor } from '../../../core/referenceSearch'
+import { pickedElsewhere } from './pickResult'
 import { rememberSearch } from './searchHistory'
 import { SearchResultDetail } from './SearchResultDetail'
 
@@ -28,7 +29,7 @@ function ResultList({
   query: string
   listId?: string
   selectedIndex?: number
-  onSelect?: (result: GlobalSearchResult) => void
+  onSelect?: (result: GlobalSearchResult, elsewhere: boolean) => void
 }) {
   const scroller = useRef<HTMLDivElement>(null)
   const [leadHeight, setLeadHeight] = useState(0)
@@ -119,19 +120,19 @@ function ResultList({
               {row.kind === 'heading' ? (
                 <h2 className="bleed-px-3 pt-3 pb-1 text-xs font-medium text-faint">{row.label}</h2>
               ) : onSelect ? (
-                <button
-                  type="button"
+                <a
+                  href={row.result.href}
                   role="option"
                   id={`${listId}-${row.index}`}
                   aria-selected={selectedIndex === row.index}
                   aria-posinset={row.index + 1}
                   aria-setsize={results.length}
                   tabIndex={-1}
-                  onClick={() => onSelect(row.result)}
+                  onClick={(event) => onSelect(row.result, pickedElsewhere(event))}
                   className="group flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-raised aria-selected:bg-raised aria-selected:inset-ring-1 aria-selected:inset-ring-runner"
                 >
                   {content}
-                </button>
+                </a>
               ) : (
                 <Link
                   to={row.result.href}

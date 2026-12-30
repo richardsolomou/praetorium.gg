@@ -6,7 +6,7 @@ import { coreRulesFirst } from '../shared/ruleDocuments'
 import type { FactionDatasheet } from '../contracts/catalogue'
 import { isFull, type ServingCatalogue } from './referenceLookups'
 import { remember } from '../core/collections'
-import { searchDatasheetEntries, type DatasheetSearchFields } from '../core/datasheetSearch'
+import { type AbilitySearchFields, searchDatasheetEntries, type DatasheetSearchFields, withAbilityFields } from '../core/datasheetSearch'
 import { datasheetPageBySlug } from '../core/datasheetSlug'
 import { armyKeywords, withArmyRuleKeywords } from '../core/armyRuleKeywords'
 import { withVsReferenceSearchFields } from '../shared/vsReferenceSheet'
@@ -48,15 +48,19 @@ export function referenceRuleSection(sources: ReferenceSources, data: { document
   return documents ? ruleSectionOf(documents, data.documentId, data.sectionId) : null
 }
 
-export async function referenceFactionDatasheets(catalogue: LoadedCatalogue, data: { catalogueId: string; query: string }) {
+export async function referenceFactionDatasheets(
+  catalogue: LoadedCatalogue,
+  data: { catalogueId: string; query: string },
+  known: Readonly<Record<string, AbilitySearchFields>> = {},
+) {
   const options = { factionCards: true, nonMatchedPlay: true }
   await completeStepsCooperatively(stepThrough(unitSummaries(catalogue, data.catalogueId, options)))
-  // Found by its VS Data unit's keywords and weapons, as global search finds it.
+  // Found by its VS Data unit's keywords and weapons, and by what its abilities do, as global search finds it.
   const read = new Map<string, DatasheetSearchFields | null>()
   const fieldsOf = (entryId: string) =>
     remember(read, entryId, () => {
       const fields = searchFieldsOf(catalogue, data.catalogueId, entryId)
-      return fields && withVsReferenceSearchFields(catalogue, data.catalogueId, entryId, fields)
+      return fields && withAbilityFields(withVsReferenceSearchFields(catalogue, data.catalogueId, entryId, fields), known[entryId])
     })
   const listedAs = listedAsIn(catalogue, data.catalogueId)
   const units = unitSummaries(catalogue, data.catalogueId, options)

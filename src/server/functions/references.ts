@@ -11,7 +11,7 @@ import { detachmentsOffering } from '../../shared/factionReferences'
 import { gameReferencesFor } from '../../shared/gameReferences'
 import { type GlobalSearchResult, searchEverything } from '../globalSearch'
 import { mutationRpc, rpc } from '../rpc'
-import { OWN_SEARCH_BATTLES, ownSearchLists, type OwnSearchData } from '../../core/referenceSearch'
+import { abilityFieldsIn, OWN_SEARCH_BATTLES, ownSearchLists, type OwnSearchData } from '../../core/referenceSearch'
 import { datasheetCombatant, weaponAbilityRulesIn } from '../../shared/rosterCombatRules'
 import { frozenBattleCombatants } from '../battleCombatants'
 import { servedVsDataSummaries, servedVsDataUnits } from '../servedVsData'
@@ -148,8 +148,19 @@ export const factionDatasheets = createServerFn({ method: 'GET' })
       return memoUntilSnapshotChanges('faction-datasheets', data, async () => {
         const loaded = await app().catalogueFor(data.catalogueId)
         if (!loaded) return []
-        return referenceFactionDatasheets(loaded, data)
+        const index = data.query.trim() ? await app().searchIndexFor() : null
+        return referenceFactionDatasheets(loaded, data, index ? abilityFieldsIn(index, data.catalogueId) : {})
       })
+    }),
+  )
+
+/** Apart from the units themselves, since only a search reads what abilities do. */
+export const abilitySearchFields = createServerFn({ method: 'GET' })
+  .validator(factionSchema)
+  .handler(({ data }) =>
+    snapshotRpc(async () => {
+      const index = await app().searchIndexFor()
+      return index ? abilityFieldsIn(index, data.catalogueId) : {}
     }),
   )
 
