@@ -222,6 +222,21 @@ describe.skipIf(!process.env.DATABASE_URL)('standings', () => {
     // Brought over from another tracker, it would never have counted, so its page has nothing to say.
     await fresh.database.insert(battleImports).values({ battleId: 'entered', key: 'import' })
     expect((await service.screen('entered-token', null)) as unknown).not.toHaveProperty('view.offLeaderboard')
+    const { workspace } = await service.battleWorkspace('entered-token', ALICE)
+    expect(workspace).not.toHaveProperty('imported')
+  })
+
+  it('rates a battle the release before had kept off the leaderboard, though nothing else changed', async () => {
+    const { service, conceded, tables } = product()
+    await conceded('one', ALICE, BOB, NOW - 2_000)
+    await conceded('two', BOB, CAROL, NOW - 1_000)
+    const every = tables(await service.standingsService.standings())
+    await fresh.database.execute(sql`delete from rating_steps where battle_id = 'one'`)
+    await fresh.database
+      .update(derivedState)
+      .set({ ratings: sql`'3:' || split_part(${derivedState.ratings}, ':', 2)`, versionsAt: 0n })
+      .where(eq(derivedState.name, 'standings'))
+    expect(tables(await service.standingsService.standings())).toEqual(every)
   })
 
   it('counts finished battles for the saved list fielded, or the one of its name before battles named it', async () => {
