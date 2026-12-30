@@ -4,7 +4,9 @@ import type { ReactNode } from 'react'
 import { hydrateRoot } from 'react-dom/client'
 import { bundledPostHog } from '../contracts/posthog'
 import { applicationPostHogOptions } from '../posthog'
+import { pageTranslated } from './pageTranslation'
 import { postHogOptions } from './posthogOptions'
+import { shownByRoute } from './routeErrors'
 
 // Initialized when the browser first loads this module, before hydration, so effects in any component can capture.
 if (bundledPostHog && typeof window !== 'undefined' && !posthog.__loaded) {
@@ -14,6 +16,18 @@ if (bundledPostHog && typeof window !== 'undefined' && !posthog.__loaded) {
   })
 }
 
+/** React's own words for a page that differs from the server's, as development and production builds print them. */
+const HYDRATION_MISMATCH = /^(Hydration failed|Minified React error #418;)/
+
+/**
+ * Whether a recovered error says nothing new: a route's error page has already dealt with its cause, or the browser
+ * translated the page before React read it.
+ */
+function alreadyExplained(error: unknown) {
+  if (!(error instanceof Error)) return false
+  return shownByRoute(error.cause) || (pageTranslated() && HYDRATION_MISMATCH.test(error.message))
+}
+
 /**
  * Hydrates the server's page once PostHog is set up, which importing this module does. Each error React recovers from,
  * such as a hydration mismatch, goes to PostHog with the component stack that names where it happened. React's default
@@ -21,7 +35,10 @@ if (bundledPostHog && typeof window !== 'undefined' && !posthog.__loaded) {
  */
 export function hydrate(container: Document | Element, children: ReactNode) {
   if (!bundledPostHog) return hydrateRoot(container, children)
-  return hydrateRoot(container, children, { onRecoverableError: setupReactErrorHandler(posthog, (_event, error) => console.error(error)) })
+  const report = setupReactErrorHandler(posthog, (_event, error) => console.error(error))
+  return hydrateRoot(container, children, {
+    onRecoverableError: (error, info) => (alreadyExplained(error) ? console.error(error) : report(error, info)),
+  })
 }
 
 /**
