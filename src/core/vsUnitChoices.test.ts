@@ -220,7 +220,7 @@ describe('vsModelKinds', () => {
   it('takes what an option replaces off the model’s own wargear', () => {
     const armed = vsWithChoice(definitions, squad, 'host.squad.trooper-rifle', { 'host.cannon': 1 })
     const trooper = vsModelKinds(definitions, armed).find((kind) => kind.name === 'Trooper')
-    expect(trooper?.fixed).toEqual([{ name: 'Rifle', count: 3 }])
+    expect(trooper?.fixed).toEqual([{ name: 'Rifle', wargearIds: ['host.rifle'], count: 3 }])
   })
 })
 

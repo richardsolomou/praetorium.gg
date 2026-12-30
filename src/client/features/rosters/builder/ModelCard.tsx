@@ -148,6 +148,7 @@ export function ModelCard({
               <WargearRow
                 key={entry.name}
                 name={entry.name}
+                wargearIds={entry.wargearIds}
                 count={fixedCount}
                 improved={improvedFor(entry, fixedCount)}
                 weapons={weapons}
@@ -235,8 +236,9 @@ export function ModelCard({
               key={`${row.choiceKey}/${row.optionId}/${entry.name}`}
               name={entry.name}
               pieces={pieces}
+              wargearIds={entry.wargearIds}
               count={displayed}
-              improved={improvedFor({ name: entry.name, pieces }, displayed)}
+              improved={improvedFor({ name: entry.name, pieces, wargearIds: entry.wargearIds }, displayed)}
               points={change ?? option.points}
               each={!picked || change === undefined}
               weapons={weapons}

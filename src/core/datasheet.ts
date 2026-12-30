@@ -34,6 +34,8 @@ export type Datasheet = {
     type: string
     count?: number
     equipmentName?: string
+    /** The VS Data wargear it is a profile of, only on a builder's loadout. */
+    wargear?: string
     values: { name: string; value: string; baseValue?: string; modifiers?: string[] }[]
     /** The variant record each keyword reads, by the keyword as VS Data prints it. */
     keywordRecords?: Record<string, string>

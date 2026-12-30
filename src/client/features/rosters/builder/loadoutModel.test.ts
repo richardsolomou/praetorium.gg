@@ -676,6 +676,23 @@ describe('matching a wargear name to what describes it', () => {
     ).toEqual(['High-yield missile pods'])
   })
 
+  it('tells two weapons of one name apart by their wargear, and shows none for one with no profile', () => {
+    const profiles = [
+      { ...weapon('Infernal cannon', 'Ranged Weapons'), id: 'light', wargear: 'cannon' },
+      { ...weapon('Infernal cannon', 'Ranged Weapons'), id: 'heavy', wargear: 'cannon-2' },
+      { ...weapon('Flamer', 'Ranged Weapons'), id: 'flamer', wargear: 'flamer' },
+    ]
+    const shown = (name: string, id: string) => weaponProfilesFor({ name, wargearIds: [id] }, profiles).map((profile) => profile.id)
+    expect(shown('Infernal cannon', 'cannon-2')).toEqual(['heavy'])
+    expect(shown('Hand flamer', 'hand-flamer')).toEqual([])
+  })
+
+  it('finds a weapon by name in an answer saved before profiles said their wargear', () => {
+    expect(
+      weaponProfilesFor({ name: 'Rifle', wargearIds: ['squad.rifle'] }, [weapon('Rifle', 'Ranged Weapons')]).map((profile) => profile.name),
+    ).toEqual(['Rifle'])
+  })
+
   it('collapses equivalent profiles whose names differ only in presentation', () => {
     const profiles = [
       { ...weapon('Storm Bolter', 'Ranged Weapons'), id: 'sergeant', values: [{ name: 'BS', value: '3+' }] },

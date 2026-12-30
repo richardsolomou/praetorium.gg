@@ -25,6 +25,8 @@ export type ModelRow = ModelRowSource & {
   name: string
   alternatives?: ModelRowSource[]
   pieces?: string[]
+  /** The VS Data wargear it holds, each piece of a bundle apart, which finds its weapon profiles. */
+  wargearIds?: string[]
   /** Set where one row holds more than one of a piece: a pair of sponsons holds two heavy flamers. */
   each?: Record<string, number>
   separatePieces?: boolean
@@ -36,7 +38,7 @@ export type ModelKind = {
    * `count` is stated only where swaps took some away; `each` names the models that carry more than one, such as a
    * Sanctifier with two hand flamers.
    */
-  fixed: { name: string; count?: number; each?: Record<string, number> }[]
+  fixed: { name: string; wargearIds?: string[]; count?: number; each?: Record<string, number> }[]
   /** `within` names the choice option a standing model came with, such as a two-model weapons team. */
   members: { id: string; choiceKey: string | null; baseCount: number; within?: ModelRowSource }[]
   rows: ModelRow[]

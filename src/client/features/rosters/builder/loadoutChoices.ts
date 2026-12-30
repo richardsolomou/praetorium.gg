@@ -23,13 +23,13 @@ export type ChoiceGroup = { choice: LoadoutChoice; rows: CountedRow[]; line: Cap
  * `pieces` are weapons a group only ever replaces together, read as one, and `answers` the groups that replace it, which
  * pressing it puts down where a press can.
  */
-export type Standing = { name: string; pieces?: string[]; count: number; of: number | null; answers: ChoiceGroup[] }
+export type Standing = { name: string; pieces?: string[]; wargearIds?: string[]; count: number; of: number | null; answers: ChoiceGroup[] }
 
 /** `replacedBy` names the answers elsewhere that have taken its starting weapons away, as a Lieutenant's sets do his bolter's. */
 export type ChoiceBox = { key: string; line: CapLine; standing: Standing[]; groups: ChoiceGroup[]; replacedBy: string[] }
 
 export type CardEntry =
-  | { kind: 'carried'; name: string; count: number }
+  | { kind: 'carried'; name: string; wargearIds?: string[]; count: number }
   /** A weapon only answers that replace several at once can replace, which has no box of its own. */
   | { kind: 'standing'; standing: Standing }
   | { kind: 'box'; box: ChoiceBox }
@@ -143,7 +143,7 @@ export function choiceCard(model: LoadoutModel, choices: readonly LoadoutChoice[
         return taken * (choice.replaces?.find((gone) => sameWargear(gone.name, piece.name))?.count ?? 0)
       }),
     )
-    return { name: piece.name, count, of: count + away > 1 ? count + away : null, answers }
+    return { name: piece.name, wargearIds: piece.wargearIds, count, of: count + away > 1 ? count + away : null, answers }
   }
   const boxes = new Map<string, ChoiceBox>()
   const boxOf = (group: ChoiceGroup) => [...boxes.values()].find((box) => box.groups.some(({ choice }) => choice === group.choice))
@@ -170,7 +170,7 @@ export function choiceCard(model: LoadoutModel, choices: readonly LoadoutChoice[
   for (const piece of model.fixed) {
     const replacers = replacing(piece.name)
     if (!replacers.length) {
-      entries.push({ kind: 'carried', name: piece.name, count: loadoutFixedCount(model, piece, choices) })
+      entries.push({ kind: 'carried', name: piece.name, wargearIds: piece.wargearIds, count: loadoutFixedCount(model, piece, choices) })
       continue
     }
     const own = replacers.find(sole)
@@ -187,6 +187,7 @@ export function choiceCard(model: LoadoutModel, choices: readonly LoadoutChoice[
             : {
                 name: held.map((one) => one.name).join(' and '),
                 pieces: held.map((one) => one.name),
+                wargearIds: held.flatMap((one) => one.wargearIds ?? []),
                 count: sets,
                 of: held[0]!.of,
                 answers: [own],
@@ -202,7 +203,8 @@ export function choiceCard(model: LoadoutModel, choices: readonly LoadoutChoice[
           groups: [few ? { ...own, line: capLine(own.choice, own.rows, bodies, false) } : own],
           replacedBy: takenAway(pieces, [own]),
         })
-        for (const one of kept) entries.push({ kind: 'carried', name: one.name, count: one.count - sets * per(one.name) })
+        for (const one of kept)
+          entries.push({ kind: 'carried', name: one.name, wargearIds: one.wargearIds, count: one.count - sets * per(one.name) })
       }
     } else {
       // Groups that stand in for this weapon alone share its box; those replacing it with others come after their last weapon.
@@ -344,7 +346,7 @@ export type Special = {
 export type SquadLoadout = {
   key: string
   swap: ChoiceGroup
-  weapon: { name: string; count: number }
+  weapon: { name: string; wargearIds?: string[]; count: number }
   weapons: CountedRow[]
   specials: Special[]
   header: CapLine
@@ -433,7 +435,7 @@ export function squadLoadout(card: readonly CardEntry[], bodies: number, special
     return {
       key: box.key,
       swap: swap!,
-      weapon: { name: box.standing[0]!.name, count: box.standing[0]!.count - bearers },
+      weapon: { name: box.standing[0]!.name, wargearIds: box.standing[0]!.wargearIds, count: box.standing[0]!.count - bearers },
       weapons,
       specials,
       header: box.line.label ? { ...header, label: box.line.label } : header,
@@ -478,7 +480,7 @@ export type SlotOffer = { key: string; name: string; pieces?: readonly string[];
  */
 export type WeaponSlot = {
   key: string
-  held: { name: string; pieces?: readonly string[]; points?: number; count: number } | null
+  held: { name: string; pieces?: readonly string[]; wargearIds?: readonly string[]; points?: number; count: number } | null
   replaces?: string[]
   /** What the unit must hold to keep what this slot holds, as "Only for a unit that takes Chainfist." */
   prerequisites?: string[]
