@@ -279,12 +279,17 @@ it('reads from the service once it publishes another revision', async () => {
   setPublishedReference(published('newer'))
   expect(await referenceRead(['rule-section', 'core', 'moving'], () => Promise.resolve('Live rule'))).toBe('Live rule')
 })
-it('filters a current download’s datasheets without contacting the service', async () => {
+it('lists a current download’s datasheets itself, but asks the service to search what their abilities do', async () => {
   vi.stubGlobal('window', { PraetoriumReferenceCache: saved })
   vi.stubGlobal('navigator', { onLine: true })
   setPublishedReference(published('test'))
-  vi.spyOn(functions, 'factionDatasheets').mockResolvedValue([{ id: 'live', name: 'Live Warriors' }] as never)
-  expect((await client.query(factionDatasheetsQuery('necrons', 'Warriors'))).map((unit) => unit.name)).toEqual(['Necron Warriors'])
+  const names = async (query: string) => (await client.query(factionDatasheetsQuery('necrons', query))).map((unit) => unit.name)
+  const live = vi.spyOn(functions, 'factionDatasheets').mockResolvedValue([{ id: 'live', name: 'Live Warriors' }] as never)
+  expect(await names('')).toContain('Necron Warriors')
+  expect(live).not.toHaveBeenCalled()
+  expect(await names('Warriors')).toEqual(['Live Warriors'])
+  live.mockRejectedValue(new Error('Service unreachable'))
+  expect(await names('Necron')).toContain('Necron Warriors')
 })
 it('reads a current download’s datasheet changes without contacting the service', async () => {
   vi.stubGlobal('window', { PraetoriumReferenceCache: saved })
