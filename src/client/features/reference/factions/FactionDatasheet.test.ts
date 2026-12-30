@@ -425,7 +425,5 @@ it('shows which attacks and model an invulnerable save is for, and its condition
     { profile: 'adepta-sororitas.repentia-squad.repentia-superior', model: 'Repentia Superior', roll: 6 },
   ]
   const markup = renderToStaticMarkup(createElement(InvulnerableSaves, { saves: shownSaves({ profiles: [] }, saves) }))
-  expect(
-    ['Against ranged attacks', 'Against melee attacks, this save is 4+.', 'Repentia Superior'].every((text) => markup.includes(text)),
-  ).toBe(true)
+  expect(['>Ranged<', 'Against melee attacks, this save is 4+.', '>Repentia Superior<'].every((text) => markup.includes(text))).toBe(true)
 })
