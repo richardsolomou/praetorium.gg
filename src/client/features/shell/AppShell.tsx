@@ -156,13 +156,9 @@ function SiteRail({ workspace }: { workspace: boolean }) {
             <LogoMark />
             <span className="in-data-[rail=collapsed]:sr-only">Praetorium</span>
           </Link>
-          <div className="mx-2 mb-4 in-data-[rail=collapsed]:hidden">
-            <GlobalSearch />
-          </div>
-          {/* As tall as the open box, which its larger press area overhangs, so nothing below it moves. */}
-          <div className="mx-auto mb-4 hidden h-9 items-center in-data-[rail=collapsed]:flex">
+          <div className="mx-2 mb-4">
             <RailTooltip label="Search" collapsed={collapsed}>
-              <GlobalSearch compact />
+              <GlobalSearch />
             </RailTooltip>
           </div>
           <div

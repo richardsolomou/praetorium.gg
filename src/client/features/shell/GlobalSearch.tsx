@@ -272,6 +272,7 @@ export function GlobalSearchProvider({ children }: { children: ReactNode }) {
   )
 }
 
+/** The rail's field keeps its box when the rail folds, so search still stands out from the links under it. */
 export function GlobalSearch({ compact = false, onClick, ...props }: { compact?: boolean } & ComponentProps<typeof Button>) {
   const search = useContext(GlobalSearchContext)
   if (!search) throw new Error('GlobalSearch must be rendered inside GlobalSearchProvider.')
@@ -293,8 +294,8 @@ export function GlobalSearch({ compact = false, onClick, ...props }: { compact?:
         search.open()
       }}
     >
-      <Search className="size-4" />
-      {compact ? null : <span className="flex-1 text-left text-xs">Search</span>}
+      <Search className={compact ? 'size-4' : 'size-4 text-bone'} />
+      {compact ? null : <span className="flex-1 text-left text-xs in-data-[rail=collapsed]:sr-only">Search</span>}
     </Button>
   )
   if (compact) return button
@@ -302,7 +303,7 @@ export function GlobalSearch({ compact = false, onClick, ...props }: { compact?:
     <div className="relative">
       {button}
       {/* Drawn over the button rather than inside it, so the button's visible text stays within its name for speech input. */}
-      <KbdGroup aria-hidden className="pointer-events-none absolute inset-y-0 right-3">
+      <KbdGroup aria-hidden className="pointer-events-none absolute inset-y-0 right-3 in-data-[rail=collapsed]:hidden">
         <Kbd className="h-4 min-w-4 bg-sunken px-0.5 text-3xs text-faint">{search.shortcutModifier}</Kbd>
         <Kbd className="h-4 min-w-4 bg-sunken px-0.5 text-3xs text-faint">K</Kbd>
       </KbdGroup>
