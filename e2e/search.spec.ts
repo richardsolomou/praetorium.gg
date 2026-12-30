@@ -237,6 +237,7 @@ test('both searches debounce typing for 250 milliseconds and retain prior result
 })
 
 test('search keeps Legends datasheets out until asked for, and opens a result in a new tab beside it', async ({ page }) => {
+  await page.goto('/')
   await openSearch(page)
   await page.getByRole('combobox').fill('Malanthrope')
   await expect(page.getByText('Only Legends datasheets match.')).toBeVisible()
@@ -244,7 +245,8 @@ test('search keeps Legends datasheets out until asked for, and opens a result in
   await page.getByRole('button', { name: 'Show them' }).click()
   const option = page.getByRole('option', { name: /^Malanthrope/ }).first()
   await expect(option).toBeVisible()
-  const opened = page.waitForEvent('popup')
+  // A tab the browser opens itself is no popup of this page.
+  const opened = page.context().waitForEvent('page')
   await option.click({ modifiers: ['ControlOrMeta'] })
   await expect(await opened).toHaveURL(/\/datasheets\/malanthrope/)
   await expect(option).toBeVisible()

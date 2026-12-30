@@ -840,12 +840,7 @@ test('Legends visibility follows a player between Datasheets, Add units and the 
   await page.goto(datasheets)
   await expect(legends).toHaveAttribute('aria-pressed', 'false')
   await page.goto('/search?q=Tesseract%20Ark')
-  await expect(
-    page
-      .getByRole('main')
-      .getByRole('link', { name: /^Tesseract Ark/ })
-      .first(),
-  ).toBeVisible()
+  await expect(page.getByText('Only Legends datasheets match.')).toBeVisible()
 })
 
 test('a Deathwing Terminator carries a cyclone beside its storm bolter and puts it down for a plasma cannon', async ({ page }) => {
