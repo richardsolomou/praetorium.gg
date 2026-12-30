@@ -14,7 +14,7 @@ test('a friend request shows on every device the recipient uses, and answering i
   await bob.goto('/')
   await signIn(bobElsewhere, account.email, account.password)
   await bobElsewhere.waitForURL('/')
-  await signUp(alice, aliceName)
+  const aliceAccount = await signUp(alice, aliceName)
 
   await alice.goto('/friends')
   const sent = alice.locator('section').filter({ hasText: 'Sent requests' }).filter({ hasText: bobName })
@@ -52,4 +52,27 @@ test('a friend request shows on every device the recipient uses, and answering i
   await alice.reload()
   await retryUntilVisible(alice.getByText('Nothing new'), () => bell(alice).click({ timeout: 1_000 }))
   await expect(news).toHaveCount(0)
+
+  // An app that was closed meanwhile is told on opening, so it dismisses the push it was sent.
+  const app = await (await browser.newContext()).newPage()
+  await app.goto('/')
+  await signIn(app, aliceAccount.email, aliceAccount.password)
+  await app.waitForURL('/')
+  await app.addInitScript(() => {
+    const told: string[] = []
+    Object.assign(window, {
+      told,
+      PraetoriumNative: { bridgeVersion: 3, capabilities: ['notice-sync'] },
+      ReactNativeWebView: { postMessage: (message: string) => told.push(message) },
+    })
+  })
+  await app.goto('/rosters')
+  await expect
+    .poll(async () =>
+      (await app.evaluate(() => (window as unknown as { told: string[] }).told))
+        .map((message) => JSON.parse(message) as { type: string; readIds?: string[]; unread?: number })
+        .flatMap(({ type, readIds, unread }) => (type === 'native-notices' ? [[readIds?.length, unread]] : []))
+        .at(-1),
+    )
+    .toEqual([1, 0])
 })

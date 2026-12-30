@@ -338,7 +338,8 @@ export const factionDatasheetsQuery = (catalogueId: string, query: string) =>
       }
     },
     enabled: Boolean(catalogueId),
-    staleTime: referenceStaleTime,
+    // A current download is otherwise fresh for good, which would keep its own answer to a search.
+    staleTime: query.trim() ? 30_000 : referenceStaleTime,
   })
 
 /** `at` is when the battle took the list, where known. */
