@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { hydrateRoot } from 'react-dom/client'
 import { bundledPostHog } from '../contracts/posthog'
 import { applicationPostHogOptions } from '../posthog'
+import { leftBeforeHydrated, noteFirstPage } from './firstPage'
 import { pageTranslated } from './pageTranslation'
 import { postHogOptions } from './posthogOptions'
 import { shownByRoute } from './routeErrors'
@@ -20,12 +21,12 @@ if (bundledPostHog && typeof window !== 'undefined' && !posthog.__loaded) {
 const HYDRATION_MISMATCH = /^(Hydration failed|Minified React error #418;)/
 
 /**
- * Whether a recovered error says nothing new: a route's error page has already dealt with its cause, or the browser
- * translated the page before React read it.
+ * Whether a recovered error says nothing new: a route's error page has already dealt with its cause, the player had left
+ * the page it came from, or the browser translated the page before React read it.
  */
 function alreadyExplained(error: unknown) {
   if (!(error instanceof Error)) return false
-  return shownByRoute(error.cause) || (pageTranslated() && HYDRATION_MISMATCH.test(error.message))
+  return shownByRoute(error.cause) || leftBeforeHydrated() || (pageTranslated() && HYDRATION_MISMATCH.test(error.message))
 }
 
 /**
@@ -35,6 +36,7 @@ function alreadyExplained(error: unknown) {
  */
 export function hydrate(container: Document | Element, children: ReactNode) {
   if (!bundledPostHog) return hydrateRoot(container, children)
+  noteFirstPage()
   const report = setupReactErrorHandler(posthog, (_event, error) => console.error(error))
   return hydrateRoot(container, children, {
     onRecoverableError: (error, info) => (alreadyExplained(error) ? console.error(error) : report(error, info)),
