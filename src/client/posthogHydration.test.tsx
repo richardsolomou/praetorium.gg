@@ -1,10 +1,12 @@
 // @vitest-environment happy-dom
 // @vitest-environment-options {"url": "http://127.0.0.1:9/"}
 import { posthog, type CaptureResult } from 'posthog-js'
-import { act, createElement } from 'react'
+import { act, createElement, startTransition, useState } from 'react'
 import { renderToStaticMarkup, renderToString } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
+import { pageTranslated } from './pageTranslation'
 import { hydrate } from './posthog'
+import { noteRouteError } from './routeErrors'
 
 // The build resolves both SDKs to their slim entries (vite.config.ts), which the app's extension classes are made for.
 vi.mock('posthog-js', () => import('posthog-js/dist/module.slim.js'))
@@ -28,10 +30,8 @@ function Message({ element, text }: Shape) {
   return createElement(element, null, text)
 }
 
-it.each<[string, Shape, Shape]>([
-  ['text', { element: 'p', text: 'Hello server' }, { element: 'p', text: 'Hello browser' }],
-  ['element', { element: 'p', text: 'Hello' }, { element: 'section', text: 'Hello' }],
-])('sends a %s mismatch to PostHog once, with the component stack that names where it happened', async (_kind, server, browser) => {
+/** The exceptions PostHog captures while `run` runs. */
+async function capturedExceptions(run: () => Promise<void>) {
   vi.spyOn(console, 'error').mockImplementation(() => {})
   // happy-dom reports itself as automated, which PostHog drops as a bot.
   Object.defineProperty(navigator, 'webdriver', { configurable: true, get: () => false })
@@ -39,14 +39,22 @@ it.each<[string, Shape, Shape]>([
   const stopListening = posthog.on('eventCaptured', (event: CaptureResult) => {
     if (event.event === '$exception') exceptions.push(event)
   })
+  await run()
+  stopListening()
+  return exceptions
+}
+
+it.each<[string, Shape, Shape]>([
+  ['text', { element: 'p', text: 'Hello server' }, { element: 'p', text: 'Hello browser' }],
+  ['element', { element: 'p', text: 'Hello' }, { element: 'section', text: 'Hello' }],
+])('sends a %s mismatch to PostHog once, with the component stack that names where it happened', async (_kind, server, browser) => {
   const raised: string[] = []
   const raise = (event: ErrorEvent) => raised.push(event.message)
   window.addEventListener('error', raise)
   const container = document.createElement('div')
   container.innerHTML = renderToString(<Message {...server} />)
 
-  await act(async () => hydrate(container, <Message {...browser} />))
-  stopListening()
+  const exceptions = await capturedExceptions(() => act(async () => void hydrate(container, <Message {...browser} />)))
   window.removeEventListener('error', raise)
 
   expect(container.innerHTML).toBe(renderToStaticMarkup(<Message {...browser} />))
@@ -60,4 +68,47 @@ it.each<[string, Shape, Shape]>([
   expect(componentStack?.stacktrace?.frames.map((frame) => frame.function)).toContain('Message')
   // React's default reporting raises the error on `window`, which exception autocapture would send a second time.
   expect(raised.filter((message) => message.includes('Hydration'))).toEqual([])
+})
+
+it.each([
+  ['leaves out an error a route has already dealt with', noteRouteError, []],
+  ['reports an error no route has dealt with', () => {}, ['This authorization request has expired.']],
+])('%s, when React recovers from it', async (_name, onCatch, reported) => {
+  const refusal = new Error('This authorization request has expired.')
+  // React retries a render that threw, and reports the error as recovered only when the retry succeeds.
+  const read = vi
+    .fn(() => 'This request has expired')
+    .mockImplementationOnce(() => {
+      throw refusal
+    })
+  const Consent = () => read()
+  function Site() {
+    const [opened, setOpened] = useState(false)
+    return opened ? <Consent /> : <button onClick={() => startTransition(() => setOpened(true))}>Open</button>
+  }
+  const container = document.createElement('div')
+  container.innerHTML = renderToString(<Site />)
+  await act(async () => void hydrate(container, <Site />))
+  onCatch(refusal)
+
+  const exceptions = await capturedExceptions(() => act(async () => container.querySelector('button')!.click()))
+
+  expect(container.textContent).toBe('This request has expired')
+  expect(exceptions.map((event) => (event.properties.$exception_list as { value: string }[])[1]?.value)).toEqual(reported)
+})
+
+// Last, because a page once translated counts as translated until it is left.
+it('leaves out the mismatch on a page the browser translated', async () => {
+  const container = document.createElement('div')
+  container.innerHTML = renderToString(<Message element="p" text="Good morning" />)
+  document.documentElement.classList.add('translated-ltr')
+  await vi.waitFor(() => expect(pageTranslated()).toBe(true))
+  // React takes the mark off as it redraws the document, before it reports the mismatch.
+  document.documentElement.classList.remove('translated-ltr')
+  container.firstElementChild!.innerHTML = '<font><font>Bonjour</font></font>'
+
+  const exceptions = await capturedExceptions(() => act(async () => void hydrate(container, <Message element="p" text="Good morning" />)))
+
+  expect(container.textContent).toBe('Good morning')
+  expect(exceptions).toEqual([])
 })

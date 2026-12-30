@@ -2,7 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { FullPageState } from '../client/components/PageState'
 import { RouteError } from '../client/components/RouteError'
 import { McpConsentPage } from '../client/features/account/McpConsentPage'
-import { reportRouteError } from '../client/routeErrors'
+import { noteRouteError, reportRouteError } from '../client/routeErrors'
 import { captureWhenLoaded } from '../posthog'
 import { mcpConsentDetails } from '../server/mcpConsent'
 import { mcpConsentRefusal } from '../shared/mcpConsent'
@@ -19,8 +19,10 @@ export const Route = createFileRoute('/mcp-consent')({
   component: () => <McpConsentPage {...Route.useLoaderData()} />,
   onCatch: (error) => {
     const reason = mcpConsentRefusal(error)
-    if (reason) captureWhenLoaded('mcp_consent_refused', { reason })
-    else reportRouteError(error)
+    if (reason) {
+      noteRouteError(error)
+      captureWhenLoaded('mcp_consent_refused', { reason })
+    } else reportRouteError(error)
   },
   errorComponent: (props) => {
     const reason = mcpConsentRefusal(props.error)
