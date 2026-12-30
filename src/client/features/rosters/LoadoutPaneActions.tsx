@@ -1,5 +1,5 @@
 import { Calculator, Camera, Crown, Ellipsis, FoldVertical, NotebookPen, Plus } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { Datasheet } from '../../../contracts/catalogue'
@@ -11,6 +11,8 @@ import type { useRosterPrice } from './useRosterPrice'
 import { UnitSizeStepper } from './builder/UnitSizeStepper'
 import { EditPencil } from './builder/EditPencil'
 import { BaseSizes, type PickBases } from './builder/BaseSizes'
+import { baseNeeds } from './builder/baseNeeds'
+import { useVsDataUnit } from '../../components/UnitFromVsData'
 import { ModelPhotosLink, modelPhotosUrl } from '../../components/ModelPhotosLink'
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../components/Menu'
 import { COMPACT_LOADOUTS_LABEL, CompactLoadoutToggle, useCompactLoadoutChange } from './CompactLoadoutToggle'
@@ -28,12 +30,36 @@ import type { CustomUnit } from '../../../core/customUnits'
 
 type LoadoutUnit = ReturnType<typeof useRosterPrice>['units'][number]
 
+/** What the header says of a unit not in the list yet: what adding it would put there. */
+export type PreviewFacts = {
+  catalogueId: string
+  /** How many models it starts with, where the list's price says. */
+  models?: number
+  points?: number | null
+  /** Points beyond the list's room. */
+  over: number | null
+  /** Why it can't be added: `note` is what the header has room to show of `message`. */
+  limit: { message: string; note: string | null } | null
+}
+
+/** Its bases name no models, since only a unit in the list has its models counted. */
+function PreviewModels({ entryId, facts }: { entryId: string; facts: PreviewFacts }) {
+  const unit = useVsDataUnit(facts.catalogueId, entryId)
+  const models = facts.models ?? (unit?.sizes.length ? Math.min(...unit.sizes) : null)
+  if (models === null) return null
+  return (
+    <BaseSizes needs={baseNeeds(unit?.bases, [], models)} models={models}>
+      <span className="text-sm text-dim">{countLabel(models, 'model')}</span>
+    </BaseSizes>
+  )
+}
+
 /** Read draws no stepper, so its pencil switches to Edit, where the stepper takes the focus. */
 export function LoadoutPaneActions({
   preview,
   building,
   canAdd,
-  limitMessageId,
+  previewFacts,
   onAdd,
   pickBases,
   unit,
@@ -49,7 +75,7 @@ export function LoadoutPaneActions({
   preview: { entryId: string } | null
   building: boolean
   canAdd: boolean
-  limitMessageId?: string
+  previewFacts?: PreviewFacts
   onAdd: (entryId: string) => void
   pickBases: PickBases | null
   unit: LoadoutUnit | null
@@ -72,6 +98,7 @@ export function LoadoutPaneActions({
     focusStepper.current = false
     stepper.current?.querySelector<HTMLElement>(`[aria-label$=" models"]`)?.focus()
   }, [building])
+  const limitId = useId()
   const warlord = unit?.toggles.find((toggle) => toggle.name === 'Warlord')
   const models = frozenUnit?.models ?? unit?.size.models ?? 0
   const bases =
@@ -81,7 +108,11 @@ export function LoadoutPaneActions({
   // A fielded unit keeps only its total, so its printed cost is the total less the customisation's points, which can't
   // be told for a total held at 0.
   const frozenPrinted = frozenUnit ? frozenUnit.points - (customisation?.custom?.points ?? 0) : 0
-  const points = preview ? null : frozenUnit ? (
+  const points = preview ? (
+    previewFacts?.points == null ? null : (
+      <UnitPoints points={previewFacts.points} over={previewFacts.over} />
+    )
+  ) : frozenUnit ? (
     <UnitPoints points={frozenUnit.points} printed={frozenUnit.points > 0 && frozenPrinted >= 0 ? frozenPrinted : undefined} />
   ) : unit ? (
     <UnitPoints
@@ -111,11 +142,30 @@ export function LoadoutPaneActions({
   ) : null
   return (
     <>
-      {preview && (building || onEdit) ? (
-        <Button size="sm" className="px-2" disabled={!canAdd} aria-describedby={limitMessageId} onClick={() => onAdd(preview.entryId)}>
-          <Plus className="size-3" />
-          Add to list
-        </Button>
+      {preview ? (
+        <span className="flex min-w-0 max-w-full flex-wrap items-center gap-x-3 gap-y-1.5">
+          {building || onEdit ? (
+            <Button
+              size="sm"
+              className="px-2"
+              disabled={!canAdd}
+              aria-describedby={previewFacts?.limit ? limitId : undefined}
+              onClick={() => onAdd(preview.entryId)}
+            >
+              <Plus className="size-3" />
+              Add to list
+            </Button>
+          ) : null}
+          {previewFacts ? <PreviewModels entryId={preview.entryId} facts={previewFacts} /> : null}
+          {previewFacts?.limit ? (
+            <span className="text-xs text-discarded">
+              {previewFacts.limit.note ? <span aria-hidden>{previewFacts.limit.note}</span> : null}
+              <span id={limitId} className="sr-only">
+                {previewFacts.limit.message}
+              </span>
+            </span>
+          ) : null}
+        </span>
       ) : unit ? (
         <span className="flex max-w-full shrink-0 flex-wrap items-center justify-start gap-x-3 gap-y-1.5">
           {warlord && building ? (

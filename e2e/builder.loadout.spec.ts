@@ -147,7 +147,16 @@ test('the filters narrow the book to what is worth taking', async ({ browser, pa
   await expect(page.getByText('3/3 in roster')).toBeVisible()
   await expect(lychguard).toBeDisabled()
   await page.getByRole('button', { name: 'View Lychguard datasheet' }).click()
-  await expect(page.getByRole('button', { name: 'Add to list' })).toBeDisabled()
+  const addToList = page.getByRole('button', { name: 'Add to list' })
+  await expect(addToList).toBeDisabled()
+  await expect(addToList).toHaveAccessibleDescription(/^Limit reached: 3 of 3/)
+  // The header says what adding the unit would put in the list, as the picker's row prices it.
+  const viewed = page.locator('aside[aria-label="Datasheet"] [data-pane-actions]')
+  await expect(viewed).toContainText('5 models')
+  await expect(viewed).toContainText('3/3 in roster')
+  await expect(viewed).toContainText(
+    `${(await page.locator('[data-picker-unit="Lychguard"] [data-points]').innerText()).match(/^\d+/)![0]} pts`,
+  )
   await page.locator('[data-unit="Lychguard"]').first().getByLabel('Unit actions for Lychguard').click()
   await expect(page.getByRole('menuitem', { name: 'Duplicate unit' })).toBeDisabled()
   await expect(page.getByRole('menuitem', { name: 'Duplicate unit' })).toHaveAccessibleDescription(/^Limit reached: 3 of 3/)

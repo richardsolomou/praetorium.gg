@@ -75,7 +75,8 @@ export function FriendPage({ userId }: { userId: string }) {
         <BattleHistory
           battles={battlesFrom(feed.data)}
           viewerId={me.id}
-          empty="No battles yet. Start the first with New battle."
+          // A read that failed or is still on its way has not shown there are none.
+          empty={feed.isSuccess ? 'No battles yet. Start the first with New battle.' : null}
           more={feed}
         />
       </PageContent>
