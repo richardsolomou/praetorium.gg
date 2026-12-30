@@ -1,5 +1,12 @@
 # praetorium
 
+## 1.1.10 (2026-12-30)
+
+### Patch Changes
+
+- d2f2ead: [app] The sidebar shows your name at the bottom, and folds smoothly with its icons in one line.
+- 6d87119: [app] Rosters, drafts and achievements say how long ago they changed, such as 3 weeks ago, instead of a date.
+
 ## 1.1.9 (2026-12-30)
 
 ### Patch Changes
