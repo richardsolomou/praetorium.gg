@@ -117,7 +117,7 @@ async function myEvents(me: string, includeOpen: boolean) {
   return structured({
     groups: groups.filter((row) => row.ownMember).map(group),
     hiddenListGames: events.map(event),
-    ...(includeOpen ? { openGroups: groups.filter((row) => !row.ownMember).map(group) } : {}),
+    ...(includeOpen ? { openGroups: [] } : {}),
   })
 }
 
@@ -404,8 +404,8 @@ export function registerOrganisedPlayTools(server: AgentTools, userId: string | 
     {
       title: 'List my groups and hidden-list games',
       description:
-        "Lists the signed-in player's groups and hidden-list games (a group's game where everyone seals a list in secret before the reveal), each with its token, url, dates and your place in it: membership, whether you sealed a list, and the size you seal at. Pass includeOpen to also list public groups you could join. Read one with get_my_group or get_my_event. Requires mcp:read.",
-      inputSchema: { includeOpen: z.boolean().default(false).describe('Also list public groups you are not in.') },
+        "Lists the signed-in player's groups and hidden-list games (a group's game where everyone seals a list in secret before the reveal), each with its token, url and your place in it. A group adds how many members and battles it has and when it last played; a hidden-list game adds its dates, whether you sealed a list, and the size you seal at. Every group is private, so one you are not in is never listed. Read one with get_my_group or get_my_event. Requires mcp:read.",
+      inputSchema: { includeOpen: z.boolean().default(false).describe('No longer used: every group is private. Leave it out.') },
       annotations: READ_ONLY_TOOL,
     },
     async ({ includeOpen }) => myEvents(player(), includeOpen),
@@ -440,8 +440,8 @@ export function registerOrganisedPlayTools(server: AgentTools, userId: string | 
     {
       title: 'Join a group',
       description:
-        'Joins a group by its token, as its invite link does. A group whose organizers approve each member answers pending until they let you in. Requires mcp:write.',
-      inputSchema: { token: tokenField.describe('The group token, from its invite link or list_my_events openGroups.') },
+        'Joins a group at once by its token, as its invite link does. Every group is private, so the player needs its link. Requires mcp:write.',
+      inputSchema: { token: tokenField.describe('The group token, from its invite link.') },
       annotations: WRITE,
     },
     ({ token: groupToken }) =>
