@@ -150,7 +150,7 @@ async function readBack(repository: ProductRepository, product: ProductOperator,
     await service.preferencesService.notices(userId)
     await repository.markNoticesRead(userId, [], Date.now())
     await repository.deleteNotices(userId, [])
-    await repository.deletedNoticeIds(userId)
+    await repository.deletedNoticeIds(userId, Date.now())
     await repository.recentMatchupsByUser(userId)
     await repository.abilityRemindersByUser(userId)
     await repository.unitLoadoutsByUser(userId)
