@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.1.4 (2026-12-30)
+
+### Patch Changes
+
+- f68e78e: [assistant] Assistants now know how to simulate units from a list you haven't saved, with their wargear and enhancements.
+
 ## 1.1.3 (2026-12-30)
 
 ### Patch Changes
