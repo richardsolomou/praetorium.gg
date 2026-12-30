@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 // @vitest-environment-options {"url": "http://127.0.0.1:9/"}
 import { posthog, type CaptureResult } from 'posthog-js'
-import { act, createElement, startTransition, useState } from 'react'
+import { act, createElement, Fragment, startTransition, useState, type ComponentType, type ReactNode } from 'react'
 import { renderToStaticMarkup, renderToString } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
+import { ScreenHydration } from './features/shell/ScreenHydration'
 import { pageTranslated } from './pageTranslation'
 import { hydrate } from './posthog'
 import { noteRouteError } from './routeErrors'
@@ -70,11 +71,10 @@ it.each<[string, Shape, Shape]>([
   expect(raised.filter((message) => message.includes('Hydration'))).toEqual([])
 })
 
-it.each([
-  ['leaves out an error a route has already dealt with', noteRouteError, []],
-  ['reports an error no route has dealt with', () => {}, ['This authorization request has expired.']],
-])('%s, when React recovers from it', async (_name, onCatch, reported) => {
-  const refusal = new Error('This authorization request has expired.')
+const refusal = new Error('This authorization request has expired.')
+
+/** What PostHog receives when a press opens a screen whose first render throws `refusal`, after `beforePress`. */
+async function reportedOnRecovery(beforePress: () => void, Around: ComponentType<{ children: ReactNode }> = Fragment) {
   // React retries a render that threw, and reports the error as recovered only when the retry succeeds.
   const read = vi
     .fn(() => 'This request has expired')
@@ -86,15 +86,33 @@ it.each([
     const [opened, setOpened] = useState(false)
     return opened ? <Consent /> : <button onClick={() => startTransition(() => setOpened(true))}>Open</button>
   }
+  const site = (
+    <Around>
+      <Site />
+    </Around>
+  )
   const container = document.createElement('div')
-  container.innerHTML = renderToString(<Site />)
-  await act(async () => void hydrate(container, <Site />))
-  onCatch(refusal)
+  container.innerHTML = renderToString(site)
+  await act(async () => void hydrate(container, site))
+  beforePress()
 
   const exceptions = await capturedExceptions(() => act(async () => container.querySelector('button')!.click()))
 
   expect(container.textContent).toBe('This request has expired')
-  expect(exceptions.map((event) => (event.properties.$exception_list as { value: string }[])[1]?.value)).toEqual(reported)
+  return exceptions.map((event) => (event.properties.$exception_list as { value: string }[])[1]?.value)
+}
+
+it('reports an error React recovers from', async () => {
+  expect(await reportedOnRecovery(() => {})).toEqual([refusal.message])
+})
+
+it('leaves out an error from a page left before it hydrated, and reports one after it hydrated', async () => {
+  expect(await reportedOnRecovery(() => window.history.pushState(null, '', '/battles'))).toEqual([])
+  expect(await reportedOnRecovery(() => window.history.pushState(null, '', '/rosters'), ScreenHydration)).toEqual([refusal.message])
+})
+
+it('leaves out an error a route has already dealt with', async () => {
+  expect(await reportedOnRecovery(() => noteRouteError(refusal))).toEqual([])
 })
 
 // Last, because a page once translated counts as translated until it is left.
