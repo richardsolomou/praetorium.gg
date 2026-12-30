@@ -1002,36 +1002,29 @@ function rosterCombatRules(
     const own = summaryRecordOf(ability, pick)
     return own ? { summaryVsDataId: own } : {}
   }
-  // A datasheet's copy of an army rule holds only under the Army Faction its record names, as a War
-  // Dog's Harbingers of Dread in a Chaos Knights list; copies a Detachment grants regardless link
-  // no record, so they are unaffected.
-  const heldOutsideArmyFaction = (ability: (typeof sheet.abilities)[number]) => {
-    const record = recordOf(ability)
-    return Boolean(record && outsideArmyFaction(loaded, data.catalogueId, vsRecordFactsOf(loaded, record as VsRuleKey)))
-  }
-  // VS carriers hold wargear abilities by VS Data's id, so a printed one is named by its record for
-  // its bearer-only effects to reach its bearers alone; a pick the catalogue built keeps the
-  // catalogue's id.
   const builtByVs = Boolean(placedUnits(context.unitSelections).find((unit) => unit.pickIndex === data.pickIndex)?.vs)
-  const heldById = (ability: (typeof sheet.abilities)[number]) => {
-    const record = builtByVs && !ability.vsDataId ? recordOf(ability) : undefined
-    return record?.startsWith('ability:') ? vsAbilityId(record.slice('ability:'.length)) : ability.id
-  }
   for (const ability of [...sheet.abilities, ...(sheet.enhancements ?? [])]) {
     // A linked weapon ability's definition only explains what the unit's own rules and weapons give
     // (`weaponRule`).
-    if (ability.weaponRule || heldOutsideArmyFaction(ability)) continue
+    if (ability.weaponRule) continue
+    // The ability's own record, by its VS Data id or, for a profile without one, by the record it is
+    // on its datasheet.
+    const record = recordOf(ability)
+    const facts = record ? vsRecordFactsOf(loaded, record as VsRuleKey) : undefined
+    // A datasheet's copy of an army rule holds only under the Army Faction its record names, as a War
+    // Dog's Harbingers of Dread in a Chaos Knights list; copies a Detachment grants regardless link
+    // no record, so they are unaffected.
+    if (outsideArmyFaction(loaded, data.catalogueId, facts)) continue
     // Carriers hold wargear abilities by this id; a typed core ability prints no words, so it reads
     // by VS Data's shared record, except a Feel No Pain, which has none.
     const core =
       ability.core?.ability ??
       (ability.kind === 'core' && ability.id.startsWith('core-ability:') ? ability.id.slice('core-ability:'.length) : undefined)
     const typedCore = !ability.vsDataId && !ability.description && core ? vsRecordFactsOf(loaded, `ability:core.${core}`) : undefined
-    const stated = ability.vsDataId ? vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`) : undefined
-    const vsFacts = ability.vsDataId ? (stated ?? {}) : (typedCore ?? (ability.description ? undefined : namedRecordFacts(ability)))
-    // A profile without words reads the record it is on its datasheet, and is left out where that
-    // record states no combat.
-    const held = ability.description || vsFacts ? undefined : vsHeldRuleFactsOf(loaded, ability.id, selectedPick.entryId)
+    const vsFacts = ability.vsDataId ? (facts ?? {}) : (typedCore ?? (ability.description ? undefined : namedRecordFacts(ability)))
+    // A profile without words reads its own record, and is left out where that record states no
+    // combat.
+    const held = ability.description || vsFacts ? undefined : facts
     // VS Data's shared Feel No Pain record names the rule but states no combat.
     const named = ability.description || vsFacts?.combat || held?.combat || !wordedFeelNoPain(ability) ? undefined : FEEL_NO_PAIN_FACTS
     if (!ability.description && !vsFacts && !held?.combat && !named) continue
@@ -1045,7 +1038,17 @@ function rosterCombatRules(
         scope: 'unit',
         ...summaryOf(ability, selectedPick),
         ...(ability.kind === 'upgrade' && ability.source ? { appliedAs: [ability.source] } : {}),
-        ...(ability.kind === 'wargear' ? { heldBy: heldById(ability) } : {}),
+        // VS carriers hold wargear abilities by VS Data's id, so a printed one is named by its record
+        // for its bearer-only effects to reach its bearers alone; a pick the catalogue built keeps
+        // the catalogue's id.
+        ...(ability.kind === 'wargear'
+          ? {
+              heldBy:
+                builtByVs && !ability.vsDataId && record?.startsWith('ability:')
+                  ? vsAbilityId(record.slice('ability:'.length))
+                  : ability.id,
+            }
+          : {}),
         // A Feel No Pain is applied by its typed roll or its name (`feelNoPainRoll`), and one
         // limited to some models or to the leader reaches those models alone.
         included:
@@ -1068,7 +1071,7 @@ function rosterCombatRules(
         ...(ability.kind === 'faction' ? { printedOn: sheet.keywords } : {}),
       },
       { id: ability.id, sheet: selectedPick.entryId },
-      named ?? (ability.vsDataId ? ownRecordFacts(stated) : vsFacts),
+      named ?? (ability.vsDataId ? ownRecordFacts(facts) : vsFacts),
     )
   }
   // Members are named by datasheet and copy, not by place, since the simulator keeps a switch by
