@@ -20,6 +20,14 @@ export type DatasheetSearchFields = {
   wargear: string[]
 }
 
+/** What only the server knows of a datasheet: its shared and army rules by name, and what its abilities do. */
+export type AbilitySearchFields = Pick<DatasheetSearchFields, 'abilities' | 'abilityDescriptions'>
+
+export const withAbilityFields = (fields: DatasheetSearchFields, known: AbilitySearchFields | undefined): DatasheetSearchFields =>
+  known
+    ? { ...fields, abilities: [...new Set([...fields.abilities, ...known.abilities])], abilityDescriptions: known.abilityDescriptions }
+    : fields
+
 export type DatasheetSearchReason = {
   kind: 'keyword' | 'ability' | 'weapon' | 'weapon keyword' | 'wargear' | 'detachment rule' | 'enhancement' | 'upgrade' | 'stratagem'
   value: string

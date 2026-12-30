@@ -28,6 +28,8 @@ export const withPreferences = forwarding([
   'storeNotices',
   'noticesByUser',
   'markNoticesRead',
+  'deleteNotices',
+  'deletedNoticeIds',
   'calendarFeedByUser',
   'replaceCalendarFeed',
   'removeCalendarFeed',

@@ -1,14 +1,14 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useRouterState } from '@tanstack/react-router'
-import { Bell } from 'lucide-react'
+import { Bell, X } from 'lucide-react'
 import { posthog } from 'posthog-js'
-import { type RefObject, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { TimeAgo } from '../../components/TimeAgo'
-import { markNoticesRead } from '../../functions'
-import { syncNativeNotices } from '../../nativeBridge'
-import { NOTICE_ID } from '../../../core/notificationConfig'
-import { type QueryData, noticesQuery } from '../../queries'
+import { deleteNotices, markNoticesRead } from '../../functions'
+import { supportsNativeNotices, syncNativeNotices } from '../../nativeBridge'
+import { NOTICE_ID, NOTICES_PER_USER } from '../../../core/notificationConfig'
+import { type QueryData, deletedNoticeIdsQuery, noticesQuery } from '../../queries'
 import { countLabel } from '../../text'
 import { NotificationsOffer } from './NotificationsOffer'
 import { type Outstanding, pressing, toldAsToDo, useOutstanding } from './outstanding'
@@ -41,11 +41,18 @@ function linkTo(path: string) {
   return { to: url.pathname, search: Object.fromEntries(url.searchParams) }
 }
 
+const { queryKey } = noticesQuery()
+const NOTICE_CHANGE = ['notice-change']
+
+/** Waits for the last of several quick changes, as an earlier refetch would bring back a notice still being deleted. */
+const refetchNotices = (queryClient: QueryClient) =>
+  queryClient.isMutating({ mutationKey: NOTICE_CHANGE }) > 1 ? undefined : queryClient.invalidateQueries({ queryKey })
+
 /** The server's signal then refreshes every other device. */
 function useMarkRead() {
   const queryClient = useQueryClient()
-  const { queryKey } = noticesQuery()
   return useMutation({
+    mutationKey: NOTICE_CHANGE,
     mutationFn: (ids: string[]) => markNoticesRead({ data: { ids } }),
     onMutate: async (ids) => {
       await queryClient.cancelQueries({ queryKey })
@@ -54,8 +61,30 @@ function useMarkRead() {
         notices?.map((notice) => (read.has(notice.id) ? { ...notice, read: true } : notice)),
       )
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey }),
+    onSettled: () => refetchNotices(queryClient),
   })
+}
+
+function useDeleteNotices() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationKey: NOTICE_CHANGE,
+    mutationFn: (ids: string[]) => deleteNotices({ data: { ids } }),
+    onMutate: async (ids) => {
+      await queryClient.cancelQueries({ queryKey })
+      const deleted = new Set(ids)
+      queryClient.setQueryData<Notices>(queryKey, (notices) => notices?.filter((notice) => !deleted.has(notice.id)))
+    },
+    onSettled: () => refetchNotices(queryClient),
+  })
+}
+
+/** What a press removes takes the focus with it, so it moves on to the next notice, or the panel once none is left. */
+function focusPast(removed: HTMLElement) {
+  const row = removed.closest('li')
+  const next = (row?.nextElementSibling ?? row?.previousElementSibling)?.querySelector<HTMLElement>('[data-delete-notice]')
+  const panel = removed.closest<HTMLElement>('[data-slot="popover-content"], [role="dialog"]')
+  ;(next ?? panel)?.focus({ preventScroll: true })
 }
 
 /** Reads the notices about something still to do, for the row that opens it. */
@@ -72,6 +101,7 @@ function NoticeList({ outstanding, onOpen }: { outstanding: Outstanding; onOpen:
   const { data, isPending, isError, refetch } = useQuery(noticesQuery())
   const notices = newsIn(data, outstanding)
   const markRead = useMarkRead()
+  const deleteNotice = useDeleteNotices()
   const hydrated = useHydrated()
   if (isPending) return <p className="px-3 py-6 text-center text-sm text-dim">Loading notifications…</p>
   if (isError)
@@ -98,7 +128,7 @@ function NoticeList({ outstanding, onOpen }: { outstanding: Outstanding; onOpen:
       {toDo ? <h3 className="px-3 pt-2.5 pb-1 text-xs font-bold text-dim">News</h3> : null}
       <ul data-notice-list className="divide-y divide-edge">
         {notices.map((notice) => (
-          <li key={notice.id}>
+          <li key={notice.id} className="flex items-start bleed-px-3 transition-colors hover:bg-raised">
             <Link
               {...linkTo(notice.path)}
               data-notice={notice.read ? 'read' : 'unread'}
@@ -108,7 +138,7 @@ function NoticeList({ outstanding, onOpen }: { outstanding: Outstanding; onOpen:
                 if (!notice.read) markRead.mutate([notice.id])
                 onOpen()
               }}
-              className="flex gap-2.5 bleed-px-3 py-2.5 transition-colors hover:bg-raised focus-visible:bg-raised"
+              className="flex min-w-0 flex-1 gap-2.5 py-2.5 focus-visible:bg-raised"
             >
               <span
                 aria-hidden
@@ -128,6 +158,19 @@ function NoticeList({ outstanding, onOpen }: { outstanding: Outstanding; onOpen:
                 ) : null}
               </span>
             </Link>
+            <Button
+              variant="ghost"
+              size="icon"
+              data-delete-notice
+              className="my-1 -mr-2 size-9 shrink-0 text-faint hover:text-bone max-sm:size-11"
+              aria-label={`Delete notification: ${notice.title}, ${notice.body}`}
+              onClick={({ currentTarget }) => {
+                focusPast(currentTarget)
+                deleteNotice.mutate([notice.id])
+              }}
+            >
+              <X aria-hidden className="size-4" />
+            </Button>
           </li>
         ))}
       </ul>
@@ -136,11 +179,13 @@ function NoticeList({ outstanding, onOpen }: { outstanding: Outstanding; onOpen:
 }
 
 /**
- * A push opens its page with the notice as `notice`, and reading one on any device clears the delivered pushes and icon
- * badge. A friend's or group's page shows what its notices are about, so being on it reads them.
+ * A push opens its page with the notice as `notice`, and reading or deleting one on any device clears the delivered pushes
+ * and icon badge. A friend's or group's page shows what its notices are about, so being on it reads them.
  */
 export function NoticeSync() {
   const { data: notices } = useQuery(noticesQuery())
+  const native = supportsNativeNotices()
+  const { data: deleted } = useQuery({ ...deletedNoticeIdsQuery(), enabled: native })
   const markRead = useMarkRead()
   const opened = useRouterState({ select: (state) => (state.location.search as Record<string, unknown>).notice })
   const pathname = useRouterState({ select: (state) => state.location.pathname })
@@ -161,34 +206,49 @@ export function NoticeSync() {
     markRead.mutate(seen)
   }, [notices, pathname, markRead])
   useEffect(() => {
-    if (notices)
-      syncNativeNotices(
-        notices.filter((notice) => notice.read).map((notice) => notice.id),
-        notices.filter((notice) => !notice.read).length,
-      )
-  }, [notices])
+    if (!native || !notices) return
+    // The two reads can overlap for a moment, and the shell refuses more ids than a player keeps notices.
+    const done = new Set([...(deleted ?? []), ...notices.filter((notice) => notice.read).map((notice) => notice.id)])
+    syncNativeNotices([...done].slice(0, NOTICES_PER_USER), notices.filter((notice) => !notice.read).length)
+  }, [native, notices, deleted])
   return null
 }
 
-function MarkAllRead({ outstanding }: { outstanding: Outstanding }) {
+function NewsActions({ outstanding }: { outstanding: Outstanding }) {
   const { data } = useQuery(noticesQuery())
   const notices = newsIn(data, outstanding)
   const markRead = useMarkRead()
+  const deleteAll = useDeleteNotices()
   const unread = notices.filter((notice) => !notice.read).map((notice) => notice.id)
-  if (!unread.length) return null
+  if (!notices.length) return null
   return (
-    <Button variant="ghost" size="xs" className="text-dim hover:text-bone" onClick={() => markRead.mutate(unread)}>
-      Mark all read
-    </Button>
+    <div className="flex shrink-0 items-center">
+      {unread.length ? (
+        <Button variant="ghost" size="xs" className="text-dim hover:text-bone" onClick={() => markRead.mutate(unread)}>
+          Mark all read
+        </Button>
+      ) : null}
+      <Button
+        variant="ghost"
+        size="xs"
+        className="text-dim hover:text-bone"
+        onClick={({ currentTarget }) => {
+          focusPast(currentTarget)
+          deleteAll.mutate(notices.map((notice) => notice.id))
+        }}
+      >
+        Clear all
+      </Button>
+    </div>
   )
 }
 
 export function NotificationsButton({
-  beside,
+  side = 'bottom',
   className = '',
 }: {
-  /** Opens the panel beside this element, such as the desktop rail, rather than below the bell. */
-  beside?: RefObject<HTMLElement | null>
+  /** Where the panel opens from the bell; above it at the foot of the desktop rail. */
+  side?: 'top' | 'bottom'
   className?: string
 }) {
   const [open, setOpen] = useState(false)
@@ -233,15 +293,14 @@ export function NotificationsButton({
         </span>
       </PopoverTrigger>
       <PopoverContent
-        side={beside ? 'right' : 'bottom'}
-        align="end"
-        anchor={beside}
-        sideOffset={beside ? 8 : 6}
+        side={side}
+        align={side === 'top' ? 'start' : 'end'}
+        sideOffset={6}
         className="w-[min(24rem,calc(100vw-1.5rem))] gap-0 overflow-hidden p-0"
       >
         <div className="flex items-center justify-between gap-2 border-b border-edge py-2 pr-2 pl-3">
           <PopoverTitle className="text-sm font-semibold text-bone">Notifications</PopoverTitle>
-          <MarkAllRead outstanding={outstanding} />
+          <NewsActions outstanding={outstanding} />
         </div>
         <div className="max-h-[min(28rem,65dvh)] overflow-y-auto overscroll-contain">
           <NotificationsOffer />

@@ -299,8 +299,7 @@ function datasheetsIn(units: FactionDatasheet[], search: GlobalSearchIndex | und
   if (query.trim() && !search) return null
   let fields = search && datasheetFields.get(search)
   if (search && !fields) datasheetFields.set(search, (fields = new Map(search.datasheets.map((entry) => [entry.result.id, entry.fields]))))
-  // A faction's list matches abilities by name only, as the server's does (`referenceFactionDatasheets`); site search also
-  // reads what they do.
+  // By ability names alone, as a device holds no more; the server's answer also reads what they do.
   return searchDatasheetEntries(units, query, (unit) => {
     const found = fields?.get(`datasheet:${catalogueId}:${unit.id}`)
     if (!found) return null

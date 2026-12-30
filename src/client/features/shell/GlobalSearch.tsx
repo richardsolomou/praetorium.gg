@@ -23,6 +23,7 @@ import { useClientValue } from '../../useClientValue'
 import { matchingPages } from './globalSearchPages'
 import { isSearchShortcut, searchShortcutModifier } from './globalSearchShortcut'
 import { rememberSearch } from './searchHistory'
+import { onlyHiddenFound, SearchSources, ShowHiddenSources, useSearchSources } from './SearchSources'
 import { useGlobalSearch } from './useGlobalSearch'
 import { inSearchOrder, SEARCH_MIN_LENGTH } from '../../../core/referenceSearch'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '../../components/Dialog'
@@ -62,7 +63,9 @@ export function GlobalSearchProvider({ children }: { children: ReactNode }) {
   const shortcutModifier = useClientValue(shortcutModifierOfBrowser, 'Ctrl')
   const trimmed = query.trim()
   const { query: settled, typingSettled, data, isFetching, isPending, isError, refetch } = useGlobalSearch(trimmed, open)
-  const results = useMemo(() => inSearchOrder(settled, [...matchingPages(settled), ...data]), [data, settled])
+  const { shown: results, found } = useSearchSources(
+    useMemo(() => inSearchOrder(settled, [...matchingPages(settled), ...data]), [data, settled]),
+  )
   const resultCount = results.length
   const highlighted = Math.min(selectedIndex, resultCount - 1)
   const reportedQuery = useRef<string | null>(null)
@@ -134,7 +137,7 @@ export function GlobalSearchProvider({ children }: { children: ReactNode }) {
     return () => document.removeEventListener('praetorium:open-search', openNativeSearch)
   }, [changeOpen])
 
-  const go = async (result: GlobalSearchResult, recent = false) => {
+  const go = async (result: GlobalSearchResult, { recent = false, elsewhere = false } = {}) => {
     posthog.capture('global_search_result_opened', {
       group: result.group,
       result_count: results.length,
@@ -143,6 +146,8 @@ export function GlobalSearchProvider({ children }: { children: ReactNode }) {
       search_started: searchStarted.current,
     })
     rememberSearch(result)
+    // Opened in another tab or window, so search stays for the next one.
+    if (elsewhere) return
     changeOpen(false, true)
     await navigate({ href: result.href })
   }
@@ -192,7 +197,10 @@ export function GlobalSearchProvider({ children }: { children: ReactNode }) {
                     setSelectedIndex((highlighted + (event.key === 'ArrowDown' ? 1 : -1) + results.length) % results.length)
                   } else if (event.key === 'Enter') {
                     event.preventDefault()
-                    void go(results[highlighted]!)
+                    const result = results[highlighted]!
+                    const elsewhere = event.metaKey || event.ctrlKey
+                    if (elsewhere) window.open(result.href, '_blank', 'noopener')
+                    void go(result, { elsewhere })
                   } else if ((event.key === 'Home' || event.key === 'End') && event.ctrlKey) {
                     event.preventDefault()
                     setSelectedIndex(event.key === 'Home' ? 0 : results.length - 1)
@@ -205,6 +213,7 @@ export function GlobalSearchProvider({ children }: { children: ReactNode }) {
               </Kbd>
               <DialogClose render={<Button variant="ghost" className="h-9 pointer-fine:hidden" />}>Cancel</DialogClose>
             </div>
+            {trimmed.length >= SEARCH_MIN_LENGTH ? <SearchSources found={found} className="border-b border-edge px-4 py-1.5" /> : null}
             <div className="flex min-h-0 flex-col p-1 sm:h-[min(60vh,30rem)]">
               {trimmed.length >= SEARCH_MIN_LENGTH && isFetching ? <output className="sr-only">Searching</output> : null}
               {trimmed.length >= SEARCH_MIN_LENGTH && trimmed === settled && !isFetching && !results.length && !partsFailed ? (
@@ -214,6 +223,11 @@ export function GlobalSearchProvider({ children }: { children: ReactNode }) {
                     <Button variant="outline" size="sm" onClick={() => void refetch()}>
                       Retry
                     </Button>
+                  </p>
+                ) : found.length ? (
+                  <p className="flex items-center justify-center gap-3 py-10 text-sm text-dim">
+                    <span>{onlyHiddenFound(found)}</span>
+                    <ShowHiddenSources found={found} />
                   </p>
                 ) : (
                   <p className="py-10 text-center text-sm text-dim">No results for “{trimmed}”.</p>
@@ -241,14 +255,17 @@ export function GlobalSearchProvider({ children }: { children: ReactNode }) {
                   <SearchResults
                     before={
                       trimmed ? null : (
-                        <RecentSearches onOpen={(result) => void go(result, true)} onEmptied={() => inputRef.current?.focus()} />
+                        <RecentSearches
+                          onOpen={(result, elsewhere) => void go(result, { recent: true, elsewhere })}
+                          onEmptied={() => inputRef.current?.focus()}
+                        />
                       )
                     }
                     results={results}
                     query={settled}
                     listId={listId}
                     selectedIndex={highlighted}
-                    onSelect={(result) => void go(result)}
+                    onSelect={(result, elsewhere) => void go(result, { elsewhere })}
                   />
                   {partsFailed ? <OnShown onShown={() => setPartsFailed(false)} /> : null}
                 </Suspense>

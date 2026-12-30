@@ -23,6 +23,7 @@ import {
   wishlistSuggestions,
   ownRosterSuggestions,
   datasheet,
+  abilitySearchFields,
   datasheetOfferedBy,
   discoverRosters,
   discoverPlayedArmies,
@@ -300,6 +301,14 @@ export const unitsQuery = (
     staleTime: Infinity,
   })
 
+/** What the picker's own fields leave out, so its search finds what the site's does. */
+export const abilitySearchFieldsQuery = (catalogueId: string) =>
+  queryOptions({
+    queryKey: ['ability-search-fields', catalogueId],
+    queryFn: () => abilitySearchFields({ data: { catalogueId } }),
+    staleTime: Infinity,
+  })
+
 export const datasheetOfferedByQuery = (entryId: string, catalogueIds: readonly string[]) =>
   queryOptions({
     queryKey: ['datasheet-offered-by', entryId, catalogueIds],
@@ -313,12 +322,13 @@ export const factionDatasheetsQuery = (catalogueId: string, query: string) =>
     queryKey: factionDatasheetsKey(catalogueId, query),
     networkMode: 'always',
     initialData: () => offlineDatasheets(catalogueId, query) ?? undefined,
-    initialDataUpdatedAt: () => (currentReference() ? Date.now() : (referenceData()?.savedAt ?? 0)),
+    // Only the service searches what abilities do, so a device's own answer to a search stands until the service's arrives.
+    initialDataUpdatedAt: () => (query.trim() ? 0 : currentReference() ? Date.now() : (referenceData()?.savedAt ?? 0)),
     queryFn: async ({ client }) => {
       const saved = await loadOfflineDatasheets(catalogueId, query)
       const current = client.getQueryData<FactionDatasheet[]>(factionDatasheetsKey(catalogueId, query))
       if (typeof window !== 'undefined' && !navigator.onLine && current !== undefined) return current
-      if (saved && currentReference()) return saved
+      if (saved && currentReference() && (!query.trim() || !navigator.onLine)) return saved
       try {
         return await factionDatasheets({ data: { catalogueId, query } })
       } catch (error) {
@@ -328,7 +338,8 @@ export const factionDatasheetsQuery = (catalogueId: string, query: string) =>
       }
     },
     enabled: Boolean(catalogueId),
-    staleTime: referenceStaleTime,
+    // A current download is otherwise fresh for good, which would keep its own answer to a search.
+    staleTime: query.trim() ? 30_000 : referenceStaleTime,
   })
 
 /** `at` is when the battle took the list, where known. */

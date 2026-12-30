@@ -236,6 +236,30 @@ test('both searches debounce typing for 250 milliseconds and retain prior result
   await expect(result).toContainText('Gilded Champion stratagem')
 })
 
+test('search keeps Legends datasheets out until asked for, and opens a result in a new tab beside it', async ({ page }) => {
+  await page.goto('/')
+  await openSearch(page)
+  await page.getByRole('combobox').fill('Malanthrope')
+  await expect(page.getByText('Only Legends datasheets match.')).toBeVisible()
+  await expect(page.getByRole('option')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Show them' }).click()
+  const option = page.getByRole('option', { name: /^Malanthrope/ }).first()
+  await expect(option).toBeVisible()
+  // A tab the browser opens itself is no popup of this page.
+  const opened = page.context().waitForEvent('page')
+  await option.click({ modifiers: ['ControlOrMeta'] })
+  await expect(await opened).toHaveURL(/\/datasheets\/malanthrope/)
+  await expect(option).toBeVisible()
+  // The same choice holds on the search page.
+  await page.goto('/search?q=Malanthrope')
+  await expect(
+    page
+      .getByRole('main')
+      .getByRole('link', { name: /^Malanthrope/ })
+      .first(),
+  ).toBeVisible()
+})
+
 test('search remembers opened results on this device until they are removed', async ({ page }) => {
   await page.goto('/search')
   const recent = page.getByRole('region', { name: 'Recent' })
@@ -251,13 +275,13 @@ test('search remembers opened results on this device until they are removed', as
   }
   await page.reload()
   await openSearch(page)
-  await expect(recent.getByRole('button', { name: /^(Immortals|Overlord)/ })).toHaveText([/^Overlord/, /^Immortals/])
+  await expect(recent.getByRole('link', { name: /^(Immortals|Overlord)/ })).toHaveText([/^Overlord/, /^Immortals/])
   await recent.getByRole('button', { name: 'Remove Overlord from recent searches' }).click()
-  await expect(recent.getByRole('button', { name: /^(Immortals|Overlord)/ })).toHaveText([/^Immortals/])
+  await expect(recent.getByRole('link', { name: /^(Immortals|Overlord)/ })).toHaveText([/^Immortals/])
   // Removing an entry keeps a keyboard user's place on its neighbour.
-  await expect(recent.getByRole('button', { name: /^Immortals/ })).toBeFocused()
+  await expect(recent.getByRole('link', { name: /^Immortals/ })).toBeFocused()
   await screenshot(page, 'recent-searches.png')
-  await recent.getByRole('button', { name: /^Immortals/ }).click()
+  await recent.getByRole('link', { name: /^Immortals/ }).click()
   await expect(page.getByRole('heading', { name: 'Immortals', exact: true })).toBeVisible()
   await page.goto('/search')
   await expect(

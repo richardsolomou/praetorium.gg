@@ -1,5 +1,6 @@
 import { uniqueBy, remember } from './collections'
 import {
+  type AbilitySearchFields,
   type DatasheetSearchFields,
   type DatasheetSearchReason,
   fuzzyNameScore,
@@ -51,6 +52,26 @@ export type GlobalSearchIndex = {
   datasheets: IndexedDatasheet[]
   missions: IndexedResult[]
   rules: IndexedRule[]
+}
+
+export const datasheetResultId = (catalogueId: string, entryId: string) => `datasheet:${catalogueId}:${entryId}`
+
+/**
+ * By entry ID, for a book's own search to find what the site's does, less the rules most of the book carries: its army
+ * rule narrows nothing there, and Synapse would bury the units with the Synapse keyword.
+ */
+export function abilityFieldsIn(index: GlobalSearchIndex, catalogueId: string): Record<string, AbilitySearchFields> {
+  const prefix = datasheetResultId(catalogueId, '')
+  const book = index.datasheets.filter(({ result }) => result.id.startsWith(prefix))
+  const own = book.filter(({ allied }) => !allied)
+  const carried = new Map<string, number>()
+  for (const { fields } of own) for (const name of fields.abilities) carried.set(name, (carried.get(name) ?? 0) + 1)
+  return Object.fromEntries(
+    book.map(({ result, fields: { abilities, abilityDescriptions } }) => [
+      result.id.slice(prefix.length),
+      { abilities: abilities.filter((name) => (carried.get(name) ?? 0) * 2 <= own.length), abilityDescriptions },
+    ]),
+  )
 }
 
 export function searchReference(query: string, index: GlobalSearchIndex): GlobalSearchResult[] {

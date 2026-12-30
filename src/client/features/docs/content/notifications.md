@@ -30,8 +30,8 @@ A game to play, a list to seal, a friend request or lists a data update changed 
 
 ![The Notifications panel with a friend request from Aurelia under To do.](screenshot:notifications-panel 'It stays until you answer it')
 
-## Read and unread
+## Read and delete
 
-Everything else is marked read everywhere once you open it. **Mark all read** clears the rest.
+Everything else is marked read once you open it, or all at once with **Mark all read**. Press **×** to delete one, or **Clear all**. Both apply on every device.
 
 You keep your latest 50, for up to 90 days.

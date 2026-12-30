@@ -6,11 +6,11 @@ import { HeadContent, Link, Outlet, Scripts, useLocation, useRouter, useRouterSt
 import { updateNoticeId } from '../../chunkRecovery'
 import { useScrollEdges } from '../../scrollEdges'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { Boxes, BookOpen, Calculator, Gavel, MessageSquareWarning, ScrollText, Swords, Flag, type LucideIcon } from 'lucide-react'
+import { Boxes, BookOpen, Bug, Calculator, Gavel, ScrollText, Swords, Flag, type LucideIcon } from 'lucide-react'
 import { bundledPostHog } from '../../../contracts/posthog'
 import { PostHogIntegration } from '../../posthog'
 import { PostHogIdentity } from '../../postHogIdentity'
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect } from 'react'
 import { Button } from '@/components/ui/button'
 import { buttonClass } from '../../components/buttonClass'
 import { LogoMark } from '../../components/LogoMark'
@@ -109,7 +109,7 @@ function HeaderFeedback() {
       onClick={() => openReplies(tickets) || openFeedback({ from: 'header' })}
     >
       <span className="relative flex">
-        <MessageSquareWarning aria-hidden className="size-4.5" />
+        <Bug aria-hidden className="size-4.5 text-destructive" />
         {unread ? <UnreadDot /> : null}
       </span>
     </Button>
@@ -135,7 +135,6 @@ function RailSection({ name, ...links }: Parameters<typeof RailLinks>[0]) {
 function SiteRail({ workspace }: { workspace: boolean }) {
   const collapsed = useRailCollapsed(workspace)
   const { data: me } = useQuery(meQuery())
-  const frame = useRef<HTMLDivElement>(null)
   const { ref: linksRef, style: linksStyle } = useScrollEdges<HTMLDivElement>('y', '3.5rem')
   return (
     <aside
@@ -143,7 +142,7 @@ function SiteRail({ workspace }: { workspace: boolean }) {
       data-print-hide
       className="sticky top-0 z-30 flex h-dvh w-(--app-rail) shrink-0 flex-col transition-[width] duration-200 ease-out"
     >
-      <div ref={frame} className="flex min-h-0 flex-1 overflow-hidden border-r border-edge bg-sunken">
+      <div className="flex min-h-0 flex-1 overflow-hidden border-r border-edge bg-sunken">
         {/*
          * Laid out at the rail's target width at once, less the frame's border,
          * so the frame animates around contents that stay put instead of sliding with its edge.
@@ -174,7 +173,7 @@ function SiteRail({ workspace }: { workspace: boolean }) {
             />
             <RailSection links={REFERENCE_LINKS} name="Reference" collapsed={collapsed} />
           </div>
-          <RailFooter frame={frame} collapsed={collapsed} onToggle={() => setRailCollapsed(workspace, !collapsed)} />
+          <RailFooter collapsed={collapsed} onToggle={() => setRailCollapsed(workspace, !collapsed)} />
         </div>
       </div>
     </aside>

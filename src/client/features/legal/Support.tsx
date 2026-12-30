@@ -1,5 +1,5 @@
 import { Link, useNavigate } from '@tanstack/react-router'
-import { CircleHelp, MessageSquareWarning } from 'lucide-react'
+import { Bug, CircleHelp } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { PageContent, PageHeader } from '../../components/Page'
@@ -26,7 +26,7 @@ export function Support({ conversation }: { conversation?: string }) {
         description="Find an answer in the docs, or send us feedback and follow our replies here."
         actions={
           <Button onClick={() => openFeedback({ from: 'support' })}>
-            <MessageSquareWarning /> Send feedback
+            <Bug /> Send feedback
           </Button>
         }
       />

@@ -27,6 +27,14 @@ export class PreferencesService {
     return this.repository.markNoticesRead(userId, ids, this.clock())
   }
 
+  deletedNoticeIds(userId: string) {
+    return this.repository.deletedNoticeIds(userId, this.clock())
+  }
+
+  deleteNotices(userId: string, ids: readonly string[]) {
+    return this.repository.deleteNotices(userId, ids)
+  }
+
   setPushEnabled(userId: string, enabled: boolean) {
     return this.repository.setPushEnabled(userId, enabled, this.clock())
   }

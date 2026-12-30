@@ -1,4 +1,5 @@
 import {
+  datasheetResultId,
   searchAll,
   type GlobalSearchIndex,
   type GlobalSearchResult,
@@ -69,7 +70,7 @@ function ownCoreAbilityName(typed: CoreAbility) {
 type Faction = ReturnType<typeof factionsFor>['factions'][number]
 
 const datasheetResult = (faction: Faction, entryId: string, name: string, slug: string): GlobalSearchResult => ({
-  id: `datasheet:${faction.id}:${entryId}`,
+  id: datasheetResultId(faction.id, entryId),
   group: 'Datasheets',
   label: name,
   detail: faction.displayName,

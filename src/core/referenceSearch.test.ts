@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import {
+  abilityFieldsIn,
   OWN_SEARCH_BATTLES,
   ownSearchLists,
   prepareReferenceSearch,
@@ -101,4 +102,21 @@ it('finds a detachment by its name, a card’s name and what a card does, and a 
   const searched = { ...index(0), detachments: [detachment], datasheets: [datasheet('Immortals')] }
   const found = ['dynasty', 'hungry void', 'melee strength', 'imortals'].map((typed) => searchReference(typed, searched)[0]?.label)
   expect(found).toEqual(['Awakened Dynasty', 'Awakened Dynasty', 'Awakened Dynasty', 'Immortals'])
+})
+
+it('gives a book’s own search what its abilities do, less the army rule most of it carries', () => {
+  const entry = (name: string, abilities: string[], abilityDescriptions?: { name: string; description: string }[]) => {
+    const base = datasheet(name)
+    return { ...base, fields: { ...base.fields, abilities, abilityDescriptions }, result: { ...base.result, id: `datasheet:nids:${name}` } }
+  }
+  const stance = [{ name: 'Defensive Stance', description: 'Improve Objective Control.' }]
+  const searched = {
+    ...index(1),
+    datasheets: [entry('Guard', ['Synapse', 'Defensive Stance'], stance), entry('Lictor', ['Synapse']), entry('Tyrant', ['Synapse'])],
+  }
+  expect(abilityFieldsIn(searched, 'nids')).toEqual({
+    Guard: { abilities: ['Defensive Stance'], abilityDescriptions: stance },
+    Lictor: { abilities: [] },
+    Tyrant: { abilities: [] },
+  })
 })

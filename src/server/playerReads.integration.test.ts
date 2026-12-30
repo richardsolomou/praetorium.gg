@@ -47,6 +47,32 @@ it.skipIf(!process.env.DATABASE_URL)('drops a player’s expired notices when th
   }
 })
 
+it.skipIf(!process.env.DATABASE_URL)('deletes only the player’s own notices, and only the ones named', async () => {
+  const local = await freshDatabase()
+  try {
+    const { database } = local
+    const operator = new ProductOperator(database)
+    const notice = JSON.stringify({ kind: 'friend-accepted', actorId: CAROL })
+    const rows = await database
+      .insert(notices)
+      .values([ALICE, ALICE, BOB].map((userId) => ({ userId, notice, at: BigInt(NOW) })))
+      .returning({ id: notices.id })
+    const [named, other, bobs] = rows.map(({ id }) => String(id))
+    expect(await operator.deleteNotices(ALICE, [named!, named!, bobs!, 'not-an-id'])).toBe(1)
+    const left = async (userId: string) => (await operator.noticesByUser(userId, NOW)).map((row) => row.id)
+    expect([await left(ALICE), await left(BOB)]).toEqual([[other], [bobs]])
+    // Only the id outlives it, for a phone to dismiss its push.
+    expect([await operator.deletedNoticeIds(ALICE, NOW), await operator.deletedNoticeIds(BOB, NOW)]).toEqual([[named], []])
+    const [stored] = await database
+      .select()
+      .from(notices)
+      .where(eq(notices.id, BigInt(named!)))
+    expect(stored!.notice).not.toContain(CAROL)
+  } finally {
+    await local.close()
+  }
+})
+
 it.skipIf(!process.env.DATABASE_URL)('counts each of a group’s battles once, tagged for it or started by its games', async () => {
   const local = await freshDatabase()
   try {

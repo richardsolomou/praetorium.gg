@@ -29,6 +29,8 @@ export async function applyReferenceData(client: QueryClient, data: OfflineRefer
   if (!restore)
     void client.invalidateQueries({
       predicate: (query) =>
-        query.queryKey[0] === 'global-search' || (query.queryKey[0] === 'faction-datasheets' && query.queryKey[2] !== ''),
+        query.queryKey[0] === 'global-search' ||
+        query.queryKey[0] === 'ability-search-fields' ||
+        (query.queryKey[0] === 'faction-datasheets' && query.queryKey[2] !== ''),
     })
 }

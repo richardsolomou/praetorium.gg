@@ -15,8 +15,16 @@ import { ACCOUNT_FILTERS, type AccountFilter, FilterChip } from '../../../compon
 import { DatasheetMatchReasons } from '../../../components/DatasheetMatchReasons'
 import { HoverTooltip } from '../../../components/HoverTooltip'
 import { useFavouriteDatasheets } from '../../../favouriteDatasheets'
-import { searchDatasheetEntries } from '../../../../core/datasheetSearch'
-import { collectionCountsAsQuery, collectionQuery, factionQuery, meQuery, topFinishUnitCountsQuery, unitsQuery } from '../../../queries'
+import { searchDatasheetEntries, withAbilityFields } from '../../../../core/datasheetSearch'
+import {
+  abilitySearchFieldsQuery,
+  collectionCountsAsQuery,
+  collectionQuery,
+  factionQuery,
+  meQuery,
+  topFinishUnitCountsQuery,
+  unitsQuery,
+} from '../../../queries'
 import { usableDatasheets } from '../../../../core/collection'
 import { shortName } from './factions'
 import { GROUPS, shelvesOf } from '../../../unitGroups'
@@ -120,7 +128,16 @@ export const Picker = memo(function Picker({
   const countsAsResult = useQuery({ ...collectionCountsAsQuery(), enabled: enabled && signedIn })
   const topFinishCounts = useQuery({ ...topFinishUnitCountsQuery(catalogueId), enabled: enabled && Boolean(catalogueId) }).data
   const { rows: listed, rowOf, idsOf } = useMemo(() => unitRows(unitsResult.data ?? []), [unitsResult.data])
-  const found = useMemo(() => searchDatasheetEntries(listed, query, (unit) => unit.search), [listed, query])
+  const searching = Boolean(query.trim())
+  const abilityFields = useQuery({ ...abilitySearchFieldsQuery(catalogueId), enabled: enabled && Boolean(catalogueId) && searching })
+  const searchFields = useMemo(
+    () => new Map(listed.map((unit) => [unit.id, unit.search && withAbilityFields(unit.search, abilityFields.data?.[unit.id])])),
+    [listed, abilityFields.data],
+  )
+  const found = useMemo(
+    () => searchDatasheetEntries(listed, query, (unit) => searchFields.get(unit.id) ?? null),
+    [listed, query, searchFields],
+  )
   const owned = collectionResult.data
   const countsAs = countsAsResult.data
   const {
@@ -321,7 +338,10 @@ export const Picker = memo(function Picker({
       </div>
       {/* Its padding is named as `--gutter`, so on a phone the shelves' rules run to the drawer's edges, their text on the padding. */}
       <ScrollArea className="min-h-0 flex-1 [--gutter:--spacing(2.5)] [&_[data-slot=scroll-area-viewport]]:px-(--gutter)">
-        {unitsResult.isPending || (signedIn && (collectionResult.isPending || favouritesLoading)) ? (
+        {unitsResult.isPending ||
+        (signedIn && (collectionResult.isPending || favouritesLoading)) ||
+        // What abilities do may still find what names haven't, so nothing says no unit matches yet.
+        (abilityFields.isLoading && found.every((unit) => unit.fuzzy)) ? (
           <div aria-busy aria-label="Loading units">
             <PickerSkeleton />
           </div>

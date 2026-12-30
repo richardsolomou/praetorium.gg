@@ -85,6 +85,8 @@ export const playerRankingsKey = (userId: string) => ['player-rankings', userId]
 export const playerAchievementsKey = (userId: string) => ['player-achievements', userId]
 export const newAchievementsKey = () => ['achievement-news']
 export const noticesKey = () => ['notifications']
+/** Under the notices, so their signal refreshes both. */
+export const deletedNoticeIdsKey = () => [...noticesKey(), 'deleted']
 /** Without a player, every player's profile. */
 export const playerBattlesKey = (userId: string) => ['player-battles', userId]
 export const playerProfileKey = (...player: [userId: string, filter: PlayerProfileFilter] | []) => ['player-profile', ...player]

@@ -129,7 +129,7 @@ test('search intent requires a usable query and survives clearing it without rec
   await search.fill('')
   await page
     .getByRole('region', { name: 'Recent' })
-    .getByRole('button', { name: /^Factions / })
+    .getByRole('link', { name: /^Factions / })
     .click()
   await expect
     .poll(() =>

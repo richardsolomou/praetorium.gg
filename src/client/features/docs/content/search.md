@@ -11,6 +11,8 @@ Find any unit, detachment, mission or rule. Press **Search**, or ⌘K on a Mac a
 
 **Close matches** catches misspelt names.
 
+Legends and Crucible datasheets stay hidden until you turn them on, here and wherever you pick units.
+
 ## Read a rule
 
 Rules show a plain-language summary, not the official wording. Tap a linked word to read that rule. A rule without a summary shows its name and numbers only.
