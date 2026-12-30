@@ -1,6 +1,7 @@
 import type { DatasheetCharacteristicKind } from '../core/datasheet'
 import type { Definition, InvulnerableSave, UnitProfileData, VsDataDefinitions, WeaponProfileData } from '../core/vsDataConstruction'
 import { nonMatchedPlayKind } from '../core/name'
+import { wargearKey } from '../core/wargearNames'
 import { same } from './vsDataModelNames'
 import { SPELLINGS } from './wargearSpellings'
 import { datasheetOf, idsIn, inBook, isVsOnlyEntry, retiredUnitKeys, VS_ONLY_ENTRY } from './vsDataPoints'
@@ -26,6 +27,8 @@ export type WeaponLine = {
   id: string
   name: string
   wargear?: string
+  /** Its wargear's name, only where `name` does not say it, as Leader's cult weapons for Leader's bio-weapons. */
+  equipmentName?: string
   onlyAgainst?: string[]
   /** Only for a keyword that is a variant, as `WeaponProfileData.keywordRules`. */
   keywordRecords?: Record<string, string>
@@ -214,16 +217,25 @@ export function vsProfilesIndex(
       const values = vsWeaponValues(data, glossary)
       const wargear = data.wargear ? named('wargear', data.wargear) : undefined
       const count = data.wargear ? (modes.get(phased(data)) ?? 1) : 1
+      // VS Data names a mode alone, and a weapon's one profile in each phase by the phase, so
+      // they take the weapon's name, a mode's as the marked `➤ Weapon - mode` that mode grouping
+      // and rules naming the weapon read.
+      const printed = !wargear
+        ? name
+        : count > 1
+          ? weaponModeName(wargear, name)
+          : (profiles.get(data.wargear!) ?? 1) > 1
+            ? wargear
+            : name
+      const namesWargear = !wargear || [false, true].some((unmarked) => wargearKey(printed, unmarked) === wargearKey(wargear))
       return {
         keys: weaponKeys(wargear && same(wargear), name, count, data.range === 'melee'),
         melee: data.range === 'melee',
         values,
         id,
-        // VS Data names a mode alone, and a weapon's one profile in each phase by the phase, so
-        // they take the weapon's name, a mode's as the marked `➤ Weapon - mode` that mode grouping
-        // and rules naming the weapon read.
-        name: !wargear ? name : count > 1 ? weaponModeName(wargear, name) : (profiles.get(data.wargear!) ?? 1) > 1 ? wargear : name,
+        name: printed,
         ...(data.wargear ? { wargear: data.wargear } : {}),
+        ...(namesWargear ? {} : { equipmentName: wargear }),
         ...(data.onlyAgainst?.length ? { onlyAgainst: data.onlyAgainst } : {}),
         ...(data.keywordRules && Object.keys(data.keywordRules).length ? { keywordRecords: data.keywordRules } : {}),
       }

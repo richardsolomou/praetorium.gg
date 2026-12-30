@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { vsDataDefinitions } from '../core/vsDataConstruction'
 import { record, releaseOf } from '../core/vsRecord.fixtures'
+import { vsWeaponLineProfile } from './vsCarrierProfiles'
 import { vsProfilesIndex, vsUnitOf } from './vsDataProfiles'
 
 const unit = 'test.squad'
@@ -51,4 +52,13 @@ it('reads no skill from a 7, which no hit roll makes', () => {
     'weapon-profile': { [`${unit}.rifle`]: record('Rifle', { unit, wargear: `${unit}.rifle`, ...RIFLE, skill: 7 }) },
   })
   expect(index.lines[unit]!.weapons[0]!.values['ballistic-skill']).toBeUndefined()
+})
+
+it.each([
+  ['Leader’s rifle', 'Rifle'],
+  ['Rifle', undefined],
+])('prints a weapon profile named %s with the Rifle’s name as %s, which its loadout row finds it by', (name, equipmentName) => {
+  const index = indexOf({ 'weapon-profile': { [`${unit}.rifle`]: record(name, { unit, wargear: `${unit}.rifle`, ...RIFLE }) } })
+  const profile = vsWeaponLineProfile(index.lines[unit]!.weapons[0]!)
+  expect([profile.name, profile.equipmentName]).toEqual([name, equipmentName])
 })
