@@ -22,7 +22,7 @@ Press **Save** on someone else's list to keep it under [Saved](/rosters?view=sav
 
 ## Variants, history, copies and locking
 
-- **Create variant:** try another version, kept with the original. **Compare changes** shows what differs.
+- **Variants:** choose **Create variant** to try another version, kept with the original. **Compare changes** shows what differs.
 - **History:** earlier versions of your list, grouped by day. Choose one to see what changed since, then **Restore this version** or **Make its own roster**. Only you see it.
 - **Duplicate:** a separate copy.
 - **Lock roster:** stops edits until you unlock it.

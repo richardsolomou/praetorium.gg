@@ -9,6 +9,7 @@ import {
   renameRoster,
   expectNoPageOverflow,
   chooseRosterAction,
+  createRosterVariant,
   chooseLibraryAction,
   PHONE,
 } from './account'
@@ -68,7 +69,7 @@ test('a locked roster stays read-only until unlocked while its copies stay edita
   await expect(duplicate.getByText('Locked', { exact: true })).toHaveCount(0)
 
   await page.goto(`/rosters/${id}`)
-  await chooseRosterAction(page, 'Create variant')
+  await createRosterVariant(page)
   await page.waitForURL((url) => !url.pathname.endsWith(id))
   const variantId = lastPathSegment(page.url())
   await renameRoster(page, 'Experimental variant')

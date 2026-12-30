@@ -3,6 +3,7 @@ import {
   ArchiveRestore,
   Calculator,
   ChartNoAxesColumn,
+  CircleHelp,
   Copy,
   Download,
   EllipsisVertical,
@@ -26,6 +27,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import type { RosterVisibility } from '../../../core/savedRoster'
 import type { DiscoverList } from '../../../core/rosterTrending'
 import { NewGameDialog } from '../groups/lazyNewGame'
+import { openOnboarding } from '../onboarding/onboarding'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -57,10 +59,7 @@ export function RosterActionsMenu({
   discoverySource,
   archived,
   visibility,
-  variantCount,
   actions: { take, duplicateRoster, createVariant, lockRoster, archiveRoster },
-  variantMenu,
-  historyButton,
   saveToggle,
   onAsk,
   onShare,
@@ -91,11 +90,7 @@ export function RosterActionsMenu({
   discoverySource?: DiscoverList['source']
   archived?: boolean
   visibility: RosterVisibility
-  variantCount: number
   actions: RosterActions
-  variantMenu: ReactNode
-  /** The list's version history, which only its owner reads. */
-  historyButton: ReactNode
   /** Saves someone else's list under Saved, beside the menu of a list the reader cannot edit. */
   saveToggle?: ReactNode
   onAsk: (reason: AccountReason) => void
@@ -209,8 +204,8 @@ export function RosterActionsMenu({
   ) : null
   const copyItems = offered ? (
     <>
-      {/* Once the list has variants, their own menu makes the next. */}
-      {variantCount > 1 ? null : (
+      {/* The Variants menu above the units makes them, which a visitor's list and a Combat Patrol don't have. */}
+      {own && !fixed ? null : (
         <DropdownMenuItem
           opens={!own}
           disabled={own && (busy || createVariant.isPending)}
@@ -238,9 +233,6 @@ export function RosterActionsMenu({
 
   return (
     <>
-      {/* A phone has it above the list instead, so the roster's name keeps its room. */}
-      <span className="contents max-sm:hidden">{variantMenu}</span>
-      {historyButton}
       {!editable ? (
         saveToggle
       ) : fixed ? null : (
@@ -290,7 +282,12 @@ export function RosterActionsMenu({
             {exportItem}
             {copyItems}
           </MenuSection>
-          {lockItem || manageItems ? <DropdownMenuSeparator /> : null}
+          {!fixed || lockItem || manageItems ? <DropdownMenuSeparator /> : null}
+          {fixed ? null : (
+            <DropdownMenuItem onClick={() => openOnboarding('roster-editor')}>
+              <CircleHelp /> Roster guide
+            </DropdownMenuItem>
+          )}
           {lockItem}
           {manageItems}
         </DropdownMenuContent>

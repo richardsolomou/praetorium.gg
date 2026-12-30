@@ -54,7 +54,7 @@ function groupByDay(versions: readonly RosterVersion[]) {
 }
 
 /**
- * In the editor's header, where the roster's own actions sit; a phone shows only its icon. `onShow` puts away what the pane
+ * Above the list, beside its variants and display. `onShow` puts away what the pane
  * shows instead, such as a unit's card, so pressing it shows the history; it closes the history only when the pane shows it.
  */
 export function HistoryButton({ history, shown, onShow }: { history: VersionHistory; shown: boolean; onShow: () => void }) {
@@ -62,7 +62,8 @@ export function HistoryButton({ history, shown, onShow }: { history: VersionHist
   return (
     <Button
       variant={history.open ? 'secondary' : 'ghost'}
-      size="sm"
+      size="xs"
+      className="text-bone"
       aria-pressed={history.open}
       onClick={() => {
         if (history.open && shown) return history.toggle()
@@ -71,7 +72,7 @@ export function HistoryButton({ history, shown, onShow }: { history: VersionHist
       }}
     >
       <History aria-hidden />
-      <span className="max-sm:sr-only">History</span>
+      <span>History</span>
     </Button>
   )
 }
