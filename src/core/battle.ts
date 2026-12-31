@@ -656,8 +656,11 @@ export type Command =
    * an Attacker left out is named.
    */
   | { kind: 'begin-battle'; firstPlayerId: PlayerId; attackerId?: PlayerId; missions?: 'dealt' | 'later' }
-  /** `ability` and `claim` name the rule a gain came from; `exempt` marks a gain outside the 1 CP a battle round beyond Core CP. */
-  | ({ kind: 'adjust-cp'; delta: number; ability?: string; claim?: string; exempt?: true } & OnBehalfOf & Missed)
+  /**
+   * `ability` and `claim` name the rule a gain came from, and `rule` its VS Data record where the client knew it; `exempt` marks a gain
+   * outside the 1 CP a battle round beyond Core CP.
+   */
+  | ({ kind: 'adjust-cp'; delta: number; ability?: string; claim?: string; rule?: string; exempt?: true } & OnBehalfOf & Missed)
   | ({ kind: 'resolve-tactical-hand'; keys?: string[]; gainCp?: boolean } & OnBehalfOf)
   | ({ kind: 'score'; category: 'primary' | 'secondary'; delta: number } & OnBehalfOf)
   | { kind: 'correct-player'; playerId: PlayerId; resource: 'cp' | 'primary' | 'secondary'; delta: number }
