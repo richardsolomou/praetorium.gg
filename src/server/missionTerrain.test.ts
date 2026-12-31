@@ -100,7 +100,7 @@ describe('objective setups', () => {
   })
 })
 
-it('matches a renamed layout by its ID in either ordering of the disposition pairing', () => {
+it('matches a renamed layout by ID in either pairing order and refuses a conflicting pairing', () => {
   const mission = pack(0)
   mission.dispositions.push({ id: 'recon', name: 'Reconnaissance', aliases: [] })
   mission.layouts[0] = { ...mission.layouts[0]!, name: 'Scenario Two', variant: 2 }
@@ -120,6 +120,9 @@ it('matches a renamed layout by its ID in either ordering of the disposition pai
     matchupId: 'purge-the-foe-vs-reconnaissance',
     variant: 2,
   })
+  mission.primaries[0]!.pairings.push({ ...pair, opposition: 'purge-the-foe' })
+  mission.layouts[0].name = 'Purge the Foe / Reconnaissance - Layout B'
+  expect(missionTerrain([mission], []).terrainLayouts).toEqual([])
 })
 
 it('leaves a layout unlabelled when a kit letter does not mark two pieces', () => {

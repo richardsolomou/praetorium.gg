@@ -139,6 +139,8 @@ export function missionTerrain(packs: readonly VsDataMissionPack[], records: rea
     const hasObjectiveSetups = pack.hasObjectiveSetups || pack.layouts.some((layout) => layout.objectiveSetup)
     for (const layout of pack.layouts) {
       const matchup = matchups.get(layout.id)
+      // An unreadable or conflicting pairing is reported as a missing layout by terrainLosses.
+      if (matchup === null) continue
       const legacy = layout.variant === undefined || !matchup ? legacyLayoutLabel(layout.name) : null
       const matchupId = matchup ?? legacy?.matchupId
       if (!matchupId) continue
