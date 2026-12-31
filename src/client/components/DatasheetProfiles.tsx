@@ -1,4 +1,4 @@
-import { createContext, Fragment, useContext, type ReactNode } from 'react'
+import { createContext, Fragment, useContext, type CSSProperties, type ReactNode } from 'react'
 import {
   datasheetCharacteristicKindOf,
   datasheetProfileKindOf,
@@ -168,13 +168,14 @@ export function WeaponProfiles({
       const wide = each.every((profiles) => profiles.length === 1 && !nameOf(profiles))
       return (
         <div key={each[0]![0]!.type} className="@container">
-          <div aria-hidden className={`${wide ? WIDE_ROW : WEAPON_ROW} ${inCard ? 'px-2.5' : 'border-b border-edge bleed-px-2 py-1.5'}`}>
-            {wide ? null : <span />}
-            {columns!.map((name) => (
-              <span key={name} className="eyebrow text-center">
-                {name}
-              </span>
-            ))}
+          <div aria-hidden className={`${wide ? '' : WEAPON_ROW} ${inCard ? 'px-2.5' : 'border-b border-edge bleed-px-2 py-1.5'}`}>
+            <div className={wide ? WIDE_FIGURES : WEAPON_FIGURES}>
+              {columns!.map((name) => (
+                <span key={name} className="eyebrow text-center">
+                  {name}
+                </span>
+              ))}
+            </div>
           </div>
           {each.map((profiles) => (
             <WeaponLines
@@ -241,15 +242,18 @@ export function WeaponProfiles({
   })
 }
 
-/** A word such as Transdimensional is wider than a small phone's name column, so it hyphenates rather than cover the figures. */
-const LONG_WORDS = 'hyphens-auto break-words'
+/** A weapon's name beside its figures, or on a line of its own above them where its longest word has no room there. */
+const WEAPON_ROW = 'flex flex-wrap items-center justify-end gap-x-1'
 
-/** A weapon's name beside its six figures, the widest being a range and a damage of D6+3, spread out where the pane has the room. */
-const WEAPON_ROW =
-  'grid grid-cols-[minmax(0,1fr)_2.25rem_2.5rem_1.75rem_1.5rem_1.5rem_2.5rem] items-center gap-x-0.5 @[23rem]:grid-cols-[minmax(0,1fr)_2.75rem_2.75rem_2.25rem_2rem_2rem_3.25rem]'
+/** As wide as its longest word needs, which is what decides whether the figures fit beside it, then as wide as there is room. */
+const WEAPON_NAME = 'w-min grow'
+
+/** The widest figures are a range and a damage of D6+3; they spread out where the pane has the room. */
+const WEAPON_FIGURES =
+  'grid shrink-0 grid-cols-[2.25rem_2.5rem_1.75rem_1.5rem_1.5rem_2.5rem] items-center gap-x-0.5 @[23rem]:grid-cols-[2.75rem_2.75rem_2.25rem_2rem_2rem_3.25rem]'
 
 /** Six even columns, the first starting on the card's own left edge as its heading and abilities do. */
-const WIDE_ROW = 'grid grid-cols-[3rem_repeat(5,minmax(0,1fr))] items-center [&>:first-child]:text-left'
+const WIDE_FIGURES = 'grid grid-cols-[3rem_repeat(5,minmax(0,1fr))] items-center [&>:first-child]:text-left'
 
 const weaponFigures = (weapon: Profile) => weapon.values.filter((value) => datasheetCharacteristicKindOf(value) !== 'keywords')
 
@@ -297,9 +301,9 @@ function WeaponLines({
       {several ? title : null}
       {profiles.map((weapon) => {
         return (
-          <div key={weapon.id} className={`${wide ? WIDE_ROW : WEAPON_ROW} ${several ? 'mt-1 border-l-2 border-runner pl-2' : ''}`}>
+          <div key={weapon.id} className={`${wide ? '' : WEAPON_ROW} ${several ? 'mt-1 border-l-2 border-runner pl-2' : ''}`}>
             {wide ? null : (
-              <div className={`min-w-0 ${LONG_WORDS}`}>
+              <div className={WEAPON_NAME}>
                 {several ? (
                   <h3 className="font-rules text-xs font-medium text-dim">
                     <BreakingName name={weaponProfileMode(weapon, profiles)} />
@@ -310,16 +314,18 @@ function WeaponLines({
                 {note?.(weapon)}
               </div>
             )}
-            {weaponFigures(weapon).map((value) => (
-              <p key={value.name} className={`readout text-center text-bone ${wide ? 'text-sm' : 'text-xs sm:text-sm'}`}>
-                <span className="sr-only">{value.name} </span>
-                <span>
-                  <ProfileValue value={value} />
-                </span>
-              </p>
-            ))}
-            {wide ? <div className="col-span-full">{note?.(weapon)}</div> : null}
-            <WeaponAbilityLine weapon={weapon} rules={rules} className="col-span-full" />
+            <div className={wide ? WIDE_FIGURES : WEAPON_FIGURES}>
+              {weaponFigures(weapon).map((value) => (
+                <p key={value.name} className={`readout text-center text-bone ${wide ? 'text-sm' : 'text-xs sm:text-sm'}`}>
+                  <span className="sr-only">{value.name} </span>
+                  <span>
+                    <ProfileValue value={value} />
+                  </span>
+                </p>
+              ))}
+            </div>
+            {wide ? note?.(weapon) : null}
+            <WeaponAbilityLine weapon={weapon} rules={rules} className="basis-full" />
           </div>
         )
       })}
@@ -359,12 +365,12 @@ function WeaponAbilityLine({ weapon, rules, className }: { weapon: Profile; rule
   const { keywords, text, listed, removed } = abilities
   return (
     <p className={cn('text-xs text-dim', className)}>
-      <span>[</span>
       {listed ? (
         <KeywordList
           value={text}
           rules={rules}
           className="text-left"
+          start="["
           added={addedKeywords(keywords)}
           note={addedBy(keywords)}
           custom={onlyCustom(keywords.modifiers)}
@@ -374,7 +380,8 @@ function WeaponAbilityLine({ weapon, rules, className }: { weapon: Profile; rule
       {removed.map((keyword, index) => (
         <Fragment key={keyword}>
           {listed || index ? ' ' : null}
-          <span className="whitespace-nowrap">
+          <span className="inline-block max-w-full">
+            {listed || index ? null : <span>[</span>}
             <RemovedName name={keywordCapitals(keyword)} />
             <span>{index < removed.length - 1 ? ',' : ']'}</span>
           </span>
@@ -518,18 +525,59 @@ export function characteristicProfileGroups(profiles: StructuredDatasheetProfile
 
 // One width for every weapon table, so ranged and melee figures line up; attacks and damage can be as wide as D6+3.
 const WEAPON_COLUMN: Partial<Record<DatasheetCharacteristicKind, string>> = {
-  range: 'w-10 sm:w-16',
-  attacks: 'w-12 sm:w-14',
-  'ballistic-skill': 'w-8 sm:w-14',
-  'weapon-skill': 'w-8 sm:w-14',
-  strength: 'w-7 sm:w-14',
-  'armour-penetration': 'w-7 sm:w-14',
-  damage: 'w-14 sm:w-16',
+  range: '@min-[640px]/profiles:w-16',
+  attacks: '@min-[640px]/profiles:w-14',
+  'ballistic-skill': '@min-[640px]/profiles:w-14',
+  'weapon-skill': '@min-[640px]/profiles:w-14',
+  strength: '@min-[640px]/profiles:w-14',
+  'armour-penetration': '@min-[640px]/profiles:w-14',
+  damage: '@min-[640px]/profiles:w-16',
+}
+
+type ColumnWidths = Partial<Record<DatasheetCharacteristicKind, number>>
+/** In a narrow table, in rem. */
+const NARROW_COLUMNS: Record<'weapon' | 'page' | 'pane', ColumnWidths> = {
+  weapon: {
+    range: 2.625,
+    attacks: 2.875,
+    'ballistic-skill': 2,
+    'weapon-skill': 2,
+    strength: 1.75,
+    'armour-penetration': 1.75,
+    damage: 2.75,
+  },
+  page: { movement: 2.75, toughness: 1.75, save: 2.625, wounds: 2.375, leadership: 2.25, 'objective-control': 1.875 },
+  pane: { movement: 2.5, toughness: 1.75, save: 2, wounds: 1.75, leadership: 2, 'objective-control': 1.75 },
+}
+
+/** A table's row on a phone, or in a tablet's column: its name beside its figures, or above them where the name's longest word has no room there. */
+export const NARROW_ROW =
+  '@max-[640px]/profiles:flex @max-[640px]/profiles:flex-wrap @max-[640px]/profiles:items-center @max-[640px]/profiles:gap-y-0.5 @max-[640px]/profiles:pr-[max(--spacing(1),var(--phone-bleed,0px))]'
+export const NARROW_NAME = '@max-[640px]/profiles:w-min @max-[640px]/profiles:grow @max-[640px]/profiles:py-0 @max-[640px]/profiles:pr-1'
+export const NARROW_FIGURE =
+  '@max-[640px]/profiles:ml-(--figure-start) @max-[640px]/profiles:w-(--figure-width) @max-[640px]/profiles:shrink-0 @max-[640px]/profiles:px-0 @max-[640px]/profiles:py-0 @max-[640px]/profiles:pr-(--figure-rest)'
+
+/**
+ * Keeps a row's figures on one line together, though a table can't hold them in a box of their own: the first is as wide
+ * as all of them, so only it can wrap, and the second is pulled back to stand beside it. Each of `cells` is the columns
+ * it covers.
+ */
+export function narrowFigures(look: keyof typeof NARROW_COLUMNS, cells: readonly (readonly DatasheetCharacteristicKind[])[]) {
+  const widths = cells.map((kinds) => kinds.reduce((total, kind) => total + (NARROW_COLUMNS[look][kind] ?? 3), 0))
+  const rest = widths.slice(1).reduce((total, width) => total + width, 0)
+  return widths.map(
+    (width, at) =>
+      ({
+        '--figure-width': `${at ? width : width + rest}rem`,
+        '--figure-rest': `${at ? 0 : rest}rem`,
+        '--figure-start': at === 0 ? 'auto' : at === 1 ? `${-rest}rem` : '0rem',
+      }) as CSSProperties,
+  )
 }
 const noColumns: readonly DatasheetCharacteristicKind[] = []
 /** On a phone the runner would sit on the screen's very edge, so it is drawn on the gutter. */
-const PHONE_RUNNER =
-  'max-sm:relative max-sm:border-l-transparent max-sm:before:absolute max-sm:before:inset-y-0 max-sm:before:left-[calc(var(--phone-bleed,0px)-1px)] max-sm:before:w-px max-sm:before:bg-runner'
+const NARROW_RUNNER =
+  '@max-[640px]/profiles:relative @max-[640px]/profiles:before:absolute @max-[640px]/profiles:before:inset-y-0 @max-[640px]/profiles:before:left-[max(0px,calc(var(--phone-bleed,0px)-1px))] @max-[640px]/profiles:before:w-px @max-[640px]/profiles:before:bg-runner'
 const noProfileAnchorIds: ReadonlyMap<string, readonly string[]> = new Map()
 
 const STATLINE_FIGURES = {
@@ -564,19 +612,31 @@ export function ProfileTable({
   )
   const weapon = profiles[0] !== undefined && ['ranged-weapon', 'melee-weapon'].includes(datasheetProfileKindOf(profiles[0]))
   const groups = weapon ? weaponProfileGroups(profiles) : profiles.map((profile) => [profile])
+  const narrow = narrowFigures(
+    weapon ? 'weapon' : (statline ?? 'pane'),
+    columns.map(({ characteristic }) => [datasheetCharacteristicKindOf(characteristic)]),
+  )
   return (
     <section>
       {title ? <SectionHeading title={title} count={groups.length} /> : null}
-      <div className="phone-bleed overflow-x-auto border-y border-edge">
-        <table aria-label={statline && 'Models'} className={cn('w-full text-left text-sm', weapon && 'table-fixed')}>
-          <thead className="eyebrow border-b border-edge">
-            <tr>
-              <th className="bleed-px-3 py-2">Name</th>
-              {columns.map(({ key, characteristic }) => (
+      {/* Models have the page's or the pane's whole width, which only a phone leaves too narrow. */}
+      <div
+        className={cn('phone-bleed overflow-x-auto border-y border-edge', weapon ? '@container/profiles' : 'max-sm:@container/profiles')}
+      >
+        <table
+          aria-label={statline && 'Models'}
+          className={cn('w-full text-left text-sm @max-[640px]/profiles:block', weapon && 'table-fixed')}
+        >
+          <thead className="eyebrow border-b border-edge @max-[640px]/profiles:block">
+            <tr className={cn(NARROW_ROW, '@max-[640px]/profiles:py-2')}>
+              <th className={cn('bleed-px-3 py-2', NARROW_NAME)}>Name</th>
+              {columns.map(({ key, characteristic }, at) => (
                 <th
                   key={key}
+                  style={narrow[at]}
                   className={cn(
-                    'px-0.5 py-2 text-center last:pr-[max(--spacing(1),var(--phone-bleed,0px))] sm:px-2',
+                    'px-2 py-2 text-center',
+                    NARROW_FIGURE,
                     // One width for every weapon table, so ranged and melee figures line up.
                     weapon && WEAPON_COLUMN[datasheetCharacteristicKindOf(characteristic)],
                   )}
@@ -590,11 +650,11 @@ export function ProfileTable({
             <tbody
               key={group[0]!.id}
               aria-label={group.length > 1 ? `${weaponProfileGroupName(group)} profiles` : undefined}
-              className="border-t border-edge"
+              className="border-t border-edge @max-[640px]/profiles:block"
             >
               {group.length > 1 ? (
-                <tr>
-                  <th colSpan={columns.length + 1} className="bleed-px-3 py-2">
+                <tr className="@max-[640px]/profiles:block">
+                  <th colSpan={columns.length + 1} className="bleed-px-3 py-2 @max-[640px]/profiles:block">
                     <span className="font-semibold">{weaponProfileGroupName(group)}</span>
                     <span className="ml-3 text-xs font-normal text-faint">{group.length} profiles</span>
                   </th>
@@ -602,31 +662,45 @@ export function ProfileTable({
               ) : null}
               {group.map((profile, index) => {
                 const several = group.length > 1
-                const nested = `border-l border-runner pr-1 pl-7 text-xs font-normal sm:text-sm sm:pr-3 sm:pl-10 text-dim ${PHONE_RUNNER}`
+                const nested = 'border-runner pl-7 pr-3 text-xs font-normal @min-[640px]/profiles:border-l sm:text-sm sm:pl-10 text-dim'
                 const abilities = weapon && weaponAbilities(profile) !== null
                 return (
                   <Fragment key={profile.id}>
-                    <tr id={`profile-${profile.id}`} className={several || index ? 'border-t border-edge' : undefined}>
+                    <tr
+                      id={`profile-${profile.id}`}
+                      className={cn(
+                        (several || index) && 'border-t border-edge',
+                        NARROW_ROW,
+                        '@max-[640px]/profiles:pt-2',
+                        abilities ? '@max-[640px]/profiles:pb-0.5' : '@max-[640px]/profiles:pb-2',
+                        several && NARROW_RUNNER,
+                      )}
+                    >
                       <th
                         className={cn(
-                          weapon && LONG_WORDS,
+                          weapon && 'break-words',
                           'pt-2',
                           abilities ? 'pb-0.5' : 'pb-2',
                           several ? nested : 'bleed-px-3 font-semibold',
+                          NARROW_NAME,
                         )}
                       >
                         <ReferenceAnchors prefix="profile" ids={(anchorIds.get(profile.id) ?? []).filter((id) => id !== profile.id)} />
                         <BreakingName name={several ? weaponProfileMode(profile, group) : printedWeaponName(profile.name)} />
                       </th>
-                      {columns.map((column) => {
+                      {columns.map((column, at) => {
                         const value = profileTableValue(profile, column)
                         return (
                           <td
                             key={column.key}
+                            style={narrow[at]}
                             className={cn(
-                              statline ? STATLINE_FIGURES[statline] : 'readout px-0.5 text-xs whitespace-nowrap sm:px-2 sm:text-sm',
-                              'pt-2 text-center text-bone last:pr-[max(--spacing(1),var(--phone-bleed,0px))]',
+                              statline
+                                ? STATLINE_FIGURES[statline]
+                                : 'readout px-2 text-xs whitespace-nowrap @min-[640px]/profiles:text-sm',
+                              'pt-2 text-center text-bone',
                               abilities ? 'pb-0.5' : 'pb-2',
+                              NARROW_FIGURE,
                             )}
                           >
                             {value ? <ProfileValue value={value} /> : '—'}
@@ -636,8 +710,11 @@ export function ProfileTable({
                     </tr>
                     {abilities ? (
                       // Its own line across the table, as a phone has no room for them beside the figures.
-                      <tr>
-                        <td colSpan={columns.length + 1} className={cn('pb-2', several ? nested : 'bleed-px-3')}>
+                      <tr className={cn('@max-[640px]/profiles:block', several && NARROW_RUNNER)}>
+                        <td
+                          colSpan={columns.length + 1}
+                          className={cn('pb-2 @max-[640px]/profiles:block', several ? nested : 'bleed-px-3')}
+                        >
                           <WeaponAbilityLine weapon={profile} rules={keywordRules} />
                         </td>
                       </tr>
@@ -648,7 +725,9 @@ export function ProfileTable({
             </tbody>
           ))}
           {renderFoot ? (
-            <tfoot>{renderFoot(columns.map(({ characteristic }) => datasheetCharacteristicKindOf(characteristic)))}</tfoot>
+            <tfoot className="@max-[640px]/profiles:block">
+              {renderFoot(columns.map(({ characteristic }) => datasheetCharacteristicKindOf(characteristic)))}
+            </tfoot>
           ) : null}
         </table>
       </div>

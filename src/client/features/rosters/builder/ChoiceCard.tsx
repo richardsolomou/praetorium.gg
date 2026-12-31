@@ -765,7 +765,7 @@ function WeaponPick({
         className={`min-w-0 rounded-md border-runner bg-panel text-sm font-semibold text-bone ${
           placeholder
             ? 'h-8 w-full justify-center border-dashed font-normal text-dim'
-            : 'h-auto min-h-8 w-fit max-w-full py-1 text-left whitespace-normal'
+            : 'min-h-8 w-fit max-w-full py-1 text-left whitespace-normal data-[size=default]:h-auto *:data-[slot=select-value]:line-clamp-none'
         }`}
       >
         <SelectValue placeholder={placeholder} />

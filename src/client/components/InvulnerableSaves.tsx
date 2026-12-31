@@ -9,7 +9,7 @@ import { hasCustomSave, typedSavesBeside } from '../../shared/vsDataSaves'
 import { groupBy } from '../../core/collections'
 import { CUSTOM_MODIFIER } from '../../core/customUnits'
 import { plainQuotes } from '../../core/text'
-import { ModifiedMark, UnitLines } from './DatasheetProfiles'
+import { ModifiedMark, NARROW_FIGURE, NARROW_NAME, NARROW_ROW, narrowFigures, UnitLines } from './DatasheetProfiles'
 import { RuleSummaryText } from './RuleSummaryText'
 import { DatasheetUnit, invulnerableSaveScope, useVsDataUnit } from './UnitFromVsData'
 
@@ -145,23 +145,25 @@ export function InvulnerableSaveRows({
   columns: readonly DatasheetCharacteristicKind[]
 }) {
   const before = Math.max(0, columns.indexOf('save'))
+  const after = columns.length - before - 1
+  const narrow = narrowFigures(look, [columns.slice(0, before), columns.slice(before, before + 1), columns.slice(before + 1)])
   // A row a save, as a phone has no room right of the Save column for a second beside the first.
   const rows = saveLines(saves, models).flatMap(({ holders, figures }) => figures.map((save) => ({ save, holders })))
   return rows.map(({ save, holders }) => (
     <Fragment key={save.key}>
-      <tr data-slot="invulnerable-save" className="border-t border-edge">
-        <th className="bleed-px-3 py-2">
+      <tr data-slot="invulnerable-save" className={cn('border-t border-edge', NARROW_ROW, '@max-[640px]/profiles:py-2')}>
+        <th className={cn('bleed-px-3 py-2', NARROW_NAME)}>
           <SaveName holders={holders} />
         </th>
-        {before ? <td colSpan={before} aria-label="No other figures" /> : null}
-        <td className="px-1 py-2 sm:px-3">
+        {before ? <td colSpan={before} aria-label="No other figures" style={narrow[0]} className={NARROW_FIGURE} /> : null}
+        <td style={narrow[1]} className={cn('px-3 py-2', NARROW_FIGURE)}>
           <SaveFigures figures={[save]} look={look} />
         </td>
-        {columns.length - before > 1 ? <td colSpan={columns.length - before - 1} aria-label="No other figures" /> : null}
+        {after > 0 ? <td colSpan={after} aria-label="No other figures" style={narrow[2]} className={NARROW_FIGURE} /> : null}
       </tr>
       {save.summary ? (
-        <tr>
-          <td colSpan={columns.length + 1}>
+        <tr className="@max-[640px]/profiles:block">
+          <td colSpan={columns.length + 1} className="@max-[640px]/profiles:block">
             <SaveRules figures={[save]} />
           </td>
         </tr>
@@ -193,7 +195,7 @@ function SaveFigures({ figures, look }: { figures: readonly ShownSave[]; look: S
         <SaveValue save={first} />
       </p>
       {first.scope || others.length ? (
-        <div className="absolute inset-y-0 left-full flex items-baseline gap-1.5 whitespace-nowrap">
+        <div className="absolute inset-y-0 left-full flex items-baseline gap-1 whitespace-nowrap sm:gap-1.5">
           {/* Holds the figure's own baseline for the words beside it. */}
           <span aria-hidden className={cn('w-0 overflow-hidden', size)}>
             0
@@ -201,7 +203,7 @@ function SaveFigures({ figures, look }: { figures: readonly ShownSave[]; look: S
           {against(first)}
           {others.map((save) => (
             <Fragment key={save.key}>
-              <p className={cn(size, 'ml-2')}>
+              <p className={cn(size, 'ml-1 sm:ml-2')}>
                 <SaveValue save={save} />
               </p>
               {against(save)}

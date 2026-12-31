@@ -174,7 +174,7 @@ test('the complete reference keeps its existing UI after a cold offline launch',
   await expect(offline.getByRole('heading', { name: '03. Moving', exact: true })).toBeVisible()
   await offline.goForward()
   await expect(offline.getByRole('heading', { name: 'Immortals', exact: true })).toBeVisible()
-  await offline.getByText('LETHAL HITS', { exact: true }).first().hover()
+  await offline.getByRole('button', { name: 'LETHAL HITS', exact: true }).first().hover()
   await expect(offline.getByRole('tooltip')).toContainText('LETHAL HITS')
   await offline.mouse.move(0, 0)
   await expect(offline.getByRole('tooltip')).toBeHidden()

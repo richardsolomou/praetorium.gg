@@ -692,10 +692,10 @@ function UnitCharacteristics({ profile, anchorIds = noAnchorIds }: { profile: Di
           // figures stay inside the page.
           <div
             key={value.name}
-            className="min-w-0 px-1 pt-2.5 pb-3 text-center max-sm:first:pl-(--phone-bleed) max-sm:last:pr-(--phone-bleed)"
+            className="min-w-0 px-1 pt-2.5 pb-3 text-center max-sm:first:pr-0 max-sm:first:pl-(--phone-bleed) max-sm:last:pr-(--phone-bleed) max-sm:last:pl-0"
           >
             <p className="eyebrow">{value.name}</p>
-            <p className="figure mt-1 text-2xl leading-none font-semibold sm:text-3xl">{value.value}</p>
+            <p className="figure mt-1 text-2xl leading-none font-semibold max-[22rem]:text-xl sm:text-3xl">{value.value}</p>
           </div>
         ))}
       </div>
