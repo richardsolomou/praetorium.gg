@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.8.6 (2026-12-31)
+
+### Patch Changes
+
+- 673b6e2: [reference] Super-heavy Walker appears on Titan datasheets, with the duplicate removed from both Titan faction pages.
+
 ## 1.8.5 (2026-12-31)
 
 ### Patch Changes
