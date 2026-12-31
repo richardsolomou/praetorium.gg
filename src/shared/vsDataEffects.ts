@@ -359,7 +359,7 @@ function cpGainFactsOf(
     ...(cpGain && 'event' in cpGain && !('subject' in cpGain)
       ? { cpGainEvent: { event: cpGain.event, ...(cpGain.conditional ? { conditional: true as const } : {}) } }
       : {}),
-    ...(cpTerms || claimsCpGain(block) ? { cpGainClaim: true as const } : {}),
+    ...(cpTerms || unresolvedSchema.safeParse(block).success ? { cpGainClaim: true as const } : {}),
     ...(cpTerms ? { cpGainTerms: cpTerms } : {}),
   }
 }
@@ -667,13 +667,6 @@ const NO_EFFECT = new Set<keyof TextFacts>([
   'snapShootingProfile',
 ])
 /**
- * VS Data's fixed reason for a `cpGain` exempt from the 1 CP a battle round, as Code Chivalric's,
- * which the side records as exempt and never as a claim. Delete it once the pinned VS Data release
- * types `cpGain.outsideLimit`, which every release from rules-mfm-1-7-v1.12.0 does.
- */
-const CP_GAIN_LIMIT_EXCEPTION = 'The CP is an exception to the limit of 1CP per battle round.'
-
-/**
  * None for a gain that comes by itself at a fixed moment, which the battle asks about, or an Oath's
  * Deed, which its Detachment's rule lists; one that also needs a roll or a condition is both asked
  * about and claimed.
@@ -699,11 +692,6 @@ function claimTermsOf(gain: z.infer<typeof cpGainSchema>): CpGainTerms | undefin
     ...(gain.condition ? { condition: gain.condition } : {}),
     ...needs,
   }
-}
-
-function claimsCpGain(block: unknown) {
-  const unresolved = unresolvedSchema.safeParse(block)
-  return unresolved.success && unresolved.data.unresolved !== CP_GAIN_LIMIT_EXCEPTION
 }
 
 const isUnresolvedBlock = (value: unknown) => Boolean(value) && typeof value === 'object' && 'unresolved' in (value as object)
