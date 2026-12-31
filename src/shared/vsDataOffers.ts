@@ -8,7 +8,9 @@ import { ARMY_REFUSAL, vsDataBook, vsDataChecks, vsDataWithoutDetachments, vsRec
 import { inBook, isVsOnlyEntry } from './vsDataPoints'
 import { compareText, plainDashes } from '../core/text'
 import { unitNameKey } from '../core/name'
+import { currentEntryId } from '../core/retiredCatalogueIds'
 import type { VsCurrent } from './vsCurrent'
+import { factionDisplayName } from './factionNames'
 import { frozenDatasheetName } from './frozenNames'
 import rawBookDatasheets from '../../catalogue/legacy-ids/book-datasheets.json' with { type: 'json' }
 
@@ -60,14 +62,18 @@ function offerOf(loaded: LoadedCatalogue, catalogueId: string): VsDataOffer | nu
     units.set(entryId, id)
     const ownUnit = own.has(faction) && !excluded.has(id)
     if (!ownUnit && !allied.has(id)) refused.add(entryId)
-    else allies.set(entryId, own.has(faction) ? null : bookOf(loaded, faction))
+    else {
+      const book = bookOf(loaded, faction)
+      const ownBook = own.has(faction) || (book.id !== undefined && bareBookId(book.id) === bareBookId(catalogueId))
+      allies.set(entryId, ownBook ? null : book.name)
+    }
   }
   // With no catalogue tree, no book borrows a datasheet the record's ally entries leave out.
   const unofferedAllies = new Set<string>()
   const alliedOrder = new Map<string, number>()
   for (const unit of (record.allies ?? []).flatMap((ally) => ally.units)) {
     const faction = definitions.get('unit', unit)?.data.faction
-    const book = faction && !own.has(faction) ? bookOf(loaded, faction) : undefined
+    const book = faction && !own.has(faction) ? bookOf(loaded, faction).name : undefined
     if (book && !alliedOrder.has(book)) alliedOrder.set(book, alliedOrder.size)
   }
   const excludedDetachments = new Set(record.excludedDetachments ?? [])
@@ -298,14 +304,22 @@ function vsOnlyOf(loaded: LoadedCatalogue, catalogueId: string): VsOnlyUnit[] {
     const entryId = key.startsWith(scoped) ? key.slice(scoped.length) : key
     const unit = isVsOnlyEntry(entryId) && id ? definitions.get('unit', id) : undefined
     const offered = unit && (key === entryId ? own.has(unit.data.faction) : allied.has(unit.id)) && isPriced(definitions, unit)
-    return offered ? [{ entryId, unit }] : []
+    if (!offered) return []
+    // Offered as the pick is read back (`currentEntryId`), or the list would wait on a datasheet its unit no longer names.
+    const current = currentEntryId(entryId, catalogueId)
+    const readAs = inBook(data.units, catalogueId, current) === id ? current : entryId
+    return readAs !== entryId && datasheets.includes(readAs) ? [] : [{ entryId: readAs, unit }]
   })
 }
 
-function bookOf(loaded: LoadedCatalogue, faction: string) {
+/** A faction record with no book of its own is held by the book of its name, as VS Data files Aeldari's Legends units apart. */
+function bookOf(loaded: LoadedCatalogue, faction: string): { id?: string; name: string } {
   const books = loaded.vsRoster?.books ?? {}
-  const book = loaded.factions.find((candidate) => books[bareBookId(candidate.id)] === faction)
-  return book?.name ?? loaded.vsRoster?.construction.definitions.faction?.[faction]?.name ?? faction
+  const name = loaded.vsRoster?.construction.definitions.faction?.[faction]?.name ?? faction
+  return (
+    loaded.factions.find((candidate) => books[bareBookId(candidate.id)] === faction) ??
+    loaded.factions.find((candidate) => factionDisplayName(candidate.name) === name) ?? { name }
+  )
 }
 
 /** Undefined for one of the book's own, or one VS Data doesn't place. */

@@ -19,6 +19,7 @@ import {
   vsOnlyCatalogue,
   vsOnlyLoaded,
 } from './vsOnly.fixtures'
+import { currentEntryId } from '../core/retiredCatalogueIds'
 import { record } from '../core/vsRecord.fixtures'
 
 /** A second Space Marines Detachment, by the option ID saved lists hold it by and its VS Data record. */
@@ -134,6 +135,49 @@ describe('the picker of a rules version read from VS Data alone', () => {
   it('prices each later copy of a datasheet its points table charges more for, with no Detachment chosen yet', () => {
     const squad = pickerUnitsFor(loaded, null, catalogueId, 'intercessor', 2000).find((unit) => unit.id === intercessorSquad.entryId)
     expect(squad).toMatchObject({ points: 85, laterCopyPoints: [95, 95, 95, 95, 95] })
+  })
+})
+
+describe('the picker entries for Legends units', () => {
+  const vehicle = (id: string, name: string, faction: string, extra: Record<string, unknown> = {}) => ({
+    unit: { [id]: record(name, { faction, keywords: ['VEHICLE'], sizes: [1], ...extra }) },
+    model: { [`${id}.model`]: record(name, { unit: id, min: 1, max: 1, wargear: {} }) },
+  })
+  const captain = vehicle('space-marines.captain-on-bike-legends', 'Captain on Bike', spaceMarines.faction, { legends: true })
+  const hornet = vehicle('aeldari-2.hornet', 'Hornet', 'aeldari-2', { legends: true })
+  const skiff = vehicle('aeldari.test-skiff', 'Test Skiff', 'aeldari')
+  const legends = vsOnlyCatalogue(
+    vsOnlyLoaded({
+      definitions: {
+        faction: {
+          aeldari: record('Asuryani', { allies: [{ units: ['aeldari-2.hornet'] }] }),
+          'aeldari-2': record('Aeldari'),
+        },
+        detachment: { 'aeldari.warhost': record('Warhost', { faction: 'aeldari' }) },
+        unit: { ...captain.unit, ...hornet.unit, ...skiff.unit },
+        model: { ...captain.model, ...hornet.model, ...skiff.model },
+      },
+      factions: [
+        {
+          id: spaceMarines.faction,
+          detachments: [],
+          units: [pricedUnit('space-marines.captain-on-bike-legends', 'Captain on Bike', 1, 80)],
+        },
+        { id: 'aeldari', detachments: [], units: [pricedUnit('aeldari.test-skiff', 'Test Skiff', 1, 60)] },
+        { id: 'aeldari-2', detachments: [], units: [pricedUnit('aeldari-2.hornet', 'Hornet', 1, 75)] },
+      ],
+    }),
+  )
+  const offeredIn = (book: string) => pickerUnitsFor(legends, null, book, '', 2000)
+
+  it('offers a unit under the ID its saved pick is read back by, so its loadout loads', () => {
+    const ids = offeredIn(catalogueId).map(({ id }) => id)
+    expect(ids).toContain(currentEntryId('vs:space-marines.captain-on-bike-legends'))
+    expect(ids.filter((id) => id !== currentEntryId(id))).toEqual([])
+  })
+
+  it("offers Aeldari's Legends units as its own though VS Data files them under a second Aeldari faction", () => {
+    expect(offeredIn('34a5-8c7e-f468-82d1').find(({ name }) => name === 'Hornet [Legends]')?.alliedFaction).toBeNull()
   })
 })
 

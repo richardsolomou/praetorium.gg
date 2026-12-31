@@ -58,6 +58,8 @@ const storedWaivedRules = z.preprocess(
 /** VS Data's IDs run past 64 characters. */
 const ruleId = z.string().min(1).max(128)
 const vsId = z.string().min(1).max(256)
+/** A unit only VS Data defines is named `vs:` and its VS Data ID, which can run longer than a catalogue ID. */
+const entryId = vsId
 const carriedRecords = z
   .array(
     z.object({
@@ -150,7 +152,7 @@ export const kindLinesSchema = z
   )
   .min(1)
   .max(MODEL_LINES_MAX)
-export { id as idSchema, name as nameSchema, rosterLimit as rosterLimitSchema, ruleId as ruleIdSchema }
+export { entryId as entryIdSchema, id as idSchema, name as nameSchema, rosterLimit as rosterLimitSchema, ruleId as ruleIdSchema }
 export const detachmentIdSchema = z.string().min(1).max(128)
 
 /** The stored list returns the same shape (`savedCustom`). */
@@ -197,8 +199,7 @@ const grantPickSchema = z.object({
   limited: z.literal(true).optional(),
 })
 export const rosterPickSchema = z.object({
-  // A unit only VS Data defines is named `vs:` and its VS Data ID, which can run longer than a catalogue ID.
-  entryId: vsId.describe('Unit id from list_units or get_unit_options.'),
+  entryId: entryId.describe('Unit id from list_units or get_unit_options.'),
   catalogueId: id.optional().describe("The unit's own catalogue when it differs from the roster's; usually omitted."),
   models: z.number().int().min(1).max(60).optional().describe('Unit size; defaults to the minimum.'),
   choices: z
@@ -553,7 +554,7 @@ const wireCommands = z.discriminatedUnion('kind', [
                   .min(2)
                   .max(MODEL_LINES_MAX)
                   .optional(),
-                entryId: id.optional(),
+                entryId: entryId.optional(),
                 group: z.enum(UNIT_GROUPS).optional(),
                 warlord: z.boolean().optional(),
                 warlordEligible: z.boolean().optional(),
