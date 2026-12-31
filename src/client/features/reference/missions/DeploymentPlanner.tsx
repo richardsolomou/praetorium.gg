@@ -17,6 +17,7 @@ import { usePressTooltip } from '../../../components/HoverTooltip'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/Select'
 import { useMediaQuery } from '../../../useMediaQuery'
 import { autoPlace, baseOfKey, boardShift, clashes, layoutWalls, type PlannedBase, type Wall, whollyWithin } from './deploymentPlanModel'
+import { BoardZoom } from './BoardZoom'
 import type { SightAnswer, SightRequest } from './sight.worker'
 import SightWorker from './sightWorker'
 import { deploymentNeedsFlip, pointInPolygon, svgPoints } from './terrainGeometry'
@@ -978,93 +979,3 @@ const SightShade = memo(function SightShade({ sight, board }: { sight: Point[][]
     </>
   )
 })
-
-const MAX_ZOOM = 6
-type View = { scale: number; x: number; y: number }
-
-/** At full size one finger still scrolls the dialog, so the board never traps a phone's page. */
-function BoardZoom({ children }: { children: ReactNode }) {
-  const frame = useRef<HTMLDivElement>(null)
-  const [view, setView] = useState<View>({ scale: 1, x: 0, y: 0 })
-  const pointers = useRef(new Map<number, Point>())
-  const gesture = useRef<{ view: View; centre: Point; spread: number } | null>(null)
-
-  const fit = (next: View): View => {
-    const box = frame.current?.getBoundingClientRect()
-    const scale = Math.min(MAX_ZOOM, Math.max(1, next.scale))
-    if (!box || scale === 1) return { scale: 1, x: 0, y: 0 }
-    const clamp = (offset: number, size: number) => Math.min(0, Math.max(size - size * scale, offset))
-    return { scale, x: clamp(next.x, box.width), y: clamp(next.y, box.height) }
-  }
-  /** `from` zoomed by `ratio` about `anchor`, then moved by `shift`, all in the frame's pixels. */
-  const zoomed = (from: View, ratio: number, anchor: Point, shift: Point = { x: 0, y: 0 }) => {
-    const scale = Math.min(MAX_ZOOM, Math.max(1, from.scale * ratio))
-    const applied = scale / from.scale
-    return fit({ scale, x: anchor.x - (anchor.x - from.x) * applied + shift.x, y: anchor.y - (anchor.y - from.y) * applied + shift.y })
-  }
-  const local = (event: { clientX: number; clientY: number }) => {
-    const box = frame.current!.getBoundingClientRect()
-    return { x: event.clientX - box.left, y: event.clientY - box.top }
-  }
-  const startGesture = (current: View) => {
-    const [one, two] = [...pointers.current.values()]
-    gesture.current = one
-      ? {
-          view: current,
-          centre: two ? { x: (one.x + two.x) / 2, y: (one.y + two.y) / 2 } : one,
-          spread: two ? Math.hypot(one.x - two.x, one.y - two.y) : 0,
-        }
-      : null
-  }
-
-  useEffect(() => {
-    const element = frame.current
-    if (!element) return
-    // A trackpad pinch arrives as a wheel with Ctrl held; it has to be a non-passive listener to keep the page still.
-    const onWheel = (event: WheelEvent) => {
-      if (!event.ctrlKey) return
-      event.preventDefault()
-      setView((current) => zoomed(current, Math.exp(-event.deltaY / 100), local(event)))
-    }
-    element.addEventListener('wheel', onWheel, { passive: false })
-    return () => element.removeEventListener('wheel', onWheel)
-  })
-
-  return (
-    <div
-      ref={frame}
-      // Dragging a unit down the board must not swipe the sheet it is in away.
-      data-base-ui-swipe-ignore
-      className="relative overflow-hidden rounded-lg"
-      style={{ touchAction: view.scale > 1 ? 'none' : 'pan-x pan-y' }}
-      onPointerDown={(event) => {
-        if (event.pointerType === 'mouse' && view.scale === 1) return
-        event.currentTarget.setPointerCapture(event.pointerId)
-        pointers.current.set(event.pointerId, local(event))
-        startGesture(view)
-      }}
-      onPointerMove={(event) => {
-        if (!pointers.current.has(event.pointerId) || !gesture.current) return
-        pointers.current.set(event.pointerId, local(event))
-        const [one, two] = [...pointers.current.values()]
-        const start = gesture.current
-        if (two) {
-          const centre = { x: (one!.x + two.x) / 2, y: (one!.y + two.y) / 2 }
-          const shift = { x: centre.x - start.centre.x, y: centre.y - start.centre.y }
-          setView(zoomed(start.view, Math.hypot(one!.x - two.x, one!.y - two.y) / start.spread, start.centre, shift))
-        } else if (start.view.scale > 1)
-          setView(fit({ ...start.view, x: start.view.x + one!.x - start.centre.x, y: start.view.y + one!.y - start.centre.y }))
-      }}
-      onPointerUp={(event) => {
-        pointers.current.delete(event.pointerId)
-        startGesture(view)
-      }}
-      onPointerCancel={(event) => {
-        pointers.current.delete(event.pointerId)
-        startGesture(view)
-      }}
-    >
-      <div style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`, transformOrigin: '0 0' }}>{children}</div>
-    </div>
-  )
-}

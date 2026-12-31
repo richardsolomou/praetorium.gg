@@ -6,7 +6,8 @@ import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../../components/Dialog'
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger, MenuSection } from '../../../components/Menu'
-import { measurementColours, type MeasurementSource, TerrainBoard } from './TerrainBoard'
+import { measurementColours, type MeasurementSource, TerrainBoard, TRACED_NOTE } from './TerrainBoard'
+import { BoardZoom } from './BoardZoom'
 import {
   deploymentObjectiveMarkers,
   isWorkedOut,
@@ -58,18 +59,21 @@ export function TerrainLayoutDialogContent({ title, description, layout, deploym
         <DialogDescription>{description}</DialogDescription>
       </DialogHeader>
       <DialogBody>
-        <MeasureToggles layout={layout} deployment={deployment} measures={measures} />
         {/* A grid row sizes a bare svg shorter than it draws, so the legend below would overlap the board's bottom edge. */}
         <div>
-          <TerrainBoard
-            layout={layout}
-            deployment={deployment}
-            templates={templates}
-            className="mx-auto w-full max-w-5xl"
-            detailed
-            show={measures.show}
-            ariaLabel={ariaLabel}
-          />
+          <BoardZoom bar={<MeasureToggles layout={layout} deployment={deployment} measures={measures} />}>
+            <TerrainBoard
+              layout={layout}
+              deployment={deployment}
+              templates={templates}
+              className="mx-auto w-full max-w-5xl"
+              detailed
+              show={measures.show}
+              ariaLabel={ariaLabel}
+              bare
+            />
+          </BoardZoom>
+          {layout.publisherUrl ? <p className="mt-2 text-sm text-dim">{TRACED_NOTE}</p> : null}
         </div>
         <TerrainKey layout={layout} deployment={deployment} show={measures.show} />
       </DialogBody>
