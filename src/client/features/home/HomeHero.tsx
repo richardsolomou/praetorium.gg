@@ -4,6 +4,7 @@ import { cn } from '@/lib/utils'
 import { ChevronRight, Eye } from 'lucide-react'
 import { buttonClass } from '../../components/buttonClass'
 import { battleStage } from '../../battleStage'
+import { logoUrl } from '../../brand'
 import { sideFactions, summarySides, type SummarySide } from '../../battleSummary'
 import type { Battle } from '../battles/battle'
 import { useSideDisposition } from '../battles/BattleCard'
@@ -168,7 +169,7 @@ function HeroMark() {
   return (
     <div className="hidden place-items-center rounded-3xl border-2 border-runner p-10 lg:grid" aria-hidden>
       <div className="grid size-36 place-items-center rounded-full border-2 border-runner-hi bg-panel">
-        <img src="/logo.svg" alt="" className="size-24" />
+        <img src={logoUrl} alt="" className="size-24" />
       </div>
     </div>
   )

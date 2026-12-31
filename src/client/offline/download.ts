@@ -7,6 +7,7 @@ import {
   type OfflineAppVersion,
 } from '../../contracts/offlineReference'
 import { withTimeout } from '../abortSignals'
+import { logoUrl } from '../brand'
 import { DownloadRefused } from './downloadFailure'
 import { dataUrl } from '../imageFile'
 import { referenceJsonExpression } from '../../contracts/embeddedReference'
@@ -58,7 +59,7 @@ export async function offlineApplication(data: OfflineReferenceData, version: Of
     const url = new URL(match[1]!, new URL(version.css, origin))
     if (url.protocol !== 'data:') css = css.replaceAll(match[0], `url("${await resource(url.href, signal)}")`)
   }
-  const assets: OfflineAssets = { css, logo: await resource(new URL('/logo.svg', origin).href, signal) }
+  const assets: OfflineAssets = { css, logo: await resource(new URL(logoUrl, origin).href, signal) }
   const scriptResponse = await fetchAsset(new URL(version.script, origin), signal)
   if (!scriptResponse.ok) throw new DownloadRefused('The offline app is unavailable. Please try again.')
   const script = await scriptResponse.text()

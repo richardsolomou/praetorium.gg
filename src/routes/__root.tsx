@@ -1,4 +1,5 @@
 import { offlineData } from '../client/offline/runtime'
+import { faviconUrl } from '../client/brand'
 import { chunkRecoveryScript } from '../client/chunkRecovery'
 import { FIRST_PAGE_SCRIPT } from '../client/firstPage'
 import type { QueryClient } from '@tanstack/react-query'
@@ -42,7 +43,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient; orig
     links: offlineData()
       ? []
       : [
-          { rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml' },
+          { rel: 'icon', href: faviconUrl, type: 'image/svg+xml' },
           { rel: 'stylesheet', href: appCss },
           ...[sofiaSans, barlow].map((href) => ({
             rel: 'preload' as const,
