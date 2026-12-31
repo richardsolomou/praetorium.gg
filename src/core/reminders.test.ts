@@ -1,4 +1,4 @@
-import { stratagemReserves, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
   ABILITY_REMINDERS_MAX,
   abilityReminderFits,
@@ -13,6 +13,7 @@ import {
   reminderKey,
   remindersForDetachments,
   savedAbilityReminder,
+  stratagemReserves,
   remindersDueAt,
   ROSTER_REMINDERS_MAX,
   withAbilityReminder,

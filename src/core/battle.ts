@@ -43,6 +43,7 @@ import {
 } from './battleFormat'
 import {
   type UnitFormation,
+  onTheTable,
   embarkedCapacityError,
   unitFormationRefusal,
   redeploysToReserves,

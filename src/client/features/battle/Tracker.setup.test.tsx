@@ -498,7 +498,7 @@ it('asks who arrives as the Movement phase starts, and again about a unit that d
 
 it('keeps units in reserves without moving them, and asks again the next turn', async () => {
   const start: Entries = [...waitingBattle(), ...turns(1, ALICE)]
-  const { sent, show, press, settles } = await renderBattle(start)
+  const { sent, show, button, press, settles } = await renderBattle(start)
   await settles(() => expect(opened()).toContain('Units from reserves'))
   await press('Keep all in reserves')
   await settles(() => expect(opened()).not.toContain('Units from reserves'))
@@ -513,7 +513,8 @@ it('keeps units in reserves without moving them, and asks again the next turn', 
     ...turns(1, ALICE),
   ]
   await show(next)
-  await press('Continue to round 2').catch(() => {})
+  await settles(() => expect(button('Continue to round 2')).toBeDefined())
+  await press('Continue to round 2')
   await settles(() => expect(opened()).toContain('Round 2 · Movement phase'))
 })
 
