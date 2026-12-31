@@ -29,8 +29,9 @@ export const reminderTimingOf = (timing: z.infer<typeof timingSchema>) =>
 /** An alert rings once, so a rule used at any time during a phase rings as it starts. */
 export const reserveMomentOf = (moment: z.infer<typeof reserveMomentSchema>): ReminderTiming =>
   moment.at === 'phase' ? duringTiming(moment) : reminderTimingOf(moment)
-const phaseEnd = (phase: ReminderPhase, turn: ReminderTiming['turn']): ReminderTiming => ({ moment: 'phase-end', phase, turn })
-export const duringTiming = ({ phase, turn }: z.infer<typeof duringSchema>): ReminderTiming => ({
+type PhaseReminderTiming = Extract<ReminderTiming, { phase: ReminderPhase }>
+const phaseEnd = (phase: ReminderPhase, turn: PhaseReminderTiming['turn']): PhaseReminderTiming => ({ moment: 'phase-end', phase, turn })
+export const duringTiming = ({ phase, turn }: z.infer<typeof duringSchema>): PhaseReminderTiming => ({
   moment: 'phase-start',
   phase,
   turn: TURN[turn],
@@ -41,7 +42,7 @@ const ownMovementEnd = phaseEnd('movement', 'your-turn')
 const fightEnd = phaseEnd('fight', 'either')
 const fightStart = duringTiming({ phase: 'fight', turn: 'any' })
 /** The phase alerts the tracker shows for rules that are played at an event within a phase. */
-const EVENT_ALERTS: Record<ReminderEvent['at'], ReminderTiming> = {
+const EVENT_ALERTS: Record<ReminderEvent['at'], PhaseReminderTiming> = {
   'battle-shock-step': duringTiming({ phase: 'command', turn: 'any' }),
   'after-shooting': phaseEnd('shooting', 'your-turn'),
   'after-fighting': fightEnd,
@@ -55,7 +56,7 @@ const EVENT_ALERTS: Record<ReminderEvent['at'], ReminderTiming> = {
   'set-up-using-deep-strike': duringTiming({ phase: 'movement', turn: 'any' }),
 }
 
-export function reminderEventTimingOf({ at, turn }: ReminderEvent): ReminderTiming {
+export function reminderEventTimingOf({ at, turn }: ReminderEvent): PhaseReminderTiming {
   const alert = EVENT_ALERTS[at]
   return turn ? { ...alert, turn: TURN[turn] } : alert
 }

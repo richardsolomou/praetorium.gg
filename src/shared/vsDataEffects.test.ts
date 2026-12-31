@@ -465,6 +465,7 @@ it('uses a stated reminder event even when an effect suggested another boundary'
   const opponentStep = { at: 'battle-shock-step', turn: 'opponent' }
   const heals = { entries: [{ kind: 'model', to: 'bearer', wounds: 1, when: { phase: 'fight', turn: 'any' } }] }
   const legacy = textFactsOfVsData({ heals }).reminder
+  const eventsOnly = textFactsOfVsData({ heals, reminder: { events: [afterAttacks] } }).reminder
   const current = textFactsOfVsData({
     heals,
     reminder: {
@@ -473,9 +474,18 @@ it('uses a stated reminder event even when an effect suggested another boundary'
     },
   }).reminder
   expect(legacy?.timings).toEqual([{ moment: 'phase-start', phase: 'fight', turn: 'either' }])
+  expect(eventsOnly?.timings).toEqual([{ moment: 'phase-end', phase: 'fight', turn: 'either' }])
   expect(current?.timings).toEqual([
     { moment: 'phase-end', phase: 'fight', turn: 'either' },
     { moment: 'phase-start', phase: 'command', turn: 'opponent-turn' },
+  ])
+})
+
+it('keeps one Fight alert for both fight moves and places after-shooting in the owner’s turn by default', () => {
+  const facts = textFactsOfVsData({ reminder: { events: [{ at: 'pile-in' }, { at: 'consolidation' }, { at: 'after-shooting' }] } })
+  expect(facts.reminder?.timings).toEqual([
+    { moment: 'phase-start', phase: 'fight', turn: 'either' },
+    { moment: 'phase-end', phase: 'shooting', turn: 'your-turn' },
   ])
 })
 
