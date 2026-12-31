@@ -202,17 +202,21 @@ test('a double tap on the turn control ends one phase', async ({ page }) => {
   await heading.evaluate(
     (element, { x, y }) =>
       new Promise<void>((resolve, reject) => {
-        const buttonAt = () => document.elementFromPoint(x, y)?.closest('button')
+        const tapAt = () => (document.elementFromPoint(x, y) as HTMLElement | null)?.click()
         const observer = new MutationObserver(() => {
           if (!element.textContent?.includes('shooting phase')) return
           observer.disconnect()
           window.clearTimeout(deadline)
-          const next = buttonAt()
-          if (next?.textContent?.trim() !== 'End the shooting phase') {
+          const next = [...document.querySelectorAll('[data-turn-control] button')].find(
+            (button) => button.textContent?.trim() === 'End the shooting phase',
+          )
+          const nextBox = next?.getBoundingClientRect()
+          if (!nextBox || x < nextBox.left || x > nextBox.right || y < nextBox.top || y > nextBox.bottom) {
             reject(new Error('The next phase control is not under the same point'))
             return
           }
-          next.click()
+          // A disabled control can let the tap hit the element behind it.
+          tapAt()
           resolve()
         })
         const deadline = window.setTimeout(() => {
@@ -220,7 +224,7 @@ test('a double tap on the turn control ends one phase', async ({ page }) => {
           reject(new Error('The shooting phase did not render'))
         }, 15_000)
         observer.observe(element, { childList: true, characterData: true, subtree: true })
-        buttonAt()?.click()
+        tapAt()
       }),
     point,
   )

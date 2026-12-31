@@ -1069,7 +1069,7 @@ test('a player can enter through the roster library and browse the product', asy
     await setup.getByRole('button', { name: 'View Cryptek Conclave detachment reference', exact: true }).click()
     await expect(detachmentReference).toBeVisible()
     await close()
-    // Its accessible name changes when it closes, while its exiting backdrop can still take the next click.
+    // Its accessible name changes first. The picker still ignores outside clicks while the reference is mounted.
     await expect(page.locator('#detachment-reference-dialog')).toHaveCount(0)
     await expect(setup).toBeVisible()
   }
