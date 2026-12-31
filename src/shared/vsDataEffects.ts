@@ -7,6 +7,8 @@ import { ADVANCE_AND_CHARGE } from '../core/unitReach'
 import type { CharacteristicChange, PickedGrant, TextFacts, WrittenAbilityGrant, OverwatchHit } from '../core/textFacts'
 import type { EnemyEffect } from '../core/enemyEffects'
 import { titleCaseAbility } from './catalogueAbilityGrants'
+import { grantedDeployment } from '../core/deploymentAbility'
+import type { CoreAbility } from '../core/vsDataConstruction'
 import {
   selectors,
   flag,
@@ -79,17 +81,8 @@ const keywordGrantOf = ({ keyword: given, ...grant }: z.infer<typeof keywordGran
  * A grant to units picked as the battle begins, or a deployment ability granted only once something
  * happens, is left out because a list's deployment options would read it as always held.
  */
-const DEPLOYMENT = /^(?:deep strike|scouts\b|infiltrators)/i
-const held = (grant: {
-  ability?: string
-  keyword?: string
-  picked?: object
-  conditional?: true
-  counterpart?: readonly string[]
-  whileAttached?: true
-}) =>
-  !grant.picked &&
-  (!grant.conditional || Boolean(grant.counterpart || grant.whileAttached) || !DEPLOYMENT.test(grant.ability ?? grant.keyword ?? ''))
+const held = (grant: { core?: CoreAbility; picked?: object; conditional?: true; counterpart?: readonly string[]; whileAttached?: true }) =>
+  !grant.picked && (!grant.conditional || Boolean(grant.counterpart || grant.whileAttached) || !grantedDeployment(grant))
 const statementOf = (
   abilities: readonly z.infer<typeof grantSchema>[] | null | undefined,
   keywords: readonly z.infer<typeof keywordGrantSchema>[] = [],

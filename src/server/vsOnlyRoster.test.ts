@@ -380,7 +380,11 @@ describe('the builder’s loadout of a VS pick with no catalogue tree', () => {
           grants: { keywords: [{ keyword: 'FLY', to: 'unit' }] },
         }),
         [`ability:${vanguard}`]: textFactsOfVsData({
-          grants: { abilities: [{ ability: 'Infiltrators', to: 'unit', named: true, recipientKeywords: ['VANGUARD'] }] },
+          grants: {
+            abilities: [
+              { ability: 'Infiltrators', core: { ability: 'infiltrators' }, to: 'unit', named: true, recipientKeywords: ['VANGUARD'] },
+            ],
+          },
         }),
       },
     },

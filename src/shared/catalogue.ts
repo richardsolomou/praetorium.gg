@@ -16,8 +16,8 @@ import { MODEL_LINES_MAX } from '../core/commands'
 import { splitWeaponKeywords } from '../core/ruleReference'
 import { matchesKeywordSelector, normalizeKeywordSelector } from '../core/keywords'
 import { type LoadedCatalogue } from './catalogueIndex'
-import { deploymentAbilities, heldPerModel, onBearers, parsedAbilityGrants } from './catalogueAbilityGrants'
-import { grantedDeployment, type GrantedAbility } from './rosterDeployment'
+import { heldPerModel, onBearers, parsedAbilityGrants } from './catalogueAbilityGrants'
+import type { GrantedAbility } from './rosterDeployment'
 import type { Datasheet } from '../contracts/catalogue'
 import { type VsStatValues } from './vsDataProfiles'
 import { vsDefinitionsOf, vsUnitDefinitionOf } from './vsDataBuild'
@@ -631,7 +631,7 @@ function detachmentGrantsIn(loaded: LoadedCatalogue, catalogueId: string, contex
 
 /**
  * None held under a condition; a models' grant counts only where every fielded model holds its
- * keyword, and an untyped one only by a deployment ability's whole name.
+ * keyword.
  */
 function detachmentDeploymentGrantsIn(
   loaded: LoadedCatalogue,
@@ -655,11 +655,8 @@ function detachmentDeploymentGrantsIn(
     picked
       ? modelKeywords(picked).length > 0 && modelKeywords(picked).every((held) => matchesKeywordSelector(keyword, held))
       : at !== undefined
-  // Deployment reads an untyped ability by part of its name (`grantedDeployment`), so names such as
-  // Deep Strike Protocols and Scouts of the Chapter are kept from it.
-  const deploysByPart = (name: string) => grantedDeployment({ name }).length > 0 && !deploymentAbilities(name).length
   return detachmentGrantsIn(loaded, catalogueId, context, keywords).flatMap((ability): GrantedAbility[] =>
-    ability.condition || (ability.models && !everyModel(ability.models)) || (!ability.core && deploysByPart(ability.name)) ? [] : [ability],
+    ability.condition || (ability.models && !everyModel(ability.models)) ? [] : [ability],
   )
 }
 

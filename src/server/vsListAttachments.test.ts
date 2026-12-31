@@ -189,7 +189,18 @@ const vanguard = shelfOf(
   }),
   {
     'ability:host.cursed-legion.vanguard': textFactsOfVsData({
-      grants: { abilities: [{ ability: 'Infiltrators', recipientKeywords: ['INFANTRY'], to: 'leader', named: true, whileAttached: true }] },
+      grants: {
+        abilities: [
+          {
+            ability: 'Infiltrators',
+            core: { ability: 'infiltrators' },
+            recipientKeywords: ['INFANTRY'],
+            to: 'leader',
+            named: true,
+            whileAttached: true,
+          },
+        ],
+      },
       combat: null,
     }),
   },

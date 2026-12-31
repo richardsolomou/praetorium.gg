@@ -1,7 +1,4 @@
 import { remember } from '../core/collections'
-import { hasTextTokens } from '../core/sourceText'
-import type { TextFacts } from '../core/textFacts'
-import { suggestReminderTimings, suggestReminderWhileDestroyed, type ReminderSuggestion } from '../core/reminders'
 import { routeSlug } from '../core/slug'
 import { ruleReferenceMatches, splitWeaponKeywords } from '../core/ruleReference'
 import { keywordRulesNamed, rulesNamed, rulesReferencedIn } from './catalogueRules'
@@ -35,22 +32,6 @@ function upgradeNamesOf(loaded: LoadedCatalogue, catalogueId: string, loadedRule
       ),
     ),
   )
-}
-
-/**
- * From its record's facts, an empty list included, else from words the app states itself; the alert
- * editor reads only this, never a rule's words.
- */
-export function reminderSuggestionOf(description: string | null, vsFacts?: TextFacts): ReminderSuggestion | undefined {
-  if (vsFacts?.reminder) return vsFacts.reminder
-  return description === null || hasTextTokens(description) ? undefined : ownWordsReminder(description)
-}
-
-function ownWordsReminder(words: string): ReminderSuggestion | undefined {
-  const timings = suggestReminderTimings(words)
-  const whileDestroyed = suggestReminderWhileDestroyed(words)
-  if (!timings.length && !whileDestroyed) return undefined
-  return { timings, ...(whileDestroyed ? { whileDestroyed: true as const } : {}) }
 }
 
 /**
@@ -122,12 +103,13 @@ export function describeDatasheetAbilities(
     const vsFacts = abilityRecordFacts(loaded, ability, sheet.id)
     // Where that record says nothing of when the rule acts, the granted record, the core ability's,
     // as Deadly Demise's, and then the record that states it, as Mortal Sorcery's, are asked in
-    // turn.
-    const recorded =
-      [vsFacts, grantedRecordFacts(loaded, ability.grantRecord), coreRuleFacts(loaded, ability), statedFacts(loaded, ability)].find(
-        (facts) => facts?.reminder,
-      ) ?? vsFacts
-    const reminder = reminderSuggestionOf(description, recorded)
+    // turn. The alert editor reads only this, never a rule's words.
+    const reminder = [
+      vsFacts,
+      grantedRecordFacts(loaded, ability.grantRecord),
+      coreRuleFacts(loaded, ability),
+      statedFacts(loaded, ability),
+    ].find((facts) => facts?.reminder)?.reminder
     return {
       ...ability,
       name: withoutUpgrade(ability.name),

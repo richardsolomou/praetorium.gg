@@ -31,7 +31,7 @@ import {
   combatRuleChoices,
   combatRuleProjected,
   judgedCombatRule,
-  woundsRemainingRange,
+  damageStateOf,
 } from '../core/combatRules'
 import { allowancesWhile, type BattleChoiceAllowance, type BattleChoicePick, type StratagemChoicePick } from '../core/battleChoices'
 import { datasheetCharacteristicKind, datasheetProfileKind, weaponPhase } from '../core/datasheetStructure'
@@ -1305,8 +1305,8 @@ function namedForItsRange(rule: CombatRule): CombatRule {
   const printed = /(\d+)[-–](\d+)( wounds remaining)$/i.exec(rule.name)
   if (!printed) return rule
   const ranges = new Set(
-    combatRuleChoices(rule).flatMap(({ label }) => {
-      const range = woundsRemainingRange(label)
+    combatRuleChoices(rule).flatMap((choice) => {
+      const range = damageStateOf(choice)
       return range ? [`${range.min}-${range.max}`] : []
     }),
   )

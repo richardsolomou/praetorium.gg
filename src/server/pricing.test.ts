@@ -304,13 +304,12 @@ it('leaves a VS pick’s upgrade, whose options are VS Data’s own, an upgrade 
 
 describe('deployment rules', () => {
   it.each([
-    [['Deep Strike', 'Infiltrators', 'Scouts 6"'], { formationOptions: ['deep-strike'], prebattleRules: ['infiltrators', 'scouts'] }],
     [['Authority of the Inquisition'], { formationOptions: [], prebattleRules: [], embarksWithBodyguard: true }],
     [['Loyal Protector'], { formationOptions: [], prebattleRules: [], embarksWithBodyguard: true, embarkedSpace: 3 }],
     [['Attachés'], { formationOptions: [], prebattleRules: [], embarksWithBodyguard: true }],
     [['Leader', 'Stealth'], { formationOptions: [], prebattleRules: [] }],
   ])('reads what a unit with %j may do before the battle', (abilities, expected) => {
-    expect(deploymentRules(abilities)).toEqual(expected)
+    expect(deploymentRules(abilities, { own: [], granted: [] })).toEqual(expected)
   })
 
   describe('whether every reserve rule is known', () => {
