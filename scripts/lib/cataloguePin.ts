@@ -18,12 +18,12 @@ export type CatalogueState = 'current' | 'snapshot' | 'outdated' | 'unknown'
  * Remembers what this checkout pinned when it prepared its catalogue data. The data can't say: a build from public sources
  * leaves out old editions, so its revisions never equal the ones `catalogue.json` locks.
  */
-export function preparedCatalogue(worktree: string, directory: string, authoring = catalogueAuthoring) {
+export async function preparedCatalogue(worktree: string, directory: string, authoring = catalogueAuthoring) {
   const record = path.join(worktree, `data-dev/prepared-catalogue-${hash('sha256', directory).slice(0, 12)}.json`)
   const data = () => JSON.stringify([directory, read(path.join(directory, 'revision.json'))])
-  const pins = () => JSON.stringify([read(path.join(worktree, 'catalogue.json')), authoring()])
+  const pins = JSON.stringify([read(path.join(worktree, 'catalogue.json')), await authoring()])
   return {
-    remember: () => writeFileSync(record, `${JSON.stringify({ data: data(), pins: pins() })}\n`),
+    remember: () => writeFileSync(record, `${JSON.stringify({ data: data(), pins })}\n`),
     forget: () => rmSync(record, { force: true }),
     /**
      * A snapshot was built elsewhere, so preparing it again would not take up a changed reader. Unknown data was put there by
@@ -35,7 +35,7 @@ export function preparedCatalogue(worktree: string, directory: string, authoring
       if (installed.id === pointer.id) return 'snapshot'
       const saved = JSON.parse(read(record) ?? '{}') as { data?: string; pins?: string }
       if (saved.data !== data()) return 'unknown'
-      return saved.pins === pins() ? 'current' : 'outdated'
+      return saved.pins === pins ? 'current' : 'outdated'
     },
   }
 }

@@ -33,7 +33,7 @@ try {
     await fetchPinnedSnapshot(directory, catalogueBaseUrl(), console.log)
     await prepareCatalogueOutputs(directory, staging, compiler)
   } else {
-    const authoring = catalogueAuthoring()
+    const authoring = await catalogueAuthoring()
     const root = path.join(staging, compiler)
     const download = path.join(staging, 'published')
     const published = await fetchLiveCatalogue(target, path.join(download, 'catalogue'), authoring)
