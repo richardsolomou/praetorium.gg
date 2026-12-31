@@ -84,3 +84,23 @@ test('the smallest phone splits no weapon name and keeps every figure on the scr
     await screenshot(page, `smallest-phone-${sheet.split('/').at(-1)}.png`)
   }
 })
+
+test('an invulnerable save stands under the Save it goes with', async ({ page }) => {
+  // A unit of one stat line, whose two saves share a row, and a unit of several models, whose save is a row of their table.
+  for (const sheet of ['drukhari/datasheets/wyches', 'aeldari/datasheets/swooping-hawks']) {
+    await page.goto(`/factions/${sheet}`)
+    const save = page.locator('main [data-slot="invulnerable-save"] .figure').first()
+    await expect(save).toBeVisible()
+    for (const width of [1440, 320]) {
+      await page.setViewportSize({ width, height: 900 })
+      const apart = async () => {
+        const [heading, figure] = await Promise.all([
+          page.locator('main').getByText('Sv', { exact: true }).first().boundingBox(),
+          save.boundingBox(),
+        ])
+        return Math.abs(heading!.x + heading!.width / 2 - (figure!.x + figure!.width / 2))
+      }
+      await expect.poll(apart, `${sheet} at ${width}px`).toBeLessThanOrEqual(2)
+    }
+  }
+})
