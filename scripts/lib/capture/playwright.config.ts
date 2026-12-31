@@ -14,10 +14,8 @@ export default defineConfig({
   testIgnore: [],
   // Outside the worktree: a trace holds HTML files, and Vite reloads every open page when one of those appears under its root.
   outputDir: path.join(tmpdir(), 'praetorium-capture', path.basename(directory)),
-  reporter: [['list'], [path.join(import.meta.dirname, 'failedAttempts.ts')]],
-  // Chromium drops its open requests when the computer's network changes, as it does when another worktree's containers start. Any
-  // other failure of a first attempt still fails the run (`failedAttempts.ts`).
-  retries: 1,
+  reporter: 'list',
+  retries: 0,
   // Pages time out hydrating on a computer that is already full of other worktrees' work.
   workers: loadavg()[0]! > availableParallelism() ? 1 : 3,
   // A battle walk plays whole rounds.

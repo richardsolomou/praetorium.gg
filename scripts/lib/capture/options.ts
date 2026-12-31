@@ -15,8 +15,5 @@ export const SIZES = [
 ] as const
 export const sizeName = ([width, height]: (typeof SIZES)[number]) => `${width}x${height}`
 
-/** Beside the pictures: what went wrong in any attempt, as a retry that passes would otherwise hide it. */
+/** Beside the pictures: what went wrong on a page. */
 export const FAILURES = 'failures.txt'
-
-/** Marks an attempt during which the computer's network changed, the one thing the retry is there for. */
-export const INTERRUPTED = 'interrupted'
