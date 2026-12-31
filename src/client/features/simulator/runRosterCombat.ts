@@ -5,7 +5,7 @@ import { COMBAT_BATCH_SIZE } from '../../../contracts/combatCalculation'
 import { errorMessage } from '../../queryClient'
 import { forEachConcurrently } from '../../../shared/forEachConcurrently'
 import { noExclusions, strongestWeaponPreferences, type CombatAnswer, type CombatRequest } from '../../../core/combatMatchup'
-import { comparedUnits, inactivePicks, unitReads } from './battleUnits'
+import { comparedUnits, unitReads } from './battleUnits'
 import type { CombatRoster } from './useCombatant'
 import { readRosterCombatCache, writeRosterCombatCache } from './rosterCombatCache'
 import { rosterCombatSnapshot, type RosterCombatUnit } from './rosterCombat'
@@ -54,23 +54,27 @@ export async function runRosterCombat({
           return
         }
         try {
-          const answers = await Promise.all(
-            reads.map(async ({ picks, pickIndices }) =>
-              pickIndices.length
-                ? await combatantDatasheets({
-                    signal,
-                    data: {
-                      catalogueId: roster.catalogueId,
-                      detachmentIds: [...roster.detachmentIds],
-                      picks: [...picks],
-                      pickIndices,
-                      inactivePicks: inactivePicks(roster),
-                      // A battle's army is a fielded list, which the server reads through the history reader as it reads the freeze.
-                      ...(roster.battle?.army ? { battle: roster.battle.army, fielded: true } : {}),
-                    },
-                  })
-                : [],
-            ),
+          const answers: Awaited<ReturnType<typeof combatantDatasheets>>[] = reads.map(() => [])
+          // Each unit off the table is a read of its own, so an army mostly in reserves makes many.
+          await forEachConcurrently(
+            reads,
+            CONCURRENT_MATCHUPS,
+            async ({ picks, pickIndices, inactivePicks }, index) => {
+              if (!pickIndices.length) return
+              answers[index] = await combatantDatasheets({
+                signal,
+                data: {
+                  catalogueId: roster.catalogueId,
+                  detachmentIds: [...roster.detachmentIds],
+                  picks: [...picks],
+                  pickIndices,
+                  inactivePicks,
+                  // A battle's army is a fielded list, which the server reads through the history reader as it reads the freeze.
+                  ...(roster.battle?.army ? { battle: roster.battle.army, fielded: true } : {}),
+                },
+              })
+            },
+            signal,
           )
           projections[rosterIndex] = placed.map(({ read, at }) => answers[read]![at]!)
         } catch (error) {

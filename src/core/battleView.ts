@@ -36,7 +36,7 @@ import {
   type Refusal,
 } from './battle'
 import { dueAbilityCpGains, type DueCpGain, claimAbilityCpGains, type ClaimCpGain, eventAbilityCpGains, type EventCpGain } from './battleCp'
-import { NEW_ORDERS, newOrdersRefusal, type StratagemLimit } from './battleStratagems'
+import { NEW_ORDERS, newOrdersRefusal, type ReservesMove, type StratagemLimit } from './battleStratagems'
 import { battleUnitCounts } from './attachedUnits'
 import { battleSetupStanding, type BattleSetupStanding, type SetupMission } from './battleSetup'
 import { isPracticeSeat, playedSeatName } from './newBattle'
@@ -55,6 +55,13 @@ import {
   type SavedMissionSelection,
   type SavedMissionUnit,
 } from './missionSelections'
+
+/** In this turn or the one before it, which for the round's first side was the other side's, in the round before. */
+function usedSinceLastTurn(state: BattleState, use: { round: number; turn: string | null }) {
+  if (use.round === state.round) return true
+  const first = state.firstPlayerId !== null && sameSide(state, state.activePlayerId, state.firstPlayerId)
+  return first && use.round === state.round - 1 && !sameSide(state, use.turn, state.firstPlayerId!)
+}
 
 export type MissionSelectionView = Omit<SavedMissionSelection, 'units'> & {
   /** A device keeps battle screens across releases, and a unit on one saved before 2026-11-16 has no `joined`. */
@@ -174,7 +181,11 @@ export type BattleView = {
       phases?: Phase[]
       turn?: TurnScope
       detachment?: string
+      sharedWith?: string[]
+      reserves?: ReservesMove
       uses: number
+      /** Of one that moves units, the seq of its latest use in this turn or the one before, whose moves may still be asked about. */
+      lastUse?: number
       refusal: string | null
       /** Why it cannot be played even for 0 CP, so a changed price is refused only for what it costs; absent from older servers. */
       refusalAtAnyCost?: string | null
@@ -368,6 +379,9 @@ export function battleView(
         stratagems: resources.stratagems.map((stratagem) => ({
           ...stratagem,
           uses: resources.uses.filter((use) => use.key === stratagem.key).length,
+          ...(stratagem.reserves
+            ? { lastUse: resources.uses.findLast((use) => use.key === stratagem.key && usedSinceLastTurn(state, use))?.seq }
+            : {}),
           refusal: validate(state, player.id, { kind: 'use-stratagem', key: stratagem.key }),
           refusalAtAnyCost: validate(state, player.id, { kind: 'use-stratagem', key: stratagem.key, cp: 0 }),
         })),

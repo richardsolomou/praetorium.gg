@@ -42,7 +42,13 @@ Some army rules have you pick an option during the battle, such as **Combat Doct
 
 Open **Units** under a player's name. Remove models and wounds as they fall, or mark the unit **Destroyed**.
 
-Units in reserves or transports show **Arrive** or **Disembark**.
+## Units in reserves
+
+You're asked which units arrive from strategic reserves or deep strike as your Movement phase starts. Most can't arrive until round 2.
+
+If one arrives at another time, open **Units** and press **Arrive**. Units in transports show **Disembark**.
+
+You can simulate a unit before it arrives.
 
 ## Threats
 
@@ -56,7 +62,9 @@ Units in reserves or transports show **Arrive** or **Disembark**.
 
 ## Units that can leave
 
-If a rule like **Gate of Infinity** lets units go into Strategic Reserves, you're asked which ones as your opponent's Fight phase or turn ends, before you draw. Check the rule for how many can go.
+If a rule like **Gate of Infinity** lets units go into Strategic Reserves, you're asked which ones when it applies. Check the rule for how many can go.
+
+Use a stratagem that moves units into or out of reserves and you're asked which units it moved.
 
 ## Notes, timer and reminders
 

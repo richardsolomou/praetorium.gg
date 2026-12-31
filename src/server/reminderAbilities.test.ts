@@ -205,6 +205,19 @@ describe('a fielded Detachment rule’s alert', () => {
       expect(only).toMatchObject({ timings: [timing, ...timings], toReserves: { timings: [timing] } })
     })
 
+    it('asks at either player’s Fight phase and in the Command phase of the unit holding the rule', () => {
+      const eitherFight = { ...timing, turn: 'either' as const }
+      const command = { moment: 'phase-start' as const, phase: 'command' as const, turn: 'your-turn' as const }
+      const [only] = enhanced({ references: ['Strategic Reserves'], reminder: { timings: [eitherFight, command, arrival] } })
+      expect(only?.toReserves).toEqual({ timings: [eitherFight, command] })
+    })
+
+    // Such a rule, as Numberless Horde, adds a new unit in reserves then and moves none off the table.
+    it('asks nothing in the Command phase for a Detachment’s own rule', () => {
+      const facts = { references: ['Strategic Reserves'], reminder: { timings: [{ ...arrival, phase: 'command' }] } }
+      expect(fieldingReminders(withFacts(facts), null, { catalogueId: 'cat', detachmentIds: ['guard'], picks: [] }, [], [])).toEqual([])
+    })
+
     it.each([
       ['refers to no Strategic Reserves', { references: ['Fight Phase'], reminder: { timings: [timing] } }],
       ['only brings units in', { references: ['Strategic Reserves'], reminder: { timings: [arrival] } }],

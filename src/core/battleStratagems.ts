@@ -4,6 +4,9 @@ import { momentOrder } from './battleMoments'
 import type { BattleMoment, Refusal, PlayerState, BattleState } from './battle'
 import { recordCpChange } from './battleCp'
 
+/** Which way a Stratagem moves units between the table and Strategic Reserves. */
+export type ReservesMove = 'to-reserves' | 'from-reserves'
+
 export type Stratagem = {
   key: string
   name: string
@@ -13,11 +16,15 @@ export type Stratagem = {
   turn?: TurnScope
   /** Set where its phases fall in different turns; it then decides the timing alone. */
   windows?: StratagemWindow[]
+  /** Asked about once it is used (`stratagemReserves`); absent from older pools. */
+  reserves?: ReservesMove
   /**
    * The detachment that prints it, since an ally's detachment never affects the other ally's army; absent on core stratagems and in older
    * pools.
    */
   detachment?: string
+  /** The Detachments of each other ally who brought the same card, named as `detachment` is; absent from older pools. */
+  sharedWith?: string[]
 }
 
 export const STRATAGEM_LIMITS = ['phase', 'turn', 'battle-round', 'battle', 'unlimited'] as const
@@ -99,6 +106,7 @@ export function applyStratagemUse(
   state: BattleState,
   player: PlayerState,
   stratagem: Stratagem,
+  seq: number,
   overriddenCost?: number,
   missed?: BattleMoment,
 ) {
@@ -107,7 +115,15 @@ export function applyStratagemUse(
   player.cpSpent += spent
   recordCpChange(state, player, -spent, missed)
   const moment = missed ?? { round: state.round, phase: state.phase, turn: state.activePlayerId }
-  player.uses.push({ key: stratagem.key, name: stratagem.name, cp: spent, round: moment.round, phase: moment.phase, turn: moment.turn })
+  player.uses.push({
+    seq,
+    key: stratagem.key,
+    name: stratagem.name,
+    cp: spent,
+    round: moment.round,
+    phase: moment.phase,
+    turn: moment.turn,
+  })
 }
 
 /** The bound on a missed spend. */

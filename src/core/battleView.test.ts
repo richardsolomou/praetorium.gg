@@ -407,3 +407,25 @@ describe('wounds within a unit', () => {
     expect(aliceUnit(state)).toMatchObject({ alive: 5, damage: 0 })
   })
 })
+
+it('names the use of a Stratagem that moves units in its own turn and the next, and a new one after an undo', () => {
+  const stratagem = { key: 'ingress', name: 'Rapid Ingress', cp: 0, limit: 'unlimited' as const, reserves: 'from-reserves' as const }
+  const used: [string, Command][] = [
+    [ALICE, builtRoster('Ultramarines', ['Intercessors'])],
+    [BOB, roster('Death Guard')],
+    [ALICE, { kind: 'set-prep', stratagems: [stratagem], secondaries: [], primary: null, secondaryMode: 'fixed' }],
+    [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
+    [ALICE, { kind: 'use-stratagem', key: 'ingress' }],
+  ]
+  // Each turn is six phases, and the other side settles it before the next begins.
+  const after = (count: number) =>
+    Array.from({ length: count }, (_, turn): [string, Command][] => [
+      ...turns(6, turn % 2 ? BOB : ALICE),
+      [turn % 2 ? ALICE : BOB, { kind: 'settle-opponent-turn' }],
+    ]).flat()
+  const lastUse = (...more: [string, Command][]) => aliceSide(fold(...used, ...more)).stratagems[0]?.lastUse
+  expect([0, 1, 2, 3].map((count) => lastUse(...after(count)))).toEqual([5, 5, undefined, undefined])
+  const undone: [string, Command] = [ALICE, { kind: 'undo', target: 5 }]
+  expect(lastUse(undone)).toBeUndefined()
+  expect(lastUse(undone, [ALICE, { kind: 'use-stratagem', key: 'ingress' }])).toBe(7)
+})

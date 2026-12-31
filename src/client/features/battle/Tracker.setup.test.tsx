@@ -10,7 +10,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import type { Deployment, TerrainLayout } from '../../../contracts/terrain'
 import { reduceBattle, type Command, type Secondary } from '../../../core/battle'
 import { battleClock } from '../../../core/battleClock'
-import { ALICE, BOB, builtRoster, log, NAMES, turns } from '../../../core/battle.fixtures'
+import { ALICE, BOB, builtRoster, CAROL, log, NAMES, turns } from '../../../core/battle.fixtures'
 import { battleView } from '../../../core/battleView'
 import type { MissionAward } from '../../../core/scoring'
 import { deploymentsQuery, gameReferencesQuery, terrainReferencesQuery } from '../../queries'
@@ -25,7 +25,7 @@ const service = vi.hoisted(() => ({ detachmentRules: vi.fn(), gameReferences: vi
 vi.mock('../../functions', async (importOriginal) => ({ ...(await importOriginal<object>()), ...service }))
 vi.mock('posthog-js', () => ({ posthog: { capture: () => {}, captureException: () => {} } }))
 
-const RULES = { core: [], stratagems: [], detachments: [], enhancements: [] }
+const RULES = { core: [], stratagems: [], detachments: [], enhancements: [], written: [], keywordRules: [] }
 const deployment = (id: string, name: string): Deployment => ({
   id,
   name,
@@ -107,10 +107,20 @@ afterEach(async () => {
 })
 
 /** Renders the battle page, as Alice unless told otherwise. Ticks are appended as they are made; `show` swaps in the battle as the service answers once a command is appended. */
-async function renderBattle(start: Entries, { players = [ALICE, BOB], viewer = ALICE, packsLoaded = true } = {}) {
-  const names = NAMES.filter(({ id }) => players.includes(id))
+async function renderBattle(
+  start: Entries,
+  {
+    players = [ALICE, BOB],
+    playerSides,
+    viewer = ALICE,
+    packsLoaded = true,
+  }: { players?: string[]; playerSides?: number[]; viewer?: string; packsLoaded?: boolean } = {},
+) {
+  const names = [...NAMES, { id: CAROL, name: 'Carol' }].filter(({ id }) => players.includes(id))
   const battle = (entries: Entries) => ({
-    view: battleView({ token: 'test' }, names, reduceBattle(players, log(...entries)), viewer, null, { missions: [mission, mission] }),
+    view: battleView({ token: 'test' }, names, reduceBattle(players, log(...entries), playerSides), viewer, null, {
+      missions: [mission, mission],
+    }),
     clock: battleClock(players, log(...entries)),
   })
   const sent: Command[] = []
@@ -453,4 +463,157 @@ it('closes the window for good once the picked units moved', async () => {
   await show([...moved, ...passed])
   await settles(() => expect(dialog()).toContain('secondary missions'))
   expect(dialog()).not.toContain('Units to reserves')
+})
+
+const opened = () => document.querySelector('[role="dialog"]')?.textContent ?? ''
+const ticks = () => [...document.querySelectorAll<HTMLInputElement>('[role="dialog"] input[type="checkbox"]')]
+const toReserves = (unitKey: string): [string, Command] => [
+  ALICE,
+  { kind: 'set-unit-formation', unitKey, formation: 'strategic-reserves', playerId: ALICE },
+]
+/** Alice's two units start in reserves, and hers is the first turn. */
+const waitingBattle = (over: Partial<Prep> = {}): Entries => [
+  [ALICE, configure],
+  [ALICE, builtRoster('Ours', ['Ophydian Destroyers', 'Immortals'])],
+  [BOB, builtRoster('Theirs', ['Plague Marines'])],
+  [ALICE, prep({ secondaryMode: 'fixed', secondaries: deck, ...over })],
+  [BOB, prep({ secondaryMode: 'fixed', secondaries: deck })],
+  toReserves('u0'),
+  toReserves('u1'),
+  [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
+]
+
+it('asks who arrives as the Movement phase starts, and again about a unit that didn’t', async () => {
+  const start: Entries = [...waitingBattle(), ...turns(1, ALICE)]
+  const { sent, answer, show, press, settles } = await renderBattle(start)
+  await settles(() => expect(opened()).toContain('Units arrive from round 2, unless a rule lets them in now.'))
+  for (const tick of ticks()) await act(async () => tick.click())
+  await press('Bring in 2')
+  const moves = sent.filter((command) => command.kind === 'set-unit-formation')
+  expect(moves.map(({ unitKey, formation }) => [unitKey, formation])).toEqual([
+    ['u0', 'battlefield'],
+    ['u1', 'battlefield'],
+  ])
+  const partly: Entries = [...start, [ALICE, moves[0]!]]
+  await show(partly)
+  await answer((options) => options.complete?.(false))
+  await settles(() => expect(ticks()).toHaveLength(1))
+  expect(opened()).toContain('Immortals')
+
+  await press('Bring in 1')
+  await show([...partly, [ALICE, sent.at(-1)!]])
+  await answer((options) => options.complete?.(true))
+  await settles(() => expect(opened()).not.toContain('Units from reserves'))
+})
+
+it('keeps units in reserves without moving them, and asks again the next turn', async () => {
+  const start: Entries = [...waitingBattle(), ...turns(1, ALICE)]
+  const { sent, show, button, press, settles } = await renderBattle(start)
+  await settles(() => expect(opened()).toContain('Units from reserves'))
+  await press('Keep all in reserves')
+  await settles(() => expect(opened()).not.toContain('Units from reserves'))
+  expect(sent.filter((command) => command.kind === 'set-unit-formation')).toEqual([])
+
+  const next: Entries = [
+    ...start,
+    ...turns(5, ALICE),
+    [BOB, { kind: 'settle-opponent-turn' }],
+    ...turns(6, BOB),
+    [ALICE, { kind: 'settle-opponent-turn' }],
+    ...turns(1, ALICE),
+  ]
+  await show(next)
+  await settles(() => expect(button('Continue to round 2')).toBeDefined())
+  await press('Continue to round 2')
+  await settles(() => expect(opened()).toContain('Round 2 · Movement phase'))
+})
+
+it('asks which units a Stratagem moved even once its phase has passed', async () => {
+  const stratagems = [{ key: 'angelic-descent', name: 'Angelic Descent', cp: 0, limit: 'phase' as const, reserves: 'to-reserves' as const }]
+  const start = waitingBattle({ stratagems }).filter(([, command]) => command.kind !== 'set-unit-formation')
+  const used: Entries = [...start, [ALICE, { kind: 'use-stratagem', key: 'angelic-descent' }], ...turns(1, ALICE)]
+  const { sent, answer, show, press, settles } = await renderBattle(start)
+  await show(used.slice(0, -1))
+  const asked = () => expect([ticks().length, opened()]).toEqual([2, expect.stringContaining('Angelic Descent')])
+  await settles(asked)
+  await show(used)
+  await settles(asked)
+  await act(async () => ticks()[1]!.click())
+  await press('Move 1 to reserves')
+  expect(sent.at(-1)).toMatchObject({ kind: 'set-unit-formation', unitKey: 'u1', formation: 'strategic-reserves' })
+  await show([...used, [ALICE, sent.at(-1)!]])
+  await answer((options) => options.complete?.(true))
+  // The unit it moved can come back in this Movement phase, so that is the next question.
+  await settles(() => expect(opened()).toContain('Tick the units arriving this turn.'))
+}, 15_000)
+
+it('asks again about a Stratagem undone and used again', async () => {
+  const stratagems = [{ key: 'angelic-descent', name: 'Angelic Descent', cp: 0, limit: 'phase' as const, reserves: 'to-reserves' as const }]
+  const start = waitingBattle({ stratagems }).filter(([, command]) => command.kind !== 'set-unit-formation')
+  const use: [string, Command] = [ALICE, { kind: 'use-stratagem', key: 'angelic-descent' }]
+  const used: Entries = [...start, use]
+  const { show, press, settles } = await renderBattle(used)
+  await settles(() => expect(opened()).toContain('Angelic Descent'))
+  await press('Keep all')
+  await settles(() => expect(opened()).not.toContain('Angelic Descent'))
+  const undone: Entries = [...used, [ALICE, { kind: 'undo', target: used.length }]]
+  await show(undone)
+  await show([...undone, use])
+  await settles(() => expect(opened()).toContain('Angelic Descent'))
+}, 15_000)
+
+const both = 'Warhost · Seer Council'
+const pathCard = (name: string) => ({
+  key: name.toLowerCase().replace(' ', '-'),
+  name,
+  cp: 0,
+  limit: 'phase' as const,
+  reserves: 'to-reserves' as const,
+  detachment: both,
+})
+const army = (name: string, detachments: string[]) => {
+  const { built, ...list } = builtRoster(name, ['Guardians']).roster
+  return {
+    kind: 'attach-roster' as const,
+    roster: { ...list, built: { ...built, detachments: detachments.map((each) => ({ name: each, points: 1 })) } },
+  }
+}
+const allies: Entries = [
+  [ALICE, { ...configure, teamBattle: true, playerCount: 3, places: [2, 1] }],
+  [ALICE, army('First', ['Warhost', 'Seer Council'])],
+  [CAROL, army('Second', ['Warhost'])],
+  [BOB, builtRoster('Theirs', ['Plague Marines'])],
+]
+const seats = { players: [ALICE, BOB, CAROL], playerSides: [0, 1, 0] }
+
+it('asks an ally about a Stratagem their own list holds, and never about one only the other ally brought', async () => {
+  const start: Entries = [
+    ...allies,
+    [
+      ALICE,
+      prep({
+        secondaryMode: 'fixed',
+        secondaries: deck,
+        stratagems: [{ ...pathCard('Shared Path'), sharedWith: ['Warhost'] }, pathCard('Seer Path')],
+      }),
+    ],
+    [BOB, prep({ secondaryMode: 'fixed', secondaries: deck })],
+    [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
+    [ALICE, { kind: 'use-stratagem', key: 'seer-path' }],
+  ]
+  const { adds, page, settles } = await renderBattle(start, { ...seats, viewer: CAROL })
+  await settles(() => expect(page()).toContain('Seer Path'))
+  expect(opened()).toBe('')
+  await adds([ALICE, { kind: 'use-stratagem', key: 'shared-path' }])
+  await settles(() => expect(opened()).toContain('Shared Path'))
+  expect(ticks()).toHaveLength(1)
+}, 15_000)
+
+it('records again who shares a Stratagem when an ally’s rules answer after its pool was recorded', async () => {
+  const shared = pathCard('Shared Path')
+  service.detachmentRules.mockResolvedValue({ ...RULES, stratagems: [shared] })
+  const start: Entries = [...allies, [ALICE, prep({ stratagems: [shared] })], [BOB, prep({ stratagems: [shared] })]]
+  const { sent, settles } = await renderBattle(start, seats)
+  await settles(() => expect(sent).toHaveLength(1))
+  expect(sent[0]).toMatchObject({ kind: 'set-prep', playerId: ALICE, stratagems: [{ key: 'shared-path', sharedWith: ['Warhost'] }] })
 })

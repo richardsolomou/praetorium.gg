@@ -43,6 +43,7 @@ import {
 } from './battleFormat'
 import {
   type UnitFormation,
+  onTheTable,
   embarkedCapacityError,
   unitFormationRefusal,
   redeploysToReserves,
@@ -414,6 +415,8 @@ export type UnitState = SubmittedUnit & {
   placed?: true
   /** It entered reserves after deployment, which exempts it from the starting cap. */
   postDeploymentReserve?: boolean
+  /** A rule moved it off the table into reserves during the battle, so round 3 ending never destroys it. */
+  repositioned?: true
   /** The rules the player picked this unit for, and whether the pick added the ability it gives. */
   picked?: { rule: string; ability: GrantPick['ability']; added: boolean }[]
   /** A unit is destroyed when this reaches zero, so the two can never disagree. */
@@ -929,7 +932,7 @@ export type ArmyChoiceUse = {
 }
 
 /** `name` and `cp` as they were at the time, so a later pool or price change cannot rewrite them. */
-type StratagemUse = { key: string; name: string; cp: number; round: number; phase: Phase; turn: PlayerId | null }
+type StratagemUse = { seq: number; key: string; name: string; cp: number; round: number; phase: Phase; turn: PlayerId | null }
 
 export const BATTLE_STATUSES = ['setup', 'playing', 'finished'] as const
 export type BattleStatus = (typeof BATTLE_STATUSES)[number]
@@ -2098,7 +2101,10 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
       const attached = attachedUnits(player.units, command.unitKey)
       const redeployed = redeploysToReserves(state, attached, command.formation)
       for (const unit of attached) {
+        const repositioned = state.status === 'playing' && command.formation === 'strategic-reserves' && onTheTable(unit)
         Object.assign(unit, changedFormation(unit, command.formation, redeployed, command.transportKey))
+        if (repositioned) unit.repositioned = true
+        else if (command.formation === 'battlefield') delete unit.repositioned
       }
       return
     }
@@ -2160,7 +2166,7 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
     case 'use-stratagem': {
       const stratagem = player.stratagems.find((candidate) => candidate.key === command.key)
       if (!stratagem) return
-      applyStratagemUse(state, player, stratagem, command.cp, command.missed)
+      applyStratagemUse(state, player, stratagem, seq, command.cp, command.missed)
       return
     }
     case 'use-new-orders': {
@@ -2168,7 +2174,7 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
       const stratagem =
         command.stratagemKey === undefined ? NEW_ORDERS : player.stratagems.find((candidate) => candidate.key === command.stratagemKey)
       if (!stratagem) return
-      applyStratagemUse(state, player, stratagem, command.cp)
+      applyStratagemUse(state, player, stratagem, seq, command.cp)
       if (!player.secondariesDrawnThisTurn.includes(command.secondaryKey)) player.additionalSecondaryDrawsThisTurn += 1
       player.secondaryStatus = { ...player.secondaryStatus, [command.secondaryKey]: 'discarded' }
       player.secondariesDrawnThisTurn = player.secondariesDrawnThisTurn.filter((key) => key !== command.secondaryKey)

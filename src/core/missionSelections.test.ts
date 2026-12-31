@@ -95,13 +95,12 @@ describe('source-backed mission selections', () => {
     })
   })
 
-  // A unit in Deep Strike counts as on the table, so players never have to mark it as arrived to choose it.
   it.each([
     ['punishment', 'strategic-reserves', 'mission-selection-unit'],
-    ['punishment', 'deep-strike', undefined],
+    ['punishment', 'deep-strike', 'mission-selection-unit'],
     ['punishment', 'embarked', 'mission-selection-unit'],
     ['guards', 'strategic-reserves', 'mission-selection-unit'],
-    ['guards', 'deep-strike', undefined],
+    ['guards', 'deep-strike', 'mission-selection-unit'],
     ['guards', 'embarked', 'mission-selection-unit'],
   ] as const)('judges a %s nomination for an attached unit in %s', (kind, formation, refusal) => {
     const army = attachedRoster({ marines: ['deep-strike'], lord: ['deep-strike'] })

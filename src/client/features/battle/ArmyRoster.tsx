@@ -111,7 +111,7 @@ export function ArmyRoster({
   const sheets = units.some(readable)
   const selected = units.find((unit) => unit.key === selectedKey && readable(unit)) ?? null
   const selectedPatrolSheet = selected && patrolSheet(selected)
-  const canSimulate = (unit: UnitState) => picked(unit) && (finished || (!unit.destroyed && onTheTable(unit)))
+  const canSimulate = (unit: UnitState) => picked(unit) && (finished || !unit.destroyed)
   const simulate = (unitKey?: string) => {
     setOpen(false)
     onSimulate({ playerId: army.playerId, unitKey })

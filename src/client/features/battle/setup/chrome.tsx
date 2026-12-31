@@ -8,7 +8,6 @@ import { type Army, sideName, type Side } from '../../../sides'
 import { tint } from '../battleTints'
 import { SidePlayers } from '../PlayerName'
 import { dispositionTag } from '../../../components/rosterSetup'
-import { capitalised } from '../../../../core/text'
 
 export function Ring({ done, next = false }: { done: boolean; next?: boolean }) {
   return done ? (
@@ -107,7 +106,7 @@ export function DispositionChip({ disposition, className = '' }: { disposition: 
   )
 }
 
-export const formationLabel = (value: string) => capitalised(value.replaceAll('-', ' '))
+export { formationLabel } from '../../../text'
 
 /** An army's list, with whose it is where its side fields several. */
 export function ArmyName({ army, multiple }: { army: Army; multiple: boolean }) {

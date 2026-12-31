@@ -1,7 +1,7 @@
 import { currentStratagemId } from '../../../core/legacyStratagemIds'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
-import type { FormatRuleId, OptionalRuleId } from '../../../core/battle'
+import type { FormatRuleId, OptionalRuleId, UnitFormation } from '../../../core/battle'
 import type { RosterPick, VsPick } from '../../../core/roster'
 import { combatAtHealth, lineSurvivors } from '../../../core/combatSurvivors'
 import type { CombatCarrier } from '../../../core/combatLoadout'
@@ -43,6 +43,8 @@ export type CombatRoster = {
     /** The army's units, each at its pick's place, with the second half of each split one after them. */
     units: {
       available: boolean
+      /** Where it is, set on one in reserves or embarked, whose rules reach only itself and the units attached to it. */
+      offTable?: UnitFormation
       key: string
       name: string
       models: number
@@ -182,7 +184,7 @@ export function useCombatant(roster?: CombatRoster, initial?: SessionSide | null
       detachmentIds,
       fielded,
       pickIndex,
-      roster?.battle && inactivePicks(roster),
+      roster?.battle && inactivePicks(roster, chosenIndex),
       // A battle's army is a fielded list, which the server reads through the history reader as it reads the freeze.
       roster?.battle?.army ? {} : false,
       roster?.battle?.army,

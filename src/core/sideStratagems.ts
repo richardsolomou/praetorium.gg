@@ -10,10 +10,24 @@ export function sideStratagems(
   perArmy: readonly { detachments: readonly string[]; stratagems: readonly Stratagem[] }[],
   core: readonly Stratagem[],
 ): Stratagem[] {
-  const detachmentCards = perArmy.flatMap((army) => {
+  const pool = new Map<string, Stratagem>()
+  for (const { detachments, stratagems } of perArmy) {
     // An army fielding several names them together rather than guessing between them.
-    const detachment = army.detachments.join(' · ') || undefined
-    return army.stratagems.map((stratagem) => ({ ...stratagem, detachment }))
-  })
-  return uniqueBy([...detachmentCards, ...core], (stratagem) => stratagem.key).slice(0, STRATAGEMS_MAX)
+    const detachment = labelOf(detachments)
+    for (const stratagem of stratagems) {
+      const pooled = pool.get(stratagem.key)
+      if (!pooled) pool.set(stratagem.key, { ...stratagem, detachment })
+      else if (detachment && pooled.detachment !== detachment)
+        pool.set(stratagem.key, { ...pooled, sharedWith: [...new Set([...(pooled.sharedWith ?? []), detachment])] })
+    }
+  }
+  return uniqueBy([...pool.values(), ...core], (stratagem) => stratagem.key).slice(0, STRATAGEMS_MAX)
+}
+
+const labelOf = (detachments: readonly string[]) => detachments.join(' · ') || undefined
+
+/** Whether an army of these Detachments brought the card, a core card being everyone's. */
+export function playsStratagem({ detachment, sharedWith }: Pick<Stratagem, 'detachment' | 'sharedWith'>, detachments: readonly string[]) {
+  const own = labelOf(detachments)
+  return detachment === undefined || detachment === own || (own !== undefined && Boolean(sharedWith?.includes(own)))
 }

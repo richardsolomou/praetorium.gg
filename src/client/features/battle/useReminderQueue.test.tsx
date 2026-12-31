@@ -277,7 +277,7 @@ describe('a rule that can put units into Strategic Reserves', () => {
     expect(queue.prompt).toBeNull()
   })
 
-  it('counts a unit in Deep Strike as on the table, since players set it down without telling the app', () => {
+  it('never asks about a unit still in Deep Strike', () => {
     const entries = [...fielded()]
     const { roster: fieldedArmy } = entries[0]![1] as Extract<Command, { kind: 'attach-roster' }>
     fieldedArmy.built = {
@@ -287,7 +287,7 @@ describe('a rule that can put units into Strategic Reserves', () => {
     entries.splice(2, 0, [BOB, { kind: 'set-unit-formation', unitKey: 'u0', formation: 'deep-strike' }])
     show(battle(entries, { viewer: BOB }))
     show(battle([...entries, ...passed], { viewer: BOB }))
-    expect(keys()).toEqual(['tunnelling'])
+    expect(queue.prompt).toBeNull()
   })
 
   it('asks after an older alert left open while the opponent passes phase by phase', () => {
@@ -297,6 +297,20 @@ describe('a rule that can put units into Strategic Reserves', () => {
     fieldedArmy.reminders = [...fieldedArmy.reminders!, older]
     for (const count of [4, 5, 6]) show(battle([...entries, ...turns(count, ALICE)], { viewer: BOB }))
     expect(moments()).toEqual(["Start of opponent's Fight phase", "End of opponent's turn"])
+  })
+
+  it('asks as its player’s own Fight phase ends, for a rule either player’s Fight phase sets off', () => {
+    const eitherFight: ReminderTiming = { moment: 'phase-end', phase: 'fight', turn: 'either' }
+    const { built } = builtRoster('Tyranids', ['The Red Terror']).roster
+    const asking = {
+      ...reminder('hunter', eitherFight),
+      unit: { index: 0, name: 'The Red Terror' },
+      toReserves: { timings: [eitherFight] },
+    }
+    show(battle([...started([asking], { built }), ...turns(4, ALICE)]))
+    expect(queue.prompt).toBeNull()
+    act(() => void queue.remindBeforeAdvance())
+    expect(moments()).toEqual(['End of your Fight phase'])
   })
 
   it('asks beside an alert for the end of the round, which the same moment closes', () => {

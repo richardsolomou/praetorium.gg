@@ -4,11 +4,14 @@ import type { BattleView } from '../../../core/battleView'
 import { halfLines } from '../../../core/unitSplit'
 import { frozenFaction } from '../../../shared/frozenArmyRules'
 import type { BattleUnitPicks } from './battlePicks'
-import { inactivePicks } from './battleUnits'
+import { gonePicks } from './battleUnits'
 import { sealedCombatRoster } from './rosterCombat'
 import type { CombatRoster } from './useCombatant'
 
-/** Once the battle is over every unit can be simulated again, the destroyed ones at full strength, for looking back at a fight. */
+/**
+ * A unit in reserves or embarked can be simulated too, to plan what it does once it arrives. Once the battle is over every unit can be
+ * simulated again, the destroyed ones at full strength, for looking back at a fight.
+ */
 export function battleCombatRoster(
   player: Pick<BattleView['players'][number], 'roster' | 'units' | 'name' | 'splitOriginals'> & { id?: string; rosterSeq?: number | null },
   finished = false,
@@ -45,19 +48,21 @@ export function battleCombatRoster(
             }
           : {}),
       ...(unit && recorded?.[unit.key] ? { picks: recorded[unit.key] } : {}),
-      available: Boolean(unit && (finished || (!unit.destroyed && unit.alive > 0 && onTheTable(unit)))),
+      available: Boolean(unit && (finished || (!unit.destroyed && unit.alive > 0))),
+      ...(unit && !finished && !onTheTable(unit) ? { offTable: unit.formation } : {}),
       ...(unit?.splitFrom ? { split: { pickIndex: placeOf(unit), points: unit.points } } : {}),
       ...(host?.splitFrom ? { joins: fielded.indexOf(host) } : {}),
     }
   })
-  const pickIndex = units.findIndex((unit) => unit.available)
+  const onTable = units.findIndex((unit) => unit.available && !unit.offTable)
+  const pickIndex = onTable < 0 ? units.findIndex((unit) => unit.available) : onTable
   if (pickIndex < 0) return null
   // A unit that joined a half stands with it alone, so it stands apart once that half is gone, whatever the other does.
   const joined = sealed.picks.map((pick, index) => {
     const { joins } = units[index]!
     return joins === undefined || units[joins]?.available ? pick : { ...pick, attachedTo: undefined }
   })
-  const gone = new Set(inactivePicks({ picks: joined, battle: { units } }))
+  const gone = new Set(gonePicks({ picks: joined, battle: { units } }))
   return {
     ...sealed,
     picks: standingAttachments(joined, (index) => !gone.has(index)),

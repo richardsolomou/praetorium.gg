@@ -13,6 +13,7 @@ import {
   reminderKey,
   remindersForDetachments,
   savedAbilityReminder,
+  stratagemReserves,
   remindersDueAt,
   ROSTER_REMINDERS_MAX,
   withAbilityReminder,
@@ -522,4 +523,22 @@ it('merges reminders that read the same and counts the units holding them', () =
     [['a:1', 'a:2', 'a:3'], 'Ophydian Destroyers ×2, Canoptek Wraiths'],
     [['b:4'], null],
   ])
+})
+
+describe('stratagemReserves', () => {
+  const at = (moment: 'phase-start' | 'phase-end', phase: 'command' | 'movement' | 'fight', turn: 'your-turn' | 'opponent-turn') => ({
+    moment,
+    phase,
+    turn,
+  })
+  it.each([
+    ['takes units off as a Fight phase ends', at('phase-end', 'fight', 'opponent-turn'), 'to-reserves'],
+    ['takes units off as a Command phase ends', at('phase-end', 'command', 'your-turn'), 'to-reserves'],
+    ['answers the opponent’s move', at('phase-start', 'movement', 'opponent-turn'), 'to-reserves'],
+    ['brings units in as a Movement phase ends', at('phase-end', 'movement', 'opponent-turn'), 'from-reserves'],
+    ['takes a unit off and back in its own Movement phase', at('phase-start', 'movement', 'your-turn'), undefined],
+  ] as const)('reads one that %s', (_, timing, move) => {
+    expect(stratagemReserves({ references: ['Strategic Reserves'], reminder: { timings: [timing] } })).toBe(move)
+    expect(stratagemReserves({ references: [], reminder: { timings: [timing] } })).toBeUndefined()
+  })
 })
