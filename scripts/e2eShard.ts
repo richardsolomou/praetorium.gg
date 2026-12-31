@@ -4,13 +4,15 @@
  *
  *   tsx scripts/e2eShard.ts --plan <playwright --list JSON> <dir> <most runners>   writes <dir>/<runner>.txt for --test-list and prints the count
  *   tsx scripts/e2eShard.ts --record <report.json>...                             updates e2e/durations.json
+ *   node scripts/e2eShard.ts --summary <report.json>                             prints retries for the CI summary
  */
 import fs from 'node:fs'
 import path from 'node:path'
 import { isEntryPoint } from './lib/entryPoint.ts'
 
 type Attachment = { name: string; path?: string }
-type SpecReport = { title: string; tests?: { results?: { status: string; duration: number; attachments?: Attachment[] }[] }[] }
+type TestReport = { status?: string; results?: { status: string; duration: number; attachments?: Attachment[] }[] }
+type SpecReport = { title: string; tests?: TestReport[] }
 type Suite = { title: string; file: string; specs?: SpecReport[]; suites?: Suite[] }
 export type Report = { suites: Suite[] }
 type Durations = Record<string, number>
@@ -28,6 +30,16 @@ export function specsOf(report: Report) {
 }
 
 export const testTitles = (report: Report) => specsOf(report).map(({ title }) => title)
+
+function retrySummary(report: Report) {
+  return specsOf(report).flatMap(({ title, spec }) =>
+    (spec.tests ?? []).flatMap(({ status, results = [] }) => {
+      if (results.length < 2 && status !== 'flaky') return []
+      const attempts = results.map((result) => result.status).join(' → ')
+      return `${status === 'flaky' ? 'Flaky' : 'Retried'} | ${title.replace(/\s+/g, ' ')} | ${attempts}`
+    }),
+  )
+}
 
 /** A failure or timeout says nothing about a test's usual length. */
 export function recordedDurations(report: Report): Durations {
@@ -103,7 +115,10 @@ if (isEntryPoint(import.meta.url)) {
     fs.mkdirSync(directory, { recursive: true })
     shards.forEach((shard, index) => fs.writeFileSync(path.join(directory, `${index + 1}.txt`), `${shard.join('\n')}\n`))
     console.log(shards.length)
+  } else if (arguments_[0] === '--summary' && arguments_.length === 2) {
+    const retries = retrySummary(readJson<Report>(arguments_[1]!))
+    console.log(`\n### Browser test retries\n\n${retries.length ? `\`\`\`text\n${retries.join('\n')}\n\`\`\`` : 'No tests retried.'}`)
   } else {
-    throw new Error('usage: e2eShard.ts --plan <tests.json> <dir> <most runners> | --record <report.json>...')
+    throw new Error('usage: e2eShard.ts --plan <tests.json> <dir> <most runners> | --record <report.json>... | --summary <report.json>')
   }
 }

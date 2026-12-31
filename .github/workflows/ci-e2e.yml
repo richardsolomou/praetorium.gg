@@ -39,13 +39,22 @@ jobs:
       # scripts/lib/localServices.ts starts these through SERVICE_IMAGES; pulling them first shows where they came from. The
       # pull runs beside the setup below, and the step before the tests waits for it.
       - name: Start pulling the service images
+        shell: bash
         env:
           SERVICE_IMAGES: ${{ inputs.service-images }}
         run: |
           {
             status=0
-            jq -r '.[]' <<< "$SERVICE_IMAGES" | xargs -n 1 -P 3 docker pull --quiet || status=$?
-            echo "$status" > "$RUNNER_TEMP/service-images.status"
+            jq -r '.[]' <<< "$SERVICE_IMAGES" | xargs -r -n 1 -P 3 bash -c '
+              for backoff in 0 2 4; do
+                sleep "$backoff"
+                if timeout --kill-after=5s 75s docker pull --quiet "$1"; then exit 0; fi
+              done
+              echo "Could not pull $1 after three attempts" >&2
+              exit 1
+            ' pull || status=$?
+            echo "$status" > "$RUNNER_TEMP/service-images.status.tmp"
+            mv "$RUNNER_TEMP/service-images.status.tmp" "$RUNNER_TEMP/service-images.status"
           } > "$RUNNER_TEMP/service-images.log" 2>&1 &
       # The browser-test build saved the dependency cache this restores, so the pnpm store `setup-js` restores goes unused.
       - uses: pnpm/action-setup@v6
@@ -100,6 +109,14 @@ jobs:
           if test -f "e2e-startup-${{ matrix.runner }}.json"; then
             echo 'Browser-test startup (seconds):' >> "$GITHUB_STEP_SUMMARY"
             cat "e2e-startup-${{ matrix.runner }}.json" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Summarize browser test retries
+        if: success() || failure()
+        env:
+          REPORT: e2e-report-${{ matrix.runner }}.json
+        run: |
+          if test -f "$REPORT"; then
+            node scripts/e2eShard.ts --summary "$REPORT" >> "$GITHUB_STEP_SUMMARY"
           fi
       # `just e2e-durations <run id>` rebalances the runners from these reports.
       - if: success() || failure()

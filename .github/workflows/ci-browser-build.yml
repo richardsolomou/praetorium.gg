@@ -41,6 +41,12 @@ jobs:
         with:
           # The scope compares the merge commit with its first parent.
           fetch-depth: 2
+      - name: Summarize changed screenshot baselines
+        run: |
+          baselines=$(git diff --name-status HEAD^1 HEAD -- ':(glob)e2e/**/*-snapshots/**')
+          if [ -n "$baselines" ]; then
+            printf '### Changed screenshot baselines\n\n```text\n%s\n```\n' "$baselines" >> "$GITHUB_STEP_SUMMARY"
+          fi
       # Not `setup-js`: it restores the whole pnpm store, which the dependency cache below makes useless, and every runner waits.
       - uses: pnpm/action-setup@v6
         with:
