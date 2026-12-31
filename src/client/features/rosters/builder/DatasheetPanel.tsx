@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Fragment, type ReactNode, useEffect } from 'react'
+import { Fragment, useEffect } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { datasheetProfilesByKind, isWrittenInvulnerableSave } from '../../../../core/datasheetStructure'
@@ -184,7 +184,6 @@ export function DatasheetPanel({
         detachmentRules={detachmentRules}
         detachmentRuleOwners={detachmentRuleOwners}
         written={written}
-        keywords={sheet.keywords.length ? <UnitKeywords key="keywords" className="min-w-0" sheet={sheet} /> : null}
       />
       <ProfileRules profiles={sheet.profiles} rules={sheet.keywordRules} compact />
       <TransportRule
@@ -200,6 +199,7 @@ export function DatasheetPanel({
         hiddenSources={hiddenAttachmentSources}
         onSelect={onRelationshipSelect}
       />
+      {sheet.keywords.length ? <UnitKeywords className="phone-bleed border-t border-edge bleed-px-0 pt-3" sheet={sheet} /> : null}
     </div>
   )
   const unitKey = datasheetUnit(catalogueId, sheet.id)
@@ -302,7 +302,6 @@ export function AbilitySummary({
   reminders,
   detachmentRules,
   detachmentRuleOwners,
-  keywords,
   written: writtenAbilities,
 }: {
   abilities: Datasheet['abilities']
@@ -314,8 +313,6 @@ export function AbilitySummary({
   reminders?: ReminderControls
   detachmentRules?: readonly DetachmentRule[]
   detachmentRuleOwners?: Readonly<Record<string, string>>
-  /** The unit's keywords, listed after its abilities as on a printed datasheet. */
-  keywords?: ReactNode
   written?: WrittenAbilities
 }) {
   const written = useWrittenAbilities(writtenAbilities)
@@ -517,7 +514,7 @@ export function AbilitySummary({
   const writtenCards = written.cards.length ? written.cards : null
   const cards =
     own || writtenCards || removal.stale.length ? (
-      <div className="phone-bleed mt-2 border-t border-edge">
+      <div className={`phone-bleed ${above.length ? '' : 'mt-2 border-t border-edge'}`}>
         {own}
         {writtenCards}
         {removal.stale.length ? (
@@ -529,17 +526,15 @@ export function AbilitySummary({
         ) : null}
       </div>
     ) : null
-  const below = [keywords].filter(Boolean)
   const block =
-    above.length || cards || below.length || written.action ? (
-      <section key="abilities" data-ruled-rows={cards && !below.length ? '' : undefined}>
+    above.length || cards || written.action ? (
+      <section key="abilities" data-ruled-rows="">
         <div className="flex items-center justify-between gap-2">
           <h2 className="rubric">Abilities</h2>
           {written.action}
         </div>
         {above.length ? <AbilityRows className="mt-2">{above}</AbilityRows> : null}
         {cards}
-        {below.length ? <div className={`${cards ? 'mt-3' : 'mt-2'} space-y-1.5`}>{below}</div> : null}
       </section>
     ) : null
   return [block, ...sections.flatMap((part) => (part && 'section' in part ? [part.section] : []))]

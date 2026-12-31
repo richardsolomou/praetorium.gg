@@ -133,6 +133,7 @@ export function WeaponProfiles({
   showName = true,
   showCount = true,
   embedded = false,
+  inCard = false,
   mark,
 }: {
   weapons: readonly Profile[]
@@ -140,41 +141,58 @@ export function WeaponProfiles({
   showName?: boolean
   showCount?: boolean
   embedded?: boolean
+  /** Under a wargear card's own heading and control, which a lone weapon needs no name beside. */
+  inCard?: boolean
   mark?: WeaponMark
 }) {
   const groups = weaponProfileGroups(weapons)
+  const names = groups.map((profiles) => wargearKey(weaponProfileGroupName(profiles)))
+  // A weapon with ranged and melee profiles, as a Staff of light, lists both lines under its one name.
+  const isDual = (profiles: readonly Profile[]) => {
+    const at = groups.findIndex((group) => group[0] === profiles[0])
+    return groups.some((other, index) => index !== at && names[index] === names[at] && other[0]!.type !== profiles[0]!.type)
+  }
   // A customised figure's stepper needs the room a table's column hasn't.
   const customising = useContext(WeaponControl) !== null
-  const columns = embedded || customising ? null : weaponColumns(weapons)
-  if (columns)
-    return (
-      <>
-        <div aria-hidden className={`${WEAPON_ROW} border-b border-edge bleed-px-2 py-1.5`}>
+  // A Staff of light's ranged line hits on BS and its melee one on WS, so each kind is under its own columns.
+  const tables =
+    embedded || customising
+      ? []
+      : [...groupBy(groups, ([first]) => first!.type).values()].map((each) => ({ each, columns: weaponColumns(each.flat()) }))
+  if (tables.length && tables.every(({ columns }) => columns))
+    return tables.map(({ each, columns }) => (
+      <Fragment key={each[0]![0]!.type}>
+        <div aria-hidden className={`${WEAPON_ROW} ${inCard ? 'px-2.5' : 'border-b border-edge bleed-px-2 py-1.5'}`}>
           <span />
-          {columns.map((name) => (
+          {columns!.map((name) => (
             <span key={name} className="eyebrow text-center">
               {name}
             </span>
           ))}
         </div>
-        {groups.map((profiles) => (
-          <WeaponLines key={profiles[0]!.id} profiles={profiles} rules={rules} showCount={showCount} state={mark?.(profiles)} />
+        {each.map((profiles) => (
+          <WeaponLines
+            key={profiles[0]!.id}
+            profiles={profiles}
+            rules={rules}
+            showName={!inCard || (showName && !isDual(profiles))}
+            showCount={showCount}
+            inCard={inCard}
+            state={mark?.(profiles)}
+          />
         ))}
-      </>
-    )
-  const names = groups.map((profiles) => wargearKey(weaponProfileGroupName(profiles)))
-  return groups.map((profiles, at) => {
+      </Fragment>
+    ))
+  return groups.map((profiles) => {
     const first = profiles[0]!
     const state = mark?.(profiles)
-    // A weapon with ranged and melee profiles, as a Staff of light, lists both lines under its one name.
-    const dual = groups.some((other, index) => index !== at && names[index] === names[at] && other[0]!.type !== first.type)
     if (profiles.length === 1) {
       return (
         <WeaponProfile
           key={first.id}
           weapon={first}
           rules={rules}
-          showName={showName && !dual}
+          showName={showName && !isDual(profiles)}
           showCount={showCount}
           embedded={embedded}
           state={state}
@@ -230,12 +248,16 @@ function weaponColumns(weapons: readonly Profile[]) {
 function WeaponLines({
   profiles,
   rules,
+  showName,
   showCount,
+  inCard,
   state,
 }: {
   profiles: readonly Profile[]
   rules: Datasheet['keywordRules']
+  showName: boolean
   showCount: boolean
+  inCard: boolean
   state?: ReturnType<WeaponMark>
 }) {
   const several = profiles.length > 1
@@ -243,40 +265,46 @@ function WeaponLines({
   const name = several ? weaponProfileGroupName(profiles) : printedWeaponName(first.name)
   const count = carried(first, state)
   const note = useContext(WeaponProfileNote)
-  const title = (
+  const title = showName ? (
     <h3 className={`text-xs ${state?.fallen ? 'line-through' : ''}`}>
       {showCount && count > 1 ? `${count}× ${name}` : name}
       <SlotLabel name={name} />
     </h3>
-  )
+  ) : null
   return (
     <section
       aria-label={several ? `${name} profiles` : undefined}
       {...marked(state)}
-      className={`scroll-mt-2.5 border-b border-edge bleed-px-2 py-2 ${state?.fallen ? 'opacity-50' : ''}`}
+      className={`scroll-mt-2.5 ${inCard ? 'px-2.5 pb-1.5' : 'border-b border-edge bleed-px-2 py-2'} ${state?.fallen ? 'opacity-50' : ''}`}
     >
       {several ? title : null}
-      {profiles.map((weapon) => (
-        <div key={weapon.id} className={`${WEAPON_ROW} ${several ? 'mt-1.5 border-l-2 border-runner pl-2' : ''}`}>
-          <div className="min-w-0">
-            {several ? (
-              <p className="text-xs font-medium text-dim">
-                <BreakingName name={weaponProfileMode(weapon, profiles)} />
+      {profiles.map((weapon) => {
+        // With no name in the first column a short ability stands there, so the weapon takes one line.
+        const beside = !several && !showName && abilitiesLength(weapon) <= ABILITIES_BESIDE_FIGURES
+        const abilities = <WeaponAbilityLine weapon={weapon} rules={rules} className={beside ? undefined : 'col-span-full'} />
+        return (
+          <div key={weapon.id} className={`${WEAPON_ROW} ${several ? 'mt-1 border-l-2 border-runner pl-2' : ''}`}>
+            <div className="min-w-0">
+              {several ? (
+                <p className="text-xs font-medium text-dim">
+                  <BreakingName name={weaponProfileMode(weapon, profiles)} />
+                </p>
+              ) : (
+                title
+              )}
+              {note?.(weapon)}
+              {beside ? abilities : null}
+            </div>
+            {weaponFigures(weapon).map((value) => (
+              <p key={value.name} className="readout text-center text-sm text-bone">
+                <span className="sr-only">{value.name} </span>
+                <ProfileValue value={value} />
               </p>
-            ) : (
-              title
-            )}
-            {note?.(weapon)}
+            ))}
+            {beside ? null : abilities}
           </div>
-          {weaponFigures(weapon).map((value) => (
-            <p key={value.name} className="readout text-center text-sm text-bone">
-              <span className="sr-only">{value.name} </span>
-              <ProfileValue value={value} />
-            </p>
-          ))}
-          <WeaponAbilityLine weapon={weapon} rules={rules} className="col-span-full" />
-        </div>
-      ))}
+        )
+      })}
     </section>
   )
 }
@@ -295,6 +323,10 @@ const BreakingName = ({ name }: { name: string }) =>
       {part}
     </Fragment>
   ))
+
+/** As long as SUSTAINED HITS 1, the longest that keeps to two lines beside the figures on a phone. */
+const ABILITIES_BESIDE_FIGURES = 16
+const abilitiesLength = (weapon: Profile) => weaponAbilities(weapon)?.text.length ?? 0
 
 /** Null for a weapon with none. */
 function weaponAbilities(weapon: Profile) {

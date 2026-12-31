@@ -1040,7 +1040,7 @@ async function orkLoadoutVariants(page: Page) {
   const loadout = page.locator('aside[aria-label="Loadout"]')
   await expect(page.getByLabel('Nobz models', { exact: true })).toHaveText('5')
   await expect(loadout.getByRole('button', { name: / details$/ })).toHaveCount(0)
-  await expect(loadout.getByRole('region', { name: /^kombi-rokkit profiles$/i })).toContainText('2 profiles')
+  await expect(loadout.getByRole('region', { name: /^kombi-rokkit profiles$/i })).toBeVisible()
   const datasheetHref = await loadout.getByRole('link', { name: 'Open full datasheet in a new tab' }).getAttribute('href')
   await loadout.getByRole('button', { name: 'Waaagh!', exact: true }).and(loadout.locator('button:not([aria-pressed])')).click()
   await expect(page.getByRole('tooltip')).toContainText('Waaagh!')

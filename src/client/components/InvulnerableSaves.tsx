@@ -123,7 +123,7 @@ export function InvulnerableSaves({
       <div data-slot="invulnerable-save" className="phone-bleed grid grid-cols-6 items-center border-b border-edge py-2">
         <p className="eyebrow col-span-2 pl-[max(--spacing(3),var(--phone-bleed,0px))]">Invulnerable save</p>
         <p
-          className={`text-center text-bone ${look === 'page' ? 'figure text-2xl leading-none font-semibold sm:text-3xl' : 'readout text-base'}`}
+          className={`${look === 'page' ? 'figure text-2xl leading-none font-semibold sm:text-3xl' : 'readout text-base'} text-center text-bone`}
         >
           <SaveValue save={only} />
         </p>
