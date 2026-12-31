@@ -524,6 +524,19 @@ test('a phone plans a deployment on a map that fills the screen', async ({ brows
   await expect.poll(async () => Math.round((await rhino.boundingBox())!.x - kept.x)).toBe(0)
   await page.unroute('**/_serverFn/**')
 
+  // Planning without it saves nothing.
+  await page.reload()
+  await page.route('**/_serverFn/**', (route) =>
+    decodeURIComponent(route.request().url()).includes('layoutId') ? route.abort() : route.continue(),
+  )
+  await chooseRosterAction(page, 'Plan deployment')
+  await dialog.getByRole('button', { name: 'Plan without saving', exact: true }).click()
+  await expect(dialog.getByText(/changes here aren’t saved/)).toBeVisible()
+  await dialog.getByRole('button', { name: 'Place Rhino', exact: true }).click()
+  await expect(rhino).toHaveCount(1)
+  await expect(dialog.getByText('Saved', { exact: true })).toHaveCount(0)
+  await page.unroute('**/_serverFn/**')
+
   // The roster changes, and the rest of the plan stays.
   await page.reload()
   // The picker is put away once a roster has units.

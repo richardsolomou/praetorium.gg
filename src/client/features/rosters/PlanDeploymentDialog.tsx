@@ -384,7 +384,7 @@ function PlanBoard(props: PlanBoardProps) {
       </>
     )
   // Waits until its battlefield is known so placements never show on another, while refreshed geometry leaves the open board up.
-  if (!saved.ready || ((kept || saved.plan) && !known))
+  if ((!saved.ready && !apart) || ((kept || saved.plan) && !known))
     return (
       <>
         {props.header?.()}
