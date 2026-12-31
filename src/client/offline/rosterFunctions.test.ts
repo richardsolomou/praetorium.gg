@@ -18,6 +18,8 @@ import type { LoadedCatalogue } from '../../shared/catalogueIndex'
 import { NO_IMPORT_NAMES } from '../../shared/importNames'
 import type { LoadedRules } from '../../shared/rules'
 import { gladiusList, intercessorSquad, spaceMarines, vsOnlyCatalogue, vsOnlyLoaded } from '../../server/vsOnly.fixtures'
+import { savedRosterSummariesKey } from '../queries/queryKeys'
+import { projectLocalState } from './rosterFunctions'
 
 const mocks = vi.hoisted(() => ({
   owner: 'alice',
@@ -168,6 +170,32 @@ it('leaves the new account roster download intact when an old account response a
   finish([])
   await loading.catch(() => {})
   expect(Object.keys((await mocks.engines.get('bob')!.storage.read()).documents)).toEqual(['roster:bob'])
+})
+
+it('reads the whole library for a new tab while a deletion from another tab waits on the device', async () => {
+  vi.stubGlobal('navigator', { onLine: true })
+  client.clear()
+  const kept = { ...roster, id: 'kept' }
+  const deleted = { ...roster, id: 'deleted' }
+  mocks.summaries.mockResolvedValue([kept, deleted])
+  const state = await mocks.engines.get('alice')!.storage.change((current: ReturnType<typeof emptyLocalState>) => ({
+    ...current,
+    operations: [
+      {
+        id: crypto.randomUUID(),
+        resource: 'roster:deleted',
+        kind: 'deleteRoster',
+        input: deleted,
+        createdAt: 1,
+        status: 'pending' as const,
+      },
+    ],
+    documents: { ...current.documents, 'roster:deleted': { data: null, serverVersion: 1 } },
+  }))
+  projectLocalState(state)
+  // As a screen opens the library: the list it finds, else the one it reads.
+  const shown = await client.query({ queryKey: savedRosterSummariesKey(), queryFn: () => savedRosterSummaries(), staleTime: 'static' })
+  expect(shown.map(({ id }) => id)).toEqual(['kept'])
 })
 
 async function holdLocked() {
