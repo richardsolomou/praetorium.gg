@@ -3,7 +3,16 @@ import type { Phase } from './battlePhases'
 import { onTheTable } from './battleUnits'
 import { sideWarlord, sideCaptain } from './battleSides'
 import { momentOrder } from './battleMoments'
-import { cpGainAt, type CpBoundary, type CpGainCondition, type FrozenClaimCpGain, type FrozenCpGain, mergedClaims } from './abilityCp'
+import {
+  cpGainAt,
+  type CpBoundary,
+  type CpGainCondition,
+  type CpRule,
+  type FrozenClaimCpGain,
+  type FrozenCpGain,
+  mergedClaims,
+  sameCpRule,
+} from './abilityCp'
 import { nicknamedUnit } from './unitNotes'
 import type { ReminderMoment } from './reminders'
 import type { UnitState, BattleMoment, Refusal, PlayerState, BattleState } from './battle'
@@ -61,17 +70,17 @@ export function reachMoment(state: BattleState, moment: ReminderMoment, phase: P
       for (const gain of unit.cpGains ?? []) {
         if (!cpGainAt(gain.timing, boundary, player.side) || !cpGainHolderQualifies(state, player, unit, gain.condition)) continue
         // Trimmed as `commandSchema` trims a claim's ability, so a name the catalogue pads still matches.
-        const ability = gain.ability.trim()
+        const held = { ability: gain.ability.trim(), ...(gain.rule ? { rule: gain.rule } : {}) }
         const reached = state.cpGainsReached.some(
           (entry) =>
-            entry.playerId === player.id && entry.unitKey === unit.key && entry.ability === ability && entry.condition === gain.condition,
+            entry.playerId === player.id && entry.unitKey === unit.key && sameCpRule(entry, held) && entry.condition === gain.condition,
         )
         if (reached) continue
         state.cpGainsReached.push({
           side: player.side,
           playerId: player.id,
           unitKey: unit.key,
-          ability,
+          ...held,
           ...(gain.condition ? { condition: gain.condition } : {}),
         })
       }
@@ -79,10 +88,10 @@ export function reachMoment(state: BattleState, moment: ReminderMoment, phase: P
   }
 }
 
-export type DueCpGain = { ability: string; unit: string } & Pick<FrozenCpGain, 'condition' | 'roll' | 'conditional'>
+export type DueCpGain = CpRule & { unit: string } & Pick<FrozenCpGain, 'condition' | 'roll' | 'conditional'>
 
 /**
- * The reached gains `side` may still claim, one per ability, while its 1 CP a battle round is unspent and the holder still qualifies; a
+ * The reached gains `side` may still claim, one per rule, while its 1 CP a battle round is unspent and the holder still qualifies; a
  * manual battle has none.
  */
 export function dueAbilityCpGains(state: BattleState, side: number): DueCpGain[] {
@@ -90,15 +99,18 @@ export function dueAbilityCpGains(state: BattleState, side: number): DueCpGain[]
   if (bonusCpRefusal(sideCaptain(state, side), state.round, 1)) return []
   const due: DueCpGain[] = []
   for (const reached of state.cpGainsReached) {
-    if (reached.side !== side || due.some((gain) => gain.ability === reached.ability)) continue
+    if (reached.side !== side || due.some((gain) => sameCpRule(gain, reached))) continue
     const player = state.players.find((candidate) => candidate.id === reached.playerId)
     const unit = player?.units.find((candidate) => candidate.key === reached.unitKey)
     if (!player || !unit || !cpGainHolderQualifies(state, player, unit, reached.condition)) continue
     // A list replaced mid-battle keeps its unit keys, so this unit may no longer hold the gain.
-    const gain = unit.cpGains?.find((held) => held.ability.trim() === reached.ability && held.condition === reached.condition)
+    const gain = unit.cpGains?.find(
+      (held) => sameCpRule({ ...held, ability: held.ability.trim() }, reached) && held.condition === reached.condition,
+    )
     if (!gain) continue
     due.push({
       ability: reached.ability,
+      ...(reached.rule ? { rule: reached.rule } : {}),
       unit: nicknamedUnit(unit.name, unit.nickname),
       ...(reached.condition ? { condition: reached.condition } : {}),
       ...(gain.roll ? { roll: gain.roll } : {}),
@@ -109,7 +121,7 @@ export function dueAbilityCpGains(state: BattleState, side: number): DueCpGain[]
 }
 
 /** `conditional` means only some of the events count. */
-export type EventCpGain = { ability: string; conditional?: true }
+export type EventCpGain = CpRule & { conditional?: true }
 
 /** The battle tracks no such event, so each gain stays claimable through a guided battle under `bonusCpRefusal`. */
 export function eventAbilityCpGains(state: BattleState, side: number): EventCpGain[] {
@@ -117,9 +129,9 @@ export function eventAbilityCpGains(state: BattleState, side: number): EventCpGa
   const gains: EventCpGain[] = []
   for (const player of sidePlayers(state, side)) {
     for (const gain of player.roster?.built?.eventCpGains ?? []) {
-      const ability = gain.ability.trim()
-      if (gains.some((held) => held.ability === ability)) continue
-      gains.push(gain.conditional ? { ability, conditional: true } : { ability })
+      const named = { ability: gain.ability.trim(), ...(gain.rule ? { rule: gain.rule } : {}) }
+      if (gains.some((held) => sameCpRule(held, named))) continue
+      gains.push(gain.conditional ? { ...named, conditional: true } : named)
     }
   }
   return gains
@@ -129,9 +141,14 @@ export type ClaimCpGain = FrozenClaimCpGain
 
 /** The battle can't tell when the rule gives the CP, so each gain stays claimable through a guided battle under `bonusCpRefusal`. */
 export function claimAbilityCpGains(state: BattleState, side: number): ClaimCpGain[] {
+  return mergedClaims(heldClaimCpGains(state, side))
+}
+
+/** Every claim the side's lists froze, before rows shown alike merge, so a claim of any one's record holds. */
+export function heldClaimCpGains(state: BattleState, side: number): ClaimCpGain[] {
   if (state.settings.manual) return []
   const claims = sidePlayers(state, side).flatMap((player) => player.roster?.built?.claimCpGains ?? [])
-  return mergedClaims(claims.map((gain) => ({ ...gain, ability: gain.ability.trim() })).filter((gain) => gain.ability))
+  return claims.map((gain) => ({ ...gain, ability: gain.ability.trim() })).filter((gain) => gain.ability)
 }
 
 /** Carries a CP change through every moment since the one it belongs to. */

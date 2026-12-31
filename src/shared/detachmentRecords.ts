@@ -18,7 +18,7 @@ import { remember } from '../core/collections'
 // Data id.
 
 export type VsRuleRef = { id: string; name: string }
-export type VsStratagemRef = VsRuleRef & Partial<Pick<Stratagem, 'cp' | 'phases' | 'turn'>>
+export type VsStratagemRef = VsRuleRef & Partial<Pick<Stratagem, 'cp' | 'phases' | 'turn' | 'limit'>>
 
 export type VsDetachmentRecord = {
   optionId: string
@@ -64,7 +64,7 @@ export function vsDetachmentRecord(
       return {
         id,
         name: stratagem?.name ?? nameOf(loaded, id),
-        ...(stratagem ? { cp: stratagem.cp, phases: stratagem.phases ?? [], turn: stratagem.turn } : {}),
+        ...(stratagem ? { cp: stratagem.cp, phases: stratagem.phases ?? [], turn: stratagem.turn, limit: stratagem.limit } : {}),
       }
     }),
   }
@@ -221,11 +221,11 @@ export function vsDetachmentStratagems(
   loaded: Loaded,
   rules: Pick<LoadedRules, 'byDetachment' | 'detachmentDetails' | 'unfiledStratagems'>,
   optionId: string,
-): (WrittenStratagem & { vsDataId: string })[] {
+): (WrittenStratagem & { vsDataId: string; limit?: Stratagem['limit'] })[] {
   const written = writtenStratagems(rules)
   return (vsDetachmentRecord(loaded, rules, optionId)?.stratagems ?? []).map((stratagem) => {
     const card = written.get(stratagem.id)
-    if (card) return { ...card, vsDataId: stratagem.id }
+    if (card) return { ...card, vsDataId: stratagem.id, limit: stratagem.limit }
     return {
       id: stratagem.id,
       name: stratagem.name,
@@ -234,6 +234,7 @@ export function vsDetachmentStratagems(
       phases: stratagem.phases ?? [],
       turn: stratagem.turn ?? null,
       vsDataId: stratagem.id,
+      limit: stratagem.limit,
     }
   })
 }

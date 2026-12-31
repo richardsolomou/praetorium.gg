@@ -312,6 +312,23 @@ describe('deployment rules', () => {
     expect(deploymentRules(abilities, { own: [], granted: [] })).toEqual(expected)
   })
 
+  // The names are read only for a release from before VS Data typed `embarking`.
+  it('reads who embarks with the unit it joins from what its abilities type, over their names', () => {
+    const none = { own: [], granted: [] }
+    expect([
+      deploymentRules(['Loyal Protector'], none, []),
+      deploymentRules(['High-handed Authority'], none, [{ with: 'attached-unit' }]),
+      deploymentRules([], none, [
+        { with: 'own-unit', models: ['GRAVIS VETERAN'], space: 2 },
+        { with: 'attached-unit', space: 3 },
+      ]),
+    ]).toEqual([
+      { formationOptions: [], prebattleRules: [] },
+      { formationOptions: [], prebattleRules: [], embarksWithBodyguard: true },
+      { formationOptions: [], prebattleRules: [], embarksWithBodyguard: true, embarkedSpace: 3 },
+    ])
+  })
+
   describe('whether every reserve rule is known', () => {
     const relic = 'orks.flyboyz.relic'
     const [loons, dakka] = ['orks.flyboyz.loons', 'orks.flyboyz.dakka']

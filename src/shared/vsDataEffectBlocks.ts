@@ -333,7 +333,15 @@ export const keywordGrantSchema = z
   .refine(heldUnderOption, OPTION_IS_CONDITIONAL)
 const removesSchema = z.strictObject({
   keywords: z.array(z.strictObject({ keyword, to: recipient })).optional(),
-  abilities: z.array(z.strictObject({ ability: z.string().min(1), to: recipient })).optional(),
+  abilities: z
+    .array(
+      z.strictObject({
+        ability: z.string().min(1),
+        core: z.union([grantedCoreSchema, z.strictObject({ ability: z.enum(['deadly-demise', 'feel-no-pain', 'scouts']) })]).optional(),
+        to: recipient,
+      }),
+    )
+    .optional(),
 })
 const grantsSchema = z.strictObject({
   abilities: z.array(grantSchema).optional(),
@@ -354,6 +362,16 @@ const weaponAbilitiesSchema = z
     }),
   )
   .min(1)
+/**
+ * Models can embark with another unit, or as other models within transports matching a selector.
+ * The existing with-unit fields freeze only positive space.
+ */
+const embarkingSpace = { space: z.int().min(1).optional() }
+const embarkingSchema = z.union([
+  z.strictObject({ with: z.literal('attached-unit'), ...embarkingSpace }),
+  z.strictObject({ with: z.literal('own-unit'), models: selectors, ...embarkingSpace }),
+  z.strictObject({ as: selectors, within: selectors, space: z.int().nonnegative().optional() }),
+])
 export const duringSchema = z.strictObject({ phase: anyPhase, turn: turnSchema })
 const windowSchema = duringSchema.extend({ start: flag, end: flag })
 const reminderSchema = z.strictObject({ timings: z.array(timingSchema), whileDestroyed: flag })
@@ -372,12 +390,18 @@ const cpGainTimingSchema = z.union([
   z.strictObject({ at: z.enum(['round-start', 'round-end']), firstRoundOnly: flag }),
 ])
 /**
+ * `outsideLimit` when the CP does not count towards the 1 CP a battle round beyond Core CP, and
+ * `cpInstead` the CP gained in place of 1 while a condition only the summary gives holds.
+ */
+const cpGainLimit = { outsideLimit: flag, cpInstead: z.int().min(2).optional() }
+/**
  * A roll of `min` on one D6 or the sum of two (`dice`), with `bonus` while a condition only the
  * summary gives holds, and any further condition only the summary gives.
  */
 const cpGainNeeds = {
   roll: z.strictObject(cpGainRollSchema.shape).optional(),
   conditional: flag,
+  ...cpGainLimit,
 }
 /**
  * A rule's 1 CP at a fixed moment (`timing`), any time in a phase (`when`), or each time an event
@@ -390,7 +414,7 @@ export const cpGainSchema = z.union([
     condition: z.enum(CP_GAIN_CONDITIONS).optional(),
     ...cpGainNeeds,
   }),
-  z.strictObject({ event: z.enum(CP_GAIN_EVENTS), conditional: flag }),
+  z.strictObject({ event: z.enum(CP_GAIN_EVENTS), conditional: flag, ...cpGainLimit }),
   z.strictObject({
     event: z.enum(CP_CLAIM_EVENTS),
     subject: z.enum(CP_CLAIM_SUBJECTS),
@@ -981,6 +1005,7 @@ export const vsDataEffectBlocksSchema = z.object({
   grants: orUnresolved(grantsSchema).optional(),
   removes: orUnresolved(removesSchema).optional(),
   weaponAbilities: orUnresolved(weaponAbilitiesSchema).optional(),
+  embarking: orUnresolved(embarkingSchema).optional(),
   reserves: orUnresolved(
     z.strictObject({
       exempt: flag,
@@ -1072,6 +1097,7 @@ export const EFFECT_BLOCKS = [
   'grants',
   'removes',
   'weaponAbilities',
+  'embarking',
   'reserves',
   'invulnerableSave',
   'upgradesWeapon',

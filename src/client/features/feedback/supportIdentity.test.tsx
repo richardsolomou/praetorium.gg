@@ -8,6 +8,8 @@ import { supportIdentity } from '../../functions'
 import { meKey } from '../../queries/queryKeys'
 import { SupportIdentity } from './support'
 
+// The build the browser gets, which keeps the method names the stand-in below answers; the full one minifies them.
+vi.mock('posthog-js', () => import('posthog-js/dist/module.slim.js'))
 vi.mock('../../functions', () => ({ supportIdentity: vi.fn() }))
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 

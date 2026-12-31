@@ -18,8 +18,14 @@ type CpGainNeeds = { roll?: CpGainRoll; conditional?: true }
 
 export const CP_GAINS_MAX = 10
 
+/**
+ * The VS Data record (`ability:<id>`) a CP gain or claim comes from, which the fold, the offered lists and `commandRefusal` join it by;
+ * absent where it was frozen or sent before records were, read by name instead (`sameCpRule`).
+ */
+export type CpRule = { ability: string; rule?: string }
+
 /** An ability's 1 CP at a fixed moment, frozen with its unit when the list is fielded, as VS Data's `cpGain` types it. */
-export type FrozenCpGain = { ability: string; timing: ReminderTiming; condition?: CpGainCondition } & CpGainNeeds
+export type FrozenCpGain = CpRule & { timing: ReminderTiming; condition?: CpGainCondition } & CpGainNeeds
 
 /** The events VS Data's `cpGain` gains 1 CP on, rather than at a fixed moment. */
 export const CP_GAIN_EVENTS = ['oath-deed-completed'] as const
@@ -31,9 +37,9 @@ export const EVENT_CP_GAINS_MAX = 10
  * A Detachment rule's 1 CP each time an event happens; the battle tracks no such event, so the side claims it, under the
  * round's 1 CP limit.
  */
-export type FrozenEventCpGain = { ability: string; event: CpGainEvent; conditional?: true }
+export type FrozenEventCpGain = CpRule & { event: CpGainEvent; conditional?: true }
 
-/** Events that happen to one unit or model rather than to the army, so the gain is claimed by name. */
+/** Events that happen to one unit or model rather than to the army, so the side claims the gain. */
 export const CP_CLAIM_EVENTS = ['stratagem-target', 'enemy-unit-destroyed', 'enemy-model-destroyed'] as const
 /** Whose event it is: the rule's unit, the model with the rule, or a friendly unit near it. */
 export const CP_CLAIM_SUBJECTS = ['unit', 'bearer', 'friendly'] as const
@@ -64,17 +70,54 @@ export const CLAIM_CP_GAINS_MAX = 20
  * A rule's 1 CP that a roll, an event or a choice decides, with no `terms` where VS Data leaves it unresolved; the battle
  * can't tell when it comes, so the side claims it, under the round's 1 CP limit.
  */
-export type FrozenClaimCpGain = { ability: string; terms?: CpGainTerms }
+export type FrozenClaimCpGain = CpRule & { terms?: CpGainTerms }
 
-/** A name two rules share with different terms keeps none, as either may be the one claimed. */
+/**
+ * The one fallback to names: a gain, claim or command frozen or sent before records were (either without `rule`) is the rule of its
+ * name, as every reader took it then, so a stored battle reads exactly as it did.
+ */
+export const sameCpRule = (held: CpRule, named: CpRule) =>
+  held.rule !== undefined && named.rule !== undefined ? held.rule === named.rule : held.ability === named.ability
+
+const sameTerms = (left: CpGainTerms | undefined, right: CpGainTerms | undefined) => JSON.stringify(left) === JSON.stringify(right)
+
+/** One row for `claims`, all of one name, keeping their terms only where every one says the same. */
+function oneClaim(claims: readonly FrozenClaimCpGain[], rule?: string): FrozenClaimCpGain {
+  const said = claims[0]!.terms
+  const kept = claims.every((claim) => sameTerms(claim.terms, said)) ? said : undefined
+  return { ability: claims[0]!.ability, ...(kept ? { terms: kept } : {}), ...(rule ? { rule } : {}) }
+}
+
+/**
+ * One row per rule the player can tell apart, in the order the claims first name them, whatever order the lists come in: the same
+ * rule on several datasheets, as six datasheets' Vox-caster, or two records shown alike, by one name with the same terms, are one
+ * claim, keeping the lowest record; two records sharing a name with different terms, as the Lictor's Feeder Tendrils beside a
+ * Macro-organism's, stay apart with their own. A name any claim holds without a record, as an ally's list frozen before records, is
+ * read by name (`sameCpRule`), so it is one row with no record, keeping terms only where every claim of the name says the same.
+ */
 export function mergedClaims(claims: readonly FrozenClaimCpGain[]): FrozenClaimCpGain[] {
-  const byName = new Map<string, FrozenClaimCpGain>()
-  for (const { ability, terms: held } of claims) {
-    const first = byName.get(ability)
-    if (!first) byName.set(ability, { ability, ...(held ? { terms: held } : {}) })
-    else if (JSON.stringify(first.terms) !== JSON.stringify(held)) byName.set(ability, { ability })
+  const rows: { row: FrozenClaimCpGain; at: number }[] = []
+  for (const ability of new Set(claims.map((claim) => claim.ability))) {
+    const named = claims.filter((claim) => claim.ability === ability)
+    const at = claims.findIndex((claim) => claim.ability === ability)
+    if (named.some((claim) => claim.rule === undefined)) {
+      rows.push({ row: oneClaim(named), at })
+      continue
+    }
+    const records: { row: FrozenClaimCpGain; at: number }[] = []
+    for (const rule of new Set(named.map((claim) => claim.rule!))) {
+      const row = oneClaim(
+        named.filter((claim) => claim.rule === rule),
+        rule,
+      )
+      const first = claims.findIndex((claim) => claim.rule === rule)
+      const alike = records.find((held) => sameTerms(held.row.terms, row.terms))
+      if (!alike) records.push({ row, at: first })
+      else if (rule < alike.row.rule!) alike.row = row
+    }
+    rows.push(...records)
   }
-  return [...byName.values()]
+  return rows.toSorted((left, right) => left.at - right.at).map(({ row }) => row)
 }
 
 const WHOSE = { 'your-turn': 'your', 'opponent-turn': 'your opponent’s', either: 'each' } as const

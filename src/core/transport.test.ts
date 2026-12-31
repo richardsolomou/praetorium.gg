@@ -223,6 +223,58 @@ describe('transport loads', () => {
   })
 })
 
+// VS Data's `embarking` with `own-unit`, as an Aquila Kill Team's Gravis Veterans: the unit's keywords hold GRAVIS through them.
+describe('models that ride wherever the rest of their unit can', () => {
+  const rest = ['Faction: Adeptus Astartes', 'Imperium', 'Infantry', 'Kill Team']
+  const killTeam = (alive: number[], model = 'team.gravis') => ({
+    key: 'team',
+    name: 'Kill Team',
+    alive: alive.reduce((total, count) => total + count, 0),
+    keywords: [...rest, 'Gravis'],
+    modelLines: [
+      { models: 4, model: 'team.veteran' },
+      { models: 1, model },
+    ],
+    lines: alive.map((count) => ({ alive: count })),
+    embarksWithOwnUnit: { models: ['team.gravis'], keywords: rest, space: 2 },
+  })
+  const loadOf = (printed: string, alive: number[], model?: string) => {
+    const load = transportLoadOf({ transportRule: printed }, [killTeam(alive, model)])
+    return Array.isArray(load) ? load.map((pool) => pool.used) : load.code
+  }
+
+  it('carries them in a transport that refuses their keywords, in the places their rule sets', () => {
+    expect(loadOf(RHINO, [4, 1])).toEqual([6])
+    expect(loadOf(RHINO, [0, 1])).toEqual([2])
+  })
+
+  it('counts the unit once where the transport counts units', () => {
+    const shuttle = 'This model has a transport capacity of 1 **ADEPTUS ASTARTES INFANTRY** unit.'
+    expect(loadOf(shuttle, [4, 1])).toEqual([1])
+  })
+
+  it('carries the unit whole by its keywords where its lines lost the models’ IDs', () => {
+    expect(loadOf(RHINO, [4, 1], 'team.other')).toBe('transport-ineligible')
+  })
+})
+
+it('embarks as the named keywords only in matching transports and still applies their exclusions', () => {
+  const passenger = {
+    name: 'Cyclops Demolition Vehicle',
+    alive: 1,
+    keywords: ['Faction: Astra Militarum', 'Vehicle'],
+    embarksAs: [{ as: ['INFANTRY'], within: ['ASTRA MILITARUM'], space: 7 }],
+  }
+  const load = (keywords: string[], excluded: { selectors: string[] }[] = []) =>
+    transportLoadOf(
+      { keywords, transportCapacity: vsTransport({ loads: [[{ limit: 12, count: 'models', selectors: ['INFANTRY'] }]], excluded })! },
+      [passenger],
+    )
+  expect(load(['Faction: Astra Militarum', 'Transport'])).toMatchObject([{ used: 7 }])
+  expect(load(['Transport'])).toMatchObject({ code: 'transport-ineligible' })
+  expect(load(['Astra Militarum', 'Transport'], [{ selectors: ['INFANTRY'] }])).toMatchObject({ code: 'transport-ineligible' })
+})
+
 describe("VS Data's typed transport capacity", () => {
   const falcon = vsTransport({
     loads: [[{ limit: 6, count: 'models', selectors: ['AELDARI INFANTRY'] }]],

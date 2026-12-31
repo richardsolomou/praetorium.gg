@@ -2,6 +2,8 @@ import { groupBy } from './collections'
 import { nicknamedUnit } from './unitNotes'
 import { attachedUnitList, attachedHost, attachedUnits } from './attachedUnits'
 import { refuse, sidePlayers } from './battlePrimitives'
+import { matchesKeywordSelector } from './keywords'
+import { withoutFactionPrefix } from './name'
 import type { RosterReminder } from './reminders'
 import type { PlannedStart } from './startingPlan'
 import { printedTransport } from './storedTransportText'
@@ -59,7 +61,8 @@ export const attachedUnitLabels = (units: readonly Labelled[], { host, joined }:
   joined: joined.map((unit) => nicknamedUnit(unit.name, unit.nickname)),
 })
 
-type Carrier = Pick<UnitState, 'transportRule' | 'transportCapacity' | 'wargear'> & Partial<Pick<UnitState, 'modelLines' | 'lines'>>
+type Carrier = Pick<UnitState, 'transportRule' | 'transportCapacity' | 'wargear'> &
+  Partial<Pick<UnitState, 'modelLines' | 'lines' | 'keywords'>>
 
 /** Its wargear and standing models, as a Tidewall Shieldline's load grows while its Tidewall Defence Platform stands. */
 function equipmentOf(transport: Carrier) {
@@ -97,27 +100,76 @@ export function splitMoveRefusal(
   return null
 }
 
-export function transportLoadOf(
-  transport: Carrier | undefined,
-  passengers: readonly (Passenger & Partial<Pick<UnitState, 'key' | 'attachedTo' | 'embarksWithBodyguard' | 'embarkedSpace'>>)[],
-): TransportLoad | Refusal {
+type Aboard = Passenger & Pick<UnitState, 'embarksWithBodyguard' | 'embarkedSpace' | 'embarksWithOwnUnit' | 'embarksAs'>
+
+/** The keywords a unit rides by, which leave out those only its models that ride with the rest hold. */
+const ridingKeywords = (unit: Aboard) => unit.embarksWithOwnUnit?.keywords ?? unit.keywords
+
+/**
+ * A unit some of whose models ride wherever the rest of it can rides as two passengers, those models counted with the rest as one
+ * unit; one whose lines don't keep their IDs rides whole by its keywords.
+ */
+function withOwnRiders(passenger: Aboard): Passenger[] {
+  const own = passenger.embarksWithOwnUnit
+  const lines = passenger.modelLines?.map((line, at) => ({ line, alive: passenger.lines?.[at]?.alive ?? line.models }))
+  const rides = (line: { model?: string }) => line.model !== undefined && Boolean(own?.models.includes(line.model))
+  if (!own || !lines?.some(({ line }) => rides(line))) return [passenger]
+  const part = (kept: typeof lines) => ({
+    alive: kept.reduce((total, { alive }) => total + alive, 0),
+    modelLines: kept.map(({ line }) => line),
+    lines: kept.map(({ alive }) => ({ alive })),
+  })
+  const rest = part(lines.filter(({ line }) => !rides(line)))
+  const riders = part(lines.filter(({ line }) => rides(line)))
+  // A part with no model standing is no passenger, so it counts as no unit.
+  const aboard: Passenger[] = [
+    ...(rest.alive > 0 ? [{ ...passenger, ...rest, keywords: own.keywords }] : []),
+    ...(riders.alive > 0
+      ? [
+          {
+            name: passenger.name,
+            ...riders,
+            ...(passenger.keywords ? { keywords: passenger.keywords } : {}),
+            ...(passenger.wounds === undefined ? {} : { wounds: passenger.wounds }),
+            ridesAs: own.keywords,
+            ...(own.space ? { space: own.space } : {}),
+            // With the rest gone they are the unit a leader is attached to.
+            ...(passenger.key ? (rest.alive > 0 ? { attachedTo: passenger.key } : { key: passenger.key }) : {}),
+          },
+        ]
+      : []),
+  ]
+  return aboard.length ? aboard : [passenger]
+}
+
+export function transportLoadOf(transport: Carrier | undefined, passengers: readonly Aboard[]): TransportLoad | Refusal {
   const rule = transportRule(
     transport?.transportCapacity ?? printedTransport(transport?.transportRule),
     transport && equipmentOf(transport),
   )
   if (!rule) return refuse('transport-capacity-unknown', 'this transport has no known model capacity')
+  const keywords = (transport?.keywords ?? []).map(withoutFactionPrefix)
   return transportLoad(
     rule,
-    passengers.map((passenger) => {
+    passengers.flatMap((passenger) => {
       const bodyguard = passenger.embarksWithBodyguard && passengers.find((candidate) => candidate.key === passenger.attachedTo)
-      if (!bodyguard || !bodyguard.keywords) return passenger
-      return { ...passenger, ridesAs: bodyguard.keywords, ...(passenger.embarkedSpace ? { space: passenger.embarkedSpace } : {}) }
+      const ridesAs = bodyguard && ridingKeywords(bodyguard)
+      if (ridesAs) return [{ ...passenger, ridesAs, ...(passenger.embarkedSpace ? { space: passenger.embarkedSpace } : {}) }]
+      const byKeyword = passenger.embarksAs?.find(({ within }) => within.some((selector) => matchesKeywordSelector(selector, keywords)))
+      if (!byKeyword) return withOwnRiders(passenger)
+      return [
+        {
+          ...passenger,
+          keywords: [...(passenger.keywords ?? []), ...byKeyword.as],
+          ...(byKeyword.space === undefined ? {} : { space: byKeyword.space }),
+        },
+      ]
     }),
   )
 }
 
 /** Null when the transport's capacity is unknown. */
-export function transportAboard(transport: Carrier | undefined, passengers: readonly Passenger[]): string | null {
+export function transportAboard(transport: Carrier | undefined, passengers: readonly Aboard[]): string | null {
   const load = transportLoadOf(transport, passengers)
   if (!Array.isArray(load)) return null
   if (load.length === 1) return `${load[0]!.used}/${load[0]!.capacity} ${countedIn(load[0]!)}`

@@ -3,11 +3,13 @@ import type { PrintedTransport } from './transport'
 import { attachmentRows } from './attachmentRows'
 import {
   customPointsBudget,
+  type EmbarksAs,
   type FormatRuleId,
   type GrantPick,
   type JoinRole,
   type KindLine,
   type ModelLine,
+  type OwnUnitEmbarking,
   pointsBudgetOf,
   type Roster,
   strategicReserveLimit,
@@ -76,6 +78,8 @@ type PricedRoster = {
     arrivesEarly?: boolean
     embarksWithBodyguard?: boolean
     embarkedSpace?: number
+    embarksWithOwnUnit?: OwnUnitEmbarking
+    embarksAs?: readonly EmbarksAs[]
     transport?: boolean
   }[]
 }
@@ -234,6 +238,18 @@ export function frozenUnits(
       ...(unit.arrivesEarly ? { arrivesEarly: true } : {}),
       ...(unit.embarksWithBodyguard ? { embarksWithBodyguard: true } : {}),
       ...(unit.embarkedSpace ? { embarkedSpace: unit.embarkedSpace } : {}),
+      ...(unit.embarksWithOwnUnit
+        ? {
+            embarksWithOwnUnit: {
+              ...unit.embarksWithOwnUnit,
+              models: [...unit.embarksWithOwnUnit.models],
+              keywords: [...unit.embarksWithOwnUnit.keywords],
+            },
+          }
+        : {}),
+      ...(unit.embarksAs?.length
+        ? { embarksAs: unit.embarksAs.map((rule) => ({ ...rule, as: [...rule.as], within: [...rule.within] })) }
+        : {}),
       ...(unit.transport ? { transport: true } : {}),
       ...(startsByPick.has(unit.key) ? { plannedStart: startsByPick.get(unit.key) } : {}),
       ...(facts && {

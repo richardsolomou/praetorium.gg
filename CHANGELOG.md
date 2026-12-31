@@ -1,5 +1,17 @@
 # praetorium
 
+## 1.7.3 (2026-12-31)
+
+### Patch Changes
+
+- f1f3e0b: [simulator] Focus fire applies phase-long defensive Stratagems to every attacker and checks Stratagem use limits by rule.
+
+## 1.7.2 (2026-12-31)
+
+### Patch Changes
+
+- 679a191: [battles] Two CP rules sharing a name, as Feeder Tendrils on a Lictor and a Macro Organism, each show their own terms.
+
 ## 1.7.1 (2026-12-31)
 
 ### Patch Changes

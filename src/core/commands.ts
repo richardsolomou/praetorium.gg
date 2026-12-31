@@ -499,13 +499,16 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
           picks: z.array(rosterPickSchema).max(100).optional(),
           /** Fielded by code that starts a choice on its printed default; picks fielded before keep their cheapest. */
           printedDefaults: z.literal(true).optional(),
+          // `rule` on a CP gain or claim is its VS Data record (`CpRule`), which a list frozen before it reads without, by name.
           eventCpGains: z
-            .array(z.object({ ability: name, event: z.enum(CP_GAIN_EVENTS), conditional: z.literal(true).optional() }))
+            .array(
+              z.object({ ability: name, rule: vsId.optional(), event: z.enum(CP_GAIN_EVENTS), conditional: z.literal(true).optional() }),
+            )
             .max(EVENT_CP_GAINS_MAX)
             .optional(),
           claimCpGains: z
             // Terms a later version words that no longer read are dropped, which leaves the claim as it was before terms.
-            .array(z.object({ ability: name, terms: cpGainTermsSchema.optional().catch(undefined) }))
+            .array(z.object({ ability: name, rule: vsId.optional(), terms: cpGainTermsSchema.optional().catch(undefined) }))
             .max(CLAIM_CP_GAINS_MAX)
             .optional(),
           // Limits a later version wrote that no longer read are dropped rather than refusing the whole list: it limits nothing.
@@ -571,6 +574,24 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
                 arrivesEarly: z.boolean().optional(),
                 embarksWithBodyguard: z.boolean().optional(),
                 embarkedSpace: z.number().int().positive().max(1_000).optional(),
+                embarksWithOwnUnit: z
+                  .object({
+                    models: z.array(z.string().max(200)).min(1).max(20),
+                    keywords: z.array(z.string().max(100)).max(60),
+                    space: z.number().int().positive().max(1_000).optional(),
+                  })
+                  .optional(),
+                embarksAs: z
+                  .array(
+                    z.object({
+                      as: z.array(z.string().min(1).max(200)).min(1).max(20),
+                      within: z.array(z.string().min(1).max(200)).min(1).max(20),
+                      space: z.number().int().nonnegative().max(1_000).optional(),
+                    }),
+                  )
+                  .min(1)
+                  .max(20)
+                  .optional(),
                 transport: z.boolean().optional(),
                 transportRule: z.string().max(4_000).optional(),
                 transportAbility: z.string().max(200).optional(),
@@ -588,6 +609,7 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
                   .array(
                     z.object({
                       ability: name,
+                      rule: vsId.optional(),
                       timing: reminderTimingSchema,
                       condition: z.enum(CP_GAIN_CONDITIONS).optional(),
                       // As a claim's terms: one a later version words is dropped, never the list with it.
@@ -747,6 +769,9 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
     // Its own field, not `ability`, so an older server strips it and records the plain 1 CP rather than refusing a rule it
     // doesn't know.
     claim: z.string().trim().min(1).max(ROSTER_NAME_MAX_LENGTH).optional(),
+    // The VS Data record of the `ability` or `claim`, which joins it where two rules share a name; an older server strips it and
+    // joins by name, as a command without it is read (`sameCpRule`).
+    rule: vsId.optional(),
     exempt: z.literal(true).optional(),
     playerId: id.optional(),
     missed,

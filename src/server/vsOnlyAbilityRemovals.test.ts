@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RosterPick } from '../core/roster'
+import type { RemovedCoreAbility } from '../core/textFacts'
 import type { LoadedCatalogue } from '../shared/catalogueIndex'
 import { calculateRosterPrice } from '../shared/pricing'
 import { rosterLoadoutDatasheets, savedPickRead } from '../shared/rosterReads'
@@ -29,7 +30,7 @@ const rule = (id: string, name: string, fields: Record<string, unknown>) => ({
   summary: 'A rule.',
   data: { facts: { format: 'vs-data-facts', version: '1', fields } },
 })
-type Removal = { ability: string; to: 'unit' | 'leader' }
+type Removal = { ability: string; to: 'unit' | 'leader'; core?: RemovedCoreAbility }
 
 /**
  * The squad has Infiltrators, its Gladius Task Force's one rule gives it Deep Strike, and the Bolt Pistol every model
@@ -92,6 +93,11 @@ describe('a VS pick carrying a piece that takes abilities away', () => {
 
   it('shows no chip for the Stealth its other wargear gives, only while it carries the piece', () => {
     const loaded = removing('unit')
+    expect([chipsOf(loaded, false).includes('Stealth'), chipsOf(loaded, true).includes('Stealth')]).toEqual([true, false])
+  })
+
+  it('hides an untyped Stealth chip when the removal carries a core type', () => {
+    const loaded = catalogueWith({ removed: [{ ability: 'Stealth', core: { ability: 'stealth' }, to: 'unit' }] })
     expect([chipsOf(loaded, false).includes('Stealth'), chipsOf(loaded, true).includes('Stealth')]).toEqual([true, false])
   })
 

@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { mkdirSync } from 'node:fs'
 import path from 'node:path'
 import pRetry from 'p-retry'
 import { catalogueSources } from '../src/server/catalogueSources'
@@ -15,6 +16,7 @@ import { PRIVATE_CATALOGUE_BASE } from '../src/server/catalogueStore'
 import { catalogueR2Client } from '../src/server/r2Client'
 import { readCatalogueComposition } from '../src/server/catalogueComposition'
 import { catalogueCacheRoot } from './lib/catalogueCache'
+import { preparedCatalogue } from './lib/cataloguePin'
 import { catalogueDataDirectory } from './lib/catalogueFiles'
 import { loadCatalogueCredentials } from './lib/catalogueCredentials'
 import { resolveCatalogueUpstream } from './lib/catalogueUpstream'
@@ -66,6 +68,10 @@ if (argument === '--check') {
     activateCachedSnapshot(dataDirectory, cached)
     console.log(`catalogue-data -> ${cached}`)
   }
+  mkdirSync(path.join(root, 'data-dev'), { recursive: true })
+  const prepared = preparedCatalogue(root, path.resolve(dataDirectory))
+  if (argument === '--latest') prepared.forget()
+  else prepared.remember()
 } else {
   throw new Error('expected --prepare, --check, --upstream, --latest, or no argument')
 }

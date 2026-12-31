@@ -2,7 +2,7 @@ import type { EnemyEffect } from './enemyEffects'
 import type { AttachmentClaim } from './attach'
 import type { ChoiceExtraUse, ChoiceOverride, ChoicePick, ChoiceRestriction, ChoiceSelection, StatedAllowance } from './battleChoices'
 import type { CombatFacts } from './combatReading'
-import type { CombatTarget } from './combatRules'
+import type { CombatStratagem, CombatTarget } from './combatRules'
 import type { ReminderSuggestion, ReminderTiming } from './reminders'
 import type { SplitsUnit } from './unitSplit'
 import type { CpGainTerms, FrozenCpGain, FrozenEventCpGain } from './abilityCp'
@@ -13,6 +13,9 @@ export type ConversionFacts = { beyondInches: number; criticalHit: number; succe
 
 /** Never an estimate of how many will be created or survive. */
 export type UnitGeneration = { unit: string; trigger: 'shooting' | 'kill'; shared: boolean }
+
+export type RemovedCoreAbility = CoreAbility | { ability: 'deadly-demise' | 'feel-no-pain' | 'scouts' }
+export type AbilityRemoval = { ability: string; core?: RemovedCoreAbility; recipient: 'bearer' | 'leader' | 'unit' }
 
 /**
  * By record key (`ability:<id>`, `core-ability:<id>`, `weapon-ability:<id>`), as `textFactsOfVsData` reads each record's
@@ -119,7 +122,7 @@ export type TextFacts = {
   abilityGrants?: AbilityGrantStatement
   normalizedAbilityGrants?: AbilityGrantStatement
   /** Applied before any the text grants, as a Deadly Demise D3 that becomes D6. */
-  abilityRemovals?: { ability: string; recipient: 'bearer' | 'leader' | 'unit' }[]
+  abilityRemovals?: AbilityRemoval[]
   /** Applied before any the text grants, as an INFANTRY model made MOUNTED. */
   keywordRemovals?: { keyword: string; recipient: 'bearer' | 'leader' | 'unit' }[]
   /** No unit holds these until the player picks it as the battle begins. */
@@ -158,6 +161,13 @@ export type TextFacts = {
    */
   cpGainClaim?: true
   cpGainTerms?: CpGainTerms
+  /**
+   * By VS Data's `embarking`: its models can ride where another unit can, or as other models within the named transports.
+   */
+  embarking?:
+    | { with: 'attached-unit'; space?: number }
+    | { with: 'own-unit'; models: string[]; space?: number }
+    | { as: string[]; within: string[]; space?: number }
   unitGeneration?: UnitGeneration[]
   movementTools?: string[]
   /**
@@ -228,6 +238,7 @@ export type TextFacts = {
   statesElsewhere?: true
   /** For a Stratagem with no combat block, all of which acts by or on its target: the simulator offers it to no other unit. */
   stratagemTarget?: CombatTarget
+  stratagemCombat?: Omit<CombatStratagem, 'limit'>
 }
 
 export type WeaponAbilityGrant = { keyword: string; recipients: string; exclusions?: string; profileTypes: string[] }

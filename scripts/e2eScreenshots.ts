@@ -10,7 +10,7 @@ import { specsOf, type Report } from './e2eShard.ts'
 
 const run = process.argv[2]
 if (!run) throw new Error('usage: tsx scripts/e2eScreenshots.ts <run id>')
-const downloads = mkdtempSync(path.join(os.tmpdir(), `praetorium-e2e-screenshots-${run}-`))
+const downloads = mkdtempSync(path.join(os.tmpdir(), `praetorium-screenshots-${run}-`))
 execFileSync('gh', ['run', 'download', run, '--pattern', 'e2e-report-*', '--pattern', 'playwright-results-*', '--dir', downloads], {
   stdio: 'inherit',
 })
