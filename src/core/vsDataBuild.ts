@@ -173,10 +173,11 @@ export function vsBuiltUnit(definitions: VsDataDefinitions, unitId: string, pick
         .filter(({ data }) => data.models?.includes(line.model) ?? profiles.length === 1)
         .map(({ id }) => id)
         .sort(),
-      [...total]
-        .filter(([, count]) => count > 0)
-        .map(([id, count]) => [id, count / line.models] as const)
-        .sort(([left], [right]) => left.localeCompare(right)),
+      // The server and an offline device may use different locales when they build the same pick.
+      [...total.keys()].sort().flatMap((id) => {
+        const count = total.get(id)!
+        return count > 0 ? [[id, count / line.models]] : []
+      }),
     ])
   const fielded: CombatCarrier[] = [
     ...lines.map((line) => {
