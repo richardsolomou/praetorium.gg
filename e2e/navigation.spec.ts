@@ -1396,12 +1396,13 @@ test('a tab left before its page draws keeps none of the last page’s scroll', 
   await sections.getByRole('link', { name: 'Rosters' }).click()
   release()
   await expect(page.getByRole('heading', { name: 'Rosters', level: 1 })).toBeVisible()
+  // What the tab remembers, since the page is put back to it only after it has drawn.
+  const remembered = await page.evaluate(() => sessionStorage.getItem('praetorium.native-tab-owned:friends'))
+  expect(JSON.parse(remembered!)).toMatchObject({ href: '/friends', scrollY: 0 })
 
   await sections.getByRole('link', { name: 'Friends' }).click()
   await expect(page.getByRole('heading', { name: 'Friends', level: 1 })).toBeVisible()
-  // The app puts a tab's place back for three seconds, so the page is read once that is over.
-  await page.waitForTimeout(3_500)
-  expect(await page.evaluate(() => window.scrollY)).toBe(0)
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
 
   // Groups come first, whoever was played last.
   await expect(page.getByRole('heading', { name: 'Groups', level: 2, exact: true })).toBeVisible()
