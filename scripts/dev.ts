@@ -63,10 +63,10 @@ const CATALOGUE_STATES: Record<CatalogueState, string> = {
   unknown: 'not prepared by this checkout, so it may be old: just catalogue-prepare replaces it',
 }
 
-function print(preview: LocalDevPreview) {
+async function print(preview: LocalDevPreview) {
   console.log(`${preview.ready ? 'Ready' : 'Starting'}: http://127.0.0.1:${preview.appPort} (Vite, PID ${preview.pid})`)
   console.log(`Data: ${preview.dataDir}\nLog: ${logFile}`)
-  console.log(`Catalogue: ${preview.catalogueDir} (${CATALOGUE_STATES[preparedCatalogue(worktree, preview.catalogueDir).state()]})`)
+  console.log(`Catalogue: ${preview.catalogueDir} (${CATALOGUE_STATES[await preparedCatalogue(worktree, preview.catalogueDir).state()]})`)
 }
 
 function prepareCatalogue(directory: string) {
@@ -78,9 +78,9 @@ function prepareCatalogue(directory: string) {
 }
 
 /** Old data keeps serving when it can't be replaced; `print` then says it is old. */
-function prepareCurrentCatalogue(directory: string) {
+async function prepareCurrentCatalogue(directory: string) {
   if (!existsSync(directory)) prepareCatalogue(directory)
-  else if (preparedCatalogue(worktree, directory).state() === 'outdated') {
+  else if ((await preparedCatalogue(worktree, directory).state()) === 'outdated') {
     console.log('The checkout has other catalogue pins or readers than this data; preparing it again')
     try {
       prepareCatalogue(directory)
@@ -102,7 +102,7 @@ function ownScope(): string[] {
 }
 
 if (command === 'status') {
-  if (existing) print(existing)
+  if (existing) await print(existing)
   else console.log('No development server is running for this worktree')
 } else if (command === 'stop') {
   if (existing) await stop(existing)
@@ -123,7 +123,7 @@ if (command === 'status') {
   if (existing) assertPreviewOverrides(existing, environment)
   else {
     const catalogueDirectory = environment.CATALOGUE_DIR ?? saved?.catalogueDir ?? path.join(worktree, 'catalogue-data')
-    prepareCurrentCatalogue(catalogueDirectory)
+    await prepareCurrentCatalogue(catalogueDirectory)
     await mkdir(path.dirname(logFile), { recursive: true })
     const log = await open(logFile, 'a', 0o600)
     try {
@@ -153,7 +153,7 @@ if (command === 'status') {
       failedSince = 0
       assertPreviewOverrides(preview, environment)
       if (preview.ready) {
-        print(preview)
+        await print(preview)
         process.exit(0)
       }
     }

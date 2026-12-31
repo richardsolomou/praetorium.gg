@@ -3,7 +3,7 @@ import path from 'node:path'
 import { catalogueAuthoring, compilerFingerprint } from './scripts/lib/compilerSources.ts'
 
 const catalogueKey = await compilerFingerprint()
-const authoring = catalogueAuthoring()
+const authoring = await catalogueAuthoring()
 
 export default defineConfig({
   ssr: { noExternal: true },
