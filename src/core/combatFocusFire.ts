@@ -9,6 +9,8 @@ const PHASES = [
   ['ranged', 'shooting'],
   ['melee', 'melee'],
 ] as const
+const PHASE_NAMES = Object.fromEntries(PHASES) as Record<CombatPhase, string>
+const COMMAND_REROLL = { name: 'Command Re-roll', vsDataId: 'core.command-re-roll' }
 
 /** Kept beside its snapshot, which alone no longer tells rules and choices apart. */
 export type FocusFireSide = {
@@ -33,8 +35,19 @@ function commandRerolls(adjustments: CombatAdjustments, phase: CombatPhase) {
 const stepsIn = (attacks: readonly { phase: CombatPhase }[], phase: CombatPhase) =>
   attacks.flatMap((attack, at) => (attack.phase === phase ? [at] : []))
 
-/** A turn shoots before it fights, and a Command Re-roll or a Stratagem is used once per phase. */
-export function focusFireOrderProblems(attacks: readonly FocusFireTurn[]) {
+/** Older rules without a record or explicit limit keep the name and phase limit they used before. */
+function stratagemUse(rule: Pick<CombatRule, 'name' | 'vsDataId' | 'stratagem'>) {
+  return { key: rule.vsDataId ? `record:${rule.vsDataId}` : `name:${rule.name}`, name: rule.name, limit: rule.stratagem?.limit ?? 'phase' }
+}
+
+const commandRerollRule = (side: Pick<FocusFireSide, 'rules'> | undefined) =>
+  side?.rules.find(({ vsDataId }) => vsDataId === COMMAND_REROLL.vsDataId) ?? COMMAND_REROLL
+
+const chosenStratagems = ({ rules, choices }: FocusFireSide) =>
+  rules.filter((rule) => rule.scope === 'stratagem' && (choices[combatRuleKey(rule)] ?? 0) > 0)
+
+/** A turn shoots before it fights, and each side spends a Stratagem within its record's limit. */
+export function focusFireOrderProblems(attacks: readonly FocusFireTurn[], defender?: Pick<FocusFireSide, 'rules'>) {
   const problems: string[] = []
   const firstMelee = attacks.findIndex((attack) => attack.phase === 'melee')
   const lateShot = firstMelee < 0 ? -1 : attacks.findIndex((attack, at) => at > firstMelee && attack.phase === 'ranged')
@@ -42,24 +55,43 @@ export function focusFireOrderProblems(attacks: readonly FocusFireTurn[]) {
     problems.push(
       `Attacker ${lateShot + 1} shoots after attacker ${firstMelee + 1} fights, but a turn's Shooting phase comes before its Fight phase: list every shooting attacker first.`,
     )
-  for (const [phase, name] of PHASES) {
-    const steps = stepsIn(attacks, phase)
-    const spent = steps.map((at) => commandRerolls(attacks[at]!.adjustments, phase))
-    if (spent.filter((step) => step.attacker).length > 1)
-      problems.push(`The attacking army's Command Re-roll is used once per ${name} phase, so give it to one ${name} attacker.`)
-    if (spent.filter((step) => step.defender).length > 1)
-      problems.push(`The defender's Command Re-roll is used once per ${name} phase, so give it against one ${name} attacker.`)
-    const used = new Map<string, number>()
-    for (const at of steps) {
-      const { rules, choices } = attacks[at]!.side
-      const stratagems = rules.filter((rule) => rule.scope === 'stratagem' && (choices[combatRuleKey(rule)] ?? 0) > 0)
-      for (const rule of new Set(stratagems.map((stratagem) => stratagem.name))) used.set(rule, (used.get(rule) ?? 0) + 1)
+  type Use = { side: FocusFireSide; phase: CombatPhase; choice: number; limit: ReturnType<typeof stratagemUse>['limit'] }
+  const spent = new Map<string, Use[]>()
+  for (const { side, phase, adjustments } of attacks) {
+    const rerolled = commandRerolls(adjustments, phase)
+    const seen = new Set<string>()
+    const spend = (rule: ReturnType<typeof stratagemUse>, position: 'attacker' | 'defender', choice: number) => {
+      const { key, name, limit } = rule
+      const use = `${position}:${key}`
+      if (seen.has(use)) return
+      seen.add(use)
+      const earlier = spent.get(use) ?? []
+      spent.set(use, earlier)
+      const command = key === `record:${COMMAND_REROLL.vsDataId}`
+      // When one unit shoots and fights, its selected effect can come from the same earlier use.
+      const sameUse = (prior: Use) => !command && prior.side === side && prior.phase !== phase && prior.choice === choice
+      const prior = earlier.find(
+        (entry) => !sameUse(entry) && (covers(limit, entry.phase === phase) || covers(entry.limit, entry.phase === phase)),
+      )
+      earlier.push({ side, phase, choice, limit })
+      if (!prior) return
+      const phaseName = PHASE_NAMES[phase]
+      const checked = covers(limit, prior.phase === phase) ? limit : prior.limit
+      const period = checked === 'phase' ? `${phaseName} phase` : checked === 'battle-round' ? 'battle round' : checked
+      const attacker = checked === 'phase' ? `${phaseName} attacker` : 'attacker'
+      const whose = position === 'defender' ? "The defender's " : "The attacking army's "
+      const assign = position === 'defender' ? 'give it against' : command ? 'give it to' : 'choose it for'
+      problems.push(`${command ? whose : ''}${name} is used once per ${period}, so ${assign} one ${attacker}.`)
     }
-    for (const [stratagem, count] of used)
-      if (count > 1) problems.push(`${stratagem} is used once per ${name} phase, so choose it for one ${name} attacker.`)
+    if (rerolled.attacker) spend(stratagemUse(commandRerollRule(side)), 'attacker', 0)
+    if (rerolled.defender) spend(stratagemUse(commandRerollRule(defender)), 'defender', 0)
+    for (const rule of chosenStratagems(side)) spend(stratagemUse(rule), 'attacker', side.choices[combatRuleKey(rule)]!)
   }
-  return problems
+  return [...new Set(problems)]
 }
+
+const covers = (limit: ReturnType<typeof stratagemUse>['limit'], samePhase: boolean) =>
+  limit !== 'unlimited' && (limit !== 'phase' || samePhase)
 
 /**
  * By the attacker it stops: rules that follow the defender's wounds, or a single re-roll or a change of an attack's Damage to 0 it can
@@ -82,11 +114,13 @@ function carryProblems(
       )
   }
   const defenceRules = (defender.snapshot.rules ?? []).map(ruleInSequence)
-  // The compiled rule keeps no duration, and most defensive Stratagems last until one attacking unit has finished; 0 leaves the Stratagem
-  // unused.
-  const stratagems = defender.rules.flatMap((rule) => {
-    const chosen = rule.scope === 'stratagem' ? combatRuleChoices(rule)[(defender.choices[combatRuleKey(rule)] ?? 0) - 1] : undefined
-    return chosen ? [{ name: rule.name, effects: chosen.effects }] : []
+  const stratagems = chosenStratagems(defender).flatMap((rule) => {
+    const chosen = combatRuleChoices(rule)[defender.choices[combatRuleKey(rule)]! - 1]
+    if (!chosen) return []
+    // A lasting effect on the defending unit is already applied to each relevant step by focusFireSteps.
+    // With no duration, retain the refusal for an effect that could be against just one attacker.
+    if (rule.stratagem?.target !== 'enemy' && (rule.stratagem?.duration || chosen.lasts || chosen.usedIn)) return []
+    return [ruleInSequence({ name: rule.name, effects: chosen.effects, usedIn: chosen.usedIn })]
   })
   for (const [phase, name] of PHASES) {
     const steps = stepsIn(attacks, phase)

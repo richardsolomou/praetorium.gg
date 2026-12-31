@@ -136,6 +136,10 @@ const stratagemTargetSchema = z.union([
   z.strictObject({ oneOf: z.array(targetUnitsSchema).min(1) }),
   targetUnitsSchema.transform((target) => ({ oneOf: [target] })),
 ])
+const stratagemCombatSchema = z.object({
+  target: z.enum(['friendly', 'enemy']).optional(),
+  duration: z.enum(['phase', 'turn']).optional(),
+})
 /**
  * Every keyword of one alternative, of either target where the player chooses between two
  * (`oneOf`): none means any unit, undefined that VS Data types no target.
@@ -432,6 +436,9 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
       : extraAttacks && !targeting
         ? extraAttacksCombatOf(extraAttacks, stratagemTarget)
         : null
+  const stratagemCombat = stratagemCombatSchema.safeParse(blocks.stratagemCombat).data
+  // These durations belong to the particular effect that supplies the combat reading.
+  const duration = stratagemCombat?.duration ?? (statedCombat ? (extraAttacks?.[0]?.lasts ?? targeting?.[0]?.lasts) : undefined)
   const overwatchHits = overwatchHitsOf(coreStratagems ?? [])
   const implied = impliedTimings(blocks, movement)
   const attachment = blockOf(blocks, 'attachment')
@@ -554,6 +561,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
     ...(unreadEffects ? { unreadEffects: true } : {}),
     ...(blocks.combat === undefined && ELSEWHERE.some((block) => blockOf(blocks, block)) ? { statesElsewhere: true } : {}),
     ...(stratagemTarget && actsOnItsTarget(blocks) ? { stratagemTarget } : {}),
+    ...(stratagemCombat || duration ? { stratagemCombat: { ...stratagemCombat, ...(duration ? { duration } : {}) } } : {}),
     // An improved weapon's own line holds the whole gain (`withWeaponUpgrade`), so the empty
     // reading beside it is not one the simulator failed to calculate.
     combat:
@@ -608,6 +616,7 @@ const NO_EFFECT = new Set<keyof TextFacts>([
   'splitsUnit',
   'statesElsewhere',
   'stratagemTarget',
+  'stratagemCombat',
 ])
 /**
  * VS Data's fixed reason for a `cpGain` exempt from the 1 CP a battle round, as Code Chivalric's,

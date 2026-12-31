@@ -94,7 +94,7 @@ async function calculateFocusFire(
   const { steps, attackers, names } = focusFireTurn(input, joined)
   const sequence = focusFireSequence(defender, steps, allocation)
   const reasons = [
-    ...focusFireOrderProblems(steps),
+    ...focusFireOrderProblems(steps, defender),
     ...sequence.refusals.flatMap((refusals, at) => {
       const unsupported = sequence.steps[at]!.matchup.plans[steps[at]!.phase]?.errors ?? []
       return refusals.map((reason) => (unsupported.includes(reason) ? `${names[attackers[at]!]}: ${reason}` : reason))

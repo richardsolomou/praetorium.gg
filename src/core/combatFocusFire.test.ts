@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import { focusFireOrderProblems, focusFireSequence, focusFireShares, type FocusFireSide, type FocusFireStep } from './combatFocusFire'
 import { resolveCombatRequest, type CombatantSnapshot } from './combatMatchup'
-import { combatRuleKey, type CombatRule } from './combatRules'
+import { activeCombatRules, combatRuleKey, type CombatRule } from './combatRules'
 import { profileValues as values } from './combat.fixtures'
 import { datasheetFixture } from './datasheet.fixtures'
 
@@ -17,12 +17,10 @@ const unit = (damage: string): CombatantSnapshot => ({
   models: 1,
   carriers: [{ name: 'Unit', models: 1, weapons: [{ name: 'Gun', count: 1, profileIds: ['gun'] }] }],
 })
-const side = (snapshot: CombatantSnapshot, rules: CombatRule[] = []): FocusFireSide => ({
-  name: 'Unit',
-  snapshot,
-  rules,
-  choices: Object.fromEntries(rules.map((rule) => [combatRuleKey(rule), 1])),
-})
+const side = (snapshot: CombatantSnapshot, rules: CombatRule[] = []): FocusFireSide => {
+  const choices = Object.fromEntries(rules.map((rule) => [combatRuleKey(rule), 1]))
+  return { name: 'Unit', snapshot: rules.length ? { ...snapshot, rules: activeCombatRules(rules, choices) } : snapshot, rules, choices }
+}
 const shoots = (attacker: FocusFireSide): FocusFireStep => ({ side: attacker, phase: 'ranged', adjustments: {}, preferences: {} })
 const fights = (attacker: FocusFireSide): FocusFireStep => ({ ...shoots(attacker), phase: 'melee' })
 const stratagem = (role: 'attacker' | 'defender', label = 'Active'): CombatRule => ({
@@ -67,6 +65,18 @@ it('refuses the second attacker against a Stratagem the defender uses against on
   expect(focusFireSequence(defender, attacks.slice(0, 1)).refusals).toEqual([[]])
 })
 
+it('applies a phase-long Stratagem for the defender to every attacker in its phase', () => {
+  const rule = { ...stratagem('defender'), stratagem: { duration: 'phase', target: 'friendly' } } as const
+  const attacker = side(unit('1'))
+  const attacks = [shoots(attacker), shoots(attacker), fights(attacker)]
+  const { refusals, steps, request } = focusFireSequence(side(unit('1'), [rule]), attacks)
+  expect(refusals).toEqual([[], [], []])
+  expect(request?.steps?.inputs).toHaveLength(3)
+  expect(steps.map(({ input }) => input?.target.groups[0]?.invulnerable ?? null)).toEqual([4, 4, null])
+  const enemy = { ...rule, stratagem: { ...rule.stratagem, target: 'enemy' } } as const
+  expect(focusFireSequence(side(unit('1'), [enemy]), attacks).refusals[1]).toHaveLength(1)
+})
+
 it('refuses the second attacker against defences that follow the defender’s wounds', () => {
   const failing: CombatRule = { ...stratagem('defender', '1-3 wounds remaining'), scope: 'unit' }
   const { refusals } = focusFireSequence(side(unit('1'), [failing]), [shoots(side(unit('1'))), shoots(side(unit('1')))])
@@ -88,6 +98,24 @@ it('refuses one Stratagem used by two attackers in a phase', () => {
   const using = shoots(side(unit('1'), [stratagem('attacker')]))
   expect(focusFireOrderProblems([using, using])).toEqual([expect.stringContaining('Hold Fast is used once per shooting phase')])
   expect(focusFireOrderProblems([using, shoots(side(unit('1')))])).toEqual([])
+})
+
+it('counts uses by record, even when two records share a name or one record has two labels', () => {
+  const first = { ...stratagem('attacker'), vsDataId: 'host-a.hold-fast', stratagem: { limit: 'phase' } } as const
+  const other = { ...first, vsDataId: 'host-b.hold-fast' }
+  const renamed = { ...first, name: 'Stand Firm' }
+  const using = (rule: CombatRule) => shoots(side(unit('1'), [rule]))
+  expect(focusFireOrderProblems([using(first), using(other)])).toEqual([])
+  expect(focusFireOrderProblems([using(first), using(renamed)])).toHaveLength(1)
+})
+
+it('shares a once-per-battle use across one unit’s phases but refuses its use on a second unit', () => {
+  const rule = { ...stratagem('attacker'), vsDataId: 'host.hold-fast', stratagem: { limit: 'battle' } } as const
+  const first = side(unit('1'), [rule])
+  expect(focusFireOrderProblems([shoots(first), fights(first)])).toEqual([])
+  expect(focusFireOrderProblems([shoots(first), fights(side(unit('1'), [rule]))])).toEqual([
+    expect.stringContaining('Hold Fast is used once per battle'),
+  ])
 })
 
 it('refuses another unit shooting beside Fire Overwatch, and lets it fight', () => {

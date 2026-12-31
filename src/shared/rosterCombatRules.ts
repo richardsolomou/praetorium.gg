@@ -1187,12 +1187,12 @@ function addListedRules(
   }
   const written = options.flatMap((option) => vsDetachmentStratagems(loaded, rules, option.id))
   const overwatch = overwatchOf(loaded, sheet, selectedPick, data.picks, neighbours)
-  const stratagemFacts = (id: string) => (id === FIRE_OVERWATCH && overwatch ? { combat: overwatch } : factsOf(id))
+  const stratagemFacts = (id: string) => (id === FIRE_OVERWATCH && overwatch ? { ...factsOf(id), combat: overwatch } : factsOf(id))
   // A core Stratagem whose record writes no combat block, as Rapid Ingress's, takes no part,
   // since every list holds it.
   const core = rules.core.flatMap((stratagem) => {
     const vsDataId = currentStratagemId(stratagem.key)
-    return stratagemFacts(vsDataId)?.combat ? [{ id: stratagem.key, name: stratagem.name, cp: stratagem.cp, vsDataId }] : []
+    return stratagemFacts(vsDataId)?.combat ? [{ ...stratagem, id: stratagem.key, vsDataId }] : []
   })
   for (const stratagem of [...written, ...core]) {
     const recordedFacts = recorded(stratagemFacts(stratagem.vsDataId), (facts) => Boolean(facts.noCombat) && actsOutsideCombat(facts))
@@ -1209,6 +1209,9 @@ function addListedRules(
         scope: 'stratagem',
         phases: reached.length ? reached : [...COMBAT_PHASES],
         vsDataId: stratagem.vsDataId,
+        ...(stratagem.limit || recordedFacts.stratagemCombat
+          ? { stratagem: { limit: stratagem.limit, ...recordedFacts.stratagemCombat } }
+          : {}),
       },
       { origin: 'listed' },
       recordedFacts,

@@ -81,6 +81,12 @@ const whaler = oneModel(
 )
 // VS Data's reading of Grace: a 4+ invulnerable save for the one phase it is used in, as The Emperor's Grace gives a Canoness.
 const grace = 'space-marines.chaplain.grace'
+const screen = {
+  key: 'core.test-screen',
+  name: 'Test Screen',
+  cp: 1,
+  limit: 'phase',
+} as const
 const sister = oneModel('dfb5-f763-308d-e0d9', 'space-marines.chaplain', { toughness: 4, save: 2, wounds: 3 }, {}, [grace])
 const champion = oneModel(
   'a74c-27a6-a054-e13c',
@@ -134,7 +140,22 @@ const loaded = vsOnlyProfiled({
   ...released,
   vsRoster: {
     ...released.vsRoster!,
-    facts: { [`ability:${grace}`]: textFactsOfVsData(graceFacts) },
+    facts: {
+      [`ability:${grace}`]: textFactsOfVsData(graceFacts),
+      [`ability:${screen.key}`]: textFactsOfVsData({
+        stratagemCombat: { duration: 'phase', target: 'friendly' },
+        combat: {
+          readings: [
+            {
+              choices: [{ conditions: [], effects: [{ role: 'defender', attacks: ['ranged'], invulnerable: 2 }] }],
+              default: 1,
+            },
+          ],
+          trees: [[{ reading: 0 }]],
+          contexts: { 'stratagem-shooting.many.known': 0 },
+        },
+      }),
+    },
     abilities: { records: { byId: {}, bySheet: {} }, names: { [grace]: 'Grace' } },
   },
 })
@@ -179,7 +200,7 @@ vi.mock('./referenceApi', () => ({
 vi.mock('./app', () => ({
   app: () => ({
     catalogueFor: async () => loaded,
-    rulesFor: async () => null,
+    rulesFor: async () => ({ core: [screen], byDetachment: new Map(), detachmentDetails: new Map() }),
     combatUnitsFor: async () => combatUnitsFor(loaded, null),
   }),
 }))
@@ -211,6 +232,18 @@ type Step = {
   weapons: { name: string }[]
 }
 const focusFire = async (input: Parameters<typeof simulateFocusFire>[0]) => (await simulateFocusFire(input)).structuredContent as Answer
+
+it('fields a phase-long defensive Stratagem against both shooting units', async () => {
+  const attack = { attacker: squad, phase: 'shooting' } as const
+  const attackers = [attack, attack]
+  const base = await focusFire({ attackers, defender: target })
+  const option = base.defender.rules.find((rule) => rule.id === `stratagem:${screen.key}`)?.options[0]
+  expect(option?.choice).toBe(1)
+  const screened = await focusFire({ attackers, defender: { ...target, rules: { [`stratagem:${screen.key}`]: 1 } } })
+  expect(screened.status).toBe('estimated')
+  expect(screened.steps.map((step) => step.status)).toEqual(['estimated', 'estimated'])
+  expect(screened.expectedWoundsLost).toBeLessThan(base.expectedWoundsLost!)
+})
 
 it('gives one attacker the result simulate_combat gives its phase', async () => {
   const alone = (await simulateCombat({ attacker: squad, defender: target })).structuredContent as {
