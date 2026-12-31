@@ -847,9 +847,9 @@ test('a mission map zooms by pinch on a phone', async ({ browser }) => {
   const { dialog, board, width } = await openedMap(page)
   const whole = await width()
   // Pinched from further down than its top, which the way back must not be left behind at.
-  await dialog.locator('[data-slot="dialog-body"]').evaluate((body) => body.scrollTo(0, body.scrollHeight / 3))
+  await dialog.locator('[data-slot="dialog-body"]').evaluate((body) => body.scrollTo(0, 200))
   const box = (await board.boundingBox())!
-  const middle = { x: box.x + box.width / 2, y: PHONE.height - 200 }
+  const middle = { x: box.x + box.width / 2, y: box.y + box.height * 0.6 }
   const session = await context.newCDPSession(page)
   const spread = (type: 'touchStart' | 'touchMove', apart: number) =>
     session.send('Input.dispatchTouchEvent', {
@@ -864,13 +864,25 @@ test('a mission map zooms by pinch on a phone', async ({ browser }) => {
   await spread('touchMove', 80)
   await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
   await expect.poll(width).toBeGreaterThan(whole * 1.7)
-  // Turned while zoomed, the board still fills its frame.
+  // Panned to its far corner and then narrowed, the board still fills its frame: the old offset would leave a gap beside it.
+  const finger = (type: 'touchStart' | 'touchMove', by: number) =>
+    session.send('Input.dispatchTouchEvent', { type, touchPoints: [{ x: PHONE.width - 40 - by, y: middle.y + 100 - by, id: 0 }] })
+  for (let swipe = 0; swipe < 6; swipe++) {
+    await finger('touchStart', 0)
+    for (const by of [80, 160, 280]) await finger('touchMove', by)
+    await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  }
   const frame = dialog.locator('[data-base-ui-swipe-ignore]')
   await page.setViewportSize({ width: PHONE.width - 60, height: PHONE.height })
   await expect
     .poll(async () => {
       const [drawn, held] = [(await board.boundingBox())!, (await frame.boundingBox())!]
-      return drawn.x <= held.x + 1 && drawn.x + drawn.width >= held.x + held.width - 1
+      return (
+        drawn.x <= held.x + 1 &&
+        drawn.y <= held.y + 1 &&
+        drawn.x + drawn.width >= held.x + held.width - 1 &&
+        drawn.y + drawn.height >= held.y + held.height - 1
+      )
     })
     .toBe(true)
   await page.setViewportSize(PHONE)
