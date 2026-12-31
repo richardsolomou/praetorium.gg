@@ -112,7 +112,7 @@ jobs:
           path: ${{ runner.temp }}/mutation-sweep
       - name: Run the control or mutation shard
         # Leave time in the job to upload the last completed checkpoint after a step timeout.
-        timeout-minutes: 70
+        timeout-minutes: ${{ env.SWEEP_COMMAND == 'shard' && 70 || 90 }}
         working-directory: subject
         run: |
           directory="$RUNNER_TEMP/mutation-sweep"

@@ -146,14 +146,21 @@ function collect(files: string[]) {
   const seen = new Set(results.map(({ index }) => index))
   if (
     !total ||
+    !Number.isSafeInteger(total) ||
+    total < 1 ||
     shards.some((shard) => shard.head !== head || shard.total !== total) ||
     seen.size !== results.length ||
     results.some(({ index }) => !Number.isInteger(index) || index < 0 || index >= total)
   ) {
     throw new Error(`Expected every mutation sweep result for ${head} exactly once`)
   }
-  const missing = Array.from({ length: total }, (_, index) => index).filter((index) => !seen.has(index))
-  if (missing.length) throw new Error(`Missing mutation sweep results for ${head}: mutants ${missing.map((index) => index + 1).join(', ')}`)
+  const missing: string[] = []
+  let next = 1
+  for (const { index } of [...results, { index: total }]) {
+    if (next <= index) missing.push(next === index ? String(next) : `${next}-${index}`)
+    next = index + 2
+  }
+  if (missing.length) throw new Error(`Missing mutation sweep results for ${head}: mutants ${missing.join(', ')}`)
   for (const { file, line, status, by } of results) {
     console.log(status === 'killed' ? `killed ${file}:${line} by ${by}` : `${status} ${file}:${line}`)
   }
@@ -192,7 +199,7 @@ function main([command, ...args]: string[]) {
       const results = runShard(
         join(directory, `shard-${shard}.json`),
         { head, total: mutants.length, results: [] },
-        mutants.entries().filter(([index]) => index % shards === shard),
+        Array.from(mutants.entries()).filter(([index]) => index % shards === shard),
         control,
         (files) => runTests(files, directory),
       )
