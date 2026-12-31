@@ -3,8 +3,8 @@ import { ROSTER_WIDE } from './builder.harness'
 import {
   advance,
   createRoster,
-  closeSetup,
-  openSetup,
+  fixSecondaries,
+  playTo,
   recordSaves,
   signUp,
   signUpThroughForm,
@@ -126,18 +126,7 @@ test('a casual player practises a round, corrects an action and reviews the fini
   await expect(page.getByRole('button', { name: 'Practise a game', exact: true })).toBeHidden()
   await screenshot(page, 'roster-actions.png')
   await practiceBattle(page, roster)
-  // Both hands are dealt once both armies are in.
-  await expect(page.locator('[data-start-battle]')).not.toContainText('Dealing')
-  const missions = await openSetup(page, 'missions')
-  const decks = missions.locator('[data-secondary-deck-ready="true"]')
-  await expect(decks).toHaveCount(2)
-  for (let at = 0; at < (await decks.count()); at += 1) {
-    const prep = decks.nth(at)
-    await prep.getByRole('button', { name: /^Fixed Select/ }).click()
-    await prep.getByRole('button', { name: /^Select Engage on All Fronts$/i }).click()
-    await prep.getByRole('button', { name: 'Select Bring It Down', exact: true }).click()
-  }
-  await closeSetup(missions)
+  await fixSecondaries(page)
   await startBattle(page)
   await expect(page.getByRole('heading', { name: 'command phase', exact: true })).toBeVisible()
   await expect(page.getByText('New to the tracker?', { exact: true })).toBeHidden()
@@ -146,7 +135,7 @@ test('a casual player practises a round, corrects an action and reviews the fini
   await expect(page.getByRole('heading', { name: 'movement phase', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Undo latest action', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'command phase', exact: true })).toBeVisible()
-  for (let phase = 0; phase < 13; phase += 1) await advance(page)
+  await playTo(page, 2, 'movement')
   await expect(page.locator('[data-stat="round"]')).toHaveText('2')
   await expect(page.getByRole('heading', { name: 'movement phase', exact: true })).toBeVisible()
   await screenshot(page, 'practice-round.png', { fullPage: true })
