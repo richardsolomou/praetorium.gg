@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.7.0 (2026-12-31)
+
+### Minor Changes
+
+- 18a77ee: [rosters] Deployment plans save themselves: one for each mission layout, which stays when the roster changes.
+
 ## 1.6.7 (2026-12-31)
 
 ### Patch Changes
