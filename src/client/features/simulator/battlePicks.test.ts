@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { ArmyChoiceUse, PlayerId, UnitState } from '../../../core/battle'
 import type { BattleChoicePick, ChoiceMoment, ChoiceSelection, StratagemChoicePick } from '../../../core/battleChoices'
 import type { BattleView } from '../../../core/battleView'
-import type { CombatRule, CombatRuleChoice } from '../../../core/combatRules'
+import { type CombatRule, type CombatRuleChoice, withBattlePicks } from '../../../core/combatRules'
 import { battleUnitPicks } from './battlePicks'
 
 const ALICE = 'alice' as PlayerId
@@ -67,7 +67,7 @@ const use = (option: string, over: Partial<ArmyChoiceUse> = {}): ArmyChoiceUse =
 })
 
 /** The doctrines each unit fights under with these uses recorded, in Alice's Shooting phase of round 2. */
-function fought(choiceUses: ArmyChoiceUse[] | undefined, over: Partial<UnitState>[] = [], read = combatants) {
+function projectedPicks(choiceUses: ArmyChoiceUse[] | undefined, over: Partial<UnitState>[] = [], read = combatants) {
   const player = {
     id: ALICE,
     side: 0,
@@ -83,9 +83,22 @@ function fought(choiceUses: ArmyChoiceUse[] | undefined, over: Partial<UnitState
     firstPlayerId: ALICE,
     players: [player, { id: BOB, side: 1 }],
   } as unknown as BattleView
-  const picks = battleUnitPicks(view, player, read, [adaptive])
-  return units.map(({ key }) => picks[key]?.[DOCTRINES])
+  return battleUnitPicks(view, player, read, [adaptive])
 }
+
+const fought = (...args: Parameters<typeof projectedPicks>) => {
+  const picks = projectedPicks(...args)
+  return units.map(({ key }) => picks[key]?.find(({ rule }) => rule === DOCTRINES)?.options)
+}
+
+it('starts only the recorded menu on its pick after a rename, even when another menu has its old name', () => {
+  const recordId = 'space-marines.combat-doctrines'
+  const renamed = { ...doctrines, name: 'A new name', vsDataId: recordId }
+  const namesake = { ...doctrines, vsDataId: 'another-faction.combat-doctrines' }
+  const read = combatants.map((unit) => ({ ...unit, rules: [renamed, namesake] }))
+  const picks = projectedPicks([use(TACTICAL, { ruleRecord: `ability:${recordId}` })], [], read)
+  expect(withBattlePicks(read[0]!.rules, picks[SQUAD]).map((rule) => rule.battlePick?.options)).toEqual([[TACTICAL], undefined])
+})
 
 describe('the options each unit of a battle’s simulator fights under', () => {
   it('are the army’s pick', () => expect(fought([use(TACTICAL)])).toEqual([[TACTICAL], [TACTICAL], [TACTICAL]]))
@@ -196,7 +209,9 @@ function foughtUnder(rule: string, choiceUses: ArmyChoiceUse[]) {
     firstPlayerId: ALICE,
     players: [player, { id: BOB, side: 1 }],
   } as unknown as BattleView
-  return battleUnitPicks(view, player, [{ rules: [army], selected: { keywords: ['Infantry'] } }], [])[SQUAD]?.[rule]
+  return battleUnitPicks(view, player, [{ rules: [army], selected: { keywords: ['Infantry'] } }], [])[SQUAD]?.find(
+    (pick) => pick.rule === rule,
+  )?.options
 }
 
 describe('the army’s picks a battle’s simulator starts on, as the panel shows them under the list’s limits', () => {

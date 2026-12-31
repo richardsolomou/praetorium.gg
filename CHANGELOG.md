@@ -1,5 +1,16 @@
 # praetorium
 
+## 1.7.4 (2026-12-31)
+
+### Patch Changes
+
+- b52ca6a: [rosters] The armies in Discover's header now match the lists below it, in the same order.
+- e7fbf34: [battles] Home shows your last played battles even when you have many unfinished ones since.
+- 9a7bb77: [battles] You can bring a roster with an Aquila, Decimus, Fortis or Spectrus Kill Team to a battle.
+- ab14d3b: [app] A redrawn logo or tab icon now shows straight away instead of a day later.
+- 4530566: [assistant] Matchup plans stick to the exact list you link, and check who can be targeted before simulating.
+- e7fbf34: [rosters] When your rosters can't be loaded, you now see that and can try again, instead of reading that you have none.
+
 ## 1.7.3 (2026-12-31)
 
 ### Patch Changes

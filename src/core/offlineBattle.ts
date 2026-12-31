@@ -42,13 +42,19 @@ export function sameLoggedCommand(logged: Command, replayed: Command) {
 }
 
 /**
- * A server older than the CP gain's `rule` strips it from the claim a newer device sent; a newer server handling that claim's
- * retry reads it as the name-only command that landed.
+ * An older server strips the optional rule record from a CP claim or a pick. Match a newer device's retry to the
+ * name-only command that landed.
  */
 function asLogged(logged: Command, replayed: Command): Command {
-  if (logged.kind !== 'adjust-cp' || replayed.kind !== 'adjust-cp' || logged.rule !== undefined) return replayed
-  const { rule: _rule, ...command } = replayed
-  return command
+  if (logged.kind === 'adjust-cp' && replayed.kind === 'adjust-cp' && logged.rule === undefined) {
+    const { rule: _rule, ...command } = replayed
+    return command
+  }
+  if (logged.kind === 'use-army-choice' && replayed.kind === 'use-army-choice' && logged.ruleRecord === undefined) {
+    const { ruleRecord: _record, ...command } = replayed
+    return command
+  }
+  return replayed
 }
 
 function withoutServiceFreeze(command: Command) {

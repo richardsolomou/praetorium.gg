@@ -2,14 +2,13 @@ import type { ArmyChoiceUse, BattleMoment, PlayerId } from './battle'
 import { PHASES, type Phase } from './battlePhases'
 import type { ChoicePart, ChoiceSelection } from './battleChoices'
 import { uniqueBy } from './collections'
-import { foldedText } from './text'
+import { type ChoiceRule, type ChoiceRuleLookup, choiceTextKey as key, sameChoiceRule } from './choiceRule'
 
 export type FrozenExtraUse = { source: string; options?: string[]; count: number }
 /** The only options units matching `units` can ever have, and the rule that says so. */
 export type FrozenChoiceRestriction = { source: string; only: string[]; units: string[] }
 /** How the army picks one rule's options, frozen at fielding from the rules its list holds (`withFrozenChoiceLimits`). */
-export type FrozenChoiceLimit = {
-  rule: string
+export type FrozenChoiceLimit = ChoiceRule & {
   selection?: ChoiceSelection
   selectionFrom?: string
   extraUses?: FrozenExtraUse[]
@@ -42,16 +41,15 @@ const timed = (use: ArmyChoiceUse): use is Timed => use.phase !== undefined && t
 const momentOf = ({ round, phase, turn }: Timed): BattleMoment => ({ round, phase, turn })
 
 /** The panel and VS Data print the same option with different case and quotes. */
-const key = (name: string) => foldedText(name).replaceAll(/\s+/g, ' ').trim()
 export const sameOption = (left: string, right: string) => key(left) === key(right)
 const unique = (names: readonly string[]) => uniqueBy(names, key)
 
-export const choiceLimitOf = (limits: readonly FrozenChoiceLimit[] | undefined, rule: string) =>
-  limits?.find((limit) => key(limit.rule) === key(rule))
+export const choiceLimitOf = (limits: readonly FrozenChoiceLimit[] | undefined, rule: ChoiceRuleLookup) =>
+  limits?.find((limit) => sameChoiceRule(limit, rule))
 
 /** A unit's own pick never spends the army's, so its uses are left out. */
-export const armyChoiceUsesOf = (uses: readonly ArmyChoiceUse[], rule: string) =>
-  uses.filter((use) => use.unitKey === undefined && key(use.rule) === key(rule))
+export const armyChoiceUsesOf = (uses: readonly ArmyChoiceUse[], rule: ChoiceRuleLookup) =>
+  uses.filter((use) => use.unitKey === undefined && sameChoiceRule(use, rule))
 
 type Point = { round: number; order: number }
 const turnOf = (order: number) => Math.floor(order / PHASES.length)
@@ -169,7 +167,7 @@ export function correctedCarries(
 ): Map<ArmyChoiceUse, ArmyChoiceUse | null> {
   const changes = new Map<ArmyChoiceUse, ArmyChoiceUse | null>()
   if (!use || use.unitKey !== undefined) return changes
-  const uses = armyChoiceUsesOf(allUses, use.rule)
+  const uses = armyChoiceUsesOf(allUses, use)
   const rounds = [...new Set(uses.map((each) => each.round))].filter((round) => round > use.round).sort((left, right) => left - right)
   for (const round of rounds) {
     const copy = uses.find((each) => each.round === round && each.carried && sameOption(each.option, use.option))
@@ -475,7 +473,7 @@ export type ArmyPartStanding = { part: ChoicePart; active: string[]; locked: boo
 /** A rule fielded without limits has no standing: the panel keeps the line it always had. */
 export function armyChoiceStanding(
   limits: readonly FrozenChoiceLimit[] | undefined,
-  rule: string,
+  rule: ChoiceRuleLookup,
   allUses: readonly ArmyChoiceUse[],
   clock: ChoiceClock,
   options: readonly string[],
@@ -515,7 +513,7 @@ export function armyChoiceStanding(
  */
 export function armyChoiceActive(
   limits: readonly FrozenChoiceLimit[] | undefined,
-  rule: string,
+  rule: ChoiceRuleLookup,
   uses: readonly ArmyChoiceUse[],
   clock: ChoiceClock,
   options: readonly string[],

@@ -1,3 +1,4 @@
+import { type ChoiceRule, choiceRuleKey, combatChoiceRule, exactChoiceName, sameChoiceRule } from '../../../core/choiceRule'
 import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { Button } from '@/components/ui/button'
@@ -35,8 +36,8 @@ const LOAD_FAILED = 'The army-wide picks could not be loaded. Try again shortly.
 const optionLabel = (name: string, rounds: readonly number[]) =>
   rounds.length ? `${name}, used in round${rounds.length > 1 ? 's' : ''} ${rounds.join(', ')}` : name
 
-const recorder = (army: Army, send: SendCommand) => (rule: string, change: ChoiceUseChange | ArmyPickFields, step?: PickStep) =>
-  send({ kind: 'use-army-choice', rule, ...change, playerId: army.playerId }, step)
+const recorder = (army: Army, send: SendCommand) => (rule: ChoiceRule, change: ChoiceUseChange | ArmyPickFields, step?: PickStep) =>
+  send({ kind: 'use-army-choice', ...rule, ...change, playerId: army.playerId }, step)
 
 /**
  * An option pressed beside others replaces the oldest past the rule's limit, as one a round for Combat
@@ -115,10 +116,11 @@ export function ArmyChoiceUses({ army, token, battle, actionable, pending, send,
   return (
     <div data-army-choice-uses className="min-w-0 space-y-3">
       {choices.map((choice) => {
-        const rule = choice.rule.name
+        const identity = combatChoiceRule(choice.rule)
+        const rule = identity.rule
         const groupLabel = `${rule} for ${named ? `${army.playerName}'s army` : 'the army'}`
         return (
-          <div key={rule} className="space-y-2">
+          <div key={choiceRuleKey(identity)} className="space-y-2">
             <h3 className={PANEL_BAND}>
               {rule}
               {named ? <span className="text-xs font-normal text-dim">{army.playerName}</span> : null}
@@ -132,15 +134,15 @@ export function ArmyChoiceUses({ army, token, battle, actionable, pending, send,
                 disabled={!actionable}
                 pending={pending}
                 groupLabel={groupLabel}
-                onSend={(fields, step) => record(rule, fields, step)}
+                onSend={(fields, step) => record(identity, fields, step)}
                 unlimited={
                   <ArmyChoiceUseChips
                     choice={choice}
-                    uses={choiceUsesOf(army.choiceUses, rule)}
+                    uses={choiceUsesOf(army.choiceUses, identity)}
                     round={round}
                     disabled={!actionable || pending}
                     groupLabel={groupLabel}
-                    onPick={(change) => record(rule, change)}
+                    onPick={(change) => record(identity, change)}
                   />
                 }
               />
@@ -152,11 +154,23 @@ export function ArmyChoiceUses({ army, token, battle, actionable, pending, send,
   )
 }
 
-export function ReminderChoiceUses({ army, token, battle, rule, actionable, pending, send }: Omit<RowProps, 'named'> & { rule: string }) {
+export function ReminderChoiceUses({
+  army,
+  token,
+  battle,
+  rule,
+  ruleRecord,
+  actionable,
+  pending,
+  send,
+}: Omit<RowProps, 'named'> & ChoiceRule) {
   // A failed load says so on the side panel's row, not under every rule an alert lists, which may hold no such pick.
-  const choice = useArmyWideChoices(army, token).choices.find((candidate) => candidate.rule.name === rule)
+  const choice = useArmyWideChoices(army, token).choices.find((candidate) =>
+    sameChoiceRule(combatChoiceRule(candidate.rule), { rule, ruleRecord }, exactChoiceName),
+  )
   const record = recorder(army, send)
   if (!choice) return null
+  const identity = combatChoiceRule(choice.rule)
   return (
     <ArmyPickRow
       army={army}
@@ -166,16 +180,16 @@ export function ReminderChoiceUses({ army, token, battle, rule, actionable, pend
       pending={pending}
       groupLabel={`${rule} for the army`}
       className="mt-3"
-      onSend={(fields, step) => record(rule, fields, step)}
+      onSend={(fields, step) => record(identity, fields, step)}
       unlimited={
         <ArmyChoiceUseChips
           choice={choice}
-          uses={choiceUsesOf(army.choiceUses, rule)}
+          uses={choiceUsesOf(army.choiceUses, identity)}
           round={battle.round}
           disabled={!actionable || pending}
           groupLabel={`${rule} for the army`}
           className="mt-3"
-          onPick={(change) => record(rule, change)}
+          onPick={(change) => record(identity, change)}
         />
       }
     />
