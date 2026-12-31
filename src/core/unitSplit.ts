@@ -21,7 +21,7 @@ type SplitTable = Parameters<typeof unitFormationRefusal>[0]
 
 const secondHalfKey = (units: readonly Pick<UnitState, 'key'>[], key: string) => `${units.findIndex((unit) => unit.key === key)}-half-2`
 
-export const splitsThisUnit = (transport: Pick<UnitState, 'splitsUnit'>, unit: Pick<SubmittedUnit, 'keywords'>) =>
+export const splitsThisUnit = (transport: Pick<UnitState, 'splitsUnit'>, unit: { keywords?: readonly string[] }) =>
   Boolean(transport.splitsUnit?.selectors.some((selector) => matchesKeywordSelector(selector, unit.keywords ?? [])))
 
 /** In list order. */

@@ -98,12 +98,12 @@ export function modelLinesOf(
     return undefined
   const profiles = sheet?.profiles.filter((profile) => profile.type.toLowerCase() === 'unit') ?? []
   const mixed = named || woundsOf(profiles) === null
-  return lines.map(({ carriers: held, ...line }) => {
+  return lines.map(({ carriers: held, model: _model, ...line }) => {
     const [first] = held
     const wounds = mixed ? woundsOf(carrierModelProfiles(carriers[first!]!, profiles).map((at) => profiles[at]!)) : null
     const { model } = carriers[first!]!
     const kept = model !== undefined && sized?.has(model) && held.every((at) => carriers[at]!.model === model)
-    return { ...line, ...(kept || line.loadout ? { model } : {}), ...(wounds === null ? {} : { wounds }) }
+    return { ...line, ...(kept ? { model } : {}), ...(wounds === null ? {} : { wounds }) }
   })
 }
 

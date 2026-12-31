@@ -412,7 +412,7 @@ export type ModelLine = {
   models: number
   /** The VS Data model these are. Older lines kept it only where a transport sized the model by ID. */
   model?: string
-  /** The model, its stat lines and its per-model loadout, by VS Data record. */
+  /** A fingerprint of the VS Data model, its stat lines and its equipment per model. */
   loadout?: string
   /** Each model's wounds, where they differ from the rest of the unit's. */
   wounds?: number

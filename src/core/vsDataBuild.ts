@@ -5,6 +5,8 @@ import type { VsPick } from './roster'
 import type { Counts, VsDataDefinitions } from './vsDataConstruction'
 import { carried, modelCounts, vsAbilityBearers, type VsRosterUnit } from './vsDataRoster'
 import type { HeldWargear } from './battle'
+import { groupBy } from './collections'
+import { digestOf } from './digest'
 
 /**
  * `carriers` group the models by what each carries, the shape the battle's model lines and the simulator read; `unitWide`
@@ -195,6 +197,14 @@ export function vsBuiltUnit(definitions: VsDataDefinitions, unitId: string, pick
       ? [{ name: unit?.name ?? unitId, models: 0, weapons: armed(unitWide), ...abilitiesOf(unitWide, () => 1), unitWide: true }]
       : []),
   ]
+  const loadouts = [...new Set(fielded.flatMap(({ loadout }) => (loadout ? [loadout] : [])))].sort()
+  // Keep different kits separate even if their fingerprints coincide. Sorting the full keys
+  // gives the server and device the same suffixes for the same build.
+  const fingerprints = new Map(
+    [...groupBy(loadouts, digestOf)].flatMap(([digest, keys]) =>
+      keys.map((key, index) => [key, keys.length === 1 ? digest : `${digest}:${index + 1}`] as const),
+    ),
+  )
   // Read from the pick as the builder's sheet counts it (`vsAbilityBearers`), since the lines above can stack two models'
   // pieces on one, as two Shas'ui with a Shield Drone each once one of them swaps a weapon.
   const sheetCopies = new Map<string, ReadonlyMap<string, number | undefined>>()
@@ -207,7 +217,8 @@ export function vsBuiltUnit(definitions: VsDataDefinitions, unitId: string, pick
     }
     return byModel.get(model)
   }
-  const carriers = fielded.map((carrier) => {
+  const carriers = fielded.map(({ loadout, ...source }) => {
+    const carrier = loadout ? { ...source, loadout: fingerprints.get(loadout)! } : source
     if (!carrier.copies) return carrier
     const kept = Object.entries(carrier.copies).filter(
       ([ability, n]) => carrier.model !== undefined && copiesOn(ability, carrier.model) === n,

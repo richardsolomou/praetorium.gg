@@ -70,7 +70,7 @@ const carriedRecords = z
   .max(50)
   .optional()
   .catch(undefined)
-const carrierLoadout = z.string().min(1).max(16_384).optional().catch(undefined)
+const carrierLoadout = z.string().min(1).max(64).optional().catch(undefined)
 const rosterLimit = z.number().int().min(0).max(POINTS_BUDGET_MAX)
 /** Minutes per side for the whole battle. */
 export const clockLimitMinutes = z.number().int().min(5).max(300)

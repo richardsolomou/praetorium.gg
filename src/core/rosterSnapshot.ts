@@ -21,6 +21,7 @@ import type { RosterReminder } from './reminders'
 import type { PlannedStart } from './startingPlan'
 import { nicknamedUnit } from './unitNotes'
 import { isCustomPick } from './customUnits'
+import { splitsThisUnit } from './unitSplit'
 import type { UnitGroup } from './unitGroups'
 import type { NonMatchedPlayKind } from './name'
 import { type CatalogueEdition, editionLabel } from './catalogueEdition'
@@ -202,11 +203,13 @@ export function frozenUnits(
     }),
   )
   const detailsByEntry = new Map(details.map((entry) => [entry.entryId, entry]))
+  const splittingTransports = units.flatMap(({ entryId }) => detailsByEntry.get(entryId) ?? []).filter(({ splitsUnit }) => splitsUnit)
   return units.map((unit, index) => {
     const detail = detailsByEntry.get(unit.entryId)
     const wounds = unit.wounds === undefined ? detail?.wounds : unit.wounds
     const { nickname, note } = picks[unit.key] ?? {}
     const facts = sealed?.get(unit.key)
+    const canSplit = splittingTransports.some((transport) => splitsThisUnit(transport, unit))
     return {
       key: `${index}-${unit.entryId}`,
       entryId: unit.entryId,
@@ -218,7 +221,12 @@ export function frozenUnits(
       models: unit.size.models,
       ...(wounds ? { wounds } : {}),
       ...(unit.modelLines
-        ? { modelLines: unit.modelLines.map((line) => ({ ...line, wargear: line.wargear.map((piece) => ({ ...piece })) })) }
+        ? {
+            modelLines: unit.modelLines.map((line) => ({
+              ...line,
+              wargear: line.wargear.map(({ records, ...piece }) => ({ ...piece, ...(canSplit && records ? { records } : {}) })),
+            })),
+          }
         : {}),
       ...(detail?.transportAbility ? { transportAbility: detail.transportAbility } : {}),
       ...(detail?.transportCapacity ? { transportCapacity: detail.transportCapacity } : {}),
@@ -230,7 +238,7 @@ export function frozenUnits(
       // Pricing names a Legends or Crucible copy and leaves a matched-play unit unmarked, which freezes as such.
       nonMatchedPlay: unit.nonMatchedPlay ?? null,
       wargear: unit.wargear.map((piece, gearIndex) => {
-        const records = unit.wargearRecords?.[gearIndex]
+        const records = canSplit ? unit.wargearRecords?.[gearIndex] : undefined
         return { ...piece, ...(records ? { records: records.map((record) => ({ ...record })) } : {}) }
       }),
       enhancements: [...unit.enhancements],

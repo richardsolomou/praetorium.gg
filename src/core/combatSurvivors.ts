@@ -100,7 +100,7 @@ export function combatSurvivors(carriers: readonly CombatCarrier[], models: numb
 
 /**
  * Undefined unless the battle's lines are the ones these carriers make; a line spanning carriers loses models from any of them, unless
- * their models hold different abilities (`standingOn`).
+ * their models hold different abilities (`legacyBearersOn`).
  */
 export function lineSurvivors(
   carriers: readonly CombatCarrier[],
