@@ -460,6 +460,25 @@ it('reads a reminder’s turn as Praetorium names it', () => {
   expect(facts.reminder).toEqual({ timings: [{ moment: 'phase-start', phase: 'shooting', turn: 'opponent-turn' }] })
 })
 
+it('uses a stated reminder event even when an effect suggested another boundary', () => {
+  const afterAttacks = { at: 'after-fight-attacks' }
+  const opponentStep = { at: 'battle-shock-step', turn: 'opponent' }
+  const heals = { entries: [{ kind: 'model', to: 'bearer', wounds: 1, when: { phase: 'fight', turn: 'any' } }] }
+  const legacy = textFactsOfVsData({ heals }).reminder
+  const current = textFactsOfVsData({
+    heals,
+    reminder: {
+      events: [afterAttacks, opponentStep],
+      timings: [{ at: 'phase-end', phase: 'fight', turn: 'any' }],
+    },
+  }).reminder
+  expect(legacy?.timings).toEqual([{ moment: 'phase-start', phase: 'fight', turn: 'either' }])
+  expect(current?.timings).toEqual([
+    { moment: 'phase-end', phase: 'fight', turn: 'either' },
+    { moment: 'phase-start', phase: 'command', turn: 'opponent-turn' },
+  ])
+})
+
 it('reads a Stratagem on a destroyed model, its Deadly Demise picked or rolled around it, as not calculated', () => {
   const effect = (fields: object) => ({ role: 'attacker', attacks: ['ranged', 'melee'], ...fields })
   const around = { timing: 'outside-attacks', rolls: 1, to: 'around-destroyed', withinInches: 6 }
