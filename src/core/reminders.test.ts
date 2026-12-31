@@ -525,11 +525,11 @@ it('merges reminders that read the same and counts the units holding them', () =
   ])
 })
 
-it.each([
+it.each<[string, Parameters<typeof stratagemReserves>[0], ReturnType<typeof stratagemReserves>]>([
   ['takes units off', { departure: { to: 'unit', timings: [] } }, 'to-reserves'],
   ['takes a unit off and back in the same phase', { departure: { to: 'unit', timings: [], samePhase: true } }, undefined],
   ['brings units in', { arrival: { to: 'unit', fromRound: 1 } }, 'from-reserves'],
   ['moves none', {}, undefined],
-] as const)('asks after a Stratagem that %s', (_, facts, move) => {
+])('asks after a Stratagem that %s', (_, facts, move) => {
   expect(stratagemReserves(facts)).toBe(move)
 })
