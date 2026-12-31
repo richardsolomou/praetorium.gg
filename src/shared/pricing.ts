@@ -22,6 +22,8 @@ import {
 } from '../core/battle'
 import { type LabelUnit, rosterLabel } from '../core/rosterLabel'
 import { type BuiltUnit, type Selection } from '../core/roster'
+import { ARRIVAL_ROUNDS } from '../core/battleUnits'
+import type { TextFacts } from '../core/textFacts'
 import { countedEnhancements, holdsAutomatically, leadsByOwnRule, vsActingAbilities } from '../core/vsDataRoster'
 import { pointsAt } from '../core/vsDataPoints'
 import { type UnavailableSelection, unavailableRosterSelections } from '../core/rosterSelections'
@@ -76,7 +78,6 @@ import { customPointsOf, isCustomPick } from '../core/customUnits'
 import { withCustomLines } from './customLines'
 import { vsLinesWounds } from './unitBattleDetails'
 import { isUpgrade, withoutUpgrade } from './mfm'
-import { arrivesEarlyBy, earlyArrivalSelectors } from './earlyArrivals'
 import { deploymentRules, grantedDeployment } from './rosterDeployment'
 import {
   type CheckedUnit,
@@ -782,6 +783,9 @@ type DetachmentSpecials = ReturnType<typeof detachmentSpecialsOf>
 
 const specialFactsOf = (loaded: LoadedCatalogue, vsDataId: string) => vsRecordFactsOf(loaded, `ability:${vsDataId}`)
 
+const earlyArrivalOf = (facts: Pick<TextFacts, 'arrival'> | undefined) =>
+  facts?.arrival && facts.arrival.fromRound < ARRIVAL_ROUNDS.first ? [facts.arrival] : []
+
 type DescribedChoice = PricedPick['choices'][number] & { kind?: 'enhancement' | 'upgrade' }
 
 function describedChoicesOf(
@@ -1097,17 +1101,20 @@ function calculatePointsRoster(
     return uniqueBy([...own, ...automatic], (record) => record.vsDataId)
   }
   const heldRecordsByKey = new Map(picked.map((unit) => [unit.key, heldRecordsOf(unit)]))
-  const actingRulesByKey = new Map(
+  const earlyArrivalsByKey = new Map(
     picked.map((unit) => {
       const definitions = vsDefinitionsIn(loaded, unit.vs)
-      const held = heldRecordsByKey.get(unit.key)!.map(({ vsDataId }) => vsDataId)
-      return [unit.key, [...held, ...(definitions ? vsActingAbilities(definitions, unit.vs.unit) : [])]] as const
+      const heldRules = [
+        ...heldRecordsByKey.get(unit.key)!.map(({ vsDataId }) => vsDataId),
+        ...(definitions ? vsActingAbilities(definitions, unit.vs.unit) : []),
+      ]
+      return [unit.key, heldRules.flatMap((rule) => earlyArrivalOf(specialFactsOf(loaded, rule)))] as const
     }),
   )
-  const earlySelectors = earlyArrivalSelectors(
-    chosen.map((option) => loaded.vsRoster?.detachments[option.id]),
-    [...actingRulesByKey.values()].flat(),
-  )
+  const armyEarlyArrivals = [
+    ...detachmentRuleReads.flatMap(({ named }) => named.flatMap(({ facts }) => earlyArrivalOf(facts))),
+    ...[...earlyArrivalsByKey.values()].flat(),
+  ].filter(({ to }) => to === 'friendly')
   // Core rules: no unit, attached units included, has more than one enhancement, and an upgrade is
   // one, as are those a pick kept as last built names.
   const enhancementsPerUnitErrors = [...attachedByHost].flatMap(([host, keys]) => {
@@ -1339,6 +1346,9 @@ function calculatePointsRoster(
       const strategicReserveExempt =
         reserveExemptionSelectors.some((selector) => matchesKeywordSelector(selector, unitKeywords)) ||
         (heldRecordsByKey.get(unit.key) ?? []).some(({ vsDataId }) => Boolean(specialFactsOf(loaded, vsDataId)?.reserveExemption))
+      const arrivesEarly =
+        earlyArrivalsByKey.get(unit.key)!.some(({ to }) => to === 'unit') ||
+        armyEarlyArrivals.some(({ keywords }) => !keywords || keywords.some((selector) => matchesKeywordSelector(selector, unitKeywords)))
       // A VS pick's allegiance is no wargear, but the roster names it beside its wargear as it
       // names a catalogue mark.
       const allegiance = unit.vs.unit.allegiance && vsDefinitions?.get('allegiance', unit.vs.unit.allegiance)?.name
@@ -1367,10 +1377,7 @@ function calculatePointsRoster(
         ...deployment,
         ...(grantPicks.length ? { grantPicks } : {}),
         ...(strategicReserveExempt ? { strategicReserveExempt: true } : {}),
-        ...(arrivesEarlyBy(actingRulesByKey.get(unit.key)!) ||
-        earlySelectors.some((selector) => matchesKeywordSelector(selector, unitKeywords))
-          ? { arrivesEarly: true }
-          : {}),
+        ...(arrivesEarly ? { arrivesEarly: true } : {}),
         ...(unitKeywords.some((keyword) => keyword.toLowerCase() === 'transport') ? { transport: true } : {}),
         // Wargear above reads the printed names; the list says what an upgrade is under its own
         // heading.

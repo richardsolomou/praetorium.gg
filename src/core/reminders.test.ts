@@ -541,4 +541,7 @@ describe('stratagemReserves', () => {
     expect(stratagemReserves({ references: ['Strategic Reserves'], reminder: { timings: [timing] } })).toBe(move)
     expect(stratagemReserves({ references: [], reminder: { timings: [timing] } })).toBeUndefined()
   })
+  it('reads one that lets units arrive early as bringing them in', () => {
+    expect(stratagemReserves({ arrival: { fromRound: 1, to: 'friendly' } })).toBe('from-reserves')
+  })
 })

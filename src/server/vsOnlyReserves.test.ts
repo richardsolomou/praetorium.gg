@@ -229,15 +229,22 @@ describe('the deployment abilities an Enhancement gives its bearer', () => {
 })
 
 describe('the units that may arrive from reserves in round 1', () => {
-  const early = (ability: string) =>
-    pricedUnits(catalogueWith([], { abilities: [ability] }, [rule(ability, 'Early Arrival', {})]), [captainHolding(), squad]).map(
-      (unit) => unit.arrivesEarly,
-    )
+  const early = (arrives: Record<string, unknown>, holder: 'captain' | 'detachment' = 'captain') => {
+    const held = rule(`${captain}.vanguard-call`, 'Vanguard Call', { reserves: { arrives } })
+    const loaded = holder === 'captain' ? catalogueWith([], { abilities: [held.id] }, [held]) : catalogueWith([held])
+    return pricedUnits(loaded, [captainHolding(), squad]).map((unit) => unit.arrivesEarly)
+  }
 
-  it('marks the unit that holds such a rule, and every unit one that names others reaches', () => {
-    expect(early('space-marines.drop-pod.drop-pod-assault')).toEqual([true, undefined])
-    expect(early('space-wolves.logan-grimnar.high-king-of-fenris-once-per-battle-round-per-unit')).toEqual([true, true])
-    expect(early(`${captain}.vanguard-call`)).toEqual([undefined, undefined])
+  it.each([
+    ['the unit that holds a rule for itself', { fromRound: 1, to: 'unit' }, [true, undefined]],
+    ['every unit a rule names', { fromRound: 1, to: 'friendly', recipientKeywords: ['TACTICUS'] }, [undefined, true]],
+    ['none for a rule that starts in round 2', { fromRound: 2, to: 'unit' }, [undefined, undefined]],
+  ])('marks %s', (_, arrives, expected) => {
+    expect(early(arrives)).toEqual(expected)
+  })
+
+  it('marks the units a Detachment rule names', () => {
+    expect(early({ fromRound: 1, to: 'friendly', recipientKeywords: ['TACTICUS'] }, 'detachment')).toEqual([undefined, true])
   })
 })
 

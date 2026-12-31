@@ -454,6 +454,15 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
     ...weaponGrantFactsOf(blockOf(blocks, 'weaponAbilities') ?? []),
     ...(reserves?.exemptUnits ? { reserveSelectors: reserves.exemptUnits } : {}),
     ...(reserves?.exempt ? { reserveExemption: true } : {}),
+    ...(reserves?.arrives
+      ? {
+          arrival: {
+            fromRound: reserves.arrives.fromRound,
+            to: reserves.arrives.to,
+            ...(reserves.arrives.recipientKeywords ? { keywords: reserves.arrives.recipientKeywords } : {}),
+          },
+        }
+      : {}),
     ...(blocks.reserves !== undefined && !reserves ? { reserveUnread: true } : {}),
     // A conditional or some models' save is left to the simulator's reading.
     ...(invulnerableSave && !invulnerableSave.conditional && !invulnerableSave.keywords && !invulnerableSave.against
@@ -542,6 +551,7 @@ const OUTSIDE_COMBAT = new Set<keyof TextFacts>([
   'cpGainTerms',
   'reserveSelectors',
   'reserveExemption',
+  'arrival',
   'reserveUnread',
   'unitGeneration',
   'attachment',

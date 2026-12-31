@@ -88,6 +88,11 @@ export type TextFacts = {
   weaponGrants?: WeaponAbilityGrant[]
   reserveSelectors?: string[]
   reserveExemption?: true
+  /**
+   * The first battle round the rule lets units arrive from reserves in: its own, or those of the army `keywords` match, any of them
+   * without it.
+   */
+  arrival?: { fromRound: number; to: 'unit' | 'friendly'; keywords?: string[] }
   /** Set where VS Data's record holds a `reserves` block Praetorium cannot read, as one it leaves unresolved. */
   reserveUnread?: true
   references?: string[]

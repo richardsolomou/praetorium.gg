@@ -352,7 +352,7 @@ export function reminderDue(timing: ReminderTiming, moment: ReminderTiming, roun
   return timing.turn === 'either' || timing.turn === moment.turn
 }
 
-type ReservesFacts = { references?: readonly string[]; reminder?: ReminderSuggestion } | undefined
+type ReservesFacts = { references?: readonly string[]; reminder?: ReminderSuggestion; arrival?: object } | undefined
 
 /** Either player's Fight phase or turn ending, when a rule about Strategic Reserves takes units off the table. */
 const endsFighting = ({ moment, phase }: ReminderTiming) => moment === 'turn-end' || (moment === 'phase-end' && phase === 'fight')
@@ -369,8 +369,9 @@ export function reserveTimings(facts: ReservesFacts, held = true): ReminderTimin
   )
 }
 
-/** The same for a Stratagem, which can also bring units in as a Movement phase ends; one VS Data gives no timing asks nothing. */
+/** The same for a Stratagem, which can also let units arrive, or bring them in as a Movement phase ends; one VS Data gives no timing asks nothing. */
 export function stratagemReserves(facts: ReservesFacts): ReservesMove | undefined {
+  if (facts?.arrival) return 'from-reserves'
   if (!facts?.references?.includes('Strategic Reserves')) return undefined
   const timings = facts.reminder?.timings ?? []
   if (timings.some(({ moment, phase }) => moment === 'phase-end' && phase === 'movement')) return 'from-reserves'

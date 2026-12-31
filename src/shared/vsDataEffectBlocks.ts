@@ -979,7 +979,20 @@ export const vsDataEffectBlocksSchema = z.object({
   grants: orUnresolved(grantsSchema).optional(),
   removes: orUnresolved(removesSchema).optional(),
   weaponAbilities: orUnresolved(weaponAbilitiesSchema).optional(),
-  reserves: orUnresolved(z.strictObject({ exempt: flag, exemptUnits: selectors.optional() })).optional(),
+  reserves: orUnresolved(
+    z.strictObject({
+      exempt: flag,
+      exemptUnits: selectors.optional(),
+      arrives: z
+        .strictObject({
+          fromRound: z.int().min(1).max(5),
+          to: z.enum(['unit', 'friendly']),
+          recipientKeywords: selectors.optional(),
+          conditional: flag,
+        })
+        .optional(),
+    }),
+  ).optional(),
   invulnerableSave: orUnresolved(
     z.strictObject({
       roll: z.int().min(2).max(6),
