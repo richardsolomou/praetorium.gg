@@ -95,6 +95,15 @@ export function ReservesPlan({ units, cardOf, reserveLimit, busy, inBattle = fal
       <DialogBody>
         {/* Beside the board the dialog is as wide as the board needs: what is held back then stands beside the battlefield. */}
         <div className="@container w-full space-y-4">
+          {shown ? (
+            <label htmlFor={switchId} className="flex items-start gap-3">
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold">Show to others</span>
+                <span className="block text-xs text-dim">Anyone who can open this roster sees the plan, including opponents.</span>
+              </span>
+              <Switch id={switchId} aria-label="Show to others" checked={shown.checked} onCheckedChange={shown.onChange} />
+            </label>
+          ) : null}
           <p className="text-sm text-dim">
             {shown
               ? 'Passengers start where their transport does.'
@@ -119,15 +128,6 @@ export function ReservesPlan({ units, cardOf, reserveLimit, busy, inBattle = fal
             <div>{groups.filter(({ formation }) => formation === 'battlefield').map(section)}</div>
             <output className="sr-only">{moved}</output>
           </div>
-          {shown ? (
-            <label htmlFor={switchId} className="flex items-start gap-3">
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-semibold">Show to others</span>
-                <span className="block text-xs text-dim">Anyone who can open this roster sees the plan, including opponents.</span>
-              </span>
-              <Switch id={switchId} aria-label="Show to others" checked={shown.checked} onCheckedChange={shown.onChange} />
-            </label>
-          ) : null}
         </div>
       </DialogBody>
       <ReservePoints points={reservePoints} limit={reserveLimit} />
