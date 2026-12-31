@@ -66,7 +66,13 @@ type SavedRoster = NonNullable<LoadedCatalogue['vsRoster']> & { downloadedFacts?
  */
 function savedRoster(packed: RuntimeData, rulesVersion: string | undefined): NonNullable<LoadedCatalogue['vsRoster']> {
   const { downloadedFacts, ...roster } = unpackRuntimeData<SavedRoster>(packed)
-  const restored = downloadedFacts ? { ...roster, facts: Object.fromEntries(textFactsByKey(downloadedFacts)) } : roster
+  const facts = downloadedFacts ? Object.fromEntries(textFactsByKey(downloadedFacts)) : roster.facts
+  const warCry = facts?.['ability:orks.war-cry']
+  // Pre-v1.13.0 offline downloads relied on the reader to suppress War Cry when the unit holds Waaagh!.
+  const restored =
+    warCry?.reminder?.timings.length && !warCry.partOf
+      ? { ...roster, facts: { ...facts, 'ability:orks.war-cry': { ...warCry, partOf: 'orks.waaagh' } } }
+      : { ...roster, facts }
   return restored.rulesVersion || !rulesVersion ? restored : { ...restored, rulesVersion }
 }
 

@@ -5,7 +5,6 @@ import type { Definition, VsDataDefinitions } from '../core/vsDataConstruction'
 import type { TextFacts } from '../core/textFacts'
 import { unitCostRows } from '../core/vsDataPoints'
 import { ARMY_REFUSAL, vsDataBook, vsDataChecks, vsDataWithoutDetachments, vsRecordFactsOf } from './vsDataLegality'
-import { abilityKey } from './vsDataAbilities'
 import { inBook, isVsOnlyEntry } from './vsDataPoints'
 import { compareText, plainDashes } from '../core/text'
 import { unitNameKey } from '../core/name'
@@ -363,26 +362,9 @@ export function actingArmyRules(loaded: LoadedCatalogue, catalogueId: string, ar
   return acting.filter((id) => !shown.has(id) && !partOfPrinted(loaded, id, others))
 }
 
-/**
- * As Orks' War Cry names Waaagh!, whose summary words it already: a sheet listing both would alert
- * the same moment twice.
- */
 function partOfPrinted(loaded: LoadedCatalogue, id: string, printed: ReadonlySet<string>) {
   const parent = vsRecordFactsOf(loaded, `ability:${id}`)?.partOf
-  return parent ? parent !== id && printed.has(parent) : legacyPartOfPrinted(loaded, id, printed)
-}
-
-function legacyPartOfPrinted(loaded: LoadedCatalogue, id: string, printed: ReadonlySet<string>) {
-  const facts = vsRecordFactsOf(loaded, `ability:${id}`)
-  const timings = facts?.reminder?.timings ?? []
-  if (!timings.length) return false
-  const names = loaded.vsRoster?.abilities?.names ?? {}
-  return [...printed].some((record) => {
-    if (record === id) return false
-    const named = facts?.references?.some((reference) => abilityKey(reference) === abilityKey(names[record] ?? ''))
-    const its = new Set((vsRecordFactsOf(loaded, `ability:${record}`)?.reminder?.timings ?? []).map((timing) => JSON.stringify(timing)))
-    return named && timings.every((timing) => its.has(JSON.stringify(timing)))
-  })
+  return parent !== undefined && parent !== id && printed.has(parent)
 }
 
 /**

@@ -9,9 +9,9 @@ const construction = releaseOf({
     'space-marines': record('Space Marines', { armyRules: ['space-marines.oath-of-moment'] }),
     'space-wolves': record('Space Wolves', { parent: 'space-marines', armyRules: ['space-wolves.curse-of-the-wulfen'] }),
     'blood-angels': record('Blood Angels', { parent: 'space-marines' }),
-    aeldari: record('Aeldari', { armyRules: ['aeldari.battle-focus'] }),
-    'aeldari-2': record('Aeldari', {}),
-    'imperial-knights': record('Imperial Knights', { armyRules: ['imperial-knights.code-chivalric'] }),
+    'imperial-knights': record('Imperial Knights', { armyRules: ['imperial-knights.code-chivalric', 'shared.super-heavy-walker'] }),
+    'chaos-knights': record('Chaos Knights', { armyRules: ['shared.super-heavy-walker'] }),
+    'titan-legions': record('Titan Legions', { armyRules: ['titan-legions.towering-example'] }),
   },
   detachment: {
     'space-marines.gladius': record('Gladius Task Force', {
@@ -26,16 +26,23 @@ const construction = releaseOf({
 const names: Record<string, string> = {
   'space-marines.oath-of-moment': 'Oath of Moment',
   'space-wolves.curse-of-the-wulfen': 'Curse of the Wulfen',
-  'aeldari.battle-focus': 'Battle Focus',
   'imperial-knights.code-chivalric': 'Code Chivalric',
   'shared.super-heavy-walker': 'Super-heavy Walker',
+  'titan-legions.towering-example': 'Towering Example',
   'space-marines.gladius.combat-doctrines': 'Combat Doctrines',
   'space-marines.gladius.unlisted': 'Unlisted',
 }
 const loaded = {
   vsRoster: {
     construction,
-    books: { sm: 'space-marines', sw: 'space-wolves', ba: 'blood-angels', ae2: 'aeldari-2', ik: 'imperial-knights' },
+    books: {
+      sm: 'space-marines',
+      sw: 'space-wolves',
+      ba: 'blood-angels',
+      ik: 'imperial-knights',
+      ck: 'chaos-knights',
+      titans: 'titan-legions',
+    },
     detachments: { gladius: 'space-marines.gladius' },
     abilities: { records: { byId: {}, bySheet: {} }, names },
   },
@@ -118,8 +125,9 @@ it('reads no Detachment for an option VS Data has no record of', () => expect(vs
 it.each([
   ['its own and its parent faction’s', 'sw', ['Curse of the Wulfen', 'Oath of Moment']],
   ['its parent faction’s where it lists none', 'ba', ['Oath of Moment']],
-  ['Aeldari’s for the Legends units VS Data split off', 'ae2', ['Battle Focus']],
-  ['the shared rule of the Knight and Titan factions', 'ik', ['Code Chivalric', 'Super-heavy Walker']],
+  ['the Imperial Knights’ printed rules', 'ik', ['Code Chivalric', 'Super-heavy Walker']],
+  ['the Chaos Knights’ printed rules', 'ck', ['Super-heavy Walker']],
+  ['the Titan Legions’ printed faction rules', 'titans', ['Towering Example']],
 ])("reads a book's army rules: %s", (_case, book, expected) => expect(named(vsArmyRules(loaded, book))).toEqual(expected))
 
 // A Detachment reads which rules, Enhancements, Upgrades and Stratagems it has, and their names, from VS Data's record,

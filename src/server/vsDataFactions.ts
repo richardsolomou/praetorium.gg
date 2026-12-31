@@ -21,10 +21,7 @@ export type DetachmentCards = (
   enhancementsUnlisted?: readonly string[]
 }
 
-/**
- * Stand-in for a converter gap VS Data has queued a fix for (`legacyArmyRules` in `detachmentRecords.ts`): `aeldari-2` holds
- * Aeldari Legends units split off by the name "Aeldari", which are `aeldari`'s, so it files no faction of its own.
- */
+/** The Aeldari Legends record shares the Aeldari name and would overwrite its reference index entry. */
 const FACTION_ALIASES: ReadonlySet<string> = new Set(['aeldari-2'])
 
 /**
