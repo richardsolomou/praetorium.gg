@@ -448,9 +448,15 @@ test('a phone plans a deployment on a map that fills the screen', async ({ brows
 
   // The list can give its room to the map.
   await dialog.getByRole('button', { name: 'Enlarge the map' }).click()
-  await expect(unit('Rhino')).toHaveCount(0)
+  await expect(unit('Rhino')).toBeHidden()
   expect((await drawing.boundingBox())!.height).toBeGreaterThan(ground.height)
   await dialog.getByRole('button', { name: 'Show the unit list' }).click()
+  // On its side, the phone has room for the list only beside the map.
+  await page.setViewportSize({ width: PHONE.height, height: PHONE.width })
+  await expect(unit('Rhino')).toBeInViewport()
+  const beside = (await map.boundingBox())!
+  expect((await unit('Rhino').boundingBox())!.x).toBeGreaterThan(beside.x + beside.width)
+  await page.setViewportSize(PHONE)
 
   // Saved, then opened on a roster that has changed, the plan says so on the map, which leads to the saved plans.
   const save = dialog.getByRole('button', { name: 'Save', exact: true })

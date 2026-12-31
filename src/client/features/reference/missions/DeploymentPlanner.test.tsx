@@ -136,18 +136,13 @@ it('undoes clearing the board, but never onto another plan', async () => {
   expect(picks()).toEqual([])
 })
 
-it('keeps the units under a phone’s map, where a press places one and the map can take their room', async () => {
+it('keeps the units under a phone’s map, where a press places one', async () => {
   const row = () => [...document.querySelectorAll<HTMLElement>('li button')].find((each) => each.textContent?.startsWith('Intercessors'))
-  const press = (label: string) => act(async () => document.querySelector<HTMLElement>(`button[aria-label="${label}"]`)!.click())
   await act(async () => root.render(<Planner starts={HELD} initial={EMPTY} units={UNITS} header={(parts) => parts?.detail.short} />))
   expect(document.body.textContent).toContain('0/2')
   expect(document.body.textContent).toContain('Not deployed · 1')
   await act(async () => row()!.click())
   expect(picks()).toEqual([2])
-  await press('Enlarge the map')
-  expect(row()).toBeUndefined()
-  // What was picked stays named beside the map.
-  expect(document.body.textContent).toContain('Intercessors')
-  await press('Show the unit list')
-  expect(row()).toBeDefined()
+  // What was picked is named beside the map as well as in the list.
+  expect(document.body.textContent).toContain('2 · Intercessors')
 })

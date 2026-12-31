@@ -547,88 +547,101 @@ export function DeploymentPlanner({
   return (
     <>
       {header({ detail: { short: `${onBoard.length}/${groups.length}`, full: `${onBoard.length} of ${groups.length} units placed` } })}
-      <div className={cn('relative flex min-h-[45%] flex-col', enlarged ? 'flex-1' : 'flex-[5_1_0%]')}>
-        <BoardZoom touch={touch}>{board(layer, true)}</BoardZoom>
-        {/* All lie over the map rather than beside it, as none may move it. */}
-        {planNote ? (
-          <button
-            type="button"
-            className="absolute inset-x-2 top-2 flex items-start gap-2 rounded-md border border-edge bg-panel/95 px-3 py-2 text-left text-sm"
-            onClick={() => {
-              flushSync(() => setEnlarged(false))
-              savedPlans.current?.scrollIntoView({ block: 'start' })
-            }}
-          >
-            <TriangleAlert className="mt-0.5 size-4 shrink-0 text-discarded" aria-hidden />
-            {planNote}
-          </button>
-        ) : null}
-        <Button
-          variant="outline"
-          size="icon"
-          className="absolute bottom-2 left-2 size-11 bg-panel"
-          aria-label={enlarged ? 'Show the unit list' : 'Enlarge the map'}
-          onClick={() => setEnlarged(!enlarged)}
-        >
-          {enlarged ? <Minimize2 /> : <Maximize2 />}
-        </Button>
-        <output className="pointer-events-none absolute inset-x-16 bottom-2 mx-auto w-fit rounded-md bg-panel/90 px-2.5 py-1.5 text-center text-xs text-bone empty:hidden">
-          {showing && !dragged ? 'Drag on the map to move it' : null}
-        </output>
-      </div>
-      <div className="flex h-11 shrink-0 items-center gap-3 pr-3">
-        <div className="min-w-0 flex-1">{keyLine}</div>
-        {sightSwitch}
-      </div>
-      <div className="flex h-14 shrink-0 items-center gap-1 border-t border-edge px-3">
-        {showing && selectedUnit && selected && selectedGroup ? (
-          <>
-            <p className="line-clamp-2 min-w-0 flex-1 text-sm leading-tight font-semibold text-bone">
-              {numberOf(selectedGroup)} · {selectedGroup.name}
-            </p>
-            {misplaced}
-            {groupModels.length > 1 ? (
-              <Button
-                variant="outline"
-                className={cn('h-11 px-2.5 text-xs', dragOne && 'border-parchment/60 bg-parchment/12 text-parchment')}
-                aria-pressed={dragOne}
-                onClick={() => setDragOne(!dragOne)}
-              >
-                One model
-              </Button>
-            ) : null}
-            <Button
-              variant="outline"
-              size="icon"
-              className="ml-1 size-11"
-              aria-label={`Take ${selectedGroup.name} off the board`}
-              onClick={() => remove(selectedGroup)}
+      {/* A phone on its side has no height for a list under the map, so it stands beside it. */}
+      <div className="flex min-h-0 flex-1 flex-col sideways:flex-row">
+        <div className="relative flex min-h-[45%] flex-[5_1_0%] flex-col">
+          <BoardZoom touch={touch}>{board(layer, true)}</BoardZoom>
+          {/* All lie over the map rather than beside it, as none may move it. */}
+          {planNote ? (
+            <button
+              type="button"
+              className="absolute inset-x-2 top-2 flex items-start gap-2 rounded-md border border-edge bg-panel/95 px-3 py-2 text-left text-sm"
+              onClick={() => {
+                flushSync(() => setEnlarged(false))
+                savedPlans.current?.scrollIntoView({ block: 'start' })
+              }}
             >
-              <Trash2 />
-            </Button>
-          </>
-        ) : (
-          <p className="text-sm text-dim">
-            {onBoard.length ? 'Tap a unit to pick it, then drag it.' : 'Tap a unit in the list to place it.'}
-          </p>
-        )}
-      </div>
-      {enlarged ? null : (
-        <DialogBody className="min-h-0 flex-[3_1_0%] auto-rows-max gap-3 border-t border-edge pt-2 [&_[data-slot=button]]:min-h-10 [&_[data-slot=button]]:min-w-10 [&_[data-slot=input]]:min-h-10 [&_[data-slot=toggle-group-item]]:min-h-10">
-          {unitList(
-            <div className="flex gap-1">
-              {placeAllButton}
-              {clearButton}
-            </div>,
+              <TriangleAlert className="mt-0.5 size-4 shrink-0 text-discarded" aria-hidden />
+              {planNote}
+            </button>
+          ) : null}
+          <Button
+            variant="outline"
+            size="icon"
+            className="absolute bottom-2 left-2 size-11 bg-panel sideways:hidden"
+            aria-label={enlarged ? 'Show the unit list' : 'Enlarge the map'}
+            onClick={() => setEnlarged(!enlarged)}
+          >
+            {enlarged ? <Minimize2 /> : <Maximize2 />}
+          </Button>
+          <output className="pointer-events-none absolute inset-x-16 bottom-2 mx-auto w-fit rounded-md bg-panel/90 px-2.5 py-1.5 text-center text-xs text-bone empty:hidden">
+            {showing && !dragged ? 'Drag on the map to move it' : null}
+          </output>
+        </div>
+        <div
+          className={cn(
+            'flex min-h-0 flex-col sideways:w-1/2 sideways:flex-none sideways:border-l sideways:border-edge',
+            enlarged ? 'flex-none' : 'flex-[3_1_6.25rem]',
           )}
-          {renderSavedPlans ? <div ref={savedPlans}>{renderSavedPlans(placed)}</div> : null}
-          <section className="space-y-2 border-t border-edge pt-3">
-            <h3 className="rubric text-base">Key</h3>
-            {legend}
-            {sightNote}
-          </section>
-        </DialogBody>
-      )}
+        >
+          <div className="flex h-11 shrink-0 items-center gap-3 pr-3">
+            <div className="min-w-0 flex-1">{keyLine}</div>
+            {sightSwitch}
+          </div>
+          <div className="flex h-14 shrink-0 items-center gap-1 border-t border-edge px-3">
+            {showing && selectedUnit && selected && selectedGroup ? (
+              <>
+                <p className="line-clamp-2 min-w-0 flex-1 text-sm leading-tight font-semibold text-bone">
+                  {numberOf(selectedGroup)} · {selectedGroup.name}
+                </p>
+                {misplaced}
+                {groupModels.length > 1 ? (
+                  <Button
+                    variant="outline"
+                    className={cn('h-11 px-2.5 text-xs', dragOne && 'border-parchment/60 bg-parchment/12 text-parchment')}
+                    aria-pressed={dragOne}
+                    onClick={() => setDragOne(!dragOne)}
+                  >
+                    One model
+                  </Button>
+                ) : null}
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="ml-1 size-11"
+                  aria-label={`Take ${selectedGroup.name} off the board`}
+                  onClick={() => remove(selectedGroup)}
+                >
+                  <Trash2 />
+                </Button>
+              </>
+            ) : (
+              <p className="text-sm text-dim">
+                {onBoard.length ? 'Tap a unit to pick it, then drag it.' : 'Tap a unit in the list to place it.'}
+              </p>
+            )}
+          </div>
+          <DialogBody
+            className={cn(
+              'min-h-0 flex-1 auto-rows-max gap-3 border-t border-edge pt-2 [&_[data-slot=button]]:min-h-10 [&_[data-slot=button]]:min-w-10 [&_[data-slot=input]]:min-h-10 [&_[data-slot=toggle-group-item]]:min-h-10',
+              enlarged && 'hidden sideways:grid',
+            )}
+          >
+            {unitList(
+              <div className="flex gap-1">
+                {placeAllButton}
+                {clearButton}
+              </div>,
+            )}
+            {renderSavedPlans ? <div ref={savedPlans}>{renderSavedPlans(placed)}</div> : null}
+            <section className="space-y-2 border-t border-edge pt-3">
+              <h3 className="rubric text-base">Key</h3>
+              {legend}
+              {sightNote}
+            </section>
+          </DialogBody>
+        </div>
+      </div>
     </>
   )
 }

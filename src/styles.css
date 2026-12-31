@@ -7,6 +7,8 @@
 
 /* The app is dark only, so the vendored components' dark styles apply on every device rather than following the system setting. */
 @custom-variant dark (&:where(*));
+/* A phone held on its side. */
+@custom-variant sideways (@media (orientation: landscape) and (max-height: 30rem));
 
 /*
  * Slate surfaces, chalk text, and field green for the primary action, selection
