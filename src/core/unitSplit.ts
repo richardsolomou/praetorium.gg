@@ -160,8 +160,10 @@ function recordedHalfWargear(
 }
 
 function halfWargear(original: SubmittedUnit, lines: readonly ModelLine[] | undefined, models: number): HeldWargear[] | undefined {
-  return original.wargear?.flatMap((piece): HeldWargear[] => {
-    if (piece.records) return recordedHalfWargear(piece.name, piece.records, original, lines, models)
+  // Legacy model lines may be stored alongside a unit's typed totals, even though no IDs place kit on those lines.
+  const recordedLines = original.modelLines?.every((line) => line.loadout || line.wargear.some(({ records }) => records?.length)) ?? true
+  return original.wargear?.flatMap(({ records, ...piece }): HeldWargear[] => {
+    if (records && recordedLines) return recordedHalfWargear(piece.name, records, original, lines, models)
     if (!original.modelLines || !lines) return halfPiece(piece, original.models, models)
     const heldBy = (held: readonly ModelLine[]): HeldWargear[] =>
       held.flatMap((line) => line.wargear.filter((candidate) => sameWargear(candidate.name, piece.name)))

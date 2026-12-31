@@ -1063,7 +1063,6 @@ function vsHoldingAt(loaded: LoadedCatalogue, context: Pick<DatasheetContext, 's
         ...(copies ? { copies } : {}),
       })),
     models: () => definitions.modelsOf(picked.unit).map((model) => model.id),
-    modelNames: () => definitions.modelsOf(picked.unit).map((model) => model.name),
     /** A line of the bearers' own is named for these pieces. */
     pieces: (ability: string) => bringingPieces(definitions, picked.unit, ability),
   }

@@ -121,6 +121,25 @@ describe('splitting a unit in setup', () => {
     ])
   })
 
+  it('reads legacy model lines when only the unit’s wargear has records', () => {
+    const fielded = army(([squad]) => {
+      squad!.wargear = [
+        { name: 'Blaster', count: 5, records: [{ id: 'blaster', count: 5 }] },
+        { name: 'Splinter rifle', count: 5, records: [{ id: 'rifle', count: 5 }] },
+      ]
+      squad!.modelLines = [
+        { name: 'Blaster', models: 5, wargear: [{ name: 'Blaster', count: 5 }] },
+        { name: 'Kabalite', models: 5, wargear: [rifle(5)] },
+      ]
+    })
+    const restored = commandSchema.parse(fielded)
+    const halves = reduceBattle(PLAYERS, log([ALICE, restored], [ALICE, split({ models: [5, 0] })])).players[0]!.units
+    expect([SQUAD, SECOND_HALF].map((key) => halves.find((half) => half.key === key)?.wargear)).toEqual([
+      [{ name: 'Blaster', count: 5 }],
+      [rifle(5)],
+    ])
+  })
+
   it('splits a led squad into two units its readers can find the fielded unit of', () => {
     const halves = units(split())
     expect(
