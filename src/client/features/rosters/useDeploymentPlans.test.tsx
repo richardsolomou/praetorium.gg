@@ -206,9 +206,9 @@ it('asks before the page goes with a change unsaved, and not otherwise', () => {
   const leave = () => {
     const event = new Event('beforeunload', { cancelable: true })
     window.dispatchEvent(event)
-    return [event.defaultPrevented, Reflect.get(event, 'returnValue') === true]
+    return { prevented: event.defaultPrevented, returnValue: Reflect.get(event, 'returnValue') }
   }
-  expect(leave()).toEqual([false, false])
+  expect(leave()).toEqual({ prevented: false })
   const plan = {
     rosterId: 'roster',
     layoutId: 'layout-a',
@@ -217,5 +217,5 @@ it('asks before the page goes with a change unsaved, and not otherwise', () => {
     placements: { units: [at(0, 10)] },
   }
   editor.plans.autosave.save(plan, {})
-  expect(leave()).toEqual([true, true])
+  expect(leave()).toEqual({ prevented: true, returnValue: true })
 })
