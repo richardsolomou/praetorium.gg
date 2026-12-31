@@ -39,7 +39,8 @@ import type { PlannerUnit } from './useRosterBases'
 
 type Zone = { player: string; name: string; points: Point[] }
 type Placed = DeploymentPlacements['units'][number]
-type Selection = { pick: number; model: number }
+/** `onBoard` when it was picked there, so the list has to be brought to it. */
+type Selection = { pick: number; model: number; onBoard?: boolean }
 /** Models a drag moves: which of each pick's models, by their place in it. */
 type Moving = readonly { pick: number; models: ReadonlySet<number> }[]
 /** One layout's plan: the zone the roster deploys in and where each placed unit's models stand. */
@@ -367,7 +368,7 @@ export function DeploymentPlanner({
       if (!target) return null
       const moving = movingFrom(target)
       beforeDrag.current = { placed: placed.filter((unit) => moving.some((each) => each.pick === unit.pick)), selected }
-      setSelected(target)
+      setSelected({ ...target, onBoard: true })
       setDragged(true)
       let last = boardPoint(layerRef.current, from)
       return (event) => {
@@ -381,7 +382,10 @@ export function DeploymentPlanner({
       setPlaced((current) => current.map((unit) => before.placed.find((each) => each.pick === unit.pick) ?? unit))
       setSelected(before.selected)
     },
-    tap: (at, base) => setSelected(meant(at, base)),
+    tap: (at, base) => {
+      const target = meant(at, base)
+      setSelected(target && { ...target, onBoard: true })
+    },
   }
   const layer = (
     <>
@@ -404,7 +408,7 @@ export function DeploymentPlanner({
           header
             ? undefined
             : (at) => {
-                setSelected(at)
+                setSelected({ ...at, onBoard: true })
                 return movingFrom(at)
               }
         }
@@ -446,6 +450,7 @@ export function DeploymentPlanner({
               number={numberOf(unit)}
               placed={groupComplete(unit)}
               current={selectedGroup === unit}
+              reveal={selectedGroup === unit && Boolean(selected?.onBoard)}
               onPress={groupComplete(unit) ? () => selectGroup(unit) : header && unit.bases?.length ? () => place(unit) : undefined}
               onToggle={() => (groupComplete(unit) ? remove(unit) : place(unit))}
             />
@@ -617,7 +622,11 @@ export function DeploymentPlanner({
               </>
             ) : (
               <p className="text-sm text-dim">
-                {onBoard.length ? 'Tap a unit to pick it, then drag it.' : 'Tap a unit in the list to place it.'}
+                {onBoard.length
+                  ? 'Tap a unit to pick it, then drag it.'
+                  : toPlace.length && !enlarged
+                    ? 'Tap a unit in the list to place it.'
+                    : null}
               </p>
             )}
           </div>
@@ -777,6 +786,7 @@ function UnitRow({
   number,
   placed,
   current,
+  reveal,
   onPress,
   onToggle,
 }: {
@@ -785,16 +795,17 @@ function UnitRow({
   number: number
   placed: boolean
   current: boolean
+  /** Brings it into view: one picked on the board can be out of sight, while one pressed here must not move the list. */
+  reveal: boolean
   /** Picks it on the board, or places it; absent where it can do neither. */
   onPress: (() => void) | undefined
   onToggle: () => void
 }) {
   const standIn = unit.bases?.some((base) => base.standIn)
   const row = useRef<HTMLLIElement>(null)
-  // One picked on the board can be out of sight in the list.
   useEffect(() => {
-    if (current) row.current?.scrollIntoView({ block: 'nearest' })
-  }, [current])
+    if (reveal) row.current?.scrollIntoView({ block: 'nearest' })
+  }, [reveal])
   return (
     <li
       ref={row}

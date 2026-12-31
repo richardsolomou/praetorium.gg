@@ -425,10 +425,13 @@ test('a phone plans a deployment on a map that fills the screen', async ({ brows
   await expect.poll(async () => Math.round((await rhino.boundingBox())!.x - before.x)).toBe(0)
 
   // Reserves are a trip from the map and back, with the board as it was.
+  const shade = dialog.getByRole('switch', { name: 'Shade what it can’t see' })
+  await shade.click()
   await dialog.getByRole('button', { name: 'Change reserves', exact: true }).click()
   await dialog.getByRole('tab', { name: 'Deployment', exact: true }).click()
   await expect(unit('Rhino')).toBeVisible()
   await expect(rhino).toHaveCount(1)
+  await expect(shade).not.toBeChecked()
 
   // Empty ground lets a unit go, and what was cleared can't come back onto another plan.
   await unit('Rhino').click()
@@ -462,6 +465,25 @@ test('a phone plans a deployment on a map that fills the screen', async ({ brows
   const save = dialog.getByRole('button', { name: 'Save', exact: true })
   await save.click()
   await expect(page.getByText('Plan saved.')).toBeVisible()
+
+  // A plan slow to open never lands on a board changed meanwhile, and can be opened again.
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/_serverFn/**', async (route) => {
+    await held
+    await route.continue()
+  })
+  const saved = dialog.getByRole('button', { name: /^Plan \d/ })
+  await saved.click()
+  await expect(saved).toBeDisabled()
+  await dialog.getByRole('button', { name: 'Clear', exact: true }).click()
+  await expect(rhino).toHaveCount(0)
+  release()
+  await expect(saved).toBeEnabled()
+  await page.unroute('**/_serverFn/**')
+  await expect(rhino).toHaveCount(0)
+  await saved.click()
+  await expect(rhino).toHaveCount(1)
   await page.reload()
   // The picker is put away once a roster has units.
   const picker = page.getByRole('dialog', { name: 'Add units' })

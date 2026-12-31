@@ -113,12 +113,13 @@ const ACTIONS_INSET = ['[--dialog-actions:1rem]', '[--dialog-actions:3rem]', '[-
 
 /**
  * One that is not a sheet fills a compact screen (`src/styles.css` owns that geometry) unless `fit`; `fill` holds the full
- * height for a body with its own scrolling regions.
+ * height for a body with its own scrolling regions, and `hung` holds its top still where its height changes while it is open.
  */
 export function DialogContent({
   size = 'sm',
   fill = false,
   fit = false,
+  hung = false,
   actions,
   showCloseButton = true,
   closeLabel = 'Close',
@@ -129,6 +130,7 @@ export function DialogContent({
   size?: keyof typeof SIZES
   fill?: boolean
   fit?: boolean
+  hung?: boolean
   actions?: ReactNode
   closeLabel?: string
 }) {
@@ -165,6 +167,7 @@ export function DialogContent({
       className={cn(
         'flex flex-col gap-0 overflow-clip p-0 sm:max-h-[calc(100dvh-4rem)]',
         fill && 'sm:h-[calc(100dvh-4rem)]',
+        hung && 'sm:top-8 sm:translate-y-0',
         SIZES[size],
         ACTIONS_INSET[Number(Boolean(actions)) + Number(showCloseButton)],
         className,

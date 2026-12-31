@@ -291,11 +291,11 @@ export function PlanDeploymentDialog({
   const deployment = fill && layout ? body : <DialogBody className={layout || !flush ? undefined : 'pt-0'}>{body}</DialogBody>
   return (
     <Dialog sheet="tall" open onOpenChange={(next) => !next && onClose()}>
-      {/* Only the board needs the whole height. Hung from the top, so a shorter step never moves the tabs from under the pointer. */}
+      {/* Only the board needs the whole height. Its top holds still, so a shorter step never moves the tabs from under the pointer. */}
       <DialogContent
         size={narrow && !tabbed ? 'md' : 'lg'}
         fill={fill && !onReserves}
-        className={cn(tabbed && 'sm:top-8 sm:translate-y-0')}
+        hung={tabbed}
       >
         {onMap ? null : (
           <DialogHeader className={cn('flex-row items-center gap-2', tabbed && 'border-b-0 pb-1')}>
@@ -489,7 +489,11 @@ function PlannedBoard({
       failed={priceFailed}
       plan={plan}
       planId={identity.planId}
-      onPlan={setPlan}
+      onPlan={(next) => {
+        // A saved plan still opening must not land on what the player has done since.
+        turnRef.current++
+        setPlan(next)
+      }}
       renderSavedPlans={
         plans.rosterId
           ? (placed) => (

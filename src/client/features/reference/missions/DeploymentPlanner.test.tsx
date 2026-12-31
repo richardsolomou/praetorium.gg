@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, type ReactNode, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { type DeploymentPlan, DeploymentPlanner, type PlannerHeader } from './DeploymentPlanner'
@@ -141,8 +141,12 @@ it('keeps the units under a phone’s map, where a press places one', async () =
   await act(async () => root.render(<Planner starts={HELD} initial={EMPTY} units={UNITS} header={(parts) => parts?.detail.short} />))
   expect(document.body.textContent).toContain('0/2')
   expect(document.body.textContent).toContain('Not deployed · 1')
+  const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView')
   await act(async () => row()!.click())
   expect(picks()).toEqual([2])
+  // Its row moves to the units on the board, and the list stays at those still to place.
+  expect(scrolled).not.toHaveBeenCalled()
+  scrolled.mockRestore()
   // What was picked is named beside the map as well as in the list.
   expect(document.body.textContent).toContain('2 · Intercessors')
 })
