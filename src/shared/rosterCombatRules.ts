@@ -1,5 +1,4 @@
 import { distance } from 'fastest-levenshtein'
-import { vsDataRecordOfBsdata } from './vsData'
 import {
   joinsArmyByRule,
   vsArmyRules,
@@ -18,7 +17,7 @@ import { currentStratagemId } from '../core/legacyStratagemIds'
 import { attachedUnit, attachedUnits, attachmentHost } from '../core/attachedUnits'
 import { hasTextTokens } from '../core/sourceText'
 import type { OverwatchHit, TextFacts } from '../core/textFacts'
-import { abilityRecordFacts, vsHeldRuleFactsOf, vsRecordFactsOf, type VsRuleKey } from './vsDataLegality'
+import { abilityRecordFacts, vsRecordFactsOf, type VsRuleKey } from './vsDataLegality'
 import { actsOutsideCombat } from './vsDataEffects'
 import { FEEL_NO_PAIN_FACTS, recordedPhases, UNREAD_COMBAT, withUnreadPlacements } from './vsDataCombat'
 import { COMBAT_PHASES, SNAP_SHOOTING } from '../core/combat'
@@ -62,7 +61,7 @@ import { withSaves } from './vsDataSaves'
 import { vsFirstPickOf } from './vsDataPicks'
 import { withWeaponUpgrade } from './weaponUpgrade'
 import { isVsOnlyEntry, VS_ONLY_ENTRY } from './vsDataPoints'
-import { vsAbilityId, type VsBuiltUnit } from '../core/vsDataBuild'
+import type { VsBuiltUnit } from '../core/vsDataBuild'
 import { attachmentIndexFor } from './vsBookAttachments'
 import { attachmentErrorsAt } from './pricing'
 import type { LoadedRules } from './rules'
@@ -73,7 +72,6 @@ import { byId, remember } from '../core/collections'
 import { normalizeCombatKeyword, WEAPON_ABILITY_KINDS } from '../core/combatKeywords'
 import { rulesNamed } from './catalogueRules'
 
-type Holder = { id: string; sheet: string }
 type RosterProjectionCache = {
   /** Valid for projections of the same `prepared` roster alone. */
   supportSources: Map<number, ReturnType<typeof vsOnlySource>>
@@ -421,7 +419,7 @@ function vsFielding(
     carriers: vsCarriersOnBearerLines(fired.carriers, sheet.profiles),
   })
   const onLines = onVsLines(index, catalogueId, linesEntry, armed, vsCharacteristicGrants(loaded))
-  const printed = asPrinted(onLines, decidedBy(loaded, built.unit.unit, entryId), vsPrintedOrder(loaded, built.unit.unit))
+  const printed = asPrinted(onLines, decidedBy(loaded, built.unit.unit), vsPrintedOrder(loaded, built.unit.unit))
   const lined = withWeaponUpgrade(loaded, pick.vs?.enhancement, printed)
   // Each model stands on its own line (`vsOnlyCarriers`).
   return { ...lined, carriers: vsOnlyCarriers(lines, lined.carriers, lined.sheet.profiles) }
@@ -433,15 +431,13 @@ type AbilityNamed = Pick<Datasheet['abilities'][number], 'name'> & Partial<Pick<
  * For an ability VS Data links to the unit, the catalogue's default is no fallback where a choice
  * leaves it off.
  */
-function decidedBy(loaded: LoadedCatalogue, unit: string, entryId: string) {
+function decidedBy(loaded: LoadedCatalogue, unit: string) {
   const definitions = vsDefinitionsOf(loaded)
   const links = loaded.vsRoster?.abilities
   const linked = definitions ? vsLinkedAbilities(definitions, unit) : new Set<string>()
   let names: string[] | undefined
   return (ability: AbilityNamed) => {
-    const record =
-      ability.vsDataId ?? (ability.id && links && vsDataRecordOfBsdata(links.records, ability.id, entryId)?.replace(/^ability:/, ''))
-    if (record && linked.has(record)) return true
+    if (ability.vsDataId && linked.has(ability.vsDataId)) return true
     names ??= [...linked].map((id) => links?.names[id] ?? id)
     return names.some((name) => sameAbility(name, ability.name))
   }
@@ -894,9 +890,13 @@ function overwatchCombat(hits: readonly (OverwatchHit & { by: string })[]): Comb
   }
 }
 
-type RuleRead = [rule: CombatRule, judge: Pick<CombatRuleJudge, 'origin' | 'attached' | 'printedOn'>, holder?: Holder, vsFacts?: TextFacts]
-/** The VS Data record of a datasheet's ability, the selected unit's datasheet unless `entryId` names another. */
-type RecordOf = (ability: Pick<Datasheet['abilities'][number], 'id' | 'vsDataId'>, entryId?: string) => string | undefined
+type RuleRead = [rule: CombatRule, judge: Pick<CombatRuleJudge, 'origin' | 'attached' | 'printedOn'>, vsFacts?: TextFacts]
+/**
+ * The VS Data record of a datasheet's ability. Every sheet is built from VS Data, which names each
+ * ability's record by its id, so a copy is matched by that id alone, never by a name alike.
+ */
+const recordOf = (ability: Pick<Datasheet['abilities'][number], 'vsDataId'>): VsRuleKey | undefined =>
+  ability.vsDataId ? `ability:${ability.vsDataId}` : undefined
 
 function rosterCombatRules(
   loaded: LoadedCatalogue,
@@ -917,16 +917,8 @@ function rosterCombatRules(
   // settle.
   const vsCarriers = context.vsUnits[data.pickIndex!]?.carriers
   const carried = vsCarriers && carriedWargear(vsCarriers)
-  /**
-   * A record stating no combat block, as an Enhancement's conditional save, is no word that the
-   * rule takes no part, so it stays listed as not calculated.
-   */
-  const recordedCombat = (holder?: Holder) => (holder && vsHeldRuleFactsOf(loaded, holder.id, holder.sheet)?.combat) ?? undefined
-  /**
-   * `holder` is the datasheet rule the description is, as identical words on another datasheet may
-   * read apart; `vsFacts` stand for an ability the catalogue prints no text for.
-   */
-  const judgedOf = (...[rule, judge, holder, vsFacts]: RuleRead): CombatRule | null => {
+  /** `vsFacts` stand for an ability the catalogue prints no text for. */
+  const judgedOf = (...[rule, judge, vsFacts]: RuleRead): CombatRule | null => {
     // An Attached unit has every keyword of its units (core rule `keywords-in-attached-units`), but
     // its models gain none (`partialKeywords`), so an effect for every model with a keyword, and an
     // Order, still read this member's own.
@@ -950,7 +942,7 @@ function rosterCombatRules(
     }
     // `supportKeywords` fills as the roster is read, so it is passed by reference.
     const placement: CombatRuleJudge = { ...judge, keywords, unitKeywords, supportKeywords }
-    const recorded = vsFacts ? vsFacts.combat : recordedCombat(holder)
+    const recorded = vsFacts?.combat
     // A token or VS Data ability without combat facts does something unknown, which the simulator
     // lists as not calculated.
     if (recorded === undefined && (vsFacts || hasTextTokens(rule.description))) {
@@ -965,7 +957,7 @@ function rosterCombatRules(
   }
   let listed: ReturnType<Projection['judged']['get']>
   const add = (...read: RuleRead) => {
-    const [rule, { origin }, , facts] = read
+    const [rule, { origin }, facts] = read
     const by = origin === 'listed' ? facts?.combat : undefined
     // These rules read nothing of a unit but what this key holds, which a loadout seldom changes,
     // and are added last, once `supportKeywords` holds every unit's.
@@ -980,11 +972,6 @@ function rosterCombatRules(
     if (by) listed!.set(rule.id, { by, rule: judged })
     if (judged) candidates.push(judged)
   }
-  // A copy is matched by identity alone, its VS Data id or the record its profile is verified as
-  // (`vsDataRecordOfBsdata`), never by a name alike.
-  const aliases = loaded.vsRoster?.abilities?.records
-  const recordOf: RecordOf = (ability, entryId = selectedPick.entryId) =>
-    ability.vsDataId ? `ability:${ability.vsDataId}` : aliases && vsDataRecordOfBsdata(aliases, ability.id, entryId)
   // A rule with no name of its own to read by shows the first record its words print, whoever's it
   // is, so `abilitySummaryRecords` names the one that reads it as its own.
   const summaryRecordOf = abilitySummaryRecords(loaded, rules, data)
@@ -1002,15 +989,12 @@ function rosterCombatRules(
     const own = summaryRecordOf(ability, pick)
     return own ? { summaryVsDataId: own } : {}
   }
-  const builtByVs = Boolean(placedUnits(context.unitSelections).find((unit) => unit.pickIndex === data.pickIndex)?.vs)
   for (const ability of [...sheet.abilities, ...(sheet.enhancements ?? [])]) {
     // A linked weapon ability's definition only explains what the unit's own rules and weapons give
     // (`weaponRule`).
     if (ability.weaponRule) continue
-    // The ability's own record, by its VS Data id or, for a profile without one, by the record it is
-    // on its datasheet.
     const record = recordOf(ability)
-    const facts = record ? vsRecordFactsOf(loaded, record as VsRuleKey) : undefined
+    const facts = record ? vsRecordFactsOf(loaded, record) : undefined
     // A datasheet's copy of an army rule holds only under the Army Faction its record names, as a War
     // Dog's Harbingers of Dread in a Chaos Knights list; copies a Detachment grants regardless link
     // no record, so they are unaffected.
@@ -1022,13 +1006,10 @@ function rosterCombatRules(
       (ability.kind === 'core' && ability.id.startsWith('core-ability:') ? ability.id.slice('core-ability:'.length) : undefined)
     const typedCore = !ability.vsDataId && !ability.description && core ? vsRecordFactsOf(loaded, `ability:core.${core}`) : undefined
     const vsFacts = ability.vsDataId ? (facts ?? {}) : (typedCore ?? (ability.description ? undefined : namedRecordFacts(ability)))
-    // A profile without words reads its own record, and is left out where that record states no
-    // combat.
-    const held = ability.description || vsFacts ? undefined : facts
     // VS Data's shared Feel No Pain record names the rule but states no combat.
-    const named = ability.description || vsFacts?.combat || held?.combat || !wordedFeelNoPain(ability) ? undefined : FEEL_NO_PAIN_FACTS
-    if (!ability.description && !vsFacts && !held?.combat && !named) continue
-    const grants = named ? [] : ((vsFacts ?? held)?.abilityGrants?.grants ?? [])
+    const named = ability.description || vsFacts?.combat || !wordedFeelNoPain(ability) ? undefined : FEEL_NO_PAIN_FACTS
+    if (!ability.description && !vsFacts && !named) continue
+    const grants = named ? [] : (vsFacts?.abilityGrants?.grants ?? [])
     add(
       {
         id: `unit:${ability.id}`,
@@ -1038,17 +1019,9 @@ function rosterCombatRules(
         scope: 'unit',
         ...summaryOf(ability, selectedPick),
         ...(ability.kind === 'upgrade' && ability.source ? { appliedAs: [ability.source] } : {}),
-        // VS carriers hold wargear abilities by VS Data's id, so a printed one is named by its record
-        // for its bearer-only effects to reach its bearers alone; a pick the catalogue built keeps
-        // the catalogue's id.
-        ...(ability.kind === 'wargear'
-          ? {
-              heldBy:
-                builtByVs && !ability.vsDataId && record?.startsWith('ability:')
-                  ? vsAbilityId(record.slice('ability:'.length))
-                  : ability.id,
-            }
-          : {}),
+        // VS carriers hold wargear abilities by the sheet's id, so its bearer-only effects reach its
+        // bearers alone.
+        ...(ability.kind === 'wargear' ? { heldBy: ability.id } : {}),
         // A Feel No Pain is applied by its typed roll or its name (`feelNoPainRoll`), and one
         // limited to some models or to the leader reaches those models alone.
         included:
@@ -1070,7 +1043,6 @@ function rosterCombatRules(
         attached: selectedPick.attachedTo !== undefined,
         ...(ability.kind === 'faction' ? { printedOn: sheet.keywords } : {}),
       },
-      { id: ability.id, sheet: selectedPick.entryId },
       named ?? (ability.vsDataId ? ownRecordFacts(facts) : vsFacts),
     )
   }
@@ -1098,8 +1070,7 @@ function rosterCombatRules(
       if (ability.kind === 'core' || ability.kind === 'faction') continue
       const stated = vs && ability.vsDataId ? vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`) : undefined
       const vsFacts = stated?.combat ? stated : undefined
-      const held = ability.description || vsFacts ? undefined : vsHeldRuleFactsOf(loaded, ability.id, data.picks[unit.pickIndex]!.entryId)
-      if (!ability.description && !vsFacts && !held?.combat) continue
+      if (!ability.description && !vsFacts) continue
       add(
         {
           id: `roster:${ability.id}`,
@@ -1114,12 +1085,11 @@ function rosterCombatRules(
         // A leader's rule asks of the unit they make, as whether it holds a Cult Demagogue, which
         // the led unit's sheet holds no keyword for.
         { origin: 'support', attached: leads },
-        { id: ability.id, sheet: data.picks[unit.pickIndex]!.entryId },
         vsFacts,
       )
     }
   }
-  if (rules) addListedRules(loaded, rules, { data, sheet, neighbours, recordOf, candidates, add })
+  if (rules) addListedRules(loaded, rules, { data, sheet, neighbours, candidates, add })
   // A freeze keeps every unit's judged copy, as a read keeps one by its ID only once the fallen
   // units' copies are left out (`frozenCombatants`).
   return sourcePicks ? candidates : [...byId(candidates).values()]
@@ -1133,14 +1103,12 @@ function addListedRules(
     data,
     sheet,
     neighbours,
-    recordOf,
     candidates,
     add,
   }: {
     data: RosterData
     sheet: Datasheet
     neighbours: ReturnType<typeof rosterNeighbours>
-    recordOf: RecordOf
     candidates: readonly CombatRule[]
     add: (...read: RuleRead) => void
   },
@@ -1190,8 +1158,7 @@ function addListedRules(
     Boolean(factsOf(id)?.combat) &&
     others.some(
       ({ unit, source }) =>
-        attached.includes(unit.pickIndex) &&
-        (source?.abilities ?? []).some((ability) => recordOf(ability, data.picks[unit.pickIndex]!.entryId) === `ability:${id}`),
+        attached.includes(unit.pickIndex) && (source?.abilities ?? []).some((ability) => recordOf(ability) === `ability:${id}`),
     )
   // An army rule never reaches an ally, as Inquisitor Draxus leading Skitarii takes no Doctrina
   // Imperatives, unless an army rule gives the unit the army's Faction keyword, as Cults of the
@@ -1231,12 +1198,11 @@ function addListedRules(
         vsDataId: rule.id,
       },
       { origin: orders ? 'army' : 'listed' },
-      undefined,
       facts,
     )
   }
   const written = options.flatMap((option) => vsDetachmentStratagems(loaded, rules, option.id))
-  const overwatch = overwatchOf(loaded, sheet, selectedPick, data.picks, neighbours, recordOf)
+  const overwatch = overwatchOf(loaded, sheet, selectedPick, data.picks, neighbours)
   const stratagemFacts = (id: string) => (id === FIRE_OVERWATCH && overwatch ? { combat: overwatch } : factsOf(id))
   // A core Stratagem whose record writes no combat block, as Rapid Ingress's, takes no part,
   // since every list holds it.
@@ -1261,7 +1227,6 @@ function addListedRules(
         vsDataId: stratagem.vsDataId,
       },
       { origin: 'listed' },
-      undefined,
       recordedFacts,
     )
   }
@@ -1287,7 +1252,6 @@ function addListedRules(
             vsDataId: rule.id,
           },
           { origin: 'listed' },
-          undefined,
           facts,
         )
     }
@@ -1304,7 +1268,6 @@ function overwatchOf(
   selectedPick: RosterPick,
   picks: readonly RosterPick[],
   { attached, others, unitKeywords }: ReturnType<typeof rosterNeighbours>,
-  recordOf: RecordOf,
 ) {
   if (!sheet.profiles.some((profile) => weaponPhase(profile.type) === 'ranged')) return undefined
   const held = [
@@ -1316,14 +1279,14 @@ function overwatchOf(
     ),
   ].flatMap(({ abilities, pick }) =>
     abilities.flatMap((ability) => {
-      const record = recordOf(ability, pick.entryId)
+      const record = recordOf(ability)
       return record ? [{ by: ability.name, record, led: pick.attachedTo !== undefined }] : []
     }),
   )
   return overwatchCombat(
     held
       .flatMap(({ by, record, led }) =>
-        (vsRecordFactsOf(loaded, record as VsRuleKey)?.overwatchHits ?? [])
+        (vsRecordFactsOf(loaded, record)?.overwatchHits ?? [])
           .filter(
             (hit) =>
               (!hit.led || led) && (!hit.keywords || hit.keywords.some((selector) => matchesKeywordSelector(selector, unitKeywords))),
