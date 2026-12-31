@@ -333,7 +333,15 @@ export const keywordGrantSchema = z
   .refine(heldUnderOption, OPTION_IS_CONDITIONAL)
 const removesSchema = z.strictObject({
   keywords: z.array(z.strictObject({ keyword, to: recipient })).optional(),
-  abilities: z.array(z.strictObject({ ability: z.string().min(1), to: recipient })).optional(),
+  abilities: z
+    .array(
+      z.strictObject({
+        ability: z.string().min(1),
+        core: z.union([grantedCoreSchema, z.strictObject({ ability: z.enum(['deadly-demise', 'feel-no-pain', 'scouts']) })]).optional(),
+        to: recipient,
+      }),
+    )
+    .optional(),
 })
 const grantsSchema = z.strictObject({
   abilities: z.array(grantSchema).optional(),
@@ -355,15 +363,14 @@ const weaponAbilitiesSchema = z
   )
   .min(1)
 /**
- * Models that can embark within any TRANSPORT another unit can: the unit the rule's model or unit
- * is attached to, or the rest of its own unit for the `models` of it named. `space` is the places
- * each takes where the rule sets it; VS Data allows 0, which no rule sets and a battle can't freeze,
- * so such a block is held back unread.
+ * Models can embark with another unit, or as other models within transports matching a selector.
+ * The existing with-unit fields freeze only positive space.
  */
 const embarkingSpace = { space: z.int().min(1).optional() }
 const embarkingSchema = z.union([
   z.strictObject({ with: z.literal('attached-unit'), ...embarkingSpace }),
   z.strictObject({ with: z.literal('own-unit'), models: selectors, ...embarkingSpace }),
+  z.strictObject({ as: selectors, within: selectors, space: z.int().nonnegative().optional() }),
 ])
 export const duringSchema = z.strictObject({ phase: anyPhase, turn: turnSchema })
 const windowSchema = duringSchema.extend({ start: flag, end: flag })

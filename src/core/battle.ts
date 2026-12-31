@@ -374,6 +374,8 @@ export type SubmittedUnit = {
   embarkedSpace?: number
   /** Its own models of these VS Data IDs can embark wherever the rest of the unit can (`OwnUnitEmbarking`). */
   embarksWithOwnUnit?: OwnUnitEmbarking
+  /** The keywords its models embark as within the transports these rules name. */
+  embarksAs?: EmbarksAs[]
   /** The CP its abilities gain at a fixed moment, which its side is prompted to claim; absent from older logs. */
   cpGains?: FrozenCpGain[]
 }
@@ -400,6 +402,8 @@ export type JoinRole = (typeof JOIN_ROLES)[number]
  * them.
  */
 export type OwnUnitEmbarking = { models: string[]; keywords: string[]; space?: number }
+
+export type EmbarksAs = { as: string[]; within: string[]; space?: number }
 
 export type KindLine = { name: string; models: number; wargear: { name: string; count: number }[] }
 

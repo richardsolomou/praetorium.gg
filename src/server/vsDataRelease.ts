@@ -373,6 +373,7 @@ const describe = ({ edition, update }: VsDataRulesVersion) => `${edition} ${upda
  * unversioned format has no typed blocks.
  */
 const RECORD_FIELDS = new Set(['detail', 'stratagem', 'enhancement', 'award'])
+const CORE_RULE_FIELDS = new Set(['tacticalSwap', 'tacticalDraw', 'reservesLimit', 'reservesArrival'])
 const keywordSchema = z.string().min(1)
 /**
  * A weapon ability's critical hits on an unmodified roll beyond a distance, as each Conversion variant states them in its
@@ -444,7 +445,10 @@ function effectsOf(released: readonly unknown[], update: string, identity: reado
     // An unknown field is kept as a marker, so a rule that also states, say, a reserves block is not read as acting
     // only outside a fight (`actsOutsideCombat`); the skipped fields type the record itself, never an effect.
     const unread = Object.keys(facts.data.fields).filter(
-      (field) => !RECORD_FIELDS.has(field) && !(EFFECT_BLOCKS as readonly string[]).includes(field),
+      (field) =>
+        !RECORD_FIELDS.has(field) &&
+        !(parsed.data?.kind === 'core-rule' && CORE_RULE_FIELDS.has(field)) &&
+        !(EFFECT_BLOCKS as readonly string[]).includes(field),
     )
     if (unread.length) blocks.unread = unread
     Object.assign(blocks, detailConditionsOf(facts.data.fields.detail))
@@ -545,30 +549,57 @@ const swapOf = (swap: z.infer<typeof tacticalSwapSchema>) =>
  */
 const NEW_ORDERS_PLAYED = `${NEW_ORDERS.cp} CP, once a ${NEW_ORDERS.limit}, in the ${NEW_ORDERS.phases?.join(' or ') ?? 'any'} phase, discarding 1 and drawing 1`
 
-/**
- * The numbers VS Data prints only in a core rule's `detail`, keyed by the rule's VS Data ID, each by its path in the detail and the
- * constant battles play.
- */
-const PLAYED_DETAILS = new Map<string, readonly { path: readonly string[]; played: number }[]>([
-  ['placing-units-in-strategic-reserves', [{ path: ['pointsCap', 'percentOfBattleSizeLimit'], played: STRATEGIC_RESERVES_PERCENT }]],
+type PlayedNumbers = {
+  block: string
+  schema: z.ZodType<Record<string, unknown>>
+  numbers: readonly { field: string; detail: readonly string[]; played: number }[]
+}
+
+const TACTICAL_DRAW: PlayedNumbers = {
+  block: 'tacticalDraw',
+  schema: z.strictObject({ draw: z.int().positive(), phase: z.literal('command'), at: z.enum(['phase-start', 'phase-end']) }),
+  numbers: [{ field: 'draw', detail: ['commandStart', 'draw'], played: TACTICAL_HAND_SIZE }],
+}
+
+/** By VS Data record ID, with each number's path in releases that printed it only in `detail`. */
+const PLAYED_NUMBERS = new Map<string, PlayedNumbers>([
+  [
+    'placing-units-in-strategic-reserves',
+    {
+      block: 'reservesLimit',
+      schema: z.strictObject({ percent: z.int().min(1).max(100) }),
+      numbers: [{ field: 'percent', detail: ['pointsCap', 'percentOfBattleSizeLimit'], played: STRATEGIC_RESERVES_PERCENT }],
+    },
+  ],
   [
     'arriving-from-strategic-reserves',
-    [
-      { path: ['arrival', 'earliestBattleRound'], played: ARRIVAL_ROUNDS.first },
-      { path: ['lateDestruction', 'battleRound'], played: ARRIVAL_ROUNDS.last },
-    ],
+    {
+      block: 'reservesArrival',
+      schema: z.strictObject({ fromRound: z.int().positive(), destroyedAfterRound: z.int().positive() }),
+      numbers: [
+        { field: 'fromRound', detail: ['arrival', 'earliestBattleRound'], played: ARRIVAL_ROUNDS.first },
+        { field: 'destroyedAfterRound', detail: ['lateDestruction', 'battleRound'], played: ARRIVAL_ROUNDS.last },
+      ],
+    },
   ],
-  ['chapter-approved.tactical-secondary-missions', [{ path: ['commandStart', 'draw'], played: TACTICAL_HAND_SIZE }]],
+  ['chapter-approved.tactical-secondary-missions', TACTICAL_DRAW],
+  ['event-companion.tactical-missions', TACTICAL_DRAW],
+  ['event-companion.tactical-missions.dominatus', TACTICAL_DRAW],
+  ['event-companion.tactical-missions.doubles', TACTICAL_DRAW],
+  ['event-companion.tactical-missions.teams', TACTICAL_DRAW],
 ])
 
-/** A detail that prints none of the numbers passes, as a release without a typed block does. */
-function refuseUnplayedDetail(rule: string, detail: unknown, played: readonly { path: readonly string[]; played: number }[]) {
-  for (const number of played) {
-    const named = `detail.${number.path.join('.')}`
-    const printed = number.path.reduce<unknown>(
-      (held, key) => (held && typeof held === 'object' ? (held as Record<string, unknown>)[key] : undefined),
-      detail,
-    )
+function refuseUnplayedNumbers(rule: string, fields: Record<string, unknown>, { block, schema, numbers }: PlayedNumbers) {
+  const typed = fields[block] === undefined ? undefined : schema.safeParse(fields[block])
+  if (typed && !typed.success) throw new Error(`${rule} gives a ${block} this build cannot read`)
+  for (const number of numbers) {
+    const named = typed ? `${block}.${number.field}` : `detail.${number.detail.join('.')}`
+    const printed = typed
+      ? typed.data[number.field]
+      : number.detail.reduce<unknown>(
+          (held, key) => (held && typeof held === 'object' ? (held as Record<string, unknown>)[key] : undefined),
+          fields.detail,
+        )
     if (printed === undefined) continue
     if (typeof printed !== 'number') throw new Error(`${rule} gives a ${named} this build cannot read`)
     if (printed !== number.played) throw new Error(`${rule} gives ${named} ${printed}; battles play ${number.played}`)
@@ -581,13 +612,15 @@ function refuseUnplayedDetail(rule: string, detail: unknown, played: readonly { 
  * passes, and one this build cannot read is refused.
  */
 function refuseUnplayedCoreRule(record: z.infer<typeof recordSchema>) {
-  const block = record.kind === 'core-rule' ? PLAYED_BLOCKS.get(record.id) : undefined
-  const details = record.kind === 'core-rule' ? PLAYED_DETAILS.get(record.id) : undefined
-  if ((!block && !details) || !z.object({ format: z.literal('vs-data-facts') }).safeParse(record.data.facts).success) return
+  if (record.kind !== 'core-rule') return
+  const block = PLAYED_BLOCKS.get(record.id)
+  const numbers = PLAYED_NUMBERS.get(record.id)
+  if ((!block && !numbers) || !z.object({ format: z.literal('vs-data-facts') }).safeParse(record.data.facts).success) return
   const rule = `VS Data core rule ${record.id}`
   const facts = playedFactsSchema.safeParse(record.data.facts)
-  if (!facts.success) throw new Error(`${rule} gives vs-data-facts this build cannot read, so it cannot check its ${block ?? 'detail'}`)
-  if (details) refuseUnplayedDetail(rule, facts.data.fields.detail, details)
+  if (!facts.success)
+    throw new Error(`${rule} gives vs-data-facts this build cannot read, so it cannot check its ${block ?? numbers?.block}`)
+  if (numbers) refuseUnplayedNumbers(rule, facts.data.fields, numbers)
   const printed = block ? facts.data.fields[block] : undefined
   if (!block || printed === undefined) return
   const read = <T>(schema: z.ZodType<T>) => {

@@ -485,7 +485,9 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
       : {}),
     ...(grants && grants.normalized !== undefined ? { normalizedAbilityGrants: statementOf(grants.normalized?.abilities) } : {}),
     ...detailConditions(blocks),
-    ...(removes?.abilities?.length ? { abilityRemovals: removes.abilities.map(({ ability, to }) => ({ ability, recipient: to })) } : {}),
+    ...(removes?.abilities?.length
+      ? { abilityRemovals: removes.abilities.map(({ ability, core, to }) => ({ ability, ...(core ? { core } : {}), recipient: to })) }
+      : {}),
     ...(removes?.keywords?.length
       ? { keywordRemovals: removes.keywords.map(({ keyword: removed, to }) => ({ keyword: removed, recipient: to })) }
       : {}),

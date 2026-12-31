@@ -14,6 +14,9 @@ export type ConversionFacts = { beyondInches: number; criticalHit: number; succe
 /** Never an estimate of how many will be created or survive. */
 export type UnitGeneration = { unit: string; trigger: 'shooting' | 'kill'; shared: boolean }
 
+export type RemovedCoreAbility = CoreAbility | { ability: 'deadly-demise' | 'feel-no-pain' | 'scouts' }
+export type AbilityRemoval = { ability: string; core?: RemovedCoreAbility; recipient: 'bearer' | 'leader' | 'unit' }
+
 /**
  * By record key (`ability:<id>`, `core-ability:<id>`, `weapon-ability:<id>`), as `textFactsOfVsData` reads each record's
  * effect blocks.
@@ -119,7 +122,7 @@ export type TextFacts = {
   abilityGrants?: AbilityGrantStatement
   normalizedAbilityGrants?: AbilityGrantStatement
   /** Applied before any the text grants, as a Deadly Demise D3 that becomes D6. */
-  abilityRemovals?: { ability: string; recipient: 'bearer' | 'leader' | 'unit' }[]
+  abilityRemovals?: AbilityRemoval[]
   /** Applied before any the text grants, as an INFANTRY model made MOUNTED. */
   keywordRemovals?: { keyword: string; recipient: 'bearer' | 'leader' | 'unit' }[]
   /** No unit holds these until the player picks it as the battle begins. */
@@ -159,10 +162,12 @@ export type TextFacts = {
   cpGainClaim?: true
   cpGainTerms?: CpGainTerms
   /**
-   * By VS Data's `embarking`: the rule's model can embark within any TRANSPORT the unit it is attached to can, or the `models`
-   * of its own unit named can wherever the rest of that unit can, each taking `space` places where the rule sets it.
+   * By VS Data's `embarking`: its models can ride where another unit can, or as other models within the named transports.
    */
-  embarking?: { with: 'attached-unit'; space?: number } | { with: 'own-unit'; models: string[]; space?: number }
+  embarking?:
+    | { with: 'attached-unit'; space?: number }
+    | { with: 'own-unit'; models: string[]; space?: number }
+    | { as: string[]; within: string[]; space?: number }
   unitGeneration?: UnitGeneration[]
   movementTools?: string[]
   /**

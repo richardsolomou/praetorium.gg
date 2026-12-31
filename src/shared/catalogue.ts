@@ -1,5 +1,5 @@
 import { boughtDetachmentIds } from './rosterDetachments'
-import type { CharacteristicChange, PickedGrant, StatChange, UnitKeywordPath, WeaponChange } from '../core/textFacts'
+import type { AbilityRemoval, CharacteristicChange, PickedGrant, StatChange, UnitKeywordPath, WeaponChange } from '../core/textFacts'
 import { datasheetCharacteristicKind, isWrittenInvulnerableSave, withInvulnerableColumn } from '../core/datasheetStructure'
 import { abilityKey } from './vsDataAbilities'
 import { normalizedName, normalizedNameVariants, withoutFactionPrefix } from '../core/name'
@@ -18,6 +18,7 @@ import { matchesKeywordSelector, normalizeKeywordSelector } from '../core/keywor
 import { type LoadedCatalogue } from './catalogueIndex'
 import { heldPerModel, onBearers, parsedAbilityGrants } from './catalogueAbilityGrants'
 import type { GrantedAbility } from './rosterDeployment'
+import { removesAbility } from './removedAbilities'
 import type { Datasheet } from '../contracts/catalogue'
 import { type VsStatValues } from './vsDataProfiles'
 import { vsDefinitionsOf, vsUnitDefinitionOf } from './vsDataBuild'
@@ -208,7 +209,7 @@ export function contextualAbilitiesIn(
 ): GrantedAbility[] {
   const detachmentGrants = () => detachmentDeploymentGrantsIn(loaded, catalogueId, context, context.unitKeywords)
   const distinct = (abilities: readonly GrantedAbility[]) => uniqueBy(abilities, (ability) => JSON.stringify([ability.name, ability.core]))
-  const removed = new Set(removedAbilitiesIn(loaded, context).map(abilityKey))
+  const removed = removedAbilitiesIn(loaded, context)
   const vsOnly = vsOnlyAt(context, context.unitSelectionIndex)
   // Under the names its sheet prints (`vsOnlySheet`), one its player took away among them, since
   // what a transport carries stands as printed.
@@ -216,7 +217,7 @@ export function contextualAbilitiesIn(
   const vsDefinitions = ownRules && picked ? (context.vsDefinitions ?? vsDefinitionsOf(loaded)) : null
   const vsOwn = vsDefinitions ? [...vsHeldAbilities(vsDefinitions, picked!)].map((id) => loaded.vsRoster?.abilities?.names[id] ?? id) : []
   return distinct([
-    ...vsOwn.filter((name) => !removed.has(abilityKey(name))).map((name) => ({ name })),
+    ...vsOwn.filter((name) => !removed.some((removal) => removesAbility(removal, { name }))).map((name) => ({ name })),
     ...(vsOnly
       ? grantedAbilitiesInAttachedUnit(
           context.unitSelectionIndex,
@@ -227,7 +228,7 @@ export function contextualAbilitiesIn(
         )
       : []),
     // A grant under a condition is no deployment ability yet.
-    ...detachmentGrants().filter(({ name }) => !removed.has(abilityKey(name))),
+    ...detachmentGrants().filter((ability) => !removed.some((removal) => removesAbility(removal, ability))),
   ])
 }
 
@@ -795,14 +796,14 @@ export function withVsListGrants(
     )
     return values === profile.values ? profile : { ...profile, values }
   })
-  const removed = new Set(removedAbilitiesIn(loaded, context).map(abilityKey))
+  const removed = removedAbilitiesIn(loaded, context)
   // A Marker Drone's MARKERLIGHT is a keyword with no ability text for the sheet or its `.ros`
   // export to print.
   const { abilities, keywords: grantedKeywords } = splitGrantedKeywords([
     ...leaderGrantsAt(loaded, catalogueId, context, at),
     ...vsWargearGrantsOf(loaded, picked),
   ])
-  const granted = abilities.filter((ability) => !removed.has(abilityKey(ability.name)))
+  const granted = abilities.filter((ability) => !removed.some((removal) => removesAbility(removal, ability)))
   const added = unheldGrants(granted, sheet.abilities)
   return withGrantedKeywords(
     { ...sheet, profiles, ...(added.length ? { abilities: [...sheet.abilities, ...added] } : {}) },
@@ -816,8 +817,10 @@ export function withVsListGrants(
 export function withVsLeaderGrants(loaded: LoadedCatalogue, catalogueId: string, context: DatasheetContext, sheet: Datasheet): Datasheet {
   const at = context.unitSelectionIndex
   if (at === undefined || !context.vsAtSelection?.[at]) return sheet
-  const removed = new Set(removedAbilitiesIn(loaded, context).map(abilityKey))
-  const granted = leaderGrantsAt(loaded, catalogueId, context, at).filter((ability) => !removed.has(abilityKey(ability.name)))
+  const removed = removedAbilitiesIn(loaded, context)
+  const granted = leaderGrantsAt(loaded, catalogueId, context, at).filter(
+    (ability) => !removed.some((removal) => removesAbility(removal, ability)),
+  )
   const added = unheldGrants(granted, sheet.abilities)
   return added.length ? { ...sheet, abilities: [...sheet.abilities, ...added] } : sheet
 }
@@ -1079,13 +1082,13 @@ function vsHoldingAt(loaded: LoadedCatalogue, context: Pick<DatasheetContext, 's
 export function removedAbilitiesIn(
   loaded: LoadedCatalogue,
   context: Pick<DatasheetContext, 'selections' | 'unitSelectionIndex' | 'vsAtSelection'>,
-): string[] {
+): AbilityRemoval[] {
   const { unitSelectionIndex } = context
   if (unitSelectionIndex === undefined) return []
-  const removed = new Set<string>()
+  const removed: AbilityRemoval[] = []
   for (const { facts } of vsHoldingAt(loaded, context, unitSelectionIndex)?.held() ?? [])
-    for (const removal of facts?.abilityRemovals ?? []) if (removal.recipient !== 'leader') removed.add(removal.ability)
-  return [...removed]
+    for (const removal of facts?.abilityRemovals ?? []) if (removal.recipient !== 'leader') removed.push(removal)
+  return removed
 }
 
 /** A profile the sheet hides stands for nothing. */
