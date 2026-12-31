@@ -885,7 +885,10 @@ describe('an effect for some models in a unit', () => {
     { held: 'a model no carrier records', holders: [0, 0], reach: 'every weapon', pistol: 5, rifles: 5 },
   ])('gives a bearer-only effect of wargear held by $held to $reach', ({ holders, pistol, rifles }) => {
     const unit = armed([{ ...stronger({ bearerOnly: true }), heldBy: 'banner' }])
-    const carriers = unit.carriers.map((carrier, at) => ({ ...carrier, abilities: holders[at] ? { banner: holders[at] } : {} }))
+    const carriers = unit.carriers.map((carrier, at): CombatCarrier => {
+      const held = holders[at] ?? 0
+      return { ...carrier, abilities: held ? { banner: held } : {} }
+    })
     expect(strengths({ ...unit, carriers })).toEqual([
       [1, pistol],
       [10, rifles],
