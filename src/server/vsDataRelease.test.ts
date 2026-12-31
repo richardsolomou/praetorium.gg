@@ -65,6 +65,11 @@ it('accepts a release holding exactly what its manifest lists', () => {
   expect(vsDataReleaseErrors(directory)).toEqual([])
 })
 
+it('leaves the release it compacts as it was', () => {
+  snapshot()
+  expect(vsDataReleaseErrors(directory)).toEqual([])
+})
+
 it('refuses a record whose bytes differ from the manifest', () => {
   fs.appendFileSync(path.join(directory, 'records/rules-reference/ability/necrons.test.phase-shift.json'), ' ')
   expect(vsDataReleaseErrors(directory)).toEqual(['records/rules-reference/ability/necrons.test.phase-shift.json: checksum mismatch'])

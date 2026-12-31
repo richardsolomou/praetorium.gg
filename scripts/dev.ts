@@ -58,6 +58,7 @@ async function installPackages() {
 
 const CATALOGUE_STATES: Record<CatalogueState, string> = {
   current: 'matches this checkout',
+  snapshot: "the pinned snapshot, without this checkout's changes to catalogue readers",
   outdated: 'OLD: run just catalogue-prepare, then just dev-restart',
   unknown: 'not prepared by this checkout, so it may be old: just catalogue-prepare replaces it',
 }

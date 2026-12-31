@@ -12,7 +12,7 @@ const read = (file: string) => {
   }
 }
 
-export type CatalogueState = 'current' | 'outdated' | 'unknown'
+export type CatalogueState = 'current' | 'snapshot' | 'outdated' | 'unknown'
 
 /**
  * Remembers what this checkout pinned when it prepared its catalogue data. The data can't say: a build from public sources
@@ -25,8 +25,14 @@ export function preparedCatalogue(worktree: string, directory: string, authoring
   return {
     remember: () => writeFileSync(record, `${JSON.stringify({ data: data(), pins: pins() })}\n`),
     forget: () => rmSync(record, { force: true }),
-    /** Unknown data was put there by something else, such as `just catalogue-latest` or a copy, so it is never replaced unasked. */
+    /**
+     * A snapshot was built elsewhere, so preparing it again would not take up a changed reader. Unknown data was put there by
+     * something else, such as `just catalogue-latest` or a copy, so it is never replaced unasked.
+     */
     state(): CatalogueState {
+      const installed = JSON.parse(read(path.join(directory, '.snapshot.json')) ?? '{}') as { id?: string }
+      const { pointer } = JSON.parse(read(path.join(worktree, 'catalogue.json'))!) as { pointer: { id: string } }
+      if (installed.id === pointer.id) return 'snapshot'
       const saved = JSON.parse(read(record) ?? '{}') as { data?: string; pins?: string }
       if (saved.data !== data()) return 'unknown'
       return saved.pins === pins() ? 'current' : 'outdated'

@@ -8,6 +8,8 @@ import { supportIdentity } from '../../functions'
 import { meKey } from '../../queries/queryKeys'
 import { SupportIdentity } from './support'
 
+// The build the browser gets, which keeps the method names the stand-in below answers; the full one minifies them.
+vi.mock('posthog-js', () => import('posthog-js/dist/module.slim.js'))
 vi.mock('../../functions', () => ({ supportIdentity: vi.fn() }))
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -26,11 +28,11 @@ posthog.init('phc_test', {
     return null
   },
 })
-// The packaged SDK calls its extensions by minified names that change with each version, so the stand-in answers every name.
-;(posthog as unknown as { conversations: unknown }).conversations = new Proxy(
-  { isAvailable: () => true },
-  { get: (known, name) => Reflect.get(known, name) ?? (() => {}) },
-)
+;(posthog as unknown as { conversations: unknown }).conversations = {
+  isAvailable: () => true,
+  reset: () => {},
+  _onIdentityChanged: () => {},
+}
 
 /** Each test signs in another account, because the proof outlives a render as it outlives a page change. */
 async function openAs(id: string) {
