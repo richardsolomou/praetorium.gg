@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.8.2 (2026-12-31)
+
+### Patch Changes
+
+- 29f3bfb: [rosters] Weapon stats in the roster editor have more space between them on wider screens
+
 ## 1.8.1 (2026-12-31)
 
 ### Patch Changes
