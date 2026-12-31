@@ -60,6 +60,8 @@ test('units in reserves can be simulated, and arrive from the prompt in round 2'
   await expect(prompt).toBeHidden()
   await expect(page.getByText(`${player} sets up their Ophydian Destroyers on the battlefield`)).toBeVisible()
   await page.reload()
+  // A mission choice skipped before the reload is offered again.
+  await takeTheTurn(page)
   await retryUntilVisible(fielded, () => units.click({ timeout: 2_000 }))
   await expect(fielded.locator('[data-unit="Ophydian Destroyers"]')).not.toContainText('Deep strike')
   await expect(prompt).toBeHidden()
