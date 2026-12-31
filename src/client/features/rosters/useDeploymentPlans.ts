@@ -1,13 +1,13 @@
 import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type SetStateAction, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { type PlannedLayout, plannedLayoutKey, plannedLayoutOf, type DeploymentPlan as SavedPlan } from '../../../contracts/deploymentPlans'
-import { deploymentPlan, lastPlannedLayout, saveDeploymentPlan } from '../../functions'
+import { deploymentPlan, lastPlannedLayout } from '../../functions'
 import type { Deployment, TerrainLayout, TerrainTemplate } from '../../../contracts/terrain'
 import { battlefieldDigest } from '../../../shared/battlefieldDigest'
 import { deploymentPlanKey, lastPlannedLayoutKey } from '../../queries'
 import type { DeploymentPlan } from '../reference/missions/DeploymentPlanner'
 import { followUnits, unitIdentities, type UnitIdentity } from '../reference/missions/deploymentPlans'
-import { createPlanAutosave, type PlanAutosave } from './planAutosave'
+import { type PlanAutosave, planAutosaveOf } from './planAutosave'
 import type { KeyedPick } from './rosterPicks'
 
 /**
@@ -108,6 +108,9 @@ export function useDeploymentPlans(
     setLineup(current)
     if (own && lineup.takenIn !== takenIn) setOwn(false)
   }
+  const queryClient = useQueryClient()
+  const [autosave] = useState(() => planAutosaveOf(queryClient))
+  useEffect(() => autosave.flush, [autosave])
   // Boards change only with the units, not with every edit to one of them.
   const named = current.units.join('\n')
   const boards = useMemo(() => {
@@ -117,44 +120,22 @@ export function useDeploymentPlans(
       last: () => kept.current.last,
       plan: (layout: PlannedLayout) => {
         const found = kept.current.byLayout.get(plannedLayoutKey(layout))
-        return found && moved(found.board, found.units, units)
+        if (found) return moved(found.board, found.units, units)
+        // Changed before the player last left the roster, and still to be saved.
+        const waiting = rosterId ? autosave.waiting(rosterId, plannedLayoutKey(layout)) : null
+        if (!waiting) return undefined
+        const { side, placements, layoutFingerprint } = waiting.plan
+        const plan = { side, units: followUnits(placements.units, units.map(identityOf)) }
+        return { plan, battlefield: layoutFingerprint, apart: false, edit: waiting.edit }
       },
       keep: (layout: PlannedLayout, board: KeptBoard | null) => {
         kept.current.last = layout
         if (board) kept.current.byLayout.set(plannedLayoutKey(layout), { board, units })
       },
     }
-  }, [named])
+  }, [named, rosterId, autosave])
   // Read when the planner opens, so an editor that never plans asks nothing.
   const saved = useQuery({ ...lastPlannedLayoutQuery(rosterId ?? ''), enabled: Boolean(rosterId) && planning, retry: false })
-  const queryClient = useQueryClient()
-  const [autosave] = useState(() =>
-    createPlanAutosave(async (plan) => {
-      await saveDeploymentPlan({ data: plan })
-      // The open board is newer than any read of it, so what is on screen reads nothing back.
-      void queryClient.invalidateQueries({ queryKey: ['deployment-plans'], refetchType: 'none' })
-    }),
-  )
-  useEffect(() => {
-    const leaving = () => document.visibilityState === 'hidden' && autosave.flush()
-    // A page that goes with a change unsaved loses it, so the browser asks first.
-    const unloading = (event: BeforeUnloadEvent) => {
-      if (!autosave.pending()) return
-      autosave.flush()
-      event.preventDefault()
-      // oxlint-disable-next-line typescript/no-deprecated -- Chrome before 119, inside the build target, asks only when this is set.
-      event.returnValue = true
-    }
-    document.addEventListener('visibilitychange', leaving)
-    window.addEventListener('beforeunload', unloading)
-    window.addEventListener('online', autosave.retry)
-    return () => {
-      document.removeEventListener('visibilitychange', leaving)
-      window.removeEventListener('beforeunload', unloading)
-      window.removeEventListener('online', autosave.retry)
-      autosave.flush()
-    }
-  }, [autosave])
   // A failed read reopens on the first step, like a roster never planned.
   const ready = !rosterId || saved.isFetched
   const savedLayout = saved.data

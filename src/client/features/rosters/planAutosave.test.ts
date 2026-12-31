@@ -23,7 +23,7 @@ function server() {
         },
       })
     })
-  return { answers, autosave: createPlanAutosave(send), sent: () => answers.map(({ sent }) => sent) }
+  return { answers, send, autosave: createPlanAutosave(send), sent: () => answers.map(({ sent }) => sent) }
 }
 
 beforeEach(() => void vi.useFakeTimers())
@@ -34,11 +34,11 @@ it('saves the board once it settles, and not again until it changes', async () =
   const edit = {}
   autosave.save(plan(1), {})
   autosave.save(plan(2), edit)
-  expect(autosave.state('layout')).toEqual({ status: 'saving' })
+  expect(autosave.state('roster', 'layout')).toEqual({ status: 'saving' })
   await vi.advanceTimersByTimeAsync(2_000)
   expect(sent()).toEqual([2])
   await answers[0]!.answer()
-  expect(autosave.state('layout')).toEqual({ status: 'saved' })
+  expect(autosave.state('roster', 'layout')).toEqual({ status: 'saved' })
   // The planner reopened, its board followed a roster edited elsewhere, and the player changed nothing.
   autosave.save(plan(3), edit)
   await vi.advanceTimersByTimeAsync(2_000)
@@ -54,9 +54,9 @@ it('sends a change made while a save is on its way after it, never beside it', a
   expect(sent()).toEqual([1])
   await answers[0]!.answer()
   expect(sent()).toEqual([1, 2])
-  expect(autosave.state('layout')).toEqual({ status: 'saving' })
+  expect(autosave.state('roster', 'layout')).toEqual({ status: 'saving' })
   await answers[1]!.answer()
-  expect(autosave.state('layout')).toEqual({ status: 'saved' })
+  expect(autosave.state('roster', 'layout')).toEqual({ status: 'saved' })
 })
 
 it('sends what still waits when the planner closes', async () => {
@@ -71,14 +71,14 @@ it('says why a save failed, and keeps the newest board for a retry', async () =>
   autosave.save(plan(1), {})
   autosave.flush()
   await answers[0]!.answer(new Error('This layout was updated.'))
-  expect(autosave.state('layout')).toEqual({ status: 'failed', message: 'This layout was updated.' })
+  expect(autosave.state('roster', 'layout')).toEqual({ status: 'failed', message: 'This layout was updated.' })
   autosave.retry()
   autosave.save(plan(2), {})
   await answers[1]!.answer(new Error('Again.'))
   autosave.retry()
   expect(sent()).toEqual([1, 1, 2])
   await answers[2]!.answer()
-  expect(autosave.state('layout')).toEqual({ status: 'saved' })
+  expect(autosave.state('roster', 'layout')).toEqual({ status: 'saved' })
 })
 
 it('counts a change as unsaved until a save of it has answered', async () => {
@@ -91,4 +91,23 @@ it('counts a change as unsaved until a save of it has answered', async () => {
   autosave.retry()
   await answers[1]!.answer()
   expect(autosave.pending()).toBe(false)
+})
+
+it('says so elsewhere when a save fails with no planner open, and keeps the board for one opened again', async () => {
+  const { answers, send } = server()
+  const unseen = vi.fn()
+  const autosave = createPlanAutosave(send, unseen)
+  const [closed, edit] = [autosave.subscribe(() => {}), {}]
+  autosave.save(plan(1), edit)
+  autosave.flush()
+  await answers[0]!.answer(new Error('Offline.'))
+  expect(unseen).not.toHaveBeenCalled()
+  closed()
+  autosave.retry()
+  await answers[1]!.answer(new Error('Offline.'))
+  expect(unseen).toHaveBeenCalledExactlyOnceWith('Offline.')
+  expect(autosave.waiting('roster', 'layout')).toEqual({ plan: plan(1), edit })
+  autosave.retry()
+  await answers[2]!.answer()
+  expect(autosave.waiting('roster', 'layout')).toBeNull()
 })

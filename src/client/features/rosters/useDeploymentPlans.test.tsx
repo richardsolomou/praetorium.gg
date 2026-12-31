@@ -3,22 +3,26 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { PlannedLayout, DeploymentPlan as SavedPlan } from '../../../contracts/deploymentPlans'
+import { type PlannedLayout, plannedLayoutKey, type DeploymentPlan as SavedPlan } from '../../../contracts/deploymentPlans'
 import type { TerrainLayout, TerrainTemplate } from '../../../contracts/terrain'
 import type { RosterPick } from '../../../core/roster'
-import { plannedPlacements } from '../reference/missions/deploymentPlans'
+import { meKey } from '../../queries'
+import { plannedPlacements, unitIdentities } from '../reference/missions/deploymentPlans'
 import { pickEditor, usePicks } from './builder/usePicks'
 import { type DeploymentPlans, type KeptBoard, useBoardPlan, useDeploymentPlans, useDrawnBattlefield } from './useDeploymentPlans'
 
 // Each fingerprint answers when the test says, as a slow device works one out after the geometry it's for is on screen.
-const { digests } = vi.hoisted(() => ({ digests: new Map<unknown, (digest: string) => void>() }))
+const { digests, saves } = vi.hoisted(() => ({
+  digests: new Map<unknown, (digest: string) => void>(),
+  saves: vi.fn((): Promise<unknown> => new Promise(() => {})),
+}))
 vi.mock('../../../shared/battlefieldDigest', () => ({
   battlefieldDigest: (layout: unknown) => new Promise<string>((resolve) => digests.set(layout, resolve)),
 }))
 
 vi.mock('../../functions', async (original) => ({
   ...(await original<typeof import('../../functions')>()),
-  saveDeploymentPlan: () => new Promise(() => {}),
+  saveDeploymentPlan: saves,
 }))
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -67,7 +71,7 @@ function Builder({
   seen: (editor: Omit<Editor, 'board'>) => void
 }) {
   const { setPicks, resetPicks, annotated, allocateKey, picks, takenIn } = usePicks(initial)
-  const { plans, ownSave } = useDeploymentPlans(undefined, false, picks, takenIn)
+  const { plans, ownSave } = useDeploymentPlans(rosterId, false, picks, takenIn)
   const edit = pickEditor(setPicks, { catalogueId: 'space-marines', units: [], limits: new Map([['intercessors', null]]) }, allocateKey)
   seen({ edit, resetPicks, ownSave, annotated, plans })
   return open ? <Board plans={plans} drawn={drawn} seen={(board) => (editor.board = board)} /> : null
@@ -77,8 +81,10 @@ const host = document.createElement('div')
 const root = createRoot(host)
 const editor = {} as Editor
 const client = new QueryClient()
+let rosterId: string | undefined
 afterEach(() => {
   opened = EMPTY
+  rosterId = undefined
   act(() => root.render(null))
 })
 
@@ -229,4 +235,26 @@ it('asks before the page goes with a change unsaved, and not otherwise', () => {
   }
   editor.plans.autosave.save(plan, {})
   expect(leave()).toEqual({ prevented: true, returnValue: true })
+})
+
+it('shows a change still to be saved when the player comes back to the roster, and never sends it for another player', async () => {
+  client.setQueryData(meKey(), { id: 'player' })
+  rosterId = 'roster'
+  saves.mockRejectedValue(new Error('Offline.'))
+  show([SQUAD, CAPTAIN], true)
+  const placements = { units: unitIdentities([SQUAD, CAPTAIN]).map((unit, pick) => ({ ...at(pick, 10 + pick), ...unit })) }
+  editor.plans.autosave.save(
+    { rosterId, layoutId: plannedLayoutKey(LAYOUT), layoutFingerprint: 'battlefield', side: 'defender', placements },
+    {},
+  )
+  await act(async () => root.render(null))
+  expect(saves).toHaveBeenCalledTimes(1)
+
+  // Back on the roster, whose first unit has gone since.
+  show([CAPTAIN], true)
+  expect(editor.board!.plan).toMatchObject({ side: 'defender', units: [at(0, 11)] })
+
+  client.setQueryData(meKey(), { id: 'another' })
+  await act(async () => void window.dispatchEvent(new Event('online')))
+  expect(saves).toHaveBeenCalledTimes(1)
 })

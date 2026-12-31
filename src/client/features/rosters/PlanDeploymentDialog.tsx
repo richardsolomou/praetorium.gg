@@ -465,7 +465,7 @@ function PlannedBoard({
   useEffect(() => autosave.flush, [autosave])
   const saving = useSyncExternalStore(
     autosave.subscribe,
-    () => autosave.state(layoutId),
+    () => (rosterId ? autosave.state(rosterId, layoutId) : undefined),
     () => undefined,
   )
   const failure = saving?.status === 'failed' ? saving.message : null
