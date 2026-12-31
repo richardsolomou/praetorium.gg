@@ -21,11 +21,12 @@ import { record } from '../core/vsRecord.fixtures'
 // The weapon abilities a builder sheet prints for an Intercessor Squad whose own rule, or whose Captain's, gives its
 // weapons one. The rule names are invented.
 const squad = intercessorSquad.unit
-const [steadyAim, huntingEye, markedShot, bladeDrill] = [
+const [steadyAim, huntingEye, markedShot, bladeDrill, closeOrder] = [
   `${squad}.steady-aim`,
   `${gravisCaptain.unit}.hunting-eye`,
   `${gravisCaptain.unit}.marked-shot`,
   `${squad}.blade-drill`,
+  `${squad}.close-order`,
 ]
 const weaponRule = (id: string, name: string, ability: string, to: string, more = {}) => ({
   kind: 'ability',
@@ -53,15 +54,12 @@ const huntingEyeCombat = {
     contexts: { 'leading.one.known': 0, 'leading.many.known': 0 },
   },
 }
-/**
- * How the simulator reads Blade Drill: Lethal Hits for the melee attacks of the squad's Sergeant and Precision for those
- * of its INFANTRY models, which are all of them. Its default choice also prints on the sheet.
- */
-const bladeDrillRule = {
+/** A rule of the squad's own whose combat reading's default choice, which also prints on the sheet, is `effects`. */
+const ownCombatRule = (id: string, name: string, effects: object[]) => ({
   kind: 'ability',
-  id: bladeDrill,
+  id,
   aliases: [],
-  name: 'Blade Drill',
+  name,
   summary: 'A rule.',
   data: {
     facts: {
@@ -70,27 +68,22 @@ const bladeDrillRule = {
       fields: {
         combat: {
           applies: {},
-          readings: [
-            {
-              choices: [
-                {
-                  conditions: [],
-                  effects: [
-                    { role: 'attacker', attacks: ['melee'], weaponAbility: 'lethal hits', modelKeywords: ['INTERCESSOR SERGEANT'] },
-                    { role: 'attacker', attacks: ['melee'], weaponAbility: 'precision', modelKeywords: ['INFANTRY'] },
-                  ],
-                },
-              ],
-              default: 1,
-            },
-          ],
+          readings: [{ choices: [{ conditions: [], effects }], default: 1 }],
           trees: [[{ reading: 0 }]],
           contexts: { 'own.one.known': 0, 'own.many.known': 0 },
         },
       },
     },
   },
-}
+})
+/**
+ * How the simulator reads Blade Drill: Lethal Hits for the melee attacks of the squad's Sergeant and Precision for those
+ * of its INFANTRY models, which are all of them.
+ */
+const bladeDrillRule = ownCombatRule(bladeDrill, 'Blade Drill', [
+  { role: 'attacker', attacks: ['melee'], weaponAbility: 'lethal hits', modelKeywords: ['INTERCESSOR SERGEANT'] },
+  { role: 'attacker', attacks: ['melee'], weaponAbility: 'precision', modelKeywords: ['INFANTRY'] },
+])
 const captainRecord = gravisCaptainRecords.definitions!.unit![gravisCaptain.unit]!
 
 /**
@@ -98,21 +91,34 @@ const captainRecord = gravisCaptainRecords.definitions!.unit![gravisCaptain.unit
  * nothing; the Captain's Hunting Eye gives the ranged weapons of the unit it leads Lethal Hits, with the simulator's
  * reading of it given `combat`, and `ownAbility`, when given, is what the squad's own Steady Aim gives its ranged weapons.
  * `leaderOwnAbility` is what the Captain's Marked Shot gives the ranged weapons of its own unit, and `drilled` gives the
- * squad Blade Drill.
+ * squad Blade Drill. `closeOrder`, when given, is what the squad's own Close Order does in combat, and `rifleKeywords`
+ * what its Bolt Rifle prints.
  */
 function releaseWith({
   ownAbility,
   combat = false,
   leaderOwnAbility,
   drilled = false,
-}: { ownAbility?: string; combat?: boolean; leaderOwnAbility?: string; drilled?: boolean } = {}): LoadedCatalogue {
-  const [pistol, knives] = [`${squad}.bolt-pistol`, `${squad}.knives-and-fists`]
+  closeOrderEffects,
+  rifleKeywords,
+}: {
+  ownAbility?: string
+  combat?: boolean
+  leaderOwnAbility?: string
+  drilled?: boolean
+  closeOrderEffects?: object[]
+  rifleKeywords?: string[]
+} = {}): LoadedCatalogue {
+  const [pistol, knives, rifle] = [`${squad}.bolt-pistol`, `${squad}.knives-and-fists`, `${squad}.bolt-rifle`]
+  const rifleRecord = squadProfileRecords.definitions!['weapon-profile']![rifle]!
   return vsOnlyProfiled(
     vsOnlyLoaded(
       joinedRecords(squadProfileRecords, gravisCaptainRecords, {
         definitions: {
           unit: {
-            [squad]: squadRecordWith({ abilities: [...(ownAbility ? [steadyAim] : []), ...(drilled ? [bladeDrill] : [])] }),
+            [squad]: squadRecordWith({
+              abilities: [...(ownAbility ? [steadyAim] : []), ...(drilled ? [bladeDrill] : []), ...(closeOrderEffects ? [closeOrder] : [])],
+            }),
             [gravisCaptain.unit]: {
               ...captainRecord,
               data: {
@@ -123,6 +129,7 @@ function releaseWith({
             },
           },
           'weapon-profile': {
+            ...(rifleKeywords ? { [rifle]: { ...rifleRecord, data: { ...rifleRecord.data, keywords: rifleKeywords } } } : {}),
             [pistol]: record('Bolt Pistol', {
               unit: squad,
               wargear: pistol,
@@ -152,6 +159,7 @@ function releaseWith({
           ...(ownAbility ? [weaponRule(steadyAim, 'Steady Aim', ownAbility, 'own-unit')] : []),
           ...(leaderOwnAbility ? [weaponRule(markedShot, 'Marked Shot', leaderOwnAbility, 'own-unit')] : []),
           ...(drilled ? [bladeDrillRule] : []),
+          ...(closeOrderEffects ? [ownCombatRule(closeOrder, 'Close Order', closeOrderEffects)] : []),
         ],
       }),
     ),
@@ -172,10 +180,11 @@ const sergeantWithChainsword = ([squadPick]: RosterPick[]): RosterPick[] => [
   },
 ]
 /**
- * The Keywords cell of each named weapon on the builder sheet of the pick at `pickIndex`, null where it has none; the
+ * The `cell` of each named weapon on the builder sheet of the pick at `pickIndex`, null where it has none; the
  * `available` sheet also lists the weapons the pick's options offer.
  */
-const keywordsOn = (
+const cellsOn = (
+  cell: string,
   loaded: LoadedCatalogue,
   picks: RosterPick[],
   pickIndex: number,
@@ -185,9 +194,10 @@ const keywordsOn = (
   const sheet = rosterLoadoutDatasheets(loaded, { ...list, entryId: picks[pickIndex]!.entryId, picks, pickIndex }, null)[which]!
   return weapons.map((weapon) => {
     const line = sheet.profiles.find((profile) => profile.name === weapon)
-    return line ? (line.values.find(({ name }) => name === 'Keywords') ?? null) : `no ${weapon} line`
+    return line ? (line.values.find(({ name }) => name === cell) ?? null) : `no ${weapon} line`
   })
 }
+const keywordsOn = cellsOn.bind(null, 'Keywords')
 const squadWeapons = ['Bolt Rifle', 'Bolt Pistol', 'Knives and Fists']
 const leadersLethalHits = [
   { name: 'Keywords', value: 'Lethal Hits', baseValue: '', modifiers: ['Hunting Eye'] },
@@ -269,5 +279,84 @@ describe('a weapon ability a rule gives only some models', () => {
     const loaded = releaseWith({ drilled: true })
     const [offered] = keywordsOn(loaded, picksOf(loaded, false), 0, ['Chainsword'], 'available')
     expect(offered).toMatchObject({ value: expect.stringContaining('Precision'), modifiers: ['Blade Drill'] })
+  })
+})
+
+describe('a change a rule makes to some of its unit’s weapons', () => {
+  const ranged = (more: object) => ({ role: 'attacker', attacks: ['ranged'], ...more })
+  const melee = (more: object) => ({ role: 'attacker', attacks: ['melee'], ...more })
+  const closeOrderOn = (keywords: string, more = {}) => ({ name: 'Keywords', value: keywords, modifiers: ['Close Order'], ...more })
+
+  it('lands on the weapon it names, the weapons with an ability of a kind, or those without one, and no others', () => {
+    const loaded = releaseWith({
+      rifleKeywords: ['RAPID FIRE 1'],
+      closeOrderEffects: [
+        ranged({ weapon: 'bolt rifle', weaponAbility: 'ignores cover' }),
+        ranged({ weaponHas: 'rapid fire', weaponAbility: 'lethal hits' }),
+        ranged({ weaponLacks: 'rapid fire', weaponAbility: 'heavy' }),
+      ],
+    })
+    expect(keywordsOn(loaded, picksOf(loaded, false), 0, squadWeapons)).toEqual([
+      closeOrderOn('RAPID FIRE 1, Ignores Cover, Lethal Hits', { baseValue: 'RAPID FIRE 1' }),
+      closeOrderOn('PISTOL, ASSAULT, Heavy', { baseValue: 'PISTOL, ASSAULT' }),
+      null,
+    ])
+  })
+
+  // Of two of a kind, one that gives at least as much however it rolls stands alone.
+  it.each([
+    [
+      'replaces a weaker one the weapon prints',
+      'SUSTAINED HITS 1',
+      'sustained hits 2',
+      closeOrderOn('Sustained Hits 2', { baseValue: 'SUSTAINED HITS 1' }),
+    ],
+    [
+      'leaves one the weapon prints that gives at least as much, uncredited',
+      'SUSTAINED HITS 2',
+      'sustained hits 1',
+      { name: 'Keywords', value: 'SUSTAINED HITS 2' },
+    ],
+    [
+      'prints beside one that may roll more or less',
+      'SUSTAINED HITS D3',
+      'sustained hits 2',
+      closeOrderOn('SUSTAINED HITS D3, Sustained Hits 2', { baseValue: 'SUSTAINED HITS D3' }),
+    ],
+  ])('an ability with an amount %s', (_, printed, given, shown) => {
+    const loaded = releaseWith({ rifleKeywords: [printed], closeOrderEffects: [ranged({ weaponAbility: given })] })
+    expect(keywordsOn(loaded, picksOf(loaded, false), 0, ['Bolt Rifle'])).toEqual([shown])
+  })
+
+  it('prints a changed characteristic credited to the rule, a set value before an added one, and one left alone uncredited', () => {
+    const loaded = releaseWith({
+      closeOrderEffects: [
+        ranged({ characteristic: { name: 'strength', add: 1 } }),
+        ranged({ characteristic: { name: 'ballistic-skill', set: 3 } }),
+        melee({ characteristic: { name: 'attacks', add: 1 } }),
+        melee({ characteristic: { name: 'attacks', set: 6 } }),
+      ],
+    })
+    const picks = picksOf(loaded, false)
+    const strength = { name: 'S', value: '5', baseValue: '4', modifiers: ['Close Order'] }
+    expect([
+      cellsOn('S', loaded, picks, 0, squadWeapons.slice(0, 2)),
+      cellsOn('BS', loaded, picks, 0, ['Bolt Rifle']),
+      cellsOn('A', loaded, picks, 0, ['Knives and Fists']),
+    ]).toEqual([
+      [strength, strength],
+      [{ name: 'BS', value: '3+' }],
+      [{ name: 'A', value: '7', baseValue: '3', modifiers: ['Close Order'] }],
+    ])
+  })
+
+  it('leaves out a weapon a model it excludes carries', () => {
+    const loaded = releaseWith({
+      closeOrderEffects: [melee({ weaponAbility: 'precision', excludedModelKeywords: ['INTERCESSOR SERGEANT'] })],
+    })
+    expect([
+      keywordsOn(loaded, sergeantWithChainsword(picksOf(loaded, false)), 0, ['Chainsword', 'Knives and Fists']),
+      keywordsOn(loaded, picksOf(loaded, false), 0, ['Knives and Fists']),
+    ]).toEqual([[null, closeOrderOn('Precision', { baseValue: '' })], [null]])
   })
 })
