@@ -21,19 +21,11 @@ import { followUnits, plannedPlacements } from '../reference/missions/deployment
 import { type PlannedRoster, useRosterBases } from '../reference/missions/useRosterBases'
 import { RESERVES_PLAN, ReservesPlan, type ReservesPlanProps } from './PlanReservesDialog'
 import { type PlannedLayout, plannedLayoutKey, type DeploymentPlan as SavedPlan } from '../../../contracts/deploymentPlans'
-import {
-  type DeploymentPlans,
-  type KeptBoard,
-  useBoardPlan,
-  useDrawnBattlefield,
-  usePlannedUnits,
-  useSavedPlan,
-} from './useDeploymentPlans'
+import { type DeploymentPlans, type KeptBoard, useBoardPlan, useDrawnBattlefield, useSavedPlan } from './useDeploymentPlans'
 
 type Step = { you?: string; opponent?: string; packId?: string; layoutId?: string }
 const NO_TEMPLATES: TerrainTemplate[] = []
 export type PlanTab = 'deployment' | 'reserves'
-type PlannedUnits = ReturnType<typeof usePlannedUnits>
 
 /** Tailwind's `lg`, where the planner's controls fit beside the board. */
 const WIDE = '(min-width: 64rem)'
@@ -57,7 +49,6 @@ export function PlanDeploymentDialog({
   disposition,
   dispositions,
   plans,
-  synced,
   starts,
   reserves,
   tab,
@@ -71,8 +62,6 @@ export function PlanDeploymentDialog({
   /** The dispositions its detachments allow, where they leave a choice. */
   dispositions: readonly string[] | undefined
   plans: DeploymentPlans
-  /** Whether the editor's roster is saved as it shows it, so its stored units are the ones placed. */
-  synced: boolean
   /** Where each unit that starts off the board does, by its pick's place. */
   starts: ReadonlyMap<number, string>
   /** Null while it is still being read, and undefined for a reader who can't plan reserves, who then gets no tabs. */
@@ -90,7 +79,6 @@ export function PlanDeploymentDialog({
   const tabbed = reserves !== undefined
   const onReserves = tabbed && tab === 'reserves'
   const wide = useMediaQuery(WIDE)
-  const rosterUnits = usePlannedUnits(plans.rosterId, plans.units, synced)
   // Kept here, as the board is drawn anew each time the player comes back to it.
   const [shade, setShade] = useState(true)
   // Until the player picks, the planner opens where the roster was last planned, while that pairing still exists.
@@ -273,7 +261,6 @@ export function PlanDeploymentDialog({
         roster={roster}
         priceFailed={priceFailed}
         plans={plans}
-        rosterUnits={rosterUnits}
         header={mapHeader}
         starts={starts}
         onReserves={tabbed ? () => onTab('reserves') : undefined}
@@ -424,7 +411,6 @@ type PlanBoardProps = {
   roster: PlannedRoster
   priceFailed: boolean
   plans: DeploymentPlans
-  rosterUnits: PlannedUnits
   starts: ReadonlyMap<number, string>
   onReserves: (() => void) | undefined
   shade: boolean
@@ -440,7 +426,6 @@ function PlannedBoard({
   roster,
   priceFailed,
   plans,
-  rosterUnits,
   starts,
   onReserves,
   shade,
@@ -472,27 +457,21 @@ function PlannedBoard({
   )
   const { autosave, rosterId } = plans
   const layoutId = plannedLayoutKey(planned)
-  const fingerprint = rosterUnits.data
   const entries = useMemo(() => roster.picks.map((pick) => pick.entryId), [roster.picks])
   const saves = Boolean(rosterId) && !initial.apart
   // A hidden board shows none of its placements, so it has nothing to save over them until the player places a unit.
   useEffect(() => {
-    if (!rosterId || !saves || !edit || hidden) return
-    if (!fingerprint || !drawn) return autosave.hold(layoutId, edit)
+    if (!rosterId || !saves || !edit || hidden || !drawn) return
     const placed = plan.units.flatMap((unit) => (entries[unit.pick] ? [{ ...unit, entry: entries[unit.pick] }] : []))
-    autosave.save(
-      { rosterId, rosterUnits: fingerprint, layoutId, layoutFingerprint: drawn, side: plan.side, placements: { units: placed } },
-      edit,
-    )
-  }, [autosave, rosterId, saves, edit, hidden, fingerprint, drawn, entries, layoutId, plan])
+    autosave.save({ rosterId, layoutId, layoutFingerprint: drawn, side: plan.side, placements: { units: placed } }, edit)
+  }, [autosave, rosterId, saves, edit, hidden, drawn, entries, layoutId, plan])
   useEffect(() => autosave.flush, [autosave])
   const saving = useSyncExternalStore(
     autosave.subscribe,
     () => autosave.state(layoutId),
     () => undefined,
   )
-  const unread = rosterUnits.isError || (rosterUnits.isSuccess && !fingerprint)
-  const failure = saving?.status === 'failed' ? saving.message : unread && worked ? 'Your roster couldn’t be read to save this plan.' : null
+  const failure = saving?.status === 'failed' ? saving.message : null
   const board = (overlay?: ReactNode, fit = false) => (
     <TerrainBoard
       layout={layout}
@@ -538,11 +517,7 @@ function PlannedBoard({
         saves && failure ? (
           <div role="alert" className="flex items-center gap-3">
             <p className="min-w-0 flex-1 text-discarded">{failure}</p>
-            <Button
-              variant="outline"
-              className="shrink-0"
-              onClick={() => (saving?.status === 'failed' ? autosave.retry() : void rosterUnits.refetch())}
-            >
+            <Button variant="outline" className="shrink-0" onClick={autosave.retry}>
               Try again
             </Button>
           </div>

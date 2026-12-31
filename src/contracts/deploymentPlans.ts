@@ -72,15 +72,14 @@ export function plannedLayoutOf(layoutKey: string | null | undefined): PlannedLa
 }
 
 /**
- * A roster has one plan on each layout, which every save writes over. `rosterUnits` and
- * `layoutFingerprint` refuse a save whose units or board changed since, and `side` is the zone's
- * player, which lives only here. A tab from before plans saved themselves sends the `id` of one of
- * several, which would land on another, so its save is refused.
+ * A roster has one plan on each layout, which every save writes over. `layoutFingerprint` refuses a
+ * save whose board changed since, while each placement's `entry` finds its unit on a roster that
+ * did. `side` is the zone's player, which lives only here. A tab from before plans saved themselves
+ * sends the `id` of one of several, which would land on another, so its save is refused.
  */
 export const deploymentPlanSaveSchema = z.object({
   id: z.string().optional(),
   rosterId: key,
-  rosterUnits: text(64),
   layoutId: key,
   layoutFingerprint: text(64),
   side: text(32),

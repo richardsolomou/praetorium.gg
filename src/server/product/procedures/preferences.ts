@@ -170,11 +170,6 @@ export const lastDeploymentPlanLayout = readProcedure({ userId: t.string(), rost
   return (await plansOf(tx.sql, userId, rosterId))[0]?.layoutId ?? null
 })
 
-export const deploymentPlanUnits = readProcedure({ rosterId: t.string() }, async (tx, { rosterId }) => {
-  const roster = await tx.db.rosters.id.find(rosterId)
-  return roster ? rosterUnits(roster.picks) : null
-})
-
 export const deploymentPlanRosters = readProcedure({ userId: t.string() }, async (tx, { userId }) => {
   return [...new Set((await tx.db.deploymentPlans.userId.filter(userId)).map((plan) => plan.rosterId))]
 })
@@ -211,15 +206,13 @@ export const saveDeploymentPlan = procedure(
     if (await userDeleted(ctx, input.userId)) throw new SenderError('Invalid user ID')
     const roster = await ctx.db.rosters.id.find(plan.rosterId)
     if (!roster) return 'refused'
-    const units = rosterUnits(roster.picks)
-    if (plan.rosterUnits !== units) return 'changed'
     const current = await planOn(ctx.sql, input.userId, plan.rosterId, plan.layoutId)
     const now = ctx.now
     const row = {
       id: current?.id ?? input.id,
       userId: input.userId,
       rosterId: plan.rosterId,
-      rosterUnits: units,
+      rosterUnits: rosterUnits(roster.picks),
       layoutId: plan.layoutId,
       // The service checked it against the battlefield served now.
       layoutFingerprint: plan.layoutFingerprint,

@@ -19,11 +19,6 @@ export const lastPlannedLayout = createServerFn({ method: 'GET' })
   .validator(deploymentPlanRosterSchema)
   .handler(({ data }) => rpc(() => forSignedIn(null, (userId) => app().service.rosterService.lastPlannedLayout(userId, data.rosterId))))
 
-/** The planner sends this back with a save; null for a visitor or a roster they can't open. */
-export const deploymentPlanUnits = createServerFn({ method: 'GET' })
-  .validator(deploymentPlanRosterSchema)
-  .handler(({ data }) => rpc(() => forSignedIn(null, (userId) => app().service.rosterService.deploymentPlanUnits(userId, data.rosterId))))
-
 /** The planner saves by itself as the player works, so only a layout's first plan is reported. */
 export const saveDeploymentPlan = createServerFn({ method: 'POST' })
   .validator(deploymentPlanSaveSchema)

@@ -10,12 +10,8 @@ import { ProductOperator } from './productOperator'
 
 describe.skipIf(!process.env.DATABASE_URL)('deployment plan store', () => {
   let fresh: Awaited<ReturnType<typeof freshDatabase>>
-  // The fingerprint the planner reads for a roster of TWO_UNITS, which every plan here is saved against.
-  let twoUnits: string
   beforeAll(async () => {
     fresh = await freshDatabase()
-    const store = new ProductOperator(fresh.database)
-    twoUnits = (await store.deploymentPlanUnits(await roster(store, randomUUID())))!
   })
   afterAll(() => fresh?.close())
 
@@ -46,7 +42,6 @@ describe.skipIf(!process.env.DATABASE_URL)('deployment plan store', () => {
   }
   const plan = (rosterId: string) => ({
     rosterId,
-    rosterUnits: twoUnits,
     layoutId: 'layout-a',
     layoutFingerprint: 'board-1',
     side: 'attacker',
@@ -97,7 +92,7 @@ describe.skipIf(!process.env.DATABASE_URL)('deployment plan store', () => {
       id,
       userId: owner,
       rosterId: saved.rosterId,
-      rosterUnits: twoUnits,
+      rosterUnits: 'units',
       layoutId: saved.layoutId,
       side: 'attacker',
       name: id,
@@ -187,26 +182,17 @@ describe.skipIf(!process.env.DATABASE_URL)('deployment plan store', () => {
     await store.setRosterLocked(rosterId, owner, false, Date.now())
     await saveRoster(store, owner, rosterId, { name: 'Renamed' })
     expect(await changed()).toBe(false)
-    // Readers read the fingerprint, so the owner's notes stay out of it.
     await saveRoster(store, owner, rosterId, { picks: '[{"entryId":"a","note":"Hold the ruins"},{"entryId":"b"}]' })
     expect(await changed()).toBe(false)
-    expect(await store.deploymentPlanUnits(rosterId)).toBe(twoUnits)
     // Nor can a reader tell from it that the owner changed where units start.
     await saveRoster(store, owner, rosterId, { picks: '[{"entryId":"a","embarkedIn":1},{"entryId":"b"}]' })
     expect(await changed()).toBe(false)
-    expect(await store.deploymentPlanUnits(rosterId)).toBe(twoUnits)
 
     await saveRoster(store, owner, rosterId, { picks: '[{"entryId":"b"},{"entryId":"a"}]' })
     expect(await changed()).toBe(true)
-    // Placements made on the units before the reorder would put each on the other unit: the save is refused.
-    expect(await store.saveDeploymentPlan(reader, movedTo(saved, 20))).toBe('changed')
-    expect(await read(store, reader, saved)).toMatchObject({ placements: saved.placements, unitsChanged: true })
-    // Saved again from the units as they are now, the plan fits them.
-    const reordered = (await store.deploymentPlanUnits(rosterId))!
-    expect(reordered).not.toBe(twoUnits)
-    expect(await store.saveDeploymentPlan(reader, { ...saved, rosterUnits: reordered })).toBe('saved')
-    expect(await changed()).toBe(false)
-    expect(await store.deploymentPlanUnits(randomUUID())).toBeNull()
+    // A plan made on the units before the reorder is kept with their datasheets, by which it finds them again when it is read.
+    expect(await store.saveDeploymentPlan(reader, movedTo(saved, 20))).toBe('saved')
+    expect(await read(store, reader, saved)).toMatchObject({ placements: movedTo(saved, 20).placements, unitsChanged: false })
   })
 
   it('still matches an owner’s plan saved when its units’ fingerprint held where they start, and tells nobody else', async () => {
@@ -238,7 +224,7 @@ describe.skipIf(!process.env.DATABASE_URL)('deployment plan store', () => {
       id: randomUUID(),
       userId,
       rosterId,
-      rosterUnits: twoUnits,
+      rosterUnits: 'units',
       layoutId,
       side: 'attacker',
       name: '',

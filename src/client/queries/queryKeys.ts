@@ -20,8 +20,6 @@ export const savedListsKey = () => ['saved-lists']
 export const savedListKeysKey = () => ['saved-list-keys']
 export const deploymentPlanKey = (rosterId: string, layoutId: string) => ['deployment-plans', rosterId, layoutId]
 export const lastPlannedLayoutKey = (rosterId: string) => ['deployment-plans', 'last', rosterId]
-/** The fingerprint as the planner read it on opening, kept apart from the plan reads a save refreshes. */
-export const deploymentPlanUnitsKey = (rosterId: string) => ['deployment-plan-units', rosterId]
 export const rosterAccessKey = (id: string) => ['roster-access', id]
 export const rosterBootstrapKey = (id: string) => ['roster-bootstrap', id]
 export const sharedRosterKey = (id: string) => ['shared-roster', id]

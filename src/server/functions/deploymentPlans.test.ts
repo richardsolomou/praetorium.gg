@@ -1,12 +1,11 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import { deploymentPlan, deploymentPlanUnits, lastPlannedLayout, saveDeploymentPlan } from '../functions'
+import { deploymentPlan, lastPlannedLayout, saveDeploymentPlan } from '../functions'
 
 const mocks = vi.hoisted(() => ({
   viewerId: null as string | null,
   wrappers: [] as string[],
   service: {
     deploymentPlan: vi.fn(),
-    deploymentPlanUnits: vi.fn(),
     lastPlannedLayout: vi.fn(),
     saveDeploymentPlan: vi.fn(),
   },
@@ -38,7 +37,6 @@ vi.mock('../playerSession', async (original) => ({
 type Call = (input: { data: unknown }) => Promise<unknown>
 const plan = {
   rosterId: 'roster-1',
-  rosterUnits: 'units-1',
   layoutId: 'layout-1',
   layoutFingerprint: 'board-1',
   side: 'attacker',
@@ -66,10 +64,8 @@ beforeEach(() => {
 it('reads no plan for a visitor, without asking for one', async () => {
   expect(await (deploymentPlan as unknown as Call)({ data: { rosterId: 'roster-1', layoutId: 'layout-1' } })).toBeNull()
   expect(await (lastPlannedLayout as unknown as Call)({ data: { rosterId: 'roster-1' } })).toBeNull()
-  expect(await (deploymentPlanUnits as unknown as Call)({ data: { rosterId: 'roster-1' } })).toBeNull()
   expect(mocks.service.deploymentPlan).not.toHaveBeenCalled()
   expect(mocks.service.lastPlannedLayout).not.toHaveBeenCalled()
-  expect(mocks.service.deploymentPlanUnits).not.toHaveBeenCalled()
 })
 
 it('writes plans only through the origin-checked path, as the signed-in player', async () => {

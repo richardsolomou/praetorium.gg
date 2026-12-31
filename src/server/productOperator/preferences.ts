@@ -95,10 +95,6 @@ export function withPreferences<B extends ProductBase>(Base: B) {
       return this.read('deployment_plan_of', [userId, rosterId, layoutId], deploymentPlanRow.nullable())
     }
 
-    async deploymentPlanUnits(rosterId: string) {
-      return this.read('deployment_plan_units', [rosterId], z.string().nullable())
-    }
-
     /** The rosters the player has plans of. */
     async deploymentPlanRosters(userId: string) {
       return this.read('deployment_plan_rosters', [userId], z.array(z.string()))
@@ -109,7 +105,7 @@ export function withPreferences<B extends ProductBase>(Base: B) {
       return this.read(
         'save_deployment_plan',
         [randomUUID(), userId, JSON.stringify(plan), JSON.stringify(hiddenRosterIds)],
-        z.enum(['created', 'saved', 'full', 'changed', 'refused']),
+        z.enum(['created', 'saved', 'full', 'refused']),
       )
     }
 

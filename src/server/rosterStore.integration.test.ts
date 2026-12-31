@@ -1123,7 +1123,7 @@ describe.skipIf(!process.env.DATABASE_URL)('roster store', () => {
     // A change to the plan alone tells a reader nothing but that the roster was edited.
     const told = async () => {
       const { updatedAt: _edited, ...roster } = (await service.rosterAccess(input.id, reader))!.roster
-      return { roster, units: await service.deploymentPlanUnits(reader, input.id) }
+      return roster
     }
     const before = await told()
     await store.saveRoster({ ...input, picks: '[{"entryId":"squad"},{"entryId":"rhino"}]', now: input.now + 1 })

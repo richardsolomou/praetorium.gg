@@ -1,10 +1,10 @@
 import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type SetStateAction, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { type PlannedLayout, plannedLayoutKey, plannedLayoutOf, type DeploymentPlan as SavedPlan } from '../../../contracts/deploymentPlans'
-import { deploymentPlan, deploymentPlanUnits, lastPlannedLayout, saveDeploymentPlan } from '../../functions'
+import { deploymentPlan, lastPlannedLayout, saveDeploymentPlan } from '../../functions'
 import type { Deployment, TerrainLayout, TerrainTemplate } from '../../../contracts/terrain'
 import { battlefieldDigest } from '../../../shared/battlefieldDigest'
-import { deploymentPlanKey, deploymentPlanUnitsKey, lastPlannedLayoutKey } from '../../queries'
+import { deploymentPlanKey, lastPlannedLayoutKey } from '../../queries'
 import type { DeploymentPlan } from '../reference/missions/DeploymentPlanner'
 import { followUnits } from '../reference/missions/deploymentPlans'
 import { createPlanAutosave, type PlanAutosave } from './planAutosave'
@@ -211,24 +211,6 @@ export function useBoardPlan(
   const plan = useMemo(() => shownPlan(board, drawn), [board, drawn])
   // While the fingerprint is worked out the board shows nothing, but nothing counts as placed on another battlefield yet.
   return { plan, worked: current.worked, edit: board.edit, hidden: drawn !== undefined && plan !== board.plan, setPlan }
-}
-
-/**
- * Read on opening and whenever the editor's own units change, and sent with every save, so a save on units that changed elsewhere since
- * is refused rather than stored against units its placements weren't made on.
- */
-export function usePlannedUnits(rosterId: string | undefined, units: readonly string[], synced: boolean) {
-  return useQuery({
-    queryKey: [...deploymentPlanUnitsKey(rosterId ?? ''), units],
-    queryFn: () => deploymentPlanUnits({ data: { rosterId: rosterId ?? '' } }),
-    enabled: Boolean(rosterId) && synced,
-    staleTime: Infinity,
-    gcTime: 0,
-    refetchOnWindowFocus: false,
-    // Only one that failed, as a change can't be saved until it is read.
-    refetchOnReconnect: (query) => query.state.status === 'error',
-    retry: false,
-  })
 }
 
 /**
