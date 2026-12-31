@@ -3,6 +3,7 @@ import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { DialogBody, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
 import type { UnitState } from '../../../core/battle'
+import { combatChoiceRule } from '../../../core/choiceRule'
 import { unitsToReserves } from '../../../core/battleUnits'
 import { groupedReminders, type RosterReminder } from '../../../core/reminders'
 import type { ReminderDismissalScope } from './reminderDismissals'
@@ -34,7 +35,7 @@ export function ReminderDialog({
   summarySource: (reminder: RosterReminder) => ReminderSummarySource
   onDismiss: (reminders: readonly RosterReminder[], scope: ReminderDismissalScope) => void
   onDone: () => void
-  choiceUses?: Omit<ComponentProps<typeof ReminderChoiceUses>, 'rule'>
+  choiceUses?: Omit<ComponentProps<typeof ReminderChoiceUses>, 'rule' | 'ruleRecord'>
   /** For the reminders that ask which units go into Strategic Reserves. */
   reserves?: {
     units: readonly UnitState[]
@@ -81,7 +82,9 @@ export function ReminderDialog({
                 ) : (
                   <ReminderRule reminder={reminder} source={summarySource(reminder)} />
                 )}
-                {choiceUses ? <ReminderChoiceUses {...choiceUses} rule={reminder.ability} /> : null}
+                {choiceUses ? (
+                  <ReminderChoiceUses {...choiceUses} {...combatChoiceRule({ name: reminder.ability, vsDataId: reminder.vsDataId })} />
+                ) : null}
                 {reserves && leaving.length ? (
                   <UnitTicks
                     legend={`Units to put into Strategic Reserves with ${reminder.ability}`}

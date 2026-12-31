@@ -263,7 +263,7 @@ it('freezes the army’s pick limits on a roster fielded offline, as the service
   })
   await attach()
   expect(mocks.queue.mock.calls[0]?.[1].command.roster.built.choiceLimits).toEqual([
-    { rule: 'Combat Doctrines', selection: expect.objectContaining({ repeat: 'once-per-battle' }) },
+    { rule: 'Combat Doctrines', ruleRecord: `ability:${doctrines}`, selection: expect.objectContaining({ repeat: 'once-per-battle' }) },
   ])
 })
 

@@ -5,9 +5,11 @@ import type { CombatRule } from './combatRules'
 import { ALICE, BOB, CAROL, PLAYERS, builtRoster, log, roster, turns } from './battle.fixtures'
 import { commandSchema } from './commands'
 import { choiceOf } from './armyChoice.fixtures'
+import { sameLoggedCommand } from './offlineBattle'
 
-type UseExtra = Omit<Extract<Command, { kind: 'use-army-choice' }>, 'kind' | 'rule' | 'option'>
-const use = (option: string | null, extra: UseExtra = {}): Command => ({
+type Use = Extract<Command, { kind: 'use-army-choice' }>
+type UseExtra = Omit<Use, 'kind' | 'rule' | 'option'>
+const use = (option: string | null, extra: UseExtra = {}): Use => ({
   kind: 'use-army-choice',
   rule: 'Combat Doctrines',
   option,
@@ -24,6 +26,58 @@ const doctrines = choiceOf('Combat Doctrines', ['Devastator Doctrine', 'Tactical
 // Combat Doctrines as a list fielded before limits reads it: its latest round's pick.
 const doctrinesPick = (state: ReturnType<typeof after>) => armyPickShown(doctrines, state.players[0]!.choiceUses, undefined, null)
 const uses = (state: ReturnType<typeof after>) => state.players[0]!.choiceUses.map(({ option, round, unitKey }) => [option, round, unitKey])
+
+it('matches a recorded menu pick to the name-only command an older server logged', () => {
+  const named = use('Assault Doctrine')
+  const recorded = use('Assault Doctrine', { ruleRecord: 'ability:space-marines.combat-doctrines' })
+  const namesake = use('Assault Doctrine', { ruleRecord: 'ability:test.combat-doctrines' })
+  expect(sameLoggedCommand(named, recorded)).toBe(true)
+  expect(sameLoggedCommand(recorded, namesake)).toBe(false)
+  expect(sameLoggedCommand(named, use('Devastator Doctrine'))).toBe(false)
+})
+
+it('folds a renamed menu’s correction without touching a namesake’s recorded use', () => {
+  const ruleRecord = 'ability:space-marines.combat-doctrines'
+  const namesake = 'ability:test.combat-doctrines'
+  const state = after(
+    [ALICE, stored(use('Tactical Doctrine', { ruleRecord }))],
+    [ALICE, stored(use('Devastator Doctrine', { ruleRecord: namesake }))],
+    [
+      ALICE,
+      stored({
+        ...use('Assault Doctrine', { ruleRecord, corrects: { round: 1, option: 'Tactical Doctrine' } }),
+        rule: 'Renamed Doctrines',
+      }),
+    ],
+  )
+  expect(state.players[0]!.choiceUses.map((entry) => [entry.ruleRecord, entry.option])).toEqual([
+    [ruleRecord, 'Assault Doctrine'],
+    [namesake, 'Devastator Doctrine'],
+  ])
+})
+
+it('offers a frozen name-only copy with its recorded menu and keeps distinct record IDs apart', () => {
+  const legacy: CombatRule = {
+    id: 'unit:doctrines',
+    name: doctrines.rule.name,
+    source: 'Army rule',
+    scope: 'unit',
+    description: '',
+    reading: {
+      compiled: {
+        choices: doctrines.options.map(({ label }) => ({ label, option: label, armyWide: true, effects: [] })),
+        defaultChoice: 0,
+      },
+      legacy: [],
+      legacyDefault: 0,
+      roles: [],
+    },
+  }
+  const recorded = { ...legacy, id: 'army:doctrines', vsDataId: 'space-marines.combat-doctrines' }
+  const namesake = { ...legacy, id: 'army:test-doctrines', vsDataId: 'test.combat-doctrines' }
+  const choices = armyWideChoices([{ rules: [legacy] }, { rules: [recorded, namesake] }])
+  expect(choices.map(({ rule }) => rule.vsDataId)).toEqual([recorded.vsDataId, namesake.vsDataId])
+})
 
 describe('an army-wide pick used during the battle', () => {
   it('keeps each round’s use, and the latest for the army is its pick', () => {

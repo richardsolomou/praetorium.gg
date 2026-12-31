@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { modelKindLines, modelLineDrafts } from './modelLines'
+import { commandSchema } from './commands'
 import { wargearKey } from './wargearNames'
 import { lineSurvivors } from './combatSurvivors'
 
@@ -34,6 +35,42 @@ const ophydianWargear = [
 ]
 
 describe('model lines', () => {
+  it('shorten a name a battle could not store, and the battle’s losses still find their models', () => {
+    const veteran = (held: string) => ({ name: `Deathwatch Veteran with ${held}`, models: 5, weapons: [{ name: held, count: 5 }] })
+    const carriers = [
+      veteran('Deathwatch Marksman Bolt Carbine, Special-issue Bolt Pistol and Knives and Fists'),
+      veteran('Stalker Bolt Rifle, Bolt Pistol and Knives and Fists'),
+    ]
+    const fielded = modelLineDrafts(carriers, [])
+    const units = [
+      {
+        key: '0',
+        name: 'Aquila Kill Team',
+        points: 180,
+        models: 10,
+        modelLines: fielded.map(({ name, models, wargear }) => ({ name, models, wargear })),
+      },
+    ]
+    const built = { catalogueId: 'marines', revision: 'revision', limit: 2_000, detachment: null, disposition: null, units }
+    const attached = commandSchema.safeParse({ kind: 'attach-roster', roster: { name: 'Army', text: 'Army', built } })
+    expect([attached.success, fielded.map(({ name }) => name)]).toEqual([
+      true,
+      [
+        'Deathwatch Veteran with Deathwatch Marksman Bolt Carbine, Special-issue Bolt Pi…',
+        'Deathwatch Veteran with Stalker Bolt Rifle, Bolt Pistol and Knives and Fists',
+      ],
+    ])
+    const standing = lineSurvivors(
+      carriers,
+      [],
+      [
+        { ...fielded[0]!, alive: 2 },
+        { ...fielded[1]!, alive: 5 },
+      ],
+    )
+    expect(standing?.map(({ models }) => models)).toEqual([2, 5])
+  })
+
   it('are one line for models nobody can tell apart', () => {
     const carriers = [
       { name: 'Kroot Farstalker', models: 8, weapons: [{ name: 'Farstalker firearm', count: 8 }] },

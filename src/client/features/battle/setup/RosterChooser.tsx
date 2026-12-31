@@ -5,6 +5,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { pointsLabel } from '../../../../core/battle'
 import { buttonClass } from '../../../components/buttonClass'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../../components/Dialog'
+import { LoadFailed } from '../../../components/LoadFailed'
 import { NoFilterMatches } from '../../../components/NoFilterMatches'
 import { Problem } from '../../../components/Problem'
 import { SectionHeading } from '../../../components/SectionHeading'
@@ -27,6 +28,7 @@ export function RosterChooser({
   orSmaller,
   selectedId,
   loading,
+  unread,
   pending,
   busyId,
   onChoose,
@@ -48,6 +50,8 @@ export function RosterChooser({
   /** The list already fielded by this army, matched by id: two lists can share a name. */
   selectedId: string | null
   loading: boolean
+  /** The failed read of the player's own list, which is then not known to be empty. */
+  unread: { refetch: () => unknown; isFetching: boolean } | null
   pending: boolean
   busyId: string | null
   onChoose: (roster: SavedRoster, problem?: RosterProblem | null) => void
@@ -107,6 +111,8 @@ export function RosterChooser({
                 </div>
               ))}
             </div>
+          ) : unread ? (
+            <LoadFailed title="Could not load rosters" explanation="Your rosters could not be loaded. Try again." result={unread} />
           ) : !rosters.length ? (
             <>
               <SectionHeading title="Rosters" count={0} className="mb-0" />

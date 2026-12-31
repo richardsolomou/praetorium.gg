@@ -15,7 +15,7 @@ export function RostersHeader({
   view: RosterView
   description?: string
   help?: ReactNode
-  /** The armies of the tab's lists, newest first. */
+  /** The armies of the tab's lists, newest first; on Discover, in the order it lists them. */
   recent?: readonly FactionPresentation[]
   children: ReactNode
 }) {
