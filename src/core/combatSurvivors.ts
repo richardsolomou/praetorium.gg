@@ -107,7 +107,8 @@ export function lineSurvivors(
   wargear: readonly { name: string; count: number }[],
   lines: readonly StandingLine[],
 ): CombatCarrier[] | undefined {
-  const from = lines.some((line) => line.loadout) ? recordedStandingOn(carriers, lines) : legacyStandingOn(carriers, wargear, lines)
+  // A sealed army can pair older lines with carriers rebuilt from another release.
+  const from = recordedStandingOn(carriers, lines) ?? legacyStandingOn(carriers, wargear, lines)
   if (!from) return undefined
   const standing = carriers.map(() => 0)
   lines.forEach((_, at) => {
@@ -134,6 +135,7 @@ export function lineSurvivors(
 type StandingLine = Pick<ModelLine, 'name' | 'models' | 'loadout'> & { alive: number }
 
 function recordedStandingOn(carriers: readonly CombatCarrier[], lines: readonly StandingLine[]) {
+  if (lines.some((line) => !line.loadout)) return undefined
   const byLoadout = new Map<string, number[]>()
   for (const [at, carrier] of carriers.entries()) {
     if (carrier.unitWide || carrier.models <= 0) continue
@@ -143,10 +145,9 @@ function recordedStandingOn(carriers: readonly CombatCarrier[], lines: readonly 
     else byLoadout.set(carrier.loadout, [at])
   }
   const groups = lines.map((line) => {
-    if (!line.loadout) return undefined
-    const group = byLoadout.get(line.loadout)
+    const group = byLoadout.get(line.loadout!)
     if (!group || group.reduce((sum, at) => sum + carriers[at]!.models, 0) !== line.models) return undefined
-    byLoadout.delete(line.loadout)
+    byLoadout.delete(line.loadout!)
     return group
   })
   return byLoadout.size === 0 && groups.every((group) => group !== undefined) ? groups : undefined

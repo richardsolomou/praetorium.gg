@@ -1,4 +1,4 @@
-import { reduceBattle, commandArmy, undrawnSecondaries, validate, type Command, type LoggedCommand } from './battle'
+import { reduceBattle, commandArmy, undrawnSecondaries, validate, type Command, type HeldWargear, type LoggedCommand } from './battle'
 import { planReader, rosterWithoutPlan } from './startingPlan'
 import { rosterWithoutUnitNotes } from './unitNotes'
 import { canonicalJson } from './text'
@@ -33,7 +33,7 @@ export function visibleBattleLog(players: Players, log: readonly LoggedCommand[]
 }
 
 /**
- * Ignores what the service adds from its own reads (freezes, CP gains, pick limits, splits, alerts) and each side's own waivers,
+ * Ignores what the service adds from its own reads (freezes, CP gains, pick limits, splits, carrier details, alerts) and each side's own waivers,
  * notes and starting plan, so a lost attach answer replays as the command it landed as while a list whose units, picks or points changed
  * still differs.
  */
@@ -62,9 +62,22 @@ function withoutServiceFreeze(command: Command) {
   if (!roster.built) return { ...command, roster }
   // The service freezes CP gains from the picks (`withFrozenCpGains`), so they differ only where the releases freeze them differently.
   const { waivedRules: _waived, choiceLimits: _limits, eventCpGains: _events, claimCpGains: _claims, ...built } = roster.built
-  const units = built.units.map(({ splitsUnit: _splits, cpGains: _gains, ...unit }) => unit)
+  const units = built.units.map(({ splitsUnit: _splits, cpGains: _gains, wounds: _wounds, ...unit }) => ({
+    ...unit,
+    ...(unit.wargear ? { wargear: unit.wargear.map(withoutGearRecords) } : {}),
+    ...(unit.modelLines
+      ? {
+          modelLines: unit.modelLines.map(({ model: _model, loadout: _loadout, wounds: _lineWounds, ...line }) => ({
+            ...line,
+            wargear: line.wargear.map(withoutGearRecords),
+          })),
+        }
+      : {}),
+  }))
   return { ...command, roster: { ...roster, built: { ...built, units } } }
 }
+
+const withoutGearRecords = ({ records: _records, ...piece }: HeldWargear) => piece
 
 export function localBattleState(players: Players, log: readonly LoggedCommand[]) {
   return reduceBattle(...battleFoldArgs(players, log))

@@ -64,6 +64,17 @@ describe('combat survivors', () => {
     ]
     expect(lineSurvivors(carriers, wargear, lines)?.map(({ weapons }) => weapons[0]?.count)).toEqual([0, 1, 1])
   })
+  it('keeps named casualties when a release supplies missing or changed carrier IDs', () => {
+    const lines = [
+      { name: 'Sergeant', loadout: 'sergeant-v1', models: 1, alive: 0 },
+      { name: 'Troopers', loadout: 'troopers-v1', models: 4, alive: 2 },
+      { name: 'Gunner', loadout: 'gunner-v1', models: 1, alive: 1 },
+    ]
+    const rebuilt = withGunner.map((carrier) => ({ ...carrier, loadout: `${carrier.name}-v2` }))
+    for (const carriers of [withGunner, rebuilt]) {
+      expect(lineSurvivors(carriers, [], lines)?.map((carrier) => carrier.weapons[0]!.count)).toEqual([0, 2, 1])
+    }
+  })
   describe('a squad whose models differ only by wargear that brings an ability', () => {
     // Five troopers with rifles, one of whom carries a shield that is no weapon and protects its bearer alone. The
     // catalogue gives the bearer a selection of its own, listed first, as it builds Tomb Blades taking Shieldvanes.

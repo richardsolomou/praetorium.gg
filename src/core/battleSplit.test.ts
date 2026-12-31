@@ -375,6 +375,24 @@ describe('reading a split', () => {
     ])
   })
 
+  it('acknowledges a retried attach in either direction across carrier data versions', () => {
+    const legacy = army()
+    const typed = army(([squad]) => {
+      squad!.wargear![0]!.records = [{ id: 'blaster', count: 1 }]
+      const bearer = squad!.modelLines![1]!
+      bearer.model = 'kabalite'
+      bearer.loadout = 'kabalite-blaster'
+      bearer.wounds = 1
+      bearer.wargear[0]!.records = [{ id: 'blaster', count: 1 }]
+      delete squad!.wounds
+    })
+    expect(sameLoggedCommand(legacy, typed)).toBe(true)
+    expect(sameLoggedCommand(typed, legacy)).toBe(true)
+    const changed = structuredClone(typed)
+    changed.roster.built!.units[0]!.wargear![0]!.count = 2
+    expect(sameLoggedCommand(typed, changed)).toBe(false)
+  })
+
   it('stores the command and the rule it needs, and matches a retried list from a device that froze no rule', () => {
     expect([split({ keeps: 1 }), rejoin].map((command) => commandSchema.parse(command))).toEqual([split({ keeps: 1 }), rejoin])
     const parsed = commandSchema.parse(army()) as ReturnType<typeof army>
