@@ -1,3 +1,11 @@
+import type { ChoiceRule } from '../core/choiceRule'
+import {
+  combatOptionIdentities,
+  compactOptionIdentitySchema,
+  identifiedOptionLabel,
+  ownChoiceOption,
+  type CompactOptionIdentity,
+} from './vsDataOptionIdentity'
 import { z } from 'zod'
 import { uniqueBy } from '../core/collections'
 import type { CombatTarget } from '../core/combatRules'
@@ -383,35 +391,77 @@ const optionRuleRecordsSchema = z.object({
   restricts: z.array(z.string().min(1)).optional(),
 })
 
-function optionFactsOf(options: NonNullable<BlockRead<'options'>>, identities: unknown): TextFacts {
+function optionFactsOf(
+  options: NonNullable<BlockRead<'options'>>,
+  identities: unknown,
+  identity: CompactOptionIdentity | undefined,
+): TextFacts {
   const records = optionRuleRecordsSchema.safeParse(identities).data
-  const withRecords = <T>(entries: T[], member: keyof NonNullable<typeof records>) => {
+  const withRecords = <T extends ChoiceRule>(
+    entries: T[],
+    member: keyof NonNullable<typeof records>,
+  ): (T & Pick<ChoiceRule, 'ruleRecord'>)[] => {
     const keys = records?.[member]
     return keys?.length === entries.length ? entries.map((entry, index) => ({ ...entry, ruleRecord: keys[index]! })) : entries
   }
+  const labelsFor = (rule: string | undefined, names: string[]) => names.map((name) => identifiedOptionLabel(identity, rule, name))
+  const selectionOf = (selection: NonNullable<NonNullable<BlockRead<'options'>>['selection']>, labelOf: (label: string) => string) =>
+    choiceSelectionOf({
+      ...selection,
+      ...(selection.starts ? { starts: selection.starts.map(labelOf) } : {}),
+      ...(selection.parts ? { parts: selection.parts.map((part) => ({ ...part, options: part.options.map(labelOf) })) } : {}),
+    })
   return {
     ...(options.offered ? { offeredOptions: options.offered } : {}),
     ...(options.allowances
       ? {
-          battleChoiceAllowances: options.allowances.map(({ whileLeading, limit, extra, also, ...allowance }) => ({
-            ...allowance,
-            ...(limit !== undefined ? { limit } : extra !== undefined ? { extra } : { also: also! }),
-            ...(whileLeading ? { leading: true as const } : {}),
-          })),
+          battleChoiceAllowances: options.allowances.map(({ whileLeading, limit, extra, also, options: categoryLabel }) => {
+            const targets = identity?.links
+              ?.filter(({ category }) => category === categoryLabel)
+              .map(({ ruleRecord }) => ({
+                ruleRecord,
+                also: also === undefined ? undefined : identifiedOptionLabel(identity, ruleRecord, also),
+              }))
+            return {
+              options: categoryLabel,
+              ...(limit !== undefined ? { limit } : extra !== undefined ? { extra } : { also: also! }),
+              ...(targets?.length ? { menuTargets: targets } : {}),
+              ...(whileLeading ? { leading: true as const } : {}),
+            }
+          }),
         }
       : {}),
-    ...(options.picks ? { choicePicks: withRecords(options.picks, 'picks') } : {}),
-    ...(options.selection ? { choiceSelection: choiceSelectionOf(options.selection) } : {}),
-    ...(options.extraUses ? { choiceExtraUses: withRecords(options.extraUses, 'extraUses') } : {}),
+    ...(options.picks
+      ? {
+          choicePicks: withRecords(options.picks, 'picks').map((entry) =>
+            entry.options ? { ...entry, options: labelsFor(entry.ruleRecord, entry.options) } : entry,
+          ),
+        }
+      : {}),
+    ...(options.selection ? { choiceSelection: selectionOf(options.selection, (name) => ownChoiceOption(identity?.choices, name)) } : {}),
+    ...(options.extraUses
+      ? {
+          choiceExtraUses: withRecords(options.extraUses, 'extraUses').map((entry) =>
+            entry.options ? { ...entry, options: labelsFor(entry.ruleRecord, entry.options) } : entry,
+          ),
+        }
+      : {}),
     ...(options.overrides
       ? {
           choiceOverrides: withRecords(options.overrides, 'overrides').map(({ selection, ...rule }) => ({
             ...rule,
-            selection: choiceSelectionOf(selection),
+            selection: selectionOf(selection, (name) => identifiedOptionLabel(identity, rule.ruleRecord, name)),
           })),
         }
       : {}),
-    ...(options.restricts ? { choiceRestrictions: withRecords(options.restricts, 'restricts') } : {}),
+    ...(options.restricts
+      ? {
+          choiceRestrictions: withRecords(options.restricts, 'restricts').map((entry) => ({
+            ...entry,
+            only: labelsFor(entry.ruleRecord, entry.only),
+          })),
+        }
+      : {}),
   }
 }
 
@@ -479,6 +529,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
       : legacyReminderTimings(blocks, movement)
   const attachment = blockOf(blocks, 'attachment')
   const options = blockOf(blocks, 'options')
+  const optionIdentity = compactOptionIdentitySchema.safeParse(blocks.optionIdentity).data
   const combat = blockOf(blocks, 'combat')
   const always = combat && alwaysGivenBy(combat)
   const shown = (always?.abilities ?? []).filter(
@@ -592,7 +643,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
         }
       : {}),
     ...(attachment?.substitutes ? { substitutes: attachment.substitutes } : {}),
-    ...(options ? optionFactsOf(options, blocks.optionRuleRecords) : {}),
+    ...(options ? optionFactsOf(options, blocks.optionRuleRecords, optionIdentity) : {}),
     ...(references ? { references } : {}),
     ...(partOf ? { partOf } : {}),
     ...(statesNoCombat ? { noCombat: true } : {}),
@@ -609,7 +660,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
       weaponUpgrade && combat && !combat.readings.some((reading) => reading.choices?.length)
         ? null
         : combat
-          ? combatOf(combat)
+          ? combatOptionIdentities(combatOf(combat), optionIdentity)
           : unreadCombat
             ? UNREAD_COMBAT
             : statedCombat,

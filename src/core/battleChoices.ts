@@ -1,9 +1,11 @@
+import { legacyOptionLabelMatches, sameChoiceOption, type ChoiceOption } from './choiceOption'
 import { type ChoiceRule, combatChoiceRule, sameChoiceRule, exactChoiceName, uniqueChoiceRules } from './choiceRule'
 import { uniqueBy } from './collections'
 import { combatTextKey, LEADING_CONDITION, UNSTATED_CONDITION, unshouted } from './combatRuleCompiler'
 import {
   type ActiveCombatRule,
-  activatesChoiceOf,
+  activatedMenuOptions,
+  combatChoiceOption,
   adjustedCharacteristic,
   choiceWoundsRemaining,
   type CombatRule,
@@ -29,14 +31,13 @@ export type BattleChoice = {
    * `condition` is a switch's, where its reading names it whole; `name` replaces the label of an option VS Data only numbers, while the
    * label stays the saved name; `combines` names the rule that makes this option of several together.
    */
-  options: {
-    label: string
+  options: (ChoiceOption & {
     effects: ActiveCombatRule['effects']
     summary?: string
     condition?: string
     name?: string
     combines?: string
-  }[]
+  })[]
   /** Otherwise each unit has its own, as an Order. */
   armyWide: boolean
   /** The keyword a unit gains when the player selects it, as Halo Override; only selected units have the army's pick. */
@@ -53,7 +54,11 @@ export type BattleChoice = {
  * What a unit's rule allows a choice named by the plural its options go by, as Orders: a higher limit, more on top of it (Warrior Elite),
  * or an option that comes with any other.
  */
-type Allowance = { options: string } & ({ limit: number } | { extra: number } | { also: string })
+type Allowance = { options: string; menuTargets?: { ruleRecord: string; also?: string }[] } & (
+  | { limit: number }
+  | { extra: number }
+  | { also: string }
+)
 /** `leading` where it holds only while the unit leads another. */
 export type StatedAllowance = Allowance & { leading?: true }
 /** `rules` names those whose facts say they offer its options. */
@@ -124,8 +129,9 @@ export function battleChoices(rules: readonly CombatRule[], allowances: readonly
   // A rule that makes options of another active together: always where it is on by default, otherwise when its condition is met.
   const activators = rules.flatMap((rule) =>
     shown.get(rule)!.flatMap((choice, at) => {
-      const names = choice.effects.flatMap((effect) => effect.activates ?? []).map(combatTextKey)
-      return names.length ? [{ source: rule.name, names, targets: rule.choiceTargets, always: combatRuleDefault(rule) === at + 1 }] : []
+      return choice.effects.some((effect) => effect.activates?.length || effect.activatesOptions?.length)
+        ? [{ source: rule.name, effects: choice.effects, targets: rule.choiceTargets, always: combatRuleDefault(rule) === at + 1 }]
+        : []
     }),
   )
   return uniqueChoiceRules(
@@ -139,11 +145,14 @@ export function battleChoices(rules: readonly CombatRule[], allowances: readonly
       armyWide ||= Boolean(choice.armyWide)
       selected ??= choice.selected
       const label = choice.option && optionLabel(choice.option)
-      if (!label || options.has(label)) continue
-      const named = shown.get(rule)!.filter(({ option }) => option && optionLabel(option) === label)
+      const key = choice.optionId ?? label
+      if (!label || !key || options.has(key)) continue
+      const named = shown
+        .get(rule)!
+        .filter((other) => other.option && (choice.optionId ? other.optionId === choice.optionId : optionLabel(other.option) === label))
       const { option, effects } = standingReading(rule, named) ?? choice
       const summary = rule.reading?.optionSummaries?.[option!]
-      options.set(label, { label, effects: unshoutedKeywords(effects), ...(summary ? { summary } : {}) })
+      options.set(key, { ...combatChoiceOption(choice), label, effects: unshoutedKeywords(effects), ...(summary ? { summary } : {}) })
     }
     const chosen = namedByEffects([...options.values()])
     if (chosen.length < 2) {
@@ -155,8 +164,10 @@ export function battleChoices(rules: readonly CombatRule[], allowances: readonly
     // One option kept always active is fixed as several are; offered only when a condition is met, it is already offered on its own.
     const target = combatChoiceRule(rule)
     const together = activators.flatMap((activator) => {
-      if (!activatesChoiceOf(activator.targets, target)) return []
-      const labels = chosen.flatMap(({ label }) => (activator.names.includes(combatTextKey(label)) ? [label] : []))
+      const active = activatedMenuOptions(activator.effects, activator.targets, target)
+      const labels = chosen
+        .filter((option) => active.some((wanted) => sameChoiceOption(option, wanted, combatTextKey)))
+        .map(({ label }) => label)
       return labels.length > (activator.always ? 0 : 1) ? [{ ...activator, labels }] : []
     })
     const always = together.find((activator) => activator.always)
@@ -168,7 +179,15 @@ export function battleChoices(rules: readonly CombatRule[], allowances: readonly
       allowed.reduce((sum, allowance) => sum + ('extra' in allowance ? allowance.extra : 0), 0)
     const also = allowed.flatMap((allowance) =>
       'also' in allowance
-        ? chosen.filter(({ label }) => combatTextKey(label) === combatTextKey(allowance.also)).map(({ label }) => label)
+        ? chosen
+            .filter((option) =>
+              legacyOptionLabelMatches(
+                option,
+                allowance.menuTargets?.find(({ ruleRecord }) => ruleRecord === target.ruleRecord)?.also ?? allowance.also,
+                combatTextKey,
+              ),
+            )
+            .map(({ label }) => label)
         : [],
     )[0]
     const extent = { limit, ...(also ? { also } : {}), ...(selected ? { selected } : {}) }
@@ -309,7 +328,7 @@ export function battleOptionAttacks(effects: readonly Effect[]) {
 /** An option under an earlier spelling is that option, and any pick for a switch is the switch. */
 export function savedBattleChoice({ options }: BattleChoice, saved: readonly string[]) {
   if (options.length === 1) return saved.length ? [options[0]!.label] : []
-  return saved.map((label) => options.find((option) => combatTextKey(option.label) === combatTextKey(label))?.label ?? label)
+  return saved.map((label) => options.find((option) => legacyOptionLabelMatches(option, label, combatTextKey))?.label ?? label)
 }
 
 export const togetherLabel = ({ labels, source }: NonNullable<BattleChoice['together']>) =>
