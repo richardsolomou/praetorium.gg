@@ -7,6 +7,7 @@ import {
   type RefObject,
   type SetStateAction,
   useEffect,
+  useEffectEvent,
   useId,
   useMemo,
   useRef,
@@ -113,9 +114,14 @@ export function DeploymentPlanner({
   const [shade, setShade] = useState(false)
   const [options, showOptions] = useState(false)
   const setOptions = (open: boolean) => {
-    if (!open) onOptionsClosed?.()
+    // Wide screens have no options to leave, though picking a unit in their list ends here too.
+    if (!open && options) onOptionsClosed?.()
     showOptions(open)
   }
+  const onMap = Boolean(header)
+  const leaveMap = useEffectEvent(() => onOptionsClosed?.())
+  // Widening the window takes the options away without closing them.
+  useEffect(() => (onMap ? () => leaveMap() : undefined), [onMap])
   const [dragged, setDragged] = useState(false)
   const showHeld = useRef(false)
   const layerRef = useRef<SVGGElement>(null)

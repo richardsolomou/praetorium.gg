@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import { act, type ReactNode, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { type DeploymentPlan, DeploymentPlanner } from './DeploymentPlanner'
+import { type DeploymentPlan, DeploymentPlanner, type PlannerHeader } from './DeploymentPlanner'
 import { plannedBases } from './deploymentPlanModel'
 import type { PlannerUnit } from './useRosterBases'
 
@@ -52,11 +52,15 @@ function Planner({
   initial,
   units,
   planId = 'a',
+  header,
+  onOptionsClosed,
 }: {
   starts: ReadonlyMap<number, string>
   initial: DeploymentPlan
   units: PlannerUnit[] | undefined
   planId?: string
+  header?: PlannerHeader
+  onOptionsClosed?: () => void
 }) {
   const [held, setPlan] = useState(initial)
   seen(held)
@@ -72,6 +76,8 @@ function Planner({
         failed={false}
         plan={held}
         planId={planId}
+        header={header}
+        onOptionsClosed={onOptionsClosed}
         onPlan={setPlan}
       />
       <Toaster />
@@ -129,4 +135,19 @@ it('undoes clearing the board, but never onto another plan', async () => {
   // Still on its way out when it is pressed.
   await act(async () => undo.click())
   expect(picks()).toEqual([])
+})
+
+it('says the options were left once a phone turns wide, and never where there are none', async () => {
+  const closed = vi.fn()
+  const show = (header?: PlannerHeader) =>
+    act(async () => root.render(<Planner starts={new Map()} initial={EMPTY} units={UNITS} header={header} onOptionsClosed={closed} />))
+  await show()
+  await placeAll()
+  const select = [...document.querySelectorAll('li button')].find((each) => each.textContent?.startsWith('Intercessors'))
+  await act(async () => (select as HTMLElement).click())
+  // A saved plan still opening beside the board stays on its way.
+  expect(closed).not.toHaveBeenCalled()
+  await show(() => null)
+  await show()
+  expect(closed).toHaveBeenCalledOnce()
 })
