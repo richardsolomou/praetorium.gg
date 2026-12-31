@@ -1214,7 +1214,7 @@ test('a player can enter through the roster library and browse the product', asy
   await expect(page.getByText('Can lead', { exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: /Detachments/ })).toHaveCount(0)
   await page.getByRole('button', { name: 'Devastating Wounds' }).first().hover()
-  await expect(page.getByRole('tooltip').getByText('Devastating Wounds', { exact: true })).toBeVisible()
+  await expect(page.getByRole('tooltip').getByText('DEVASTATING WOUNDS', { exact: true })).toBeVisible()
   await expect(page.getByRole('tooltip').locator('[data-rule-summary]')).toHaveText(/\S/)
   await screenshot(page, 'keyword-tooltip.png', { fullPage: true })
   await screenshot(page, 'datasheet.png', { fullPage: true })
