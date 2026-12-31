@@ -259,7 +259,13 @@ function WeaponLines({
       {profiles.map((weapon) => (
         <div key={weapon.id} className={`${WEAPON_ROW} ${several ? 'mt-1.5 border-l-2 border-runner pl-2' : ''}`}>
           <div className="min-w-0">
-            {several ? <p className="text-xs font-medium text-dim">{weaponProfileMode(weapon, profiles)}</p> : title}
+            {several ? (
+              <p className="text-xs font-medium text-dim">
+                <BreakingName name={weaponProfileMode(weapon, profiles)} />
+              </p>
+            ) : (
+              title
+            )}
             {note?.(weapon)}
           </div>
           {weaponFigures(weapon).map((value) => (
@@ -274,6 +280,21 @@ function WeaponLines({
     </section>
   )
 }
+
+/** Lets a Hunter profile's MONSTER/VEHICLE wrap after its slash, as it is wider than a phone's name column. */
+const BreakingName = ({ name }: { name: string }) =>
+  name.split('/').map((part, at) => (
+    // The parts of one name keep their order, and two can read alike.
+    // oxlint-disable-next-line react/no-array-index-key
+    <Fragment key={at}>
+      {at ? (
+        <>
+          /<wbr />
+        </>
+      ) : null}
+      {part}
+    </Fragment>
+  ))
 
 /** Null for a weapon with none. */
 function weaponAbilities(weapon: Profile) {
@@ -449,12 +470,12 @@ export function characteristicProfileGroups(profiles: StructuredDatasheetProfile
 // One width for every weapon table, so ranged and melee figures line up; attacks and damage can be as wide as D6+3.
 const WEAPON_COLUMN: Partial<Record<DatasheetCharacteristicKind, string>> = {
   range: 'w-11 sm:w-16',
-  attacks: 'w-10 sm:w-14',
+  attacks: 'w-9 sm:w-14',
   'ballistic-skill': 'w-8 sm:w-14',
   'weapon-skill': 'w-8 sm:w-14',
   strength: 'w-7 sm:w-14',
   'armour-penetration': 'w-7 sm:w-14',
-  damage: 'w-15 sm:w-16',
+  damage: 'w-14 sm:w-16',
 }
 const noColumns: readonly DatasheetCharacteristicKind[] = []
 /** On a phone the runner would sit on the screen's very edge, so it is drawn on the gutter. */
@@ -527,14 +548,14 @@ export function ProfileTable({
               ) : null}
               {group.map((profile, index) => {
                 const several = group.length > 1
-                const nested = `border-l border-runner pr-1 pl-7 font-normal sm:pr-3 sm:pl-10 text-dim ${PHONE_RUNNER}`
+                const nested = `border-l border-runner pr-1 pl-7 text-xs font-normal sm:text-sm sm:pr-3 sm:pl-10 text-dim ${PHONE_RUNNER}`
                 const abilities = weapon && weaponAbilities(profile) !== null
                 return (
                   <Fragment key={profile.id}>
                     <tr id={`profile-${profile.id}`} className={several || index ? 'border-t border-edge' : undefined}>
                       <th className={cn('pt-2', abilities ? 'pb-0.5' : 'pb-2', several ? nested : 'bleed-px-3 font-semibold')}>
                         <ReferenceAnchors prefix="profile" ids={(anchorIds.get(profile.id) ?? []).filter((id) => id !== profile.id)} />
-                        {several ? weaponProfileMode(profile, group) : printedWeaponName(profile.name)}
+                        <BreakingName name={several ? weaponProfileMode(profile, group) : printedWeaponName(profile.name)} />
                       </th>
                       {columns.map((column) => {
                         const value = profileTableValue(profile, column)
