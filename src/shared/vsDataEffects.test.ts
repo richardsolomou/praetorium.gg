@@ -564,8 +564,11 @@ it('reads a grant VS Data types as a core ability, and refuses a value that core
 })
 
 it('leaves out a deployment ability VS Data grants conditionally, as after a return from Strategic Reserves, by the core ability it types', () => {
-  const grant = { ability: 'Deep Strike', to: 'unit', conditional: true, core: { ability: 'deep-strike' } }
-  expect(textFactsOfVsData({ grants: { abilities: [grant] } }).abilityGrants!.grants).toEqual([])
+  const typed = { ability: 'Teleport Strike', to: 'unit', conditional: true, core: { ability: 'deep-strike' } }
+  const named = { ability: 'Deep Strike', to: 'unit', conditional: true }
+  expect(textFactsOfVsData({ grants: { abilities: [typed, named] } }).abilityGrants!.grants).toEqual([
+    { written: 'Deep Strike', recipient: 'unit', conditional: true },
+  ])
 })
 
 it('leaves out a grant only the units the player picks gain, and keeps the rest of the block', () => {
