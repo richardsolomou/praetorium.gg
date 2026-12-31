@@ -181,6 +181,7 @@ export type BattleView = {
       phases?: Phase[]
       turn?: TurnScope
       detachment?: string
+      sharedWith?: string[]
       reserves?: ReservesMove
       uses: number
       /** Of one that moves units, how many of those uses came in this turn or the one before, whose moves may still be asked about. */

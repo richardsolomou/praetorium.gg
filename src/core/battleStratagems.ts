@@ -23,6 +23,8 @@ export type Stratagem = {
    * pools.
    */
   detachment?: string
+  /** The Detachments of each other ally who brought the same card, named as `detachment` is; absent from older pools. */
+  sharedWith?: string[]
 }
 
 export const STRATAGEM_LIMITS = ['phase', 'turn', 'battle-round', 'battle', 'unlimited'] as const

@@ -748,11 +748,11 @@ type UnitMoveAsk = {
  */
 function unitMoveAsks(view: BattleView, table: readonly Side[], active: Side | undefined): UnitMoveAsk[] {
   const used = table.flatMap((side) =>
-    side.stratagems.flatMap(({ key, name, detachment, reserves, uses, recentUses }) =>
+    side.stratagems.flatMap(({ key, name, detachment, sharedWith, reserves, uses, recentUses }) =>
       reserves && recentUses
         ? side.armies
             // An ally's Detachment never moves the other ally's units.
-            .filter((army) => army.played && playsStratagem({ detachment }, armyRulesRequest(army.roster).detachmentNames))
+            .filter((army) => army.played && playsStratagem({ detachment, sharedWith }, armyRulesRequest(army.roster).detachmentNames))
             .map((army) => ({
               key: `stratagem-moves|${army.playerId}|${key}|${uses}`,
               scope: 'battle' as const,
