@@ -295,9 +295,9 @@ function WeaponLines({
             {wide ? null : (
               <div className="min-w-0">
                 {several ? (
-                  <p className="text-xs font-medium text-dim">
+                  <h3 className="font-rules text-xs font-medium text-dim">
                     <BreakingName name={weaponProfileMode(weapon, profiles)} />
-                  </p>
+                  </h3>
                 ) : (
                   title
                 )}
@@ -307,7 +307,9 @@ function WeaponLines({
             {weaponFigures(weapon).map((value) => (
               <p key={value.name} className="readout text-center text-sm text-bone">
                 <span className="sr-only">{value.name} </span>
-                <ProfileValue value={value} />
+                <span>
+                  <ProfileValue value={value} />
+                </span>
               </p>
             ))}
             {wide ? <div className="col-span-full">{note?.(weapon)}</div> : null}

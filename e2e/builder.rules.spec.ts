@@ -332,7 +332,7 @@ test('an enhancement changes the weapons of the model bearing it', async ({ page
   await page.getByRole('button', { name: 'View Immortals datasheet' }).click()
   const datasheet = page.locator('aside[aria-label="Datasheet"]')
   await expect(datasheet).toBeVisible()
-  await expect(datasheet.getByRole('heading', { name: 'Gauss blaster' }).locator('..').getByText('5', { exact: true })).toBeVisible()
+  await expect(datasheet.getByRole('heading', { name: 'Gauss blaster' }).locator('../..').getByText('5', { exact: true })).toBeVisible()
   await expect(page.locator('[data-unit="Immortals"]')).toHaveCount(0)
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe('18px')
   await screenshot(page, 'unit-preview.png')
