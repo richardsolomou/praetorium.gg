@@ -1,5 +1,15 @@
 # praetorium
 
+## 1.8.5 (2026-12-31)
+
+### Patch Changes
+
+- 4e4de6b: [app] On a phone, Friends has buttons at the top to add a friend or start a group.
+- 4e4de6b: [app] Your groups now come first on Friends, under a heading of their own above your friends.
+- 9c22b25: [reference] The invulnerable save now always sits under Sv, on every datasheet and in your rosters
+- 4e4de6b: [app] On a phone, a tab you left before it loaded no longer reopens scrolled to the bottom.
+- e56a08c: [reference] Long weapon names, weapon abilities and stats stay whole on small phones and tablets
+
 ## 1.8.4 (2026-12-31)
 
 ### Patch Changes
