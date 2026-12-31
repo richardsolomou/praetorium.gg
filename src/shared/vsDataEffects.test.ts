@@ -1319,8 +1319,7 @@ it('keeps a CP gain a roll, an event or a condition decides for its side to clai
 })
 
 // Fields of vs-data#566 and #567, which a strict reader would refuse the whole block for. A gain outside the 1 CP a battle
-// round is its side's to record as exempt, so it is neither asked about nor claimed, by the typed field or, until the
-// pinned release types it, VS Data's earlier reason.
+// round is its side's to record as exempt, so it is neither asked about nor claimed.
 it('reads who embarks with whom, and a CP gain outside the round’s limit, from their typed fields', () => {
   const read = (block: Record<string, unknown>) => {
     const { unreadEffects, embarking, cpGain, cpGainEvent, cpGainClaim, cpGainTerms } = textFactsOfVsData(block)
@@ -1334,13 +1333,11 @@ it('reads who embarks with whom, and a CP gain outside the round’s limit, from
     read({ embarking: { with: 'attached-unit', space: 3 } }),
     read({ cpGain: deed }),
     read({ cpGain: { timing, roll: { min: 4 }, outsideLimit: true } }),
-    read({ cpGain: { unresolved: 'The CP is an exception to the limit of 1CP per battle round.' } }),
   ]).toEqual([
     { ...none, embarking: { with: 'own-unit', models: ['GRAVIS VETERAN'], space: 2 } },
     { ...none, embarking: { with: 'attached-unit', space: 3 } },
     none,
     none,
-    { ...none, unreadEffects: true },
   ])
   // The release is compacted through the same schema, which would otherwise hold the whole block back.
   expect(vsDataEffectBlocksSchema.shape.cpGain.safeParse(deed).data).toEqual(deed)

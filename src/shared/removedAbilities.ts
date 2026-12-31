@@ -8,14 +8,15 @@ import type { VsRosterData } from './vsDataLegality'
 
 /** A typed removal matches the core ability and every value the rule names. */
 export function removesAbility(removal: AbilityRemoval, held: { core?: CoreAbility; name?: string }): boolean {
-  if (removal.core && held.core) {
+  if (removal.core) {
+    if (!held.core) return false
     const fields: Record<string, unknown> = { ...held.core }
     return Object.entries(removal.core).every(([key, value]) => fields[key] === value)
   }
   return removalByName(removal.ability, held)
 }
 
-/** A removal or a held chip may lack a core type. Older deployment records matched the name with its value as a suffix. */
+/** Pre-v1.12.0 catalogue downloads store removals by name, with any deployment value as a suffix. */
 function removalByName(removed: string, held: { name?: string; core?: CoreAbility }): boolean {
   const key = abilityKey(removed)
   if (held.name !== undefined) return key === abilityKey(held.name)

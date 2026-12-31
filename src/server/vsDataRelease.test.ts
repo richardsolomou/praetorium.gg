@@ -1894,6 +1894,12 @@ it('compacts core rules that print the CP, Fixed Missions, New Orders, tactical 
   expect(ruled(reserves, { ...share(60), reservesLimit: { percent: 50 } })).toBeUndefined()
   expect(() => ruled(reserves, { ...share(50), reservesLimit: { percent: 60 } })).toThrow('gives reservesLimit.percent 60; battles play 50')
   expect(ruled(arriving, { ...rounds(1, 4), reservesArrival: { fromRound: 2, destroyedAfterRound: 3 } })).toBeUndefined()
+  expect(() => ruled(arriving, { ...rounds(2, 3), reservesArrival: { fromRound: 1, destroyedAfterRound: 3 } })).toThrow(
+    'gives reservesArrival.fromRound 1; battles play 2',
+  )
+  expect(() => ruled(arriving, { ...rounds(2, 3), reservesArrival: { fromRound: 2, destroyedAfterRound: 4 } })).toThrow(
+    'gives reservesArrival.destroyedAfterRound 4; battles play 3',
+  )
   expect(() => ruled(arriving, { ...rounds(2, 3), reservesArrival: { fromRound: 2 } })).toThrow(
     'gives a reservesArrival this build cannot read',
   )
