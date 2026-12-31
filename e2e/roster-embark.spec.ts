@@ -369,6 +369,8 @@ test('a phone plans a deployment on a map that fills the screen', async ({ brows
   await expect.poll(async () => Math.round((await base.boundingBox())!.x - placed.x)).toBeGreaterThan(30)
   // Picking and moving a unit leaves the map where it was.
   expect(await map.boundingBox()).toEqual(empty)
-  await dialog.getByRole('button', { name: 'Done', exact: true }).click()
-  await expect(units).toBeVisible()
+  // The row stays while a unit is picked, so another is always one press away.
+  await units.getByRole('button', { name: SQUAD }).click()
+  await dialog.getByRole('button', { name: `Take ${SQUAD} off the board`, exact: true }).click()
+  await expect(base).toHaveCount(1)
 })

@@ -491,7 +491,6 @@ export function DeploymentPlanner({
       </div>
     )
 
-  const cantStand = groupModels.filter(({ model, base, key }) => clashing.has(key) || !whollyWithin(model, base, zone.points)).length
   const note =
     failed && !roster
       ? 'This roster’s units could not be loaded. Try again shortly.'
@@ -512,59 +511,53 @@ export function DeploymentPlanner({
         ),
       })}
       <BoardZoom touch={touch}>{board(layer, true)}</BoardZoom>
-      {/* One row of one height, whichever it shows, so picking a unit never moves the board. */}
       <div className="flex h-16 shrink-0 items-center border-t border-edge">
-        {showing && selectedUnit && selected ? (
-          <div className="flex min-w-0 flex-1 items-center gap-2 px-3">
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-semibold text-bone">{(selectedGroup ?? selectedUnit).name}</p>
-              <p className={cn('truncate text-xs', cantStand ? 'text-discarded' : 'text-dim')}>
-                {cantStand
-                  ? `${cantStand} ${cantStand === 1 ? 'model' : 'models'} can’t stand there`
-                  : dragOne
-                    ? 'Drag to move one model'
-                    : 'Drag anywhere'}
-              </p>
-            </div>
-            {misplaced}
-            <Button variant="outline" onClick={() => selectedGroup && remove(selectedGroup)}>
-              Take off
-            </Button>
-            <Button variant="outline" onClick={() => setSelected(null)}>
-              Done
-            </Button>
-          </div>
-        ) : note ? (
+        {note ? (
           <p className="px-3 text-sm text-dim">{note}</p>
         ) : (
-          <ul className="no-scrollbar flex min-w-0 flex-1 items-center gap-2 overflow-x-auto px-3" aria-label="Units to place or select">
-            {[...toPlace, ...onBoard].map((unit) => {
-              const down = groupComplete(unit)
-              return (
-                <li key={unit.pick} className="shrink-0">
-                  <Button
-                    variant="outline"
-                    disabled={!down && !unit.bases?.length}
-                    onClick={() => (down ? selectGroup(unit) : place(unit))}
-                    className="h-11 max-w-44"
-                  >
-                    {down ? <span className={cn('size-1.5 shrink-0 rounded-full', sideDot(side))} aria-label="On the board" /> : null}
-                    <span className="readout text-xs text-dim">{numberOf(unit)}</span>
-                    <span className="truncate">{unit.name}</span>
+          <>
+            <ul className="no-scrollbar flex min-w-0 flex-1 items-center gap-2 overflow-x-auto px-3" aria-label="Units to place or select">
+              {/* In roster order, so placing one never moves the next from under the finger. */}
+              {groups.map((unit) => (
+                <UnitChip
+                  key={unit.pick}
+                  unit={unit}
+                  number={numberOf(unit)}
+                  dot={groupComplete(unit) ? sideDot(side) : null}
+                  picked={showing && selectedGroup === unit}
+                  problem={showing && selectedGroup === unit && Boolean(outside || overlaps)}
+                  onPress={() => {
+                    if (showing && selectedGroup === unit) setSelected(null)
+                    else if (groupComplete(unit)) selectGroup(unit)
+                    else place(unit)
+                  }}
+                />
+              ))}
+              {onReserves ? (
+                <li className="ph-no-capture shrink-0">
+                  <Button variant="ghost" className="h-11" onClick={onReserves}>
+                    {held}
                   </Button>
                 </li>
-              )
-            })}
-            {onReserves ? (
-              <li className="ph-no-capture shrink-0">
-                <Button variant="ghost" className="h-11" onClick={onReserves}>
-                  {held}
+              ) : undeployed.length ? (
+                <li className="ph-no-capture shrink-0 px-2 text-sm text-dim">{held}</li>
+              ) : null}
+            </ul>
+            {showing && selectedGroup ? (
+              <div className="flex shrink-0 items-center gap-1 border-l border-edge px-2">
+                {outside || overlaps ? misplaced : null}
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="size-11"
+                  aria-label={`Take ${selectedGroup.name} off the board`}
+                  onClick={() => remove(selectedGroup)}
+                >
+                  <Trash2 />
                 </Button>
-              </li>
-            ) : undeployed.length ? (
-              <li className="ph-no-capture shrink-0 px-2 text-sm text-dim">{held}</li>
+              </div>
             ) : null}
-          </ul>
+          </>
         )}
       </div>
       <Dialog open={options} onOpenChange={setOptions}>
@@ -786,6 +779,50 @@ function UnitRow({
         onClick={onToggle}
       >
         {placed ? <Trash2 /> : <Plus />}
+      </Button>
+    </li>
+  )
+}
+
+/** A unit in the row under a phone's map: one press places it, picks it, or lets it go. */
+function UnitChip({
+  unit,
+  number,
+  dot,
+  picked,
+  problem,
+  onPress,
+}: {
+  unit: PlannerUnit
+  number: number
+  /** The side's colour once it is on the board. */
+  dot: string | null
+  picked: boolean
+  /** Whether a model of it can't stand where it is. */
+  problem: boolean
+  onPress: () => void
+}) {
+  const chip = useRef<HTMLLIElement>(null)
+  // A unit picked on the map can be out of sight in the row.
+  useEffect(() => {
+    if (picked) chip.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [picked])
+  return (
+    <li ref={chip} className="shrink-0 scroll-mx-3">
+      <Button
+        variant="outline"
+        aria-pressed={picked}
+        disabled={!dot && !unit.bases?.length}
+        onClick={onPress}
+        className={cn(
+          'h-11 max-w-44',
+          picked && 'border-parchment/60 bg-parchment/12 text-parchment',
+          problem && 'border-discarded bg-discarded/12 text-discarded',
+        )}
+      >
+        {dot ? <span className={cn('size-1.5 shrink-0 rounded-full', dot)} aria-label="On the board" /> : null}
+        <span className="readout text-xs text-dim">{number}</span>
+        <span className="truncate">{unit.name}</span>
       </Button>
     </li>
   )
