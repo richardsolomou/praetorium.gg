@@ -1,22 +1,25 @@
-import { Plus, Trash2, X } from 'lucide-react'
+import { Plus, Trash2, TriangleAlert, X } from 'lucide-react'
 import { posthog } from 'posthog-js'
 import { type Dispatch, memo, type ReactNode, type SetStateAction, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Switch } from '@/components/ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import type { DeploymentPlacements } from '../../../../contracts/deploymentPlans'
 import type { Point, TerrainGeometry } from '../../../../contracts/terrain'
 import type { SightInput } from '../../../../core/deploymentSight'
 import { DialogBody } from '../../../components/Dialog'
+import { FillBar } from '../../../components/FillBar'
 import { DisclosureChevron } from '../../../components/DisclosureChevron'
+import { usePressTooltip } from '../../../components/HoverTooltip'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/Select'
 import { useMediaQuery } from '../../../useMediaQuery'
 import { autoPlace, baseOfKey, boardShift, clashes, layoutWalls, type PlannedBase, type Wall, whollyWithin } from './deploymentPlanModel'
 import type { SightAnswer, SightRequest } from './sight.worker'
 import SightWorker from './sightWorker'
-import { pointInPolygon, svgPoints } from './terrainGeometry'
+import { deploymentNeedsFlip, pointInPolygon, svgPoints } from './terrainGeometry'
 import { groupComplete as isGroupComplete, type PlannerGroup, plannerGroups } from './deploymentPlans'
 import type { PlannerUnit } from './useRosterBases'
 
@@ -50,9 +53,11 @@ export function DeploymentPlanner({
   measureMenu,
   legend,
   units: roster,
+  starts,
   failed,
   plan,
   onPlan,
+  onReserves,
   renderSavedPlans,
 }: {
   zones: Zone[]
@@ -67,9 +72,13 @@ export function DeploymentPlanner({
   legend: ReactNode
   /** The roster's units, undefined until its price is in. */
   units: readonly PlannerUnit[] | undefined
+  /** Where each unit planned to start off the board does, by pick; an attached unit's members all have one. */
+  starts: ReadonlyMap<number, string>
   failed: boolean
   plan: DeploymentPlan
   onPlan: Dispatch<SetStateAction<DeploymentPlan>>
+  /** Opens the plan of what starts off the board, for a player who can change it. */
+  onReserves?: () => void
   /** Given the placements the board shows. */
   renderSavedPlans?: (placed: readonly Placed[]) => ReactNode
 }) {
@@ -85,7 +94,11 @@ export function DeploymentPlanner({
   const units = roster ?? NO_UNITS
   const unitOf = (pick: number) => units.find((unit) => unit.pick === pick)
   // An attached unit deploys and moves with the unit it joins, so the planner handles them as one.
-  const groups = useMemo(() => plannerGroups(units), [units])
+  const allGroups = useMemo(() => plannerGroups(units), [units])
+  const groups = allGroups.filter((group) => !starts.has(group.pick))
+  // The number that finds a unit's bases on the board from its row, by its place in the roster so placing others never changes it.
+  const numberOf = (group: PlannerGroup) => allGroups.findIndex((each) => each.pick === group.pick) + 1
+  const undeployed = allGroups.filter((group) => starts.has(group.pick))
   const groupOf = (pick: number) => groups.find((group) => group.members.some((member) => member.pick === pick))
   const fits = (unit: Placed) => {
     const bases = unitOf(unit.pick)?.bases
@@ -98,12 +111,14 @@ export function DeploymentPlanner({
   }
   // One whose read failed keeps its spot for when a read answers, but takes no room: nothing says it still fits there.
   const pending = (unit: Placed) => reloading(unit) || Boolean(unitOf(unit.pick)?.failed)
-  const placed = stored.filter(fits)
+  const placed = stored.filter((unit) => fits(unit) && !starts.has(unit.pick))
   // An edit to the roster reprices it, so a unit whose models no longer match, or that left it, leaves the plan and never takes
-  // room from auto-placement unseen.
-  const unseen = stored.some((unit) => !fits(unit) && !pending(unit))
+  // room from auto-placement unseen. So does one now planned to start off the board, judged only on a priced roster, as `starts` can
+  // still describe the list before the edit until then.
+  const leaves = (unit: Placed) => (roster !== undefined && starts.has(unit.pick)) || (!fits(unit) && !pending(unit))
+  const unseen = stored.some(leaves)
   useEffect(() => {
-    if (unseen) setPlaced((current) => current.filter((unit) => fits(unit) || pending(unit)))
+    if (unseen) setPlaced((current) => current.filter((unit) => !leaves(unit)))
   })
   const isPlaced = (pick: number) => placed.some((unit) => unit.pick === pick)
   const groupComplete = (group: PlannerGroup) => isGroupComplete(group, isPlaced)
@@ -196,7 +211,7 @@ export function DeploymentPlanner({
           )
           .reduce((count, member) => count + (member.bases?.length ?? 0), selected.model)
       : 0
-  const misplaced = <MisplacedNote outside={outside} overlaps={overlaps} zone={zone.name} />
+  const misplaced = <MisplacedIcon outside={outside} overlaps={overlaps} zone={zone.name} />
   const selectedBase = selected ? selectedUnit?.bases?.[selected.model] : undefined
   const selectedAt = selected ? selectedModels?.[selected.model] : undefined
   const viewer = selectedAt && selectedBase ? viewerOf(selectedAt, selectedBase) : null
@@ -234,35 +249,69 @@ export function DeploymentPlanner({
   const showing = Boolean(selected && selectedUnit?.bases && selectedModels)
   // Pinned at the top of the board's scroll, edge to edge of the dialog, sticking where the dialog's padding begins.
   const strip =
-    'sticky top-[calc(var(--gutter)*-1)] z-10 -mx-(--gutter) flex min-h-12 min-w-0 flex-wrap items-center justify-between gap-3 border-b border-edge bg-popover/95 px-(--gutter) py-2 backdrop-blur'
-  const toolbar =
+    'sticky top-[calc(var(--gutter)*-1)] z-10 -mx-(--gutter) flex min-h-[calc(--spacing(12)+1px)] min-w-0 flex-wrap items-center justify-between gap-3 border-b border-edge bg-popover/95 px-(--gutter) py-2 backdrop-blur'
+  const hint = <p className="text-sm text-dim">Place a unit, then tap one of its models to move it.</p>
+  const deselect = (
+    <Button variant="ghost" size="icon-sm" className="shrink-0" aria-label="Deselect" onClick={() => setSelected(null)}>
+      <X />
+    </Button>
+  )
+  const toolbar = wide ? (
     showing && selectedUnit && selected ? (
       <div className={strip}>
-        {wide ? (
-          <div className="min-w-40 flex-1">
-            <p className="truncate text-sm">
-              <span className="font-semibold text-bone">{(selectedGroup ?? selectedUnit).name}</span>{' '}
-              <span className="text-xs text-dim">
-                · {modelText(selectedGroup ?? selectedUnit, selectedGroup ? groupIndex : selected.model)}
-              </span>
-            </p>
-            {misplaced}
-          </div>
-        ) : null}
+        <div className="flex min-w-40 flex-1 items-center gap-1">
+          <p className="min-w-0 truncate text-sm">
+            <span className="font-semibold text-bone">{(selectedGroup ?? selectedUnit).name}</span>{' '}
+            <span className="text-xs text-dim">
+              · {modelText(selectedGroup ?? selectedUnit, selectedGroup ? groupIndex : selected.model)}
+            </span>
+          </p>
+          {misplaced}
+        </div>
         {sightSwitch}
         {dragToggle}
-        {wide ? (
-          <Button variant="ghost" size="icon-sm" aria-label="Deselect" onClick={() => setSelected(null)}>
-            <X />
-          </Button>
-        ) : null}
+        {deselect}
       </div>
-    ) : wide ? (
-      <div className={strip}>
-        <p className="text-sm text-dim">Place a unit, then tap one of its models to move it.</p>
+    ) : (
+      <div className={strip}>{hint}</div>
+    )
+  ) : (
+    // Both rows stand whether or not a unit is selected, so selecting one never moves the board under the finger.
+    <div className={cn(strip, 'gap-y-1')}>
+      <div className="flex h-8 w-full min-w-0 items-center gap-1">
+        {showing && selectedUnit && selected ? (
+          <>
+            <p className="min-w-0 truncate text-sm">
+              <span className="font-semibold text-bone">{(selectedGroup ?? selectedUnit).name}</span>{' '}
+              <span className="text-xs text-dim">· {baseText(selectedUnit.bases![selected.model]?.key ?? 'stand-in')}</span>
+            </p>
+            {misplaced}
+            <span className="flex-1" />
+            {deselect}
+          </>
+        ) : (
+          hint
+        )}
       </div>
-    ) : null
+      <div className="flex min-h-8 w-full items-center justify-between gap-3">
+        {dragToggle}
+        {sightSwitch}
+      </div>
+    </div>
+  )
 
+  // Drawn on the base nearest the middle of each unit, large enough for a phone, whose board is under half the size.
+  const boardNumbers = groups.flatMap((group) => {
+    const models = placed.filter((unit) => group.members.some((member) => member.pick === unit.pick)).flatMap((unit) => unit.models)
+    if (!models.length) return []
+    const middle = {
+      x: models.reduce((sum, model) => sum + model.x, 0) / models.length,
+      y: models.reduce((sum, model) => sum + model.y, 0) / models.length,
+    }
+    const away = (model: Point) => Math.hypot(model.x - middle.x, model.y - middle.y)
+    const at = models.reduce((nearest, model) => (away(model) < away(nearest) ? model : nearest))
+    return [{ pick: group.pick, number: numberOf(group), x: at.x, y: at.y, size: wide ? 1.2 : 1.7 }]
+  })
   const layer = (
     <>
       {/* Mounted only while the shade is on, so turning it off forgets the shade and turning it on never shows an old one. */}
@@ -271,6 +320,9 @@ export function DeploymentPlanner({
       ) : null}
       <PlannerLayer
         placed={placed}
+        numbers={boardNumbers}
+        // The board is drawn turned a quarter, so its text turns back.
+        turn={deploymentNeedsFlip(zones, boardSize) ? -90 : 90}
         clashing={clashing}
         unitOf={unitOf}
         side={side}
@@ -322,6 +374,7 @@ export function DeploymentPlanner({
             <UnitRow
               key={unit.pick}
               unit={unit}
+              number={numberOf(unit)}
               placed={groupComplete(unit)}
               current={selectedGroup === unit}
               onSelect={() => selectGroup(unit)}
@@ -345,6 +398,14 @@ export function DeploymentPlanner({
           </div>
         ) : null}
       </div>
+      {groups.length ? (
+        <div className="flex items-center gap-3">
+          <FillBar value={onBoard.length} of={groups.length} className="h-1.5 flex-1 rounded-full" />
+          <span className="readout text-xs text-dim">
+            {onBoard.length}/{groups.length} placed
+          </span>
+        </div>
+      ) : null}
       {failed && !roster ? (
         <p className="py-2 text-sm text-dim">This roster’s units could not be loaded. Try again shortly.</p>
       ) : !roster ? (
@@ -354,8 +415,30 @@ export function DeploymentPlanner({
       ) : (
         <>
           {/* Once every unit is down, an empty To place group only pushes the list down. */}
-          {toPlace.length || !onBoard.length ? unitGroup('To place', toPlace, 'Every unit is on the board.') : null}
+          {toPlace.length || !onBoard.length ? unitGroup('To place', toPlace, 'No unit starts on the battlefield.') : null}
           {unitGroup('On the board', onBoard, 'Nothing placed yet.')}
+          {undeployed.length ? (
+            <section className="ph-no-capture space-y-1">
+              <div className="flex min-h-8 items-center justify-between gap-2">
+                <h4 className="eyebrow text-dim">Not deployed · {undeployed.length}</h4>
+                {onReserves ? (
+                  <Button variant="ghost" size="sm" aria-label="Change reserves" onClick={onReserves}>
+                    Change
+                  </Button>
+                ) : null}
+              </div>
+              <ul>
+                {undeployed.map((unit) => (
+                  <li key={unit.pick} className="px-1 py-1.5">
+                    <span className="block truncate text-sm text-dim" title={unit.name}>
+                      {unit.name}
+                    </span>
+                    <span className="block text-xs text-faint">{starts.get(unit.pick)}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
         </>
       )}
     </section>
@@ -393,7 +476,7 @@ export function DeploymentPlanner({
   return (
     <DialogBody>
       {/* One grid child: the dialog body shrinks a row whose child clips its overflow, which would squash the board. */}
-      <div className="grid min-w-0 gap-4">
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
         {sideSelect ? (
           <div className="flex min-w-0 items-center gap-2">
             <span className="shrink-0 text-xs text-dim">Deploy in</span>
@@ -404,22 +487,7 @@ export function DeploymentPlanner({
           {toolbar}
           <BoardZoom>{board(layer)}</BoardZoom>
         </div>
-        {showing && selectedUnit && selected ? (
-          // A grid item sizes to its content by default, and the card's one-line name would widen the whole column.
-          <div className="min-w-0 space-y-1">
-            <div className="flex min-w-0 items-center gap-2 rounded-lg border border-edge bg-panel py-1 pr-1 pl-3">
-              <p className="min-w-0 flex-1 truncate text-sm">
-                <span className="font-semibold text-bone">{(selectedGroup ?? selectedUnit).name}</span>{' '}
-                <span className="text-xs text-dim">· {baseText(selectedUnit.bases![selected.model]?.key ?? 'stand-in')}</span>
-              </p>
-              <Button variant="ghost" size="icon-sm" aria-label="Deselect" onClick={() => setSelected(null)}>
-                <X />
-              </Button>
-            </div>
-            {misplaced}
-            {sightNote}
-          </div>
-        ) : null}
+        {sightNote}
         {groups.length ? (
           // Swiped sideways: one press places a unit, or picks out one already down.
           <ul className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1" aria-label="Units to place or select">
@@ -436,6 +504,7 @@ export function DeploymentPlanner({
                     className={cn('max-w-44', selectedGroup === unit && 'border-parchment/60 bg-parchment/12 text-parchment')}
                   >
                     {down ? <span className={cn('size-1.5 shrink-0 rounded-full', sideDot(side))} aria-label="On the board" /> : null}
+                    <span className="readout text-xs text-dim">{numberOf(unit)}</span>
                     <span className="truncate">{unit.name}</span>
                   </Button>
                 </li>
@@ -470,20 +539,38 @@ const viewerOf = (at: Point, base: PlannedBase): SightInput['viewer'] => ({
   radius: { x: base.width / 2, y: base.depth / 2 },
 })
 
-function MisplacedNote({ outside, overlaps, zone }: { outside: number; overlaps: number; zone: string }) {
+/** Its room is kept while nothing is wrong, so a unit dragged in and out of a clash never moves what is around it. */
+function MisplacedIcon({ outside, overlaps, zone }: { outside: number; overlaps: number; zone: string }) {
+  const { open, onOpenChange, show } = usePressTooltip()
+  const problems = [
+    outside ? `${outside} ${outside === 1 ? 'model is' : 'models are'} not wholly in ${zone}` : null,
+    overlaps ? `${overlaps} ${overlaps === 1 ? 'model stands' : 'models stand'} on another model or a wall` : null,
+  ].filter((problem) => problem !== null)
+  if (!problems.length) return <span className="size-8 shrink-0" aria-hidden />
   return (
-    <>
-      {outside ? (
-        <p className="text-xs text-discarded">
-          {outside} {outside === 1 ? 'model is' : 'models are'} not wholly in {zone}
-        </p>
-      ) : null}
-      {overlaps ? (
-        <p className="text-xs text-discarded">
-          {overlaps} {overlaps === 1 ? 'model stands' : 'models stand'} on another model or a wall
-        </p>
-      ) : null}
-    </>
+    <Tooltip open={open} onOpenChange={onOpenChange}>
+      <TooltipTrigger
+        closeOnClick={false}
+        render={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="size-8 shrink-0 text-discarded hover:text-discarded"
+            aria-label={problems.join('. ')}
+            onClick={(event) => show(event.detail > 0)}
+          />
+        }
+      >
+        <TriangleAlert aria-hidden />
+      </TooltipTrigger>
+      <TooltipContent role="tooltip" side="bottom" className="block">
+        {problems.map((problem) => (
+          <span key={problem} className="block">
+            {problem}
+          </span>
+        ))}
+      </TooltipContent>
+    </Tooltip>
   )
 }
 
@@ -567,12 +654,15 @@ function basesText(bases: readonly PlannedBase[]) {
 
 function UnitRow({
   unit,
+  number,
   placed,
   current,
   onSelect,
   onToggle,
 }: {
   unit: PlannerUnit
+  /** As the board numbers it. */
+  number: number
   placed: boolean
   current: boolean
   onSelect: () => void
@@ -581,6 +671,9 @@ function UnitRow({
   const standIn = unit.bases?.some((base) => base.standIn)
   return (
     <li className={cn('-mx-2 flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-raised/60', current && 'bg-raised hover:bg-raised')}>
+      <span className="readout w-5 shrink-0 text-right text-xs text-dim" aria-hidden>
+        {number}
+      </span>
       <button type="button" className="min-w-0 flex-1 px-1 text-left disabled:cursor-default" disabled={!placed} onClick={onSelect}>
         <span className={cn('block truncate text-sm', placed ? 'text-bone' : 'text-dim')} title={unit.name}>
           {unit.name}
@@ -618,6 +711,8 @@ function modelText(unit: PlannerUnit, model: number) {
 /** Drawn to scale in board inches. */
 function PlannerLayer({
   placed,
+  numbers,
+  turn,
   clashing,
   unitOf,
   side,
@@ -627,6 +722,10 @@ function PlannerLayer({
   onMove,
 }: {
   placed: Placed[]
+  /** Each unit's number and where it is drawn. */
+  numbers: readonly { pick: number; number: number; x: number; y: number; size: number }[]
+  /** The turn, in degrees, that stands a number upright. */
+  turn: number
   /** The models, `pick-index`, standing on another model's base or a wall. */
   clashing: ReadonlySet<string>
   unitOf: (pick: number) => PlannerUnit | undefined
@@ -716,6 +815,21 @@ function PlannerLayer({
           )
         }),
       )}
+      {numbers.map(({ pick, number, x, y, size }) => (
+        <text
+          key={pick}
+          transform={`translate(${x} ${y}) rotate(${turn})`}
+          fontSize={size}
+          textAnchor="middle"
+          dominantBaseline="central"
+          className="pointer-events-none fill-bone stroke-void font-bold select-none"
+          strokeWidth={size / 6}
+          paintOrder="stroke"
+          aria-hidden
+        >
+          {number}
+        </text>
+      ))}
     </g>
   )
 }
