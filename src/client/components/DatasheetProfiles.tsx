@@ -324,8 +324,8 @@ const BreakingName = ({ name }: { name: string }) =>
     </Fragment>
   ))
 
-/** As long as SUSTAINED HITS 1, the longest that keeps to two lines beside the figures on a phone. */
-const ABILITIES_BESIDE_FIGURES = 16
+/** As long as RAPID FIRE 1, since the brackets of EXTRA ATTACKS already wrap beside the figures on a phone. */
+const ABILITIES_BESIDE_FIGURES = 12
 const abilitiesLength = (weapon: Profile) => weaponAbilities(weapon)?.text.length ?? 0
 
 /** Null for a weapon with none. */
