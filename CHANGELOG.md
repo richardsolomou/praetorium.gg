@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.6.5 (2026-12-31)
+
+### Patch Changes
+
+- e50a6e9: [app] Messages on a phone show at the top while a sheet is open, clear of its controls.
+
 ## 1.6.4 (2026-12-31)
 
 ### Patch Changes
