@@ -18,7 +18,7 @@ function options() {
   })
   if (paths.length > 0 === (values.script !== undefined)) throw new Error(USAGE)
   if (values.as !== undefined && !VIEWERS.includes(values.as as Viewer)) throw new Error(USAGE)
-  const wrong = paths.find((page) => !page.startsWith('/'))
+  const wrong = paths.find((page) => !/^\/(?!\/)/.test(page))
   if (wrong !== undefined) throw new Error(`${wrong} is not a path on the site, such as /factions`)
   const script = values.script && path.resolve(values.script)
   if (script && !existsSync(script)) throw new Error(`No script at ${script}`)
@@ -51,7 +51,12 @@ function productionStack(): NodeJS.ProcessEnv {
 }
 
 const git = (...args: string[]) => execFileSync('git', args, { cwd: worktree, encoding: 'utf8', maxBuffer: Infinity }).trim()
-const checkout = () => hash('sha256', [git('rev-parse', 'HEAD'), git('status', '--porcelain'), git('diff', 'HEAD')].join('\n'))
+/** By when each file last changed, new ones and `extra` included, so an edit made and undone counts too. */
+function checkout(extra: readonly string[]) {
+  const files = [...git('ls-files', '-z', '--cached', '--others', '--exclude-standard').split('\0').filter(Boolean), ...extra]
+  const changed = files.map((file) => [file, statSync(path.resolve(worktree, file), { throwIfNoEntry: false })?.mtimeMs])
+  return hash('sha256', JSON.stringify([git('rev-parse', 'HEAD'), changed]))
+}
 
 async function catalogue(directory: string) {
   const { summaries } = JSON.parse(readFileSync(path.join(directory, 'revision.json'), 'utf8')) as { summaries: string }
@@ -74,7 +79,8 @@ const { production, ...asked } = options()
 const stack = production ? productionStack() : await developmentStack()
 const catalogueDirectory = path.resolve(stack.CATALOGUE_DIR ?? catalogueDataDirectory())
 const commit = git('rev-parse', 'HEAD')
-const before = checkout()
+const shown = [path.join(catalogueDirectory, 'revision.json'), ...(asked.script ? [asked.script] : [])]
+const before = checkout(shown)
 const started = new Date().toISOString().slice(0, 19).replaceAll(':', '')
 mkdirSync(path.join(worktree, 'data-dev/capture'), { recursive: true })
 const directory = mkdtempSync(path.join(worktree, 'data-dev/capture', `${started}-${commit.slice(0, 7)}-`))
@@ -110,7 +116,7 @@ const failures = new Set(
   existsSync(path.join(directory, FAILURES)) ? readFileSync(path.join(directory, FAILURES), 'utf8').trim().split('\n') : [],
 )
 for (const size of SIZES.map(sizeName)) if (!pictures.some((name) => name.endsWith(`-${size}.png`))) failures.add(`${size} has no picture`)
-if (checkout() !== before) failures.add(`the checkout changed during the capture, so the pictures may not show ${commit.slice(0, 9)}`)
+if (checkout(shown) !== before) failures.add(`the checkout changed during the capture, so the pictures may not show ${commit.slice(0, 9)}`)
 for (const file of pictures) console.log(path.join(directory, file))
 if (failures.size) {
   console.error(`Failed:\n${[...failures].map((failure) => `- ${failure}`).join('\n')}`)

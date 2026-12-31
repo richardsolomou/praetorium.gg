@@ -3,6 +3,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { BrowserContext } from '@playwright/test'
 import { expect, screenHydrated, test, type Browser, type Locator, type Page } from '../../../e2e/test'
+import { baseURL } from '../../../e2e/stackEnv'
 import { capture, FAILURES, INTERRUPTED } from './options'
 import { viewers } from './viewers'
 
@@ -16,6 +17,12 @@ export type Walk = (walk: {
 const { paths, script, as, directory } = capture()
 
 const nameOf = (url: string) => url.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'home'
+
+/** A page may add to the query it was asked with, as a filter's default, but not drop or change any of it. */
+const answers = (landed: URL, asked: URL) =>
+  landed.origin === asked.origin &&
+  landed.pathname === asked.pathname &&
+  [...asked.searchParams].every(([name, value]) => landed.searchParams.getAll(name).includes(value))
 
 test(script ? path.basename(script) : paths.join(' '), async ({ page, browser }, { project, annotations }) => {
   const suffix = `-${project.name}.png`
@@ -81,8 +88,8 @@ test(script ? path.basename(script) : paths.join(' '), async ({ page, browser },
       .catch(() => report('still loading', page, 'pictured after 5 seconds, so data may be missing'))
     // A new medal's toast covers whatever the page shows.
     await shoot(nameOf(url), page, '[data-sonner-toaster] { display: none !important; }')
-    const asked = new URL(url, page.url()).pathname
-    if (new URL(page.url()).pathname !== asked) fail('another page', page, `${asked} leads here, so ask for this address instead`)
+    if (!answers(new URL(page.url()), new URL(url, baseURL)))
+      fail('another page', page, `${url} leads to ${page.url().replace(baseURL, '')}, so ask for that instead`)
   }
   expect(lostModules, 'modules that never arrived').toEqual([])
 })
