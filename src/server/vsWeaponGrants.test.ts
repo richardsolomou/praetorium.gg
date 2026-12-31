@@ -291,7 +291,7 @@ describe('a change a rule makes to some of its unit’s weapons', () => {
     const loaded = releaseWith({
       rifleKeywords: ['RAPID FIRE 1'],
       closeOrderEffects: [
-        ranged({ weapon: 'bolt rifle', weaponAbility: 'ignores cover' }),
+        ranged({ weapon: 'Bolt Rifle', weaponAbility: 'ignores cover' }),
         ranged({ weaponHas: 'rapid fire', weaponAbility: 'lethal hits' }),
         ranged({ weaponLacks: 'rapid fire', weaponAbility: 'heavy' }),
       ],
@@ -308,23 +308,35 @@ describe('a change a rule makes to some of its unit’s weapons', () => {
     [
       'replaces a weaker one the weapon prints',
       'SUSTAINED HITS 1',
-      'sustained hits 2',
+      { weaponAbility: 'sustained hits 2' },
       closeOrderOn('Sustained Hits 2', { baseValue: 'SUSTAINED HITS 1' }),
     ],
     [
       'leaves one the weapon prints that gives at least as much, uncredited',
       'SUSTAINED HITS 2',
-      'sustained hits 1',
+      { weaponAbility: 'sustained hits 1' },
       { name: 'Keywords', value: 'SUSTAINED HITS 2' },
+    ],
+    [
+      'leaves one the weapon prints that never rolls less, uncredited',
+      'SUSTAINED HITS D3',
+      { weaponAbility: 'sustained hits 1' },
+      { name: 'Keywords', value: 'SUSTAINED HITS D3' },
     ],
     [
       'prints beside one that may roll more or less',
       'SUSTAINED HITS D3',
-      'sustained hits 2',
+      { weaponAbility: 'sustained hits 2' },
       closeOrderOn('SUSTAINED HITS D3, Sustained Hits 2', { baseValue: 'SUSTAINED HITS D3' }),
     ],
+    [
+      'prints beside a weaker one when it holds against some targets only',
+      'SUSTAINED HITS 1',
+      { weaponAbility: 'sustained hits 2', targetKeywords: ['INFANTRY'] },
+      closeOrderOn('SUSTAINED HITS 1, Sustained Hits 2: Infantry', { baseValue: 'SUSTAINED HITS 1' }),
+    ],
   ])('an ability with an amount %s', (_, printed, given, shown) => {
-    const loaded = releaseWith({ rifleKeywords: [printed], closeOrderEffects: [ranged({ weaponAbility: given })] })
+    const loaded = releaseWith({ rifleKeywords: [printed], closeOrderEffects: [ranged(given)] })
     expect(keywordsOn(loaded, picksOf(loaded, false), 0, ['Bolt Rifle'])).toEqual([shown])
   })
 
@@ -358,5 +370,17 @@ describe('a change a rule makes to some of its unit’s weapons', () => {
       keywordsOn(loaded, sergeantWithChainsword(picksOf(loaded, false)), 0, ['Chainsword', 'Knives and Fists']),
       keywordsOn(loaded, picksOf(loaded, false), 0, ['Knives and Fists']),
     ]).toEqual([[null, closeOrderOn('Precision', { baseValue: '' })], [null]])
+  })
+
+  // The squad holds the rule as a whole, so the sheet cannot tell which of its models bears it.
+  it('leaves a change only the rule’s bearer takes off every weapon of a squad whose own rule it is', () => {
+    const loaded = releaseWith({
+      closeOrderEffects: [{ role: 'attacker', attacks: ['ranged', 'melee'], weaponAbility: 'precision', bearerOnly: true }],
+    })
+    expect(keywordsOn(loaded, picksOf(loaded, false), 0, squadWeapons)).toEqual([
+      null,
+      { name: 'Keywords', value: 'PISTOL, ASSAULT' },
+      null,
+    ])
   })
 })
