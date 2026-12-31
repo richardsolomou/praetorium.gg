@@ -549,7 +549,7 @@ it('asks which units a Stratagem moved even once its phase has passed', async ()
 
 it('asks an ally about a Stratagem their own list holds, and never about one only the other ally brought', async () => {
   const both = 'Warhost · Seer Council'
-  const card = (name: string) => ({
+  const pathCard = (name: string) => ({
     key: name.toLowerCase().replace(' ', '-'),
     name,
     cp: 0,
@@ -574,7 +574,7 @@ it('asks an ally about a Stratagem their own list holds, and never about one onl
       prep({
         secondaryMode: 'fixed',
         secondaries: deck,
-        stratagems: [{ ...card('Shared Path'), sharedWith: ['Warhost'] }, card('Seer Path')],
+        stratagems: [{ ...pathCard('Shared Path'), sharedWith: ['Warhost'] }, pathCard('Seer Path')],
       }),
     ],
     [BOB, prep({ secondaryMode: 'fixed', secondaries: deck })],
