@@ -156,8 +156,10 @@ export function withUnitPicks(
     return options.length ? { ...next, [`${whole[0]}:${name}`]: options } : next
   }
   const after = Math.max(0, ...whole.flatMap((place) => battle.changes[place] ?? []))
-  const own = `[${[...group].sort((a, b) => a - b).join(',')}]@${battle.fielding}/${after}:${name}`
+  const part = `[${[...group].sort((a, b) => a - b).join(',')}]@${battle.fielding}/${after}`
+  const own = `${part}:${name}`
+  const legacy = typeof rule === 'string' ? own : `${part}:${rule.rule}`
   // Written last, which is how a reader tells which of two picks is newer.
-  const next = Object.fromEntries(Object.entries(units).filter(([key]) => key !== own))
+  const next = Object.fromEntries(Object.entries(units).filter(([key]) => key !== own && key !== legacy))
   return { ...next, [own]: options }
 }

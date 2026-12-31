@@ -31,6 +31,16 @@ it('lets a Loyal Protector cut off by its Command Squad pick for itself while th
   ])
 })
 
+it('replaces a part’s older name-keyed pick when the same part picks again by record', () => {
+  const legacy = withUnitPicks({}, cut, 2, 'Order', ['Take Aim!'], squadDown)
+  const menu = { rule: 'Order', ruleRecord: 'ability:astra-militarum.voice-of-command' }
+  expect(unitPicksOf(legacy, cut, 2, menu, squadDown)).toEqual(['Take Aim!'])
+
+  const updated = withUnitPicks(legacy, cut, 2, menu, ['Fix Bayonets!'], squadDown)
+  expect(updated).toEqual({ '[2]@1/5:@ability:astra-militarum.voice-of-command': ['Fix Bayonets!'] })
+  expect(unitPicksOf(updated, cut, 2, menu, squadDown)).toEqual(['Fix Bayonets!'])
+})
+
 it('gives a Command Squad brought back the Order its Loyal Protector picked while it was down', () => {
   const ordered = withUnitPicks({}, fielded, 0, 'Order', ['Take Aim!'])
   const advanced = withUnitPicks(ordered, cut, 2, 'Order', ['Move! Move! Move!'], squadDown)
