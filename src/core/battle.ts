@@ -1480,6 +1480,9 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
         if (command.delta < 1 || command.delta > MAX_EXEMPT_CP)
           return refuse('invalid-amount', `exempt command point gains are 1 to ${MAX_EXEMPT_CP} CP`)
       }
+      // A record says which of the named rules, never a rule on its own.
+      if (command.rule !== undefined && named === undefined)
+        return refuse('invalid-amount', 'a command point is claimed from a named ability')
       // An `ability` must still be due; a `claim` holds while the side's lists hold the rule.
       if (named !== undefined) {
         if (command.ability !== undefined && command.claim !== undefined)
@@ -1488,7 +1491,9 @@ export function commandRefusal(state: BattleState, by: PlayerId, command: Comman
         if (command.delta !== 1) return refuse('invalid-amount', 'an ability gains 1 command point')
         const capped = bonusCpRefusal(player, state.round, 1)
         if (capped) return capped
-        const held = (gain: CpRule) => sameCpRule(gain, { ability: named, ...(command.rule ? { rule: command.rule } : {}) })
+        // The name too, as the report credits the name the command gives.
+        const held = (gain: CpRule) =>
+          gain.ability === named && sameCpRule(gain, { ability: named, ...(command.rule ? { rule: command.rule } : {}) })
         const due =
           command.claim !== undefined
             ? heldClaimCpGains(state, player.side).some(held)

@@ -19,8 +19,8 @@ type CpGainNeeds = { roll?: CpGainRoll; conditional?: true }
 export const CP_GAINS_MAX = 10
 
 /**
- * The VS Data record (`ability:<id>`) a CP gain or claim comes from, which every reader joins it by, its `ability` being only the name
- * shown; absent where it was frozen or sent before records were, read by name instead (`sameCpRule`).
+ * The VS Data record (`ability:<id>`) a CP gain or claim comes from, which the fold, the offered lists and `commandRefusal` join it by;
+ * absent where it was frozen or sent before records were, read by name instead (`sameCpRule`).
  */
 export type CpRule = { ability: string; rule?: string }
 
@@ -81,24 +81,43 @@ export const sameCpRule = (held: CpRule, named: CpRule) =>
 
 const sameTerms = (left: CpGainTerms | undefined, right: CpGainTerms | undefined) => JSON.stringify(left) === JSON.stringify(right)
 
+/** One row for `claims`, all of one name, keeping their terms only where every one says the same. */
+function oneClaim(claims: readonly FrozenClaimCpGain[], rule?: string): FrozenClaimCpGain {
+  const said = claims[0]!.terms
+  const kept = claims.every((claim) => sameTerms(claim.terms, said)) ? said : undefined
+  return { ability: claims[0]!.ability, ...(kept ? { terms: kept } : {}), ...(rule ? { rule } : {}) }
+}
+
 /**
- * One row per rule the player can tell apart: the same rule on several datasheets, as six datasheets' Vox-caster, or two records
- * shown alike, by one name with the same terms, are one claim, keeping the first's record; two records sharing a name with different
- * terms, as the Lictor's Feeder Tendrils beside a Macro-organism's, stay apart with their own. Claims read by name (`sameCpRule`)
- * that share it with different terms keep none, as either may be the one claimed.
+ * One row per rule the player can tell apart, in the order the claims first name them, whatever order the lists come in: the same
+ * rule on several datasheets, as six datasheets' Vox-caster, or two records shown alike, by one name with the same terms, are one
+ * claim, keeping the lowest record; two records sharing a name with different terms, as the Lictor's Feeder Tendrils beside a
+ * Macro-organism's, stay apart with their own. A name any claim holds without a record, as an ally's list frozen before records, is
+ * read by name (`sameCpRule`), so it is one row with no record, keeping terms only where every claim of the name says the same.
  */
 export function mergedClaims(claims: readonly FrozenClaimCpGain[]): FrozenClaimCpGain[] {
-  const merged: FrozenClaimCpGain[] = []
-  for (const { ability, terms: said, rule } of claims) {
-    const claim = { ability, ...(said ? { terms: said } : {}), ...(rule ? { rule } : {}) }
-    const at = merged.findIndex(
-      (held) => sameCpRule(held, claim) || (held.ability === ability && held.rule !== undefined && sameTerms(held.terms, said)),
-    )
-    const first = merged[at]
-    if (!first) merged.push(claim)
-    else if (!sameTerms(first.terms, said)) merged[at] = { ability, ...(first.rule ? { rule: first.rule } : {}) }
+  const rows: { row: FrozenClaimCpGain; at: number }[] = []
+  for (const ability of new Set(claims.map((claim) => claim.ability))) {
+    const named = claims.filter((claim) => claim.ability === ability)
+    const at = claims.findIndex((claim) => claim.ability === ability)
+    if (named.some((claim) => claim.rule === undefined)) {
+      rows.push({ row: oneClaim(named), at })
+      continue
+    }
+    const records: { row: FrozenClaimCpGain; at: number }[] = []
+    for (const rule of new Set(named.map((claim) => claim.rule!))) {
+      const row = oneClaim(
+        named.filter((claim) => claim.rule === rule),
+        rule,
+      )
+      const first = claims.findIndex((claim) => claim.rule === rule)
+      const alike = records.find((held) => sameTerms(held.row.terms, row.terms))
+      if (!alike) records.push({ row, at: first })
+      else if (rule < alike.row.rule!) alike.row = row
+    }
+    rows.push(...records)
   }
-  return merged
+  return rows.toSorted((left, right) => left.at - right.at).map(({ row }) => row)
 }
 
 const WHOSE = { 'your-turn': 'your', 'opponent-turn': 'your opponent’s', either: 'each' } as const
