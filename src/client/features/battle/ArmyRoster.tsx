@@ -278,7 +278,7 @@ export function ArmyRoster({
                         ? (rule, change, unitKey) =>
                             send({
                               kind: 'use-army-choice',
-                              rule,
+                              ...rule,
                               ...change,
                               ...(unitKey === undefined ? {} : { unitKey }),
                               playerId: army.playerId,

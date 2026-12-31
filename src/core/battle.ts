@@ -613,6 +613,7 @@ export type Command =
   | ({
       kind: 'use-army-choice'
       rule: string
+      ruleRecord?: string
       option: string | null
       alongside?: string[]
       rolled?: boolean
@@ -944,6 +945,7 @@ export type PlayerState = {
  */
 export type ArmyChoiceUse = {
   rule: string
+  ruleRecord?: string
   option: string
   round: number
   phase?: Phase

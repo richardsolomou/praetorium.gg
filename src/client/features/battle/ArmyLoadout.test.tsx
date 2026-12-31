@@ -145,7 +145,7 @@ it("records a unit's own pick from its battle's frozen copy once its rules versi
   const advance = [...group.querySelectorAll('button')].find((button) => /advance/i.test(button.textContent ?? ''))!
   act(() => advance.click())
   expect(recordChoice).toHaveBeenCalledWith(
-    'Battle Stances',
+    expect.objectContaining({ rule: 'Battle Stances' }),
     expect.objectContaining({ option: expect.stringMatching(/advance stance/i) }),
     'squad',
   )

@@ -17,7 +17,9 @@ import { ROSTER_GROUPING_COOKIE } from '../../../contracts/rosterCookies'
 import { rosterBatchSchema } from '../../../contracts/schemas'
 import type { RosterGrouping } from '../../../core/rosterGrouping'
 import { ROSTER_BATCH_CHANGES } from '../../../core/rosterLibrary'
-import { meQuery } from '../../queries'
+import { configureLocalRuntime } from '../../offline/localRuntime'
+import { cachedRead } from '../../offline/reads'
+import { meQuery, savedRosterSummariesQuery } from '../../queries'
 import { loadLibrary } from './libraryRouteData'
 import { RosterLibraryPage } from './RosterLibraryPage'
 import type { RosterLibrarySearch } from './rosterSearch'
@@ -88,7 +90,8 @@ vi.mock('../../functions', async (importOriginal) => {
   const rosters = () => (held.rosters ?? [ROSTER]) as (typeof ROSTER)[]
   return {
     ...silent,
-    savedRosterSummaries: answer('summaries', rosters),
+    // Read as the device reads it, which keeps the last list where a refresh fails.
+    savedRosterSummaries: (input: never) => cachedRead(savedRosterSummariesQuery().queryKey, () => answer('summaries', rosters)(input)),
     savedRosterPage: answer('points', ({ data }) =>
       rosters()
         .filter(({ id }) => data.ids.includes(id))
@@ -153,6 +156,7 @@ async function open(shown: Shown = {}) {
   // The server drew the grouping this device keeps, which the browser then reads back.
   if (shown.grouping) document.cookie = `${ROSTER_GROUPING_COOKIE}=${shown.grouping}`
   const browser = newClient()
+  configureLocalRuntime(browser, () => {})
   hydrate(browser, dehydrate(server))
   const page = await drawn(browser, sent, shown)
   const recovered: unknown[] = []
@@ -160,7 +164,7 @@ async function open(shown: Shown = {}) {
     root = hydrateRoot(container, page, { onRecoverableError: (error) => recovered.push(error) })
   })
   expect(recovered).toEqual([])
-  return { first, row: () => container.querySelector('[data-roster="Alpha"]')?.textContent }
+  return { first, browser, row: () => container.querySelector('[data-roster="Alpha"]')?.textContent }
 }
 const settled = (check: () => void) =>
   vi.waitFor(async () => {
@@ -240,6 +244,19 @@ describe('the address filters', () => {
     expect(rows()).toEqual([])
     expect(archivedHeading()).toBe('Archived1')
   })
+})
+
+it('says a list it could not refresh can be out of date, whatever a search matches, until a retry succeeds', async () => {
+  const { browser } = await open({ search: { q: 'Nothing' } })
+  const states = () =>
+    ['No rosters match these filters', 'This list can be out of date.'].filter((text) => container.textContent?.includes(text))
+  await settled(() => expect(states()).toEqual(['No rosters match these filters']))
+  held.down.add('summaries')
+  await act(() => browser.invalidateQueries({ queryKey: savedRosterSummariesQuery().queryKey }))
+  await settled(() => expect(states()).toEqual(['No rosters match these filters', 'This list can be out of date.']))
+  held.down.clear()
+  await act(async () => [...container.querySelectorAll('button')].find((button) => button.textContent === 'Try again')!.click())
+  await settled(() => expect(states()).toEqual(['No rosters match these filters']))
 })
 
 describe('a read only a filter needs', () => {

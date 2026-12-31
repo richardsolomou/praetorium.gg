@@ -18,7 +18,7 @@ import { ArmyPickParts } from './ArmyPickParts'
 import type { Army } from '../../sides'
 import type { SendCommand } from './useCommand'
 
-export type ArmyPickFields = Omit<Extract<Command, { kind: 'use-army-choice' }>, 'kind' | 'rule' | 'unitKey' | 'playerId'>
+export type ArmyPickFields = Omit<Extract<Command, { kind: 'use-army-choice' }>, 'kind' | 'rule' | 'ruleRecord' | 'unitKey' | 'playerId'>
 /** What a later step of a pick sent as several commands relies on, and what the player is told if it doesn't land. */
 export type PickStep = Pick<NonNullable<Parameters<SendCommand>[1]>, 'holds' | 'failed'>
 export type SendPick = (fields: ArmyPickFields, step?: PickStep) => void
@@ -189,7 +189,7 @@ export function ArmyPickRow({
       choose={selection.choose}
       roll={selection.roll.count}
       rolled={how}
-      legend={`How ${rule} is picked this time${picked ? ', as this pick was; take it back to change it' : ''}`}
+      legend={`How ${rule.rule} is picked this time${picked ? ', as this pick was; take it back to change it' : ''}`}
       title={picked ? 'Take back this pick to change it' : undefined}
       disabled={inert || picked !== null}
       className="self-start"

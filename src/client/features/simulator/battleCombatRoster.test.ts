@@ -78,7 +78,7 @@ describe('battle combat rosters', () => {
   it('brings destroyed units back at full strength once the battle is over', () =>
     expect(battleCombatRoster(player(), true)!.battle?.units[0]).toMatchObject({ available: true, models: 5, damage: 0 }))
   it('gives each unit the options the battle recorded for it', () => {
-    const recorded = { '1-squad': { 'Combat Doctrines': ['Tactical Doctrine'] } }
+    const recorded = { '1-squad': [{ rule: 'Combat Doctrines', options: ['Tactical Doctrine'] }] }
     expect(battleCombatRoster(player(), false, undefined, recorded)!.battle?.units.map((member) => member.picks)).toEqual([
       undefined,
       recorded['1-squad'],

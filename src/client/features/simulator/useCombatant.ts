@@ -5,7 +5,13 @@ import type { FormatRuleId, OptionalRuleId, UnitFormation } from '../../../core/
 import type { RosterPick, VsPick } from '../../../core/roster'
 import { combatAtHealth, lineSurvivors } from '../../../core/combatSurvivors'
 import type { CombatCarrier } from '../../../core/combatLoadout'
-import { BATTLE_PICK, combatDamageStateSelections, combatRuleSelections, withBattlePicks } from '../../../core/combatRules'
+import {
+  BATTLE_PICK,
+  combatDamageStateSelections,
+  combatRuleSelections,
+  type RecordedCombatPick,
+  withBattlePicks,
+} from '../../../core/combatRules'
 import { standaloneSnapshot } from '../../../core/combatantSnapshot'
 import { hasUnloadedMember } from './attachmentProblems'
 import { RetiredRulesVersion } from '../../offline/offlineRefusal'
@@ -55,7 +61,7 @@ export type CombatRoster = {
       lines?: { name: string; models: number; alive: number }[]
       wargear?: { name: string; count: number }[]
       /** The options of its army-wide rules the battle recorded for the unit, by rule, which those rules start on. */
-      picks?: Readonly<Record<string, readonly string[]>>
+      picks?: readonly RecordedCombatPick[]
       /** Set on both halves of a split unit: the pick they were fielded from, and this half's points. */
       split?: { pickIndex: number; points: number }
       /** The place of the half this unit joined, where the unit it joined was split. */

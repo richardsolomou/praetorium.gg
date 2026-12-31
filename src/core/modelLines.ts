@@ -1,5 +1,7 @@
+import { ROSTER_NAME_MAX_LENGTH } from './battleFormat'
 import { groupBy } from './collections'
 import type { CombatCarrier } from './combatLoadout'
+import { clipped } from './text'
 import { wargearKey } from './wargearNames'
 
 /** Keeps the carriers whose models it holds, so the simulator can field what still stands. */
@@ -30,7 +32,9 @@ export function modelLineDrafts(
   unitHeld: ReadonlySet<string> = new Set(),
 ): ModelLineDraft[] {
   const lines = sameCarriers(carriers)
-  return named(lines.length === 1 ? bearersApart(lines[0]!, carriers, wargear, unitHeld, true) : lines, wargear)
+  const drafts = named(lines.length === 1 ? bearersApart(lines[0]!, carriers, wargear, unitHeld, true) : lines, wargear)
+  // A Kill Team's models are named with every weapon they hold, past what a battle can store (`commandSchema`).
+  return drafts.map((line) => ({ ...line, name: clipped(line.name, ROSTER_NAME_MAX_LENGTH) }))
 }
 
 /**

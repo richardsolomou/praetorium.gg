@@ -1,3 +1,4 @@
+import { combatChoiceRule } from './choiceRule'
 import {
   armyChoiceUsesOf,
   type ChoiceBlock,
@@ -49,7 +50,7 @@ export function armyChoiceFix(
   clock: ChoiceClock,
   fix: ChoiceFix,
 ): { sends: ChoiceFixSend[]; blocked?: ChoiceBlock; swapped?: ArmyChoiceUse } {
-  const rule = choice.rule.name
+  const rule = combatChoiceRule(choice.rule)
   const limit = choiceLimitOf(limits, rule)
   const uses = armyChoiceUsesOf(allUses, rule)
   const labelOf = (option: string) => savedBattleChoice(choice, [option])[0]!
@@ -95,7 +96,7 @@ export function armyChoiceFix(
     return { sends: [{ option: null, corrects: corrects(fix.use) }, send], ...(blocked ? { blocked } : {}) }
   }
   if (fix.kind === 'add') {
-    const added = { rule, option: fix.option, ...fix.at, ...how(fix.rolled) }
+    const added = { ...rule, option: fix.option, ...fix.at, ...how(fix.rolled) }
     const blocked = placed(fix.option, fix.at.round) ?? blocks([], [added], fix.option)
     return { sends: [{ option: fix.option, missed: fix.at, ...how(fix.rolled) }], ...(blocked ? { blocked } : {}) }
   }
@@ -146,7 +147,7 @@ export function choicePickMoments(
   playerId: PlayerId,
   clock: ChoiceClock,
 ): PickMoment[] {
-  const selection = choiceLimitOf(limits, choice.rule.name)?.selection
+  const selection = choiceLimitOf(limits, combatChoiceRule(choice.rule))?.selection
   if (!selection) return []
   const side = battle.players.find((player) => player.id === playerId)?.side
   const ownTurn = battle.players.find((player) => player.side === side)?.id ?? playerId

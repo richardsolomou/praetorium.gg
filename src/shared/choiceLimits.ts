@@ -5,7 +5,7 @@ import { CHOICE_LIMIT_ENTRIES_MAX, CHOICE_LIMITS_MAX, choiceLimitSchema } from '
 import { matchesKeywordSelector } from '../core/keywords'
 import { currentStratagemId } from '../core/legacyStratagemIds'
 import { currentRosterIds } from '../core/retiredCatalogueIds'
-import { foldedText } from '../core/text'
+import { type ChoiceRule, choiceRuleKey, choiceTextKey as key, sameChoiceRule } from '../core/choiceRule'
 import type { TextFacts } from '../core/textFacts'
 import { heldRecordsOf } from './abilityCpGains'
 import { vsDetachmentRules } from './catalogue'
@@ -17,15 +17,23 @@ import { vsRecordFactsOf, type VsRuleKey } from './vsDataLegality'
 
 type Held = { name: string; facts: TextFacts | undefined }
 
-const key = (name: string) => foldedText(name).replaceAll(/\s+/g, ' ').trim()
 const named = (name: string) => name.slice(0, ROSTER_NAME_MAX_LENGTH).trim()
 
-function listRules(loaded: LoadedCatalogue, list: { catalogueId: string; detachmentIds: readonly string[] }): Held[] {
-  const army = vsArmyRules(loaded, list.catalogueId).map(({ id, name }) => ({ name, facts: vsRecordFactsOf(loaded, `ability:${id}`) }))
+function listRules(
+  loaded: LoadedCatalogue,
+  list: { catalogueId: string; detachmentIds: readonly string[] },
+): (Held & { ruleRecord: string })[] {
+  const army = vsArmyRules(loaded, list.catalogueId).map(({ id, name }) => ({
+    name,
+    ruleRecord: `ability:${id}`,
+    facts: vsRecordFactsOf(loaded, `ability:${id}`),
+  }))
   const detachments = boughtDetachmentIds(loaded, list.catalogueId, list.detachmentIds).flatMap(
     (id) => vsDetachmentRules(loaded, list.catalogueId, id) ?? [],
   )
-  return [...army, ...detachments.map(({ name, facts }) => ({ name, facts }))].filter((rule) => named(rule.name))
+  return [...army, ...detachments.map(({ id, name, facts }) => ({ name, ruleRecord: `ability:${id}`, facts }))].filter(({ name }) =>
+    named(name),
+  )
 }
 
 const listStratagems = (loaded: LoadedCatalogue, list: { catalogueId: string; detachmentIds: readonly string[] }): Held[] =>
@@ -107,10 +115,12 @@ export function withFrozenChoiceLimits<T extends Roster>(roster: T, loaded: Load
     const seenRules = new Set<string>()
     for (const target of rules) {
       const rule = named(target.name)
-      if (seenRules.has(key(rule))) continue
-      seenRules.add(key(rule))
-      const aimed = <E extends { rule: string }>(entries: readonly E[] | undefined) =>
-        (entries ?? []).filter((entry) => key(entry.rule) === key(rule))
+      const identity = { rule, ruleRecord: target.ruleRecord }
+      const targetKey = choiceRuleKey(identity)
+      if (seenRules.has(targetKey)) continue
+      seenRules.add(targetKey)
+      const aimed = <E extends ChoiceRule>(entries: readonly E[] | undefined) =>
+        (entries ?? []).filter((entry) => sameChoiceRule(entry, identity))
       const override = givers.flatMap(({ name, facts }) =>
         aimed(facts?.choiceOverrides).map((entry) => ({ source: named(name), ...entry })),
       )[0]
@@ -133,13 +143,15 @@ export function withFrozenChoiceLimits<T extends Roster>(roster: T, loaded: Load
         options.size > 1
           ? rules.find(({ facts }) => {
               if (facts === target.facts) return false
+              const typed = facts?.choicePicks?.filter((pick) => pick.ruleRecord)
+              if (typed?.length && !aimed(typed).some((pick) => pick.all && pick.to === 'army' && pick.with !== 'adds')) return false
               const activated = new Set(alwaysActivated(facts))
               return [...options].every((option) => activated.has(option))
             })
           : undefined
       if (!selection && !extraUses.length && !restrictions.length && !allActive) continue
       const limit = choiceLimitSchema.safeParse({
-        rule,
+        ...identity,
         ...(selection ? { selection } : {}),
         ...(override ? { selectionFrom: override.source } : {}),
         ...(extraUses.length ? { extraUses: extraUses.slice(0, CHOICE_LIMIT_ENTRIES_MAX) } : {}),

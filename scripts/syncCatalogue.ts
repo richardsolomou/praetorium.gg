@@ -71,7 +71,7 @@ if (argument === '--check') {
   mkdirSync(path.join(root, 'data-dev'), { recursive: true })
   const prepared = preparedCatalogue(root, path.resolve(dataDirectory))
   if (argument === '--latest') prepared.forget()
-  else prepared.remember()
+  else await prepared.remember()
 } else {
   throw new Error('expected --prepare, --check, --upstream, --latest, or no argument')
 }

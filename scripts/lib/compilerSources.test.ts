@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { catalogueAuthoring, compilerFingerprint, treeFingerprint } from './compilerSources'
 
 describe('catalogue compiler fingerprint', () => {
@@ -122,37 +122,46 @@ describe('catalogue authoring fingerprint', () => {
     }
   })
 
-  it.each([
-    ['VS Data effects compaction', 'src/shared/vsDataEffectBlocks.ts'],
-    ['the installed vs-data package', 'node_modules/vs-data/dist/src/catalogue-releases/join.js'],
-  ])('changes when %s changes while the configuration stays the same', (_, changed) => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'compiler-authoring-'))
-    const cwd = vi.spyOn(process, 'cwd').mockReturnValue(root)
+  describe('of a checkout', () => {
+    let root: string
     const write = (file: string, content: string) => {
       fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true })
       fs.writeFileSync(path.join(root, file), content)
     }
-    try {
+    beforeEach(() => {
+      root = fs.mkdtempSync(path.join(os.tmpdir(), 'compiler-authoring-'))
       write('catalogue/retired-ids.json', '{}')
-      write('node_modules/vs-data/dist/src/package/join.js', "export * from '../catalogue-releases/join.js'")
-      write(changed, 'export const compacted = []')
-      const before = catalogueAuthoring()
-      write(changed, "export const compacted = ['cp-gain']")
-      expect(catalogueAuthoring()).not.toBe(before)
-    } finally {
-      cwd.mockRestore()
-      fs.rmSync(root, { recursive: true, force: true })
-    }
-  })
+      write('node_modules/vs-data/dist/src/catalogue-releases/join.js', 'export const joined = 1')
+      write(
+        'scripts/lib/catalogueMaterialize.ts',
+        "import { fetchInto } from '../../src/server/sync'\nimport { compact } from '../../src/server/vsDataRelease'\nexport const materialize = () => compact(fetchInto())",
+      )
+      write('src/server/sync.ts', "import { get } from './fetch'\nexport const fetchInto = () => [get(), 1]")
+      write('src/server/fetch.ts', 'export const get = () => 1')
+      write(
+        'src/server/vsDataRelease.ts',
+        "import { joined } from 'vs-data/join'\nimport { key } from '../shared/keys'\nexport const compact = (value) => [key, value, joined]",
+      )
+      write('src/shared/keys.ts', 'export const key = 1\nexport const unused = 1')
+    })
+    afterEach(() => fs.rmSync(root, { recursive: true, force: true }))
 
-  it('refuses to name a checkout without the vs-data package, whose changes it could not see', () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'compiler-authoring-'))
-    const cwd = vi.spyOn(process, 'cwd').mockReturnValue(root)
-    try {
-      expect(() => catalogueAuthoring()).toThrow('vs-data')
-    } finally {
-      cwd.mockRestore()
-      fs.rmSync(root, { recursive: true, force: true })
-    }
+    it.each([
+      ['a module compaction only reaches through another', 'src/shared/keys.ts', 'export const key = 2\nexport const unused = 1', false],
+      ['the installed vs-data package', 'node_modules/vs-data/dist/src/catalogue-releases/join.js', 'export const joined = 2', false],
+      ['the configuration', 'catalogue/retired-ids.json', '{"updated":true}', false],
+      ['an export compaction does not use', 'src/shared/keys.ts', 'export const key = 1\nexport const unused = 2', true],
+      ['how sources are unpacked', 'src/server/sync.ts', "import { get } from './fetch'\nexport const fetchInto = () => [get(), 2]", false],
+      ['how sources are downloaded', 'src/server/fetch.ts', 'export const get = () => 2', true],
+    ])('follows a change to %s', async (_, file, content, same) => {
+      const before = await catalogueAuthoring(root)
+      write(file, content)
+      expect((await catalogueAuthoring(root)) === before).toBe(same)
+    })
+
+    it('refuses to name a checkout without the vs-data package, whose changes it could not see', async () => {
+      fs.rmSync(path.join(root, 'node_modules'), { recursive: true })
+      await expect(catalogueAuthoring(root)).rejects.toThrow('vs-data')
+    })
   })
 })

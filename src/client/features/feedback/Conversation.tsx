@@ -8,6 +8,7 @@ import { Kbd } from '@/components/ui/kbd'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
+import { logoUrl } from '../../brand'
 import { DialogBody, DialogDescription, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { PageState } from '../../components/PageState'
 import { Problem } from '../../components/Problem'
@@ -283,7 +284,7 @@ function Bubble({
     <div className={cn('flex gap-2.5', mine ? 'justify-end' : 'justify-start', !continued && 'pt-3')}>
       {!mine ? (
         <span className="w-7 shrink-0">
-          {continued ? null : <img src="/logo.svg" alt="" aria-hidden className="size-7 rounded-full border border-edge bg-sunken p-1" />}
+          {continued ? null : <img src={logoUrl} alt="" aria-hidden className="size-7 rounded-full border border-edge bg-sunken p-1" />}
         </span>
       ) : null}
       {/* min-w-0 and wrap-anywhere let a long unbroken word wrap inside the bubble; break-words leaves the word's full width

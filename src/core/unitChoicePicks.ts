@@ -1,3 +1,4 @@
+import { type ChoiceRuleLookup, combatChoiceRule, sameChoiceRule } from './choiceRule'
 import { type ChoiceClock, choiceLimitOf, type FrozenChoiceLimit } from './armyChoiceLimits'
 import { armyPickShown, choiceUsesAcross, type ChoiceUseChange, choiceUseChange } from './armyChoiceUses'
 import { attachedUnits } from './attachedUnits'
@@ -91,10 +92,10 @@ export function unitPickGroups(
   selectionLasts: ChoiceLasts | undefined,
   only?: readonly string[],
 ): UnitPickGroup[] {
-  const rule = combatTextKey(choice.rule.name)
+  const rule = combatChoiceRule(choice.rule)
   const seen = new Set<string>()
   return picks.flatMap((pick) => {
-    if (pick.to !== 'unit' || pick.copies || combatTextKey(pick.rule) !== rule || seen.has(pick.source)) return []
+    if (pick.to !== 'unit' || pick.copies || !sameChoiceRule(pick, rule, combatTextKey) || seen.has(pick.source)) return []
     seen.add(pick.source)
     const options = pickOptions(choice, pick, armyPick, only)
     return options.length ? [pickGroup(pick, pick.holder, options, selectionLasts)] : []
@@ -149,9 +150,9 @@ export function givenPickGroups(
   selectionLasts: ChoiceLasts | undefined,
   only?: readonly string[],
 ): UnitPickGroup[] {
-  const rule = combatTextKey(choice.rule.name)
+  const rule = combatChoiceRule(choice.rule)
   const fits = (pick: ChoicePick) =>
-    combatTextKey(pick.rule) === rule &&
+    sameChoiceRule(pick, rule, combatTextKey) &&
     !pick.copies &&
     (!pick.recipientKeywords?.length || pick.recipientKeywords.some((selector) => matchesKeywordSelector(selector, target.keywords)))
   const seen = new Set<string>()
@@ -184,11 +185,11 @@ export function copiedPickGroups(
   selectionLasts: ChoiceLasts | undefined,
   only?: readonly string[],
 ): UnitPickGroup[] {
-  const rule = combatTextKey(choice.rule.name)
+  const rule = combatChoiceRule(choice.rule)
   const seen = new Set<string>()
   return picks.flatMap((pick) => {
     const copies = pick.copies
-    if (pick.to !== 'unit' || !copies || combatTextKey(pick.rule) !== rule || seen.has(pick.source)) return []
+    if (pick.to !== 'unit' || !copies || !sameChoiceRule(pick, rule, combatTextKey) || seen.has(pick.source)) return []
     seen.add(pick.source)
     const from = copied.filter(
       (other) =>
@@ -263,7 +264,7 @@ export function unitPickNow(
   clock: ChoiceClock | null,
   round: number,
 ) {
-  const own = choiceUsesAcross(uses, choice.rule.name, keys)
+  const own = choiceUsesAcross(uses, combatChoiceRule(choice.rule), keys)
   const latest = own.at(-1)?.round
   const label = (use: ArmyChoiceUse) => savedBattleChoice(choice, [use.option])[0]!
   const standing = own.filter((use) => use.round === latest && unitUseHolds(use, lasts, clock, round))
@@ -320,7 +321,7 @@ export function unitPicksNow(
  * one shows the newest press, which the next press changes.
  */
 function groupUses(choice: BattleChoice, groups: readonly UnitPickGroup[], uses: readonly ArmyChoiceUse[], keys: readonly string[]) {
-  const own = choiceUsesAcross(uses, choice.rule.name, keys)
+  const own = choiceUsesAcross(uses, combatChoiceRule(choice.rule), keys)
   // A use naming a source no group here gives, as one this device can't read yet, is read by fit as an older use is.
   const named = (use: ArmyChoiceUse) =>
     use.source === undefined
@@ -473,7 +474,11 @@ export function unitActiveOptions(
 }
 
 /** As Sanguinius' Fury holds the Death Company to Assault Doctrine, from the limits the list froze. */
-export function unitChoiceRestriction(limits: readonly FrozenChoiceLimit[] | undefined, rule: string, keywords: readonly string[]) {
+export function unitChoiceRestriction(
+  limits: readonly FrozenChoiceLimit[] | undefined,
+  rule: ChoiceRuleLookup,
+  keywords: readonly string[],
+) {
   const restriction = (choiceLimitOf(limits, rule)?.restrictions ?? []).find(({ units }) =>
     units.some((selector) => matchesKeywordSelector(selector, keywords)),
   )
@@ -506,7 +511,7 @@ export type UnitPickShown = {
  * a use is recorded for it.
  */
 export function readUnitPick(choice: BattleChoice, uses: readonly ArmyChoiceUse[], unit: UnitPickSource, opened = false): UnitPickShown {
-  const rule = choice.rule.name
+  const rule = combatChoiceRule(choice.rule)
   const armyPick = armyPickShown(choice, uses, unit.limits, unit.clock)
   const restriction = unitChoiceRestriction(unit.limits, rule, unit.keywords)
   const only = restriction && savedBattleChoice(choice, restriction.only)

@@ -1,3 +1,4 @@
+import { combatChoiceRule } from '../core/choiceRule'
 import { distance } from 'fastest-levenshtein'
 import {
   joinsArmyByRule,
@@ -172,7 +173,7 @@ const wordedFeelNoPain = (ability: Pick<Datasheet['abilities'][number], 'id' | '
 
 /**
  * As a second Order: each allowance from the unit's or its leaders' own records, matched to the
- * rules it widens by name.
+ * category of options it widens.
  */
 function battleChoiceAllowancesFor(
   combatant: { selected: Datasheet; rules: CombatRule[]; companions: { selected: Datasheet }[] },
@@ -183,16 +184,15 @@ function battleChoiceAllowancesFor(
       (ability) => abilityRecordFacts(loaded, ability, sheet.id)?.battleChoiceAllowances ?? [],
     ),
   )
-  const offered = combatant.rules.map((rule) => ({
-    name: rule.name,
-    options: ((rule.vsDataId && vsRecordFactsOf(loaded, `ability:${rule.vsDataId}`)?.offeredOptions) || []).map((options) =>
-      options.toLowerCase(),
-    ),
-  }))
-  return allowancesWhile(stated, combatant.companions.length > 0).map((allowance) => ({
-    ...allowance,
-    rules: offered.filter((rule) => rule.options.includes(allowance.options.toLowerCase())).map((rule) => rule.name),
-  }))
+  const offered = combatant.rules.map((rule) => {
+    const target = combatChoiceRule(rule)
+    const facts = target.ruleRecord ? vsRecordFactsOf(loaded, target.ruleRecord as VsRuleKey) : undefined
+    return { target, options: (facts?.offeredOptions ?? []).map((options) => options.toLowerCase()) }
+  })
+  return allowancesWhile(stated, combatant.companions.length > 0).map((allowance) => {
+    const targets = offered.filter(({ options }) => options.includes(allowance.options.toLowerCase())).map(({ target }) => target)
+    return { ...allowance, rules: targets.map(({ rule }) => rule), targets }
+  })
 }
 
 /**
@@ -913,8 +913,10 @@ function rosterCombatRules(
       ...(sheet.modelKeywords ?? []).flatMap((group) => group.keywords),
       ...keywords.filter((keyword) => !sheet.keywords.includes(keyword)),
     ]
+    const targets = vsFacts?.choicePicks?.filter(({ ruleRecord }) => ruleRecord !== undefined)
     const placed: CombatRule = {
       ...rule,
+      ...(targets?.length ? { choiceTargets: targets.map(({ rule: name, ruleRecord }) => ({ rule: name, ruleRecord })) } : {}),
       appliedDefences: (['save', 'invulnerable-save', 'toughness'] as const).filter(
         (kind) =>
           modelProfiles.length &&
@@ -963,11 +965,11 @@ function rosterCombatRules(
    * A chip starred beside its condition stands for no record: its granting rule applies it while
    * the condition holds, where a record read by the chip's name would apply it always.
    */
-  const namedRecordFacts = (ability: (typeof sheet.abilities)[number]) => {
+  const namedRecordOf = (ability: (typeof sheet.abilities)[number]): VsRuleKey | undefined => {
     if (ability.condition && ability.name.endsWith('*')) return undefined
     const armyRule = grantedArmyRuleOf(loaded, selectedPick.catalogueId ?? data.catalogueId, ability)
-    if (armyRule) return vsRecordFactsOf(loaded, `ability:${armyRule}`)
-    return ability.kind === 'core' ? vsRecordFactsOf(loaded, `ability:core.${routeSlug(ability.name.replace(/\*$/, ''))}`) : undefined
+    if (armyRule) return `ability:${armyRule}`
+    return ability.kind === 'core' ? `ability:core.${routeSlug(ability.name.replace(/\*$/, ''))}` : undefined
   }
   const summaryOf = (ability: Pick<(typeof sheet.abilities)[number], 'id' | 'name' | 'vsDataId' | 'kind'>, pick: RosterPick) => {
     const own = summaryRecordOf(ability, pick)
@@ -989,7 +991,9 @@ function rosterCombatRules(
       ability.core?.ability ??
       (ability.kind === 'core' && ability.id.startsWith('core-ability:') ? ability.id.slice('core-ability:'.length) : undefined)
     const typedCore = !ability.vsDataId && !ability.description && core ? vsRecordFactsOf(loaded, `ability:core.${core}`) : undefined
-    const vsFacts = ability.vsDataId ? (facts ?? {}) : (typedCore ?? (ability.description ? undefined : namedRecordFacts(ability)))
+    const namedRecord = !record && !ability.description && !typedCore ? namedRecordOf(ability) : undefined
+    const choiceRecord = record ?? namedRecord
+    const vsFacts = ability.vsDataId ? (facts ?? {}) : (typedCore ?? (namedRecord ? vsRecordFactsOf(loaded, namedRecord) : undefined))
     // VS Data's shared Feel No Pain record names the rule but states no combat.
     const named = ability.description || vsFacts?.combat || !wordedFeelNoPain(ability) ? undefined : FEEL_NO_PAIN_FACTS
     if (!ability.description && !vsFacts && !named) continue
@@ -1001,6 +1005,7 @@ function rosterCombatRules(
         source: sheet.name,
         description: ability.description ?? '',
         scope: 'unit',
+        ...(choiceRecord ? { choiceRuleRecord: choiceRecord } : {}),
         ...summaryOf(ability, selectedPick),
         ...(ability.kind === 'upgrade' && ability.source ? { appliedAs: [ability.source] } : {}),
         // VS carriers hold wargear abilities by the sheet's id, so its bearer-only effects reach its
@@ -1052,7 +1057,8 @@ function rosterCombatRules(
         candidates.push({ ...rule, keywords: sheet.keywords, models, ...(sourcePicks ? { sourcePicks: [unit.pickIndex] } : {}) })
     for (const ability of [...(source?.abilities ?? []), ...(source?.enhancements ?? [])]) {
       if (ability.kind === 'core' || ability.kind === 'faction') continue
-      const stated = vs && ability.vsDataId ? vsRecordFactsOf(loaded, `ability:${ability.vsDataId}`) : undefined
+      const record = recordOf(ability)
+      const stated = vs && record ? vsRecordFactsOf(loaded, record) : undefined
       const vsFacts = stated?.combat ? stated : undefined
       if (!ability.description && !vsFacts) continue
       add(
@@ -1062,6 +1068,7 @@ function rosterCombatRules(
           source: source!.name,
           description: ability.description ?? '',
           scope: 'nearby',
+          ...(record ? { choiceRuleRecord: record } : {}),
           ...summaryOf(ability, data.picks[unit.pickIndex]!),
           ...(ability.kind === 'upgrade' && ability.source ? { appliedAs: [ability.source] } : {}),
           ...(sourcePicks ? { sourcePicks: [unit.pickIndex] } : {}),

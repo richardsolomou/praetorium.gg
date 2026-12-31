@@ -180,22 +180,36 @@ it('reads the whole library for a new tab while a deletion from another tab wait
   mocks.summaries.mockResolvedValue([kept, deleted])
   const state = await mocks.engines.get('alice')!.storage.change((current: ReturnType<typeof emptyLocalState>) => ({
     ...current,
-    operations: [
-      {
-        id: crypto.randomUUID(),
-        resource: 'roster:deleted',
-        kind: 'deleteRoster',
-        input: deleted,
-        createdAt: 1,
-        status: 'pending' as const,
-      },
-    ],
+    operations: [deleting('roster:deleted')],
     documents: { ...current.documents, 'roster:deleted': { data: null, serverVersion: 1 } },
   }))
   projectLocalState(state)
   // As a screen opens the library: the list it finds, else the one it reads.
   const shown = await client.query({ queryKey: savedRosterSummariesKey(), queryFn: () => savedRosterSummaries(), staleTime: 'static' })
   expect(shown.map(({ id }) => id)).toEqual(['kept'])
+})
+
+const deleting = (resource: string) => ({
+  id: crypto.randomUUID(),
+  resource,
+  kind: 'deleteRoster' as const,
+  input: roster,
+  createdAt: 1,
+  status: 'pending' as const,
+})
+
+it.each([
+  ['every roster this device holds', { 'roster:kept': { data: { ...roster, id: 'kept' }, serverVersion: 1 } }, ['kept']],
+  ['no list at all where it holds none', {}, undefined],
+])('offline, a new tab with a deletion waiting shows %s', async (_case, held, shown) => {
+  client.clear()
+  const state = await mocks.engines.get('alice')!.storage.change((current: ReturnType<typeof emptyLocalState>) => ({
+    ...current,
+    operations: [deleting('roster:deleted')],
+    documents: { ...held, 'roster:deleted': { data: null, serverVersion: 1 } },
+  }))
+  projectLocalState(state)
+  expect(client.getQueryData<{ id: string }[]>(savedRosterSummariesKey())?.map(({ id }) => id)).toEqual(shown)
 })
 
 async function holdLocked() {

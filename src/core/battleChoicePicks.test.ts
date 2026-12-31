@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { type PicksBattle, unitPicksOf, withUnitPicks } from './battleChoicePicks'
+import { choiceOptionsFor } from './choiceRule'
 
 it('applies a pick made on a Leader to the Bodyguard it is attached to', () => {
   const placed = [{}, { attachedTo: 0 }]
@@ -29,6 +30,24 @@ it('lets a Loyal Protector cut off by its Command Squad pick for itself while th
     undefined,
     ['Move! Move! Move!'],
   ])
+})
+
+it('reads a newer choice saved under the name by an older client', () => {
+  const menu = { rule: 'Order', ruleRecord: 'ability:astra-militarum.voice-of-command' }
+  const recorded = withUnitPicks({}, fielded, 0, menu, ['Take Aim!'])
+  const edited = withUnitPicks(recorded, fielded, 0, menu.rule, ['Take Cover!'])
+  expect(unitPicksOf(edited, fielded, 0, menu)).toEqual(['Take Cover!'])
+  expect(choiceOptionsFor({ [menu.ruleRecord]: ['Take Aim!'], [menu.rule]: ['Take Cover!'] }, menu)).toEqual(['Take Cover!'])
+})
+
+it('replaces a part’s older name-keyed pick when the same part picks again by record', () => {
+  const legacy = withUnitPicks({}, cut, 2, 'Order', ['Take Aim!'], squadDown)
+  const menu = { rule: 'Order', ruleRecord: 'ability:astra-militarum.voice-of-command' }
+  expect(unitPicksOf(legacy, cut, 2, menu, squadDown)).toEqual(['Take Aim!'])
+
+  const updated = withUnitPicks(legacy, cut, 2, menu, ['Fix Bayonets!'], squadDown)
+  expect(updated).toEqual({ '[2]@1/5:@ability:astra-militarum.voice-of-command': ['Fix Bayonets!'] })
+  expect(unitPicksOf(updated, cut, 2, menu, squadDown)).toEqual(['Fix Bayonets!'])
 })
 
 it('gives a Command Squad brought back the Order its Loyal Protector picked while it was down', () => {

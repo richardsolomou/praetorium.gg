@@ -1,9 +1,9 @@
+import { combatChoiceRule, uniqueChoiceRules } from '../../../core/choiceRule'
 import { useQueries } from '@tanstack/react-query'
 import { recordsArmyUses } from '../../../core/armyChoiceUses'
 import { type BattleChoice, battleChoices, type StratagemChoicePick } from '../../../core/battleChoices'
 import type { BattleView } from '../../../core/battleView'
-import { uniqueBy } from '../../../core/collections'
-import type { CombatRule } from '../../../core/combatRules'
+import type { CombatRule, RecordedCombatPick } from '../../../core/combatRules'
 import { readUnitPick, unitPickClock } from '../../../core/unitChoicePicks'
 import { combatantDatasheetQuery } from '../../queries'
 import { armyCombatantsQuery, armyPickSources, fieldedPlacement } from '../battle/armyPickSources'
@@ -13,7 +13,7 @@ type Combatants = Parameters<typeof armyPickSources>[2]
 type RuledCombatant = (Combatants[number] & { rules: readonly CombatRule[] }) | null
 
 /** The options each battle unit has now of the army-wide rules whose picks the battle records, by its key, then by rule. */
-export type BattleUnitPicks = Record<string, Record<string, string[]>>
+export type BattleUnitPicks = Record<string, RecordedCombatPick[]>
 
 /**
  * Read as the unit's datasheet reads them (`readUnitPick`); a rule a unit has no option of is left out, so
@@ -33,21 +33,19 @@ export function battleUnitPicks(
   const clock = unitPickClock(view, player.id)
   return Object.fromEntries(
     lines.flatMap((line) => {
-      const choices = uniqueBy(
+      const choices = uniqueChoiceRules(
         line.keys.flatMap((key) => {
           const combatant = combatants[placed[player.units.findIndex((unit) => unit.key === key)]?.key ?? -1]
           return combatant ? battleChoices(combatant.rules).map(pickedAlone).filter(recordsArmyUses) : []
         }),
-        (choice) => choice.rule.name,
+        (choice) => combatChoiceRule(choice.rule),
       )
       const source = { ...line, key: line.keys[0]!, army, limits: built?.choiceLimits, clock, round: view.round }
-      const picks = Object.fromEntries(
-        choices.flatMap((choice) => {
-          const { active } = readUnitPick(choice, uses, source)
-          return active.length ? [[choice.rule.name, eachOption(choice, active)]] : []
-        }),
-      )
-      return Object.keys(picks).length ? line.keys.map((key) => [key, picks] as const) : []
+      const picks = choices.flatMap((choice) => {
+        const { active } = readUnitPick(choice, uses, source)
+        return active.length ? [{ ...combatChoiceRule(choice.rule), options: eachOption(choice, active) }] : []
+      })
+      return picks.length ? line.keys.map((key) => [key, picks] as const) : []
     }),
   )
 }
