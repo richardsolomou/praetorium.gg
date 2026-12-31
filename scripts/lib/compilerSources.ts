@@ -85,12 +85,12 @@ export async function compilerFingerprint(root = process.cwd()) {
   return (await bundleHash(root, compilerEntries)).update(treeFingerprint(root, compilerFiles)).digest('hex')
 }
 
-/** They fetch what is pinned, with retries and telemetry, and decide nothing about what is made of it. */
-const downloads = /\/src\/server\/(?:sync|catalogueSnapshot)\.ts$/
-const withoutDownloads: Plugin = {
-  name: 'without-downloads',
+/** Retries, telemetry and the name of a finished snapshot decide nothing about what is made of the sources. */
+const leftOut = /\/(?:catalogue\.json|src\/server\/(?:fetch|serverTelemetry)\.ts)$/
+const withoutTransport: Plugin = {
+  name: 'without-transport',
   enforce: 'pre',
-  load: (id) => (downloads.test(id) ? '' : null),
+  load: (id) => (leftOut.test(id) ? '{}' : null),
 }
 
 /** The installed joins compact a release, so a new version compacts anew. */
@@ -103,7 +103,7 @@ const vsDataPackage = 'node_modules/vs-data/dist'
 export async function catalogueAuthoring(root = process.cwd()) {
   // `treeFingerprint` skips a missing input, which here would leave every later package version out without a sign of it.
   if (!fs.existsSync(path.join(root, vsDataPackage))) throw new Error(`${vsDataPackage} is missing, so a change to it would go unseen`)
-  const code = await bundleHash(root, ['scripts/lib/catalogueMaterialize.ts'], [withoutDownloads], {
+  const code = await bundleHash(root, ['scripts/lib/catalogueMaterialize.ts'], [withoutTransport], {
     // Packages, but not the repository's own `@/` alias, which then fails the build instead of going unseen.
     external: /^(?!@\/)[^./\0]/,
     shimMissingExports: true,

@@ -66,7 +66,7 @@ const CATALOGUE_STATES: Record<CatalogueState, string> = {
 async function print(preview: LocalDevPreview) {
   console.log(`${preview.ready ? 'Ready' : 'Starting'}: http://127.0.0.1:${preview.appPort} (Vite, PID ${preview.pid})`)
   console.log(`Data: ${preview.dataDir}\nLog: ${logFile}`)
-  console.log(`Catalogue: ${preview.catalogueDir} (${CATALOGUE_STATES[(await preparedCatalogue(worktree, preview.catalogueDir)).state()]})`)
+  console.log(`Catalogue: ${preview.catalogueDir} (${CATALOGUE_STATES[await preparedCatalogue(worktree, preview.catalogueDir).state()]})`)
 }
 
 function prepareCatalogue(directory: string) {
@@ -80,7 +80,7 @@ function prepareCatalogue(directory: string) {
 /** Old data keeps serving when it can't be replaced; `print` then says it is old. */
 async function prepareCurrentCatalogue(directory: string) {
   if (!existsSync(directory)) prepareCatalogue(directory)
-  else if ((await preparedCatalogue(worktree, directory)).state() === 'outdated') {
+  else if ((await preparedCatalogue(worktree, directory).state()) === 'outdated') {
     console.log('The checkout has other catalogue pins or readers than this data; preparing it again')
     try {
       prepareCatalogue(directory)

@@ -136,7 +136,8 @@ describe('catalogue authoring fingerprint', () => {
         'scripts/lib/catalogueMaterialize.ts',
         "import { fetchInto } from '../../src/server/sync'\nimport { compact } from '../../src/server/vsDataRelease'\nexport const materialize = () => compact(fetchInto())",
       )
-      write('src/server/sync.ts', 'export const fetchInto = () => 1')
+      write('src/server/sync.ts', "import { get } from './fetch'\nexport const fetchInto = () => [get(), 1]")
+      write('src/server/fetch.ts', 'export const get = () => 1')
       write(
         'src/server/vsDataRelease.ts',
         "import { joined } from 'vs-data/join'\nimport { key } from '../shared/keys'\nexport const compact = (value) => [key, value, joined]",
@@ -150,7 +151,8 @@ describe('catalogue authoring fingerprint', () => {
       ['the installed vs-data package', 'node_modules/vs-data/dist/src/catalogue-releases/join.js', 'export const joined = 2', false],
       ['the configuration', 'catalogue/retired-ids.json', '{"updated":true}', false],
       ['an export compaction does not use', 'src/shared/keys.ts', 'export const key = 1\nexport const unused = 2', true],
-      ['how sources are downloaded', 'src/server/sync.ts', 'export const fetchInto = () => 2', true],
+      ['how sources are unpacked', 'src/server/sync.ts', "import { get } from './fetch'\nexport const fetchInto = () => [get(), 2]", false],
+      ['how sources are downloaded', 'src/server/fetch.ts', 'export const get = () => 2', true],
     ])('follows a change to %s', async (_, file, content, same) => {
       const before = await catalogueAuthoring(root)
       write(file, content)
