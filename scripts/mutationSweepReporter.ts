@@ -6,7 +6,19 @@ export type SweepReport = {
   modules: { file: string; error: boolean; tests: { id: string; name: string; state: string; assertion: boolean }[] }[]
 }
 
+type Hook = Parameters<NonNullable<Reporter['onHookStart']>>[0]
+
 export default class MutationSweepReporter implements Reporter {
+  private readonly unfinishedHooks = new Set<string>()
+
+  onHookStart({ name, entity }: Hook) {
+    if (entity.type === 'test') this.unfinishedHooks.add(`${entity.id}:${name}`)
+  }
+
+  onHookEnd({ name, entity }: Hook) {
+    if (entity.type === 'test') this.unfinishedHooks.delete(`${entity.id}:${name}`)
+  }
+
   onTestRunEnd(modules: readonly TestModule[], unhandled: readonly unknown[], reason: string) {
     const output = process.env.MUTATION_SWEEP_REPORT
     if (!output) throw new Error('MUTATION_SWEEP_REPORT is required')
@@ -20,11 +32,19 @@ export default class MutationSweepReporter implements Reporter {
           ['queued', 'pending'].includes(module.state()),
         tests: [...module.children.allTests()].map((test) => {
           const result = test.result()
-          const assertion = result.errors?.every((error) => {
-            const origin = error.stacks?.find(({ file }) => !file.includes('/node_modules/'))
-            return error.name === 'AssertionError' && origin?.file === module.moduleId
-          })
-          return { id: test.id, name: test.fullName, state: result.state, assertion: Boolean(result.errors?.length && assertion) }
+          // A failing beforeEach or afterEach leaves its start event without an end event.
+          const hookFailed = this.unfinishedHooks.has(`${test.id}:beforeEach`) || this.unfinishedHooks.has(`${test.id}:afterEach`)
+          const assertion =
+            !hookFailed &&
+            test.attempts().length === 1 &&
+            Boolean(
+              result.errors?.length &&
+              result.errors.every((error) => {
+                const origin = error.stacks?.find(({ file }) => !file.includes('/node_modules/'))
+                return error.name === 'AssertionError' && origin?.file === module.moduleId
+              }),
+            )
+          return { id: test.id, name: test.fullName, state: result.state, assertion }
         }),
       })),
     }

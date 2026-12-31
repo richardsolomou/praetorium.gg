@@ -4,6 +4,22 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 
+it('plans mutations and test files with literal route parameters in their names', () => {
+  const mutants = [
+    {
+      file: 'src/routes/api/watch.battles.$token.ts',
+      find: 'status: 404',
+      replace: 'status: 405',
+      tests: ['src/routes/api/-watch.battles.$token.test.ts'],
+    },
+  ]
+  const plan = spawnSync(process.execPath, [join(import.meta.dirname, 'mutationSweep.ts'), 'plan'], {
+    env: { ...process.env, SWEEP_HEAD: '1'.repeat(40), SWEEP_SUITE: 'unit', SWEEP_MUTANTS: JSON.stringify(mutants) },
+    encoding: 'utf8',
+  })
+  expect(plan).toMatchObject({ status: 0, stdout: '[0]\n' })
+})
+
 it('collects only complete evidence for the checked-out head', () => {
   const directory = mkdtempSync(join(tmpdir(), 'mutation-sweep-'))
   try {

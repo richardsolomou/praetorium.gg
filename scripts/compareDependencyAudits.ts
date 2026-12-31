@@ -21,15 +21,16 @@ function readAudit(file: string, exitCode: string, side: string) {
 }
 
 const idOf = (advisory: Advisory) => advisory.github_advisory_id || String(advisory.id)
+const keyOf = (advisory: Advisory) => `${advisory.module_name}:${idOf(advisory)}`
 const [baseFile, baseExit, headFile, headExit] = process.argv.slice(2)
 if (baseFile === undefined || baseExit === undefined || headFile === undefined || headExit === undefined) {
   throw new Error('Usage: node scripts/compareDependencyAudits.ts <base.json> <base exit> <head.json> <head exit>')
 }
 
-const baseIds = new Set(readAudit(baseFile, baseExit, 'Base').map(idOf))
+const baseKeys = new Set(readAudit(baseFile, baseExit, 'Base').map(keyOf))
 const head = readAudit(headFile, headExit, 'PR')
-const added = head.filter((advisory) => !baseIds.has(idOf(advisory)))
-const existing = head.filter((advisory) => baseIds.has(idOf(advisory)))
+const added = head.filter((advisory) => !baseKeys.has(keyOf(advisory)))
+const existing = head.filter((advisory) => baseKeys.has(keyOf(advisory)))
 
 function section(title: string, advisories: Advisory[]) {
   if (!advisories.length) return `${title}\n\nNone.\n`

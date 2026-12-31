@@ -15,7 +15,7 @@ type Control = Record<string, string[]>
 
 const read = <T>(file: string): T => JSON.parse(readFileSync(file, 'utf8')) as T
 const sha = () => execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
-const testPath = /^(src|scripts)\/[\w./-]+\.test\.tsx?$/
+const testPath = /^(src|scripts)\/[\w./$-]+\.test\.tsx?$/
 const pathInTree = (file: unknown, pattern: RegExp): file is string =>
   typeof file === 'string' && normalize(file) === file && pattern.test(file)
 
@@ -26,7 +26,7 @@ function manifest(): Mutant[] {
     const mutant = entry as Partial<Mutant> | null
     if (
       !mutant ||
-      !pathInTree(mutant.file, /^(src|scripts)\/[\w./-]+\.tsx?$/) ||
+      !pathInTree(mutant.file, /^(src|scripts)\/[\w./$-]+\.tsx?$/) ||
       testPath.test(mutant.file) ||
       typeof mutant.find !== 'string' ||
       !mutant.find.length ||

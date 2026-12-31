@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       head:
-        description: Full commit SHA to test
+        description: Full commit SHA reachable from a branch in this repository
         type: string
         required: true
       suite:
@@ -36,6 +36,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
@@ -45,6 +46,11 @@ jobs:
           IMAGE_MIRROR: ghcr.io/${{ github.repository }}-mirror
         run: |
           shards=$(node scripts/mutationSweep.ts plan)
+          branch=$(git for-each-ref --count=1 --contains "$SWEEP_HEAD" refs/remotes/origin) || branch=
+          if [ -z "$branch" ]; then
+            echo 'The subject commit must be reachable from a branch in this repository.' >&2
+            exit 1
+          fi
           images=$(node scripts/mirrorImages.ts names)
           printf 'shards=%s\nimages=%s\n' "$shards" "$images" >> "$GITHUB_OUTPUT"
 
