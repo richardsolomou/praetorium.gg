@@ -29,6 +29,7 @@ import { DisclosureChevron } from '../../../components/DisclosureChevron'
 import { usePressTooltip } from '../../../components/HoverTooltip'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/Select'
 import { autoPlace, baseOfKey, boardShift, clashes, layoutWalls, type PlannedBase, type Wall, whollyWithin } from './deploymentPlanModel'
+import { BoardZoom, type BoardTouch, type Press } from './BoardZoom'
 import type { SightAnswer, SightRequest } from './sight.worker'
 import SightWorker from './sightWorker'
 import { undoToast } from '../../rosters/builder/offerUndo'
@@ -43,6 +44,9 @@ type Selection = { pick: number; model: number }
 type Moving = readonly { pick: number; models: ReadonlySet<number> }[]
 /** One layout's plan: the zone the roster deploys in and where each placed unit's models stand. */
 export type DeploymentPlan = DeploymentPlacements & { side: string }
+
+/** How far from a base's middle, in pixels, a finger still means it: half of a 44px target. */
+const FINGER_REACH = 22
 
 const pressed = 'data-[pressed]:bg-bone/10 data-[pressed]:text-bone'
 const sideFill = (player: string) => (player === 'defender' ? 'fill-side-b/70 stroke-side-b' : 'fill-side-a/70 stroke-side-a')
@@ -1222,152 +1226,3 @@ const SightShade = memo(function SightShade({ sight, board }: { sight: Point[][]
     </>
   )
 })
-
-const MAX_ZOOM = 6
-type View = { scale: number; x: number; y: number }
-
-type Press = { clientX: number; clientY: number }
-/** What one finger does on a board that takes every press; two always pinch and pan it. */
-type BoardTouch = {
-  /** What a drag from there moves, or null to pan the board; `base` is the model pressed. */
-  drag: (from: Press, base: Selection | null) => ((event: Press) => void) | null
-  /** Puts back what a drag has moved, once a second finger shows it was the start of a pinch. */
-  undo: () => void
-  tap: (at: Press, base: Selection | null) => void
-}
-/** How far a finger may slip, in pixels, and still tap. */
-const TAP_SLIP = 6
-/** How far from a base's middle, in pixels, a finger still means it: half of a 44px target. */
-const FINGER_REACH = 22
-
-function pressedBase(target: EventTarget): Selection | null {
-  const [pick, model] = (target as Element).closest<SVGElement>('[data-base]')?.dataset.base?.split('-').map(Number) ?? []
-  return pick === undefined || model === undefined ? null : { pick, model }
-}
-
-/** Without `touch`, one finger at full size still scrolls the dialog the board is in, so it never traps the page. */
-function BoardZoom({ touch, children }: { touch?: BoardTouch; children: ReactNode }) {
-  const frame = useRef<HTMLDivElement>(null)
-  const [view, setView] = useState<View>({ scale: 1, x: 0, y: 0 })
-  const pointers = useRef(new Map<number, Point>())
-  const gesture = useRef<{ view: View; centre: Point; spread: number } | null>(null)
-  const press = useRef<{ from: Press; base: Selection | null; slipped: boolean; move: ((event: Press) => void) | null } | null>(null)
-
-  const fit = (next: View): View => {
-    const box = frame.current?.getBoundingClientRect()
-    const scale = Math.min(MAX_ZOOM, Math.max(1, next.scale))
-    if (!box || scale === 1) return { scale: 1, x: 0, y: 0 }
-    const clamp = (offset: number, size: number) => Math.min(0, Math.max(size - size * scale, offset))
-    return { scale, x: clamp(next.x, box.width), y: clamp(next.y, box.height) }
-  }
-  /** `from` zoomed by `ratio` about `anchor`, then moved by `shift`, all in the frame's pixels. */
-  const zoomed = (from: View, ratio: number, anchor: Point, shift: Point = { x: 0, y: 0 }) => {
-    const scale = Math.min(MAX_ZOOM, Math.max(1, from.scale * ratio))
-    const applied = scale / from.scale
-    return fit({ scale, x: anchor.x - (anchor.x - from.x) * applied + shift.x, y: anchor.y - (anchor.y - from.y) * applied + shift.y })
-  }
-  const local = (event: { clientX: number; clientY: number }) => {
-    const box = frame.current!.getBoundingClientRect()
-    return { x: event.clientX - box.left, y: event.clientY - box.top }
-  }
-  const startGesture = (current: View) => {
-    const [one, two] = [...pointers.current.values()]
-    gesture.current = one
-      ? {
-          view: current,
-          centre: two ? { x: (one.x + two.x) / 2, y: (one.y + two.y) / 2 } : one,
-          spread: two ? Math.hypot(one.x - two.x, one.y - two.y) : 0,
-        }
-      : null
-  }
-
-  useEffect(() => {
-    const element = frame.current
-    if (!element) return
-    // A trackpad pinch arrives as a wheel with Ctrl held; it has to be a non-passive listener to keep the page still.
-    const onWheel = (event: WheelEvent) => {
-      if (!event.ctrlKey) return
-      event.preventDefault()
-      setView((current) => zoomed(current, Math.exp(-event.deltaY / 100), local(event)))
-    }
-    element.addEventListener('wheel', onWheel, { passive: false })
-    return () => element.removeEventListener('wheel', onWheel)
-  })
-
-  return (
-    <div
-      ref={frame}
-      // Dragging a unit down the board must not swipe the sheet it is in away.
-      data-base-ui-swipe-ignore
-      className={touch ? 'relative min-h-0 flex-1 overflow-hidden bg-sunken' : 'relative overflow-hidden rounded-lg'}
-      style={{ touchAction: touch || view.scale > 1 ? 'none' : 'pan-x pan-y' }}
-      onPointerDown={(event) => {
-        if (!touch && event.pointerType === 'mouse' && view.scale === 1) return
-        if (touch && !pointers.current.size)
-          press.current = {
-            from: { clientX: event.clientX, clientY: event.clientY },
-            base: pressedBase(event.target),
-            slipped: false,
-            move: null,
-          }
-        else {
-          if (press.current?.move) touch?.undo()
-          press.current = null
-        }
-        event.currentTarget.setPointerCapture(event.pointerId)
-        pointers.current.set(event.pointerId, local(event))
-        startGesture(view)
-      }}
-      onPointerMove={(event) => {
-        if (!pointers.current.has(event.pointerId) || !gesture.current) return
-        pointers.current.set(event.pointerId, local(event))
-        const held = press.current
-        if (held && !held.slipped) {
-          if (Math.hypot(event.clientX - held.from.clientX, event.clientY - held.from.clientY) < TAP_SLIP) return
-          held.slipped = true
-          held.move = touch?.drag(held.from, held.base) ?? null
-        }
-        if (held?.move) {
-          held.move(event)
-          return
-        }
-        const [one, two] = [...pointers.current.values()]
-        const start = gesture.current
-        if (two) {
-          const centre = { x: (one!.x + two.x) / 2, y: (one!.y + two.y) / 2 }
-          const shift = { x: centre.x - start.centre.x, y: centre.y - start.centre.y }
-          setView(zoomed(start.view, Math.hypot(one!.x - two.x, one!.y - two.y) / start.spread, start.centre, shift))
-        } else if (start.view.scale > 1)
-          setView(fit({ ...start.view, x: start.view.x + one!.x - start.centre.x, y: start.view.y + one!.y - start.centre.y }))
-      }}
-      onPointerUp={(event) => {
-        pointers.current.delete(event.pointerId)
-        if (press.current && !press.current.slipped) touch?.tap(press.current.from, press.current.base)
-        press.current = null
-        startGesture(view)
-      }}
-      onPointerCancel={(event) => {
-        pointers.current.delete(event.pointerId)
-        press.current = null
-        startGesture(view)
-      }}
-    >
-      <div
-        className={touch && 'size-full'}
-        style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`, transformOrigin: '0 0' }}
-      >
-        {children}
-      </div>
-      {touch && view.scale > 1 ? (
-        <Button
-          variant="outline"
-          className="absolute right-2 bottom-2 bg-panel"
-          onPointerDown={(event) => event.stopPropagation()}
-          onClick={() => setView({ scale: 1, x: 0, y: 0 })}
-        >
-          Whole map
-        </Button>
-      ) : null}
-    </div>
-  )
-}
