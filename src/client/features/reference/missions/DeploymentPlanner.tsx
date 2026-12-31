@@ -1,6 +1,17 @@
-import { Plus, Trash2, TriangleAlert, X } from 'lucide-react'
+import { Ellipsis, Plus, Trash2, TriangleAlert, X } from 'lucide-react'
 import { posthog } from 'posthog-js'
-import { type Dispatch, memo, type ReactNode, type SetStateAction, useEffect, useId, useMemo, useRef, useState } from 'react'
+import {
+  type Dispatch,
+  memo,
+  type ReactNode,
+  type RefObject,
+  type SetStateAction,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Switch } from '@/components/ui/switch'
@@ -10,12 +21,11 @@ import { cn } from '@/lib/utils'
 import type { DeploymentPlacements } from '../../../../contracts/deploymentPlans'
 import type { Point, TerrainGeometry } from '../../../../contracts/terrain'
 import type { SightInput } from '../../../../core/deploymentSight'
-import { DialogBody } from '../../../components/Dialog'
+import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '../../../components/Dialog'
 import { FillBar } from '../../../components/FillBar'
 import { DisclosureChevron } from '../../../components/DisclosureChevron'
 import { usePressTooltip } from '../../../components/HoverTooltip'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../components/Select'
-import { useMediaQuery } from '../../../useMediaQuery'
 import { autoPlace, baseOfKey, boardShift, clashes, layoutWalls, type PlannedBase, type Wall, whollyWithin } from './deploymentPlanModel'
 import type { SightAnswer, SightRequest } from './sight.worker'
 import SightWorker from './sightWorker'
@@ -40,8 +50,8 @@ const NO_FOOTPRINTS: Point[][] = []
 const NO_WALLS: Wall[] = []
 const NO_UNITS: readonly PlannerUnit[] = []
 const NO_STARTS: ReadonlyMap<number, string> = new Map()
-/** Tailwind's `lg`, where the planner's controls move into a panel beside the board. */
-const WIDE = '(min-width: 64rem)'
+
+export type PlannerHeader = (parts?: { detail: string; action: ReactNode }) => ReactNode
 
 /** The plan lives with its parent, which keeps it per layout. */
 export function DeploymentPlanner({
@@ -51,8 +61,8 @@ export function DeploymentPlanner({
   geometry = null,
   board,
   measureRow,
-  measureMenu,
   legend,
+  header,
   units: roster,
   starts = NO_STARTS,
   failed,
@@ -67,10 +77,15 @@ export function DeploymentPlanner({
   footprints?: readonly (readonly Point[])[]
   /** The layout's exact terrain, which sight needs; null where only a sketch of it is known. */
   geometry?: TerrainGeometry | null
-  board: (overlay: ReactNode) => ReactNode
+  /** `fit` draws it as large as its box allows rather than as wide. */
+  board: (overlay: ReactNode, fit?: boolean) => ReactNode
   measureRow: ReactNode
-  measureMenu: ReactNode
   legend: ReactNode
+  /**
+   * The dialog's header, given where there is no room for the controls beside the board: the board then fills the dialog, with one row
+   * under it and the rest of the controls behind a button.
+   */
+  header?: PlannerHeader
   /** The roster's units, undefined until its price is in. */
   units: readonly PlannerUnit[] | undefined
   /** Where each unit planned to start off the board does, by pick; an attached unit's members all have one. */
@@ -80,13 +95,15 @@ export function DeploymentPlanner({
   onPlan: Dispatch<SetStateAction<DeploymentPlan>>
   /** Opens the plan of what starts off the board, for a player who can change it. */
   onReserves?: () => void
-  /** Given the placements the board shows. */
-  renderSavedPlans?: (placed: readonly Placed[]) => ReactNode
+  /** Given the placements the board shows, and what to call once one is opened. */
+  renderSavedPlans?: (placed: readonly Placed[], opened?: () => void) => ReactNode
 }) {
-  const wide = useMediaQuery(WIDE)
   const [selected, setSelected] = useState<Selection | null>(null)
   const [dragOne, setDragOne] = useState(false)
   const [shade, setShade] = useState(false)
+  const [options, setOptions] = useState(false)
+  const layerRef = useRef<SVGGElement>(null)
+  const beforeDrag = useRef<Placed[]>([])
   const walls = useMemo(() => (geometry ? layoutWalls(geometry) : NO_WALLS), [geometry])
   const side = zones.some((each) => each.player === plan.side) ? plan.side : zones[0]!.player
   const stored = plan.units
@@ -257,7 +274,7 @@ export function DeploymentPlanner({
       <X />
     </Button>
   )
-  const toolbar = wide ? (
+  const toolbar =
     showing && selectedUnit && selected ? (
       <div className={strip}>
         <div className="flex min-w-40 flex-1 items-center gap-1">
@@ -276,30 +293,6 @@ export function DeploymentPlanner({
     ) : (
       <div className={strip}>{hint}</div>
     )
-  ) : (
-    // Both rows stand whether or not a unit is selected, so selecting one never moves the board under the finger.
-    <div className={cn(strip, 'gap-y-1')}>
-      <div className="flex h-8 w-full min-w-0 items-center gap-1">
-        {showing && selectedUnit && selected ? (
-          <>
-            <p className="min-w-0 truncate text-sm">
-              <span className="font-semibold text-bone">{(selectedGroup ?? selectedUnit).name}</span>{' '}
-              <span className="text-xs text-dim">· {baseText(selectedUnit.bases![selected.model]?.key ?? 'stand-in')}</span>
-            </p>
-            {misplaced}
-            <span className="flex-1" />
-            {deselect}
-          </>
-        ) : (
-          hint
-        )}
-      </div>
-      <div className="flex min-h-8 w-full items-center justify-between gap-3">
-        {dragToggle}
-        {sightSwitch}
-      </div>
-    </div>
-  )
 
   // Drawn on the base nearest the middle of each unit, large enough for a phone, whose board is under half the size.
   const boardNumbers = groups.flatMap((group) => {
@@ -311,8 +304,33 @@ export function DeploymentPlanner({
     }
     const away = (model: Point) => Math.hypot(model.x - middle.x, model.y - middle.y)
     const at = models.reduce((nearest, model) => (away(model) < away(nearest) ? model : nearest))
-    return [{ pick: group.pick, number: numberOf(group), x: at.x, y: at.y, size: wide ? 1.2 : 1.7 }]
+    return [{ pick: group.pick, number: numberOf(group), x: at.x, y: at.y, size: header ? 1.7 : 1.2 }]
   })
+  const movingFrom = ({ pick, model }: Selection): Moving =>
+    dragOne
+      ? [{ pick, models: new Set([model]) }]
+      : (groupOf(pick)?.members ?? []).flatMap((member) => {
+          const down = placed.find((each) => each.pick === member.pick)
+          return down ? [{ pick: member.pick, models: new Set(down.models.map((_, index) => index)) }] : []
+        })
+  const touch: BoardTouch = {
+    // A fingertip hides a whole squad, so a selected unit follows a drag from anywhere on the board.
+    drag: (from, base) => {
+      const target = showing ? selected : base
+      if (!target) return null
+      setSelected(target)
+      const moving = movingFrom(target)
+      beforeDrag.current = placed.filter((unit) => moving.some((each) => each.pick === unit.pick))
+      let last = boardPoint(layerRef.current, from)
+      return (event) => {
+        const point = boardPoint(layerRef.current, event)
+        move(moving, { x: point.x - last.x, y: point.y - last.y })
+        last = point
+      }
+    },
+    undo: () => setPlaced((current) => current.map((unit) => beforeDrag.current.find((each) => each.pick === unit.pick) ?? unit)),
+    tap: setSelected,
+  }
   const layer = (
     <>
       {/* Mounted only while the shade is on, so turning it off forgets the shade and turning it on never shows an old one. */}
@@ -329,14 +347,15 @@ export function DeploymentPlanner({
         side={side}
         selected={selected}
         selectedPicks={selectedGroup ? selectedGroup.members.map((member) => member.pick) : null}
-        onPick={(pick, model): Moving => {
-          setSelected({ pick, model })
-          if (dragOne) return [{ pick, models: new Set([model]) }]
-          return (groupOf(pick)?.members ?? []).flatMap((member) => {
-            const down = placed.find((each) => each.pick === member.pick)
-            return down ? [{ pick: member.pick, models: new Set(down.models.map((_, index) => index)) }] : []
-          })
-        }}
+        layer={layerRef}
+        onPick={
+          header
+            ? undefined
+            : (at) => {
+                setSelected(at)
+                return movingFrom(at)
+              }
+        }
         onMove={move}
       />
     </>
@@ -392,12 +411,10 @@ export function DeploymentPlanner({
     <section className="space-y-3 border-t border-edge pt-3">
       <div className="flex items-center justify-between gap-2">
         <h3 className="rubric text-base">Units</h3>
-        {wide ? (
-          <div className="flex gap-1">
-            {placeAllButton}
-            {clearButton}
-          </div>
-        ) : null}
+        <div className="flex gap-1">
+          {placeAllButton}
+          {clearButton}
+        </div>
       </div>
       {groups.length ? (
         <div className="flex items-center gap-3">
@@ -445,7 +462,7 @@ export function DeploymentPlanner({
     </section>
   )
 
-  if (wide)
+  if (!header)
     return (
       // Board and panel each scroll on their own, so a long unit list never scrolls the board away.
       <div className="grid min-h-0 flex-auto grid-cols-[minmax(0,1fr)_18rem] grid-rows-[minmax(0,1fr)]">
@@ -474,35 +491,62 @@ export function DeploymentPlanner({
       </div>
     )
 
+  const cantStand = groupModels.filter(({ model, base, key }) => clashing.has(key) || !whollyWithin(model, base, zone.points)).length
+  const note =
+    failed && !roster
+      ? 'This roster’s units could not be loaded. Try again shortly.'
+      : !roster
+        ? 'Loading the roster’s units…'
+        : !units.length
+          ? 'This roster has no units to place.'
+          : null
+  const held = undeployed.length ? `${undeployed.length} held back` : 'Reserves'
   return (
-    <DialogBody>
-      {/* One grid child: the dialog body shrinks a row whose child clips its overflow, which would squash the board. */}
-      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
-        {sideSelect ? (
-          <div className="flex min-w-0 items-center gap-2">
-            <span className="shrink-0 text-xs text-dim">Deploy in</span>
-            <div className="min-w-0 flex-1">{sideSelect}</div>
+    <>
+      {header({
+        detail: `${onBoard.length}/${groups.length} placed`,
+        action: (
+          <Button variant="ghost" size="icon" aria-label="Deployment options" onClick={() => setOptions(true)}>
+            <Ellipsis />
+          </Button>
+        ),
+      })}
+      <BoardZoom touch={touch}>{board(layer, true)}</BoardZoom>
+      {/* One row of one height, whichever it shows, so picking a unit never moves the board. */}
+      <div className="flex h-16 shrink-0 items-center border-t border-edge">
+        {showing && selectedUnit && selected ? (
+          <div className="flex min-w-0 flex-1 items-center gap-2 px-3">
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-semibold text-bone">{(selectedGroup ?? selectedUnit).name}</p>
+              <p className={cn('truncate text-xs', cantStand ? 'text-discarded' : 'text-dim')}>
+                {cantStand
+                  ? `${cantStand} ${cantStand === 1 ? 'model' : 'models'} can’t stand there`
+                  : dragOne
+                    ? 'Drag to move one model'
+                    : 'Drag anywhere'}
+              </p>
+            </div>
+            {misplaced}
+            <Button variant="outline" onClick={() => selectedGroup && remove(selectedGroup)}>
+              Take off
+            </Button>
+            <Button variant="outline" onClick={() => setSelected(null)}>
+              Done
+            </Button>
           </div>
-        ) : null}
-        <div>
-          {toolbar}
-          <BoardZoom>{board(layer)}</BoardZoom>
-        </div>
-        {sightNote}
-        {groups.length ? (
-          // Swiped sideways: one press places a unit, or picks out one already down.
-          <ul className="no-scrollbar -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1" aria-label="Units to place or select">
-            {groups.map((unit) => {
+        ) : note ? (
+          <p className="px-3 text-sm text-dim">{note}</p>
+        ) : (
+          <ul className="no-scrollbar flex min-w-0 flex-1 items-center gap-2 overflow-x-auto px-3" aria-label="Units to place or select">
+            {[...toPlace, ...onBoard].map((unit) => {
               const down = groupComplete(unit)
               return (
                 <li key={unit.pick} className="shrink-0">
                   <Button
                     variant="outline"
-                    size="sm"
-                    aria-pressed={selectedGroup === unit}
                     disabled={!down && !unit.bases?.length}
                     onClick={() => (down ? selectGroup(unit) : place(unit))}
-                    className={cn('max-w-44', selectedGroup === unit && 'border-parchment/60 bg-parchment/12 text-parchment')}
+                    className="h-11 max-w-44"
                   >
                     {down ? <span className={cn('size-1.5 shrink-0 rounded-full', sideDot(side))} aria-label="On the board" /> : null}
                     <span className="readout text-xs text-dim">{numberOf(unit)}</span>
@@ -511,27 +555,71 @@ export function DeploymentPlanner({
                 </li>
               )
             })}
+            {onReserves ? (
+              <li className="ph-no-capture shrink-0">
+                <Button variant="ghost" className="h-11" onClick={onReserves}>
+                  {held}
+                </Button>
+              </li>
+            ) : undeployed.length ? (
+              <li className="ph-no-capture shrink-0 px-2 text-sm text-dim">{held}</li>
+            ) : null}
           </ul>
-        ) : null}
-        <div className="flex items-center gap-1">
-          {measureMenu}
-          <span className="flex-1" />
-          {placeAllButton}
-          {clearButton}
-        </div>
-        {renderSavedPlans?.(placed)}
-        <Collapsible className="border-t border-edge">
-          <CollapsibleTrigger className="group flex w-full items-center gap-1 py-2 text-left text-sm text-dim hover:text-bone">
-            <DisclosureChevron />
-            Key
-          </CollapsibleTrigger>
-          <CollapsibleContent>
-            <div className="grid gap-2 pb-2">{legend}</div>
-          </CollapsibleContent>
-        </Collapsible>
-        {unitList}
+        )}
       </div>
-    </DialogBody>
+      <Dialog open={options} onOpenChange={setOptions}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Deployment options</DialogTitle>
+          </DialogHeader>
+          <DialogBody>
+            {/* Placing or clearing everything is seen on the board, so it brings the board back. */}
+            <div className="flex gap-2" onClickCapture={() => setOptions(false)}>
+              {placeAllButton}
+              {clearButton}
+            </div>
+            {sideSelect ? (
+              <section className="space-y-2">
+                <h3 className="rubric text-base">Deploy in</h3>
+                {sideSelect}
+              </section>
+            ) : null}
+            <section className="space-y-2">
+              <h3 className="rubric text-base">Dragging moves</h3>
+              {dragToggle}
+            </section>
+            {geometry ? (
+              <section className="space-y-2">
+                <h3 className="rubric text-base">Line of sight</h3>
+                {sightSwitch ?? <p className="text-sm text-dim">Pick a unit on the board to shade what it can’t see.</p>}
+                {sightNote}
+              </section>
+            ) : null}
+            {onReserves ? (
+              <section className="space-y-2">
+                <h3 className="rubric text-base">Reserves</h3>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setOptions(false)
+                    onReserves()
+                  }}
+                >
+                  {undeployed.length ? `Change the ${undeployed.length} held back` : 'Plan reserves'}
+                </Button>
+              </section>
+            ) : null}
+            {measureRow}
+            {renderSavedPlans?.(placed, () => setOptions(false))}
+            <section className="space-y-2 border-t border-edge pt-3">
+              <h3 className="rubric text-base">Key</h3>
+              {legend}
+            </section>
+          </DialogBody>
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }
 
@@ -709,6 +797,14 @@ function modelText(unit: PlannerUnit, model: number) {
   return `Model ${model + 1} of ${unit.bases?.length ?? 0}${base ? ` · ${baseText(base.key)}` : ''}`
 }
 
+/** Where on the board, in its inches, a press on the screen lands. */
+function boardPoint(layer: SVGGElement | null, event: { clientX: number; clientY: number }): Point {
+  const matrix = layer?.getScreenCTM()
+  if (!matrix) return { x: 0, y: 0 }
+  const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse())
+  return { x: point.x, y: point.y }
+}
+
 /** Drawn to scale in board inches. */
 function PlannerLayer({
   placed,
@@ -719,6 +815,7 @@ function PlannerLayer({
   side,
   selected,
   selectedPicks,
+  layer,
   onPick,
   onMove,
 }: {
@@ -734,18 +831,13 @@ function PlannerLayer({
   selected: Selection | null
   /** The picks of the selected unit and those attached to it, drawn as selected together. */
   selectedPicks: readonly number[] | null
-  /** Selects the model and says which models a drag from it moves. */
-  onPick: (pick: number, model: number) => Moving
+  layer: RefObject<SVGGElement | null>
+  /** Selects the model and says which models a drag from it moves; absent where the board itself takes every press (`BoardTouch`). */
+  onPick: ((at: Selection) => Moving) | undefined
   onMove: (moving: Moving, delta: Point) => void
 }) {
-  const layer = useRef<SVGGElement>(null)
   const drag = useRef<{ moving: Moving; last: Point } | null>(null)
-  const toBoard = (event: { clientX: number; clientY: number }) => {
-    const matrix = layer.current?.getScreenCTM()
-    if (!matrix) return { x: 0, y: 0 }
-    const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse())
-    return { x: point.x, y: point.y }
-  }
+  const toBoard = (event: { clientX: number; clientY: number }) => boardPoint(layer.current, event)
   const end = () => {
     drag.current = null
   }
@@ -775,12 +867,14 @@ function PlannerLayer({
               key={`${unit.pick}-${index}`}
               transform={`translate(${model.x} ${model.y})`}
               className="cursor-grab"
+              data-base={`${unit.pick}-${index}`}
               style={{ touchAction: 'none' }}
               onPointerDown={(event) => {
+                if (!onPick) return
                 // The board's pan and pinch never take a press that lands on a base.
                 event.stopPropagation()
                 event.currentTarget.setPointerCapture(event.pointerId)
-                drag.current = { moving: onPick(unit.pick, index), last: toBoard(event) }
+                drag.current = { moving: onPick({ pick: unit.pick, model: index }), last: toBoard(event) }
               }}
               onPointerMove={(event) => {
                 if (!drag.current) return
@@ -983,12 +1077,30 @@ const SightShade = memo(function SightShade({ sight, board }: { sight: Point[][]
 const MAX_ZOOM = 6
 type View = { scale: number; x: number; y: number }
 
-/** At full size one finger still scrolls the dialog, so the board never traps a phone's page. */
-function BoardZoom({ children }: { children: ReactNode }) {
+type Press = { clientX: number; clientY: number }
+/** What one finger does on a board that takes every press; two always pinch and pan it. */
+type BoardTouch = {
+  /** What a drag from there moves, or null to pan the board; `base` is the model pressed. */
+  drag: (from: Press, base: Selection | null) => ((event: Press) => void) | null
+  /** Puts back what a drag has moved, once a second finger shows it was the start of a pinch. */
+  undo: () => void
+  tap: (base: Selection | null) => void
+}
+/** How far a finger may slip, in pixels, and still tap. */
+const TAP_SLIP = 6
+
+function pressedBase(target: EventTarget): Selection | null {
+  const [pick, model] = (target as Element).closest<SVGElement>('[data-base]')?.dataset.base?.split('-').map(Number) ?? []
+  return pick === undefined || model === undefined ? null : { pick, model }
+}
+
+/** Without `touch`, one finger at full size still scrolls the dialog the board is in, so it never traps the page. */
+function BoardZoom({ touch, children }: { touch?: BoardTouch; children: ReactNode }) {
   const frame = useRef<HTMLDivElement>(null)
   const [view, setView] = useState<View>({ scale: 1, x: 0, y: 0 })
   const pointers = useRef(new Map<number, Point>())
   const gesture = useRef<{ view: View; centre: Point; spread: number } | null>(null)
+  const press = useRef<{ from: Press; base: Selection | null; slipped: boolean; move: ((event: Press) => void) | null } | null>(null)
 
   const fit = (next: View): View => {
     const box = frame.current?.getBoundingClientRect()
@@ -1036,10 +1148,21 @@ function BoardZoom({ children }: { children: ReactNode }) {
       ref={frame}
       // Dragging a unit down the board must not swipe the sheet it is in away.
       data-base-ui-swipe-ignore
-      className="relative overflow-hidden rounded-lg"
-      style={{ touchAction: view.scale > 1 ? 'none' : 'pan-x pan-y' }}
+      className={touch ? 'relative min-h-0 flex-1 overflow-hidden bg-sunken' : 'relative overflow-hidden rounded-lg'}
+      style={{ touchAction: touch || view.scale > 1 ? 'none' : 'pan-x pan-y' }}
       onPointerDown={(event) => {
-        if (event.pointerType === 'mouse' && view.scale === 1) return
+        if (!touch && event.pointerType === 'mouse' && view.scale === 1) return
+        if (touch && !pointers.current.size)
+          press.current = {
+            from: { clientX: event.clientX, clientY: event.clientY },
+            base: pressedBase(event.target),
+            slipped: false,
+            move: null,
+          }
+        else {
+          if (press.current?.move) touch?.undo()
+          press.current = null
+        }
         event.currentTarget.setPointerCapture(event.pointerId)
         pointers.current.set(event.pointerId, local(event))
         startGesture(view)
@@ -1047,6 +1170,16 @@ function BoardZoom({ children }: { children: ReactNode }) {
       onPointerMove={(event) => {
         if (!pointers.current.has(event.pointerId) || !gesture.current) return
         pointers.current.set(event.pointerId, local(event))
+        const held = press.current
+        if (held && !held.slipped) {
+          if (Math.hypot(event.clientX - held.from.clientX, event.clientY - held.from.clientY) < TAP_SLIP) return
+          held.slipped = true
+          held.move = touch?.drag(held.from, held.base) ?? null
+        }
+        if (held?.move) {
+          held.move(event)
+          return
+        }
         const [one, two] = [...pointers.current.values()]
         const start = gesture.current
         if (two) {
@@ -1058,14 +1191,32 @@ function BoardZoom({ children }: { children: ReactNode }) {
       }}
       onPointerUp={(event) => {
         pointers.current.delete(event.pointerId)
+        if (press.current && !press.current.slipped) touch?.tap(press.current.base)
+        press.current = null
         startGesture(view)
       }}
       onPointerCancel={(event) => {
         pointers.current.delete(event.pointerId)
+        press.current = null
         startGesture(view)
       }}
     >
-      <div style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`, transformOrigin: '0 0' }}>{children}</div>
+      <div
+        className={touch && 'size-full'}
+        style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`, transformOrigin: '0 0' }}
+      >
+        {children}
+      </div>
+      {touch && view.scale > 1 ? (
+        <Button
+          variant="outline"
+          className="absolute right-2 bottom-2 bg-panel"
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={() => setView({ scale: 1, x: 0, y: 0 })}
+        >
+          Whole map
+        </Button>
+      ) : null}
     </div>
   )
 }

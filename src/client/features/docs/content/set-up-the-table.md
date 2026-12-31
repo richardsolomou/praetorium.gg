@@ -70,6 +70,8 @@ Practise your deployment before the game.
 3. Press **+** beside a unit, or **Place all**. Units you [plan to hold back](/docs/set-up-a-unit#plan-reserves-and-embarked-units) are left out.
 4. Drag units where you want them.
 
+On a phone, tap a unit under the map to place it, and pinch to zoom. Everything else is behind **⋯**.
+
 **Shade what it can't see** shows a unit's blind spots. It ignores height and windows, so treat it as a guide.
 
 ### Saved plans

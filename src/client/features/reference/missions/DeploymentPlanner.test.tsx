@@ -63,7 +63,6 @@ function Planner({
         zones={[ZONE]}
         board={drawBoard}
         measureRow={null}
-        measureMenu={null}
         legend={null}
         units={units}
         starts={starts}

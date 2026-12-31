@@ -341,3 +341,34 @@ test('the deployment planner leaves out what the reserves plan holds back', asyn
   await dialog.getByRole('button', { name: 'Change reserves', exact: true }).click()
   await expect(startGroup(dialog, 'Deep strike')).toContainText('Terminator Squad')
 })
+
+test('a phone plans a deployment on a map that fills the screen', async ({ browser }) => {
+  const page = await (await browser.newContext({ viewport: PHONE })).newPage()
+  await signUp(page, uniqueName('Phone deployment'))
+  await seededRoster(page, { faction: 'Space Marines', detachment: 'Gladius Task Force' })
+  for (const name of [SQUAD, 'Rhino']) await addUnit(page, name)
+  await closePicker(page)
+  await chooseRosterAction(page, 'Plan deployment')
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: /^vs / }).first().click()
+  await dialog.getByRole('button', { name: /^Plan on terrain layout A/ }).click()
+  const map = dialog.locator('[data-base-ui-swipe-ignore]')
+  const units = dialog.getByRole('list', { name: 'Units to place or select' })
+  await expect(units).toBeVisible()
+  const empty = (await map.boundingBox())!
+
+  await units.getByRole('button', { name: 'Rhino' }).click()
+  const base = map.locator('[data-base]')
+  await expect(base).toHaveCount(1)
+  const placed = (await base.boundingBox())!
+  // Far from the unit, as a finger on it would hide it.
+  await page.mouse.move(empty.x + 60, empty.y + empty.height - 60)
+  await page.mouse.down()
+  await page.mouse.move(empty.x + 100, empty.y + empty.height - 40, { steps: 5 })
+  await page.mouse.up()
+  await expect.poll(async () => Math.round((await base.boundingBox())!.x - placed.x)).toBeGreaterThan(30)
+  // Picking and moving a unit leaves the map where it was.
+  expect(await map.boundingBox()).toEqual(empty)
+  await dialog.getByRole('button', { name: 'Done', exact: true }).click()
+  await expect(units).toBeVisible()
+})
