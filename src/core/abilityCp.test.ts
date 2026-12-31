@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { type CpGainTerms, cpGainTermsWords, type FrozenClaimCpGain, type FrozenCpGain, mergedClaims } from './abilityCp'
 import { type BattleState, type Command, type PlayerId, reduceBattle, type SubmittedUnit, validate } from './battle'
-import { dueAbilityCpGains } from './battleCp'
+import { claimAbilityCpGains, dueAbilityCpGains, eventAbilityCpGains } from './battleCp'
 import { ALICE, BOB, CAROL, log, NAMES, PLAYERS, turns } from './battle.fixtures'
 import { battleReport } from './battleReport'
 import { commandSchema } from './commands'
@@ -401,4 +401,36 @@ it('matches a retry with a record to the claim an older server logged without it
   ]).toEqual([true, true, false, false, true])
   // This server's schema keeps the record, so it logs what the device sent.
   expect(commandSchema.parse(withRule)).toEqual(withRule)
+})
+
+// A side's lists can hold one rule twice, as allies' both do or a list freezes it again, and a unit can hold two at one moment.
+it('lists a side’s gains once per rule and each a unit holds, and its claims in the order they first name them', () => {
+  const kill = { event: 'enemy-model-destroyed', subject: 'bearer' } as const
+  const near = { ...kill, conditional: true } as const
+  const oath = { ability: 'Oath', rule: 'ability:x.oath', event: 'oath-deed-completed' } as const
+  const claims: FrozenClaimCpGain[] = [
+    { ability: 'A', rule: 'ability:x.a', terms: kill },
+    { ability: 'B', rule: 'ability:x.b', terms: kill },
+    { ability: 'A', rule: 'ability:z.a', terms: near },
+    { ability: 'B', rule: 'ability:y.b', terms: kill },
+  ]
+  const fielded = fielding('Necrons', [{ cpGains: [strategist, { ...strategist, ability: 'Grand Tactician' }] }]) as Extract<
+    Command,
+    { kind: 'attach-roster' }
+  >
+  const built = { ...fielded.roster.built!, claimCpGains: claims, eventCpGains: [oath, oath] }
+  const state = reduceBattle(
+    PLAYERS,
+    log([ALICE, { ...fielded, roster: { ...fielded.roster, built } }], [BOB, fielding('Marines')], [ALICE, begin(ALICE)]),
+  )
+
+  expect({
+    due: dueAbilityCpGains(state, 0).map((gain) => gain.ability),
+    events: eventAbilityCpGains(state, 0),
+    claims: claimAbilityCpGains(state, 0),
+  }).toEqual({
+    due: ['Grand Strategist', 'Grand Tactician'],
+    events: [{ ability: 'Oath', rule: 'ability:x.oath' }],
+    claims: [claims[0], claims[1], claims[2]],
+  })
 })
