@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { DEFAULT_COMBAT_OPTIONS, hitRollNeeded } from '../core/combat'
+import { weaponFixture } from '../core/combat.fixtures'
 import { optimizeLoadout } from '../core/combatLoadouts'
 import {
   combatMatchup,
@@ -9,7 +11,7 @@ import {
   type CombatRequest,
 } from '../core/combatMatchup'
 import { combatWeapons } from '../core/combatProfiles'
-import { combatRuleProfiles, combatRuleSelections, combatRuleWeapons, type CombatRule } from '../core/combatRules'
+import { combatRuleOptions, combatRuleProfiles, combatRuleSelections, combatRuleWeapons, type CombatRule } from '../core/combatRules'
 import { datasheetFixture } from '../core/datasheet.fixtures'
 import { combatReadingFor } from '../core/combatReading'
 import { actsOutsideCombat, textFactsOfVsData } from './vsDataEffects'
@@ -663,6 +665,29 @@ it('shows an ability an effect gives some models as theirs alone', () => {
   const stealth = { role: 'defender', attacks: ['ranged'], ability: 'Stealth', modelKeywords: ['INFANTRY'] }
   const facts = textFactsOfVsData(always(stealth))
   expect(facts.abilityGrants!.grants).toEqual([{ name: 'Stealth', recipient: 'models', models: 'INFANTRY' }])
+})
+
+it('keeps cover from Ignores Cover only where an effect takes it from Stealth, as Smoke Grenades will beside its plain cover', () => {
+  const cover = { role: 'defender', attacks: ['ranged'], rolls: { cover: true } }
+  const coverFrom = { kind: 'core-ability', id: 'stealth' }
+  const needed = (...effects: object[]) => {
+    const active = [
+      { name: 'Smoke Grenades', effects: leafAt(textFactsOfVsData(always(...effects)), 'unit:0:1').compiled!.choices[0]!.effects },
+    ]
+    const options = { ...DEFAULT_COMBAT_OPTIONS, ...combatRuleOptions(active, 'defender', 'ranged') }
+    return hitRollNeeded(weaponFixture({ skill: 3, ignoresCover: true }), options)
+  }
+  expect(needed(cover)).toBe(3)
+  expect(needed(cover, { ...cover, coverFrom })).toBe(4)
+})
+
+it('refuses a cover source on an effect that gives no ranged cover', () => {
+  const cover = { role: 'defender', attacks: ['ranged'], rolls: { cover: true }, coverFrom: { kind: 'core-ability', id: 'stealth' } }
+  const accepts = (effect: object) => vsDataEffectBlocksSchema.safeParse(always(effect)).success
+  expect(accepts(cover)).toBe(true)
+  expect(
+    [{ role: 'attacker' }, { attacks: ['ranged', 'melee'] }, { rolls: { cover: false } }].map((over) => accepts({ ...cover, ...over })),
+  ).toEqual([false, false, false])
 })
 
 it('answers a keyword question VS Data spells with a typographic apostrophe', () => {

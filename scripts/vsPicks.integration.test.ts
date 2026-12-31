@@ -126,9 +126,8 @@ describe.skipIf(!holdsVsData(directory))('a pick fielded by VS Data IDs', () => 
     const vs = vsFirstPickOf(loaded, { catalogueId, detachmentIds: [] }, entryId)
     expect(vs).toBeDefined()
     const unit = rosterCombatant(loaded, rules, { catalogueId, detachmentIds: [], picks: [{ entryId, vs }], pickIndex: 0 })!
-    expect(unit.rules.find((rule) => rule.name === 'Stealth')?.reading?.compiled?.choices[0]?.effects).toEqual([
-      { role: 'defender', phases: ['ranged'], options: { cover: true } },
-    ])
+    const stealth = unit.rules.find((rule) => rule.coreAbility === 'stealth')
+    expect(stealth?.reading?.compiled?.choices[0]?.effects).toEqual([{ role: 'defender', phases: ['ranged'], options: { cover: true } }])
   })
 
   // A VS line pairs with the printed profile of its own phase, so a weapon printing a ranged and a melee profile of one
