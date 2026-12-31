@@ -535,7 +535,7 @@ describe('sealed Warlords', () => {
   })
   it('names a Warlord that is not a Character or Epic Hero', () => {
     expect(sealedEventWarlordRefusal(roster([{ ...unit, name: 'Intercessor Squad', group: 'battleline' as const }]))).toBe(
-      'Intercessor Squad can’t be your Warlord — only a Character or Epic Hero can',
+      'Intercessor Squad can’t be your Warlord — only a CHARACTER or EPIC HERO can',
     )
   })
   it('holds a doubles list to one Warlord of its own, since its pair chooses whose leads', () => {

@@ -31,28 +31,25 @@ it('opens the core keyword a reference datasheet prints, but not a core ability 
     ),
   )
   const chips = [...container.querySelectorAll('button')]
-  expect(chips.map((chip) => chip.textContent)).toEqual(['Mobile'])
+  expect(chips.map((chip) => chip.textContent)).toEqual(['MOBILE'])
   await act(async () => chips[0]!.click())
   expect(document.querySelector('[role=tooltip]')?.textContent).toContain('MOBILE models pass through dense terrain features')
   await act(async () => root.unmount())
   container.remove()
 })
 
-it('prints the keywords a VS Data sheet gives in capitals in the case a datasheet prints them', async () => {
+it('shows a unit’s keywords in capitals whichever case its source writes, apart from its faction’s', async () => {
   const container = document.createElement('div')
   document.body.append(container)
   const root = createRoot(container)
   await act(async () =>
     root.render(
       <QueryClientProvider client={new QueryClient()}>
-        <UnitKeywords sheet={{ keywords: ['EPIC HERO', 'VOIDSMEN-AT-ARMS', 'UR-025'], keywordRules: [], abilities: [] }} />
+        <UnitKeywords sheet={{ keywords: ['Faction: Orks', 'EPIC HERO', 'Voidsmen-at-Arms'], keywordRules: [], abilities: [] }} />
       </QueryClientProvider>,
     ),
   )
-  expect(container.textContent).toContain('Epic Hero')
-  expect(container.textContent).toContain('Voidsmen-at-Arms')
-  expect(container.textContent).toContain('UR-025')
-  expect(container.textContent).not.toContain('EPIC HERO')
+  expect(container.textContent).toBe('KeywordsEPIC HEROVOIDSMEN-AT-ARMSFaction keywordsORKS')
   await act(async () => root.unmount())
   container.remove()
 })
@@ -70,7 +67,7 @@ it('explains a faction keyword VS Data marks by the rule the datasheet names for
     ),
   )
   // A keyword with a rule to explain it is a chip that opens it; one with none is plain text.
-  expect([...container.querySelectorAll('button')].map((chip) => chip.textContent)).toEqual(['Faction: Anathema Psykana'])
+  expect([...container.querySelectorAll('button')].map((chip) => chip.textContent)).toEqual(['ANATHEMA PSYKANA'])
   await act(async () => root.unmount())
   container.remove()
 })

@@ -1,5 +1,6 @@
 import type { FactionDatasheet } from '../../../../contracts/catalogue'
 import { countBy } from '../../../../core/collections'
+import { keywordCapitals } from '../../../../core/printedKeyword'
 import type { DatasheetSource } from '../../../datasheetSources'
 
 export const DATASHEET_SOURCES: { id: DatasheetSource; label: string; hint: string }[] = [
@@ -22,8 +23,8 @@ export function keywordOptions(units: readonly FactionDatasheet[]) {
     ),
   ]
     .filter(([, count]) => count > 1 && count < units.length)
-    .map(([keyword, count]) => ({ keyword, count }))
-    .toSorted((left, right) => left.keyword.localeCompare(right.keyword))
+    .map(([keyword, count]) => ({ keyword, label: keywordCapitals(keyword), count }))
+    .toSorted((left, right) => left.label.localeCompare(right.label))
 }
 
 export function filterDatasheets<T extends FactionDatasheet>(

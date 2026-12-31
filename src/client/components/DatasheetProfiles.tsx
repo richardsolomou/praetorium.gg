@@ -7,7 +7,9 @@ import {
   NON_STATLINE_KINDS,
   statlineValues,
 } from '../../core/datasheetStructure'
+import { cn } from '@/lib/utils'
 import { groupBy } from '../../core/collections'
+import { keywordCapitals } from '../../core/printedKeyword'
 import { CUSTOM_MODIFIER } from '../../core/customUnits'
 import type { Datasheet, DatasheetCharacteristicKind, StructuredDatasheetProfile } from '../../contracts/catalogue'
 import { HoverTooltip } from './HoverTooltip'
@@ -141,6 +143,25 @@ export function WeaponProfiles({
   mark?: WeaponMark
 }) {
   const groups = weaponProfileGroups(weapons)
+  // A customised figure's stepper needs the room a table's column hasn't.
+  const customising = useContext(WeaponControl) !== null
+  const columns = embedded || customising ? null : weaponColumns(weapons)
+  if (columns)
+    return (
+      <>
+        <div aria-hidden className={`${WEAPON_ROW} border-b border-edge bleed-px-2 py-1.5`}>
+          <span />
+          {columns.map((name) => (
+            <span key={name} className="eyebrow text-center">
+              {name}
+            </span>
+          ))}
+        </div>
+        {groups.map((profiles) => (
+          <WeaponLines key={profiles[0]!.id} profiles={profiles} rules={rules} showCount={showCount} state={mark?.(profiles)} />
+        ))}
+      </>
+    )
   const names = groups.map((profiles) => wargearKey(weaponProfileGroupName(profiles)))
   return groups.map((profiles, at) => {
     const first = profiles[0]!
@@ -194,6 +215,105 @@ export function WeaponProfiles({
   })
 }
 
+/** A weapon's name beside its six figures, the widest being a range and a damage of D6+3. */
+const WEAPON_ROW = 'grid grid-cols-[minmax(0,1fr)_2.5rem_2.25rem_1.75rem_1.5rem_1.5rem_2.5rem] items-center gap-x-0.5'
+
+const weaponFigures = (weapon: Profile) => weapon.values.filter((value) => datasheetCharacteristicKindOf(value) !== 'keywords')
+
+/** The names over the figures; null where some weapon prints others, as a power with no Strength does. */
+function weaponColumns(weapons: readonly Profile[]) {
+  const [first, ...others] = weapons.map((weapon) => weaponFigures(weapon).map((value) => value.name))
+  return first?.length === 6 && others.every((names) => names.join() === first.join()) ? first : null
+}
+
+/** A weapon as a printed datasheet's table has it: each profile's figures on one line, under one name where it has several. */
+function WeaponLines({
+  profiles,
+  rules,
+  showCount,
+  state,
+}: {
+  profiles: readonly Profile[]
+  rules: Datasheet['keywordRules']
+  showCount: boolean
+  state?: ReturnType<WeaponMark>
+}) {
+  const several = profiles.length > 1
+  const first = profiles[0]!
+  const name = several ? weaponProfileGroupName(profiles) : printedWeaponName(first.name)
+  const count = carried(first, state)
+  const note = useContext(WeaponProfileNote)
+  const title = (
+    <h3 className={`text-xs ${state?.fallen ? 'line-through' : ''}`}>
+      {showCount && count > 1 ? `${count}× ${name}` : name}
+      <SlotLabel name={name} />
+    </h3>
+  )
+  return (
+    <section
+      aria-label={several ? `${name} profiles` : undefined}
+      {...marked(state)}
+      className={`scroll-mt-2.5 border-b border-edge bleed-px-2 py-2 ${state?.fallen ? 'opacity-50' : ''}`}
+    >
+      {several ? title : null}
+      {profiles.map((weapon) => (
+        <div key={weapon.id} className={`${WEAPON_ROW} ${several ? 'mt-1.5 border-l-2 border-runner pl-2' : ''}`}>
+          <div className="min-w-0">
+            {several ? <p className="text-xs font-medium text-dim">{weaponProfileMode(weapon, profiles)}</p> : title}
+            {note?.(weapon)}
+          </div>
+          {weaponFigures(weapon).map((value) => (
+            <p key={value.name} className="readout text-center text-sm text-bone">
+              <span className="sr-only">{value.name} </span>
+              <ProfileValue value={value} />
+            </p>
+          ))}
+          <WeaponAbilityLine weapon={weapon} rules={rules} className="col-span-full" />
+        </div>
+      ))}
+    </section>
+  )
+}
+
+/** Null for a weapon with none. */
+function weaponAbilities(weapon: Profile) {
+  const keywords = weapon.values.find((value) => datasheetCharacteristicKindOf(value) === 'keywords')
+  if (!keywords) return null
+  const text = keywords.value.trim()
+  const listed = Boolean(text && text !== '-' && text !== '—')
+  const removed = removedKeywords(keywords)
+  return listed || removed.length ? { keywords, text, listed, removed } : null
+}
+
+/** A weapon's abilities in the one pair of brackets a printed datasheet has them in, with those a customisation took away struck. */
+function WeaponAbilityLine({ weapon, rules, className }: { weapon: Profile; rules: Datasheet['keywordRules']; className?: string }) {
+  const abilities = weaponAbilities(weapon)
+  if (!abilities) return null
+  const { keywords, text, listed, removed } = abilities
+  return (
+    <p className={cn('text-xs text-dim', className)}>
+      <span>[</span>
+      {listed ? (
+        <KeywordList
+          value={text}
+          rules={rules}
+          className="text-left"
+          added={addedKeywords(keywords)}
+          note={addedBy(keywords)}
+          custom={onlyCustom(keywords.modifiers)}
+        />
+      ) : null}
+      {removed.map((keyword, index) => (
+        <Fragment key={keyword}>
+          {listed || index ? ', ' : null}
+          <RemovedName name={keywordCapitals(keyword)} />
+        </Fragment>
+      ))}
+      <span>]</span>
+    </p>
+  )
+}
+
 const carried = (weapon: Profile, state?: ReturnType<WeaponMark>) => state?.left ?? weapon.count ?? 1
 
 const marked = (state?: ReturnType<WeaponMark>) => ({
@@ -234,10 +354,6 @@ function WeaponProfile({
   embedded?: boolean
   state?: ReturnType<WeaponMark>
 }) {
-  const keywords = weapon.values.find((value) => datasheetCharacteristicKindOf(value) === 'keywords')
-  const keywordText = keywords?.value.trim()
-  const listed = Boolean(keywordText && keywordText !== '-' && keywordText !== '—')
-  const removed = keywords ? removedKeywords(keywords) : []
   const note = useContext(WeaponProfileNote)?.(weapon)
   const control = useContext(WeaponControl)
   return (
@@ -257,41 +373,20 @@ function WeaponProfile({
       ) : null}
       {note}
       <div className={`${showName ? 'mt-1 ' : ''}flex flex-wrap gap-1`}>
-        {weapon.values
-          .filter((value) => datasheetCharacteristicKindOf(value) !== 'keywords')
-          .map((value) => (
-            <div key={value.name} className="flex-1 text-center">
-              {control?.figure(weapon, value) ?? (
-                <>
-                  <p className="eyebrow">{value.name}</p>
-                  <p className="readout text-base text-bone">
-                    <ProfileValue value={value} />
-                  </p>
-                </>
-              )}
-            </div>
-          ))}
+        {weaponFigures(weapon).map((value) => (
+          <div key={value.name} className="flex-1 text-center">
+            {control?.figure(weapon, value) ?? (
+              <>
+                <p className="eyebrow">{value.name}</p>
+                <p className="readout text-base text-bone">
+                  <ProfileValue value={value} />
+                </p>
+              </>
+            )}
+          </div>
+        ))}
       </div>
-      {control?.abilities(weapon) ??
-        (listed || removed.length ? (
-          <p className="mt-1 text-xs text-bone">
-            {listed ? (
-              <KeywordList
-                value={keywordText!}
-                rules={rules}
-                added={addedKeywords(keywords!)}
-                note={addedBy(keywords!)}
-                custom={onlyCustom(keywords!.modifiers)}
-              />
-            ) : null}
-            {removed.map((keyword, index) => (
-              <Fragment key={keyword}>
-                {listed || index ? ', ' : null}
-                <RemovedName name={keyword} />
-              </Fragment>
-            ))}
-          </p>
-        ) : null)}
+      {control?.abilities(weapon) ?? <WeaponAbilityLine weapon={weapon} rules={rules} className="mt-1" />}
     </div>
   )
 }
@@ -351,6 +446,16 @@ export function characteristicProfileGroups(profiles: StructuredDatasheetProfile
   ]
 }
 
+// One width for every weapon table, so ranged and melee figures line up; attacks and damage can be as wide as D6+3.
+const WEAPON_COLUMN: Partial<Record<DatasheetCharacteristicKind, string>> = {
+  range: 'w-11 sm:w-16',
+  attacks: 'w-10 sm:w-14',
+  'ballistic-skill': 'w-8 sm:w-14',
+  'weapon-skill': 'w-8 sm:w-14',
+  strength: 'w-7 sm:w-14',
+  'armour-penetration': 'w-7 sm:w-14',
+  damage: 'w-15 sm:w-16',
+}
 const noColumns: readonly DatasheetCharacteristicKind[] = []
 /** On a phone the runner would sit on the screen's very edge, so it is drawn on the gutter. */
 const PHONE_RUNNER =
@@ -378,23 +483,29 @@ export function ProfileTable({
   keywordRules: KeywordRule[]
   anchorIds?: ReadonlyMap<string, readonly string[]>
 }) {
+  // A weapon's abilities follow its name, as a printed datasheet has them.
   const columns = profileTableColumns(profiles).filter(
-    ({ characteristic }) => !omit.includes(datasheetCharacteristicKindOf(characteristic)),
+    ({ characteristic }) => ![...omit, 'keywords'].includes(datasheetCharacteristicKindOf(characteristic)),
   )
-  const groups =
-    profiles[0] && ['ranged-weapon', 'melee-weapon'].includes(datasheetProfileKindOf(profiles[0]))
-      ? weaponProfileGroups(profiles)
-      : profiles.map((profile) => [profile])
+  const weapon = profiles[0] !== undefined && ['ranged-weapon', 'melee-weapon'].includes(datasheetProfileKindOf(profiles[0]))
+  const groups = weapon ? weaponProfileGroups(profiles) : profiles.map((profile) => [profile])
   return (
     <section>
       {title ? <SectionHeading title={title} count={groups.length} /> : null}
       <div className="phone-bleed overflow-x-auto border-y border-edge">
-        <table aria-label={statline && 'Models'} className={`w-full text-left text-sm ${statline ? '' : 'min-w-max'}`}>
+        <table aria-label={statline && 'Models'} className={cn('w-full text-left text-sm', weapon && 'table-fixed')}>
           <thead className="eyebrow border-b border-edge">
             <tr>
               <th className="bleed-px-3 py-2">Name</th>
               {columns.map(({ key, characteristic }) => (
-                <th key={key} className={`${statline ? 'px-1 sm:px-3' : 'px-3'} py-2 text-center last:bleed-px-3`}>
+                <th
+                  key={key}
+                  className={cn(
+                    'px-1 py-2 text-center last:pr-[max(--spacing(1),var(--phone-bleed,0px))] sm:px-2',
+                    // One width for every weapon table, so ranged and melee figures line up.
+                    weapon && WEAPON_COLUMN[datasheetCharacteristicKindOf(characteristic)],
+                  )}
+                >
                   {characteristic.name}
                 </th>
               ))}
@@ -404,7 +515,7 @@ export function ProfileTable({
             <tbody
               key={group[0]!.id}
               aria-label={group.length > 1 ? `${weaponProfileGroupName(group)} profiles` : undefined}
-              className="divide-y divide-edge border-t border-edge"
+              className="border-t border-edge"
             >
               {group.length > 1 ? (
                 <tr>
@@ -414,37 +525,44 @@ export function ProfileTable({
                   </th>
                 </tr>
               ) : null}
-              {group.map((profile) => (
-                <tr id={`profile-${profile.id}`} key={profile.id}>
-                  <th
-                    className={
-                      group.length > 1
-                        ? `border-l border-runner py-2 pr-3 pl-10 font-normal text-dim ${PHONE_RUNNER}`
-                        : 'bleed-px-3 py-2 font-semibold'
-                    }
-                  >
-                    <ReferenceAnchors prefix="profile" ids={(anchorIds.get(profile.id) ?? []).filter((id) => id !== profile.id)} />
-                    {group.length > 1 ? weaponProfileMode(profile, group) : printedWeaponName(profile.name)}
-                  </th>
-                  {columns.map((column) => {
-                    const value = profileTableValue(profile, column)
-                    return (
-                      <td
-                        key={column.key}
-                        className={`${statline ? STATLINE_FIGURES[statline] : 'readout px-3'} py-2 text-center text-bone last:bleed-px-3`}
-                      >
-                        {datasheetCharacteristicKindOf(column.characteristic) === 'keywords' && value?.value ? (
-                          <KeywordList value={value.value} rules={keywordRules} className="text-bone" />
-                        ) : value ? (
-                          <ProfileValue value={value} />
-                        ) : (
-                          '—'
-                        )}
-                      </td>
-                    )
-                  })}
-                </tr>
-              ))}
+              {group.map((profile, index) => {
+                const several = group.length > 1
+                const nested = `border-l border-runner pr-1 pl-7 font-normal sm:pr-3 sm:pl-10 text-dim ${PHONE_RUNNER}`
+                const abilities = weapon && weaponAbilities(profile) !== null
+                return (
+                  <Fragment key={profile.id}>
+                    <tr id={`profile-${profile.id}`} className={several || index ? 'border-t border-edge' : undefined}>
+                      <th className={cn('pt-2', abilities ? 'pb-0.5' : 'pb-2', several ? nested : 'bleed-px-3 font-semibold')}>
+                        <ReferenceAnchors prefix="profile" ids={(anchorIds.get(profile.id) ?? []).filter((id) => id !== profile.id)} />
+                        {several ? weaponProfileMode(profile, group) : printedWeaponName(profile.name)}
+                      </th>
+                      {columns.map((column) => {
+                        const value = profileTableValue(profile, column)
+                        return (
+                          <td
+                            key={column.key}
+                            className={cn(
+                              statline ? STATLINE_FIGURES[statline] : 'readout px-1 whitespace-nowrap sm:px-2',
+                              'pt-2 text-center text-bone last:pr-[max(--spacing(1),var(--phone-bleed,0px))]',
+                              abilities ? 'pb-0.5' : 'pb-2',
+                            )}
+                          >
+                            {value ? <ProfileValue value={value} /> : '—'}
+                          </td>
+                        )
+                      })}
+                    </tr>
+                    {abilities ? (
+                      // Its own line across the table, as a phone has no room for them beside the figures.
+                      <tr>
+                        <td colSpan={columns.length + 1} className={cn('pb-2', several ? nested : 'bleed-px-3')}>
+                          <WeaponAbilityLine weapon={profile} rules={keywordRules} />
+                        </td>
+                      </tr>
+                    ) : null}
+                  </Fragment>
+                )
+              })}
             </tbody>
           ))}
         </table>

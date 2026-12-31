@@ -50,7 +50,7 @@ it('takes a printed ability away and puts it back, adds others, and leaves alone
   expect(keywords()).toEqual(['Heavy'])
   await press('Put ASSAULT back on Bolt rifle')
   expect(keywords()).toBeUndefined()
-  expect(document.body.textContent).toContain('Precision')
+  expect(document.body.textContent).toContain('PRECISION')
   expect(document.body.querySelector('[aria-label="Remove Precision from Bolt rifle"]')).toBeNull()
 
   await press('Change abilities of Bolt rifle')

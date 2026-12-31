@@ -1,6 +1,5 @@
-import type { ReactNode } from 'react'
 import { useReferenceFaction } from './useReferenceFaction'
-import { ChipRow } from '../../../components/ChipRow'
+import { AbilityRows, ChipRow } from '../../../components/ChipRow'
 import { FactionReferenceLink } from '../../../components/FactionReferenceLink'
 import { useQuery } from '@tanstack/react-query'
 import { Flag, MessageSquareWarning } from 'lucide-react'
@@ -58,6 +57,9 @@ import { ContinueGuestDraft } from '../../rosters/ContinueGuestDraft'
 import type { ListedEntries } from '../../../../core/listedUnits'
 import { datasheetMatchup } from '../../../../contracts/simulatorState'
 import { useLightFirstPaint } from '../../shell/useLightFirstPaint'
+
+/** As a printed datasheet: weapons and wargear beside abilities; a phone reads the abilities before the wargear. */
+const DATASHEET_COLUMNS = 'grid gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:grid-rows-[auto_1fr]'
 
 export function FactionDatasheet() {
   const params = useParams({ strict: false })
@@ -144,37 +146,42 @@ export function FactionDatasheet() {
                   anchorIds={unitAnchorIds}
                 />
               ) : null}
-              {saves.length ? <InvulnerableSaves saves={saves} models={unitModels(sheet)} look="page" /> : null}
+              {saves.length ? (
+                <InvulnerableSaves saves={saves} models={unitModels(sheet)} look="page" underStrip={unit.length === 1} />
+              ) : null}
             </div>
           ) : null}
-          {ranged.length ? <ProfileTable title="Ranged weapons" profiles={ranged} keywordRules={sheet.keywordRules} /> : null}
-          {melee.length ? <ProfileTable title="Melee weapons" profiles={melee} keywordRules={sheet.keywordRules} /> : null}
+          <div className={DATASHEET_COLUMNS}>
+            {ranged.length || melee.length ? (
+              <div className="min-w-0 space-y-6">
+                {ranged.length ? <ProfileTable title="Ranged weapons" profiles={ranged} keywordRules={sheet.keywordRules} /> : null}
+                {melee.length ? <ProfileTable title="Melee weapons" profiles={melee} keywordRules={sheet.keywordRules} /> : null}
+              </div>
+            ) : null}
+            {staging ? null : (
+              <>
+                <div className="min-w-0 space-y-6 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+                  <Abilities abilities={abilities} rules={sheet.keywordRules} catalogueId={faction.id} summaries={sheet.abilitySummaries} />
+                  <ProfileRules profiles={sheet.profiles} rules={sheet.keywordRules} compact />
+                  <TransportReference
+                    rule={printsTransportRule(sheet)}
+                    profiles={structured.transport}
+                    abilities={abilities}
+                    catalogueId={faction.id}
+                    entryId={sheet.id}
+                    vsUnitId={sheet.vsUnitId}
+                  />
+                  <UnitComposition sheet={sheet} catalogueId={faction.id} />
+                </div>
+                <WargearOptions sheet={sheet} catalogueId={faction.id} />
+              </>
+            )}
+          </div>
           {staging ? null : (
             <>
-              <Abilities
-                abilities={abilities}
-                rules={sheet.keywordRules}
-                catalogueId={faction.id}
-                summaries={sheet.abilitySummaries}
-                keywords={
-                  <UnitKeywords
-                    id="keyword-rules"
-                    className="min-w-0"
-                    sheet={sheet}
-                    heading={<h3 className="eyebrow mr-1">Keywords:</h3>}
-                  />
-                }
-              />
-              <ProfileRules profiles={sheet.profiles} rules={sheet.keywordRules} />
-              <UnitConfiguration sheet={sheet} catalogueId={faction.id} />
-              <TransportReference
-                rule={printsTransportRule(sheet)}
-                profiles={structured.transport}
-                abilities={abilities}
-                catalogueId={faction.id}
-                entryId={sheet.id}
-                vsUnitId={sheet.vsUnitId}
-              />
+              {sheet.keywords.length ? (
+                <UnitKeywords id="keyword-rules" className="phone-bleed border-y border-edge bleed-px-3 py-3" sheet={sheet} />
+              ) : null}
               <Relationships sheet={sheet} listedAs={faction.listedAs} abilityIds={relationshipAbilityIds} />
               <TopFinishLists faction={faction} entryId={sheet.id} slug={sheet.slug} name={sheet.name} />
               <PointsChanges faction={faction} slug={sheet.slug} />
@@ -201,7 +208,6 @@ export function Abilities({
   rules,
   catalogueId,
   summaries,
-  keywords,
 }: {
   abilities: DisplayAbility[]
   rules: KeywordRule[]
@@ -209,12 +215,11 @@ export function Abilities({
   catalogueId?: string
   /** As the server found them with the sheet, so the page's HTML carries them. */
   summaries?: Readonly<Record<string, RuleSummary | null>>
-  keywords?: ReactNode
 }) {
   const cards = (found: DisplayAbility[]) => (
-    <div className="phone-bleed grid border-t border-edge md:grid-cols-2 md:gap-x-6">
+    <div className="phone-bleed border-t border-edge">
       {found.map((ability) => (
-        <article id={`ability-${ability.id}`} key={ability.id} className="scroll-mt-header border-b border-edge bleed-px-0 py-3">
+        <article id={`ability-${ability.id}`} key={ability.id} className="scroll-mt-header border-b border-edge bleed-px-2 py-3">
           <h3 className="text-sm">{ability.source ?? ability.name}</h3>
           {ability.source ? <p className="eyebrow mt-1">{ability.name}</p> : null}
           <AbilityRule ability={ability} rules={rules} catalogueId={catalogueId} summary={summaries?.[ability.id]} />
@@ -243,25 +248,30 @@ export function Abilities({
   const core = of('core')
   const faction = of('faction')
   const datasheet = of('datasheet')
-  // As on a printed datasheet and in the roster editor: one Abilities block, its CORE: and FACTION: chips over the
-  // datasheet's own abilities, then the keywords.
+  // As on a printed datasheet and in the roster editor: one Abilities block, its core abilities and army rules in a table
+  // over the datasheet's own.
   const block =
-    core.length || faction.length || datasheet.length || keywords ? (
+    core.length || faction.length || datasheet.length ? (
       <section key="abilities" id="abilities">
         <SectionHeading title="Abilities" />
         {core.length || faction.length ? (
-          <div className="space-y-1.5">
-            {core.length ? <ChipRow label="Core:">{chips(core)}</ChipRow> : null}
-            {faction.length ? <ChipRow label="Faction:">{chips(faction)}</ChipRow> : null}
-            {faction.flatMap((ability) =>
-              ability.holdsKeyword === undefined
-                ? []
-                : [<ArmyRuleKeyword key={ability.id} name={ability.name} held={ability.holdsKeyword} />],
-            )}
-          </div>
+          <AbilityRows>
+            {core.length ? <ChipRow label="Core abilities">{chips(core)}</ChipRow> : null}
+            {faction.length ? (
+              <ChipRow label="Army rules">
+                {chips(faction)}
+                {faction.flatMap((ability) =>
+                  ability.holdsKeyword === undefined
+                    ? []
+                    : [<ArmyRuleKeyword key={ability.id} name={ability.name} held={ability.holdsKeyword} />],
+                )}
+              </ChipRow>
+            ) : null}
+          </AbilityRows>
         ) : null}
-        {datasheet.length ? <div className={core.length || faction.length ? 'mt-3' : undefined}>{cards(datasheet)}</div> : null}
-        {keywords ? <div className={core.length || faction.length || datasheet.length ? 'mt-3' : undefined}>{keywords}</div> : null}
+        {datasheet.length ? (
+          <div className={core.length || faction.length ? '[&>div]:border-t-0' : undefined}>{cards(datasheet)}</div>
+        ) : null}
       </section>
     ) : null
   return [
@@ -435,34 +445,26 @@ function TopFinishLists({
 }
 
 /** All but the prices and base size come from VS Data. */
-function UnitConfiguration({ sheet, catalogueId }: { sheet: Datasheet; catalogueId: string }) {
+function UnitComposition({ sheet, catalogueId }: { sheet: Datasheet; catalogueId: string }) {
   const unit = useVsDataUnit(catalogueId, sheet.id, true, sheet.vsUnitId)
   const composition = unit ? unitComposition(unit) : []
   const loadout = unit ? unitLoadout(unit) : []
-  const options = unit ? unitOptions(unit) : []
   if (!sheet.baseSize && !sheet.costs.length && !composition.length) return null
   return (
     <section>
-      <SectionHeading title="Unit configuration" />
-      <div className="phone-bleed overflow-hidden border-y border-edge">
-        <div className="grid md:grid-cols-2 md:divide-x md:divide-edge">
-          <div className="space-y-2 bleed-px-3 py-3">
-            <h3 className="eyebrow">Composition</h3>
-            {unit === undefined ? <RuleSummarySkeleton className="mt-0" /> : null}
-            {composition.map((line) => (
-              <p key={textOf(line)} className="text-sm text-dim">
-                <Runs runs={line} />
-              </p>
-            ))}
-            {sheet.baseSize ? <p className="text-sm whitespace-pre-line text-dim">Base size: {sheet.baseSize}</p> : null}
-          </div>
-          <div id="points" className="border-t border-edge bleed-px-3 py-3 md:border-t-0">
-            <h3 className="eyebrow mb-2">Points</h3>
-            <PriceRows rows={priceRows(sheet.costs)} />
-          </div>
+      <SectionHeading title="Unit composition" />
+      <div className="phone-bleed divide-y divide-edge border-y border-edge">
+        <div className="space-y-2 bleed-px-2 py-3">
+          {unit === undefined ? <RuleSummarySkeleton className="mt-0" /> : null}
+          {composition.map((line) => (
+            <p key={textOf(line)} className="text-sm text-dim">
+              <Runs runs={line} />
+            </p>
+          ))}
+          {sheet.baseSize ? <p className="text-sm whitespace-pre-line text-dim">Base size: {sheet.baseSize}</p> : null}
         </div>
         {loadout.length ? (
-          <div id="loadout" className="border-t border-edge bleed-px-3 py-3">
+          <div id="loadout" className="bleed-px-2 py-3">
             <h3 className="eyebrow mb-2">Loadout</h3>
             {loadout.map((line) => (
               <p key={textOf(line)} className="text-sm text-dim">
@@ -471,20 +473,30 @@ function UnitConfiguration({ sheet, catalogueId }: { sheet: Datasheet; catalogue
             ))}
           </div>
         ) : null}
-        {options.length ? (
-          <div id="wargear" className="border-t border-edge bleed-px-3 py-3">
-            <h3 className="eyebrow mb-2">Wargear options</h3>
-            <ul className="list-disc space-y-1.5 pl-5 text-sm text-dim">
-              {options.map((option) => (
-                <li key={blocksText(option)} className="space-y-0.5">
-                  <Blocks blocks={option} />
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
+        <div id="points" className="bleed-px-2 py-3">
+          <h3 className="eyebrow mb-2">Points</h3>
+          <PriceRows rows={priceRows(sheet.costs)} />
+        </div>
       </div>
       <PrintTheBases sheet={sheet} />
+    </section>
+  )
+}
+
+function WargearOptions({ sheet, catalogueId }: { sheet: Datasheet; catalogueId: string }) {
+  const unit = useVsDataUnit(catalogueId, sheet.id, true, sheet.vsUnitId)
+  const options = unit ? unitOptions(unit) : []
+  if (!options.length) return null
+  return (
+    <section id="wargear" className="min-w-0 lg:col-start-1">
+      <SectionHeading title="Wargear options" />
+      <ul className="phone-bleed list-disc space-y-1.5 border-y border-edge bleed-px-3 py-3 text-sm text-dim">
+        {options.map((option) => (
+          <li key={blocksText(option)} className="ml-4 space-y-0.5">
+            <Blocks blocks={option} />
+          </li>
+        ))}
+      </ul>
     </section>
   )
 }

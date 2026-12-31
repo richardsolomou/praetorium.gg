@@ -1,6 +1,7 @@
 import { useContext, type ComponentProps, type ReactNode } from 'react'
+import { cn } from '@/lib/utils'
 import type { Datasheet } from '../../core/datasheet'
-import { printedKeyword } from '../../core/printedKeyword'
+import { isFactionKeyword, keywordCapitals } from '../../core/printedKeyword'
 import { ruleReferenceMatches } from '../../core/ruleReference'
 import { RuleSummarySkeleton, RuleSummaryText } from './RuleSummaryText'
 import { DatasheetUnit, useDatasheetAbilitySummary, useVsDataSummaryRead } from './UnitFromVsData'
@@ -23,6 +24,7 @@ export const conditionalName = (name: string, condition: string | undefined) => 
 
 export function Keyword({
   name,
+  label,
   rules,
   className = '',
   note,
@@ -37,6 +39,8 @@ export function Keyword({
   grantedBy,
 }: {
   name: string
+  /** What shows, where that isn't the name its rule is found by. */
+  label?: string
   rules: KeywordRule[]
   className?: string
   /** A weapon or core ability's `kind:id` (`keywordRecordKey`, `abilityRecordKey`); null where it is no such record. */
@@ -58,14 +62,14 @@ export function Keyword({
   /** As a Marker Drone grants MARKERLIGHT, read where the keyword has no rule. */
   grantedBy?: GrantingAbility
 }) {
-  const shown = conditionalName(name, condition)
+  const shown = conditionalName(label ?? name, condition)
   const rule = matchingRule(referenceName(name, condition), rules)
-  if (!rule && !note && !condition && !summaryKey && !record) return <span className={className}>{name}</span>
+  if (!rule && !note && !condition && !summaryKey && !record) return <span className={className}>{label ?? name}</span>
 
   return (
     <HoverTooltip
       className={`${className} ${note && highlightNote ? `font-semibold ${custom ? 'text-custom' : 'text-info'}` : 'text-parchment'} hover:text-bone`}
-      title={rule?.name ?? shown}
+      title={label ? shown : (rule?.name ?? shown)}
       body={
         <KeywordExplanation
           name={name}
@@ -231,6 +235,7 @@ export function KeywordList({
       {index ? ', ' : null}
       <Keyword
         name={label}
+        label={keywordCapitals(label)}
         rules={rules}
         className={className}
         note={added.includes(label) ? note : undefined}
@@ -241,15 +246,13 @@ export function KeywordList({
   ))
 }
 
+/** The unit's keywords and its faction's apart, as a printed datasheet's foot has them; beside each other where there is room. */
 export function UnitKeywords({
   sheet,
-  heading,
   ...props
 }: {
   sheet: Pick<Datasheet, 'keywords' | 'modelKeywords' | 'grantedKeywords' | 'keywordRules' | 'abilities'>
-  heading?: ReactNode
 } & ComponentProps<'div'>) {
-  const groups = sheet.modelKeywords ?? []
   // Shows the granting ability's rule, as a keyword such as MARKERLIGHT has none of its own.
   const granted = new Map(
     (sheet.grantedKeywords ?? []).map(({ keyword, sources }) => {
@@ -266,7 +269,8 @@ export function UnitKeywords({
       return (
         <Keyword
           key={keyword}
-          name={printedKeyword(keyword)}
+          name={keyword}
+          label={keywordCapitals(keyword)}
           rules={sheet.keywordRules}
           className={grant ? GRANTED_TAG_CLASS : KEYWORD_TAG_CLASS}
           note={grant?.note}
@@ -276,39 +280,51 @@ export function UnitKeywords({
         />
       )
     })
-  if (!groups.length) {
-    return (
-      <div {...props} className={`flex flex-wrap items-center gap-1 ${props.className ?? ''}`}>
-        {heading}
-        {tags(sheet.keywords)}
-      </div>
-    )
-  }
-  const modelOnly = new Set(groups.flatMap((group) => group.keywords))
-  const rows = [
-    { label: 'All models', keywords: sheet.keywords.filter((keyword) => !modelOnly.has(keyword)) },
-    ...groups.map((group) => ({ label: group.models.join(', '), keywords: group.keywords })),
-  ]
+  const { rows, faction } = keywordRows(sheet)
   return (
-    <div {...props} className={`space-y-1.5 ${props.className ?? ''}`}>
-      {rows.map((row, index) => (
-        <div key={row.label} className="flex flex-wrap items-center gap-1">
-          {index === 0 ? heading : null}
-          <span className="eyebrow mr-1 text-dim">{row.label}</span>
-          {tags(row.keywords)}
+    <div {...props} className={cn('@container', props.className)}>
+      <div className="grid gap-x-6 gap-y-3 @xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="space-y-1.5">
+          <h3 className="eyebrow">Keywords</h3>
+          {rows.map((row) => (
+            <div key={row.label ?? ''} className="flex flex-wrap items-center gap-1">
+              {row.label ? <span className="eyebrow mr-1">{row.label}</span> : null}
+              {tags(row.keywords)}
+            </div>
+          ))}
         </div>
-      ))}
+        {faction.length ? (
+          <div className="space-y-1.5 @xl:border-l @xl:border-edge @xl:pl-6">
+            <h3 className="eyebrow">Faction keywords</h3>
+            <div className="flex flex-wrap items-center gap-1">{tags(faction)}</div>
+          </div>
+        ) : null}
+      </div>
     </div>
   )
 }
 
-/** For print. */
-export function unitKeywordsText(sheet: Pick<Datasheet, 'keywords' | 'modelKeywords'>): string {
+type KeywordSheet = Pick<Datasheet, 'keywords' | 'modelKeywords'>
+
+/** A row per set of models where some hold keywords others don't, named only then. */
+function keywordRows(sheet: KeywordSheet): { rows: { label?: string; keywords: string[] }[]; faction: string[] } {
   const groups = sheet.modelKeywords ?? []
-  if (!groups.length) return sheet.keywords.join(', ')
   const modelOnly = new Set(groups.flatMap((group) => group.keywords))
-  return [
-    `All models: ${sheet.keywords.filter((keyword) => !modelOnly.has(keyword)).join(', ')}`,
-    ...groups.map((group) => `${group.models.join(', ')}: ${group.keywords.join(', ')}`),
-  ].join('; ')
+  const own = sheet.keywords.filter((keyword) => !isFactionKeyword(keyword) && !modelOnly.has(keyword))
+  return {
+    rows: groups.length
+      ? [{ label: 'All models', keywords: own }, ...groups.map((group) => ({ label: group.models.join(', '), keywords: group.keywords }))]
+      : [{ keywords: own }],
+    faction: sheet.keywords.filter((keyword) => isFactionKeyword(keyword) && !modelOnly.has(keyword)),
+  }
+}
+
+/** For print. */
+export function unitKeywordsText(sheet: KeywordSheet): { unit: string; faction: string } {
+  const { rows, faction } = keywordRows(sheet)
+  const listed = (keywords: readonly string[]) => keywords.map(keywordCapitals).join(', ')
+  return {
+    unit: rows.map((row) => (row.label ? `${row.label}: ${listed(row.keywords)}` : listed(row.keywords))).join('; '),
+    faction: listed(faction),
+  }
 }

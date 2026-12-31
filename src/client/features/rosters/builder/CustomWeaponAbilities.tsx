@@ -6,6 +6,7 @@ import type { CustomUnit } from '../../../../core/customUnits'
 import { datasheetCharacteristicKindOf, datasheetProfileKindOf } from '../../../../core/datasheetStructure'
 import { splitWeaponKeywords } from '../../../../core/ruleReference'
 import { upgradedFrom } from '../../../../core/upgradedWeapon'
+import { keywordCapitals } from '../../../../core/printedKeyword'
 import { printedWeaponName } from '../../../../core/wargearNames'
 import { GRANTED_TAG_CLASS } from '../../../components/Keyword'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '../../../components/Popover'
@@ -84,7 +85,7 @@ function WeaponAbilities({
       {keywords.map((keyword) => (
         <AbilityChip
           key={keyword}
-          name={keyword}
+          name={keywordCapitals(keyword)}
           label={`Remove ${keyword} from ${weapon}`}
           added={!holdsKeyword(printed, keyword)}
           onClick={() => onChange(keywords.filter((each) => each !== keyword))}
@@ -93,7 +94,7 @@ function WeaponAbilities({
       {removed.map((keyword) => (
         <AbilityChip
           key={keyword}
-          name={keyword}
+          name={keywordCapitals(keyword)}
           label={`Put ${keyword} back on ${weapon}`}
           removed
           onClick={() => onChange(withPutBack(keywords, keyword))}
@@ -101,7 +102,7 @@ function WeaponAbilities({
       ))}
       {granted.map((keyword) => (
         <span key={keyword} className={GRANTED_TAG_CLASS}>
-          {keyword}
+          {keywordCapitals(keyword)}
         </span>
       ))}
       <Popover>

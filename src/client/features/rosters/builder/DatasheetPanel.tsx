@@ -27,7 +27,7 @@ import { InvulnerableSaves, shownSaves, unitModels } from '../../../components/I
 import { useTransportCapacity } from '../../../components/TransportCapacity'
 import { ProfileRules } from '../ProfileRules'
 import { ReminderButton, type ReminderControls } from '../ReminderButton'
-import { ChipRow } from '../../../components/ChipRow'
+import { AbilityRows, ChipRow } from '../../../components/ChipRow'
 import { Problem } from '../../../components/Problem'
 import { abilityRecordKey } from '../../../../core/datasheet'
 import { formatList } from '../../../../core/text'
@@ -159,7 +159,7 @@ export function DatasheetPanel({
       {!embedded && (model || saves.length) ? (
         <div>
           {model ? <UnitLines profile={model} lines={lines} keywordRules={sheet.keywordRules} /> : null}
-          {saves.length ? <InvulnerableSaves saves={saves} models={unitModels(sheet)} /> : null}
+          {saves.length ? <InvulnerableSaves saves={saves} models={unitModels(sheet)} underStrip={lines.length === 1} /> : null}
         </div>
       ) : null}
       {!embedded && ranged.length ? (
@@ -184,11 +184,7 @@ export function DatasheetPanel({
         detachmentRules={detachmentRules}
         detachmentRuleOwners={detachmentRuleOwners}
         written={written}
-        keywords={
-          sheet.keywords.length ? (
-            <UnitKeywords key="keywords" className="min-w-0" sheet={sheet} heading={<h3 className="eyebrow mr-1">Keywords:</h3>} />
-          ) : null
-        }
+        keywords={sheet.keywords.length ? <UnitKeywords key="keywords" className="min-w-0" sheet={sheet} /> : null}
       />
       <ProfileRules profiles={sheet.profiles} rules={sheet.keywordRules} compact />
       <TransportRule
@@ -345,7 +341,7 @@ export function AbilitySummary({
         ...rules,
       ]
       const row = (
-        <ChipRow key={kind} label={kind === 'core' ? 'Core:' : 'Faction:'}>
+        <ChipRow key={kind} label={kind === 'core' ? 'Core abilities' : 'Army rules'}>
           {found.map((ability) => {
             const chip = removal.chip(ability)
             if (chip) return <Fragment key={ability.id}>{chip}</Fragment>
@@ -476,7 +472,7 @@ export function AbilitySummary({
     rule.description ? [{ name: rule.name, description: rule.description }] : [],
   )
   const detachment = detachmentRules?.length ? (
-    <ChipRow key="detachment" label="Detachment:">
+    <ChipRow key="detachment" label="Detachment">
       {detachmentRules.map((rule) => {
         const owner = ownerOf(rule)
         // A rule that names its VS Data record reads it in its owner's rules version, before its name or its words.
@@ -514,7 +510,7 @@ export function AbilitySummary({
       })}
     </ChipRow>
   ) : null
-  // The list's detachment rules the unit plays under sit with the army-wide rules, under FACTION:.
+  // The list's detachment rules the unit plays under sit with the army-wide rules.
   const above = [...sections.flatMap((part) => (part && 'row' in part ? [part.row] : [])), detachment].filter(Boolean)
   // The abilities the player wrote follow the datasheet's own, and a unit with none still shows the heading to add them under.
   const own = sections.find((part) => part && 'cards' in part)?.cards
@@ -541,7 +537,7 @@ export function AbilitySummary({
           <h2 className="rubric">Abilities</h2>
           {written.action}
         </div>
-        {above.length ? <div className="mt-2 space-y-1.5">{above}</div> : null}
+        {above.length ? <AbilityRows className="mt-2">{above}</AbilityRows> : null}
         {cards}
         {below.length ? <div className={`${cards ? 'mt-3' : 'mt-2'} space-y-1.5`}>{below}</div> : null}
       </section>

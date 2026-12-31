@@ -1,6 +1,6 @@
 import { routeSlug } from './slug'
 import { remember } from './collections'
-import { printedKeyword } from './printedKeyword'
+import { keywordCapitals } from './printedKeyword'
 
 export type Wargear = { name: string; count: number }
 
@@ -26,7 +26,7 @@ export const hunterTargets = (name: string) =>
     .map((keyword) => keyword.trim()) ?? null
 
 /**
- * Writes a Hunter profile's targets one way, as "Multi-melta HUNTER:Monster/Vehicle", whichever way its source does, and
+ * Writes a Hunter profile's targets one way, as "Multi-melta HUNTER: MONSTER/VEHICLE", whichever way its source does, and
  * leaves one space after a mode marker so modes line up beside each other.
  */
 export const printedWeaponName = (name: string) => {
@@ -34,7 +34,7 @@ export const printedWeaponName = (name: string) => {
   const targets = hunterTargets(marked)
   if (!targets) return marked
   const weapon = marked.replace(HUNTER, '').replace(/\s*[-–—]\s*(?:hunter)?\s*$/i, '')
-  return `${weapon} HUNTER:${targets.map(printedKeyword).join('/')}`
+  return `${weapon} HUNTER: ${targets.map(keywordCapitals).join('/')}`
 }
 
 export const wargearBaseName = (name: string, includeUnmarkedModes = false) => {

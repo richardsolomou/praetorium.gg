@@ -2,6 +2,7 @@ import { Fragment, type ReactNode } from 'react'
 import type { Datasheet } from '../../../contracts/catalogue'
 import { abilityRecordKey } from '../../../core/datasheet'
 import { splitWeaponKeywords } from '../../../core/ruleReference'
+import { keywordCapitals } from '../../../core/printedKeyword'
 import { printedWeaponName } from '../../../core/wargearNames'
 import {
   datasheetCharacteristicKindOf,
@@ -67,7 +68,9 @@ export const PRINTED_RULE = 'mt-0 space-y-1 text-[length:inherit] leading-[inher
 const shownValue = (value: Profile['values'][number]) => value.value.trim() || '—'
 // Split as the keyword tooltips and the pack's appendix read them (`profileKeywords`), so each prints once by its own name.
 const keywordsOf = (profile: Profile) =>
-  splitWeaponKeywords(profile.values.find((value) => datasheetCharacteristicKindOf(value) === 'keywords')?.value).join(', ')
+  splitWeaponKeywords(profile.values.find((value) => datasheetCharacteristicKindOf(value) === 'keywords')?.value)
+    .map(keywordCapitals)
+    .join(', ')
 // Multi-profile weapons carry their mode in the name, after a leading marker the datacards use for indentation.
 const weaponName = (weapon: Profile) => printedWeaponName(weapon.name).replace(/^[^\p{L}\p{N}]+/u, '')
 const statsOf = (profile: Profile) => profile.values.filter((value) => datasheetCharacteristicKindOf(value) !== 'keywords')
@@ -131,6 +134,7 @@ export function RosterPrintDatasheet({
   const extras = ruleProfileSections(sheet.profiles)
   const { picks, always } = abilityPicks(own)
   const removed = sheet.removedAbilities ?? []
+  const keywords = unitKeywordsText(sheet)
   const printed = [
     ...always.map((ability) => ({ ability, name: ability.name })),
     ...picks.flatMap(({ ability, options }) => [
@@ -225,8 +229,13 @@ export function RosterPrintDatasheet({
         </dl>
       ) : null}
       <p className="pack-keywords">
-        <span>Keywords</span> {unitKeywordsText(sheet)}
+        <span>Keywords</span> {keywords.unit}
       </p>
+      {keywords.faction ? (
+        <p className="pack-keywords">
+          <span>Faction keywords</span> {keywords.faction}
+        </p>
+      ) : null}
     </>
   )
 }

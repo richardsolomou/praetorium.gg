@@ -54,13 +54,13 @@ test('faction search explains structured matches', async ({ page }) => {
   const search = page.getByRole('textbox', { name: 'Find a datasheet' })
   const technomancer = page.locator('[data-datasheet="Technomancer"]')
 
-  await retryUntilVisible(technomancer.getByText('Matches Cryptek keyword · Staff of light weapon'), async () => {
+  await retryUntilVisible(technomancer.getByText('Matches CRYPTEK keyword · Staff of light weapon'), async () => {
     await search.fill('')
     await search.fill('cryptek staff')
   })
   for (const viewport of [desktopContext.viewport, phone]) {
     await page.setViewportSize(viewport)
-    await expect(technomancer).toContainText('Matches Cryptek keyword · Staff of light weapon')
+    await expect(technomancer).toContainText('Matches CRYPTEK keyword · Staff of light weapon')
     await expect(technomancer.locator('mark')).toHaveText(['Cryptek', 'Staff'])
     await screenshot(page, `reference-search-${viewport.width}.png`, { fullPage: true })
     await expectNoPageOverflow(page)
