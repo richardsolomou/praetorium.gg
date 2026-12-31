@@ -1,7 +1,6 @@
 import type { Stratagem } from './battleStratagems'
 import { PHASES, type Phase, TURN_SCOPES, type TurnScope } from './battlePhases'
 import { groupBy, uniqueBy } from './collections'
-import { woundsRemainingRange } from './combatRules'
 import {
   isPrintedState,
   type PhaseAbility,
@@ -45,7 +44,7 @@ const limitOf = ({ phase, round, firstRoundOnly }: Slot) =>
     .join(', ') || null
 
 /** A model's losses as it is damaged and its printed saves are figures the battle screen brings up when they count. */
-const worthReading = ({ line }: Placed) => !isPrintedState(line.ability.name) && !woundsRemainingRange(line.condition ?? '')
+const worthReading = ({ line }: Placed) => !isPrintedState(line.ability.name) && !line.woundsRemaining
 
 type Held = Omit<SheetEntry, 'key' | 'holders'> & { holder: string }
 

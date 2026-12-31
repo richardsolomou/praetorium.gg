@@ -246,7 +246,13 @@ export type CombatRuleChoice = {
   carriesCounts?: Record<string, number>
   /** A once-per-battle ability activated for one phase alone, as The Emperor's Shield: the simulator asks which (`usedIn`). */
   lasts?: 'phase'
+  /**
+   * VS Data's typed `wounds-remaining` condition, as a Damaged ability's; `only` where it is the choice's one condition, so the
+   * battle's wounds decide the choice alone (`damageStateOf`).
+   */
+  woundsRemaining?: WoundsRemaining
 }
+export type WoundsRemaining = { min: number; max: number; only?: true }
 /** A choice that lasts one `phase`, keeping in the other the effects it shares with the rule's choices that don't. */
 export type UsedIn = { phase: CombatPhase; otherwise: CombatRuleEffect[] }
 /** `source` names the unit whose ability it is, so a combined estimate can end it when that unit is destroyed (19.04). */
@@ -394,10 +400,29 @@ export function combatRuleSelections(rules: readonly CombatRule[], selections: R
   }
 }
 
-/** From a label like "1–6 wounds remaining". */
-export function woundsRemainingRange(label: string) {
-  const range = /^(?:This model has )?(\d+)[-–](\d+) wounds remaining$/.exec(label)
-  return range ? { min: Number(range[1]), max: Number(range[2]) } : null
+type Bracketed = Pick<CombatRuleChoice, 'label' | 'woundsRemaining'>
+
+/** The wounds a choice holds under, among any other condition, as VS Data types them. */
+export const choiceWoundsRemaining = (choice: Bracketed): WoundsRemaining | null =>
+  choice.woundsRemaining ?? labelledWoundsRemaining(choice.label)
+
+/** Only where the choice holds under its wounds alone, so the battle's wounds pick it. */
+export function damageStateOf(choice: Bracketed): WoundsRemaining | null {
+  const range = choiceWoundsRemaining(choice)
+  return range?.only ? range : null
+}
+
+/**
+ * Only a choice that holds no typed `woundsRemaining` gives its range by its label: one a battle froze before choices held it, or one
+ * the prose compiler reads from a rule VS Data gives no reading (`compileCombatRule`), which words it "1–6 wounds remaining".
+ */
+function labelledWoundsRemaining(label: string): WoundsRemaining | null {
+  const parts = label.split(' · ')
+  for (const part of parts) {
+    const range = /^(?:This model has )?(\d+)[-–](\d+) wounds remaining$/.exec(part)
+    if (range) return { min: Number(range[1]), max: Number(range[2]), ...(parts.length === 1 ? { only: true as const } : {}) }
+  }
+  return null
 }
 
 /** Only a lone model has one wounds count to read, so a squad keeps the rule's default. */
@@ -409,8 +434,8 @@ export function combatDamageStateSelections(
   const left = wounds - damage
   return Object.fromEntries(
     rules.flatMap((rule) => {
-      const states = combatRuleChoices(rule).flatMap(({ label }, index) => {
-        const range = woundsRemainingRange(label)
+      const states = combatRuleChoices(rule).flatMap((choice, index) => {
+        const range = damageStateOf(choice)
         return range ? [{ selection: index + 1, ...range }] : []
       })
       return states.length ? [[rule.id, states.find(({ min, max }) => left >= min && left <= max)?.selection ?? 0]] : []
@@ -478,10 +503,12 @@ const ruleRoles = (rule: CombatRule) => rule.reading?.roles ?? combatRuleRoles(r
 // The simulator's choices, whose numbers saved links keep: combinations of options applied together follow the single ones, smaller first
 // and past VS Data's count since other rules allow more. A one-phase choice reaching both phases is used in the fight under its own
 // number and in shooting under one after them all, keeping outside its phase what the rule's other choices also apply.
-export const combatRuleChoices = (rule: CombatRule): { label: string; effects: CombatRuleEffect[]; usedIn?: UsedIn }[] => {
+export const combatRuleChoices = (
+  rule: CombatRule,
+): { label: string; effects: CombatRuleEffect[]; usedIn?: UsedIn; woundsRemaining?: WoundsRemaining }[] => {
   const compiled = ruleChoices(rule, compiledRule(rule)).map(reachingCarriers)
   if (rule.reading?.picks) {
-    const choices = compiled.map(({ label, effects }) => ({ label, effects }))
+    const choices = compiled.map(listedChoice)
     return optionPicks(choices.length).map((picked) =>
       picked.length === 1
         ? choices[picked[0]!]!
@@ -493,7 +520,7 @@ export const combatRuleChoices = (rule: CombatRule): { label: string; effects: C
   }
   const splits = (choice: CombatRuleChoice) =>
     choice.lasts === 'phase' && COMBAT_PHASES.every((phase) => choice.effects.some((effect) => effect.phases.includes(phase)))
-  if (!compiled.some(splits)) return compiled.map(({ label, effects }) => ({ label, effects }))
+  if (!compiled.some(splits)) return compiled.map(listedChoice)
   const kept = new Set(compiled.flatMap((choice) => (splits(choice) ? [] : choice.effects.map((effect) => JSON.stringify(effect)))))
   const usedIn = ({ label, effects }: CombatRuleChoice, phase: CombatPhase) => ({
     label: usedInLabel(label, phase),
@@ -501,7 +528,7 @@ export const combatRuleChoices = (rule: CombatRule): { label: string; effects: C
     usedIn: { phase, otherwise: effects.filter((effect) => kept.has(JSON.stringify(effect))) },
   })
   return [
-    ...compiled.map((choice) => (splits(choice) ? usedIn(choice, 'melee') : { label: choice.label, effects: choice.effects })),
+    ...compiled.map((choice) => (splits(choice) ? usedIn(choice, 'melee') : listedChoice(choice))),
     ...compiled.flatMap((choice) => (splits(choice) ? [usedIn(choice, 'ranged')] : [])),
   ]
 }
@@ -519,6 +546,13 @@ export function ruleInSequence({ usedIn, ...rule }: ActiveCombatRule): ActiveCom
 
 const USED_IN = { ranged: 'Used in shooting', melee: 'Used in the fight' } as const
 /** The phase it is used in stands for the ability's activation. */
+/** Its label and effects, with the wounds it holds under where VS Data types them; a combination or a phase's use holds none. */
+const listedChoice = ({ label, effects, woundsRemaining }: CombatRuleChoice) => ({
+  label,
+  effects,
+  ...(woundsRemaining ? { woundsRemaining } : {}),
+})
+
 const usedInLabel = (label: string, phase: CombatPhase) =>
   label.includes(ACTIVATED_CONDITION) ? label.replace(ACTIVATED_CONDITION, USED_IN[phase]) : `${label} · ${USED_IN[phase]}`
 

@@ -236,10 +236,14 @@ function effectOf(effect: VsDataEffect): CombatRuleEffect | null {
 const TARGET_ROLL_ONLY = 'Target’s roll only'
 
 function choiceOf(choice: z.infer<typeof choiceSchema>): CombatRuleChoice {
+  const targetRollOnly = choice.effects.some((effect) => effect.mortalWounds?.to === 'around-target')
   const label = [
     ...choice.conditions.map((condition) => (condition.kind === 'option' ? choice.option! : conditionLabel(condition))),
-    ...(choice.effects.some((effect) => effect.mortalWounds?.to === 'around-target') ? [TARGET_ROLL_ONLY] : []),
+    ...(targetRollOnly ? [TARGET_ROLL_ONLY] : []),
   ].join(' · ')
+  const wounds = choice.conditions.find(
+    (condition): condition is Extract<typeof condition, { kind: 'wounds-remaining' }> => condition.kind === 'wounds-remaining',
+  )
   const units = choice.conditions.find(
     (condition): condition is Extract<typeof condition, { kind: 'for-models' | 'for-units' }> => condition.kind === 'for-units',
   )
@@ -260,6 +264,16 @@ function choiceOf(choice: z.infer<typeof choiceSchema>): CombatRuleChoice {
       : {}),
     ...(carries.length ? { carries: [...new Set(carries)] } : {}),
     ...(carriesCounts ? { carriesCounts } : {}),
+    ...(wounds
+      ? {
+          woundsRemaining: {
+            min: wounds.min,
+            max: wounds.max,
+            // Its label says nothing else, as a Damaged ability's.
+            ...(choice.conditions.length === 1 && !targetRollOnly ? { only: true as const } : {}),
+          },
+        }
+      : {}),
   }
 }
 
