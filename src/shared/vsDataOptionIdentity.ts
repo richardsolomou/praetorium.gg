@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { ChoiceOption } from '../core/choiceOption'
+import { legacyOptionLabelMatches, type ChoiceOption } from '../core/choiceOption'
 import type { CombatFacts } from '../core/combatReading'
 
 const text = z.string().regex(/\S/)
@@ -46,16 +46,15 @@ export const compactOptionIdentitySchema = z.object({
       }),
     )
     .optional(),
-  alert: menuOption.optional(),
 })
 export type CompactOptionIdentity = z.infer<typeof compactOptionIdentitySchema>
 
 export function combatOptionIdentities(combat: CombatFacts, identity: CompactOptionIdentity | undefined): CombatFacts {
   if (!identity?.choices && !identity?.links?.some(({ activates }) => activates)) return combat
-  const choices = new Map(identity.choices?.map((choice) => [choice.label, choice]))
+  const choices = identity.choices ?? []
   const links = identity.links?.flatMap(({ activates }) => activates ?? []) ?? []
   const identify = <T extends { option?: string; effects: CombatFacts['leaves'][number]['legacy'][number]['effects'] }>(choice: T): T => {
-    const option = choice.option ? choices.get(choice.option) : undefined
+    const option = choice.option ? choices.find((entry) => legacyOptionLabelMatches(entry, choice.option!)) : undefined
     return {
       ...choice,
       ...(option ? { optionId: option.optionId, ...(option.aliases ? { optionAliases: option.aliases } : {}) } : {}),
@@ -63,10 +62,8 @@ export function combatOptionIdentities(combat: CombatFacts, identity: CompactOpt
         if (!effect.activates) return effect
         const options = links.filter(({ label }) => effect.activates!.includes(label))
         if (!options.length) return effect
-        // Keep only the activation labels for which VS Data still gives no option reference.
-        const legacy = effect.activates.filter((label) => !options.some((link) => link.label === label))
-        const { activates: _handled, ...rest } = effect
-        return { ...rest, ...(legacy.length ? { activates: legacy } : {}), activatesOptions: options.map(({ target }) => target) }
+        // A tab or downloaded battle from an earlier build still reads activates.
+        return { ...effect, activatesOptions: options.map(({ target, label }) => ({ ...target, sourceLabel: label })) }
       }),
     }
   }
@@ -90,5 +87,5 @@ export function identifiedOptionLabel(identity: CompactOptionIdentity | undefine
 }
 
 export function ownChoiceOption(choices: readonly ChoiceOption[] | undefined, label: string) {
-  return choices?.find((option) => option.label === label || option.aliases?.includes(label))?.label ?? label
+  return choices?.find((option) => legacyOptionLabelMatches(option, label))?.label ?? label
 }

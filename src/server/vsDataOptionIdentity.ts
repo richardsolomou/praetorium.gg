@@ -56,11 +56,9 @@ export function compactOptionIdentities(effects: VsDataEffectsFile['effects']) {
         ...(activates ? { activates: labelLinks(rule, activates) } : {}),
       }
     })
-    const alert = identity.alert && optionOf(identity.alert.rule, identity.alert)
     effects[source]!.optionIdentity = {
       ...(choices ? { choices } : {}),
       ...(links ? { links } : {}),
-      ...(alert ? { alert } : {}),
     } satisfies CompactOptionIdentity
   }
 }

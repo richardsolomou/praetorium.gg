@@ -1011,16 +1011,16 @@ it('joins option activations only to their menu and reads earlier saved labels',
     { option: first.label, conditions: [], effects: [{ role: 'attacker', attacks: ['melee'], rolls: { hitModifier: 1 } }] },
     { option: second.label, conditions: [], effects: [{ role: 'attacker', attacks: ['melee'], rolls: { woundModifier: 1 } }] },
   ])
-  const legacyNames = ['Different source spelling', second.label]
+  const legacyNames = ['Different activation spelling', second.label]
   const activation = combat([{ conditions: [], effects: [{ role: 'attacker', attacks: ['melee'], activates: legacyNames }] }])
   const activator = {
     combat: activation,
-    options: { picks: [{ rule: menu, to: 'unit', options: [legacyNames[0]] }] },
+    options: { picks: [{ rule: menu, to: 'unit', options: [first.label] }] },
     optionIdentity: {
       links: [
         {
           rule: menu,
-          options: [{ id: first.id, label: legacyNames[0] }],
+          options: [{ id: first.id, label: first.label }],
           activates: [{ id: first.id, label: legacyNames[0] }, second],
         },
       ],
@@ -1031,6 +1031,10 @@ it('joins option activations only to their menu and reads earlier saved labels',
     statingRecord(menu.id, { combat: options, optionIdentity: { choices: [first, second] } }),
     statingRecord('test.other-stances', { combat: options }),
     statingRecord('test.activator', activator),
+    statingRecord('test.legacy-activator', {
+      combat: combat([{ conditions: [], effects: [{ role: 'attacker', attacks: ['melee'], activates: [first.label] }] }]),
+      options: { picks: [{ rule: menu, to: 'unit' }] },
+    }),
   ])
   const ruleOf = (id: string): CombatRule => ({
     id,
@@ -1051,17 +1055,16 @@ it('joins option activations only to their menu and reads earlier saved labels',
       ['Old stance'],
     ),
   ).toEqual([first.label])
-  const active = activeCombatRules([target, other, giver], { [combatRuleKey(giver)]: 1 })
+  const legacy = { ...ruleOf('test.legacy-activator'), choiceTargets: [{ rule: menu.id, ruleRecord: `ability:${menu.id}` }] }
+  const active = activeCombatRules([target, other, giver, legacy], { [combatRuleKey(giver)]: 1 })
   expect(active.find(({ vsDataId }) => vsDataId === menu.id)?.effects).toHaveLength(2)
   expect(active.find(({ vsDataId }) => vsDataId === other.vsDataId)?.effects).toHaveLength(1)
 
   const kept = effects['ability:test.activator']
   expect(kept.combat).toEqual(activation)
-  expect(kept.options.picks[0].options).toEqual([legacyNames[0]])
-  expect(textFactsOfVsData(kept)).toMatchObject({
-    choicePicks: [{ ruleRecord: 'ability:test.stances', options: [first.label] }],
-    choiceAlert: { ruleRecord: 'ability:test.stances', optionId: first.id, label: first.label },
-  })
+  expect(kept.options.picks[0].options).toEqual([first.label])
+  expect(giver.reading?.compiled?.choices[0]?.effects[0]?.activates).toEqual(legacyNames)
+  expect(textFactsOfVsData(kept).choicePicks).toMatchObject([{ ruleRecord: 'ability:test.stances', options: [first.label] }])
 })
 
 it('holds back an effect block Praetorium cannot read as unresolved', () => {

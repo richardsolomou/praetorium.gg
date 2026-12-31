@@ -1,4 +1,4 @@
-import { inChoiceMenu, legacyOptionLabelMatches, sameChoiceOption, type ChoiceOption, type MenuOption } from './choiceOption'
+import { legacyOptionLabelMatches, sameChoiceOption, type ChoiceOption, type MenuOption } from './choiceOption'
 import { type ChoiceRule, combatChoiceRule, exactChoiceName, sameChoiceRule } from './choiceRule'
 import { splitWeaponKeywords } from './ruleReference'
 import { uniqueBy } from './collections'
@@ -238,7 +238,7 @@ export type CombatRuleEffect = {
   coverFrom?: { kind: 'core-ability'; id: string }
   /** Options of the unit's other rules this makes active together, as an enhancement that makes two Doctrina Imperatives active. */
   activates?: string[]
-  activatesOptions?: MenuOption[]
+  activatesOptions?: (MenuOption & { sourceLabel: string })[]
   /** Holds for the unit whose rule it is, not one it leads. */
   bearerOnly?: true
 }
@@ -314,27 +314,24 @@ export function activeCombatRules(rules: readonly CombatRule[], choices: Readonl
     const choice = choices[combatRuleKey(rule)] ?? combatRuleDefault(rule)
     return { rule, options: combatRuleChoices(rule), at: choice - 1, ...(choice === BATTLE_PICK ? { pick: rule.battlePick } : {}) }
   })
-  const activations = chosen.flatMap(({ rule, options, at }) =>
-    options[at] ? [{ effects: options[at].effects, targets: rule.choiceTargets }] : [],
-  )
+  const activations = chosen.flatMap(({ rule, options, at }) => {
+    const effects = options[at]?.effects.filter((effect) => effect.activates?.length || effect.activatesOptions?.length)
+    return effects?.length ? [{ effects, targets: rule.choiceTargets }] : []
+  })
   return [
     ...new Map(
       chosen.flatMap(({ rule, options, at, pick }) => {
         const target = combatChoiceRule(rule)
+        const wanted = activations.flatMap(({ effects, targets }) => activatedMenuOptions(effects, targets, target))
+        const named = wanted.length ? shownRuleChoices(rule).map(combatChoiceOption) : []
         const together = uniqueBy(
-          activations.flatMap(({ effects, targets }) => activatedMenuOptions(effects, targets, target)),
+          wanted.map((option) => named.find((choice) => sameChoiceOption(choice, option, combatTextKey)) ?? option),
           (option) => option.optionId ?? combatTextKey(option.label),
         )
         const missing =
-          pick &&
-          together.filter((wanted) => {
-            const choice = shownRuleChoices(rule)
-              .map(combatChoiceOption)
-              .find((option) => sameChoiceOption(option, wanted, combatTextKey))
-            return !pick.options.some((option) => legacyOptionLabelMatches(choice ?? wanted, option, combatTextKey))
-          })
+          pick && together.filter((choice) => !pick.options.some((option) => legacyOptionLabelMatches(choice, option, combatTextKey)))
         // The options another active rule keeps on join a battle's pick, as Adept of the Codex keeps Tactical Doctrine.
-        const picked = pick && (missing?.length ? battlePickOf(rule, [...pick.options, ...missing]) : pick)
+        const picked = pick && (missing?.length ? battlePickOf(rule, [...pick.options, ...missing.map(({ label }) => label)]) : pick)
         const joined = together.length && !pick ? effectsTogether(options, at, together) : undefined
         const effects = picked?.effects ?? joined ?? options[at]?.effects
         const usedIn = options[at]?.usedIn
@@ -521,8 +518,9 @@ export const combatRuleChoices = (
   if (!compiled.some(splits)) return compiled.map(listedChoice)
   const kept = new Set(compiled.flatMap((choice) => (splits(choice) ? [] : choice.effects.map((effect) => JSON.stringify(effect)))))
   const usedIn = (choice: CombatRuleChoice, phase: CombatPhase) => ({
-    ...listedChoice(choice),
     label: usedInLabel(choice.label, phase),
+    effects: choice.effects,
+    ...listedOption(choice),
     usedIn: { phase, otherwise: choice.effects.filter((effect) => kept.has(JSON.stringify(effect))) },
   })
   return [
@@ -545,13 +543,16 @@ export function ruleInSequence({ usedIn, ...rule }: ActiveCombatRule): ActiveCom
 const USED_IN = { ranged: 'Used in shooting', melee: 'Used in the fight' } as const
 /** The phase it is used in stands for the ability's activation. */
 /** Its label and effects, with the wounds it holds under where VS Data types them; a combination or a phase's use holds none. */
-const listedChoice = ({ label, effects, option, optionId, optionAliases, woundsRemaining, lasts }: CombatRuleChoice) => ({
+const listedChoice = ({ label, effects, woundsRemaining, lasts, ...choice }: CombatRuleChoice) => ({
   label,
   effects,
-  ...(optionId ? { option, optionId, optionAliases } : {}),
+  ...listedOption(choice),
   ...(woundsRemaining ? { woundsRemaining } : {}),
   ...(lasts ? { lasts } : {}),
 })
+
+const listedOption = ({ option, optionId, optionAliases }: Pick<CombatRuleChoice, 'option' | 'optionId' | 'optionAliases'>) =>
+  optionId ? { option, optionId, optionAliases } : {}
 
 const usedInLabel = (label: string, phase: CombatPhase) =>
   label.includes(ACTIVATED_CONDITION) ? label.replace(ACTIVATED_CONDITION, USED_IN[phase]) : `${label} · ${USED_IN[phase]}`
@@ -585,13 +586,12 @@ export function standingReading(rule: CombatRule, readings: readonly CombatRuleC
 }
 
 /** Null where none of them holds on its own: a condition the battle doesn't record, as a charge, stays the player's to switch on. */
-export function battlePickOf(rule: CombatRule, options: readonly (string | ChoiceOption)[]): BattlePick | null {
+export function battlePickOf(rule: CombatRule, options: readonly string[]): BattlePick | null {
   const readings = shownRuleChoices(rule).map(reachingCarriers)
   const picked = options.flatMap((option) => {
-    const wanted = typeof option === 'string' ? { label: option } : option
-    const named = readings.filter((choice) => choice.option && sameChoiceOption(combatChoiceOption(choice), wanted, combatTextKey))
+    const named = readings.filter((choice) => choice.option && legacyOptionLabelMatches(combatChoiceOption(choice), option, combatTextKey))
     const read = standingReading(rule, named)
-    return read ? [{ option: typeof option === 'string' ? option : read.option!, effects: read.effects }] : []
+    return read ? [{ option, effects: read.effects }] : []
   })
   if (!picked.length) return null
   return { options: picked.map(({ option }) => option), effects: picked.flatMap(({ effects }) => effects) }
@@ -612,9 +612,11 @@ export function activatedMenuOptions(
   menu: ChoiceRule,
 ): ChoiceOption[] {
   const legacy = !legacyTargets?.length || legacyTargets.some((candidate) => sameChoiceRule(candidate, menu, combatTextKey))
-  return effects.flatMap((effect) => [
-    ...(effect.activatesOptions ?? []).filter((option) => inChoiceMenu(option, menu)),
-    ...(legacy ? (effect.activates ?? []).map((label) => ({ label })) : []),
+  return effects.flatMap(({ activates, activatesOptions }) => [
+    ...(activatesOptions ?? []).filter(({ ruleRecord }) => ruleRecord === menu.ruleRecord),
+    ...(legacy
+      ? (activates ?? []).filter((label) => !activatesOptions?.some(({ sourceLabel }) => sourceLabel === label)).map((label) => ({ label }))
+      : []),
   ])
 }
 

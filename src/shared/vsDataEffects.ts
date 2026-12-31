@@ -1,3 +1,4 @@
+import type { ChoiceRule } from '../core/choiceRule'
 import {
   combatOptionIdentities,
   compactOptionIdentitySchema,
@@ -400,7 +401,10 @@ function optionFactsOf(
   identity: CompactOptionIdentity | undefined,
 ): TextFacts {
   const records = optionRuleRecordsSchema.safeParse(identities).data
-  const withRecords = <T>(entries: T[], member: keyof NonNullable<typeof records>): (T & { ruleRecord?: string })[] => {
+  const withRecords = <T extends ChoiceRule>(
+    entries: T[],
+    member: keyof NonNullable<typeof records>,
+  ): (T & Pick<ChoiceRule, 'ruleRecord'>)[] => {
     const keys = records?.[member]
     return keys?.length === entries.length ? entries.map((entry, index) => ({ ...entry, ruleRecord: keys[index]! })) : entries
   }
@@ -644,7 +648,6 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
       : {}),
     ...(attachment?.substitutes ? { substitutes: attachment.substitutes } : {}),
     ...(options ? optionFactsOf(options, blocks.optionRuleRecords, optionIdentity) : {}),
-    ...(optionIdentity?.alert ? { choiceAlert: optionIdentity.alert } : {}),
     ...(references ? { references } : {}),
     ...(partOf ? { partOf } : {}),
     ...(statesNoCombat ? { noCombat: true } : {}),
