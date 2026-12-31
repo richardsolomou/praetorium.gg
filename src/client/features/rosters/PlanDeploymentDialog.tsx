@@ -1,11 +1,14 @@
 import { useQuery } from '@tanstack/react-query'
-import { ChevronLeft, ChevronRight, MapPinned } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Hourglass, MapPinned } from 'lucide-react'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { Tabs, TabsContent } from '@/components/ui/tabs'
+import { cn } from '@/lib/utils'
 import type { Deployment, TerrainLayout } from '../../../contracts/terrain'
 import { dispositionMatchups, matchupMission } from '../../../shared/gameReferences'
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../components/Dialog'
 import { PageState } from '../../components/PageState'
+import { PageTabsList } from '../../components/PageTabs'
 import { dispositionTag } from '../../components/rosterSetup'
 import { gameReferencesQuery, terrainMatchupIds, terrainReferencesQuery } from '../../queries'
 import { type DeploymentPlan, DeploymentPlanner } from '../reference/missions/DeploymentPlanner'
@@ -15,6 +18,7 @@ import { MeasureMenu, MeasureToggles, TerrainKey, useMeasurements } from '../ref
 import type { TerrainTemplate } from '../reference/missions/terrainGeometry'
 import { plannedPlacements } from '../reference/missions/deploymentPlans'
 import { type PlannedRoster, useRosterBases } from '../reference/missions/useRosterBases'
+import { RESERVES_PLAN, ReservesPlan, type ReservesPlanProps } from './PlanReservesDialog'
 import { SavedPlans } from './SavedPlans'
 import { type PlannedLayout, plannedLayoutKey } from '../../../contracts/deploymentPlans'
 import {
@@ -28,7 +32,10 @@ import {
 
 type Step = { you?: string; opponent?: string; packId?: string; layoutId?: string }
 const NO_TEMPLATES: TerrainTemplate[] = []
+export type PlanTab = 'deployment' | 'reserves'
 type PlannedUnits = ReturnType<typeof usePlannedUnits>
+
+const PANEL = 'flex min-h-0 flex-col'
 
 /** The matchup rows of the force disposition reference, as buttons. */
 const MATCHUP_ROW =
@@ -38,7 +45,11 @@ const MATCHUP_ROW =
 const MATCHUP_CARD =
   'group flex w-full flex-col items-start gap-2 rounded-lg border border-edge bg-panel p-3 text-left transition-colors hover:border-info/60 hover:bg-raised focus-visible:ring-2 focus-visible:ring-info focus-visible:outline-none'
 
-/** Reopens on the layout the roster was last planned on, or for a saved roster last saved on, with its newest plan there. */
+/**
+ * Where a roster's units start: on the board, or in reserves or a transport, which are tabs of one plan as each decides what is left for
+ * the other. The board reopens on the layout the roster was last planned on, or for a saved roster last saved on, with its newest plan
+ * there.
+ */
 export function PlanDeploymentDialog({
   roster,
   priceFailed,
@@ -46,6 +57,10 @@ export function PlanDeploymentDialog({
   dispositions,
   plans,
   synced,
+  starts,
+  reserves,
+  tab,
+  onTab,
   onClose,
 }: {
   roster: PlannedRoster
@@ -57,6 +72,12 @@ export function PlanDeploymentDialog({
   plans: DeploymentPlans
   /** Whether the editor's roster is saved as it shows it, so its stored units are the ones placed. */
   synced: boolean
+  /** Where each unit that starts off the board does, by its pick's place. */
+  starts: ReadonlyMap<number, string>
+  /** Null while it is still being read, and undefined for a reader who can't plan reserves, who then gets no tabs. */
+  reserves: ReservesPlanProps | null | undefined
+  tab: PlanTab
+  onTab: (tab: PlanTab) => void
   onClose: () => void
 }) {
   const settled = disposition ?? (dispositions?.length === 1 ? dispositions[0] : undefined)
@@ -64,6 +85,9 @@ export function PlanDeploymentDialog({
   const { data } = useQuery(gameReferencesQuery())
   const loading = !data || !plans.ready
   const slow = useSlow(loading)
+  const [openedOn] = useState(tab)
+  const tabbed = reserves !== undefined
+  const onReserves = tabbed && tab === 'reserves'
   const rosterUnits = usePlannedUnits(plans.rosterId, synced)
   // Until the player picks, the planner opens where the roster was last planned, while that pairing still exists.
   const last = plans.ready && data ? plans.last() : null
@@ -226,27 +250,70 @@ export function PlanDeploymentDialog({
         priceFailed={priceFailed}
         plans={plans}
         rosterUnits={rosterUnits}
+        starts={starts}
+        onReserves={tabbed ? () => onTab('reserves') : undefined}
       />
     )
   }
 
   // Its first step's size isn't known until then, and a dialog that opened at another would jump to it.
-  if (loading && !slow) return null
+  if (loading && !slow && openedOn === 'deployment') return null
+  const deployment =
+    fill && layout ? (
+      body
+    ) : (
+      <DialogBody className={layout || !flush ? undefined : 'pt-0'}>
+        {tabbed && narrow ? <div className="mx-auto w-full max-w-3xl space-y-4">{body}</div> : body}
+      </DialogBody>
+    )
   return (
     <Dialog sheet="tall" open onOpenChange={(next) => !next && onClose()}>
-      <DialogContent size={narrow ? 'md' : 'lg'} fill={fill}>
-        <DialogHeader className="flex-row items-center gap-2">
-          {back ? (
+      {/* One size for both tabs, so switching never resizes it. */}
+      <DialogContent size={narrow && !tabbed ? 'md' : 'lg'} fill={fill || tabbed}>
+        <DialogHeader className={cn('flex-row items-center gap-2', tabbed && 'border-b-0 pb-1')}>
+          {back && !onReserves ? (
             <Button variant="ghost" size="icon-sm" className="shrink-0" aria-label="Back" onClick={back}>
               <ChevronLeft aria-hidden />
             </Button>
           ) : null}
           <div className="min-w-0 space-y-1.5">
-            <DialogTitle>{title}</DialogTitle>
-            <DialogDescription>{description}</DialogDescription>
+            <DialogTitle>{onReserves ? RESERVES_PLAN.title : title}</DialogTitle>
+            <DialogDescription>{onReserves ? RESERVES_PLAN.description : description}</DialogDescription>
           </div>
         </DialogHeader>
-        {fill && layout ? body : <DialogBody className={layout || !flush ? undefined : 'pt-0'}>{body}</DialogBody>}
+        {tabbed ? (
+          <Tabs value={tab} onValueChange={(next) => onTab(next as PlanTab)} className="flex min-h-0 flex-1 flex-col gap-0">
+            <PageTabsList
+              bleed={false}
+              tabs={[
+                { value: 'reserves', label: 'Reserves' },
+                { value: 'deployment', label: 'Deployment' },
+              ]}
+              aria-label="Reserves and deployment"
+            />
+            <TabsContent value="reserves" className={PANEL}>
+              {reserves ? (
+                <ReservesPlan {...reserves} />
+              ) : (
+                <DialogBody>
+                  <PageState
+                    className="min-h-64"
+                    headingLevel={2}
+                    loading
+                    title="Loading reserves"
+                    explanation="Your units will be available shortly."
+                    icon={Hourglass}
+                  />
+                </DialogBody>
+              )}
+            </TabsContent>
+            <TabsContent value="deployment" className={PANEL}>
+              {deployment}
+            </TabsContent>
+          </Tabs>
+        ) : (
+          deployment
+        )}
       </DialogContent>
     </Dialog>
   )
@@ -299,6 +366,8 @@ type PlanBoardProps = {
   priceFailed: boolean
   plans: DeploymentPlans
   rosterUnits: PlannedUnits
+  starts: ReadonlyMap<number, string>
+  onReserves: (() => void) | undefined
 }
 
 function PlannedBoard({
@@ -310,6 +379,8 @@ function PlannedBoard({
   priceFailed,
   plans,
   rosterUnits,
+  starts,
+  onReserves,
   initial,
   worked,
   drawn,
@@ -360,6 +431,8 @@ function PlannedBoard({
       measureMenu={<MeasureMenu layout={layout} deployment={deployment} measures={measures} />}
       legend={<TerrainKey layout={layout} deployment={deployment} show={measures.show} />}
       units={units}
+      starts={starts}
+      onReserves={onReserves}
       failed={priceFailed}
       plan={plan}
       onPlan={setPlan}
