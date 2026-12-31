@@ -1770,7 +1770,7 @@ it('keeps a pack’s battle rounds, battle ready bonus and each primary’s Deta
   expect(() => packWith({ battleReady: { vp: 5 } })).toThrow('pays 5 VP battle ready')
 })
 
-it('compacts core rules that print the CP, Fixed Missions and New Orders battles play, or none, refusing others', () => {
+it('compacts core rules that print the CP, Fixed Missions, New Orders, tactical hand and reserves battles play, or none, refusing others', () => {
   const ruled = (id: string, fields?: Record<string, unknown>, version = '1') => {
     const facts = fields && { facts: { format: 'vs-data-facts', version, fields } }
     compacted([record, { kind: 'core-rule', id, aliases: [], summary: 'A core rule.', data: facts }])
@@ -1794,6 +1794,25 @@ it('compacts core rules that print the CP, Fixed Missions and New Orders battles
   expect(() => ruled(tactical, { tacticalSwap: { ...swap, draw: 2 } })).toThrow('discarding 1 and drawing 2')
   expect(() => ruled('gain-core-cp', { coreCp: { cp: '1' } })).toThrow('gives a coreCp this build cannot read')
   expect(() => ruled('gain-core-cp', { coreCp: { cp: 1 } }, '2')).toThrow('gives vs-data-facts this build cannot read')
+  const reserves = 'placing-units-in-strategic-reserves'
+  const arriving = 'arriving-from-strategic-reserves'
+  const share = (percentOfBattleSizeLimit: unknown) => ({ detail: { pointsCap: { percentOfBattleSizeLimit } } })
+  const rounds = (earliestBattleRound: number, battleRound: number) => ({
+    detail: { arrival: { earliestBattleRound }, lateDestruction: { battleRound } },
+  })
+  const hand = (draw: number) => ({ tacticalSwap: swap, detail: { commandStart: { draw } } })
+  for (const [id, fields] of [
+    [reserves, share(50)],
+    [reserves, { detail: { optional: true } }],
+    [arriving, rounds(2, 3)],
+    [tactical, hand(2)],
+  ] as const)
+    expect(() => ruled(id, fields)).not.toThrow()
+  expect(() => ruled(reserves, share(60))).toThrow('gives detail.pointsCap.percentOfBattleSizeLimit 60; battles play 50')
+  expect(() => ruled(reserves, share('half'))).toThrow('gives a detail.pointsCap.percentOfBattleSizeLimit this build cannot read')
+  expect(() => ruled(arriving, rounds(1, 3))).toThrow('gives detail.arrival.earliestBattleRound 1; battles play 2')
+  expect(() => ruled(arriving, rounds(2, 4))).toThrow('gives detail.lateDestruction.battleRound 4; battles play 3')
+  expect(() => ruled(tactical, hand(3))).toThrow('gives detail.commandStart.draw 3; battles play 2')
 })
 
 it('joins the separate objective setup to its pack and layout when compacting a release', () => {
