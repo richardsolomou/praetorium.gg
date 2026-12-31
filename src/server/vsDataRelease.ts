@@ -430,6 +430,26 @@ const namingRulesSchema = z.array(z.looseObject({ rule: refSchema }))
 /** Such a When, with its `after`, is one an untriggered Battle-shock entry may take. */
 const typedWhenSchema = z.object({ when: z.object({ at: z.string().min(1), after: z.string().min(1).optional() }) })
 const targetedSchema = z.object({ target: z.record(z.string(), z.unknown()) })
+const timedStratagemEffectSchema = z.object({
+  kind: z.enum(['core-stratagem', 'stratagem']),
+  effect: z.object({ duration: z.enum(['end-of-phase', 'end-of-turn']) }),
+})
+const targetSideSchema = z.enum(['friendly', 'enemy'])
+const targetAlternativeSchema = z.object({ side: targetSideSchema.optional() })
+
+function combatTimingOf(target: Record<string, unknown> | undefined, detail: unknown) {
+  const parsed = target?.oneOf
+    ? z.array(targetAlternativeSchema).min(1).safeParse(target.oneOf).data
+    : z.array(targetAlternativeSchema).safeParse([target]).data
+  const sides = parsed?.map(({ side }) => side) ?? []
+  // A choice that may select an enemy cannot be assumed to cover attacks from every enemy.
+  const side = sides.includes('enemy') ? 'enemy' : sides.length && sides.every((value) => value === 'friendly') ? 'friendly' : undefined
+  const end = timedStratagemEffectSchema.safeParse(detail).data?.effect.duration
+  return {
+    ...(side ? { target: side } : {}),
+    ...(end ? { duration: end === 'end-of-phase' ? 'phase' : 'turn' } : {}),
+  }
+}
 function effectsOf(released: readonly unknown[], update: string, identity: readonly Entry[]) {
   const names = new Map(identity.flatMap((entry) => (entry.name ? [[vsDataKey(entry), entry.name] as const] : [])))
   const effects: VsDataEffectsFile['effects'] = {}
@@ -455,8 +475,12 @@ function effectsOf(released: readonly unknown[], update: string, identity: reado
     const acts = EFFECT_BLOCKS.some((block) => !STATE_NO_EFFECT.has(block) && blocks[block] !== undefined)
     // A Stratagem without a combat block is offered only to these units; a target on the enemy's side says nothing of
     // the player's own.
-    const target = acts && !blocks.combat ? targetedSchema.safeParse(facts.data.fields.stratagem).data?.target : undefined
-    if (target && !('unresolved' in target) && target.side !== 'enemy') blocks.stratagemTarget = target
+    const target = targetedSchema.safeParse(facts.data.fields.stratagem).data?.target
+    if (acts && !blocks.combat && target && !('unresolved' in target) && target.side !== 'enemy') blocks.stratagemTarget = target
+    if (blocks.combat || blocks.stratagemTarget) {
+      const timing = combatTimingOf(target, facts.data.fields.detail)
+      if (Object.keys(timing).length) blocks.stratagemCombat = timing
+    }
     if (!Object.keys(blocks).length) continue
     const references = z.array(refSchema).optional().parse(blocks.references)
     if (references) blocks.references = [...new Set(references.flatMap((reference) => names.get(vsDataKey(reference)) ?? []))]

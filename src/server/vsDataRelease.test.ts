@@ -1220,10 +1220,22 @@ it('keeps a Stratagem’s typed target beside what it does, but no enemy unit it
     withFields('slows', { enemyChanges, stratagem: enemy }),
   ])
   expect(['fights', 'nothing', 'slows'].map((id) => effects[`ability:necrons.test.${id}`])).toEqual([
-    { extraAttacks, combat: null, stratagemTarget: target },
+    { extraAttacks, combat: null, stratagemTarget: target, stratagemCombat: { target: 'friendly' } },
     { combat: null },
     { enemyChanges },
   ])
+})
+
+it('keeps the typed duration of a Stratagem combat block beside its target side', () => {
+  const id = 'core.test-screen'
+  const { effects } = compacted([
+    statingRecord(id, {
+      combat: { unresolved: 'No reading.' },
+      detail: { kind: 'core-stratagem', effect: { duration: 'end-of-phase' } },
+      stratagem: { target: { side: 'friendly' } },
+    }),
+  ])
+  expect(textFactsOfVsData(effects[`ability:${id}`]).stratagemCombat).toEqual({ duration: 'phase', target: 'friendly' })
 })
 
 // VS Data facts v1 grew by two optional fields (vs-data#383, vs-data#331), which a reader before them holds back.
