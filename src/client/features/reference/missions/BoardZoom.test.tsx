@@ -31,8 +31,13 @@ it('keeps a touch from swiping the page while a drag moves the board, but never 
 it('leaves a touch on a map at full size to scroll the page, and keeps it once zoomed in', async () => {
   await show(<BoardZoom>{board}</BoardZoom>)
   expect(keeps('svg')).toBe(false)
-  await act(async () =>
-    document.querySelector('svg')!.dispatchEvent(new WheelEvent('wheel', { bubbles: true, ctrlKey: true, deltaY: -100 })),
-  )
+  // A trackpad's pinch, whose keys and place happy-dom's own wheel event leaves out.
+  const pinch = Object.assign(new Event('wheel', { bubbles: true, cancelable: true }), {
+    ctrlKey: true,
+    deltaY: -100,
+    clientX: 0,
+    clientY: 0,
+  })
+  await act(async () => void document.querySelector('svg')!.dispatchEvent(pinch))
   expect(keeps('svg')).toBe(true)
 })
