@@ -1,9 +1,9 @@
-import { useSyncExternalStore, useEffect } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 
-let open = 0
+let sheets = 0
 const listeners = new Set<() => void>()
 const change = (by: 1 | -1) => {
-  open += by
+  sheets += by
   for (const listener of listeners) listener()
 }
 const subscribe = (listener: () => void) => {
@@ -11,19 +11,19 @@ const subscribe = (listener: () => void) => {
   return () => void listeners.delete(listener)
 }
 
-/** Counts the sheet it is drawn in as open, for as long as it shows. */
-export function OpenSheet() {
+/** Counts a sheet that rises from the screen's foot until it starts to close. */
+export function useCountedSheet(open: boolean) {
   useEffect(() => {
+    if (!open) return
     change(1)
     return () => change(-1)
-  }, [])
-  return null
+  }, [open])
 }
 
-/** Whether any sheet or drawer is on screen. */
+/** Whether a sheet that rises from the screen's foot is open. */
 export const useSheetOpen = () =>
   useSyncExternalStore(
     subscribe,
-    () => open > 0,
+    () => sheets > 0,
     () => false,
   )
