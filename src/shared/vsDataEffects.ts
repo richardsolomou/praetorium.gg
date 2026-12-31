@@ -108,6 +108,10 @@ const detailConditionsSchema = z.object({
     .object({ units: z.array(z.string()), keyword: z.string() })
     .optional()
     .catch(undefined),
+  conversion: z
+    .object({ beyondInches: z.int().min(1), criticalHit: z.int().min(2).max(6), successfulRequired: z.boolean() })
+    .optional()
+    .catch(undefined),
 })
 /**
  * Closed so a target with an unknown field, which may let in units its keywords leave out, is
@@ -173,10 +177,14 @@ function actsOnItsTarget(blocks: Readonly<Record<string, unknown>>) {
     !movement.some((entry) => entry.kind === 'transport' || (entry.kind === 'extra-move' && entry.move.endsWith('embark')))
   )
 }
-/** Neither is an effect of its own. */
-function detailConditions(blocks: Readonly<Record<string, unknown>>): Pick<TextFacts, 'armyFaction' | 'factionReplacement'> {
-  const { armyFaction, factionReplacement } = detailConditionsSchema.parse(blocks)
-  return { ...(armyFaction ? { armyFaction } : {}), ...(factionReplacement ? { factionReplacement } : {}) }
+/** None is an effect of its own: Conversion's acts through the weapons whose keyword names its record. */
+function detailConditions(blocks: Readonly<Record<string, unknown>>): Pick<TextFacts, 'armyFaction' | 'factionReplacement' | 'conversion'> {
+  const { armyFaction, factionReplacement, conversion } = detailConditionsSchema.parse(blocks)
+  return {
+    ...(armyFaction ? { armyFaction } : {}),
+    ...(factionReplacement ? { factionReplacement } : {}),
+    ...(conversion ? { conversion } : {}),
+  }
 }
 
 /** `hitsOn`, then the better one some conditions give in its place. */
@@ -584,6 +592,7 @@ const NO_EFFECT = new Set<keyof TextFacts>([
   'fightBlocks',
   'armyFaction',
   'factionReplacement',
+  'conversion',
   // Restates a `movement` entry.
   'chargeBonus',
   // The Transport ability stays listed as it was before Praetorium read the split.

@@ -1402,6 +1402,22 @@ it('keeps the Army Faction and the Faction keyword a record’s detail states be
   ])
 })
 
+// Each Conversion variant states its distance and roll only in `detail`; the simulator reads them off the record a weapon's keyword names.
+it('keeps the distance and roll a Conversion variant’s detail states', () => {
+  const detail = {
+    kind: 'weapon-keyword',
+    effect: 'critical-hit',
+    condition: { distanceInches: 18, operator: 'more-than', measuredFrom: 'bearer', to: 'target unit' },
+    trigger: { roll: 'hit', unmodifiedAtLeast: 4, threshold: '4+', successfulRequired: true },
+  }
+  const { effects } = compacted([statingRecord('necrons.test.conversion-18', { combat: null, detail })])
+  const conversion = { beyondInches: 18, criticalHit: 4, successfulRequired: true }
+  expect([
+    effects['ability:necrons.test.conversion-18']?.conversion,
+    textFactsOfVsData(effects['ability:necrons.test.conversion-18']).conversion,
+  ]).toEqual([conversion, conversion])
+})
+
 describe('an attachment block that gives a role', () => {
   // Attachment legality places a role only on a list of units alone, so any other role must stop the release.
   const attachmentOf = (attachment: Record<string, unknown>) => effectsOf({ attachment }).attachment

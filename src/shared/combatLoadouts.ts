@@ -112,7 +112,7 @@ export function combatLoadoutSpace(loaded: LoadedCatalogue, request: LoadoutRequ
   const linesEntry = `${VS_ONLY_ENTRY}${base.vs.unit.unit}`
   // A custom unit's weapons fire on its changed stats in every loadout (`withCustomLines`).
   const lines = withCustomLines(loaded.vsProfiles, pick.custom)
-  const firingOf = (built: BuiltUnit) => vsDataFiring(lines, data.catalogueId, linesEntry, built.vs.carriers)
+  const firingOf = (built: BuiltUnit) => vsDataFiring(lines, data.catalogueId, linesEntry, built.vs.carriers, loaded.vsRoster?.facts)
   const weapons = firingOf(base).weapons
   const carriersOf = (built: BuiltUnit) => firingOf(built).carriers
   const carriers = carriersOf(base)

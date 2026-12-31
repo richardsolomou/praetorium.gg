@@ -8,6 +8,9 @@ import type { SplitsUnit } from './unitSplit'
 import type { CpGainTerms, FrozenCpGain, FrozenEventCpGain } from './abilityCp'
 import type { CoreAbility, WeaponProfileData } from './vsDataConstruction'
 
+/** `successfulRequired` where the roll must also hit, which a hit modifier can stop. */
+export type ConversionFacts = { beyondInches: number; criticalHit: number; successfulRequired: boolean }
+
 /** Never an estimate of how many will be created or survive. */
 export type UnitGeneration = { unit: string; trigger: 'shooting' | 'kill'; shared: boolean }
 
@@ -111,6 +114,8 @@ export type TextFacts = {
    * Dark Gods makes KHORNE BERZERKERS HERETIC ASTARTES.
    */
   factionReplacement?: { units: string[]; keyword: string }
+  /** A Conversion variant's: critical hits on an unmodified `criticalHit`+ against a target more than `beyondInches` away. */
+  conversion?: ConversionFacts
   abilityGrants?: AbilityGrantStatement
   normalizedAbilityGrants?: AbilityGrantStatement
   /** Applied before any the text grants, as a Deadly Demise D3 that becomes D6. */

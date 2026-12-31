@@ -413,7 +413,7 @@ function vsFielding(
   // Its panel reads its lines by its unit's own entry (`vs:<unit>`) too, where a Legends or
   // Crucible datasheet's entry keeps to the printed datasheet (`battleFromDatasheet`).
   const linesEntry = `${VS_ONLY_ENTRY}${built.unit.unit}`
-  const fired = vsDataFiring(index, catalogueId, linesEntry, carriers)
+  const fired = vsDataFiring(index, catalogueId, linesEntry, carriers, loaded.vsRoster?.facts)
   const armed = withEnhancementWeapons(loaded, pick, {
     sheet: loadoutSheet(sheet, fired.weapons, fired.carriers),
     carriers: vsCarriersOnBearerLines(fired.carriers, sheet.profiles),

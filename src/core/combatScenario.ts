@@ -269,11 +269,18 @@ export function combatAttacks(
   return { ranged: attack('ranged'), melee: attack('melee') }
 }
 
-/** Every printed Conversion distance is half its weapon's range, so being within half range decides whether it applies. */
+/**
+ * Beyond its variant's distance (`conversionAt`), else, for a profile without it (`savedConversion`), beyond half its Range. Without a
+ * set distance the Shooting phase's half-range choice stands for it, as every Conversion distance VS Data types is half its weapon's
+ * printed Range.
+ */
 function withConversion(weapon: CombatWeapon, options: CombatOptions): CombatWeapon {
-  return weapon.conversion && !atHalfRange(weapon, options)
-    ? { ...weapon, [weapon.conversion]: Math.min(weapon[weapon.conversion] ?? 6, 4) }
-    : weapon
+  if (!weapon.conversion) return weapon
+  const at = weapon.conversionAt
+  const within = at
+    ? options.phase === 'ranged' && (options.halfRange || (options.distance !== undefined && options.distance <= at.beyondInches))
+    : atHalfRange(weapon, options)
+  return within ? weapon : { ...weapon, [weapon.conversion]: Math.min(weapon[weapon.conversion] ?? 6, at?.criticalHit ?? 4) }
 }
 
 /** Null when nothing in the phase can attack. */
