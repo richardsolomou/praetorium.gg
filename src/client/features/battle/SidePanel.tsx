@@ -210,7 +210,8 @@ export function GainCp({ side, pending, send, className }: Pick<Props, 'side' | 
   ))
   const events = side.eventCpGains
   const claims = side.claimCpGains
-  const named = events.length > 0 || claims.length > 0
+  const exemptClaims = side.exemptCpGains
+  const named = events.length > 0 || claims.length > 0 || exemptClaims.length > 0
   // Two rules can share a name (`mergedClaims`), so a row is its record's, else its name's, as a list frozen before records.
   const claim = ({ ability: name, rule }: CpRule, field: 'ability' | 'claim', hint?: string, terms?: string) => (
     <DropdownMenuItem
@@ -271,7 +272,25 @@ export function GainCp({ side, pending, send, className }: Pick<Props, 'side' | 
                   )}
                 </MenuSection>
               ) : null}
-              <MenuSection label="Exempt from the limit">{exempt}</MenuSection>
+              <MenuSection label="Exempt from the limit">
+                {exemptClaims.flatMap(({ ability, rule, amounts }) =>
+                  amounts.map((delta) => (
+                    <DropdownMenuItem
+                      key={JSON.stringify([rule, ability, delta])}
+                      disabled={pending}
+                      onClick={() =>
+                        send({ kind: 'adjust-cp', delta, exempt: true, exemptClaim: { ability, rule }, playerId: side.captain.id })
+                      }
+                    >
+                      <span className="min-w-0">
+                        Gain {delta} CP from {ability}
+                        {delta > 1 ? <span className="block text-xs text-dim">Check the rule’s condition</span> : null}
+                      </span>
+                    </DropdownMenuItem>
+                  )),
+                )}
+                {exempt}
+              </MenuSection>
             </>
           ) : (
             exempt

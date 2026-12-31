@@ -334,16 +334,11 @@ function weaponGrantFactsOf(
   }
 }
 
-/**
- * A gain `outsideLimit` is recorded by its side as exempt, so it is neither asked about nor claimed
- * under the round's limit. The battle never asks about `cpInstead`'s condition, so a gain is 1 CP, as
- * VS Data allows; an exempt gain of more is the side's to record.
- */
 function cpGainFactsOf(
   block: unknown,
   cpGain: BlockRead<'cpGain'>,
-): Pick<TextFacts, 'cpGain' | 'cpGainEvent' | 'cpGainClaim' | 'cpGainTerms'> {
-  if (cpGain?.outsideLimit) return {}
+): Pick<TextFacts, 'cpGain' | 'cpGainEvent' | 'cpGainClaim' | 'cpGainTerms' | 'cpGainExempt'> {
+  if (cpGain?.outsideLimit) return { cpGainExempt: cpGain.cpInstead ? { cpInstead: cpGain.cpInstead } : {} }
   const cpTerms = cpGain && claimTermsOf(cpGain)
   return {
     ...(cpGain && 'timing' in cpGain
@@ -634,6 +629,7 @@ const OUTSIDE_COMBAT = new Set<keyof TextFacts>([
   'cpGainEvent',
   'cpGainClaim',
   'cpGainTerms',
+  'cpGainExempt',
   'embarking',
   'reserveSelectors',
   'reserveExemption',

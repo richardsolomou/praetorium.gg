@@ -1,5 +1,5 @@
 import { pointsSpent } from '../core/battle'
-import type { ClaimCpGain, DueCpGain, EventCpGain } from '../core/battleCp'
+import type { ClaimCpGain, DueCpGain, EventCpGain, ExemptCpGain } from '../core/battleCp'
 import { FIXED_SECONDARIES } from '../core/battlePrep'
 import type { BattleView } from '../core/battleView'
 
@@ -85,6 +85,7 @@ export type Side = {
   eventCpGains: EventCpGain[]
   /** Decided by a roll, an event or a choice, and claimed under the round's 1 CP limit. */
   claimCpGains: ClaimCpGain[]
+  exemptCpGains: ExemptCpGain[]
   primary: number
   finalPrimary: number
   secondary: number
@@ -139,6 +140,7 @@ export function sides(view: BattleView, missions: readonly { side: number; missi
         dueCpGains: captain.dueCpGains ?? [],
         eventCpGains: captain.eventCpGains ?? [],
         claimCpGains: captain.claimCpGains ?? [],
+        exemptCpGains: captain.exemptCpGains ?? [],
         primary: captain.primary,
         finalPrimary: captain.finalPrimary ?? 0,
         secondary: captain.secondary,

@@ -327,7 +327,7 @@ function describe(
       return `${who} ends the ${before.phase} phase${forTarget}`
     }
     case 'adjust-cp': {
-      const credited = command.ability ?? command.claim
+      const credited = command.ability ?? command.claim ?? command.exemptClaim?.ability
       const from = command.delta > 0 && credited ? ` from ${credited}` : command.exempt ? ' (exempt)' : ''
       if (targetId === by)
         return command.delta > 0 ? `${who} gains ${command.delta} CP${from}` : `${who} spends ${Math.abs(command.delta)} CP`

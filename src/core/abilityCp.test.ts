@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { type CpGainTerms, cpGainTermsWords, type FrozenClaimCpGain, type FrozenCpGain, mergedClaims } from './abilityCp'
 import { type BattleState, type Command, type PlayerId, reduceBattle, type SubmittedUnit, validate } from './battle'
-import { claimAbilityCpGains, dueAbilityCpGains, eventAbilityCpGains } from './battleCp'
+import { claimAbilityCpGains, dueAbilityCpGains, eventAbilityCpGains, exemptAbilityCpGains } from './battleCp'
 import { ALICE, BOB, CAROL, log, NAMES, PLAYERS, turns } from './battle.fixtures'
 import { battleReport } from './battleReport'
 import { commandSchema } from './commands'
@@ -46,6 +46,46 @@ const cp = (state: BattleState, id: PlayerId) => state.players.find((player) => 
 /** The first ability each side is offered, lowest side first. */
 const offers = (state: BattleState) => [dueAbilityCpGains(state, 0)[0]?.ability ?? null, dueAbilityCpGains(state, 1)[0]?.ability ?? null]
 const destroy: [string, Command] = [ALICE, { kind: 'set-unit', unitKey: 'u0', destroyed: true }]
+
+it('credits a held exempt rule at either listed amount, independently of the round’s capped CP', () => {
+  const { roster } = fielding('Knights') as Extract<Command, { kind: 'attach-roster' }>
+  const code = { ability: 'Code Chivalric', rule: 'ability:imperial-knights.code-chivalric' }
+  const oath = { ability: 'Heroes of Legend', rule: 'ability:imperial-knights.questoris-companions.heroes-of-legend' }
+  const fielded: Command = {
+    kind: 'attach-roster',
+    roster: {
+      ...roster,
+      built: { ...roster.built!, eventCpGains: [{ ...oath, event: 'oath-deed-completed' }], exemptCpGains: [{ ...code, cpInstead: 2 }] },
+    },
+  }
+  const before: [string, Command][] = [
+    [ALICE, commandSchema.parse(fielded)],
+    [BOB, fielding('Marines')],
+    [ALICE, begin(ALICE)],
+  ]
+  const base = reduceBattle(PLAYERS, log(...before))
+  const parsed = commandSchema.parse({ kind: 'adjust-cp', delta: 2, exempt: true, exemptClaim: code })
+  expect(parsed).toEqual({ kind: 'adjust-cp', delta: 2, exempt: true, exemptClaim: code })
+  const gain = parsed as Extract<Command, { kind: 'adjust-cp' }>
+  const capped: Command = { kind: 'adjust-cp', delta: 1, ability: oath.ability, rule: oath.rule }
+  expect(validate(base, ALICE, gain)).toBeNull()
+  expect(validate(base, BOB, gain)).toBe('that ability gains no command point now')
+  expect(validate(base, ALICE, { ...gain, exemptClaim: { ...code, rule: oath.rule } })).toBe('that ability gains no command point now')
+  expect(validate(base, ALICE, { ...gain, exemptClaim: { ...code, ability: oath.ability } })).toBe(
+    'that ability gains no command point now',
+  )
+  expect(validate(base, ALICE, { ...gain, delta: 3 })).toBe('that ability does not gain that many command points')
+  const afterExempt = reduceBattle(PLAYERS, log(...before, [ALICE, gain]))
+  expect(validate(afterExempt, ALICE, capped)).toBeNull()
+  const afterCap = reduceBattle(PLAYERS, log(...before, [ALICE, capped]))
+  expect(validate(afterCap, ALICE, capped)).toBe(CAP)
+  expect(exemptAbilityCpGains(afterCap, 0)).toEqual([{ ...code, amounts: [1, 2] }])
+  expect(validate(afterCap, ALICE, { ...gain, delta: 1 })).toBeNull()
+  const entries = log(...before, [ALICE, capped], [ALICE, gain])
+  expect(cp(reduceBattle(PLAYERS, entries), ALICE)).toBe(cp(base, ALICE) + 3)
+  expect(battleReport(NAMES, entries).at(-1)?.text).toBe('Alice gains 2 CP from Code Chivalric')
+  expect(sameLoggedCommand({ kind: 'adjust-cp', delta: 2, exempt: true }, gain)).toBe(true)
+})
 
 /** Alice and Bob fielding these units, Alice going first, then whatever follows. */
 const duel = (alice: Partial<SubmittedUnit>[], bob: Partial<SubmittedUnit>[] = [{}], ...after: [string, Command][]) =>
