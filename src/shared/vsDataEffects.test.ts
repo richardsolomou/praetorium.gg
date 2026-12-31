@@ -1264,6 +1264,37 @@ it('keeps a CP gain a roll, an event or a condition decides for its side to clai
   ])
 })
 
+// Fields of vs-data#566 and #567, which a strict reader would refuse the whole block for. A gain outside the 1 CP a battle
+// round is its side's to record as exempt, so it is neither asked about nor claimed, by the typed field or, until the
+// pinned release types it, VS Data's earlier reason.
+it('reads who embarks with whom, and a CP gain outside the round’s limit, from their typed fields', () => {
+  const read = (block: Record<string, unknown>) => {
+    const { unreadEffects, embarking, cpGain, cpGainEvent, cpGainClaim, cpGainTerms } = textFactsOfVsData(block)
+    return { unreadEffects, embarking, cpGain, cpGainEvent, cpGainClaim, cpGainTerms }
+  }
+  const none = { unreadEffects: undefined, embarking: undefined, cpGain: undefined, cpGainEvent: undefined }
+  const deed = { event: 'oath-deed-completed', conditional: true, outsideLimit: true, cpInstead: 2 }
+  const timing = { at: 'phase-end', phase: 'command', turn: 'own' }
+  expect([
+    read({ embarking: { with: 'own-unit', models: ['GRAVIS VETERAN'], space: 2 } }),
+    read({ embarking: { with: 'attached-unit', space: 3 } }),
+    read({ cpGain: deed }),
+    read({ cpGain: { timing, roll: { min: 4 }, outsideLimit: true } }),
+    read({ cpGain: { unresolved: 'The CP is an exception to the limit of 1CP per battle round.' } }),
+  ]).toEqual([
+    { ...none, embarking: { with: 'own-unit', models: ['GRAVIS VETERAN'], space: 2 } },
+    { ...none, embarking: { with: 'attached-unit', space: 3 } },
+    none,
+    none,
+    { ...none, unreadEffects: true },
+  ])
+  // The release is compacted through the same schema, which would otherwise hold the whole block back.
+  expect(vsDataEffectBlocksSchema.shape.cpGain.safeParse(deed).data).toEqual(deed)
+  expect(actsOutsideCombat(textFactsOfVsData({ embarking: { with: 'attached-unit' } }))).toBe(true)
+  // A rule with models that embark with the rest of their unit names them.
+  expect(read({ embarking: { with: 'own-unit' } }).embarking).toBeUndefined()
+})
+
 // Forms of vs-data#550 and #551 no screen shows yet: each is read whole, and reminds of the phase it names.
 it('reads the newer heals, Battle-shock tests and moves, with the phase each names', () => {
   const heal = { kind: 'model', wounds: 'all', to: 'bearer', conditional: true }
