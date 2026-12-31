@@ -41,6 +41,13 @@ describe('a saved plan’s placements on a roster that changed', () => {
     expect(follow(['squad', 'squad', 'squad-10'], [1, 2], ['squad', 'squad', 'squad-20'])).toEqual({ 1: 1, 2: 2 })
   })
 
+  it('stay with their own squad of two built alike when another unit moves past them', () => {
+    expect(follow(['squad', 'captain', 'squad'], [2], ['captain', 'squad', 'squad'])).toEqual({ 2: 2 })
+    expect(follow(['squad', 'captain', 'squad'], [0, 1, 2], ['captain', 'squad', 'squad'])).toEqual({ 0: 1, 1: 0, 2: 2 })
+    // One of them gone, the captain between them tells which.
+    expect(follow(['squad', 'captain', 'squad'], [0, 1, 2], ['captain', 'squad'])).toEqual({ 1: 0, 2: 1 })
+  })
+
   it('stay with units built otherwise since, in order', () => {
     expect(follow(['captain', 'squad-5', 'squad-10'], [1, 2], ['squad-6', 'squad-11'])).toEqual({ 1: 0, 2: 1 })
   })

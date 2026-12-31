@@ -29,12 +29,21 @@ function sharedRun(before: readonly string[], now: readonly string[]) {
   return pairs
 }
 
+const placesOf = (identity: string, lineup: readonly string[]) => [...lineup.keys()].filter((at) => lineup[at] === identity)
+
 /**
- * Where each unit of a roster stands once it has changed, by its place before. The rosters are lined up on the units they share in the
- * same order; then a unit that moved finds itself, and one built otherwise since is the next of its datasheet left over.
+ * Where each unit of a roster stands once it has changed, by its place before. Units built alike keep their order while there are as many
+ * of them. Where there are not, the units both rosters hold in the same order tell which went or came. Then a unit that moved finds
+ * itself, and one built otherwise since is the next of its datasheet left over.
  */
 export function unitsAfter(before: readonly string[], now: readonly string[]): ReadonlyMap<number, number> {
-  const found = new Map(sharedRun(before, now))
+  const found = new Map<number, number>()
+  for (const identity of new Set(before)) {
+    const [were, are] = [placesOf(identity, before), placesOf(identity, now)]
+    if (were.length === are.length) were.forEach((from, at) => found.set(from, are[at]!))
+  }
+  for (const [from, to] of sharedRun(before, now))
+    if (placesOf(before[from]!, before).length !== placesOf(before[from]!, now).length) found.set(from, to)
   const free = new Set(now.keys())
   for (const to of found.values()) free.delete(to)
   for (const same of [(identity: string) => identity, datasheetOf])

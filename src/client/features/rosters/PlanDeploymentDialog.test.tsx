@@ -170,6 +170,12 @@ it('follows a roster that changed since, before anything is saved over its plan'
   expect(server.saves).toHaveLength(0)
 })
 
+it('leaves a placement with its own squad of two built alike when another unit is moved past them', async () => {
+  await visit([CAPTAIN, SQUAD, SQUAD])
+  await step(() => server.reads[0]!.answer({ ...stored([SQUAD, CAPTAIN, SQUAD], [2]), unitsChanged: true }))
+  expect(board()).toEqual([2])
+})
+
 it('shows no board while a second try at an unread plan is on its way, then the plan', async () => {
   await visit([CAPTAIN, SQUAD])
   await step(() => server.reads[0]!.refuse('Offline.'))
