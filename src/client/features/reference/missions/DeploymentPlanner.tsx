@@ -119,7 +119,7 @@ export function DeploymentPlanner({
     showOptions(open)
   }
   const onMap = Boolean(header)
-  const leaveMap = useEffectEvent(() => onOptionsClosed?.())
+  const leaveMap = useEffectEvent(() => setOptions(false))
   // Widening the window takes the options away without closing them.
   useEffect(() => (onMap ? () => leaveMap() : undefined), [onMap])
   const [dragged, setDragged] = useState(false)

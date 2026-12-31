@@ -137,17 +137,21 @@ it('undoes clearing the board, but never onto another plan', async () => {
   expect(picks()).toEqual([])
 })
 
-it('says the options were left once a phone turns wide, and never where there are none', async () => {
+it('says the options were left when they close or a phone turns wide, and never where none are open', async () => {
   const closed = vi.fn()
   const show = (header?: PlannerHeader) =>
     act(async () => root.render(<Planner starts={new Map()} initial={EMPTY} units={UNITS} header={header} onOptionsClosed={closed} />))
-  await show()
-  await placeAll()
-  const select = [...document.querySelectorAll('li button')].find((each) => each.textContent?.startsWith('Intercessors'))
-  await act(async () => (select as HTMLElement).click())
-  // A saved plan still opening beside the board stays on its way.
+  const select = () =>
+    act(async () =>
+      ([...document.querySelectorAll('li button')].find((each) => each.textContent?.startsWith('Intercessors')) as HTMLElement).click(),
+    )
+  await show((parts) => parts?.action)
+  await act(async () => document.querySelector<HTMLElement>('button[aria-label="Deployment options"]')!.click())
   expect(closed).not.toHaveBeenCalled()
-  await show(() => null)
   await show()
+  expect(closed).toHaveBeenCalledOnce()
+  // Nothing is open any more, so a saved plan still opening beside the board stays on its way.
+  await placeAll()
+  await select()
   expect(closed).toHaveBeenCalledOnce()
 })

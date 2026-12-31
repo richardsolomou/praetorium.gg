@@ -449,6 +449,24 @@ test('a phone plans a deployment on a map that fills the screen', async ({ brows
   await page.goBack()
   await expect(page.getByRole('dialog', { name: 'Deployment options' })).toHaveCount(0)
   await expect(units).toBeVisible()
+
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  // A plan slow to open never lands on a board cleared meanwhile.
+  await options.click()
+  await page.route('**/_serverFn/**', async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.getByRole('button', { name: /^Plan \d/ }).click()
+  await page.getByRole('button', { name: 'Clear', exact: true }).click()
+  await expect(rhino).toHaveCount(0)
+  const answered = page.waitForResponse('**/_serverFn/**')
+  release()
+  await answered
+  await page.unroute('**/_serverFn/**')
+  await options.click()
+  await expect(page.getByText(/^0\/\d+ placed$/)).toBeVisible()
   await page.reload()
   // The picker is put away once a roster has units.
   const picker = page.getByRole('dialog', { name: 'Add units' })
