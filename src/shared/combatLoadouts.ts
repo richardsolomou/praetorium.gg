@@ -117,7 +117,7 @@ export function combatLoadoutSpace(loaded: LoadedCatalogue, request: LoadoutRequ
   const weapons = firingOf(base).weapons
   const carriersOf = (built: BuiltUnit) => {
     const fired = firingOf(built)
-    return fieldedWeaponModes(weapons, fired.carriers, vsHeldAbilities(definitions, built.vs.unit), pick.custom?.weapons)
+    return fieldedWeaponModes(weapons, fired.carriers, vsHeldAbilities(definitions, built.vs.unit))
   }
   const carriers = carriersOf(base)
   const option = (group: string, entry: string, step: LoadoutOption['step'], candidate: RosterPick | null): LoadoutOption[] => {

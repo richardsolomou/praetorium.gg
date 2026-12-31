@@ -2,8 +2,8 @@ import { groupBy } from './collections'
 
 type WeaponMode = { id: string; baseProfile?: string; withAbilities?: readonly string[] }
 
-/** Select firing modes for a fielded unit. An edited base keeps its stats and receives its rules in combat. */
-export function weaponModesOf(profiles: readonly WeaponMode[], held: ReadonlySet<string>, edited?: Readonly<Record<string, unknown>>) {
+/** Select firing modes for a fielded unit. */
+export function weaponModesOf(profiles: readonly WeaponMode[], held: ReadonlySet<string>) {
   const variants = profiles.flatMap(({ id, baseProfile, withAbilities }) =>
     baseProfile && withAbilities ? [{ id, baseProfile, withAbilities }] : [],
   )
@@ -14,7 +14,6 @@ export function weaponModesOf(profiles: readonly WeaponMode[], held: ReadonlySet
       if (variantIds.has(id)) return []
       const offered = replacements.get(id)
       if (!offered) return legacyAvailable(id) ? [id] : []
-      if (edited && Object.hasOwn(edited, id)) return [id]
 
       const eligible = offered.filter(
         ({ id: variantId, withAbilities }) => ids.includes(variantId) && withAbilities.every((ability) => held.has(ability)),

@@ -139,13 +139,12 @@ export function fieldedWeaponModes(
   weapons: readonly Datasheet['profiles'][number][],
   carriers: CombatCarrier[],
   held: ReadonlySet<string>,
-  edited?: Readonly<Record<string, unknown>>,
   legacyAvailable?: (profile: Datasheet['profiles'][number]) => boolean,
 ): CombatCarrier[] {
   const hasVariants = weapons.some((profile) => profile.baseProfile)
   if (!hasVariants && !legacyAvailable) return carriers
 
-  const modes = weaponModesOf(weapons, held, edited)
+  const modes = weaponModesOf(weapons, held)
   const profiles = profilesById(weapons)
   return carriers.map((carrier) => ({
     ...carrier,

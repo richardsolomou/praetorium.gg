@@ -410,7 +410,6 @@ function vsFielding(
     own.profiles.filter(isWeaponProfile),
     onLines.carriers,
     heldWeaponAbilities(own.abilities),
-    custom?.weapons,
     legacyAvailable,
   )
   const printed = inPrintedOrder({ sheet: own, carriers: armedCarriers }, vsPrintedOrder(loaded, built.unit.unit))

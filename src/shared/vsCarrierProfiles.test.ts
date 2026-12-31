@@ -17,6 +17,7 @@ import {
   vsDefenderLines,
   vsGivenWeaponProfile,
 } from './vsCarrierProfiles'
+import { withCustomLines } from './customLines'
 import type { VsProfilesIndex } from './vsDataProfiles'
 import { vsOnlyCarriers } from './vsOnlySheet'
 
@@ -46,8 +47,18 @@ it('replaces only the matching firing mode with the most specific combination of
   expect(modes('keen')).toEqual([blade.id, ordinary.id])
   expect(modes('swift')).toEqual([single.id, ordinary.id])
   expect(modes('swift', 'keen')).toEqual([both.id, ordinary.id])
-  const edited = fieldedWeaponModes(fired.weapons, fired.carriers, new Set(['swift']), { [blade.id]: { attacks: '5' } })
-  expect(edited[0]?.weapons[0]?.profileIds).toEqual([blade.id, ordinary.id])
+})
+
+it('carries edited base stats into the ability variant with its extra keyword', () => {
+  const variant = {
+    ...blade,
+    id: 'vs-swift',
+    baseProfile: blade.id,
+    withAbilities: ['swift'],
+    values: { keywords: 'Lethal Hits, Sustained Hits 1' },
+  }
+  const lines = withCustomLines(weaponsIndex(blade, variant), { weapons: { [blade.id]: { attacks: '5', keywords: ['Precision'] } } })
+  expect(lines?.lines.unit?.weapons[1]?.values).toMatchObject({ attacks: '5', keywords: 'Precision, Sustained Hits 1' })
 })
 
 it('keeps the keyword records a VS Data weapon line reads on the profile it fires', () => {

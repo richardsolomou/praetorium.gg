@@ -411,8 +411,8 @@ export function vsOnlyLoadout(loaded: LoadedCatalogue, catalogueId: string, entr
   const held = vsWeaponLines(index, catalogueId, vsEntry, vs.carriers, release.vsRoster?.facts)
   const weapons = held?.weapons ?? []
   const abilities = heldWeaponAbilities(selected.abilities)
-  const carriers = fieldedWeaponModes(weapons, held?.carriers ?? vs.carriers, abilities, custom?.weapons)
-  const modes = weaponModesOf(weapons, abilities, custom?.weapons)
+  const carriers = fieldedWeaponModes(weapons, held?.carriers ?? vs.carriers, abilities)
+  const modes = weaponModesOf(weapons, abilities)
   const byMode = byId(weapons)
   const offered = modes(weapons.map(({ id }) => id)).map((id) => byMode.get(id)!)
   return {
