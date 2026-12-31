@@ -633,6 +633,7 @@ function PointsListBuilder({
     [building, planned, reserveLimit],
   )
   const cardRelationships = useCardRelationships(picks, pickUnits, attachDiscovery, starts?.tags ?? null, embarks)
+  const nicknames = useMemo(() => picks.map((pick) => pick.nickname), [picks])
   const startsShown = starts?.tags
   // The planner names units by their place in the list, as the price does.
   const plannedOffBoard = useMemo(
@@ -1432,11 +1433,12 @@ function PointsListBuilder({
           />
         ) : null}
         {simulator}
-        {planTab && !frozen ? (
+        {/* Reserves close when the list stops being the player's to edit, such as when it is locked on another device. */}
+        {planTab && !frozen && (planTab === 'deployment' || editable) ? (
           <PlanDeploymentDialog
             // A placeholder price stands for picks by datasheet alone, so the planner waits for the real one rather than
             // prune placements against a deleted squad's bases.
-            roster={{ catalogueId, detachmentIds, picks: positioned, units: priced && !pricePending ? units : undefined }}
+            roster={{ catalogueId, detachmentIds, picks: positioned, nicknames, units: priced && !pricePending ? units : undefined }}
             priceFailed={priceFailed}
             disposition={priced?.disposition ?? disposition}
             dispositions={priced?.dispositions}

@@ -1,6 +1,7 @@
 import { useQueries } from '@tanstack/react-query'
 import { useCallback, useMemo } from 'react'
 import { attachmentHost } from '../../../../core/attachedUnits'
+import { transportLabel } from '../../../../core/battle'
 import type { RosterPick } from '../../../../core/roster'
 import { loadoutDatasheetsQuery } from '../../../queries'
 import { useVsDataUnitLookup } from '../../../components/UnitFromVsData'
@@ -27,6 +28,8 @@ export type PlannedRoster = {
   catalogueId: string
   detachmentIds: readonly string[]
   picks: readonly RosterPick[]
+  /** What the player calls each pick, by its place in `picks`, which leaves annotations out. */
+  nicknames: readonly (string | undefined)[]
   units: readonly PricedUnit[] | undefined
 }
 
@@ -41,7 +44,7 @@ const readStates = (results: readonly { data?: unknown; isPending: boolean; isEr
  * Counts bases as the roster builder does (`baseNeeds`): from the pick's model cards, or, for a pick with nothing to choose
  * whose bases depend on the models it fields, from its loadout's read.
  */
-export function useRosterBases({ catalogueId, detachmentIds, picks, units: priced }: PlannedRoster) {
+export function useRosterBases({ catalogueId, detachmentIds, picks, nicknames, units: priced }: PlannedRoster) {
   const bookOf = useCallback((pick: number) => picks[pick]?.catalogueId ?? catalogueId, [picks, catalogueId])
   const { lookup: vsUnit, failed: vsFailed } = useVsDataUnitLookup(
     catalogueId,
@@ -58,24 +61,22 @@ export function useRosterBases({ catalogueId, detachmentIds, picks, units: price
     combine: readStates,
   })
   // Kept across renders, since a drag redraws the planner on every move.
-  return useMemo(
-    () =>
-      priced?.map((unit): PlannerUnit => {
-        const vs = vsUnit(bookOf(unit.key), unit.entryId)
-        const sheets = reads[read.indexOf(unit)]
-        const host = attachmentHost(picks, unit.key)
-        // Copies of a datasheet are numbered as the reserves plan and the battle number them.
-        const copies = priced.filter((other) => other.name === unit.name)
-        const name = copies.length > 1 ? `${unit.name} #${copies.indexOf(unit) + 1}` : unit.name
-        const named = { pick: unit.key, name, ...(host === unit.key ? {} : { host }) }
-        // A failed read is not an answer that the sizes are unknown, so it never draws stand-ins.
-        if (vsFailed || sheets?.failed) return { ...named, bases: null, failed: true }
-        // A pending answer is still loading, never a stand-in.
-        if (vs === undefined || sheets?.pending) return { ...named, bases: undefined }
-        const kinds = pickKinds(unit, sheets?.data, Boolean(picks[unit.key]?.vs))
-        const needs = baseNeeds(vs?.bases, kinds, unit.size.models)
-        return { ...named, bases: plannedBases(needs, unit.size.models) }
-      }),
-    [priced, picks, vsUnit, vsFailed, bookOf, read, reads],
-  )
+  return useMemo(() => {
+    // Named as the reserves plan and the battle name them, so a unit reads the same on both tabs.
+    const labelled = (priced ?? []).map((unit) => ({ key: String(unit.key), name: unit.name, nickname: nicknames[unit.key] }))
+    return priced?.map((unit): PlannerUnit => {
+      const vs = vsUnit(bookOf(unit.key), unit.entryId)
+      const sheets = reads[read.indexOf(unit)]
+      const host = attachmentHost(picks, unit.key)
+      const name = transportLabel(labelled, String(unit.key)) ?? unit.name
+      const named = { pick: unit.key, name, ...(host === unit.key ? {} : { host }) }
+      // A failed read is not an answer that the sizes are unknown, so it never draws stand-ins.
+      if (vsFailed || sheets?.failed) return { ...named, bases: null, failed: true }
+      // A pending answer is still loading, never a stand-in.
+      if (vs === undefined || sheets?.pending) return { ...named, bases: undefined }
+      const kinds = pickKinds(unit, sheets?.data, Boolean(picks[unit.key]?.vs))
+      const needs = baseNeeds(vs?.bases, kinds, unit.size.models)
+      return { ...named, bases: plannedBases(needs, unit.size.models) }
+    })
+  }, [priced, picks, nicknames, vsUnit, vsFailed, bookOf, read, reads])
 }

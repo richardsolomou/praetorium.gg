@@ -39,7 +39,6 @@ const STRIKE_FORCE_BOARD = { width: 60, height: 44 }
 const NO_FOOTPRINTS: Point[][] = []
 const NO_WALLS: Wall[] = []
 const NO_UNITS: readonly PlannerUnit[] = []
-const NO_STARTS: ReadonlyMap<number, string> = new Map()
 /** Tailwind's `lg`, where the planner's controls move into a panel beside the board. */
 const WIDE = '(min-width: 64rem)'
 
@@ -54,7 +53,7 @@ export function DeploymentPlanner({
   measureMenu,
   legend,
   units: roster,
-  starts = NO_STARTS,
+  starts,
   failed,
   plan,
   onPlan,
@@ -74,7 +73,7 @@ export function DeploymentPlanner({
   /** The roster's units, undefined until its price is in. */
   units: readonly PlannerUnit[] | undefined
   /** Where each unit planned to start off the board does, by pick; an attached unit's members all have one. */
-  starts?: ReadonlyMap<number, string>
+  starts: ReadonlyMap<number, string>
   failed: boolean
   plan: DeploymentPlan
   onPlan: Dispatch<SetStateAction<DeploymentPlan>>
