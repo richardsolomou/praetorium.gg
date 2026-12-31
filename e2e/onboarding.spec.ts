@@ -17,6 +17,7 @@ import {
   buildFaction,
   pressBattleSize,
   pressDetachments,
+  retryUntilVisible,
 } from './account'
 import { screenshot } from './screenshots'
 
@@ -208,15 +209,32 @@ test('the first-army guide stops after adding a unit', async ({ page }) => {
 test('the group guide follows creation onto the new group', async ({ page }) => {
   await signUpThroughForm(page, uniqueName('Group Guide'))
   await page.setViewportSize({ width: 390, height: 900 })
-  await launch(page, '/friends', 'Group guide')
-  await expect(prompt(page)).toContainText('Group your friends')
-  await page.getByRole('button', { name: 'New group', exact: true }).click()
-  await page.getByRole('dialog').getByLabel('Name (optional)').fill(uniqueName('Guided group'))
+  await page.goto('/friends')
+  const create = page.getByRole('dialog', { name: 'Who do you play with?' })
+  await retryUntilVisible(create, () => page.getByRole('button', { name: 'New group', exact: true }).click({ timeout: 1_000 }))
+  await create.getByRole('button', { name: 'Group guide', exact: true }).click()
+  await create.getByLabel('Name (optional)').fill(uniqueName('Guided group'))
   await expect(prompt(page)).toContainText('Pick who is in it')
   await page.locator('[data-onboarding="group-create"]').click()
   await expect(page).toHaveURL(/\/groups\/[^/]+$/)
   await next(page, 'Who is here')
   await expect(prompt(page)).toContainText('Play together')
+  await prompt(page).getByRole('button', { name: 'Finish tour' }).click()
+  await expect(prompt(page)).toBeHidden()
+})
+
+test('the friend guide on a phone opens and closes the sheet its steps are in', async ({ page }) => {
+  await signUpThroughForm(page, uniqueName('Friend Guide'))
+  await page.setViewportSize({ width: 390, height: 900 })
+  await page.goto('/friends')
+  const sheet = page.getByRole('dialog', { name: 'Add a friend', exact: true })
+  await retryUntilVisible(sheet, () => page.getByRole('button', { name: 'Add friend', exact: true }).click({ timeout: 1_000 }))
+  await sheet.getByRole('button', { name: 'Friend guide', exact: true }).click()
+  await next(page, 'Find a player')
+  await expect(sheet).toHaveCount(0)
+  // Nobody has asked, so the step about requests is passed over.
+  await next(page, 'Who you can play')
+  await expect(sheet.getByRole('button', { name: 'Create invite link' })).toBeVisible()
   await prompt(page).getByRole('button', { name: 'Finish tour' }).click()
   await expect(prompt(page)).toBeHidden()
 })

@@ -314,6 +314,9 @@ test('a one-time link connects a new player after they create an account and acc
   const inviteUrl = await inviter.evaluate(() => navigator.clipboard.readText())
   await screenshot(inviter, 'friend-invite-controls.png', { fullPage: true })
   await inviter.setViewportSize(PHONE)
+  // A phone keeps the invite in the sheet that adds a friend.
+  await inviter.getByRole('button', { name: 'Add friend', exact: true }).click()
+  await expect(inviter.getByRole('dialog', { name: 'Add a friend', exact: true })).toBeVisible()
   await screenshot(inviter, 'friend-invite-controls-phone.png', { fullPage: true })
   await inviter.getByRole('button', { name: 'Scan invite', exact: true }).click()
   const scan = inviter.getByRole('dialog', { name: 'Invite a friend', exact: true })

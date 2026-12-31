@@ -222,6 +222,9 @@ export function NativeAppNavigation({ accountBridge }: { accountBridge: ReactNod
 
   const rememberCurrentTab = () => {
     if (notFound) return
+    // The address changes before its page draws, and until then the scroll and the screen are still the last page's.
+    const { location, resolvedLocation } = router.state
+    if (resolvedLocation && resolvedLocation.href !== location.href) return
     rememberTab(href, { scrollY: window.scrollY, regions: regionScroll(), state })
     if (frozenScreensOn() && !frozenScreenShown()) freezeScreen(href)
   }

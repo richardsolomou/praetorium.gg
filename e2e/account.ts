@@ -380,10 +380,18 @@ export async function befriend(requester: Page, recipient: Page) {
   const recipientName = await accountName(recipient)
   await requester.goto('/friends')
   const requesterName = await accountName(requester)
-  const sent = requester.locator('section').filter({ hasText: 'Sent requests' }).filter({ hasText: recipientName })
+  // Below `lg` the search is in a sheet, and the page keeps its own copy hidden.
+  const openSheet = requester.locator('main header').getByRole('button', { name: 'Add friend', exact: true })
+  const search = requester.getByPlaceholder('Search by account name').filter({ visible: true })
+  const sent = requester
+    .locator('section')
+    .filter({ hasText: 'Sent requests' })
+    .filter({ hasText: recipientName })
+    .filter({ visible: true })
   await retryUntilVisible(sent, async () => {
-    await requester.getByPlaceholder('Search by account name').fill('')
-    await requester.getByPlaceholder('Search by account name').fill(recipientName)
+    if (await openSheet.isVisible()) await openSheet.click({ timeout: 1_000 })
+    await search.fill('', { timeout: 5_000 })
+    await search.fill(recipientName)
     // The recipient's own row, since results lag the typing and every player found offers the same button.
     await requester.locator(`[data-person="${recipientName}"]`).getByRole('button', { name: 'Add friend' }).click({ timeout: 1_000 })
   })
