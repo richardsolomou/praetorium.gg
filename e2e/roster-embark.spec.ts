@@ -8,6 +8,7 @@ import {
   PHONE,
   planStart,
   practiceBattle,
+  retryUntilVisible,
   seededRoster,
   signUp,
   startGroup,
@@ -363,4 +364,143 @@ test('the deployment planner leaves out what the reserves plan holds back', asyn
   await read.getByRole('button', { name: /^vs / }).first().click()
   await read.getByRole('button', { name: /^Plan on terrain layout A/ }).click()
   await expect(read.getByText('0/3 placed', { exact: true })).toBeVisible()
+})
+
+/** Holds every answer from the server until the returned function lets them through. */
+async function holdServer(page: Page) {
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/_serverFn/**', async (route) => {
+    await held
+    await route.continue()
+  })
+  return async () => {
+    const answered = page.waitForResponse('**/_serverFn/**')
+    release()
+    await answered
+    await page.unroute('**/_serverFn/**')
+  }
+}
+
+test('a phone plans a deployment on a map that fills the screen', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: PHONE, hasTouch: true })
+  const page = await context.newPage()
+  await signUp(page, uniqueName('Phone deployment'))
+  await seededRoster(page, { faction: 'Space Marines', detachment: 'Gladius Task Force' })
+  for (const name of [SQUAD, 'Rhino']) await addUnit(page, name)
+  await closePicker(page)
+  await chooseRosterAction(page, 'Plan deployment')
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: /^vs / }).first().click()
+  await dialog.getByRole('button', { name: /^Plan on terrain layout A/ }).click()
+  const map = dialog.locator('[data-base-ui-swipe-ignore]')
+  const units = dialog.getByRole('list', { name: 'Units to place or select' })
+  await expect(units).toBeVisible()
+  // The frame stands still even when the board in it is panned or zoomed, so the drawing itself is measured.
+  const drawing = map.locator('svg').first()
+  const empty = (await drawing.boundingBox())!
+
+  await units.getByRole('button', { name: 'Rhino' }).click()
+  const base = map.locator('[data-base]')
+  await expect(base).toHaveCount(1)
+  const placed = (await base.boundingBox())!
+  // Far from the unit, as a finger on it would hide it.
+  await page.mouse.move(empty.x + 60, empty.y + empty.height - 60)
+  await page.mouse.down()
+  await page.mouse.move(empty.x + 100, empty.y + empty.height - 40, { steps: 5 })
+  await page.mouse.up()
+  await expect.poll(async () => Math.round((await base.boundingBox())!.x - placed.x)).toBeGreaterThan(30)
+  // Picking and moving a unit leaves the map where it was.
+  expect(await drawing.boundingBox()).toEqual(empty)
+  // The row stays while a unit is picked, so another is always one press away.
+  await units.getByRole('button', { name: SQUAD }).click()
+  await dialog.getByRole('button', { name: `Take ${SQUAD} off the board`, exact: true }).click()
+  await expect(base).toHaveCount(1)
+  await page.getByRole('button', { name: /^Undo/ }).click()
+  await expect.poll(() => base.count()).toBeGreaterThan(1)
+
+  // A second finger shows a drag was the start of a pinch, which puts the unit back.
+  const rhino = map.locator('[data-base]', { has: page.locator('title', { hasText: /^Rhino/ }) })
+  const before = (await rhino.boundingBox())!
+  const finger = { x: before.x + before.width / 2, y: before.y + before.height / 2 }
+  const session = await context.newCDPSession(page)
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', ...points: { x: number; y: number }[]) =>
+    session.send('Input.dispatchTouchEvent', { type, touchPoints: points.map((point, id) => ({ ...point, id })) })
+  await touch('touchStart', finger)
+  await touch('touchMove', { x: finger.x + 15, y: finger.y })
+  await touch('touchStart', { x: finger.x + 15, y: finger.y }, { x: finger.x + 60, y: finger.y + 60 })
+  await touch('touchMove', finger, { x: finger.x + 100, y: finger.y + 100 })
+  await touch('touchEnd')
+  await dialog.getByRole('button', { name: 'Whole map', exact: true }).click()
+  await expect.poll(async () => Math.round((await rhino.boundingBox())!.x - before.x)).toBe(0)
+
+  // Reserves are a trip from the map and back, with the board as it was.
+  await units.getByRole('button', { name: 'Reserves', exact: true }).click()
+  await dialog.getByRole('tab', { name: 'Deployment', exact: true }).click()
+  await expect(units).toBeVisible()
+  await expect(rhino).toHaveCount(1)
+
+  // Empty ground lets a unit go, and what was cleared can't come back onto another plan.
+  await units.getByRole('button', { name: 'Rhino' }).click()
+  const removes = dialog.getByRole('button', { name: /off the board$/ })
+  await expect(removes).toBeVisible()
+  const ground = (await drawing.boundingBox())!
+  await page.mouse.click(ground.x + ground.width / 2, ground.y + ground.height / 2)
+  await expect(removes).toHaveCount(0)
+  const options = dialog.getByRole('button', { name: 'Deployment options', exact: true })
+  const undo = page.getByRole('button', { name: /^Undo/ })
+  await options.click()
+  await page.getByRole('button', { name: 'Clear', exact: true }).click()
+  await expect(undo).toBeVisible()
+  await options.click()
+  await page.getByRole('button', { name: 'New', exact: true }).click()
+  await expect(undo).toHaveCount(0)
+  await page.getByRole('button', { name: 'Place all', exact: true }).click()
+  await expect(rhino).toHaveCount(1)
+
+  // Saved, then opened on a roster that has changed, the plan says so on the map, where the saved plans are out of sight.
+  await dialog.getByRole('button', { name: 'Deployment options', exact: true }).click()
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.getByText('Plan saved.')).toBeVisible()
+  await page.goBack()
+  await expect(page.getByRole('dialog', { name: 'Deployment options' })).toHaveCount(0)
+  await expect(units).toBeVisible()
+
+  // A plan slow to open never lands on a board cleared meanwhile.
+  await options.click()
+  const letPlanGo = await holdServer(page)
+  await page.getByRole('button', { name: /^Plan \d/ }).click()
+  await page.getByRole('button', { name: 'Clear', exact: true }).click()
+  await expect(rhino).toHaveCount(0)
+  await letPlanGo()
+  await options.click()
+  await expect(page.getByText(/^0\/\d+ placed$/)).toBeVisible()
+
+  // Options open as the window widens are left then, so a pick in the wide list doesn't stop a plan that is still opening.
+  await page.goBack()
+  await units.getByRole('button', { name: 'Rhino' }).click()
+  await expect(base).toHaveCount(1)
+  await options.click()
+  await expect(page.getByRole('dialog', { name: 'Deployment options' })).toBeVisible()
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const saved = dialog.getByRole('button', { name: /^Plan \d/ })
+  const letPlanOpen = await holdServer(page)
+  await saved.click()
+  await expect(saved).toBeDisabled()
+  await dialog
+    .getByRole('listitem')
+    .getByRole('button', { name: /^Rhino/ })
+    .click()
+  await letPlanOpen()
+  await expect.poll(() => base.count()).toBeGreaterThan(1)
+  await expect(saved).toBeEnabled()
+  await page.setViewportSize(PHONE)
+  await page.reload()
+  // The picker is put away once a roster has units.
+  const picker = page.getByRole('dialog', { name: 'Add units' })
+  await retryUntilVisible(picker, () => page.getByRole('button', { name: 'Add units', exact: true }).click())
+  await addUnit(page, 'Terminator Squad')
+  await closePicker(page)
+  await chooseRosterAction(page, 'Plan deployment')
+  await expect(dialog.getByRole('button', { name: /units have changed since this plan was saved/ })).toBeVisible()
 })

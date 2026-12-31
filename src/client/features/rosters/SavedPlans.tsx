@@ -17,6 +17,52 @@ import { layoutFit, planFit } from '../reference/missions/deploymentPlans'
 import type { PlannerUnit } from '../reference/missions/useRosterBases'
 import { type PlanIdentity, type usePlannedUnits, useSavedPlans } from './useDeploymentPlans'
 
+/** How the plan on the board stands against the roster and the layout as they are now, and what to tell the player about it. */
+export function usePlanState({
+  list,
+  units,
+  drawn,
+  hidden,
+  identity: { planId, opened },
+}: {
+  list: ReturnType<typeof useSavedPlans>['list']
+  units: readonly PlannerUnit[] | undefined
+  drawn: string | undefined
+  hidden: boolean
+  identity: PlanIdentity
+}) {
+  const saved = list.data ?? []
+  // A held plan missing from a fresh list was never stored, as when its save failed after the planner closed; until the
+  // list is fresh the plan counts as stored.
+  const stored = !list.isFetchedAfterMount || list.isFetching || list.isError || saved.some((each) => each.id === planId)
+  const held = opened?.id === planId && stored ? opened : null
+  // Known from the plan alone until the list is read afresh, whose verdict wins: a kept board can hold a plan opened
+  // before its layout changed.
+  const listed = list.isFetchedAfterMount ? saved.find((each) => each.id === planId) : undefined
+  const layout = held ? layoutFit(listed ? { ...held, layoutChanged: listed.layoutChanged } : held, drawn) : 'same'
+  // A plan waiting for its layout holds its placements off the board until it lands, so nothing saves over it meanwhile.
+  const stale = layout === 'changed' || layout === 'waiting' || (held !== null && units !== undefined && planFit(held, units) === 'stale')
+  const note =
+    layout === 'changed'
+      ? { wrong: true, text: 'This layout changed since this plan was saved. Start a new plan to place your units.' }
+      : layout === 'waiting'
+        ? { wrong: false, text: 'This plan was saved on another copy of this layout. Its units come back if that copy loads.' }
+        : stale
+          ? { wrong: true, text: 'This roster’s units have changed since this plan was saved. Start a new plan to place them.' }
+          : hidden
+            ? { wrong: false, text: 'This layout was updated since you placed your units. Place them again on the new layout.' }
+            : layout === 'unknown'
+              ? { wrong: false, text: 'This layout couldn’t be checked against the one this plan was saved on.' }
+              : null
+  return { layout, held, stale, note }
+}
+
+/** `usePlanState`'s note alone, for a phone's map, where the saved plans are out of sight. */
+export function usePlanNote(rosterId: string | undefined, layoutId: string, board: Omit<Parameters<typeof usePlanState>[0], 'list'>) {
+  const { list } = useSavedPlans(rosterId, layoutId)
+  return usePlanState({ ...board, list }).note?.text
+}
+
 /**
  * A plan whose units changed, or whose battlefield the layout no longer serves, opens with a note and is never fitted or
  * saved over; one from a newer layout than this device's download waits for it with its placements held; which plan the
@@ -63,21 +109,11 @@ export function SavedPlans({
 }) {
   const plans = useSavedPlans(rosterId, layoutId)
   const { planId, name, opened } = identity
+  const { layout, held, stale, note } = usePlanState({ list: plans.list, units, drawn, hidden, identity })
   const setName = (next: string) => onIdentity((current) => ({ ...current, name: next }))
   const [opening, setOpening] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<DeploymentPlanSummary | null>(null)
   const saved = plans.list.data ?? []
-  // A held plan missing from a fresh list was never stored, as when its save failed after the planner closed; until the
-  // list is fresh the plan counts as stored.
-  const stored = !plans.list.isFetchedAfterMount || plans.list.isFetching || plans.list.isError || saved.some((each) => each.id === planId)
-  const held = opened?.id === planId && stored ? opened : null
-  // Known from the plan alone until the list is read afresh, whose verdict wins: a kept board can hold a plan opened
-  // before its layout changed.
-  const listed = plans.list.isFetchedAfterMount ? saved.find((each) => each.id === planId) : undefined
-  const layout = held ? layoutFit(listed ? { ...held, layoutChanged: listed.layoutChanged } : held, drawn) : 'same'
-  // A plan waiting for its layout holds its placements off the board until it lands, so nothing saves over it meanwhile.
-  const stale = layout === 'changed' || layout === 'waiting' || (held !== null && units !== undefined && planFit(held, units) === 'stale')
-
   const startNew = () => {
     turnRef.current++
     setOpening(null)
@@ -131,20 +167,7 @@ export function SavedPlans({
   return (
     <section className="space-y-2 border-t border-edge pt-3">
       <h3 className="rubric text-base">Saved plans</h3>
-      {layout === 'changed' ? (
-        <p className="text-sm text-discarded">This layout changed since this plan was saved. Start a new plan to place your units.</p>
-      ) : layout === 'waiting' ? (
-        <p className="text-sm text-dim">This plan was saved on another copy of this layout. Its units come back if that copy loads.</p>
-      ) : stale ? (
-        <p className="text-sm text-discarded">
-          This roster’s units have changed since this plan was saved. Start a new plan to place them.
-        </p>
-      ) : layout === 'unknown' ? (
-        <p className="text-sm text-dim">This layout couldn’t be checked against the one this plan was saved on.</p>
-      ) : null}
-      {hidden && layout !== 'changed' && layout !== 'waiting' ? (
-        <p className="text-sm text-dim">This layout was updated since you placed your units. Place them again on the new layout.</p>
-      ) : null}
+      {note ? <p className={cn('text-sm', note.wrong ? 'text-discarded' : 'text-dim')}>{note.text}</p> : null}
       <div className="flex gap-2">
         <Input
           aria-label="Plan name"
