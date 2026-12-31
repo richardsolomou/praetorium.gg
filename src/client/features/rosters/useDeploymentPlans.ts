@@ -136,6 +136,8 @@ export function useDeploymentPlans(
       if (!autosave.pending()) return
       autosave.flush()
       event.preventDefault()
+      // oxlint-disable-next-line typescript/no-deprecated -- Chrome before 119, inside the build target, asks only when this is set.
+      event.returnValue = true
     }
     document.addEventListener('visibilitychange', leaving)
     window.addEventListener('beforeunload', unloading)

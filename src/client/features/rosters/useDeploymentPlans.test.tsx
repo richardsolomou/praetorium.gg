@@ -16,6 +16,11 @@ vi.mock('../../../shared/battlefieldDigest', () => ({
   battlefieldDigest: (layout: unknown) => new Promise<string>((resolve) => digests.set(layout, resolve)),
 }))
 
+vi.mock('../../functions', async (original) => ({
+  ...(await original<typeof import('../../functions')>()),
+  saveDeploymentPlan: () => new Promise(() => {}),
+}))
+
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 const LAYOUT: PlannedLayout = { packId: 'pack', you: 'attacker', opponent: 'defender', layoutId: 'layout-a' }
@@ -35,6 +40,7 @@ type Editor = {
   resetPicks: (picks: readonly RosterPick[]) => void
   ownSave: () => void
   annotated: readonly RosterPick[]
+  plans: DeploymentPlans
   board: ReturnType<typeof useBoardPlan> | null
 }
 
@@ -63,7 +69,7 @@ function Builder({
   const { setPicks, resetPicks, annotated, allocateKey, picks, takenIn } = usePicks(initial)
   const { plans, ownSave } = useDeploymentPlans(undefined, false, picks, takenIn)
   const edit = pickEditor(setPicks, { catalogueId: 'space-marines', units: [], limits: new Map([['intercessors', null]]) }, allocateKey)
-  seen({ edit, resetPicks, ownSave, annotated })
+  seen({ edit, resetPicks, ownSave, annotated, plans })
   return open ? <Board plans={plans} drawn={drawn} seen={(board) => (editor.board = board)} /> : null
 }
 
@@ -192,4 +198,24 @@ it('puts a plan’s models back once the board draws the battlefield they were p
 
   show([SQUAD], true, 'current')
   expect(editor.board!.plan.units).toEqual([at(0, 10)])
+})
+
+it('asks before the page goes with a change unsaved, and not otherwise', () => {
+  show([SQUAD], true)
+  /** What the browser reads to decide: Chrome before 119 asks for `returnValue` alone. */
+  const leave = () => {
+    const event = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(event)
+    return [event.defaultPrevented, Reflect.get(event, 'returnValue') === true]
+  }
+  expect(leave()).toEqual([false, false])
+  const plan = {
+    rosterId: 'roster',
+    layoutId: 'layout-a',
+    layoutFingerprint: 'board',
+    side: 'attacker',
+    placements: { units: [at(0, 10)] },
+  }
+  editor.plans.autosave.save(plan, {})
+  expect(leave()).toEqual([true, true])
 })
