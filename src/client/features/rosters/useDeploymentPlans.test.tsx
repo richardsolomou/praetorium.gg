@@ -123,11 +123,12 @@ it('keeps each placement with its unit through a setup save, a roster edit and a
   expect(editor.board!.plan.units).toMatchObject([at(0, 30)])
 })
 
-it('keeps each placement with its datasheet when the editor takes in a copy saved elsewhere', () => {
+it('keeps each placement with its unit when the editor takes in a copy saved elsewhere', () => {
   show([SQUAD, CAPTAIN, SQUAD], true)
   act(() => editor.board!.setPlan({ side: 'attacker', units: [at(0, 10), at(1, 20), at(2, 30)] }))
   act(() => editor.resetPicks([CAPTAIN, SQUAD]))
-  expect(editor.board!.plan.units).toMatchObject([at(1, 10), at(0, 20)])
+  // The captain still leads a squad, so the squad before it is the one that went.
+  expect(editor.board!.plan.units).toEqual([at(0, 20), at(1, 30)])
 })
 
 it('keeps the larger squad where it stands when a copy saved elsewhere has lost the smaller', () => {
