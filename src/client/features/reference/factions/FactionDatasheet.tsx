@@ -510,13 +510,11 @@ function UnitComposition({ sheet, catalogueId }: { sheet: Datasheet; catalogueId
   )
 }
 
-type EquippedUnit = Parameters<typeof unitLoadout>[0] & { models: readonly { name: string; max: number }[] }
-
 /**
  * What each kind of model starts with, said once where they all carry the same, in our words rather than the
  * datasheet's.
  */
-function equippedLines(unit: EquippedUnit): { who: string; what: string }[] {
+function equippedLines(unit: NonNullable<ReturnType<typeof useVsDataUnit>>): { who: string; what: string }[] {
   // Where a kind of model starts with several loadouts, VS Data's own lines say how many hold each.
   if (unit.options.some((option) => option.defaults?.length)) return unitLoadout(unit).map((line) => ({ who: '', what: textOf(line) }))
   const carried = unit.models.flatMap(({ name, max, wargear }) =>
