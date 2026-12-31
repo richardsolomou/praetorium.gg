@@ -1,0 +1,76 @@
+import type { DeploymentPlanSave } from '../../../contracts/deploymentPlans'
+import { errorMessage } from '../../queryClient'
+
+/** `failed` keeps what it couldn't save, for a retry or the next change to send. */
+export type PlanSaveState = { status: 'saving' } | { status: 'saved' } | { status: 'failed'; message: string }
+
+const SAVING: PlanSaveState = { status: 'saving' }
+const SAVED: PlanSaveState = { status: 'saved' }
+/** Long enough for one placement to follow another, and short enough that closing the page soon after loses nothing. */
+const SETTLE_MS = 800
+
+type Layout = {
+  board: object | null
+  due: DeploymentPlanSave | null
+  timer: ReturnType<typeof setTimeout> | undefined
+  sending: boolean
+  state: PlanSaveState
+}
+
+/**
+ * Saves each layout's board shortly after it changes. A layout's saves go one at a time, so an earlier one never lands on a later, and
+ * outlive the planner, so closing it loses nothing.
+ */
+export function createPlanAutosave(send: (plan: DeploymentPlanSave) => Promise<unknown>) {
+  const layouts = new Map<string, Layout>()
+  const listeners = new Set<() => void>()
+  const become = (layout: Layout, state: PlanSaveState) => {
+    layout.state = state
+    for (const listener of listeners) listener()
+  }
+  const run = async (layout: Layout) => {
+    clearTimeout(layout.timer)
+    layout.timer = undefined
+    if (layout.sending || !layout.due) return
+    const plan = layout.due
+    layout.due = null
+    layout.sending = true
+    become(layout, SAVING)
+    try {
+      await send(plan)
+      layout.sending = false
+      if (!layout.due) become(layout, SAVED)
+      else if (layout.timer === undefined) void run(layout)
+    } catch (error) {
+      layout.sending = false
+      layout.due ??= plan
+      become(layout, { status: 'failed', message: errorMessage(error) })
+    }
+  }
+  return {
+    /** `board` is what the plan was made from: one already taken is not saved again. */
+    save: (plan: DeploymentPlanSave, board: object) => {
+      const layout = layouts.get(plan.layoutId) ?? { board: null, due: null, timer: undefined, sending: false, state: SAVED }
+      if (layout.board === board) return
+      layouts.set(plan.layoutId, layout)
+      layout.board = board
+      layout.due = plan
+      clearTimeout(layout.timer)
+      layout.timer = setTimeout(() => void run(layout), SETTLE_MS)
+      become(layout, SAVING)
+    },
+    /** Sends what still waits, as the planner closes or the page goes away. */
+    flush: () => {
+      for (const layout of layouts.values()) if (layout.timer !== undefined) void run(layout)
+    },
+    retry: () => {
+      for (const layout of layouts.values()) void run(layout)
+    },
+    state: (layoutId: string) => layouts.get(layoutId)?.state,
+    subscribe: (listener: () => void) => {
+      listeners.add(listener)
+      return () => void listeners.delete(listener)
+    },
+  }
+}
+export type PlanAutosave = ReturnType<typeof createPlanAutosave>

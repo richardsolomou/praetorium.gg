@@ -31,9 +31,9 @@ type SavedPrep = {
   remindersEnabled?: boolean
 }
 const PROFILE_ROSTER_LIMIT = 50
-const PLAN_UNAVAILABLE = 'That plan is no longer available.'
-const PLAN_ROSTER_CHANGED = 'This roster changed since the planner opened. Reload it to save this plan.'
-const PLAN_LAYOUT_CHANGED = 'This layout changed since the planner opened. Reload the page to save a plan on it.'
+const PLAN_UNAVAILABLE = 'That roster is no longer available.'
+const PLAN_ROSTER_CHANGED = 'This roster changed somewhere else. Reload the page to keep planning.'
+const PLAN_LAYOUT_CHANGED = 'This layout was updated. Reload the page to keep planning on it.'
 
 /**
  * A plan saved before fingerprints were stored was placed on the battlefield its layout served then; null when that isn't known.
@@ -313,27 +313,17 @@ export class RosterService {
     return lender ? { roster: servedRoster(readerRosterFromRow(row)), editable: false, lentBy: lender } : null
   }
 
-  async deploymentPlans(userId: string, rosterId: string, layoutId: string) {
-    if (!(await this.rosterAccess(rosterId, userId))) return []
-    const plans = await this.repository.deploymentPlansByRoster(userId, rosterId, layoutId)
-    if (!plans.length) return []
-    const current = await this.battlefield(layoutId)
-    return plans.map(({ layoutFingerprint, ...plan }) => ({
-      ...plan,
-      layoutChanged: layoutChanged(placedOn({ layoutFingerprint }, layoutId), current),
-    }))
-  }
-
   async lastPlannedLayout(userId: string, rosterId: string) {
     if (!(await this.rosterAccess(rosterId, userId))) return null
     return this.repository.lastDeploymentPlanLayout(userId, rosterId)
   }
 
-  async deploymentPlan(userId: string, id: string) {
-    const plan = await this.repository.deploymentPlan(id, userId)
-    if (!plan || !(await this.rosterAccess(plan.rosterId, userId))) throw new Response(PLAN_UNAVAILABLE, { status: 404 })
-    const placed = placedOn(plan, plan.layoutId)
-    return { ...plan, layoutFingerprint: placed, layoutChanged: layoutChanged(placed, await this.battlefield(plan.layoutId)) }
+  async deploymentPlan(userId: string, rosterId: string, layoutId: string) {
+    if (!(await this.rosterAccess(rosterId, userId))) return null
+    const plan = await this.repository.deploymentPlan(userId, rosterId, layoutId)
+    if (!plan) return null
+    const placed = placedOn(plan, layoutId)
+    return { ...plan, layoutFingerprint: placed, layoutChanged: layoutChanged(placed, await this.battlefield(layoutId)) }
   }
 
   /**
@@ -347,19 +337,21 @@ export class RosterService {
       throw new Response('A placed unit is not in this roster.', { status: 400 })
     const current = await this.battlefield(plan.layoutId)
     if (!current || plan.layoutFingerprint !== current) throw new Response(PLAN_LAYOUT_CHANGED, { status: 409 })
-    const outcome = await this.repository.saveDeploymentPlan(userId, plan, await this.hiddenPlanRosters(userId))
+    let outcome = await this.repository.saveDeploymentPlan(userId, plan)
+    // Asked only at the limit, since every roster's access is read.
+    if (outcome === 'full') outcome = await this.repository.saveDeploymentPlan(userId, plan, await this.hiddenPlanRosters(userId))
     if (outcome === 'full')
-      throw new Response(`You can keep up to ${DEPLOYMENT_PLANS_MAX} deployment plans. Delete one first.`, { status: 409 })
+      throw new Response(`You have planned ${DEPLOYMENT_PLANS_MAX} layouts, the most you can keep. Delete a roster you no longer need.`, {
+        status: 409,
+      })
     if (outcome === 'changed') throw new Response(PLAN_ROSTER_CHANGED, { status: 409 })
     if (outcome === 'refused') throw new Response(PLAN_UNAVAILABLE, { status: 404 })
-    return null
+    return outcome
   }
 
-  /** Looked up only at the limit, since every roster's access is read. */
   private async hiddenPlanRosters(userId: string) {
-    const counts = await this.repository.deploymentPlanRosterCounts(userId)
-    if (counts.reduce((total, each) => total + each.plans, 0) < DEPLOYMENT_PLANS_MAX) return []
-    const hidden = await Promise.all(counts.map(async ({ rosterId }) => ((await this.rosterAccess(rosterId, userId)) ? null : rosterId)))
+    const rosters = await this.repository.deploymentPlanRosters(userId)
+    const hidden = await Promise.all(rosters.map(async (rosterId) => ((await this.rosterAccess(rosterId, userId)) ? null : rosterId)))
     return hidden.filter((rosterId) => rosterId !== null)
   }
 
@@ -368,11 +360,6 @@ export class RosterService {
     // Read before the access check, so a roster made private while it's read answers nothing, not its new units.
     const units = await this.repository.deploymentPlanUnits(rosterId)
     return (await this.rosterAccess(rosterId, userId)) ? units : null
-  }
-
-  async deleteDeploymentPlan(userId: string, id: string) {
-    if (!(await this.repository.deleteDeploymentPlan(id, userId))) throw new Response(PLAN_UNAVAILABLE, { status: 404 })
-    return null
   }
 
   async sharedRoster(id: string, userId: string | null = null) {

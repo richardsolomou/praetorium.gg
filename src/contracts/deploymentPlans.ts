@@ -18,9 +18,10 @@ const text = (max: number) =>
     .refine((value) => !value.includes('\u0000'), 'Text can’t hold a NUL.')
 
 /**
- * `pick` is the pick's stored position in the roster, and each model follows its base expansion
- * (`plannedBases`) with the base it was drawn on, so a plan reopened after the roster changes can
- * tell it no longer fits.
+ * `pick` is the pick's stored position in the roster and `entry` its datasheet, which finds the unit
+ * again once the roster changes; a plan saved before that was stored has none. Each model follows
+ * its base expansion (`plannedBases`) with the base it was drawn on, so one that no longer fits its
+ * unit can be told.
  */
 export const deploymentPlacementsSchema = z.object({
   units: z
@@ -31,6 +32,7 @@ export const deploymentPlacementsSchema = z.object({
           .int()
           .nonnegative()
           .max(ROSTER_PICKS_MAX - 1),
+        entry: text(128).optional(),
         models: z
           .array(z.object({ x: coordinate, y: coordinate, base: text(24) }))
           .min(1)
@@ -43,11 +45,8 @@ export const deploymentPlacementsSchema = z.object({
 })
 export type DeploymentPlacements = z.infer<typeof deploymentPlacementsSchema>
 
-export const DEPLOYMENT_PLAN_NAME_MAX = 60
-/** Per player, across all their rosters and layouts. */
-export const DEPLOYMENT_PLANS_MAX = 200
-
-export const deploymentPlanNameSchema = z.string().trim().pipe(text(DEPLOYMENT_PLAN_NAME_MAX))
+/** Layouts planned per player, across all their rosters. */
+export const DEPLOYMENT_PLANS_MAX = 1_000
 
 const key = text(128)
 
@@ -73,43 +72,31 @@ export function plannedLayoutOf(layoutKey: string | null | undefined): PlannedLa
 }
 
 /**
- * The device makes `id`, so a retried save writes the same plan; `rosterUnits` and
- * `layoutFingerprint` refuse a save whose units or board changed since, the latter optional only so
- * an older tab is told to reopen the planner, and `side` is the zone's player, which lives only
- * here.
+ * A roster has one plan on each layout, which every save writes over. `rosterUnits` and
+ * `layoutFingerprint` refuse a save whose units or board changed since, and `side` is the zone's
+ * player, which lives only here.
  */
 export const deploymentPlanSaveSchema = z.object({
-  id: z.uuid(),
   rosterId: key,
   rosterUnits: text(64),
   layoutId: key,
-  layoutFingerprint: text(64).optional(),
+  layoutFingerprint: text(64),
   side: text(32),
-  name: deploymentPlanNameSchema,
   placements: deploymentPlacementsSchema,
 })
 export type DeploymentPlanSave = z.infer<typeof deploymentPlanSaveSchema>
 
-export const deploymentPlansQuerySchema = z.object({ rosterId: key, layoutId: key })
-export const deploymentPlanIdSchema = z.object({ id: z.uuid() })
+export const deploymentPlanQuerySchema = z.object({ rosterId: key, layoutId: key })
 export const deploymentPlanRosterSchema = z.object({ rosterId: key })
 
-/** Newest save first; `layoutChanged` is null when that can't be told. */
-export type DeploymentPlanSummary = {
-  id: string
-  name: string
+/**
+ * `layoutFingerprint` is the battlefield it was placed on, where known, so the device can tell the
+ * board it draws isn't that one; `layoutChanged` is null when the server can't.
+ */
+export type DeploymentPlan = {
   side: string
-  savedAt: number
   unitsChanged: boolean
   layoutChanged: boolean | null
-}
-/**
- * Carries the fingerprint of the battlefield it was placed on, where known, so the device can tell
- * the board it draws isn't that one.
- */
-export type DeploymentPlan = DeploymentPlanSummary & {
-  rosterId: string
-  layoutId: string
   layoutFingerprint: string | null
   placements: DeploymentPlacements
 }

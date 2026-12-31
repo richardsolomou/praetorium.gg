@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight, Hourglass, MapPinned } from 'lucide-react'
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { cn } from '@/lib/utils'
@@ -17,18 +17,17 @@ import { TERRAIN_LAYOUT_TILE, TerrainLayoutFace } from '../reference/missions/Mi
 import { TerrainBoard, TRACED_NOTE } from '../reference/missions/TerrainBoard'
 import { MeasureToggles, TerrainKey, TerrainKeyLine, useMeasurements } from '../reference/missions/TerrainLayoutDialogContent'
 import type { TerrainTemplate } from '../reference/missions/terrainGeometry'
-import { plannedPlacements } from '../reference/missions/deploymentPlans'
+import { followUnits, plannedPlacements } from '../reference/missions/deploymentPlans'
 import { type PlannedRoster, useRosterBases } from '../reference/missions/useRosterBases'
 import { RESERVES_PLAN, ReservesPlan, type ReservesPlanProps } from './PlanReservesDialog'
-import { SavedPlans, usePlanNote } from './SavedPlans'
-import { type PlannedLayout, plannedLayoutKey } from '../../../contracts/deploymentPlans'
+import { type PlannedLayout, plannedLayoutKey, type DeploymentPlan as SavedPlan } from '../../../contracts/deploymentPlans'
 import {
   type DeploymentPlans,
   type KeptBoard,
   useBoardPlan,
   useDrawnBattlefield,
-  useNewestPlan,
   usePlannedUnits,
+  useSavedPlan,
 } from './useDeploymentPlans'
 
 type Step = { you?: string; opponent?: string; packId?: string; layoutId?: string }
@@ -50,8 +49,7 @@ const MATCHUP_CARD =
 
 /**
  * Where a roster's units start: on the board, or in reserves or a transport, which are tabs of one plan as each decides what is left for
- * the other. The board reopens on the layout the roster was last planned on, or for a saved roster last saved on, with its newest plan
- * there.
+ * the other. The board reopens on the layout the roster was last planned on, with its plan there.
  */
 export function PlanDeploymentDialog({
   roster,
@@ -357,14 +355,38 @@ function useSlow(loading: boolean) {
   return slow
 }
 
-/** Opens with the roster's newest saved plan, showing placements only while the board draws the battlefield they were placed on. */
+/** Opens with the roster's plan on this layout, showing placements only while the board draws the battlefield they were placed on. */
 function PlanBoard(props: PlanBoardProps) {
-  const { planned, plans } = props
+  const { planned, plans, roster } = props
   const kept = plans.plan(planned)
-  const newest = useNewestPlan(plans.rosterId, plannedLayoutKey(planned), !kept)
+  const [apart, setApart] = useState(false)
+  const saved = useSavedPlan(plans.rosterId, plannedLayoutKey(planned), !kept)
   const { drawn, known } = useDrawnBattlefield(props.layout, props.deployment, props.templates)
+  if (saved.failed && !kept && !apart)
+    return (
+      <>
+        {props.header?.()}
+        <PageState
+          className="min-h-64"
+          headingLevel={2}
+          title="Your plan couldn’t be loaded"
+          explanation="Check your connection and try again."
+          icon={MapPinned}
+          action={
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button onClick={saved.retry} disabled={saved.retrying}>
+                Try again
+              </Button>
+              <Button variant="outline" onClick={() => setApart(true)}>
+                Plan without saving
+              </Button>
+            </div>
+          }
+        />
+      </>
+    )
   // Waits until its battlefield is known so placements never show on another, while refreshed geometry leaves the open board up.
-  if (!newest.ready || ((kept || newest.plan) && !known))
+  if (!saved.ready || ((kept || saved.plan) && !known))
     return (
       <>
         {props.header?.()}
@@ -373,18 +395,27 @@ function PlanBoard(props: PlanBoardProps) {
           headingLevel={2}
           loading
           title="Opening your plan"
-          explanation="Your newest plan for this layout will be on the board shortly."
+          explanation="Your plan for this layout will be on the board shortly."
           icon={MapPinned}
         />
       </>
     )
-  const placed = newest.plan ? plannedPlacements(newest.plan, drawn) : undefined
+  const placed = saved.plan ? plannedPlacements(saved.plan, drawn) : undefined
   const initial = kept ?? {
-    plan: newest.plan && placed ? { side: newest.plan.side, units: placed.units } : undefined,
+    plan:
+      saved.plan && placed
+        ? {
+            side: saved.plan.side,
+            units: followUnits(
+              placed.units,
+              roster.picks.map((pick) => pick.entryId),
+            ),
+          }
+        : undefined,
     battlefield: placed?.battlefield ?? null,
-    identity: { planId: newest.plan?.id ?? crypto.randomUUID(), name: newest.plan?.name ?? '', opened: newest.plan },
+    apart,
   }
-  return <PlannedBoard {...props} initial={initial} worked={Boolean(kept)} drawn={drawn} />
+  return <PlannedBoard {...props} initial={initial} worked={Boolean(kept)} drawn={drawn} saved={saved.plan} />
 }
 
 type PlanBoardProps = {
@@ -418,12 +449,15 @@ function PlannedBoard({
   onShade,
   header,
   initial,
-  worked,
+  worked: workedBefore,
   drawn,
+  saved,
 }: PlanBoardProps & {
   initial: Omit<KeptBoard, 'plan'> & { plan: DeploymentPlan | undefined }
   worked: boolean
   drawn: string | undefined
+  /** The plan it opened with, where it was read. */
+  saved: SavedPlan | null
 }) {
   // The bases fill the board, so measurements start off.
   const measures = useMeasurements([])
@@ -431,15 +465,35 @@ function PlannedBoard({
   const measured = header ? [] : measures.show
   const units = useRosterBases(roster)
   const zones = deployment?.zones ?? []
-  const { plan, identity, hidden, setPlan, openPlan, setIdentity } = useBoardPlan(
+  const { plan, worked, hidden, setPlan } = useBoardPlan(
     plans,
     planned,
     () => ({ ...initial, plan: initial.plan ?? { side: zones[0]?.player ?? '', units: [] } }),
-    worked,
+    workedBefore,
     drawn,
   )
-  const turnRef = useRef(0)
-  const planNote = usePlanNote(plans.rosterId, plannedLayoutKey(planned), { units, drawn, hidden, identity })
+  const { autosave, rosterId } = plans
+  const layoutId = plannedLayoutKey(planned)
+  const fingerprint = rosterUnits.data
+  const entries = useMemo(() => roster.picks.map((pick) => pick.entryId), [roster.picks])
+  const saves = Boolean(rosterId) && !initial.apart
+  // A hidden board shows none of its placements, so it has nothing to save over them until the player places a unit.
+  useEffect(() => {
+    if (!rosterId || !saves || !worked || hidden || !fingerprint || !drawn) return
+    const placed = plan.units.flatMap((unit) => (entries[unit.pick] ? [{ ...unit, entry: entries[unit.pick] }] : []))
+    autosave.save(
+      { rosterId, rosterUnits: fingerprint, layoutId, layoutFingerprint: drawn, side: plan.side, placements: { units: placed } },
+      plan,
+    )
+  }, [autosave, rosterId, saves, worked, hidden, fingerprint, drawn, entries, layoutId, plan])
+  useEffect(() => autosave.flush, [autosave])
+  const saving = useSyncExternalStore(
+    autosave.subscribe,
+    () => autosave.state(layoutId),
+    () => undefined,
+  )
+  const unread = rosterUnits.isError || (rosterUnits.isSuccess && !fingerprint)
+  const failure = saving?.status === 'failed' ? saving.message : unread && worked ? 'Your roster couldn’t be read to save this plan.' : null
   const board = (overlay?: ReactNode, fit = false) => (
     <TerrainBoard
       layout={layout}
@@ -481,51 +535,46 @@ function PlannedBoard({
       shade={shade}
       onShade={onShade}
       header={header}
-      planNote={planNote}
+      planNote={
+        saves && failure ? (
+          <div role="alert" className="flex items-center gap-3">
+            <p className="min-w-0 flex-1 text-discarded">{failure}</p>
+            <Button
+              variant="outline"
+              className="pointer-events-auto shrink-0"
+              onClick={() => (saving?.status === 'failed' ? autosave.retry() : void rosterUnits.refetch())}
+            >
+              Try again
+            </Button>
+          </div>
+        ) : (
+          boardNote({ apart: initial.apart, hidden, worked, saved })
+        )
+      }
       failed={priceFailed}
       plan={plan}
-      planId={identity.planId}
-      onPlan={(next) => {
-        // A saved plan still opening must not land on what the player has done since.
-        turnRef.current++
-        setPlan(next)
-      }}
-      renderSavedPlans={
-        plans.rosterId
-          ? (placed) => (
-              <SavedPlans
-                rosterId={plans.rosterId!}
-                layoutId={plannedLayoutKey(planned)}
-                side={plan.side}
-                sideName={(player) => zones.find((each) => each.player === player)?.name ?? player}
-                placed={placed}
-                unresolved={
-                  !units ||
-                  plan.units.some((stored) => {
-                    const unit = units.find((each) => each.pick === stored.pick)
-                    return unit !== undefined && (unit.bases === undefined || Boolean(unit.failed))
-                  })
-                }
-                units={units}
-                rosterUnits={rosterUnits}
-                drawn={drawn}
-                hidden={hidden}
-                turnRef={turnRef}
-                identity={identity}
-                onIdentity={setIdentity}
-                onOpen={(saved) => {
-                  const held = plannedPlacements(saved, drawn)
-                  openPlan({ side: saved.side, units: held.units }, held.battlefield)
-                }}
-                onNew={(keep) => {
-                  // Placing the board as it shows drops the placements it holds off it.
-                  if (keep === 'shown') setPlan((current) => current)
-                  else if (keep === 'none') setPlan((current) => ({ side: current.side, units: [] }))
-                }}
-              />
-            )
-          : undefined
+      onPlan={setPlan}
+      planStatus={
+        saves && (worked || saved) ? (
+          <span className={cn('text-xs', failure ? 'text-discarded' : 'text-dim')}>
+            {failure ? 'Not saved' : worked && saving?.status !== 'saved' ? 'Saving…' : 'Saved'}
+          </span>
+        ) : null
       }
     />
   )
+}
+
+/** What a player has to know about the plan on the board before they work on it. */
+function boardNote({ apart, hidden, worked, saved }: { apart: boolean; hidden: boolean; worked: boolean; saved: SavedPlan | null }) {
+  const opened = worked ? null : saved
+  if (apart) return 'Your saved plan couldn’t be loaded, so changes here aren’t saved.'
+  // The server says the plan is on the layout it serves now, so the copy drawn here is the older one.
+  if (hidden && opened?.layoutChanged === false) return 'Your plan is on a newer copy of this layout, and comes back once that loads.'
+  if (hidden || (opened?.layoutChanged && opened.placements.units.length))
+    return 'This layout was updated since you planned it. Place your units again.'
+  // A plan that names its units' datasheets follows them; an older one goes by their places in the roster.
+  if (opened?.unitsChanged && opened.placements.units.some((unit) => unit.entry === undefined))
+    return 'This roster changed since you planned it. Check where each unit stands.'
+  return null
 }

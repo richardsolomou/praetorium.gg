@@ -8,7 +8,7 @@ import type { TerrainLayout, TerrainTemplate } from '../../../contracts/terrain'
 import type { RosterPick } from '../../../core/roster'
 import { plannedPlacements } from '../reference/missions/deploymentPlans'
 import { pickEditor, usePicks } from './builder/usePicks'
-import { type DeploymentPlans, useBoardPlan, useDeploymentPlans, useDrawnBattlefield } from './useDeploymentPlans'
+import { type DeploymentPlans, type KeptBoard, useBoardPlan, useDeploymentPlans, useDrawnBattlefield } from './useDeploymentPlans'
 
 // Each fingerprint answers when the test says, as a slow device works one out after the geometry it's for is on screen.
 const { digests } = vi.hoisted(() => ({ digests: new Map<unknown, (digest: string) => void>() }))
@@ -20,15 +20,10 @@ vi.mock('../../../shared/battlefieldDigest', () => ({
 
 const LAYOUT: PlannedLayout = { packId: 'pack', you: 'attacker', opponent: 'defender', layoutId: 'layout-a' }
 const SQUAD: RosterPick = { entryId: 'intercessors', catalogueId: 'space-marines' }
+const CAPTAIN: RosterPick = { entryId: 'captain', catalogueId: 'space-marines' }
 const at = (pick: number, x: number) => ({ pick, models: [{ x, y: 4, base: 'r32' }] })
-/** A plan as saved from the board, which the board then saves over. */
 const savedPlan = (units: ReturnType<typeof at>[]): SavedPlan => ({
-  id: '00000000-0000-4000-8000-000000000001',
-  rosterId: 'roster',
-  layoutId: 'layout-a',
   side: 'attacker',
-  name: 'Left flank',
-  savedAt: 0,
   unitsChanged: false,
   layoutChanged: false,
   layoutFingerprint: null,
@@ -43,15 +38,13 @@ type Editor = {
   board: ReturnType<typeof useBoardPlan> | null
 }
 
+const EMPTY: KeptBoard = { plan: { side: 'attacker', units: [] }, battlefield: null, apart: false }
+let opened = EMPTY
+
 function Board({ plans, drawn, seen }: { plans: DeploymentPlans; drawn: string | undefined; seen: (board: Editor['board']) => void }) {
-  // As the planner opens a board: the one kept for the layout, else an empty one.
+  // As the planner opens a board: the one kept for the layout, else the saved plan's.
   const kept = plans.plan(LAYOUT)
-  const empty = {
-    plan: { side: 'attacker', units: [] },
-    battlefield: null,
-    identity: { planId: savedPlan([]).id, name: '', opened: null },
-  }
-  seen(useBoardPlan(plans, LAYOUT, () => kept ?? empty, Boolean(kept), drawn))
+  seen(useBoardPlan(plans, LAYOUT, () => kept ?? opened, Boolean(kept), drawn))
   return null
 }
 
@@ -78,7 +71,10 @@ const host = document.createElement('div')
 const root = createRoot(host)
 const editor = {} as Editor
 const client = new QueryClient()
-afterEach(() => act(() => root.render(null)))
+afterEach(() => {
+  opened = EMPTY
+  act(() => root.render(null))
+})
 
 /** `drawn` null: the planner is still working out the battlefield it draws. */
 function show(initial: readonly RosterPick[], open: boolean, drawn: string | null = 'battlefield') {
@@ -96,8 +92,6 @@ it('keeps each placement with its unit through a setup save, a roster edit and a
   const roster = [SQUAD, SQUAD]
   show(roster, true)
   act(() => editor.board!.setPlan({ side: 'attacker', units: [at(0, 10), at(1, 30)] }))
-  const saved = savedPlan([at(0, 10), at(1, 30)])
-  act(() => editor.board!.setIdentity((identity) => ({ ...identity, planId: saved.id, opened: saved })))
 
   // Saving the setup takes the list in whole, as it was.
   show(roster, false)
@@ -107,36 +101,20 @@ it('keeps each placement with its unit through a setup save, a roster edit and a
   })
   show(roster, true)
   expect(editor.board!.plan.units).toEqual([at(0, 10), at(1, 30)])
-  expect(editor.board!.identity.opened?.unitsChanged).toBe(false)
 
   // Deleting the first squad and duplicating the second leaves the same datasheets in the same order.
   show(roster, false)
   act(() => editor.edit.drop(0))
   act(() => editor.edit.duplicate(0))
   show(roster, true)
-  expect(editor.board!.plan.units).toEqual([at(0, 30)])
-  // The saved plan was saved on the units before, so Save can't write the changed board over it.
-  expect(editor.board!.identity.opened?.unitsChanged).toBe(true)
+  expect(editor.board!.plan.units).toMatchObject([at(0, 30)])
 })
 
-it('starts the open board over when the editor takes in a copy saved elsewhere', () => {
-  const roster = [SQUAD, SQUAD]
-  show(roster, true)
-  act(() => editor.board!.setPlan({ side: 'attacker', units: [at(0, 10), at(1, 30)] }))
-  const saved = savedPlan([at(0, 10), at(1, 30)])
-  act(() => editor.board!.setIdentity((identity) => ({ ...identity, planId: saved.id, opened: saved })))
-
-  // The other tab deleted the first squad and duplicated the second, which reads just as the list did.
-  act(() => editor.resetPicks(roster))
-  expect(editor.board!.plan.units).toEqual([])
-  expect(editor.board!.identity.opened?.unitsChanged).toBe(true)
-
-  // The board's plan, kept on the units now in the roster, is what the next opening reads.
-  show(roster, false)
-  show(roster, true)
-  expect(editor.board!.plan).toEqual({ side: 'attacker', units: [] })
-  // Reopened on a fresh fingerprint, the board still can't save over the plan with nothing of it left.
-  expect(editor.board!.identity.opened?.unitsChanged).toBe(true)
+it('keeps each placement with its datasheet when the editor takes in a copy saved elsewhere', () => {
+  show([SQUAD, CAPTAIN, SQUAD], true)
+  act(() => editor.board!.setPlan({ side: 'attacker', units: [at(0, 10), at(1, 20), at(2, 30)] }))
+  act(() => editor.resetPicks([CAPTAIN, SQUAD]))
+  expect(editor.board!.plan.units).toMatchObject([at(1, 10), at(0, 20)])
 })
 
 it('keeps a board’s placements off a battlefield they weren’t placed on', () => {
@@ -183,13 +161,22 @@ it('draws no battlefield while the fingerprint of the geometry on screen is work
   expect(seen.at(-1)).toBe('after')
 })
 
+it('keeps and saves a board only for what the player changed', () => {
+  show([SQUAD, SQUAD], true)
+  act(() => editor.board!.setPlan((current) => ({ ...current, units: [] }), true))
+  expect(editor.board!.worked).toBe(false)
+  act(() => editor.board!.setPlan((current) => ({ ...current, units: [at(0, 10)] })))
+  act(() => editor.board!.setPlan((current) => ({ ...current, units: [] }), true))
+  expect(editor.board!.worked).toBe(true)
+})
+
 it('puts a plan’s models back once the board draws the battlefield they were placed on', () => {
   // The device draws an older download until the current reference lands.
+  const { units, battlefield } = plannedPlacements({ ...savedPlan([at(0, 10)]), layoutFingerprint: 'current' }, 'download')
+  opened = { plan: { side: 'attacker', units }, battlefield, apart: false }
   show([SQUAD], true, 'download')
-  const saved = { ...savedPlan([at(0, 10)]), layoutFingerprint: 'current' }
-  const { units, battlefield } = plannedPlacements(saved, 'download')
-  act(() => editor.board!.openPlan({ side: saved.side, units }, battlefield))
   expect(editor.board!.plan.units).toEqual([])
+  expect(editor.board!.hidden).toBe(true)
 
   show([SQUAD], true, 'current')
   expect(editor.board!.plan.units).toEqual([at(0, 10)])

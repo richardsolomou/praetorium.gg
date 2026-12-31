@@ -45,7 +45,7 @@ const queryFamilies = {
   ],
   favourites: ['favourite-factions', 'favourite-detachments', 'favourite-datasheets', 'achievement-news'],
   'saved-lists': ['saved-lists', 'saved-list-keys'],
-  'deployment-plans': ['deployment-plans', 'deployment-plan'],
+  'deployment-plans': ['deployment-plans'],
   friends: [
     'friendships',
     'friend-battles',

@@ -1,43 +1,23 @@
-import type { DeploymentPlan } from '../../../../contracts/deploymentPlans'
+import type { DeploymentPlacements, DeploymentPlan } from '../../../../contracts/deploymentPlans'
 import { attachedUnitList } from '../../../../core/attachedUnits'
 import type { PlannerUnit } from './useRosterBases'
 
-/** Whether a saved plan still places its roster: `unknown` while a unit's bases load or couldn't be read. */
-export type PlanFit = 'fits' | 'stale' | 'unknown'
-
 /**
- * A catalogue update can change a pick's bases while the stored units stay the same, so the server's `unitsChanged` alone
- * can't tell.
+ * A saved plan's placements on the roster as it is now, whose units (`entries`, their datasheets in pick order) can have changed since:
+ * each finds its unit again by its datasheet, and leaves with it. Identical units keep their order.
  */
-export function planFit(plan: Pick<DeploymentPlan, 'unitsChanged' | 'placements'>, units: readonly PlannerUnit[]): PlanFit {
-  if (plan.unitsChanged) return 'stale'
-  let unknown = false
-  for (const placed of plan.placements.units) {
-    const unit = units.find((each) => each.pick === placed.pick)
-    if (!unit) return 'stale'
-    if (unit.bases === undefined || unit.failed) unknown = true
-    else if (unit.bases?.length !== placed.models.length || placed.models.some((model, index) => model.base !== unit.bases![index]!.key))
-      return 'stale'
-  }
-  return unknown ? 'unknown' : 'fits'
-}
-
-/**
- * Whether a saved plan was placed on the battlefield the board draws: `unknown` where neither the server nor the device
- * can tell, `waiting` where the server says it was placed on the layout it serves now while this device still draws an
- * older one.
- */
-export type LayoutFit = 'same' | 'changed' | 'waiting' | 'unknown'
-
-/**
- * A plan never puts its models on a battlefield it wasn't placed on, where they may stand outside its zones or inside its
- * terrain, so one placed on a newer layout than this device draws waits for the download.
- */
-export function layoutFit(plan: Pick<DeploymentPlan, 'layoutChanged' | 'layoutFingerprint'>, drawn: string | undefined): LayoutFit {
-  if (plan.layoutChanged) return 'changed'
-  if (plan.layoutFingerprint && drawn && plan.layoutFingerprint !== drawn) return plan.layoutChanged === false ? 'waiting' : 'changed'
-  if (plan.layoutFingerprint && drawn) return 'same'
-  return plan.layoutChanged === false ? 'same' : 'unknown'
+export function followUnits(units: DeploymentPlacements['units'], entries: readonly string[]): DeploymentPlacements['units'] {
+  // A plan saved before datasheets were stored has only its units' places to go by.
+  if (units.some((unit) => unit.entry === undefined) || units.every((unit) => entries[unit.pick] === unit.entry)) return units
+  const free = new Set(entries.keys())
+  return units
+    .toSorted((left, right) => left.pick - right.pick)
+    .flatMap((unit) => {
+      const pick = [...free].find((each) => entries[each] === unit.entry)
+      if (pick === undefined) return []
+      free.delete(pick)
+      return [{ ...unit, pick }]
+    })
 }
 
 /** A plan saved before fingerprints counts as placed on the battlefield drawn (`drawn`, null until the board knows it). */

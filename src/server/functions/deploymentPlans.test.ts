@@ -1,15 +1,14 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import { deleteDeploymentPlan, deploymentPlans, deploymentPlanUnits, lastPlannedLayout, saveDeploymentPlan } from '../functions'
+import { deploymentPlan, deploymentPlanUnits, lastPlannedLayout, saveDeploymentPlan } from '../functions'
 
 const mocks = vi.hoisted(() => ({
   viewerId: null as string | null,
   wrappers: [] as string[],
   service: {
-    deploymentPlans: vi.fn(),
+    deploymentPlan: vi.fn(),
     deploymentPlanUnits: vi.fn(),
     lastPlannedLayout: vi.fn(),
     saveDeploymentPlan: vi.fn(),
-    deleteDeploymentPlan: vi.fn(),
   },
   captureWrite: vi.fn(),
 }))
@@ -38,12 +37,11 @@ vi.mock('../playerSession', async (original) => ({
 
 type Call = (input: { data: unknown }) => Promise<unknown>
 const plan = {
-  id: '00000000-0000-4000-8000-000000000003',
   rosterId: 'roster-1',
   rosterUnits: 'units-1',
   layoutId: 'layout-1',
+  layoutFingerprint: 'board-1',
   side: 'attacker',
-  name: 'Hold the left',
   placements: {
     units: [
       { pick: 0, models: [{ x: 3, y: 2, base: 'r32' }] },
@@ -62,13 +60,14 @@ beforeEach(() => {
   vi.clearAllMocks()
   mocks.wrappers = []
   mocks.viewerId = null
+  mocks.service.saveDeploymentPlan.mockResolvedValue('created')
 })
 
-it('lists no plans for a visitor, without asking for any', async () => {
-  expect(await (deploymentPlans as unknown as Call)({ data: { rosterId: 'roster-1', layoutId: 'layout-1' } })).toEqual([])
+it('reads no plan for a visitor, without asking for one', async () => {
+  expect(await (deploymentPlan as unknown as Call)({ data: { rosterId: 'roster-1', layoutId: 'layout-1' } })).toBeNull()
   expect(await (lastPlannedLayout as unknown as Call)({ data: { rosterId: 'roster-1' } })).toBeNull()
   expect(await (deploymentPlanUnits as unknown as Call)({ data: { rosterId: 'roster-1' } })).toBeNull()
-  expect(mocks.service.deploymentPlans).not.toHaveBeenCalled()
+  expect(mocks.service.deploymentPlan).not.toHaveBeenCalled()
   expect(mocks.service.lastPlannedLayout).not.toHaveBeenCalled()
   expect(mocks.service.deploymentPlanUnits).not.toHaveBeenCalled()
 })
@@ -76,17 +75,16 @@ it('lists no plans for a visitor, without asking for any', async () => {
 it('writes plans only through the origin-checked path, as the signed-in player', async () => {
   mocks.viewerId = 'player-1'
   await (saveDeploymentPlan as unknown as Call)({ data: plan })
-  await (deleteDeploymentPlan as unknown as Call)({ data: { id: plan.id } })
-  expect(mocks.wrappers).toEqual(['mutationRpc', 'mutationRpc'])
+  expect(mocks.wrappers).toEqual(['mutationRpc'])
   expect(mocks.service.saveDeploymentPlan).toHaveBeenCalledWith('player-1', plan)
-  expect(mocks.service.deleteDeploymentPlan).toHaveBeenCalledWith('player-1', plan.id)
 })
 
-it('records a saved plan with its unit and model counts, and never a refused one', async () => {
+it('records a layout’s first plan with its unit and model counts, and never a later save or a refused one', async () => {
   mocks.viewerId = 'player-1'
   await (saveDeploymentPlan as unknown as Call)({ data: plan })
-  expect(mocks.captureWrite).toHaveBeenCalledExactlyOnceWith('player-1', 'deployment_plan_saved', 'direct', { units: 2, models: 3 })
-  mocks.service.saveDeploymentPlan.mockRejectedValueOnce(new Response('That plan is no longer available.', { status: 404 }))
+  mocks.service.saveDeploymentPlan.mockResolvedValueOnce('saved')
+  await (saveDeploymentPlan as unknown as Call)({ data: plan })
+  mocks.service.saveDeploymentPlan.mockRejectedValueOnce(new Response('That roster is no longer available.', { status: 404 }))
   await expect((saveDeploymentPlan as unknown as Call)({ data: plan })).rejects.toBeInstanceOf(Response)
-  expect(mocks.captureWrite).toHaveBeenCalledTimes(1)
+  expect(mocks.captureWrite).toHaveBeenCalledExactlyOnceWith('player-1', 'deployment_plan_saved', 'direct', { units: 2, models: 3 })
 })

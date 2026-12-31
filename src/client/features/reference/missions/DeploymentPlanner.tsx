@@ -2,7 +2,6 @@ import { Maximize2, Minimize2, Plus, Trash2, TriangleAlert, X } from 'lucide-rea
 import { posthog } from 'posthog-js'
 import {
   type ComponentProps,
-  type Dispatch,
   memo,
   type ReactNode,
   type RefObject,
@@ -13,7 +12,6 @@ import {
   useRef,
   useState,
 } from 'react'
-import { flushSync } from 'react-dom'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -77,13 +75,12 @@ export function DeploymentPlanner({
   starts,
   failed,
   plan,
-  planId,
   onPlan,
   onReserves,
   shade,
   onShade,
   planNote,
-  renderSavedPlans,
+  planStatus,
 }: {
   zones: Zone[]
   boardSize?: { width: number; height: number }
@@ -108,31 +105,30 @@ export function DeploymentPlanner({
   starts: ReadonlyMap<number, string>
   failed: boolean
   plan: DeploymentPlan
-  /** Which plan the board is, as its placements alone don't say when another is opened. */
-  planId: string
-  onPlan: Dispatch<SetStateAction<DeploymentPlan>>
+  /** `tidied` where the planner itself drops what no longer belongs on the board. */
+  onPlan: (next: SetStateAction<DeploymentPlan>, tidied?: boolean) => void
   /** Opens the plan of what starts off the board, for a player who can change it. */
   onReserves?: () => void
   /** Whether what the picked unit can't see is shaded, where the exact terrain is known. */
   shade: boolean
   onShade: (shade: boolean) => void
-  /** Says what is wrong with the plan on the board, where the saved plans that would say it are out of sight. */
+  /** Says what the player has to know about the plan on the board. */
   planNote?: ReactNode
-  /** Given the placements the board shows. */
-  renderSavedPlans?: (placed: readonly Placed[]) => ReactNode
+  /** Whether the plan is saved. */
+  planStatus?: ReactNode
 }) {
   const [selected, setSelected] = useState<Selection | null>(null)
   const [dragOne, setDragOne] = useState(false)
   // The list gives its room to the board, for placing small bases.
   const [enlarged, setEnlarged] = useState(false)
-  const savedPlans = useRef<HTMLDivElement>(null)
   const [dragged, setDragged] = useState(false)
   const layerRef = useRef<SVGGElement>(null)
   const beforeDrag = useRef<{ placed: Placed[]; selected: Selection | null }>({ placed: [], selected: null })
   const walls = useMemo(() => (geometry ? layoutWalls(geometry) : NO_WALLS), [geometry])
   const side = zones.some((each) => each.player === plan.side) ? plan.side : zones[0]!.player
   const stored = plan.units
-  const setPlaced = (next: (current: Placed[]) => Placed[]) => onPlan((current) => ({ ...current, units: next(current.units) }))
+  const setPlaced = (next: (current: Placed[]) => Placed[], tidied = false) =>
+    onPlan((current) => ({ ...current, units: next(current.units) }), tidied)
   const zone = zones.find((each) => each.player === side) ?? zones[0]!
   const units = roster ?? NO_UNITS
   const unitOf = (pick: number) => units.find((unit) => unit.pick === pick)
@@ -161,7 +157,7 @@ export function DeploymentPlanner({
   const leaves = (unit: Placed) => (roster !== undefined && starts.has(unit.pick)) || (!fits(unit) && !pending(unit))
   const unseen = stored.some(leaves)
   useEffect(() => {
-    if (unseen) setPlaced((current) => current.filter((unit) => !leaves(unit)))
+    if (unseen) setPlaced((current) => current.filter((unit) => !leaves(unit)), true)
   })
   const isPlaced = (pick: number) => placed.some((unit) => unit.pick === pick)
   const groupComplete = (group: PlannerGroup) => isGroupComplete(group, isPlaced)
@@ -171,15 +167,10 @@ export function DeploymentPlanner({
   const selectGroup = (group: PlannerGroup) =>
     setSelected({ pick: (group.members.find((member) => isPlaced(member.pick)) ?? group).pick, model: 0 })
   const undoId = useId()
-  const shownPlan = useRef(planId)
-  // What was cleared belongs to the plan it was cleared from: put back on another, it could be saved over that one.
-  useEffect(() => {
-    shownPlan.current = planId
-    return () => void toast.dismiss(undoId)
-  }, [undoId, planId])
+  useEffect(() => () => void toast.dismiss(undoId), [undoId])
   /** For what throws away places the player chose one by one. */
   const undoable = (message: string) => {
-    if (stored.length) undoToast(undoId, message, `Undo: ${message}`, () => shownPlan.current === planId && onPlan(plan))
+    if (stored.length) undoToast(undoId, message, `Undo: ${message}`, () => onPlan(plan))
   }
   const clear = () => {
     undoable('Board cleared')
@@ -465,7 +456,10 @@ export function DeploymentPlanner({
   const unitList = (actions: ReactNode) => (
     <section className={cn('space-y-3', !header && 'border-t border-edge pt-3')}>
       <div className="flex items-center justify-between gap-2">
-        <h3 className="rubric text-base">Units</h3>
+        <div className="flex min-w-0 items-baseline gap-2">
+          <h3 className="rubric text-base">Units</h3>
+          {planStatus}
+        </div>
         {actions}
       </div>
       {/* A `header` counts them already. */}
@@ -539,7 +533,7 @@ export function DeploymentPlanner({
               {sideSelect}
             </section>
           ) : null}
-          {renderSavedPlans?.(placed)}
+          {planNote ? <div className="border-t border-edge pt-3 text-sm">{planNote}</div> : null}
           {unitList(
             <div className="flex gap-1">
               {placeAllButton}
@@ -567,17 +561,9 @@ export function DeploymentPlanner({
           <BoardZoom touch={touch}>{board(layer, true)}</BoardZoom>
           {/* All lie over the map rather than beside it, as none may move it. */}
           {planNote ? (
-            <button
-              type="button"
-              className="absolute inset-x-2 top-2 flex items-start gap-2 rounded-md border border-edge bg-panel/95 px-3 py-2 text-left text-sm"
-              onClick={() => {
-                flushSync(() => setEnlarged(false))
-                savedPlans.current?.scrollIntoView({ block: 'start' })
-              }}
-            >
-              <TriangleAlert className="mt-0.5 size-4 shrink-0 text-discarded" aria-hidden />
+            <div className="pointer-events-none absolute inset-x-2 top-2 rounded-md border border-edge bg-panel/95 px-3 py-2 text-sm">
               {planNote}
-            </button>
+            </div>
           ) : null}
           <Button
             variant="outline"
@@ -614,7 +600,6 @@ export function DeploymentPlanner({
                 {clearButton}
               </div>,
             )}
-            {renderSavedPlans ? <div ref={savedPlans}>{renderSavedPlans(placed)}</div> : null}
             <section className="space-y-2 border-t border-edge pt-3">
               <h3 className="rubric text-base">Key</h3>
               {legend}
