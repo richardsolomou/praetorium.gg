@@ -26,14 +26,14 @@ test(script ? path.basename(script) : paths.join(' '), async ({ page, browser },
     seen.add(line)
     return line
   }
+  /** Kept past the retry, which would otherwise pass over what goes wrong only sometimes. */
+  const keep = (line: string) => appendFileSync(path.join(directory, PAGE_ERRORS), `${line}\n`)
   const watch = (context: BrowserContext) => {
     context.on('weberror', (error) => {
       const line = report('page error', error.page(), error.error().message)
       pageErrors.push(line)
-      // Kept past the retry, which would otherwise pass over an error the page throws only sometimes. A module that never
-      // arrived is the interruption the retry is there for.
-      if (!error.error().message.startsWith('Failed to fetch dynamically imported module'))
-        appendFileSync(path.join(directory, PAGE_ERRORS), `${line}\n`)
+      // A module that never arrived is the interruption the retry is there for.
+      if (!error.error().message.startsWith('Failed to fetch dynamically imported module')) keep(line)
     })
     context.on('console', (message) => {
       // A stack without a PostHog key logs this on most pages.
@@ -58,13 +58,14 @@ test(script ? path.basename(script) : paths.join(' '), async ({ page, browser },
     await walk({ page, browser, shoot: (name, target) => shoot(name, target) })
   }
   for (const url of paths) {
-    const response = await page.goto(url)
+    const status = (await page.goto(url))?.status() ?? 0
+    if (status >= 400) keep(report('error answer', page, `HTTP ${status}`))
     await screenHydrated(page)
     // Late data still draws after hydration, and a live battle never goes idle.
     await page.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => undefined)
     // A new medal's toast covers whatever the page shows.
     await shoot(nameOf(url), page, '[data-sonner-toaster] { display: none !important; }')
-    expect.soft(response?.status(), `${url} answered`).toBeLessThan(400)
+    expect.soft(status, `${url} answered`).toBeLessThan(400)
   }
   expect(pageErrors, 'errors the pages threw').toEqual([])
 })

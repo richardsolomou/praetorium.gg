@@ -90,7 +90,7 @@ try {
   process.exitCode = 1
 }
 if (existsSync(path.join(directory, PAGE_ERRORS))) {
-  console.error('Failed: a page threw an error, listed above')
+  console.error('Failed: a page threw or answered with an error, listed above')
   process.exitCode = 1
 }
 for (const file of readdirSync(directory).filter((name) => name.endsWith('.png'))) console.log(path.join(directory, file))
