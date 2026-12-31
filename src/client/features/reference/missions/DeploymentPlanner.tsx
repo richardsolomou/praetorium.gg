@@ -72,6 +72,7 @@ export function DeploymentPlanner({
   onPlan,
   onReserves,
   planNote,
+  onOptionsClosed,
   renderSavedPlans,
 }: {
   zones: Zone[]
@@ -103,12 +104,18 @@ export function DeploymentPlanner({
   /** Given the placements the board shows, and what to call once one is opened. */
   /** Says what is wrong with the plan on the board, where the saved plans that would say it are out of sight. */
   planNote?: ReactNode
+  /** Called as the options are left, the saved plans among them, before anything pressed there acts. */
+  onOptionsClosed?: () => void
   renderSavedPlans?: (placed: readonly Placed[], opened?: () => void) => ReactNode
 }) {
   const [selected, setSelected] = useState<Selection | null>(null)
   const [dragOne, setDragOne] = useState(false)
   const [shade, setShade] = useState(false)
-  const [options, setOptions] = useState(false)
+  const [options, showOptions] = useState(false)
+  const setOptions = (open: boolean) => {
+    if (!open) onOptionsClosed?.()
+    showOptions(open)
+  }
   const [dragged, setDragged] = useState(false)
   const showHeld = useRef(false)
   const layerRef = useRef<SVGGElement>(null)

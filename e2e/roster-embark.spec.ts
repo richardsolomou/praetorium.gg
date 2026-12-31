@@ -424,6 +424,24 @@ test('a phone plans a deployment on a map that fills the screen', async ({ brows
   await expect(units).toBeVisible()
   await expect(rhino).toHaveCount(1)
 
+  // Empty ground lets a unit go, and what was cleared can't come back onto another plan.
+  await units.getByRole('button', { name: 'Rhino' }).click()
+  const removes = dialog.getByRole('button', { name: /off the board$/ })
+  await expect(removes).toBeVisible()
+  const ground = (await drawing.boundingBox())!
+  await page.mouse.click(ground.x + ground.width / 2, ground.y + ground.height / 2)
+  await expect(removes).toHaveCount(0)
+  const options = dialog.getByRole('button', { name: 'Deployment options', exact: true })
+  const undo = page.getByRole('button', { name: /^Undo/ })
+  await options.click()
+  await page.getByRole('button', { name: 'Clear', exact: true }).click()
+  await expect(undo).toBeVisible()
+  await options.click()
+  await page.getByRole('button', { name: 'New', exact: true }).click()
+  await expect(undo).toHaveCount(0)
+  await page.getByRole('button', { name: 'Place all', exact: true }).click()
+  await expect(rhino).toHaveCount(1)
+
   // Saved, then opened on a roster that has changed, the plan says so on the map, where the saved plans are out of sight.
   await dialog.getByRole('button', { name: 'Deployment options', exact: true }).click()
   await page.getByRole('button', { name: 'Save', exact: true }).click()

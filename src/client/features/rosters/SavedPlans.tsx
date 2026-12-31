@@ -1,5 +1,5 @@
 import { Trash2 } from 'lucide-react'
-import { type RefObject, useEffect, useState } from 'react'
+import { type RefObject, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -82,7 +82,6 @@ export function SavedPlans({
   turnRef,
   identity,
   onIdentity,
-  dropsLate = false,
   onOpen,
   onNew,
 }: {
@@ -104,8 +103,6 @@ export function SavedPlans({
   turnRef: RefObject<number>
   identity: PlanIdentity
   onIdentity: (next: (current: PlanIdentity) => PlanIdentity) => void
-  /** Whether leaving this drops a plan still being opened, where the board can be worked on without it. */
-  dropsLate?: boolean
   onOpen: (plan: DeploymentPlan) => void
   /** Starts the board over (`none`), or keeps what it shows (`shown`), or that and the placements it holds off it (`all`). */
   onNew: (keep: 'none' | 'shown' | 'all') => void
@@ -113,13 +110,6 @@ export function SavedPlans({
   const plans = useSavedPlans(rosterId, layoutId)
   const { planId, name, opened } = identity
   const { layout, held, stale, note } = usePlanState({ list: plans.list, units, drawn, hidden, identity })
-  useEffect(() => {
-    if (!dropsLate) return
-    const turns = turnRef
-    return () => {
-      turns.current++
-    }
-  }, [dropsLate, turnRef])
   const setName = (next: string) => onIdentity((current) => ({ ...current, name: next }))
   const [opening, setOpening] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<DeploymentPlanSummary | null>(null)

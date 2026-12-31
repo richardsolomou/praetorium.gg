@@ -477,6 +477,10 @@ function PlannedBoard({
       onReserves={onReserves}
       header={header}
       planNote={planNote}
+      // A plan still being opened must not land on the board the player went back to.
+      onOptionsClosed={() => {
+        turnRef.current++
+      }}
       failed={priceFailed}
       plan={plan}
       planId={identity.planId}
@@ -504,7 +508,6 @@ function PlannedBoard({
                 turnRef={turnRef}
                 identity={identity}
                 onIdentity={setIdentity}
-                dropsLate={Boolean(header)}
                 onOpen={(saved) => {
                   const held = plannedPlacements(saved, drawn)
                   openPlan({ side: saved.side, units: held.units }, held.battlefield)
