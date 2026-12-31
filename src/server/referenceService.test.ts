@@ -208,6 +208,31 @@ it('rejects a detachment outside the requested faction', () => {
   expect(referenceUnits(corpus, loaded, 'cat', { detachment: 'missing' })).toBeNull()
 })
 
+it('finds a detachment typed with a straight apostrophe where its name has a curly one', () => {
+  const loaded = bookOf({ selectionEntries: [] })
+  const brood = {
+    catalogueId: 'cat',
+    faction: 'Aeldari',
+    factionSlug: 'aeldari',
+    id: 'brood-id',
+    slug: 'serpents-brood',
+    name: 'Serpent’s Brood',
+    points: null,
+    dispositions: [],
+    rules: [],
+    enhancements: [],
+    upgrades: [],
+    stratagems: [],
+    keywordRules: [],
+    attribution: 'Community data',
+  }
+  const catalogue = { ...lordsCorpus().catalogue, datasheets: [], detachments: [brood] } as CanonicalCatalogue
+  const corpus: ReferenceCorpus = { catalogue, documents: [], byId: new Map(), revision: 'snapshot', summaries: ruleSummaryFinder(null) }
+
+  expect(referenceUnits(corpus, loaded, 'cat', { detachment: "Serpent's Brood" })?.detachment?.name).toBe('Serpent’s Brood')
+  expect(referenceUnits(corpus, loaded, 'cat', { detachment: 'Serpent Host' })).toBeNull()
+})
+
 const missionCatalogue = {
   format: 'praetorium.canonical-catalogue.v1',
   compilerVersion: 1,
