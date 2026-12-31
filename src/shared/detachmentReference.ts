@@ -11,7 +11,6 @@ import { vsMfmDetachment } from './vsDataPoints'
 import { pointsAt } from '../core/vsDataPoints'
 import { vsDefinitionsOf } from './vsDataBuild'
 import { compareText } from '../core/text'
-import { reminderSuggestionOf } from './datasheetDescriptions'
 import { vsRecordFactsOf } from './vsDataLegality'
 import { outsideArmyFaction } from './vsDataOffers'
 import { VS_DATA_ATTRIBUTION } from './vsData'
@@ -87,8 +86,7 @@ export function detachmentReference(loaded: LoadedCatalogue, rules: LoadedRules,
       const vsFacts = vsRules?.find(sameRule)?.facts ?? (rule.vsDataId ? vsRecordFactsOf(loaded, `ability:${rule.vsDataId}`) : undefined)
       // A record the Detachment's rules miss can still hold its rule under another Army Faction.
       if (outside.some(sameRule) || outsideArmyFaction(loaded, catalogueId, vsFacts)) return { ...rule, reminder: { timings: [] } }
-      const reminder = reminderSuggestionOf(null, vsFacts)
-      return reminder ? { ...rule, reminder } : rule
+      return vsFacts?.reminder ? { ...rule, reminder: vsFacts.reminder } : rule
     }),
     enhancements,
     upgrades,
