@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
-import { CAPTURE_VARIABLE, VIEWERS, type Capture, type Viewer } from './lib/capture/options'
+import { CAPTURE_VARIABLE, PAGE_ERRORS, VIEWERS, type Capture, type Viewer } from './lib/capture/options'
 import { catalogueDataDirectory } from './lib/catalogueFiles'
 import { runningLocalDevPreview } from './localDevPreview'
 
@@ -89,6 +89,10 @@ try {
   })
 } catch {
   // Playwright has printed what failed.
+  process.exitCode = 1
+}
+if (existsSync(path.join(directory, PAGE_ERRORS))) {
+  console.error('Failed: a page threw an error, listed above')
   process.exitCode = 1
 }
 for (const file of readdirSync(directory).filter((name) => name.endsWith('.png'))) console.log(path.join(directory, file))

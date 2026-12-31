@@ -1174,7 +1174,7 @@ export async function playTurn(page: Page) {
   for (let phase = 0; phase < PHASES.length; phase += 1) await advance(page)
 }
 
-/** Plays on to the first player's `phase` in `round`, answering what each phase asks on the way. */
+/** Plays on to the next `phase` in `round`, the first player's unless they have played it, answering what each phase asks. */
 export async function playTo(page: Page, round: number, phase: Phase) {
   const reached = async () =>
     (await scoreboard(page).locator('[data-stat="round"]').textContent()) === String(round) &&

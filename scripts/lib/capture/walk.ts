@@ -1,7 +1,9 @@
+import { appendFileSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import type { BrowserContext } from '@playwright/test'
 import { expect, screenHydrated, test, type Browser, type Locator, type Page } from '../../../e2e/test'
-import { capture } from './options'
+import { capture, PAGE_ERRORS } from './options'
 import { viewers } from './viewers'
 
 /** Run once per screen size, each in a browser of its own; `shoot` pictures the page as it stands, or one part of it. */
@@ -18,18 +20,29 @@ const nameOf = (url: string) => url.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/
 test(script ? path.basename(script) : paths.join(' '), async ({ page, browser }, { project }) => {
   const pageErrors: string[] = []
   const seen = new Set<string>()
+  let networkChanged = false
   const report = (kind: string, at: Page | null, message: string) => {
     const line = `${project.name} ${kind} on ${at ? new URL(at.url()).pathname : 'a closed page'}: ${message}`
     if (!seen.has(line)) console.log(line)
     seen.add(line)
     return line
   }
-  page.context().on('weberror', (error) => pageErrors.push(report('page error', error.page(), error.error().message)))
-  page.context().on('console', (message) => {
-    // A stack without a PostHog key logs this on most pages.
-    if (message.type() !== 'error' || message.text().includes('You must initialize PostHog before calling')) return
-    report('console error', message.page(), message.text())
-  })
+  const watch = (context: BrowserContext) => {
+    context.on('weberror', (error) => {
+      const line = report('page error', error.page(), error.error().message)
+      pageErrors.push(line)
+      // Kept past the retry, which would otherwise pass over an error the page throws only sometimes.
+      if (!networkChanged) appendFileSync(path.join(directory, PAGE_ERRORS), `${line}\n`)
+    })
+    context.on('console', (message) => {
+      // A stack without a PostHog key logs this on most pages.
+      if (message.type() !== 'error' || message.text().includes('You must initialize PostHog before calling')) return
+      networkChanged ||= message.text().includes('ERR_NETWORK_CHANGED')
+      report('console error', message.page(), message.text())
+    })
+  }
+  browser.contexts().forEach(watch)
+  browser.on('context', watch)
 
   const names = new Set<string>()
   const shoot = async (name: string, target: Page | Locator = page, style?: string) => {
