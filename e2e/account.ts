@@ -1184,6 +1184,8 @@ export async function playTo(page: Page, round: number, phase: Phase) {
     await advance(page)
   }
   if (phase === 'command') await takeTheTurn(page)
+  // The button stays disabled until the last command lands; a reminder of the new phase hides it.
+  await expect(advanceButton(page).and(page.locator(':enabled')).or(reminderPrompt(page)).first()).toBeVisible()
 }
 
 /** Gives every army the same two fixed secondaries before the battle starts, so no random card interrupts its turns. */
