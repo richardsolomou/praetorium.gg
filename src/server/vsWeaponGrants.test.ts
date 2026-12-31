@@ -335,6 +335,12 @@ describe('a change a rule makes to some of its unit’s weapons', () => {
       { weaponAbility: 'sustained hits 2', targetKeywords: ['INFANTRY'] },
       closeOrderOn('SUSTAINED HITS 1, Sustained Hits 2: Infantry', { baseValue: 'SUSTAINED HITS 1' }),
     ],
+    [
+      'prints beside a stronger one the weapon prints against some targets only',
+      'SUSTAINED HITS 2: MONSTER/VEHICLE',
+      { weaponAbility: 'sustained hits 1' },
+      closeOrderOn('SUSTAINED HITS 2: MONSTER/VEHICLE, Sustained Hits 1', { baseValue: 'SUSTAINED HITS 2: MONSTER/VEHICLE' }),
+    ],
   ])('an ability with an amount %s', (_, printed, given, shown) => {
     const loaded = releaseWith({ rifleKeywords: [printed], closeOrderEffects: [ranged(given)] })
     expect(keywordsOn(loaded, picksOf(loaded, false), 0, ['Bolt Rifle'])).toEqual([shown])
