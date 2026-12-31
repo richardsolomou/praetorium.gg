@@ -228,6 +228,19 @@ describe('the deployment abilities an Enhancement gives its bearer', () => {
   })
 })
 
+describe('the units that may arrive from reserves in round 1', () => {
+  const early = (ability: string) =>
+    pricedUnits(catalogueWith([], { abilities: [ability] }, [rule(ability, 'Early Arrival', {})]), [captainHolding(), squad]).map(
+      (unit) => unit.arrivesEarly,
+    )
+
+  it('marks the unit that holds such a rule, and every unit one that names others reaches', () => {
+    expect(early('space-marines.drop-pod.drop-pod-assault')).toEqual([true, undefined])
+    expect(early('space-wolves.logan-grimnar.high-king-of-fenris-once-per-battle-round-per-unit')).toEqual([true, true])
+    expect(early(`${captain}.vanguard-call`)).toEqual([undefined, undefined])
+  })
+})
+
 describe('the units whose points stay out of the Strategic Reserves limit', () => {
   it('exempts the units a Detachment rule names, and not the unit beside them', () => {
     const flankRule = rule(flankGuard, 'Flank Guard', { reserves: { exemptUnits: ['TACTICUS'] } })

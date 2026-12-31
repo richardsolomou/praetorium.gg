@@ -24,11 +24,10 @@ const WORDS = {
   },
 } as const
 
-/** What to know as a Movement phase starts. VS Data doesn't type which units may arrive in round 1, so everyone waiting is asked then. */
+/** What to know as a Movement phase starts. */
 export function arrivalAdvice(round: number, waiting: readonly Pick<UnitState, 'repositioned'>[]) {
   // The rules spare a unit a rule put into reserves during the battle.
   const started = waiting.some((unit) => !unit.repositioned)
-  if (started && round < ARRIVAL_ROUNDS.first) return 'Units arrive from round 2, unless a rule lets them in now.'
   if (started && round === ARRIVAL_ROUNDS.last)
     return 'Last chance: units that started in reserves are destroyed if they haven’t arrived when this round ends.'
   if (started && round > ARRIVAL_ROUNDS.last)

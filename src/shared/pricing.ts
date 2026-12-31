@@ -22,7 +22,7 @@ import {
 } from '../core/battle'
 import { type LabelUnit, rosterLabel } from '../core/rosterLabel'
 import { type BuiltUnit, type Selection } from '../core/roster'
-import { countedEnhancements, holdsAutomatically, leadsByOwnRule } from '../core/vsDataRoster'
+import { countedEnhancements, holdsAutomatically, leadsByOwnRule, vsActingAbilities } from '../core/vsDataRoster'
 import { pointsAt } from '../core/vsDataPoints'
 import { type UnavailableSelection, unavailableRosterSelections } from '../core/rosterSelections'
 import { hasWarlordToggle, type UnitChoice } from '../core/unitChoices'
@@ -76,6 +76,7 @@ import { customPointsOf, isCustomPick } from '../core/customUnits'
 import { withCustomLines } from './customLines'
 import { vsLinesWounds } from './unitBattleDetails'
 import { isUpgrade, withoutUpgrade } from './mfm'
+import { arrivesEarlyBy, earlyArrivalSelectors } from './earlyArrivals'
 import { deploymentRules, grantedDeployment } from './rosterDeployment'
 import {
   type CheckedUnit,
@@ -1096,6 +1097,17 @@ function calculatePointsRoster(
     return uniqueBy([...own, ...automatic], (record) => record.vsDataId)
   }
   const heldRecordsByKey = new Map(picked.map((unit) => [unit.key, heldRecordsOf(unit)]))
+  const actingRulesByKey = new Map(
+    picked.map((unit) => {
+      const definitions = vsDefinitionsIn(loaded, unit.vs)
+      const held = heldRecordsByKey.get(unit.key)!.map(({ vsDataId }) => vsDataId)
+      return [unit.key, [...held, ...(definitions ? vsActingAbilities(definitions, unit.vs.unit) : [])]] as const
+    }),
+  )
+  const earlySelectors = earlyArrivalSelectors(
+    chosen.map((option) => loaded.vsRoster?.detachments[option.id]),
+    [...actingRulesByKey.values()].flat(),
+  )
   // Core rules: no unit, attached units included, has more than one enhancement, and an upgrade is
   // one, as are those a pick kept as last built names.
   const enhancementsPerUnitErrors = [...attachedByHost].flatMap(([host, keys]) => {
@@ -1355,6 +1367,10 @@ function calculatePointsRoster(
         ...deployment,
         ...(grantPicks.length ? { grantPicks } : {}),
         ...(strategicReserveExempt ? { strategicReserveExempt: true } : {}),
+        ...(arrivesEarlyBy(actingRulesByKey.get(unit.key)!) ||
+        earlySelectors.some((selector) => matchesKeywordSelector(selector, unitKeywords))
+          ? { arrivesEarly: true }
+          : {}),
         ...(unitKeywords.some((keyword) => keyword.toLowerCase() === 'transport') ? { transport: true } : {}),
         // Wargear above reads the printed names; the list says what an upgrade is under its own
         // heading.

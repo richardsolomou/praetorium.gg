@@ -451,4 +451,12 @@ const standingHosts = <T extends UnitState>(units: readonly T[], there: (host: T
 
 export const unitsInReserves = <T extends UnitState>(units: readonly T[]) =>
   standingHosts(units, (host) => startsInStrategicReserves(host.formation))
+/** Those that may arrive as a Movement phase of this round starts: in round 1, only what a rule lets in or put there during the battle. */
+export const unitsArriving = <T extends UnitState>(units: readonly T[], round: number) =>
+  unitsInReserves(units).filter(
+    (host) =>
+      round >= ARRIVAL_ROUNDS.first ||
+      host.repositioned ||
+      attachedUnits(units, host.key).some((unit) => unit.arrivesEarly && !unit.destroyed),
+  )
 export const unitsOnTable = <T extends UnitState>(units: readonly T[]) => standingHosts(units, onTheTable)

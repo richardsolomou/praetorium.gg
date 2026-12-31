@@ -19,7 +19,7 @@ import type { BattleClock } from '../../../core/battleClock'
 import type { ReportEntry } from '../../../core/battleReport'
 import { playsStratagem } from '../../../core/sideStratagems'
 import type { ReservesMove } from '../../../core/battleStratagems'
-import { unitsInReserves, unitsOnTable } from '../../../core/battleUnits'
+import { unitsArriving, unitsInReserves, unitsOnTable } from '../../../core/battleUnits'
 import type { BattleView, MissionChoiceView } from '../../../core/battleView'
 import { movesToReserves, phaseName, type RosterReminder } from '../../../core/reminders'
 import { useWatchBattle } from './useWatchBattle'
@@ -773,7 +773,7 @@ function unitMoveAsks(view: BattleView, table: readonly Side[], active: Side | u
             scope: 'phase' as const,
             direction: 'from-reserves' as const,
             army,
-            units: unitsInReserves(army.units),
+            units: unitsArriving(army.units, view.round),
           }))
       : []
   return [...used, ...arriving].filter(({ units }) => units.length > 0)

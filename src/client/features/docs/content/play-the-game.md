@@ -44,7 +44,7 @@ Open **Units** under a player's name. Remove models and wounds as they fall, or 
 
 ## Units in reserves
 
-You're asked which units arrive from strategic reserves or deep strike as your Movement phase starts. Most can't arrive until round 2.
+You're asked which units arrive from strategic reserves or deep strike as your Movement phase starts. In round 1, you're only asked about units with a rule that lets them in early.
 
 If one arrives at another time, open **Units** and press **Arrive**. Units in transports show **Disembark**.
 
