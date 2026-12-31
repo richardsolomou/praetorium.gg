@@ -407,7 +407,9 @@ export function criticalThresholdMatters(current: CombatInput, previous: CombatI
     if (!before || (weapon.torrent && kind === 'hit')) return false
     const threshold = criticalThreshold(weapon, kind)
     const oldThreshold = criticalThreshold(before, kind)
-    if (threshold === oldThreshold) return false
+    // The roll a success is critical on, as most Conversion weapons lower it.
+    const successful = kind === 'hit' ? 'successfulCriticalHit' : 'successfulCriticalWound'
+    if (threshold === oldThreshold && weapon[successful] === before[successful]) return false
     return current.target.groups.some((group) => {
       const rolls = attackRolls(weapon, current.options, group.toughness)
       const target = kind === 'hit' ? rolls.skill : rolls.wound
@@ -417,12 +419,9 @@ export function criticalThresholdMatters(current: CombatInput, previous: CombatI
         const success = (critical: number) => rollSucceeds(value, target, bonus, critical, minimum)
         if (success(threshold) !== success(oldThreshold)) return true
         if (!success(threshold)) continue
-        const critical = (limit: number) =>
-          value >= limit ||
-          (kind === 'hit'
-            ? weapon.allHitsCritical || Boolean(weapon.successfulCriticalHit && value >= weapon.successfulCriticalHit)
-            : Boolean(weapon.successfulCriticalWound && value >= weapon.successfulCriticalWound))
-        if (critical(threshold) === critical(oldThreshold)) continue
+        const critical = (by: CombatWeapon, limit: number) =>
+          value >= limit || Boolean(kind === 'hit' && by.allHitsCritical) || value >= (by[successful] ?? Infinity)
+        if (critical(weapon, threshold) === critical(before, oldThreshold)) continue
         if (kind === 'hit' && ((weapon.lethal && current.options.lethal) || maximum(weapon.sustained) > 0)) return true
         if (kind === 'wound' && (weapon.devastating || Boolean(weapon.criticalAp))) return true
       }
