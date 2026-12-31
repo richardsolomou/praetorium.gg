@@ -9,7 +9,7 @@ Before changing a domain, read its guide in `docs/development/`:
 - `groups`: vocabulary, stored names, sealing, reveal, leagues
 - `game-rules`: stratagems, missions, scoring, terrain
 - `combat-simulation`, `agent-reference` (MCP, plugin, crawlers), `telemetry`
-- `interface`: screens, components, copy, saved app data
+- `interface`: changing a screen, components, copy, saved app data
 - `mobile`, `mobile-release`: native shell and store releases
 - `running-locally`: dev servers, browser tests
 
