@@ -7,6 +7,7 @@ import { chunks } from '../../../core/collections'
 import { byLatestGame, HOME_GROUPS_SHOWN } from '../../../core/group'
 import type { BattleOutcome } from '../../../core/standings'
 import { AvatarStack } from '../../components/AvatarStack'
+import { SectionHeading } from '../../components/SectionHeading'
 import { TimeAgo } from '../../components/TimeAgo'
 import { useDateFormatting } from '../../dates'
 import { battlesFrom, battlesQuery, friendshipsQuery, groupsQuery, homeGroupsQuery, meQuery, playerProfileQuery } from '../../queries'
@@ -163,23 +164,38 @@ function usePreloadedRows(rows: readonly Row[]) {
   )
 }
 
-const isGroup = (row: Row) => 'group' in row.link
+export function PlayedWith({ played, unplayed }: { played: readonly Row[]; unplayed: readonly Row[] }) {
+  usePreloadedRows(played)
+  return <Rows rows={[...played, ...unplayed]} />
+}
 
-export function PlayedWith({
-  played,
-  unplayed,
-  groupsFirst = false,
-}: {
-  played: readonly Row[]
-  unplayed: readonly Row[]
-  groupsFirst?: boolean
-}) {
+/** Groups over friends, each under its own heading. With no groups the page's title names the friends already. */
+export function GroupsAndFriends({ played, unplayed }: { played: readonly Row[]; unplayed: readonly Row[] }) {
   usePreloadedRows(played)
   const rows = [...played, ...unplayed]
-  const shown = groupsFirst ? rows.toSorted((one, other) => Number(isGroup(other)) - Number(isGroup(one))) : rows
+  const groups = rows.filter((row) => 'group' in row.link)
+  const friends = rows.filter((row) => 'friend' in row.link)
+  if (!groups.length) return <Rows rows={friends} />
+  return (
+    <div className="space-y-8">
+      <section>
+        <SectionHeading title="Groups" />
+        <Rows rows={groups} />
+      </section>
+      {friends.length ? (
+        <section>
+          <SectionHeading title="Friends" />
+          <Rows rows={friends} />
+        </section>
+      ) : null}
+    </div>
+  )
+}
+
+function Rows({ rows }: { rows: readonly Row[] }) {
   return (
     <ul data-played-with className="phone-bleed divide-y divide-edge border-b border-edge">
-      {shown.map((row) => (
+      {rows.map((row) => (
         <li key={row.key}>
           <PlayedRow row={row} />
         </li>

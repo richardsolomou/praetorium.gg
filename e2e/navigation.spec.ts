@@ -1404,6 +1404,7 @@ test('a tab left before its page draws keeps none of the last page’s scroll', 
   expect(await page.evaluate(() => window.scrollY)).toBe(0)
 
   // Groups come first, whoever was played last.
+  await expect(page.getByRole('heading', { name: 'Groups', level: 2, exact: true })).toBeVisible()
   const rows = await page
     .locator('[data-played-with] a')
     .evaluateAll((links) => links.map((link) => link.getAttribute('href')!.split('/')[1]))

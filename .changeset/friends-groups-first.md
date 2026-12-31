@@ -2,4 +2,4 @@
 'praetorium.gg': patch
 ---
 
-[app] Your groups now come first on Friends, above the friends you play one to one.
+[app] Your groups now come first on Friends, under a heading of their own above your friends.

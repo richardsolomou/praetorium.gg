@@ -12,7 +12,7 @@ import { advanceOnboarding, ONBOARDING_FOCUS_EVENT, storedOnboardingFocus, type 
 import { AddFriend } from './AddFriend'
 import { FriendRequests } from './FriendRequests'
 import { NewGroupDialog } from './PickFriends'
-import { PlayedWith, usePlayedWith } from './PlayedWith'
+import { GroupsAndFriends, usePlayedWith } from './PlayedWith'
 
 /** Who the reader plays with. Adding someone sits beside it from `lg`, and behind the header's buttons below that. */
 export function FriendsPage() {
@@ -36,13 +36,13 @@ export function FriendsPage() {
       <PageContent className="grid gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:pt-6">
         <div className="min-w-0">
           <FriendRequests />
-          <section data-onboarding="friend-list" aria-label="Friends and groups">
+          <div data-onboarding="friend-list">
             {alone ? (
               <p className="text-sm text-dim">No friends yet. Find someone by name, or send an invite link to someone new to Praetorium.</p>
             ) : (
-              <PlayedWith played={played} unplayed={unplayed} groupsFirst />
+              <GroupsAndFriends played={played} unplayed={unplayed} />
             )}
-          </section>
+          </div>
           {/* Nobody to list yet, so adding someone is the page. */}
           {alone ? <AddFriendSection className="mt-8 hidden lg:block" /> : null}
         </div>
