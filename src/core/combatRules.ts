@@ -913,7 +913,10 @@ export function combatRuleProfiles(
         }
       values = values.map((value) => {
         const kind = datasheetCharacteristicKind(value.name)
-        if (kind === 'keywords' && lost.length) return withoutKeywords(value, lost)
+        if (kind === 'keywords' && (lost.length || profile.withAbilities?.length)) {
+          const kept = lost.length ? withoutKeywords(value, lost) : value
+          return profile.withAbilities?.length ? withoutWeakerAnti(kept) : kept
+        }
         const adjustment = adjustments.get(kind)
         if (!adjustment) return value
         const existingImprovement =
@@ -963,6 +966,23 @@ function effectTarget({ targetKeywords, excludedTargetKeywords }: CombatRuleEffe
 const sameTarget = (left: KeywordTarget, right: KeywordTarget) => {
   const keys = (target: KeywordTarget) => [...new Set(target.keywords.map(combatTextKey))].toSorted((a, b) => a.localeCompare(b)).join('/')
   return left.excluded === right.excluded && keys(left) === keys(right)
+}
+
+/** A baked-in grant can add Anti 3+ to a profile that already has Anti 2+ against the same targets. */
+function withoutWeakerAnti(value: Characteristic): Characteristic {
+  const keywords = splitWeaponKeywords(value.value)
+  const anti = keywords.flatMap((written) => {
+    const ability = combatKeyword(written)
+    return ability?.kind === 'anti' && ability.target && ability.critical !== undefined
+      ? [{ written, target: ability.target, critical: ability.critical }]
+      : []
+  })
+  const weaker = new Set(
+    anti
+      .filter((ability) => anti.some((other) => other.critical < ability.critical && sameTarget(other.target, ability.target)))
+      .map(({ written }) => written),
+  )
+  return weaker.size ? { ...value, value: keywords.filter((keyword) => !weaker.has(keyword)).join(', ') } : value
 }
 
 /** Only a plain addition can be what a credit to the unit's name stands for. */
