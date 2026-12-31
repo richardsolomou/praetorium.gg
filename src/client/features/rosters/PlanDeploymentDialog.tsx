@@ -292,11 +292,7 @@ export function PlanDeploymentDialog({
   return (
     <Dialog sheet="tall" open onOpenChange={(next) => !next && onClose()}>
       {/* Only the board needs the whole height. Its top holds still, so a shorter step never moves the tabs from under the pointer. */}
-      <DialogContent
-        size={narrow && !tabbed ? 'md' : 'lg'}
-        fill={fill && !onReserves}
-        hung={tabbed}
-      >
+      <DialogContent size={narrow && !tabbed ? 'md' : 'lg'} fill={fill && !onReserves} hung={tabbed}>
         {onMap ? null : (
           <DialogHeader className={cn('flex-row items-center gap-2', tabbed && 'border-b-0 pb-1')}>
             {back && !onReserves ? (
