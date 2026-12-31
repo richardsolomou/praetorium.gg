@@ -299,6 +299,20 @@ describe('a rule that can put units into Strategic Reserves', () => {
     expect(moments()).toEqual(["Start of opponent's Fight phase", "End of opponent's turn"])
   })
 
+  it('asks as its player’s own Fight phase ends, for a rule either player’s Fight phase sets off', () => {
+    const eitherFight: ReminderTiming = { moment: 'phase-end', phase: 'fight', turn: 'either' }
+    const { built } = builtRoster('Tyranids', ['The Red Terror']).roster
+    const asking = {
+      ...reminder('hunter', eitherFight),
+      unit: { index: 0, name: 'The Red Terror' },
+      toReserves: { timings: [eitherFight] },
+    }
+    show(battle([...started([asking], { built }), ...turns(4, ALICE)]))
+    expect(queue.prompt).toBeNull()
+    act(() => void queue.remindBeforeAdvance())
+    expect(moments()).toEqual(['End of your Fight phase'])
+  })
+
   it('asks beside an alert for the end of the round, which the same moment closes', () => {
     const roundEnd = reminder('round', { moment: 'round-end', phase: null, turn: 'either' })
     const { built } = builtRoster('Necrons', ['Ophydian Destroyers']).roster

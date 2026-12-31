@@ -628,6 +628,20 @@ describe('battle management', () => {
     expect(validate(exempt, ALICE, BEGIN)).toBeNull()
   })
 
+  it('tells a unit a rule moved to reserves during the battle from one that started there', () => {
+    const begun: [string, Command][] = [
+      [ALICE, builtRoster('Orks', ['Boyz', 'Kommandos'])],
+      [BOB, roster('Death Guard')],
+      [ALICE, move('u1', 'strategic-reserves')],
+      [ALICE, BEGIN],
+    ]
+    const repositioned = (...more: [string, Command][]) =>
+      fold(...begun, ...more).players[0]!.units.map((unit) => unit.repositioned ?? false)
+    const left: [string, Command] = [ALICE, move('u0', 'strategic-reserves')]
+    expect(repositioned(left)).toEqual([true, false])
+    expect(repositioned(left, [ALICE, move('u0', 'battlefield')])).toEqual([false, false])
+  })
+
   it('applies a bearer exemption to their whole attached unit', () => {
     const command = attachedRoster()
     command.roster.built.limit = 1_000

@@ -454,3 +454,83 @@ it('closes the window for good once the picked units moved', async () => {
   await settles(() => expect(dialog()).toContain('secondary missions'))
   expect(dialog()).not.toContain('Units to reserves')
 })
+
+const opened = () => document.querySelector('[role="dialog"]')?.textContent ?? ''
+const ticks = () => [...document.querySelectorAll<HTMLInputElement>('[role="dialog"] input[type="checkbox"]')]
+const toReserves = (unitKey: string): [string, Command] => [
+  ALICE,
+  { kind: 'set-unit-formation', unitKey, formation: 'strategic-reserves', playerId: ALICE },
+]
+/** Alice's two units start in reserves, and hers is the first turn. */
+const waitingBattle = (over: Partial<Prep> = {}): Entries => [
+  [ALICE, configure],
+  [ALICE, builtRoster('Ours', ['Ophydian Destroyers', 'Immortals'])],
+  [BOB, builtRoster('Theirs', ['Plague Marines'])],
+  [ALICE, prep({ secondaryMode: 'fixed', secondaries: deck, ...over })],
+  [BOB, prep({ secondaryMode: 'fixed', secondaries: deck })],
+  toReserves('u0'),
+  toReserves('u1'),
+  [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
+]
+
+it('asks who arrives as the Movement phase starts, and again about a unit that didn’t', async () => {
+  const start: Entries = [...waitingBattle(), ...turns(1, ALICE)]
+  const { sent, answer, show, press, settles } = await renderBattle(start)
+  await settles(() => expect(opened()).toContain('Units arrive from round 2, unless a rule lets them in now.'))
+  for (const tick of ticks()) await act(async () => tick.click())
+  await press('Bring in 2')
+  const moves = sent.filter((command) => command.kind === 'set-unit-formation')
+  expect(moves.map(({ unitKey, formation }) => [unitKey, formation])).toEqual([
+    ['u0', 'battlefield'],
+    ['u1', 'battlefield'],
+  ])
+  const partly: Entries = [...start, [ALICE, moves[0]!]]
+  await show(partly)
+  await answer((options) => options.complete?.(false))
+  await settles(() => expect(ticks()).toHaveLength(1))
+  expect(opened()).toContain('Immortals')
+
+  await press('Bring in 1')
+  await show([...partly, [ALICE, sent.at(-1)!]])
+  await answer((options) => options.complete?.(true))
+  await settles(() => expect(opened()).not.toContain('Units from reserves'))
+})
+
+it('keeps units in reserves without moving them, and asks again the next turn', async () => {
+  const start: Entries = [...waitingBattle(), ...turns(1, ALICE)]
+  const { sent, show, press, settles } = await renderBattle(start)
+  await settles(() => expect(opened()).toContain('Units from reserves'))
+  await press('Keep all in reserves')
+  await settles(() => expect(opened()).not.toContain('Units from reserves'))
+  expect(sent.filter((command) => command.kind === 'set-unit-formation')).toEqual([])
+
+  const next: Entries = [
+    ...start,
+    ...turns(5, ALICE),
+    [BOB, { kind: 'settle-opponent-turn' }],
+    ...turns(6, BOB),
+    [ALICE, { kind: 'settle-opponent-turn' }],
+    ...turns(1, ALICE),
+  ]
+  await show(next)
+  await press('Continue to round 2').catch(() => {})
+  await settles(() => expect(opened()).toContain('Round 2 · Movement phase'))
+})
+
+it('asks which units a Stratagem moved even once its phase has passed', async () => {
+  const stratagems = [{ key: 'angelic-descent', name: 'Angelic Descent', cp: 0, limit: 'phase' as const, reserves: 'to-reserves' as const }]
+  const start: Entries = [
+    ...waitingBattle({ stratagems }).filter(([, command]) => command.kind !== 'set-unit-formation'),
+    [ALICE, { kind: 'use-stratagem', key: 'angelic-descent' }],
+    ...turns(1, ALICE),
+  ]
+  const { sent, answer, show, press, settles } = await renderBattle(start)
+  await settles(() => expect(opened()).toContain('Angelic Descent'))
+  await act(async () => ticks()[1]!.click())
+  await press('Move 1 to reserves')
+  expect(sent.at(-1)).toMatchObject({ kind: 'set-unit-formation', unitKey: 'u1', formation: 'strategic-reserves' })
+  await show([...start, [ALICE, sent.at(-1)!]])
+  await answer((options) => options.complete?.(true))
+  // The unit it moved can come back in this Movement phase, so that is the next question.
+  await settles(() => expect(opened()).toContain('Tick the units arriving this turn.'))
+})

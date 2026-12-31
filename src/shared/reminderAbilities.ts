@@ -193,10 +193,10 @@ function reserveSettings(
   settings: readonly AbilityReminder[],
 ): AbilityReminder[] {
   const found = new Map<string, AbilityReminder>()
-  const add = (keys: readonly string[], name: string | undefined, record: string | undefined) => {
+  const add = (keys: readonly string[], name: string | undefined, record: string | undefined, byUnit = true) => {
     const [key] = keys
     if (!key || !name || !record || found.has(key) || keys.some((each) => savedAbilityReminder(settings, each))) return
-    const timings = reserveTimings(vsRecordFactsOf(loaded, `ability:${record}`))
+    const timings = reserveTimings(vsRecordFactsOf(loaded, `ability:${record}`), byUnit)
     if (timings.length) found.set(key, { key, ability: name.slice(0, REMINDER_ABILITY_MAX_LENGTH), description: '', timings })
   }
   const nameOf = (record: string | undefined) => (record ? loaded.vsRoster?.abilities?.names[record] : undefined)
@@ -210,7 +210,8 @@ function reserveSettings(
       for (const keys of chosenReminderAbilities([], [enhancement])) add(keys, nameOf(enhancement.vsDataId), enhancement.vsDataId)
   }
   for (const { id, cards } of detachments)
-    for (const { name, vsDataId } of cards) add([reminderKey(detachmentRuleSubject(id, { name, description: null }))], name, vsDataId)
+    for (const { name, vsDataId } of cards)
+      add([reminderKey(detachmentRuleSubject(id, { name, description: null }))], name, vsDataId, false)
   return [...found.values()]
 }
 
@@ -220,7 +221,7 @@ function withReserves(
   reminder: RosterReminder,
   held: readonly [number, readonly HeldAbility[]][],
 ): RosterReminder {
-  const timings = reminder.vsDataId ? reserveTimings(vsRecordFactsOf(loaded, `ability:${reminder.vsDataId}`)) : []
+  const timings = reminder.vsDataId ? reserveTimings(vsRecordFactsOf(loaded, `ability:${reminder.vsDataId}`), Boolean(reminder.unit)) : []
   if (!timings.length) return reminder
   const own = reminder.timings.filter((timing) => !timings.some((each) => JSON.stringify(each) === JSON.stringify(timing)))
   const printedOn = reminder.key.startsWith('faction:') && !reminder.unit

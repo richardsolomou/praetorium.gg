@@ -10,7 +10,7 @@ import { RosterPicker, type RosterOption } from './RosterPicker'
 import type { RosterOwner } from './rosterOwners'
 import { unitPick } from './battleUnits'
 import type { Combatant, CombatRoster } from './useCombatant'
-import { countLabel, formatList } from '../../text'
+import { countLabel, formationLabel, formatList } from '../../text'
 import { isPatrolList } from '../../../core/combatPatrol'
 import { PATROL_SIMULATOR_REFUSAL } from '../../../core/rosterUse'
 import { attachedUnitList } from '../../../core/attachedUnits'
@@ -246,12 +246,18 @@ export function RosterUnits({
     const same = units.flatMap((candidate, position) => (candidate.entryId === entry.entryId ? [position] : []))
     return `${half ? half.name : entry.name}${same.length > 1 ? ` · ${same.indexOf(at) + 1}` : ''}`
   }
+  const offTableLabel = (index: number) => {
+    const formation = army?.battle.units[index]?.offTable
+    return formation ? formationLabel(formation) : null
+  }
   const items = attachedUnitList(fielded).map(({ host, joined }) => ({
     members: [host.key, ...joined.map(({ key }) => key)],
     value: String(host.key),
     icon: factionIcon(picks[pickOf(host.key)]?.catalogueId ?? catalogueId),
     label: name(host.key),
-    detail: joined.length ? formatList(joined.map(({ key }) => units[key]!.name)) : undefined,
+    detail:
+      [offTableLabel(host.key), joined.length ? formatList(joined.map(({ key }) => units[key]!.name)) : null].filter(Boolean).join(' · ') ||
+      undefined,
   }))
   const selected = combatant ? items.find(({ members }) => members.includes(combatant.unitIndex))?.value : undefined
   const waiting = !combatant && ((!held && opened.isPending) || priced.isPending)

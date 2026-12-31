@@ -2,7 +2,7 @@ import { groupBy } from './collections'
 import { capitalised, plainQuotes } from './text'
 import { z } from 'zod'
 import type { Phase, StratagemWindow, TurnScope } from './battle'
-import type { Stratagem } from './battleStratagems'
+import type { ReservesMove, Stratagem } from './battleStratagems'
 // From the phases module, not the fold's, so the fold can read `reminderDue` without a cycle at load.
 import { TURN_SCOPES } from './battlePhases'
 import { routeSlug } from './slug'
@@ -352,15 +352,33 @@ export function reminderDue(timing: ReminderTiming, moment: ReminderTiming, roun
   return timing.turn === 'either' || timing.turn === moment.turn
 }
 
+type ReservesFacts = { references?: readonly string[]; reminder?: ReminderSuggestion } | undefined
+
+/** Either player's Fight phase or turn ending, when a rule about Strategic Reserves takes units off the table. */
+const endsFighting = ({ moment, phase }: ReminderTiming) => moment === 'turn-end' || (moment === 'phase-end' && phase === 'fight')
+
 /**
- * The moments a rule VS Data times can put units into Strategic Reserves at, before their player's next turn: one that names Strategic
- * Reserves among the rules it refers to and acts as the opponent's, or either player's, Fight phase or turn ends.
+ * The moments a rule VS Data times can put units into Strategic Reserves at: one that names Strategic Reserves among the rules it refers
+ * to and acts as a Fight phase or turn ends, or, for a rule a unit holds, in its player's Command phase, where an army's own rule adds new
+ * units instead. One acting in its player's Movement phase brings the unit back in that phase, so nobody is asked.
  */
-export function reserveTimings(facts: { references?: readonly string[]; reminder?: ReminderSuggestion } | undefined): ReminderTiming[] {
+export function reserveTimings(facts: ReservesFacts, held = true): ReminderTiming[] {
   if (!facts?.references?.includes('Strategic Reserves')) return []
   return (facts.reminder?.timings ?? []).filter(
-    ({ moment, phase, turn }) => turn !== 'your-turn' && (moment === 'turn-end' || (moment === 'phase-end' && phase === 'fight')),
+    (timing) => endsFighting(timing) || (held && timing.phase === 'command' && timing.turn !== 'opponent-turn'),
   )
+}
+
+/** The same for a Stratagem, which can also bring units in as a Movement phase ends; one VS Data gives no timing asks nothing. */
+export function stratagemReserves(facts: ReservesFacts): ReservesMove | undefined {
+  if (!facts?.references?.includes('Strategic Reserves')) return undefined
+  const timings = facts.reminder?.timings ?? []
+  if (timings.some(({ moment, phase }) => moment === 'phase-end' && phase === 'movement')) return 'from-reserves'
+  return timings.some(
+    (timing) => endsFighting(timing) || timing.phase === 'command' || (timing.phase === 'movement' && timing.turn === 'opponent-turn'),
+  )
+    ? 'to-reserves'
+    : undefined
 }
 
 /** Whether the reminder asks, at one of these moments, which units go into Strategic Reserves. */

@@ -19,3 +19,6 @@ export const percentLabel = (rate: number) => `${Math.round(rate * 100)}%`
 export const shareLabel = (share: number) => (share > 0 && share < 0.005 ? '<1%' : percentLabel(share))
 
 export { matchesSearch, placingLabel } from '../core/text'
+
+/** Where a unit is, as `strategic-reserves` reads on screen. */
+export const formationLabel = (value: string) => capitalised(value.replaceAll('-', ' '))

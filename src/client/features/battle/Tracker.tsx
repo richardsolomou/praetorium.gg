@@ -12,18 +12,20 @@ import { appliesInMode, type MissionAward } from '../../missionText'
 import type { CommandProblem, RosterAttachment, SendCommand } from './useCommand'
 import { useScoringDrafts } from './scoringDrafts'
 import type { ReminderDismissalScope } from './reminderDismissals'
-import { useSideRules } from './sideRules'
+import { armyRulesRequest, useSideRules } from './sideRules'
 import { type Army, sideName, type Side, type SideMission, sides } from '../../sides'
+import type { UnitState } from '../../../core/battle'
 import type { BattleClock } from '../../../core/battleClock'
 import type { ReportEntry } from '../../../core/battleReport'
-import { ARRIVAL_ROUNDS, unitsInReserves } from '../../../core/battleUnits'
+import type { ReservesMove } from '../../../core/battleStratagems'
+import { unitsInReserves, unitsOnTable } from '../../../core/battleUnits'
 import type { BattleView, MissionChoiceView } from '../../../core/battleView'
 import { movesToReserves, phaseName, type RosterReminder } from '../../../core/reminders'
 import { useWatchBattle } from './useWatchBattle'
 import { BattleMenu } from './BattleMenu'
 import { type MissedActionDraft, MissedActionDialog } from './MissedActionDialog'
 import { ReminderDialog } from './ReminderDialog'
-import { ArrivalsDialog, arrivalsDismissalKey } from './ArrivalsDialog'
+import { arrivalAdvice, UnitMovesDialog } from './UnitMovesDialog'
 import { CpGainDialog, cpGainDismissalKey } from './CpGainDialog'
 import { reminderSummarySource } from './reminderSummaries'
 import type { WhenDrawn } from '../../../contracts/missions'
@@ -373,26 +375,20 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
           .toSorted((left, right) => Number(right.isActive) - Number(left.isActive))[0]
       : undefined
   const cpGainDue = cpGainSide && undismissedCpGain(cpGainSide)
-  // One army at a time, asked again only next turn; a unit a rule brings in earlier or later arrives from Units.
-  const arriving =
-    reminders.ready &&
-    !reminders.prompt &&
-    !deciding &&
-    !cpGainDue &&
-    view.status === 'playing' &&
-    view.phase === 'movement' &&
-    view.round >= ARRIVAL_ROUNDS.first
-      ? active?.armies.find(
-          (army) =>
-            army.played &&
-            unitsInReserves(army.units).length > 0 &&
-            !reminders.isDismissed(arrivalsDismissalKey(army.playerId), reminders.context),
-        )
+  // Asked after everything else, one army at a time: first about a Stratagem just used, then who arrives this turn.
+  const moveAsk =
+    reminders.ready && !reminders.prompt && !deciding && !cpGainDue && view.status === 'playing'
+      ? unitMoveAsks(view, table, active).find(({ key }) => !reminders.isDismissed(key, reminders.context))
       : undefined
   const playedArmies = table.flatMap((side) => side.armies).filter((army) => army.played).length
-  const arrivalsAnswered = (army: Army, moved: number) => {
-    posthog.capture('battle_arrivals_prompt_answered', { answer: moved ? 'moved' : 'kept', moved })
-    reminders.dismiss(arrivalsDismissalKey(army.playerId), 'phase', reminders.context)
+  const unitMoveAnswered = ({ key, scope, stratagem, direction }: UnitMoveAsk, moved: number) => {
+    posthog.capture('battle_unit_moves_prompt_answered', {
+      direction,
+      asked_by: stratagem ? 'stratagem' : 'movement_phase',
+      answer: moved ? 'moved' : 'kept',
+      moved,
+    })
+    reminders.dismiss(key, scope, reminders.context)
   }
 
   return (
@@ -703,20 +699,26 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
               onSkip={(scope) => reminders.dismiss(cpGainDismissalKey(cpGainSide.index, cpGainDue.ability), scope, reminders.context)}
             />
           ) : null}
-          {arriving ? (
-            <ArrivalsDialog
-              key={`${turnKey}:${arriving.playerId}`}
-              army={arriving.units}
-              waiting={unitsInReserves(arriving.units)}
+          {moveAsk ? (
+            <UnitMovesDialog
+              key={`${turnKey}:${moveAsk.key}`}
+              direction={moveAsk.direction}
+              army={moveAsk.army.units}
+              units={moveAsk.units}
               // Playing more than one army, the player is told whose units these are.
-              moment={`${playedArmies > 1 ? `${arriving.playerName} · ` : ''}Round ${view.round} · ${phaseName(view.phase)} phase`}
-              lastRound={view.round === ARRIVAL_ROUNDS.last}
+              moment={[
+                ...(playedArmies > 1 ? [moveAsk.army.playerName] : []),
+                moveAsk.stratagem ?? `Round ${view.round} · ${phaseName(view.phase)} phase`,
+              ].join(' · ')}
+              advice={moveAsk.stratagem ? 'Tick the units it moved.' : arrivalAdvice(view.round, moveAsk.units)}
               pending={pending}
               moving={movingUnits}
-              onArrive={(unitKeys) =>
-                moveUnits(arriving.playerId, unitKeys, 'battlefield', () => arrivalsAnswered(arriving, unitKeys.length))
+              onMove={(unitKeys) =>
+                moveUnits(moveAsk.army.playerId, unitKeys, moveAsk.direction === 'to-reserves' ? 'strategic-reserves' : 'battlefield', () =>
+                  unitMoveAnswered(moveAsk, unitKeys.length),
+                )
               }
-              onKeep={() => arrivalsAnswered(arriving, 0)}
+              onKeep={() => unitMoveAnswered(moveAsk, 0)}
             />
           ) : null}
           {attachRoster && setup.active ? (
@@ -727,6 +729,53 @@ export function Tracker({ view, clock, missions, send, attachRoster, pending: se
       </BattleMinimizeContext.Provider>
     </BattleSetupProvider>
   )
+}
+
+type UnitMoveAsk = {
+  key: string
+  scope: 'phase' | 'battle'
+  direction: ReservesMove
+  army: Army
+  units: readonly UnitState[]
+  /** The Stratagem used, by its name. */
+  stratagem?: string
+}
+
+/**
+ * What the armies this device plays may have moved into or out of reserves without saying so. A Stratagem's question outlives its phase,
+ * which the other player can end before it is answered, so it is kept by how often the Stratagem was used.
+ */
+function unitMoveAsks(view: BattleView, table: readonly Side[], active: Side | undefined): UnitMoveAsk[] {
+  const used = table.flatMap((side) =>
+    side.stratagems.flatMap(({ key, name, detachment, reserves, uses, recentUses }) =>
+      reserves && recentUses
+        ? side.armies
+            // An ally's Detachment never moves the other ally's units.
+            .filter((army) => army.played && (!detachment || armyRulesRequest(army.roster).detachmentNames.join(' · ') === detachment))
+            .map((army) => ({
+              key: `stratagem-moves|${army.playerId}|${key}|${uses}`,
+              scope: 'battle' as const,
+              direction: reserves,
+              army,
+              units: reserves === 'to-reserves' ? unitsOnTable(army.units) : unitsInReserves(army.units),
+              stratagem: name,
+            }))
+        : [],
+    ),
+  )
+  const arriving =
+    view.phase === 'movement'
+      ? (active?.armies ?? [])
+          .filter((army) => army.played)
+          .map((army) => ({
+            key: `arrivals|${army.playerId}`,
+            scope: 'phase' as const,
+            direction: 'from-reserves' as const,
+            army,
+            units: unitsInReserves(army.units),
+          }))
+      : []
+  return [...used, ...arriving].filter(({ units }) => units.length > 0)
 }
 
 function Referee({ view }: { view: BattleView }) {

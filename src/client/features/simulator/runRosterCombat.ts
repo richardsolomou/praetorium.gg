@@ -54,23 +54,27 @@ export async function runRosterCombat({
           return
         }
         try {
-          const answers = await Promise.all(
-            reads.map(async ({ picks, pickIndices, inactivePicks }) =>
-              pickIndices.length
-                ? await combatantDatasheets({
-                    signal,
-                    data: {
-                      catalogueId: roster.catalogueId,
-                      detachmentIds: [...roster.detachmentIds],
-                      picks: [...picks],
-                      pickIndices,
-                      inactivePicks,
-                      // A battle's army is a fielded list, which the server reads through the history reader as it reads the freeze.
-                      ...(roster.battle?.army ? { battle: roster.battle.army, fielded: true } : {}),
-                    },
-                  })
-                : [],
-            ),
+          const answers: Awaited<ReturnType<typeof combatantDatasheets>>[] = reads.map(() => [])
+          // Each unit off the table is a read of its own, so an army mostly in reserves makes many.
+          await forEachConcurrently(
+            reads,
+            CONCURRENT_MATCHUPS,
+            async ({ picks, pickIndices, inactivePicks }, index) => {
+              if (!pickIndices.length) return
+              answers[index] = await combatantDatasheets({
+                signal,
+                data: {
+                  catalogueId: roster.catalogueId,
+                  detachmentIds: [...roster.detachmentIds],
+                  picks: [...picks],
+                  pickIndices,
+                  inactivePicks,
+                  // A battle's army is a fielded list, which the server reads through the history reader as it reads the freeze.
+                  ...(roster.battle?.army ? { battle: roster.battle.army, fielded: true } : {}),
+                },
+              })
+            },
+            signal,
           )
           projections[rosterIndex] = placed.map(({ read, at }) => answers[read]![at]!)
         } catch (error) {

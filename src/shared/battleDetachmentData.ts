@@ -1,7 +1,9 @@
+import type { ReservesMove, Stratagem } from '../core/battleStratagems'
 import { uniqueBy } from '../core/collections'
 import { patrolIdOf } from '../core/combatPatrol'
 import { canonicalDetachmentName } from '../core/detachmentName'
 import { currentStratagemId } from '../core/legacyStratagemIds'
+import { stratagemReserves } from '../core/reminders'
 import { routeSlug } from '../core/slug'
 import { joinKey } from '../core/text'
 import type { LoadedCatalogue } from './catalogueIndex'
@@ -30,6 +32,8 @@ export type BattleDetachmentData = {
   coreDetails: LoadedRules['coreDetails']
   /** By the Stratagem's ID, as a printed list links them. */
   keywordRules: Record<string, { name: string; description: string }[]>
+  /** Those that move units into or out of reserves, by the Stratagem's ID; absent from a download published before it. */
+  reserves?: Record<string, ReservesMove>
   dataslate: string | null
 }
 
@@ -82,6 +86,12 @@ export function battleDetachmentData(
     keywordRules: Object.fromEntries(
       [...ids].map((id) => [id, rulesNamed(loaded, vsRecordFactsOf(loaded, `ability:${currentStratagemId(id)}`)?.references ?? [])]),
     ),
+    reserves: Object.fromEntries(
+      [...ids].flatMap((id) => {
+        const move = stratagemReserves(vsRecordFactsOf(loaded, `ability:${currentStratagemId(id)}`))
+        return move ? [[id, move] as const] : []
+      }),
+    ),
     dataslate: rules.dataslate,
   }
 }
@@ -109,10 +119,14 @@ export function selectedBattleDetachmentData(data: BattleDetachmentData, names: 
     }
   })
   const written = [...selected.flatMap((detachment) => detachment.written), ...data.coreDetails]
+  const withReserves = (stratagem: Stratagem): Stratagem => {
+    const reserves = data.reserves?.[currentStratagemId(stratagem.key)]
+    return reserves ? { ...stratagem, reserves } : stratagem
+  }
   return {
     dataslate: data.dataslate,
-    stratagems: selected.flatMap((detachment) => detachment.live),
-    core: data.core,
+    stratagems: selected.flatMap((detachment) => detachment.live).map(withReserves),
+    core: data.core.map(withReserves),
     written: written.map(({ id, type }) => ({ key: id, type })),
     keywordRules: uniqueBy(
       written.flatMap(({ id }) => (Object.hasOwn(data.keywordRules, id) ? data.keywordRules[id]! : [])),

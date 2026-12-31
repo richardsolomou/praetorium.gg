@@ -49,7 +49,7 @@ export function battleCombatRoster(
           : {}),
       ...(unit && recorded?.[unit.key] ? { picks: recorded[unit.key] } : {}),
       available: Boolean(unit && (finished || (!unit.destroyed && unit.alive > 0))),
-      ...(unit && !finished && !onTheTable(unit) ? { offTable: true as const } : {}),
+      ...(unit && !finished && !onTheTable(unit) ? { offTable: unit.formation } : {}),
       ...(unit?.splitFrom ? { split: { pickIndex: placeOf(unit), points: unit.points } } : {}),
       ...(host?.splitFrom ? { joins: fielded.indexOf(host) } : {}),
     }

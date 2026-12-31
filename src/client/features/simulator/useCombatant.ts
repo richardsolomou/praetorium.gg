@@ -1,7 +1,7 @@
 import { currentStratagemId } from '../../../core/legacyStratagemIds'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
-import type { FormatRuleId, OptionalRuleId } from '../../../core/battle'
+import type { FormatRuleId, OptionalRuleId, UnitFormation } from '../../../core/battle'
 import type { RosterPick, VsPick } from '../../../core/roster'
 import { combatAtHealth, lineSurvivors } from '../../../core/combatSurvivors'
 import type { CombatCarrier } from '../../../core/combatLoadout'
@@ -43,8 +43,8 @@ export type CombatRoster = {
     /** The army's units, each at its pick's place, with the second half of each split one after them. */
     units: {
       available: boolean
-      /** Set on one in reserves or embarked, whose rules reach only itself and the units attached to it. */
-      offTable?: true
+      /** Where it is, set on one in reserves or embarked, whose rules reach only itself and the units attached to it. */
+      offTable?: UnitFormation
       key: string
       name: string
       models: number

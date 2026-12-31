@@ -4,6 +4,9 @@ import { momentOrder } from './battleMoments'
 import type { BattleMoment, Refusal, PlayerState, BattleState } from './battle'
 import { recordCpChange } from './battleCp'
 
+/** Which way a Stratagem moves units between the table and Strategic Reserves. */
+export type ReservesMove = 'to-reserves' | 'from-reserves'
+
 export type Stratagem = {
   key: string
   name: string
@@ -13,6 +16,8 @@ export type Stratagem = {
   turn?: TurnScope
   /** Set where its phases fall in different turns; it then decides the timing alone. */
   windows?: StratagemWindow[]
+  /** Asked about once it is used (`stratagemReserves`); absent from older pools. */
+  reserves?: ReservesMove
   /**
    * The detachment that prints it, since an ally's detachment never affects the other ally's army; absent on core stratagems and in older
    * pools.

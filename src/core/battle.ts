@@ -414,6 +414,8 @@ export type UnitState = SubmittedUnit & {
   placed?: true
   /** It entered reserves after deployment, which exempts it from the starting cap. */
   postDeploymentReserve?: boolean
+  /** A rule moved it off the table into reserves during the battle, so round 3 ending never destroys it. */
+  repositioned?: true
   /** The rules the player picked this unit for, and whether the pick added the ability it gives. */
   picked?: { rule: string; ability: GrantPick['ability']; added: boolean }[]
   /** A unit is destroyed when this reaches zero, so the two can never disagree. */
@@ -2098,7 +2100,10 @@ function apply(state: BattleState, by: PlayerId, command: Command, seq: number, 
       const attached = attachedUnits(player.units, command.unitKey)
       const redeployed = redeploysToReserves(state, attached, command.formation)
       for (const unit of attached) {
+        const repositioned = state.status === 'playing' && command.formation === 'strategic-reserves' && onTheTable(unit)
         Object.assign(unit, changedFormation(unit, command.formation, redeployed, command.transportKey))
+        if (repositioned) unit.repositioned = true
+        else if (command.formation === 'battlefield') delete unit.repositioned
       }
       return
     }

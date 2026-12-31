@@ -443,8 +443,12 @@ export function unitsToReserves<T extends UnitState>(units: readonly T[], remind
 /** Units may arrive from reserves from this battle round, and those that never did are destroyed as the last one ends. */
 export const ARRIVAL_ROUNDS = { first: 2, last: 3 } as const
 
-/** The units that can still arrive from reserves, each by the unit the ones attached to it move with. */
-export const unitsInReserves = <T extends UnitState>(units: readonly T[]): T[] =>
+/** Each unit still standing where `there` says, by the one the units attached to it move with. */
+const standingHosts = <T extends UnitState>(units: readonly T[], there: (host: T) => boolean): T[] =>
   [...new Set(units.map((unit) => attachedHost(units, unit)))].filter(
-    (host) => startsInStrategicReserves(host.formation) && attachedUnits(units, host.key).some((unit) => !unit.destroyed),
+    (host) => there(host) && attachedUnits(units, host.key).some((unit) => !unit.destroyed),
   )
+
+export const unitsInReserves = <T extends UnitState>(units: readonly T[]) =>
+  standingHosts(units, (host) => startsInStrategicReserves(host.formation))
+export const unitsOnTable = <T extends UnitState>(units: readonly T[]) => standingHosts(units, onTheTable)

@@ -330,6 +330,7 @@ export const stratagemSchema = z.object({
     .array(z.object({ phase, turn: z.enum(TURN_SCOPES) }))
     .max(PHASES.length * TURN_SCOPES.length)
     .optional(),
+  reserves: z.enum(['to-reserves', 'from-reserves']).optional(),
 })
 const stratagem = stratagemSchema.extend({ detachment: z.string().min(1).max(STRATAGEM_SOURCE_MAX_LENGTH).optional() })
 const label = z.string().min(1).max(200)
