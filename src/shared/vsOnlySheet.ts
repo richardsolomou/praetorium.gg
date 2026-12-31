@@ -437,10 +437,7 @@ export function vsOnlyLines(
   return unit && (unit.id === vsUnit || vsUnitOf(index, catalogueId, entryId) === unit.id) ? index?.lines[unit.id]?.unit : undefined
 }
 
-/**
- * In a unit of several lines each carrier also holds its line's name as a keyword, which a save
- * only that line holds is limited to (`vsOnlySaves`).
- */
+/** A carrier stands on the line its model record names. */
 export function vsOnlyCarriers(lines: UnitLines, carriers: CombatCarrier[], profiles: readonly Datasheet['profiles'][number][] = []) {
   const lineOf = (model: string | undefined) =>
     lines.length === 1 && !lines[0]!.modelIds ? lines[0] : lines.find((line) => model !== undefined && line.modelIds?.includes(model))
@@ -473,10 +470,8 @@ export function vsOnlySaves(lines: UnitLines): VsDataInvulnerableSave[] {
       roll: save.roll,
       ...(save.against ? { against: save.against } : {}),
       ...(save.conditional ? { conditional: true as const } : {}),
-      // A condition keeps its words, which tell it from another of the line's, or else its own
-      // place.
+      ...(save.conditional ? { condition: line.saves.length > 1 ? `${line.id}#${at}` : line.id } : {}),
       ...(save.conditional && save.summary ? { summary: conditionSummary(save.summary) } : {}),
-      ...(save.conditional && !save.summary ? { condition: `${line.id}#${at}` } : {}),
     })),
   )
 }

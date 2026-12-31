@@ -42,9 +42,17 @@ describe('an invulnerable save a model is granted', () => {
       models: ['Wraithknight'],
       modelIds: ['vs-knight', 'vs-other-knight'],
     }
-    expect(addGrantedInvulnerableSave([armour], [pilots, theirs], 'Knight with Glaive', ['vs-knight'])).toEqual([
+    expect(addGrantedInvulnerableSave([armour], [pilots, theirs], 'Pilot', ['vs-knight'])).toEqual([
       armour,
       { name: 'InSv', value: '4+', baseValue: '', modifiers: ['Ghostglaive'] },
+    ])
+  })
+
+  it('credits an ability record whose name also describes a printed save', () => {
+    const granted = { value: '4+', source: 'Invulnerable Save', sourceId: 'host.ward', modelIds: ['vs-model'] }
+    expect(addGrantedInvulnerableSave(printing('5+'), [granted], 'Walker', ['vs-model'])).toEqual([
+      armour,
+      { name: 'InSv', value: '4+', baseValue: '5+', modifiers: ['Invulnerable Save'] },
     ])
   })
 })

@@ -8,6 +8,8 @@ import {
 } from '../core/datasheetStructure'
 import { uniqueBy } from '../core/collections'
 import type { CombatRule, CombatRuleChoice } from '../core/combatRules'
+import type { ProfileSaveEffect } from '../core/combatUnit'
+import { vsSaveProfile } from '../core/vsSaveProfile'
 import type { VsDataInvulnerableSave, VsDataUnits } from './vsData'
 import { plainQuotes } from '../core/text'
 
@@ -15,9 +17,16 @@ type Member = { selected: Datasheet; rules: CombatRule[] }
 
 const VS_DATA_SAVE = 'vs-data-invulnerable:'
 const isInvulnerable = (name: string) => datasheetCharacteristicKind(name) === 'invulnerable-save'
-// VS Data writes a typographic apostrophe where the catalogue may write a straight one, as in
-// Aun’va.
-const sameModel = (left: string, right: string) => plainQuotes(left) === plainQuotes(right)
+type ModelLine = Datasheet['profiles'][number]
+type SaveBearer = { profile?: string; model?: string; label: string }
+
+const legacySaveOn = (save: VsDataInvulnerableSave, profile: ModelLine) =>
+  !save.model || plainQuotes(save.model) === plainQuotes(profile.name)
+
+const saveOn = (save: VsDataInvulnerableSave, profile: ModelLine) => {
+  const id = vsSaveProfile(profile.id)
+  return id === undefined ? legacySaveOn(save, profile) : save.profile === id
+}
 
 export const summaryWords = (summary: RuleSummary) =>
   ruleSummaryBlocks(summary)
@@ -29,13 +38,18 @@ export const summaryWords = (summary: RuleSummary) =>
  * One `model` alone holds protects that model's carriers alone, and `qualifier` tells it apart from
  * another save of its roll, as the simulator chooses and applies rules by name.
  */
-function saveRule(sheet: Datasheet, save: VsDataInvulnerableSave, id: string, model?: string, qualifier?: string): CombatRule {
+function saveRule(sheet: Datasheet, save: VsDataInvulnerableSave, id: string, bearer?: SaveBearer, qualifier?: string): CombatRule {
   const phases = save.against ? [save.against] : (['ranged', 'melee'] as const)
   const scope = save.against ? `Against ${save.against} attacks` : 'Against every attack'
   const label = save.conditional && save.summary ? summaryWords(save.summary) : scope
-  const choices: CombatRuleChoice[] = [
-    { label, effects: [{ role: 'defender', phases: [...phases], invulnerable: save.roll, ...(model ? { modelKeywords: [model] } : {}) }] },
-  ]
+  const effect: ProfileSaveEffect = {
+    role: 'defender',
+    phases: [...phases],
+    invulnerable: save.roll,
+    ...(bearer?.profile ? { saveProfile: bearer.profile } : {}),
+    ...(bearer?.model ? { modelKeywords: [bearer.model] } : {}),
+  }
+  const choices: CombatRuleChoice[] = [{ label, effects: [effect] }]
   // A selection counts from 1, 0 leaving the rule off, as a conditional save is until a player
   // turns it on.
   const defaultChoice = save.conditional ? 0 : 1
@@ -53,10 +67,8 @@ function saveRule(sheet: Datasheet, save: VsDataInvulnerableSave, id: string, mo
  * Matches the line by its own `vs:` ID, an attached member's (`attachedProfilePrefix`), or one its
  * bearers print (`vsBearerLineId`).
  */
-export const hasCustomSave = (sheet: Pick<Datasheet, 'customSaves'>, profile: { id: string }) => {
-  const line = profile.id.replace(/^attached:\d+:/, '').split('|')[0]
-  return Boolean(sheet.customSaves?.some((each) => line === `vs:${each}`))
-}
+export const hasCustomSave = (sheet: Pick<Datasheet, 'customSaves'>, profile: { id: string }) =>
+  sheet.customSaves?.some((each) => each === vsSaveProfile(profile.id)) ?? false
 
 /** A line whose save a custom unit sets keeps it. */
 export const typedSavesBeside = (sheet: Pick<Datasheet, 'customSaves'>, saves: readonly VsDataInvulnerableSave[] | undefined) =>
@@ -65,25 +77,26 @@ export const typedSavesBeside = (sheet: Pick<Datasheet, 'customSaves'>, saves: r
 export function withSaves<T extends Member>(member: T, served: readonly VsDataInvulnerableSave[] | undefined): T {
   if (member.rules.some((rule) => rule.id.startsWith(VS_DATA_SAVE))) return member
   const saves = typedSavesBeside(member.selected, served)
-  // A save a custom unit sets stands for the catalogue's written one, as VS Data's typed saves do.
-  if (!saves?.length)
-    return member.selected.customSaves?.length
-      ? { ...member, rules: member.rules.filter((rule) => !isWrittenInvulnerableSave(rule.name)) }
-      : member
-  const always = saves.filter((save) => !save.against && !save.conditional)
   const unitProfiles = member.selected.profiles.filter((profile) => datasheetProfileKind(profile.type) === 'unit')
+  const typed = unitProfiles.some((profile) => vsSaveProfile(profile.id) !== undefined)
+  const rules = typed ? member.rules : member.rules.filter((rule) => !isWrittenInvulnerableSave(rule.name))
+  // A save a custom unit sets stands for the catalogue's written one, as VS Data's typed saves do.
+  if (!saves?.length) return member.selected.customSaves?.length ? { ...member, rules } : member
+  const always = saves.filter((save) => !save.against && !save.conditional)
   // A model's own save is on its profile, so Ibram Gaunt's protects his wounds and not his Ghosts'.
-  const savedBy = (name: string) =>
-    always.find((save) => save.model && sameModel(save.model, name)) ??
-    (unitProfiles.length === 1 ? always[0] : always.find((save) => !save.model))
+  const savedBy = (profile: ModelLine) =>
+    vsSaveProfile(profile.id) !== undefined
+      ? always.find((save) => saveOn(save, profile))
+      : (always.find((save) => save.model && legacySaveOn(save, profile)) ??
+        (unitProfiles.length === 1 ? always[0] : always.find((save) => !save.model)))
   // A model VS Data names otherwise than the datasheet, as its Kill Team Terminator is Garran
   // Branatar, keeps the catalogue's figure.
-  const renamed = always.some(({ model }) => model && !unitProfiles.some((profile) => sameModel(profile.name, model)))
+  const renamed = !typed && always.some((save) => save.model && !unitProfiles.some((profile) => legacySaveOn(save, profile)))
   const selected: Datasheet = {
     ...member.selected,
     profiles: member.selected.profiles.map((profile) => {
       if (datasheetProfileKind(profile.type) !== 'unit' || hasCustomSave(member.selected, profile)) return profile
-      const save = savedBy(profile.name)
+      const save = savedBy(profile)
       if (!save && renamed) return profile
       // A save the roster grants, as an enhancement does, stays as the catalogue projects it.
       const projected = profile.values.find((value) => isInvulnerable(value.name) && value.modifiers?.length)
@@ -93,38 +106,47 @@ export function withSaves<T extends Member>(member: T, served: readonly VsDataIn
     }),
   }
   const ruled = saves.filter((save) => save.against || save.conditional)
-  // By its words, else its record, else the profile printing it, so two conditions are alike only
-  // where they read alike.
+  // The slot distinguishes separate conditions on old downloads that did not have a condition ID.
   const conditionOf = (save: VsDataInvulnerableSave) =>
-    save.conditional ? (save.summary ? summaryWords(save.summary) : (save.condition ?? save.profile)) : ''
+    save.conditional ? (save.condition ?? JSON.stringify([save.profile, saves.indexOf(save)])) : ''
   const alike = (left: VsDataInvulnerableSave, right: VsDataInvulnerableSave) =>
     left.roll === right.roll && left.against === right.against && conditionOf(left) === conditionOf(right)
   // A save every profile holds alike, as each Howling Banshee's against melee attacks, reaches the
   // whole unit.
   const heldAlone = (save: VsDataInvulnerableSave) =>
-    unitProfiles.length > 1 &&
-    !unitProfiles.every((profile) => ruled.some((other) => alike(other, save) && (!other.model || sameModel(other.model, profile.name))))
+    unitProfiles.length > 1 && !unitProfiles.every((profile) => ruled.some((other) => alike(other, save) && saveOn(other, profile)))
+  const bearerOf = (save: VsDataInvulnerableSave): SaveBearer | undefined => {
+    if (!heldAlone(save)) return undefined
+    const line = unitProfiles.find((profile) => vsSaveProfile(profile.id) === save.profile)
+    if (typed) return { profile: save.profile, label: line?.name ?? save.model ?? '' }
+    return save.model ? { model: save.model, label: save.model } : undefined
+  }
+  const bearerKey = (bearer: SaveBearer | undefined) => bearer?.profile ?? bearer?.model
   // A save the unit's lines each print alike is one rule, however many lines print it.
   const placed = uniqueBy(
-    ruled.map((save) => ({ save, model: save.model && heldAlone(save) ? save.model : undefined })),
-    ({ save, model }) => JSON.stringify([model ?? null, save.roll, save.against ?? null, conditionOf(save)]),
+    ruled
+      .filter((save) => !typed || unitProfiles.some((profile) => saveOn(save, profile)))
+      .map((save) => ({ save, bearer: bearerOf(save) })),
+    ({ save, bearer }) => JSON.stringify([bearerKey(bearer), save.roll, save.against ?? null, conditionOf(save)]),
   )
   // Saves of one roll that differ, by whom or what they protect against, are named apart; alike
   // ones stay one rule.
-  const qualifierOf = ({ save, model }: (typeof placed)[number]) => {
-    const differs = placed.some((other) => other.save.roll === save.roll && (other.model !== model || !alike(other.save, save)))
+  const qualifierOf = ({ save, bearer }: (typeof placed)[number]) => {
+    const differs = placed.some(
+      (other) => other.save.roll === save.roll && (bearerKey(other.bearer) !== bearerKey(bearer) || !alike(other.save, save)),
+    )
     if (!differs) return undefined
     // Conditions that differ where all else is alike are counted, the same condition taking the
     // same count.
     const conditions = [
       ...new Set(
         placed
-          .filter((other) => other.save.roll === save.roll && other.model === model && other.save.against === save.against)
-          .map((other) => conditionOf(other.save)),
+          .filter((other) => other.save.roll === save.roll && other.bearer?.label === bearer?.label && other.save.against === save.against)
+          .map((other) => JSON.stringify([bearerKey(other.bearer), conditionOf(other.save)])),
       ),
     ]
-    const counted = save.conditional && conditions.length > 1 && String(conditions.indexOf(conditionOf(save)) + 1)
-    return [model, save.against, save.conditional && 'conditional', counted].filter(Boolean).join(', ')
+    const counted = conditions.length > 1 && String(conditions.indexOf(JSON.stringify([bearerKey(bearer), conditionOf(save)])) + 1)
+    return [bearer?.label, save.against, save.conditional && 'conditional', counted].filter(Boolean).join(', ')
   }
   // By its profile and attacks, counted where several share both, so a player turns each on alone.
   const idOf = ({ save }: (typeof placed)[number]) => `${VS_DATA_SAVE}${save.profile}:${save.against ?? ''}`
@@ -135,11 +157,7 @@ export function withSaves<T extends Member>(member: T, served: readonly VsDataIn
   return {
     ...member,
     selected,
-    // VS Data's typed saves stand for the catalogue's written ones, so a save is not counted twice.
-    rules: [
-      ...member.rules.filter((rule) => !isWrittenInvulnerableSave(rule.name)),
-      ...placed.map((entry, at) => saveRule(member.selected, entry.save, ids[at]!, entry.model, qualifierOf(entry))),
-    ],
+    rules: [...rules, ...placed.map((entry, at) => saveRule(member.selected, entry.save, ids[at]!, entry.bearer, qualifierOf(entry)))],
   }
 }
 
