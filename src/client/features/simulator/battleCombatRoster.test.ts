@@ -226,7 +226,7 @@ describe('a split unit in the simulator', () => {
 
   it('reads an army nobody split in one request, as before', () => {
     const roster = battleCombatRoster(player())!
-    expect(unitReads(roster, comparedUnits(roster)).reads).toEqual([{ picks: roster.picks, pickIndices: [1] }])
+    expect(unitReads(roster, comparedUnits(roster)).reads).toEqual([{ picks: roster.picks, pickIndices: [1], inactivePicks: [0] }])
     expect(unitPicks(roster, 1)).toBe(roster.picks)
   })
 })
