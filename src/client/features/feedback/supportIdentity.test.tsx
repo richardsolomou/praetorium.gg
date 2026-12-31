@@ -26,11 +26,11 @@ posthog.init('phc_test', {
     return null
   },
 })
-;(posthog as unknown as { conversations: unknown }).conversations = {
-  isAvailable: () => true,
-  reset: () => {},
-  _onIdentityChanged: () => {},
-}
+// The packaged SDK calls its extensions by minified names that change with each version, so the stand-in answers every name.
+;(posthog as unknown as { conversations: unknown }).conversations = new Proxy(
+  { isAvailable: () => true },
+  { get: (known, name) => Reflect.get(known, name) ?? (() => {}) },
+)
 
 /** Each test signs in another account, because the proof outlives a render as it outlives a page change. */
 async function openAs(id: string) {

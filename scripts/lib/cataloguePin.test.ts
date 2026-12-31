@@ -1,0 +1,38 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { afterEach, beforeEach, expect, it } from 'vitest'
+import { preparedCatalogue } from './cataloguePin'
+
+let worktree: string
+let authoring: string
+const write = (file: string, text: string) => fs.writeFileSync(path.join(worktree, file), text)
+const prepared = () => preparedCatalogue(worktree, path.join(worktree, 'catalogue-data'), () => authoring)
+
+beforeEach(() => {
+  worktree = fs.mkdtempSync(path.join(os.tmpdir(), 'praetorium-pin-'))
+  for (const name of ['catalogue-data', 'data-dev']) fs.mkdirSync(path.join(worktree, name))
+  authoring = 'pins and readers'
+  write('catalogue.json', 'snapshot one')
+  write('catalogue-data/revision.json', 'built from public sources')
+  prepared().remember()
+})
+afterEach(() => fs.rmSync(worktree, { recursive: true, force: true }))
+
+it('calls data current until the checkout moves to another snapshot, pin or reader', () => {
+  expect(prepared().state()).toBe('current')
+  write('catalogue.json', 'snapshot two')
+  expect(prepared().state()).toBe('outdated')
+  write('catalogue.json', 'snapshot one')
+  authoring = 'a changed reader'
+  expect(prepared().state()).toBe('outdated')
+})
+
+it('leaves data somebody else put there alone', () => {
+  write('catalogue-data/revision.json', 'the newest published')
+  write('catalogue.json', 'snapshot two')
+  expect(prepared().state()).toBe('unknown')
+  prepared().forget()
+  write('catalogue-data/revision.json', 'built from public sources')
+  expect(prepared().state()).toBe('unknown')
+})

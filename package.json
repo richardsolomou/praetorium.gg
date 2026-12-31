@@ -37,7 +37,7 @@
     "mobile": "pnpm --dir mobile start",
     "changesets:check": "tsx scripts/checkChangesets.ts",
     "db:generate": "drizzle-kit generate",
-    "db:check": "drizzle-kit check"
+    "db:check": "drizzle-kit check && tsx scripts/checkMigrations.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
