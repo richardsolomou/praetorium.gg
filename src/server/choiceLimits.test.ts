@@ -85,6 +85,7 @@ const loadedWith = (squadKeywords?: string[], more: VsOnlyRecords = {}) =>
               combat: combat({ choices: [option('Devastator Doctrine'), option('Tactical Doctrine')], default: 0 }),
             }),
             rule(paragon, 'Codex Paragon', {
+              options: { picks: [{ rule: ref(doctrines), to: 'army', all: true, lasts: 'battle' }] },
               combat: combat({
                 choices: [{ conditions: [], effects: [{ ...reroll, activates: ['Devastator Doctrine', 'Tactical Doctrine'] }] }],
                 default: 1,
@@ -163,6 +164,7 @@ it('freezes how the army picks its rules’ options from the records its list ho
   expect(command.kind === 'attach-roster' && command.roster.built?.choiceLimits).toEqual([
     {
       rule: 'Combat Doctrines',
+      ruleRecord: `ability:${doctrines}`,
       selection: expect.objectContaining({ choose: 1, repeat: 'free', lasts: 'battle-round', starts: ['Tactical Doctrine'] }),
       selectionFrom: 'Gladius Doctrine',
       // Two squads hold Codex Discipline, which still gives its extra use once; the army has no VEHICLE.
@@ -235,13 +237,13 @@ it('freezes a rule that has one kind of limit alone, and its own selection where
     ],
   )
   expect(limitsOf(withFrozenChoiceLimits(fielded, alone))).toEqual([
-    { rule: 'Selected', selection: expect.objectContaining({ repeat: 'free' }) },
-    { rule: 'Extra', extraUses: [{ source: 'Giver', count: 1 }] },
-    { rule: 'Held', restrictions: [{ source: 'Giver', only: ['One'], units: ['INTERCESSOR SQUAD'] }] },
+    { rule: 'Selected', ruleRecord: 'ability:x.selected', selection: expect.objectContaining({ repeat: 'free' }) },
+    { rule: 'Extra', ruleRecord: 'ability:x.extra', extraUses: [{ source: 'Giver', count: 1 }] },
+    { rule: 'Held', ruleRecord: 'ability:x.held', restrictions: [{ source: 'Giver', only: ['One'], units: ['INTERCESSOR SQUAD'] }] },
   ])
 })
 
-it('freezes a rule the army and its Detachment both name once, as the army’s, with the first selection put in another’s place', () => {
+it('freezes namesakes separately and applies the first override to the named record alone', () => {
   const twice = catalogueWith(
     ['x.drills', 'x.selected', 'x.first'],
     ['x.drills-again', 'x.second'],
@@ -249,13 +251,28 @@ it('freezes a rule the army and its Detachment both name once, as the army’s, 
       rule('x.drills', 'Drills', { options: { selection: free } }),
       rule('x.drills-again', 'Drills', { options: { selection: { ...free, repeat: 'once-per-battle' } } }),
       rule('x.selected', 'Selected', {}),
-      rule('x.first', 'First', { options: { overrides: [{ rule: ref('x.selected'), selection: { ...free, lasts: 'phase' } }] } }),
+      rule('x.first', 'First', {
+        options: {
+          overrides: [
+            { rule: ref('x.selected'), selection: { ...free, lasts: 'phase' } },
+            { rule: ref('x.drills-again'), selection: { ...free, lasts: 'battle', repeat: 'once-per-battle' } },
+          ],
+          extraUses: [{ rule: ref('x.drills-again'), count: 1 }],
+        },
+      }),
       rule('x.second', 'Second', { options: { overrides: [{ rule: ref('x.selected'), selection: { ...free, lasts: 'battle' } }] } }),
     ],
   )
   expect(limitsOf(withFrozenChoiceLimits(fielded, twice))).toEqual([
-    { rule: 'Drills', selection: expect.objectContaining({ repeat: 'free' }) },
-    { rule: 'Selected', selection: expect.objectContaining({ lasts: 'phase' }), selectionFrom: 'First' },
+    { rule: 'Drills', ruleRecord: 'ability:x.drills', selection: expect.objectContaining({ repeat: 'free' }) },
+    { rule: 'Selected', ruleRecord: 'ability:x.selected', selection: expect.objectContaining({ lasts: 'phase' }), selectionFrom: 'First' },
+    {
+      rule: 'Drills',
+      ruleRecord: 'ability:x.drills-again',
+      selection: expect.objectContaining({ lasts: 'battle', repeat: 'once-per-battle' }),
+      selectionFrom: 'First',
+      extraUses: [{ source: 'First', count: 1 }],
+    },
   ])
 })
 
@@ -299,7 +316,9 @@ it('keeps every option of a rule active only where another rule’s starting cho
       }),
     ],
   )
-  expect(limitsOf(withFrozenChoiceLimits(fielded, rules))).toEqual([{ rule: 'Late', allActive: 'Second Start' }])
+  expect(limitsOf(withFrozenChoiceLimits(fielded, rules))).toEqual([
+    { rule: 'Late', ruleRecord: 'ability:x.late', allActive: 'Second Start' },
+  ])
 })
 
 it('reads a rule’s options as its shown reading names them, and a starting choice for selected units as none for the army', () => {
@@ -327,7 +346,7 @@ it('reads a rule’s options as its shown reading names them, and a starting cho
     ],
   )
   expect(limitsOf(withFrozenChoiceLimits(fielded, rules))).toEqual([
-    { rule: 'Dread', selection: expect.objectContaining({ repeat: 'free' }) },
+    { rule: 'Dread', ruleRecord: 'ability:x.dread', selection: expect.objectContaining({ repeat: 'free' }) },
   ])
 })
 
@@ -402,8 +421,16 @@ it('keeps the army’s limits beside a unit whose own ability or Enhancement kee
     )
   }
   const frozen = [
-    { rule: 'Combat Doctrines', selection: expect.objectContaining({ choose: 1, repeat: 'once-per-battle' }) },
-    { rule: 'Tyrannical Motivation', selection: expect.objectContaining({ choose: 1, repeat: 'free' }) },
+    {
+      rule: 'Combat Doctrines',
+      ruleRecord: 'ability:x.doctrines',
+      selection: expect.objectContaining({ choose: 1, repeat: 'once-per-battle' }),
+    },
+    {
+      rule: 'Tyrannical Motivation',
+      ruleRecord: 'ability:x.motivation',
+      selection: expect.objectContaining({ choose: 1, repeat: 'free' }),
+    },
   ]
   const refused = [
     'Devastator was already used this battle, and no extra use is left. Update Praetorium if it still offers this pick',
@@ -626,10 +653,12 @@ describe('Nurgle’s Gift as the v1.3.1 records freeze it', () => {
   }
   const once = {
     rule: 'Nurgle’s Gift (Aura)',
+    ruleRecord: `ability:${gift}`,
     selection: expect.objectContaining({ choose: 1, at: [{ moment: 'battle-formations' }], repeat: 'free', lasts: 'battle' }),
   }
   const eachRound = {
     rule: 'Nurgle’s Gift (Aura)',
+    ruleRecord: `ability:${gift}`,
     selection: expect.objectContaining({ at: [{ moment: 'battle-formations' }, expect.objectContaining({ moment: 'round-start' })] }),
     selectionFrom: 'Manifold Maladies',
   }
@@ -720,10 +749,17 @@ const partsOf = (roll: Record<string, unknown>) => [
 it('freezes a pick in parts with each part’s own pick, and the whole in the terms a reader before parts reads', () => {
   const parts = partsOf(oath.roll)
   expect([limitsOf(withFrozenChoiceLimits(fielded, knights(false))), limitsOf(withFrozenChoiceLimits(fielded, knights(true)))]).toEqual([
-    [{ rule: 'Code Chivalric', selection: { choose: 2, at: [{ moment: 'battle-formations' }], repeat: 'free', lasts: 'battle', parts } }],
     [
       {
         rule: 'Code Chivalric',
+        ruleRecord: 'ability:x.code-chivalric',
+        selection: { choose: 2, at: [{ moment: 'battle-formations' }], repeat: 'free', lasts: 'battle', parts },
+      },
+    ],
+    [
+      {
+        rule: 'Code Chivalric',
+        ruleRecord: 'ability:x.code-chivalric',
         selection: {
           choose: 2,
           at: [{ moment: 'battle-formations' }, { moment: 'turn-start', phase: null, turn: 'your-turn' }],

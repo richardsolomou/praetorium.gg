@@ -1,7 +1,9 @@
+import { type ChoiceRule, combatChoiceRule, sameChoiceRule, exactChoiceName, uniqueChoiceRules } from './choiceRule'
 import { uniqueBy } from './collections'
 import { combatTextKey, LEADING_CONDITION, UNSTATED_CONDITION, unshouted } from './combatRuleCompiler'
 import {
   type ActiveCombatRule,
+  activatesChoiceOf,
   adjustedCharacteristic,
   choiceWoundsRemaining,
   type CombatRule,
@@ -55,7 +57,7 @@ type Allowance = { options: string } & ({ limit: number } | { extra: number } | 
 /** `leading` where it holds only while the unit leads another. */
 export type StatedAllowance = Allowance & { leading?: true }
 /** `rules` names those whose facts say they offer its options. */
-export type BattleChoiceAllowance = Allowance & { rules: string[] }
+export type BattleChoiceAllowance = Allowance & { rules: string[]; targets?: ChoiceRule[] }
 
 export type ChoiceLasts = 'phase' | 'battle-round' | 'next-own-turn' | 'next-own-command-phase' | 'battle' | 'until-completed'
 /** A moment of the battle, only in the battle rounds `rounds` names, or one before the first battle round. */
@@ -83,10 +85,9 @@ export type ChoicePart = { name: string; options: string[]; choose: number; roll
  * Spent options of another rule the army may pick again `count` times, any of them or only `options`, as Mastered Doctrines does while
  * the army has Marneus Calgar.
  */
-export type ChoiceExtraUse = { rule: string; options?: string[]; count: number; whileArmyHas?: string[] }
+export type ChoiceExtraUse = ChoiceRule & { options?: string[]; count: number; whileArmyHas?: string[] }
 /** A rule's own pick of another rule's options: who takes it, how it sits beside the army's, which options, how often and how long. */
-export type ChoicePick = {
-  rule: string
+export type ChoicePick = ChoiceRule & {
   to: 'unit' | 'selected-friendly' | 'target' | 'units' | 'army'
   recipientKeywords?: string[]
   with?: 'adds' | 'replaces'
@@ -99,9 +100,9 @@ export type ChoicePick = {
   lasts?: ChoiceLasts
 }
 /** A rule's selection in place of another's, as Manifold Maladies gives Nurgle's Gift a new pick each round. */
-export type ChoiceOverride = { rule: string; selection: ChoiceSelection }
+export type ChoiceOverride = ChoiceRule & { selection: ChoiceSelection }
 /** The only options of another rule that matching units can ever have, as the Death Company's. */
-export type ChoiceRestriction = { rule: string; only: string[]; units: string[] }
+export type ChoiceRestriction = ChoiceRule & { only: string[]; units: string[] }
 /** `source` is the ability or Enhancement that gives it, as Strategic Acumen. */
 export type BattleChoicePick = ChoicePick & { source: string }
 /** A pick a Stratagem gives its target. */
@@ -124,12 +125,12 @@ export function battleChoices(rules: readonly CombatRule[], allowances: readonly
   const activators = rules.flatMap((rule) =>
     shown.get(rule)!.flatMap((choice, at) => {
       const names = choice.effects.flatMap((effect) => effect.activates ?? []).map(combatTextKey)
-      return names.length ? [{ source: rule.name, names, always: combatRuleDefault(rule) === at + 1 }] : []
+      return names.length ? [{ source: rule.name, names, targets: rule.choiceTargets, always: combatRuleDefault(rule) === at + 1 }] : []
     }),
   )
-  return uniqueBy(
+  return uniqueChoiceRules(
     rules.filter((rule) => rule.scope !== 'stratagem'),
-    (rule) => rule.name,
+    combatChoiceRule,
   ).flatMap((rule) => {
     const options = new Map<string, BattleChoice['options'][number]>()
     let armyWide = false
@@ -152,12 +153,16 @@ export function battleChoices(rules: readonly CombatRule[], allowances: readonly
     // Options worded as conditions are the player's to check rather than to pick.
     if (chosen.some(({ label }) => /^If /i.test(label))) return []
     // One option kept always active is fixed as several are; offered only when a condition is met, it is already offered on its own.
+    const target = combatChoiceRule(rule)
     const together = activators.flatMap((activator) => {
+      if (!activatesChoiceOf(activator.targets, target)) return []
       const labels = chosen.flatMap(({ label }) => (activator.names.includes(combatTextKey(label)) ? [label] : []))
       return labels.length > (activator.always ? 0 : 1) ? [{ ...activator, labels }] : []
     })
     const always = together.find((activator) => activator.always)
-    const allowed = allowances.filter((allowance) => allowance.rules.includes(rule.name))
+    const allowed = allowances.filter((allowance) =>
+      (allowance.targets ?? allowance.rules).some((candidate) => sameChoiceRule(candidate, target, exactChoiceName)),
+    )
     const limit =
       Math.max(rule.reading?.picks ?? 1, ...allowed.flatMap((allowance) => ('limit' in allowance ? [allowance.limit] : []))) +
       allowed.reduce((sum, allowance) => sum + ('extra' in allowance ? allowance.extra : 0), 0)

@@ -39,7 +39,10 @@ function shown(
 ) {
   const selectRule = vi.fn()
   const combatant = {
-    allRules: withBattlePicks(rules, picks),
+    allRules: withBattlePicks(
+      rules,
+      Object.entries(picks).map(([name, options]) => ({ rule: name, options })),
+    ),
     ruleSelections: {},
     selectRule,
     detachmentNames: [],

@@ -397,7 +397,7 @@ describe('a rule whose option the battle recorded for the unit', () => {
     return {
       ...roster,
       picks: [{ entryId: 'squad' }, { entryId: 'leader', attachedTo: 0 }],
-      battle: { units: roster.battle!.units.map((unit) => ({ ...unit, picks: { 'Combat Doctrines': [name] } })) },
+      battle: { units: roster.battle!.units.map((unit) => ({ ...unit, picks: [{ rule: 'Combat Doctrines', options: [name] }] })) },
     }
   }
   const given = ({ snapshot }: ReturnType<typeof renderBattle>) =>
