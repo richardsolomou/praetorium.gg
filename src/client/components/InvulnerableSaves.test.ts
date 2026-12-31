@@ -145,6 +145,12 @@ it('stands each save of a unit of several models in its table’s Save column', 
   const saves = [
     { key: 'ranged', value: '5+', scope: 'Against ranged attacks' },
     { key: 'melee', value: '4+', scope: 'Against melee attacks' },
+    {
+      key: 'conditional',
+      model: 'Howling Banshee Exarch',
+      value: '3+',
+      summary: { blocks: [{ paragraph: [{ text: 'While leading a unit.' }] }], questions: [] },
+    },
   ]
   const rows = createElement(InvulnerableSaveRows, {
     saves,
@@ -160,5 +166,9 @@ it('stands each save of a unit of several models in its table’s Save column', 
   expect(cells).toEqual([
     [2, 1, 3],
     [2, 1, 3],
+    [2, 1, 3],
+    // The condition's own row, right under its save.
+    [7],
   ])
+  expect(markup).toMatch(/Howling Banshee Exarch.*3\+.*While leading a unit\./)
 })
