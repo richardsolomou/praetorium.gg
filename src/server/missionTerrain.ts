@@ -2,24 +2,52 @@ import { routeSlug } from '../core/slug'
 import { compareText } from '../core/text'
 import { byId, countBy } from '../core/collections'
 import type { Deployment, MissionObjective, ObjectivePlayer, TerrainGeometry, TerrainLayout } from '../contracts/terrain'
+import { terrainMatchupIds } from '../contracts/terrainReference'
 import type { VsDataMissionPack, VsDataTerrain } from '../shared/vsData'
 import { objectiveTerrainMarkers, pointInPolygon } from '../shared/terrainObjectives'
 import { KIT_LETTERS, vsDataGeometry, vsDataZones, zoneDepths, type VsDataDeploymentMap, type VsDataLayout } from './vsDataTerrain'
+
+type ObjectiveSetup = NonNullable<VsDataMissionPack['layouts'][number]['objectiveSetup']>
+
+function missionObjectives(setup: ObjectiveSetup, geometry: TerrainGeometry, record: VsDataLayout, deployment: Deployment | undefined) {
+  const { width, height } = geometry.board
+  const markers = objectiveTerrainMarkers(geometry)
+  if (markers.some(({ position }) => position.x < 0 || position.x > width || position.y < 0 || position.y > height)) return null
+  const assigned = setup.markers
+  const areas = byId(record.areas)
+  const objectives = assigned
+    ? markers.flatMap(({ key: id, position }): MissionObjective[] => {
+        // The published marker ID can differ from the terrain key a saved battle holds for its host.
+        const markerId = areas.get(id)?.objective?.id ?? id
+        const role = Object.hasOwn(assigned, markerId) ? assigned[markerId] : undefined
+        return role ? [{ id, position, ...role }] : []
+      })
+    : legacyMissionObjectives(setup, markers, geometry.board, deployment)
+  if (!objectives || objectives.length !== markers.length || (assigned && Object.keys(assigned).length !== markers.length)) return null
+  const matches = (type: 'home' | 'expansion', owners: ObjectivePlayer[]) =>
+    objectives
+      .flatMap((objective) => (objective.type === type ? [objective.player] : []))
+      .sort()
+      .join() === [...owners].sort().join()
+  return matches('home', setup.home) &&
+    matches('expansion', setup.expansion) &&
+    objectives.filter((objective) => objective.type === 'central').length === setup.central
+    ? objectives
+    : null
+}
 
 /**
  * A marker in a deployment zone is that player's home, the ones nearest the board's centre are central, and the rest
  * are expansions owned by the territory they stand in; null when the markers cannot be read as that setup.
  */
-function missionObjectives(
-  setup: VsDataMissionPack['layouts'][number]['objectiveSetup'],
-  geometry: TerrainGeometry,
-  deployment: Deployment,
+function legacyMissionObjectives(
+  setup: ObjectiveSetup,
+  markers: ReturnType<typeof objectiveTerrainMarkers>,
+  { width, height }: TerrainGeometry['board'],
+  deployment: Deployment | undefined,
 ): MissionObjective[] | null {
-  const territory = deployment.attackerTerritory
-  if (!setup || !territory) return null
-  const { width, height } = geometry.board
-  const markers = objectiveTerrainMarkers(geometry)
-  if (markers.some(({ position }) => position.x < 0 || position.x > width || position.y < 0 || position.y > height)) return null
+  const territory = deployment?.attackerTerritory
+  if (!deployment?.zones.length || !territory) return null
   const homes = markers.map(({ position }) => {
     const zones = deployment.zones.filter((zone) => pointInPolygon(position, zone.points))
     return zones.length === 1 ? zones[0]!.player : null
@@ -31,23 +59,13 @@ function missionObjectives(
       .sort((left, right) => fromCentre(left) - fromCentre(right))
       .slice(0, setup.central),
   )
-  const objectives = markers.map(({ key: id, position }, index): MissionObjective => {
+  return markers.map(({ key: id, position }, index): MissionObjective => {
     const home = homes[index]
     if (home === 'attacker' || home === 'defender') return { id, position, type: 'home', player: home }
     if (central.has(index)) return { id, position, type: 'central' }
     // Control is decided during play.
     return { id, position, type: 'expansion', player: pointInPolygon(position, territory) ? 'attacker' : 'defender' }
   })
-  const matches = (type: 'home' | 'expansion', owners: ObjectivePlayer[]) =>
-    objectives
-      .flatMap((objective) => (objective.type === type ? [objective.player] : []))
-      .sort()
-      .join() === [...owners].sort().join()
-  return matches('home', setup.home) &&
-    matches('expansion', setup.expansion) &&
-    objectives.filter((objective) => objective.type === 'central').length === setup.central
-    ? objectives
-    : null
 }
 
 function withCentral(geometry: TerrainGeometry, objectives: readonly MissionObjective[]): TerrainGeometry {
@@ -71,6 +89,26 @@ export function unpairedKitLetters(geometry: TerrainGeometry) {
   return KIT_LETTERS.map((letter) => ({ letter, pieces: marked.get(letter) ?? 0 })).filter(({ pieces }) => pieces !== 2)
 }
 
+function matchupsByLayout(pack: VsDataMissionPack) {
+  // The battle API takes the disposition slugs exposed by vsDataMissions.
+  const slugs = new Map(pack.dispositions.map(({ id, name }) => [id, routeSlug(name)]))
+  const result = new Map<string, string | null>()
+  for (const { pairings } of pack.primaries) {
+    for (const { friendly, opposition, layouts } of pairings) {
+      const left = slugs.get(friendly)
+      const right = slugs.get(opposition)
+      const matchup = left && right ? terrainMatchupIds([left, right])[0]! : null
+      for (const id of layouts) result.set(id, result.has(id) && result.get(id) !== matchup ? null : matchup)
+    }
+  }
+  return result
+}
+
+function legacyLayoutLabel(name: string) {
+  const match = /^(.+) \/ (.+) - Layout ([ABC])$/.exec(name)
+  return match && { matchupId: `${routeSlug(match[1]!)}-vs-${routeSlug(match[2]!)}`, variant: match[3]!.charCodeAt(0) - 64 }
+}
+
 export function missionTerrain(packs: readonly VsDataMissionPack[], records: readonly VsDataTerrain[]) {
   const deployments: Deployment[] = []
   const terrainLayouts: TerrainLayout[] = []
@@ -92,18 +130,19 @@ export function missionTerrain(packs: readonly VsDataMissionPack[], records: rea
       })
     }
     const deploymentsById = byId(deployments)
+    const matchups = matchupsByLayout(pack)
     const hasObjectiveSetups = pack.hasObjectiveSetups || pack.layouts.some((layout) => layout.objectiveSetup)
     for (const layout of pack.layouts) {
-      const match = /^(.+) \/ (.+) - Layout ([ABC])$/.exec(layout.name)
-      if (!match) continue
-      const left = routeSlug(match[1]!)
-      const right = routeSlug(match[2]!)
-      const variant = match[3]!.charCodeAt(0) - 64
+      const legacy = layout.variant === undefined || !matchups.has(layout.id) ? legacyLayoutLabel(layout.name) : null
+      const matchupId = matchups.has(layout.id) ? matchups.get(layout.id) : legacy?.matchupId
+      if (!matchupId) continue
+      const variant = layout.variant ?? legacy?.variant ?? null
       const record = layoutRecords.get(layout.id)
       const deploymentId = layout.deployments.length === 1 ? layout.deployments[0]! : null
       const deployment = deploymentId ? deploymentsById.get(deploymentId) : undefined
       let geometry = record ? vsDataGeometry(record) : null
-      const objectives = geometry && deployment?.zones.length ? missionObjectives(layout.objectiveSetup, geometry, deployment) : null
+      const objectives =
+        geometry && record && layout.objectiveSetup ? missionObjectives(layout.objectiveSetup, geometry, record, deployment) : null
       if (geometry && objectives) geometry = withCentral(geometry, objectives)
       // The layout's card prints how deep its deployment zones run, which VS Data keeps only as the zones themselves.
       if (geometry && deployment?.zones.length) geometry = { ...geometry, measurements: zoneDepths(deployment.zones, geometry.board) }
@@ -114,7 +153,7 @@ export function missionTerrain(packs: readonly VsDataMissionPack[], records: rea
         id: layout.id,
         name: layout.name,
         description: null,
-        matchupId: `${left}-vs-${right}`,
+        matchupId,
         variant,
         deploymentId,
         pieces: [],
