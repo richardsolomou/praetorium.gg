@@ -123,12 +123,12 @@ export function unitPicksOf(units: Units, standing: Placed, pickIndex: number, r
   const names =
     typeof rule === 'string' || !rule.ruleRecord ? [typeof rule === 'string' ? rule : rule.rule] : [`@${rule.ruleRecord}`, rule.rule]
   const [host, ...parts] = whole
-  const wholeKey =
-    names.map((name) => `${host}:${name}`).find((key) => units[key]) ??
-    parts.flatMap((place) => names.map((name) => `${place}:${name}`)).find((key) => units[key]?.length)
+  const keys = Object.keys(units)
+  const latestAt = (place: number) => keys.findLast((key) => names.some((name) => key === `${place}:${name}`))
+  const wholeKey = latestAt(host!) ?? parts.map(latestAt).find((key) => key && units[key]?.length)
   const picked = (wholeKey && units[wholeKey]) || []
-  // Every writer puts its key last, so a part's pick kept before the whole unit's is the older one.
-  const from = wholeKey ? Object.keys(units).indexOf(wholeKey) + 1 : 0
+  // A part's pick kept before the whole unit's is the older one.
+  const from = wholeKey ? keys.indexOf(wholeKey) + 1 : 0
   const options = battle
     ? (newest(replayed(units, whole, rule, battle, picked, from), partsOf(standing, pickIndex))?.options ?? [])
     : picked

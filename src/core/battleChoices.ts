@@ -1,4 +1,4 @@
-import { type ChoiceRule, choiceRuleKey, combatChoiceRule, sameChoiceRule, exactChoiceName } from './choiceRule'
+import { type ChoiceRule, combatChoiceRule, sameChoiceRule, exactChoiceName, uniqueChoiceRules } from './choiceRule'
 import { uniqueBy } from './collections'
 import { combatTextKey, LEADING_CONDITION, UNSTATED_CONDITION, unshouted } from './combatRuleCompiler'
 import {
@@ -128,9 +128,9 @@ export function battleChoices(rules: readonly CombatRule[], allowances: readonly
       return names.length ? [{ source: rule.name, names, targets: rule.choiceTargets, always: combatRuleDefault(rule) === at + 1 }] : []
     }),
   )
-  return uniqueBy(
+  return uniqueChoiceRules(
     rules.filter((rule) => rule.scope !== 'stratagem'),
-    (rule) => choiceRuleKey(combatChoiceRule(rule)),
+    combatChoiceRule,
   ).flatMap((rule) => {
     const options = new Map<string, BattleChoice['options'][number]>()
     let armyWide = false

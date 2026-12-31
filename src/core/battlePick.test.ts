@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { battleChoices } from './battleChoices'
 import {
   BATTLE_PICK,
   type CombatRule,
@@ -37,11 +38,28 @@ const doctrina = rule('Doctrina Imperatives', [
 ])
 /** The keywords the unit's active rules give it, each rule on the player's choice for it, or where it starts. */
 const active = (rules: CombatRule[], picks?: Record<string, string[]>, selections: Record<string, number> = {}) => {
-  const ruled = withBattlePicks(rules, picks)
+  const ruled = withBattlePicks(
+    rules,
+    Object.entries(picks ?? {}).map(([name, options]) => ({ rule: name, options })),
+  )
   return combatRuleSelections(ruled, selections)
     .active(ruled)
     .flatMap(({ effects }) => effects.flatMap(({ keyword }) => keyword ?? []))
 }
+
+it('activates the options of the stated menu alone when two menus have the same names', () => {
+  const target = rule('Imperatives', [state('Conqueror', 'Assault'), state('Protector', 'Heavy')], { vsDataId: 'test.target' })
+  const namesake = rule('Imperatives', [state('Conqueror', 'Lance'), state('Protector', 'Sustained Hits 1')], {
+    vsDataId: 'test.namesake',
+  })
+  const giver = rule('Activate both', [], { choiceTargets: [{ rule: target.name, ruleRecord: 'ability:test.target' }] })
+  giver.reading!.compiled = {
+    defaultChoice: 1,
+    choices: [{ label: 'Always', effects: [{ role: 'attacker', activates: ['Conqueror', 'Protector'] }] }],
+  }
+  expect(battleChoices([target, namesake, giver]).map(({ together }) => together?.labels)).toEqual([['Conqueror', 'Protector'], undefined])
+  expect(active([target, namesake, giver])).toEqual(['Assault', 'Heavy'])
+})
 
 describe('a rule whose options a battle recorded', () => {
   it('starts on the option recorded, and stays off without one', () =>

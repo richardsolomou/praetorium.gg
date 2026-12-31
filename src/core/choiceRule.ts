@@ -1,3 +1,4 @@
+import { uniqueBy } from './collections'
 import { foldedText } from './text'
 
 /** A displayed rule name with the VS Data `kind:id`, when the record is known. */
@@ -32,7 +33,25 @@ export function combatChoiceRule({
 
 export const choiceRuleKey = ({ rule, ruleRecord }: ChoiceRule) => ruleRecord ?? rule
 
-/** Pick maps saved before record keys used the displayed name. */
+/** A frozen copy without a record shares its menu with the first recorded copy of the exact old name. */
+export function uniqueChoiceRules<T>(entries: readonly T[], identityOf: (entry: T) => ChoiceRule): T[] {
+  const recorded = new Map<string, T>()
+  for (const entry of entries) {
+    const { rule, ruleRecord } = identityOf(entry)
+    if (ruleRecord && !recorded.has(rule)) recorded.set(rule, entry)
+  }
+  return uniqueBy(
+    entries.map((entry) => {
+      const { rule, ruleRecord } = identityOf(entry)
+      return ruleRecord ? entry : (recorded.get(rule) ?? entry)
+    }),
+    (entry) => choiceRuleKey(identityOf(entry)),
+  )
+}
+
+/** An older client can save a newer value under the display name beside the record key. */
 export function choiceOptionsFor<T>(picks: Readonly<Record<string, T>> | undefined, rule: ChoiceRule): T | undefined {
-  return picks?.[choiceRuleKey(rule)] ?? picks?.[rule.rule]
+  if (!picks) return undefined
+  const key = Object.keys(picks).findLast((name) => name === rule.ruleRecord || name === rule.rule)
+  return key === undefined ? undefined : picks[key]
 }

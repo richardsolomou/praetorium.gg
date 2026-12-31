@@ -1,4 +1,4 @@
-import { type ChoiceRule, choiceOptionsFor, combatChoiceRule, sameChoiceRule } from './choiceRule'
+import { type ChoiceRule, combatChoiceRule, exactChoiceName, sameChoiceRule } from './choiceRule'
 import { splitWeaponKeywords } from './ruleReference'
 import { uniqueBy } from './collections'
 import { plainQuotes } from './text'
@@ -557,13 +557,13 @@ export function battlePickOf(rule: CombatRule, options: readonly string[]): Batt
 export const activatesChoiceOf = (targets: readonly ChoiceRule[] | undefined, target: ChoiceRule) =>
   !targets?.length || targets.some((candidate) => sameChoiceRule(candidate, target, combatTextKey))
 
+export type RecordedCombatPick = ChoiceRule & { options: readonly string[] }
+
 /** Loads the options on which each rule starts (`battlePickOf`). */
-export function withBattlePicks(
-  rules: readonly CombatRule[],
-  picks: Readonly<Record<string, readonly string[]>> | undefined,
-): CombatRule[] {
+export function withBattlePicks(rules: readonly CombatRule[], picks: readonly RecordedCombatPick[] | undefined): CombatRule[] {
   return rules.map((rule) => {
-    const options = rule.scope === 'stratagem' ? undefined : choiceOptionsFor(picks, combatChoiceRule(rule))
+    const target = combatChoiceRule(rule)
+    const options = rule.scope === 'stratagem' ? undefined : picks?.find((pick) => sameChoiceRule(pick, target, exactChoiceName))?.options
     const battlePick = options?.length ? battlePickOf(rule, options) : null
     return battlePick ? { ...rule, battlePick } : rule
   })

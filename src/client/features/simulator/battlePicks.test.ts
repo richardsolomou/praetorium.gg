@@ -88,7 +88,7 @@ function projectedPicks(choiceUses: ArmyChoiceUse[] | undefined, over: Partial<U
 
 const fought = (...args: Parameters<typeof projectedPicks>) => {
   const picks = projectedPicks(...args)
-  return units.map(({ key }) => picks[key]?.[DOCTRINES])
+  return units.map(({ key }) => picks[key]?.find(({ rule }) => rule === DOCTRINES)?.options)
 }
 
 it('starts only the recorded menu on its pick after a rename, even when another menu has its old name', () => {
@@ -209,7 +209,9 @@ function foughtUnder(rule: string, choiceUses: ArmyChoiceUse[]) {
     firstPlayerId: ALICE,
     players: [player, { id: BOB, side: 1 }],
   } as unknown as BattleView
-  return battleUnitPicks(view, player, [{ rules: [army], selected: { keywords: ['Infantry'] } }], [])[SQUAD]?.[rule]
+  return battleUnitPicks(view, player, [{ rules: [army], selected: { keywords: ['Infantry'] } }], [])[SQUAD]?.find(
+    (pick) => pick.rule === rule,
+  )?.options
 }
 
 describe('the army’s picks a battle’s simulator starts on, as the panel shows them under the list’s limits', () => {

@@ -3,6 +3,7 @@ import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { DialogBody, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/Dialog'
 import type { UnitState } from '../../../core/battle'
+import { combatChoiceRule } from '../../../core/choiceRule'
 import { unitsToReserves } from '../../../core/battleUnits'
 import { groupedReminders, type RosterReminder } from '../../../core/reminders'
 import type { ReminderDismissalScope } from './reminderDismissals'
@@ -82,11 +83,7 @@ export function ReminderDialog({
                   <ReminderRule reminder={reminder} source={summarySource(reminder)} />
                 )}
                 {choiceUses ? (
-                  <ReminderChoiceUses
-                    {...choiceUses}
-                    rule={reminder.ability}
-                    ruleRecord={reminder.vsDataId ? `ability:${reminder.vsDataId}` : undefined}
-                  />
+                  <ReminderChoiceUses {...choiceUses} {...combatChoiceRule({ name: reminder.ability, vsDataId: reminder.vsDataId })} />
                 ) : null}
                 {reserves && leaving.length ? (
                   <UnitTicks

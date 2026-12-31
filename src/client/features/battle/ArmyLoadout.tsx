@@ -7,6 +7,7 @@ import { Loadout } from '../rosters/builder/Loadout'
 import { BattleChoices, type ChoiceBattle, type FrozenFrom, type UnitChoiceRead, useBattleChoices } from '../rosters/builder/BattleChoices'
 import { type HeldChoicePick, type UnitPickChange, unitChoiceKeys, unitPickClock } from '../../../core/unitChoicePicks'
 import type { ArmyChoicePress } from '../../../core/armyChoicePress'
+import type { ChoiceRule } from '../../../core/choiceRule'
 import { fieldedPlacement, useArmyPickSources } from './armyPickSources'
 import { storedBattleToken } from '../../../contracts/battles'
 import { sampleChoiceScope } from '../rosters/builder/battleChoicePicks'
@@ -44,7 +45,7 @@ export function ArmyLoadout({
   /** The battle round, 0 in setup, which an army-wide pick made here is this round's use for. */
   choiceRound?: number
   /** Records the army's use of an army-wide pick this round, or with `unitKey` the unit's own. */
-  recordChoice?: (rule: string, change: UnitPickChange | ArmyChoicePress['change'], unitKey?: string) => void
+  recordChoice?: (rule: ChoiceRule, change: UnitPickChange | ArmyChoicePress['change'], unitKey?: string) => void
   battle?: UnitPickBattle
   /** The battle whose frozen copy of the army is read for the picks its other units give. */
   token?: string
@@ -258,7 +259,7 @@ function useUnitChoices(
   placed: readonly { key: number; entryId: string }[] | undefined,
   battle: UnitPickBattle | undefined,
   token: string | undefined,
-  record: ((rule: string, change: UnitPickChange, unitKey?: string) => void) | undefined,
+  record: ((rule: ChoiceRule, change: UnitPickChange, unitKey?: string) => void) | undefined,
   frozenFrom: FrozenFrom | undefined,
 ): UnitChoiceRead {
   const built = army.roster!.built!

@@ -125,7 +125,8 @@ function armyCarriedOver(state: BattleState, player: PlayerState, command: Extra
   if (command.unitKey !== undefined || !command.alongside?.length) return () => false
   const clock = armyChoiceClock(state, player)
   if (!clock) return () => false
-  return carriedOver(choiceLimitOf(player.roster?.built?.choiceLimits, command), () => armyChoiceUsesOf(player.choiceUses, command), clock)
+  const limit = choiceLimitOf(player.roster?.built?.choiceLimits, command)
+  return carriedOver(limit, () => armyChoiceUsesOf(player.choiceUses, limit ?? command), clock)
 }
 
 function correctedFields(use: ArmyChoiceUse, option: string) {
@@ -172,7 +173,8 @@ const ARMY_CHOICE_USES_MAX = 200
 export function choiceUsesFullRefusal(state: BattleState, player: PlayerState, command: Extract<Command, { kind: 'use-army-choice' }>) {
   if (command.unitKey !== undefined || command.corrects) return null
   const adds = command.missed ? 1 : roundChoiceOptions(command).length - roundChoiceUses(state, player, command).length
-  return adds > 0 && armyChoiceUsesOf(player.choiceUses, command).length + adds > ARMY_CHOICE_USES_MAX
+  const limit = choiceLimitOf(player.roster?.built?.choiceLimits, command)
+  return adds > 0 && armyChoiceUsesOf(player.choiceUses, limit ?? command).length + adds > ARMY_CHOICE_USES_MAX
     ? refuse('choice-uses-full', `the army has recorded as many uses of ${command.rule} as a battle can hold`)
     : null
 }
@@ -277,7 +279,7 @@ function armyChoiceBlocks(state: BattleState, player: PlayerState, command: Extr
   const clock = armyChoiceClock(state, player)
   if (!limit || command.unitKey !== undefined || command.corrects?.completes || !clock) return new Map<string, ChoiceBlock>()
   const { now } = clock
-  const uses = armyChoiceUsesOf(player.choiceUses, command)
+  const uses = armyChoiceUsesOf(player.choiceUses, limit)
   const rolled = command.rolled === undefined ? {} : { rolled: command.rolled }
   const corrected = command.corrects && correctedChoiceUse(player, command, command.corrects)
   if (command.missed || corrected) {

@@ -1041,6 +1041,15 @@ describe('a pick the battle refuses for its limits', () => {
     ]).toEqual([null, null, null, null, null, null, null])
   })
 
+  it('counts all uses against a name-only frozen limit even when commands pass different record IDs', () => {
+    const state = fold([limitOf('Blood Tithe')], ...round(), ...buys(200))
+    const pick = press('Blood Tithe', 'New buy', {
+      ruleRecord: 'ability:test.blood-tithe',
+      missed: { round: 1, phase: 'command', turn: ALICE },
+    })
+    expect(refusal(state, pick, true)?.[0]).toBe('choice-uses-full')
+  })
+
   it('counts a Blood Tithe buy in the opponent’s Command phase at that phase, a moment of its own', () => {
     const tithes = [limitOf('Blood Tithe')]
     const theirs = [[ALICE, press('Blood Tithe', 'Rage')], ...turns(6, ALICE)] as [string, Command][]

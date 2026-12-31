@@ -1,4 +1,4 @@
-import { choiceOptionsFor, choiceRuleKey, combatChoiceRule } from '../../../../core/choiceRule'
+import { type ChoiceRule, choiceOptionsFor, choiceRuleKey, combatChoiceRule } from '../../../../core/choiceRule'
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useMemo, useState } from 'react'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -86,7 +86,7 @@ export type ChoiceBattle = PicksBattle & {
     uses: readonly ArmyChoiceUse[]
     round: number
     /** Records a use this round, `rolled` or chosen where the rule's limits say it has dice. */
-    record?: (rule: string, change: ArmyChoicePress['change']) => void
+    record?: (rule: ChoiceRule, change: ArmyChoicePress['change']) => void
     /** The battle unit the datasheet shows, whose own picks it reads and records beside the army's. */
     unit?: UnitChoiceRead
   }
@@ -100,7 +100,7 @@ export type UnitChoiceRead = Omit<UnitPickSource, 'army'> & {
   settled: boolean
   /** The army's other units and the picks its units give, as a pick given to this one is read across them. */
   army: Omit<PickArmy, 'stratagems'>
-  record?: (rule: string, change: UnitPickChange, unitKey: string) => void
+  record?: (rule: ChoiceRule, change: UnitPickChange, unitKey: string) => void
 }
 
 const menuKey = (rule: BattleChoice['rule']) => choiceRuleKey(combatChoiceRule(rule))
@@ -240,8 +240,8 @@ export function useBattleChoices({
       const shown = groups[index]
       const choice = choices.find((candidate) => menuKey(candidate.rule) === rule)
       if (!shown || !unit?.record || !choice) return
-      const { rule: name, ...identity } = combatChoiceRule(choice.rule)
-      for (const { change, unitKey } of unitPickRecords(groups, index, label)) unit.record(name, { ...change, ...identity }, unitKey)
+      const identity = combatChoiceRule(choice.rule)
+      for (const { change, unitKey } of unitPickRecords(groups, index, label)) unit.record(identity, change, unitKey)
     },
     /** Opens a pick for the unit alone of a rule VS Data records none for it, where this device records the unit's uses. */
     openUnitPick: unit?.record ? (rule: string) => setOpened((current) => new Set([...current, `${unit.key}:${rule}`])) : undefined,
@@ -252,20 +252,19 @@ export function useBattleChoices({
       const choice = choices.find((candidate) => menuKey(candidate.rule) === rule)
       if (!choice) return
       const target = combatChoiceRule(choice.rule)
-      const { rule: name, ...identity } = target
       if (logged(choice)) {
         // Pressed as on the side panel, which sends nothing its limits refuse.
         const shown = litOf(choice) ?? []
         const label = options.findLast((option) => !shown.includes(option)) ?? shown.find((option) => !options.includes(option))
         const limited = label === undefined ? null : press(choice, label)
         if (limited) {
-          if (!limited.blocked) armyUses!.record?.(name, { ...limited.change, ...identity })
+          if (!limited.blocked) armyUses!.record?.(target, limited.change)
           return
         }
         // Without limits the press applies to this round's uses, whichever round's pick the datasheet shows.
         const now = choiceUsesOf(armyUses!.uses, target).flatMap((use) => (use.round === armyUses!.round ? [use.option] : []))
         const change = datasheetChoiceChange(choice, now, shown, options)
-        if (change) armyUses!.record?.(name, { ...change, ...identity })
+        if (change) armyUses!.record?.(target, change)
         return
       }
       const army = { ...stored.picks.army }
@@ -280,7 +279,7 @@ export function useBattleChoices({
       if (kept.length || !choice.selected) {
         if (!choice.armyWide) forUnit(kept)
         else {
-          delete army[name]
+          delete army[target.rule]
           if (kept.length) army[rule] = kept
           else delete army[rule]
         }

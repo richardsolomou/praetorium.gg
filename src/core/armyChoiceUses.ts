@@ -1,8 +1,7 @@
-import { type ChoiceRule, type ChoiceRuleLookup, choiceRuleKey, combatChoiceRule, exactChoiceName, sameChoiceRule } from './choiceRule'
+import { type ChoiceRuleLookup, combatChoiceRule, exactChoiceName, sameChoiceRule, uniqueChoiceRules } from './choiceRule'
 import { armyChoiceActive, type ChoiceClock, type FrozenChoiceLimit } from './armyChoiceLimits'
 import type { ArmyChoiceUse } from './battle'
 import { type BattleChoice, battleChoices, savedBattleChoice } from './battleChoices'
-import { uniqueBy } from './collections'
 import type { CombatRule } from './combatRules'
 
 /**
@@ -20,9 +19,9 @@ export const recordsArmyUses = (choice: BattleChoice) =>
  * whose options stay on the one unit they target (Transcendent Cogitation).
  */
 export const armyWideChoices = (units: readonly ({ rules: readonly CombatRule[] } | null | undefined)[]): BattleChoice[] =>
-  uniqueBy(
+  uniqueChoiceRules(
     units.flatMap((unit) => (unit ? battleChoices(unit.rules.filter((rule) => rule.scope !== 'stratagem')).filter(recordsArmyUses) : [])),
-    (choice) => choiceRuleKey(combatChoiceRule(choice.rule)),
+    (choice) => combatChoiceRule(choice.rule),
   )
 
 /** Ignores the list's limits, so read it only through `armyPickShown`. */
@@ -74,7 +73,7 @@ export const choiceUsesAcross = (uses: readonly ArmyChoiceUse[], rule: ChoiceRul
 export const pressedChoiceOptions = (now: readonly string[], option: string, limit: number): string[] =>
   now.includes(option) ? now.filter((used) => used !== option) : [...now, option].slice(-limit)
 
-export type ChoiceUseChange = Pick<ChoiceRule, 'ruleRecord'> & { option: string | null; alongside?: string[] }
+export type ChoiceUseChange = { option: string | null; alongside?: string[] }
 
 /** A rule allowing one sends no `alongside`, as every use did before that field. */
 export function choiceUseChange(now: readonly string[], next: readonly string[]): ChoiceUseChange {

@@ -85,6 +85,7 @@ const loadedWith = (squadKeywords?: string[], more: VsOnlyRecords = {}) =>
               combat: combat({ choices: [option('Devastator Doctrine'), option('Tactical Doctrine')], default: 0 }),
             }),
             rule(paragon, 'Codex Paragon', {
+              options: { picks: [{ rule: ref(doctrines), to: 'army', all: true, lasts: 'battle' }] },
               combat: combat({
                 choices: [{ conditions: [], effects: [{ ...reroll, activates: ['Devastator Doctrine', 'Tactical Doctrine'] }] }],
                 default: 1,
