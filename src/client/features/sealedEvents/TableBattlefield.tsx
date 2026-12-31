@@ -1,15 +1,16 @@
 import { sameMissionId } from '../../../core/legacyIds'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { Map as MapIcon, Shuffle } from 'lucide-react'
+import { Map as MapIcon, Maximize2, Shuffle } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../components/Dialog'
+import { Dialog, DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '../../components/Dialog'
 import { Problem } from '../../components/Problem'
 import { setTableBattlefield, tableBattlefields } from '../../functions'
 import { battlefieldLayout, savedMatchupIds } from '../battle/battlefieldLayout'
 import { useStartBattle } from '../battles/useStartBattle'
 import { deploymentsQuery, terrainReferencesQuery } from '../../queries'
 import { TerrainBoard } from '../reference/missions/TerrainBoard'
+import { TerrainLayoutDialogContent } from '../reference/missions/TerrainLayoutDialogContent'
 import { useSealedEventRefresh, type SealedEvent } from './sealedEvent'
 
 /** A game has one table, stored at round and table zero. */
@@ -116,16 +117,42 @@ export function TableBattlefield({ sealedEvent, token, canChange }: Props) {
                 // A layout that moved to another deployment since it was set can be chosen again on its new one.
                 const selected =
                   !option || (sameMissionId(layoutId, option.terrainLayoutId) && sameMissionId(current?.patternId, option.patternId))
+                const templates = (option ? references : savedReferences).data?.templates ?? []
                 return (
                   <article key={layout.id} className="flex flex-col border bg-panel p-3">
-                    <p className="truncate text-sm text-dim">{deployment.name}</p>
-                    <TerrainBoard
-                      layout={layout}
-                      deployment={deployment}
-                      templates={(option ? references : savedReferences).data?.templates ?? []}
-                      className="mt-2 w-full"
-                      ariaLabel={`${deployment.name} battlefield with ${layout.name}`}
-                    />
+                    <Dialog>
+                      <DialogTrigger
+                        render={
+                          <button
+                            type="button"
+                            className="group w-full text-left focus-visible:ring-2 focus-visible:ring-info focus-visible:outline-none"
+                            aria-label={`Enlarge ${deployment.name} battlefield with ${layout.name}`}
+                          />
+                        }
+                      >
+                        <span className="flex items-center gap-2">
+                          <span className="min-w-0 flex-1 truncate text-sm text-dim transition-colors group-hover:text-bone">
+                            {deployment.name}
+                          </span>
+                          <Maximize2 className="size-4 shrink-0 text-dim transition-colors group-hover:text-info" aria-hidden />
+                        </span>
+                        <TerrainBoard
+                          layout={layout}
+                          deployment={deployment}
+                          templates={templates}
+                          className="mt-2 w-full"
+                          ariaLabel={`${deployment.name} battlefield with ${layout.name}`}
+                        />
+                      </DialogTrigger>
+                      <TerrainLayoutDialogContent
+                        title={deployment.name}
+                        description={`${layout.name} terrain and deployment zones.`}
+                        layout={layout}
+                        deployment={deployment}
+                        templates={templates}
+                        ariaLabel={`${deployment.name} battlefield map`}
+                      />
+                    </Dialog>
                     {canChange ? (
                       <Button
                         variant={selected ? 'secondary' : 'outline'}

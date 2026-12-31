@@ -823,6 +823,38 @@ test('a tournament layout draws the distances its card prints', async ({ page })
   await expect(dialog.getByText('For tilted terrain', { exact: false })).toHaveCount(0)
 })
 
+test('a mission map zooms by button and by pinch', async ({ browser }) => {
+  const context = await browser.newContext({ hasTouch: true })
+  const page = await context.newPage()
+  await page.goto('/missions/chapter-approved-2026-2027/matchups/purge-the-foe/purge-the-foe')
+  const dialog = page.getByRole('dialog')
+  await retryUntilVisible(dialog, () => page.getByRole('button', { name: 'Enlarge terrain layout B: Tipping Point' }).click())
+  const board = dialog.locator('svg[aria-label]').first()
+  const width = async () => Math.round((await board.boundingBox())!.width)
+  const whole = await width()
+  await dialog.getByRole('button', { name: 'Zoom in', exact: true }).click()
+  await expect.poll(width).toBeGreaterThan(whole * 1.4)
+  await dialog.getByRole('button', { name: 'Whole map', exact: true }).click()
+  await expect.poll(width).toBe(whole)
+
+  const box = (await board.boundingBox())!
+  const middle = { x: box.x + box.width / 2, y: box.y + 150 }
+  const session = await context.newCDPSession(page)
+  const spread = (type: 'touchStart' | 'touchMove', apart: number) =>
+    session.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: [
+        { x: middle.x - apart, y: middle.y, id: 0 },
+        { x: middle.x + apart, y: middle.y, id: 1 },
+      ],
+    })
+  await spread('touchStart', 40)
+  await spread('touchMove', 60)
+  await spread('touchMove', 80)
+  await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await expect.poll(width).toBeGreaterThan(whole * 1.7)
+})
+
 test('Tipping Point shows five layout objectives with a shared central area', async ({ page }) => {
   await page.goto('/missions/chapter-approved-2026-2027/matchups/take-and-hold/reconnaissance')
   const dialog = page.getByRole('dialog')
