@@ -526,7 +526,8 @@ it('asks which units a Stratagem moved even once its phase has passed', async ()
     ...turns(1, ALICE),
   ]
   const { sent, answer, show, press, settles } = await renderBattle(start)
-  await settles(() => expect(opened()).toContain('Angelic Descent'))
+  await settles(() => expect(ticks()).toHaveLength(2))
+  expect(opened()).toContain('Angelic Descent')
   await act(async () => ticks()[1]!.click())
   await press('Move 1 to reserves')
   expect(sent.at(-1)).toMatchObject({ kind: 'set-unit-formation', unitKey: 'u1', formation: 'strategic-reserves' })
