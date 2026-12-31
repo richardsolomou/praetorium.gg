@@ -195,10 +195,10 @@ function reserveSettings(
   settings: readonly AbilityReminder[],
 ): AbilityReminder[] {
   const found = new Map<string, AbilityReminder>()
-  const add = (keys: readonly string[], name: string | undefined, record: string | undefined, byUnit = true) => {
+  const add = (keys: readonly string[], name: string | undefined, record: string | undefined) => {
     const [key] = keys
     if (!key || !name || !record || found.has(key) || keys.some((each) => savedAbilityReminder(settings, each))) return
-    const timings = reserveTimings(vsRecordFactsOf(loaded, `ability:${record}`), byUnit)
+    const timings = reserveTimings(vsRecordFactsOf(loaded, `ability:${record}`))
     if (timings.length) found.set(key, { key, ability: name.slice(0, REMINDER_ABILITY_MAX_LENGTH), description: '', timings })
   }
   const nameOf = (record: string | undefined) => (record ? loaded.vsRoster?.abilities?.names[record] : undefined)
@@ -212,8 +212,7 @@ function reserveSettings(
       for (const keys of chosenReminderAbilities([], [enhancement])) add(keys, nameOf(enhancement.vsDataId), enhancement.vsDataId)
   }
   for (const { id, cards } of detachments)
-    for (const { name, vsDataId } of cards)
-      add([reminderKey(detachmentRuleSubject(id, { name, description: null }))], name, vsDataId, false)
+    for (const { name, vsDataId } of cards) add([reminderKey(detachmentRuleSubject(id, { name, description: null }))], name, vsDataId)
   return [...found.values()]
 }
 
@@ -225,7 +224,7 @@ function withReserves(
   fielded: readonly FieldedUnit[],
 ): RosterReminder {
   const facts = reminder.vsDataId ? vsRecordFactsOf(loaded, `ability:${reminder.vsDataId}`) : undefined
-  const timings = reserveTimings(facts, Boolean(reminder.unit))
+  const timings = reserveTimings(facts)
   if (!timings.length) return reminder
   const own = reminder.timings.filter((timing) => !timings.some((each) => JSON.stringify(each) === JSON.stringify(timing)))
   const printedOn = reminder.key.startsWith('faction:') && !reminder.unit

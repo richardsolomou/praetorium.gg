@@ -161,7 +161,7 @@ describe('a fielded Detachment rule’s alert', () => {
     ])
   })
 
-  // Nobody sets these: the rule's own timing and the rules it refers to say it moves units to reserves.
+  // Nobody sets these: VS Data types the rule's departure.
   describe('that can put units into Strategic Reserves', () => {
     const timing = { moment: 'phase-end' as const, phase: 'fight' as const, turn: 'opponent-turn' as const }
     const arrival = { moment: 'phase-start' as const, phase: 'movement' as const, turn: 'your-turn' as const }
@@ -184,8 +184,11 @@ describe('a fielded Detachment rule’s alert', () => {
         settings,
       )
 
+    const typed = (enters: object) => textFactsOfVsData({ reserves: { enters } })
+    const fightEnd = { at: 'phase-end', phase: 'fight', turn: 'opponent' }
+
     it('alerts without being set, only at the moment units leave', () => {
-      expect(enhanced({ references: ['Strategic Reserves'], reminder: { timings: [timing, arrival] } })).toEqual([
+      expect(enhanced({ ...typed({ to: 'unit', when: [fightEnd] }), reminder: { timings: [timing, arrival] } })).toEqual([
         {
           key: 'enhancement:veil:2',
           ability: 'Oath of Steel',
@@ -199,26 +202,21 @@ describe('a fielded Detachment rule’s alert', () => {
     })
 
     it('keeps the timings of an alert the player set on the same rule, and adds that moment', () => {
-      const [only, ...others] = enhanced({ references: ['Strategic Reserves'], reminder: { timings: [timing] } }, [
-        alert('enhancement:veil'),
-      ])
+      const [only, ...others] = enhanced(typed({ to: 'unit', when: [fightEnd] }), [alert('enhancement:veil')])
       expect(others).toEqual([])
       expect(only).toMatchObject({ timings: [timing, ...timings], toReserves: { timings: [timing] } })
     })
 
-    it('asks at either player’s Fight phase and in the Command phase of the unit holding the rule', () => {
-      const eitherFight = { ...timing, turn: 'either' as const }
-      const command = { moment: 'phase-start' as const, phase: 'command' as const, turn: 'your-turn' as const }
-      const [only] = enhanced({ references: ['Strategic Reserves'], reminder: { timings: [eitherFight, command, arrival] } })
-      expect(only?.toReserves).toEqual({ timings: [eitherFight, command] })
-    })
-
-    // As Acrobatic Escape, whose Fight phase timing is for a Fall Back move.
-    it('asks only at the moment VS Data types for the departure, though the rule never names Strategic Reserves', () => {
-      const typed = (enters: object) => ({ ...textFactsOfVsData({ reserves: { enters } }), reminder: { timings: [timing, arrival] } })
-      const [only] = enhanced(typed({ to: 'unit', when: [{ at: 'turn-end', turn: 'opponent' }], returns: 'next-movement' }))
-      expect(only?.toReserves).toEqual({ timings: [{ moment: 'turn-end', phase: null, turn: 'opponent-turn' }] })
-      expect(enhanced(typed({ to: 'unit', when: [{ at: 'phase-end', phase: 'command', turn: 'own' }], returns: 'same-phase' }))).toEqual([])
+    it.each([
+      [
+        'refers to Strategic Reserves beside a timing, but moves nothing',
+        { references: ['Strategic Reserves'], reminder: { timings: [timing] } },
+      ],
+      ['brings its unit back in the same phase', typed({ to: 'unit', when: [fightEnd], returns: 'same-phase' })],
+      ['acts in its player’s own Movement phase', typed({ to: 'unit', when: [{ at: 'phase', phase: 'movement', turn: 'own' }] })],
+      ['only lets units arrive', textFactsOfVsData({ reserves: { arrives: { to: 'unit', fromRound: 1 } } })],
+    ])('adds none for a rule that %s', (_, facts) => {
+      expect(enhanced(facts)).toEqual([])
     })
 
     // As Shokk Attack Engine, used at any time in its player's Command phase.
@@ -226,11 +224,6 @@ describe('a fielded Detachment rule’s alert', () => {
       const during = { at: 'phase', phase: 'command', turn: 'own' }
       const [only] = enhanced(textFactsOfVsData({ reserves: { enters: { to: 'unit', when: [during] } } }))
       expect(only?.toReserves).toEqual({ timings: [{ moment: 'phase-start', phase: 'command', turn: 'your-turn' }] })
-    })
-
-    it('asks nothing about units leaving for a rule VS Data types as an arrival alone', () => {
-      const facts = textFactsOfVsData({ reserves: { arrives: { to: 'unit', fromRound: 1 } } })
-      expect(enhanced({ ...facts, references: ['Strategic Reserves'], reminder: { timings: [timing] } })).toEqual([])
     })
 
     it.each([
@@ -248,19 +241,6 @@ describe('a fielded Detachment rule’s alert', () => {
       const facts = textFactsOfVsData({ reserves: { enters } })
       const [only] = fieldingReminders(withFacts(facts), null, { catalogueId: 'cat', detachmentIds: [], picks: [] }, [lord, pioneers], [])
       expect(only?.toReserves).toEqual({ timings: [timing], units })
-    })
-
-    // Such a rule, as Numberless Horde, adds a new unit in reserves then and moves none off the table.
-    it('asks nothing in the Command phase for a Detachment’s own rule', () => {
-      const facts = { references: ['Strategic Reserves'], reminder: { timings: [{ ...arrival, phase: 'command' }] } }
-      expect(fieldingReminders(withFacts(facts), null, { catalogueId: 'cat', detachmentIds: ['guard'], picks: [] }, [], [])).toEqual([])
-    })
-
-    it.each([
-      ['refers to no Strategic Reserves', { references: ['Fight Phase'], reminder: { timings: [timing] } }],
-      ['only brings units in', { references: ['Strategic Reserves'], reminder: { timings: [arrival] } }],
-    ])('adds none for a rule that %s', (_, facts) => {
-      expect(enhanced(facts)).toEqual([])
     })
   })
 })
