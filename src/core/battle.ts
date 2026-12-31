@@ -406,15 +406,23 @@ export type KindLine = { name: string; models: number; wargear: { name: string; 
 export type ModelLine = {
   name: string
   models: number
-  /** The VS Data model these are, kept only where a transport sizes it by ID (`transportSizedModels`); absent from older logs. */
+  /** The VS Data model these are. Older lines kept it only where a transport sized the model by ID. */
   model?: string
+  /** The model, its stat lines and its per-model loadout, by VS Data record. */
+  loadout?: string
   /** Each model's wounds, where they differ from the rest of the unit's. */
   wounds?: number
   wargear: HeldWargear[]
 }
 
 /** `either` marks, on half of a split unit, wargear the list doesn't tie to a model, so either half may hold it. */
-export type HeldWargear = { name: string; count: number; either?: true }
+export type HeldWargear = {
+  name: string
+  count: number
+  either?: true
+  /** The parts of this display row, by exact VS Data wargear record. */
+  records?: { id: string; count: number; unitCount?: number; either?: true }[]
+}
 
 export type UnitState = SubmittedUnit & {
   destroyed: boolean

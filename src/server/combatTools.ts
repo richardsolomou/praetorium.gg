@@ -35,6 +35,7 @@ import { picksWithoutPlan } from '../core/startingPlan'
 import { PATROL_SIMULATOR_REFUSAL } from '../core/rosterUse'
 import { MODEL_LINES_MAX, rosterPickSchema, vsPickSchema } from '../core/commands'
 import { DETACHMENTS_MAX, detachmentPointBudget, detachmentPointsError, largestDetachmentPointBudget } from '../core/battleFormat'
+import type { ModelLine } from '../core/battle'
 import { vsUnitProblems } from '../core/vsDataUnit'
 import { vsPickReadIn } from '../core/vsPickUpgrade'
 import { battleSizesOf, vsDefinitionsOf, vsUnitIdOf } from '../shared/vsDataBuild'
@@ -887,7 +888,7 @@ function lossesByLoadout(
   priced:
     | {
         wargear: { name: string; count: number }[]
-        modelLines?: { name: string; models: number; wargear: { name: string; count: number }[] }[]
+        modelLines?: ModelLine[]
       }
     | undefined,
   lost: z.infer<typeof lostByLoadout>,
@@ -909,7 +910,7 @@ function lossesByLoadout(
   const survivors = lineSurvivors(
     carriers,
     priced.wargear,
-    lines.map((line, at) => ({ name: line.name, models: line.models, alive: line.models - fallen[at]! })),
+    lines.map((line, at) => ({ ...line, alive: line.models - fallen[at]! })),
   )
   if (!survivors) return { error: `The simulator cannot field ${unit}'s survivors by loadout, so it cannot lose these models.` }
   return { lost: fallen.reduce((total, count) => total + count, 0), survivors }

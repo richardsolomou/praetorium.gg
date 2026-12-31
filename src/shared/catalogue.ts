@@ -102,7 +102,7 @@ export function modelLinesOf(
     const wounds = mixed ? woundsOf(carrierModelProfiles(carriers[first!]!, profiles).map((at) => profiles[at]!)) : null
     const { model } = carriers[first!]!
     const kept = model !== undefined && sized?.has(model) && held.every((at) => carriers[at]!.model === model)
-    return { ...line, ...(kept ? { model } : {}), ...(wounds === null ? {} : { wounds }) }
+    return { ...line, ...(kept || line.loadout ? { model } : {}), ...(wounds === null ? {} : { wounds }) }
   })
 }
 

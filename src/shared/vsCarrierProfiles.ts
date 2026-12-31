@@ -71,7 +71,7 @@ const firingLines = (carriers: readonly CombatCarrier[], lines: readonly WeaponL
     ...carrier,
     weapons: carrier.weapons.map(({ profileIds: _replaced, ...weapon }) => {
       const profileIds = lines.filter((line) => line.wargear && weapon.wargear?.includes(line.wargear)).map((line) => line.id)
-      return profileIds.length ? { ...weapon, profileIds } : weapon
+      return weapon.wargear ? { ...weapon, profileIds } : weapon
     }),
   }))
 

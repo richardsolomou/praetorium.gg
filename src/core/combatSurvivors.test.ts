@@ -46,6 +46,24 @@ describe('combat survivors', () => {
     ]
     expect(lineSurvivors(withGunner, [], lines)?.map((carrier) => carrier.weapons[0]!.count)).toEqual([0, 2, 1])
   })
+  it('finds the surviving carrier of each loadout when both models and weapons print the same names', () => {
+    const carriers: CombatCarrier[] = [
+      { name: 'Trooper', model: 'trooper-a', loadout: 'a', models: 1, weapons: [{ name: 'Rifle', count: 1, wargear: ['rifle-a'] }] },
+      { name: 'Trooper', model: 'trooper-b', loadout: 'b', models: 1, weapons: [{ name: 'Rifle', count: 1, wargear: ['rifle-b'] }] },
+      { name: 'Squad', unitWide: true, models: 0, weapons: [{ name: 'Signal', count: 1, wargear: ['signal'] }] },
+    ]
+    const wargear = [
+      { name: 'Rifle', count: 2 },
+      { name: 'Signal', count: 1 },
+    ]
+    const drafts = modelLineDrafts(carriers, wargear)
+    expect(drafts.map((draft) => draft.wargear.map(({ records }) => records?.[0]?.id))).toEqual([['rifle-a'], ['rifle-b']])
+    const lines = [
+      { name: 'Renamed B', loadout: 'b', models: 1, alive: 1 },
+      { name: 'Renamed A', loadout: 'a', models: 1, alive: 0 },
+    ]
+    expect(lineSurvivors(carriers, wargear, lines)?.map(({ weapons }) => weapons[0]?.count)).toEqual([0, 1, 1])
+  })
   describe('a squad whose models differ only by wargear that brings an ability', () => {
     // Five troopers with rifles, one of whom carries a shield that is no weapon and protects its bearer alone. The
     // catalogue gives the bearer a selection of its own, listed first, as it builds Tomb Blades taking Shieldvanes.

@@ -91,7 +91,7 @@ import {
   vsRecordFactsOf,
 } from './vsDataLegality'
 import { vsCoreAbilitiesOf } from './vsDataCoreAbilities'
-import { vsOnlyLines, vsOnlySheet } from './vsOnlySheet'
+import { vsOnlyCarriers, vsOnlyLines, vsOnlySheet } from './vsOnlySheet'
 import { vsDetachmentRecord } from './detachmentRecords'
 import { kotcViolations, warlordCountProblem } from './formatRestrictions'
 import { listedAsIn, vsDataRefusedUnits, vsDataUnofferedAllies, vsUnitName } from './vsDataOffers'
@@ -906,7 +906,7 @@ function builtLinesOf(
 ) {
   return remember(builtModelLines, unit.source, () => {
     const { carriers } = unit.vs
-    const definitions = vsDefinitionsOf(loaded)
+    const definitions = vsDefinitionsIn(loaded, unit.vs)
     // A unit's models that ride with the rest of it are counted only on lines that keep their ID.
     const riding = definitions && ownRidersOf(loaded, definitions, unit)
     const sized = definitions
@@ -941,10 +941,22 @@ function builtLinesOf(
       // A battle can track differing wounds only where every line names its own.
       if (fielded !== null || lines?.every((line) => line.wounds !== undefined)) return { modelLines: lines, wounds: fielded }
     }
-    // A battle otherwise freezes the Wounds its datasheet prints (`unitBattleDetailsIn`), which
-    // a custom unit's changed.
-    const customLines = isCustomPick({ custom }) ? vsOnlyLines(loaded, catalogueId, unit.entryId, unit.vs.unit.unit, custom) : undefined
-    return { modelLines: linesOn(null), ...(customLines?.length ? { wounds: vsLinesWounds(customLines) } : {}) }
+    // A limited save can prevent a separate defensive projection. Wounds still come from the
+    // printed unit profiles its carriers stand on.
+    const printedLines = printed && vsOnlyLines(loaded, catalogueId, unit.entryId, unit.vs.unit.unit, custom)
+    if (printed && printedLines?.length) {
+      const onLines = vsOnlyCarriers(printedLines, carriers, printed.profiles)
+      const fielded = fieldedWoundsOf(
+        onLines.filter((carrier) => !carrier.unitWide),
+        printed,
+      )
+      const lines = linesOn(printed, onLines)
+      if (fielded !== null || lines?.every((line) => line.wounds !== undefined)) return { modelLines: lines, wounds: fielded }
+    }
+    return {
+      modelLines: linesOn(null),
+      ...(isCustomPick({ custom }) && printedLines?.length ? { wounds: vsLinesWounds(printedLines) } : {}),
+    }
   })
 }
 

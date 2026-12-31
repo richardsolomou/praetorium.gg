@@ -92,6 +92,35 @@ const units = (...commands: Command[]) => fold(...commands).players[0]!.units
 const unit = (key: string, ...commands: Command[]) => units(...commands).find((candidate) => candidate.key === key)!
 
 describe('splitting a unit in setup', () => {
+  it('uses the recorded wargear IDs for namesakes and leaves unit-owned gear on either half', () => {
+    const gear = (id: string, count: number) => ({ name: 'Rifle', count, records: [{ id, count }] })
+    const radio = { name: 'Radio', count: 10, records: [{ id: 'radio', count: 10, unitCount: 10 }] }
+    const fielded = army(([squad]) => {
+      squad!.wargear = [
+        {
+          name: 'Rifle',
+          count: 10,
+          records: [
+            { id: 'rifle-a', count: 5 },
+            { id: 'rifle-b', count: 5 },
+          ],
+        },
+        radio,
+      ]
+      squad!.modelLines = [
+        { name: 'Warrior', loadout: 'a', models: 5, wargear: [gear('rifle-a', 5)] },
+        { name: 'Warrior', loadout: 'b', models: 5, wargear: [gear('rifle-b', 5)] },
+      ]
+    })
+    const restored = commandSchema.parse(fielded)
+    const halves = reduceBattle(PLAYERS, log([ALICE, restored], [ALICE, split({ models: [5, 0] })])).players[0]!.units
+    const held = [SQUAD, SECOND_HALF].map((key) => halves.find((half) => half.key === key)?.wargear)
+    expect(held).toEqual([
+      [gear('rifle-a', 5), { name: 'Radio', count: 10, records: [{ id: 'radio', count: 10, either: true }], either: true }],
+      [gear('rifle-b', 5), { name: 'Radio', count: 10, records: [{ id: 'radio', count: 10, either: true }], either: true }],
+    ])
+  })
+
   it('splits a led squad into two units its readers can find the fielded unit of', () => {
     const halves = units(split())
     expect(

@@ -57,6 +57,19 @@ const storedWaivedRules = z.preprocess(
 )
 /** VS Data's IDs run past 64 characters. */
 const ruleId = z.string().min(1).max(128)
+const carriedRecords = z
+  .array(
+    z.object({
+      id: z.string().min(1).max(256),
+      count: z.number().int().min(1).max(100),
+      unitCount: z.number().int().min(1).max(100).optional(),
+    }),
+  )
+  .min(1)
+  .max(50)
+  .optional()
+  .catch(undefined)
+const carrierLoadout = z.string().min(1).max(16_384).optional().catch(undefined)
 const rosterLimit = z.number().int().min(0).max(POINTS_BUDGET_MAX)
 /** Minutes per side for the whole battle. */
 export const clockLimitMinutes = z.number().int().min(5).max(300)
@@ -531,8 +544,9 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
                       name: name,
                       models: z.number().int().min(1).max(100),
                       model: z.string().max(200).optional(),
+                      loadout: carrierLoadout,
                       wounds: z.number().int().min(1).max(100).optional(),
-                      wargear: z.array(z.object({ name: name, count: z.number().int().min(1).max(100) })).max(50),
+                      wargear: z.array(z.object({ name: name, count: z.number().int().min(1).max(100), records: carriedRecords })).max(50),
                     }),
                   )
                   .min(2)
@@ -545,7 +559,7 @@ export const commandSchema: z.ZodType<Command> = z.discriminatedUnion('kind', [
                 // Null for a matched-play unit; a list frozen before this carries none and is read by its name's suffix.
                 nonMatchedPlay: z.enum(NON_MATCHED_PLAY_KINDS).nullable().optional(),
                 wargear: z
-                  .array(z.object({ name: name, count: z.number().int().min(1).max(100) }))
+                  .array(z.object({ name: name, count: z.number().int().min(1).max(100), records: carriedRecords }))
                   .max(200)
                   .optional(),
                 enhancements: z.array(name).max(20).optional(),

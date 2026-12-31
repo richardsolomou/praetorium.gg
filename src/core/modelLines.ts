@@ -1,16 +1,83 @@
 import { groupBy } from './collections'
 import type { CombatCarrier } from './combatLoadout'
 import { wargearKey } from './wargearNames'
+import type { HeldWargear } from './battle'
 
 /** Keeps the carriers whose models it holds, so the simulator can field what still stands. */
 export type ModelLineDraft = {
   name: string
   models: number
-  wargear: { name: string; count: number }[]
+  wargear: HeldWargear[]
   carriers: number[]
+  model?: string
+  loadout?: string
 }
 
-const perModel = (carrier: CombatCarrier) =>
+/** The current VS build already lists every carrier's kit. Unit-owned wargear lives on its own row. */
+export function modelLineDrafts(carriers: readonly CombatCarrier[], wargear: readonly HeldWargear[]): ModelLineDraft[] {
+  return hasRecordedLoadouts(carriers) ? namedRecorded(recordedModelLines(carriers)) : legacyModelLineDrafts(carriers, wargear)
+}
+
+const hasRecordedLoadouts = (carriers: readonly CombatCarrier[]) =>
+  carriers.every((carrier) => carrier.unitWide || carrier.models <= 0 || carrier.loadout !== undefined)
+
+function recordedModelLines(carriers: readonly CombatCarrier[]): ModelLineDraft[] {
+  const fielded = carriers.flatMap((carrier, index) => (carrier.models > 0 && !carrier.unitWide ? [{ carrier, index }] : []))
+  return [...groupBy(fielded, ({ carrier }) => carrier.loadout!).values()].map((group) => {
+    const { name: modelName, model, loadout } = group[0]!.carrier
+    const counts = new Map<string, { name: string; count: number }>()
+    for (const { carrier } of group)
+      for (const piece of carrier.weapons) {
+        const id = piece.wargear?.[0]
+        if (!id || piece.count <= 0) continue
+        const held = counts.get(id)
+        if (held) held.count += piece.count
+        else counts.set(id, { name: piece.name, count: piece.count })
+      }
+    const wargear = [...groupBy([...counts], ([, piece]) => piece.name).entries()].map(([name, records]) => ({
+      name,
+      count: records.reduce((sum, [, piece]) => sum + piece.count, 0),
+      records: records.map(([id, { count }]) => ({ id, count })),
+    }))
+    return {
+      name: modelName,
+      model,
+      loadout,
+      models: group.reduce((sum, { carrier }) => sum + carrier.models, 0),
+      wargear,
+      carriers: group.map(({ index }) => index),
+    }
+  })
+}
+
+function namedRecorded(lines: ModelLineDraft[]) {
+  const kinds = groupBy(lines, (line) => line.model)
+  return lines.map((line) => {
+    const peers = kinds.get(line.model)!
+    if (peers.length === 1) return line
+    const piecesOf = (draft: ModelLineDraft) => draft.wargear.flatMap(({ records }) => records ?? [])
+    const distinct = line.wargear.filter(({ records }) =>
+      records?.some(({ id, count }) =>
+        peers.some((other) => (piecesOf(other).find((piece) => piece.id === id)?.count ?? 0) / other.models < count / line.models),
+      ),
+    )
+    return distinct.length ? { ...line, name: shown(distinct.map(({ name }) => name).join(', ')) } : line
+  })
+}
+
+export function modelKindLines(
+  carriers: readonly CombatCarrier[],
+  wargear: readonly HeldWargear[],
+): { name: string; models: number; wargear: { name: string; count: number }[] }[] {
+  if (!hasRecordedLoadouts(carriers)) return legacyModelKindLines(carriers, wargear)
+  return recordedModelLines(carriers).map(({ name: modelName, models, wargear: kit }) => ({
+    name: modelName,
+    models,
+    wargear: kit.map(({ name, count }) => ({ name, count })),
+  }))
+}
+
+const legacyPerModel = (carrier: CombatCarrier) =>
   JSON.stringify(
     carrier.weapons
       .filter((weapon) => weapon.count > 0)
@@ -19,11 +86,11 @@ const perModel = (carrier: CombatCarrier) =>
   )
 
 /**
- * Carriers with the same name and wargear are one line, since nobody can tell them apart; the bearers of a single unit
+ * Saved lines with no loadout ID group by name and wargear. The bearers of a single unit
  * piece held by only some models (a Chaos icon) split off, but two such pieces stay unsplit, as nothing says whether one
  * model carries both.
  */
-export function modelLineDrafts(
+export function legacyModelLineDrafts(
   carriers: readonly CombatCarrier[],
   wargear: readonly { name: string; count: number }[],
   /** The `wargearKey`s of what the unit has rather than a model, which split off no bearer. */
@@ -37,7 +104,7 @@ export function modelLineDrafts(
  * Lines are never named for their wargear, so a list read back finds each model by name; a "w/" bearer carries its marked
  * piece, and every piece counts, so a hull and a sponson heavy bolter are two on one line.
  */
-export function modelKindLines(
+function legacyModelKindLines(
   carriers: readonly CombatCarrier[],
   wargear: readonly { name: string; count: number }[],
 ): { name: string; models: number; wargear: { name: string; count: number }[] }[] {
@@ -77,7 +144,7 @@ function sameCarriers(carriers: readonly CombatCarrier[]): ModelLineDraft[] {
   const drafts: (ModelLineDraft & { key: string })[] = []
   carriers.forEach((carrier, at) => {
     if (carrier.unitWide || carrier.models <= 0) return
-    const key = `${carrier.name}\0${perModel(carrier)}`
+    const key = `${carrier.name}\0${legacyPerModel(carrier)}`
     const same = drafts.find((draft) => draft.key === key)
     const pieces = carrier.weapons.filter((weapon) => weapon.count > 0)
     if (!same) {

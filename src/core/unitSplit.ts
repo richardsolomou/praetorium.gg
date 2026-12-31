@@ -111,14 +111,57 @@ function rejoinedUnits(units: readonly UnitState[], original: SubmittedUnit): Un
  * Its models' own where each carries the same number, or all of a piece fewer carry than there are models, which the list
  * leaves on either half.
  */
-function halfPiece({ name, count }: HeldWargear, models: number, taken: number): HeldWargear[] {
+function halfPiece({ name, count, records }: HeldWargear, models: number, taken: number): HeldWargear[] {
   if (!taken) return []
-  if (taken === models) return [{ name, count }]
+  if (taken === models) return [{ name, count, ...(records ? { records } : {}) }]
+  if (records) {
+    const distributed = records.map((record) => {
+      if (record.count % models === 0) return { ...record, count: (record.count / models) * taken }
+      return { ...record, either: true as const }
+    })
+    return [recordedPiece(name, distributed)]
+  }
   return count % models === 0 ? [{ name, count: (count / models) * taken }] : [{ name, count, either: true }]
+}
+
+function recordedPiece(name: string, records: NonNullable<HeldWargear['records']>): HeldWargear {
+  return {
+    name,
+    count: records.reduce((sum, record) => sum + record.count, 0),
+    records,
+    ...(records.some((record) => record.either) ? { either: true as const } : {}),
+  }
+}
+
+function recordedHalfWargear(
+  name: string,
+  records: NonNullable<HeldWargear['records']>,
+  original: SubmittedUnit,
+  lines: readonly ModelLine[] | undefined,
+  models: number,
+): HeldWargear[] {
+  const contents = (rows: readonly ModelLine[] | undefined) => rows?.flatMap((line) => line.wargear.flatMap((piece) => piece.records ?? []))
+  const whole = contents(original.modelLines)
+  const half = contents(lines)
+  const apportioned = records.flatMap(({ id, count, unitCount = 0 }) => {
+    if (!whole || !half) {
+      const carried = count - unitCount
+      return [
+        ...(carried
+          ? halfPiece({ name, count: carried }, original.models, models).map((part) => ({ id, count: part.count, either: part.either }))
+          : []),
+        ...(unitCount ? [{ id, count: unitCount, either: true as const }] : []),
+      ]
+    }
+    const unplaced = count - whole.reduce((sum, part) => sum + (part.id === id ? part.count : 0), 0)
+    return [...half.filter((part) => part.id === id), ...(unplaced > 0 ? [{ id, count: unplaced, either: true as const }] : [])]
+  })
+  return apportioned.length ? [recordedPiece(name, apportioned)] : []
 }
 
 function halfWargear(original: SubmittedUnit, lines: readonly ModelLine[] | undefined, models: number): HeldWargear[] | undefined {
   return original.wargear?.flatMap((piece): HeldWargear[] => {
+    if (piece.records) return recordedHalfWargear(piece.name, piece.records, original, lines, models)
     if (!original.modelLines || !lines) return halfPiece(piece, original.models, models)
     const heldBy = (held: readonly ModelLine[]): HeldWargear[] =>
       held.flatMap((line) => line.wargear.filter((candidate) => sameWargear(candidate.name, piece.name)))
@@ -291,6 +334,7 @@ export const halfLines = (half: Pick<UnitState, 'modelLines' | 'lines'>, origina
   original.modelLines?.map((line, at) => ({
     name: line.name,
     models: line.models,
+    ...(line.loadout ? { loadout: line.loadout } : {}),
     alive: (standing ? half.lines?.[at]?.alive : half.modelLines?.[at]?.models) ?? 0,
   }))
 
