@@ -1,0 +1,146 @@
+name: Mutation sweep
+
+on:
+  workflow_dispatch:
+    inputs:
+      head:
+        description: Full commit SHA reachable from a branch in this repository
+        type: string
+        required: true
+      suite:
+        description: Vitest suite that owns the named test files
+        type: choice
+        options: [unit, integration]
+        required: true
+      mutants:
+        description: JSON array of {file, find, replace, tests}, as in scripts/mutationSweep.ts
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  packages: read
+
+env:
+  SWEEP_HEAD: ${{ inputs.head }}
+  SWEEP_SUITE: ${{ inputs.suite }}
+  SWEEP_MUTANTS: ${{ inputs.mutants }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+      images: ${{ steps.plan.outputs.images }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: package.json
+      - id: plan
+        env:
+          IMAGE_MIRROR: ghcr.io/${{ github.repository }}-mirror
+        run: |
+          shards=$(node scripts/mutationSweep.ts plan)
+          branch=$(git for-each-ref --count=1 --contains "$SWEEP_HEAD" refs/remotes/origin) || branch=
+          if [ -z "$branch" ]; then
+            echo 'The subject commit must be reachable from a branch in this repository.' >&2
+            exit 1
+          fi
+          images=$(node scripts/mirrorImages.ts names)
+          printf 'shards=%s\nimages=%s\n' "$shards" "$images" >> "$GITHUB_OUTPUT"
+
+  control:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      SWEEP_COMMAND: control
+      DATABASE_URL: postgres://postgres:ci@127.0.0.1:5432/postgres
+      VALKEY_URL: redis://127.0.0.1:6379
+    services: &services
+      postgres:
+        image: ${{ inputs.suite == 'integration' && fromJSON(needs.plan.outputs.images).postgres || '' }}
+        credentials:
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+        env:
+          POSTGRES_PASSWORD: ci
+        ports: ['5432:5432']
+        options: --tmpfs /var/lib/postgresql --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 20
+      valkey:
+        image: ${{ inputs.suite == 'integration' && fromJSON(needs.plan.outputs.images).valkey || '' }}
+        credentials:
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+        ports: ['6379:6379']
+        options: --health-cmd "valkey-cli ping" --health-interval 2s --health-timeout 5s --health-retries 20
+    steps: &sweep-steps
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.head }}
+          path: subject
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: subject/package.json
+          run_install: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: subject/package.json
+      - name: Install the subject's dependencies
+        working-directory: subject
+        run: pnpm install --frozen-lockfile
+      - name: Sync the catalogue before applying mutations
+        working-directory: subject
+        run: pnpm catalogue:sync
+        env:
+          R2_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_CATALOGUE_READ_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_CATALOGUE_READ_SECRET_ACCESS_KEY }}
+      - if: env.SWEEP_COMMAND == 'shard'
+        uses: actions/download-artifact@v8
+        with:
+          name: mutation-control
+          path: ${{ runner.temp }}/mutation-sweep
+      - name: Run the control or mutation shard
+        working-directory: subject
+        run: |
+          directory="$RUNNER_TEMP/mutation-sweep"
+          mkdir -p "$directory"
+          node "$GITHUB_WORKSPACE/scripts/mutationSweep.ts" "$SWEEP_COMMAND" "$directory" "$SWEEP_SHARD"
+      - if: env.SWEEP_COMMAND == 'control' && success()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mutation-control
+          path: ${{ runner.temp }}/mutation-sweep/control.json
+          if-no-files-found: error
+      - if: env.SWEEP_COMMAND == 'shard' && (success() || failure())
+        uses: actions/upload-artifact@v7
+        with:
+          name: mutation-sweep-${{ matrix.shard }}
+          path: ${{ runner.temp }}/mutation-sweep/shard-*.json
+          if-no-files-found: error
+
+  mutants:
+    needs: [plan, control]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      SWEEP_COMMAND: shard
+      SWEEP_SHARD: ${{ matrix.shard }}
+      DATABASE_URL: postgres://postgres:ci@127.0.0.1:5432/postgres
+      VALKEY_URL: redis://127.0.0.1:6379
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+    services: *services
+    steps: *sweep-steps

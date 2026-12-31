@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { medianDurations, planShards, recordedDurations, runnerSeconds, runnerWorkers, testTitles } from './e2eShard'
+import { medianDurations, planShards, recordedDurations, retrySummary, runnerSeconds, runnerWorkers, testTitles } from './e2eShard'
 
 const report = (results: { status: string; duration: number }[]) => ({
   suites: [
@@ -22,6 +22,27 @@ it('records a passing test in seconds', () => {
 
 it('records nothing for a test that timed out', () => {
   expect(recordedDurations(report([{ status: 'timedOut', duration: 120_000 }]))).toEqual({})
+})
+
+it('lists recovered and exhausted retries without listing first-attempt passes', () => {
+  const attempt = (status: string) => ({ status, duration: 1 })
+  const input = {
+    suites: [
+      {
+        title: 'battle.spec.ts',
+        file: 'battle.spec.ts',
+        specs: [
+          { title: 'recovers', tests: [{ status: 'flaky', results: [attempt('timedOut'), attempt('passed')] }] },
+          { title: 'fails again', tests: [{ status: 'unexpected', results: [attempt('failed'), attempt('failed')] }] },
+          { title: 'passes once', tests: [{ status: 'expected', results: [attempt('passed')] }] },
+        ],
+      },
+    ],
+  }
+  expect(retrySummary(input)).toEqual([
+    'Flaky | battle.spec.ts › recovers | timedOut → passed',
+    'Retried | battle.spec.ts › fails again | failed → failed',
+  ])
 })
 
 it('weighs a test by its median across runs', () => {
