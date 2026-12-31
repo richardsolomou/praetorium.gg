@@ -524,7 +524,9 @@ export function projectLocalState(state: LocalState) {
     )
   }
   const summaries = client.getQueryData<Awaited<ReturnType<typeof server.savedRosterSummaries>>>(savedRosterSummariesKey())
-  if (summaries !== undefined || state.operations.some((operation) => operation.resource.startsWith('roster:')))
+  // Online, a tab that has not read the list leaves it to the screen's own read, which adds what waits here: these
+  // changes alone would read as the whole list, so a deletion waiting to sync would show the player no rosters.
+  if (summaries !== undefined || (!navigator.onLine && state.operations.some((operation) => operation.resource.startsWith('roster:'))))
     client.setQueryData(savedRosterSummariesKey(), overlaySummaries(summaries ?? [], state))
   projectBattles(state)
   for (const catalogueId of unbuilt)

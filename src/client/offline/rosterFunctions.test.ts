@@ -181,7 +181,14 @@ it('reads the whole library for a new tab while a deletion from another tab wait
   const state = await mocks.engines.get('alice')!.storage.change((current: ReturnType<typeof emptyLocalState>) => ({
     ...current,
     operations: [
-      { id: crypto.randomUUID(), resource: 'roster:deleted', kind: 'deleteRoster', input: deleted, createdAt: 1, status: 'pending' as const },
+      {
+        id: crypto.randomUUID(),
+        resource: 'roster:deleted',
+        kind: 'deleteRoster',
+        input: deleted,
+        createdAt: 1,
+        status: 'pending' as const,
+      },
     ],
     documents: { ...current.documents, 'roster:deleted': { data: null, serverVersion: 1 } },
   }))
