@@ -25,7 +25,7 @@ const service = vi.hoisted(() => ({ detachmentRules: vi.fn(), gameReferences: vi
 vi.mock('../../functions', async (importOriginal) => ({ ...(await importOriginal<object>()), ...service }))
 vi.mock('posthog-js', () => ({ posthog: { capture: () => {}, captureException: () => {} } }))
 
-const RULES = { core: [], stratagems: [], detachments: [], enhancements: [] }
+const RULES = { core: [], stratagems: [], detachments: [], enhancements: [], written: [], keywordRules: [] }
 const deployment = (id: string, name: string): Deployment => ({
   id,
   name,
