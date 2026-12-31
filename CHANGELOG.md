@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.4.0 (2026-12-31)
+
+### Minor Changes
+
+- 327be65: [rosters] Plan a deployment on a phone with the whole map on screen: pinch to zoom, and drag anywhere to move a unit.
+
 ## 1.3.0 (2026-12-31)
 
 ### Minor Changes
