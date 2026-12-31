@@ -1,9 +1,11 @@
-import { Eye, MoveRight, Square, SquareCheck } from 'lucide-react'
+import { Eye, MoveRight, Ruler, Square, SquareCheck } from 'lucide-react'
 import { posthog } from 'posthog-js'
 import { useState } from 'react'
 import { cn } from '@/lib/utils'
+import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { DialogBody, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../../../components/Dialog'
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger, MenuSection } from '../../../components/Menu'
 import { measurementColours, type MeasurementSource, TerrainBoard, TRACED_NOTE } from './TerrainBoard'
 import { BoardZoom } from './BoardZoom'
 import {
@@ -118,6 +120,33 @@ export function MeasureToggles({ layout, deployment, measures: { show, change } 
         ))}
       </ToggleGroup>
     </div>
+  )
+}
+
+/** For a phone, where the toggles would push the board down. */
+export function MeasureMenu({ layout, deployment, measures: { show, change } }: Shown & { measures: Measures }) {
+  if (!layout.geometry) return null
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button variant="outline" size="sm" />}>
+        <Ruler />
+        Measure{show.length ? ` · ${show.length}` : ''}
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-56">
+        <MenuSection label="Measure to">
+          {offeredFor(deployment).map((source) => (
+            <DropdownMenuCheckboxItem
+              key={source}
+              checked={show.includes(source)}
+              onCheckedChange={(on) => change(on ? [...show, source] : show.filter((each) => each !== source))}
+            >
+              <span className={cn('size-2 rounded-full bg-current', measurementColours[source].text)} aria-hidden />
+              {sourceNames[source]}
+            </DropdownMenuCheckboxItem>
+          ))}
+        </MenuSection>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 

@@ -253,7 +253,7 @@ export function useNewestPlan(
 }
 
 /** A save is never queued on the device, so a failed one says why and the board stays as it is. */
-export function useSavedPlans(rosterId: string | undefined, layoutId: string) {
+export function useSavedPlans(rosterId: string, layoutId: string) {
   const queryClient = useQueryClient()
   const refresh = () =>
     Promise.all([
@@ -261,7 +261,7 @@ export function useSavedPlans(rosterId: string | undefined, layoutId: string) {
       queryClient.invalidateQueries({ queryKey: ['deployment-plan'] }, AFTER_WRITE),
     ])
   return {
-    list: useQuery({ ...savedPlansQuery(rosterId ?? '', layoutId), enabled: Boolean(rosterId) }),
+    list: useQuery(savedPlansQuery(rosterId, layoutId)),
     save: useMutation({
       mutationFn: (plan: DeploymentPlanSave) => saveDeploymentPlan({ data: plan }),
       onSuccess: () => toast.success('Plan saved.'),
@@ -271,7 +271,7 @@ export function useSavedPlans(rosterId: string | undefined, layoutId: string) {
     remove: useMutation({ mutationFn: (id: string) => deleteDeploymentPlan({ data: { id } }), onSettled: refresh }),
     /** The list refreshes beside the plan, so its rows say as the opened plan does whether the roster's units changed. */
     open: (id: string) => {
-      void queryClient.invalidateQueries({ queryKey: deploymentPlansKey(rosterId ?? '', layoutId) })
+      void queryClient.invalidateQueries({ queryKey: deploymentPlansKey(rosterId, layoutId) })
       return queryClient.query({ ...savedPlanQuery(id), staleTime: 0 })
     },
   }

@@ -7,36 +7,15 @@ import type { Point } from '../../../../contracts/terrain'
 const MAX_ZOOM = 6
 const ZOOM_STEP = 1.5
 type View = { scale: number; x: number; y: number }
-/** One model of a placed unit. */
-export type Selection = { pick: number; model: number }
-
-export type Press = { clientX: number; clientY: number }
-/** What one finger does on a board that takes every press; two always pinch and pan it. */
-export type BoardTouch = {
-  /** What a drag from there moves, or null to pan the board; `base` is the model pressed. */
-  drag: (from: Press, base: Selection | null) => ((event: Press) => void) | null
-  /** Puts back what a drag has moved, once a second finger shows it was the start of a pinch. */
-  undo: () => void
-  tap: (at: Press, base: Selection | null) => void
-}
-/** How far a finger may slip, in pixels, and still tap. */
-const TAP_SLIP = 6
-
-function pressedBase(target: EventTarget): Selection | null {
-  const [pick, model] = (target as Element).closest<SVGElement>('[data-base]')?.dataset.base?.split('-').map(Number) ?? []
-  return pick === undefined || model === undefined ? null : { pick, model }
-}
-
 /**
- * A board to pinch, or to zoom with a trackpad. With a `bar` of controls over it, a mouse or keyboard gets buttons there too. Without `touch`, one finger at full size still
- * scrolls the dialog the board is in, so it never traps the page.
+ * A board to pinch, or to zoom with a trackpad. With a `bar` of controls over it, a mouse or keyboard gets
+ * buttons there too. At full size one finger still scrolls the dialog the board is in, so it never traps the page.
  */
-export function BoardZoom({ touch, bar, children }: { touch?: BoardTouch; bar?: ReactNode; children: ReactNode }) {
+export function BoardZoom({ bar, children }: { bar?: ReactNode; children: ReactNode }) {
   const frame = useRef<HTMLDivElement>(null)
   const [view, setView] = useState<View>({ scale: 1, x: 0, y: 0 })
   const pointers = useRef(new Map<number, Point>())
   const gesture = useRef<{ view: View; centre: Point; spread: number } | null>(null)
-  const press = useRef<{ from: Press; base: Selection | null; slipped: boolean; move: ((event: Press) => void) | null } | null>(null)
 
   const fit = (next: View): View => {
     const box = frame.current?.getBoundingClientRect()
@@ -99,21 +78,10 @@ export function BoardZoom({ touch, bar, children }: { touch?: BoardTouch; bar?: 
       ref={frame}
       // Dragging a unit down the board must not swipe the sheet it is in away.
       data-base-ui-swipe-ignore
-      className={touch ? 'relative min-h-0 flex-1 overflow-hidden bg-sunken' : 'relative overflow-hidden rounded-lg'}
-      style={{ touchAction: touch || view.scale > 1 ? 'none' : 'pan-x pan-y' }}
+      className="relative overflow-hidden rounded-lg"
+      style={{ touchAction: view.scale > 1 ? 'none' : 'pan-x pan-y' }}
       onPointerDown={(event) => {
-        if (!touch && event.pointerType === 'mouse' && view.scale === 1) return
-        if (touch && !pointers.current.size)
-          press.current = {
-            from: { clientX: event.clientX, clientY: event.clientY },
-            base: pressedBase(event.target),
-            slipped: false,
-            move: null,
-          }
-        else {
-          if (press.current?.move) touch?.undo()
-          press.current = null
-        }
+        if (event.pointerType === 'mouse' && view.scale === 1) return
         event.currentTarget.setPointerCapture(event.pointerId)
         pointers.current.set(event.pointerId, local(event))
         startGesture(view)
@@ -121,16 +89,6 @@ export function BoardZoom({ touch, bar, children }: { touch?: BoardTouch; bar?: 
       onPointerMove={(event) => {
         if (!pointers.current.has(event.pointerId) || !gesture.current) return
         pointers.current.set(event.pointerId, local(event))
-        const held = press.current
-        if (held && !held.slipped) {
-          if (Math.hypot(event.clientX - held.from.clientX, event.clientY - held.from.clientY) < TAP_SLIP) return
-          held.slipped = true
-          held.move = touch?.drag(held.from, held.base) ?? null
-        }
-        if (held?.move) {
-          held.move(event)
-          return
-        }
         const [one, two] = [...pointers.current.values()]
         const start = gesture.current
         if (two) {
@@ -142,27 +100,19 @@ export function BoardZoom({ touch, bar, children }: { touch?: BoardTouch; bar?: 
       }}
       onPointerUp={(event) => {
         pointers.current.delete(event.pointerId)
-        if (press.current && !press.current.slipped) touch?.tap(press.current.from, press.current.base)
-        press.current = null
         startGesture(view)
       }}
       onPointerCancel={(event) => {
         pointers.current.delete(event.pointerId)
-        press.current = null
         startGesture(view)
       }}
     >
-      <div
-        className={touch && 'size-full'}
-        style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`, transformOrigin: '0 0' }}
-      >
-        {children}
-      </div>
+      <div style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`, transformOrigin: '0 0' }}>{children}</div>
       {view.scale > 1 ? (
         <Button
           variant="outline"
-          // At the foot of a phone's map, which is all on screen; else at the top, as the foot can be below the window.
-          className={cn('absolute right-2 bg-panel', touch ? 'bottom-2' : 'top-2', bar && 'pointer-fine:hidden')}
+          // At the top, as the foot of a tall board can be below the window.
+          className={cn('absolute top-2 right-2 bg-panel', bar && 'pointer-fine:hidden')}
           onPointerDown={(event) => event.stopPropagation()}
           onClick={whole}
         >

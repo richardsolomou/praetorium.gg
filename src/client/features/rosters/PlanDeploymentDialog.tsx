@@ -11,16 +11,15 @@ import { PageState } from '../../components/PageState'
 import { PageTabsList } from '../../components/PageTabs'
 import { dispositionTag } from '../../components/rosterSetup'
 import { gameReferencesQuery, terrainMatchupIds, terrainReferencesQuery } from '../../queries'
-import { useMediaQuery } from '../../useMediaQuery'
-import { type DeploymentPlan, DeploymentPlanner, type PlannerHeader } from '../reference/missions/DeploymentPlanner'
+import { type DeploymentPlan, DeploymentPlanner } from '../reference/missions/DeploymentPlanner'
 import { TERRAIN_LAYOUT_TILE, TerrainLayoutFace } from '../reference/missions/MissionMatchupPage'
-import { TerrainBoard, TRACED_NOTE } from '../reference/missions/TerrainBoard'
-import { MeasureToggles, TerrainKey, useMeasurements } from '../reference/missions/TerrainLayoutDialogContent'
+import { TerrainBoard } from '../reference/missions/TerrainBoard'
+import { MeasureMenu, MeasureToggles, TerrainKey, useMeasurements } from '../reference/missions/TerrainLayoutDialogContent'
 import type { TerrainTemplate } from '../reference/missions/terrainGeometry'
 import { plannedPlacements } from '../reference/missions/deploymentPlans'
 import { type PlannedRoster, useRosterBases } from '../reference/missions/useRosterBases'
 import { RESERVES_PLAN, ReservesPlan, type ReservesPlanProps } from './PlanReservesDialog'
-import { SavedPlans, usePlanNote } from './SavedPlans'
+import { SavedPlans } from './SavedPlans'
 import { type PlannedLayout, plannedLayoutKey } from '../../../contracts/deploymentPlans'
 import {
   type DeploymentPlans,
@@ -36,8 +35,6 @@ const NO_TEMPLATES: TerrainTemplate[] = []
 export type PlanTab = 'deployment' | 'reserves'
 type PlannedUnits = ReturnType<typeof usePlannedUnits>
 
-/** Tailwind's `lg`, where the planner's controls fit beside the board. */
-const WIDE = '(min-width: 64rem)'
 const PANEL = 'flex min-h-0 flex-col'
 
 /** The matchup rows of the force disposition reference, as buttons. */
@@ -91,7 +88,6 @@ export function PlanDeploymentDialog({
   const [openedOn] = useState(tab)
   const tabbed = reserves !== undefined
   const onReserves = tabbed && tab === 'reserves'
-  const wide = useMediaQuery(WIDE)
   const rosterUnits = usePlannedUnits(plans.rosterId, synced)
   // Until the player picks, the planner opens where the roster was last planned, while that pairing still exists.
   const last = plans.ready && data ? plans.last() : null
@@ -130,7 +126,6 @@ export function PlanDeploymentDialog({
   let description = 'Choose the force disposition this roster plays as.'
   let body: ReactNode = null
   let fill = false
-  let mapHeader: PlannerHeader | undefined
   // The disposition steps hold short cards, which a full-width dialog spreads too thin on a wide screen.
   let narrow = false
   // The lists start under the header's own rule rather than drawing a second one; cards and the board keep the padding.
@@ -244,26 +239,6 @@ export function PlanDeploymentDialog({
     title = `Layout ${String.fromCharCode(65 + layoutAt)} · ${deployment?.name ?? layout.description ?? layout.name}`
     description = [`${nameOf(step.you)} vs ${nameOf(step.opponent)}`, mission?.name].filter(Boolean).join(' · ')
     fill = Boolean(deployment?.zones.length)
-    // The board needs the whole of a small screen, so its header is one line and the tabs wait behind the planner's own controls.
-    if (!wide && fill)
-      mapHeader = (parts) => (
-        <DialogHeader className="flex-row items-center gap-1 py-0 pr-[max(0px,calc(var(--dialog-actions)-1rem))] pl-0">
-          <Button variant="ghost" size="icon" className="size-11 shrink-0" aria-label="Back" onClick={back ?? undefined}>
-            <ChevronLeft aria-hidden />
-          </Button>
-          <div className="min-w-0 flex-1">
-            <DialogTitle className="truncate text-base">{title}</DialogTitle>
-            <DialogDescription className="truncate text-xs">{description}</DialogDescription>
-          </div>
-          {parts ? (
-            <span className="readout shrink-0 text-sm text-dim">
-              <span aria-hidden>{parts.detail.short}</span>
-              <span className="sr-only">{parts.detail.full}</span>
-            </span>
-          ) : null}
-          {parts?.action}
-        </DialogHeader>
-      )
     body = (
       <PlanBoard
         key={layout.id}
@@ -275,7 +250,6 @@ export function PlanDeploymentDialog({
         priceFailed={priceFailed}
         plans={plans}
         rosterUnits={rosterUnits}
-        header={mapHeader}
         starts={starts}
         onReserves={tabbed ? () => onTab('reserves') : undefined}
       />
@@ -283,7 +257,6 @@ export function PlanDeploymentDialog({
   }
 
   // Its first step's size isn't known until then, and a dialog that opened at another would jump to it.
-  const onMap = Boolean(mapHeader) && !onReserves
   if (loading && !slow && openedOn === 'deployment') return null
   const deployment =
     fill && layout ? (
@@ -297,31 +270,27 @@ export function PlanDeploymentDialog({
     <Dialog sheet="tall" open onOpenChange={(next) => !next && onClose()}>
       {/* One size for both tabs, so switching never resizes it. */}
       <DialogContent size={narrow && !tabbed ? 'md' : 'lg'} fill={fill || tabbed}>
-        {onMap ? null : (
-          <DialogHeader className={cn('flex-row items-center gap-2', tabbed && 'border-b-0 pb-1')}>
-            {back && !onReserves ? (
-              <Button variant="ghost" size="icon-sm" className="shrink-0" aria-label="Back" onClick={back}>
-                <ChevronLeft aria-hidden />
-              </Button>
-            ) : null}
-            <div className="min-w-0 space-y-1.5">
-              <DialogTitle>{onReserves ? RESERVES_PLAN.title : title}</DialogTitle>
-              <DialogDescription>{onReserves ? RESERVES_PLAN.description : description}</DialogDescription>
-            </div>
-          </DialogHeader>
-        )}
+        <DialogHeader className={cn('flex-row items-center gap-2', tabbed && 'border-b-0 pb-1')}>
+          {back && !onReserves ? (
+            <Button variant="ghost" size="icon-sm" className="shrink-0" aria-label="Back" onClick={back}>
+              <ChevronLeft aria-hidden />
+            </Button>
+          ) : null}
+          <div className="min-w-0 space-y-1.5">
+            <DialogTitle>{onReserves ? RESERVES_PLAN.title : title}</DialogTitle>
+            <DialogDescription>{onReserves ? RESERVES_PLAN.description : description}</DialogDescription>
+          </div>
+        </DialogHeader>
         {tabbed ? (
           <Tabs value={tab} onValueChange={(next) => onTab(next as PlanTab)} className="flex min-h-0 flex-1 flex-col gap-0">
-            {onMap ? null : (
-              <PageTabsList
-                bleed={false}
-                tabs={[
-                  { value: 'reserves', label: 'Reserves' },
-                  { value: 'deployment', label: 'Deployment' },
-                ]}
-                aria-label="Reserves and deployment"
-              />
-            )}
+            <PageTabsList
+              bleed={false}
+              tabs={[
+                { value: 'reserves', label: 'Reserves' },
+                { value: 'deployment', label: 'Deployment' },
+              ]}
+              aria-label="Reserves and deployment"
+            />
             <TabsContent value="reserves" className={PANEL}>
               {reserves ? (
                 <ReservesPlan {...reserves} />
@@ -370,17 +339,14 @@ function PlanBoard(props: PlanBoardProps) {
   // Waits until its battlefield is known so placements never show on another, while refreshed geometry leaves the open board up.
   if (!newest.ready || ((kept || newest.plan) && !known))
     return (
-      <>
-        {props.header?.()}
-        <PageState
-          className="min-h-64"
-          headingLevel={2}
-          loading
-          title="Opening your plan"
-          explanation="Your newest plan for this layout will be on the board shortly."
-          icon={MapPinned}
-        />
-      </>
+      <PageState
+        className="min-h-64"
+        headingLevel={2}
+        loading
+        title="Opening your plan"
+        explanation="Your newest plan for this layout will be on the board shortly."
+        icon={MapPinned}
+      />
     )
   const placed = newest.plan ? plannedPlacements(newest.plan, drawn) : undefined
   const initial = kept ?? {
@@ -402,7 +368,6 @@ type PlanBoardProps = {
   rosterUnits: PlannedUnits
   starts: ReadonlyMap<number, string>
   onReserves: (() => void) | undefined
-  header: PlannerHeader | undefined
 }
 
 function PlannedBoard({
@@ -416,7 +381,6 @@ function PlannedBoard({
   rosterUnits,
   starts,
   onReserves,
-  header,
   initial,
   worked,
   drawn,
@@ -437,17 +401,15 @@ function PlannedBoard({
     drawn,
   )
   const turnRef = useRef(0)
-  const planNote = usePlanNote(plans.rosterId, plannedLayoutKey(planned), { units, drawn, hidden, identity })
-  const board = (overlay?: ReactNode, fit = false) => (
+  const board = (overlay?: ReactNode) => (
     <TerrainBoard
       layout={layout}
       deployment={deployment}
       templates={templates}
-      className={fit ? 'size-full rounded-none border-0' : 'mx-auto w-full max-w-5xl'}
+      className="mx-auto w-full max-w-5xl"
       detailed
       show={measures.show}
       overlay={overlay}
-      bare={fit}
     />
   )
   if (!zones.length)
@@ -466,24 +428,17 @@ function PlannedBoard({
       geometry={layout.geometry ?? null}
       board={board}
       measureRow={<MeasureToggles layout={layout} deployment={deployment} measures={measures} />}
-      legend={
-        <>
-          <TerrainKey layout={layout} deployment={deployment} show={measures.show} />
-          {header && layout.publisherUrl ? <p className="text-sm text-dim">{TRACED_NOTE}</p> : null}
-        </>
-      }
+      measureMenu={<MeasureMenu layout={layout} deployment={deployment} measures={measures} />}
+      legend={<TerrainKey layout={layout} deployment={deployment} show={measures.show} />}
       units={units}
       starts={starts}
       onReserves={onReserves}
-      header={header}
-      planNote={planNote}
       failed={priceFailed}
       plan={plan}
-      planId={identity.planId}
       onPlan={setPlan}
       renderSavedPlans={
         plans.rosterId
-          ? (placed, opened) => (
+          ? (placed) => (
               <SavedPlans
                 rosterId={plans.rosterId!}
                 layoutId={plannedLayoutKey(planned)}
@@ -504,11 +459,9 @@ function PlannedBoard({
                 turnRef={turnRef}
                 identity={identity}
                 onIdentity={setIdentity}
-                dropsLate={Boolean(header)}
-                onOpen={(saved) => {
-                  const held = plannedPlacements(saved, drawn)
-                  openPlan({ side: saved.side, units: held.units }, held.battlefield)
-                  opened?.()
+                onOpen={(opened) => {
+                  const held = plannedPlacements(opened, drawn)
+                  openPlan({ side: opened.side, units: held.units }, held.battlefield)
                 }}
                 onNew={(keep) => {
                   // Placing the board as it shows drops the placements it holds off it.

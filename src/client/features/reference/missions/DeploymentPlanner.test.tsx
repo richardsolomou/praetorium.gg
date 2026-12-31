@@ -2,7 +2,6 @@
 import { act, type ReactNode, useState } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { type DeploymentPlan, DeploymentPlanner } from './DeploymentPlanner'
 import { plannedBases } from './deploymentPlanModel'
@@ -51,12 +50,10 @@ function Planner({
   starts,
   initial,
   units,
-  planId = 'a',
 }: {
   starts: ReadonlyMap<number, string>
   initial: DeploymentPlan
   units: PlannerUnit[] | undefined
-  planId?: string
 }) {
   const [held, setPlan] = useState(initial)
   seen(held)
@@ -66,15 +63,14 @@ function Planner({
         zones={[ZONE]}
         board={drawBoard}
         measureRow={null}
+        measureMenu={null}
         legend={null}
         units={units}
         starts={starts}
         failed={false}
         plan={held}
-        planId={planId}
         onPlan={setPlan}
       />
-      <Toaster />
     </TooltipProvider>
   )
 }
@@ -110,23 +106,4 @@ it('warns of a clash in an icon beside the unit’s name', async () => {
   const select = [...document.querySelectorAll('li button')].find((each) => each.textContent?.startsWith('Intercessors'))
   await act(async () => (select as HTMLElement).click())
   expect(warning()).not.toBeNull()
-})
-
-it('undoes clearing the board, but never onto another plan', async () => {
-  const press = (name: RegExp) =>
-    act(async () =>
-      [...document.querySelectorAll('button')].find((each) => name.test(each.getAttribute('aria-label') ?? each.textContent))?.click(),
-    )
-  await render(new Map())
-  await placeAll()
-  await press(/^Clear$/)
-  await press(/^Undo/)
-  expect(picks()).toEqual([0, 1, 2, 3])
-
-  await press(/^Clear$/)
-  const undo = [...document.querySelectorAll('button')].find((each) => each.getAttribute('aria-label')?.startsWith('Undo'))!
-  await act(async () => root.render(<Planner starts={new Map()} initial={EMPTY} units={UNITS} planId="b" />))
-  // Still on its way out when it is pressed.
-  await act(async () => undo.click())
-  expect(picks()).toEqual([])
 })
