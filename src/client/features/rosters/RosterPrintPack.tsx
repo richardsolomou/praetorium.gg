@@ -37,6 +37,7 @@ import {
   RecordSummary,
   RosterPrintDatasheet,
 } from './RosterPrintDatasheet'
+import { keywordCapitals } from '../../../core/printedKeyword'
 import { abilityRecordKey, type Datasheet, keywordRecordKey, profileKeywords } from '../../../core/datasheet'
 import { datasheetCharacteristicKindOf, datasheetProfilesByKind } from '../../../core/datasheetStructure'
 import type { LoadoutChoice } from './builder/loadoutModel'
@@ -522,7 +523,7 @@ const detachmentRule = (detachment: { owner: string }, rule: { name: string; bsd
 })
 
 /**
- * `names` are what the rule is printed under, as Anti-INFANTRY 4+ and Anti-VEHICLE 2+ are one Anti record; a rule the
+ * `names` are what the rule is printed under, as ANTI-INFANTRY 4+ and ANTI-VEHICLE 2+ are one Anti record; a rule the
  * catalogue prints text for reads that text, so a rules version's wording stands over the current record.
  */
 type AppendixRule = { key: string; names: string[] } & AppendixSource
@@ -545,7 +546,9 @@ function appendixRules(
   has: (key: string) => boolean,
 ): AppendixRule[] {
   const rules = new Map<string, AppendixRule>()
-  const add = (name: string, key: string, source: AppendixSource) => {
+  const add = (written: string, key: string, source: AppendixSource) => {
+    // As the weapon tables print it.
+    const name = key.includes('weapon-ability:') ? keywordCapitals(written) : written
     const found = rules.get(key)
     // The rule's own text, met after its record, takes the record's place.
     if (!found || ('record' in found && 'text' in source)) rules.set(key, { key, names: found?.names ?? [], ...source })

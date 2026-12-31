@@ -47,7 +47,7 @@ export function kotcViolations(
     const warlords = units.filter((unit) => unit.warlord)
     const counted = warlordCountProblem(warlords.length)
     if (counted) add(counted)
-    for (const warlord of warlords) if (!hasKeyword(warlord, 'character')) add('Warlord must have the Character keyword', warlord)
+    for (const warlord of warlords) if (!hasKeyword(warlord, 'character')) add('Warlord must have the CHARACTER keyword', warlord)
   }
   for (const unit of units) {
     for (const message of kotcUnitExclusions(unit, waived)) add(message, unit)

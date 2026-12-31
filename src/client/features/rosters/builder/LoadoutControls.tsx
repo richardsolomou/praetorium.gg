@@ -190,7 +190,7 @@ export function WargearRow({
   const improvementLine = improvement ? <span className="block font-rules text-2xs text-parchment">{improvement}</span> : null
   const profiles = (
     <>
-      <WeaponProfiles weapons={matching} rules={rules} showName={weaponProfileGroups(matching).length > 1} showCount={false} embedded />
+      <WeaponProfiles weapons={matching} rules={rules} showName={weaponProfileGroups(matching).length > 1} showCount={false} inCard />
       {improvement && count > 1 ? (
         <div className="border-t border-edge">
           {improvementInLabel ? null : <div className="px-2.5 pt-1.5">{improvementLine}</div>}
@@ -199,7 +199,7 @@ export function WargearRow({
             rules={rules}
             showName={false}
             showCount={false}
-            embedded
+            inCard
           />
         </div>
       ) : null}
@@ -747,7 +747,7 @@ function OptionProfiles({
     : matching
   return matching.length ? (
     <div className="border-t border-edge">
-      <WeaponProfiles weapons={counted} rules={rules} showName={weaponProfileGroups(matching).length > 1} showCount={showCount} embedded />
+      <WeaponProfiles weapons={counted} rules={rules} showName={weaponProfileGroups(matching).length > 1} showCount={showCount} inCard />
     </div>
   ) : null
 }

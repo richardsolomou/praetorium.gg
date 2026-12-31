@@ -42,7 +42,7 @@ test('selected friendly support names its source and stays chosen through a swap
   await expect(rules).toContainText('Spiritseer · Selected unit within 6" · Against the selected target')
   await expect(rules).not.toContainText('Not calculated')
   await buff.click()
-  await expect(simulator.getByRole('region', { name: 'Shooting results' })).toContainText('Sustained Hits 1')
+  await expect(simulator.getByRole('region', { name: 'Shooting results' })).toContainText('SUSTAINED HITS 1')
   await buff.click()
   await choose(page, 'Attacker unit', 'Spiritseer')
   await expect(rules).not.toContainText('Spirit Mark')

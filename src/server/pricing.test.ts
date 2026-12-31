@@ -394,7 +394,7 @@ describe('King of the Colosseum army construction', () => {
     const infantry = unit('infantry', ['Infantry'], 4)
     const character = unit('character', ['Infantry', 'Character'], 4)
     expect(kotcViolations(1, [{ ...infantry, warlord: true }, character], 600, [], 0).map((error) => error.message)).toEqual([
-      'Warlord must have the Character keyword',
+      'Warlord must have the CHARACTER keyword',
     ])
     expect(
       kotcViolations(
@@ -407,7 +407,7 @@ describe('King of the Colosseum army construction', () => {
         [],
         0,
       ).map((error) => error.message),
-    ).toEqual(['needs exactly 1 Warlord, has 2', 'Warlord must have the Character keyword'])
+    ).toEqual(['needs exactly 1 Warlord, has 2', 'Warlord must have the CHARACTER keyword'])
   })
 
   it('reports every KOTC-specific restriction without guessing unknown toughness', () => {

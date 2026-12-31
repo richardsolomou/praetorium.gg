@@ -53,14 +53,14 @@ test("Pantheon of Woe adds a C'tan shard's required enhancement", async ({ page 
   await page.getByLabel('Add a unit').fill('Imotekh the Stormlord')
   await page.getByRole('button', { name: 'View Imotekh the Stormlord datasheet' }).click()
   const datasheet = page.locator('aside[aria-label="Datasheet"]')
-  const noble = datasheet.getByText('Noble', { exact: true })
+  const noble = datasheet.getByText('NOBLE', { exact: true })
   await expect(noble).toHaveCSS('color', 'rgb(155, 208, 169)')
-  await expect(datasheet.getByText('Character', { exact: true })).toHaveCSS('color', 'rgb(155, 208, 169)')
+  await expect(datasheet.getByText('CHARACTER', { exact: true })).toHaveCSS('color', 'rgb(155, 208, 169)')
   await expect(datasheet.getByRole('button', { name: 'Leader', exact: true })).toBeVisible()
   const canLead = datasheet.getByRole('heading', { name: 'Can lead' }).locator('..')
   await expect(canLead.getByRole('button', { name: 'Immortals', exact: true })).toBeVisible()
   await expect(datasheet.getByRole('button', { name: 'Add to list' })).toBeVisible()
-  await expect(datasheet.getByRole('button', { name: 'Ignores Cover', exact: true })).toHaveCSS('font-size', '14.625px')
+  await expect(datasheet.getByRole('button', { name: 'IGNORES COVER', exact: true })).toHaveCSS('font-size', '14.625px')
   await shot(datasheet, 'imotekh-datasheet-tags.png')
   await page.setViewportSize(PHONE)
   await expect(noble).toBeVisible()
@@ -85,7 +85,7 @@ test("Pantheon of Woe adds a C'tan shard's required enhancement", async ({ page 
   await expect(referenceHeader.locator('[data-faction-mark="necrons"]')).toBeVisible()
   // The keywords close the Abilities block, as in the roster editor.
   const referenceKeywords = page.locator('#keyword-rules')
-  await expect(referenceKeywords.getByText('Noble', { exact: true })).toHaveCSS('color', 'rgb(155, 208, 169)')
+  await expect(referenceKeywords.getByText('NOBLE', { exact: true })).toHaveCSS('color', 'rgb(155, 208, 169)')
   await shot(referenceKeywords, 'imotekh-reference-tags.png')
   await page.goto('/factions/necrons/datasheets/lokhust-lord')
   const lokhustProfile = page.locator('main section').first()
@@ -135,7 +135,7 @@ test('unit upgrades stay separate from character enhancements', async ({ page })
 
   // The upgrade appends [ASSAULT] to the weapon, and a keyword nothing on the
   // datasheet links is still a rule a player can read — with what put it there.
-  const assault = page.getByRole('button', { name: 'Assault', exact: true }).first()
+  const assault = page.getByRole('button', { name: 'ASSAULT', exact: true }).first()
   await expect(assault).toBeVisible()
   await assault.hover()
   await expect(page.getByRole('tooltip').locator('[data-rule-summary]')).toHaveText(/\S/)
@@ -172,7 +172,7 @@ test('a detachment rule marks the weapon abilities it grants', async ({ page }) 
   await page.locator('[data-unit="Doomsday Ark"]').getByRole('button', { name: 'Doomsday Ark', exact: true }).click()
 
   const loadout = page.locator('aside[aria-label="Loadout"]')
-  const assault = loadout.getByRole('button', { name: 'Assault', exact: true }).first()
+  const assault = loadout.getByRole('button', { name: 'ASSAULT', exact: true }).first()
   await expect(assault).toHaveClass(/text-info/)
   await assault.hover()
   // VS Data credits the Detachment rule that grants it, Relentless Onslaught, rather than the Detachment.
@@ -332,7 +332,7 @@ test('an enhancement changes the weapons of the model bearing it', async ({ page
   await page.getByRole('button', { name: 'View Immortals datasheet' }).click()
   const datasheet = page.locator('aside[aria-label="Datasheet"]')
   await expect(datasheet).toBeVisible()
-  await expect(datasheet.getByRole('heading', { name: 'Gauss blaster' }).locator('..').getByText('5', { exact: true })).toBeVisible()
+  await expect(datasheet.getByRole('heading', { name: 'Gauss blaster' }).locator('../..').getByText('5', { exact: true })).toBeVisible()
   await expect(page.locator('[data-unit="Immortals"]')).toHaveCount(0)
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe('18px')
   await screenshot(page, 'unit-preview.png')
@@ -450,10 +450,10 @@ test('a weapon both sources name is drawn once', async ({ page }) => {
   await expect(staff).toHaveCount(1)
   // One weapon with two profiles under its one name: one to shoot with, one to fight with, each read at
   // the profile so the fighting one has no range or ballistic skill.
-  await expect(staff.getByText('Range', { exact: true })).toHaveCount(2)
+  await expect(staff.locator('[aria-hidden]').getByText('Range', { exact: true })).toHaveCount(2)
   await expect(loadout.getByRole('heading', { name: /Staff of light \(/ })).toHaveCount(0)
   await expect(staff.getByText('Melee"')).toHaveCount(0)
-  await expect(staff.getByText('WS', { exact: true })).toHaveCount(1)
+  await expect(staff.locator('[aria-hidden]').getByText('WS', { exact: true })).toHaveCount(1)
   await screenshot(page, 'lokhust-lord-staff.png', { fullPage: true })
 })
 

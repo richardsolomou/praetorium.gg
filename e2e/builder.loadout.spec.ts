@@ -578,7 +578,7 @@ test('a smaller desktop moves the picker into a drawer without losing unit detai
   await expect(loadout.locator('[data-slot="full-datasheet-link"]')).toBeVisible()
   await expect(loadout.getByRole('heading', { name: spelled("C'tan Shard of the Deceiver") })).toBeVisible()
   await expect(loadout.getByText('330 pts')).toBeVisible()
-  await expect(loadout.getByText('Monster', { exact: true })).toBeVisible()
+  await expect(loadout.getByText('MONSTER', { exact: true })).toBeVisible()
   await expect(loadout.getByText('Invulnerable save', { exact: true })).toBeVisible()
   await expect(loadout.getByText('Grand Illusion', { exact: true })).toBeVisible()
   const fullDatasheet = loadout.getByRole('link', { name: 'Open full datasheet in a new tab' })
@@ -647,7 +647,7 @@ test('mobile roster sheets move directly between units, loadout and datasheet', 
   const loadout = page.locator('aside[aria-label="Loadout"]')
 
   await expect(loadout.getByRole('heading', { name: 'Immortals' })).toBeVisible()
-  await expect(loadout.getByText('Infantry', { exact: true })).toBeVisible()
+  await expect(loadout.getByText('INFANTRY', { exact: true })).toBeVisible()
 
   await loadout.getByRole('button', { name: 'Back to roster' }).click()
   await page.getByRole('button', { name: 'Add units' }).click()
@@ -655,7 +655,7 @@ test('mobile roster sheets move directly between units, loadout and datasheet', 
   await picker.getByLabel('Add a unit').fill('Imotekh the Stormlord')
   await picker.getByRole('button', { name: 'View Imotekh the Stormlord datasheet' }).click()
   const datasheet = page.locator('aside[aria-label="Datasheet"]')
-  await expect(datasheet.getByText('Character', { exact: true })).toBeVisible()
+  await expect(datasheet.getByText('CHARACTER', { exact: true })).toBeVisible()
   await datasheet.getByRole('button', { name: 'Back to units' }).click()
   await expect(picker).toBeVisible()
   await expect(picker.getByLabel('Add a unit')).toHaveValue('Imotekh the Stormlord')
@@ -672,7 +672,7 @@ test('a squad the datasheet keeps identical is asked once, not counted', async (
   await page.locator('[data-unit="Immortals"]').click({ position: { x: 4, y: 4 } })
   const loadout = page.locator('aside[aria-label="Loadout"]')
   await expect(loadout.getByRole('heading', { name: 'Immortals' })).toBeVisible()
-  await expect(loadout.getByText('Battleline', { exact: true })).toBeVisible()
+  await expect(loadout.getByText('BATTLELINE', { exact: true })).toBeVisible()
   await expect(loadout.locator('[data-slot="unit-profile"]')).toBeVisible()
   await loadout.evaluate((pane) => {
     new MutationObserver(() => {
@@ -1040,7 +1040,7 @@ async function orkLoadoutVariants(page: Page) {
   const loadout = page.locator('aside[aria-label="Loadout"]')
   await expect(page.getByLabel('Nobz models', { exact: true })).toHaveText('5')
   await expect(loadout.getByRole('button', { name: / details$/ })).toHaveCount(0)
-  await expect(loadout.getByRole('region', { name: /^kombi-rokkit profiles$/i })).toContainText('2 profiles')
+  await expect(loadout.getByRole('region', { name: /^kombi-rokkit profiles$/i })).toBeVisible()
   const datasheetHref = await loadout.getByRole('link', { name: 'Open full datasheet in a new tab' }).getAttribute('href')
   await loadout.getByRole('button', { name: 'Waaagh!', exact: true }).and(loadout.locator('button:not([aria-pressed])')).click()
   await expect(page.getByRole('tooltip')).toContainText('Waaagh!')

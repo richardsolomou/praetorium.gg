@@ -394,9 +394,9 @@ describe('automatic combat loadouts', () => {
       .choices.flatMap((choice) => choice.options.map((option) => option.label))
       .filter((label) => /hunter/i.test(label))
     expect(labels).toEqual([
-      '➤ Multi-melta HUNTER:Monster/Vehicle',
-      '➤ Melta rifle HUNTER:Monster/Vehicle',
-      '➤ Smash hammer HUNTER:Monster/Vehicle',
+      '➤ Multi-melta HUNTER: MONSTER/VEHICLE',
+      '➤ Melta rifle HUNTER: MONSTER/VEHICLE',
+      '➤ Smash hammer HUNTER: MONSTER/VEHICLE',
     ])
   })
   it('fires a Hunter mode at the targets VS Data types for it, though its name prints none', () => {

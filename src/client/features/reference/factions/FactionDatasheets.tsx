@@ -257,7 +257,7 @@ function KeywordFilter({
       items={choices}
       value={choices.filter((choice) => chosen.has(choice.keyword))}
       onValueChange={(picked) => onChange(new Set(picked.map((choice) => choice.keyword)))}
-      itemToStringLabel={(choice) => choice.keyword}
+      itemToStringLabel={(choice) => choice.label}
       itemToStringValue={(choice) => choice.keyword}
       isItemEqualToValue={(choice, candidate) => choice.keyword === candidate.keyword}
     >
@@ -279,10 +279,10 @@ function KeywordFilter({
               <ComboboxItem
                 key={choice.keyword}
                 value={choice}
-                aria-label={choice.keyword}
+                aria-label={choice.label}
                 disabled={left === 0 && !chosen.has(choice.keyword)}
               >
-                <span className="min-w-0 flex-1 truncate">{choice.keyword}</span>
+                <span className="min-w-0 flex-1 truncate">{choice.label}</span>
                 {left === undefined ? null : <span className="readout text-2xs text-faint">{left}</span>}
               </ComboboxItem>
             )

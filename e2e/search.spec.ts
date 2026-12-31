@@ -198,7 +198,7 @@ test(`enhancement and stratagem names open their detachment`, async ({ page }) =
 test('stratagem names and weapon traits explain their matches', async ({ page }) => {
   for (const [query, unit, reason] of [
     ['Duty Unto Death', /Auric Champions/, 'Duty Unto Death stratagem'],
-    ['Immortals Lethal Hits', /Immortals/, 'Lethal Hits weapon keyword'],
+    ['Immortals Lethal Hits', /Immortals/, 'LETHAL HITS weapon keyword'],
   ] as const) {
     await page.goto(`/search?q=${encodeURIComponent(query)}`)
     const result = page.getByRole('main').getByRole('link', { name: unit }).first()

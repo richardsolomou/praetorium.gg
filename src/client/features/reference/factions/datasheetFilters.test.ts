@@ -14,8 +14,8 @@ const units = [
 
 it('offers only keywords that narrow the list without naming a single datasheet', () => {
   expect(keywordOptions(units)).toEqual([
-    { keyword: 'Battleline', count: 2 },
-    { keyword: 'Infantry', count: 3 },
+    { keyword: 'Battleline', label: 'BATTLELINE', count: 2 },
+    { keyword: 'Infantry', label: 'INFANTRY', count: 3 },
   ])
 })
 

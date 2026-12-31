@@ -69,3 +69,16 @@ it('marks a figure only a customisation changes as customised, and one a bonus a
   expect(mark('S 6, modified from 4 by Custom, Relic')).toContain('text-info')
   expect(mark('S 6, modified from 4 by Custom, Relic')).not.toContain('text-custom')
 })
+
+it('names both weapons of a card’s pair, one to shoot with and one to fight with, but not a weapon that is both', () => {
+  const figures = (skill: string) => ['Range', 'A', skill, 'S', 'AP', 'D'].map((name) => ({ name, value: '1' }))
+  const card = (ranged: string, melee: string) => {
+    const weapons = [
+      { id: 'ranged', name: ranged, type: 'Ranged Weapons', values: figures('BS') },
+      { id: 'melee', name: melee, type: 'Melee Weapons', values: figures('WS') },
+    ]
+    const markup = renderToStaticMarkup(createElement(WeaponProfiles, { weapons, rules: [], inCard: true }))
+    return [...markup.matchAll(/<h3[^>]*>(.*?)<\/h3>/g)].map((heading) => heading[1])
+  }
+  expect([card('Big Skorcha', 'Kustom Choppa'), card('Staff of light', 'Staff of light')]).toEqual([['Big Skorcha', 'Kustom Choppa'], []])
+})

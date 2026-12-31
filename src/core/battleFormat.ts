@@ -151,10 +151,10 @@ export function formatRules(limit: number | null, pointsBudget?: number | null, 
     return [
       pointsLimit,
       { id: 'detachments', label: 'One detachment', hint: 'The roster is built from exactly one detachment' },
-      { id: 'kotc-infantry', label: 'Two Infantry units', hint: 'The roster holds at least two Infantry units' },
-      { id: 'kotc-warlord', label: 'Character Warlord', hint: 'Exactly one Character unit is named as the Warlord' },
+      { id: 'kotc-infantry', label: 'Two Infantry units', hint: 'The roster holds at least two INFANTRY units' },
+      { id: 'kotc-warlord', label: 'Character Warlord', hint: 'Exactly one CHARACTER unit is named as the Warlord' },
       { id: 'kotc-enhancements', label: 'Two Enhancements', hint: `The roster holds at most ${KOTC_ENHANCEMENTS} Enhancements` },
-      { id: 'kotc-epic-heroes', label: 'No Epic Heroes', hint: 'Datasheets with the Epic Hero keyword may not be taken' },
+      { id: 'kotc-epic-heroes', label: 'No Epic Heroes', hint: 'Datasheets with the EPIC HERO keyword may not be taken' },
       { id: 'kotc-toughness', label: 'Toughness cap', hint: 'Nothing above Toughness 9, and at most one Toughness 9 unit' },
       {
         id: 'kotc-datasheet-copies',
@@ -164,7 +164,7 @@ export function formatRules(limit: number | null, pointsBudget?: number | null, 
       listRules,
     ]
   }
-  const warlord: FormatRule = { id: 'warlord', label: 'Warlord', hint: 'Exactly one Character unit is named as the Warlord' }
+  const warlord: FormatRule = { id: 'warlord', label: 'Warlord', hint: 'Exactly one CHARACTER unit is named as the Warlord' }
   const budget = detachmentPointBudget(limit, sizes)
   return budget === null
     ? [pointsLimit, warlord, listRules]

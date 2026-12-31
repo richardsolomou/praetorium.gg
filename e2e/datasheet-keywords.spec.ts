@@ -20,8 +20,11 @@ for (const { faction, sheet, ability } of cases) {
   test(`${sheet} explains ${ability}`, async ({ page }) => {
     await page.goto(`/factions/${faction}/datasheets/${sheet}`)
     await page.waitForLoadState('networkidle')
-    // An ability's words may name the rule as well as its chip, and either explains it.
-    await page.getByRole('button', { name: ability, exact: true }).first().click()
+    // An ability's words may name the rule as well as its chip, and either explains it; a weapon's is in capitals.
+    await page
+      .getByRole('button', { name: new RegExp(`^${ability}$`, 'i') })
+      .first()
+      .click()
     await expect(page.getByRole('tooltip').locator('[data-rule-summary]')).toBeVisible()
     await screenshot(page, 'tooltip.png')
   })
@@ -41,8 +44,9 @@ test('Eradicator Hunter profiles explain their Melta ability', async ({ page }) 
     await page.setViewportSize({ width, height: 900 })
     await page.goto('/factions/space-marines/datasheets/eradicator-squad-with-melta-rifles')
     await page.waitForLoadState('networkidle')
-    const weapon = page.locator('tbody[aria-label="melta rifle profiles" i]').getByRole('row').filter({ hasText: 'HUNTER:Monster/Vehicle' })
-    await weapon.getByRole('button', { name: 'Melta 2', exact: true }).click()
+    const weapon = page.locator('tbody[aria-label="melta rifle profiles" i]').getByRole('row')
+    await expect(weapon.filter({ hasText: 'HUNTER: MONSTER/VEHICLE' })).toBeVisible()
+    await weapon.last().getByRole('button', { name: 'MELTA 2', exact: true }).click()
     await expect(page.getByRole('tooltip').locator('[data-rule-summary]')).toBeVisible()
     await screenshot(page, `tooltip-${width}.png`)
   }

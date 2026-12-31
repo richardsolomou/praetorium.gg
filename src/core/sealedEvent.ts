@@ -522,7 +522,7 @@ export function sealedEventAllowanceRefusal(roster: Roster, allowances: readonly
 export function sealedEventWarlordRefusal(roster: Roster) {
   const selected = sealedWarlords([roster])
   const ineligible = selected.find((unit) => !warlordEligible(unit))
-  if (ineligible) return `${ineligible.name} can’t be your Warlord — only a Character or Epic Hero can`
+  if (ineligible) return `${ineligible.name} can’t be your Warlord — only a CHARACTER or EPIC HERO can`
   if (selected.length > 1) return `Choose one Warlord: ${formatList(selected.map((unit) => unit.name))} are marked`
   return 'Choose a Warlord: this list has none'
 }

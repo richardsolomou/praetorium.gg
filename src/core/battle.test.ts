@@ -622,7 +622,7 @@ describe('setup', () => {
     expect(formatRules(2000, 1500).map((rule) => rule.hint)).toEqual([
       'The roster costs at most 1,500 points',
       'Take one detachment at any cost, or multiple for up to 3 DP total',
-      'Exactly one Character unit is named as the Warlord',
+      'Exactly one CHARACTER unit is named as the Warlord',
       'Attachments, unit limits, allies, Detachments, wargear and Enhancements follow the rules',
     ])
   })

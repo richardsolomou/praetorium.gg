@@ -392,7 +392,7 @@ export function Loadout({
                   ) : profile ? (
                     <div>
                       <UnitLines profile={profile} lines={lines} keywordRules={rules} />
-                      <DatasheetSaves sheet={{ ...sheet, id: unit.entryId }} />
+                      <DatasheetSaves sheet={{ ...sheet, id: unit.entryId }} underStrip={lines.length === 1} />
                     </div>
                   ) : null}
                   {customising && printedSheet && savesSheet ? (

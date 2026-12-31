@@ -1,3 +1,5 @@
+const FACTION_PREFIX = 'Faction: '
+
 // Linking words a datasheet prints in lower case inside a keyword, as Masters of the Maelstrom.
 const LINKING_WORDS = new Set(['a', 'and', 'at', 'for', 'in', 'of', 'on', 'the', 'to', 'with'])
 
@@ -7,7 +9,7 @@ const LINKING_WORDS = new Set(['a', 'and', 'at', 'for', 'in', 'of', 'on', 'the',
  * opens a hyphenated word (A-Bomb-Inable).
  */
 export function printedKeyword(keyword: string): string {
-  const prefix = keyword.startsWith('Faction: ') ? 'Faction: ' : ''
+  const prefix = keyword.startsWith(FACTION_PREFIX) ? FACTION_PREFIX : ''
   const rest = keyword.slice(prefix.length)
   if (/\p{Ll}/u.test(rest)) return keyword
   let first = true
@@ -34,3 +36,15 @@ export function printedKeyword(keyword: string): string {
       .join('')
   )
 }
+
+/**
+ * A keyword or weapon ability as the rules print it wherever a player reads one: INFANTRY, ANTI-non-MONSTER 2+. A faction
+ * keyword loses its prefix, since what shows it says which kind it is.
+ */
+export const keywordCapitals = (keyword: string) =>
+  keyword
+    .replace(FACTION_PREFIX, '')
+    .toUpperCase()
+    .replaceAll(/(^|[\s:-])NON-/g, '$1non-')
+
+export const isFactionKeyword = (keyword: string) => keyword.startsWith(FACTION_PREFIX)

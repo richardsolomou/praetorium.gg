@@ -89,12 +89,15 @@ export function InvulnerableSaves({
   models = NO_MODELS,
   look = 'pane',
   figure,
+  underStrip = false,
 }: {
   saves: readonly ShownSave[]
   /** The unit's models by name, so a save they all hold alike names none of them. */
   models?: readonly string[]
   /** `page` and `pane` size the figures as the statline above them. */
   look?: 'page' | 'pane' | 'print'
+  /** Under the six-figure strip of a unit of one line, a save that needs no words stands beneath the Save it goes with. */
+  underStrip?: boolean
   /** With it, each save keeps its own row so its control changes that save alone; null leaves a save as it reads. */
   figure?: (save: ShownSave) => ReactNode
 }) {
@@ -113,9 +116,22 @@ export function InvulnerableSaves({
       </div>
     )
   if (figure) return <SaveControls saves={saves} figure={figure} />
+  const lines = saveLines(saves, models)
+  const only = lines.length === 1 && lines[0]!.figures.length === 1 ? lines[0]!.figures[0]! : undefined
+  if (underStrip && only && !lines[0]!.holders.length && !only.scope && !only.summary)
+    return (
+      <div data-slot="invulnerable-save" className="phone-bleed grid grid-cols-6 items-center border-b border-edge py-2">
+        <p className="eyebrow col-span-2 pl-[max(--spacing(3),var(--phone-bleed,0px))]">Invulnerable save</p>
+        <p
+          className={`${look === 'page' ? 'figure text-2xl leading-none font-semibold sm:text-3xl' : 'readout text-base'} text-center text-bone`}
+        >
+          <SaveValue save={only} />
+        </p>
+      </div>
+    )
   return (
     <div className="phone-bleed first:border-t first:border-edge">
-      {saveLines(saves, models).map(({ key, holders, figures }) => (
+      {lines.map(({ key, holders, figures }) => (
         <div key={key} data-slot="invulnerable-save" className="border-b border-edge bleed-px-3 py-2">
           <div className="flex items-center justify-between gap-3">
             <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm">
@@ -179,9 +195,15 @@ const SaveValue = ({ save }: { save: ShownSave }) =>
   )
 
 /** For a view with no other use for VS Data's unit. `sheet` holds every line, since VS Data can save only some of those that read alike. */
-export function DatasheetSaves({ sheet }: { sheet: Pick<Datasheet, 'id' | 'vsUnitId' | 'profiles' | 'bearerSaves' | 'customSaves'> }) {
+export function DatasheetSaves({
+  sheet,
+  underStrip,
+}: {
+  sheet: Pick<Datasheet, 'id' | 'vsUnitId' | 'profiles' | 'bearerSaves' | 'customSaves'>
+  underStrip?: boolean
+}) {
   const saves = useInvulnerableSaves(sheet)
-  return saves.length ? <InvulnerableSaves saves={saves} models={unitModels(sheet)} /> : null
+  return saves.length ? <InvulnerableSaves saves={saves} models={unitModels(sheet)} underStrip={underStrip} /> : null
 }
 
 export const unitModels = (sheet: Pick<Datasheet, 'profiles'>) =>

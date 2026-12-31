@@ -1,6 +1,7 @@
 import { Search } from 'lucide-react'
 import { Fragment } from 'react'
 import type { DatasheetSearchReason } from '../../core/datasheetSearch'
+import { keywordCapitals } from '../../core/printedKeyword'
 import { escapeRegExp } from '../../core/text'
 
 type Props = {
@@ -23,7 +24,11 @@ export function DatasheetMatchReasons({ query, reasons, fuzzy }: Props) {
                 <Fragment key={`${reason.kind}:${reason.value}`}>
                   {index ? <span> · </span> : null}
                   <span className="text-dim">
-                    <HighlightedValue query={query} value={reason.value} /> {reason.kind}
+                    <HighlightedValue
+                      query={query}
+                      value={reason.kind.endsWith('keyword') ? keywordCapitals(reason.value) : reason.value}
+                    />{' '}
+                    {reason.kind}
                   </span>
                 </Fragment>
               )),

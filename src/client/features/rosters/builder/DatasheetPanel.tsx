@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Fragment, type ReactNode, useEffect } from 'react'
+import { Fragment, useEffect } from 'react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { datasheetProfilesByKind, isWrittenInvulnerableSave } from '../../../../core/datasheetStructure'
@@ -27,7 +27,7 @@ import { InvulnerableSaves, shownSaves, unitModels } from '../../../components/I
 import { useTransportCapacity } from '../../../components/TransportCapacity'
 import { ProfileRules } from '../ProfileRules'
 import { ReminderButton, type ReminderControls } from '../ReminderButton'
-import { ChipRow } from '../../../components/ChipRow'
+import { AbilityRows, ChipRow } from '../../../components/ChipRow'
 import { Problem } from '../../../components/Problem'
 import { abilityRecordKey } from '../../../../core/datasheet'
 import { formatList } from '../../../../core/text'
@@ -159,7 +159,7 @@ export function DatasheetPanel({
       {!embedded && (model || saves.length) ? (
         <div>
           {model ? <UnitLines profile={model} lines={lines} keywordRules={sheet.keywordRules} /> : null}
-          {saves.length ? <InvulnerableSaves saves={saves} models={unitModels(sheet)} /> : null}
+          {saves.length ? <InvulnerableSaves saves={saves} models={unitModels(sheet)} underStrip={lines.length === 1} /> : null}
         </div>
       ) : null}
       {!embedded && ranged.length ? (
@@ -184,11 +184,6 @@ export function DatasheetPanel({
         detachmentRules={detachmentRules}
         detachmentRuleOwners={detachmentRuleOwners}
         written={written}
-        keywords={
-          sheet.keywords.length ? (
-            <UnitKeywords key="keywords" className="min-w-0" sheet={sheet} heading={<h3 className="eyebrow mr-1">Keywords:</h3>} />
-          ) : null
-        }
       />
       <ProfileRules profiles={sheet.profiles} rules={sheet.keywordRules} compact />
       <TransportRule
@@ -204,6 +199,7 @@ export function DatasheetPanel({
         hiddenSources={hiddenAttachmentSources}
         onSelect={onRelationshipSelect}
       />
+      {sheet.keywords.length ? <UnitKeywords className="phone-bleed border-t border-edge bleed-px-0 pt-3" sheet={sheet} /> : null}
     </div>
   )
   const unitKey = datasheetUnit(catalogueId, sheet.id)
@@ -306,7 +302,6 @@ export function AbilitySummary({
   reminders,
   detachmentRules,
   detachmentRuleOwners,
-  keywords,
   written: writtenAbilities,
 }: {
   abilities: Datasheet['abilities']
@@ -318,8 +313,6 @@ export function AbilitySummary({
   reminders?: ReminderControls
   detachmentRules?: readonly DetachmentRule[]
   detachmentRuleOwners?: Readonly<Record<string, string>>
-  /** The unit's keywords, listed after its abilities as on a printed datasheet. */
-  keywords?: ReactNode
   written?: WrittenAbilities
 }) {
   const written = useWrittenAbilities(writtenAbilities)
@@ -345,7 +338,7 @@ export function AbilitySummary({
         ...rules,
       ]
       const row = (
-        <ChipRow key={kind} label={kind === 'core' ? 'Core:' : 'Faction:'}>
+        <ChipRow key={kind} label={kind === 'core' ? 'Core abilities' : 'Army rules'}>
           {found.map((ability) => {
             const chip = removal.chip(ability)
             if (chip) return <Fragment key={ability.id}>{chip}</Fragment>
@@ -476,7 +469,7 @@ export function AbilitySummary({
     rule.description ? [{ name: rule.name, description: rule.description }] : [],
   )
   const detachment = detachmentRules?.length ? (
-    <ChipRow key="detachment" label="Detachment:">
+    <ChipRow key="detachment" label="Detachment">
       {detachmentRules.map((rule) => {
         const owner = ownerOf(rule)
         // A rule that names its VS Data record reads it in its owner's rules version, before its name or its words.
@@ -514,14 +507,14 @@ export function AbilitySummary({
       })}
     </ChipRow>
   ) : null
-  // The list's detachment rules the unit plays under sit with the army-wide rules, under FACTION:.
+  // The list's detachment rules the unit plays under sit with the army-wide rules.
   const above = [...sections.flatMap((part) => (part && 'row' in part ? [part.row] : [])), detachment].filter(Boolean)
   // The abilities the player wrote follow the datasheet's own, and a unit with none still shows the heading to add them under.
   const own = sections.find((part) => part && 'cards' in part)?.cards
   const writtenCards = written.cards.length ? written.cards : null
   const cards =
     own || writtenCards || removal.stale.length ? (
-      <div className="phone-bleed mt-2 border-t border-edge">
+      <div className={`phone-bleed ${above.length ? '' : 'mt-2 border-t border-edge'}`}>
         {own}
         {writtenCards}
         {removal.stale.length ? (
@@ -533,17 +526,15 @@ export function AbilitySummary({
         ) : null}
       </div>
     ) : null
-  const below = [keywords].filter(Boolean)
   const block =
-    above.length || cards || below.length || written.action ? (
-      <section key="abilities" data-ruled-rows={cards && !below.length ? '' : undefined}>
+    above.length || cards || written.action ? (
+      <section key="abilities" data-ruled-rows="">
         <div className="flex items-center justify-between gap-2">
           <h2 className="rubric">Abilities</h2>
           {written.action}
         </div>
-        {above.length ? <div className="mt-2 space-y-1.5">{above}</div> : null}
+        {above.length ? <AbilityRows className="mt-2">{above}</AbilityRows> : null}
         {cards}
-        {below.length ? <div className={`${cards ? 'mt-3' : 'mt-2'} space-y-1.5`}>{below}</div> : null}
       </section>
     ) : null
   return [block, ...sections.flatMap((part) => (part && 'section' in part ? [part.section] : []))]
