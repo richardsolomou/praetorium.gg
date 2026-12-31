@@ -407,7 +407,7 @@ export function vsOnlyLoadout(loaded: LoadedCatalogue, catalogueId: string, entr
   const selected = withCustomSaves(vsUnitSheet(release, catalogueId, entryId, unit, vs.unit, lines ?? [], false), custom, lines ?? [])
   const available = withCustomSaves(vsUnitSheet(release, catalogueId, entryId, unit, vs.unit, lines ?? [], true), custom, lines ?? [])
   if (!selected || !available) return null
-  const held = vsWeaponLines(index, catalogueId, vsEntry, vs.carriers)
+  const held = vsWeaponLines(index, catalogueId, vsEntry, vs.carriers, release.vsRoster?.facts)
   const carriers = held?.carriers ?? vs.carriers
   const weapons = held?.weapons ?? []
   return {

@@ -107,10 +107,11 @@ export function vsWeaponLines(
   catalogueId: string,
   entryId: string,
   carriers: readonly CombatCarrier[],
+  facts?: VsRecordFacts,
 ): { weapons: Datasheet['profiles']; carriers: CombatCarrier[] } | null {
   const lines = weaponLinesOf(index, catalogueId, entryId)
   if (!lines.length) return null
-  const weapons = lines.map((line) => ({ ...vsWeaponLineProfile(line), ...(line.wargear ? { wargear: line.wargear } : {}) }))
+  const weapons = lines.map((line) => ({ ...vsWeaponLineProfile(line, facts), ...(line.wargear ? { wargear: line.wargear } : {}) }))
   return { weapons, carriers: firingLines(carriers, lines) }
 }
 

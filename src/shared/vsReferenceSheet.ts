@@ -114,7 +114,7 @@ export function vsReferenceProfilesOf(loaded: LoadedCatalogue, catalogueId: stri
     const lines = id ? loaded.vsProfiles?.lines[id] : undefined
     if (!definitions || !lines?.unit.length) return null
     const weapons = lines.weapons
-      .map(vsWeaponLineProfile)
+      .map((line) => vsWeaponLineProfile(line, loaded.vsRoster?.facts))
       .toSorted((left, right) => compareText(weaponName(left).toLowerCase(), weaponName(right).toLowerCase()))
     // VS Data writes some names with a non-breaking hyphen or an en dash, as Caladius Grav‑Tank,
     // which search and a copied name would miss.
