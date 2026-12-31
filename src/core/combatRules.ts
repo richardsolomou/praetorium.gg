@@ -1,8 +1,6 @@
 import { splitWeaponKeywords } from './ruleReference'
 import { uniqueBy } from './collections'
-import { hasTextTokens } from './sourceText'
 import { plainQuotes } from './text'
-import { markedBullets, printedPhrasing, printedRule } from './combatPhrasing'
 import type { Datasheet, DatasheetCharacteristicKind } from './datasheet'
 import {
   COMBAT_PHASES,
@@ -17,17 +15,8 @@ import {
   type CombatPhase,
   type DiceExpression,
 } from './combat'
-import {
-  ACTIVATED_CONDITION,
-  combatTextKey,
-  compileCombatRule,
-  isOrdersRule,
-  labelledChoice,
-  normalizeCombatText,
-  ordersRecipient,
-  ruleAnswers,
-  ruleSection,
-} from './combatRuleCompiler'
+import { ACTIVATED_CONDITION, combatTextKey } from './combatRuleCompiler'
+import { storedProse } from './storedCombatProse'
 import { datasheetCharacteristicKind, weaponPhase } from './datasheetStructure'
 import { carriedCount, carrierCarries, carriesNeeded, type CombatCarrier } from './combatLoadout'
 import { combatKeyword, combatKeywordApplies, combatKeywordKind, combatKeywordPhraseMatches } from './combatKeywords'
@@ -384,9 +373,7 @@ export const combatRuleNotCalculated = (rule: CombatRule, roles: readonly Combat
   !rule.appliedDefences?.length &&
   !combatRuleChoices(rule).length &&
   !actsBesideDamage(rule) &&
-  (ruleRoles(rule).some((role) => roles.includes(role)) ||
-    // A token rule with no reading recorded does something unknown; a stratagem stays off anyway.
-    (rule.scope !== 'stratagem' && !rule.reading && hasTextTokens(rule.description)))
+  ruleRoles(rule).some((role) => roles.includes(role))
 
 /** The player's choice by rule id, or its default. */
 export function combatRuleSelections(rules: readonly CombatRule[], selections: Readonly<Record<string, number>>) {
@@ -414,7 +401,7 @@ export function damageStateOf(choice: Bracketed): WoundsRemaining | null {
 
 /**
  * Only a choice that holds no typed `woundsRemaining` gives its range by its label: one a battle froze before choices held it, or one
- * the prose compiler reads from a rule VS Data gives no reading (`compileCombatRule`), which words it "1–6 wounds remaining".
+ * compiled from a frozen rule's words (`storedCombatProse`), which words it "1–6 wounds remaining".
  */
 function labelledWoundsRemaining(label: string): WoundsRemaining | null {
   const parts = label.split(' · ')
@@ -448,42 +435,6 @@ const weaponKey = (value: string) => combatTextKey(value).replace(/^the /, '')
 /** Alternatives of keyword terms, and terms that rule a unit out; null where the words name no restriction. */
 export type CombatTarget = { excluded: string[]; allowed: string[][] }
 
-export function combatRuleTarget(description: string, recipient?: string): CombatTarget | null {
-  description = description.replaceAll('^', '')
-  const target = recipient ?? ruleSection(description, 'Target') ?? combatRuleRecipient(description)
-  if (!target) return null
-  const terms = (value: string) => {
-    // Bold keywords either side of a slash, as **BOYZ**/**KOMMANDOS**, are one slashed list.
-    const bold = [...value.replaceAll('**/**', '/').matchAll(/\*\*([^*]+)\*\*/g)].map((match) => match[1]!)
-    return bold.length ? bold : [...value.matchAll(/\b[A-Z][A-Z0-9'’-]+(?:[ -][A-Z][A-Z0-9'’-]+)*\b/g)].map((match) => match[0])
-  }
-  const excluded = /\(excluding ([^)]+)\)/i.exec(target)
-  return {
-    excluded: excluded ? terms(excluded[1]!).flatMap(slashedKeywords) : [],
-    allowed: target
-      .replace(excluded?.[0] ?? '\0', '')
-      .split(/\s+or\s+/i)
-      .map(terms)
-      .flatMap((alternative) =>
-        alternative.reduce<string[][]>(
-          (chosen, term) => chosen.flatMap((before) => slashedKeywords(term).map((one) => [...before, one])),
-          [[]],
-        ),
-      )
-      .filter((alternative) => alternative.length),
-  }
-}
-
-/**
- * The words cannot say whether the first keyword's leading words belong to the rest, as in ADEPTUS ASTARTES INFANTRY/MOUNTED but not
- * BREAKA BOYZ/FLASH GITZ, so the rest are read both ways.
- */
-function slashedKeywords(term: string) {
-  const [first, ...rest] = term.split('/').map((part) => part.trim())
-  const leading = first!.includes(' ') ? first!.slice(0, first!.lastIndexOf(' ') + 1) : ''
-  return [first!, ...rest.flatMap((part) => (leading ? [part, leading + part] : [part]))]
-}
-
 /** What the target leaves out is read by `excludedBy` where that is not the whole unit. */
 export function combatTargetAdmits(target: CombatTarget | null, keywords: readonly string[], excludedBy = keywords) {
   if (!target) return true
@@ -496,9 +447,9 @@ export function combatTargetAdmits(target: CombatTarget | null, keywords: readon
   return !target.allowed.length || target.allowed.some((alternative) => alternative.every(matches))
 }
 
-const compiledRule = (rule: CombatRule) => (rule.reading ? rule.reading.compiled : compileCombatRule(rule))
+const compiledRule = (rule: CombatRule) => (rule.reading ? rule.reading.compiled : storedProse.compiled(rule))
 /** As recorded for its placement where a token stands for its words. */
-const ruleRoles = (rule: CombatRule) => rule.reading?.roles ?? combatRuleRoles(rule.description)
+const ruleRoles = (rule: CombatRule) => rule.reading?.roles ?? storedProse.roles(rule)
 
 // The simulator's choices, whose numbers saved links keep: combinations of options applied together follow the single ones, smaller first
 // and past VS Data's count since other rules allow more. A one-phase choice reaching both phases is used in the fight under its own
@@ -619,7 +570,7 @@ function reachingCarriers(choice: CombatRuleChoice): CombatRuleChoice {
 
 /** With the weapon abilities that change no roll, as [ASSAULT], for a datasheet that shows all a rule gives. */
 export const shownRuleChoices = (rule: CombatRule) =>
-  ruleChoices(rule, rule.reading ? (rule.reading.shown ?? rule.reading.compiled) : compileCombatRule(rule, { shown: true }))
+  ruleChoices(rule, rule.reading ? (rule.reading.shown ?? rule.reading.compiled) : storedProse.shown(rule))
 
 function ruleChoices(rule: CombatRule, compiled: ReturnType<typeof compiledRule>): CombatRuleChoice[] {
   if (rule.included) return []
@@ -641,154 +592,11 @@ function ruleChoices(rule: CombatRule, compiled: ReturnType<typeof compiledRule>
           : []
       }),
     }))
-  if (rule.reading) return rule.reading.legacy
-  const written = normalizeCombatText(ruleSection(rule.description, 'Effect') ?? rule.description)
-  const aura = /^While a friendly (.+?) unit(?: \(excluding .+?\))? is within (\d+)" of (?:this model|the bearer), (.+)$/i.exec(written)
-  const selectedAlly =
-    /^Each time this model destroys an enemy unit, select one other friendly .+? unit within (\d+)" of (?:this model|it)\. Until the end of the phase, (.+)$/i.exec(
-      written,
-    )
-  const text = aura?.[3] ?? selectedAlly?.[2] ?? written
-  const range = aura && rule.scope === 'nearby' ? `Within ${aura[2]}"` : ''
-  const phases = rule.phases?.length ? rule.phases : [...COMBAT_PHASES]
-  if (
-    rule.models !== 1 &&
-    /(?:allocated to|equipped by) (?:this model|the bearer)|(?:this model|the bearer) (?:has|have) the Feel No Pain/i.test(text)
-  )
-    return []
-  const attack = (effect: Omit<CombatRuleEffect, 'role' | 'phases'>, phase = phases): CombatRuleEffect => ({
-    role: 'attacker',
-    phases: phase,
-    ...effect,
-  })
-  if (selectedAlly) {
-    const selected = compileCombatRule({ ...rule, description: text })
-    if (selected)
-      return selected.choices.map((choice) => labelledChoice(`After ${rule.source} destroys a unit · Within ${selectedAlly[1]}"`, choice))
-  }
-
-  const conditionalGrant =
-    /^Each time a model in that unit makes an attack, if that model has the (.+?) keyword or that enemy unit is the closest eligible target, that attack has the \[([^\]]+)\] ability\.?$/i.exec(
-      text,
-    )
-  if (conditionalGrant && combatKeyword(conditionalGrant[2]!)) {
-    const hasKeyword = rule.keywords && ruleAnswers(rule)(`is:${combatTextKey(conditionalGrant[1]!)}`)
-    return [
-      {
-        label: [range, hasKeyword ? '' : 'Closest eligible target'].filter(Boolean).join(' · ') || 'Active',
-        effects: [attack({ keyword: conditionalGrant[2]! })],
-      },
-    ]
-  }
-
-  const tokens =
-    /^Once per battle for each .+? token this unit has, you can change the result of one Hit roll or one Wound roll made for a model in this unit(?: \(excluding (.+?) models\))? to an unmodified 6\.(?: Designer's Note: .*)?$/i.exec(
-      text,
-    )
-  if (tokens) {
-    const excluded = tokens[1] ? { excludedModelKeywords: tokens[1].split(/,\s*|\s+or\s+/i) } : {}
-    return (['ranged', 'melee'] as const).flatMap((phase) =>
-      (['hit', 'wound'] as const).map((roll) => ({
-        label: `${phase === 'ranged' ? 'Shooting' : 'Melee'} ${roll} roll`,
-        effects: [attack({ unmodifiedSix: roll, ...excluded }, [phase])],
-      })),
-    )
-  }
-
-  const markedTarget =
-    /^If your Army Faction is .+?, at the start of your Command phase, select one unit from your opponent's army\. Until the start of your next Command phase, that enemy unit is your (.+?) target\. Each time a model with this ability makes an attack that targets your \1 target: ■ You can re-roll the Hit roll\.? ■ If (.+), add 1 to the Wound roll as well\.?$/i.exec(
-      text,
-    )
-  if (markedTarget)
-    return [
-      { label: 'Against the selected target', effects: [attack({ options: { hitReroll: 'failed' } })] },
-      { label: 'With the wound bonus', effects: [attack({ options: { hitReroll: 'failed', woundModifier: 1 } })] },
-    ]
-
-  const volley =
-    /^In your Shooting phase, when this unit is selected to shoot, select up to one visible enemy unit\. While making those attacks, this unit's (.+) attacks that targeted that enemy unit have \+([1-9]) A\.?$/i.exec(
-      text,
-    )
-  if (volley)
-    return [
-      {
-        label: 'Against the selected target',
-        effects: [attack({ weapon: volley[1], characteristic: { kind: 'attacks', add: Number(volley[2]) } }, ['ranged'])],
-      },
-    ]
-  return []
-}
-
-/** A recipient must be granted an effect; proximity that only protects the source is not an aura. */
-export function combatRuleRecipient(written: string) {
-  const description = printedRule(written)
-  return (
-    /While a friendly ([\s\S]+?) is within \d+["“”] of (?:this model|this unit|the bearer),/i.exec(description)?.[1] ??
-    /select (?:one|a) (?:other )?friendly ([\s\S]+?) within \d+["“”]/i.exec(description)?.[1] ??
-    /select one ([^.;]+? unit) that was set up on the battlefield using the Deep Strike ability this turn/i.exec(description)?.[1] ??
-    /weapons equipped by friendly ([^.,]+?) models/i.exec(description)?.[1] ??
-    /each time a friendly ([^.,]+? model) makes/i.exec(description)?.[1] ??
-    (/each time an attack targets either your [^,]+? unit, or a unit that is not [\s\S]+?visible to the attacking model because of/i.test(
-      description,
-    )
-      ? 'a unit'
-      : undefined)
-  )
-}
-
-export function combatRuleRoles(description: string): CombatRuleEffect['role'][] {
-  const text = normalizeCombatText((ruleSection(description, 'Effect') ?? description).split(/\*{0,3}Example:/i)[0]!)
-  const offensiveTarget = /select [^.]*enemy|enemy unit hit by|that targets (?:a|an|the closest|your .+? target)/i.test(text)
-  const attackingText = text.replace(/(?:until|after|just after) (?:an enemy|the attacking) unit [^.]*?(?:attacks|fought|shot), /gi, '')
-  const attacking =
-    /(?:a model (?:in|with)|this model|the bearer|this unit|model from your army)[^.;]*?makes? (?:a ranged |a melee |a psychic |a |an )attack|model from your army targets|weapons? equipped|(?:this|that|your) unit(?:'s)?[^.;]*?(?:attacks?[^.;]*?have|weapons? have)|(?:this unit['’]s|friendly (?:(?!attacking|enemy)[^.;])*?(?:units?|models)['’]s?) (?:ranged |melee |\[psychic\] )?(?:attacks|weapons)|(?:friendly [^.;]*?units?|unit from your army) (?:is|are) selected to (?:fight|shoot)|re-roll (?:one |the )?(?:hit|wound|damage) rolls?|change the result of one (?:hit|wound) roll|critical hit|lethal hits|sustained hits|devastating wounds|ignores cover|twin-linked|\+[1-9]\s*A\b/i.test(
-      attackingText,
-    )
-  // Wording the compiler cannot read still names a roll or characteristic of the unit's own attacks, so it is reported rather than
-  // dropped.
-  const ownAttacks = attackingText.replace(
-    /[^.;]*?\b(?:is allocated to|saving throw|made against|the attacking (?:model|unit)|an enemy unit is within|targets? (?:(?:this|that|your|the bearer's) (?:unit|model)|the bearer|this model|a model in (?:this|that|your) unit|friendly|an? [^.;]*?unit from your army))[^.;]*/gi,
-    '',
-  )
-  const attackTerms =
-    /\b(?:hit|wound) rolls?\b|makes? an? psychic attack|\b(?:attacks|strength|armour penetration|damage|ballistic skill|weapon skill)(?: characteristics?)? of (?:[^.;]*?\bweapons\b|(?:the bearer's|this model's|this unit's|its) )|\+[1-9]\s*(?:WS|BS|S|AP|D)\b/i.test(
-      ownAttacks,
-    )
-  // An attack the unit makes is not one made against it, unless it is aimed at this unit.
-  const incoming = text.replace(
-    /(?:a model|this model|the bearer|this unit|model from your army)[^.;]*?makes? (?:a ranged |a melee |a psychic |a |an )attack(?! (?:that )?targets? (?:(?:this|your|the bearer's) (?:unit|model)\b(?!['’]s)|the bearer\b))[^,.;]*/gi,
-    '',
-  )
-  const defending =
-    /(?:attack|attacks) (?:that )?(?:targets?|is allocated to|(?:is |are )?made against) (?:(?:this|that|your) (?:unit|model)|the bearer|a model)|saving throw|invulnerable|feel no pain|(?:has|have|add|improve)[^.;]*?(?:toughness|save characteristic|wounds characteristic)|damage characteristic of (?:that|the) attack|stealth|benefit of cover/i.test(
-      incoming,
-    )
-  const enemyWeapons =
-    /(?:weapons? equipped by|attacks? made by) (?:models in )?(?:that enemy|enemy|the attacking) unit|enemy unit [^.;]*?each time a model in that unit makes/i.test(
-      text,
-    )
-  // A state other rules ask for, as both Doctrina Imperatives or being wholly within the Flow of Magic, can change how a unit attacks and
-  // is attacked.
-  const activates = /\bare both active for\b|\b(?:it|this unit|that unit) is wholly within your army['’]s\b/i.test(text)
-  const attacker =
-    activates ||
-    (offensiveTarget && (attacking || defending || /mortal wounds/i.test(text))) ||
-    ((attacking || attackTerms) && !enemyWeapons)
-  // Names the side's own units outright, so an offensive clause elsewhere in the rule cannot make it the enemy's.
-  const ownDefending = /attacks? (?:that )?targets? (?:friendly|an? [^.;]*?unit from your army)/i.test(incoming)
-  const defender = activates || enemyWeapons || ownDefending || (defending && !offensiveTarget)
-  return [...(attacker ? ['attacker' as const] : []), ...(defender ? ['defender' as const] : [])]
+  return rule.reading ? rule.reading.legacy : storedProse.legacy(rule)
 }
 
 /**
- * Core rule 19.04: what affects a unit reaches its whole attached unit, but a trigger the unit rolls once, as for a charge, must not, or
- * each member would roll it.
- */
-const REACHES_ATTACHED_UNIT =
-  /leading a unit|this model's unit|bearer's unit|(?:a model|models) in (?:this|that) unit|this unit's (?:(?:ranged|melee) )?attacks|equipped by this unit|\battacks? (?:that )?targets? this unit|\bthis unit has\b/i
-
-/**
- * What judging a rule's place reads of its words: whether it issues Orders and to whom, which units it reaches, and the keywords it
+ * What VS Data's record says of a rule's place: whether it issues Orders and to whom, which units it reaches, and the keywords it
  * restricts its recipients to.
  */
 export type CombatJudging = {
@@ -801,40 +609,16 @@ export type CombatJudging = {
   recipientTarget?: CombatTarget | null
 }
 
-function combatJudgingOf(description: string): CombatJudging {
-  if (isOrdersRule(description)) {
-    const recipient = ordersRecipient(description)
-    return { orders: { target: recipient ? combatRuleTarget(description, recipient) : null }, target: null }
-  }
-  const recipient = combatRuleRecipient(description)
-  return {
-    ...(/select (?:one|a) other friendly/i.test(description) ? { selectsOther: true as const } : {}),
-    ...(/^While this model is leading a unit,/i.test(description) ? { leading: true as const } : {}),
-    ...(REACHES_ATTACHED_UNIT.test(printedPhrasing(normalizeCombatText(markedBullets(description))))
-      ? { reachesAttached: true as const }
-      : {}),
-    ...(recipient ? { recipient: true as const, recipientTarget: combatRuleTarget(description, recipient) } : {}),
-    target: combatRuleTarget(description),
-  }
-}
-
 /**
- * Read from the words themselves, or from what was recorded of them where a token stands for them; `readingFor` is null where none was
- * recorded.
+ * What VS Data's record decides of a rule (`recordedCombatText`): never its words, so every rule judged here carries a reading and none
+ * reaches `storedCombatProse`.
  */
-export type CombatText = { judging: CombatJudging; readingFor?: (rule: CombatRule) => CombatReading | null }
+export type CombatText = { judging: CombatJudging; readingFor: (rule: CombatRule) => CombatReading }
 
 /** Null when the rule takes no part. */
-export function judgedCombatRule(
-  rule: CombatRule,
-  judge: CombatRuleJudge,
-  text: CombatText = { judging: combatJudgingOf(rule.description) },
-): CombatRule | null {
+export function judgedCombatRule(rule: CombatRule, judge: CombatRuleJudge, text: CombatText): CombatRule | null {
   const { judging } = text
-  const read = (placed: CombatRule) => {
-    const reading = text.readingFor?.(placed)
-    return reading ? { ...placed, reading } : placed
-  }
+  const read = (placed: CombatRule): CombatRule => ({ ...placed, reading: text.readingFor(placed) })
   let scope = rule.scope
   // Orders reach any unit an officer chooses, so every unit fields the army rule and officers' own copies step aside.
   if (judging.orders)
@@ -895,14 +679,8 @@ export function combatRuleDefault(rule: CombatRule) {
   const compiled = compiledRule(rule)
   if (compiled) return compiled.defaultChoice
   if (rule.reading) return rule.reading.legacyDefault
-  if (!combatRuleChoices(rule).length) return 0
-  const text = normalizeCombatText(rule.description)
-  return (rule.scope === 'attached' && /^While this model is leading a unit, /i.test(text)) ||
-    (rule.scope === 'unit' &&
-      (/^Each time (?:an attack is allocated to this model|a model in this unit makes (?:an|a ranged|a melee) attack), /i.test(text) ||
-        (/^While a friendly /i.test(text) && combatRuleChoices(rule)[0]?.label === 'Active')))
-    ? 1
-    : 0
+  const [first] = combatRuleChoices(rule)
+  return first ? storedProse.legacyDefault(rule, first) : 0
 }
 
 /** The held keywords with the granted one, or null where one of them already does as much. */

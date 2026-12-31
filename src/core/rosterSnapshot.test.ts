@@ -86,7 +86,6 @@ it('freezes unit wounds, reserve exemptions, and transport capability into a ros
       {
         entryId: 'unit',
         wounds: 3,
-        transportRule: 'This model has a transport capacity of 12 models.',
         splitsUnit: { selectors: ['WYCHES'] },
       },
     ],
@@ -102,7 +101,6 @@ it('freezes unit wounds, reserve exemptions, and transport capability into a ros
         embarksWithBodyguard: true,
         embarkedSpace: 3,
         transport: true,
-        transportRule: 'This model has a transport capacity of 12 models.',
         keywords: ['Infantry'],
         splitsUnit: { selectors: ['WYCHES'] },
       }),

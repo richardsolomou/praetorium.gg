@@ -42,17 +42,18 @@ export function unquotedLabel(label: string, words: string) {
     .join(' · ')
 }
 
-const NO_PART: CombatReading = { compiled: null, legacy: [], legacyDefault: 0, roles: [] }
+/** A record's reading of a rule that takes no part, or of a placement it reads nothing for. */
+export const NO_READING: CombatReading = { compiled: null, legacy: [], legacyDefault: 0, roles: [] }
 
-/** Facts of null say the words take no part. */
+/** Facts of null say the rule takes no part; a placement they record nothing for reads as none. */
 export function recordedCombatText(facts: CombatFacts | null): CombatText {
-  if (!facts) return { judging: { target: null }, readingFor: () => NO_PART }
-  return { judging: facts.judging, readingFor: (rule) => combatReadingFor(facts, rule) }
+  if (!facts) return { judging: { target: null }, readingFor: () => NO_READING }
+  return { judging: facts.judging, readingFor: (rule) => combatReadingFor(facts, rule) ?? NO_READING }
 }
 
 /** Null where none was recorded. */
 export function combatReadingFor(facts: CombatFacts | null, rule: CombatRule): CombatReading | null {
-  if (!facts) return NO_PART
+  if (!facts) return NO_READING
   const nodes = facts.readings[placementKey(rule)]
   if (!nodes) return null
   const answer = ruleAnswers(rule)

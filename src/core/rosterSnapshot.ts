@@ -85,7 +85,6 @@ type PricedRoster = {
 type UnitDetails = readonly {
   entryId: string
   wounds?: number
-  transportRule?: string
   transportAbility?: string
   transportCapacity?: PrintedTransport
   splitsUnit?: SplitsUnit
@@ -216,7 +215,6 @@ export function frozenUnits(
       ...(unit.modelLines
         ? { modelLines: unit.modelLines.map((line) => ({ ...line, wargear: line.wargear.map((piece) => ({ ...piece })) })) }
         : {}),
-      ...(detail?.transportRule ? { transportRule: detail.transportRule } : {}),
       ...(detail?.transportAbility ? { transportAbility: detail.transportAbility } : {}),
       ...(detail?.transportCapacity ? { transportCapacity: detail.transportCapacity } : {}),
       ...(detail?.splitsUnit ? { splitsUnit: detail.splitsUnit } : {}),

@@ -7,7 +7,12 @@ import type { CombatRule, CombatRuleChoice, CombatRuleEffect } from './combatRul
 import { compileMortalRule } from './combatMortalRules'
 import { combatKeyword, combatKeywordKind, combatKeywordPhraseMatches, rangedKeywordKinds } from './combatKeywords'
 import { markedBullets, printedPhrasing } from './combatPhrasing'
-import { combatRuleRoles } from './combatRules'
+
+/*
+ * Two parts. The vocabulary VS Data's readings share (`combatTextKey`, `normalizeCombatText`, `ruleAnswers`, the condition labels), which
+ * any reader uses. And the compiler of a rule's own words (`compileCombatRule`, `combatRuleRoles`), which only `storedCombatProse` calls,
+ * for a rule a battle froze with its words and no reading: current rules data never reaches it.
+ */
 
 type Clause = { effects: CombatRuleEffect[]; conditions: string[]; instead?: boolean }
 type Context = {
@@ -46,6 +51,51 @@ export const normalizeCombatText = (text: string) =>
 /** Up to the next section; a bold step number such as **1.** stays inside it. */
 export const ruleSection = (description: string, name: 'Effect' | 'Target') =>
   new RegExp(`\\*\\*${name}:\\*\\*\\s*([\\s\\S]*?)(?=\\n\\n\\*\\*[^*\\n]+:\\*\\*|$)`, 'i').exec(description)?.[1]
+/** The sides of an attack the words speak of, for a rule they compile no choice from. */
+export function combatRuleRoles(description: string): CombatRuleEffect['role'][] {
+  const text = normalizeCombatText((ruleSection(description, 'Effect') ?? description).split(/\*{0,3}Example:/i)[0]!)
+  const offensiveTarget = /select [^.]*enemy|enemy unit hit by|that targets (?:a|an|the closest|your .+? target)/i.test(text)
+  const attackingText = text.replace(/(?:until|after|just after) (?:an enemy|the attacking) unit [^.]*?(?:attacks|fought|shot), /gi, '')
+  const attacking =
+    /(?:a model (?:in|with)|this model|the bearer|this unit|model from your army)[^.;]*?makes? (?:a ranged |a melee |a psychic |a |an )attack|model from your army targets|weapons? equipped|(?:this|that|your) unit(?:'s)?[^.;]*?(?:attacks?[^.;]*?have|weapons? have)|(?:this unit['’]s|friendly (?:(?!attacking|enemy)[^.;])*?(?:units?|models)['’]s?) (?:ranged |melee |\[psychic\] )?(?:attacks|weapons)|(?:friendly [^.;]*?units?|unit from your army) (?:is|are) selected to (?:fight|shoot)|re-roll (?:one |the )?(?:hit|wound|damage) rolls?|change the result of one (?:hit|wound) roll|critical hit|lethal hits|sustained hits|devastating wounds|ignores cover|twin-linked|\+[1-9]\s*A\b/i.test(
+      attackingText,
+    )
+  // Wording the compiler cannot read still names a roll or characteristic of the unit's own attacks, so it is reported rather than
+  // dropped.
+  const ownAttacks = attackingText.replace(
+    /[^.;]*?\b(?:is allocated to|saving throw|made against|the attacking (?:model|unit)|an enemy unit is within|targets? (?:(?:this|that|your|the bearer's) (?:unit|model)|the bearer|this model|a model in (?:this|that|your) unit|friendly|an? [^.;]*?unit from your army))[^.;]*/gi,
+    '',
+  )
+  const attackTerms =
+    /\b(?:hit|wound) rolls?\b|makes? an? psychic attack|\b(?:attacks|strength|armour penetration|damage|ballistic skill|weapon skill)(?: characteristics?)? of (?:[^.;]*?\bweapons\b|(?:the bearer's|this model's|this unit's|its) )|\+[1-9]\s*(?:WS|BS|S|AP|D)\b/i.test(
+      ownAttacks,
+    )
+  // An attack the unit makes is not one made against it, unless it is aimed at this unit.
+  const incoming = text.replace(
+    /(?:a model|this model|the bearer|this unit|model from your army)[^.;]*?makes? (?:a ranged |a melee |a psychic |a |an )attack(?! (?:that )?targets? (?:(?:this|your|the bearer's) (?:unit|model)\b(?!['’]s)|the bearer\b))[^,.;]*/gi,
+    '',
+  )
+  const defending =
+    /(?:attack|attacks) (?:that )?(?:targets?|is allocated to|(?:is |are )?made against) (?:(?:this|that|your) (?:unit|model)|the bearer|a model)|saving throw|invulnerable|feel no pain|(?:has|have|add|improve)[^.;]*?(?:toughness|save characteristic|wounds characteristic)|damage characteristic of (?:that|the) attack|stealth|benefit of cover/i.test(
+      incoming,
+    )
+  const enemyWeapons =
+    /(?:weapons? equipped by|attacks? made by) (?:models in )?(?:that enemy|enemy|the attacking) unit|enemy unit [^.;]*?each time a model in that unit makes/i.test(
+      text,
+    )
+  // A state other rules ask for, as both Doctrina Imperatives or being wholly within the Flow of Magic, can change how a unit attacks and
+  // is attacked.
+  const activates = /\bare both active for\b|\b(?:it|this unit|that unit) is wholly within your army['’]s\b/i.test(text)
+  const attacker =
+    activates ||
+    (offensiveTarget && (attacking || defending || /mortal wounds/i.test(text))) ||
+    ((attacking || attackTerms) && !enemyWeapons)
+  // Names the side's own units outright, so an offensive clause elsewhere in the rule cannot make it the enemy's.
+  const ownDefending = /attacks? (?:that )?targets? (?:friendly|an? [^.;]*?unit from your army)/i.test(incoming)
+  const defender = activates || enemyWeapons || ownDefending || (defending && !offensiveTarget)
+  return [...(attacker ? ['attacker' as const] : []), ...(defender ? ['defender' as const] : [])]
+}
+
 /** A sub-rule's lone "Active" choice takes the option's name alone. */
 export const labelledChoice = (name: string, choice: CombatRuleChoice): CombatRuleChoice => ({
   ...choice,
@@ -156,11 +206,8 @@ export function ruleAnswers(
 }
 
 /** Its officers issue one of its named Orders to a unit, which gains that Order's effect. */
-export const isOrdersRule = (description: string) =>
+const isOrdersRule = (description: string) =>
   /^If your Army Faction is [^,]+, OFFICER (?:models )?with this ability can issue Orders\./i.test(normalizeCombatText(description))
-
-export const ordersRecipient = (description: string) =>
-  /Only ([^.]+?) models gain the benefit of an Order/i.exec(normalizeCombatText(description))?.[1]
 
 /** Title case for a name the source prints in capitals, which reads as shouting in a list of choices. */
 export const unshouted = (printed: string) =>
