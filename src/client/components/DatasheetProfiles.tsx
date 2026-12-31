@@ -360,15 +360,18 @@ function WeaponAbilityLine({ weapon, rules, className }: { weapon: Profile; rule
           added={addedKeywords(keywords)}
           note={addedBy(keywords)}
           custom={onlyCustom(keywords.modifiers)}
+          end={removed.length ? ',' : ']'}
         />
       ) : null}
       {removed.map((keyword, index) => (
         <Fragment key={keyword}>
-          {listed || index ? ', ' : null}
-          <RemovedName name={keywordCapitals(keyword)} />
+          {listed || index ? ' ' : null}
+          <span className="whitespace-nowrap">
+            <RemovedName name={keywordCapitals(keyword)} />
+            <span>{index < removed.length - 1 ? ',' : ']'}</span>
+          </span>
         </Fragment>
       ))}
-      <span>]</span>
     </p>
   )
 }

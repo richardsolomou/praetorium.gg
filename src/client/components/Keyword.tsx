@@ -1,4 +1,4 @@
-import { useContext, type ComponentProps, type ReactNode } from 'react'
+import { Fragment, useContext, type ComponentProps, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import type { Datasheet } from '../../core/datasheet'
 import { isFactionKeyword, keywordCapitals } from '../../core/printedKeyword'
@@ -221,6 +221,7 @@ export function KeywordList({
   added = nothingAdded,
   note,
   custom,
+  end,
 }: {
   value: string
   rules: KeywordRule[]
@@ -229,20 +230,25 @@ export function KeywordList({
   added?: readonly string[]
   note?: string
   custom?: boolean
+  /** What closes the list, which never stands on a line without the keyword before it. */
+  end: string
 }) {
-  return useProfileKeywords(value).map(({ key, label }, index) => (
-    <span key={label}>
-      {index ? ', ' : null}
-      <Keyword
-        name={label}
-        label={keywordCapitals(label)}
-        rules={rules}
-        className={className}
-        note={added.includes(label) ? note : undefined}
-        custom={custom}
-        summaryKey={key}
-      />
-    </span>
+  return useProfileKeywords(value).map(({ key, label }, index, all) => (
+    <Fragment key={label}>
+      {index ? ' ' : null}
+      <span className="whitespace-nowrap">
+        <Keyword
+          name={label}
+          label={keywordCapitals(label)}
+          rules={rules}
+          className={className}
+          note={added.includes(label) ? note : undefined}
+          custom={custom}
+          summaryKey={key}
+        />
+        <span>{index < all.length - 1 ? ',' : end}</span>
+      </span>
+    </Fragment>
   ))
 }
 
