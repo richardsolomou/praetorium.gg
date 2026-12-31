@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { hydrateRoot } from 'react-dom/client'
 import { bundledPostHog } from '../contracts/posthog'
 import { applicationPostHogOptions } from '../posthog'
-import { leftBeforeHydrated, noteFirstPage } from './firstPage'
+import { leftBeforeHydrated } from './firstPage'
 import { pageTranslated } from './pageTranslation'
 import { postHogOptions } from './posthogOptions'
 import { shownByRoute } from './routeErrors'
@@ -36,7 +36,6 @@ function alreadyExplained(error: unknown) {
  */
 export function hydrate(container: Document | Element, children: ReactNode) {
   if (!bundledPostHog) return hydrateRoot(container, children)
-  noteFirstPage()
   const report = setupReactErrorHandler(posthog, (_event, error) => console.error(error))
   return hydrateRoot(container, children, {
     onRecoverableError: (error, info) => (alreadyExplained(error) ? console.error(error) : report(error, info)),
