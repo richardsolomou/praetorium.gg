@@ -225,7 +225,8 @@ export function usePlannedUnits(rosterId: string | undefined, units: readonly st
     staleTime: Infinity,
     gcTime: 0,
     refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
+    // Only one that failed, as a change can't be saved until it is read.
+    refetchOnReconnect: (query) => query.state.status === 'error',
     retry: false,
   })
 }

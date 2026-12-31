@@ -95,3 +95,29 @@ it('sends a refused change again as the board is once its roster is read afresh'
   await answers[1]!.answer()
   expect(autosave.pending()).toBe(false)
 })
+
+it('sends the board as it became while a refused save was on its way', async () => {
+  const { autosave, answers, sent } = server()
+  const edit = {}
+  autosave.save(plan(1), edit)
+  autosave.flush()
+  // The roster changed elsewhere and was read afresh, which the board followed.
+  autosave.save(plan(2), edit)
+  await answers[0]!.answer(new Error('This roster changed somewhere else.'))
+  expect(sent()).toEqual([1, 2])
+  await answers[1]!.answer(new Error('Again.'))
+  expect(autosave.state('layout')).toEqual({ status: 'failed', message: 'Again.' })
+  autosave.retry()
+  expect(sent()).toEqual([1, 2, 2])
+})
+
+it('counts a change it can’t send yet as unsaved', () => {
+  const { autosave } = server()
+  const edit = {}
+  autosave.hold('layout', edit)
+  expect([autosave.pending(), autosave.state('layout')]).toEqual([true, { status: 'saving' }])
+  autosave.save(plan(1), edit)
+  autosave.hold('layout', edit)
+  autosave.flush()
+  expect(autosave.pending()).toBe(true)
+})

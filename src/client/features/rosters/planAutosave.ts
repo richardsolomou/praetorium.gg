@@ -11,6 +11,10 @@ const SETTLE_MS = 800
 
 type Layout = {
   edit: object | null
+  /** The change can't be sent yet, as the roster it was made on is unread. */
+  held: boolean
+  /** The board as last given, which can follow a roster read afresh while an older one is on its way. */
+  latest: DeploymentPlanSave | null
   due: DeploymentPlanSave | null
   timer: ReturnType<typeof setTimeout> | undefined
   sending: boolean
@@ -43,17 +47,40 @@ export function createPlanAutosave(send: (plan: DeploymentPlanSave) => Promise<u
       else if (layout.timer === undefined) void run(layout)
     } catch (error) {
       layout.sending = false
-      layout.due ??= plan
+      const refreshed = !layout.due && layout.latest !== plan
+      layout.due ??= layout.latest
       become(layout, { status: 'failed', message: errorMessage(error) })
+      if (refreshed) void run(layout)
     }
   }
+  const layoutOf = (layoutId: string) => {
+    const layout = layouts.get(layoutId) ?? {
+      edit: null,
+      held: false,
+      latest: null,
+      due: null,
+      timer: undefined,
+      sending: false,
+      state: SAVED,
+    }
+    layouts.set(layoutId, layout)
+    return layout
+  }
   return {
+    /** Counts the player's change as unsaved until `save` can be given it. */
+    hold: (layoutId: string, edit: object) => {
+      const layout = layoutOf(layoutId)
+      if (layout.edit === edit || layout.held) return
+      layout.held = true
+      if (layout.state === SAVED) become(layout, SAVING)
+    },
     /** `edit` is the player's change the plan was made for: once that is saved, only another one is. */
     save: (plan: DeploymentPlanSave, edit: object) => {
-      const layout = layouts.get(plan.layoutId) ?? { edit: null, due: null, timer: undefined, sending: false, state: SAVED }
+      const layout = layoutOf(plan.layoutId)
+      layout.held = false
+      layout.latest = plan
       // One that still waits is sent as the board is now, whose roster can have changed since.
       if (layout.edit === edit && !layout.due) return
-      layouts.set(plan.layoutId, layout)
       layout.edit = edit
       layout.due = plan
       clearTimeout(layout.timer)
@@ -67,7 +94,7 @@ export function createPlanAutosave(send: (plan: DeploymentPlanSave) => Promise<u
     retry: () => {
       for (const layout of layouts.values()) void run(layout)
     },
-    pending: () => [...layouts.values()].some((layout) => layout.sending || layout.due !== null),
+    pending: () => [...layouts.values()].some((layout) => layout.held || layout.sending || layout.due !== null),
     state: (layoutId: string) => layouts.get(layoutId)?.state,
     subscribe: (listener: () => void) => {
       listeners.add(listener)

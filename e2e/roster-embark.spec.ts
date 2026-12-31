@@ -499,8 +499,10 @@ test('a phone plans a deployment on a map that fills the screen', async ({ brows
   await dialog.getByRole('button', { name: 'Clear', exact: true }).click()
   await expect(dialog.getByText('Not saved', { exact: true })).toBeVisible()
   await page.unroute('**/_serverFn/**')
-  await dialog.getByRole('button', { name: 'Place all', exact: true }).click()
   await dialog.getByRole('button', { name: 'Try again', exact: true }).click()
+  await expect(dialog.getByText('Saved', { exact: true })).toBeVisible()
+  await dialog.getByRole('button', { name: 'Place all', exact: true }).click()
+  await expect(rhino).toHaveCount(1)
   await expect(dialog.getByText('Saved', { exact: true })).toBeVisible()
   const kept = (await rhino.boundingBox())!
 

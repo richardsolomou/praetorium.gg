@@ -477,7 +477,8 @@ function PlannedBoard({
   const saves = Boolean(rosterId) && !initial.apart
   // A hidden board shows none of its placements, so it has nothing to save over them until the player places a unit.
   useEffect(() => {
-    if (!rosterId || !saves || !edit || hidden || !fingerprint || !drawn) return
+    if (!rosterId || !saves || !edit || hidden) return
+    if (!fingerprint || !drawn) return autosave.hold(layoutId, edit)
     const placed = plan.units.flatMap((unit) => (entries[unit.pick] ? [{ ...unit, entry: entries[unit.pick] }] : []))
     autosave.save(
       { rosterId, rosterUnits: fingerprint, layoutId, layoutFingerprint: drawn, side: plan.side, placements: { units: placed } },
