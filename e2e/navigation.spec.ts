@@ -32,7 +32,7 @@ test('the mobile website uses application navigation below 860 pixels', async ({
   await page.setViewportSize(PHONE)
   await page.goto('/')
 
-  await expect(page.locator('head link[rel="icon"]')).toHaveAttribute('href', '/favicon.svg')
+  await expect(page.locator('head link[rel="icon"]')).toHaveAttribute('href', /^\/assets\/favicon-[\w-]{8,}\.svg$/)
   await expect(page.locator('head link[rel="preload"][as="font"]')).toHaveCount(2)
   expect(await page.evaluate(() => document.fonts.check('400 16px "Sofia Sans Semi Condensed Variable"'))).toBe(true)
   const primary = page.getByRole('navigation', { name: 'Primary' })
