@@ -113,7 +113,12 @@ const ruleOf = (name: string, armyWide = true): CombatRule => ({
   description: '',
   reading: {
     compiled: {
-      choices: RULES[name]!.options.map((option) => ({ label: option, option, armyWide, effects: [] })),
+      choices: RULES[name]!.options.map((option) => ({
+        label: option,
+        option,
+        ...(armyWide ? { armyWide: true as const } : {}),
+        effects: [],
+      })),
       defaultChoice: 0,
     },
     legacy: [],
