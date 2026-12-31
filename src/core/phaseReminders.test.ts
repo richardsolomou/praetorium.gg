@@ -153,6 +153,10 @@ describe('what to remember of a unit', () => {
     // Its own Stealth still holds where the other rule doesn't, or gives cover that [Ignores Cover] takes away.
     expect(opened(beside('On an objective', { ...cover, ability: 'Stealth' }))).toContainEqual(own)
     expect(opened(beside('Active', cover))).toEqual([own, ['Benefit of Cover', 'Braziers']])
+    // Naming its source by ID says the same, with the label or without it.
+    const coverFrom = { kind: 'core-ability' as const, id: 'stealth' }
+    expect(opened(beside('Active', { ...cover, ability: 'Stealth', coverFrom }))).toEqual([['Stealth', 'Braziers']])
+    expect(opened(beside('Active', { ...cover, coverFrom }))).toEqual([['Stealth', 'Braziers']])
   })
 
   it('says when an ability granted for a time holds, and leaves it to its rule where the unit lists that', () => {

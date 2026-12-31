@@ -683,14 +683,24 @@ describe('combat rule effects', () => {
         'ranged',
       ).hitModifier,
     ).toBe(2))
-  const coverRule = (name: string, ability?: string) => ({
+  const coverRule = (name: string, ability?: string, from?: string) => ({
     name,
-    effects: [{ ...rangedDefence, options: { cover: true }, ...(ability ? { ability } : {}) }],
+    effects: [
+      {
+        ...rangedDefence,
+        options: { cover: true },
+        ...(ability ? { ability } : {}),
+        ...(from ? { coverFrom: { kind: 'core-ability' as const, id: from } } : {}),
+      },
+    ],
   })
   it.each([
     ['the Stealth ability', coverRule('Stealth'), true],
     ['a rule that gives Stealth', coverRule('Shrouded', 'Stealth'), true],
     ['any other cover', coverRule('Smoke'), undefined],
+    ['the core ability by its ID, whatever name it shows', { ...coverRule('Veiled'), coreAbility: 'stealth' }, true],
+    ['an effect that names Stealth by its ID, whatever its label', coverRule('Smoke', 'Veiled', 'stealth'), true],
+    ['an effect that names another core ability under a Stealth label', coverRule('Stealth', 'Stealth', 'hover'), undefined],
   ])('marks cover from %s as Stealth, which [Ignores Cover] leaves in place', (_, defence, stealth) => {
     const options = combatRuleOptions([defence], 'defender', 'ranged')
     expect(options.cover).toBe(true)

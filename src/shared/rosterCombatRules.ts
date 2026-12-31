@@ -882,6 +882,8 @@ function overwatchCombat(
   }
 }
 
+/** VS Data's shared record of each core ability, as `ability:core.stealth`. */
+const CORE_RECORD = 'ability:core.'
 type RuleRead = [rule: CombatRule, judge: Pick<CombatRuleJudge, 'origin' | 'attached' | 'printedOn'>, vsFacts?: TextFacts]
 /**
  * The VS Data record of a datasheet's ability. Every sheet is built from VS Data, which names each
@@ -999,6 +1001,7 @@ function rosterCombatRules(
     const typedCore = !ability.vsDataId && !ability.description && core ? vsRecordFactsOf(loaded, `ability:core.${core}`) : undefined
     const namedRecord = !record && !ability.description && !typedCore ? namedRecordOf(ability) : undefined
     const choiceRecord = record ?? namedRecord
+    const coreRecord = typedCore ? `${CORE_RECORD}${core}` : choiceRecord
     const vsFacts = ability.vsDataId ? (facts ?? {}) : (typedCore ?? (namedRecord ? vsRecordFactsOf(loaded, namedRecord) : undefined))
     // VS Data's shared Feel No Pain record names the rule but states no combat.
     const named = ability.description || vsFacts?.combat || !wordedFeelNoPain(ability) ? undefined : FEEL_NO_PAIN_FACTS
@@ -1012,6 +1015,7 @@ function rosterCombatRules(
         description: ability.description ?? '',
         scope: 'unit',
         ...(choiceRecord ? { choiceRuleRecord: choiceRecord } : {}),
+        ...(coreRecord?.startsWith(CORE_RECORD) ? { coreAbility: coreRecord.slice(CORE_RECORD.length) } : {}),
         ...summaryOf(ability, selectedPick),
         ...(ability.kind === 'upgrade' && ability.source ? { appliedAs: [ability.source] } : {}),
         // VS carriers hold wargear abilities by the sheet's id, so its bearer-only effects reach its

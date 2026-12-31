@@ -25,6 +25,7 @@ import {
 } from './vsDataEffectBlocks'
 import {
   TURN,
+  reminderEventTimingOf,
   reminderTimingOf,
   reserveMomentOf,
   duringTiming,
@@ -220,8 +221,8 @@ function overwatchHitsOf(entries: z.infer<typeof coreStratagemsSchema>): Overwat
 
 type BlockRead<Name extends (typeof EFFECT_BLOCKS)[number]> = ReturnType<typeof blockOf<Name>>
 
-/** Read only for a rule with no reminder of its own. */
-const impliedTimings = (blocks: Readonly<Record<string, unknown>>, movement: NonNullable<BlockRead<'movement'>>) => {
+/** Older releases without a reminder block still offer the alerts they used to suggest. */
+const legacyReminderTimings = (blocks: Readonly<Record<string, unknown>>, movement: NonNullable<BlockRead<'movement'>>) => {
   const battleShock = blockOf(blocks, 'battleShock')
   const cpGain = blockOf(blocks, 'cpGain')
   return uniqueBy(
@@ -471,7 +472,15 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
   const statedDuration = firstAttack?.kind === 'after-destroyed' ? firstAttack.lasts : targeting?.[0]?.lasts
   const duration = stratagemCombat?.duration ?? (statedCombat ? statedDuration : undefined)
   const overwatchHits = overwatchHitsOf(coreStratagems ?? [])
-  const implied = impliedTimings(blocks, movement)
+  const boundaries = reminder?.timings?.map(reminderTimingOf) ?? []
+  const timings = reminder?.events
+    ? uniqueBy([...boundaries, ...reminder.events.map(reminderEventTimingOf)], (timing) => JSON.stringify(timing)).slice(
+        0,
+        REMINDER_TIMINGS_MAX,
+      )
+    : reminder
+      ? boundaries
+      : legacyReminderTimings(blocks, movement)
   const attachment = blockOf(blocks, 'attachment')
   const options = blockOf(blocks, 'options')
   const combat = blockOf(blocks, 'combat')
@@ -562,16 +571,14 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
       ? { uncalculated: true }
       : {}),
     ...(overwatchHits.length ? { overwatchHits } : {}),
-    ...(reminder
+    ...(reminder || timings.length
       ? {
           reminder: {
-            timings: reminder.timings.map(reminderTimingOf),
-            ...(reminder.whileDestroyed ? { whileDestroyed: true } : {}),
+            timings,
+            ...(reminder?.whileDestroyed ? { whileDestroyed: true } : {}),
           },
         }
-      : implied.length
-        ? { reminder: { timings: implied } }
-        : {}),
+      : {}),
     ...cpGainFactsOf(blocks.cpGain, blockOf(blocks, 'cpGain')),
     ...(embarking ? { embarking } : {}),
     ...rosterFactsOf(blockOf(blocks, 'roster')),
