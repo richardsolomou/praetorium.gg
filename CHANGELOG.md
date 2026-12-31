@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.6.7 (2026-12-31)
+
+### Patch Changes
+
+- d476724: [simulator] The range control offers a Conversion weapon's own distance, for custom units that changed its range.
+
 ## 1.6.6 (2026-12-31)
 
 ### Patch Changes
