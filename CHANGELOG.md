@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.6.2 (2026-12-31)
+
+### Patch Changes
+
+- 52d59e3: [rosters] On a phone, dragging beside a unit on the deployment map moves the map, and the unit list has more room.
+
 ## 1.6.1 (2026-12-31)
 
 ### Patch Changes
