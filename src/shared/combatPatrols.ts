@@ -23,7 +23,7 @@ export function combatPatrolsFor(loaded: VsLoaded, catalogueId: string): CombatP
       if (!owner || definitions.get('detachment', id)?.data.faction !== owner) return []
       const enhancements = data.enhancements.flatMap((each) => (each.id ? [{ ...each, id: each.id }] : []))
       if (enhancements.length !== data.enhancements.length) return []
-      const units = cachedIn(patrolUnits, loaded, id, () => patrolUnitsOf(data.units, loaded.keywords ?? []))
+      const units = cachedIn(patrolUnits, loaded, id, () => patrolUnitsOf(data.units, loaded.keywords ?? [], loaded.vsRoster?.facts))
       return [{ id: savedPatrolId(id), name, units, ...patrolRulesOf(data.rules ?? [], enhancements) }]
     })
   const own = of(faction)

@@ -33,13 +33,22 @@ const fired = (data: string | Datasheet, target: string[] = []) =>
 /** A squad whose every model carries the weapon. */
 const squad = (models: number, weapon = 'Weapon') => [{ name: 'Model', models, weapons: [{ name: weapon, count: models }] }]
 
-const conversionWeapon = (halfRange: boolean, keywordRules: Datasheet['keywordRules'] = [], keywordRecords?: Record<string, string>) => {
+const conversionWeapon = (
+  halfRange: boolean,
+  keywordRules: Datasheet['keywordRules'] = [],
+  keywordRecords?: Record<string, string>,
+  { distance, conversion }: { distance?: number; conversion?: Datasheet['profiles'][number]['conversion'] } = {},
+) => {
   const printed = sheet('Conversion, Lethal Hits')
-  const profiles = printed.profiles.map((profile) => (keywordRecords && profile.id === 'weapon' ? { ...profile, keywordRecords } : profile))
+  const profiles = printed.profiles.map((profile) =>
+    profile.id === 'weapon'
+      ? { ...profile, ...(keywordRecords ? { keywordRecords } : {}), ...(conversion ? { conversion } : {}) }
+      : profile,
+  )
   const weapon = combatWeapons({ ...printed, profiles, keywordRules }, [], 'ranged')[0]!.weapon!
   const target = { groups: [{ models: 3, toughness: 7, save: 2, invulnerable: 4, wounds: 4 }], feelNoPain: null }
   const base = { weapons: [weapon], mortalWounds: [], profileIds: [] }
-  return combatAttackInput({ base }, target, { ...DEFAULT_COMBAT_OPTIONS, halfRange }, {})!.weapons[0]!
+  return combatAttackInput({ base }, target, { ...DEFAULT_COMBAT_OPTIONS, halfRange, ...(distance ? { distance } : {}) }, {})!.weapons[0]!
 }
 
 describe('combat profiles', () => {
@@ -57,6 +66,14 @@ describe('combat profiles', () => {
     ['conversion', 'successfulCriticalHit'],
   ])('scores Critical Hits on 4s by the Conversion record %s a VS Data line reads', (record, crit) => {
     expect(conversionWeapon(false, [], { CONVERSION: record })[crit as 'criticalHit']).toBe(4)
+  })
+  // A variant VS Data types reads its own distance and roll, whatever the weapon's Range or the record its keyword names.
+  it.each([
+    [18, undefined],
+    [19, 5],
+  ])('scores Critical Hits on unmodified 5s beyond the 18" a typed Conversion variant states, at %i"', (distance, crit) => {
+    const conversion = { beyondInches: 18, criticalHit: 5, successfulRequired: false }
+    expect(conversionWeapon(false, [], { CONVERSION: 'conversion' }, { distance, conversion }).criticalHit).toBe(crit)
   })
   it('loses Conversion when shooting a unit it is engaged with', () => {
     const vehicle = { ...sheet('Conversion'), keywords: ['Vehicle'] }

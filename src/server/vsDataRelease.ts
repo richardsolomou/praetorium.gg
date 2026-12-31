@@ -375,8 +375,19 @@ const describe = ({ edition, update }: VsDataRulesVersion) => `${edition} ${upda
 const RECORD_FIELDS = new Set(['detail', 'stratagem', 'enhancement', 'award'])
 const keywordSchema = z.string().min(1)
 /**
+ * A weapon ability's critical hits on an unmodified roll beyond a distance, as each Conversion variant states them in its
+ * `detail`.
+ */
+const beyondDistanceCriticalSchema = z.object({
+  kind: z.literal('weapon-keyword'),
+  effect: z.literal('critical-hit'),
+  condition: z.object({ distanceInches: z.int().min(1), operator: z.literal('more-than') }),
+  trigger: z.object({ roll: z.literal('hit'), unmodifiedAtLeast: z.int().min(2).max(6), successfulRequired: z.boolean() }),
+})
+/**
  * Stated only in a record's `detail`, which compaction otherwise drops: the Army Faction its rule holds under, in
- * either of two shapes, and the Faction keyword it gives units in place of their own, as Cults of the Dark Gods.
+ * either of two shapes, the Faction keyword it gives units in place of their own, as Cults of the Dark Gods, and a
+ * Conversion variant's distance and roll (`conversion`).
  */
 function detailConditionsOf(detail: unknown) {
   if (!detail || typeof detail !== 'object') return {}
@@ -385,10 +396,20 @@ function detailConditionsOf(detail: unknown) {
   const armyFaction = keywordSchema.safeParse(fields.armyFaction ?? condition.armyFaction)
   const replaced = z.record(keywordSchema, z.unknown()).safeParse(fields.replace)
   const keyword = keywordSchema.safeParse(fields.replacementFactionKeyword)
+  const critical = beyondDistanceCriticalSchema.safeParse(detail)
   return {
     ...(armyFaction.success ? { armyFaction: armyFaction.data } : {}),
     ...(replaced.success && keyword.success && Object.keys(replaced.data).length
       ? { factionReplacement: { units: Object.keys(replaced.data), keyword: keyword.data } }
+      : {}),
+    ...(critical.success
+      ? {
+          conversion: {
+            beyondInches: critical.data.condition.distanceInches,
+            criticalHit: critical.data.trigger.unmodifiedAtLeast,
+            successfulRequired: critical.data.trigger.successfulRequired,
+          },
+        }
       : {}),
   }
 }

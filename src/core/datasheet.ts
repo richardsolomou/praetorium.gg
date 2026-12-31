@@ -3,6 +3,7 @@ import type { PrintedTransport } from './transport'
 import type { ReminderSuggestion } from './reminders'
 import type { EnemyEffect } from './enemyEffects'
 import type { CoreAbility } from './vsDataConstruction'
+import type { ConversionFacts } from './textFacts'
 import { splitWeaponKeywords } from './ruleReference'
 export type AbilityKind = 'core' | 'faction' | 'datasheet' | 'rule' | 'upgrade' | 'wargear'
 
@@ -41,6 +42,11 @@ export type Datasheet = {
     keywordRecords?: Record<string, string>
     /** VS Data's typed targets a Hunter profile is limited to; a sheet saved before profiles held them names them only (`savedHunterTargets`). */
     onlyAgainst?: string[]
+    /**
+     * The distance and roll of the Conversion variant `keywordRecords` names, as VS Data types them; a sheet saved before
+     * profiles held them has none (`savedConversion`).
+     */
+    conversion?: ConversionFacts
   }[]
   abilities: {
     id: string

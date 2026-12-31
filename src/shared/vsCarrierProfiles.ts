@@ -1,6 +1,6 @@
 import type { CombatCarrier } from '../core/combatLoadout'
 import type { Datasheet } from '../core/datasheet'
-import type { CharacteristicChange, TextFacts } from '../core/textFacts'
+import type { CharacteristicChange, TextFacts, VsRecordFacts } from '../core/textFacts'
 import { datasheetCharacteristicKind } from '../core/datasheetStructure'
 import { normalizeCombatKeyword } from '../core/combatKeywords'
 import { vsAbilityId, vsBearerLineId, vsHeldCopies } from '../core/vsDataBuild'
@@ -28,7 +28,7 @@ const LABELS = {
  * Its skill is the one its phase uses, and combat reads its typed targets (`onlyAgainst`), which its
  * name also prints: "Melta Rifle - Hunter" prints as "Melta Rifle HUNTER:Monster/Vehicle".
  */
-export const vsWeaponLineProfile = (line: WeaponLine): Datasheet['profiles'][number] => ({
+export const vsWeaponLineProfile = (line: WeaponLine, facts?: VsRecordFacts): Datasheet['profiles'][number] => ({
   id: line.id,
   name: line.onlyAgainst
     ? `${line.name.replace(/\s+-\s+hunter$/i, '')} HUNTER:${line.onlyAgainst.map(printedKeyword).join('/')}`
@@ -41,7 +41,15 @@ export const vsWeaponLineProfile = (line: WeaponLine): Datasheet['profiles'][num
   }),
   ...(line.keywordRecords ? { keywordRecords: line.keywordRecords } : {}),
   ...(line.onlyAgainst ? { onlyAgainst: line.onlyAgainst } : {}),
+  ...conversionOf(line, facts),
 })
+
+/** The distance and roll of the Conversion variant its keyword names, as that record types them. */
+function conversionOf(line: Pick<WeaponLine, 'keywordRecords'>, facts: VsRecordFacts | undefined) {
+  const variant = line.keywordRecords?.CONVERSION
+  const conversion = variant ? facts?.[`weapon-ability:${variant}`]?.conversion : undefined
+  return conversion ? { conversion } : {}
+}
 
 export const vsGivenWeaponProfile = (id: string, { weapon, profile }: NonNullable<TextFacts['givenWeapon']>, glossary: readonly string[]) =>
   vsWeaponLineProfile({ keys: [], melee: profile.range === 'melee', values: vsWeaponValues(profile, glossary), id, name: weapon })
@@ -77,6 +85,7 @@ export function vsDataFiring(
   catalogueId: string,
   entryId: string,
   carriers: readonly CombatCarrier[],
+  facts?: VsRecordFacts,
 ): { weapons: Datasheet['profiles']; carriers: CombatCarrier[] } {
   const lines = weaponLinesOf(index, catalogueId, entryId)
   const alike = (line: WeaponLine) =>
@@ -85,7 +94,7 @@ export function vsDataFiring(
   const readable = lines.filter(
     (line) => !line.unknownTargets && !savedWithoutTargets(line) && (!line.wargear || named.get(alike(line)) === 1),
   )
-  return { weapons: readable.map(vsWeaponLineProfile), carriers: firingLines(carriers, readable) }
+  return { weapons: readable.map((line) => vsWeaponLineProfile(line, facts)), carriers: firingLines(carriers, readable) }
 }
 
 /**

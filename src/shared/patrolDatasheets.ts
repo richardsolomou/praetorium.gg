@@ -2,6 +2,7 @@ import { patrolRuleId, type PatrolUnit } from '../core/combatPatrol'
 import { groupBy, uniqueBy } from '../core/collections'
 import { coreAbilityName } from '../core/coreAbilityName'
 import type { Datasheet } from '../core/datasheet'
+import type { VsRecordFacts } from '../core/textFacts'
 import type { CombatPatrolData } from '../core/vsDataConstruction'
 import { singleBaseSchema } from './vsData'
 import { lineBaseText } from './vsDataBaseSizes'
@@ -16,9 +17,9 @@ type ModelData = UnitData['models'][number]
  * A patrol's units are no `unit` records, so nothing else holds their lines; weapon keywords are
  * spelled as `glossary` names them.
  */
-export function patrolUnitsOf(units: CombatPatrolData['units'], glossary: readonly string[]): PatrolUnit[] {
+export function patrolUnitsOf(units: CombatPatrolData['units'], glossary: readonly string[], facts?: VsRecordFacts): PatrolUnit[] {
   return units.map((unit) => {
-    const sheet = patrolSheet(unit, units, glossary)
+    const sheet = patrolSheet(unit, units, glossary, facts)
     return {
       id: unit.id,
       name: unit.name,
@@ -36,7 +37,12 @@ export function patrolUnitsOf(units: CombatPatrolData['units'], glossary: readon
 }
 
 /** None from a release that records no stat line for the unit. */
-function patrolSheet(unit: UnitData, units: readonly UnitData[], glossary: readonly string[]): Datasheet | undefined {
+function patrolSheet(
+  unit: UnitData,
+  units: readonly UnitData[],
+  glossary: readonly string[],
+  facts: VsRecordFacts | undefined,
+): Datasheet | undefined {
   const lines = unitLines(unit)
   if (!lines.length) return undefined
   const factionKeywords = new Set(unit.factionKeywords)
@@ -58,7 +64,7 @@ function patrolSheet(unit: UnitData, units: readonly UnitData[], glossary: reado
       ...new Set(modelKeywords.flatMap(({ keywords }) => keywords)),
     ],
     ...(modelKeywords.length ? { modelKeywords } : {}),
-    profiles: [...lines, ...weaponProfiles(unit, glossary)],
+    profiles: [...lines, ...weaponProfiles(unit, glossary, facts)],
     abilities: [
       ...(unit.coreAbilities ?? []).flatMap((typed): Datasheet['abilities'] => {
         // Named as `vsUnitSheet` names it, which prints a Damaged ability apart from the core ones.
@@ -129,7 +135,7 @@ function baseText(models: readonly ModelData[]): string | null {
 }
 
 /** An item with no profile, as a Medi-pack, prints no line. */
-function weaponProfiles(unit: UnitData, glossary: readonly string[]): Datasheet['profiles'] {
+function weaponProfiles(unit: UnitData, glossary: readonly string[], facts: VsRecordFacts | undefined): Datasheet['profiles'] {
   return (unit.weapons ?? []).flatMap((weapon, at) => {
     const count = unit.models.reduce(
       (total, model) => total + model.count * (model.wargear.find((item) => item.name === weapon.name)?.count ?? 0),
@@ -142,15 +148,18 @@ function weaponProfiles(unit: UnitData, glossary: readonly string[]): Datasheet[
       // of them are told apart.
       const mode = name !== undefined && phases.get(melee)!.length > 1
       return {
-        ...vsWeaponLineProfile({
-          keys: [],
-          melee,
-          values: vsWeaponValues(data, glossary),
-          id: `${unit.id}/${at}/${step}`,
-          name: mode ? weaponModeName(weapon.name, name) : weapon.name,
-          ...(data.onlyAgainst?.length ? { onlyAgainst: data.onlyAgainst } : {}),
-          ...(data.keywordRules ? { keywordRecords: data.keywordRules } : {}),
-        }),
+        ...vsWeaponLineProfile(
+          {
+            keys: [],
+            melee,
+            values: vsWeaponValues(data, glossary),
+            id: `${unit.id}/${at}/${step}`,
+            name: mode ? weaponModeName(weapon.name, name) : weapon.name,
+            ...(data.onlyAgainst?.length ? { onlyAgainst: data.onlyAgainst } : {}),
+            ...(data.keywordRules ? { keywordRecords: data.keywordRules } : {}),
+          },
+          facts,
+        ),
         count,
       }
     })

@@ -131,8 +131,10 @@ export const combatSchema = z.object({
         successfulCriticalHit: rollTarget.optional(),
         successfulCriticalWound: rollTarget.optional(),
         allHitsCritical: z.boolean().optional(),
-        /** The critical threshold that Conversion lowers to 4+ beyond half range. */
+        /** The critical threshold that Conversion lowers beyond its distance (`conversionAt`). */
         conversion: z.enum(['criticalHit', 'successfulCriticalHit']).optional(),
+        /** Its Conversion variant's distance and roll; without them, half its Range and a 4+ (`withConversion`). */
+        conversionAt: z.object({ beyondInches: z.int().min(1), criticalHit: rollTarget }).optional(),
         /** The phase's one change of a failed roll to an unmodified 6, which this weapon's attacks can take. */
         unmodifiedSix: z.enum(['hit', 'wound']).optional(),
         criticalAp: z.int().min(-10).max(10).optional(),

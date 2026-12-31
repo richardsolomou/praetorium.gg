@@ -259,12 +259,28 @@ export const keywordEffectsNotModelled = (profile: Profile) =>
     return effect ? [{ keyword, effect }] : []
   })
 
-// The Conversion that omits "successful", so a 4 a penalty would fail still crits: by VS Data's variant record, else by the name of the
-// catalogue's keyword, whose rule text sheets hold as tokens.
+/** By the Conversion variant VS Data types for the profile: its distance, its roll, and whether that roll must also hit. */
+function conversionOf(sheet: Datasheet, profile: Profile): Pick<CombatWeapon, 'conversion' | 'conversionAt'> {
+  const typed = profile.conversion
+  if (!typed) return savedConversion(sheet, profile)
+  return {
+    conversion: typed.successfulRequired ? 'successfulCriticalHit' : 'criticalHit',
+    conversionAt: { beyondInches: typed.beyondInches, criticalHit: typed.criticalHit },
+  }
+}
+
 const CONVERSION_WITHOUT_SUCCESS = 'conversion-12-without-success'
-const conversionIgnoresFailure = (sheet: Datasheet, profile: Profile) =>
-  profile.keywordRecords?.CONVERSION === CONVERSION_WITHOUT_SUCCESS ||
-  sheet.keywordRules.some(({ name }) => joinKey(name) === joinKey('Conversion (Thunderkyn)'))
+/**
+ * Only a profile without VS Data's typed variant reads Conversion this way: one on a sheet a battle froze before profiles held it, one a
+ * catalogue compacted before then serves, or one a device downloaded before. The variant that omits "successful", so a 4 a penalty would
+ * fail still crits, is the one its record ID or the catalogue keyword's name says; its distance and roll stay half its Range and a 4+.
+ */
+function savedConversion(sheet: Datasheet, profile: Profile): Pick<CombatWeapon, 'conversion'> {
+  const ignoresFailure =
+    profile.keywordRecords?.CONVERSION === CONVERSION_WITHOUT_SUCCESS ||
+    sheet.keywordRules.some(({ name }) => joinKey(name) === joinKey('Conversion (Thunderkyn)'))
+  return ignoresFailure ? { conversion: 'criticalHit' } : {}
+}
 
 export function combatWeapons(sheet: Datasheet, targetKeywords: readonly string[], phase: CombatPhase) {
   return datasheetProfilesByKind(sheet)[phase].map((profile) => {
@@ -278,7 +294,7 @@ export function combatWeapons(sheet: Datasheet, targetKeywords: readonly string[
           ? {
               ...weapon,
               count,
-              ...(weapon.conversion && conversionIgnoresFailure(sheet, profile) ? { conversion: 'criticalHit' as const } : {}),
+              ...(weapon.conversion ? conversionOf(sheet, profile) : {}),
             }
           : null,
       error: unsupported.length
