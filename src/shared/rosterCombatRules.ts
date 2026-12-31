@@ -44,6 +44,7 @@ import {
   withVsWargearGrants,
 } from './catalogue'
 import { carriedWargear, type CombatCarrier } from '../core/combatLoadout'
+import { heldWeaponAbilities } from '../core/weaponModes'
 import {
   fieldedWeaponModes,
   onVsLines,
@@ -405,7 +406,13 @@ function vsFielding(
   const onLines = onVsLines(index, catalogueId, linesEntry, armed, vsCharacteristicGrants(loaded))
   const { sheet: own } = onLines
   const legacyAvailable = legacyPrintedModeAvailable(decidedBy(loaded, built.unit.unit), own.abilities)
-  const armedCarriers = fieldedWeaponModes(own.profiles.filter(isWeaponProfile), onLines.carriers, own.abilities, legacyAvailable)
+  const armedCarriers = fieldedWeaponModes(
+    own.profiles.filter(isWeaponProfile),
+    onLines.carriers,
+    heldWeaponAbilities(own.abilities),
+    custom?.weapons,
+    legacyAvailable,
+  )
   const printed = inPrintedOrder({ sheet: own, carriers: armedCarriers }, vsPrintedOrder(loaded, built.unit.unit))
   const lined = withWeaponUpgrade(loaded, pick.vs?.enhancement, printed)
   // Each model stands on its own line (`vsOnlyCarriers`).

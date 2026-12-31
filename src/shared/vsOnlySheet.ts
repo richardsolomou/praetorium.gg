@@ -1,7 +1,8 @@
 import type { AbilityKind, Datasheet } from '../contracts/catalogue'
 import type { RuleSummary } from '../contracts/rules'
 import type { Attachment, AttachmentIndex, VsAttachment } from '../core/attach'
-import { cachedIn, remember, uniqueBy } from '../core/collections'
+import { byId, cachedIn, remember, uniqueBy } from '../core/collections'
+import { heldWeaponAbilities, weaponModesOf } from '../core/weaponModes'
 import type { CombatCarrier } from '../core/combatLoadout'
 import type { DatasheetRelationship } from '../core/datasheet'
 import { type DatasheetSearchFields, dedupeWeapons } from '../core/datasheetSearch'
@@ -409,11 +410,15 @@ export function vsOnlyLoadout(loaded: LoadedCatalogue, catalogueId: string, entr
   if (!selected || !available) return null
   const held = vsWeaponLines(index, catalogueId, vsEntry, vs.carriers, release.vsRoster?.facts)
   const weapons = held?.weapons ?? []
-  const carriers = fieldedWeaponModes(weapons, held?.carriers ?? vs.carriers, selected.abilities)
+  const abilities = heldWeaponAbilities(selected.abilities)
+  const carriers = fieldedWeaponModes(weapons, held?.carriers ?? vs.carriers, abilities, custom?.weapons)
+  const modes = weaponModesOf(weapons, abilities, custom?.weapons)
+  const byMode = byId(weapons)
+  const offered = modes(weapons.map(({ id }) => id)).map((id) => byMode.get(id)!)
   return {
     carriers: lines?.length ? vsOnlyCarriers(lines, carriers) : carriers,
     selected: loadoutSheet(selected, weapons, carriers),
-    available: { ...available, profiles: [...available.profiles, ...weapons] },
+    available: { ...available, profiles: [...available.profiles, ...offered] },
   }
 }
 

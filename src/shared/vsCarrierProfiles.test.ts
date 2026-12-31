@@ -41,18 +41,13 @@ it('replaces only the matching firing mode with the most specific combination of
   const both = { ...single, id: 'vs-swift-and-keen', name: 'Second variant', withAbilities: ['swift', 'keen'] }
   const fired = fire(blade, ordinary, single, both)
   const modes = (...ids: string[]) => {
-    const abilities = ids.map((vsDataId) => ({
-      id: vsDataId,
-      vsDataId,
-      name: 'Renamed ability',
-      description: null,
-      kind: 'datasheet' as const,
-    }))
-    return fieldedWeaponModes(fired.weapons, fired.carriers, abilities)[0]?.weapons[0]?.profileIds
+    return fieldedWeaponModes(fired.weapons, fired.carriers, new Set(ids))[0]?.weapons[0]?.profileIds
   }
   expect(modes('keen')).toEqual([blade.id, ordinary.id])
   expect(modes('swift')).toEqual([single.id, ordinary.id])
   expect(modes('swift', 'keen')).toEqual([both.id, ordinary.id])
+  const edited = fieldedWeaponModes(fired.weapons, fired.carriers, new Set(['swift']), { [blade.id]: { attacks: '5' } })
+  expect(edited[0]?.weapons[0]?.profileIds).toEqual([blade.id, ordinary.id])
 })
 
 it('keeps the keyword records a VS Data weapon line reads on the profile it fires', () => {

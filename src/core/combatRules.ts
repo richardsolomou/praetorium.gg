@@ -273,7 +273,6 @@ export type UsedIn = { phase: CombatPhase; otherwise: CombatRuleEffect[] }
 /** `source` names the unit whose ability it is, so a combined estimate can end it when that unit is destroyed (19.04). */
 export type ActiveCombatRule = {
   name: string
-  choiceRuleRecord?: string
   /** Keeps the rule apart from a namesake that is another record or none. */
   vsDataId?: string
   coreAbility?: string
@@ -343,7 +342,6 @@ export function activeCombatRules(rules: readonly CombatRule[], choices: Readonl
                 {
                   name: rule.name,
                   ...(rule.vsDataId ? { vsDataId: rule.vsDataId } : {}),
-                  ...(rule.choiceRuleRecord ? { choiceRuleRecord: rule.choiceRuleRecord } : {}),
                   ...(rule.coreAbility ? { coreAbility: rule.coreAbility } : {}),
                   ...(rule.customAbility ? { customAbility: rule.customAbility } : {}),
                   source: rule.source,
@@ -891,8 +889,6 @@ export function combatRuleProfiles(
             }
           }
           if (effect.keyword) {
-            const bakedAbility = rule.choiceRuleRecord?.startsWith('ability:') && rule.choiceRuleRecord.slice('ability:'.length)
-            if (effectRole === role && bakedAbility && profile.withAbilities?.includes(bakedAbility)) continue
             const keyword = effect.keyword
             const existing = values.find((value) => datasheetCharacteristicKind(value.name) === 'keywords')
             const printed = profile.values.find((value) => datasheetCharacteristicKind(value.name) === 'keywords')
