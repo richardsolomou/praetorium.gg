@@ -55,7 +55,7 @@ it('activates the options of the stated menu alone when two menus have the same 
   const giver = rule('Activate both', [], { choiceTargets: [{ rule: target.name, ruleRecord: 'ability:test.target' }] })
   giver.reading!.compiled = {
     defaultChoice: 1,
-    choices: [{ label: 'Always', effects: [{ role: 'attacker', activates: ['Conqueror', 'Protector'] }] }],
+    choices: [{ label: 'Always', effects: [{ role: 'attacker', phases: ['ranged'], activates: ['Conqueror', 'Protector'] }] }],
   }
   expect(battleChoices([target, namesake, giver]).map(({ together }) => together?.labels)).toEqual([['Conqueror', 'Protector'], undefined])
   expect(active([target, namesake, giver])).toEqual(['Assault', 'Heavy'])

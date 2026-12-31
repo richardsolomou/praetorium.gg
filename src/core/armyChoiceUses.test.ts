@@ -7,8 +7,9 @@ import { commandSchema } from './commands'
 import { choiceOf } from './armyChoice.fixtures'
 import { sameLoggedCommand } from './offlineBattle'
 
-type UseExtra = Omit<Extract<Command, { kind: 'use-army-choice' }>, 'kind' | 'rule' | 'option'>
-const use = (option: string | null, extra: UseExtra = {}): Command => ({
+type Use = Extract<Command, { kind: 'use-army-choice' }>
+type UseExtra = Omit<Use, 'kind' | 'rule' | 'option'>
+const use = (option: string | null, extra: UseExtra = {}): Use => ({
   kind: 'use-army-choice',
   rule: 'Combat Doctrines',
   option,
