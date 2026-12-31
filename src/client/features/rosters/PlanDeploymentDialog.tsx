@@ -90,7 +90,7 @@ export function PlanDeploymentDialog({
   const tabbed = reserves !== undefined
   const onReserves = tabbed && tab === 'reserves'
   const wide = useMediaQuery(WIDE)
-  const rosterUnits = usePlannedUnits(plans.rosterId, synced)
+  const rosterUnits = usePlannedUnits(plans.rosterId, plans.units, synced)
   // Kept here, as the board is drawn anew each time the player comes back to it.
   const [shade, setShade] = useState(true)
   // Until the player picks, the planner opens where the roster was last planned, while that pairing still exists.
@@ -374,9 +374,7 @@ function PlanBoard(props: PlanBoardProps) {
           icon={MapPinned}
           action={
             <div className="flex flex-wrap justify-center gap-2">
-              <Button onClick={saved.retry} disabled={saved.retrying}>
-                Try again
-              </Button>
+              <Button onClick={saved.retry}>Try again</Button>
               <Button variant="outline" onClick={() => setApart(true)}>
                 Plan without saving
               </Button>
@@ -465,7 +463,7 @@ function PlannedBoard({
   const measured = header ? [] : measures.show
   const units = useRosterBases(roster)
   const zones = deployment?.zones ?? []
-  const { plan, worked, hidden, setPlan } = useBoardPlan(
+  const { plan, worked, edit, hidden, setPlan } = useBoardPlan(
     plans,
     planned,
     () => ({ ...initial, plan: initial.plan ?? { side: zones[0]?.player ?? '', units: [] } }),
@@ -479,13 +477,13 @@ function PlannedBoard({
   const saves = Boolean(rosterId) && !initial.apart
   // A hidden board shows none of its placements, so it has nothing to save over them until the player places a unit.
   useEffect(() => {
-    if (!rosterId || !saves || !worked || hidden || !fingerprint || !drawn) return
+    if (!rosterId || !saves || !edit || hidden || !fingerprint || !drawn) return
     const placed = plan.units.flatMap((unit) => (entries[unit.pick] ? [{ ...unit, entry: entries[unit.pick] }] : []))
     autosave.save(
       { rosterId, rosterUnits: fingerprint, layoutId, layoutFingerprint: drawn, side: plan.side, placements: { units: placed } },
-      plan,
+      edit,
     )
-  }, [autosave, rosterId, saves, worked, hidden, fingerprint, drawn, entries, layoutId, plan])
+  }, [autosave, rosterId, saves, edit, hidden, fingerprint, drawn, entries, layoutId, plan])
   useEffect(() => autosave.flush, [autosave])
   const saving = useSyncExternalStore(
     autosave.subscribe,

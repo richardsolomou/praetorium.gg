@@ -10,7 +10,7 @@ const SAVED: PlanSaveState = { status: 'saved' }
 const SETTLE_MS = 800
 
 type Layout = {
-  board: object | null
+  edit: object | null
   due: DeploymentPlanSave | null
   timer: ReturnType<typeof setTimeout> | undefined
   sending: boolean
@@ -48,12 +48,13 @@ export function createPlanAutosave(send: (plan: DeploymentPlanSave) => Promise<u
     }
   }
   return {
-    /** `board` is what the plan was made from: one already taken is not saved again. */
-    save: (plan: DeploymentPlanSave, board: object) => {
-      const layout = layouts.get(plan.layoutId) ?? { board: null, due: null, timer: undefined, sending: false, state: SAVED }
-      if (layout.board === board) return
+    /** `edit` is the player's change the plan was made for: once that is saved, only another one is. */
+    save: (plan: DeploymentPlanSave, edit: object) => {
+      const layout = layouts.get(plan.layoutId) ?? { edit: null, due: null, timer: undefined, sending: false, state: SAVED }
+      // One that still waits is sent as the board is now, whose roster can have changed since.
+      if (layout.edit === edit && !layout.due) return
       layouts.set(plan.layoutId, layout)
-      layout.board = board
+      layout.edit = edit
       layout.due = plan
       clearTimeout(layout.timer)
       layout.timer = setTimeout(() => void run(layout), SETTLE_MS)
@@ -66,6 +67,7 @@ export function createPlanAutosave(send: (plan: DeploymentPlanSave) => Promise<u
     retry: () => {
       for (const layout of layouts.values()) void run(layout)
     },
+    pending: () => [...layouts.values()].some((layout) => layout.sending || layout.due !== null),
     state: (layoutId: string) => layouts.get(layoutId)?.state,
     subscribe: (listener: () => void) => {
       listeners.add(listener)

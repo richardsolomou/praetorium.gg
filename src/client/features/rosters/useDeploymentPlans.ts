@@ -1,6 +1,6 @@
 import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type SetStateAction, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { type PlannedLayout, plannedLayoutKey, plannedLayoutOf } from '../../../contracts/deploymentPlans'
+import { type PlannedLayout, plannedLayoutKey, plannedLayoutOf, type DeploymentPlan as SavedPlan } from '../../../contracts/deploymentPlans'
 import { deploymentPlan, deploymentPlanUnits, lastPlannedLayout, saveDeploymentPlan } from '../../functions'
 import type { Deployment, TerrainLayout, TerrainTemplate } from '../../../contracts/terrain'
 import { battlefieldDigest } from '../../../shared/battlefieldDigest'
@@ -29,15 +29,18 @@ export type DeploymentPlans = {
 /**
  * `battlefield` is the fingerprint its placements were made on (`battlefieldDigest`), as a layout can be revised or a
  * device can draw an older download; null until the board knows the battlefield it draws. `apart` from the saved plan, which couldn't
- * be read, it is never saved over it.
+ * be read, it is never saved over it. `edit` stands for the player's last change, which alone is saved.
  */
-export type KeptBoard = { plan: DeploymentPlan; battlefield: string | null; apart: boolean }
+export type KeptBoard = { plan: DeploymentPlan; battlefield: string | null; apart: boolean; edit?: object }
 
 const lastPlannedLayoutQuery = (rosterId: string) =>
   queryOptions({ queryKey: lastPlannedLayoutKey(rosterId), queryFn: () => lastPlannedLayout({ data: { rosterId } }) })
 
-/** Who each of the roster's units is, in pick order: a name of its own, then its datasheet. */
-type Lineup = { takenIn: number; picks: readonly KeyedPick[]; units: readonly string[] }
+/**
+ * Who each of the roster's units is, in pick order: a name of its own, then its datasheet. `copy` counts the copies of the roster taken
+ * in from elsewhere, and starts each name.
+ */
+type Lineup = { takenIn: number; copy: number; picks: readonly KeyedPick[]; units: readonly string[] }
 
 /**
  * A pick's key names its unit between take-ins, which renumber: the editor's own setup save (`own`) of as many units
@@ -45,17 +48,19 @@ type Lineup = { takenIn: number; picks: readonly KeyedPick[]; units: readonly st
  * apart.
  */
 function lineupAfter(previous: Lineup | null, picks: readonly KeyedPick[], takenIn: number, own: boolean): Lineup {
-  const fresh = (pick: KeyedPick) => `${takenIn}:${pick.key} ${pick.entryId}`
-  if (!previous) return { takenIn, picks, units: picks.map(fresh) }
+  const kept = own && picks.length === previous?.picks.length
+  const copy = !previous ? 0 : previous.takenIn === takenIn || kept ? previous.copy : previous.copy + 1
+  const fresh = (pick: KeyedPick) => `${copy}/${takenIn}:${pick.key} ${pick.entryId}`
+  if (!previous) return { takenIn, copy, picks, units: picks.map(fresh) }
   if (previous.takenIn === takenIn) {
     const named = new Map(previous.picks.map((pick, at) => [pick.key, previous.units[at]!]))
-    return { takenIn, picks, units: picks.map((pick) => named.get(pick.key) ?? fresh(pick)) }
+    return { takenIn, copy, picks, units: picks.map((pick) => named.get(pick.key) ?? fresh(pick)) }
   }
-  const kept = own && picks.length === previous.picks.length
-  return { takenIn, picks, units: picks.map((pick, at) => (kept ? previous.units[at]! : fresh(pick))) }
+  return { takenIn, copy, picks, units: picks.map((pick, at) => (kept ? previous.units[at]! : fresh(pick))) }
 }
 
 const datasheetOf = (unit: string) => unit.slice(unit.indexOf(' ') + 1)
+const copyOf = (units: readonly string[]) => units[0]?.split('/', 1)[0]
 
 /**
  * Each placement follows its unit or leaves with it. A copy of the roster saved elsewhere names every unit afresh, so there they follow
@@ -67,12 +72,13 @@ function moved(board: KeptBoard, from: readonly string[], to: readonly string[])
     const unit = from[each.pick]
     return unit === undefined ? [] : [{ unit, placement: { ...each, entry: datasheetOf(unit) } }]
   })
-  const units = from.some((unit) => to.includes(unit))
-    ? placed.flatMap(({ unit, placement }) => (to.includes(unit) ? [{ ...placement, pick: to.indexOf(unit) }] : []))
-    : followUnits(
-        placed.map(({ placement }) => placement),
-        to.map(datasheetOf),
-      )
+  const units =
+    copyOf(from) === copyOf(to)
+      ? placed.flatMap(({ unit, placement }) => (to.includes(unit) ? [{ ...placement, pick: to.indexOf(unit) }] : []))
+      : followUnits(
+          placed.map(({ placement }) => placement),
+          to.map(datasheetOf),
+        )
   return { ...board, plan: { side: board.plan.side, units } }
 }
 
@@ -125,10 +131,18 @@ export function useDeploymentPlans(
   )
   useEffect(() => {
     const leaving = () => document.visibilityState === 'hidden' && autosave.flush()
+    // A page that goes with a change unsaved loses it, so the browser asks first.
+    const unloading = (event: BeforeUnloadEvent) => {
+      if (!autosave.pending()) return
+      autosave.flush()
+      event.preventDefault()
+    }
     document.addEventListener('visibilitychange', leaving)
+    window.addEventListener('beforeunload', unloading)
     window.addEventListener('online', autosave.retry)
     return () => {
       document.removeEventListener('visibilitychange', leaving)
+      window.removeEventListener('beforeunload', unloading)
       window.removeEventListener('online', autosave.retry)
       autosave.flush()
     }
@@ -188,23 +202,24 @@ export function useBoardPlan(
         // A placement made before the battlefield on screen has a fingerprint would carry none, or that of the geometry
         // drawn before; clearing places nothing, so it goes ahead.
         if (drawn === undefined && plan.units.length) return was
-        return { ...was, worked: was.worked || !tidied, board: { ...was.board, plan, battlefield: drawn ?? null } }
+        const board = { ...was.board, plan, battlefield: drawn ?? null }
+        return tidied ? { ...was, board } : { ...was, worked: true, board: { ...board, edit: {} } }
       }),
     [drawn],
   )
   const { board } = current
   const plan = useMemo(() => shownPlan(board, drawn), [board, drawn])
   // While the fingerprint is worked out the board shows nothing, but nothing counts as placed on another battlefield yet.
-  return { plan, worked: current.worked, hidden: drawn !== undefined && plan !== board.plan, setPlan }
+  return { plan, worked: current.worked, edit: board.edit, hidden: drawn !== undefined && plan !== board.plan, setPlan }
 }
 
 /**
- * Read once on opening and sent with every save, so a save on units that changed elsewhere since is refused rather than
- * stored against units its placements weren't made on.
+ * Read on opening and whenever the editor's own units change, and sent with every save, so a save on units that changed elsewhere since
+ * is refused rather than stored against units its placements weren't made on.
  */
-export function usePlannedUnits(rosterId: string | undefined, synced: boolean) {
+export function usePlannedUnits(rosterId: string | undefined, units: readonly string[], synced: boolean) {
   return useQuery({
-    queryKey: deploymentPlanUnitsKey(rosterId ?? ''),
+    queryKey: [...deploymentPlanUnitsKey(rosterId ?? ''), units],
     queryFn: () => deploymentPlanUnits({ data: { rosterId: rosterId ?? '' } }),
     enabled: Boolean(rosterId) && synced,
     staleTime: Infinity,
@@ -227,12 +242,14 @@ export function useSavedPlan(rosterId: string | undefined, layoutId: string, ena
     staleTime: 0,
     retry: false,
   })
+  // The first answer stays: a later read, or one that fails, never takes the board from under the player.
+  const [answer, setAnswer] = useState<{ plan: SavedPlan | null } | null>(null)
+  if (!answer && read.isSuccess && read.isFetchedAfterMount) setAnswer({ plan: read.data })
   const asked = Boolean(rosterId) && enabled
   return {
-    ready: !asked || read.isFetchedAfterMount,
-    plan: (asked && read.isFetchedAfterMount && read.data) || null,
-    failed: asked && read.isError,
-    retrying: read.isFetching,
+    ready: !asked || answer !== null,
+    plan: answer?.plan ?? null,
+    failed: asked && !answer && read.isError,
     retry: () => void read.refetch(),
   }
 }

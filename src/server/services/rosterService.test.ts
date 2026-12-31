@@ -490,6 +490,12 @@ describe('deployment plans', () => {
     expect(await refusal('refused')).toEqual([404, 'That roster is no longer available.'])
   })
 
+  it('refuses a save from a tab that still names its plans, which would land on another of them', async () => {
+    const { service, saveDeploymentPlan } = store('unlisted')
+    expect(await status(service.saveDeploymentPlan('user-2', { ...plan, id: '00000000-0000-4000-8000-000000000002' }))).toBe(409)
+    expect(saveDeploymentPlan).not.toHaveBeenCalled()
+  })
+
   it('refuses a plan placed on a battlefield other than the one its layout serves now, and stores nothing', async () => {
     const refusal = async (served: string | null) => {
       const { service, saveDeploymentPlan } = store('unlisted', [], [], () => served)

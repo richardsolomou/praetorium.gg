@@ -493,15 +493,45 @@ test('a phone plans a deployment on a map that fills the screen', async ({ brows
   await page.reload()
   await chooseRosterAction(page, 'Plan deployment')
   await expect.poll(async () => Math.round((await rhino.boundingBox())!.x - left.x)).toBe(0)
-  await page.keyboard.press('Escape')
-  await expect(dialog).toHaveCount(0)
+
+  // A save that fails keeps the board, and goes through on another try.
+  await page.route('**/_serverFn/**', (route) => (route.request().method() === 'POST' ? route.abort() : route.continue()))
+  await dialog.getByRole('button', { name: 'Clear', exact: true }).click()
+  await expect(dialog.getByText('Not saved', { exact: true })).toBeVisible()
+  await page.unroute('**/_serverFn/**')
+  await dialog.getByRole('button', { name: 'Place all', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Try again', exact: true }).click()
+  await expect(dialog.getByText('Saved', { exact: true })).toBeVisible()
+  const kept = (await rhino.boundingBox())!
+
+  // A plan that can't be read is never taken for an empty layout, which the next placement would save over it.
+  await page.reload()
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  let reads = 0
+  await page.route('**/_serverFn/**', async (route) => {
+    const request = route.request()
+    if (request.method() !== 'GET' || !decodeURIComponent(request.url()).includes('layoutId')) return route.continue()
+    if (!reads++) return route.abort()
+    await held
+    return route.continue()
+  })
+  await chooseRosterAction(page, 'Plan deployment')
+  await dialog.getByRole('button', { name: 'Try again', exact: true }).click()
+  await expect(dialog.getByText('Opening your plan', { exact: true })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Place all', exact: true })).toHaveCount(0)
+  release()
+  await expect.poll(async () => Math.round((await rhino.boundingBox())!.x - kept.x)).toBe(0)
+  await page.unroute('**/_serverFn/**')
+
+  // The roster changes, and the rest of the plan stays.
+  await page.reload()
   // The picker is put away once a roster has units.
   const picker = page.getByRole('dialog', { name: 'Add units' })
   await retryUntilVisible(picker, () => page.getByRole('button', { name: 'Add units', exact: true }).click())
   await addUnit(page, 'Terminator Squad')
   await closePicker(page)
-  await page.reload()
   await chooseRosterAction(page, 'Plan deployment')
   await expect(dialog.getByText('To place · 1', { exact: true })).toBeVisible()
-  await expect.poll(async () => Math.round((await rhino.boundingBox())!.x - left.x)).toBe(0)
+  await expect.poll(async () => Math.round((await rhino.boundingBox())!.x - kept.x)).toBe(0)
 })

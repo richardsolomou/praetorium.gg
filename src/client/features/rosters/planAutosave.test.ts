@@ -32,16 +32,16 @@ afterEach(() => void vi.useRealTimers())
 
 it('saves the board once it settles, and not again until it changes', async () => {
   const { autosave, answers, sent } = server()
-  const board = {}
+  const edit = {}
   autosave.save(plan(1), {})
-  autosave.save(plan(2), board)
+  autosave.save(plan(2), edit)
   expect(autosave.state('layout')).toEqual({ status: 'saving' })
   await vi.advanceTimersByTimeAsync(2_000)
   expect(sent()).toEqual([2])
   await answers[0]!.answer()
   expect(autosave.state('layout')).toEqual({ status: 'saved' })
-  // The planner reopened on the same board.
-  autosave.save(plan(2), board)
+  // The planner reopened, its board followed a roster edited elsewhere, and the player changed nothing.
+  autosave.save(plan(3), edit)
   await vi.advanceTimersByTimeAsync(2_000)
   expect(sent()).toEqual([2])
 })
@@ -80,4 +80,18 @@ it('says why a save failed, and keeps the newest board for a retry', async () =>
   expect(sent()).toEqual([1, 1, 2])
   await answers[2]!.answer()
   expect(autosave.state('layout')).toEqual({ status: 'saved' })
+})
+
+it('sends a refused change again as the board is once its roster is read afresh', async () => {
+  const { autosave, answers, sent } = server()
+  const edit = {}
+  autosave.save(plan(1), edit)
+  autosave.flush()
+  await answers[0]!.answer(new Error('This roster changed somewhere else.'))
+  autosave.save(plan(2), edit)
+  autosave.flush()
+  expect(sent()).toEqual([1, 2])
+  expect(autosave.pending()).toBe(true)
+  await answers[1]!.answer()
+  expect(autosave.pending()).toBe(false)
 })

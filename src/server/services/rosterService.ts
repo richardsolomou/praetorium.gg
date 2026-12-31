@@ -33,6 +33,7 @@ type SavedPrep = {
 const PROFILE_ROSTER_LIMIT = 50
 const PLAN_UNAVAILABLE = 'That roster is no longer available.'
 const PLAN_ROSTER_CHANGED = 'This roster changed somewhere else. Reload the page to keep planning.'
+const PLAN_OLD_TAB = 'Deployment plans now save themselves. Reload the page to keep planning.'
 const PLAN_LAYOUT_CHANGED = 'This layout was updated. Reload the page to keep planning on it.'
 
 /**
@@ -331,6 +332,7 @@ export class RosterService {
    * now.
    */
   async saveDeploymentPlan(userId: string, plan: DeploymentPlanSave) {
+    if (plan.id !== undefined) throw new Response(PLAN_OLD_TAB, { status: 409 })
     const access = await this.rosterAccess(plan.rosterId, userId)
     if (!access) throw new Response('That roster is not available.', { status: 404 })
     if (plan.placements.units.some((unit) => unit.pick >= access.roster.picks.length))

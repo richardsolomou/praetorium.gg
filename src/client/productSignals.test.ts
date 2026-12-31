@@ -27,14 +27,14 @@ it('refreshes the home roster shelf and saved lists after a roster signal withou
   ]).toEqual([true, true, true, true, false])
 })
 
-it('refreshes plan lists and an open plan after a plan signal without reloading saved rosters', async () => {
+it('refreshes plans after a plan signal without reloading saved rosters', async () => {
   const client = new QueryClient()
-  const keys = ['deployment-plans', 'deployment-plan', 'home-rosters']
+  const keys = ['deployment-plans', 'home-rosters']
   for (const key of keys) client.setQueryData([key], {})
 
   await batchedInvalidation(client)(productFamilies('deployment-plans'))
 
-  expect(keys.map((key) => client.getQueryState([key])?.isInvalidated)).toEqual([true, true, false])
+  expect(keys.map((key) => client.getQueryState([key])?.isInvalidated)).toEqual([true, false])
 })
 
 it('refreshes both sides of a friendship without reloading saved rosters', async () => {

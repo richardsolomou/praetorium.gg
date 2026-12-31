@@ -559,7 +559,12 @@ export function DeploymentPlanner({
           )}
         >
           <BoardZoom touch={touch}>{board(layer, true)}</BoardZoom>
-          {/* Both lie over the map rather than beside it, as neither may move it. */}
+          {/* All lie over the map rather than beside it, as none may move it. The note is in the list, unless that is put away. */}
+          {planNote && enlarged ? (
+            <div className="absolute inset-x-2 top-2 rounded-md border border-edge bg-panel/95 px-3 py-2 text-sm sideways:hidden">
+              {planNote}
+            </div>
+          ) : null}
           <Button
             variant="outline"
             size="icon"

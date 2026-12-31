@@ -117,6 +117,18 @@ it('keeps each placement with its datasheet when the editor takes in a copy save
   expect(editor.board!.plan.units).toMatchObject([at(1, 10), at(0, 20)])
 })
 
+it('never gives a deleted unit’s place to one added after it, and takes neither for a change to the board', () => {
+  show([SQUAD], true)
+  act(() => editor.board!.setPlan({ side: 'attacker', units: [at(0, 10)] }))
+  const { edit } = editor.board!
+  show([SQUAD], false)
+  act(() => editor.edit.duplicate(0))
+  act(() => editor.edit.drop(0))
+  show([SQUAD], true)
+  expect(editor.board!.plan.units).toEqual([])
+  expect(editor.board!.edit).toBe(edit)
+})
+
 it('keeps a board’s placements off a battlefield they weren’t placed on', () => {
   show([SQUAD, SQUAD], true, 'before')
   act(() => editor.board!.setPlan({ side: 'attacker', units: [at(0, 10)] }))
@@ -164,7 +176,7 @@ it('draws no battlefield while the fingerprint of the geometry on screen is work
 it('keeps and saves a board only for what the player changed', () => {
   show([SQUAD, SQUAD], true)
   act(() => editor.board!.setPlan((current) => ({ ...current, units: [] }), true))
-  expect(editor.board!.worked).toBe(false)
+  expect([editor.board!.worked, editor.board!.edit]).toEqual([false, undefined])
   act(() => editor.board!.setPlan((current) => ({ ...current, units: [at(0, 10)] })))
   act(() => editor.board!.setPlan((current) => ({ ...current, units: [] }), true))
   expect(editor.board!.worked).toBe(true)

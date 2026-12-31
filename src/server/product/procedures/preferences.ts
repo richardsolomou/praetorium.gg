@@ -1,7 +1,8 @@
 import { hash } from 'node:crypto'
-import { and, gt, inArray } from 'drizzle-orm'
+import { and, desc, eq, gt, inArray, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import { session } from '../../../db/authSchema'
+import { deploymentPlans } from '../../../db/schema'
 import {
   DEFAULT_PUSH_NOTIFICATIONS,
   NOTICE_ID,
@@ -149,21 +150,24 @@ const unitsChangedOf = (roster: { picks: string; userId: string } | null, reader
 /** Null for a plan saved before fingerprints were. */
 const layoutFingerprintOf = (plan: { layoutFingerprint?: string | null }) => plan.layoutFingerprint ?? null
 
-const newestFirst = (left: { savedAt: bigint; id: string }, right: { savedAt: bigint; id: string }) =>
-  Number(right.savedAt - left.savedAt) || left.id.localeCompare(right.id)
+/** The player's plans of a roster, newest first, read in SQL as any number of others can plan a shared one. */
+const plansOf = (sql: Context['sql'], userId: string, rosterId: string, ...where: SQL[]) =>
+  sql
+    .select()
+    .from(deploymentPlans)
+    .where(and(eq(deploymentPlans.rosterId, rosterId), eq(deploymentPlans.userId, userId), ...where))
+    .orderBy(desc(deploymentPlans.savedAt), deploymentPlans.id)
+    .limit(1)
 
 /**
  * The player's plan of the roster on the layout. Plans were once saved by name, several to a layout: the newest is the one, and the
  * others stay stored, unread.
  */
-const planOn = async (db: Context['db'], userId: string, rosterId: string, layoutId: string) =>
-  (await db.deploymentPlans.rosterId.filter(rosterId))
-    .filter((plan) => plan.userId === userId && plan.layoutId === layoutId)
-    .toSorted(newestFirst)[0]
+const planOn = async (sql: Context['sql'], userId: string, rosterId: string, layoutId: string) =>
+  (await plansOf(sql, userId, rosterId, eq(deploymentPlans.layoutId, layoutId)))[0]
 
 export const lastDeploymentPlanLayout = readProcedure({ userId: t.string(), rosterId: t.string() }, async (tx, { userId, rosterId }) => {
-  const plans = (await tx.db.deploymentPlans.rosterId.filter(rosterId)).filter((plan) => plan.userId === userId)
-  return plans.toSorted(newestFirst)[0]?.layoutId ?? null
+  return (await plansOf(tx.sql, userId, rosterId))[0]?.layoutId ?? null
 })
 
 export const deploymentPlanUnits = readProcedure({ rosterId: t.string() }, async (tx, { rosterId }) => {
@@ -178,7 +182,7 @@ export const deploymentPlanRosters = readProcedure({ userId: t.string() }, async
 export const deploymentPlanOf = readProcedure(
   { userId: t.string(), rosterId: t.string(), layoutId: t.string() },
   async (tx, { userId, rosterId, layoutId }) => {
-    const plan = await planOn(tx.db, userId, rosterId, layoutId)
+    const plan = await planOn(tx.sql, userId, rosterId, layoutId)
     if (!plan) return null
     return {
       side: plan.side,
@@ -209,7 +213,7 @@ export const saveDeploymentPlan = procedure(
     if (!roster) return 'refused'
     const units = rosterUnits(roster.picks)
     if (plan.rosterUnits !== units) return 'changed'
-    const current = await planOn(ctx.db, input.userId, plan.rosterId, plan.layoutId)
+    const current = await planOn(ctx.sql, input.userId, plan.rosterId, plan.layoutId)
     const now = ctx.now
     const row = {
       id: current?.id ?? input.id,
