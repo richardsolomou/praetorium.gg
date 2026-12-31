@@ -1,6 +1,8 @@
-import { COMBAT_PATROL_PACK_ID, type TerrainGeometry, type TerrainLayout } from '../../src/contracts/terrain'
+import { COMBAT_PATROL_MATCHUP_ID, COMBAT_PATROL_PACK_ID, type TerrainGeometry, type TerrainLayout } from '../../src/contracts/terrain'
+import { terrainLayoutLabel, terrainMatchupIds } from '../../src/contracts/terrainReference'
 import { byId, countBy } from '../../src/core/collections'
 import { segmentDistance } from '../../src/core/deploymentSight'
+import { routeSlug } from '../../src/core/slug'
 import { combatPatrolTerrain } from '../../src/server/combatPatrolTerrain'
 import { COLOSSEUMS, kotcTerrain } from '../../src/server/kotcTerrain'
 import { missionTerrain, unpairedKitLetters } from '../../src/server/missionTerrain'
@@ -45,7 +47,10 @@ export function terrainLosses({ missionPacks, terrain }: Pick<VsDataSummariesFil
     ...(missionPacks.some(({ id }) => id === COMBAT_PATROL_PACK_ID) ? [] : [`no mission pack is ${COMBAT_PATROL_PACK_ID}`]),
     ...COLOSSEUMS.filter((id) => !colosseums.has(id)).map((id) => `${id}: no pieces and deployment zones are drawn`),
     ...missionPacks.flatMap((pack) => [
-      ...unlistedLayouts(pack),
+      ...unlistedLayouts(
+        pack,
+        pack.layouts.flatMap(({ id }) => layouts.get(id) ?? []),
+      ),
       ...pack.deployments.flatMap(({ id }) => {
         const deployment = deployments.get(id)
         return deployment?.zones.length === 2 && deployment.attackerTerritory ? [] : [`${id}: no deployment zones and territory are drawn`]
@@ -73,22 +78,24 @@ export function terrainLosses({ missionPacks, terrain }: Pick<VsDataSummariesFil
 const isChapterApproved = (pack: VsDataMissionPack) => pack.dispositions.length > 0
 
 /** A, B and C for each pair of force dispositions. */
-function unlistedLayouts(pack: VsDataMissionPack) {
-  const names = new Set(pack.layouts.map((layout) => layout.name))
-  const variants = ['A', 'B', 'C']
-  // The pack names each matchup once, in either order.
+function unlistedLayouts(pack: VsDataMissionPack, layouts: TerrainLayout[]) {
+  const variants = [1, 2, 3]
+  const held = new Set(layouts.map(({ matchupId, variant }) => `${matchupId}:${variant}`))
   const expected = isChapterApproved(pack)
     ? pack.dispositions.flatMap(({ name: first }, index) =>
-        pack.dispositions
-          .slice(index)
-          .flatMap(({ name: second }) =>
-            variants.map((variant) => [`${first} / ${second} - Layout ${variant}`, `${second} / ${first} - Layout ${variant}`]),
-          ),
+        pack.dispositions.slice(index).map(({ name: second }) => ({
+          matchups: terrainMatchupIds([routeSlug(first), routeSlug(second)]),
+          label: `${first} / ${second}`,
+        })),
       )
     : pack.id === COMBAT_PATROL_PACK_ID
-      ? variants.map((variant) => [`Mission Layout ${variant}`])
+      ? [{ matchups: [COMBAT_PATROL_MATCHUP_ID], label: 'Combat Patrol' }]
       : []
-  return expected.filter((either) => !either.some((name) => names.has(name))).map(([name]) => `${pack.id}: no layout is named ${name}`)
+  return expected.flatMap(({ matchups, label }) =>
+    variants
+      .filter((variant) => !matchups.some((matchup) => held.has(`${matchup}:${variant}`)))
+      .map((variant) => `${pack.id}: no Layout ${terrainLayoutLabel(variant, 0)} for ${label}`),
+  )
 }
 
 /** A pack's layouts are all set with one kit. */

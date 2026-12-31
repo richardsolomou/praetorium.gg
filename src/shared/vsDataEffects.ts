@@ -47,7 +47,7 @@ const MOVEMENT = {
  * (`statesElsewhere`).
  */
 const ELSEWHERE = ['movement', 'battleShock', 'heals', 'restores', 'enemyChanges', 'coreStratagems'] as const
-export const STATE_NO_EFFECT = new Set<string>(['references', 'reminder', 'combat'])
+export const STATE_NO_EFFECT = new Set<string>(['references', 'partOf', 'reminder', 'combat'])
 const ON_TARGET = new Set<string>([...ELSEWHERE, 'extraAttacks', 'targeting'])
 
 const AGAINST = { 'psychic-attacks': 'psychic attacks', 'mortal-wounds': 'mortal wounds' }
@@ -496,8 +496,10 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
   const unreadCombat = blocks.combat !== undefined && !combat && !statesNoCombat
   // A held-back block or an unknown field (`unread`) may do anything.
   const unreadEffects =
-    Array.isArray(blocks.unread) || EFFECT_BLOCKS.some((block) => block !== 'combat' && isUnresolvedBlock(blocks[block]))
+    Array.isArray(blocks.unread) ||
+    EFFECT_BLOCKS.some((block) => block !== 'combat' && block !== 'partOf' && isUnresolvedBlock(blocks[block]))
   const references = blockOf(blocks, 'references')
+  const partOf = blockOf(blocks, 'partOf')
   const picked: PickedGrant[] = [
     ...(grants?.abilities ?? []).map((grant) => ({ ...grant, given: grant.ability })),
     ...(grants?.keywords ?? []).map((grant) => ({ ...grant, given: titleCaseAbility(grant.keyword), core: undefined })),
@@ -596,6 +598,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
     ...(attachment?.substitutes ? { substitutes: attachment.substitutes } : {}),
     ...(options ? optionFactsOf(options, blocks.optionRuleRecords) : {}),
     ...(references ? { references } : {}),
+    ...(partOf ? { partOf } : {}),
     ...(statesNoCombat ? { noCombat: true } : {}),
     ...(fightBlocks.length ? { fightBlocks } : {}),
     ...(unreadEffects ? { unreadEffects: true } : {}),
@@ -618,7 +621,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
 }
 
 /**
- * Fact kinds whose effect is wholly outside a fight; `references` and `reminder` state no effect,
+ * Fact kinds whose effect is wholly outside a fight; record links and `reminder` state no effect,
  * so they place a rule neither in nor out of one.
  */
 const OUTSIDE_COMBAT = new Set<keyof TextFacts>([
@@ -645,6 +648,7 @@ const OUTSIDE_COMBAT = new Set<keyof TextFacts>([
 ])
 const NO_EFFECT = new Set<keyof TextFacts>([
   'references',
+  'partOf',
   'reminder',
   'combat',
   'noCombat',

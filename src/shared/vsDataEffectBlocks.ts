@@ -1087,6 +1087,10 @@ export const vsDataEffectBlocksSchema = z.object({
   attachment: orUnresolved(attachmentSchema).optional(),
   options: orUnresolved(optionsSchema).optional(),
   references: z.array(z.string().min(1)).optional(),
+  partOf: z
+    .string()
+    .regex(/^[a-z0-9]+(?:[.-][a-z0-9]+)*$/)
+    .optional(),
   /** Null where VS Data states the rule takes no part in combat. */
   combat: orUnresolved(combatSchema).nullable().optional(),
 })
@@ -1148,5 +1152,6 @@ export const EFFECT_BLOCKS = [
   'attachment',
   'options',
   'references',
+  'partOf',
   'combat',
 ] as const satisfies readonly (keyof VsDataEffectBlocks)[]

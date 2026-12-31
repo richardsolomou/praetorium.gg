@@ -104,10 +104,12 @@ const awardSchema = z.object({
 const capSchema = orUnresolved(z.object({ perRound: z.number().int().optional(), perBattle: z.number().int().optional() }))
 const memberSchema = z.object({ id: z.string(), name: z.string(), aliases: z.array(z.string()).default([]) })
 const objectivePlayers = z.array(z.enum(['attacker', 'defender']))
+const ownedObjectiveSchema = z.strictObject({ type: z.enum(['home', 'expansion']), player: objectivePlayers.element })
 export const vsDataObjectiveSetupSchema = z.object({
   home: objectivePlayers,
   expansion: objectivePlayers,
   central: z.number().int().nonnegative(),
+  markers: z.record(z.string().min(1), z.union([ownedObjectiveSchema, z.strictObject({ type: z.literal('central') })])).optional(),
   source: vsDataSourceSchema,
 })
 
@@ -129,7 +131,11 @@ export const vsDataMissionPackSchema = z.object({
   deployments: z.array(memberSchema),
   hasObjectiveSetups: z.literal(true).optional(),
   layouts: z.array(
-    memberSchema.extend({ deployments: z.array(z.string()), objectiveSetup: vsDataObjectiveSetupSchema.optional().catch(undefined) }),
+    memberSchema.extend({
+      deployments: z.array(z.string()),
+      variant: z.int().positive().optional(),
+      objectiveSetup: vsDataObjectiveSetupSchema.optional().catch(undefined),
+    }),
   ),
   // Compaction refuses a pack whose numbers differ from the ones every battle plays
   // (`BATTLE_ROUNDS`, `PAINTED_ARMY_POINTS`).

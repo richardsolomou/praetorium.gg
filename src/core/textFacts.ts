@@ -105,6 +105,8 @@ export type TextFacts = {
   /** Set where VS Data's record holds a `reserves` block Praetorium cannot read, as one it leaves unresolved. */
   reserveUnread?: true
   references?: string[]
+  /** The ability record that already represents this part of the rule. */
+  partOf?: string
   attachment?: AttachmentClaim
   /** Named as the text gives them. */
   substitutes?: string[]

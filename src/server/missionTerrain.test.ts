@@ -63,6 +63,31 @@ describe('objective setups', () => {
     ])
   })
 
+  it('uses published roles by marker ID, retaining the terrain key a saved battle holds', () => {
+    const mission = pack(1)
+    const member = mission.layouts[0]!
+    member.objectiveSetup!.markers = {
+      'area-1': { type: 'home', player: 'attacker' },
+      'area-2': { type: 'home', player: 'defender' },
+      'area-3': { type: 'expansion', player: 'attacker' },
+      'nearest-marker': { type: 'expansion', player: 'defender' },
+      'other-marker': { type: 'central' },
+    }
+    const geometry = layoutRecord([
+      ...outer.slice(0, 3),
+      area('area-4', { x: 31, y: 22 }, 'nearest-marker'),
+      area('area-5', { x: 38, y: 30 }, 'other-marker'),
+    ])
+    const records = [geometry, deploymentMap()]
+    const placed = missionTerrain([mission], records).terrainLayouts[0]
+    expect(placed?.objectives?.slice(3)).toEqual([
+      { id: 'area-4', type: 'expansion', player: 'defender', position: { x: 31, y: 22 } },
+      { id: 'area-5', type: 'central', position: { x: 38, y: 30 } },
+    ])
+    delete member.objectiveSetup!.markers['other-marker']
+    expect(missionTerrain([mission], records).terrainLayouts[0]?.objectives).toBeNull()
+  })
+
   it('places no objectives when the markers do not make the published setup', () => {
     const placed = layout(2, area('area-5', { x: 27, y: 22 }, 'group-center'), area('area-6', { x: 33, y: 22 }, 'group-center'))
     expect(placed?.objectives).toBeNull()
@@ -73,6 +98,31 @@ describe('objective setups', () => {
   it('places no objectives when a marker is off the board', () => {
     expect(layout(1, area('area-5', { x: 62, y: 22 }, 'area-5'))?.objectives).toBeNull()
   })
+})
+
+it('matches a renamed layout by ID in either pairing order and refuses a conflicting pairing', () => {
+  const mission = pack(0)
+  mission.dispositions.push({ id: 'recon', name: 'Reconnaissance', aliases: [] })
+  mission.layouts[0] = { ...mission.layouts[0]!, name: 'Scenario Two', variant: 2 }
+  const pair = { friendly: 'purge-the-foe', opposition: 'recon', layouts: ['layout-a'], deployments: ['deployment'] }
+  mission.primaries = [
+    {
+      id: 'primary',
+      name: 'Primary',
+      aliases: [],
+      awards: [],
+      pairings: [pair, { ...pair, friendly: 'recon', opposition: 'purge-the-foe' }],
+    },
+  ]
+  expect(missionTerrain([mission], []).terrainLayouts[0]).toMatchObject({
+    id: 'layout-a',
+    name: 'Scenario Two',
+    matchupId: 'purge-the-foe-vs-reconnaissance',
+    variant: 2,
+  })
+  mission.primaries[0]!.pairings.push({ ...pair, opposition: 'purge-the-foe' })
+  mission.layouts[0].name = 'Purge the Foe / Reconnaissance - Layout B'
+  expect(missionTerrain([mission], []).terrainLayouts).toEqual([])
 })
 
 it('leaves a layout unlabelled when a kit letter does not mark two pieces', () => {
