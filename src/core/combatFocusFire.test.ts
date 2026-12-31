@@ -107,6 +107,7 @@ it('counts uses by record, even when two records share a name or one record has 
   const using = (rule: CombatRule) => shoots(side(unit('1'), [rule]))
   expect(focusFireOrderProblems([using(first), using(other)])).toEqual([])
   expect(focusFireOrderProblems([using(first), using(renamed)])).toHaveLength(1)
+  expect(focusFireOrderProblems([using(first), using(stratagem('attacker'))])).toHaveLength(1)
 })
 
 it('shares a once-per-battle use across one unit’s phases but refuses its use on a second unit', () => {

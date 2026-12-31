@@ -35,10 +35,13 @@ function commandRerolls(adjustments: CombatAdjustments, phase: CombatPhase) {
 const stepsIn = (attacks: readonly { phase: CombatPhase }[], phase: CombatPhase) =>
   attacks.flatMap((attack, at) => (attack.phase === phase ? [at] : []))
 
-/** Older rules without a record or explicit limit keep the name and phase limit they used before. */
 function stratagemUse(rule: Pick<CombatRule, 'name' | 'vsDataId' | 'stratagem'>) {
-  return { key: rule.vsDataId ? `record:${rule.vsDataId}` : `name:${rule.name}`, name: rule.name, limit: rule.stratagem?.limit ?? 'phase' }
+  return { id: rule.vsDataId, name: rule.name, limit: rule.stratagem?.limit ?? 'phase' }
 }
+type StratagemUse = ReturnType<typeof stratagemUse>
+
+/** When either side of the comparison has an older rule without a record, use its old name match. */
+const sameStratagem = (left: StratagemUse, right: StratagemUse) => (left.id && right.id ? left.id === right.id : left.name === right.name)
 
 const commandRerollRule = (side: Pick<FocusFireSide, 'rules'> | undefined) =>
   side?.rules.find(({ vsDataId }) => vsDataId === COMMAND_REROLL.vsDataId) ?? COMMAND_REROLL
@@ -55,28 +58,24 @@ export function focusFireOrderProblems(attacks: readonly FocusFireTurn[], defend
     problems.push(
       `Attacker ${lateShot + 1} shoots after attacker ${firstMelee + 1} fights, but a turn's Shooting phase comes before its Fight phase: list every shooting attacker first.`,
     )
-  type Use = { side: FocusFireSide; phase: CombatPhase; choice: number; limit: ReturnType<typeof stratagemUse>['limit'] }
-  const spent = new Map<string, Use[]>()
-  for (const { side, phase, adjustments } of attacks) {
+  type Use = { rule: StratagemUse; side: FocusFireSide; phase: CombatPhase; choice: number; at: number }
+  const spent: Record<'attacker' | 'defender', Use[]> = { attacker: [], defender: [] }
+  for (const [at, { side, phase, adjustments }] of attacks.entries()) {
     const rerolled = commandRerolls(adjustments, phase)
-    const seen = new Set<string>()
-    const spend = (rule: ReturnType<typeof stratagemUse>, position: 'attacker' | 'defender', choice: number) => {
-      const { key, name, limit } = rule
-      const use = `${position}:${key}`
-      if (seen.has(use)) return
-      seen.add(use)
-      const earlier = spent.get(use) ?? []
-      spent.set(use, earlier)
-      const command = key === `record:${COMMAND_REROLL.vsDataId}`
+    const spend = (rule: StratagemUse, position: 'attacker' | 'defender', choice: number) => {
+      const { id, name, limit } = rule
+      const earlier = spent[position].filter((entry) => sameStratagem(entry.rule, rule))
+      if (earlier.some((entry) => entry.at === at)) return
+      const command = id === COMMAND_REROLL.vsDataId
       // When one unit shoots and fights, its selected effect can come from the same earlier use.
       const sameUse = (prior: Use) => !command && prior.side === side && prior.phase !== phase && prior.choice === choice
       const prior = earlier.find(
-        (entry) => !sameUse(entry) && (covers(limit, entry.phase === phase) || covers(entry.limit, entry.phase === phase)),
+        (entry) => !sameUse(entry) && (covers(limit, entry.phase === phase) || covers(entry.rule.limit, entry.phase === phase)),
       )
-      earlier.push({ side, phase, choice, limit })
+      spent[position].push({ rule, side, phase, choice, at })
       if (!prior) return
       const phaseName = PHASE_NAMES[phase]
-      const checked = covers(limit, prior.phase === phase) ? limit : prior.limit
+      const checked = covers(limit, prior.phase === phase) ? limit : prior.rule.limit
       const period = checked === 'phase' ? `${phaseName} phase` : checked === 'battle-round' ? 'battle round' : checked
       const attacker = checked === 'phase' ? `${phaseName} attacker` : 'attacker'
       const whose = position === 'defender' ? "The defender's " : "The attacking army's "
@@ -90,8 +89,7 @@ export function focusFireOrderProblems(attacks: readonly FocusFireTurn[], defend
   return [...new Set(problems)]
 }
 
-const covers = (limit: ReturnType<typeof stratagemUse>['limit'], samePhase: boolean) =>
-  limit !== 'unlimited' && (limit !== 'phase' || samePhase)
+const covers = (limit: StratagemUse['limit'], samePhase: boolean) => limit !== 'unlimited' && (limit !== 'phase' || samePhase)
 
 /**
  * By the attacker it stops: rules that follow the defender's wounds, or a single re-roll or a change of an attack's Damage to 0 it can
