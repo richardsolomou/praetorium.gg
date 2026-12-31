@@ -371,7 +371,9 @@ test('a group plays a solo-vs-pair hidden-list game, its players taking their ow
   await game(ally).scrollIntoViewIfNeeded()
   await screenshot(ally, 'team-game-battlefield-player.png')
   // The small map opens the large one, which zooms.
-  await game(ally).getByRole('button', { name: /^Battlefield: / }).click()
+  await game(ally)
+    .getByRole('button', { name: /^Battlefield: / })
+    .click()
   await ally.getByRole('button', { name: /^Enlarge .+ battlefield with / }).click()
   await ally.getByRole('button', { name: 'Zoom in', exact: true }).click()
   await ally.getByRole('button', { name: 'Whole map', exact: true }).click()
