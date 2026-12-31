@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { UserPlus } from 'lucide-react'
 import type { ReactNode } from 'react'
@@ -8,30 +8,21 @@ import { pointsBudgetOf } from '../../../core/battle'
 import { isPatrolList } from '../../../core/combatPatrol'
 import { buttonClass } from '../../components/buttonClass'
 import { FactionMark } from '../../components/FactionMark'
+import { LoadFailed } from '../../components/LoadFailed'
 import { PageContent } from '../../components/Page'
 import { SectionHeading } from '../../components/SectionHeading'
 import { ShelfLink } from '../../components/ShelfLink'
-import {
-  battlesFrom,
-  battlesQuery,
-  friendshipsQuery,
-  homeRostersQuery,
-  playerProfileQuery,
-  playerRankingsQuery,
-  type QueryData,
-  type meQuery,
-} from '../../queries'
+import { friendshipsQuery, homeRostersQuery, playerProfileQuery, playerRankingsQuery, type QueryData, type meQuery } from '../../queries'
 import { useHydrated } from '../../useClientValue'
 import { BattleShelf } from '../battles/BattleShelf'
-import { useMinuteClock } from '../../minuteClock'
 import { PlayedWith, recordLabel, usePlayedWith } from '../friends/PlayedWith'
 import { useReadAnnounced } from '../notifications/Notifications'
 import { useOutstanding } from '../notifications/outstanding'
 import { hasToDo, ToDoRows } from '../notifications/ToDoList'
 import { PROBLEM_LABEL, ROSTER_CARD, rosterCardStyle, rosterTitle } from '../rosters/RosterSummary'
 import { TournamentShelf } from '../rosters/TournamentShelf'
-import { FactionBand, GameBand, type HomeRoster, RosterBand } from './HomeBand'
-import { homeBattles } from './homeBattles'
+import { FactionBand, GameBand, type HomeRoster, LoadingBand, RosterBand } from './HomeBand'
+import { useHomeBattles } from './useHomeBattles'
 
 /** The rest of each section is on the page its link opens. */
 const ROSTERS_SHOWN = 3
@@ -39,16 +30,14 @@ const FRIENDS_SHOWN = 4
 
 type Player = NonNullable<QueryData<typeof meQuery>>
 
-/** Everything a player has going, at a glance. `now` comes from the loader, so the server and the browser lead with the same thing. */
+/** Everything a player has going, at a glance. */
 export function PlayerHome({ me, now }: { me: Player; now: number }) {
-  const { data: lists } = useQuery(homeRostersQuery())
-  const { data: feed } = useInfiniteQuery(battlesQuery())
+  const rostersRead = useQuery(homeRostersQuery())
+  const lists = rostersRead.data
   const { outstanding } = useOutstanding(true)
   const readAnnounced = useReadAnnounced()
   const hydrated = useHydrated()
-  const battles = battlesFrom(feed)
-  // The clock starts once the page has hydrated, and moves a game nobody touches down while Home stays open.
-  const { live, going, finished } = homeBattles(battles, useMinuteClock() ?? now)
+  const { battles, read, live, going, finished } = useHomeBattles(now)
   const rosters = lists?.rosters ?? []
   const others = (live ? rosters : rosters.slice(1)).slice(0, ROSTERS_SHOWN)
   return (
@@ -60,7 +49,11 @@ export function PlayerHome({ me, now }: { me: Player; now: number }) {
         <RosterBand entry={rosters[0]} />
       ) : lists ? (
         <FactionBand name={me.name} />
-      ) : null}
+      ) : rostersRead.isError ? (
+        <LoadFailed title="Could not load rosters" explanation="Your rosters could not be loaded. Try again." result={rostersRead} />
+      ) : (
+        <LoadingBand />
+      )}
       {battles.length ? <RecordLine userId={me.id} /> : null}
       <PageContent className="grid gap-x-10 gap-y-8 pt-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
         <div className="min-w-0 space-y-8 empty:hidden">
@@ -91,7 +84,7 @@ export function PlayerHome({ me, now }: { me: Player; now: number }) {
               <BattleShelf name="Last played" battles={finished} viewerId={me.id} />
             </Section>
           ) : null}
-          {feed && !battles.length && rosters.length ? (
+          {read && !battles.length && rosters.length ? (
             <section>
               <SectionHeading title="Battles" />
               <p className="text-sm text-dim">No battles yet. Praetorium adds your CP, checks stratagems and keeps a replay.</p>

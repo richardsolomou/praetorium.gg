@@ -1,6 +1,7 @@
 import { hashKey, partialMatchKey, type QueryClient } from '@tanstack/react-query'
 import { requireReviewedRoster, type ReviewedServerSave } from './reviewedRoster'
 import { projectBattles } from './battleFunctions'
+import { OfflineRefusal } from './offlineRefusal'
 import { accountChanged, accountGuard, cachedRead, isOffline } from './reads'
 import { hasLocalChanges, localOwner, syncLocalWork } from './localRuntime'
 import { byId } from '../../core/collections'
@@ -524,10 +525,14 @@ export function projectLocalState(state: LocalState) {
     )
   }
   const summaries = client.getQueryData<Awaited<ReturnType<typeof server.savedRosterSummaries>>>(savedRosterSummariesKey())
-  // Online, a tab that has not read the list leaves it to the screen's own read, which adds what waits here: these
-  // changes alone would read as the whole list, so a deletion waiting to sync would show the player no rosters.
-  if (summaries !== undefined || (!navigator.onLine && state.operations.some((operation) => operation.resource.startsWith('roster:'))))
-    client.setQueryData(savedRosterSummariesKey(), overlaySummaries(summaries ?? [], state))
+  if (summaries !== undefined) client.setQueryData(savedRosterSummariesKey(), overlaySummaries(summaries, state))
+  // Online, a tab that has not read the list leaves it to the screen's own read, which adds what waits here. Offline it
+  // shows every roster this device holds, or none was read: the waiting changes alone would read as the whole list, so a
+  // deletion waiting to sync would show the player no rosters.
+  else if (!navigator.onLine && state.operations.some((operation) => operation.resource.startsWith('roster:'))) {
+    const held = overlaySummaries([], state, true)
+    if (held.length) client.setQueryData(savedRosterSummariesKey(), held)
+  }
   projectBattles(state)
   for (const catalogueId of unbuilt)
     void localConstruction(catalogueId).then(async (built) => {
@@ -868,14 +873,11 @@ export async function homeRosters(args?: { signal?: AbortSignal }): ReturnType<t
     )
   )
     return fresh
-  const summaries = fresh
-    ? await savedRosterSummaries({ signal: args?.signal })
-    : overlaySummaries(
-        localClient()?.getQueryData<Awaited<ReturnType<typeof server.savedRosterSummaries>>>(savedRosterSummariesKey()) ?? [],
-        state,
-        true,
-      )
+  const known = localClient()?.getQueryData<Awaited<ReturnType<typeof server.savedRosterSummaries>>>(savedRosterSummariesKey())
+  const summaries = fresh ? await savedRosterSummaries({ signal: args?.signal }) : overlaySummaries(known ?? [], state, true)
   assertAccount()
+  // Neither the service nor this device has said the player has none, and Home would ask them to start their first.
+  if (!fresh && !known && !summaries.length) throw new OfflineRefusal('Your rosters could not be loaded.')
   const active = summaries.filter((roster) => !roster.archived)
   const recent = active.slice(0, 5)
   const savedHome = localClient()?.getQueryData<Awaited<ReturnType<typeof server.homeRosters>>>(homeRostersKey())

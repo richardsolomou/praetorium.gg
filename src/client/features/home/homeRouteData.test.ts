@@ -44,3 +44,9 @@ it.each([
   await expect(loadHome(client)).resolves.toEqual({ now: expect.any(Number) })
   expect(client.getQueryData(playerProfileQuery('alice').queryKey)).toEqual(cached)
 })
+
+it('leaves a player the server knows no roster of to the browser, whose device may hold their first', async () => {
+  const client = seededClient()
+  await loadHome(client)
+  expect(client.getQueryData(homeRostersKey())).toBeUndefined()
+})

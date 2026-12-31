@@ -18,6 +18,7 @@ import { useAccountPrompt } from './AccountPrompt'
 import { GUEST_PATH, type GuestDraft, guestRosterSummary } from './guestDraft'
 import { useGuestRosterRow } from './GuestRoster'
 import { useNewRoster } from './newRoster'
+import { SavedCopyNotice } from '../../offline/SavedCopyNotice'
 import { DEFAULT_ROSTER_ROWS, keepRosterNotices, keepRosterRows, useRosterCookieChoice } from './rosterCookie'
 import { NO_ROSTER_NOTICES, ROSTER_GROUPING_COOKIE, ROSTER_SORT_COOKIE, type RosterNotices } from '../../../contracts/rosterCookies'
 import { PageContent } from '../../components/Page'
@@ -670,6 +671,7 @@ export function RosterLibraryPage({
                 </div>
               ) : active.length ? (
                 <>
+                  <SavedCopyNotice queryKey={savedRosterSummariesQuery().queryKey} onRetry={() => void savedResult.refetch()} />
                   {groupPage ? (
                     <div className="space-y-6">
                       {groupPage.shown.map(({ group, total }) => (

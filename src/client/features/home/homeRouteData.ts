@@ -95,8 +95,8 @@ async function loadPlayer(queryClient: QueryClient, userId: string, startedAt: n
     timed('battles', queryClient.infiniteQuery({ ...battlesQuery(), staleTime: 'static' })),
     timed('rosters', queryClient.query({ ...homeRostersQuery(), staleTime: 'static' })).then((lists) => {
       if (lists.count) return null
-      // The only roster may still be on its way from this device, so the browser asks again once it draws the page.
-      if (import.meta.env.SSR) queryClient.setQueryData(homeRostersQuery().queryKey, lists, { updatedAt: 1 })
+      // A player whose only roster is still on its way from their device would read that they have none.
+      if (import.meta.env.SSR) queryClient.removeQueries({ queryKey: homeRostersQuery().queryKey, exact: true })
       // Only a player with no roster is shown the factions.
       return queryClient.query({ ...factionIndexQuery(), staleTime: 'static' }).catch(() => null)
     }),
