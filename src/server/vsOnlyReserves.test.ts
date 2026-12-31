@@ -188,9 +188,9 @@ describe('the units a rule offers for a deployment ability as the battle begins'
     expect(squadUnit!.grantPicks).toEqual([{ rule: 'Vanguard Call', ability: 'deep-strike', count: 1 }])
   })
 
-  it('offers no pick for an ability that deploys nothing', () => {
-    const stealthRule = rule(dropAssault, 'Drop Assault', pickedGrant('Stealth', { count: 1 }))
-    expect(pricedUnits(catalogueWith([stealthRule]), [captainHolding(), squad]).map((unit) => unit.grantPicks)).toEqual([
+  it.each(['Stealth', 'Deep Strike'])('offers no pick for %s without a deployment core ability VS Data types', (ability) => {
+    const untypedRule = rule(dropAssault, 'Drop Assault', pickedGrant(ability, { count: 1 }))
+    expect(pricedUnits(catalogueWith([untypedRule]), [captainHolding(), squad]).map((unit) => unit.grantPicks)).toEqual([
       undefined,
       undefined,
     ])
