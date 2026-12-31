@@ -76,6 +76,7 @@ import { flooredPicks } from './printedDefaults'
 import {
   type CpGainCondition,
   type CpRule,
+  type ExemptCpClaim,
   type FrozenClaimCpGain,
   type FrozenCpGain,
   type FrozenEventCpGain,
@@ -683,9 +684,18 @@ export type Command =
   | { kind: 'begin-battle'; firstPlayerId: PlayerId; attackerId?: PlayerId; missions?: 'dealt' | 'later' }
   /**
    * `ability` and `claim` name the rule a gain came from, and `rule` its VS Data record where the client knew it; `exempt` marks a gain
-   * outside the 1 CP a battle round beyond Core CP.
+   * outside the 1 CP a battle round beyond Core CP, with optional attribution in `exemptClaim`.
    */
-  | ({ kind: 'adjust-cp'; delta: number; ability?: string; claim?: string; rule?: string; exempt?: true } & OnBehalfOf & Missed)
+  | ({
+      kind: 'adjust-cp'
+      delta: number
+      ability?: string
+      claim?: string
+      rule?: string
+      exempt?: true
+      exemptClaim?: ExemptCpClaim
+    } & OnBehalfOf &
+      Missed)
   | ({ kind: 'resolve-tactical-hand'; keys?: string[]; gainCp?: boolean } & OnBehalfOf)
   | ({ kind: 'score'; category: 'primary' | 'secondary'; delta: number } & OnBehalfOf)
   | { kind: 'correct-player'; playerId: PlayerId; resource: 'cp' | 'primary' | 'secondary'; delta: number }

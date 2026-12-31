@@ -246,7 +246,7 @@ it('lets an agent record a named exempt gain from the battle view after spending
   submit.mockImplementation((...args: Parameters<typeof service.submit>) => service.submit(...args))
   try {
     const read = await call(ANNA, 'get_my_battle', { token })
-    const player = read.result.structuredContent.battle.players.find(({ id }: { id: string }) => id === ANNA)
+    const player = read.result.structuredContent.battle.view.players.find(({ id }: { id: string }) => id === ANNA)
     expect(player).toMatchObject({ canGainCp: false, exemptCpGains: [{ ...code, amounts: [1, 2] }] })
     const gain = { kind: 'adjust-cp', exempt: true, delta: player.exemptCpGains[0].amounts[1], exemptClaim: code }
     const write = await call(ANNA, 'submit_battle_action', { token, expectedSeq: seq + 1, command: gain })
