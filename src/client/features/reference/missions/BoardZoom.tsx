@@ -1,7 +1,6 @@
 import { Minus, Plus } from 'lucide-react'
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { cn } from '@/lib/utils'
 import type { Point } from '../../../../contracts/terrain'
 
 const MAX_ZOOM = 6
@@ -108,17 +107,6 @@ export function BoardZoom({ bar, children }: { bar?: ReactNode; children: ReactN
       }}
     >
       <div style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})`, transformOrigin: '0 0' }}>{children}</div>
-      {view.scale > 1 ? (
-        <Button
-          variant="outline"
-          // At the top, as the foot of a tall board can be below the window.
-          className={cn('absolute top-2 right-2 bg-panel', bar && 'pointer-fine:hidden')}
-          onPointerDown={(event) => event.stopPropagation()}
-          onClick={whole}
-        >
-          Whole map
-        </Button>
-      ) : null}
     </div>
   )
   if (!bar) return board
@@ -142,7 +130,17 @@ export function BoardZoom({ bar, children }: { bar?: ReactNode; children: ReactN
           </Button>
         </div>
       </div>
-      {board}
+      <div className="relative">
+        {/* Outside the frame, which clips it, so it stays in sight however far down a tall board was pinched. */}
+        {view.scale > 1 ? (
+          <div className="sticky top-2 z-10 flex h-0 justify-end pr-2 pointer-fine:hidden">
+            <Button variant="outline" className="mt-2 bg-panel" onClick={whole}>
+              Whole map
+            </Button>
+          </div>
+        ) : null}
+        {board}
+      </div>
     </>
   )
 }

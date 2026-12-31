@@ -843,11 +843,14 @@ test('a mission map zooms by button', async ({ page }) => {
 
 test('a mission map zooms by pinch on a phone', async ({ browser }) => {
   const context = await browser.newContext({ viewport: PHONE, hasTouch: true, isMobile: true })
-  const { dialog, board, width } = await openedMap(await context.newPage())
+  const page = await context.newPage()
+  const { dialog, board, width } = await openedMap(page)
   const whole = await width()
+  // Pinched from further down than its top, which the way back must not be left behind at.
+  await dialog.locator('[data-slot="dialog-body"]').evaluate((body) => body.scrollTo(0, body.scrollHeight / 3))
   const box = (await board.boundingBox())!
-  const middle = { x: box.x + box.width / 2, y: box.y + 150 }
-  const session = await context.newCDPSession(context.pages()[0])
+  const middle = { x: box.x + box.width / 2, y: PHONE.height - 200 }
+  const session = await context.newCDPSession(page)
   const spread = (type: 'touchStart' | 'touchMove', apart: number) =>
     session.send('Input.dispatchTouchEvent', {
       type,
@@ -861,6 +864,17 @@ test('a mission map zooms by pinch on a phone', async ({ browser }) => {
   await spread('touchMove', 80)
   await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
   await expect.poll(width).toBeGreaterThan(whole * 1.7)
+  // Turned while zoomed, the board still fills its frame.
+  const frame = dialog.locator('[data-base-ui-swipe-ignore]')
+  await page.setViewportSize({ width: PHONE.width - 60, height: PHONE.height })
+  await expect
+    .poll(async () => {
+      const [drawn, held] = [(await board.boundingBox())!, (await frame.boundingBox())!]
+      return drawn.x <= held.x + 1 && drawn.x + drawn.width >= held.x + held.width - 1
+    })
+    .toBe(true)
+  await page.setViewportSize(PHONE)
+  await expect(dialog.getByRole('button', { name: 'Whole map', exact: true })).toBeInViewport({ ratio: 1 })
   await dialog.getByRole('button', { name: 'Whole map', exact: true }).click()
   await expect.poll(width).toBe(whole)
 })
