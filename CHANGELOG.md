@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.5.1 (2026-12-31)
+
+### Patch Changes
+
+- f6a73d1: [assistant] Your assistant now finds a Detachment such as Serpent's Brood however it types the apostrophe.
+
 ## 1.5.0 (2026-12-31)
 
 ### Minor Changes
