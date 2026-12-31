@@ -45,6 +45,7 @@ import { unitComposition, unitLoadout } from '../../../../shared/vsDataUnitLines
 import { InvulnerableSaves, shownSaves, unitModels } from '../../../components/InvulnerableSaves'
 import { PageContent, PageHeader } from '../../../components/Page'
 import { groupBy } from '../../../../core/collections'
+import { formatList } from '../../../../core/text'
 import { rulesVersionLabel } from '../../../../core/catalogueEdition'
 import { reportDataProblem } from '../../feedback/support'
 import { SectionHeading } from '../../../components/SectionHeading'
@@ -58,7 +59,10 @@ import type { ListedEntries } from '../../../../core/listedUnits'
 import { datasheetMatchup } from '../../../../contracts/simulatorState'
 import { useLightFirstPaint } from '../../shell/useLightFirstPaint'
 
-/** As a printed datasheet: weapons and wargear beside abilities; a phone reads the abilities before the wargear. */
+/**
+ * As a printed datasheet: weapons, psychic abilities and wargear beside abilities and composition. A phone has one column, in
+ * which `order` puts what a turn needs first.
+ */
 const DATASHEET_COLUMNS = 'grid gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:grid-rows-[auto_1fr]'
 
 export function FactionDatasheet() {
@@ -160,20 +164,44 @@ export function FactionDatasheet() {
             ) : null}
             {staging ? null : (
               <>
-                <div className="min-w-0 space-y-6 lg:col-start-2 lg:row-span-2 lg:row-start-1">
-                  <Abilities abilities={abilities} rules={sheet.keywordRules} catalogueId={faction.id} summaries={sheet.abilitySummaries} />
-                  <ProfileRules profiles={sheet.profiles} rules={sheet.keywordRules} compact />
-                  <TransportReference
-                    rule={printsTransportRule(sheet)}
-                    profiles={structured.transport}
-                    abilities={abilities}
-                    catalogueId={faction.id}
-                    entryId={sheet.id}
-                    vsUnitId={sheet.vsUnitId}
-                  />
-                  <UnitComposition sheet={sheet} catalogueId={faction.id} />
+                <div className="contents lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:block lg:min-w-0 lg:space-y-6">
+                  <div className="order-2 min-w-0 space-y-6">
+                    <Abilities
+                      abilities={abilities.filter((ability) => !isPsychicAbility(ability))}
+                      rules={sheet.keywordRules}
+                      catalogueId={faction.id}
+                      summaries={sheet.abilitySummaries}
+                    />
+                    <ProfileRules profiles={sheet.profiles} rules={sheet.keywordRules} compact />
+                    <TransportReference
+                      rule={printsTransportRule(sheet)}
+                      profiles={structured.transport}
+                      abilities={abilities}
+                      catalogueId={faction.id}
+                      entryId={sheet.id}
+                      vsUnitId={sheet.vsUnitId}
+                    />
+                  </div>
+                  <div className="order-4 min-w-0 empty:hidden">
+                    <UnitComposition sheet={sheet} catalogueId={faction.id} />
+                  </div>
+                  <div className="order-6 min-w-0 empty:hidden">
+                    <PointsAndBase sheet={sheet} />
+                  </div>
                 </div>
-                <WargearOptions sheet={sheet} catalogueId={faction.id} />
+                <div className="contents lg:col-start-1 lg:block lg:min-w-0 lg:space-y-6">
+                  <div className="order-3 min-w-0 empty:hidden">
+                    <PsychicAbilities
+                      abilities={abilities.filter(isPsychicAbility)}
+                      rules={sheet.keywordRules}
+                      catalogueId={faction.id}
+                      summaries={sheet.abilitySummaries}
+                    />
+                  </div>
+                  <div className="order-5 min-w-0 empty:hidden">
+                    <WargearOptions sheet={sheet} catalogueId={faction.id} />
+                  </div>
+                </div>
               </>
             )}
           </div>
@@ -183,6 +211,7 @@ export function FactionDatasheet() {
                 <UnitKeywords id="keyword-rules" className="phone-bleed border-y border-edge bleed-px-3 py-3" sheet={sheet} />
               ) : null}
               <Relationships sheet={sheet} listedAs={faction.listedAs} abilityIds={relationshipAbilityIds} />
+              <PrintTheBases sheet={sheet} />
               <TopFinishLists faction={faction} entryId={sheet.id} slug={sheet.slug} name={sheet.name} />
               <PointsChanges faction={faction} slug={sheet.slug} />
               <DatasheetPhotos entryId={sheet.id} name={sheet.name} />
@@ -217,15 +246,7 @@ export function Abilities({
   summaries?: Readonly<Record<string, RuleSummary | null>>
 }) {
   const cards = (found: DisplayAbility[]) => (
-    <div className="phone-bleed border-t border-edge">
-      {found.map((ability) => (
-        <article id={`ability-${ability.id}`} key={ability.id} className="scroll-mt-header border-b border-edge bleed-px-2 py-3">
-          <h3 className="text-sm">{ability.source ?? ability.name}</h3>
-          {ability.source ? <p className="eyebrow mt-1">{ability.name}</p> : null}
-          <AbilityRule ability={ability} rules={rules} catalogueId={catalogueId} summary={summaries?.[ability.id]} />
-        </article>
-      ))}
-    </div>
+    <AbilityCards abilities={found} rules={rules} catalogueId={catalogueId} summaries={summaries} />
   )
   const chips = (found: DisplayAbility[]) =>
     found.map((ability) => (
@@ -295,6 +316,20 @@ export function Abilities({
       ) : null
     }),
   ]
+}
+
+function AbilityCards({ abilities, rules, catalogueId, summaries }: Parameters<typeof Abilities>[0]) {
+  return (
+    <div className="phone-bleed border-t border-edge">
+      {abilities.map((ability) => (
+        <article id={`ability-${ability.id}`} key={ability.id} className="scroll-mt-header border-b border-edge bleed-px-2 py-3">
+          <h3 className="text-sm">{ability.source ?? ability.name}</h3>
+          {ability.source ? <p className="eyebrow mt-1">{ability.name}</p> : null}
+          <AbilityRule ability={ability} rules={rules} catalogueId={catalogueId} summary={summaries?.[ability.id]} />
+        </article>
+      ))}
+    </div>
+  )
 }
 
 /** An ability's rule: the summary the server found with the sheet, else as the page reads it once its rules version loads. */
@@ -447,38 +482,82 @@ function TopFinishLists({
 /** All but the prices and base size come from VS Data. */
 function UnitComposition({ sheet, catalogueId }: { sheet: Datasheet; catalogueId: string }) {
   const unit = useVsDataUnit(catalogueId, sheet.id, true, sheet.vsUnitId)
-  const composition = unit ? unitComposition(unit) : []
-  const loadout = unit ? unitLoadout(unit) : []
-  if (!sheet.baseSize && !sheet.costs.length && !composition.length) return null
+  if (unit === null) return null
   return (
-    <section>
+    <section id="loadout">
       <SectionHeading title="Unit composition" />
-      <div className="phone-bleed divide-y divide-edge border-y border-edge">
-        <div className="space-y-2 bleed-px-2 py-3">
-          {unit === undefined ? <RuleSummarySkeleton className="mt-0" /> : null}
-          {composition.map((line) => (
-            <p key={textOf(line)} className="text-sm text-dim">
-              <Runs runs={line} />
-            </p>
-          ))}
-          {sheet.baseSize ? <p className="text-sm whitespace-pre-line text-dim">Base size: {sheet.baseSize}</p> : null}
-        </div>
-        {loadout.length ? (
-          <div id="loadout" className="bleed-px-2 py-3">
-            <h3 className="eyebrow mb-2">Loadout</h3>
-            {loadout.map((line) => (
-              <p key={textOf(line)} className="text-sm text-dim">
-                <Runs runs={line} />
+      <div className="phone-bleed space-y-2 border-y border-edge bleed-px-2 py-3 text-sm text-dim">
+        {unit ? (
+          <>
+            <ul className="list-disc space-y-0.5 pl-4">
+              {unitComposition(unit).map((line) => (
+                <li key={textOf(line)}>
+                  <Runs runs={line} />
+                </li>
+              ))}
+            </ul>
+            {equippedLines(unit).map(({ who, what }) => (
+              <p key={who + what}>
+                <strong className="font-semibold text-bone">{who}</strong> {what}
               </p>
             ))}
-          </div>
-        ) : null}
-        <div id="points" className="bleed-px-2 py-3">
-          <h3 className="eyebrow mb-2">Points</h3>
-          <PriceRows rows={priceRows(sheet.costs)} />
-        </div>
+          </>
+        ) : (
+          <RuleSummarySkeleton className="mt-0" />
+        )}
       </div>
-      <PrintTheBases sheet={sheet} />
+    </section>
+  )
+}
+
+type EquippedUnit = Parameters<typeof unitLoadout>[0] & { models: readonly { name: string; max: number }[] }
+
+/**
+ * What each kind of model starts with, said once where they all carry the same, in our words rather than the
+ * datasheet's.
+ */
+function equippedLines(unit: EquippedUnit): { who: string; what: string }[] {
+  // Where a kind of model starts with several loadouts, VS Data's own lines say how many hold each.
+  if (unit.options.some((option) => option.defaults?.length)) return unitLoadout(unit).map((line) => ({ who: '', what: textOf(line) }))
+  const carried = unit.models.flatMap(({ name, max, wargear }) =>
+    wargear.length
+      ? [{ name, max, what: `${formatList(wargear.map(([piece, count]) => (count > 1 ? `${count} × ${piece}` : piece)))}.` }]
+      : [],
+  )
+  const [first] = carried
+  if (!first) return []
+  if (carried.length === unit.models.length && carried.every(({ what }) => what === first.what))
+    return [{ who: carried.length === 1 && first.max === 1 ? 'It starts with' : 'Every model starts with', what: first.what }]
+  return carried.map(({ name, max, what }) => ({ who: `${max === 1 ? '' : 'Every '}${name} starts with`, what }))
+}
+
+function PointsAndBase({ sheet }: { sheet: Datasheet }) {
+  if (!sheet.costs.length && !sheet.baseSize) return null
+  return (
+    <section id="points">
+      <SectionHeading title="Points and base" />
+      <div className="phone-bleed space-y-3 border-y border-edge bleed-px-2 py-3">
+        <PriceRows rows={priceRows(sheet.costs)} />
+        {sheet.baseSize ? <p className="text-sm whitespace-pre-line text-dim">Base size: {sheet.baseSize}</p> : null}
+      </div>
+    </section>
+  )
+}
+
+const isPsychicAbility = (ability: { name: string }) => /\(psychic level \d+\)$/i.test(ability.name)
+
+/** A psyker's powers, which a printed datasheet lists under its weapons rather than among its abilities. */
+function PsychicAbilities({
+  abilities,
+  rules,
+  catalogueId,
+  summaries,
+}: Pick<Parameters<typeof Abilities>[0], 'abilities' | 'rules' | 'catalogueId' | 'summaries'>) {
+  if (!abilities.length) return null
+  return (
+    <section>
+      <SectionHeading title="Psychic abilities" count={abilities.length} />
+      <AbilityCards abilities={abilities} rules={rules} catalogueId={catalogueId} summaries={summaries} />
     </section>
   )
 }
@@ -488,7 +567,7 @@ function WargearOptions({ sheet, catalogueId }: { sheet: Datasheet; catalogueId:
   const options = unit ? unitOptions(unit) : []
   if (!options.length) return null
   return (
-    <section id="wargear" className="min-w-0 lg:col-start-1">
+    <section id="wargear">
       <SectionHeading title="Wargear options" />
       <ul className="phone-bleed list-disc space-y-1.5 border-y border-edge bleed-px-3 py-3 text-sm text-dim">
         {options.map((option) => (
@@ -508,10 +587,8 @@ function PrintTheBases({ sheet }: { sheet: Datasheet }) {
   const size = (footprint: string) => `${footprint.replace('x', '×')}mm`
   const several = footprints.length > 1
   return (
-    // On a phone both run to the screen's edges, so the card sits on the configuration's bottom rule rather than drawing
-    // a second one just under it.
     <HobbyKitCard
-      className="mt-3 phone-bleed bleed-px-0 max-sm:mt-0 max-sm:border-t-0"
+      className="phone-bleed bleed-px-0"
       title={several ? 'Need bases for this unit?' : `Need a ${size(first)} base?`}
       description="A free, open-source companion to Praetorium for your 3D printer."
       links={footprints.map((footprint) => ({ label: several ? size(footprint) : 'Open in HobbyKit', to: `/#base=${footprint}` }))}
