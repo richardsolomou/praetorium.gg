@@ -3,10 +3,7 @@ import type { VsLoaded } from './vsLoaded'
 import { vsDefinitionsOf } from './vsDataBuild'
 import { inBook } from './vsDataPoints'
 
-/**
- * Undefined where VS Data has no unit for it or could not read them, which leaves them to the
- * datasheet's own names.
- */
+/** Undefined where VS Data has no unit for it, records the unit without them, or could not read them. */
 export function vsCoreAbilitiesOf(loaded: VsLoaded, catalogueId: string, entryId: string): readonly CoreAbility[] | undefined {
   const unit = inBook(loaded.vsRoster?.units, catalogueId, entryId)
   return unit ? vsDefinitionsOf(loaded)?.get('unit', unit)?.data.coreAbilities : undefined

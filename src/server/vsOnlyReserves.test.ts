@@ -87,7 +87,7 @@ function catalogueWith(
     rules: [
       ...detachmentRules,
       ...captainRules,
-      rule(beacon, 'Homing Beacon', pickedGrant('Infiltrators', { count: 1 })),
+      rule(beacon, 'Homing Beacon', pickedGrant('Infiltrators', { count: 1 }, { core: { ability: 'infiltrators' } })),
       rule(cloak, 'Shroud Cloak', { reserves: { exempt: true } }),
       ...enhancementRules,
     ],
@@ -157,7 +157,7 @@ describe('the units a rule offers for a deployment ability as the battle begins'
       grants: {
         abilities: [
           { ability: 'Deep Strike', to: 'unit', picked: { count: 2 }, core: { ability: 'deep-strike' }, recipientKeywords: ['GRAVIS'] },
-          { ability: 'Infiltrators', to: 'unit', picked: { count: 1 } },
+          { ability: 'Infiltrators', to: 'unit', picked: { count: 1 }, core: { ability: 'infiltrators' } },
         ],
       },
     })
@@ -221,7 +221,13 @@ describe('the deployment abilities an Enhancement gives its bearer', () => {
       [],
       {},
       [],
-      [rule(vanguard, 'Vanguard Sigil', grantOf({ ability: 'Infiltrators', to: 'unit', whileAttached: true }))],
+      [
+        rule(
+          vanguard,
+          'Vanguard Sigil',
+          grantOf({ ability: 'Infiltrators', to: 'unit', whileAttached: true, core: { ability: 'infiltrators' } }),
+        ),
+      ],
     )
     const [bearer] = pricedUnits(loaded, [captainHolding(vanguard)])
     expect([bearer!.formationOptions, bearer!.prebattleRules]).toEqual([[], []])
