@@ -99,7 +99,9 @@ export function withSaves<T extends Member>(member: T, served: readonly VsDataIn
     profiles: member.selected.profiles.map((profile) => {
       if (datasheetProfileKind(profile.type) !== 'unit' || hasCustomSave(member.selected, profile)) return profile
       const save = savedBy(profile)
-      if (!save && renamed) return profile
+      // A stale summary can name another profile. Only a matching record replaces a typed line's save.
+      if (!save && (renamed || (vsSaveProfile(profile.id) !== undefined && !saves.some((candidate) => saveOn(candidate, profile)))))
+        return profile
       // A save the roster grants, as an enhancement does, stays as the catalogue projects it.
       const projected = profile.values.find((value) => isInvulnerable(value.name) && value.modifiers?.length)
       if (projected) return profile

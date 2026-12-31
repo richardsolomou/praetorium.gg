@@ -22,12 +22,12 @@ afterEach(() => {
 })
 
 /** A unit whose profile states `save` as its invulnerable save, or none. */
-const unit = (save?: string) => ({
+const unit = (save?: string, profileId = 'stats') => ({
   selected: {
     id: 'squad',
     name: 'Squad',
     profiles: [
-      { id: 'stats', name: 'Squad', type: 'Unit', values: [{ name: 'T', value: '4' }, ...(save ? [{ name: 'InSv', value: save }] : [])] },
+      { id: profileId, name: 'Squad', type: 'Unit', values: [{ name: 'T', value: '4' }, ...(save ? [{ name: 'InSv', value: save }] : [])] },
     ],
   },
   rules: [],
@@ -69,4 +69,21 @@ it('asks the server whether a battle army’s freeze is still to come, and reads
     waiting: [waiting.answer, waiting.pending],
     older: [saveOf(older.answer), older.pending],
   }).toEqual({ asked: [true, true], waiting: [[null], true], older: [['5+'], false] })
+})
+
+it('uses each book’s saves while sharing the edition’s download', async () => {
+  vi.stubGlobal('window', {})
+  vi.stubGlobal('navigator', { onLine: true })
+  const data = { detachmentIds: [], picks: [{ entryId: 'squad' }], pickIndices: [0] }
+  mocks.units.mockResolvedValue({
+    units: {
+      squad: { invulnerableSaves: [{ profile: 'agents.squad', roll: 5 }] },
+      'watch/squad': { invulnerableSaves: [{ profile: 'watch.squad', roll: 4 }] },
+    },
+  })
+  mocks.device.mockResolvedValueOnce([unit('6+', 'vs:watch.squad')]).mockResolvedValueOnce([unit('6+', 'vs:agents.squad')])
+  const watch = await combatantDatasheets({ data: { ...data, catalogueId: 'edition~watch' } })
+  const agents = await combatantDatasheets({ data: { ...data, catalogueId: 'edition~agents' } })
+  expect([saveOf(watch), saveOf(agents)]).toEqual([['4+'], ['5+']])
+  expect(mocks.units).toHaveBeenCalledTimes(1)
 })
