@@ -28,10 +28,15 @@ const show = (sheet: boolean, phone = true) =>
       </>,
     ),
   )
-const pass = (ms: number) =>
+const advance = (ms: number) =>
   act(async () => {
     await vi.advanceTimersByTimeAsync(ms)
   })
+/** Sonner tells of a message that ran out once React has drawn it gone, and on the frame after. */
+const pass = async (ms: number) => {
+  await advance(ms)
+  await advance(100)
+}
 const say = async (message: string) => {
   toast(message, { duration: 10_000 })
   await pass(100)
