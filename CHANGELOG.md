@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.6.3 (2026-12-31)
+
+### Patch Changes
+
+- 73ffccd: [battles] Reserves prompts now cover rules they missed, such as The Realm of Chaos, and Drop Pods in round 1.
+
 ## 1.6.2 (2026-12-31)
 
 ### Patch Changes
