@@ -10,11 +10,14 @@ import type { GrantPick, SubmittedUnit, UnitState, Command, Refusal, BattleState
 export const UNIT_FORMATIONS = ['battlefield', 'strategic-reserves', 'deep-strike', 'embarked'] as const
 export type UnitFormation = (typeof UNIT_FORMATIONS)[number]
 
+/** Of the battle size's points limit; compaction refuses a VS Data release whose reserves rule prints another. */
+export const STRATEGIC_RESERVES_PERCENT = 50
+
 /**
- * Floored because the attach-roster schema refuses a fraction; unit points are whole, so reserves fit under half exactly when they fit
- * under the floor.
+ * Floored because the attach-roster schema refuses a fraction; unit points are whole, so reserves fit under the share exactly when they
+ * fit under the floor. Fielding freezes it into the army, so a battle keeps the limit it was fielded with.
  */
-export const strategicReserveLimit = (pointsLimit: number) => Math.floor(pointsLimit / 2)
+export const strategicReserveLimit = (pointsLimit: number) => Math.floor((pointsLimit * STRATEGIC_RESERVES_PERCENT) / 100)
 const startsInStrategicReserves = (formation: UnitFormation) => formation === 'strategic-reserves' || formation === 'deep-strike'
 
 /** A unit in reserves, Deep Strike among them, or a transport stays off the table until its player says it arrived. */
@@ -440,7 +443,10 @@ export function unitsToReserves<T extends UnitState>(units: readonly T[], remind
   })
 }
 
-/** Units may arrive from reserves from this battle round, and those that never did are destroyed as the last one ends. */
+/**
+ * Units may arrive from reserves from this battle round, and those that never did are destroyed as the last one ends; compaction refuses
+ * a VS Data release whose arrival rule prints others.
+ */
 export const ARRIVAL_ROUNDS = { first: 2, last: 3 } as const
 
 /** Each unit still standing where `there` says, by the one the units attached to it move with. */

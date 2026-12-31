@@ -4,8 +4,11 @@ import type { PlayerId, Secondary, Command, PlayerState, BattleState } from './b
 import { BATTLE_ROUNDS } from './battlePhases'
 import { commandArmy } from './battleSides'
 
-/** Drawn at the top of each of the side's own turns, beside any unresolved cards it kept. */
-const TACTICAL_HAND_SIZE = 2
+/**
+ * Drawn at the top of each of the side's own turns, beside any unresolved cards it kept; compaction refuses a VS Data release whose
+ * tactical missions rule draws another number.
+ */
+export const TACTICAL_HAND_SIZE = 2
 
 export function holdsSecondary(player: PlayerState, key: string): boolean {
   return player.secondaries.some((secondary) => secondary.key === key)

@@ -2,6 +2,8 @@ import { COMMAND_PHASE_CP, PAINTED_ARMY_POINTS } from '../core/battle'
 import { FIXED_SECONDARIES } from '../core/battlePrep'
 import { NEW_ORDERS } from '../core/battleStratagems'
 import { BATTLE_ROUNDS } from '../core/battlePhases'
+import { TACTICAL_HAND_SIZE } from '../core/battleSecondaries'
+import { ARRIVAL_ROUNDS, STRATEGIC_RESERVES_PERCENT } from '../core/battleUnits'
 import { KEYWORD_RECORD_KINDS } from '../core/datasheet'
 import { summaryBlocks } from '../core/summaryMarkdown'
 import {
@@ -521,18 +523,50 @@ const swapOf = (swap: z.infer<typeof tacticalSwapSchema>) =>
 const NEW_ORDERS_PLAYED = `${NEW_ORDERS.cp} CP, once a ${NEW_ORDERS.limit}, in the ${NEW_ORDERS.phases?.join(' or ') ?? 'any'} phase, discarding 1 and drawing 1`
 
 /**
- * Command phase CP, Fixed Mission picks and New Orders are Praetorium's constants, so a rules update changing one would
- * silently be played by the old number; a release without the typed block passes, and one this build cannot read is
- * refused.
+ * The numbers VS Data prints only in a core rule's `detail`, keyed by the rule's VS Data ID, each by its path in the detail and the
+ * constant battles play.
+ */
+const PLAYED_DETAILS = new Map<string, readonly { path: readonly string[]; played: number }[]>([
+  ['placing-units-in-strategic-reserves', [{ path: ['pointsCap', 'percentOfBattleSizeLimit'], played: STRATEGIC_RESERVES_PERCENT }]],
+  [
+    'arriving-from-strategic-reserves',
+    [
+      { path: ['arrival', 'earliestBattleRound'], played: ARRIVAL_ROUNDS.first },
+      { path: ['lateDestruction', 'battleRound'], played: ARRIVAL_ROUNDS.last },
+    ],
+  ],
+  ['chapter-approved.tactical-secondary-missions', [{ path: ['commandStart', 'draw'], played: TACTICAL_HAND_SIZE }]],
+])
+
+/** A detail that prints none of the numbers passes, as a release without a typed block does. */
+function refuseUnplayedDetail(rule: string, detail: unknown, played: readonly { path: readonly string[]; played: number }[]) {
+  for (const number of played) {
+    const named = `detail.${number.path.join('.')}`
+    const printed = number.path.reduce<unknown>(
+      (held, key) => (held && typeof held === 'object' ? (held as Record<string, unknown>)[key] : undefined),
+      detail,
+    )
+    if (printed === undefined) continue
+    if (typeof printed !== 'number') throw new Error(`${rule} gives a ${named} this build cannot read`)
+    if (printed !== number.played) throw new Error(`${rule} gives ${named} ${printed}; battles play ${number.played}`)
+  }
+}
+
+/**
+ * Command phase CP, Fixed Mission picks, New Orders, the tactical hand and the Strategic Reserves share and rounds are Praetorium's
+ * constants, so a rules update changing one would silently be played by the old number; a release without the typed block or detail
+ * passes, and one this build cannot read is refused.
  */
 function refuseUnplayedCoreRule(record: z.infer<typeof recordSchema>) {
   const block = record.kind === 'core-rule' ? PLAYED_BLOCKS.get(record.id) : undefined
-  if (!block || !z.object({ format: z.literal('vs-data-facts') }).safeParse(record.data.facts).success) return
+  const details = record.kind === 'core-rule' ? PLAYED_DETAILS.get(record.id) : undefined
+  if ((!block && !details) || !z.object({ format: z.literal('vs-data-facts') }).safeParse(record.data.facts).success) return
   const rule = `VS Data core rule ${record.id}`
   const facts = playedFactsSchema.safeParse(record.data.facts)
-  if (!facts.success) throw new Error(`${rule} gives vs-data-facts this build cannot read, so it cannot check its ${block}`)
-  const printed = facts.data.fields[block]
-  if (printed === undefined) return
+  if (!facts.success) throw new Error(`${rule} gives vs-data-facts this build cannot read, so it cannot check its ${block ?? 'detail'}`)
+  if (details) refuseUnplayedDetail(rule, facts.data.fields.detail, details)
+  const printed = block ? facts.data.fields[block] : undefined
+  if (!block || printed === undefined) return
   const read = <T>(schema: z.ZodType<T>) => {
     const parsed = schema.safeParse(printed)
     if (!parsed.success) throw new Error(`${rule} gives a ${block} this build cannot read`)
