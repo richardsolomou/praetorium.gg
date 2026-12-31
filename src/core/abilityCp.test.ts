@@ -4,6 +4,7 @@ import { type BattleState, type Command, type PlayerId, reduceBattle, type Submi
 import { dueAbilityCpGains } from './battleCp'
 import { ALICE, BOB, CAROL, log, NAMES, PLAYERS, turns } from './battle.fixtures'
 import { battleReport } from './battleReport'
+import { sameLoggedCommand } from './offlineBattle'
 
 const strategist: FrozenCpGain = {
   ability: 'Grand Strategist',
@@ -374,4 +375,27 @@ it('takes a claim by the record and the name it sends, never a record alone', ()
     'that ability gains no command point now',
     'a command point is claimed from a named ability',
   ])
+})
+
+// A server older than `rule` strips it from a claim before logging it; when the device's retry reaches a newer server, the
+// replay must still match the command that landed, or the device's queue stalls on an action already applied.
+it('matches a retry with a record to the claim an older server logged without it, and a list to its older freeze', () => {
+  const named: Extract<Command, { kind: 'adjust-cp' }> = { kind: 'adjust-cp', delta: 1, claim: 'Feeder Tendrils' }
+  const withRule = { ...named, rule: 'ability:x.feeder-tendrils' }
+  const fielded = fielding('Necrons') as Extract<Command, { kind: 'attach-roster' }>
+  const frozen = (claimCpGains: FrozenClaimCpGain[]): Command => ({
+    ...fielded,
+    roster: { ...fielded.roster, built: { ...fielded.roster.built!, claimCpGains } },
+  })
+
+  expect([
+    sameLoggedCommand(named, withRule),
+    sameLoggedCommand(withRule, withRule),
+    sameLoggedCommand(withRule, { ...named, rule: 'ability:y.feeder-tendrils' }),
+    sameLoggedCommand(named, { ...withRule, claim: 'Grand Strategist' }),
+    sameLoggedCommand(
+      frozen([{ ability: 'Feeder Tendrils' }]),
+      frozen([{ ability: 'Feeder Tendrils', rule: 'ability:x.feeder-tendrils' }]),
+    ),
+  ]).toEqual([true, true, false, false, true])
 })
