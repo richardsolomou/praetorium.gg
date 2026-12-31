@@ -8,6 +8,8 @@ export type CombatCarrier = {
   name: string
   /** For a VS pick, whose models defend on their own stat line (`vsDefenderLines`). */
   model?: string
+  /** The original VS build's carrier identity. Temporary weapon changes leave it alone. */
+  loadout?: string
   models: number
   weapons: CombatEquipment[]
   modelProfileIds?: string[]

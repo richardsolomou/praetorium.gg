@@ -108,6 +108,34 @@ it('freezes unit wounds, reserve exemptions, and transport capability into a ros
   })
 })
 
+it('keeps equipment records only for units a fielded transport can split', () => {
+  const rifles = { name: 'Rifle', count: 5 }
+  const records = [{ id: 'rifle', count: 5 }]
+  const modelLines = [2, 3].map((models, at) => ({
+    name: `Warrior ${at + 1}`,
+    models,
+    loadout: `loadout-${at}`,
+    wargear: [{ name: 'Rifle', count: models, records: [{ id: 'rifle', count: models }] }],
+  }))
+  const armed = { modelLines, wargear: [rifles], wargearRecords: [records] }
+  const snapshot = rosterSnapshot(
+    saved({ picks: [{ entryId: 'squad' }, { entryId: 'allies' }, { entryId: 'transport' }] }),
+    priced({
+      units: [
+        unit({ ...armed, key: 0, entryId: 'squad', keywords: ['Warriors'] }),
+        unit({ ...armed, key: 1, entryId: 'allies', keywords: ['Allies'] }),
+        unit({ key: 2, entryId: 'transport', transport: true }),
+      ],
+    }),
+    [{ entryId: 'transport', splitsUnit: { selectors: ['WARRIORS'] } }],
+  )
+  const [squad, allies] = snapshot.built!.units
+  expect(squad?.wargear).toEqual([{ ...rifles, records }])
+  expect(squad?.modelLines).toEqual(modelLines)
+  expect(allies?.wargear).toEqual([rifles])
+  expect(allies?.modelLines).toEqual(modelLines.map((line) => ({ ...line, wargear: [{ name: 'Rifle', count: line.models }] })))
+})
+
 it('freezes enabled reminders into a roster snapshot', () => {
   const reminder = {
     key: 'faction:oath-of-moment:army',

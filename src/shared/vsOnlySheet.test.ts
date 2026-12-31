@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { carrierModelProfiles, type CombatCarrier } from '../core/combatLoadout'
-import { activeCombatRules, effectModels, type CombatRule } from '../core/combatRules'
+import { activeCombatRules, type CombatRule } from '../core/combatRules'
+import { combatUnitTarget } from '../core/combatUnit'
 import { datasheetFixture } from '../core/datasheet.fixtures'
 import { vsBearerLineId } from '../core/vsDataBuild'
 import type { VsProfilesIndex } from './vsDataProfiles'
@@ -95,30 +96,32 @@ describe('a unit only VS Data defines of several stat lines', () => {
         { roll: 4, against: 'melee' as const },
       ],
     }))
-    const { rules } = withSaves({ selected: sheet, rules: [] as CombatRule[] }, vsOnlySaves(alike))
-    const placed = carriers()
+    const saved = withSaves({ selected: sheet, rules: [] as CombatRule[] }, vsOnlySaves(alike))
+    const unit = { sheet: saved.selected, carriers: carriers(), models: 5, rules: activeCombatRules(saved.rules, {}) }
     expect(
-      rules.map((rule) => {
-        const reached = effectModels(rule.reading!.compiled!.choices[0]!.effects[0]!, rule, { sheet, carriers: placed })
-        return [rule.name, placed.map((at) => (reached ? reached(at) : at.models))]
-      }),
+      (['ranged', 'melee'] as const).map((phase) =>
+        combatUnitTarget(unit, phase).target?.groups.map((group) => [group.models, group.invulnerable]),
+      ),
     ).toEqual([
-      ['Invulnerable save 5+', [1, 4]],
-      ['Invulnerable save 4+', [1, 4]],
+      [
+        [1, 5],
+        [4, 5],
+      ],
+      [
+        [1, 4],
+        [4, 4],
+      ],
     ])
   })
 
   it('protects only the models of the line whose save it is', () => {
-    const { rules } = withSaves({ selected: sheet, rules: [] as CombatRule[] }, vsOnlySaves(lines))
-    const placed = carriers()
-    expect(
-      rules.map((rule) => {
-        const reached = effectModels(rule.reading!.compiled!.choices[0]!.effects[0]!, rule, { sheet, carriers: placed })
-        return placed.map((at) => (reached ? reached(at) : at.models))
-      }),
-    ).toEqual([
-      [0, 4],
-      [0, 4],
+    // Both lines now print the same name. The Sergeant's model record still puts it on its own line.
+    const namesake = { ...sheet, profiles: sheet.profiles.map((profile) => ({ ...profile, name: 'Marine' })) }
+    const saved = withSaves({ selected: namesake, rules: [] as CombatRule[] }, vsOnlySaves(lines))
+    const unit = { sheet: saved.selected, carriers: carriers(), models: 5, rules: activeCombatRules(saved.rules, {}) }
+    expect(combatUnitTarget(unit, 'ranged').target?.groups.map((group) => [group.models, group.invulnerable])).toEqual([
+      [1, 4],
+      [4, 5],
     ])
   })
 
@@ -132,7 +135,7 @@ describe('a unit only VS Data defines of several stat lines', () => {
         saves: [
           { roll: 5, against: 'ranged' },
           { roll: 4, conditional: true, summary: 'While it is in **cover**.' },
-          { roll: 4, conditional: true, summary: 'While a Sergeant leads it.' },
+          { roll: 4, conditional: true, summary: 'While it is in **cover**.' },
         ],
       },
     ]
@@ -147,7 +150,7 @@ describe('a unit only VS Data defines of several stat lines', () => {
         ['Invulnerable save 5+ (Sergeant, melee)', 'Against melee attacks'],
         ['Invulnerable save 5+ (Trooper, ranged)', 'Against ranged attacks'],
         ['Invulnerable save 4+ (Trooper, conditional, 1)', 'While it is in cover.'],
-        ['Invulnerable save 4+ (Trooper, conditional, 2)', 'While a Sergeant leads it.'],
+        ['Invulnerable save 4+ (Trooper, conditional, 2)', 'While it is in cover.'],
       ],
       4,
       4,

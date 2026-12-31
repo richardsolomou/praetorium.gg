@@ -4,6 +4,9 @@ import { vsModelKinds } from './unitChoices'
 import type { VsPick } from './roster'
 import type { Counts, VsDataDefinitions } from './vsDataConstruction'
 import { carried, modelCounts, vsAbilityBearers, type VsRosterUnit } from './vsDataRoster'
+import type { HeldWargear } from './battle'
+import { groupBy } from './collections'
+import { digestOf } from './digest'
 
 /**
  * `carriers` group the models by what each carries, the shape the battle's model lines and the simulator read; `unitWide`
@@ -14,7 +17,7 @@ export type VsBuiltUnit = {
   size: { min: number; max: number; models: number; options?: number[] }
   carriers: CombatCarrier[]
   models: ModelKind[]
-  wargear: { name: string; count: number }[]
+  wargear: HeldWargear[]
   /** The earlier rules version the unit is read in, where its list's own no longer holds the pick. */
   rulesVersion?: string
 }
@@ -54,8 +57,8 @@ export const vsPickedUnit = (unitId: string, pick: VsPick): VsRosterUnit => ({
 
 /**
  * Each selection goes to one model of its option's carrier, the group holding the fewest of its pieces, then the largest,
- * among those still holding what it replaces; without a carrier, to the unit's only model, else the one holding what it
- * replaces, else the unit itself (`models: 0`).
+ * among those still holding what it replaces. Without a carrier, the replaced wargear can point
+ * to a unique model kind. Other carrierless options belong to the unit itself (`models: 0`).
  */
 export function vsBuiltUnit(definitions: VsDataDefinitions, unitId: string, pick: VsPick, army?: string): VsBuiltUnit {
   const unit = definitions.get('unit', unitId)
@@ -69,13 +72,16 @@ export function vsBuiltUnit(definitions: VsDataDefinitions, unitId: string, pick
   const unitWide = leaves(definitions, unit?.data.wargear ?? {})
   for (const option of definitions.optionsOf(unitId)) {
     const lost = leaves(definitions, option.data.replaces ?? {})
-    // One kind of model is not one model: Plasmacyte belongs to the unit, not a split-off Destroyer.
-    const only = models.length === 1 && lines.length === 1 && lines[0]!.models === 1 ? lines[0]!.model : undefined
-    const carrier = option.data.carrier ?? only ?? lines.find((line) => lost.size > 0 && holds(line.each, lost))?.model
+    // A replacement may name a model's kit without repeating the model ID. A unit's own kit
+    // or an ambiguous replacement supplies no evidence that one model can take it.
+    const replacing =
+      lost.size && !holds(unitWide, lost) ? new Set(lines.filter((line) => holds(line.each, lost)).map((line) => line.model)) : undefined
+    const carrier = option.data.carrier ?? (replacing?.size === 1 ? [...replacing][0] : undefined)
     for (const [choice, n] of Object.entries(pick.options[option.id] ?? {})) {
       if (!(n > 0)) continue
       const gained = leaves(definitions, { [choice]: 1 })
       if (carrier === undefined) {
+        for (const [id, k] of lost) add(unitWide, id, -k * n)
         for (const [id, k] of gained) add(unitWide, id, k * n)
         continue
       }
@@ -108,10 +114,22 @@ export function vsBuiltUnit(definitions: VsDataDefinitions, unitId: string, pick
     }
   }
 
-  const named = (held: ReadonlyMap<string, number>) => {
-    const byName = new Map<string, number>()
-    for (const [id, n] of held) add(byName, definitions.get('wargear', id)?.name ?? id, n)
-    return [...byName].flatMap(([name, count]) => (count > 0 ? [{ name, count }] : []))
+  const nameOfWargear = (id: string) => definitions.get('wargear', id)?.name ?? id
+  const named = (held: Iterable<readonly [string, number]>) => {
+    const rows = new Map<string, { count: number; records: NonNullable<HeldWargear['records']> }>()
+    for (const [id, count] of held) {
+      const name = nameOfWargear(id)
+      const row = rows.get(name) ?? { count: 0, records: [] }
+      row.count += count
+      if (count > 0) row.records.push({ id, count })
+      rows.set(name, row)
+    }
+    return [...rows].flatMap(([name, { count, records }]) => {
+      // Some old picks use a second ID for the same piece when they remove it. Preserve
+      // their net displayed total without assigning the residual copies to a record.
+      if (count <= 0) return []
+      return [{ name, count, records, recorded: records.reduce((sum, record) => sum + record.count, 0) === count }]
+    })
   }
   const totalOf = (line: Line) => {
     const total = new Map<string, number>()
@@ -120,11 +138,15 @@ export function vsBuiltUnit(definitions: VsDataDefinitions, unitId: string, pick
     return total
   }
   // A carrier's weapon keeps the wargear it is, so the simulator finds its stat lines by ID.
-  const armed = (held: ReadonlyMap<string, number>) =>
-    named(held).map((weapon) => ({
-      ...weapon,
-      wargear: [...held].filter(([id, n]) => n > 0 && (definitions.get('wargear', id)?.name ?? id) === weapon.name).map(([id]) => id),
-    }))
+  const armed = (held: ReadonlyMap<string, number>) => {
+    if ([...held.values()].every((count) => count >= 0))
+      return [...held].flatMap(([id, count]) => (count > 0 ? [{ name: nameOfWargear(id), count, wargear: [id] }] : []))
+    return named(held).flatMap(({ name, count, records, recorded }) =>
+      recorded
+        ? records.map(({ id, count: copies }) => ({ name, count: copies, wargear: [id] }))
+        : [{ name, count, wargear: records.map(({ id }) => id) }],
+    )
+  }
   const nameOf = (modelId: string) => definitions.get('model', modelId)?.name ?? modelId
   // A carrier holds the abilities its wargear brings, so an effect only their bearer gains reaches these models alone, with
   // how many bringing pieces each carries, as a Coldstar Commander's two Shield Drones.
@@ -145,18 +167,44 @@ export function vsBuiltUnit(definitions: VsDataDefinitions, unitId: string, pick
     )
     return Object.keys(abilities).length ? { abilities, ...(Object.keys(copies).length ? { copies } : {}) } : {}
   }
+  const profiles = definitions.unitProfilesOf(unitId)
+  const loadoutOf = (line: Line, total: ReadonlyMap<string, number>) =>
+    JSON.stringify([
+      line.model,
+      profiles
+        .filter(({ data }) => data.models?.includes(line.model) ?? profiles.length === 1)
+        .map(({ id }) => id)
+        .sort(),
+      // The server and an offline device may use different locales when they build the same pick.
+      [...total.keys()].sort().flatMap((id) => {
+        const count = total.get(id)!
+        return count > 0 ? [[id, count / line.models]] : []
+      }),
+    ])
   const fielded: CombatCarrier[] = [
-    ...lines.map((line) => ({
-      name: nameOf(line.model),
-      model: line.model,
-      models: line.models,
-      weapons: armed(totalOf(line)),
-      ...abilitiesOf(totalOf(line), (id, n) => ((line.each.get(id) ?? 0) > 0 ? line.models : Math.min(n, line.models))),
-    })),
+    ...lines.map((line) => {
+      const total = totalOf(line)
+      return {
+        name: nameOf(line.model),
+        model: line.model,
+        models: line.models,
+        ...([...total.values()].every((count) => count >= 0) ? { loadout: loadoutOf(line, total) } : {}),
+        weapons: armed(total),
+        ...abilitiesOf(total, (id, n) => ((line.each.get(id) ?? 0) > 0 ? line.models : Math.min(n, line.models))),
+      }
+    }),
     ...(unitWide.size
       ? [{ name: unit?.name ?? unitId, models: 0, weapons: armed(unitWide), ...abilitiesOf(unitWide, () => 1), unitWide: true }]
       : []),
   ]
+  const loadouts = [...new Set(fielded.flatMap(({ loadout }) => (loadout ? [loadout] : [])))].sort()
+  // Keep different kits separate even if their fingerprints coincide. Sorting the full keys
+  // gives the server and device the same suffixes for the same build.
+  const fingerprints = new Map(
+    [...groupBy(loadouts, digestOf)].flatMap(([digest, keys]) =>
+      keys.map((key, index) => [key, keys.length === 1 ? digest : `${digest}:${index + 1}`] as const),
+    ),
+  )
   // Read from the pick as the builder's sheet counts it (`vsAbilityBearers`), since the lines above can stack two models'
   // pieces on one, as two Shas'ui with a Shield Drone each once one of them swaps a weapon.
   const sheetCopies = new Map<string, ReadonlyMap<string, number | undefined>>()
@@ -169,7 +217,8 @@ export function vsBuiltUnit(definitions: VsDataDefinitions, unitId: string, pick
     }
     return byModel.get(model)
   }
-  const carriers = fielded.map((carrier) => {
+  const carriers = fielded.map(({ loadout, ...source }) => {
+    const carrier = loadout ? { ...source, loadout: fingerprints.get(loadout)! } : source
     if (!carrier.copies) return carrier
     const kept = Object.entries(carrier.copies).filter(
       ([ability, n]) => carrier.model !== undefined && copiesOn(ability, carrier.model) === n,
@@ -178,7 +227,20 @@ export function vsBuiltUnit(definitions: VsDataDefinitions, unitId: string, pick
     const { copies: _uncounted, ...rest } = carrier
     return kept.length ? { ...rest, copies: Object.fromEntries(kept) } : rest
   })
-  const held = new Map([...carried(definitions, picked)].filter(([id]) => !bundled(definitions, id)))
+  const held = named([...carried(definitions, picked)].filter(([id]) => !bundled(definitions, id))).map(
+    ({ name, count, records, recorded }): HeldWargear => ({
+      name,
+      count,
+      ...(recorded
+        ? {
+            records: records.map((record) => {
+              const unitCount = Math.min(record.count, unitWide.get(record.id) ?? 0)
+              return unitCount > 0 ? { ...record, unitCount } : record
+            }),
+          }
+        : {}),
+    }),
+  )
   const sizes = [...(unit?.data.sizes ?? [])].toSorted((left, right) => left - right)
   const total = [...counts.values()].reduce((sum, n) => sum + n, 0)
   const options = steppedSizes(sizes)
@@ -187,7 +249,7 @@ export function vsBuiltUnit(definitions: VsDataDefinitions, unitId: string, pick
     size: { min: sizes[0] ?? total, max: sizes.at(-1) ?? total, models: total, ...(options ? { options } : {}) },
     carriers,
     models: vsModelKinds(definitions, picked, army),
-    wargear: named(held),
+    wargear: held,
   }
 }
 

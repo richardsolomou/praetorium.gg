@@ -72,17 +72,17 @@ describe('a VS pick built by VS Data', () => {
 
   it('counts its wargear as VS Data carries it', () => {
     expect(squad({ 'squad.special': { plasma: 2 } }).wargear).toEqual([
-      { name: 'Pistol', count: 10 },
-      { name: 'Sword', count: 1 },
-      { name: 'Rifle', count: 7 },
-      { name: 'Plasma gun', count: 2 },
+      { name: 'Pistol', count: 10, records: [{ id: 'pistol', count: 10 }] },
+      { name: 'Sword', count: 1, records: [{ id: 'sword', count: 1 }] },
+      { name: 'Rifle', count: 7, records: [{ id: 'rifle', count: 7 }] },
+      { name: 'Plasma gun', count: 2, records: [{ id: 'plasma', count: 2 }] },
     ])
   })
 
   it('names the contents of a bundle in its place', () => {
     expect(vsBuiltUnit(definitions, 'walker', { models: { 'walker.walker': 2 }, options: {} }).wargear).toEqual([
-      { name: 'Fist', count: 2 },
-      { name: 'Gun', count: 2 },
+      { name: 'Fist', count: 2, records: [{ id: 'fist', count: 2 }] },
+      { name: 'Gun', count: 2, records: [{ id: 'gun', count: 2 }] },
     ])
   })
 
@@ -149,8 +149,8 @@ describe('an option without a carrier on a unit of one kind of model', () => {
     expect(unit.carriers[1]).toMatchObject({ unitWide: true })
   })
 
-  it('gives it to the one model a unit of one fields', () =>
-    expect(lines(walkers(1, { 'walker.token': { token: 1 } }))).toEqual(['1 Walker: 1 Fist, 1 Gun, 1 Token']))
+  it('keeps what no model replaces the unit’s even where it fields just one', () =>
+    expect(lines(walkers(1, { 'walker.token': { token: 1 } }))).toEqual(['1 Walker: 1 Fist, 1 Gun', '0 Walker: 1 Token']))
 
   it('splits the models taking a swap from those keeping what it replaces', () =>
     expect(lines(walkers(3, { 'walker.swap': { plasma: 1 } }))).toEqual(['2 Walker: 2 Fist, 2 Gun', '1 Walker: 1 Plasma gun']))

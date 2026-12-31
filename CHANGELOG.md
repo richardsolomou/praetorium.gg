@@ -1,5 +1,12 @@
 # praetorium
 
+## 1.8.1 (2026-12-31)
+
+### Patch Changes
+
+- 324233a: [simulator] Proteus Kill Team Terminators with storm shields retain their invulnerable save on their own stat line.
+- 5f9fab6: [battles] Casualties and split squads keep the weapons and equipment carried by their surviving models.
+
 ## 1.8.0 (2026-12-31)
 
 ### Minor Changes
