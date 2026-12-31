@@ -45,7 +45,7 @@ Store link clicks measure departures to the store. Installs and views of an OS w
 - A query or fragment parameter that holds a secret, such as a reset token or an MCP consent request's OAuth state, goes in `PRIVATE_URL_PARAMS` in `src/posthog.ts`, and a path whose next segment is an invite, such as `/invite/<token>`, or a friend's account, `/friends/<id>`, goes in `PRIVATE_URL_PATHS`. Both are masked in browser event URLs and referrers, exception stacks, logs, and replay's page addresses and console and network records, also inside an address another one carries encoded, such as the sign-in page's `next`. Replay keeps each page address's fragment, so a page with a secret there drops fragments in `applicationPostHogOptions`.
 - Replay never records network request or response headers or bodies, whatever the PostHog project's network payload setting says: both replay configs set `recordHeaders` and `recordBody` to `false`, which the SDK lets no remote setting override.
 - Search, simulator and roster import parameters use the same masking list across pages. A referrer or redirect can carry these values when the current page is elsewhere.
-- Mark account, security, and administration surfaces `ph-no-capture`. Native screenshot replay stays disabled because it cannot redact the WebView.
+- Mark account, security, and administration surfaces `ph-no-capture`. Menus, dialogs and popovers draw outside the page they open from, so each takes it itself (`uncaptured`). Native screenshot replay stays disabled because it cannot redact the WebView.
 - The PostHog project's `Remove MCP Analytics IP` transformation removes the ingestion address; SDK `$ip = null` alone does not.
 
 ## Runtime
@@ -82,6 +82,17 @@ Store link clicks measure departures to the store. Installs and views of an OS w
 - A state only the player can resolve on their device, such as reconnecting or reviewing a sync conflict, throws `OfflineRefusal`, which exception capture skips.
 - A route with its own `onCatch` passes every error it doesn't hand to `reportRouteError` to `noteRouteError`. React reports the same error again as one it recovered from, which would otherwise reach error tracking as a crash.
 - Verify with `e2e/telemetry.spec.ts`; after deployment, inspect real events, since arrival alone proves neither privacy nor identity linkage.
+
+## Reading errors
+
+- Alerts on metrics, on logs and on error tracking are separate, so "no alert is firing" says nothing of a message someone received: start from its time and find the event.
+- An issue's title is its first error's, and grouping can put another fault under it. Compare the value, operation, fingerprint and release before calling a reopened issue the old fault. A native failure is grouped by its operation and code (`nativeException`) only from the update that shipped that.
+- React's #418 has many causes: read the component stack, the second entry of `$exception_list`. One small component's text is a value the server and browser draw differently; a component that shows a query's answer had it before hydration ([interface](interface.md#components)); the router's `Match` or the shell's header is a player who left before the page started, which `leftBeforeHydrated` drops, as `pageTranslated` drops Google's translation.
+- A log with no `$exception` can be an ad blocker, which stops events and lets logs through, or a failed module the router reloaded (`route_recovery_started`).
+- No code of ours calls `alias`: a `$create_alias` comes from `setIdentity`, which is why `proveAccount` identifies the account first.
+- A `product.<procedure>` span doesn't name the screen that asked: read its parent `server_function`, since several share a procedure.
+- A battle from a sealed event is `sealed_event_battle_created`, never `battle_created`.
+- A replay summary is a lead, not evidence: check it against the events around it and against what has shipped since.
 
 ## Campaign links
 
