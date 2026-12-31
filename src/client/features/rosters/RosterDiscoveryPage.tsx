@@ -90,6 +90,7 @@ import { showsShares, tournamentShares } from './tournamentShares'
 import { VirtualRosterRows } from './VirtualRosterRows'
 import { ROSTER_ACTIVITY_BATCH_SIZE, ROSTER_ENGAGEMENT_DAYS, type DiscoverList, type RosterActivity } from '../../../core/rosterTrending'
 import { LiveRosterActivity, RosterActivityCounts } from './RosterActivityCounts'
+import { catalogueOf, type Discovered, type DiscoverRow, discoverRows, type ListRow, type PlayedArmy } from './discoverRows'
 import { useDiscoverReloadScroll } from './discoverScroll'
 import { shortName } from './builder/factions'
 import { isLoadout } from '../../../core/fieldedUnits'
@@ -101,10 +102,6 @@ import { unitAddressing } from './unitAddress'
 
 type IndexedFactions = NonNullable<QueryData<typeof factionIndexQuery>>['factions']
 type DiscoveredPage = QueryData<typeof discoveredRostersQuery>
-type DiscoveredEntry = DiscoveredPage['rosters'][number]
-/** A Discover row, or a saved one whose owner stays unnamed because only its unlisted link reaches it. */
-type Discovered = Omit<DiscoveredEntry, 'activity' | 'owner'> & { owner: DiscoveredEntry['owner'] | null }
-type PlayedArmy = Omit<QueryData<typeof playedArmiesQuery>['armies'][number], 'activityAt' | 'activity'>
 
 const SIZE_GROUPS = ungrouped(GAME_SIZES.map((size) => ({ label: battleSizeOptionLabel(size), value: String(size.limit) })))
 const RESULT_GROUPS = ungrouped([
@@ -317,24 +314,22 @@ export function RosterDiscoveryPage({
     shown.map((entry) => entry.roster.catalogueId),
   )
   const savedResult = useInfiniteQuery({ ...savedListsQuery(), enabled: saved && Boolean(me) })
-  // The feeds a view leaves out hold their last answers, so only those it lists are read.
-  const newest = saved
-    ? (savedResult.data?.pages.flatMap((page) => page.rows) ?? []).flatMap((row) => (row.source === 'unavailable' ? [] : catalogueOf(row)))
-    : [
-        ...(played || (discover && !sources.community) ? [] : shown.map(({ roster }) => ({ ...roster, at: roster.updatedAt }))),
-        ...(played || (discover && sources.played) ? (playedResult.data?.pages.flatMap((page) => page.armies) ?? []) : []).map((army) => ({
-          ...army,
-          at: army.activityAt,
-        })),
-        ...(discover && sources.tournament ? (tournament.data?.pages.flatMap((page) => page.lists) ?? []) : []).map((list) => ({
-          ...list,
-          at: Date.parse(list.event.date),
-        })),
-      ]
-        .toSorted((one, other) => other.at - one.at)
-        .map(({ catalogueId }) => catalogueId)
-  const popular = trending ? (trendingRows.data?.pages.flatMap((page) => page.rows) ?? []).map(catalogueOf) : []
-  const leading = [...popular, ...newest]
+  const listed = discoverRows({
+    community: sources.community ? result : null,
+    battles: sources.played ? playedResult : null,
+    tournament: sources.tournament ? tournament : null,
+    ranked: trending ? trendingRows : null,
+  })
+  // The tabs besides Discover list one feed each, newest first but for the sort a player chose.
+  const leading = discover
+    ? listed.rows.map(catalogueOf)
+    : saved
+      ? (savedResult.data?.pages.flatMap((page) => page.rows) ?? []).flatMap((row) =>
+          row.source === 'unavailable' ? [] : catalogueOf(row),
+        )
+      : played
+        ? (playedResult.data?.pages.flatMap((page) => page.armies) ?? []).map(({ catalogueId }) => catalogueId)
+        : shown.toSorted((one, other) => other.roster.updatedAt - one.roster.updatedAt).map(({ roster }) => roster.catalogueId)
   const leadingFactions = useListFactions(indexResult.data, leading)
   const total = result.data?.pages[0]?.total ?? null
   // Only feeds this tab and its filters read can be updating; one they leave out holds its last answer until it is read again.
@@ -436,6 +431,7 @@ export function RosterDiscoveryPage({
           ) : discover ? (
             <DiscoverResults
               search={address}
+              listed={listed}
               factions={factions}
               dispositionName={dispositionName}
               community={result}
@@ -653,15 +649,6 @@ function PublicRosters({
   )
 }
 
-/** A list as Discover and Saved show it, from whichever source it came. */
-type ListRow =
-  | { source: 'community'; entry: Discovered }
-  | { source: 'played'; army: PlayedArmy }
-  | { source: 'tournament'; list: WinningList }
-
-const catalogueOf = (row: ListRow) =>
-  (row.source === 'community' ? row.entry.roster : row.source === 'played' ? row.army : row.list).catalogueId
-
 function ListRowCard({
   row,
   faction,
@@ -737,8 +724,6 @@ function ListRowCard({
   }
 }
 
-type DiscoverRow = ListRow & { key: string; at: number; activity?: RosterActivity }
-
 function wrapDiscoverRows(rows: readonly DiscoverRow[], content: ReactNode) {
   const keys = rows.flatMap(({ activity }) => (activity ? [activity.key] : [])).slice(0, ROSTER_ACTIVITY_BATCH_SIZE)
   return <LiveRosterActivity keys={keys}>{content}</LiveRosterActivity>
@@ -746,6 +731,7 @@ function wrapDiscoverRows(rows: readonly DiscoverRow[], content: ReactNode) {
 
 function DiscoverResults({
   search,
+  listed: { rows: merged, rankFirst, unread, before },
   factions,
   dispositionName,
   community,
@@ -759,6 +745,7 @@ function DiscoverResults({
   beforeDuplicate,
 }: {
   search: DiscoverSearch
+  listed: ReturnType<typeof discoverRows>
   factions: IndexedFactions
   dispositionName: (id: string) => string | undefined
   community: ReturnType<typeof useInfiniteQuery<DiscoveredPage>>
@@ -778,51 +765,6 @@ function DiscoverResults({
     void recordDiscoveryOpen({ data: list }).catch(() => undefined)
   }
   const duplicateWinning = useDuplicateWinningList()
-  const communityPages = sources.community ? (community.data?.pages ?? []) : []
-  const battlePages = sources.played ? (battles.data?.pages ?? []) : []
-  const tournamentPages = sources.tournament ? (tournament.data?.pages ?? []) : []
-  const communityBefore = communityPages.at(-1)?.nextCursor?.at ?? -Infinity
-  const battleBefore = battlePages.at(-1)?.nextCursor?.at ?? -Infinity
-  const tournamentCursor = tournamentPages.at(-1)?.nextCursor
-  const tournamentBefore = tournamentCursor ? Date.parse(tournamentCursor.date) : -Infinity
-  const before = Math.max(communityBefore, battleBefore, tournamentBefore)
-  const rows: DiscoverRow[] = [
-    ...communityPages.flatMap((page) =>
-      page.rosters.map((entry): DiscoverRow => ({
-        source: 'community',
-        key: `community:${entry.roster.id}`,
-        at: entry.roster.updatedAt,
-        activity: entry.activity,
-        entry,
-      })),
-    ),
-    ...battlePages.flatMap((page) =>
-      page.armies.map((army): DiscoverRow => ({
-        source: 'played',
-        key: `played:${army.battle}:${army.player.id}`,
-        at: army.activityAt,
-        activity: army.activity,
-        army,
-      })),
-    ),
-    ...tournamentPages.flatMap((page) =>
-      page.lists.map((list): DiscoverRow => ({
-        source: 'tournament',
-        key: `tournament:${list.id}`,
-        at: Date.parse(list.event.date),
-        activity: list.activity,
-        list,
-      })),
-    ),
-  ]
-  const rankedRows = trending ? (ranked.data?.pages.flatMap((page) => page.rows) ?? []) : []
-  const rankFirst = trending && (ranked.isPending || ranked.hasNextPage)
-  // Pages of ranked rows are read out before unranked ones are appended, and pages that could insert at or above the
-  // newest unread time are waited for.
-  const visible = rankFirst
-    ? rankedRows
-    : [...rankedRows, ...rows.filter((row) => row.at > before).sort((left, right) => right.at - left.at)]
-  const merged = uniqueBy(visible, (row) => row.key)
   const rowFactions = useListFactions({ factions }, merged.map(catalogueOf))
   const pending = rankFirst
     ? ranked.isPending
@@ -837,7 +779,7 @@ function DiscoverResults({
   )
   const canFetch = !updating && (rankFirst ? ranked.hasNextPage : before !== -Infinity)
   // Continue the source with the newest unread activity. A sparse page still advances its cursor.
-  const next = rankFirst ? ranked : before === communityBefore ? community : before === battleBefore ? battles : tournament
+  const next = rankFirst ? ranked : before === unread.community ? community : before === unread.battles ? battles : tournament
   const loadMore = () => void next.fetchNextPage({ cancelRefetch: false })
   // The feeds merge by date, so rows on screen stay until the new ones fill a screen or are all there are, or the list
   // would shrink to a row and regrow.
@@ -859,7 +801,7 @@ function DiscoverResults({
     canFetch: canFetch && !next.isFetchNextPageError,
     loadMore,
   })
-  const checking = !rankFirst && tournamentPages.some((page) => page.checking)
+  const checking = !rankFirst && sources.tournament && tournament.data?.pages.some((page) => page.checking)
   const failures = [
     { label: 'trending lists', enabled: trending, query: ranked },
     { label: 'community rosters', enabled: !rankFirst && sources.community, query: community },
