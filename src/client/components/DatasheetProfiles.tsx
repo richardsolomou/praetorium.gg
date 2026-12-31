@@ -160,29 +160,35 @@ export function WeaponProfiles({
       ? []
       : [...groupBy(groups, ([first]) => first!.type).values()].map((each) => ({ each, columns: weaponColumns(each.flat()) }))
   if (tables.length && tables.every(({ columns }) => columns))
-    return tables.map(({ each, columns }) => (
-      <Fragment key={each[0]![0]!.type}>
-        <div aria-hidden className={`${WEAPON_ROW} ${inCard ? 'px-2.5' : 'border-b border-edge bleed-px-2 py-1.5'}`}>
-          <span />
-          {columns!.map((name) => (
-            <span key={name} className="eyebrow text-center">
-              {name}
-            </span>
+    return tables.map(({ each, columns }) => {
+      const nameOf = (profiles: readonly Profile[]) => !inCard || (showName && !isDual(profiles))
+      // With no name to stand beside, the figures take the card's whole width.
+      const wide = each.every((profiles) => profiles.length === 1 && !nameOf(profiles))
+      return (
+        <Fragment key={each[0]![0]!.type}>
+          <div aria-hidden className={`${wide ? WIDE_ROW : WEAPON_ROW} ${inCard ? 'px-2.5' : 'border-b border-edge bleed-px-2 py-1.5'}`}>
+            {wide ? null : <span />}
+            {columns!.map((name) => (
+              <span key={name} className="eyebrow text-center">
+                {name}
+              </span>
+            ))}
+          </div>
+          {each.map((profiles) => (
+            <WeaponLines
+              key={profiles[0]!.id}
+              profiles={profiles}
+              rules={rules}
+              wide={wide}
+              showName={nameOf(profiles)}
+              showCount={showCount}
+              inCard={inCard}
+              state={mark?.(profiles)}
+            />
           ))}
-        </div>
-        {each.map((profiles) => (
-          <WeaponLines
-            key={profiles[0]!.id}
-            profiles={profiles}
-            rules={rules}
-            showName={!inCard || (showName && !isDual(profiles))}
-            showCount={showCount}
-            inCard={inCard}
-            state={mark?.(profiles)}
-          />
-        ))}
-      </Fragment>
-    ))
+        </Fragment>
+      )
+    })
   return groups.map((profiles) => {
     const first = profiles[0]!
     const state = mark?.(profiles)
@@ -236,6 +242,9 @@ export function WeaponProfiles({
 /** A weapon's name beside its six figures, the widest being a range and a damage of D6+3. */
 const WEAPON_ROW = 'grid grid-cols-[minmax(0,1fr)_2.5rem_2.25rem_1.75rem_1.5rem_1.5rem_2.5rem] items-center gap-x-0.5'
 
+/** Six even columns, the first starting on the card's own left edge as its heading and abilities do. */
+const WIDE_ROW = 'grid grid-cols-[3rem_repeat(5,minmax(0,1fr))] items-center [&>:first-child]:text-left'
+
 const weaponFigures = (weapon: Profile) => weapon.values.filter((value) => datasheetCharacteristicKindOf(value) !== 'keywords')
 
 /** The names over the figures; null where some weapon prints others, as a power with no Strength does. */
@@ -248,6 +257,7 @@ function weaponColumns(weapons: readonly Profile[]) {
 function WeaponLines({
   profiles,
   rules,
+  wide,
   showName,
   showCount,
   inCard,
@@ -255,6 +265,7 @@ function WeaponLines({
 }: {
   profiles: readonly Profile[]
   rules: Datasheet['keywordRules']
+  wide: boolean
   showName: boolean
   showCount: boolean
   inCard: boolean
@@ -279,29 +290,28 @@ function WeaponLines({
     >
       {several ? title : null}
       {profiles.map((weapon) => {
-        // With no name in the first column a short ability stands there, so the weapon takes one line.
-        const beside = !several && !showName && abilitiesLength(weapon) <= ABILITIES_BESIDE_FIGURES
-        const abilities = <WeaponAbilityLine weapon={weapon} rules={rules} className={beside ? undefined : 'col-span-full'} />
         return (
-          <div key={weapon.id} className={`${WEAPON_ROW} ${several ? 'mt-1 border-l-2 border-runner pl-2' : ''}`}>
-            <div className="min-w-0">
-              {several ? (
-                <p className="text-xs font-medium text-dim">
-                  <BreakingName name={weaponProfileMode(weapon, profiles)} />
-                </p>
-              ) : (
-                title
-              )}
-              {note?.(weapon)}
-              {beside ? abilities : null}
-            </div>
+          <div key={weapon.id} className={`${wide ? WIDE_ROW : WEAPON_ROW} ${several ? 'mt-1 border-l-2 border-runner pl-2' : ''}`}>
+            {wide ? null : (
+              <div className="min-w-0">
+                {several ? (
+                  <p className="text-xs font-medium text-dim">
+                    <BreakingName name={weaponProfileMode(weapon, profiles)} />
+                  </p>
+                ) : (
+                  title
+                )}
+                {note?.(weapon)}
+              </div>
+            )}
             {weaponFigures(weapon).map((value) => (
               <p key={value.name} className="readout text-center text-sm text-bone">
                 <span className="sr-only">{value.name} </span>
                 <ProfileValue value={value} />
               </p>
             ))}
-            {beside ? null : abilities}
+            {wide ? <div className="col-span-full">{note?.(weapon)}</div> : null}
+            <WeaponAbilityLine weapon={weapon} rules={rules} className="col-span-full" />
           </div>
         )
       })}
@@ -323,10 +333,6 @@ const BreakingName = ({ name }: { name: string }) =>
       {part}
     </Fragment>
   ))
-
-/** As long as RAPID FIRE 1, since the brackets of EXTRA ATTACKS already wrap beside the figures on a phone. */
-const ABILITIES_BESIDE_FIGURES = 12
-const abilitiesLength = (weapon: Profile) => weaponAbilities(weapon)?.text.length ?? 0
 
 /** Null for a weapon with none. */
 function weaponAbilities(weapon: Profile) {
