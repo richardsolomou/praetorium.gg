@@ -191,7 +191,7 @@ function vsOwnViews(
       : sheet
   const granted = (sheet: Datasheet) =>
     shown({
-      ...withDetachmentGrants(loaded, data.catalogueId, context, sheet),
+      ...withDetachmentGrants(loaded, data.catalogueId, placed ?? context, sheet),
       ...(page ? { slug: page.slug, referenceRoute: page.referenceRoute } : {}),
     })
   // The weapon its Enhancement improves changes last, as the simulator fields it; `available` keeps

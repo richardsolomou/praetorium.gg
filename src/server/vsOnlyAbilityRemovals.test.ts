@@ -40,10 +40,12 @@ function catalogueWith({
   removed = [],
   armyFaction,
   typedStealth = false,
+  conditionalStealth = false,
 }: {
   removed?: Removal[]
   armyFaction?: string
   typedStealth?: boolean
+  conditionalStealth?: boolean
 } = {}): LoadedCatalogue {
   const grant = (ability: string, more = {}) => ({ grants: { abilities: [{ ability, to: 'unit', named: true, ...more }] } })
   const records = {
@@ -61,7 +63,14 @@ function catalogueWith({
         ...(armyFaction ? { detail: { armyFaction } } : {}),
         ...grant('Deep Strike', { core: { ability: 'deep-strike' } }),
       }),
-      rule(shroudField, 'Shroud Field', grant('Stealth', typedStealth ? { core: { ability: 'stealth' } } : {})),
+      rule(
+        shroudField,
+        'Shroud Field',
+        grant('Stealth', {
+          ...(typedStealth ? { core: { ability: 'stealth' } } : {}),
+          ...(conditionalStealth ? { against: ['psychic-attacks'] } : {}),
+        }),
+      ),
       rule(heavyPack, 'Heavy Pack', removed.length ? { removes: { abilities: removed } } : {}),
     ],
   }
@@ -111,6 +120,13 @@ describe('a VS pick carrying a piece that takes abilities away', () => {
     expect(chipsOf(typed, false)).toContain('Stealth')
     expect(chipsOf(typed, true)).not.toContain('Stealth')
     expect(chipsOf(namesake, true)).toContain('Stealth')
+  })
+
+  it('takes away a conditional grant by its typed ability', () => {
+    const removed = [{ ability: 'Shrouded', core: { ability: 'stealth' }, to: 'unit' }] satisfies Removal[]
+    const loaded = catalogueWith({ removed, typedStealth: true, conditionalStealth: true })
+    expect(chipsOf(loaded, false)).toContain('Stealth*')
+    expect(chipsOf(loaded, true)).not.toContain('Stealth*')
   })
 
   it('keeps every ability where the piece takes them from the leader of the unit it joins', () => {

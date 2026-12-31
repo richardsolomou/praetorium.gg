@@ -271,7 +271,8 @@ function movementFactsOf(movement: NonNullable<BlockRead<'movement'>>): Pick<Tex
 /** What the rule's own unit always has, which its datasheet prints. */
 function alwaysGivenBy(combat: z.infer<typeof combatSchema>) {
   // A datasheet lists the ability an effect always gives the rule's own unit, as Stealth or cover,
-  // which the grants block may leave out.
+  // which the grants block may leave out. Combat effects supply only its label here. The grants
+  // block is where VS Data states a typed core ability.
   const ownTree = combat.trees[combat.contexts['own.many.known'] ?? -1]
   const ownNode = ownTree?.length === 1 ? ownTree[0] : undefined
   const own = ownNode && 'reading' in ownNode ? combat.readings[ownNode.reading] : undefined
