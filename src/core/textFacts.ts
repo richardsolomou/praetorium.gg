@@ -2,6 +2,7 @@ import type { EnemyEffect } from './enemyEffects'
 import type { AttachmentClaim } from './attach'
 import type { ChoiceExtraUse, ChoiceOverride, ChoicePick, ChoiceRestriction, ChoiceSelection, StatedAllowance } from './battleChoices'
 import type { CombatFacts } from './combatReading'
+import type { SnapShootingProfile } from './combat'
 import type { CombatStratagem, CombatTarget } from './combatRules'
 import type { ReminderSuggestion, ReminderTiming } from './reminders'
 import type { SplitsUnit } from './unitSplit'
@@ -238,6 +239,9 @@ export type TextFacts = {
   statesElsewhere?: true
   /** For a Stratagem with no combat block, all of which acts by or on its target: the simulator offers it to no other unit. */
   stratagemTarget?: CombatTarget
+  /** The core rule invoked by a shooting reaction. Null means this reading cannot simulate it. */
+  snapShootingRule?: 'core-rule:snap-shooting' | null
+  snapShootingProfile?: SnapShootingProfile
   stratagemCombat?: Omit<CombatStratagem, 'limit'>
 }
 

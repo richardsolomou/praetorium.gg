@@ -24,7 +24,7 @@ import {
   combatRuleProfiles,
   combatRuleSacrifices,
   combatRuleWeapons,
-  snapShootingRoll,
+  snapShootingOf,
   withMemberAttacks,
   type ActiveCombatRule,
 } from './combatRules'
@@ -195,7 +195,7 @@ export function combatAttacks(
     members.map((member, index) => ({ sheet: sheets[index]!, carriers: member.carriers })),
     defender.keywords,
     preferences,
-    snapShootingRoll(attacker) !== undefined,
+    snapShootingOf(attacker) !== undefined,
   )
   const memberAttack = (phase: CombatPhase, index: number, localPreferences: Readonly<Record<string, string>>, scopedOptions = false) => {
     const member = members[index]!
@@ -316,7 +316,7 @@ export function combatWeaponInputs(
     [{ sheet, carriers: attacker.carriers }, ...(attacker.companions ?? [])],
     defender.keywords,
     preferences,
-    snapShootingRoll(attacker) !== undefined,
+    snapShootingOf(attacker) !== undefined,
   )
   return combatWeapons(sheet, defender.keywords, phase).flatMap(({ profile, weapon: printed }) => {
     const weapon = phase === 'ranged' && printed ? weaponInShootingType(sheet, profile, printed, chosen) : printed

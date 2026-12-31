@@ -157,8 +157,9 @@ describe("the rules a list's army, its bought Detachment and their Stratagems br
   } as Partial<LoadedRules> as LoadedRules
   const squad = { entryId: intercessorSquad.entryId, vs: vsFirstPickOf(loaded, gladiusList, intercessorSquad.entryId)! }
   // Read in each test, so a mutation run attributes what it reaches to that test.
-  const fought = () =>
-    rosterCombatant(loaded, rules, { ...gladiusList, detachmentIds: [...gladiusList.detachmentIds], picks: [squad], pickIndex: 0 })!.rules
+  const fought = (catalogue = loaded) =>
+    rosterCombatant(catalogue, rules, { ...gladiusList, detachmentIds: [...gladiusList.detachmentIds], picks: [squad], pickIndex: 0 })!
+      .rules
 
   it("fields the army rule and the Detachment's rule under their cards, without words, leaving out those outside a fight or its Army Faction", () =>
     expect(
@@ -195,6 +196,26 @@ describe("the rules a list's army, its bought Detachment and their Stratagems br
   it('fights a core Stratagem in the phases its VS Data record reaches, whatever phase its card is used in', () => {
     const rule = fought().find((candidate) => candidate.id === 'stratagem:core.command-re-roll')
     expect([rule?.phases, rule?.vsDataId]).toEqual([['ranged'], 'core.command-re-roll'])
+  })
+
+  it('uses the recorded Overwatch target and the referenced shooting profile', () => {
+    const overwatch = (excluded: string[]) =>
+      fought({
+        ...loaded,
+        vsRoster: {
+          ...loaded.vsRoster!,
+          facts: {
+            ...loaded.vsRoster!.facts,
+            'ability:core.fire-overwatch': {
+              stratagemTarget: { allowed: [], excluded },
+              snapShootingRule: 'core-rule:snap-shooting',
+            },
+            'core-rule:snap-shooting': { snapShootingProfile: { hitsOn: 5, range: 18 } },
+          },
+        },
+      }).find((rule) => rule.vsDataId === 'core.fire-overwatch')
+    expect(overwatch(['infantry'])).toBeUndefined()
+    expect(combatRuleChoices(overwatch(['test keyword'])!)[0]?.effects[0]?.options).toEqual({ snapShooting: 5, snapShootingRange: 18 })
   })
 
   it('lists a Stratagem its record reads nothing for in both phases, as not calculated', () => {

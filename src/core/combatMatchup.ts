@@ -27,7 +27,7 @@ import {
 import { compareOrders, compareOutcomes, EXHAUSTIVE_SEQUENCE, insertions, permutations, type LoadoutSides } from './combatLoadouts'
 import { SHOOTING_TYPE_KEY, type CombatWeaponChoice } from './combatProfiles'
 import { combatTextKey } from './combatRuleCompiler'
-import { combatRuleOptions, companionWeaponDefences, ruleInSequence, snapShootingRoll, withMemberAttacks } from './combatRules'
+import { combatRuleOptions, companionWeaponDefences, ruleInSequence, snapShootingOf, withMemberAttacks } from './combatRules'
 import { combatAttackInput, combatAttacks, sequenceKey, sequencePreference, withoutAttackOrder } from './combatScenario'
 import { combatUnitKeywords, combatUnitSequenceError, combatUnitTarget, type CombatMember } from './combatUnit'
 
@@ -437,7 +437,7 @@ function phaseMatchup(
     return singleRerolls ? { singleRerolls } : {}
   }
   const attackOptions = { ranged: unitAttackOptions('ranged'), melee: unitAttackOptions('melee') }
-  const snapShooting = attacker ? snapShootingRoll(attacker) : undefined
+  const snapShooting = attacker ? snapShootingOf(attacker) : undefined
   // Plunging Fire has no effect where either unit is an AIRCRAFT unit (Core Rules 23.03).
   const aircraft = [...attackerKeywords, ...targetKeywords].some((keyword) => combatTextKey(keyword) === 'aircraft')
   const defenceOptions = {
@@ -573,12 +573,15 @@ function phaseMatchup(
 }
 
 /** Drops the options that change a Hit roll Snap Shooting makes on its own terms, so one that does nothing is told apart. */
-function asSnapShooting({ commandReroll, singleRerolls, ...options }: CombatOptions, hitsOn: number): CombatOptions {
+function asSnapShooting(
+  { commandReroll, singleRerolls, ...options }: CombatOptions,
+  shooting: NonNullable<ReturnType<typeof snapShootingOf>>,
+): CombatOptions {
   const rerolls = singleRerolls?.filter((kind) => kind !== 'hit') ?? []
   return {
     ...DEFAULT_COMBAT_OPTIONS,
     ...withoutFields(options, ...SNAP_SHOOTING_IGNORES.options),
-    snapShooting: hitsOn,
+    ...shooting,
     ...(commandReroll && commandReroll !== 'hit' ? { commandReroll } : {}),
     ...(rerolls.length ? { singleRerolls: rerolls } : {}),
   }

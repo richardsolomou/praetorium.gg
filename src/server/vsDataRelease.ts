@@ -18,6 +18,7 @@ import { abilityKey } from '../shared/vsDataAbilities'
 import { statedOption, vsOptionStatements } from '../shared/vsDataOptionLimits'
 import { servedOptions } from '../shared/vsDataServedOptions'
 import { STATE_NO_EFFECT } from '../shared/vsDataEffects'
+import { snapShootingProfileSchema } from '../core/combat'
 import {
   EFFECT_BLOCKS,
   triggeredBattleShockBlock,
@@ -437,6 +438,41 @@ const timedStratagemEffectSchema = z.object({
 const targetSideSchema = z.enum(['friendly', 'enemy'])
 const targetAlternativeSchema = z.object({ side: targetSideSchema.optional() })
 
+const snapShootingDetailSchema = z.object({
+  selection: z.object({ rangeInches: snapShootingProfileSchema.shape.range, maxTargets: z.literal(1) }),
+  hit: z.object({
+    requiresNaturalRoll: snapShootingProfileSchema.shape.hitsOn,
+    ignoresBallisticSkill: z.literal(true),
+    ignoresModifiers: z.literal(true),
+    reRollAllowed: z.literal(false),
+    canBeCritical: z.literal(false),
+  }),
+})
+const snapShootingInvocation = z.object({
+  effect: z.object({ action: z.literal('shoot'), mode: z.literal('snap-shooting') }),
+})
+
+/** Read the mode and its reference together. Other references on the card identify its timing and target restrictions. */
+function compactSnapShooting(
+  key: string,
+  fields: Readonly<Record<string, unknown>>,
+  references: readonly z.infer<typeof refSchema>[] | undefined,
+) {
+  if (key === 'core-rule:snap-shooting') {
+    const read = snapShootingDetailSchema.safeParse(fields.detail)
+    if (read.success) return { snapShootingProfile: { hitsOn: read.data.hit.requiresNaturalRoll, range: read.data.selection.rangeInches } }
+  }
+  // Releases predating the reaction block still use the legacy Overwatch reading when compacted again.
+  if (key !== 'ability:core.fire-overwatch' || fields.extraAttacks === undefined) return {}
+  return {
+    snapShootingRule:
+      snapShootingInvocation.safeParse(fields.detail).success &&
+      references?.some(({ kind, id }) => kind === 'core-rule' && id === 'snap-shooting')
+        ? 'core-rule:snap-shooting'
+        : null,
+  }
+}
+
 function combatTimingOf(target: Record<string, unknown> | undefined, detail: unknown) {
   const parsed = target?.oneOf
     ? z.array(targetAlternativeSchema).min(1).safeParse(target.oneOf).data
@@ -481,8 +517,10 @@ function effectsOf(released: readonly unknown[], update: string, identity: reado
       const timing = combatTimingOf(target, facts.data.fields.detail)
       if (Object.keys(timing).length) blocks.stratagemCombat = timing
     }
-    if (!Object.keys(blocks).length) continue
+    const key = vsDataKey(parsed.data!)
     const references = z.array(refSchema).optional().parse(blocks.references)
+    Object.assign(blocks, compactSnapShooting(key, facts.data.fields, references))
+    if (!Object.keys(blocks).length) continue
     if (references) blocks.references = [...new Set(references.flatMap((reference) => names.get(vsDataKey(reference)) ?? []))]
     // Older readers validate options strictly. Keep the names there and put the matching
     // kind:id keys beside the block, in the same order as its entries.
@@ -522,7 +560,7 @@ function effectsOf(released: readonly unknown[], update: string, identity: reado
       if (block === 'options') delete blocks.optionRuleRecords
       blocks[block] = { unresolved: `Praetorium cannot read this ${block} block` }
     }
-    effects[vsDataKey(parsed.data!)] = blocks
+    effects[key] = blocks
   }
   return effects
 }

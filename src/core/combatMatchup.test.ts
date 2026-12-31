@@ -111,7 +111,7 @@ describe('the hit roll a weapon needs', () => {
 })
 
 describe('Fire Overwatch and Plunging Fire in a matchup', () => {
-  const armed = (keywords: string[], snapShooting?: number): CombatantSnapshot => ({
+  const armed = (keywords: string[], snapShooting?: number, snapShootingRange?: number): CombatantSnapshot => ({
     sheet: datasheetFixture({
       keywords,
       profiles: [
@@ -144,7 +144,11 @@ describe('Fire Overwatch and Plunging Fire in a matchup', () => {
       },
     ],
     ...(snapShooting
-      ? { rules: [{ name: 'Fire Overwatch', effects: [{ role: 'attacker', phases: ['ranged'], options: { snapShooting } }] }] }
+      ? {
+          rules: [
+            { name: 'Fire Overwatch', effects: [{ role: 'attacker', phases: ['ranged'], options: { snapShooting, snapShootingRange } }] },
+          ],
+        }
       : {}),
   })
   const target = armed(['Infantry'])
@@ -192,6 +196,13 @@ describe('Fire Overwatch and Plunging Fire in a matchup', () => {
     const fired = (attacker: CombatantSnapshot) =>
       matchup(attacker, target, { [SHOOTING_TYPE_KEY]: 'assault' }).scenario('ranged', {})!.weapons.length
     expect([fired(armed(['Infantry'])), fired(armed(['Infantry'], 6))]).toEqual([1, 2])
+  })
+
+  it('carries the recorded Snap Shooting range into the damage calculation', () => {
+    const firing = matchup(armed(['Infantry'], 6, 18))
+    const damageAt = (distance: number) => resolveCombatRequest(firing.request({ ranged: { distance } })).ranged?.result?.meanDamage
+    expect(damageAt(18)).toBeGreaterThan(0)
+    expect(damageAt(19)).toBe(0)
   })
 })
 

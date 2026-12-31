@@ -20,7 +20,7 @@ import type { OverwatchHit, TextFacts } from '../core/textFacts'
 import { abilityRecordFacts, vsRecordFactsOf, type VsRuleKey } from './vsDataLegality'
 import { actsOutsideCombat } from './vsDataEffects'
 import { FEEL_NO_PAIN_FACTS, recordedPhases, UNREAD_COMBAT, withUnreadPlacements } from './vsDataCombat'
-import { COMBAT_PHASES, SNAP_SHOOTING } from '../core/combat'
+import { COMBAT_PHASES, LEGACY_SNAP_SHOOTING, type SnapShootingProfile } from '../core/combat'
 import { matchesKeywordSelector } from '../core/keywords'
 import { titleCaseAbility } from './catalogueAbilityGrants'
 import { NO_READING, recordedCombatText, type CombatFacts } from '../core/combatReading'
@@ -846,17 +846,17 @@ const targeted = new WeakMap<CombatTarget, CombatFacts>()
 const forTarget = (combat: CombatFacts, target: CombatTarget) =>
   remember(targeted, target, () => ({ ...combat, judging: { ...combat.judging, target } }))
 
-/** Fire Overwatch shoots as Snap Shooting (Core Rules 15.08 and 15.09). */
 const FIRE_OVERWATCH = 'core.fire-overwatch'
+const LEGACY_OVERWATCH_TARGET = { excluded: ['titanic'], allowed: [] }
 
-/**
- * The best Hit roll its members' abilities always give, then each better one under a condition the
- * player confirms; TITANIC is the record's `excludedKeywords`, which a rules version does not
- * compact.
- */
-function overwatchCombat(hits: readonly (OverwatchHit & { by: string })[]): CombatFacts {
-  const always = Math.min(SNAP_SHOOTING.hitsOn, ...hits.flatMap(({ hitsOn, when, more }) => (when || more ? [] : [hitsOn])))
-  const label = (hitsOn: number) => (hitsOn === SNAP_SHOOTING.hitsOn ? 'Hits on 6s' : `Hits on ${hitsOn}+`)
+/** The best Hit roll its members' abilities always give, then each better one under a condition the player confirms. */
+function overwatchCombat(
+  profile: SnapShootingProfile,
+  target: CombatTarget,
+  hits: readonly (OverwatchHit & { by: string })[],
+): CombatFacts {
+  const always = Math.min(profile.hitsOn, ...hits.flatMap(({ hitsOn, when, more }) => (when || more ? [] : [hitsOn])))
+  const label = (hitsOn: number) => (hitsOn === 6 ? 'Hits on 6s' : `Hits on ${hitsOn}+`)
   const choices = uniqueBy(
     [
       { hitsOn: always, label: label(always) },
@@ -867,10 +867,16 @@ function overwatchCombat(hits: readonly (OverwatchHit & { by: string })[]): Comb
     (choice) => choice.label,
   ).map((choice) => ({
     label: choice.label,
-    effects: [{ role: 'attacker' as const, phases: ['ranged' as const], options: { snapShooting: choice.hitsOn } }],
+    effects: [
+      {
+        role: 'attacker' as const,
+        phases: ['ranged' as const],
+        options: { snapShooting: choice.hitsOn, snapShootingRange: profile.range },
+      },
+    ],
   }))
   return {
-    judging: { target: { excluded: ['TITANIC'], allowed: [] } },
+    judging: { target },
     readings: UNREAD_COMBAT.readings,
     leaves: [{ compiled: { choices, defaultChoice: 0 }, legacy: [], legacyDefault: 0, roles: ['attacker'] }],
   }
@@ -1193,10 +1199,10 @@ function addListedRules(
     )
   }
   const written = options.flatMap((option) => vsDetachmentStratagems(loaded, rules, option.id))
-  const overwatch = overwatchOf(loaded, sheet, selectedPick, data.picks, neighbours)
+  const overwatch = overwatchOf(loaded, sheet, selectedPick, data.picks, neighbours, factsOf(FIRE_OVERWATCH))
   const stratagemFacts = (id: string) => {
     const facts = factsOf(id)
-    // Overwatch has a unit-specific reading with its own target. Carry only the card's timing.
+    // The unit-specific reading already carries the card's target.
     return id === FIRE_OVERWATCH && overwatch ? { combat: overwatch, stratagemCombat: facts?.stratagemCombat } : facts
   }
   // A core Stratagem whose record writes no combat block, as Rapid Ingress's, takes no part,
@@ -1266,8 +1272,15 @@ function overwatchOf(
   selectedPick: RosterPick,
   picks: readonly RosterPick[],
   { attached, others, unitKeywords }: ReturnType<typeof rosterNeighbours>,
+  card: TextFacts | undefined,
 ) {
   if (!sheet.profiles.some((profile) => weaponPhase(profile.type) === 'ranged')) return undefined
+  const mode = card?.snapShootingRule
+  // Older compact releases dropped the link and the core rule's parameters.
+  const profile = mode === undefined ? LEGACY_SNAP_SHOOTING : mode && vsRecordFactsOf(loaded, mode)?.snapShootingProfile
+  const target = card?.stratagemTarget ?? (mode === undefined ? LEGACY_OVERWATCH_TARGET : undefined)
+  if (!target) return UNREAD_COMBAT
+  if (!profile) return forTarget(UNREAD_COMBAT, target)
   const held = [
     { abilities: [...sheet.abilities, ...(sheet.enhancements ?? [])], pick: selectedPick },
     ...others.flatMap(({ unit, source }) =>
@@ -1282,6 +1295,8 @@ function overwatchOf(
     }),
   )
   return overwatchCombat(
+    profile,
+    target,
     held
       .flatMap(({ by, record, led }) =>
         (vsRecordFactsOf(loaded, record)?.overwatchHits ?? [])

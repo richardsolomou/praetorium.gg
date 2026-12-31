@@ -79,7 +79,7 @@ function vsKeywordChanges(facts: VsRecordFacts | undefined): Map<string, VsKeywo
   return changes
 }
 
-export type VsRuleKind = 'ability' | 'core-ability' | 'weapon-ability'
+export type VsRuleKind = 'ability' | 'core-ability' | 'weapon-ability' | 'core-rule'
 export type VsRuleKey = `${VsRuleKind}:${string}`
 
 export const vsRecordFactsOf = (loaded: { vsRoster?: VsRosterData }, key: VsRuleKey): TextFacts | undefined => loaded.vsRoster?.facts?.[key]

@@ -61,6 +61,33 @@ const statingRecord = (id: string, fields: object) => ({ ...record, id, data: st
 /** What the snapshot keeps of one record that states only these facts. */
 const effectsOf = (fields: object) => compacted([{ ...record, data: stating(fields) }]).effects['ability:necrons.test.phase-shift']
 
+it('keeps Snap Shooting by reference with the range and roll of its core rule', () => {
+  const snap = { kind: 'core-rule', id: 'snap-shooting' }
+  const reaction = {
+    extraAttacks: [{ kind: 'reaction', attack: 'shoot', to: 'unit', after: 'stratagem-used' }],
+    stratagem: { target: { side: 'friendly', excludedKeywords: ['TEST KEYWORD'] } },
+    detail: { effect: { action: 'shoot', mode: snap.id } },
+  }
+  const core = {
+    ...record,
+    ...snap,
+    data: stating({
+      detail: {
+        selection: { rangeInches: 18, maxTargets: 1 },
+        hit: { requiresNaturalRoll: 5, ignoresBallisticSkill: true, ignoresModifiers: true, reRollAllowed: false, canBeCritical: false },
+      },
+    }),
+  }
+  const read = (references: object[]) => compacted([statingRecord('core.fire-overwatch', { ...reaction, references }), core]).effects
+  const linked = read([snap])
+  expect(textFactsOfVsData(linked['core-rule:snap-shooting']).snapShootingProfile).toEqual({ hitsOn: 5, range: 18 })
+  expect(textFactsOfVsData(linked['ability:core.fire-overwatch'])).toMatchObject({
+    snapShootingRule: 'core-rule:snap-shooting',
+    stratagemTarget: { allowed: [], excluded: ['test keyword'] },
+  })
+  expect(textFactsOfVsData(read([{ ...snap, kind: 'core-ability' }])['ability:core.fire-overwatch']).snapShootingRule).toBeNull()
+})
+
 it('keeps transport keyword permissions and typed ability removals in a compact release', () => {
   const embarking = { as: ['INFANTRY'], within: ['ASTRA MILITARUM'], space: 7 }
   const abilities = [

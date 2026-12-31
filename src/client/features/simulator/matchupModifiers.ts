@@ -110,7 +110,7 @@ export function matchupModifiers(matchup: CombatMatchupView, adjustments: Combat
         ? adjustments.target?.[field as keyof TargetAdjustment]
         : source === 'feelNoPain'
           ? adjustments.feelNoPain
-          : adjustments[scope]?.[field as keyof Omit<CombatOptions, 'phase' | 'snapShooting' | 'targetableWithin'>]
+          : adjustments[scope]?.[field as keyof NonNullable<CombatAdjustments['all']>]
   const modifierChoiceHasEffect = (
     scope: PhaseScope,
     source: AdjustmentSource,
