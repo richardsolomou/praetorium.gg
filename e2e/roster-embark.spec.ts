@@ -487,7 +487,10 @@ test('a phone plans a deployment on a map that fills the screen', async ({ brows
   const letPlanOpen = await holdServer(page)
   await saved.click()
   await expect(saved).toBeDisabled()
-  await dialog.getByRole('listitem').getByRole('button', { name: /^Rhino/ }).click()
+  await dialog
+    .getByRole('listitem')
+    .getByRole('button', { name: /^Rhino/ })
+    .click()
   await letPlanOpen()
   await expect.poll(() => base.count()).toBeGreaterThan(1)
   await expect(saved).toBeEnabled()
