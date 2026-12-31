@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.6.1 (2026-12-31)
+
+### Patch Changes
+
+- 8d58e46: [battles] Round 1 now asks only about reserves with a rule to arrive early.
+
 ## 1.6.0 (2026-12-31)
 
 ### Minor Changes
