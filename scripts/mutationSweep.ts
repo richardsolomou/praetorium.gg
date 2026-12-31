@@ -4,8 +4,9 @@
 // On the tested head, capture them with
 // hedge proof run --kind mutation-sweep -- node scripts/mutationSweep.ts collect /path/to/mutation-sweep-*/shard-*.json
 import { execFileSync, spawnSync } from 'node:child_process'
-import { readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join, normalize } from 'node:path'
+import { isEntryPoint } from './lib/entryPoint.ts'
 import type { SweepReport } from './mutationSweepReporter.ts'
 
 type Mutant = { file: string; find: string; replace: string; tests: string[] }
@@ -79,9 +80,14 @@ function runTests(files: string[], directory: string) {
     { env: { ...process.env, TZ: 'UTC', MUTATION_SWEEP_REPORT: output }, stdio: 'inherit' },
   )
   if (run.status !== 0 && run.status !== 1) return
-  const report = read<SweepReport>(output)
+  return readTestRun(read<SweepReport>(output), files, run.status)
+}
+
+export function readTestRun(report: SweepReport, files: readonly string[], status: number) {
   const reported = new Set(report.modules.map(({ file }) => file))
-  if (report.interrupted || reported.size !== files.length || files.some((file) => !reported.has(file))) return
+  const extra = [...reported].filter((file) => !files.includes(file)).toSorted()
+  if (extra.length) throw new Error(`Vitest also ran these unrequested files: ${extra.join(', ')} (requested: ${files.join(', ')})`)
+  if (report.interrupted || files.some((file) => !reported.has(file))) return
   if (report.modules.some((module) => module.error || !module.tests.some(({ state }) => state === 'passed' || state === 'failed'))) return
   const tests = report.modules.flatMap((module) => module.tests.map((test) => ({ ...test, file: module.file })))
   if (tests.some(({ state }) => state === 'pending')) return
@@ -90,8 +96,46 @@ function runTests(files: string[], directory: string) {
     .map(({ id }) => id)
     .toSorted()
   const failed = tests.filter(({ state }) => state === 'failed')
-  if (run.status !== (failed.length ? 1 : 0)) return
+  if (status !== (failed.length ? 1 : 0)) return
   return { executed, failed }
+}
+
+export function runShard(
+  output: string,
+  shard: Shard,
+  mutants: Iterable<[number, Mutant]>,
+  control: Control,
+  runTestsForMutant: (files: string[]) => ReturnType<typeof readTestRun>,
+) {
+  const checkpoint = () => {
+    writeFileSync(`${output}.tmp`, JSON.stringify(shard))
+    renameSync(`${output}.tmp`, output)
+  }
+  checkpoint()
+  for (const [index, mutant] of mutants) {
+    const { original, changed, line } = prepare(mutant)
+    const expected = control[JSON.stringify(mutant.tests)]
+    let result: Result = { index, file: mutant.file, line, status: 'inconclusive' }
+    try {
+      writeFileSync(mutant.file, changed)
+      const run = runTestsForMutant(mutant.tests)
+      if (run && expected && JSON.stringify(run.executed) === JSON.stringify(expected)) {
+        const [killer] = run.failed
+        if (!killer) result = { ...result, status: 'survived' }
+        else if (run.failed.every(({ assertion }) => assertion)) {
+          result = { ...result, status: 'killed', by: `${killer.file} > ${killer.name.replace(/\s+/g, ' ')}` }
+        }
+      }
+    } catch (error) {
+      console.error(error)
+    } finally {
+      writeFileSync(mutant.file, original)
+    }
+    shard.results.push(result)
+    checkpoint()
+    console.log(JSON.stringify(result))
+  }
+  return shard.results
 }
 
 function collect(files: string[]) {
@@ -99,22 +143,24 @@ function collect(files: string[]) {
   const shards = files.map((file) => read<Shard>(file))
   const total = shards[0]?.total
   const results = shards.flatMap((shard) => shard.results).toSorted((left, right) => left.index - right.index)
+  const seen = new Set(results.map(({ index }) => index))
   if (
     !total ||
     shards.some((shard) => shard.head !== head || shard.total !== total) ||
-    results.length !== total ||
-    results.some(({ index }, at) => index !== at)
+    seen.size !== results.length ||
+    results.some(({ index }) => !Number.isInteger(index) || index < 0 || index >= total)
   ) {
     throw new Error(`Expected every mutation sweep result for ${head} exactly once`)
   }
+  const missing = Array.from({ length: total }, (_, index) => index).filter((index) => !seen.has(index))
+  if (missing.length) throw new Error(`Missing mutation sweep results for ${head}: mutants ${missing.map((index) => index + 1).join(', ')}`)
   for (const { file, line, status, by } of results) {
     console.log(status === 'killed' ? `killed ${file}:${line} by ${by}` : `${status} ${file}:${line}`)
   }
 }
 
-const [command, ...args] = process.argv.slice(2)
-if (command === 'collect') collect(args)
-else {
+function main([command, ...args]: string[]) {
+  if (command === 'collect') return collect(args)
   const head = process.env.SWEEP_HEAD ?? ''
   if (!/^[0-9a-f]{40}$/.test(head)) throw new Error('Provide the full 40-character head SHA')
   if (!['unit', 'integration'].includes(process.env.SWEEP_SUITE ?? '')) throw new Error('Choose unit or integration tests')
@@ -143,32 +189,16 @@ else {
       const shard = Number(args[1])
       if (!Number.isInteger(shard) || shard < 0 || shard >= shards) throw new Error('Invalid shard number')
       const control = read<Control>(controlFile)
-      const results: Result[] = []
-      for (const [index, mutant] of mutants.entries()) {
-        if (index % shards !== shard) continue
-        const { original, changed, line } = prepare(mutant)
-        const expected = control[JSON.stringify(mutant.tests)]
-        let result: Result = { index, file: mutant.file, line, status: 'inconclusive' }
-        try {
-          writeFileSync(mutant.file, changed)
-          const run = runTests(mutant.tests, directory)
-          if (run && expected && JSON.stringify(run.executed) === JSON.stringify(expected)) {
-            const [killer] = run.failed
-            if (!killer) result = { ...result, status: 'survived' }
-            else if (run.failed.every(({ assertion }) => assertion)) {
-              result = { ...result, status: 'killed', by: `${killer.file} > ${killer.name.replace(/\s+/g, ' ')}` }
-            }
-          }
-        } catch (error) {
-          console.error(error)
-        } finally {
-          writeFileSync(mutant.file, original)
-        }
-        results.push(result)
-        console.log(JSON.stringify(result))
-      }
-      writeFileSync(join(directory, `shard-${shard}.json`), JSON.stringify({ head, total: mutants.length, results } satisfies Shard))
+      const results = runShard(
+        join(directory, `shard-${shard}.json`),
+        { head, total: mutants.length, results: [] },
+        mutants.entries().filter(([index]) => index % shards === shard),
+        control,
+        (files) => runTests(files, directory),
+      )
       if (results.some(({ status }) => status !== 'killed')) process.exitCode = 1
     } else throw new Error('Use plan, control, shard or collect')
   }
 }
+
+if (isEntryPoint(import.meta.url)) main(process.argv.slice(2))
