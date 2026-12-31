@@ -1,5 +1,6 @@
 import { offlineData } from '../client/offline/runtime'
 import { chunkRecoveryScript } from '../client/chunkRecovery'
+import { FIRST_PAGE_SCRIPT } from '../client/firstPage'
 import type { QueryClient } from '@tanstack/react-query'
 import { createRootRouteWithContext } from '@tanstack/react-router'
 import sofiaSans from '@fontsource-variable/sofia-sans-semi-condensed/files/sofia-sans-semi-condensed-latin-wght-normal.woff2?url'
@@ -37,7 +38,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient; orig
       { name: 'apple-itunes-app', content: `app-id=${APP_STORE_ID}` },
       ...siteMeta(match.context.origin),
     ],
-    scripts: [{ children: chunkRecoveryScript }, { children: RAIL_SCRIPT }, { children: APPS_SCRIPT }],
+    scripts: [{ children: chunkRecoveryScript }, { children: FIRST_PAGE_SCRIPT }, { children: RAIL_SCRIPT }, { children: APPS_SCRIPT }],
     links: offlineData()
       ? []
       : [
