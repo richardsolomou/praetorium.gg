@@ -20,7 +20,16 @@ import {
   vsDataEffectBlocksSchema,
   EFFECT_BLOCKS,
 } from './vsDataEffectBlocks'
-import { TURN, reminderTimingOf, duringTiming, choiceSelectionOf, shockTimings, healTiming, extraMoveTiming } from './vsDataEffectTimings'
+import {
+  TURN,
+  reminderTimingOf,
+  reserveMomentOf,
+  duringTiming,
+  choiceSelectionOf,
+  shockTimings,
+  healTiming,
+  extraMoveTiming,
+} from './vsDataEffectTimings'
 import { PROFILE, shownChangesOf } from './vsDataStatChanges'
 import { lower, conditionLabel, NONE, UNREAD_COMBAT, combatOf, extraAttacksCombatOf, targetingCombatOf } from './vsDataCombat'
 
@@ -463,7 +472,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
       ? {
           departure: {
             ...reachOf(reserves.enters),
-            timings: (reserves.enters.when ?? []).map(reminderTimingOf),
+            timings: (reserves.enters.when ?? []).map(reserveMomentOf),
             ...(reserves.enters.returns === 'same-phase' ? { samePhase: true as const } : {}),
           },
         }
@@ -473,7 +482,7 @@ export function textFactsOfVsData(blocks: Readonly<Record<string, unknown>>): Te
           arrival: {
             ...reachOf(reserves.arrives),
             ...(reserves.arrives.fromRound ? { fromRound: reserves.arrives.fromRound } : {}),
-            ...(reserves.arrives.when ? { timings: reserves.arrives.when.map(reminderTimingOf) } : {}),
+            ...(reserves.arrives.when ? { timings: reserves.arrives.when.map(reserveMomentOf) } : {}),
           },
         }
       : {}),

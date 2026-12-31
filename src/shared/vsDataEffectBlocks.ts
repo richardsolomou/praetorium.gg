@@ -266,6 +266,8 @@ export const timingSchema = z.strictObject({
   turn: turnSchema.optional(),
   firstRoundOnly: flag,
 })
+/** A rule can also move units through reserves at any time during a phase. */
+export const reserveMomentSchema = z.union([timingSchema, z.strictObject({ at: z.literal('phase'), phase: anyPhase, turn: turnSchema })])
 /**
  * Only the units the player picks gain it, within `withinInches` of the bearer: as the battle
  * begins, or at each `timing`, holding it until the next pick.
@@ -987,7 +989,7 @@ export const vsDataEffectBlocksSchema = z.object({
         .strictObject({
           to: z.enum(['unit', 'friendly']),
           recipientKeywords: selectors.optional(),
-          when: z.array(timingSchema).min(1).optional(),
+          when: z.array(reserveMomentSchema).min(1).optional(),
           returns: z.enum(['same-phase', 'next-movement']).optional(),
           offBattlefield: flag,
           conditional: flag,
@@ -998,7 +1000,7 @@ export const vsDataEffectBlocksSchema = z.object({
           to: z.enum(['unit', 'friendly']),
           recipientKeywords: selectors.optional(),
           fromRound: z.int().min(1).max(5).optional(),
-          when: z.array(timingSchema).min(1).optional(),
+          when: z.array(reserveMomentSchema).min(1).optional(),
           conditional: flag,
         })
         .optional(),
