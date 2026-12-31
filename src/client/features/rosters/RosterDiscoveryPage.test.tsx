@@ -8,7 +8,16 @@ import { RosterDiscoveryPage } from './RosterDiscoveryPage'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const faction = (id: string) => ({ id, slug: id, displayName: id, icon: `/icons/${id}`, isDefault: true, edition: null, detachments: [] })
+const faction = (id: string) => ({
+  id,
+  slug: id,
+  name: `Xenos - ${id}`,
+  displayName: id,
+  icon: `/icons/${id}`,
+  isDefault: true,
+  edition: null,
+  detachments: [],
+})
 const list = (catalogueId: string, updatedAt: number) => ({
   roster: { id: `${catalogueId}-${updatedAt}`, name: catalogueId, catalogueId, updatedAt, detachmentIds: [], limit: 2_000 },
   owner: null,
