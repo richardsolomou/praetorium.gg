@@ -82,6 +82,7 @@ import { runVerifiedSignIn } from './src/verifiedSignIn'
 import { openVerifiedAuth, VERIFIED_AUTH_CAPABILITY, verifiedAuthDevice } from './src/verifiedAuthDevice'
 import { notificationNoticeId, notificationUrl } from './src/notifications'
 import { pushAnswer } from './src/pushDevice'
+import { codedError, nativeException } from './src/nativeExceptions'
 import { rendererCrashes, rendererCrashReport } from './src/rendererCrashes'
 import { RUNNING_UPDATE } from './src/runningUpdate'
 import { onSkippedCopy } from './src/savedStateStorage'
@@ -115,8 +116,8 @@ const posthogApiKey = __DEV__ ? undefined : process.env.EXPO_PUBLIC_POSTHOG_API_
 const posthog = posthogApiKey ? new PostHog(posthogApiKey, POSTHOG_OPTIONS) : null
 
 function captureNativeException(operation: string, cause?: unknown, details?: Record<string, string | boolean | null>) {
-  const exception = cause instanceof Error ? cause : new Error(`Praetorium ${operation.replaceAll('_', ' ')} failed`, { cause })
-  posthog?.captureException(exception, { ...details, operation })
+  const { error, properties } = nativeException(operation, cause, details)
+  posthog?.captureException(error, properties)
 }
 
 const reportSave = firstSaveReports((report) => posthog?.capture('native_save_finished', report))
@@ -803,7 +804,10 @@ function AppShell() {
             finishWebLoad(nativeEvent.url)
           }}
           onError={({ nativeEvent }) => {
-            captureNativeException('web_load', new Error(`WebView load failed: ${nativeEvent.description} (code ${nativeEvent.code})`))
+            captureNativeException(
+              'web_load',
+              codedError(`WebView load failed: ${nativeEvent.description} (code ${nativeEvent.code})`, nativeEvent.code),
+            )
             cancelScheduledDrain()
             commitShell(webLoadFailed(shellRef.current))
             if (!shellRef.current.pendingAuth && !shellRef.current.delivering)
@@ -811,7 +815,10 @@ function AppShell() {
           }}
           onHttpError={({ nativeEvent }) => {
             if (!isMainFrameHttpError(nativeEvent.url, nativeEvent.statusCode, mainFrameUrl.current)) return
-            captureNativeException('web_http', new Error(`WebView HTTP error ${nativeEvent.statusCode}: ${nativeEvent.description}`))
+            captureNativeException(
+              'web_http',
+              codedError(`WebView HTTP error ${nativeEvent.statusCode}: ${nativeEvent.description}`, nativeEvent.statusCode),
+            )
             cancelScheduledDrain()
             commitShell(webLoadFailed(shellRef.current))
           }}
