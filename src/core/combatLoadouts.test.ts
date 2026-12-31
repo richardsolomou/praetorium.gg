@@ -386,6 +386,17 @@ describe('weapon profile odds', () => {
     )
     expect([...engaged.keys()]).toEqual(['Sidearm'])
   })
+  it('scores the unlocked profile of an attached unit without offering the ordinary mode again', () => {
+    const ordinary = gun('Boltgun')
+    const variant = { ...gun('Unlocked', 5, { Keywords: 'Sustained Hits 1' }), baseProfile: ordinary.id, withAbilities: ['unit.focus'] }
+    const compared = namespaceLoadoutSpace({ carriers: [], choices: [], weapons: [ordinary, variant] }, 'wing:')
+    const sheet = {
+      ...boltgunSquad,
+      profiles: [],
+      abilities: [{ id: 'focus', vsDataId: 'unit.focus', name: 'Focus', description: null, kind: 'datasheet' as const }],
+    }
+    expect([...loadoutProfileOdds(compared, { ...boltguns, sheet }).keys()]).toEqual(['wing:Unlocked'])
+  })
   it('resolves a carried weapon at the count the unit carries', () => {
     expect(odds.get('Boltgun')?.result.meanDamage).toBeCloseTo(5 * 2 * (4 / 6) * (3 / 6) * (3 / 6), 10)
   })
