@@ -1,8 +1,27 @@
 import { coreAbilityName, isPlainCore } from '../core/coreAbilityName'
 import { type CustomUnit, staysPrinted } from '../core/customUnits'
-import type { VsDataDefinitions } from '../core/vsDataConstruction'
+import type { AbilityRemoval } from '../core/textFacts'
+import type { CoreAbility, VsDataDefinitions } from '../core/vsDataConstruction'
 import { vsOwnAbilities, type VsRosterUnit } from '../core/vsDataRoster'
+import { abilityKey } from './vsDataAbilities'
 import type { VsRosterData } from './vsDataLegality'
+
+/** A typed removal matches the core ability and every value the rule names. */
+export function removesAbility(removal: AbilityRemoval, held: { core?: CoreAbility; name?: string }): boolean {
+  if (removal.core) {
+    if (!held.core) return false
+    const fields: Record<string, unknown> = { ...held.core }
+    return Object.entries(removal.core).every(([key, value]) => fields[key] === value)
+  }
+  return removalByName(removal.ability, held)
+}
+
+/** Before VS Data typed removals, deployment matched the printed name with its value as a suffix. */
+function removalByName(removed: string, held: { name?: string; core?: CoreAbility }): boolean {
+  const key = abilityKey(removed)
+  if (held.name !== undefined) return key === abilityKey(held.name)
+  return held.core !== undefined && key.startsWith(abilityKey(held.core.ability))
+}
 
 /**
  * What a custom unit's player took away that its datasheet still prints (`VsRosterUnit.without`),

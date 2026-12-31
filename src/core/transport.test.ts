@@ -258,6 +258,23 @@ describe('models that ride wherever the rest of their unit can', () => {
   })
 })
 
+it('embarks as the named keywords only in matching transports and still applies their exclusions', () => {
+  const passenger = {
+    name: 'Cyclops Demolition Vehicle',
+    alive: 1,
+    keywords: ['Faction: Astra Militarum', 'Vehicle'],
+    embarksAs: [{ as: ['INFANTRY'], within: ['ASTRA MILITARUM'], space: 7 }],
+  }
+  const load = (keywords: string[], excluded: { selectors: string[] }[] = []) =>
+    transportLoadOf(
+      { keywords, transportCapacity: vsTransport({ loads: [[{ limit: 12, count: 'models', selectors: ['INFANTRY'] }]], excluded })! },
+      [passenger],
+    )
+  expect(load(['Faction: Astra Militarum', 'Transport'])).toMatchObject([{ used: 7 }])
+  expect(load(['Transport'])).toMatchObject({ code: 'transport-ineligible' })
+  expect(load(['Astra Militarum', 'Transport'], [{ selectors: ['INFANTRY'] }])).toMatchObject({ code: 'transport-ineligible' })
+})
+
 describe("VS Data's typed transport capacity", () => {
   const falcon = vsTransport({
     loads: [[{ limit: 6, count: 'models', selectors: ['AELDARI INFANTRY'] }]],

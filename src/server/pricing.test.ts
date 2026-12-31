@@ -329,6 +329,22 @@ describe('deployment rules', () => {
     ])
   })
 
+  it('removes a core ability by its typed value and lets a later grant give it back', () => {
+    const own = [{ ability: 'scouts', inches: 9 }] as const
+    const remains = (core: { ability: 'scouts'; inches?: number }) =>
+      deploymentRules([], { own, granted: [], removed: [{ ability: 'Infiltrators', core, recipient: 'bearer' }] }).prebattleRules
+    expect(remains({ ability: 'scouts', inches: 6 })).toEqual(['scouts'])
+    expect(remains({ ability: 'scouts', inches: 9 })).toEqual([])
+    expect(remains({ ability: 'scouts' })).toEqual([])
+    expect(
+      deploymentRules([], {
+        own,
+        granted: [{ name: 'Scouts 6"', core: { ability: 'scouts', inches: 6 } }],
+        removed: [{ ability: 'Infiltrators', core: { ability: 'scouts' }, recipient: 'bearer' }],
+      }).prebattleRules,
+    ).toEqual(['scouts'])
+  })
+
   describe('whether every reserve rule is known', () => {
     const relic = 'orks.flyboyz.relic'
     const [loons, dakka] = ['orks.flyboyz.loons', 'orks.flyboyz.dakka']

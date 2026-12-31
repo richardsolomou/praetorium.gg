@@ -2,19 +2,14 @@ import type { ModelLine, OwnUnitEmbarking } from '../core/battle'
 import type { Datasheet } from '../core/datasheet'
 import { grantedDeployment, type DeploymentAbility } from '../core/deploymentAbility'
 import { matchesKeywordSelector } from '../core/keywords'
-import type { TextFacts } from '../core/textFacts'
+import type { AbilityRemoval, TextFacts } from '../core/textFacts'
 import type { CoreAbility, VsDataDefinitions } from '../core/vsDataConstruction'
 import type { VsRosterUnit } from '../core/vsDataRoster'
-import { abilityKey } from './vsDataAbilities'
+import { removesAbility } from './removedAbilities'
 import { everyModelHas } from './vsDataCoreAbilities'
 
 /** `core` is the core ability it is where VS Data types it, as a granted Deep Strike. */
 export type GrantedAbility = Pick<Datasheet['abilities'][number], 'name' | 'core'>
-
-// VS Data names a removed ability as printed, its value included, as Scouts 6", and types no core
-// ability for it yet, so a removal still matches the held one by name.
-const kept = ({ own, removed = [] }: { own: readonly CoreAbility[]; removed?: readonly string[] }) =>
-  own.filter((held) => !removed.some((name) => abilityKey(name).startsWith(abilityKey(held.ability))))
 
 export type Embarking = NonNullable<TextFacts['embarking']>
 
@@ -39,12 +34,15 @@ function embarkingByName(abilityNames: readonly string[]): Embarking[] {
  */
 export function deploymentRules(
   abilityNames: readonly string[],
-  vs: { own: readonly CoreAbility[]; granted: readonly GrantedAbility[]; removed?: readonly string[] },
+  { own, granted, removed = [] }: { own: readonly CoreAbility[]; granted: readonly GrantedAbility[]; removed?: readonly AbilityRemoval[] },
   embarking: readonly Embarking[] | null = null,
 ) {
+  const kept = own.filter((held) => !removed.some((removal) => removesAbility(removal, { core: held })))
   const has = (ability: DeploymentAbility) =>
-    everyModelHas(kept(vs), ability) || vs.granted.some((granted) => grantedDeployment(granted) === ability)
-  const attached = (embarking ?? embarkingByName(abilityNames)).filter((entry) => entry.with === 'attached-unit')
+    everyModelHas(kept, ability) || granted.some((abilityGrant) => grantedDeployment(abilityGrant) === ability)
+  const rules = embarking ?? embarkingByName(abilityNames)
+  const attached = rules.filter((entry) => 'with' in entry && entry.with === 'attached-unit')
+  const embarksAs = rules.filter((entry) => 'as' in entry)
   // A rule that fixes the space wins over one that leaves it to the transport.
   const space = attached.find((entry) => entry.space)?.space
   return {
@@ -52,6 +50,7 @@ export function deploymentRules(
     prebattleRules: [...(has('infiltrators') ? (['infiltrators'] as const) : []), ...(has('scouts') ? (['scouts'] as const) : [])],
     ...(attached.length ? { embarksWithBodyguard: true } : {}),
     ...(space ? { embarkedSpace: space } : {}),
+    ...(embarksAs.length ? { embarksAs } : {}),
   }
 }
 
@@ -67,7 +66,7 @@ export function ownUnitEmbarking(
   modelLines: readonly Pick<ModelLine, 'model'>[] | undefined,
   embarking: readonly Embarking[],
 ): OwnUnitEmbarking | undefined {
-  const rule = embarking.find((entry) => entry.with === 'own-unit')
+  const rule = embarking.find((entry) => 'with' in entry && entry.with === 'own-unit')
   if (!rule) return undefined
   const fielded = definitions.modelsOf(picked.unit).filter((model) => (picked.models?.[model.id] ?? 0) > 0)
   const shared = definitions.get('unit', picked.unit)?.data.keywords ?? []
