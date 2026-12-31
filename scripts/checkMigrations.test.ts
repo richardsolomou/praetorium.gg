@@ -18,5 +18,8 @@ test('allows a migration that only adds, and a drop its author says no reader ca
   expect(migrationProblem('ALTER TABLE "rosters" ADD COLUMN "dropped_at" bigint;', '1.7.1')).toBeUndefined()
   const sql = 'ALTER TABLE "rosters" DROP CONSTRAINT "rosters_owner";'
   expect(migrationProblem(sql, '1.7.1')).toContain('Keeps readers')
-  expect(migrationProblem(`-- Keeps readers: the check moved to the server.\n${sql}`, '1.7.1')).toBeUndefined()
+  const kept = `-- Keeps readers: the check moved to the server.\n${sql}`
+  expect(migrationProblem(kept, '1.7.1')).toBeUndefined()
+  // It speaks for that drop alone, not for one that waits on a release.
+  expect(migrationProblem(`${kept}\n-- Unread since v1.8.0\nDROP TABLE "old";`, '1.7.1')).toContain('release that first')
 })

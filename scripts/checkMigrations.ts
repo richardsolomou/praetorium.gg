@@ -19,11 +19,11 @@ const isAfter = (left: string, right: string) => {
  * since telling a harmless one apart would take a SQL parser.
  */
 export function migrationProblem(sql: string, released: string): string | undefined {
-  if (!/\b(?:drop|rename)\b/i.test(sql) || KEEPS_READERS.test(sql)) return undefined
+  if (!/\b(?:drop|rename)\b/i.test(sql)) return undefined
   const versions = [...sql.matchAll(UNREAD_SINCE)].map((match) => match[1]!)
   const unreleased = versions.find((version) => isAfter(version, released))
   if (unreleased) return `says v${unreleased} stopped reading it, but the newest release is v${released}; release that first`
-  if (versions.length === 0)
+  if (versions.length === 0 && !KEEPS_READERS.test(sql))
     return 'drops or renames something while the released server still answers. Remove its readers in one release, then drop it in a later one under a "-- Unread since v<that release>" comment. If no reader can notice, as with a constraint or an index, say so under "-- Keeps readers: <why>"'
   return undefined
 }
