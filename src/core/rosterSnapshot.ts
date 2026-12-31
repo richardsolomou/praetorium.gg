@@ -5,6 +5,7 @@ import {
   customPointsBudget,
   type FormatRuleId,
   type GrantPick,
+  type HeldWargear,
   type JoinRole,
   type KindLine,
   type ModelLine,
@@ -68,6 +69,8 @@ type PricedRoster = {
     wounds?: number | null
     attachment: Attachment | null
     wargear: readonly { name: string; count: number }[]
+    /** VS Data records in the same order as the priced wargear rows. */
+    wargearRecords?: readonly (HeldWargear['records'] | null)[]
     enhancements: readonly string[]
     upgrades: readonly string[]
     formationOptions: readonly ('battlefield' | 'strategic-reserves' | 'deep-strike' | 'embarked')[]
@@ -224,7 +227,10 @@ export function frozenUnits(
       warlordEligible: unit.toggles.some((toggle) => toggle.name === 'Warlord'),
       // Pricing names a Legends or Crucible copy and leaves a matched-play unit unmarked, which freezes as such.
       nonMatchedPlay: unit.nonMatchedPlay ?? null,
-      wargear: unit.wargear.map((piece) => ({ ...piece })),
+      wargear: unit.wargear.map((piece, gearIndex) => {
+        const records = unit.wargearRecords?.[gearIndex]
+        return { ...piece, ...(records ? { records: records.map((record) => ({ ...record })) } : {}) }
+      }),
       enhancements: [...unit.enhancements],
       upgrades: [...unit.upgrades],
       joined: attachmentRows(keyedPicks, unitsByPick, unit.key).map(({ label, name }) => ({ label, name })),

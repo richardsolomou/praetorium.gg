@@ -17,6 +17,7 @@ import {
   detachmentPointBudget,
   detachmentPointsError,
   enforces,
+  type HeldWargear,
   isKotcLimit,
   type ModelLine,
 } from '../core/battle'
@@ -1236,7 +1237,13 @@ function calculatePointsRoster(
       errors,
       units: picked.map((unit) => {
         const { enhancements, upgrades } = specialsByKey.get(unit.key)!
-        return { key: unit.key, size: { models: unit.size.models }, enhancements, upgrades, wargear: unit.vs.wargear }
+        return {
+          key: unit.key,
+          size: { models: unit.size.models },
+          enhancements,
+          upgrades,
+          wargear: unit.vs.wargear.map(({ name, count }) => ({ name, count })),
+        }
       }),
     }
 
@@ -1398,7 +1405,8 @@ function calculatePointsRoster(
       // names a catalogue mark.
       const allegiance = unit.vs.unit.allegiance && vsDefinitions?.get('allegiance', unit.vs.unit.allegiance)?.name
       const wargear = unit.vs.wargear
-      const held = allegiance ? [...wargear, { name: allegiance, count: 1 }] : wargear
+      const held: HeldWargear[] = allegiance ? [...wargear, { name: allegiance, count: 1 }] : wargear
+      const wargearRecords = held.map((piece) => piece.records ?? null)
       const { modelLines, wounds } = builtLinesOf(loaded, unit, catalogueId, data.units[unit.key]?.custom, held)
       const unitEmbarking = vsDefinitions && embarkingOf(loaded, unit)
       const embarksWithOwnUnit = unitEmbarking
@@ -1446,7 +1454,8 @@ function calculatePointsRoster(
         enhancements: selectedEnhancements,
         ...(fixedEnhancements.length ? { fixedEnhancements } : {}),
         upgrades,
-        wargear: held,
+        wargear: held.map(({ name, count }) => ({ name, count })),
+        ...(wargearRecords.some(Boolean) ? { wargearRecords } : {}),
         group: vsShelfGroup(vsShelfReadAt(unit.key), unitKeywords),
         ...attachment,
         ...(joinRole ? { joinRole } : {}),
