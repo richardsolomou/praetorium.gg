@@ -47,6 +47,16 @@ it('spells a weapon keyword as the rules version’s glossary names its ability'
   expect(index.lines[unit]!.weapons[0]!.values.keywords).toBe('Rapid Fire 1')
 })
 
+it.each([
+  ['types', { onlyAgainst: ['MONSTER', 'VEHICLE'] }, { onlyAgainst: ['MONSTER', 'VEHICLE'] }],
+  ['records a gap for', { gaps: [{ field: 'onlyAgainst', reason: 'no-source' }] }, { unknownTargets: true }],
+])('keeps on a weapon line the targets VS Data %s', (_, data, line) => {
+  const index = indexOf({
+    'weapon-profile': { [`${unit}.rifle`]: record('Rifle - Hunter', { unit, wargear: `${unit}.rifle`, ...RIFLE, ...data }) },
+  })
+  expect(index.lines[unit]!.weapons[0]).toMatchObject(line)
+})
+
 it('reads no skill from a 7, which no hit roll makes', () => {
   const index = indexOf({
     'weapon-profile': { [`${unit}.rifle`]: record('Rifle', { unit, wargear: `${unit}.rifle`, ...RIFLE, skill: 7 }) },

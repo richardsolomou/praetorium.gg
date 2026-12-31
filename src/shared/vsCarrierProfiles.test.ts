@@ -36,7 +36,13 @@ it('keeps the keyword records a VS Data weapon line reads on the profile it fire
 it('fires a Hunter mode VS Data limits to some targets against those targets alone', () => {
   const fired = fire(blade, { ...blade, id: 'vs-hunter', name: '➤ Blade - Hunter', onlyAgainst: ['MONSTER', 'VEHICLE'] })
   // Named as the datasheet names a Hunter profile, its targets as it prints them; combat reads them in any case.
-  expect(fired.weapons.map((weapon) => hunterTargets(weapon.name))).toEqual([null, ['Monster', 'Vehicle']])
+  expect(fired.weapons.map((weapon) => [hunterTargets(weapon.name), weapon.onlyAgainst])).toEqual([
+    [null, undefined],
+    [
+      ['Monster', 'Vehicle'],
+      ['MONSTER', 'VEHICLE'],
+    ],
+  ])
 })
 
 // The Indomitors' Hunter Melta Rifle, whose targets VS Data types a gap for; a device's index saved before lines held that gap
