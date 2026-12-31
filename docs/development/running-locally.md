@@ -31,7 +31,7 @@ just capture /factions '/rosters?view=discover'
 just capture --as player /battles
 ```
 
-- It waits for each page to hydrate and prints the commit, the catalogue and the console errors it saw. It fails when a page throws, answers with an error, shows the error screen, leads to another address or never hydrates, when a size has no picture, and when the checkout changes while it runs. The pictures go to a folder of their own in `data-dev/capture/`.
+- It waits for each page to hydrate and prints the commit, the catalogue and the console errors it saw. It fails when a page throws, answers with an error, shows the error screen or never hydrates, and when a size has no picture. It names the address a page landed on when that is not the one asked for. The pictures go to a folder of their own in `data-dev/capture/`.
 - `--as` chooses who is looking: `player` (the seeded preview player), `new` (an empty account), `roster` (one saved list), `notices` (a friend request, an unread notice and a read one) or `draft` (a visitor with a list in the browser). Without it, a visitor.
 - `--production` runs the built app on a throwaway stack, as `just e2e` does. Use it for offline work, hydration errors and telemetry: the development server offers no offline download and reloads pages as files change. Building takes minutes the first time.
 
