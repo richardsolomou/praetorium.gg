@@ -374,7 +374,31 @@ const embarkingSchema = z.union([
 ])
 export const duringSchema = z.strictObject({ phase: anyPhase, turn: turnSchema })
 const windowSchema = duringSchema.extend({ start: flag, end: flag })
-const reminderSchema = z.strictObject({ timings: z.array(timingSchema), whileDestroyed: flag })
+export const reminderEventSchema = z
+  .strictObject({
+    at: z.enum([
+      'battle-shock-step',
+      'after-shooting',
+      'after-fighting',
+      'after-fight-attacks',
+      'after-charge-move',
+      'after-normal-move',
+      'after-advance-move',
+      'after-fall-back-move',
+      'pile-in',
+      'consolidation',
+      'set-up-using-deep-strike',
+    ]),
+    turn: turnSchema.optional(),
+  })
+  .refine(({ at, turn }) => at !== 'battle-shock-step' || turn !== undefined)
+const reminderSchema = z
+  .strictObject({
+    timings: z.array(timingSchema).optional(),
+    events: z.array(reminderEventSchema).min(1).optional(),
+    whileDestroyed: flag,
+  })
+  .refine(({ timings, events }) => timings !== undefined || events !== undefined)
 /**
  * Each moment is spelled one way: a phase moment names one phase and its turn, a turn moment its
  * turn, and a battle round's moment neither.
