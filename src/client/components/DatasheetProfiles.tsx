@@ -165,7 +165,7 @@ export function WeaponProfiles({
       // With no name to stand beside, the figures take the card's whole width.
       const wide = each.every((profiles) => profiles.length === 1 && !nameOf(profiles))
       return (
-        <Fragment key={each[0]![0]!.type}>
+        <div key={each[0]![0]!.type} className="@container">
           <div aria-hidden className={`${wide ? WIDE_ROW : WEAPON_ROW} ${inCard ? 'px-2.5' : 'border-b border-edge bleed-px-2 py-1.5'}`}>
             {wide ? null : <span />}
             {columns!.map((name) => (
@@ -186,7 +186,7 @@ export function WeaponProfiles({
               state={mark?.(profiles)}
             />
           ))}
-        </Fragment>
+        </div>
       )
     })
   return groups.map((profiles) => {
@@ -242,8 +242,9 @@ export function WeaponProfiles({
 /** A word such as Transdimensional is wider than a small phone's name column, so it hyphenates rather than cover the figures. */
 const LONG_WORDS = 'hyphens-auto break-words'
 
-/** A weapon's name beside its six figures, the widest being a range and a damage of D6+3. */
-const WEAPON_ROW = 'grid grid-cols-[minmax(0,1fr)_2.25rem_2.5rem_1.75rem_1.5rem_1.5rem_2.5rem] items-center gap-x-0.5'
+/** A weapon's name beside its six figures, the widest being a range and a damage of D6+3, spread out where the pane has the room. */
+const WEAPON_ROW =
+  'grid grid-cols-[minmax(0,1fr)_2.25rem_2.5rem_1.75rem_1.5rem_1.5rem_2.5rem] items-center gap-x-0.5 @[23rem]:grid-cols-[minmax(0,1fr)_2.75rem_2.75rem_2.25rem_2rem_2rem_3.25rem]'
 
 /** Six even columns, the first starting on the card's own left edge as its heading and abilities do. */
 const WIDE_ROW = 'grid grid-cols-[3rem_repeat(5,minmax(0,1fr))] items-center [&>:first-child]:text-left'
