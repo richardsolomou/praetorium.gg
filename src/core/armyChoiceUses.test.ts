@@ -57,9 +57,25 @@ it('folds a renamed menu’s correction without touching a namesake’s recorded
 })
 
 it('offers a frozen name-only copy with its recorded menu and keeps distinct record IDs apart', () => {
-  const recorded = { ...doctrines.rule, vsDataId: 'space-marines.combat-doctrines' }
-  const namesake = { ...doctrines.rule, vsDataId: 'test.combat-doctrines' }
-  const choices = armyWideChoices([{ rules: [doctrines.rule] }, { rules: [recorded, namesake] }])
+  const legacy: CombatRule = {
+    id: 'unit:doctrines',
+    name: doctrines.rule.name,
+    source: 'Army rule',
+    scope: 'unit',
+    description: '',
+    reading: {
+      compiled: {
+        choices: doctrines.options.map(({ label }) => ({ label, option: label, armyWide: true, effects: [] })),
+        defaultChoice: 0,
+      },
+      legacy: [],
+      legacyDefault: 0,
+      roles: [],
+    },
+  }
+  const recorded = { ...legacy, id: 'army:doctrines', vsDataId: 'space-marines.combat-doctrines' }
+  const namesake = { ...legacy, id: 'army:test-doctrines', vsDataId: 'test.combat-doctrines' }
+  const choices = armyWideChoices([{ rules: [legacy] }, { rules: [recorded, namesake] }])
   expect(choices.map(({ rule }) => rule.vsDataId)).toEqual([recorded.vsDataId, namesake.vsDataId])
 })
 

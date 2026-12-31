@@ -4,7 +4,7 @@ import { act, type ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { BattleView } from '../../../core/battleView'
-import type { CombatRule } from '../../../core/combatRules'
+import type { CombatRule, RecordedCombatPick } from '../../../core/combatRules'
 import { BattleCombatDialog } from './BattleCombatDialog'
 import type { SimulatorContext } from './simulatorSession'
 
@@ -108,7 +108,7 @@ async function open(choiceUses: ReturnType<typeof use>[]) {
       </QueryClientProvider>,
     ),
   )
-  const shown = () => (mocks.body.mock.lastCall![0] as Record<string, string[]>[][])[0]![0]?.[DOCTRINES]
+  const shown = () => (mocks.body.mock.lastCall![0] as RecordedCombatPick[][][])[0]![0]?.find(({ rule }) => rule === DOCTRINES)?.options
   /** Lets every answered read reach the screen, which React Query passes on a few turns of the event loop later. */
   const settle = () =>
     act(async () => {
