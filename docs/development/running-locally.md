@@ -2,7 +2,8 @@
 
 ## Catalogue
 
-- `just dev` builds a missing catalogue from public sources; never ask for credentials or a rules-version choice.
+- `just dev` builds a missing catalogue from public sources, and builds it again when it starts on one this checkout's pins or readers have moved past; never ask for credentials or a rules-version choice.
+- `just dev`, `just dev-status` and `just capture` say whether the catalogue matches this checkout. Don't compare its revision with `catalogue.json`: a build from public sources leaves out old editions, so the two always differ.
 - `just catalogue-sync` needs `R2_*` credentials in the main checkout's ignored `.env.local` for an uncached snapshot.
 - Never edit the shared snapshot cache in place; `CATALOGUE_CACHE_DIR=off` gives worktree-local copies.
 - Builds delete compiled runtimes and offline references in the shared cache that no build has written or restored for three days.
@@ -11,7 +12,7 @@
 
 - When a tool pin changes in `mise.toml`, `package.json`, or `Dockerfile.node`, change it in `.devcontainer/Dockerfile` too.
 - In a Codespace, open the forwarded port 3000 for the app.
-- Run `just dev` after any checkout, pull, or merge, and use the URL it prints; a stale lockfile leaves pages that never finish loading.
+- Run `just dev` after any checkout, pull, or merge, and use the URL it prints; it installs a changed lockfile and restarts the stack for it.
 - `just dev` runs this worktree's Postgres, Centrifugo and Valkey in Docker on free loopback ports; the database lives in a Docker volume, so it survives `just dev-stop` and restarts, and Valkey keeps nothing. `data-dev/hosted/services.json` holds the `DATABASE_URL`, `VALKEY_URL` and realtime settings scripts need to reach them.
 - `just dev-status` reports, `just dev-stop` stops only this worktree's stack, `just dev-restart` reloads after startup or catalogue changes, and `just teardown` runs once the branch's pull request has merged; it also removes the database volume and any stack's containers left by a removed worktree.
 - Never kill a process by a shared port or a broad process-name match. On a collision with an explicit `LOCAL_*_PORT`, pick another free port.

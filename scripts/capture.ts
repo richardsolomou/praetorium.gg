@@ -4,6 +4,7 @@ import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { CAPTURE_VARIABLE, PAGE_ERRORS, VIEWERS, type Capture, type Viewer } from './lib/capture/options'
 import { catalogueDataDirectory } from './lib/catalogueFiles'
+import { CATALOGUE_STATES, preparedCatalogue } from './lib/cataloguePin'
 import { runningLocalDevPreview } from './localDevPreview'
 
 const USAGE = `Usage: just capture [--as ${VIEWERS.join('|')}] [--production] <path>... | --script <file.ts>`
@@ -50,12 +51,9 @@ function productionStack(): NodeJS.ProcessEnv {
 
 const git = (...args: string[]) => execFileSync('git', args, { cwd: worktree, encoding: 'utf8' }).trim()
 
-function catalogueRevision(directory: string) {
-  const summaries = (file: string, read: (json: never) => { summaries?: string }) =>
-    read(JSON.parse(readFileSync(file, 'utf8')) as never).summaries?.slice(0, 12)
-  const installed = summaries(path.join(directory, 'revision.json'), (revisions) => revisions)
-  const pinned = summaries(path.join(worktree, 'catalogue.json'), ({ revisions }: { revisions: object }) => revisions)
-  return installed === pinned ? installed : `${installed}, while catalogue.json pins ${pinned}`
+function catalogue(directory: string) {
+  const { summaries } = JSON.parse(readFileSync(path.join(directory, 'revision.json'), 'utf8')) as { summaries: string }
+  return `${summaries.slice(0, 12)} (${CATALOGUE_STATES[preparedCatalogue(worktree, directory).state()]})`
 }
 
 const { production, ...asked } = options()
@@ -67,7 +65,7 @@ const directory = mkdtempSync(path.join(worktree, 'data-dev/capture', `${started
 
 const facts = [
   `Commit: ${commit}${git('status', '--porcelain') ? ' with uncommitted changes' : ''}`,
-  `Catalogue: ${catalogueRevision(stack.CATALOGUE_DIR ?? catalogueDataDirectory())}`,
+  `Catalogue: ${catalogue(path.resolve(stack.CATALOGUE_DIR ?? catalogueDataDirectory()))}`,
   `Build: ${production ? 'production' : 'development'}`,
   `Seen by: ${asked.as ?? 'a visitor'}`,
   `Captured: ${asked.script ? path.relative(worktree, asked.script) : asked.paths.join(' ')}`,

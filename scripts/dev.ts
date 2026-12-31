@@ -1,6 +1,7 @@
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
+import { hash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { open, readFile, realpath, mkdir } from 'node:fs/promises'
+import { open, readFile, realpath, mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import {
@@ -12,7 +13,7 @@ import {
   readLocalDevPreview,
   type LocalDevPreview,
 } from './localDevPreview.ts'
-import { preparedCatalogue, type CatalogueState } from './lib/cataloguePin.ts'
+import { CATALOGUE_STATES, preparedCatalogue } from './lib/cataloguePin.ts'
 
 const worktree = await realpath(process.cwd())
 const recordFile = localDevPreviewFile(worktree)
@@ -36,31 +37,30 @@ async function stop(preview: LocalDevPreview) {
     signal: AbortSignal.timeout(2_000),
   })
   if (!response.ok) throw new Error('Development runner refused to stop')
-  for (let attempt = 0; attempt < 60; attempt++) {
+  // Its processes get 10 seconds to end, then its containers 30.
+  const deadline = Date.now() + 60_000
+  while (Date.now() < deadline) {
     if (!(await inspectLocalDevPreview(worktree, preview.controlPort, preview.token))) return
     await delay(250)
   }
-  throw new Error('Development runner did not finish shutting down')
+  throw new Error(`Development runner is still shutting down after a minute. Read ${logFile}`)
 }
-
-const installed = () => readFile(path.join(worktree, 'node_modules/.pnpm/lock.yaml'), 'utf8').catch(() => '')
 
 /**
  * A checkout can change the lockfile under a running preview, whose dependency scan then fails and leaves pages loading forever.
+ * pnpm's own copy can't show that: pnpm installs a changed lockfile before it runs any script, this one included.
+ *
+ * @returns whether the lockfile differs from the one an earlier start installed
  */
 async function installPackages() {
-  const before = await installed()
-  if (before === (await readFile(path.join(worktree, 'pnpm-lock.yaml'), 'utf8'))) return false
-  console.log('The lockfile changed; installing packages')
+  const record = path.join(worktree, 'node_modules/.praetorium-lockfile')
+  const lockfile = hash('sha256', await readFile(path.join(worktree, 'pnpm-lock.yaml')))
+  const before = await readFile(record, 'utf8').catch(() => undefined)
+  if (before === lockfile) return false
+  console.log(before ? 'The lockfile changed; installing packages' : 'Installing packages')
   execFileSync('pnpm', ['install', '--frozen-lockfile'], { cwd: worktree, stdio: 'inherit' })
-  return (await installed()) !== before
-}
-
-const CATALOGUE_STATES: Record<CatalogueState, string> = {
-  current: 'matches this checkout',
-  snapshot: "the pinned snapshot, without this checkout's changes to catalogue readers",
-  outdated: 'OLD: run just catalogue-prepare, then just dev-restart',
-  unknown: 'not prepared by this checkout, so it may be old: just catalogue-prepare replaces it',
+  await writeFile(record, lockfile)
+  return before !== undefined
 }
 
 function print(preview: LocalDevPreview) {
