@@ -84,7 +84,7 @@ if (isEntryPoint(import.meta.url)) {
         hookSpecificOutput: {
           hookEventName: 'PreToolUse',
           permissionDecision: 'deny',
-          permissionDecisionReason: `\`${check}\` checks this repository, and CI does that for agents (CLAUDE.md). Commit, push and read the pull request's CI run instead: \`gh pr checks\`, then \`gh run view <run> --log-failed\`. Dev servers, tsx scripts, and oxfmt or oxlint on named files still run here.`,
+          permissionDecisionReason: `\`${check}\` checks this repository, and CI does that for agents (CLAUDE.md). Nothing in this command ran, so send the rest of it again without the check. Commit, push and read the pull request's CI run instead: \`gh pr checks\`, then \`gh run view <run> --log-failed\`. Dev servers, tsx scripts, and oxfmt or oxlint on named files still run here.`,
         },
       }),
     )

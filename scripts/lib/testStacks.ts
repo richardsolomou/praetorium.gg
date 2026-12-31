@@ -5,7 +5,7 @@ export const TEST_STACK_NAME = /^praetorium-(e2e|native-auth-ios)-[a-zA-Z0-9-]+$
 
 /**
  * A stack symlinks its owner's `node_modules`, so one linking to this worktree, or to one that no longer exists, is ours to take
- * down.
+ * down. A folder without the link is something else, such as a download, and may be another worktree's.
  */
 export function abandonedTestStacks(worktree: string, temporaryRoot = '/tmp') {
   const owned = path.join(worktree, 'node_modules')
@@ -18,7 +18,7 @@ export function abandonedTestStacks(worktree: string, temporaryRoot = '/tmp') {
       try {
         link = fs.readlinkSync(path.join(directory, 'node_modules'))
       } catch {
-        return true
+        return false
       }
       return link === owned || !fs.existsSync(link)
     })

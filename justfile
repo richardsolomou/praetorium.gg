@@ -57,7 +57,7 @@ format:
 lint:
     pnpm lint
 
-# Lint as CI does, type-aware rules included, only the files this branch changes, uncommitted ones too
+# What CI's static lane finds in the files this branch changes, uncommitted ones too: formatting, type-aware lint, vocabulary and changesets
 lint-changed $base="origin/main":
     #!/usr/bin/env bash
     set -euo pipefail
@@ -67,6 +67,15 @@ lint-changed $base="origin/main":
     # Through a file, so a Git failure stops the recipe instead of reading as no changes, and with NULs, so Git quotes no name.
     list="$(mktemp)"
     trap 'rm -f "$list"' EXIT
+    git diff -z --name-only --diff-filter=d "$from" > "$list"
+    git ls-files -z --others --exclude-standard >> "$list"
+    changed=()
+    while IFS= read -r -d '' file; do changed+=("$file"); done < "$list"
+    if [ "${#changed[@]}" -eq 0 ]; then echo "No changed files to check."; exit 0; fi
+    # A change of only images or other files the formatter doesn't know leaves it nothing to check.
+    pnpm --silent exec oxfmt --check --no-error-on-unmatched-pattern "${changed[@]}"
+    pnpm --silent vocabulary:check
+    pnpm --silent changesets:check
     git diff -z --name-only --diff-filter=d "$from" -- "${code[@]}" > "$list"
     git ls-files -z --others --exclude-standard -- "${code[@]}" >> "$list"
     files=()
