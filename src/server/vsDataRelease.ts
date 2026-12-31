@@ -804,7 +804,6 @@ export function compactVsDataRelease(directory: string, file: string) {
     rulesVersion: manifest.rulesVersion,
     effects: effectsOf(released, manifest.rulesVersion.update, identity),
   }
-  fs.rmSync(directory, { recursive: true })
   fs.writeFileSync(file, `${JSON.stringify(compact)}\n`)
   fs.writeFileSync(vsDataEffectsPath(file), `${JSON.stringify(effects)}\n`)
 }

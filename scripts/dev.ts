@@ -1,4 +1,4 @@
-import { execFileSync, spawn } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { open, readFile, realpath, mkdir } from 'node:fs/promises'
 import path from 'node:path'
@@ -12,6 +12,7 @@ import {
   readLocalDevPreview,
   type LocalDevPreview,
 } from './localDevPreview.ts'
+import { preparedCatalogue, type CatalogueState } from './lib/cataloguePin.ts'
 
 const worktree = await realpath(process.cwd())
 const recordFile = localDevPreviewFile(worktree)
@@ -55,9 +56,49 @@ async function installPackages() {
   return (await installed()) !== before
 }
 
+const CATALOGUE_STATES: Record<CatalogueState, string> = {
+  current: 'matches this checkout',
+  snapshot: "the pinned snapshot, without this checkout's changes to catalogue readers",
+  outdated: 'OLD: run just catalogue-prepare, then just dev-restart',
+  unknown: 'not prepared by this checkout, so it may be old: just catalogue-prepare replaces it',
+}
+
 function print(preview: LocalDevPreview) {
   console.log(`${preview.ready ? 'Ready' : 'Starting'}: http://127.0.0.1:${preview.appPort} (Vite, PID ${preview.pid})`)
   console.log(`Data: ${preview.dataDir}\nLog: ${logFile}`)
+  console.log(`Catalogue: ${preview.catalogueDir} (${CATALOGUE_STATES[preparedCatalogue(worktree, preview.catalogueDir).state()]})`)
+}
+
+function prepareCatalogue(directory: string) {
+  execFileSync(process.execPath, ['--import', 'tsx', path.join(worktree, 'scripts/syncCatalogue.ts'), '--prepare'], {
+    cwd: worktree,
+    env: { ...environment, CATALOGUE_DIR: directory },
+    stdio: 'inherit',
+  })
+}
+
+/** Old data keeps serving when it can't be replaced; `print` then says it is old. */
+function prepareCurrentCatalogue(directory: string) {
+  if (!existsSync(directory)) prepareCatalogue(directory)
+  else if (preparedCatalogue(worktree, directory).state() === 'outdated') {
+    console.log('The checkout has other catalogue pins or readers than this data; preparing it again')
+    try {
+      prepareCatalogue(directory)
+    } catch (error) {
+      console.error(`Could not prepare the catalogue: ${(error as Error).message}`)
+    }
+  }
+}
+
+/**
+ * Agents and SSH sessions run in a systemd scope whose processes end with it, detached ones too, so where systemd runs, the
+ * stack gets a scope of its own.
+ */
+function ownScope(): string[] {
+  if (process.platform !== 'linux') return []
+  const options = ['--user', '--scope', '--quiet', '--collect']
+  const works = spawnSync('systemd-run', [...options, 'true'], { stdio: 'ignore', timeout: 5_000 }).status === 0
+  return works ? ['systemd-run', ...options] : []
 }
 
 if (command === 'status') {
@@ -82,17 +123,13 @@ if (command === 'status') {
   if (existing) assertPreviewOverrides(existing, environment)
   else {
     const catalogueDirectory = environment.CATALOGUE_DIR ?? saved?.catalogueDir ?? path.join(worktree, 'catalogue-data')
-    if (!existsSync(catalogueDirectory)) {
-      execFileSync(process.execPath, ['--import', 'tsx', path.join(worktree, 'scripts/syncCatalogue.ts'), '--prepare'], {
-        cwd: worktree,
-        env: { ...environment, CATALOGUE_DIR: catalogueDirectory },
-        stdio: 'inherit',
-      })
-    }
+    prepareCurrentCatalogue(catalogueDirectory)
     await mkdir(path.dirname(logFile), { recursive: true })
     const log = await open(logFile, 'a', 0o600)
     try {
-      const child = spawn(process.execPath, ['--import', 'tsx', path.join(worktree, 'scripts/localDev.ts')], {
+      const scope = ownScope()
+      const runner = ['--import', 'tsx', path.join(worktree, 'scripts/localDev.ts')]
+      const child = spawn(scope[0] ?? process.execPath, scope.length ? [...scope.slice(1), process.execPath, ...runner] : runner, {
         cwd: worktree,
         env: environment,
         detached: true,

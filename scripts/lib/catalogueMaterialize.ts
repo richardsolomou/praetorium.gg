@@ -83,6 +83,7 @@ async function materializeSummaries(
     if (fs.existsSync(file)) throw new Error(`${release.release} describes a rules version another pinned release already does`)
     writeVsDataConstruction(unpacked, path.join(target, `${edition}.construction.json`))
     compactVsDataRelease(unpacked, file)
+    fs.rmSync(unpacked, { recursive: true, force: true })
   }
   // Every rules version's roster loads from its release (`constructionIn`), so none is built without one; until
   // `defined-entries.json` lists it, none of its datasheets reads as a VS Data unit.
