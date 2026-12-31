@@ -278,6 +278,21 @@ const withFrozenWoundsRead = <T extends { selected: Datasheet; rules: CombatRule
   return { ...member, selected: { ...member.selected, frozenPrintedWounds: [...new Set(printed.map((rule) => rule.name))] } }
 }
 
+/** Reads the stored variants, sharing each expanded table entry for the lifetime of the read. */
+export function frozenCombatReader(frozen: FrozenCombat) {
+  const expanded = new Map<number, unknown>()
+  const expand = (value: unknown): unknown => {
+    if (isReference(value)) {
+      const index = value[REFERENCE]
+      if (!expanded.has(index)) expanded.set(index, expand(JSON.parse(frozen.table[index] ?? 'null')))
+      return expanded.get(index)
+    }
+    if (!value || typeof value !== 'object') return value
+    return Array.isArray(value) ? value.map(expand) : Object.fromEntries(Object.entries(value).map(([key, item]) => [key, expand(item)]))
+  }
+  return (stored: string) => expand(JSON.parse(stored)) as FrozenCombatant
+}
+
 /**
  * Null for a unit held as unavailable, or altogether where the freeze holds no such set, which the
  * caller reads from the catalogue; `asked` gives the battle's current attachments and the squads it
@@ -290,16 +305,7 @@ export function frozenCombatants(
   inactivePicks: readonly number[],
   asked?: { picks: readonly { attachedTo?: number }[]; split: readonly number[] },
 ): (FrozenCombatant | null)[] | null {
-  const expanded = new Map<number, unknown>()
-  const expand = (value: unknown): unknown => {
-    if (isReference(value)) {
-      const index = value[REFERENCE]
-      if (!expanded.has(index)) expanded.set(index, expand(JSON.parse(frozen.table[index] ?? 'null')))
-      return expanded.get(index)
-    }
-    if (!value || typeof value !== 'object') return value
-    return Array.isArray(value) ? value.map(expand) : Object.fromEntries(Object.entries(value).map(([key, item]) => [key, expand(item)]))
-  }
+  const projectionAt = frozenCombatReader(frozen)
   const groups = groupsOf(picks)
   const unavailable = new Set(frozen.unavailable)
   const read: (FrozenCombatant | null | undefined)[] = pickIndices.map((pickIndex) => {
@@ -319,7 +325,7 @@ export function frozenCombatants(
     if (unavailable.has(key)) return null
     const stored = frozen.units[key]
     if (typeof stored !== 'string') return undefined
-    const combatant = structuredClone(expand(JSON.parse(stored))) as FrozenCombatant
+    const combatant = structuredClone(projectionAt(stored))
     return {
       ...withFrozenWoundsRead(withoutFallen(combatant, inactivePicks)),
       companions: combatant.companions.map((member) => withFrozenWoundsRead(withoutFallen(member, inactivePicks))),

@@ -95,40 +95,32 @@ jobs:
           dokploy-url: ${{ secrets.DOKPLOY_URL }}
           dokploy-api-key: ${{ secrets.DOKPLOY_API_KEY }}
           postgres-id: ${{ vars.DOKPLOY_PRODUCTION_POSTGRES_ID }}
-      # Only the tables fetchProductionCopy.ts reads, then its own query over them, as it reads production.
-      - name: Restore the list tables and copy the lists
+      - name: List the tables the copy reads
+        id: list-tables
+        if: ${{ !steps.main.outputs.stale }}
+        run: |
+          set -euo pipefail
+          {
+            echo 'tables<<EOF'
+            pnpm exec tsx scripts/fetchProductionCopy.ts --tables
+            echo 'EOF'
+          } >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/restore-backup-tables
+        if: ${{ !steps.main.outputs.stale }}
+        timeout-minutes: 30
+        with:
+          container: ${{ job.services.postgres.id }}
+          dump: ${{ steps.backup.outputs.dump }}
+          tables: ${{ steps.list-tables.outputs.tables }}
+          # Every other kept table may hold no rows, as sealed events did before the first one.
+          nonempty-tables: rosters commands
+      - name: Copy the lists from the restored tables
         if: ${{ !steps.main.outputs.stale }}
         timeout-minutes: 30
         env:
           CONTAINER: ${{ job.services.postgres.id }}
-          DUMP: ${{ steps.backup.outputs.dump }}
         run: |
           set -euo pipefail
-          kept="$(pnpm exec tsx scripts/fetchProductionCopy.ts --tables)"
-          mapfile -t tables <<< "$kept"
-          # pg_restore with no --table would restore every table, players' secrets included.
-          (( ${#tables[@]} > 0 )) || { echo "::error::No tables to restore"; exit 1; }
-          restore=()
-          for table in "${tables[@]}"; do
-            [[ "$table" =~ ^[a-z_]+$ ]] || { echo "::error::Unexpected table name"; exit 1; }
-            restore+=(--table "$table")
-          done
-          sql() { docker exec "$CONTAINER" psql -U postgres -d praetorium -Atc "$1"; }
-          # A failed COPY's or query's error quotes the row it stopped at, in the server's log too, which the job prints
-          # when it stops the service, so the server logs no errors and the client's go to /dev/null.
-          sql "ALTER SYSTEM SET log_min_messages = panic" > /dev/null
-          sql "ALTER SYSTEM SET log_min_error_statement = panic" > /dev/null
-          sql "SELECT pg_reload_conf()" > /dev/null
-          gunzip -c "$DUMP" | docker exec -i "$CONTAINER" pg_restore -U postgres -d praetorium --no-owner --no-acl --exit-on-error "${restore[@]}" 2> /dev/null ||
-            { echo "::error::The list tables could not be restored"; exit 1; }
-          rm "$DUMP"
-          for table in "${tables[@]}"; do
-            [[ "$(sql "SELECT to_regclass('public.$table') IS NOT NULL")" == t ]] || { echo "::error::The backup has no $table table"; exit 1; }
-          done
-          # Every other kept table may hold no rows, as sealed events did before the first one.
-          for table in rosters commands; do
-            [[ "$(sql "SELECT EXISTS (SELECT 1 FROM $table)")" == t ]] || { echo "::error::The restored $table table is empty"; exit 1; }
-          done
           install -m 600 /dev/null "$RUNNER_TEMP/rows"
           pnpm exec tsx scripts/fetchProductionCopy.ts --query |
             docker exec -i "$CONTAINER" psql -U postgres -d praetorium -qAt -v ON_ERROR_STOP=1 > "$RUNNER_TEMP/rows" 2> /dev/null ||

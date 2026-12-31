@@ -1,0 +1,53 @@
+name: Restore selected backup tables
+description: Restore named tables into an isolated Postgres service without printing row errors.
+inputs:
+  container:
+    description: ID of the caller's Postgres service container.
+    required: true
+  dump:
+    description: Gzipped pg_dump archive from the newest-backup action.
+    required: true
+  tables:
+    description: One table name per line.
+    required: true
+  nonempty-tables:
+    description: Whitespace-separated names of restored tables that must contain rows.
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        CONTAINER: ${{ inputs.container }}
+        DUMP: ${{ inputs.dump }}
+        TABLES: ${{ inputs.tables }}
+        NONEMPTY_TABLES: ${{ inputs.nonempty-tables }}
+      run: |
+        set -euo pipefail
+        mapfile -t tables <<< "$TABLES"
+        read -r -a nonempty <<< "$NONEMPTY_TABLES"
+        # pg_restore with no --table would restore every table, players' secrets included.
+        restore=()
+        for table in "${tables[@]}"; do
+          [[ "$table" =~ ^[a-z_]+$ ]] || { echo "::error::Unexpected table name"; exit 1; }
+          restore+=(--table "$table")
+        done
+        (( ${#restore[@]} > 0 )) || { echo "::error::No tables to restore"; exit 1; }
+        sql() { docker exec "$CONTAINER" psql -U postgres -d praetorium -Atc "$1" 2> /dev/null; }
+        # A failed COPY or query can quote a row in the client error and the service's teardown log.
+        sql "ALTER SYSTEM SET log_min_messages = panic" > /dev/null
+        sql "ALTER SYSTEM SET log_min_error_statement = panic" > /dev/null
+        [[ "$(sql "SELECT pg_reload_conf()")" == t ]]
+        [[ "$(sql "SHOW log_min_messages")" == panic && "$(sql "SHOW log_min_error_statement")" == panic ]] ||
+          { echo "::error::Could not silence restore errors"; exit 1; }
+        gunzip -c "$DUMP" 2> /dev/null |
+          docker exec -i "$CONTAINER" pg_restore -U postgres -d praetorium --no-owner --no-acl --exit-on-error "${restore[@]}" > /dev/null 2>&1 ||
+          { echo "::error::The selected tables could not be restored"; exit 1; }
+        rm "$DUMP"
+        for table in "${tables[@]}"; do
+          [[ "$(sql "SELECT to_regclass('public.$table') IS NOT NULL")" == t ]] || { echo "::error::The backup has no $table table"; exit 1; }
+        done
+        for table in "${nonempty[@]}"; do
+          [[ "$table" =~ ^[a-z_]+$ ]] || { echo "::error::Unexpected table name"; exit 1; }
+          [[ "$(sql "SELECT EXISTS (SELECT 1 FROM public.$table)")" == t ]] || { echo "::error::The restored $table table is empty"; exit 1; }
+        done

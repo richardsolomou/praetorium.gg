@@ -1,0 +1,69 @@
+name: Stored rules readers
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stored-rules-audit
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    # Only the main-only environment supplies backup credentials. There is no branch or checkout input.
+    if: github.ref == 'refs/heads/main'
+    environment: main-only
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:19.0@sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
+        env:
+          POSTGRES_PASSWORD: verdicts
+          POSTGRES_DB: praetorium
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: richardsolomou/ras-stack/actions/setup-js@v1
+      - uses: ./.github/actions/newest-backup
+        id: backup
+        with:
+          dokploy-url: ${{ secrets.DOKPLOY_URL }}
+          dokploy-api-key: ${{ secrets.DOKPLOY_API_KEY }}
+          postgres-id: ${{ vars.DOKPLOY_PRODUCTION_POSTGRES_ID }}
+      - uses: ./.github/actions/restore-backup-tables
+        timeout-minutes: 30
+        with:
+          container: ${{ job.services.postgres.id }}
+          dump: ${{ steps.backup.outputs.dump }}
+          tables: |-
+            commands
+            battle_combat_freezes
+            sealed_event_entries
+          nonempty-tables: commands
+      - name: Audit the stored rules readers
+        env:
+          CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          # Rows go straight to the audit. An error in any part of the pipe can quote a row.
+          if ! results="$(
+            exec 2> /dev/null
+            pnpm exec tsx scripts/storedRulesAudit.ts --query |
+            docker exec -i "$CONTAINER" psql -U postgres -d praetorium -qAt -v ON_ERROR_STOP=1 |
+            pnpm exec tsx scripts/storedRulesAudit.ts
+          )"; then
+            echo "::error::The stored rules audit could not finish"
+            exit 1
+          fi
+          allowed='^(storedCombatProse: (needed|not needed))'$'\n''(storedTransportText: (needed|not needed))$'
+          [[ "$results" =~ $allowed ]] || { echo "::error::Unexpected stored rules audit result"; exit 1; }
+          printf '%s\n' "$results"
