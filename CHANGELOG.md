@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.8.4 (2026-12-31)
+
+### Patch Changes
+
+- 425a10f: [battles] Record exempt CP from Heroes of Legend or Code Chivalric by name.
+
 ## 1.8.3 (2026-12-31)
 
 ### Patch Changes
