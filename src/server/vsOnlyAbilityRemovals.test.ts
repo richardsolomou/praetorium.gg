@@ -96,9 +96,9 @@ describe('a VS pick carrying a piece that takes abilities away', () => {
     expect([chipsOf(loaded, false).includes('Stealth'), chipsOf(loaded, true).includes('Stealth')]).toEqual([true, false])
   })
 
-  it('hides an untyped Stealth chip when the removal carries a core type', () => {
+  it('keeps a namesake chip when only the removal carries a core type', () => {
     const loaded = catalogueWith({ removed: [{ ability: 'Stealth', core: { ability: 'stealth' }, to: 'unit' }] })
-    expect([chipsOf(loaded, false).includes('Stealth'), chipsOf(loaded, true).includes('Stealth')]).toEqual([true, false])
+    expect(chipsOf(loaded, true)).toContain('Stealth')
   })
 
   it('keeps every ability where the piece takes them from the leader of the unit it joins', () => {

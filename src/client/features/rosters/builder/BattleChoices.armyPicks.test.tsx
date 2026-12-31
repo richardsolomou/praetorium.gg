@@ -11,6 +11,7 @@ import type { ChoiceMoment } from '../../../../core/battleChoices'
 import type { CombatRule } from '../../../../core/combatRules'
 import type { RosterPick } from '../../../../core/roster'
 import { combatantDatasheetQuery, meQuery } from '../../../queries'
+import { writeStoredValue } from '../../../storedValue'
 import { type ChoiceBattle, useBattleChoices } from './BattleChoices'
 
 ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -104,7 +105,7 @@ const RULES: Record<string, Case> = {
 }
 
 /** The rule as a unit's datasheet reads it: every option for the whole army, each its own pick. */
-const ruleOf = (name: string): CombatRule => ({
+const ruleOf = (name: string, armyWide = true): CombatRule => ({
   id: `army:${name}`,
   name,
   source: 'Army rule',
@@ -112,7 +113,7 @@ const ruleOf = (name: string): CombatRule => ({
   description: '',
   reading: {
     compiled: {
-      choices: RULES[name]!.options.map((option) => ({ label: option, option, armyWide: true, effects: [] })),
+      choices: RULES[name]!.options.map((option) => ({ label: option, option, armyWide, effects: [] })),
       defaultChoice: 0,
     },
     legacy: [],
@@ -133,6 +134,55 @@ const use = (rule: string, option: string, round: number, extra: Partial<ArmyCho
 
 let unmount = () => {}
 afterEach(() => unmount())
+
+function mountChoices(queryClient: QueryClient, input: Parameters<typeof useBattleChoices>[0]) {
+  let shown: ReturnType<typeof useBattleChoices> | undefined
+  function Unit() {
+    shown = useBattleChoices(input)
+    return null
+  }
+  const root = createRoot(document.createElement('div'))
+  act(() => root.render(createElement(QueryClientProvider, { client: queryClient }, createElement(Unit))))
+  unmount = () => act(() => root.unmount())
+  return () => shown!
+}
+
+it('reads a list’s unit choice saved by name and replaces that key when the choice is edited', () => {
+  const rule = 'Combat Doctrines'
+  const record = 'ability:space-marines.combat-doctrines'
+  const scope = 'roster:legacy-list'
+  const storage = 'praetorium.battle-choices'
+  const picks: RosterPick[] = [{ entryId: 'unit' }]
+  const fielded = { at: undefined }
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  queryClient.setQueryData(meQuery().queryKey, null)
+  queryClient.setQueryData(combatantDatasheetQuery('book', 'unit', [], picks, 0, [], fielded).queryKey, {
+    rules: [{ ...ruleOf(rule, false), choiceRuleRecord: record }],
+    battleChoiceAllowances: [],
+  } as never)
+  const saved = { army: {}, lineUp: 'unit', units: { [`0:${rule}`]: ['Tactical Doctrine'] } }
+  writeStoredValue(storage, JSON.stringify([[scope, saved]]))
+  try {
+    const shown = mountChoices(queryClient, {
+      scope,
+      catalogueId: 'book',
+      entryId: 'unit',
+      detachmentIds: [],
+      picks,
+      pickIndex: 0,
+      fielded,
+    })
+    expect(shown().chosen[record]).toEqual(['Tactical Doctrine'])
+
+    act(() => shown().choose(record, ['Assault Doctrine']))
+    expect(shown().chosen[record]).toEqual(['Assault Doctrine'])
+    expect(JSON.parse(localStorage.getItem(storage)!)).toEqual([[scope, { ...saved, units: { [`0:@${record}`]: ['Assault Doctrine'] } }]])
+  } finally {
+    act(() => {
+      writeStoredValue(storage, null)
+    })
+  }
+})
 
 /**
  * A unit's datasheet in Alice's battle, in the Movement phase of `round` of the turn of the player going `first`, holding
@@ -189,24 +239,17 @@ function datasheet(
       },
     },
   }
-  let shown: ReturnType<typeof useBattleChoices> | undefined
-  function Unit() {
-    shown = useBattleChoices({
-      scope: `test:${rule}`,
-      catalogueId: 'book',
-      entryId: 'unit',
-      detachmentIds: [],
-      picks,
-      battle,
-      pickIndex: 0,
-      fielded: { at: undefined },
-    })
-    return null
-  }
-  const root = createRoot(document.createElement('div'))
-  act(() => root.render(createElement(QueryClientProvider, { client: queryClient }, createElement(Unit))))
-  unmount = () => act(() => root.unmount())
-  const read = shown!
+  const shown = mountChoices(queryClient, {
+    scope: `test:${rule}`,
+    catalogueId: 'book',
+    entryId: 'unit',
+    detachmentIds: [],
+    picks,
+    battle,
+    pickIndex: 0,
+    fielded: { at: undefined },
+  })
+  const read = shown()
   if (press) {
     const now = read.chosen[rule] ?? []
     act(() => read.choose(rule, now.includes(press) ? now.filter((each) => each !== press) : [...now, press]))

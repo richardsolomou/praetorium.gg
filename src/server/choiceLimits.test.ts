@@ -3,9 +3,11 @@ import { type ChoiceClock, choiceChangeBlocks, type FrozenChoiceLimit } from '..
 import { type ArmyChoiceUse, type BattleMoment, type Command, type Roster, commandRefusal, reduceBattle } from '../core/battle'
 import { PHASES } from '../core/battlePhases'
 import { ALICE, BOB, PLAYERS, log, roster as opponentList, turns } from '../core/battle.fixtures'
+import { battleChoices } from '../core/battleChoices'
 import { commandSchema } from '../core/commands'
 import { withFrozenCpGains } from '../shared/abilityCpGains'
 import { withFrozenChoiceLimits } from '../shared/choiceLimits'
+import { datasheetCombatant } from '../shared/rosterCombatRules'
 import { vsFirstPickOf } from '../shared/vsDataPicks'
 import { record } from '../core/vsRecord.fixtures'
 import { withFrozenCombat } from './rosterUsage'
@@ -18,9 +20,11 @@ import {
   gladiusTaskForce,
   intercessorSquad,
   spaceMarines,
+  squadProfileRecords,
   squadRecordWith,
   vsOnlyCatalogue,
   vsOnlyLoaded,
+  vsOnlyProfiled,
   type VsOnlyRecords,
 } from './vsOnly.fixtures'
 
@@ -158,6 +162,51 @@ const fielded: Roster = {
 }
 // Stored and read back as the log keeps it.
 const stored = (roster: Roster) => commandSchema.parse(JSON.parse(JSON.stringify({ kind: 'attach-roster', roster })))
+
+it('projects the option menu and its activation by record and gives the allowance only to that menu', () => {
+  const menu = `${intercessorSquad.unit}.drills`
+  const giver = `${intercessorSquad.unit}.drill-instructor`
+  const catalogue = vsOnlyProfiled(
+    vsOnlyLoaded(
+      joinedRecords(squadProfileRecords, {
+        definitions: { unit: { [intercessorSquad.unit]: squadRecordWith({ abilities: [menu, giver] }) } },
+        rules: [
+          rule(menu, 'Drills', {
+            options: { offered: ['Drills'] },
+            combat: combat({ choices: [option('Aim'), option('Advance')], default: 0 }),
+          }),
+          rule(giver, 'Drill Instructor', {
+            options: { picks: [{ rule: ref(menu), to: 'unit' }], allowances: [{ options: 'Drills', limit: 2 }] },
+            combat: combat({ choices: [{ conditions: [], effects: [{ ...reroll, activates: ['Aim', 'Advance'] }] }], default: 1 }),
+          }),
+        ],
+      }),
+    ),
+  )
+  const entryId = intercessorSquad.entryId
+  const vs = vsFirstPickOf(catalogue, gladiusList, entryId)!
+  const { rules, battleChoiceAllowances } = datasheetCombatant(catalogue, null, {
+    ...gladiusList,
+    detachmentIds: [...gladiusList.detachmentIds],
+    picks: [{ entryId, vs }],
+    pickIndex: 0,
+  })!
+  const drills = rules.find(({ name }) => name === 'Drills')!
+  const target = { rule: 'Drills', ruleRecord: `ability:${menu}` }
+  expect(drills.choiceRuleRecord).toBe(target.ruleRecord)
+  expect(rules.find(({ name }) => name === 'Drill Instructor')?.choiceTargets).toEqual([target])
+  expect(battleChoiceAllowances).toEqual([{ options: 'Drills', limit: 2, rules: ['Drills'], targets: [target] }])
+
+  const namesake = { ...drills, id: 'unit:other-drills', choiceRuleRecord: 'ability:test.other-drills' }
+  expect(
+    battleChoices([...rules, namesake], battleChoiceAllowances)
+      .filter((choice) => choice.rule.name === 'Drills')
+      .map((choice) => [choice.rule.choiceRuleRecord, choice.limit]),
+  ).toEqual([
+    [target.ruleRecord, 2],
+    [namesake.choiceRuleRecord, 1],
+  ])
+})
 
 it('freezes how the army picks its rules’ options from the records its list holds, dropping what the sender put there', () => {
   const command = stored(withFrozenChoiceLimits(fielded, loaded))
