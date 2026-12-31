@@ -41,6 +41,7 @@ const savedPlan = (units: ReturnType<typeof at>[]): SavedPlan => ({
 
 type Editor = {
   edit: ReturnType<typeof pickEditor>
+  setPicks: ReturnType<typeof usePicks>['setPicks']
   resetPicks: (picks: readonly RosterPick[]) => void
   ownSave: () => void
   annotated: readonly RosterPick[]
@@ -73,7 +74,7 @@ function Builder({
   const { setPicks, resetPicks, annotated, allocateKey, picks, takenIn } = usePicks(initial)
   const { plans, ownSave } = useDeploymentPlans(rosterId, false, picks, takenIn)
   const edit = pickEditor(setPicks, { catalogueId: 'space-marines', units: [], limits: new Map([['intercessors', null]]) }, allocateKey)
-  seen({ edit, resetPicks, ownSave, annotated, plans })
+  seen({ edit, setPicks, resetPicks, ownSave, annotated, plans })
   return open ? <Board plans={plans} drawn={drawn} seen={(board) => (editor.board = board)} /> : null
 }
 
@@ -138,6 +139,17 @@ it('keeps the larger squad where it stands when a copy saved elsewhere has lost 
   act(() => editor.board!.setPlan({ side: 'attacker', units: [at(0, 10), at(1, 30)] }))
   act(() => editor.resetPicks([ten]))
   expect(editor.board!.plan.units).toMatchObject([at(0, 30)])
+})
+
+it('tells squads resized since they were placed apart in a copy saved elsewhere', () => {
+  const sized = (models: number) => ({ ...SQUAD, models })
+  show([sized(5), sized(10)], true)
+  act(() => editor.board!.setPlan({ side: 'attacker', units: [at(0, 10), at(1, 30)] }))
+  show([sized(5), sized(10)], false)
+  act(() => editor.setPicks((picks) => picks.map((pick, index) => ({ ...pick, models: index ? 5 : 10 }))))
+  act(() => editor.resetPicks([CAPTAIN, sized(10), sized(5)]))
+  show([sized(5), sized(10)], true)
+  expect(editor.board!.plan.units).toEqual([at(1, 10), at(2, 30)])
 })
 
 it('never gives a deleted unit’s place to one added after it, and takes neither for a change to the board', () => {
@@ -242,7 +254,7 @@ it('shows a change still to be saved when the player comes back to the roster, a
   rosterId = 'roster'
   saves.mockRejectedValue(new Error('Offline.'))
   show([SQUAD, CAPTAIN], true)
-  const placements = { units: unitIdentities([SQUAD, CAPTAIN]).map((unit, pick) => ({ ...at(pick, 10 + pick), ...unit })) }
+  const placements = { units: [at(0, 10), at(1, 11)], lineup: unitIdentities([SQUAD, CAPTAIN]) }
   editor.plans.autosave.save(
     { rosterId, layoutId: plannedLayoutKey(LAYOUT), layoutFingerprint: 'battlefield', side: 'defender', placements },
     {},
@@ -255,6 +267,15 @@ it('shows a change still to be saved when the player comes back to the roster, a
   expect(editor.board!.plan).toMatchObject({ side: 'defender', units: [at(0, 11)] })
 
   client.setQueryData(meKey(), { id: 'another' })
+  const before = saves.mock.calls.length
   await act(async () => void window.dispatchEvent(new Event('online')))
-  expect(saves).toHaveBeenCalledTimes(1)
+  expect(saves).toHaveBeenCalledTimes(before)
+  expect(editor.plans.autosave.pending()).toBe(true)
+
+  // Signed back in, it goes out.
+  client.setQueryData(meKey(), { id: 'player' })
+  saves.mockResolvedValue(null)
+  await act(async () => void window.dispatchEvent(new Event('online')))
+  expect(saves).toHaveBeenCalledTimes(before + 1)
+  expect(editor.plans.autosave.pending()).toBe(false)
 })

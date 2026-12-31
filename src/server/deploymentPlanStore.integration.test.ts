@@ -47,10 +47,9 @@ describe.skipIf(!process.env.DATABASE_URL)('deployment plan store', () => {
     side: 'attacker',
     placements: {
       units: [
-        { pick: 1, entry: 'b', models: [{ x: 10.25, y: 4, base: 'o60x35.5' }] },
+        { pick: 1, models: [{ x: 10.25, y: 4, base: 'o60x35.5' }] },
         {
           pick: 0,
-          entry: 'a',
           models: [
             { x: 3, y: 2.5, base: 'r32' },
             { x: 4.5, y: 2.5, base: 'stand-in' },
@@ -63,7 +62,7 @@ describe.skipIf(!process.env.DATABASE_URL)('deployment plan store', () => {
   /** The same plan with its first unit moved, which tells one save from another. */
   const movedTo = (saved: ReturnType<typeof plan>, x: number) => ({
     ...saved,
-    placements: { units: [{ pick: 1, entry: 'b', models: [{ x, y: 4, base: 'o60x35.5' }] }] },
+    placements: { units: [{ pick: 1, models: [{ x, y: 4, base: 'o60x35.5' }] }], lineup: ['5 a', '10 b'] },
   })
   const read = (store: ProductOperator, userId: string, { rosterId, layoutId }: { rosterId: string; layoutId: string }) =>
     store.deploymentPlan(userId, rosterId, layoutId)
@@ -190,7 +189,7 @@ describe.skipIf(!process.env.DATABASE_URL)('deployment plan store', () => {
 
     await saveRoster(store, owner, rosterId, { picks: '[{"entryId":"b"},{"entryId":"a"}]' })
     expect(await changed()).toBe(true)
-    // A plan made on the units before the reorder is kept with their datasheets, by which it finds them again when it is read.
+    // A plan made on the units before the reorder is kept with their lineup, by which it finds them again when it is read.
     expect(await store.saveDeploymentPlan(reader, movedTo(saved, 20))).toBe('saved')
     expect(await read(store, reader, saved)).toMatchObject({ placements: movedTo(saved, 20).placements, unitsChanged: false })
   })

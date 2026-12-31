@@ -27,9 +27,14 @@ const keyOf = (rosterId: string, layoutId: string) => `${rosterId}/${layoutId}`
 
 /**
  * Saves each layout's board shortly after it changes. A layout's saves go one at a time, so an earlier one never lands on a later, and
- * outlive the planner, so closing it loses nothing. `unseen` is told why a save failed while no planner is open to show it.
+ * outlive the planner, so closing it loses nothing. `unseen` is told why a save failed while no planner is open to show it, and nothing
+ * is sent but held while `active` says no.
  */
-export function createPlanAutosave(send: (plan: DeploymentPlanSave) => Promise<unknown>, unseen: (message: string) => void = () => {}) {
+export function createPlanAutosave(
+  send: (plan: DeploymentPlanSave) => Promise<unknown>,
+  unseen: (message: string) => void = () => {},
+  active: () => boolean = () => true,
+) {
   const layouts = new Map<string, Layout>()
   const listeners = new Set<() => void>()
   const become = (layout: Layout, state: PlanSaveState) => {
@@ -39,7 +44,7 @@ export function createPlanAutosave(send: (plan: DeploymentPlanSave) => Promise<u
   const run = async (layout: Layout) => {
     clearTimeout(layout.timer)
     layout.timer = undefined
-    if (layout.sending || !layout.due) return
+    if (layout.sending || !layout.due || !active()) return
     const plan = layout.due
     layout.due = null
     layout.sending = true
@@ -98,7 +103,7 @@ const autosaves = new WeakMap<QueryClient, Map<string | undefined, PlanAutosave>
 
 /**
  * The signed-in player's saves, which wait here while they move about the app, so one that fails after they leave the roster is still
- * tried again. Signing out keeps the page, so a save never goes out under another player's session.
+ * tried again. Signing out keeps the page, so theirs wait for them to come back, and never go out under another player's session.
  */
 export function planAutosaveOf(queryClient: QueryClient): PlanAutosave {
   const player = playerOf(queryClient)
@@ -109,12 +114,12 @@ export function planAutosaveOf(queryClient: QueryClient): PlanAutosave {
   const mine = () => playerOf(queryClient) === player
   const autosave = createPlanAutosave(
     async (plan) => {
-      if (!mine()) return
       await saveDeploymentPlan({ data: plan })
       // The open board is newer than any read of it, so what is on screen reads nothing back.
       void queryClient.invalidateQueries({ queryKey: ['deployment-plans'], refetchType: 'none' })
     },
     (message) => toast.error(`Your last deployment change isn’t saved yet. ${message}`, { id: 'deployment-plan-unsaved' }),
+    mine,
   )
   held.set(player, autosave)
   if (typeof window === 'undefined') return autosave

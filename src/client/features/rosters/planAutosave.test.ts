@@ -7,7 +7,7 @@ const plan = (x: number): DeploymentPlanSave => ({
   layoutId: 'layout',
   layoutFingerprint: 'board',
   side: 'attacker',
-  placements: { units: [{ pick: 0, entry: 'squad', models: [{ x, y: 0, base: 'r32' }] }] },
+  placements: { units: [{ pick: 0, models: [{ x, y: 0, base: 'r32' }] }] },
 })
 /** Saves that answer when the test says. */
 function server() {

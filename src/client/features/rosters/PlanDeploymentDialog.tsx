@@ -391,7 +391,7 @@ function PlanBoard(props: PlanBoardProps) {
       saved.plan && placed
         ? {
             side: saved.plan.side,
-            units: followUnits(placed.units, unitIdentities(roster.picks)),
+            units: followUnits({ ...saved.plan.placements, units: placed.units }, unitIdentities(roster.picks)),
           }
         : undefined,
     battlefield: placed?.battlefield ?? null,
@@ -454,14 +454,14 @@ function PlannedBoard({
   )
   const { autosave, rosterId } = plans
   const layoutId = plannedLayoutKey(planned)
-  const identities = useMemo(() => unitIdentities(roster.picks), [roster.picks])
+  const lineup = useMemo(() => unitIdentities(roster.picks), [roster.picks])
   const saves = Boolean(rosterId) && !initial.apart
   // A hidden board shows none of its placements, so it has nothing to save over them until the player places a unit.
   useEffect(() => {
     if (!rosterId || !saves || !edit || hidden || !drawn) return
-    const placed = plan.units.flatMap((unit) => (identities[unit.pick] ? [{ ...unit, ...identities[unit.pick] }] : []))
-    autosave.save({ rosterId, layoutId, layoutFingerprint: drawn, side: plan.side, placements: { units: placed } }, edit)
-  }, [autosave, rosterId, saves, edit, hidden, drawn, identities, layoutId, plan])
+    const placed = plan.units.filter((unit) => unit.pick < lineup.length)
+    autosave.save({ rosterId, layoutId, layoutFingerprint: drawn, side: plan.side, placements: { units: placed, lineup } }, edit)
+  }, [autosave, rosterId, saves, edit, hidden, drawn, lineup, layoutId, plan])
   useEffect(() => autosave.flush, [autosave])
   const saving = useSyncExternalStore(
     autosave.subscribe,
@@ -544,8 +544,8 @@ function boardNote({ apart, hidden, worked, saved }: { apart: boolean; hidden: b
   if (hidden && opened?.layoutChanged === false) return 'Your plan is on a newer copy of this layout, and comes back once that loads.'
   if (hidden || (opened?.layoutChanged && opened.placements.units.length))
     return 'This layout was updated since you planned it. Place your units again.'
-  // A plan that names its units' datasheets follows them; an older one goes by their places in the roster.
-  if (opened?.unitsChanged && opened.placements.units.some((unit) => unit.entry === undefined))
+  // A plan that holds its roster's lineup follows it; an older one goes by its units' places.
+  if (opened?.unitsChanged && opened.placements.units.length && !opened.placements.lineup)
     return 'This roster changed since you planned it. Check where each unit stands.'
   return null
 }

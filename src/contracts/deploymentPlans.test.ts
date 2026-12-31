@@ -31,7 +31,7 @@ describe('deployment placements, as a save sends them and a stored plan reads ba
 })
 
 // Postgres refuses a NUL in text, and the failed write's error would carry the plan into the logs.
-it('refuses a NUL in a unit’s datasheet or a base', () => {
-  expect(accepts([{ pick: 0, entry: 'squad\u0000', models: [model] }])).toBe(false)
+it('refuses a NUL in a lineup or a base', () => {
+  expect(deploymentPlacementsSchema.safeParse({ units: [], lineup: ['squad\u0000'] }).success).toBe(false)
   expect(accepts([{ pick: 0, models: [{ ...model, base: 'r32\u0000' }] }])).toBe(false)
 })

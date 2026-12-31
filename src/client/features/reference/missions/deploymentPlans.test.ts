@@ -12,42 +12,42 @@ const unit = (pick: number, needs: BaseNeed[] | null, models: number): PlannerUn
 })
 
 describe('a saved plan’s placements on a roster that changed', () => {
-  const at = (pick: number, name: string | undefined, x: number) => ({
-    pick,
-    entry: name?.split('-')[0],
-    build: name,
-    models: [{ x, y: 0, base: 'r32' }],
-  })
-  const now = (...names: string[]) => names.map((name) => ({ entry: name.split('-')[0]!, build: name }))
+  /** `squad-5` is a squad built one way, and `squad-10` the same datasheet built another. */
+  const roster = (...names: string[]) => names.map((name) => `${name} ${name.split('-')[0]}`)
+  /** Where each placed unit's models end up, by the place it had. */
+  const follow = (before: string[], placed: number[], now: string[]) =>
+    Object.fromEntries(
+      followUnits(
+        { units: placed.map((pick) => ({ pick, models: [{ x: pick, y: 0, base: 'r32' }] })), lineup: roster(...before) },
+        roster(...now),
+      ).map(({ pick, models }) => [models[0]!.x, pick]),
+    )
 
   it('follow their units to their new places, and leave with one that is gone', () => {
-    const saved = [at(0, 'captain', 1), at(1, 'squad', 2), at(2, 'squad', 3), at(3, 'rhino', 4)]
-    expect(followUnits(saved, now('squad', 'squad', 'scouts', 'captain'))).toEqual([
-      at(3, 'captain', 1),
-      at(0, 'squad', 2),
-      at(1, 'squad', 3),
-    ])
+    expect(follow(['captain', 'squad', 'squad', 'rhino'], [0, 1, 2, 3], ['squad', 'squad', 'scouts', 'captain'])).toEqual({
+      0: 3,
+      1: 0,
+      2: 1,
+    })
   })
 
-  it('find the squad built as theirs was before another of the same datasheet', () => {
-    const saved = [at(0, 'squad-5', 1), at(1, 'squad-10', 2)]
-    expect(followUnits(saved, now('squad-10'))).toEqual([at(0, 'squad-10', 2)])
-    expect(followUnits(saved, now('squad-10', 'squad-5'))).toEqual([at(1, 'squad-5', 1), at(0, 'squad-10', 2)])
+  it('stay with the squad they were placed for, whichever of its datasheet goes', () => {
+    expect(follow(['squad-5', 'squad-10'], [0, 1], ['squad-10'])).toEqual({ 1: 0 })
+    expect(follow(['squad-5', 'squad-10'], [0, 1], ['squad-10', 'squad-5'])).toEqual({ 0: 1, 1: 0 })
+    expect(follow(['captain', 'squad', 'squad'], [1, 2], ['squad', 'squad'])).toEqual({ 1: 0, 2: 1 })
   })
 
-  it('keep the order of squads built alike as a unit before them goes', () => {
-    const saved = [at(1, 'squad', 1), at(2, 'squad', 2), at(3, 'rhino', 3)]
-    expect(followUnits(saved, now('squad', 'squad', 'rhino'))).toEqual([at(0, 'squad', 1), at(1, 'squad', 2), at(2, 'rhino', 3)])
+  it('stay with a squad beside one built alike that is not placed, when another unit changes', () => {
+    expect(follow(['squad', 'squad', 'squad-10'], [1, 2], ['squad', 'squad', 'squad-20'])).toEqual({ 1: 1, 2: 2 })
   })
 
-  it('stay with a unit built otherwise since, beside one that was not', () => {
-    const saved = [at(0, 'squad-5', 1), at(1, 'squad-10', 2)]
-    expect(followUnits(saved, now('squad-5', 'squad-10b'))).toEqual(saved)
+  it('stay with units built otherwise since, in order', () => {
+    expect(follow(['captain', 'squad-5', 'squad-10'], [1, 2], ['squad-6', 'squad-11'])).toEqual({ 1: 0, 2: 1 })
   })
 
-  it('go by their places in a plan saved before it held datasheets', () => {
-    const saved = [at(0, undefined, 1), at(1, 'squad', 2)]
-    expect(followUnits(saved, now('squad', 'captain'))).toEqual(saved)
+  it('go by their places in a plan saved before it held the lineup', () => {
+    const units = [{ pick: 1, models: [{ x: 1, y: 0, base: 'r32' }] }]
+    expect(followUnits({ units }, roster('squad', 'captain'))).toEqual(units)
   })
 })
 

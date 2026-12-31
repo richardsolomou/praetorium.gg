@@ -5,48 +5,56 @@ import type { RosterPick } from '../../../../core/roster'
 import { normalisePicks } from '../../rosters/rosterPicks'
 import type { PlannerUnit } from './useRosterBases'
 
-/** What finds a unit again in a roster that changed: its datasheet, and how it was built. */
-export type UnitIdentity = { entry: string; build: string }
+/** What each unit of a roster is, in pick order: a digest of how it is built, then its datasheet. */
+export const unitIdentities = (picks: readonly RosterPick[]) =>
+  normalisePicks(picks).map(
+    ({ entryId, models, choices, spreads, toggles, vs }) =>
+      `${digestOf(JSON.stringify([models, choices, spreads, toggles, vs]))} ${entryId}`,
+  )
 
-export const unitIdentities = (picks: readonly RosterPick[]): UnitIdentity[] =>
-  normalisePicks(picks).map(({ entryId, models, choices, spreads, toggles, vs }) => ({
-    entry: entryId,
-    build: digestOf(JSON.stringify([models, choices, spreads, toggles, vs])),
-  }))
+const datasheetOf = (identity: string) => identity.slice(identity.indexOf(' ') + 1)
+
+/** The longest run of units the two rosters share in the same order, as pairs of their places. */
+function sharedRun(before: readonly string[], now: readonly string[]) {
+  const longest = Array.from({ length: before.length + 1 }, () => Array.from({ length: now.length + 1 }, () => 0))
+  for (let from = before.length - 1; from >= 0; from--)
+    for (let to = now.length - 1; to >= 0; to--)
+      longest[from]![to] =
+        before[from] === now[to] ? longest[from + 1]![to + 1]! + 1 : Math.max(longest[from + 1]![to]!, longest[from]![to + 1]!)
+  const pairs: [number, number][] = []
+  for (let from = 0, to = 0; from < before.length && to < now.length;)
+    if (before[from] === now[to]) pairs.push([from++, to++])
+    else if (longest[from + 1]![to]! >= longest[from]![to + 1]!) from++
+    else to++
+  return pairs
+}
 
 /**
- * A saved plan's placements on the roster as it is now (`now`, in pick order), whose units can have changed since. Each finds the unit
- * built as it was before any takes one of the same datasheet built otherwise, whose models it may not fit, and leaves with a unit that
- * is gone. Units built alike keep their order.
+ * Where each unit of a roster stands once it has changed, by its place before. The rosters are lined up on the units they share in the
+ * same order; then a unit that moved finds itself, and one built otherwise since is the next of its datasheet left over.
  */
-export function followUnits(units: DeploymentPlacements['units'], now: readonly UnitIdentity[]): DeploymentPlacements['units'] {
-  // A plan saved before datasheets were stored has only its units' places to go by.
-  if (units.some((unit) => unit.entry === undefined)) return units
-  type Unit = (typeof units)[number]
-  const alike = (unit: Unit, at: number) => now[at]?.entry === unit.entry
-  const same = (unit: Unit, at: number) => alike(unit, at) && now[at]!.build === unit.build
-  if (units.every((unit) => same(unit, unit.pick))) return units
+export function unitsAfter(before: readonly string[], now: readonly string[]): ReadonlyMap<number, number> {
+  const found = new Map(sharedRun(before, now))
   const free = new Set(now.keys())
-  const found = new Map<Unit, number>()
-  const claim = (unit: Unit, pick: number | undefined) => {
-    if (pick === undefined) return
-    found.set(unit, pick)
-    free.delete(pick)
-  }
-  const ordered = units.toSorted((left, right) => left.pick - right.pick)
-  for (const unit of ordered)
-    claim(
-      unit,
-      [...free].find((at) => same(unit, at)),
-    )
-  for (const unit of ordered)
-    if (!found.has(unit))
-      claim(
-        unit,
-        [unit.pick, ...free].find((at) => free.has(at) && alike(unit, at)),
-      )
+  for (const to of found.values()) free.delete(to)
+  for (const same of [(identity: string) => identity, datasheetOf])
+    for (const [from, identity] of before.entries()) {
+      if (found.has(from)) continue
+      const to = [...free].find((at) => same(now[at]!) === same(identity))
+      if (to === undefined) continue
+      found.set(from, to)
+      free.delete(to)
+    }
+  return found
+}
+
+/** A saved plan's placements on the roster as it is now (`now`): each follows its unit, or leaves with it. */
+export function followUnits({ units, lineup }: DeploymentPlacements, now: readonly string[]): DeploymentPlacements['units'] {
+  // A plan saved before the lineup was stored has only its units' places to go by.
+  if (!lineup) return units
+  const after = unitsAfter(lineup, now)
   return units.flatMap((unit) => {
-    const pick = found.get(unit)
+    const pick = after.get(unit.pick)
     return pick === undefined ? [] : [{ ...unit, pick }]
   })
 }

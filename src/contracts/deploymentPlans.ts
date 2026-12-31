@@ -18,10 +18,10 @@ const text = (max: number) =>
     .refine((value) => !value.includes('\u0000'), 'Text can’t hold a NUL.')
 
 /**
- * `pick` is the pick's stored position in the roster. `entry`, its datasheet, and `build`, a digest of
- * how it was built, find the unit again once the roster changes; a plan saved before they were
- * stored has neither. Each model follows its base expansion (`plannedBases`) with the base it was
- * drawn on, so one that no longer fits its unit can be told.
+ * `pick` is the pick's stored position in the roster, and each model follows its base expansion
+ * (`plannedBases`) with the base it was drawn on, so one that no longer fits its unit can be told.
+ * `lineup` says what every unit of the roster was then (`unitIdentities`), which finds the placed
+ * ones again once it changes; a plan saved before it was stored has none.
  */
 export const deploymentPlacementsSchema = z.object({
   units: z
@@ -32,8 +32,6 @@ export const deploymentPlacementsSchema = z.object({
           .int()
           .nonnegative()
           .max(ROSTER_PICKS_MAX - 1),
-        entry: text(128).optional(),
-        build: text(16).optional(),
         models: z
           .array(z.object({ x: coordinate, y: coordinate, base: text(24) }))
           .min(1)
@@ -43,6 +41,7 @@ export const deploymentPlacementsSchema = z.object({
     .max(ROSTER_PICKS_MAX)
     .refine((units) => new Set(units.map((unit) => unit.pick)).size === units.length, 'A unit is placed twice.')
     .refine((units) => units.reduce((total, unit) => total + unit.models.length, 0) <= MODELS_MAX, 'Too many models are placed.'),
+  lineup: z.array(text(160)).max(ROSTER_PICKS_MAX).optional(),
 })
 export type DeploymentPlacements = z.infer<typeof deploymentPlacementsSchema>
 
@@ -74,7 +73,7 @@ export function plannedLayoutOf(layoutKey: string | null | undefined): PlannedLa
 
 /**
  * A roster has one plan on each layout, which every save writes over. `layoutFingerprint` refuses a
- * save whose board changed since, while each placement's `entry` finds its unit on a roster that
+ * save whose board changed since, while the placements' `lineup` finds their units on a roster that
  * did. `side` is the zone's player, which lives only here. A tab from before plans saved themselves
  * sends the `id` of one of several, which would land on another, so its save is refused.
  */

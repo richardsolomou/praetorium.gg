@@ -6,7 +6,7 @@ import type { Deployment, TerrainLayout, TerrainTemplate } from '../../../contra
 import { battlefieldDigest } from '../../../shared/battlefieldDigest'
 import { deploymentPlanKey, lastPlannedLayoutKey } from '../../queries'
 import type { DeploymentPlan } from '../reference/missions/DeploymentPlanner'
-import { followUnits, unitIdentities, type UnitIdentity } from '../reference/missions/deploymentPlans'
+import { followUnits, unitIdentities, unitsAfter } from '../reference/missions/deploymentPlans'
 import { type PlanAutosave, planAutosaveOf } from './planAutosave'
 import type { KeyedPick } from './rosterPicks'
 
@@ -37,54 +37,46 @@ const lastPlannedLayoutQuery = (rosterId: string) =>
   queryOptions({ queryKey: lastPlannedLayoutKey(rosterId), queryFn: () => lastPlannedLayout({ data: { rosterId } }) })
 
 /**
- * Who each of the roster's units is, in pick order: a name of its own, then its build and datasheet. `copy` counts the copies of the roster taken
- * in from elsewhere, and starts each name.
+ * Who each of the roster's units is, in pick order: a name of its own, then what it is now (`unitIdentities`). `copy` counts the copies
+ * of the roster taken in from elsewhere, and starts each name.
  */
 type Lineup = { takenIn: number; copy: number; picks: readonly KeyedPick[]; units: readonly string[] }
 
+const nameOf = (unit: string) => unit.slice(0, unit.indexOf(' '))
+const identityOf = (unit: string) => unit.slice(unit.indexOf(' ') + 1)
+const copyOf = (units: readonly string[]) => units[0]?.split('/', 1)[0]
+
 /**
  * A pick's key names its unit between take-ins, which renumber: the editor's own setup save (`own`) of as many units
- * keeps the names by position, while a copy saved elsewhere names every unit afresh, as identical squads can't be told
- * apart.
+ * keeps the names by position, while a copy saved elsewhere names every unit afresh.
  */
 function lineupAfter(previous: Lineup | null, picks: readonly KeyedPick[], takenIn: number, own: boolean): Lineup {
   const kept = own && picks.length === previous?.picks.length
   const copy = !previous ? 0 : previous.takenIn === takenIn || kept ? previous.copy : previous.copy + 1
-  const fresh = (pick: KeyedPick) => {
-    const [{ build, entry }] = unitIdentities([pick]) as [UnitIdentity]
-    return `${copy}/${takenIn}:${pick.key} ${build} ${entry}`
-  }
-  if (!previous) return { takenIn, copy, picks, units: picks.map(fresh) }
-  if (previous.takenIn === takenIn) {
-    const named = new Map(previous.picks.map((pick, at) => [pick.key, previous.units[at]!]))
-    return { takenIn, copy, picks, units: picks.map((pick) => named.get(pick.key) ?? fresh(pick)) }
-  }
-  return { takenIn, copy, picks, units: picks.map((pick, at) => (kept ? previous.units[at]! : fresh(pick))) }
+  const named =
+    previous?.takenIn === takenIn ? new Map(previous.picks.map((pick, at) => [pick.key, nameOf(previous.units[at]!)])) : undefined
+  const names = picks.map((pick, at) =>
+    previous && kept && !named ? nameOf(previous.units[at]!) : (named?.get(pick.key) ?? `${copy}/${takenIn}:${pick.key}`),
+  )
+  return { takenIn, copy, picks, units: unitIdentities(picks).map((identity, at) => `${names[at]} ${identity}`) }
 }
-
-const identityOf = (unit: string): UnitIdentity => {
-  const [, build, ...entry] = unit.split(' ')
-  return { build: build!, entry: entry.join(' ') }
-}
-const copyOf = (units: readonly string[]) => units[0]?.split('/', 1)[0]
 
 /**
  * Each placement follows its unit or leaves with it. A copy of the roster saved elsewhere names every unit afresh, so there they follow
- * their builds and datasheets.
+ * what each unit is.
  */
 function moved(board: KeptBoard, from: readonly string[], to: readonly string[]): KeptBoard {
-  if (from === to || from.join('\n') === to.join('\n')) return board
-  const placed = board.plan.units.flatMap((each) => {
-    const unit = from[each.pick]
-    return unit === undefined ? [] : [{ unit, placement: { ...each, ...identityOf(unit) } }]
-  })
-  const units =
+  if (from === to) return board
+  const [before, now] = [from.map(nameOf), to.map(nameOf)]
+  if (before.join('\n') === now.join('\n')) return board
+  const after =
     copyOf(from) === copyOf(to)
-      ? placed.flatMap(({ unit, placement }) => (to.includes(unit) ? [{ ...placement, pick: to.indexOf(unit) }] : []))
-      : followUnits(
-          placed.map(({ placement }) => placement),
-          to.map(identityOf),
-        )
+      ? new Map(before.map((name, at) => [at, now.indexOf(name)]))
+      : unitsAfter(from.map(identityOf), to.map(identityOf))
+  const units = board.plan.units.flatMap((unit) => {
+    const pick = after.get(unit.pick) ?? -1
+    return pick < 0 ? [] : [{ ...unit, pick }]
+  })
   return { ...board, plan: { side: board.plan.side, units } }
 }
 
@@ -110,7 +102,11 @@ export function useDeploymentPlans(
   }
   const queryClient = useQueryClient()
   const [autosave] = useState(() => planAutosaveOf(queryClient))
-  useEffect(() => autosave.flush, [autosave])
+  useEffect(() => {
+    // One that failed as the player left, or was held through a sign-out, is tried again as they come back.
+    autosave.retry()
+    return autosave.flush
+  }, [autosave])
   // Boards change only with the units, not with every edit to one of them.
   const named = current.units.join('\n')
   const boards = useMemo(() => {
@@ -125,7 +121,7 @@ export function useDeploymentPlans(
         const waiting = rosterId ? autosave.waiting(rosterId, plannedLayoutKey(layout)) : null
         if (!waiting) return undefined
         const { side, placements, layoutFingerprint } = waiting.plan
-        const plan = { side, units: followUnits(placements.units, units.map(identityOf)) }
+        const plan = { side, units: followUnits(placements, units.map(identityOf)) }
         return { plan, battlefield: layoutFingerprint, apart: false, edit: waiting.edit }
       },
       keep: (layout: PlannedLayout, board: KeptBoard | null) => {
@@ -134,6 +130,12 @@ export function useDeploymentPlans(
       },
     }
   }, [named, rosterId, autosave])
+  // Every board follows each change as it comes, open or not, as what a unit is can only be told from the lineup just before.
+  useEffect(() => {
+    const { byLayout } = kept.current
+    for (const [layout, { board, units }] of byLayout)
+      byLayout.set(layout, { board: moved(board, units, boards.units), units: boards.units })
+  }, [boards])
   // Read when the planner opens, so an editor that never plans asks nothing.
   const saved = useQuery({ ...lastPlannedLayoutQuery(rosterId ?? ''), enabled: Boolean(rosterId) && planning, retry: false })
   // A failed read reopens on the first step, like a roster never planned.
