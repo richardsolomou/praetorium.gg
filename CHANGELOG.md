@@ -1,5 +1,17 @@
 # praetorium
 
+## 1.5.0 (2026-12-31)
+
+### Minor Changes
+
+- 78d5f5f: [battles] Simulate units still in reserves or transports, to plan what they do once they arrive.
+- 9c4fa7e: [battles] Say which units a stratagem moved into or out of reserves as soon as you use it.
+- 78d5f5f: [battles] Bring units in from reserves or deep strike with a prompt as your Movement phase starts.
+
+### Patch Changes
+
+- 042e621: [rosters] A new tab now lists all your saved rosters while a change to one is still syncing.
+
 ## 1.4.0 (2026-12-31)
 
 ### Minor Changes
