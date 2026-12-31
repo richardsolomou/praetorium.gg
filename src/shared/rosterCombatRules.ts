@@ -1187,7 +1187,11 @@ function addListedRules(
   }
   const written = options.flatMap((option) => vsDetachmentStratagems(loaded, rules, option.id))
   const overwatch = overwatchOf(loaded, sheet, selectedPick, data.picks, neighbours)
-  const stratagemFacts = (id: string) => (id === FIRE_OVERWATCH && overwatch ? { ...factsOf(id), combat: overwatch } : factsOf(id))
+  const stratagemFacts = (id: string) => {
+    const facts = factsOf(id)
+    // Overwatch has a unit-specific reading with its own target. Carry only the card's timing.
+    return id === FIRE_OVERWATCH && overwatch ? { combat: overwatch, stratagemCombat: facts?.stratagemCombat } : facts
+  }
   // A core Stratagem whose record writes no combat block, as Rapid Ingress's, takes no part,
   // since every list holds it.
   const core = rules.core.flatMap((stratagem) => {

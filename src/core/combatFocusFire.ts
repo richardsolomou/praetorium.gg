@@ -20,7 +20,13 @@ export type FocusFireSide = {
   /** By `combatRuleKey`, 0 for off. */
   choices: Readonly<Record<string, number>>
 }
-export type FocusFireTurn = { side: FocusFireSide; phase: CombatPhase; adjustments: CombatAdjustments }
+export type FocusFireTurn = {
+  side: FocusFireSide
+  phase: CombatPhase
+  adjustments: CombatAdjustments
+  /** Identifies one roster entry when its shooting and fighting steps are projected separately. */
+  attackerKey?: string
+}
 export type FocusFireStep = FocusFireTurn & Omit<FocusFireAttack, 'attacker'>
 
 function commandRerolls(adjustments: CombatAdjustments, phase: CombatPhase) {
@@ -40,7 +46,7 @@ function stratagemUse(rule: Pick<CombatRule, 'name' | 'vsDataId' | 'stratagem'>)
 }
 type StratagemUse = ReturnType<typeof stratagemUse>
 
-/** When either side of the comparison has an older rule without a record, use its old name match. */
+/** VS Data's `using-stratagems` record limits the same card. An older rule without a record still matches by name. */
 const sameStratagem = (left: StratagemUse, right: StratagemUse) => (left.id && right.id ? left.id === right.id : left.name === right.name)
 
 const commandRerollRule = (side: Pick<FocusFireSide, 'rules'> | undefined) =>
@@ -58,9 +64,10 @@ export function focusFireOrderProblems(attacks: readonly FocusFireTurn[], defend
     problems.push(
       `Attacker ${lateShot + 1} shoots after attacker ${firstMelee + 1} fights, but a turn's Shooting phase comes before its Fight phase: list every shooting attacker first.`,
     )
-  type Use = { rule: StratagemUse; side: FocusFireSide; phase: CombatPhase; choice: number; at: number }
+  type Use = { rule: StratagemUse; attacker: FocusFireSide | string; phase: CombatPhase; choice: number; at: number }
   const spent: Record<'attacker' | 'defender', Use[]> = { attacker: [], defender: [] }
-  for (const [at, { side, phase, adjustments }] of attacks.entries()) {
+  for (const [at, { side, phase, adjustments, attackerKey }] of attacks.entries()) {
+    const attacker = attackerKey ?? side
     const rerolled = commandRerolls(adjustments, phase)
     const spend = (rule: StratagemUse, position: 'attacker' | 'defender', choice: number) => {
       const { id, name, limit } = rule
@@ -68,19 +75,19 @@ export function focusFireOrderProblems(attacks: readonly FocusFireTurn[], defend
       if (earlier.some((entry) => entry.at === at)) return
       const command = id === COMMAND_REROLL.vsDataId
       // When one unit shoots and fights, its selected effect can come from the same earlier use.
-      const sameUse = (prior: Use) => !command && prior.side === side && prior.phase !== phase && prior.choice === choice
+      const sameUse = (prior: Use) => !command && prior.attacker === attacker && prior.phase !== phase && prior.choice === choice
       const prior = earlier.find(
         (entry) => !sameUse(entry) && (covers(limit, entry.phase === phase) || covers(entry.rule.limit, entry.phase === phase)),
       )
-      spent[position].push({ rule, side, phase, choice, at })
+      spent[position].push({ rule, attacker, phase, choice, at })
       if (!prior) return
       const phaseName = PHASE_NAMES[phase]
       const checked = covers(limit, prior.phase === phase) ? limit : prior.rule.limit
       const period = checked === 'phase' ? `${phaseName} phase` : checked === 'battle-round' ? 'battle round' : checked
-      const attacker = checked === 'phase' ? `${phaseName} attacker` : 'attacker'
+      const oneAttacker = checked === 'phase' ? `${phaseName} attacker` : 'attacker'
       const whose = position === 'defender' ? "The defender's " : "The attacking army's "
       const assign = position === 'defender' ? 'give it against' : command ? 'give it to' : 'choose it for'
-      problems.push(`${command ? whose : ''}${name} is used once per ${period}, so ${assign} one ${attacker}.`)
+      problems.push(`${command ? whose : ''}${name} is used once per ${period}, so ${assign} one ${oneAttacker}.`)
     }
     if (rerolled.attacker) spend(stratagemUse(commandRerollRule(side)), 'attacker', 0)
     if (rerolled.defender) spend(stratagemUse(commandRerollRule(defender)), 'defender', 0)
