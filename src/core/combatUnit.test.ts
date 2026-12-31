@@ -7,7 +7,14 @@ import { combatUnitTarget, combatUnitSequenceError, type CombatMember } from './
 import { attachedProfilePrefix, combatAttacks } from './combatScenario'
 import { namespaceCarriers, namespaceSheet } from './combatLoadouts'
 import { combatMatchup, noExclusions } from './combatMatchup'
-import { activeCombatRules, combatRuleChoices, combatRuleHasAppliedSharedDefence, withModelAttacks, type CombatRule } from './combatRules'
+import {
+  activeCombatRules,
+  combatRuleChoices,
+  combatRuleHasAppliedSharedDefence,
+  withModelAttacks,
+  type CombatRule,
+  type CombatRuleEffect,
+} from './combatRules'
 import { carriedWargear, type CombatCarrier } from './combatLoadout'
 import type { Datasheet } from './datasheet'
 import { datasheetFixture } from './datasheet.fixtures'
@@ -566,6 +573,26 @@ describe('a change for every so many models in the attacking unit', () => {
     ]
     expect(strengths(squad)).toEqual([7])
   })
+  it('counts no models where only embarked models count', () => {
+    const squad = powered(10)
+    squad.rules = [
+      {
+        name: 'Powers',
+        effects: [{ ...squad.rules![0]!.effects[0]!, characteristic: { kind: 'strength', add: 1, per: { models: 5, in: ['embarked'] } } }],
+      },
+    ]
+    expect(strengths(squad)).toEqual([4])
+  })
+  it('scales a joined leader’s own change by the whole unit it leads', () =>
+    expect(
+      byCount(
+        attacksOf(attach(member('Squad', 9), { ...member('Leader'), rules: powered(1).rules })).ranged.base?.weapons,
+        (weapon) => weapon.strength,
+      ),
+    ).toEqual([
+      [1, 6],
+      [9, 4],
+    ]))
 })
 
 describe('a defence against attacks by some models alone', () => {
@@ -720,6 +747,167 @@ describe('an effect for some models in a unit', () => {
     const carrier = { ...unit.carriers[0]!, models: 10, abilities: { shield: 1, charm: 2 } }
     const groups = combatUnitTarget({ ...unit, models: 10, carriers: [carrier] }, 'ranged').target?.groups
     expect(groups?.reduce((total, group) => total + (group.feelNoPain === 5 ? group.models : 0), 0)).toBe(2)
+  })
+
+  /** The squad, where the sergeant also carries a rifle as the troopers do, and alone a pistol. */
+  const armed = (rules: NonNullable<CombatMember['rules']>): CombatMember => {
+    const unit = squad(rules)
+    unit.sheet.profiles.find((profile) => profile.name === 'Rifle')!.count = 10
+    unit.sheet.profiles.push({
+      id: 'Squad:pistol',
+      name: 'Pistol',
+      type: 'Ranged Weapons',
+      count: 1,
+      values: profileValues({ A: '1', BS: '3+', S: '4', AP: '0', D: '1' }),
+    })
+    const [trooper, sergeant] = unit.carriers
+    const weapons = [
+      ...sergeant!.weapons,
+      { name: 'Rifle', count: 1, profileIds: ['Squad:weapon'] },
+      { name: 'Pistol', count: 1, profileIds: ['Squad:pistol'] },
+    ]
+    return { ...unit, carriers: [trooper!, { ...sergeant!, weapons }] }
+  }
+  const stronger = (effect: Partial<CombatRuleEffect>): NonNullable<CombatMember['rules']>[number] => ({
+    name: 'Drill',
+    effects: [{ role: 'attacker', phases: ['ranged', 'melee'], characteristic: { kind: 'strength', add: 1 }, ...effect }],
+  })
+  /** Each ranged weapon's `[count, Strength]`: the rifles all ten models fire, and the sergeant's pistol. */
+  const strengths = (unit: CombatMember) => byCount(attacksOf(unit).ranged.base?.weapons, (weapon) => weapon.strength)
+
+  const same = (unit: CombatMember) => unit
+  it.each([
+    { by: 'its name', named: same, modelKeywords: ['Sergeant'] },
+    { by: 'one of several names', named: same, modelKeywords: ['Champion', 'Sergeant'] },
+    {
+      by: 'a keyword its models record',
+      named: (unit: CombatMember) => ({ ...unit, carriers: [unit.carriers[0]!, { ...unit.carriers[1]!, keywords: ['Veteran'] }] }),
+      modelKeywords: ['VETERAN'],
+    },
+    {
+      by: 'a keyword the datasheet gives those models alone',
+      named: (unit: CombatMember) => {
+        unit.sheet.keywords.push('Grenadier', 'Veteran')
+        unit.sheet.modelKeywords = [
+          { models: ['Trooper'], keywords: ['Grenadier'] },
+          { models: ['Sergeant'], keywords: ['Veteran'] },
+        ]
+        return unit
+      },
+      modelKeywords: ['VETERAN'],
+    },
+  ])('improves a weapon only the models named by $by carry, and none the others carry too', ({ named, modelKeywords }) => {
+    expect(strengths(named(armed([stronger({ modelKeywords })])))).toEqual([
+      [1, 5],
+      [10, 4],
+    ])
+  })
+
+  it('leaves a weapon the unit holds as a whole without an effect for some models', () => {
+    const unit = armed([stronger({ modelKeywords: ['Sergeant'] })])
+    unit.sheet.profiles.push({
+      id: 'Squad:launcher',
+      name: 'Launcher',
+      type: 'Ranged Weapons',
+      count: 1,
+      values: profileValues({ A: '1', BS: '3+', S: '8', AP: '0', D: '1' }),
+    })
+    const equipment = {
+      name: 'Squad',
+      models: 0,
+      unitWide: true,
+      weapons: [{ name: 'Launcher', count: 1, profileIds: ['Squad:launcher'] }],
+    }
+    expect(strengths({ ...unit, carriers: [...unit.carriers, equipment] })).toEqual([
+      [1, 5],
+      [1, 8],
+      [10, 4],
+    ])
+  })
+
+  it('keeps an effect naming a weapon only where every model carrying it is reached, and never on a weapon it leaves out', () => {
+    const sergeant = { modelKeywords: ['Sergeant'] }
+    expect(strengths(armed([stronger({ ...sergeant, weapon: 'Pistol' })]))).toEqual([
+      [1, 5],
+      [10, 4],
+    ])
+    expect(strengths(armed([stronger({ ...sergeant, weapon: 'Rifle' })]))).toEqual([
+      [1, 4],
+      [10, 4],
+    ])
+    const unit = armed([stronger({ ...sergeant, excludedWeapons: ['Pistol'] })])
+    expect(strengths(unit)).toEqual([
+      [1, 4],
+      [10, 4],
+    ])
+    expect(attacksOf(unit).melee.base?.weapons.map((weapon) => weapon.strength)).toEqual([5])
+  })
+
+  describe('mortal wounds', () => {
+    const mortals = (effect: Partial<CombatRuleEffect>, perModel?: true) =>
+      attacksOf(
+        armed([
+          {
+            name: 'Storm',
+            effects: [
+              {
+                role: 'attacker',
+                phases: ['ranged'],
+                mortalWounds: {
+                  timing: 'before',
+                  rolls: 3,
+                  ...(perModel ? { perModel } : {}),
+                  outcomes: [{ min: 4, max: 6, damage: flat(1) }],
+                },
+                ...effect,
+              },
+            ],
+          },
+        ]),
+      ).ranged.base?.mortalWounds.map((ability) => ability.rolls)
+
+    it('rolls those per model for the models reached alone, and the others as printed', () => {
+      expect(mortals({ modelKeywords: ['Trooper'] }, true)).toEqual([9])
+      expect(mortals({ modelKeywords: ['Trooper'] })).toEqual([3])
+      expect(mortals({ modelKeywords: ['Infantry'] }, true)).toEqual([10])
+    })
+    it('rolls none where the effect reaches no model', () => expect(mortals({ modelKeywords: ['Champion'] })).toEqual([]))
+    it('rolls for a weapon only where every model carrying it is reached', () => {
+      expect(mortals({ modelKeywords: ['Sergeant'], weapon: 'Pistol' })).toEqual([3])
+      expect(mortals({ modelKeywords: ['Sergeant'], weapon: 'Rifle' })).toEqual([])
+    })
+  })
+
+  // How many troopers and sergeants hold the banner; the pistol is the sergeant's alone, while every model fires a rifle.
+  it.each([
+    { held: 'the sergeant', holders: [0, 1], reach: 'the pistol alone', pistol: 5, rifles: 4 },
+    { held: 'the sergeant and two troopers', holders: [2, 1], reach: 'the pistol alone', pistol: 5, rifles: 4 },
+    { held: 'a model no carrier records', holders: [0, 0], reach: 'every weapon', pistol: 5, rifles: 5 },
+  ])('gives a bearer-only effect of wargear held by $held to $reach', ({ holders, pistol, rifles }) => {
+    const unit = armed([{ ...stronger({ bearerOnly: true }), heldBy: 'banner' }])
+    const carriers = unit.carriers.map((carrier, at): CombatCarrier => {
+      const held = holders[at] ?? 0
+      return { ...carrier, abilities: held ? { banner: held } : {} }
+    })
+    expect(strengths({ ...unit, carriers })).toEqual([
+      [1, pistol],
+      [10, rifles],
+    ])
+  })
+
+  it('gives an effect of wargear that is not the bearer’s alone to the whole unit', () => {
+    expect(strengths(armed([{ ...stronger({}), heldBy: 'shield' }]))).toEqual([
+      [1, 5],
+      [10, 5],
+    ])
+  })
+
+  it('reaches only the named models of a squad a leader leads', () => {
+    expect(strengths(attach(member('Leader'), armed([stronger({ modelKeywords: ['Sergeant'] })])))).toEqual([
+      [1, 4],
+      [1, 5],
+      [10, 4],
+    ])
   })
 })
 
