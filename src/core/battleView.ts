@@ -183,8 +183,8 @@ export type BattleView = {
       detachment?: string
       reserves?: ReservesMove
       uses: number
-      /** Of one that moves units, how many of those uses came in this turn or the one before, whose moves may still be asked about. */
-      recentUses?: number
+      /** Of one that moves units, the seq of its latest use in this turn or the one before, whose moves may still be asked about. */
+      lastUse?: number
       refusal: string | null
       /** Why it cannot be played even for 0 CP, so a changed price is refused only for what it costs; absent from older servers. */
       refusalAtAnyCost?: string | null
@@ -379,9 +379,7 @@ export function battleView(
           ...stratagem,
           uses: resources.uses.filter((use) => use.key === stratagem.key).length,
           ...(stratagem.reserves
-            ? {
-                recentUses: resources.uses.filter((use) => use.key === stratagem.key && usedSinceLastTurn(state, use)).length,
-              }
+            ? { lastUse: resources.uses.findLast((use) => use.key === stratagem.key && usedSinceLastTurn(state, use))?.seq }
             : {}),
           refusal: validate(state, player.id, { kind: 'use-stratagem', key: stratagem.key }),
           refusalAtAnyCost: validate(state, player.id, { kind: 'use-stratagem', key: stratagem.key, cp: 0 }),

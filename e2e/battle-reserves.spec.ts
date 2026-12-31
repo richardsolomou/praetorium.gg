@@ -49,7 +49,6 @@ test('units in reserves can be simulated, and arrive from the prompt in round 2'
   for (let phase = 0; phase < 5; phase += 1) await advance(page)
   await takeTheTurn(page)
   await playTurn(page)
-  await page.getByRole('button', { name: 'Continue to round 2' }).click()
   await takeTheTurn(page)
   await advance(page)
 

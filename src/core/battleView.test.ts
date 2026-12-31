@@ -408,7 +408,7 @@ describe('wounds within a unit', () => {
   })
 })
 
-it('counts a Stratagem that moves units as just used only in its own turn and the next', () => {
+it('names the use of a Stratagem that moves units in its own turn and the next, and a new one after an undo', () => {
   const stratagem = { key: 'ingress', name: 'Rapid Ingress', cp: 0, limit: 'unlimited' as const, reserves: 'from-reserves' as const }
   const used: [string, Command][] = [
     [ALICE, builtRoster('Ultramarines', ['Intercessors'])],
@@ -423,5 +423,9 @@ it('counts a Stratagem that moves units as just used only in its own turn and th
       ...turns(6, turn % 2 ? BOB : ALICE),
       [turn % 2 ? ALICE : BOB, { kind: 'settle-opponent-turn' }],
     ]).flat()
-  expect([0, 1, 2, 3].map((count) => aliceSide(fold(...used, ...after(count))).stratagems[0]?.recentUses)).toEqual([1, 1, 0, 0])
+  const lastUse = (...more: [string, Command][]) => aliceSide(fold(...used, ...more)).stratagems[0]?.lastUse
+  expect([0, 1, 2, 3].map((count) => lastUse(...after(count)))).toEqual([5, 5, undefined, undefined])
+  const undone: [string, Command] = [ALICE, { kind: 'undo', target: 5 }]
+  expect(lastUse(undone)).toBeUndefined()
+  expect(lastUse(undone, [ALICE, { kind: 'use-stratagem', key: 'ingress' }])).toBe(7)
 })
