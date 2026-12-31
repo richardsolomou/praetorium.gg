@@ -52,7 +52,7 @@ const ICONS: Record<StartGroup['formation'], typeof Clock> = {
   battlefield: MapPin,
 }
 
-export const RESERVES_PLAN = { title: 'Plan reserves', description: 'Choose which units start in reserves or in a transport.' }
+export const RESERVES_PLAN = { title: 'Plan reserves', description: 'Pick what starts in reserves or a transport.' }
 
 /** The reserves plan on its own, for a sealed list, which has no deployment to plan beside it. */
 export function PlanReservesDialog({ onClose, ...plan }: ReservesPlanProps & { onClose: () => void }) {
@@ -97,11 +97,17 @@ export function ReservesPlan({ units, cardOf, reserveLimit, busy, inBattle = fal
         <div className="@container w-full space-y-4">
           {shown ? (
             <label htmlFor={switchId} className="flex items-start gap-3">
-              <span className="min-w-0 flex-1">
+              <Switch
+                id={switchId}
+                aria-label="Show to others"
+                checked={shown.checked}
+                onCheckedChange={shown.onChange}
+                className="mt-0.5"
+              />
+              <span className="min-w-0">
                 <span className="block text-sm font-semibold">Show to others</span>
                 <span className="block text-xs text-dim">Anyone who can open this roster sees the plan, including opponents.</span>
               </span>
-              <Switch id={switchId} aria-label="Show to others" checked={shown.checked} onCheckedChange={shown.onChange} />
             </label>
           ) : null}
           <p className="text-sm text-dim">

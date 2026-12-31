@@ -45,7 +45,7 @@ export function PageTabsList({
 } & Omit<ComponentProps<typeof TabsList>, 'children'>) {
   const rail = useActiveTabInView<HTMLDivElement>()
   return (
-    <TabsList ref={rail} variant="line" className={`h-auto w-full justify-start p-0 ${RAIL} ${bleed ? BLEED : ''}`} {...props}>
+    <TabsList ref={rail} variant="line" className={`h-auto w-full shrink-0 justify-start p-0 ${RAIL} ${bleed ? BLEED : ''}`} {...props}>
       {/* The primitive's underline variants key on an orientation attribute this setup never sets. */}
       {tabs.map(({ value, label, count }) => (
         <TabsTrigger

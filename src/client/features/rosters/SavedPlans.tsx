@@ -138,7 +138,7 @@ export function SavedPlans({
       // A plan deleted elsewhere leaves the list.
       void plans.list.refetch()
     } finally {
-      if (at === turnRef.current) setOpening(null)
+      setOpening((current) => (current === summary.id ? null : current))
     }
   }
   const fingerprint = rosterUnits.data

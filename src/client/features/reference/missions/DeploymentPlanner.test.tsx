@@ -53,14 +53,12 @@ function Planner({
   units,
   planId = 'a',
   header,
-  onOptionsClosed,
 }: {
   starts: ReadonlyMap<number, string>
   initial: DeploymentPlan
   units: PlannerUnit[] | undefined
   planId?: string
   header?: PlannerHeader
-  onOptionsClosed?: () => void
 }) {
   const [held, setPlan] = useState(initial)
   seen(held)
@@ -77,7 +75,8 @@ function Planner({
         plan={held}
         planId={planId}
         header={header}
-        onOptionsClosed={onOptionsClosed}
+        shade={false}
+        onShade={() => {}}
         onPlan={setPlan}
       />
       <Toaster />
@@ -137,21 +136,17 @@ it('undoes clearing the board, but never onto another plan', async () => {
   expect(picks()).toEqual([])
 })
 
-it('says the options were left when they close or a phone turns wide, and never where none are open', async () => {
-  const closed = vi.fn()
-  const show = (header?: PlannerHeader) =>
-    act(async () => root.render(<Planner starts={new Map()} initial={EMPTY} units={UNITS} header={header} onOptionsClosed={closed} />))
-  const select = () =>
-    act(async () =>
-      ([...document.querySelectorAll('li button')].find((each) => each.textContent?.startsWith('Intercessors')) as HTMLElement).click(),
-    )
-  await show((parts) => parts?.action)
-  await act(async () => document.querySelector<HTMLElement>('button[aria-label="Deployment options"]')!.click())
-  expect(closed).not.toHaveBeenCalled()
-  await show()
-  expect(closed).toHaveBeenCalledOnce()
-  // Nothing is open any more, so a saved plan still opening beside the board stays on its way.
-  await placeAll()
-  await select()
-  expect(closed).toHaveBeenCalledOnce()
+it('keeps the units under a phone’s map, where a press places one', async () => {
+  const row = () => [...document.querySelectorAll<HTMLElement>('li button')].find((each) => each.textContent?.startsWith('Intercessors'))
+  await act(async () => root.render(<Planner starts={HELD} initial={EMPTY} units={UNITS} header={(parts) => parts?.detail.short} />))
+  expect(document.body.textContent).toContain('0/2')
+  expect(document.body.textContent).toContain('Not deployed · 1')
+  const scrolled = vi.spyOn(Element.prototype, 'scrollIntoView')
+  await act(async () => row()!.click())
+  expect(picks()).toEqual([2])
+  // Its row moves to the units on the board, and the list stays at those still to place.
+  expect(scrolled).not.toHaveBeenCalled()
+  scrolled.mockRestore()
+  // What was picked is named beside the map as well as in the list.
+  expect(document.body.textContent).toContain('2 · Intercessors')
 })
