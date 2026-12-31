@@ -72,6 +72,10 @@ export const CLAIM_CP_GAINS_MAX = 20
  */
 export type FrozenClaimCpGain = CpRule & { terms?: CpGainTerms }
 
+/** Exempt claims were introduced with records, so there is no name fallback. */
+export type ExemptCpClaim = { ability: string; rule: string }
+export type FrozenExemptCpGain = ExemptCpClaim & { cpInstead?: number }
+
 /**
  * The one fallback to names: a gain, claim or command frozen or sent before records were (either without `rule`) is the rule of its
  * name, as every reader took it then, so a stored battle reads exactly as it did.

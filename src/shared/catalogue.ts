@@ -225,6 +225,7 @@ export function contextualAbilitiesIn(
           (at) => vsHoldingAt(loaded, context, at),
           () => vsKeywordNamesAt(loaded, context),
           (at) => vsReferencesAt(loaded, context, at),
+          removed,
         )
       : []),
     // A grant under a condition is no deployment ability yet.
@@ -431,6 +432,7 @@ function abilitiesFromDetachments(
   listCatalogueId: string,
   selections: readonly Selection[],
   holder: () => DetachmentGrantHolder,
+  removals: () => readonly AbilityRemoval[],
 ): Datasheet['abilities'] {
   const optionIds = boughtOptionIds(loaded, listCatalogueId)
   if (!optionIds.size) return []
@@ -443,6 +445,7 @@ function abilitiesFromDetachments(
     return grants.length ? [{ id, name, grants }] : []
   })
   if (!granting.length) return []
+  const removed = removals()
   // Reading the unit's keywords is a roster evaluation, so it waits for a rule that grants
   // something, and its companions' for a grant that asks for them.
   const { keywords, attached, companions, leads } = holder()
@@ -481,6 +484,7 @@ function abilitiesFromDetachments(
     // VS Data names each ability as printed (`named`), so a name only containing a deployment
     // ability, as Localised Stealth Projectors, stays whole.
     for (const grant of parsedAbilityGrants({ matched: true, grants: reaching }, attached, [], true, references)) {
+      if (typedGrantRemoved(grant, removed)) continue
       const limited = Boolean(grant.condition || grant.option || grant.conditional)
       // By its whole name, so Protocol (Alpha) and Protocol (Beta) stay two abilities.
       const key = JSON.stringify([
@@ -609,7 +613,7 @@ function detachmentGrantsIn(loaded: LoadedCatalogue, catalogueId: string, contex
       : undefined
     return fielded ?? (keywords ?? []).map(selectorKeyword)
   }
-  return abilitiesFromDetachments(loaded, context.listCatalogueId ?? catalogueId, context.selections, () => ({
+  const holder = (): DetachmentGrantHolder => ({
     keywords: ownKeywords(),
     attached: companionIndexes.length > 0 || context.attachedUnits !== undefined,
     companions: () => {
@@ -628,7 +632,10 @@ function detachmentGrantsIn(loaded: LoadedCatalogue, catalogueId: string, contex
     // The role is the one the list's check gives it in this army, so a unit that supports there, as
     // Cato Sicarius beside Marneus Calgar, leads nothing.
     leads: () => context.leads?.() === true,
-  }))
+  })
+  return abilitiesFromDetachments(loaded, context.listCatalogueId ?? catalogueId, context.selections, holder, () =>
+    removedAbilitiesIn(loaded, context),
+  )
 }
 
 /**
@@ -794,7 +801,7 @@ export function withVsListGrants(
   // A Marker Drone's MARKERLIGHT is a keyword with no ability text for the sheet or its `.ros`
   // export to print.
   const { abilities, keywords: grantedKeywords } = splitGrantedKeywords([
-    ...leaderGrantsAt(loaded, catalogueId, context, at),
+    ...leaderGrantsAt(loaded, context, at, removed),
     ...vsWargearGrantsOf(loaded, picked),
   ])
   const granted = abilities.filter((ability) => !removed.some((removal) => removesAbility(removal, ability)))
@@ -812,14 +819,14 @@ export function withVsLeaderGrants(loaded: LoadedCatalogue, catalogueId: string,
   const at = context.unitSelectionIndex
   if (at === undefined || !context.vsAtSelection?.[at]) return sheet
   const removed = removedAbilitiesIn(loaded, context)
-  const granted = leaderGrantsAt(loaded, catalogueId, context, at).filter(
+  const granted = leaderGrantsAt(loaded, context, at, removed).filter(
     (ability) => !removed.some((removal) => removesAbility(removal, ability)),
   )
   const added = unheldGrants(granted, sheet.abilities)
   return added.length ? { ...sheet, abilities: [...sheet.abilities, ...added] } : sheet
 }
 
-const leaderGrantsAt = (loaded: LoadedCatalogue, catalogueId: string, context: DatasheetContext, at: number) =>
+const leaderGrantsAt = (loaded: LoadedCatalogue, context: DatasheetContext, at: number, removed: readonly AbilityRemoval[]) =>
   vsOnlyAt(context, at)
     ? grantedAbilitiesInAttachedUnit(
         at,
@@ -827,6 +834,7 @@ const leaderGrantsAt = (loaded: LoadedCatalogue, catalogueId: string, context: D
         (place) => vsHoldingAt(loaded, context, place),
         () => vsKeywordNamesAt(loaded, context, at),
         (place) => vsReferencesAt(loaded, context, place),
+        removed,
       )
     : []
 
@@ -881,6 +889,7 @@ function grantedAbilitiesInAttachedUnit(
   holdingAt: (at: number) => ReturnType<typeof vsHoldingAt>,
   selectedKeywordNames: () => readonly string[] | undefined,
   vsReferencesOf: (at: number) => readonly string[],
+  removed: readonly AbilityRemoval[],
 ): GrantedChip[] {
   if (unitSelectionIndex === undefined) return []
   const found = new Map<
@@ -912,6 +921,7 @@ function grantedAbilitiesInAttachedUnit(
     share = (): BearerShare | undefined => undefined,
   ) => {
     for (const grant of grants) {
+      if (typedGrantRemoved(grant, removed)) continue
       // A Detachment rule naming the units it is for grants itself, and is shown already.
       if (origin === 'self' && abilityKey(grant.name) === abilityKey(rule.name)) continue
       if (grant.recipient === 'bearer' && origin !== 'self') continue
@@ -1003,6 +1013,11 @@ function grantedAbilitiesInAttachedUnit(
     }
   })
 }
+
+// A chip can combine a typed grant with a namesake, or hide its type because the simulator reads
+// the condition from the granting rule. Match the removal against the individual grant first.
+const typedGrantRemoved = (grant: { core?: CoreAbility }, removals: readonly AbilityRemoval[]) =>
+  Boolean(grant.core) && removals.some((removal) => removal.core && removesAbility(removal, grant))
 
 /** Undefined where any grant leaves it untyped, which leaves the chip to its name. */
 function typedCore(cores: ReadonlySet<string | undefined>): CoreAbility | undefined {

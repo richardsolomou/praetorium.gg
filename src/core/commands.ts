@@ -521,6 +521,10 @@ const wireCommands = z.discriminatedUnion('kind', [
             .array(z.object({ ability: name, rule: vsId.optional(), terms: cpGainTermsSchema.optional().catch(undefined) }))
             .max(CLAIM_CP_GAINS_MAX)
             .optional(),
+          exemptCpGains: z
+            .array(z.object({ ability: name, rule: vsId, cpInstead: z.int().min(2).optional() }))
+            .max(CLAIM_CP_GAINS_MAX)
+            .optional(),
           // Limits a later version wrote that no longer read are dropped rather than refusing the whole list: it limits nothing.
           choiceLimits: choiceLimitsSchema.optional().catch(undefined),
           borrowedDetachment: z.string().max(ROSTER_NAME_MAX_LENGTH).optional(),
@@ -785,6 +789,8 @@ const wireCommands = z.discriminatedUnion('kind', [
     // joins by name, as a command without it is read (`sameCpRule`).
     rule: vsId.optional(),
     exempt: z.literal(true).optional(),
+    // Older servers strip the attribution and still record a plain exempt gain.
+    exemptClaim: z.object({ ability: name.trim(), rule: vsId }).optional(),
     playerId: id.optional(),
     missed,
   }),

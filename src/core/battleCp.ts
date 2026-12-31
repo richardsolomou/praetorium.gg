@@ -8,6 +8,7 @@ import {
   type CpBoundary,
   type CpGainCondition,
   type CpRule,
+  type ExemptCpClaim,
   type FrozenClaimCpGain,
   type FrozenCpGain,
   mergedClaims,
@@ -149,6 +150,22 @@ export function heldClaimCpGains(state: BattleState, side: number): ClaimCpGain[
   if (state.settings.manual) return []
   const claims = sidePlayers(state, side).flatMap((player) => player.roster?.built?.claimCpGains ?? [])
   return claims.map((gain) => ({ ...gain, ability: gain.ability.trim() })).filter((gain) => gain.ability)
+}
+
+export type ExemptCpGain = ExemptCpClaim & { amounts: number[] }
+
+/** By record and display name, keeping all the amounts the side's lists give the rule. */
+export function exemptAbilityCpGains(state: BattleState, side: number): ExemptCpGain[] {
+  if (state.settings.manual || state.status !== 'playing') return []
+  const gains: ExemptCpGain[] = []
+  for (const player of sidePlayers(state, side)) {
+    for (const { ability, rule, cpInstead } of player.roster?.built?.exemptCpGains ?? []) {
+      const held = gains.find((gain) => gain.rule === rule && gain.ability === ability)
+      if (!held) gains.push({ ability, rule, amounts: cpInstead ? [1, cpInstead] : [1] })
+      else if (cpInstead && !held.amounts.includes(cpInstead)) held.amounts.push(cpInstead)
+    }
+  }
+  return gains
 }
 
 /** Carries a CP change through every moment since the one it belongs to. */

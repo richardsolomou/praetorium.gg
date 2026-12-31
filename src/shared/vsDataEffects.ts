@@ -279,7 +279,8 @@ function movementFactsOf(movement: NonNullable<BlockRead<'movement'>>): Pick<Tex
 /** What the rule's own unit always has, which its datasheet prints. */
 function alwaysGivenBy(combat: z.infer<typeof combatSchema>) {
   // A datasheet lists the ability an effect always gives the rule's own unit, as Stealth or cover,
-  // which the grants block may leave out.
+  // which the grants block may leave out. Combat effects supply only its label here. The grants
+  // block is where VS Data states a typed core ability.
   const ownTree = combat.trees[combat.contexts['own.many.known'] ?? -1]
   const ownNode = ownTree?.length === 1 ? ownTree[0] : undefined
   const own = ownNode && 'reading' in ownNode ? combat.readings[ownNode.reading] : undefined
@@ -342,16 +343,11 @@ function weaponGrantFactsOf(
   }
 }
 
-/**
- * A gain `outsideLimit` is recorded by its side as exempt, so it is neither asked about nor claimed
- * under the round's limit. The battle never asks about `cpInstead`'s condition, so a gain is 1 CP, as
- * VS Data allows; an exempt gain of more is the side's to record.
- */
 function cpGainFactsOf(
   block: unknown,
   cpGain: BlockRead<'cpGain'>,
-): Pick<TextFacts, 'cpGain' | 'cpGainEvent' | 'cpGainClaim' | 'cpGainTerms'> {
-  if (cpGain?.outsideLimit) return {}
+): Pick<TextFacts, 'cpGain' | 'cpGainEvent' | 'cpGainClaim' | 'cpGainTerms' | 'cpGainExempt'> {
+  if (cpGain?.outsideLimit) return { cpGainExempt: cpGain.cpInstead ? { cpInstead: cpGain.cpInstead } : {} }
   const cpTerms = cpGain && claimTermsOf(cpGain)
   return {
     ...(cpGain && 'timing' in cpGain
@@ -685,6 +681,7 @@ const OUTSIDE_COMBAT = new Set<keyof TextFacts>([
   'cpGainEvent',
   'cpGainClaim',
   'cpGainTerms',
+  'cpGainExempt',
   'embarking',
   'reserveSelectors',
   'reserveExemption',
