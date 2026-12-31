@@ -10,7 +10,7 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import type { Deployment, TerrainLayout } from '../../../contracts/terrain'
 import { reduceBattle, type Command, type Secondary } from '../../../core/battle'
 import { battleClock } from '../../../core/battleClock'
-import { ALICE, BOB, builtRoster, log, NAMES, turns } from '../../../core/battle.fixtures'
+import { ALICE, BOB, builtRoster, CAROL, log, NAMES, turns } from '../../../core/battle.fixtures'
 import { battleView } from '../../../core/battleView'
 import type { MissionAward } from '../../../core/scoring'
 import { deploymentsQuery, gameReferencesQuery, terrainReferencesQuery } from '../../queries'
@@ -107,10 +107,20 @@ afterEach(async () => {
 })
 
 /** Renders the battle page, as Alice unless told otherwise. Ticks are appended as they are made; `show` swaps in the battle as the service answers once a command is appended. */
-async function renderBattle(start: Entries, { players = [ALICE, BOB], viewer = ALICE, packsLoaded = true } = {}) {
-  const names = NAMES.filter(({ id }) => players.includes(id))
+async function renderBattle(
+  start: Entries,
+  {
+    players = [ALICE, BOB],
+    playerSides,
+    viewer = ALICE,
+    packsLoaded = true,
+  }: { players?: string[]; playerSides?: number[]; viewer?: string; packsLoaded?: boolean } = {},
+) {
+  const names = [...NAMES, { id: CAROL, name: 'Carol' }].filter(({ id }) => players.includes(id))
   const battle = (entries: Entries) => ({
-    view: battleView({ token: 'test' }, names, reduceBattle(players, log(...entries)), viewer, null, { missions: [mission, mission] }),
+    view: battleView({ token: 'test' }, names, reduceBattle(players, log(...entries), playerSides), viewer, null, {
+      missions: [mission, mission],
+    }),
     clock: battleClock(players, log(...entries)),
   })
   const sent: Command[] = []
@@ -535,4 +545,46 @@ it('asks which units a Stratagem moved even once its phase has passed', async ()
   await answer((options) => options.complete?.(true))
   // The unit it moved can come back in this Movement phase, so that is the next question.
   await settles(() => expect(opened()).toContain('Tick the units arriving this turn.'))
+}, 15_000)
+
+it('asks an ally about a Stratagem their own list holds, and never about one only the other ally brought', async () => {
+  const both = 'Warhost · Seer Council'
+  const card = (name: string) => ({
+    key: name.toLowerCase().replace(' ', '-'),
+    name,
+    cp: 0,
+    limit: 'phase' as const,
+    reserves: 'to-reserves' as const,
+    detachment: both,
+  })
+  const army = (name: string, detachments: string[]) => {
+    const { built, ...list } = builtRoster(name, ['Guardians']).roster
+    return {
+      kind: 'attach-roster' as const,
+      roster: { ...list, built: { ...built, detachments: detachments.map((each) => ({ name: each, points: 1 })) } },
+    }
+  }
+  const start: Entries = [
+    [ALICE, { ...configure, teamBattle: true, playerCount: 3, places: [2, 1] }],
+    [ALICE, army('First', ['Warhost', 'Seer Council'])],
+    [CAROL, army('Second', ['Warhost'])],
+    [BOB, builtRoster('Theirs', ['Plague Marines'])],
+    [
+      ALICE,
+      prep({
+        secondaryMode: 'fixed',
+        secondaries: deck,
+        stratagems: [{ ...card('Shared Path'), sharedWith: ['Warhost'] }, card('Seer Path')],
+      }),
+    ],
+    [BOB, prep({ secondaryMode: 'fixed', secondaries: deck })],
+    [ALICE, { kind: 'begin-battle', firstPlayerId: ALICE }],
+    [ALICE, { kind: 'use-stratagem', key: 'seer-path' }],
+  ]
+  const { adds, page, settles } = await renderBattle(start, { players: [ALICE, BOB, CAROL], playerSides: [0, 1, 0], viewer: CAROL })
+  await settles(() => expect(page()).toContain('Seer Path'))
+  expect(opened()).toBe('')
+  await adds([ALICE, { kind: 'use-stratagem', key: 'shared-path' }])
+  await settles(() => expect(opened()).toContain('Shared Path'))
+  expect(ticks()).toHaveLength(1)
 }, 15_000)
