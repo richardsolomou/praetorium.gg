@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { HeadContent, Link, Outlet, Scripts, useLocation, useRouter, useRouterState } from '@tanstack/react-router'
 import { updateNoticeId } from '../../chunkRecovery'
 import { useScrollEdges } from '../../scrollEdges'
+import { Messages } from './Messages'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { Boxes, BookOpen, Bug, Calculator, Gavel, ScrollText, Swords, Flag, type LucideIcon } from 'lucide-react'
 import { bundledPostHog } from '../../../contracts/posthog'
@@ -22,7 +23,6 @@ import { DialogHistoryProvider } from '../../dialogHistory'
 import { GlobalSearch, GlobalSearchProvider } from './GlobalSearch'
 import { ReleaseUpdateNotice } from './ReleaseUpdateNotice'
 import { WhatsNewLink, WhatsNewNotice } from './WhatsNew'
-import { Toaster } from '@/components/ui/sonner'
 import { NavigationProgress } from './NavigationProgress'
 import { AfterScreenHydrates, ScreenHydration } from './ScreenHydration'
 import { useMediaQuery } from '../../useMediaQuery'
@@ -394,13 +394,7 @@ function AppFrame() {
                   {me && !impersonating && <ShellAchievementToasts userId={me.id} />}
                   {immersive || inBattle ? null : <WhatsNewNotice />}
                   <NavigationProgress />
-                  <Toaster
-                    theme="dark"
-                    position={phone ? 'bottom-center' : 'top-center'}
-                    offset={{ bottom: 'var(--toast-bottom)' }}
-                    mobileOffset={{ bottom: 'var(--toast-bottom)' }}
-                    containerAriaLabel="Messages"
-                  />
+                  <Messages phone={phone} />
                 </div>
               </GlobalSearchProvider>
             </DialogHistoryProvider>
