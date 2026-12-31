@@ -12,6 +12,7 @@ import {
   intercessorSquad,
   joinedRecords,
   spaceMarines,
+  squadRecordWith,
   squadProfileRecords,
   vsOnlyCatalogue,
   vsOnlyLoaded,
@@ -53,6 +54,29 @@ const input = { catalogueId: 'cat', detachmentIds: [], picks: [{ entryId: 'recip
 describe('roster support rules', () => {
   it('does not assume an invalid pick index selects the first model', () =>
     expect(rosterCombatant(book, null, { ...input, pickIndex: 3 })).toBeNull())
+})
+
+it('keeps the existing simulator rule key for Super-heavy Walker linked by a datasheet', () => {
+  const walker = 'shared.super-heavy-walker'
+  const released = vsOnlyLoaded(
+    joinedRecords(squadProfileRecords, {
+      definitions: { unit: { [intercessorSquad.unit]: squadRecordWith({ armyRules: [walker] }) } },
+    }),
+  )
+  const loaded = vsOnlyProfiled({
+    ...released,
+    vsRoster: {
+      ...released.vsRoster!,
+      facts: { [`ability:${walker}`]: textFactsOfVsData({ combat: { unresolved: 'Movement outside attacks.' } }) },
+      abilities: { records: { byId: {}, bySheet: {} }, names: { [walker]: 'Super-heavy Walker' } },
+    },
+  })
+  const rules = { core: [] } as unknown as LoadedRules
+  const entryId = intercessorSquad.entryId
+  const list = { catalogueId: spaceMarines.catalogueId, detachmentIds: [] }
+  const vs = vsFirstPickOf(loaded, list, entryId)!
+  const combatant = rosterCombatant(loaded, rules, { ...list, picks: [{ entryId, vs }], pickIndex: 0 })
+  expect(combatant?.rules.filter(({ vsDataId }) => vsDataId === walker).map(({ id }) => id)).toEqual([`army:${walker}`])
 })
 
 describe("the rules a list's army, its bought Detachment and their Stratagems bring by their VS Data records", () => {
