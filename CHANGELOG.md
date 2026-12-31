@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.6.6 (2026-12-31)
+
+### Patch Changes
+
+- d960c93: [simulator] Conversion weapons now land their easier critical hits beyond each weapon's own stated distance, even with extra range.
+
 ## 1.6.5 (2026-12-31)
 
 ### Patch Changes
