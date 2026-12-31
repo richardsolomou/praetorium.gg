@@ -143,12 +143,16 @@ const effectSchema = z.strictObject({
    */
   attackerKeywords: selectors.optional(),
   ability: z.string().min(1).optional(),
+  /** The core ability a ranged defender's cover comes from, as Stealth's, which [Ignores Cover] leaves in place. */
+  coverFrom: z.strictObject({ kind: z.literal('core-ability'), id: z.string().min(1) }).optional(),
   activates: z.array(z.string().min(1)).min(1).optional(),
   bearerOnly: flag,
   wounds: z.int().optional(),
   regainWounds: z.union([z.int().min(1), diceSchema]).optional(),
 })
 export type VsDataEffect = z.infer<typeof effectSchema>
+const sourcedCover = ({ coverFrom, role, attacks, rolls }: VsDataEffect) =>
+  !coverFrom || (role === 'defender' && attacks.join() === 'ranged' && rolls?.cover === true)
 
 const conditionSchema = z.union([
   z.strictObject({
@@ -207,7 +211,7 @@ export const choiceSchema = z.strictObject({
   armyWide: flag,
   selected: keyword.optional(),
   conditions: z.array(conditionSchema),
-  effects: z.array(effectSchema),
+  effects: z.array(effectSchema.refine(sourcedCover)),
 })
 const choicesSchema = z.strictObject({ choices: z.array(choiceSchema), default: z.int().min(0) })
 const readingSchema = z.strictObject({

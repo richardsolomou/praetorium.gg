@@ -9,6 +9,7 @@ import {
   type CombatRuleEffect,
   damageStateOf,
   shownRuleChoices,
+  givesStealth,
   STEALTH,
   type WoundsRemaining,
 } from './combatRules'
@@ -131,8 +132,8 @@ function statWords(stat: CombatRuleEffect['unitStat']) {
     .join(', ')
 }
 
-/** Undefined where a few words can't hold all of it. */
-function effectWords({ options, ...effect }: CombatRuleEffect) {
+/** Undefined where a few words can't hold all of it. `ruleLines` already names Stealth where `coverFrom` does. */
+function effectWords({ options, coverFrom: _coverFrom, ...effect }: CombatRuleEffect) {
   const { weapon, requiresWeaponKeyword, targetKeywords, feelNoPain, psychicFeelNoPain, mortalFeelNoPain, ...rest } = effect
   const { damageReduction, criticalHit, criticalWound, ability, excludedTargetKeywords, condition, unitStat, ...named } = rest
   // "+1 AP" on a defending unit is the attacker's AP made worse, which so few words would say the wrong way round.
@@ -218,9 +219,6 @@ function conditionOf(
   return { condition }
 }
 
-/** Stealth's own rule states only the cover it gives, where a rule granting Stealth names it. */
-const namedStealth = (effect: CombatRuleEffect): CombatRuleEffect => (effect.options?.cover ? { ...effect, ability: 'Stealth' } : effect)
-
 /** A rule with more readings than this is a menu, as Orders are, which is named rather than listed. */
 const MOST_CHOICES = 3
 
@@ -233,9 +231,11 @@ function ruleLines(
 ): { lines: Placed[]; menu?: true } {
   // As a datasheet shows it, with what changes no roll, as Assault, and any save the datasheet already prints.
   const { appliedDefences: _printed, ...whole } = rule
-  const choices = shownRuleChoices(whole).map((choice) =>
-    STEALTH.test(rule.name) ? { ...choice, effects: choice.effects.map(namedStealth) } : choice,
-  )
+  // Stealth's own rule states only the cover it gives, where a rule granting Stealth names it.
+  const choices = shownRuleChoices(whole).map((choice) => ({
+    ...choice,
+    effects: choice.effects.map((effect) => (givesStealth(effect, rule) ? { ...effect, ability: 'Stealth' } : effect)),
+  }))
   const effects = choices.flatMap((choice) => choice.effects)
   const name = effects.flatMap(effectSlots).map((slot): Placed => ({ slot, line: { role: 'ability', text: ability.name, ability } }))
   if (rule.reading?.picks || choices.length > MOST_CHOICES) return { lines: name, menu: true }
