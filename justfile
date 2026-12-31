@@ -32,6 +32,11 @@ rosters-fetch snapshot="data-dev/production-rosters.json":
 production-copy:
     pnpm exec tsx scripts/productionCopy.ts
 
+# Screenshot pages or a scripted walk of this worktree at five sizes, starting its stack when none runs: just capture /factions
+[positional-arguments]
+capture *args:
+    pnpm exec tsx scripts/capture.ts "$@"
+
 # Check saved selections against a catalogue, optionally comparing a baseline
 rosters-audit *args:
     pnpm exec tsx scripts/productionRosters.ts audit {{ args }}

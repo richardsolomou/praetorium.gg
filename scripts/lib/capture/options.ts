@@ -1,0 +1,7 @@
+export const VIEWERS = ['player', 'new', 'roster', 'notices', 'draft'] as const
+export type Viewer = (typeof VIEWERS)[number]
+
+export type Capture = { paths: string[]; script?: string; as?: Viewer; production: boolean; directory: string }
+
+export const CAPTURE_VARIABLE = 'PRAETORIUM_CAPTURE'
+export const capture = () => JSON.parse(process.env[CAPTURE_VARIABLE]!) as Capture
