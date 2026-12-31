@@ -21,7 +21,7 @@ The Mutation sweep workflow (`mutation-sweep.yml`), dispatched by hand, holds on
 
 `praetorium-ci` holds only CI's build outputs, keyed by what they were built from, and deletes each after 14 days. Nothing production runs reads it, so a pull request's code can't change what production serves; production compiles anything its own bucket lacks. A job holding its key reads and writes it alone (`scripts/lib/catalogueRuntimeDistribution.ts`), and lanes without it, such as forks' and Dependabot's, read `s3.praetorium.gg` and share nothing. A server or job holding a store bucket's key reads it through the bucket's API: a public domain's first read of a new object can crawl at kilobytes a second from hera's Cloudflare edge for minutes, so keyless readers retry stalled reads on new connections.
 
-`praetorium-private` holds backups, players' photos and screenshots, announcement receipts and audit caches. Backup readback and the VS Data verdicts read it with the Dokploy backup destination's own key (`.github/actions/newest-backup`), not a repository secret.
+`praetorium-private` holds backups, players' photos and screenshots, announcement receipts and audit caches. Backup readback, VS Data verdicts and the manual Stored rules readers audit use the Dokploy backup destination's own key through `.github/actions/newest-backup`.
 
 Every other production credential belongs in `main-only` too, never in the repository's own secrets:
 
