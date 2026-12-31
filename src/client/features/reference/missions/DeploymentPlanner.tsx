@@ -1,4 +1,4 @@
-import { Ellipsis, Plus, Trash2, TriangleAlert, X } from 'lucide-react'
+import { Maximize2, Minimize2, Plus, Trash2, TriangleAlert, X } from 'lucide-react'
 import { posthog } from 'posthog-js'
 import {
   type Dispatch,
@@ -7,12 +7,12 @@ import {
   type RefObject,
   type SetStateAction,
   useEffect,
-  useEffectEvent,
   useId,
   useMemo,
   useRef,
   useState,
 } from 'react'
+import { flushSync } from 'react-dom'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -23,7 +23,7 @@ import { cn } from '@/lib/utils'
 import type { DeploymentPlacements } from '../../../../contracts/deploymentPlans'
 import type { Point, TerrainGeometry } from '../../../../contracts/terrain'
 import type { SightInput } from '../../../../core/deploymentSight'
-import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from '../../../components/Dialog'
+import { DialogBody } from '../../../components/Dialog'
 import { FillBar } from '../../../components/FillBar'
 import { DisclosureChevron } from '../../../components/DisclosureChevron'
 import { usePressTooltip } from '../../../components/HoverTooltip'
@@ -57,7 +57,7 @@ const NO_FOOTPRINTS: Point[][] = []
 const NO_WALLS: Wall[] = []
 const NO_UNITS: readonly PlannerUnit[] = []
 
-export type PlannerHeader = (parts?: { detail: { short: string; full: string }; action: ReactNode }) => ReactNode
+export type PlannerHeader = (parts?: { detail: { short: string; full: string } }) => ReactNode
 
 /** The plan lives with its parent, which keeps it per layout. */
 export function DeploymentPlanner({
@@ -68,6 +68,7 @@ export function DeploymentPlanner({
   board,
   measureRow,
   legend,
+  keyLine,
   header,
   units: roster,
   starts,
@@ -76,8 +77,9 @@ export function DeploymentPlanner({
   planId,
   onPlan,
   onReserves,
+  shade,
+  onShade,
   planNote,
-  onOptionsClosed,
   renderSavedPlans,
 }: {
   zones: Zone[]
@@ -90,9 +92,11 @@ export function DeploymentPlanner({
   board: (overlay: ReactNode, fit?: boolean) => ReactNode
   measureRow: ReactNode
   legend: ReactNode
+  /** The key in one line, which stays in sight under a `header`'s board. */
+  keyLine?: ReactNode
   /**
-   * The dialog's header, given where there is no room for the controls beside the board: the board then fills the dialog, with one row
-   * under it and the rest of the controls behind a button.
+   * The dialog's header, given where there is no room for the controls beside the board: they then scroll under it, while the board and
+   * its key stay in sight. It offers neither a side, as layouts are mirrored, nor measurements, which are too small to read there.
    */
   header?: PlannerHeader
   /** The roster's units, undefined until its price is in. */
@@ -106,28 +110,20 @@ export function DeploymentPlanner({
   onPlan: Dispatch<SetStateAction<DeploymentPlan>>
   /** Opens the plan of what starts off the board, for a player who can change it. */
   onReserves?: () => void
+  /** Whether what the picked unit can't see is shaded, where the exact terrain is known. */
+  shade: boolean
+  onShade: (shade: boolean) => void
   /** Says what is wrong with the plan on the board, where the saved plans that would say it are out of sight. */
   planNote?: ReactNode
-  /** Called as the options are left, the saved plans among them, before anything pressed there acts. */
-  onOptionsClosed?: () => void
-  /** Given the placements the board shows, and what to call once one is opened. */
-  renderSavedPlans?: (placed: readonly Placed[], opened?: () => void) => ReactNode
+  /** Given the placements the board shows. */
+  renderSavedPlans?: (placed: readonly Placed[]) => ReactNode
 }) {
   const [selected, setSelected] = useState<Selection | null>(null)
   const [dragOne, setDragOne] = useState(false)
-  const [shade, setShade] = useState(false)
-  const [options, showOptions] = useState(false)
-  const setOptions = (open: boolean) => {
-    // Wide screens have no options to leave, though picking a unit in their list ends here too.
-    if (!open && options) onOptionsClosed?.()
-    showOptions(open)
-  }
-  const onMap = Boolean(header)
-  const leaveMap = useEffectEvent(() => setOptions(false))
-  // Widening the window takes the options away without closing them.
-  useEffect(() => (onMap ? () => leaveMap() : undefined), [onMap])
+  // The list gives its room to the board, for placing small bases.
+  const [enlarged, setEnlarged] = useState(false)
+  const savedPlans = useRef<HTMLDivElement>(null)
   const [dragged, setDragged] = useState(false)
-  const showHeld = useRef(false)
   const layerRef = useRef<SVGGElement>(null)
   const beforeDrag = useRef<{ placed: Placed[]; selected: Selection | null }>({ placed: [], selected: null })
   const walls = useMemo(() => (geometry ? layoutWalls(geometry) : NO_WALLS), [geometry])
@@ -280,22 +276,22 @@ export function DeploymentPlanner({
   // Picking a model up selects it, so a drag that picks up another unit moves the shade to what is being placed.
   const sightOf = shade && geometry && viewer ? viewers : null
   const sightSwitch =
-    geometry && viewer ? (
+    geometry && (viewer || header) ? (
       <div className="flex items-center gap-2 text-sm text-bone">
         <Switch
           aria-label="Shade what it can’t see"
           checked={shade}
           onCheckedChange={(on) => {
-            if (on)
+            if (on && viewer)
               posthog.capture('visibility_map_shown', {
                 units_placed: placed.length,
                 in_terrain: geometry.areas.some((area) => pointInPolygon(viewer.centre, area.points)),
               })
-            setShade(on)
+            onShade(on)
           }}
         />
         <span aria-hidden className="whitespace-nowrap">
-          Shade what it can’t see
+          {header ? 'Shade unseen' : 'Shade what it can’t see'}
         </span>
       </div>
     ) : null
@@ -343,7 +339,7 @@ export function DeploymentPlanner({
     }
     const away = (model: Point) => Math.hypot(model.x - middle.x, model.y - middle.y)
     const at = models.reduce((nearest, model) => (away(model) < away(nearest) ? model : nearest))
-    return [{ pick: group.pick, number: numberOf(group), x: at.x, y: at.y, size: header ? 1.7 : 1.2 }]
+    return [{ pick: group.pick, number: numberOf(group), x: at.x, y: at.y, size: header ? (enlarged ? 1.7 : 2.3) : 1.2 }]
   })
   const movingFrom = ({ pick, model }: Selection): Moving =>
     dragOne
@@ -434,12 +430,6 @@ export function DeploymentPlanner({
       Clear
     </Button>
   )
-  const toReserves =
-    onReserves &&
-    (() => {
-      setOptions(false)
-      onReserves()
-    })
   const toPlace = groups.filter((group) => !groupComplete(group))
   const onBoard = groups.filter(groupComplete)
   const unitGroup = (title: string, listed: PlannerGroup[], empty: string) => (
@@ -456,10 +446,7 @@ export function DeploymentPlanner({
               number={numberOf(unit)}
               placed={groupComplete(unit)}
               current={selectedGroup === unit}
-              onSelect={() => {
-                selectGroup(unit)
-                setOptions(false)
-              }}
+              onPress={groupComplete(unit) ? () => selectGroup(unit) : header && unit.bases?.length ? () => place(unit) : undefined}
               onToggle={() => (groupComplete(unit) ? remove(unit) : place(unit))}
             />
           ))}
@@ -470,12 +457,13 @@ export function DeploymentPlanner({
     </section>
   )
   const unitList = (actions: ReactNode) => (
-    <section className="space-y-3 border-t border-edge pt-3">
+    <section className={cn('space-y-3', !header && 'border-t border-edge pt-3')}>
       <div className="flex items-center justify-between gap-2">
         <h3 className="rubric text-base">Units</h3>
         {actions}
       </div>
-      {groups.length ? (
+      {/* A `header` counts them already. */}
+      {groups.length && !header ? (
         <div className="flex items-center gap-3">
           <FillBar value={onBoard.length} of={groups.length} className="h-1.5 flex-1 rounded-full" />
           <span className="readout text-xs text-dim">
@@ -494,19 +482,13 @@ export function DeploymentPlanner({
           {/* Once every unit is down, an empty To place group only pushes the list down. */}
           {toPlace.length || !onBoard.length ? unitGroup('To place', toPlace, 'No unit starts on the battlefield.') : null}
           {unitGroup('On the board', onBoard, 'Nothing placed yet.')}
-          {undeployed.length ? (
-            <section
-              ref={(section) => {
-                if (!showHeld.current) return
-                showHeld.current = false
-                section?.scrollIntoView({ block: 'center' })
-              }}
-              className="ph-no-capture space-y-1"
-            >
+          {/* With no tabs over the board, this is also the way to the reserves. */}
+          {undeployed.length || (header && onReserves) ? (
+            <section className="ph-no-capture space-y-1">
               <div className="flex min-h-8 items-center justify-between gap-2">
                 <h4 className="eyebrow text-dim">Not deployed · {undeployed.length}</h4>
-                {toReserves ? (
-                  <Button variant="ghost" size="sm" aria-label="Change reserves" onClick={toReserves}>
+                {onReserves ? (
+                  <Button variant="ghost" size="sm" aria-label="Change reserves" onClick={onReserves}>
                     Change
                   </Button>
                 ) : null}
@@ -562,167 +544,91 @@ export function DeploymentPlanner({
       </div>
     )
 
-  const note =
-    failed && !roster
-      ? 'This roster’s units could not be loaded. Try again shortly.'
-      : !roster
-        ? 'Loading the roster’s units…'
-        : !units.length
-          ? 'This roster has no units to place.'
-          : null
-  const hint =
-    !showing && !onBoard.length && toPlace.length
-      ? 'Tap a unit below to place it'
-      : showing && !dragged
-        ? 'Drag anywhere on the map to move it'
-        : null
   return (
     <>
-      {header({
-        detail: { short: `${onBoard.length}/${groups.length}`, full: `${onBoard.length} of ${groups.length} units placed` },
-        action: (
-          <Button variant="ghost" size="icon" className="size-11 shrink-0" aria-label="Deployment options" onClick={() => setOptions(true)}>
-            <Ellipsis />
-          </Button>
-        ),
-      })}
-      <div className="relative flex min-h-0 flex-1 flex-col">
+      {header({ detail: { short: `${onBoard.length}/${groups.length}`, full: `${onBoard.length} of ${groups.length} units placed` } })}
+      <div className={cn('relative flex min-h-[45%] flex-col', enlarged ? 'flex-1' : 'flex-[5_1_0%]')}>
         <BoardZoom touch={touch}>{board(layer, true)}</BoardZoom>
-        {/* Both lie over the map rather than beside it, as neither may move it. */}
+        {/* All lie over the map rather than beside it, as none may move it. */}
         {planNote ? (
           <button
             type="button"
             className="absolute inset-x-2 top-2 flex items-start gap-2 rounded-md border border-edge bg-panel/95 px-3 py-2 text-left text-sm"
-            onClick={() => setOptions(true)}
+            onClick={() => {
+              flushSync(() => setEnlarged(false))
+              savedPlans.current?.scrollIntoView({ block: 'start' })
+            }}
           >
             <TriangleAlert className="mt-0.5 size-4 shrink-0 text-discarded" aria-hidden />
             {planNote}
           </button>
         ) : null}
-        <output className="pointer-events-none absolute bottom-2 left-2 rounded-md bg-panel/90 px-2.5 py-1.5 text-xs text-bone empty:hidden">
-          {hint}
+        <Button
+          variant="outline"
+          size="icon"
+          className="absolute bottom-2 left-2 size-11 bg-panel"
+          aria-label={enlarged ? 'Show the unit list' : 'Enlarge the map'}
+          onClick={() => setEnlarged(!enlarged)}
+        >
+          {enlarged ? <Minimize2 /> : <Maximize2 />}
+        </Button>
+        <output className="pointer-events-none absolute inset-x-16 bottom-2 mx-auto w-fit rounded-md bg-panel/90 px-2.5 py-1.5 text-center text-xs text-bone empty:hidden">
+          {showing && !dragged ? 'Drag on the map to move it' : null}
         </output>
       </div>
-      <div className="flex h-16 shrink-0 items-center border-t border-edge">
-        {note ? (
-          <p className="px-3 text-sm text-dim">{note}</p>
-        ) : (
+      <div className="flex h-11 shrink-0 items-center gap-3 pr-3">
+        <div className="min-w-0 flex-1">{keyLine}</div>
+        {sightSwitch}
+      </div>
+      <div className="flex h-14 shrink-0 items-center gap-1 border-t border-edge px-3">
+        {showing && selectedUnit && selected && selectedGroup ? (
           <>
-            <ul className="no-scrollbar flex min-w-0 flex-1 items-center gap-2 overflow-x-auto px-3" aria-label="Units to place or select">
-              {/* In roster order, so placing one never moves the next from under the finger. */}
-              {groups.map((unit) => (
-                <UnitChip
-                  key={unit.pick}
-                  unit={unit}
-                  number={numberOf(unit)}
-                  dot={groupComplete(unit) ? sideDot(side) : null}
-                  picked={showing && selectedGroup === unit}
-                  problem={showing && selectedGroup === unit && Boolean(outside || overlaps)}
-                  onPress={() => {
-                    if (showing && selectedGroup === unit) setSelected(null)
-                    else if (groupComplete(unit)) selectGroup(unit)
-                    else if (unit.bases?.length) place(unit)
-                    else toast(`${unit.name}: ${unplaceable(unit)}`, { id: undoId })
-                  }}
-                />
-              ))}
-              {toReserves || undeployed.length ? (
-                <li className="ph-no-capture shrink-0">
-                  <Button
-                    variant="ghost"
-                    className="h-11"
-                    onClick={
-                      toReserves ??
-                      (() => {
-                        showHeld.current = true
-                        setOptions(true)
-                      })
-                    }
-                  >
-                    {undeployed.length ? `${undeployed.length} held back` : 'Reserves'}
-                  </Button>
-                </li>
-              ) : null}
-            </ul>
-            {showing && selectedGroup ? (
-              <div className="flex shrink-0 items-center gap-1 border-l border-edge px-2">
-                {outside || overlaps ? misplaced : null}
-                {groupModels.length > 1 ? (
-                  <Button
-                    variant="outline"
-                    className={cn('h-11 px-2.5 text-xs', dragOne && 'border-parchment/60 bg-parchment/12 text-parchment')}
-                    aria-pressed={dragOne}
-                    onClick={() => setDragOne(!dragOne)}
-                  >
-                    One model
-                  </Button>
-                ) : null}
-                <Button
-                  variant="outline"
-                  size="icon"
-                  className="size-11"
-                  aria-label={`Take ${selectedGroup.name} off the board`}
-                  onClick={() => remove(selectedGroup)}
-                >
-                  <Trash2 />
-                </Button>
-              </div>
+            <p className="line-clamp-2 min-w-0 flex-1 text-sm leading-tight font-semibold text-bone">
+              {numberOf(selectedGroup)} · {selectedGroup.name}
+            </p>
+            {misplaced}
+            {groupModels.length > 1 ? (
+              <Button
+                variant="outline"
+                className={cn('h-11 px-2.5 text-xs', dragOne && 'border-parchment/60 bg-parchment/12 text-parchment')}
+                aria-pressed={dragOne}
+                onClick={() => setDragOne(!dragOne)}
+              >
+                One model
+              </Button>
             ) : null}
+            <Button
+              variant="outline"
+              size="icon"
+              className="ml-1 size-11"
+              aria-label={`Take ${selectedGroup.name} off the board`}
+              onClick={() => remove(selectedGroup)}
+            >
+              <Trash2 />
+            </Button>
           </>
+        ) : (
+          <p className="text-sm text-dim">
+            {onBoard.length ? 'Tap a unit to pick it, then drag it.' : 'Tap a unit in the list to place it.'}
+          </p>
         )}
       </div>
-      <Dialog open={options} onOpenChange={setOptions}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Deployment options</DialogTitle>
-          </DialogHeader>
-          <DialogBody className="[&_[data-slot=button]]:min-h-10 [&_[data-slot=input]]:min-h-10 [&_[data-slot=select-trigger]]:min-h-10 [&_[data-slot=toggle-group-item]]:min-h-10">
-            {/* Placing or clearing everything is seen on the board, so either brings it back. */}
-            <div className="grid grid-cols-2 gap-2">
-              <Button
-                variant="outline"
-                disabled={!canPlaceAll}
-                onClick={() => {
-                  placeAll()
-                  setOptions(false)
-                }}
-              >
-                Place all
-              </Button>
-              <Button
-                variant="outline"
-                disabled={!stored.length}
-                onClick={() => {
-                  clear()
-                  setOptions(false)
-                }}
-              >
-                Clear
-              </Button>
-            </div>
-            {sideSelect ? (
-              <section className="space-y-2">
-                <h3 className="rubric text-base">Deploy in</h3>
-                {sideSelect}
-              </section>
-            ) : null}
-            {renderSavedPlans?.(placed, () => setOptions(false))}
-            {geometry ? (
-              <section className="space-y-2 border-t border-edge pt-3">
-                <h3 className="rubric text-base">Line of sight</h3>
-                {sightSwitch ?? <p className="text-sm text-dim">Pick a unit on the board to shade what it can’t see.</p>}
-                {sightNote}
-              </section>
-            ) : null}
-            {measureRow}
-            {unitList(null)}
-            <section className="space-y-2 border-t border-edge pt-3">
-              <h3 className="rubric text-base">Key</h3>
-              {legend}
-            </section>
-          </DialogBody>
-        </DialogContent>
-      </Dialog>
+      {enlarged ? null : (
+        <DialogBody className="min-h-0 flex-[3_1_0%] auto-rows-max gap-3 border-t border-edge pt-2 [&_[data-slot=button]]:min-h-10 [&_[data-slot=button]]:min-w-10 [&_[data-slot=input]]:min-h-10 [&_[data-slot=toggle-group-item]]:min-h-10">
+          {unitList(
+            <div className="flex gap-1">
+              {placeAllButton}
+              {clearButton}
+            </div>,
+          )}
+          {renderSavedPlans ? <div ref={savedPlans}>{renderSavedPlans(placed)}</div> : null}
+          <section className="space-y-2 border-t border-edge pt-3">
+            <h3 className="rubric text-base">Key</h3>
+            {legend}
+            {sightNote}
+          </section>
+        </DialogBody>
+      )}
     </>
   )
 }
@@ -858,7 +764,7 @@ function UnitRow({
   number,
   placed,
   current,
-  onSelect,
+  onPress,
   onToggle,
 }: {
   unit: PlannerUnit
@@ -866,16 +772,25 @@ function UnitRow({
   number: number
   placed: boolean
   current: boolean
-  onSelect: () => void
+  /** Picks it on the board, or places it; absent where it can do neither. */
+  onPress: (() => void) | undefined
   onToggle: () => void
 }) {
   const standIn = unit.bases?.some((base) => base.standIn)
+  const row = useRef<HTMLLIElement>(null)
+  // One picked on the board can be out of sight in the list.
+  useEffect(() => {
+    if (current) row.current?.scrollIntoView({ block: 'nearest' })
+  }, [current])
   return (
-    <li className={cn('-mx-2 flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-raised/60', current && 'bg-raised hover:bg-raised')}>
+    <li
+      ref={row}
+      className={cn('-mx-2 flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-raised/60', current && 'bg-raised hover:bg-raised')}
+    >
       <span className="readout w-5 shrink-0 text-right text-xs text-dim" aria-hidden>
         {number}
       </span>
-      <button type="button" className="min-w-0 flex-1 px-1 text-left disabled:cursor-default" disabled={!placed} onClick={onSelect}>
+      <button type="button" className="min-w-0 flex-1 px-1 text-left disabled:cursor-default" disabled={!onPress} onClick={onPress}>
         <span className={cn('block truncate text-sm', placed ? 'text-bone' : 'text-dim')} title={unit.name}>
           {unit.name}
         </span>
@@ -892,53 +807,6 @@ function UnitRow({
         onClick={onToggle}
       >
         {placed ? <Trash2 /> : <Plus />}
-      </Button>
-    </li>
-  )
-}
-
-/** A unit in the row under a phone's map: one press places it, picks it, or lets it go. */
-function UnitChip({
-  unit,
-  number,
-  dot,
-  picked,
-  problem,
-  onPress,
-}: {
-  unit: PlannerUnit
-  number: number
-  /** The side's colour once it is on the board. */
-  dot: string | null
-  picked: boolean
-  /** Whether a model of it can't stand where it is. */
-  problem: boolean
-  onPress: () => void
-}) {
-  const chip = useRef<HTMLLIElement>(null)
-  const blocked = !dot && !unit.bases?.length
-  // A unit picked on the map can be out of sight in the row.
-  useEffect(() => {
-    if (picked) chip.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  }, [picked])
-  return (
-    <li ref={chip} className="shrink-0 scroll-mx-3">
-      <Button
-        variant="outline"
-        aria-pressed={picked}
-        // Pressed, it says why it can't be placed, which a disabled button could not.
-        aria-disabled={blocked}
-        onClick={onPress}
-        className={cn(
-          'h-11 max-w-44',
-          blocked && 'opacity-50',
-          picked && 'border-parchment/60 bg-parchment/12 text-parchment',
-          problem && 'border-discarded bg-discarded/12 text-discarded',
-        )}
-      >
-        {dot ? <span className={cn('size-1.5 shrink-0 rounded-full', dot)} aria-label="On the board" /> : null}
-        <span className="readout text-xs text-dim">{number}</span>
-        <span className="truncate">{unit.name}</span>
       </Button>
     </li>
   )

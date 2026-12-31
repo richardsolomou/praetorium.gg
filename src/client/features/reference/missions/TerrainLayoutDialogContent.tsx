@@ -121,6 +121,40 @@ export function MeasureToggles({ layout, deployment, measures: { show, change } 
   )
 }
 
+/** The key's marks in short words on one line, which scrolls sideways where it doesn't fit. */
+export function TerrainKeyLine({ layout, deployment }: Shown) {
+  const { geometry } = layout
+  const objectives =
+    geometry?.areas.some((area) => area.objective) || deploymentObjectiveMarkers(geometry, deployment?.objectives ?? []).length > 0
+  return (
+    <ul
+      aria-label="Key"
+      className="no-scrollbar flex h-8 shrink-0 items-center gap-x-4 overflow-x-auto px-3 text-xs whitespace-nowrap text-dim [&>li]:flex [&>li]:items-center [&>li]:gap-1.5"
+    >
+      <li>
+        <span className="h-1 w-4 bg-achieved" /> Dense
+      </li>
+      <li>
+        <span className="h-1 w-4 bg-discarded" /> Light
+      </li>
+      <li>
+        <span className="size-3 border border-parchment bg-raised" /> Terrain
+      </li>
+      {objectives ? (
+        <li>
+          <span className="size-3 rounded-full border border-bone bg-void" /> Objective
+        </li>
+      ) : null}
+      {geometry && terrainAreaJoins(geometry).length ? (
+        <li>
+          <Eye className="size-3 text-bone" aria-hidden /> Joined terrain
+        </li>
+      ) : null}
+      <li>Grid 1″</li>
+    </ul>
+  )
+}
+
 export function TerrainKey({ layout, deployment, show }: Shown & { show: MeasurementSource[] }) {
   const terrainObjectives = layout.geometry?.areas.some((area) => area.objective) ?? false
   const deploymentObjectives = deploymentObjectiveMarkers(layout.geometry, deployment?.objectives ?? [])

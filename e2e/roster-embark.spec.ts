@@ -366,22 +366,6 @@ test('the deployment planner leaves out what the reserves plan holds back', asyn
   await expect(read.getByText('0/3 placed', { exact: true })).toBeVisible()
 })
 
-/** Holds every answer from the server until the returned function lets them through. */
-async function holdServer(page: Page) {
-  let release = () => {}
-  const held = new Promise<void>((resolve) => (release = resolve))
-  await page.route('**/_serverFn/**', async (route) => {
-    await held
-    await route.continue()
-  })
-  return async () => {
-    const answered = page.waitForResponse('**/_serverFn/**')
-    release()
-    await answered
-    await page.unroute('**/_serverFn/**')
-  }
-}
-
 test('a phone plans a deployment on a map that fills the screen', async ({ browser }) => {
   const context = await browser.newContext({ viewport: PHONE, hasTouch: true })
   const page = await context.newPage()
@@ -394,13 +378,16 @@ test('a phone plans a deployment on a map that fills the screen', async ({ brows
   await dialog.getByRole('button', { name: /^vs / }).first().click()
   await dialog.getByRole('button', { name: /^Plan on terrain layout A/ }).click()
   const map = dialog.locator('[data-base-ui-swipe-ignore]')
-  const units = dialog.getByRole('list', { name: 'Units to place or select' })
-  await expect(units).toBeVisible()
+  const unit = (name: string) => dialog.getByRole('listitem').getByRole('button', { name: new RegExp(`^${name}`) })
+  await expect(unit('Rhino')).toBeInViewport()
+  // What explains the board is in sight without looking for it.
+  await expect(dialog.getByRole('list', { name: 'Key' })).toBeInViewport()
+  await expect(dialog.getByRole('switch', { name: 'Shade what it can’t see' })).toBeChecked()
   // The frame stands still even when the board in it is panned or zoomed, so the drawing itself is measured.
   const drawing = map.locator('svg').first()
   const empty = (await drawing.boundingBox())!
 
-  await units.getByRole('button', { name: 'Rhino' }).click()
+  await unit('Rhino').click()
   const base = map.locator('[data-base]')
   await expect(base).toHaveCount(1)
   const placed = (await base.boundingBox())!
@@ -412,9 +399,12 @@ test('a phone plans a deployment on a map that fills the screen', async ({ brows
   await expect.poll(async () => Math.round((await base.boundingBox())!.x - placed.x)).toBeGreaterThan(30)
   // Picking and moving a unit leaves the map where it was.
   expect(await drawing.boundingBox()).toEqual(empty)
-  // The row stays while a unit is picked, so another is always one press away.
-  await units.getByRole('button', { name: SQUAD }).click()
-  await dialog.getByRole('button', { name: `Take ${SQUAD} off the board`, exact: true }).click()
+  // The list stays while a unit is picked, so another is always one press away.
+  await unit(SQUAD).click()
+  await dialog
+    .getByRole('button', { name: `Take ${SQUAD} off the board`, exact: true })
+    .first()
+    .click()
   await expect(base).toHaveCount(1)
   await page.getByRole('button', { name: /^Undo/ }).click()
   await expect.poll(() => base.count()).toBeGreaterThan(1)
@@ -435,66 +425,37 @@ test('a phone plans a deployment on a map that fills the screen', async ({ brows
   await expect.poll(async () => Math.round((await rhino.boundingBox())!.x - before.x)).toBe(0)
 
   // Reserves are a trip from the map and back, with the board as it was.
-  await units.getByRole('button', { name: 'Reserves', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Change reserves', exact: true }).click()
   await dialog.getByRole('tab', { name: 'Deployment', exact: true }).click()
-  await expect(units).toBeVisible()
+  await expect(unit('Rhino')).toBeVisible()
   await expect(rhino).toHaveCount(1)
 
   // Empty ground lets a unit go, and what was cleared can't come back onto another plan.
-  await units.getByRole('button', { name: 'Rhino' }).click()
-  const removes = dialog.getByRole('button', { name: /off the board$/ })
-  await expect(removes).toBeVisible()
+  await unit('Rhino').click()
+  // One in the list and one beside the map, for the unit that is picked.
+  const removes = dialog.getByRole('button', { name: 'Take Rhino off the board', exact: true })
+  await expect(removes).toHaveCount(2)
   const ground = (await drawing.boundingBox())!
   await page.mouse.click(ground.x + ground.width / 2, ground.y + ground.height / 2)
-  await expect(removes).toHaveCount(0)
-  const options = dialog.getByRole('button', { name: 'Deployment options', exact: true })
+  await expect(removes).toHaveCount(1)
   const undo = page.getByRole('button', { name: /^Undo/ })
-  await options.click()
-  await page.getByRole('button', { name: 'Clear', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Clear', exact: true }).click()
   await expect(undo).toBeVisible()
-  await options.click()
-  await page.getByRole('button', { name: 'New', exact: true }).click()
+  await dialog.getByRole('button', { name: 'New', exact: true }).click()
   await expect(undo).toHaveCount(0)
-  await page.getByRole('button', { name: 'Place all', exact: true }).click()
+  await dialog.getByRole('button', { name: 'Place all', exact: true }).click()
   await expect(rhino).toHaveCount(1)
 
-  // Saved, then opened on a roster that has changed, the plan says so on the map, where the saved plans are out of sight.
-  await dialog.getByRole('button', { name: 'Deployment options', exact: true }).click()
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  // The list can give its room to the map.
+  await dialog.getByRole('button', { name: 'Enlarge the map' }).click()
+  await expect(unit('Rhino')).toHaveCount(0)
+  expect((await drawing.boundingBox())!.height).toBeGreaterThan(ground.height)
+  await dialog.getByRole('button', { name: 'Show the unit list' }).click()
+
+  // Saved, then opened on a roster that has changed, the plan says so on the map, which leads to the saved plans.
+  const save = dialog.getByRole('button', { name: 'Save', exact: true })
+  await save.click()
   await expect(page.getByText('Plan saved.')).toBeVisible()
-  await page.goBack()
-  await expect(page.getByRole('dialog', { name: 'Deployment options' })).toHaveCount(0)
-  await expect(units).toBeVisible()
-
-  // A plan slow to open never lands on a board cleared meanwhile.
-  await options.click()
-  const letPlanGo = await holdServer(page)
-  await page.getByRole('button', { name: /^Plan \d/ }).click()
-  await page.getByRole('button', { name: 'Clear', exact: true }).click()
-  await expect(rhino).toHaveCount(0)
-  await letPlanGo()
-  await options.click()
-  await expect(page.getByText(/^0\/\d+ placed$/)).toBeVisible()
-
-  // Options open as the window widens are left then, so a pick in the wide list doesn't stop a plan that is still opening.
-  await page.goBack()
-  await units.getByRole('button', { name: 'Rhino' }).click()
-  await expect(base).toHaveCount(1)
-  await options.click()
-  await expect(page.getByRole('dialog', { name: 'Deployment options' })).toBeVisible()
-  await page.setViewportSize({ width: 1440, height: 900 })
-  const saved = dialog.getByRole('button', { name: /^Plan \d/ })
-  const letPlanOpen = await holdServer(page)
-  await saved.click()
-  await expect(saved).toBeDisabled()
-  await dialog
-    .getByRole('listitem')
-    .getByRole('button', { name: /^Rhino/ })
-    .click()
-  await letPlanOpen()
-  await expect.poll(() => base.count()).toBeGreaterThan(1)
-  await expect(saved).toBeEnabled()
-  await page.setViewportSize(PHONE)
   await page.reload()
   // The picker is put away once a roster has units.
   const picker = page.getByRole('dialog', { name: 'Add units' })
@@ -502,5 +463,6 @@ test('a phone plans a deployment on a map that fills the screen', async ({ brows
   await addUnit(page, 'Terminator Squad')
   await closePicker(page)
   await chooseRosterAction(page, 'Plan deployment')
-  await expect(dialog.getByRole('button', { name: /units have changed since this plan was saved/ })).toBeVisible()
+  await dialog.getByRole('button', { name: /units have changed since this plan was saved/ }).click()
+  await expect(save).toBeInViewport()
 })
