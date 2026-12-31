@@ -86,20 +86,22 @@ test('the smallest phone splits no weapon name and keeps every figure on the scr
 })
 
 test('an invulnerable save stands under the Save it goes with', async ({ page }) => {
+  // Measured in one step, as the page draws the save anew when VS Data's own loads; endless while either is missing.
+  const apart = () =>
+    page.locator('main').evaluate((main) => {
+      const middle = (element: Element) => {
+        const box = element.getBoundingClientRect()
+        return box.left + box.width / 2
+      }
+      const heading = [...main.querySelectorAll('*')].find((element) => !element.childElementCount && element.textContent === 'Sv')
+      const figure = main.querySelector('[data-slot="invulnerable-save"] .figure')
+      return heading && figure ? Math.abs(middle(heading) - middle(figure)) : Infinity
+    })
   // A unit of one stat line, whose two saves share a row, and a unit of several models, whose save is a row of their table.
   for (const sheet of ['drukhari/datasheets/wyches', 'aeldari/datasheets/swooping-hawks']) {
     await page.goto(`/factions/${sheet}`)
-    const save = page.locator('main [data-slot="invulnerable-save"] .figure').first()
-    await expect(save).toBeVisible()
     for (const width of [1440, 320]) {
       await page.setViewportSize({ width, height: 900 })
-      const apart = async () => {
-        const [heading, figure] = await Promise.all([
-          page.locator('main').getByText('Sv', { exact: true }).first().boundingBox(),
-          save.boundingBox(),
-        ])
-        return Math.abs(heading!.x + heading!.width / 2 - (figure!.x + figure!.width / 2))
-      }
       await expect.poll(apart, `${sheet} at ${width}px`).toBeLessThanOrEqual(2)
     }
   }
