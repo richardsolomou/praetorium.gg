@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { CombatAnswer, CombatantSnapshot } from '../../../core/combatMatchup'
 import { CombatMatchup } from './CombatMatchup'
 import { withManualModifiers, withPenalisedHitRoll } from './PhaseWeapons'
@@ -236,31 +236,36 @@ it.each([
   },
 )
 
-it("counts a distance that crosses a Conversion weapon's own distance, not only its half range", () => {
+describe('a Conversion weapon whose Range was changed, so its own distance is not half of it', () => {
   const values = (entries: Record<string, string>) => Object.entries(entries).map(([name, value]) => ({ name, value }))
-  const attacker: CombatantSnapshot = {
-    ...unit,
-    sheet: datasheetFixture({
-      profiles: [
-        ...unit.sheet.profiles,
-        {
-          id: 'beam',
-          name: 'Beam',
-          type: 'Ranged Weapons',
-          count: 1,
-          values: values({ Range: '30"', A: '3', BS: '3+', S: '8', AP: '-2', D: '2', Keywords: 'Conversion' }),
-          conversion: { beyondInches: 18, criticalHit: 4, successfulRequired: true },
-        },
-      ],
-    }),
-    carriers: [{ name: 'Model', models: 1, weapons: [{ name: 'Beam', count: 1, profileIds: ['beam'] }] }],
+  const nothing = 'Every included weapon reaches this far, and Rapid Fire, Melta or Conversion changes nothing here.'
+  const at = (inches: number, keywords: string, adjustments: CombatAdjustments = {}) => {
+    const profile = {
+      id: 'beam',
+      name: 'Beam',
+      type: 'Ranged Weapons',
+      count: 1,
+      values: values({ Range: '30"', A: '3', BS: '3+', S: '8', AP: '-2', D: '2', Keywords: keywords }),
+      conversion: { beyondInches: 18, criticalHit: 4, successfulRequired: true },
+    }
+    const attacker: CombatantSnapshot = {
+      ...unit,
+      sheet: datasheetFixture({ profiles: [...unit.sheet.profiles, profile] }),
+      carriers: [{ name: 'Model', models: 1, weapons: [{ name: 'Beam', count: 1, profileIds: ['beam'] }] }],
+    }
+    const matchup = combatMatchup(attacker, unit, { preferences: {}, excluded: { ranged: [], melee: [] }, allocation: [] })
+    return matchupModifiers(matchup, adjustments, matchup.request(adjustments)).noEffect('ranged', 'attack', 'distance', inches)
   }
-  const matchup = combatMatchup(attacker, unit, { preferences: {}, excluded: { ranged: [], melee: [] }, allocation: [] })
-  const { noEffect } = matchupModifiers(matchup, {}, matchup.request({}))
-  expect(noEffect('ranged', 'attack', 'distance', 18)).toBeUndefined()
-  expect(noEffect('ranged', 'attack', 'distance', 19)).toBe(
-    'Every included weapon reaches this far, and none has Rapid Fire, Melta or Conversion within it.',
-  )
+
+  it('counts a distance that takes its better Critical Hit away, and none beyond it', () => {
+    expect(at(18, 'Conversion, Lethal Hits')).toBeUndefined()
+    expect(at(19, 'Conversion, Lethal Hits')).toBe(nothing)
+  })
+
+  it('counts none where a better Critical Hit gains it nothing', () => {
+    expect(at(18, 'Conversion')).toBe(nothing)
+    expect(at(18, 'Conversion, Lethal Hits', { weapons: { all: { criticalHit: 4 } } })).toBe(nothing)
+  })
 })
 
 it('gives an attached unit one set of single-die re-rolls however many members field the rule', () => {

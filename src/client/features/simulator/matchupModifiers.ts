@@ -27,15 +27,16 @@ import { PHASE_TITLES } from './CombatControls'
 
 export type CombatMatchupView = ReturnType<typeof combatMatchup>
 
-// A Conversion weapon's better Critical Hit starts at its own distance, which need not be half its Range, so the roll it is given counts too.
 const rangeReach = (input: CombatInput) =>
   JSON.stringify(
     input.weapons.map((weapon) => [
       inRange(weapon, input.options),
-      halfRangeMatters({ ...input, weapons: [weapon] }) && atHalfRange(weapon, input.options),
-      weapon.conversion ? weapon[weapon.conversion] : null,
+      halfRangeMatters({ ...input, weapons: [{ ...weapon, conversion: undefined }] }) && atHalfRange(weapon, input.options),
     ]),
   )
+/** A Conversion weapon's better Critical Hit starts at its own distance, and matters only where the weapon gains from one. */
+const rangeMatters = (current: CombatInput, next: CombatInput) =>
+  rangeReach(current) !== rangeReach(next) || criticalThresholdMatters(current, next, 'hit')
 export type PhaseScope = CombatPhase | 'all'
 type AdjustmentSource = 'attack' | 'weapon' | 'target' | 'feelNoPain'
 
@@ -148,7 +149,7 @@ export function matchupModifiers(matchup: CombatMatchupView, adjustments: Combat
           ['hitModifier', 'skill', 'cover', 'plungingFire', 'heavy'].includes(field) ? 'hit' : 'wound',
         )
       if (field === 'ap' || field === 'save' || field === 'invulnerable') return saveAdjustmentMatters(current, next)
-      if (field === 'halfRange' || field === 'distance') return rangeReach(current) !== rangeReach(next)
+      if (field === 'halfRange' || field === 'distance') return rangeMatters(current, next)
       if (field === 'sustained' && onlyTorrentAttacks(current) && onlyTorrentAttacks(next)) return false
       return JSON.stringify(current) !== JSON.stringify(next)
     })
@@ -228,8 +229,8 @@ export function matchupModifiers(matchup: CombatMatchupView, adjustments: Combat
       active.every((input) => input.target.feelNoPain && input.target.feelNoPain <= candidate)
     )
       return 'The defender already has an equal or better Feel No Pain roll.'
-    if (field === 'halfRange') return 'No included weapon has Rapid Fire, Melta or Conversion.'
-    if (field === 'distance') return 'Every included weapon reaches this far, and none has Rapid Fire, Melta or Conversion within it.'
+    if (field === 'halfRange') return 'Rapid Fire, Melta or Conversion changes nothing here.'
+    if (field === 'distance') return 'Every included weapon reaches this far, and Rapid Fire, Melta or Conversion changes nothing here.'
     if (field === 'sustained') {
       // A phase whose attacks all have Torrent never scores a Critical Hit, and one with its own choice
       // never takes an All one.
