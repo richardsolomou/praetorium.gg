@@ -26,7 +26,7 @@ it('keeps the page the server drew when the answer arrives before the browser ta
   const drawn = container.querySelector('footer')
   const browser = new QueryClient()
   browser.setQueryData(outdatedSealedEventEntriesQuery('alpha').queryKey, [
-    { token: 'event', name: 'Winter event', group: { token: 'club', name: 'Club' } },
+    { token: 'event', name: 'Winter event', group: { token: 'club' } },
   ])
   const redrawn: unknown[] = []
 
