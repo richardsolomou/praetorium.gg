@@ -20,7 +20,7 @@ import type { TerrainTemplate } from '../reference/missions/terrainGeometry'
 import { plannedPlacements } from '../reference/missions/deploymentPlans'
 import { type PlannedRoster, useRosterBases } from '../reference/missions/useRosterBases'
 import { RESERVES_PLAN, ReservesPlan, type ReservesPlanProps } from './PlanReservesDialog'
-import { SavedPlans } from './SavedPlans'
+import { SavedPlans, usePlanNote } from './SavedPlans'
 import { type PlannedLayout, plannedLayoutKey } from '../../../contracts/deploymentPlans'
 import {
   type DeploymentPlans,
@@ -247,13 +247,20 @@ export function PlanDeploymentDialog({
     // The board needs the whole of a small screen, so its header is one line and the tabs wait behind the planner's own controls.
     if (!wide && fill)
       mapHeader = (parts) => (
-        <DialogHeader className="flex-row items-center gap-1 py-1 pl-1">
-          <Button variant="ghost" size="icon" className="shrink-0" aria-label="Back" onClick={back ?? undefined}>
+        <DialogHeader className="flex-row items-center gap-1 py-0 pr-[max(0px,calc(var(--dialog-actions)-1rem))] pl-0">
+          <Button variant="ghost" size="icon" className="size-11 shrink-0" aria-label="Back" onClick={back ?? undefined}>
             <ChevronLeft aria-hidden />
           </Button>
-          <DialogTitle className="min-w-0 truncate text-base">{title}</DialogTitle>
-          <DialogDescription className="sr-only">{description}</DialogDescription>
-          <span className="readout ml-auto shrink-0 text-xs text-dim">{parts?.detail}</span>
+          <div className="min-w-0 flex-1">
+            <DialogTitle className="truncate text-base">{title}</DialogTitle>
+            <DialogDescription className="truncate text-xs">{description}</DialogDescription>
+          </div>
+          {parts ? (
+            <span className="readout shrink-0 text-sm text-dim">
+              <span aria-hidden>{parts.detail.short}</span>
+              <span className="sr-only">{parts.detail.full}</span>
+            </span>
+          ) : null}
           {parts?.action}
         </DialogHeader>
       )
@@ -430,6 +437,7 @@ function PlannedBoard({
     drawn,
   )
   const turnRef = useRef(0)
+  const planNote = usePlanNote(plans.rosterId, plannedLayoutKey(planned), { units, drawn, hidden, identity })
   const board = (overlay?: ReactNode, fit = false) => (
     <TerrainBoard
       layout={layout}
@@ -468,6 +476,7 @@ function PlannedBoard({
       starts={starts}
       onReserves={onReserves}
       header={header}
+      planNote={planNote}
       failed={priceFailed}
       plan={plan}
       onPlan={setPlan}
@@ -494,6 +503,7 @@ function PlannedBoard({
                 turnRef={turnRef}
                 identity={identity}
                 onIdentity={setIdentity}
+                dropsLate={Boolean(header)}
                 onOpen={(saved) => {
                   const held = plannedPlacements(saved, drawn)
                   openPlan({ side: saved.side, units: held.units }, held.battlefield)
