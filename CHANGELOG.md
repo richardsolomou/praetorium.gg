@@ -1,5 +1,11 @@
 # praetorium
 
+## 1.7.1 (2026-12-31)
+
+### Patch Changes
+
+- e628f8a: [rosters] Reopening a roster with an out of date sealed copy no longer redraws the page as you start tapping.
+
 ## 1.7.0 (2026-12-31)
 
 ### Minor Changes
