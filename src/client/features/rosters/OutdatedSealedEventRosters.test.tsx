@@ -25,7 +25,9 @@ it('keeps the page the server drew when the answer arrives before the browser ta
   container.innerHTML = renderToString(page(new QueryClient()))
   const drawn = container.querySelector('footer')
   const browser = new QueryClient()
-  browser.setQueryData(outdatedSealedEventEntriesQuery('alpha').queryKey, [{ token: 'event', name: 'Winter event' }] as never)
+  browser.setQueryData(outdatedSealedEventEntriesQuery('alpha').queryKey, [
+    { token: 'event', name: 'Winter event', group: { token: 'club', name: 'Club' } },
+  ])
   const redrawn: unknown[] = []
 
   await act(async () => void hydrateRoot(container, page(browser), { onRecoverableError: (error) => redrawn.push(error) }))
